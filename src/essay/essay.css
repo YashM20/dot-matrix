@@ -6,14 +6,13 @@
 @import '../site/theme/themes.css';
 @import '../site/controls.css';
 @import '../site/skip-link.css';
+/* the site's faces: Oxanium for prose and headings (served from this site), the token mono for labels (DESIGN.md › Type) */
+@import '@fontsource-variable/oxanium';
+/* the shared bar for the blog, the lab and the legal pages (#40) */
+@import '../site/bar/site-bar.css';
 
-/* the essay's own voice: system prose face, a wider mono stack, a fixed prose measure (color-scheme: themes.css) */
-:root {
-  --mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --measure: 680px;
-  --wide: 1120px;
-}
+/* the page uses the site's tokens (src/tokens.css: --sans, --mono, --measure-essay); only the wide figures' width is its own */
+:root { --wide: 1120px }
 /* a lighter meta grey on dark: the idle dot grey (>= 4.5:1 on every dark surface, scripts/site/theme.ts checks it); on
    paper the theme's own mute reads already. Two attribute-level parts: a theme block's specificity, and later. */
 :root:not([data-scheme="light"]), [data-scheme="dark"][data-accent] { --mute: var(--dot-idle) }
@@ -34,8 +33,8 @@ em { color: var(--value) }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0 }
 
-.essay { width: min(var(--measure), calc(100% - 40px)); margin: 0 auto; padding: var(--gap-action) 0 var(--gap-section); counter-reset: fig }
-.essay p, .essay li { max-width: var(--measure) }
+.essay { width: min(var(--measure-essay), calc(100% - 40px)); margin: 0 auto; padding: var(--gap-action) 0 var(--gap-section); counter-reset: fig }
+.essay p, .essay li { max-width: var(--measure-essay) }
 
 /* hero */
 .hero { padding: var(--space-5) 0 var(--gap-action); border-bottom: 1px solid var(--line); border-image: var(--hair-x) 1; margin-bottom: var(--space-5) }
@@ -66,7 +65,7 @@ em { color: var(--value) }
 .fig--wide { width: min(var(--wide), calc(100cqi - 40px)); margin-left: 50%; transform: translateX(-50%) }
 .fig-body { background: var(--bg) }
 .fig-wait { min-height: inherit; border: 1px dashed var(--line); border-radius: var(--radius-card) }
-.fig figcaption { font-size: var(--fs-copy-14); line-height: var(--lh-body); color: var(--mute); margin-top: var(--space-3); max-width: var(--measure) }
+.fig figcaption { font-size: var(--fs-copy-14); line-height: var(--lh-body); color: var(--mute); margin-top: var(--space-3); max-width: var(--measure-essay) }
 .fig--wide figcaption { margin-left: auto; margin-right: auto }
 /* the figure legend (Linear-style, docs/LAYOUT-THEME-PLAN.md §1c #14): FIG 07 · MASKS, one meta line over the caption */
 .fig figcaption[data-fig]::before { content: 'FIG ' counter(fig, decimal-leading-zero) ' · ' attr(data-fig); display: block; margin-bottom: var(--space-1); font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono); letter-spacing: var(--track-caps); text-transform: uppercase; color: var(--label) }
@@ -155,19 +154,9 @@ em { color: var(--value) }
   .ctl { flex-basis: 100% }
 }
 
-/* site nav: the essay is the front door; the boards, DOTS and the log are one click away */
-.site-nav { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-6) }
-.site-nav .kicker { margin: 0 }
-.site-nav a.kicker { margin: 0; color: var(--mute); letter-spacing: var(--track-wide) }
-.site-nav a { font: 500 var(--fs-label-12) var(--mono); letter-spacing: var(--track-wide); color: var(--label); text-decoration: none; margin-left: var(--space-4) }
-.site-nav a:hover, .site-nav a:focus-visible, .site-nav a:active { color: var(--value) }
-/* the nav sits outside <main>, above the page's hero (#187): it takes the hero's top padding, so nothing moves */
-.essay > .site-nav { padding-top: var(--space-5) }
-.essay > .site-nav + main > .hero:first-child { padding-top: 0 }
-
-/* touch: every chrome link (site nav, contents, post line, more posts, footer) is a --tap target; the post line
-   and more posts are the blog shell's (src/blog/blog.css), which builds on this file */
+/* touch: every chrome link (contents, post line, more posts, footer; the bar's are in its own file) is a --tap
+   target; the post line and more posts are the blog shell's (src/blog/blog.css), which builds on this file */
 @media (pointer: coarse) {
-  .site-nav a, .essay-foot a, .post-line a, .more-posts-all { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap) }
+  .essay-foot a, .post-line a, .more-posts-all { display: inline-flex; align-items: center; justify-content: center; min-width: var(--tap); min-height: var(--tap) }
   .toc a, .more-posts li a { display: flex; align-items: center; min-height: var(--tap) }
 }

@@ -5,7 +5,8 @@
 import { lazy, useEffect, type ComponentType, type ReactNode } from 'react'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { Figure } from '../essay/ui/Lazy'
-import { SiteFoot, SiteNav } from '../essay/ui/SiteNav'
+import { SiteFoot } from '../essay/ui/SiteNav'
+import { SiteBar } from '../site/bar/SiteBar'
 import { EXPERIMENTS } from './experiments'
 import { scrollToHash } from '../site/safe-url'
 import { SkipLink } from '../site/SkipLink'
@@ -25,10 +26,10 @@ export function Lab() {
   // a link to one piece (`/lab/#pipeline`): the sections exist on first render, the figure mounts once it is near
   useEffect(() => scrollToHash(), [])
   return (
-    // the nav and footer sit outside <main>, after SKIP TO CONTENT, as on the blog (#187)
+    // the bar and footer sit outside <main>, after SKIP TO CONTENT, as on the blog (#187)
     <div className="essay lab">
       <SkipLink />
-      <SiteNav here="lab" />
+      <SiteBar here="lab" />
       <main id="main" tabIndex={-1}>
         <header className="hero">
           <DotTitle text="Lab" level={1} max={10} smooth />

@@ -4,13 +4,7 @@
 /* the card touch policy and the recovery screen, inlined so the page has one stylesheet (src/index.css does the same) */
 @import "../components/touch.css";
 @import "../site/root-boundary.css";
-/* the header mark of the site nav (src/essay/ui/SiteNav.tsx); essay.css brings the skip link */
-@import "../site/brand/mark.css";
-
-/* the site nav wraps on a phone instead of running off the edge */
-.site-nav { flex-wrap: wrap; row-gap: var(--space-2) }
-.site-nav > span:last-child { display: flex; flex-wrap: wrap; row-gap: var(--space-2) }
-.site-nav a[aria-current="page"] { color: var(--value) }
+/* essay.css brings the skip link and the site bar (with its mark) */
 
 /* the post line: where the post sits, who it is for, how long it takes */
 .post-line { font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute); margin: 0 0 var(--space-5) }
@@ -82,7 +76,6 @@
 .more-posts-all { display: inline-block; margin-top: var(--space-5); font: 500 var(--fs-label-12) var(--mono); letter-spacing: var(--track-caps) }
 
 @media (max-width: 640px) {
-  .site-nav a { margin-left: 0; margin-right: var(--space-4) }
   .post-tile { grid-template-columns: 96px 1fr; gap: var(--space-4); padding: var(--space-3); align-items: start }
   .post-meta h2 { font-size: var(--fs-title-20) }
   .post-meta p { font-size: var(--fs-copy-14) }

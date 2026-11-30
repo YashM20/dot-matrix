@@ -1,0 +1,179 @@
+/* The site bar (#40, ./SiteBar.tsx and the static copy in privacy.html and terms.html): the app top bar's look
+   (src/site/app/chrome.css .topbar) for the pages outside the app. Sticky and edge to edge, its content on the page's
+   column; on wide screens it hides while the page scrolls down and comes back on any scroll up (a scroll-state query,
+   no script; unsupported: always pinned). Phones keep it pinned. Imported by src/essay/essay.css. */
+@import '../brand/mark.css';
+
+html {
+  container-type: scroll-state;
+  scroll-padding-top: calc(var(--topbar-h) + var(--gap-group))
+}
+
+.site-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--gap-group);
+  min-height: var(--topbar-h);
+  /* edge to edge: out to the body's width (100cqi), the content back on the column */
+  margin: 0 calc((100% - 100cqi) / 2) var(--space-6);
+  padding: 0 calc((100cqi - 100%) / 2);
+  border-bottom: 1px solid var(--line);
+  border-image: var(--hair-x) 1;
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  transition: translate var(--dur-enter) var(--ease);
+  color: var(--mute);
+  font: 500 var(--fs-label-12)/1 var(--mono);
+  letter-spacing: var(--track-caps)
+}
+/* the bar starts at the very top: the page's top padding moves below it */
+.essay:has(> .site-bar) { padding-top: 0 }
+.essay > .site-bar + main > .hero:first-child { padding-top: 0 }
+
+@media not ((max-width: 760px) or ((max-height: 500px) and (pointer: coarse))) {
+  @container scroll-state(scrolled: bottom) {
+    .site-bar:not(:focus-within, :has(.bar-contents:popover-open)) {
+      translate: 0 -100%;
+      transition-duration: var(--dur-exit)
+    }
+  }
+}
+
+.site-bar a { text-decoration: none }
+.site-bar .brand { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; color: var(--value) }
+.site-bar-nav { display: flex; align-items: center; gap: var(--space-5); margin-inline-start: auto }
+.site-bar-place { display: flex; align-items: center; gap: var(--space-4) }
+:is(.site-bar-nav, .site-bar-place, .bar-contents-site) a { color: var(--mute); padding-block: var(--space-2) }
+:is(.site-bar-nav, .site-bar-place, .bar-contents-site) a:hover,
+:is(.site-bar-nav, .site-bar-place, .bar-contents-site) a:focus-visible { color: var(--label) }
+:is(.site-bar-nav, .site-bar-place, .bar-contents-site) a:active { color: var(--value) }
+/* where you are: the brightest grey and an underline, so it never rests on colour alone */
+:is(.site-bar-nav, .site-bar-place, .bar-contents-site) a[aria-current] {
+  color: var(--value);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: var(--space-2)
+}
+
+/* the section indicator: a quiet pill, the text cut short with an ellipsis, a muted chevron that turns while open */
+.site-bar-sec {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--label);
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer
+}
+.site-bar-sec-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.site-bar-sec .icon { color: var(--mute); transition: rotate var(--dur-exit) var(--ease) }
+.site-bar-sec:hover, .site-bar-sec:focus-visible { border-color: var(--line-hover); color: var(--value) }
+.site-bar-sec:active { background: var(--wash-press) }
+.site-bar:has(.bar-contents:popover-open) .site-bar-sec { border-color: var(--line-hover); color: var(--value) }
+.site-bar:has(.bar-contents:popover-open) .site-bar-sec .icon { rotate: 180deg }
+
+/* the contents: the solid popover (DESIGN.md › menu) under the bar on the column; a bottom sheet on phones */
+.bar-contents {
+  position: fixed;
+  inset: auto;
+  top: calc(var(--topbar-h) + var(--space-2));
+  left: 50%;
+  translate: -50% 0;
+  width: min(var(--measure-essay), calc(100cqi - 40px));
+  max-height: calc(100dvh - var(--topbar-h) - var(--space-6));
+  margin: 0;
+  padding: var(--space-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--label);
+  font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-caps)
+}
+.bar-contents::backdrop { background: transparent }
+.bar-contents-head { display: none; align-items: center; justify-content: space-between; padding: 0 0 0 var(--space-3); color: var(--mute) }
+.bar-contents-close { display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--radius-ctl); background: none; color: var(--mute); cursor: pointer }
+.bar-contents-close:hover, .bar-contents-close:focus-visible { color: var(--value) }
+.bar-contents-close:active { color: var(--value); background: var(--wash-press) }
+.bar-contents ol { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: var(--space-1) }
+.bar-contents li { break-inside: avoid }
+.bar-contents nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 30px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--label);
+  text-decoration: none
+}
+.bar-contents nav a span { color: var(--mute); font-variant-numeric: tabular-nums }
+.bar-contents nav a:hover, .bar-contents nav a:focus-visible { background: var(--wash-hover); color: var(--value) }
+.bar-contents nav a:active { background: var(--wash-press) }
+.bar-contents nav a[aria-current] { color: var(--value) }
+.bar-contents nav a[aria-current] span { color: var(--red-text) }
+.bar-contents-site { display: none }
+
+/* opening: a short fade and slide from the bar (closing is instant); none under reduced motion */
+.bar-contents { transition: opacity var(--dur-exit) var(--ease), translate var(--dur-exit) var(--ease) }
+@starting-style {
+  .bar-contents:popover-open { opacity: 0; translate: -50% calc(-1 * var(--space-2)) }
+}
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .bar-contents { transition: none } }
+:where([data-motion="reduce"]) .bar-contents { transition: none }
+
+/* no Popover API: the hero's contents list is the way in */
+@supports not selector(:popover-open) {
+  .site-bar-sec, .bar-contents { display: none }
+}
+
+/* touch: every bar link is a --tap target */
+@media (pointer: coarse) {
+  .site-bar .brand, :is(.site-bar-nav, .site-bar-place) a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding-block: 0 }
+  :is(.site-bar-nav, .site-bar-place) a { min-width: var(--tap) }
+  .site-bar-sec { min-height: 36px }
+  .bar-contents nav a { min-height: var(--tap) }
+}
+
+@media (max-width: 640px) {
+  .site-bar { gap: var(--space-3) }
+  .site-bar-nav { gap: var(--space-4) }
+  /* the legal pair leaves the bar on a phone (the page's title and footer name them) */
+  .site-bar-place { display: none }
+  /* a post: the indicator takes the room and the nav moves into the sheet */
+  .site-bar--post .site-bar-nav { display: none }
+  .site-bar-sec { flex: 1 1 auto; justify-content: space-between }
+  .bar-contents {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    translate: none;
+    width: 100%;
+    max-width: none;
+    max-height: 75dvh;
+    padding: var(--space-1) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0
+  }
+  .bar-contents::backdrop { background: var(--scrim) }
+  .bar-contents-head { display: flex }
+  .bar-contents ol { columns: 1 }
+  .bar-contents-site { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-2); padding: var(--space-2) var(--space-3) 0; border-top: 1px solid var(--line) }
+  .bar-contents-site a { display: inline-flex; align-items: center; min-height: var(--tap) }
+  @starting-style {
+    .bar-contents:popover-open { opacity: 0; translate: 0 var(--space-6) }
+  }
+}

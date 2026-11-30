@@ -4,6 +4,7 @@
  * code with COPY.
  */
 import { Fragment, Suspense, use, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { usePublishSections } from '../site/bar/sections'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { Figure } from '../essay/ui/Lazy'
 import { copyText } from '../lib/copyText'
@@ -123,7 +124,9 @@ function sections(blocks: Block[]): { title: string; intro: Block[]; secs: Secti
 }
 
 function Page({ post, md, top }: { post: PostInfo; md: string; top: ReactNode }) {
-  const { title, intro, secs } = sections(parse(md))
+  const { title, intro, secs } = useMemo(() => sections(parse(md)), [md])
+  // the section menu in the site bar (#40) lists the same sections as the contents below
+  usePublishSections(useMemo(() => secs.map(s => ({ id: s.id, title: s.title })), [secs]))
   // a deep link to a section: the text arrives after first paint, so scroll once it is in
   useEffect(() => scrollToHash(), [])
   return (

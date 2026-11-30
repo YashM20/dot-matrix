@@ -2,6 +2,7 @@ import { lazy, type ReactNode } from 'react'
 import { DotTitle } from './ui/DotTitle'
 import { Figure } from './ui/Lazy'
 import { flag } from '../site/flags'
+import { usePublishSections, type BarSection } from '../site/bar/sections'
 
 // one chunk per figure, fetched when the figure scrolls near the viewport (module-level: stable identities)
 const fig = {
@@ -37,12 +38,15 @@ const TOC: [string, string][] = [
   ['accent', 'One accent'], ['motion', 'Motion'], ['interaction', 'Interaction'], ['light', 'Light and material'], ['sim', 'Simulation'],
   ['halftone', 'Halftone and time'], ['ir', 'Field IR'], ['surfaces', 'Three surfaces'], ['agents', 'Agents'], ['credits', 'Prior art'],
 ]
+/** The same list for the site bar's section menu (#40). */
+const SECTIONS: readonly BarSection[] = TOC.map(([id, title]) => ({ id, title }))
 
 /**
  * The essay, as a blog post: `src/blog/Blog.tsx` renders it inside the shared post shell (the site nav, `<main>`,
  * the post line and hero it passes in as `nav`, the "More posts" list and the footer), the same shell as the markdown posts.
  */
 export function Essay({ nav }: { nav: ReactNode }) {
+  usePublishSections(SECTIONS)
   return (
     <>
       <header className="hero">

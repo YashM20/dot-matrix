@@ -50,9 +50,7 @@ import { coveredFooterLinks, FOOTER_WRAP, headerTopAfterScroll, scrollTo } from 
  * check a gate. Seeded from a run against `pnpm dev`.
  */
 const KNOWN: readonly string[] = [
-  // S2, N3 (P1-B, P1-C): the essay's site nav sits inside the post's hero, so it scrolls away with it; the widget
-  // page has no header
-  'sticky:essay@1440:mid', 'sticky:essay@1440:bottom', 'sticky:essay@768:mid', 'sticky:essay@768:bottom',
+  // N3 (P1-C): the widget page has no header (the essay's went with the sticky site bar, #40)
   'sticky:widget@1440:mid', 'sticky:widget@1440:bottom', 'sticky:widget@768:mid', 'sticky:widget@768:bottom',
   // S3 (P1-B): MAKE scrolls to show the footer under the editor
   'no-app-scroll:make@1920', 'no-app-scroll:make@1440', 'no-app-scroll:make@1280', 'no-app-scroll:make@1024', 'no-app-scroll:make@768',

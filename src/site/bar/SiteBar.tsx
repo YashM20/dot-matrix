@@ -1,0 +1,27 @@
+/**
+ * The site bar (#40): one bar for the pages outside the app (the blog and its posts, the lab), on the app top bar's
+ * tokens, sticky (`./site-bar.css`). The brand goes home; the place slot holds the section indicator on a post;
+ * the nav marks where you are with `aria-current`. privacy.html and terms.html carry a static copy of the same markup
+ * (`scripts/site/site-bar.ts` writes it from `./items.ts` and `pnpm check` keeps it in step).
+ * `end`: a slot after the nav, for controls the bar gains later (a theme control, #34).
+ */
+import type { ReactNode } from 'react'
+import { flag } from '../flags'
+import { BAR_ITEMS, currentFor, type BarHere } from './items'
+import { SectionMenu } from './SectionMenu'
+import { useSections } from './sections'
+// the styles (./site-bar.css) come through src/essay/essay.css, so each page keeps one stylesheet
+
+export function SiteBar({ here, end }: { here: BarHere; end?: ReactNode }) {
+  const sections = useSections()
+  const links = BAR_ITEMS.filter(i => !i.flag || flag(i.flag)).map(i => <a key={i.href} href={i.href} aria-current={currentFor(i, here)}>{i.label}</a>)
+  const menu = here === 'post' && sections.length > 0
+  return (
+    <header className={menu ? 'site-bar site-bar--post' : 'site-bar'}>
+      <a className="brand" href="/" aria-label="MATRIX home"><i className="mark" aria-hidden="true" />MATRIX</a>
+      {menu && <SectionMenu sections={sections} site={links} />}
+      <nav className="site-bar-nav" aria-label="Site">{links}</nav>
+      {end}
+    </header>
+  )
+}
