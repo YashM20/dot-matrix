@@ -2,7 +2,7 @@
  * The launch essay (P6-F, now the post `/blog/dot-matrix-essay/` of blog.html) in headless Chrome over CDP (Node's built-in WebSocket, no deps):
  * loads at 1280 and 375 px without console errors, figures mount only when scrolled near, every figure
  * draws and responds to its input, reduced motion shows stills, no horizontal overflow on phones, and the site bar's
- * section menu (#40) works with a mouse and Escape at both widths.
+ * section menu (#40) and THEME popover (#34, also on /privacy) work with a mouse and Escape at both widths.
  * Needs the dev server (`pnpm dev --port 5200`), then `npx tsx scripts/essay-browser.ts [baseUrl]`.
  * Screenshots go to `.snapshots/essay/`. Chrome path: $CHROME, else the usual install paths.
  */
@@ -57,6 +57,8 @@ const reach = async (id: string) => {
 }
 const centre = (sel: string) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height] })()`) as Promise<[number, number, number, number]>
 const mouse = (type: string, x: number, y: number, buttons = 0) => cdp('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 })
+const click = async (sel: string) => { const [x, y] = await centre(sel); await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await mouse('mouseReleased', x, y) }
+const key = async (key: string, code: number) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code }) }
 const drag = async (sel: string, path: [number, number][]) => {
   const [cx, cy, w, h] = await centre(sel), at = ([u, v]: [number, number]): [number, number] => [cx + (u - .5) * w, cy + (v - .5) * h]
   const [x0, y0] = at(path[0])
@@ -90,8 +92,6 @@ async function open(width: number, height: number, mobile: boolean, reduced = fa
 async function sectionMenu(): Promise<{ ok: boolean; detail: string }> {
   if (!await js(`!!document.querySelector('.site-bar .site-bar-sec')`)) return { ok: false, detail: 'no section indicator in the bar' }
   const isOpen = () => js(`document.querySelector('.bar-contents').matches(':popover-open')`) as Promise<boolean>
-  const click = async (sel: string) => { const [x, y] = await centre(sel); await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await mouse('mouseReleased', x, y) }
-  const key = async (key: string, code: number) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code }) }
   await click('.site-bar-sec'); await sleep(400)
   const opened = await isOpen(), links = await js(`document.querySelectorAll('.bar-contents nav a').length`) as number
   await js(`document.querySelector('.bar-contents nav a').focus()`)
@@ -103,6 +103,34 @@ async function sectionMenu(): Promise<{ ok: boolean; detail: string }> {
   await js(`window.scrollTo({ top: 0, behavior: 'instant' })`); await sleep(400)
   const ok = opened && links === 14 && closed && back && !await isOpen() && hash === '#quantize' && top >= bar - 1 && top < 240 && focus === 'quantize-h' && label.startsWith('03 / 14')
   return { ok, detail: `open ${opened}, ${links} links, Escape closes ${closed}, focus back ${back}; pick: ${hash}, top ${top} under a bar ending at ${bar}, focus #${focus}, "${label}"` }
+}
+
+/**
+ * The site bar's THEME popover (#34), with real input: its controls load only once it is wanted, a click opens it with
+ * focus on the current scheme, a scheme pick switches the page and is stored where the app reads it (`dot480:theme`)
+ * with the popover still open, and Escape (on a phone: the sheet's close button) closes it with focus back on the
+ * button. On a phone it is a bottom sheet. The stored pick is cleared after, so the next page load is back on the system.
+ */
+async function themeMenu(phone = false): Promise<{ ok: boolean; detail: string }> {
+  if (!await js(`!!document.querySelector('.site-bar .site-bar-theme')`)) return { ok: false, detail: 'no THEME button in the bar' }
+  const isOpen = () => js(`document.getElementById('bar-theme').matches(':popover-open')`) as Promise<boolean>
+  const lazy = !await js(`!!document.querySelector('#bar-theme [role=radiogroup]')`)
+  await click('.site-bar-theme')
+  const loaded = await waitFor(`!!document.querySelector('#bar-theme [role=radiogroup]')`)
+  await sleep(300)
+  const opened = await isOpen(), focusIn = await js(`document.activeElement?.getAttribute('aria-checked') === 'true' && !!document.activeElement.closest('#bar-theme')`) as boolean
+  const [l, t, r, b] = await js(`(() => { const r = document.getElementById('bar-theme').getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round) })()`) as number[]
+  const [w, h] = await js(`[innerWidth, innerHeight]`) as number[]
+  const placed = phone ? l <= 0 && r >= w && Math.abs(b - h) <= 2 : t > 0 && r <= w && l >= 0
+  const want = await js(`document.documentElement.dataset.scheme`) === 'light' ? 'dark' : 'light'
+  await click(`#bar-theme [role=radio]:nth-child(${want === 'light' ? 2 : 3})`); await sleep(1200)
+  const [scheme, stored, still] = await js(`[document.documentElement.dataset.scheme, JSON.parse(localStorage.getItem('dot480:theme') || '{}').scheme, document.getElementById('bar-theme').matches(':popover-open')]`) as [string, string, boolean]
+  if (phone) await click('#bar-theme .bar-contents-close'); else await key('Escape', 27)
+  await sleep(300)
+  const closed = !await isOpen(), back = await js(`document.activeElement === document.querySelector('.site-bar-theme')`) as boolean
+  await js(`localStorage.removeItem('dot480:theme')`)
+  const ok = lazy && loaded && opened && focusIn && placed && scheme === want && stored === want && still && closed && back
+  return { ok, detail: `lazy ${lazy}, loaded ${loaded}, open ${opened}, focus on the scheme ${focusIn}, box ${l},${t}–${r},${b} in ${w}×${h}; pick ${want}: page ${scheme}, stored ${stored}, still open ${still}; closes ${closed}, focus back ${back}` }
 }
 
 try {
@@ -179,7 +207,16 @@ try {
     await sleep(300)
     await shot(`1280-${String(ids.indexOf(id) + 1).padStart(2, '0')}-${id}`)
   }
+  const theme = await themeMenu()
+  check('1280: the site bar THEME popover loads on use, switches and stores the scheme, and closes on Escape with focus back', theme.ok, theme.detail)
   check('1280: no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
+  // the legal pages: a static bar whose THEME popover gets the same controls from a small loader (src/legal/bar-theme.ts)
+  logs.length = 0
+  await cdp('Page.navigate', { url: `${base}privacy` })
+  await waitFor(`document.readyState === 'complete' && !!document.querySelector('.site-bar-theme')`, 20000); await sleep(500)
+  const legal = await themeMenu()
+  check('1280: /privacy, the THEME popover loads on use, switches and stores the scheme, and closes on Escape with focus back', legal.ok, legal.detail)
+  check('1280: /privacy, no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
   if (!only || only === 'phone') {
 
@@ -188,6 +225,8 @@ try {
   await shot('375-00-hero')
   const sheet = await sectionMenu()
   check('375: the section sheet opens, closes on Escape with focus back, and a pick lands on its section', sheet.ok, sheet.detail)
+  const themeSheet = await themeMenu(true)
+  check('375: the THEME sheet loads on use, sits at the bottom edge to edge, switches the scheme, and its close button closes it with focus back', themeSheet.ok, themeSheet.detail)
   for (const id of ids) {
     const ok = await reach(id), s = await sig(id)
     if (!ok || s.n <= 0) check(`375: ${id} mounts and draws`, false, `${s.n} lit`)

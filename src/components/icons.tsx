@@ -36,3 +36,6 @@ export const NextIcon = () => <Svg><path d="M5 12h14" /><path d="m12 5 7 7-7 7" 
 export const ChevronDownIcon = () => <Svg><path d="m6 9 6 6 6-6" /></Svg>
 /** lucide: x (close a sheet or a menu) */
 export const CloseIcon = () => <Svg><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Svg>
+
+/** lucide: contrast (the site bar's THEME popover, src/site/bar/ThemeShell.tsx) */
+export const ThemeIcon = () => <Svg><circle cx="12" cy="12" r="10" /><path d="M12 18a6 6 0 0 0 0-12v12z" /></Svg>

@@ -202,8 +202,9 @@
   box-shadow: var(--glow-halo)
 }
 
-/* the board name in the engine's dot type (DotName.tsx, T6), its subtitle a mono label on the name's baseline row */
-.board-view .board-title {
+/* the board name in the engine's dot type (DotName.tsx, T6), its subtitle a mono label on the name's baseline row;
+   ABOUT's heading takes the same form (About.tsx) */
+:is(.board-view, .about-intro) .board-title {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;

@@ -1,0 +1,2 @@
+visitor: The blog, its posts and the privacy and terms pages have a theme button in the top bar, with the same scheme and accent choices as the app, and the ABOUT heading is now set in dots.
+engineering: The shared site bar gains a lazy THEME popover with the app's ThemeControls (a small loader on the static legal pages), the theme wipe moves to wipe.css, and ABOUT's heading is a dot-type BoardTitle (#34).

@@ -29,3 +29,6 @@ export const currentFor = (item: { here?: BarHere[] | BarHere }, here: BarHere):
   const on = Array.isArray(item.here) ? item.here.includes(here) : item.here === here
   return !on ? undefined : here === 'post' ? 'true' : 'page'
 }
+
+/** The id of the bar's THEME popover (#34, ./ThemeShell.tsx). */
+export const THEME_ID = 'bar-theme'

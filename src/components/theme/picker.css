@@ -1,5 +1,5 @@
 /* T5 THEME picker (src/components/theme/ThemePicker.tsx): loaded with its lazy chunk, so first-load CSS carries only
-   the header button and the switch moment (src/site/app/skins.css). The popover and each swatch carry data-scheme +
+   the header button (src/site/app/skins.css) and the switch moment (src/site/theme/wipe.css). The popover and each swatch carry data-scheme +
    data-accent, so their roles resolve to the previewed theme (DESIGN.md › Theme › Picker). The popover's surface is the
    solid popover (src/site/app/raised.css); its rows are 30 px (--tap on touch). */
 .theme-pop {

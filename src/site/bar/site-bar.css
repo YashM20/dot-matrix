@@ -79,8 +79,8 @@ html {
 .site-bar-sec .icon { color: var(--mute); transition: rotate var(--dur-exit) var(--ease) }
 .site-bar-sec:hover, .site-bar-sec:focus-visible { border-color: var(--line-hover); color: var(--value) }
 .site-bar-sec:active { background: var(--wash-press) }
-.site-bar:has(.bar-contents:popover-open) .site-bar-sec { border-color: var(--line-hover); color: var(--value) }
-.site-bar:has(.bar-contents:popover-open) .site-bar-sec .icon { rotate: 180deg }
+.site-bar:has(#bar-contents:popover-open) .site-bar-sec { border-color: var(--line-hover); color: var(--value) }
+.site-bar:has(#bar-contents:popover-open) .site-bar-sec .icon { rotate: 180deg }
 
 /* the contents: the solid popover (DESIGN.md › menu) under the bar on the column; a bottom sheet on phones */
 .bar-contents {
@@ -127,10 +127,39 @@ html {
 .bar-contents nav a[aria-current] span { color: var(--red-text) }
 .bar-contents-site { display: none }
 
+/* THEME (#34, ./ThemeShell.tsx): a muted icon button at the bar's end; its popover is the contents panel at the
+   picker's width, on the column's right edge (a bottom sheet on phones, below). Its body loads on the first hover or
+   open (./ThemePanel.tsx); until then it says so. */
+.site-bar-theme {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--mute);
+  cursor: pointer
+}
+.site-bar-theme:hover, .site-bar-theme:focus-visible { color: var(--label); background: var(--wash-hover) }
+.site-bar-theme:active { color: var(--value); background: var(--wash-press) }
+.site-bar:has(#bar-theme:popover-open) .site-bar-theme { color: var(--value) }
+.bar-theme {
+  left: calc(50% + min(var(--measure-essay), 100cqi - 40px) / 2);
+  translate: -100% 0;
+  width: min(328px, calc(100cqi - 24px));
+  padding: var(--space-3)
+}
+.bar-theme-body:empty { min-height: 220px }
+.bar-theme-body:empty::before { content: 'LOADING'; color: var(--mute) }
+
 /* opening: a short fade and slide from the bar (closing is instant); none under reduced motion */
 .bar-contents { transition: opacity var(--dur-exit) var(--ease), translate var(--dur-exit) var(--ease) }
 @starting-style {
   .bar-contents:popover-open { opacity: 0; translate: -50% calc(-1 * var(--space-2)) }
+  .bar-theme:popover-open { translate: -100% calc(-1 * var(--space-2)) }
 }
 @media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .bar-contents { transition: none } }
 :where([data-motion="reduce"]) .bar-contents { transition: none }
@@ -145,6 +174,7 @@ html {
   .site-bar .brand, :is(.site-bar-nav, .site-bar-place) a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding-block: 0 }
   :is(.site-bar-nav, .site-bar-place) a { min-width: var(--tap) }
   .site-bar-sec { min-height: var(--tap) }
+  .site-bar-theme { width: var(--tap); height: var(--tap) }
   .bar-contents nav a { min-height: var(--tap) }
 }
 
@@ -175,7 +205,14 @@ html {
   .bar-contents ol { columns: 1 }
   .bar-contents-site { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-top: var(--space-2); padding: var(--space-2) var(--space-3) 0; border-top: 1px solid var(--line) }
   .bar-contents-site a { display: inline-flex; align-items: center; min-height: var(--tap) }
+  .bar-theme { padding-inline: var(--space-3) }
+  .bar-theme-body { padding-bottom: var(--space-2) }
   @starting-style {
     .bar-contents:popover-open { opacity: 0; translate: 0 var(--space-6) }
   }
+}
+
+/* the narrowest phones: the brand keeps its mark only (the link's label still names it), so the nav and THEME fit */
+@media (max-width: 360px) {
+  .site-bar .brand { gap: 0; font-size: 0; letter-spacing: 0 }
 }

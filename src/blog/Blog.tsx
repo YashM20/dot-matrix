@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'r
 import meta from 'virtual:blog-meta'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { SiteFoot } from '../essay/ui/SiteNav'
+import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { cardBody } from './LiveCard'
@@ -64,7 +65,7 @@ function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode 
   return (
     <div className={`essay ${kind}`}>
       <SkipLink />
-      <SiteBar here={kind} />
+      <SiteBar here={kind} end={<BarTheme />} />
       <main id="main" tabIndex={-1}>{children}</main>
       <Foot />
     </div>
