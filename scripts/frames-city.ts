@@ -71,6 +71,21 @@ export async function cityChecks(assert: Assert): Promise<void> {
   const tipShift = (meanX(tipReds(b, 8 * pitch)) - meanX(tipReds(a))) / pitch
   assert('city: nearer planes pan further (near towers 14 cells, the tallest tower 8)', found(14) > .9 && Math.abs(tipShift - 8) < 1, `near ${(found(14) * 100).toFixed(0)} % found, tower ${tipShift.toFixed(1)}`)
 
+  // a drag past the end of the pan, then back one cell: the city moves at once (no hidden overshoot)
+  resetCity()
+  const t3 = 7 * P + 1
+  for (let k = 0; k <= 60; k++) frame(t3 + k / 30, { pointers: [pointer(20 + k, 60, true, t3)] })
+  const atEnd = hash(frame(t3 + 2.05, { pointers: [pointer(80, 60, true, t3)] }))
+  assert('city: turning back after a drag past the end moves the city at once', hash(frame(t3 + 2.05, { pointers: [pointer(77, 60, true, t3)] })) !== atEnd)
+  // the ring of a tower panned off the edge stays on the grid
+  resetCity()
+  const edge = frame(30, { focus: 'pick', data: { pick: pickable.length - 1, pan: 1 } }).filter(x => x.color === dot480.dotIdle && Math.abs(x.r - 1.3 * framesCity.style.sizeMax) < .01)
+  assert('city: the ring of the picked tower stays on the grid when the tower is panned off it', edge.length > 8 && edge.every(x => x.x > 0 && x.x < framesCity.grid.cols * pitch))
+  // a tap lands on the tower where it is painted, drift included: at t = 6 the near planes sit 2 cells right
+  resetCity()
+  tap(21, 60 + Y0, 6 * P + 6)
+  assert('city: a tap hits the tower where it is painted (with the drift)', !!citySwitches.get(`2:${pickable[0][1]}`)?.dark && pickable[0][0] === 2)
+
   // tap: a tower goes dark floor by floor, a second tap lights it again
   resetCity()
   const t1 = 5 * P + 2, x = LANDMARK.x0 + LANDMARK.w / 2, y = 50 + Y0, plain = litOf(t1 + 2)
@@ -99,7 +114,7 @@ export async function cityChecks(assert: Assert): Promise<void> {
   const ms: number[] = []
   for (let f = 0; f < 60; f++) { const t = performance.now(); frame(200 + f / 15); ms.push(performance.now() - t) }
   ms.sort((p, q) => p - q)
-  if (ms[30] > 14) console.warn(`⚠ city: median frame ${ms[30].toFixed(1)} ms (budget 14 ms, warn only)`)
-  else console.log(`  city: median frame ${ms[30].toFixed(1)} ms`)
+  // a timing check: it warns over budget and fails only with DOT_TIMING=strict (scripts/lib/check.ts)
+  assert('city: median frame ≤ 14 ms (budget)', ms[30] <= 14, `${ms[30].toFixed(1)} ms`)
   resetCity()
 }

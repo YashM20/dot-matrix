@@ -97,8 +97,8 @@ export async function framesChecks(assert: Assert): Promise<void> {
   const ms: number[] = []
   for (let f = 0; f < 60; f++) { const a = performance.now(); frame(200 + f / 20); ms.push(performance.now() - a) }
   ms.sort((a, b) => a - b)
-  if (ms[30] > 14) console.warn(`⚠ frames: median frame ${ms[30].toFixed(1)} ms (budget 14 ms, warn only)`)
-  else console.log(`  frames: median frame ${ms[30].toFixed(1)} ms`)
+  // a timing check: it warns over budget and fails only with DOT_TIMING=strict (scripts/lib/check.ts)
+  assert('frames: median frame ≤ 14 ms (budget)', ms[30] <= 14, `${ms[30].toFixed(1)} ms`)
 
   await cityChecks(assert)
 

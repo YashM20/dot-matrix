@@ -17,7 +17,7 @@ import { dcos, dsin, TAU } from '../../engine/noise/dmath'
 import { H, W, Y0, bokehInto, cellOf } from './frames-skyline'
 import {
   BANK, DEPTH, FAR, FG, LANDMARK, LANE_E, LOOK, MID, NEAR, P, RED_TIP, RIVER, SKY, SPAN, STREET, VIA, VIA_D, M,
-  beacons, bokeh, cars, depthOf, lamps, litAt, planes, searchlights, shops, signs, tvAt, type Look, type Switch,
+  beacons, bokeh, cars, depthOf, driftAt, lamps, litAt, planes, searchlights, shops, signs, tvAt, type Look, type Switch,
 } from './frames-night'
 
 export const GRID: GridConfig = { cols: 192, rows: 108, pitch: 2.25 }
@@ -216,7 +216,7 @@ function river(lt: number) {
 /** Paint loop time lt at pan `pan` (near-plane cells) with the visitor's switches. Returns the lit share of windows. */
 export function paintCity(lt: number, pan: number, switches: ReadonlyMap<string, Switch>, now: number, look: Look = LOOK): number {
   fine.fill(0); fineTone.fill(0); lat.fill(0); big.v.length = 0; big.i.length = 0; big.r.length = 0
-  const drift = 2.4 * dsin(TAU * lt / P), off = DEPTH.map(k => Math.round((pan + drift) * k))
+  const drift = driftAt(lt), off = DEPTH.map(k => Math.round((pan + drift) * k))
   occupancy(off)
   sky(lt, off, look)
   const [lit, all] = windows(lt, off, switches, now, look)

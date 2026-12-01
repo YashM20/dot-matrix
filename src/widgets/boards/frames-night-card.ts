@@ -13,7 +13,7 @@ import type { Layer } from '../../engine/types'
 import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { H, W, Y0, towerAt } from './frames-skyline'
-import { DEPTH, P, PAN, depthOf, pickable, planes, type Switch } from './frames-night'
+import { DEPTH, P, PAN, depthOf, driftAt, pickable, planes, type Switch } from './frames-night'
 import { GRID, cityLayers, paintCity } from './frames-night-paint'
 
 const T = layoutFor(GRID)
@@ -28,11 +28,11 @@ const S = { lastT: -Infinity, drag: 0, touches: new Map<number | string, Touch>(
 export function resetCity() { S.lastT = -Infinity; S.drag = 0; S.touches.clear(); S.taps.clear(); S.held = false; S.switches.clear() }
 /** The pan in near-plane cells: the keys' share (`pan` in −1…1) plus the visitor's drag, kept in range. */
 const panOf = (data: Record<string, number>) => Math.max(-PAN, Math.min(PAN, (data.pan ?? 0) * PAN + S.drag))
-/** Pan offset of plane d (0 far, 1 mid, 2 near) at pan `pan`, ignoring the slow drift (taps aim at whole towers). */
-const offOf = (d: number, pan: number) => Math.round(pan * DEPTH[depthOf(d)])
+/** Pan offset of plane d (0 far, 1 mid, 2 near) at pan `pan` and loop time lt, drift included: where it is painted. */
+const offOf = (d: number, pan: number, lt: number) => Math.round((pan + driftAt(lt)) * DEPTH[depthOf(d)])
 /** The tower under scene cell (x, y): the nearest plane that has one there. */
-export function towerUnder(x: number, y: number, pan: number): [number, number] | null {
-  for (let d = 2; d >= 0; d--) { const id = towerAt(planes[d], Math.round(x), Math.round(y), offOf(d, pan)); if (id >= 0) return [d, id] }
+export function towerUnder(x: number, y: number, pan: number, lt: number): [number, number] | null {
+  for (let d = 2; d >= 0; d--) { const id = towerAt(planes[d], Math.round(x), Math.round(y), offOf(d, pan, lt)); if (id >= 0) return [d, id] }
   return null
 }
 function flip(key: string, t: number) {
@@ -40,11 +40,11 @@ function flip(key: string, t: number) {
   S.switches.set(key, { dark: !s?.dark, t })
 }
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
-function input(ctx: WidgetContext) {
+function input(ctx: WidgetContext, lt: number) {
   if (IN_WORKER) throw new Error('the night city keeps its switches on the main thread')
   if (ctx.t < S.lastT - .5) resetCity()
   S.lastT = ctx.t
-  const t = ctx.t, seen = new Set<number | string>(), tap = (x: number, y: number) => { const hit = towerUnder(x, y - Y0, panOf(ctx.data)); if (hit) flip(`${hit[0]}:${hit[1]}`, t) }
+  const t = ctx.t, seen = new Set<number | string>(), tap = (x: number, y: number) => { const hit = towerUnder(x, y - Y0, panOf(ctx.data), lt); if (hit) flip(`${hit[0]}:${hit[1]}`, t) }
   for (const p of ctx.pointers ?? []) {
     seen.add(p.id)
     if (p.down && !p.up) {
@@ -52,7 +52,13 @@ function input(ctx: WidgetContext) {
       if (!s) S.touches.set(p.id, (s = { x0: p.x, t0: t, moved: 0, lx: p.x, base: S.drag }))
       s.moved += Math.abs(p.x - s.lx)
       // the city follows the finger cell for cell once it has moved a little (the near plane, the others less)
-      if (s.moved > 2) S.drag = Math.max(-2 * PAN, Math.min(2 * PAN, s.base + p.x - s.x0))
+      // the drag stops where the pan does (keys' share included), and a drag past the end rebases, so turning back
+      // moves the city at once
+      if (s.moved > 2) {
+        const keys = (ctx.data.pan ?? 0) * PAN, want = s.base + p.x - s.x0
+        S.drag = Math.max(-PAN - keys, Math.min(PAN - keys, want))
+        s.base += S.drag - want
+      }
       s.lx = p.x
       continue
     }
@@ -69,9 +75,10 @@ function input(ctx: WidgetContext) {
 }
 const pickedOf = (data: Record<string, number>) => Math.max(0, Math.min(pickable.length - 1, Math.round(data.pick ?? 0)))
 /** The picked tower's outline box (card cells) at pan `pan`, kept inside the scene. */
-function pickBox(data: Record<string, number>, pan: number): [number, number, number, number] {
-  const [d, id] = pickable[pickedOf(data)], tw = planes[d].towers[id], o = offOf(d, pan)
-  const x0 = Math.max(2, tw.x0 + o - 1), x1 = Math.min(W - 2, tw.x0 + tw.w + o), y0 = Math.max(Y0 + 2, tw.tip[1] + Y0 - 1), y1 = Math.min(Y0 + H - 2, tw.base + Y0)
+function pickBox(data: Record<string, number>, pan: number, lt: number): [number, number, number, number] {
+  const [d, id] = pickable[pickedOf(data)], tw = planes[d].towers[id], o = offOf(d, pan, lt)
+  // clamped to the grid, at least 3 cells wide, so a tower panned off the edge still shows its ring there
+  const x0 = Math.max(2, Math.min(W - 5, tw.x0 + o - 1)), x1 = Math.max(x0 + 3, Math.min(W - 2, tw.x0 + tw.w + o)), y0 = Math.max(Y0 + 2, tw.tip[1] + Y0 - 1), y1 = Math.min(Y0 + H - 2, tw.base + Y0)
   return [x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0)]
 }
 
@@ -81,10 +88,10 @@ export const cityControls: Control[] = [
   { key: 'light', kind: 'button', gesture: 'surface', box: [0, Y0, W, H], label: 'Night city: drag to pan, tap a tower or press Enter to switch its windows' },
 ]
 export function cityFrame(ctx: WidgetContext): Layer[] {
-  input(ctx)
-  const still = !!ctx.reducedMotion, lt = still ? STILL : cityLoop(ctx.t), pan = panOf(ctx.data)
-  const share = paintCity(lt, pan, S.switches, ctx.t), clock = still ? 0 : ctx.t
-  const [bx, by, bw, bh] = pickBox(ctx.data, pan)
+  const still = !!ctx.reducedMotion, lt = still ? STILL : cityLoop(ctx.t)
+  input(ctx, lt)
+  const pan = panOf(ctx.data), share = paintCity(lt, pan, S.switches, ctx.t), clock = still ? 0 : ctx.t
+  const [bx, by, bw, bh] = pickBox(ctx.data, pan, lt)
   return [
     layer(T.text(`LIT ${String(Math.round(share * 100)).padStart(2, '0')}%`, GRID.cols - 1, 0, { align: 'right' }), 'mid'),
     ...cityLayers(),

@@ -17,6 +17,7 @@
  * All of it is built from fixed seeds; a frame is a pure function of loop time, the pan and the visitor's switches.
  */
 import { hash01 } from '../../engine/math'
+import { dsin, TAU } from '../../engine/noise/dmath'
 import { H, W, plane, skyRow, tower, type Plane, type Tower } from './frames-skyline'
 
 /** Loop length (s), and the most the near plane pans either way (cells). */
@@ -29,6 +30,8 @@ export const STREET = 82, VIA = 72, LANE_E = 84, LANE_W = 86, BANK = 88, RIVER =
 export const SKY = 0, FAR = 1, MID = 2, STREET_D = 3, VIA_D = 4, NEAR = 5
 /** How far each depth moves for a cell of pan (and of drift): sky, far, mid, street, viaduct, near; and the bokeh. */
 export const DEPTH = [.12, .3, .55, .55, .72, 1] as const, FG = 1.2
+/** The slow drift of the planes over the loop, in near-plane cells (added to the pan). */
+export const driftAt = (lt: number) => 2.4 * dsin(TAU * lt / P)
 
 // ── towers ────────────────────────────────────────────────────────────────────
 export const far = plane(W, H, M), mid = plane(W, H, M), near = plane(W, H, M)
