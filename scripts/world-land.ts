@@ -4,14 +4,14 @@
  * in the cell fall on land), packed six bits to a character. Run once by hand; the board never fetches it.
  *
  *   curl -sSLo land.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_land.geojson
- *   npx tsx scripts/world-land.ts land.geojson   → rewrites src/widgets/boards/world-land.ts
+ *   pnpm exec tsx scripts/world-land.ts land.geojson   → rewrites src/widgets/boards/world-land.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { LAND_COLS, LAND_ROWS, LAND_STEP, PACK } from '../src/widgets/boards/world-land'
 
 type Ring = [number, number][]
 const file = process.argv[2]
-if (!file) { console.error('usage: npx tsx scripts/world-land.ts <ne_110m_land.geojson>'); process.exit(1) }
+if (!file) { console.error('usage: pnpm exec tsx scripts/world-land.ts <ne_110m_land.geojson>'); process.exit(1) }
 const geo = JSON.parse(readFileSync(file, 'utf8')) as { features: { geometry: { type: string; coordinates: unknown } }[] }
 const rings: Ring[] = []
 for (const f of geo.features) {

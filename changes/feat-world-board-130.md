@@ -1,0 +1,2 @@
+visitor: A new WORLD board in DATA shows the ISS on a dot globe or map, the past day's earthquakes from the USGS, and where it is day and night right now.
+engineering: Lazy /world/ board with ISS (wheretheiss.at) and USGS quake feeds through the live source, a LOADING state, a quake picker, an ISS globe or map switch, day and night worked out on the device in src/engine/astro/geo.ts, and both hosts in connect-src (#130).

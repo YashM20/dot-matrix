@@ -6,10 +6,9 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
-import { statusName } from '../../data/source'
+import { statusName, type Data } from '../../data/source'
 import { fit, textOf } from '../../data/text'
 import { QUAKE_ROWS, QUAKES_SHOWN, splitPlace } from '../../data/world'
-import type { Data } from '../../data/source'
 import { layer, type WidgetPreset } from '../types'
 import { clock, marching, rr, ui } from '../dot-controls'
 import { LAND_CREDIT, T, earth, feedFooter, feeds, mapSites, onMap, target, tile, utcNow, type FlatMap, type Pt } from './world-kit'

@@ -43,7 +43,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   charts: 'Seven charts in dots that grow in and swap between two data sets. Hover or tap a chart to read the nearest point.',
   motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh and chat. Tap a card to replay it.',
   watch: 'Eight smartwatch faces in dots: hands, big digits, moon, tide, sun, world time and steps. The last card wears them all.',
-  world: 'The Earth in dots, live: where the ISS is now, the past day\'s earthquakes, and where it is day and night right now.',
+  world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
 }
 
 export const groupBlurbs: Record<BoardGroupId, string> = {

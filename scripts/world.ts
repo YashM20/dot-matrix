@@ -11,7 +11,7 @@
  * - Cards: one red each in every state; no two words overlap (every quake picked, both ISS views, long places); the
  *   quake picker snaps a tap to the nearest quake, hovering the map previews it, and the arrows clamp to the day's
  *   quakes; the frame time (warn-only).
- * Fake env, no network. Called from verify.ts (`worldChecks(assert)`); also alone: `npx tsx scripts/world.ts`.
+ * Fake env, no network. Called from verify.ts (`worldChecks(assert)`); also alone: `pnpm exec tsx scripts/world.ts`.
  */
 import { ShapeError } from '../src/data/parse'
 import type { FetchResponse } from '../src/data/source'
