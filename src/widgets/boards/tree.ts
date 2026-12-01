@@ -6,7 +6,7 @@
  * The loop (30 s, one growth cycle): every 6 s one of five side branches sprouts and regrows by birth iteration,
  * then dims as newer ones come and is pruned back, newest growth first. The red is one hue used as glow: the core
  * low in the braided trunk breathes red between its strands, three pulses a loop climb from the root tips up the trunk
- * and out along the branches (a red head, a white tail), a third of the blossom clumps catch the red as a pulse
+ * and out along the branches (a red head, a white tail), two thirds of the blossom clumps catch the red as a pulse
  * arrives, and the newest timeline's growing tip is a red dot (`./tree-bloom.ts`). Without input the card is a pure
  * function of t mod 30, so the wrap is seamless and goldens are stable.
  *

@@ -7,7 +7,7 @@
  * - Canopy: stippled halftone clumps of uneven size round the crown's clumps (`tree-grow.ts`), overlapping, their
  *   edges broken by noise. Dense with bigger dots in a clump's heart, sparse and fine at its rim; brighter toward the
  *   backlight. Every site hangs on its nearest crown node, so a timeline's blossoms come and go with its branch.
- *   About a third of the clumps catch a pulse's red for a moment as it arrives.
+ *   About two thirds of the clumps catch a pulse's red for a moment as it arrives.
  * - Backlight: fine sites on a jittered grid whose chance falls off from the crown's centre, behind the branches.
  * - Mist: a faint field of the smallest dots from fBm, thinning toward the card's edges, thicker near the ground.
  */
@@ -16,7 +16,11 @@ import { dexp, dpow, fbm2 } from '../../engine/noise'
 import { GROUND, NX, NY, SEED, barkAcross, barkNode, clumps, crown, yOf, type Pt } from './tree-grow'
 
 // ── the core ──────────────────────────────────────────────────────────────────
-export const CORE_Y = GROUND - 17, CORE_H = 11
+/**
+ * The look the owner picked in #473 (B, the warmer glow): a tall core, and two thirds of the clumps catch a pulse's
+ * red. The other two looks shown there: A is CORE_H = 11 with BLOOM_RED = .34; C is A with LIGHT_R = 42.
+ */
+export const CORE_Y = GROUND - 17, CORE_H = 14
 /** Per bark lattice cell: how strongly it glows from inside (0 = not at all). */
 export const core = new Float32Array(NX * NY)
 for (let at = 0; at < NX * NY; at++) {
@@ -28,7 +32,7 @@ for (let at = 0; at < NX * NY; at++) {
 
 // ── the canopy ────────────────────────────────────────────────────────────────
 /** The share of clumps that catch a pulse's red; the canopy's site spacing (cells). */
-export const BLOOM_RED = .34, STIPPLE = 1.75
+export const BLOOM_RED = .65, STIPPLE = 1.75
 export const LIGHT: Pt = [72, 42], LIGHT_R = 34
 export interface Canopy {
   /** Per site: position, dot size, density (0 rim … 1 heart), backlight (0 … 1 at the light), the crown node it hangs on, its clump. */
