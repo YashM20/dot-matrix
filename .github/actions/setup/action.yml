@@ -11,6 +11,8 @@ runs:
   steps:
     # package.json has no "packageManager" field, so pin pnpm 10 here
     # (pnpm-lock.yaml is lockfileVersion 9.0, which pnpm 9 and 10 both read).
+    # pnpm settings (overrides, onlyBuiltDependencies) live in pnpm-workspace.yaml, which pnpm 10 through 12 read,
+    # so the same lockfile installs frozen on pnpm 10 here and on newer pnpm locally.
     # If "packageManager" is added later, delete `version:`: action-setup fails when both are set and disagree.
     - name: Setup pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
