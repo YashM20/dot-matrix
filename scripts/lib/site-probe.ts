@@ -5,8 +5,8 @@
  */
 import { sleep, type Page } from './cdp'
 
-/** The site's header on any page: the app's top bar, the blog's site nav, the legal pages' nav. */
-export const HEADER = '.topbar, .site-nav, .legal-nav'
+/** The site's header on any page: the app's top bar, or the site bar of the blog, the lab and the legal pages (#40). */
+export const HEADER = '.topbar, .site-bar'
 /** The phone tab bar. */
 export const TABBAR = '.tabbar'
 

@@ -203,6 +203,7 @@ There is no substitute typeface — the bitmap dot-font *is* the typography syst
 | `--board-cols-max` | 3; 4 under `html[data-cards="m"]`; 99 (no cap) under `"s"` | the most columns a board shows at the visitor's CARD SIZE; a dense board shows one more (› Board grid) |
 | `--board-cols-min` | 1; 2 under `html[data-cards="s"]` | the fewest columns a board shows: COMPACT keeps 2 on a phone (› Board grid) |
 | `--measure` | 68ch | longest line of body text |
+| `--measure-essay` | 680 px | the column of the blog, its posts, the lab and the legal pages (`src/essay/essay.css`): prose, figures and the site bar's content line up on it |
 | `--cols` | set where it is used | a column count read by a grid's track math: the board grid's cap (`--board-cols-max`, one more on a dense board; `src/site/app/grid.css`, BROWSE's grid) and the shell screen's dot columns (set inline by `Shell.tsx`, `--d` = one dot) |
 | `--gutter` | `(100cqi − 100%) / 2` | phone: the frame's side margin, from `src/site/mobile/shell.css`; full-bleed strips and the top bar pull out by it and pad back in |
 | `--dot-target-min` / `--dot-hit-min` | `--tap-min`; `--dot-hit-min` is `--tap` on a coarse pointer | an interactive card's accessibility overlay (`src/site/app/input.css`, the essay): the smallest focus box and hit box around a control drawn in dots (`ControlOverlay.tsx`) |

@@ -1,13 +1,14 @@
 /**
  * The blog (GitHub #77, #12): `/blog/` lists every post, `/blog/<slug>/` is one post. Every post uses the essay's
- * shell: its `.essay` measure, type and theme, the site nav, the post line, the hero image (when
+ * shell: its `.essay` measure, type and theme, the site bar, the post line, the hero image (when
  * `public/og/blog/<slug>-hero.png` exists: `scripts/og-blog.ts` draws it), "More posts" and the footer. The essay keeps
  * its own TSX page and figures (`src/essay/Essay.tsx`); the tutorials are markdown (`docs/blog/*.md`, `./Doc.tsx`).
  */
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import meta from 'virtual:blog-meta'
 import { DotTitle } from '../essay/ui/DotTitle'
-import { SiteFoot, SiteNav } from '../essay/ui/SiteNav'
+import { SiteFoot } from '../essay/ui/SiteNav'
+import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { cardBody } from './LiveCard'
 import { BLOG, heroImage, POSTS, postFromPath, postPath, type PostInfo } from './posts'
@@ -55,14 +56,15 @@ const EssayBody = lazy(() => import('../essay/Essay').then(m => ({ default: (({ 
 const DocBody = lazy(() => import('./Doc').then(m => ({ default: m.Doc as Body })))
 
 /**
- * Every blog page: SKIP TO CONTENT, the site nav, the page in `<main>`, the footer. The nav and footer sit outside
- * `<main>`, as in the app, so they count as landmarks and the skip link passes the nav (#187).
+ * Every blog page: SKIP TO CONTENT, the site bar (sticky; on a post it carries the section menu, #40), the page in
+ * `<main>`, the footer. The bar and footer sit outside `<main>`, as in the app, so they count as landmarks and the
+ * skip link passes the nav (#187).
  */
-function Shell({ kind, here, children }: { kind: 'post' | 'blog'; here?: 'blog'; children: ReactNode }) {
+function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode }) {
   return (
     <div className={`essay ${kind}`}>
       <SkipLink />
-      <SiteNav here={here} />
+      <SiteBar here={kind} />
       <main id="main" tabIndex={-1}>{children}</main>
       <Foot />
     </div>
@@ -82,7 +84,7 @@ function PostPage({ post }: { post: PostInfo }) {
 
 function BlogIndex() {
   return (
-    <Shell kind="blog" here="blog">
+    <Shell kind="blog">
       <header className="hero">
         <Hero slug={BLOG.slug} />
         <DotTitle text="Blog" level={1} max={10} smooth />

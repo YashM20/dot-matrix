@@ -32,3 +32,7 @@ export const BackIcon = () => <Svg><path d="m15 18-6-6 6-6" /></Svg>
 export const PrevIcon = () => <Svg><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></Svg>
 /** lucide: arrow-right (next card, next board) */
 export const NextIcon = () => <Svg><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></Svg>
+/** lucide: chevron-down (the site bar's contents menu) */
+export const ChevronDownIcon = () => <Svg><path d="m6 9 6 6 6-6" /></Svg>
+/** lucide: x (close a sheet or a menu) */
+export const CloseIcon = () => <Svg><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Svg>

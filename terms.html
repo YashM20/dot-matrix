@@ -18,12 +18,15 @@
   </head>
   <body>
     <a class="skip-link" href="#main">SKIP TO CONTENT</a>
-    <!-- the nav and footer sit outside the main element, so they count as landmarks and the skip link passes the nav (#187) -->
+    <!-- the site bar and footer sit outside the main element, so they count as landmarks and the skip link passes the nav (#187) -->
     <div class="essay legal">
-      <nav class="legal-nav" aria-label="Site">
-        <a href="/">← MATRIX</a>
-        <span><a href="/privacy">PRIVACY</a><a href="/terms" aria-current="page">TERMS</a></span>
-      </nav>
+      <!-- site-bar -->
+      <header class="site-bar">
+        <a class="brand" href="/" aria-label="MATRIX home"><i class="mark" aria-hidden="true"></i>MATRIX</a>
+        <span class="site-bar-place"><a href="/privacy">PRIVACY</a><a href="/terms" aria-current="page">TERMS</a></span>
+        <nav class="site-bar-nav" aria-label="Site"><a href="/">EXPLORE</a><a href="/about/">ABOUT</a><a href="/blog/">BLOG</a></nav>
+      </header>
+      <!-- /site-bar -->
       <main id="main" tabindex="-1">
       <header class="hero">
         <p class="kicker"><i class="status-dot" aria-hidden="true"></i> MATRIX · TERMS</p>

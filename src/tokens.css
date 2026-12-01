@@ -74,6 +74,7 @@
   --board-cols-max: 3;
   --board-cols-min: 1;
   --measure: 68ch;                      /* body text */
+  --measure-essay: 680px;               /* the blog's and the legal pages' column (src/essay/essay.css): a fixed width for figures and prose */
   --hair-dot: 1px;                      /* dotted hairline: a 1 px dot ... */
   --hair-pitch: 4px;                    /* ... every 4 px */
 

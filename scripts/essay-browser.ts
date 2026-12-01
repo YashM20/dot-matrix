@@ -1,7 +1,8 @@
 /**
  * The launch essay (P6-F, now the post `/blog/dot-matrix-essay/` of blog.html) in headless Chrome over CDP (Node's built-in WebSocket, no deps):
  * loads at 1280 and 375 px without console errors, figures mount only when scrolled near, every figure
- * draws and responds to its input, reduced motion shows stills, no horizontal overflow on phones.
+ * draws and responds to its input, reduced motion shows stills, no horizontal overflow on phones, and the site bar's
+ * section menu (#40) works with a mouse and Escape at both widths.
  * Needs the dev server (`pnpm dev --port 5200`), then `npx tsx scripts/essay-browser.ts [baseUrl]`.
  * Screenshots go to `.snapshots/essay/`. Chrome path: $CHROME, else the usual install paths.
  */
@@ -81,6 +82,29 @@ async function open(width: number, height: number, mobile: boolean, reduced = fa
   return ok
 }
 
+/**
+ * The site bar's section menu (#40), with real input: a click on the indicator opens the contents (a popover; a sheet
+ * on a phone), Escape closes it with focus back on the indicator, and a pick lands on its section under the bar, moves
+ * focus to its heading and sets the address. Ends back at the top of the page.
+ */
+async function sectionMenu(): Promise<{ ok: boolean; detail: string }> {
+  if (!await js(`!!document.querySelector('.site-bar .site-bar-sec')`)) return { ok: false, detail: 'no section indicator in the bar' }
+  const isOpen = () => js(`document.querySelector('.bar-contents').matches(':popover-open')`) as Promise<boolean>
+  const click = async (sel: string) => { const [x, y] = await centre(sel); await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, 1); await mouse('mouseReleased', x, y) }
+  const key = async (key: string, code: number) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code }) }
+  await click('.site-bar-sec'); await sleep(400)
+  const opened = await isOpen(), links = await js(`document.querySelectorAll('.bar-contents nav a').length`) as number
+  await js(`document.querySelector('.bar-contents nav a').focus()`)
+  await key('Escape', 27); await sleep(300)
+  const closed = !await isOpen(), back = await js(`document.activeElement === document.querySelector('.site-bar-sec')`) as boolean
+  await click('.site-bar-sec'); await sleep(400)
+  await click('.bar-contents nav li:nth-child(3) a'); await sleep(1500)
+  const [hash, top, bar, focus, label] = await js(`[location.hash, Math.round(document.getElementById('quantize').getBoundingClientRect().top), Math.round(document.querySelector('.site-bar').getBoundingClientRect().bottom), document.activeElement?.id, document.querySelector('.site-bar-sec-text').textContent]`) as [string, number, number, string, string]
+  await js(`window.scrollTo({ top: 0, behavior: 'instant' })`); await sleep(400)
+  const ok = opened && links === 14 && closed && back && !await isOpen() && hash === '#quantize' && top >= bar - 1 && top < 240 && focus === 'quantize-h' && label.startsWith('03 / 14')
+  return { ok, detail: `open ${opened}, ${links} links, Escape closes ${closed}, focus back ${back}; pick: ${hash}, top ${top} under a bar ending at ${bar}, focus #${focus}, "${label}"` }
+}
+
 try {
   await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable')
   // MAKE is behind a release flag that is off by default (src/site/flags.ts); the IR figure's MAKE link shows with it,
@@ -94,6 +118,8 @@ try {
   const opened = await open(1280, 900, false)
   check('1280: essay.html loads and the dot title draws', opened && await js(`!!document.querySelector('.hero canvas, .hero .dot-svg')`))
   await shot('1280-00-hero')
+  const menu = await sectionMenu()
+  check('1280: the site bar section menu opens, closes on Escape with focus back, and a pick lands on its section', menu.ok, menu.detail)
   const all = await figIds(), first = await mounted()
   check('1280: figures lazy-mount (only those near the first view are mounted at load)', first.length < all.length / 3 && all.join() === ids.join(), `${first.length}/${all.length} mounted at load: ${first.join(', ')}`)
   const transfer = await js(`performance.getEntriesByType('resource').filter(e => e.initiatorType === 'script' || e.name.endsWith('.js') || e.name.includes('.ts') || e.name.includes('.tsx')).length`)
@@ -160,6 +186,8 @@ try {
   // ── phone, 375 ────────────────────────────────────────────────────────────
   await open(375, 812, true)
   await shot('375-00-hero')
+  const sheet = await sectionMenu()
+  check('375: the section sheet opens, closes on Escape with focus back, and a pick lands on its section', sheet.ok, sheet.detail)
   for (const id of ids) {
     const ok = await reach(id), s = await sig(id)
     if (!ok || s.n <= 0) check(`375: ${id} mounts and draws`, false, `${s.n} lit`)
