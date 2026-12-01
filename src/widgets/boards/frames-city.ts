@@ -17,9 +17,11 @@ import { createRaster, type Raster } from '../../engine/raster/raster'
 import { dilate } from '../../engine/raster/ops'
 import { hash01, smoothstep } from '../../engine/math'
 import { dsin, TAU } from '../../engine/noise/dmath'
+import { H, W, Y0, disc, plane, skyRow, type Plane } from './frames-skyline'
 
-/** The glass in card cells: 192 wide, 98 tall, from card row 10. The loop is 20 s. */
-export const W = 192, H = 98, Y0 = 10, P = 20
+/** The glass in card cells: 192 wide, 98 tall, from card row 10 (`./frames-skyline.ts`). The loop is 20 s. */
+export { W, H, Y0 }
+export const P = 20
 /** Plane margin (cells) either side, so a swaying plane never shows its edge. */
 const M = 8, WW = W + 2 * M
 /** The street line (towers stand on it) and the sill (the panes end above it). */
@@ -34,49 +36,21 @@ export const sway = (d: number, lt: number) => SWAY[d] * dsin(TAU * lt / P)
 /** Whole-cell sway for the planes drawn on card cells (windows), so a window never smears across two cells. */
 export const swayCell = (d: number, lt: number) => Math.round(sway(d, lt))
 
-// ── the planes: towers and their windows ──────────────────────────────────────
-interface Plane { mask: Uint8Array; win: Float32Array; lens: Raster }
-const plane = (): Plane => ({ mask: new Uint8Array(WW * H), win: new Float32Array(WW * H), lens: createRaster({ cols: WW, rows: H }) })
-const far = plane(), mid = plane(), near = plane()
-export const planes = [far, mid, near]
-const put = (p: Plane, x: number, y: number, v: number) => {
-  const c = x + M
-  if (c >= 0 && c < WW && y >= 0 && y < H) p.win[y * WW + c] = Math.max(p.win[y * WW + c], v)
-}
-/** A tower: its silhouette, then a regular window grid (2 cells across, `pitch` down), some floors dark, some windows off. */
-function tower(p: Plane, x0: number, w: number, top: number, pitch: number, lit: number, v0: number, k: number) {
-  for (let y = Math.max(0, top); y < STREET; y++) for (let x = Math.max(-M, x0); x < Math.min(W + M, x0 + w); x++) p.mask[y * WW + x + M] = 1
-  for (let y = top + 2, f = 0; y < STREET - 2; y += pitch, f++) {
-    const floor = hash01(k, f, 458) < .82
-    for (let x = x0 + 1 + (w & 1); x < x0 + w - 1; x += 2) if (floor && hash01(x, y, 459) < lit) put(p, x, y, v0 + (1 - v0) * hash01(x, y, 460))
-  }
-}
+// ── the planes: towers and their windows (the shared skyline) ─────────────────
+interface Lens { lens: Raster }
+const far = plane(W, H, M), mid = plane(W, H, M), near = plane(W, H, M)
+export const planes: (Plane & Lens)[] = [far, mid, near].map(p => Object.assign(p, { lens: createRaster({ cols: WW, rows: H }) }))
+// far towers: narrow and dimmer, windows every 2 rows, setbacks on some; two tall ones break the line
+const farRow = skyRow(far, { seed: 457, base: STREET, width: [6, 12], top: [34, 54], gap: [0, 4], tall: { 3: 20, 10: 24 }, setback: .4, windows: { px: 2, py: 2, lit: .55, v0: .6, darkFloors: .18 } })
+// blocks: wider and lower, in front; brighter windows every 3 rows
+const midRow = skyRow(mid, { seed: 461, base: STREET, x0: -M + 4, width: [12, 22], top: [48, 66], gap: [5, 13], setback: .5, windows: { px: 2, py: 3, lit: .5, v0: .8 } })
 /** Rooftop lights: white, blinking 0.5 s in every 2.5 s (2.5 s divides the loop), each on its own phase. */
-export const beacons: [number, number, number][] = []
-{
-  // far towers: narrow, dimmer, windows every 2 rows; two tall ones break the line
-  let x = -M, k = 0
-  while (x < W + M) {
-    const w = 6 + Math.floor(hash01(k, 1, 457) * 7), tall = k === 3 || k === 10, top = tall ? 20 + Math.floor(hash01(k, 2, 457) * 6) : 36 + Math.floor(hash01(k, 2, 457) * 20)
-    tower(far, x, w, top, 2, .55, .6, k)
-    if (tall || hash01(k, 3, 457) < .3) beacons.push([x + (w >> 1), top - 1, hash01(k, 4, 457) * 2.5])
-    if (tall) for (let y = top - 6; y < top; y++) far.mask[y * WW + x + (w >> 1) + M] = 1
-    x += w + 2 + Math.floor(hash01(k, 5, 457) * 6); k++
-  }
-}
+export const beacons: [number, number, number][] = [
+  ...farRow.filter(t => t.tip[1] < 30 || hash01(t.id, 3, 457) < .3).map((t): [number, number, number] => [t.tip[0], t.tip[1], hash01(t.id, 4, 457) * 2.5]),
+  ...midRow.filter(t => hash01(t.id, 3, 461) < .35).map((t): [number, number, number] => [t.tiers[0][0] + 1, t.top - 1, hash01(t.id, 4, 461) * 2.5]),
+]
 /** Signs on the blocks: bokeh discs part way up. */
-const signs: [number, number][] = []
-{
-  // blocks: wider and lower, in front; brighter windows every 3 rows
-  let x = -M + 4, k = 0
-  while (x < W + M) {
-    const w = 12 + Math.floor(hash01(k, 1, 461) * 11), top = 48 + Math.floor(hash01(k, 2, 461) * 18)
-    tower(mid, x, w, top, 3, .5, .8, 100 + k)
-    if (hash01(k, 3, 461) < .35) beacons.push([x + 2, top - 1, hash01(k, 4, 461) * 2.5])
-    if (hash01(k, 5, 461) < .4) signs.push([x + (hash01(k, 6, 461) < .5 ? 1 : w - 2), top + 6])
-    x += w + 5 + Math.floor(hash01(k, 7, 461) * 9); k++
-  }
-}
+const signs: [number, number][] = midRow.filter(t => hash01(t.id, 5, 461) < .4).map(t => [hash01(t.id, 6, 461) < .5 ? t.x0 + 1 : t.x0 + t.w - 2, t.top + 6])
 
 // ── lights: bokeh discs on the lattice ───────────────────────────────────────
 /** A light: centre (glass cells), disc radius, brightness, plane, and how it moves (cars). */
@@ -87,9 +61,9 @@ export const RED_LIGHT: Light = { x: 70, y: 63, r: 6, v: 1, d: 2, red: true }
 {
   for (const [x, y] of signs) lights.push({ x, y, r: 3.2, v: .75, d: 1 })
   // the row of street lights along the street, small and bright
-  for (let i = 0; i < 14; i++) lights.push({ x: 4 + i * 14.2 + hash01(i, 1, 465) * 3, y: STREET - 3, r: 3.2 + 1.2 * hash01(i, 2, 465), v: 1, d: 2 })
+  for (let i = 0; i < 14; i++) lights.push({ x: 4 + i * 14.2 + hash01(i, 1, 465) * 3, y: STREET - 3, r: 3.8 + 1.4 * hash01(i, 2, 465), v: 1, d: 2 })
   // big soft discs at street level: shop fronts and nearer lamps, a few sizes, overlapping the row
-  for (const [x, y, r, v] of [[14, 78, 15, 1], [50, 86, 10, .85], [82, 74, 8, .8], [152, 80, 17, 1], [184, 70, 10, .85], [112, 86, 9, .75], [66, 60, 6, .7], [172, 50, 5, .6]]) lights.push({ x, y, r, v, d: 2 })
+  for (const [x, y, r, v] of [[14, 78, 15, 1], [50, 86, 10, .85], [82, 74, 8, .8], [152, 80, 17, 1], [184, 70, 10, .85], [112, 86, 9, .75], [66, 60, 6, .7], [172, 50, 5, .6], [32, 74, 7, .85], [98, 79, 12, .9], [134, 84, 8, .8], [140, 72, 6, .75], [118, 70, 5, .7], [4, 68, 5, .65]]) lights.push({ x, y, r, v, d: 2 })
   // one lamp just above the frame: a huge dim disc in the top corner
   lights.push({ x: 168, y: 2, r: 15, v: .3, d: 2 })
   // two lanes of cars, crossing in whole loops (speed × loop = a whole number of spans, so the wrap is exact)
@@ -102,14 +76,13 @@ export function lightAt(l: Light, lt: number): [number, number] {
   const [v, span] = l.car, x = (((l.x + v * lt) % span) + span) % span - (span - W) / 2
   return [x + sway(l.d, lt), l.y]
 }
-/** A bokeh disc's value at distance q (in radii) from its centre: a bright core falling smoothly to nothing at the rim. */
-export const disc = (q: number, r: number) => (q >= 1 + .8 / r ? 0 : 1 - smoothstep(.1, 1 + .8 / r, q))
+export { disc }
 
 // ── the lens image: every plane sharp, lights as points, dilated ─────────────
 {
   for (const [i, p] of planes.entries()) {
     const d = p.lens.data
-    for (let k = 0; k < d.length; k++) d[k] = p.win[k]
+    for (let k = 0; k < d.length; k++) d[k] = p.lit[k] ? p.win[k] : 0
     for (const l of lights) if (l.d === i && !l.car && !l.red) {
       const s = Math.max(1.2, l.r * .3)
       for (let y = Math.floor(l.y - s); y <= l.y + s; y++) for (let x = Math.floor(l.x - s); x <= l.x + s; x++) {
@@ -135,10 +108,10 @@ export function lensAt(x: number, y: number, lt: number): [v: number, red: boole
 }
 /** Window value at glass cell (x, y), with each plane at its whole-cell sway `off` (0 = no window). */
 export function windowAt(x: number, y: number, off: readonly number[]): number {
-  const i = y * WW + M, b = mid.win[i + x - off[1]] ?? 0
-  return mid.mask[i + x - off[1]] ? b : far.win[i + x - off[0]] ?? 0
+  const i = y * WW + M, b = mid.lit[i + x - off[1]] ? mid.win[i + x - off[1]] : 0
+  return mid.mask[i + x - off[1]] ? b : far.lit[i + x - off[0]] ? far.win[i + x - off[0]] : 0
 }
 /** Is glass cell (x, y) inside a tower's silhouette? */
 export const builtAt = (x: number, y: number, off: readonly number[]) => !!(far.mask[y * WW + x - off[0] + M] || mid.mask[y * WW + x - off[1] + M])
 /** Sky glow over the city (a halftone value): faint up high, strongest toward the street. */
-export const skyGlow = (y: number) => (y >= STREET ? .3 : .1 + .42 * smoothstep(4, 66, y))
+export const skyGlow = (y: number) => (y >= STREET ? .3 : .12 + .72 * smoothstep(8, 54, y))

@@ -1179,7 +1179,8 @@ var catalog = [
   ["world-quakes", "5wje9xbw", "world"],
   ["world-daynight", "z7ybwwt8", "world"],
   ["tree-timelines", "mj9wjw68", "tree"],
-  ["frames-rain", "2zm3qaqb", "frames"]
+  ["frames-rain", "2zm3qaqb", "frames"],
+  ["frames-city", "4pj395sn", "frames"]
 ];
 
 // src/lib/likes/site.ts

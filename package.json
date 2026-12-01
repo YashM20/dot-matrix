@@ -1,6 +1,7 @@
 {
   "name": "dot-matrix",
   "private": true,
+  "packageManager": "pnpm@12.23.0",
   "version": "0.0.0",
   "license": "MIT",
   "type": "module",
@@ -52,11 +53,5 @@
     "tsx": "^4.20.0",
     "typescript": "~6.0.2",
     "vite": "^8.2.4"
-  },
-  "pnpm": {
-    "overrides": {
-      "source-map-js": "^1.2.2",
-      "minimatch@<11.0.1": "^11.0.1"
-    }
   }
 }

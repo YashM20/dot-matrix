@@ -1,0 +1,10 @@
+# pnpm settings (pnpm 12, pinned by "packageManager" in package.json; pnpm 11+ ignores the old "pnpm" field).
+# Settings only: the site is one package. mcp/ has its own pnpm-workspace.yaml and lockfile.
+overrides:
+  source-map-js: ^1.2.2
+  minimatch@<11.0.1: ^11.0.1
+
+# Their install scripts never run; pnpm 12 fails the install on builds nobody has decided on.
+allowBuilds:
+  core-js: false
+  esbuild: false

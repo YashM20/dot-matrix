@@ -261,4 +261,5 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "world-daynight": ["Day and Night", "day night terminator sun map clock"],
   "tree-timelines": ["World Tree", "tree world tree timelines branches roots growth space colonisation l-system animated control"],
   "frames-rain": ["Rain Window", "rain window city night bokeh drops fog anime background animated control"],
+  "frames-city": ["Night City", "city night skyline towers river train traffic beacon anime background animated control"],
 }

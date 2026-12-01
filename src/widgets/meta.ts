@@ -399,4 +399,5 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'tree-timelines': ['A world tree where every branch is a timeline. New ones sprout, old ones fade, and a tap splits one from any branch.', 'tree world tree timelines branches roots growth space colonisation l-system animated control'],
   // frames: background shots in dots
   'frames-rain': ['A night city through rainy glass. Each drop shows the street flipped. Drag to wipe the fog, tap to knock drops loose.', 'rain window city night bokeh drops fog anime background animated control'],
+  'frames-city': ['A city at night across a river, in three layers of towers. Drag to pan, tap a tower to switch its windows off and on.', 'city night skyline towers river train traffic beacon anime background animated control'],
 }

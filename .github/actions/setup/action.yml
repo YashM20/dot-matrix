@@ -1,4 +1,4 @@
-# Shared by every CI job: pnpm 10, Node 22 with the pnpm store cache, and a frozen install.
+# Shared by every CI job: pnpm (pinned by "packageManager" in package.json), Node 22 with the pnpm store cache, and a frozen install.
 # Run actions/checkout first (a local action lives in the checkout).
 name: Setup
 description: pnpm, Node with the pnpm store cache, and pnpm install --frozen-lockfile
@@ -9,13 +9,10 @@ inputs:
 runs:
   using: composite
   steps:
-    # package.json has no "packageManager" field, so pin pnpm 10 here
-    # (pnpm-lock.yaml is lockfileVersion 9.0, which pnpm 9 and 10 both read).
-    # If "packageManager" is added later, delete `version:`: action-setup fails when both are set and disagree.
+    # pnpm comes from "packageManager" in package.json (the same pnpm 12 as local machines and Vercel).
+    # Don't add `version:` here: action-setup fails when it disagrees with "packageManager".
     - name: Setup pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      with:
-        version: 10
 
     - name: Setup Node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

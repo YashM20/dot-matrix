@@ -29,7 +29,7 @@ const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle',
 const FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, RED = 5
 const toneByValue = (v: number) => (v > .82 ? VALUE : v > .55 ? IDLE : v > .3 ? MID : FAINT)
 /** Fog dither density over open sky and over a tower (the towers stay darker, so the skyline reads through fog). */
-const FOG_SKY = .16, FOG_TOWER = .035
+const FOG_SKY = .16, FOG_TOWER = .015
 
 /** Look variants for the owner to compare (PR shots): fog strength, bokeh gain, drop lens strength. */
 export interface Look { fog: number; bokeh: number; lens: number }
