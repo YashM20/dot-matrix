@@ -11,8 +11,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ThemeControls, type ThemePreview } from '../../components/theme/ThemePicker'
 import { useTheme } from '../theme/useTheme'
-import '../app/ring.css'
-import '../theme/wipe.css'
+// ring.css and wipe.css come through bar-theme.css's @import (inlined): a JS import would split them into a stylesheet
+// shared with the app's first load, a second render-blocking file on every app page
 import './bar-theme.css'
 
 export function ThemePanel() {

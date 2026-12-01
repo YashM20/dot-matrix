@@ -1,5 +1,13 @@
 /* The site bar's THEME popover body (./ThemePanel.tsx, with its lazy chunk): the app's theme controls
-   (src/components/theme/picker.css) at the bar's sizes. The popover box and its place are in ./site-bar.css. */
+   (src/components/theme/picker.css) at the bar's sizes. The popover box and its place are in ./site-bar.css. The
+   switches' dotted outline and the switch moment come in as copies (inlined @imports; see ThemePanel.tsx). */
+@import '../app/ring.css';
+@import '../theme/wipe.css';
+
+/* the page's prose rules stop at the popover (the legal pages give every p a bottom margin) */
+.bar-theme .theme-ctl p {
+  margin: 0
+}
 
 /* touch: every row and swatch a --tap target, the swatches four to a row (eight would not fit a phone) */
 @media (pointer: coarse) {
@@ -8,8 +16,10 @@
     min-height: var(--tap)
   }
 
+  /* each swatch stays a circle in the middle of its column, so the picked one's halo is round */
   .bar-theme .theme-ctl .theme-swatches {
-    grid-template-columns: repeat(4, 1fr)
+    grid-template-columns: repeat(4, 1fr);
+    justify-items: center
   }
 
   .bar-theme .theme-ctl .theme-swatches button {

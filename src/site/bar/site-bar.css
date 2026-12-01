@@ -211,3 +211,8 @@ html {
     .bar-contents:popover-open { opacity: 0; translate: 0 var(--space-6) }
   }
 }
+
+/* the narrowest phones: the brand keeps its mark only (the link's label still names it), so the nav and THEME fit */
+@media (max-width: 360px) {
+  .site-bar .brand { gap: 0; font-size: 0; letter-spacing: 0 }
+}
