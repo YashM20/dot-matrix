@@ -144,7 +144,7 @@ html {
 @media (pointer: coarse) {
   .site-bar .brand, :is(.site-bar-nav, .site-bar-place) a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding-block: 0 }
   :is(.site-bar-nav, .site-bar-place) a { min-width: var(--tap) }
-  .site-bar-sec { min-height: 36px }
+  .site-bar-sec { min-height: var(--tap) }
   .bar-contents nav a { min-height: var(--tap) }
 }
 
