@@ -31,6 +31,7 @@ export const DET_PATHS = [
   'src/engine/sdf3d/', 'src/widgets/boards/scenes', // IQ8: 3D SDFs, the tracer, shadows, fog and light (#69) and the scenes board
   'src/engine/charts/', 'src/widgets/boards/charts', // #132: chart scales, marks, motion and readouts, and the charts board
   'src/engine/astro/', // #126: moon phase, sun times, the tide model and time zones of the watch faces
+  'src/widgets/boards/frames', // #457: the rain window's city, rain schedule and glass, so its loop hashes the same in every engine
 ] as const
 
 const BANNED = /\bMath\.(random|sin|cos|tan|asin|acos|atan|atan2|hypot|exp|expm1|log|log1p|log2|log10|pow|cbrt|sinh|cosh|tanh)(?![\w$])/

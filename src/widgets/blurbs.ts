@@ -45,6 +45,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   watch: 'Eight smartwatch faces in dots: hands, big digits, moon, tide, sun, world time and steps. The last card wears them all.',
   world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
   tree: 'A world tree in dots where every branch is a timeline. Tap a branch to split a new one and watch the old ones fall away.',
+  frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass: wipe the fog and knock the drops loose.',
 }
 
 export const groupBlurbs: Record<BoardGroupId, string> = {

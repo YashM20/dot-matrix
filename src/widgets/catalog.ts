@@ -262,4 +262,5 @@ export const catalog: readonly CatalogRow[] = [
   ['world-quakes', '5wje9xbw', 'world'],
   ['world-daynight', 'z7ybwwt8', 'world'],
   ['tree-timelines', 'mj9wjw68', 'tree'],
+  ['frames-rain', '2zm3qaqb', 'frames'],
 ]

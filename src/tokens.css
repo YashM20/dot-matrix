@@ -64,6 +64,8 @@
      100cqi is the page's width without the scrollbar (body is the inline-size container); 100vw would count it */
   --frame-inset: calc(max(0px, (100cqi - var(--frame-max)) / 2) + var(--frame-pad));
   --card-max: min(62svh, 520px);        /* a board never shows a card taller than ~62% of the screen */
+  /* a wide board's 16:9 card: as wide as fits a card no taller than 62svh (padding included), up to the frame */
+  --card-max-wide: calc((62svh - 2 * var(--spacing-cardPad)) * 16 / 9 + 2 * var(--spacing-cardPad));
   /* board density (BoardMeta.density): the narrowest a card gets before the grid drops a column. The grid
      queries in src/site/app/grid.css mirror these numbers: change both together (DESIGN.md › Board grid) */
   --card-min-hero: 340px;               /* showpieces: 3 columns in the frame, 2 on a tablet; pair boards stop at 2 */

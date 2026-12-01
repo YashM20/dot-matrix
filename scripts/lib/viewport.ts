@@ -36,9 +36,9 @@ export const VIEWPORTS: readonly Viewport[] = [
 /** DotCanvas's IntersectionObserver root margin (src/components/DotCanvas.tsx `useOnScreen`). */
 export const LIVE_MARGIN = 64
 const GAP = 16
-const CARD_MIN: Record<BoardDensity, number> = { hero: 340, pair: 340, standard: 240, dense: 200 }
+const CARD_MIN: Record<BoardDensity, number> = { hero: 340, pair: 340, standard: 240, dense: 200, wide: 340 }
 /** LARGE: at most 3 columns, one more on a dense board (src/tokens.css `--board-cols-max`), 2 on a pair board. */
-const COLS_MAX: Record<BoardDensity, number> = { hero: 3, pair: 2, standard: 3, dense: 4 }
+const COLS_MAX: Record<BoardDensity, number> = { hero: 3, pair: 2, standard: 3, dense: 4, wide: 1 }
 
 export interface BoardGrid { cols: number; card: number; slot: number; pitch: number; rows: number }
 
@@ -48,7 +48,9 @@ export function boardGrid(density: BoardDensity, v: Viewport): BoardGrid {
   const pad = Math.min(40, Math.max(16, v.w * .03)), width = v.w - 2 * pad - v.scrollbar
   let cols = 1
   for (let n = COLS_MAX[density]; n > 1; n--) if (n * CARD_MIN[density] + (n - 1) * GAP <= width) { cols = n; break }
-  const card = Math.min((width - (cols - 1) * GAP) / cols, Math.min(.62 * v.h, 520)), slot = card + v.rowExtra, pitch = slot + GAP
+  // a wide board's card is 16:9 (src/site/app/grid.css): its height is what the live band sees
+  const card = density === 'wide' ? Math.min(width, (.62 * v.h - 32) * 16 / 9 + 32) * 9 / 16 : Math.min((width - (cols - 1) * GAP) / cols, Math.min(.62 * v.h, 520))
+  const slot = card + v.rowExtra, pitch = slot + GAP
   return { cols, card, slot, pitch, rows: bandRows(v.h + 2 * LIVE_MARGIN, slot, pitch) }
 }
 

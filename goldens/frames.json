@@ -1,0 +1,17 @@
+{
+ "about": "FNV-1a 32 of the sorted quantized dot list per preset on the frames board (scripts/golden.ts). Re-baseline with `pnpm golden` when a change is intended.",
+ "presets": {
+  "frames-rain": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "ae54748b",
+    "dots": 13724
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "b4beadad",
+    "dots": 13765
+   }
+  }
+ }
+}
