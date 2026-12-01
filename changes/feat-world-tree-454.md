@@ -1,0 +1,2 @@
+visitor: A new WORLD TREE board in PLAY grows a tree in dots where every branch is a timeline: new ones sprout and old ones fade, and a tap splits a new one from the branch you touch.
+engineering: Lazy /tree/ board with one card grown by space colonisation and L-system sprigs on engine/life/grow.ts, a 30 s loop that wraps bit-equal, tap and keyboard splits kept on the main thread, and scripts/tree.ts in verify (#454).
