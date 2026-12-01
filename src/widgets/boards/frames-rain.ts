@@ -14,7 +14,7 @@
  */
 import { clamp, hash01, smoothstep } from '../../engine/math'
 import { valueNoise2 } from '../../engine/noise/value'
-import { H, P, SILL, W, onPane } from './frames-city'
+import { H, P, RED_LIGHT, SILL, W, onPane } from './frames-city'
 
 const mod = (x: number, m: number) => ((x % m) + m) % m
 /** A point of a baked run: seconds since it started sliding, centre (glass cells), radius. */
@@ -63,14 +63,16 @@ export const wipeHeal = (tau: number) => smoothstep(2, 12, tau)
 
 // ── still drops ───────────────────────────────────────────────────────────────
 /**
- * Still drops, every one round: six big ones (8 to 11 cells), medium ones on a jittered 12 × 5 grid (4 to 7 cells),
+ * Still drops, every one round: six big ones (8 to 11 cells), medium ones on a jittered 12 × 5 grid (5 to 7 cells),
  * then many small ones (3 cells), some of which land through the loop. None overlaps another, and none sits on the
  * mullion or the sill.
  */
 interface Slot { x: number; y: number; r: number; born: number; life: number; regrow: number }
 export const slots: Slot[] = []
 const RING = [[1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7], [0, -1], [.7, -.7]]
+/** Drops of 4 cells and up keep off the traffic light, so its red disc stays whole (the drops round it show it flipped). */
 const fits = (x: number, y: number, r: number) => RING.every(([a, b]) => onPane(Math.round(x + a * r), Math.round(y + b * r)))
+  && (r < 1.95 || (x - RED_LIGHT.x) ** 2 + (y - RED_LIGHT.y) ** 2 > (RED_LIGHT.r + r + 4) ** 2)
   && slots.every(q => (q.x - x) ** 2 + (q.y - y) ** 2 > (q.r + r + 1.5) ** 2)
 const add = (x: number, y: number, r: number, k: number, lands: boolean) => {
   if (fits(x, y, r)) slots.push({ x, y, r, born: lands ? hash01(k, 3, 482) * P : 0, life: lands ? 8 + 9 * hash01(k, 4, 482) : P, regrow: 3 + 4 * hash01(k, 6, 482) })
