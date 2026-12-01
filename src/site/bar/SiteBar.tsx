@@ -3,7 +3,7 @@
  * tokens, sticky (`./site-bar.css`). The brand goes home; the place slot holds the section indicator on a post;
  * the nav marks where you are with `aria-current`. privacy.html and terms.html carry a static copy of the same markup
  * (`scripts/site/site-bar.ts` writes it from `./items.ts` and `pnpm check` keeps it in step).
- * `end`: a slot after the nav, for controls the bar gains later (a theme control, #34).
+ * `end`: a slot after the nav for the bar's controls: the THEME button (`./BarTheme.tsx`, #34) on every page that has one.
  */
 import type { ReactNode } from 'react'
 import { flag } from '../flags'

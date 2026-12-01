@@ -60,9 +60,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile']],
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile']],
-  ['src/lab/**', ['csp']], ['src/legal/**', ['layout', 'csp', 'a11y-phone']],
-  ['privacy.html', ['layout', 'csp', 'a11y-phone']], ['terms.html', ['layout', 'csp', 'a11y-phone']],
-  ['src/site/bar/**', ['essay', 'layout', 'layout-narrow', 'csp', 'a11y', 'a11y-phone']], ['scripts/site/site-bar.ts', ['layout', 'a11y-phone']],
+  ['src/lab/**', ['csp']], ['src/legal/**', ['essay', 'layout', 'csp', 'a11y-phone']],
+  ['privacy.html', ['essay', 'layout', 'csp', 'a11y-phone']], ['terms.html', ['essay', 'layout', 'csp', 'a11y-phone']],
+  ['src/site/bar/**', ['essay', 'layout', 'layout-narrow', 'csp', 'a11y', 'a11y-phone']], ['scripts/site/site-bar.ts', ['essay', 'layout', 'a11y-phone']],
   ['src/site/SkipLink.tsx', ['nav', 'a11y-phone', 'a11y-keys']], ['src/site/skip-link.css', ['nav', 'a11y-phone', 'a11y-keys']], ['src/data/**', ['csp', 'mobile-boards']],
 
   // boards: every board's card at 375 px and under the CSP, plus the board's own probe

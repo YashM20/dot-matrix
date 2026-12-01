@@ -1,0 +1,28 @@
+/* The site bar's THEME popover body (./ThemePanel.tsx, with its lazy chunk): the app's theme controls
+   (src/components/theme/picker.css) at the bar's sizes. The popover box and its place are in ./site-bar.css. */
+
+/* touch: every row and swatch a --tap target, the swatches four to a row (eight would not fit a phone) */
+@media (pointer: coarse) {
+  .bar-theme .theme-ctl .theme-seg button,
+  .bar-theme .theme-ctl :is(.theme-share, .theme-contrast) {
+    min-height: var(--tap)
+  }
+
+  .bar-theme .theme-ctl .theme-swatches {
+    grid-template-columns: repeat(4, 1fr)
+  }
+
+  .bar-theme .theme-ctl .theme-swatches button {
+    min-width: var(--tap);
+    min-height: var(--tap)
+  }
+
+  .bar-theme .theme-hue {
+    height: var(--tap)
+  }
+
+  .bar-theme .theme-disc {
+    width: 22px;
+    height: 22px
+  }
+}

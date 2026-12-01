@@ -1,12 +1,14 @@
 /**
  * ABOUT (UX U3, docs/UX-PLAN.md §4.1): what this is, the essay, shortcuts and URL params, and the visitor
- * changelog (the old LOG tab). A lazy chunk, like every view but EXPLORE.
+ * changelog (the old LOG tab). A lazy chunk, like every view but EXPLORE. Its heading is a board title: ABOUT in the
+ * engine's dot type, MATRIX as the mono label beside it (#34).
  */
 import { SHELL_KEYS, SHORTCUTS, URL_PARAMS, type Shortcut } from '../site/shortcuts'
 import { Changelog } from './Changelog'
 import { useFlag } from '../site/useFlag'
 import { useBlurbs } from './useBlurbs'
 import { ConceptCredit } from './ConceptCredit'
+import { BoardTitle } from './DotName'
 
 const Keys = ({ title, rows }: { title: string; rows: readonly Shortcut[] }) => <div className="about-keys">
   <h3>{title}</h3>
@@ -18,7 +20,7 @@ export function About() {
   return <>
     <section className="about-intro" aria-labelledby="about-title">
       <p className="about-flavour" aria-hidden="true">CONFIGURATION 01 · STATUS: NOMINAL</p>
-      <h2 id="about-title" className="log-title">MATRIX · ABOUT</h2>
+      <BoardTitle title="ABOUT: MATRIX" id="about-title" />
       <p className="about-lede">MATRIX runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that
         says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or
         WebGL) draws them, live. {make ? 'EXPLORE has the boards; MAKE lets you tune a preset, compose a card from layers, write a field program or paint dots by hand.' : 'EXPLORE has the boards.'}</p>

@@ -6,6 +6,7 @@ import { lazy, useEffect, type ComponentType, type ReactNode } from 'react'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { Figure } from '../essay/ui/Lazy'
 import { SiteFoot } from '../essay/ui/SiteNav'
+import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { EXPERIMENTS } from './experiments'
 import { scrollToHash } from '../site/safe-url'
@@ -29,7 +30,7 @@ export function Lab() {
     // the bar and footer sit outside <main>, after SKIP TO CONTENT, as on the blog (#187)
     <div className="essay lab">
       <SkipLink />
-      <SiteBar here="lab" />
+      <SiteBar here="lab" end={<BarTheme />} />
       <main id="main" tabIndex={-1}>
         <header className="hero">
           <DotTitle text="Lab" level={1} max={10} smooth />

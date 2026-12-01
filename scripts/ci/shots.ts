@@ -9,7 +9,8 @@
  * `dark_signal`. Options, from a fixed list (no script comes from the input): `2x` (device scale 2), `xray` (the
  * xray flag on), `more` (click the widget page's MORE), `card-more` (click the first card row's MORE; the shot is the
  * viewport, the row in its middle), `other-tab` (another tab saves the editor's document, so the two-tab note shows),
- * `display` (the header's DISPLAY ▾ menu), `theme` (the header's THEME popover), `tools` (the phone TOOLS sheet,
+ * `display` (the header's DISPLAY ▾ menu), `theme` (the header's THEME popover), `bar-theme` (the site bar's THEME popover on
+ * the blog, a post or a legal page, #34), `tools` (the phone TOOLS sheet,
  * scrolled to its skin list) and `boards` (the BOARDS sheet, scrolled to its ENGINE group); `card-more`, `display`, `theme`,
  * `tools` and `boards` capture the viewport only, e.g. `/@1280@dark@display`, `/@390@light@tools`. `focus` puts the
  * keyboard focus ring on the page's first toolbar button, else the first card row action (the viewport, the control in
@@ -35,10 +36,10 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'more', 'card-more', 'other-tab', 'display', 'theme', 'tools', 'boards', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked'] as const
+const OPTIONS = ['2x', 'xray', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'tools', 'boards', 'focus', 'press', 'press-multi']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'focus', 'press', 'press-multi']
 
 /** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
 const boardChunks = (): string[] => {
@@ -49,6 +50,7 @@ const boardChunks = (): string[] => {
 const STATES: Partial<Record<Option, { press: string; open: string; then?: string }>> = {
   display: { press: '.skin-switch .skin-menu-btn', open: `!!document.querySelector('.skin-menu [role=menuitemradio]')` },
   theme: { press: '.theme-switch .theme-menu-btn', open: `!!document.querySelector('.theme-pop .theme-seg [role=radio]')` },
+  'bar-theme': { press: '.site-bar .site-bar-theme', open: `!!document.querySelector('#bar-theme .theme-seg [role=radio]')` },
   tools: { press: '.tabbar button[aria-haspopup="dialog"]', open: `!!document.querySelector('.tools-sheet .skin-list [role=radio]')`, then: `document.querySelector('.tools-sheet .skin-list')?.scrollIntoView({ block: 'center' })` },
   boards: { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')`, then: `document.querySelector('.board-sheet #bs-engine')?.scrollIntoView({ block: 'start' })` },
 }
