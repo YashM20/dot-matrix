@@ -1,7 +1,5 @@
 # pnpm settings for the MCP package, which installs on its own with its own lockfile.
 # This file also keeps pnpm from treating the repo root as this package's workspace.
-# esbuild may run its install script: pnpm 10 reads onlyBuiltDependencies, pnpm 11+ reads allowBuilds.
-onlyBuiltDependencies:
-  - esbuild
+# esbuild may run its install script.
 allowBuilds:
   esbuild: true
