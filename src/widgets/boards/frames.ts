@@ -22,6 +22,7 @@ import { marching, rr, circle, ui } from '../dot-controls'
 import { H, P, W, Y0 } from './frames-city'
 import { V, WIPE_R, fogLevel, knock, resetRain, wetAt, wipe } from './frames-rain'
 import { GRID, glassLayers, paint } from './frames-glass'
+import { framesCity } from './frames-night-card'
 
 const T = layoutFor(GRID)
 /** Loop time of board time t, on a 1/120 s grid so t and t + P give the same value. */
@@ -102,6 +103,6 @@ export const framesRain: WidgetPreset = {
   ],
   layers: rainLayers,
 }
-export const framesBoard: WidgetPreset[] = [framesRain]
+export const framesBoard: WidgetPreset[] = [framesRain, framesCity]
 /** The visitor's marks, for the checks. */
 export { V as framesMarks }

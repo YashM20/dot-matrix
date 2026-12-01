@@ -474,6 +474,7 @@ By Martin Kleppe.
 
 By Yukino Ohmura.
 
+- Night City (`frames-city`), board `/frames/`: mood: a night city made of dots
 - Rain Window (`frames-rain`), board `/frames/`: mood: a night city made of dots
 
 ### [Vera Molnár](https://en.wikipedia.org/wiki/Vera_Moln%C3%A1r)
