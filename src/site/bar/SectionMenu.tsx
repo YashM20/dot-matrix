@@ -41,6 +41,21 @@ function useCurrent(sections: readonly BarSection[]): number {
 
 const ID = 'bar-contents'
 
+/**
+ * Scrolls a section to the top (under the bar: the page's scroll padding). Figures above it mount as the page passes
+ * them and change height mid-scroll, so a smooth scroll can end off target: once it ends (or after a second where
+ * `scrollend` is missing) it lines up again, instantly. After that the browser's scroll anchoring holds it.
+ */
+function land(el: HTMLElement) {
+  const behavior = scrollBehavior()
+  el.scrollIntoView({ behavior, block: 'start' })
+  if (behavior !== 'smooth') return
+  let done = false
+  const again = () => { if (done) return; done = true; removeEventListener('scrollend', again); el.scrollIntoView({ behavior: 'instant', block: 'start' }) }
+  addEventListener('scrollend', again, { once: true })
+  setTimeout(again, 1000)
+}
+
 /** `site`: the bar's nav links, repeated at the foot of the phone sheet (the bar hides them there to make room). */
 export function SectionMenu({ sections, site }: { sections: readonly BarSection[]; site: ReactNode }) {
   const cur = useCurrent(sections), pop = useRef<HTMLDivElement>(null)
@@ -58,7 +73,7 @@ export function SectionMenu({ sections, site }: { sections: readonly BarSection[
     const to = document.getElementById(`${id}-h`) ?? el
     if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1')
     to.focus({ preventScroll: true })
-    el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+    land(el)
   }
 
   return (
