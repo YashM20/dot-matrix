@@ -88,7 +88,8 @@ export const worldQuakes: WidgetPreset = {
       }
     }
     const s = ui(ctx, 'pick')
-    if (s.focus) out.push(marching(rr(1, QMAP.y0 - 1, 141, BOX[3] - 3, 3), clock(s, ctx.t), 0))
+    // focus: a marching line under the map (an outline would crowd the count row above it)
+    if (s.focus) out.push(marching(rr(1, QMAP.y0 + (QMAP.top - QMAP.bottom) * QMAP.k + 1.5, 141, 0, 0), clock(s, ctx.t), 0))
     out.push(...feedFooter(data.qStatus, data.qWait, 'USGS'))
     return out
   },
