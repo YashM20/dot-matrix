@@ -16,7 +16,8 @@ import { boardTime, freeze, hoveredCard, isXRay, onCardAction, resume, scrub, se
 import { placeFromName, placeOpen, placeView, urlForView, type Place } from '../../site/views'
 import { widgetPath } from '../../site/routes'
 import { BROWSE_PARAMS } from '../../site/browse'
-import { assign, pushUrl } from '../../site/safe-url'
+import { assign } from '../../site/safe-url'
+import { push } from '../../site/history'
 import { boardOfCard, type CommandApi } from './api'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
@@ -199,7 +200,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
         const q = new URLSearchParams(location.search); q.set('p', new URLSearchParams(query).get('p') ?? '')
         const url = urlOf('CODE', `?${q}`)
         if (!setTab || view.current.tab === 'CODE') return assign(url)
-        pushUrl(url)
+        push(url)
         setTab('CODE')
       }, e => toast(`remix failed: ${(e as Error).message}`))
     },
@@ -258,7 +259,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const go = () => {
         const q = new URLSearchParams(location.search); q.delete('card')
         for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
-        pushUrl(widgetPath(preset.id) + (q.size ? `?${q}` : ''))
+        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''))
         dispatchEvent(new PopStateEvent('popstate'))
       }
       return void import('../widget/WidgetPage').then(go, go)

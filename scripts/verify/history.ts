@@ -1,0 +1,160 @@
+/**
+ * Back and Forward (#38, src/site/history.ts). In a fake browser (a session history whose Back lands a task later
+ * with a `popstate`, a `location`, a scrollable page):
+ *  - an open sheet is a history entry at the same URL; Back closes it and leaves the view's URL;
+ *  - a sheet closed any other way (DONE, Escape, the scrim) goes Back off its own entry, so no entry is left;
+ *  - a pick that moves to a view replaces the sheet's entry (no Back), and a page loaded from it does too;
+ *  - a sheet opened over another sheet's entry takes it over;
+ *  - with `keepScroll`: `scrollRestoration` is manual, a push saves the scroll into the entry it leaves, and Back and
+ *    Forward put each entry's scroll back once the page is tall enough (and not while the old view is leaving).
+ * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
+ * On its own: `npx tsx scripts/verify/history.ts`.
+ */
+import { checker, type Assert } from '../lib/check'
+
+type Entry = { url: string; state: unknown }
+
+/** A tiny browser: one window, one session history. */
+function fakeBrowser() {
+  const g = globalThis as Record<string, unknown>
+  const listeners = new Map<string, Set<(e: Event) => void>>()
+  const entries: Entry[] = [{ url: 'https://x/about/', state: null }]
+  let index = 0
+  const page = { y: 0, height: 4000, inner: 800 }
+  const calls = { back: 0, replaceLoad: 0, assignLoad: 0 }
+  const fire = (type: string, e: Event = new Event(type)) => { for (const f of listeners.get(type) ?? []) f(e) }
+  const loc = {
+    get href() { return entries[index].url },
+    get origin() { return new URL(entries[index].url).origin },
+    get pathname() { return new URL(entries[index].url).pathname },
+    get search() { return new URL(entries[index].url).search },
+    get hash() { return new URL(entries[index].url).hash },
+    assign() { calls.assignLoad++ },
+    replace() { calls.replaceLoad++ },
+  }
+  const abs = (url: string) => new URL(url, loc.href).href
+  const hist = {
+    scrollRestoration: 'auto',
+    get state() { return entries[index].state },
+    get length() { return entries.length },
+    pushState(state: unknown, _: string, url: string) { entries.splice(index + 1); entries.push({ url: abs(url), state: structuredClone(state) }); index++ },
+    replaceState(state: unknown, _: string, url: string) { entries[index] = { url: abs(url), state: structuredClone(state) } },
+    go(by: number) { setTimeout(() => { const to = index + by; if (to < 0 || to >= entries.length) return; index = to; fire('popstate') }, 0) },
+    back() { calls.back++; hist.go(-1) },
+    forward() { hist.go(1) },
+  }
+  Object.assign(g, {
+    window: globalThis,
+    location: loc,
+    history: hist,
+    addEventListener: (t: string, f: (e: Event) => void) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t)!.add(f) },
+    removeEventListener: (t: string, f: (e: Event) => void) => { listeners.get(t)?.delete(f) },
+    requestAnimationFrame: (f: () => void) => setTimeout(f, 4) as unknown as number,
+    cancelAnimationFrame: (id: number) => clearTimeout(id),
+    scrollTo: (o: { top: number }) => { page.y = Math.max(0, Math.min(o.top, page.height - page.inner)); fire('scroll') },
+    document: { documentElement: { get scrollHeight() { return page.height } } },
+  })
+  // getters, so the page reads them live (Object.assign would copy today's value)
+  Object.defineProperty(globalThis, 'scrollY', { get: () => page.y, configurable: true })
+  Object.defineProperty(globalThis, 'innerHeight', { get: () => page.inner, configurable: true })
+  const scroll = (y: number) => { page.y = y; fire('scroll') }
+  /** A new visit at `url` (back from the page it left, through the back/forward cache). */
+  const reset = (url: string) => { entries.splice(0, entries.length, { url, state: null }); index = 0; fire('pageshow') }
+  return { entries, at: () => index, page, calls, scroll, reset, urls: () => entries.map(e => new URL(e.url).pathname) }
+}
+
+const wait = (ms = 0) => new Promise(r => setTimeout(r, ms))
+const sheetOf = (s: unknown) => (s as { sheet?: string } | null)?.sheet
+
+export async function historyChecks(assert: Assert) {
+  const g = globalThis as Record<string, unknown>
+  const keep = ['window', 'location', 'history', 'addEventListener', 'removeEventListener', 'requestAnimationFrame', 'cancelAnimationFrame', 'scrollTo', 'document'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
+  const keepY = Object.getOwnPropertyDescriptor(globalThis, 'scrollY'), keepH = Object.getOwnPropertyDescriptor(globalThis, 'innerHeight')
+  const b = fakeBrowser()
+  try {
+    const { sheetEntry, push, keepScroll } = await import('../../src/site/history')
+    const { assign } = await import('../../src/site/safe-url')
+    let swapping = false
+    keepScroll(() => swapping)
+    assert('history: the app restores its own scroll', history.scrollRestoration === 'manual', history.scrollRestoration)
+
+    // Back with a sheet open closes it and keeps the view's URL
+    let closed = 0
+    const gone = sheetEntry(() => closed++)
+    assert('history: an open sheet is an entry at the same URL', b.entries.length === 2 && b.urls()[1] === '/about/' && !!sheetOf(history.state), b.urls().join(' '))
+    history.back(); await wait(30)
+    gone() // the sheet unmounts once closed
+    await wait(30)
+    assert('history: Back closes the sheet and stays on the view', closed === 1 && b.at() === 0 && location.pathname === '/about/', `closed ${closed}, at ${b.at()} ${location.pathname}`)
+    assert('history: the sheet that Back closed goes no further Back', b.calls.back === 1, `${b.calls.back} Back calls`)
+
+    // DONE / Escape / the scrim: the sheet goes Back off its own entry
+    closed = 0
+    const done = sheetEntry(() => closed++)
+    done(); await wait(30)
+    assert('history: a sheet closed by DONE leaves no entry behind', b.at() === 0 && !sheetOf(history.state) && closed === 0, `at ${b.at()} of ${b.entries.length}`)
+
+    // a pick that moves to a view replaces the sheet's entry
+    const before = b.entries.length
+    const pick = sheetEntry(() => closed++)
+    pick(); push('/lock/'); await wait(30)
+    assert('history: a pick that moves to a view replaces the sheet entry', b.urls().join(' ') === '/about/ /lock/' && b.at() === 1 && b.entries.length === before && !sheetOf(history.state), b.urls().join(' '))
+    history.back(); await wait(30)
+    assert('history: Back from that view goes to the one under the sheet', location.pathname === '/about/' && closed === 0, location.pathname)
+
+    // TOOLS → SEARCH: a sheet opened over another sheet's entry takes it over
+    const tools = sheetEntry(() => closed++)
+    tools()
+    const palette = sheetEntry(() => closed++)
+    await wait(30)
+    assert('history: a sheet opened over another takes its entry over', b.entries.length === 2 && !!sheetOf(history.state) && b.at() === 1, `${b.entries.length} entries, at ${b.at()}`)
+    palette(); await wait(30)
+    assert('history: closing it leaves the view', b.at() === 0 && !sheetOf(history.state), `at ${b.at()}`)
+
+    // a page loaded from a sheet (TOOLS › BLOG) takes the sheet's place, and the sheet goes no Back
+    const backs = b.calls.back
+    const blog = sheetEntry(() => closed++)
+    blog(); assign('/blog/'); await wait(30)
+    assert('history: a page loaded from a sheet replaces its entry and cancels no load', b.calls.replaceLoad === 1 && b.calls.assignLoad === 0 && b.calls.back === backs, `replace ${b.calls.replaceLoad}, assign ${b.calls.assignLoad}, back ${b.calls.back - backs}`)
+
+    // scroll: a push saves the scroll it leaves; Back and Forward put it back
+    b.reset('https://x/lock/')
+    b.scroll(500)
+    push('/about/')
+    b.scroll(0)
+    b.scroll(1500); await wait(200) // the scroll is written once it rests
+    push('/?make')
+    b.scroll(0); await wait(200)
+    assert('history: a push saves the scroll into the entry it leaves', (b.entries[0].state as { y?: number } | null)?.y === 500 && (b.entries[1].state as { y?: number } | null)?.y === 1500, JSON.stringify(b.entries.map(e => e.state)))
+    // Back: the view is short while it mounts, then grows; the old view is still leaving at first
+    b.page.height = 900; swapping = true
+    history.back(); await wait(40)
+    assert('history: the scroll waits while the old view leaves', b.page.y === 0, `scrollY ${b.page.y}`)
+    swapping = false; await wait(40)
+    b.page.height = 4000; await wait(40)
+    assert('history: Back puts the scroll back once the view is tall enough', b.page.y === 1500, `scrollY ${b.page.y}`)
+    history.back(); await wait(40)
+    assert('history: Back again puts that entry\'s scroll back', b.page.y === 500, `scrollY ${b.page.y}`)
+    history.forward(); await wait(40)
+    assert('history: Forward puts the scroll back too', b.page.y === 1500, `scrollY ${b.page.y}`)
+    // a sheet opening and closing leaves the scroll where it is
+    b.page.y = 1500
+    const s = sheetEntry(() => closed++)
+    history.back(); await wait(40); s()
+    assert('history: Back off a sheet leaves the scroll where it is', b.page.y === 1500, `scrollY ${b.page.y}`)
+    // a new entry starts with no saved scroll (the app puts a new view at the top)
+    push('/mosaic/')
+    assert('history: a new entry has no saved scroll', (history.state as { y?: number } | null)?.y === undefined, JSON.stringify(history.state))
+    await wait(1200) // let the last hold settle
+  } finally {
+    for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }
+    if (keepY) Object.defineProperty(globalThis, 'scrollY', keepY); else delete g.scrollY
+    if (keepH) Object.defineProperty(globalThis, 'innerHeight', keepH); else delete g.innerHeight
+  }
+}
+
+if (process.argv[1]?.replace(/\\/g, '/').endsWith('verify/history.ts')) {
+  const { assert, done } = checker('history')
+  await historyChecks(assert)
+  done('history: all checks passed')
+}

@@ -8,7 +8,8 @@
  */
 import { boardIds, boardLabel, boardMeta, resolveBoardId } from '../widgets/manifest'
 import { widgetPath } from './routes'
-import { pushUrl, replaceUrl } from './safe-url'
+import { replaceUrl } from './safe-url'
+import { push as pushEntry } from './history'
 
 export const SITE_NAME = 'MATRIX'
 
@@ -152,5 +153,5 @@ export function setNoIndex(on: boolean) {
 export function syncUrl(pathAndQuery: string, push: boolean) {
   const next = pathAndQuery + location.hash
   if (next === location.pathname + location.search + location.hash) return
-  if (push) pushUrl(next); else replaceUrl(next)
+  if (push) pushEntry(next); else replaceUrl(next)
 }

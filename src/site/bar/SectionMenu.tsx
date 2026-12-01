@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ChevronDownIcon, CloseIcon } from '../../components/icons'
 import { scrollBehavior } from '../motion'
-import { pushUrl } from '../safe-url'
+import { push } from '../history'
 import type { BarSection } from './sections'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -79,7 +79,7 @@ export function SectionMenu({ sections, site }: { sections: readonly BarSection[
     if (!el || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
     pop.current?.hidePopover()
-    pushUrl(`#${id}`)
+    push(`#${id}`)
     // focus lands on the section's heading (its dot title), so a keyboard ring marks a heading, not the whole section
     const to = document.getElementById(`${id}-h`) ?? el
     if (!to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1')

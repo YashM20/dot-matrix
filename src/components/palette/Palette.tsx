@@ -2,7 +2,8 @@
  * ⌘K / Ctrl-K command palette: fuzzy search over actions, views, boards and cards. Keyboard-first
  * (↑ ↓ Home End, Enter runs, Esc closes) and an ARIA combobox: the input owns a listbox and points
  * at the highlighted option with `aria-activedescendant`, so focus never leaves the input. The scrim is a modal
- * `<dialog>` (`useModal`, #352): the page behind is inert, and focus goes back to the opener on close.
+ * `<dialog>` (`useModal`, #352): the page behind is inert, and focus goes back to the opener on close. On phones it
+ * is a sheet, and a history entry while open, so Back closes it (src/site/history.ts, #38).
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { rank } from './fuzzy'
@@ -12,6 +13,7 @@ import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
 import { track } from '../../site/analytics'
+import { sheetEntry } from '../../site/history'
 
 function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode {
   if (!hits.length) return text
@@ -25,6 +27,8 @@ function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode 
 
 // touch: open on the list, not the keyboard; boards and places first, developer actions after them
 const coarse = () => window.matchMedia('(pointer: coarse)').matches
+/** Where the palette is a bottom sheet (src/site/mobile/phone.css). */
+const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
 const TOUCH_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
 
 export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hoveredCard?: string; onClose: () => void }) {
@@ -33,6 +37,9 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   const inputRef = useRef<HTMLInputElement>(null), listRef = useRef<HTMLUListElement>(null), palRef = useRef<HTMLDivElement>(null)
   const dialog = useModal(onClose)
   useSwipeDown(palRef, onClose) // phones: the palette is a sheet
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  useEffect(() => (window.matchMedia(PHONE).matches ? sheetEntry(() => close.current()) : undefined), [])
   const listId = useId(), base = useId()
   // boards come from the manifest at once; their cards join the search when the board chunks have loaded
   const [boards, setBoards] = useState<BoardDef[]>([])
