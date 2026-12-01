@@ -8,6 +8,7 @@
  * - Knock: a tap sends drops sliding and the glass heals back too; the arrow keys on the wiper wipe, Enter knocks.
  * - Focus draws a ring; reduced motion holds still, with its red.
  * - Frame time (warn-only), and no engine-specific Math in the frames files.
+ * The night city's checks are in `./frames-city.ts`.
  * Called from verify.ts (`framesChecks(assert)`); also alone: `pnpm exec tsx scripts/frames.ts`.
  */
 import { createHash } from 'node:crypto'
@@ -19,6 +20,7 @@ import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { framesRain, framesMarks, loopTime, resetFrames } from '../src/widgets/boards/frames'
 import { P, RED_LIGHT, Y0, sway } from '../src/widgets/boards/frames-city'
 import { detLint } from './lib/detLint'
+import { cityChecks } from './frames-city'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const card = withChrome(framesRain), pitch = framesRain.grid.pitch ?? 2.25, active = dot480.dotActive
@@ -98,8 +100,10 @@ export async function framesChecks(assert: Assert): Promise<void> {
   if (ms[30] > 14) console.warn(`⚠ frames: median frame ${ms[30].toFixed(1)} ms (budget 14 ms, warn only)`)
   else console.log(`  frames: median frame ${ms[30].toFixed(1)} ms`)
 
+  await cityChecks(assert)
+
   const det = detLint(['src/widgets/boards/frames'])
-  assert('det: no engine-specific Math in the frames board', !det.violations.length && det.scanned.length >= 4, det.violations.map(x => `${x.file}:${x.line} ${x.rule}`).join('; ') + ` (${det.scanned.length} scanned)`)
+  assert('det: no engine-specific Math in the frames board', !det.violations.length && det.scanned.length >= 8, det.violations.map(x => `${x.file}:${x.line} ${x.rule}`).join('; ') + ` (${det.scanned.length} scanned)`)
 }
 
 const self = process.argv[1]?.replace(/\\/g, '/')
