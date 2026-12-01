@@ -4,7 +4,7 @@
  * - The loop: t, t + 30 s and t + 3600 s give bit-equal dots (the wrap is seamless), every frame of a loop.
  * - The red: one hue (the accent and its dim step) for the core glow, the pulse heads, the blossoms a pulse reaches and
  *   the newest timeline's tip. Every frame has exactly one tip, and the red stays under 8 % of the dots.
- * - Input: a tip button press splits a new timeline (more dots, the caption counts it, the red moves to it); a
+ * - Input: a tip button press splits a new timeline (new dots round its tip, the caption counts it, the red moves to it); a
  *   pointer press splits at the branch under it; at most four splits live; a split prunes away; a fresh board clock
  *   forgets them; hover lights the path to the foot in `value`, never red; focus draws a ring; reduced motion holds still.
  * - The growth: five timelines, seven tips left to right, no engine-specific Math in the tree files.
@@ -74,10 +74,13 @@ export async function treeChecks(assert: Assert): Promise<void> {
   const pressed = frame(t0 + .1, { data: { [`tip${k}`]: 1 }, focus: `tip${k}` })
   frame(t0 + .2) // released
   const grown = frame(t0 + 3.5), withSplit = caption(t0 + 3.6)
-  assert('tree: Enter on a tip splits a new timeline (more dots, one red)', grown.length > base.length + 10 && reds(grown) === 1 && reds(pressed) === 1, `${base.length} → ${grown.length}, reds ${reds(pressed)} ${reds(grown)}`)
-  assert('tree: the caption counts the split', plainCaption !== withSplit && /TIMELINES/.test(withSplit), `${plainCaption} → ${withSplit}`)
-  /** The red tip of the last frame drawn, in card px. */
+  // the new branch grows inside the canopy, so it pushes blossom dots aside: count the dots round its tip that the
+  // same loop time without the split doesn't have
   const redAt = (_d: DotInstance[]) => ({ x: tipAt[0] * 2.25, y: tipAt[1] * 2.25 })
+  const r0 = redAt(grown), had = new Set(base.map(x => `${x.x.toFixed(2)},${x.y.toFixed(2)},${x.color}`))
+  const fresh = grown.filter(x => Math.hypot(x.x - r0.x, x.y - r0.y) < 25 * 2.25 && !had.has(`${x.x.toFixed(2)},${x.y.toFixed(2)},${x.color}`)).length
+  assert('tree: Enter on a tip splits a new timeline (new dots round its tip, one red)', fresh > 10 && reds(grown) === 1 && reds(pressed) === 1, `${fresh} new dots, reds ${reds(pressed)} ${reds(grown)}`)
+  assert('tree: the caption counts the split', plainCaption !== withSplit && /TIMELINES/.test(withSplit), `${plainCaption} → ${withSplit}`)
   const tipPx = [crown.x[TIPS[k]] * 2.25, crown.y[TIPS[k]] * 2.25], r = redAt(grown)
   assert('tree: the red moves to the new timeline, near the tip it split from', Math.hypot(r.x - tipPx[0], r.y - tipPx[1]) < 30 * 2.25, `${r.x.toFixed(0)},${r.y.toFixed(0)} vs ${tipPx.map(v => v.toFixed(0))}`)
   // a pointer press splits at the branch under it
