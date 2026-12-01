@@ -10,7 +10,7 @@ Before you change code, read [AGENTS.md](AGENTS.md) (the rules that keep the pro
 
 ## Setup
 
-You need Node 22 or newer (`.nvmrc` says 22) and pnpm 10 or newer. CI uses pnpm 10. pnpm settings such as `overrides` live in `pnpm-workspace.yaml`, because pnpm 11 and later ignore the `pnpm` field in `package.json`.
+You need Node 22 or newer (`.nvmrc` says 22) and pnpm 12. The exact version is pinned by `packageManager` in `package.json`, so CI, Vercel and local installs all use the same pnpm (pnpm switches to it on its own, or run `corepack enable`). pnpm settings such as `overrides` live in `pnpm-workspace.yaml`, because pnpm 11 and later ignore the `pnpm` field in `package.json`.
 
 ```sh
 pnpm install
