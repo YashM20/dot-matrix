@@ -66,7 +66,8 @@ function input(ctx: WidgetContext, lt: number, still: boolean) {
   const [wx, wy] = wiperAt(ctx.data), key = `${wx},${wy}`
   if (ctx.focus === 'wx') { if (S.wiper && S.wiper !== key) { const [px, py] = S.wiper.split(',').map(Number); stroke(px, py, wx, wy, t) } S.wiper = key }
   const on = (ctx.data.knock ?? 0) >= .5
-  if (on && !S.held && !(ctx.pointers ?? []).some(p => p.down)) knock(wx, wy, t, lt, still)
+  // a key press only: a pointer press holds the button too, and its tap already knocked where it landed
+  if (on && !S.held && ctx.focus === 'knock' && !(ctx.pointers ?? []).some(p => p.down)) knock(wx, wy, t, lt, still)
   S.held = on
 }
 
