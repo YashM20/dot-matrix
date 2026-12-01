@@ -396,5 +396,5 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'world-quakes': ['Earthquakes of magnitude 2.5 and up from the past day, sized by magnitude. The newest is red. Data from the USGS.', 'earthquakes usgs map magnitude live data'],
   'world-daynight': ['Where it is day and night right now. The Sun\'s position comes from the date on your device, with no network.', 'day night terminator sun map clock'],
   // tree: a world tree grown by space colonisation, every branch a timeline
-  'tree-timelines': ['A world tree grown branch by branch. New timelines sprout and old ones fade, light climbs up from the roots, and a tap splits a new timeline from the branch you touch.', 'tree world tree timelines branches roots growth space colonisation l-system animated control'],
+  'tree-timelines': ['A world tree where every branch is a timeline. New ones sprout, old ones fade, and a tap splits one from any branch.', 'tree world tree timelines branches roots growth space colonisation l-system animated control'],
 }

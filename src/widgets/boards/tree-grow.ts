@@ -20,7 +20,7 @@ export const SEED = 454
 /** Ground row and the trunk's foot (card cells). */
 export const GROUND = 104, BASE: Pt = [72, GROUND]
 /** Card cells of radius per unit of pipe thickness; limbs from LIMB_R up go on the bark lattice. */
-export const RK = .36, LIMB_R = 1.2
+export const RK = .46, LIMB_R = 1.3
 
 /** A drawable branch set: parent links, birth iteration, pipe thickness, path distance from the trunk's foot (negative down the roots). */
 export interface Branches {
@@ -146,8 +146,11 @@ export const K = 2.5, ORIGIN: Pt = [.75, .75]
 export const LAT = latticeGrid(TILE, K, ORIGIN), NX = LAT.cols, NY = LAT.rows
 export const xOf = (c: number) => ORIGIN[0] + (c + .5) * K - .5
 export const yOf = (r: number) => ORIGIN[1] + (r + .5) * K - .5
-/** Per lattice cell: bark value (0 = empty), owning node (crown index, or crown.count + root index), path distance. */
-export const bark = new Float32Array(NX * NY), barkNode = new Int32Array(NX * NY).fill(-1), barkDist = new Float32Array(NX * NY)
+/**
+ * Per lattice cell: bark value (0 = empty), owning node (crown index, or crown.count + root index), path distance, and
+ * the signed offset across its limb (−1 left edge … 1 right edge).
+ */
+export const bark = new Float32Array(NX * NY), barkNode = new Int32Array(NX * NY).fill(-1), barkDist = new Float32Array(NX * NY), barkAcross = new Float32Array(NX * NY)
 /** Per crown / root node: covered by the bark lattice (its twig site is not drawn). */
 export const onBark = { crown: new Uint8Array(crown.count), roots: new Uint8Array(roots.count) }
 function bakeBark() {
@@ -165,20 +168,25 @@ function bakeBark() {
       const at = row * NX + col
       if (s >= 1 || s >= across[at]) continue
       across[at] = s; barkNode[at] = base + i; barkDist[at] = b.dist[p] + u * (b.dist[i] - b.dist[p])
-      // lit from the left: the right side of a limb runs darker
-      bark[at] = .5 + .5 * (1 - s * s) - .2 * Math.max(0, dx / Math.max(r, K * .62))
+      barkAcross[at] = vx * dy - vy * dx < 0 ? -s : s
+      bark[at] = 1
     }
   }
   for (let i = 0; i < crown.count; i++) if (owner[i] < 0) stamp(crown, i, 0, onBark.crown)
   for (let i = 0; i < roots.count; i++) stamp(roots, i, crown.count, onBark.roots)
-  // bark texture: furrows and knots as clusters of smaller dots
+  // bark texture: three strands braided round each other along the limb; the strand in front is lit, the one
+  // behind sinks into a groove, so the trunk reads twisted. Roots fade into the ground.
   for (let at = 0; at < NX * NY; at++) {
     if (!bark[at]) continue
-    const c = at % NX, r = (at / NX) | 0, h = hash01(c, r, SEED), streak = hash01(c, Math.floor(r / 3), SEED + 7)
-    let v = bark[at] * (.62 + .38 * h)
-    if (streak < .22) v *= .55
-    if (barkNode[at] >= crown.count) v *= .85
-    bark[at] = Math.max(.2, Math.min(1, v))
+    const c = at % NX, r = (at / NX) | 0, h = hash01(c, r, SEED), s = barkAcross[at], a = barkDist[at] * .2
+    let ridge = 0
+    for (let k = 0; k < 3; k++) {
+      const ph = a + k * 2.0944, d = Math.abs(s - .74 * dsin(ph)), front = .55 + .45 * dcos(ph)
+      ridge = Math.max(ridge, Math.max(0, 1 - d / .34) * front)
+    }
+    let v = (.4 + .6 * ridge) * (.82 + .18 * (1 - s * s)) * (.88 + .12 * h)
+    if (barkNode[at] >= crown.count) v *= .3 + .45 * Math.max(0, 1 - (yOf(r) - GROUND) / 36)
+    bark[at] = Math.max(.18, Math.min(1, v))
   }
 }
 bakeBark()

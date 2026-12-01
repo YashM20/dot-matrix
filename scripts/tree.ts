@@ -2,10 +2,11 @@
  * Checks for the world tree board (#454, src/widgets/boards/tree*.ts):
  * - Determinism: the same t gives the same dots in any call order; the growth is the same on a second bake.
  * - The loop: t, t + 30 s and t + 3600 s give bit-equal dots (the wrap is seamless), every frame of a loop.
- * - One red: exactly one `active` dot in every frame of the loop, with splits live, and under reduced motion.
+ * - The red: one hue (the accent and its dim step) for the core glow, the pulse heads, the blossoms a pulse reaches and
+ *   the newest timeline's tip. Every frame has exactly one tip, and the red stays under 8 % of the dots.
  * - Input: a tip button press splits a new timeline (more dots, the caption counts it, the red moves to it); a
  *   pointer press splits at the branch under it; at most four splits live; a split prunes away; a fresh board clock
- *   forgets them; hover lights a path in `value`, never red; focus draws a ring; reduced motion holds still.
+ *   forgets them; hover lights the path to the foot in `value`, never red; focus draws a ring; reduced motion holds still.
  * - The growth: five timelines, seven tips left to right, no engine-specific Math in the tree files.
  * - Frame time (warn-only).
  * Called from verify.ts (`treeChecks(assert)`); also alone: `pnpm exec tsx scripts/tree.ts`.
@@ -16,6 +17,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
+import { RED } from '../src/widgets/boards/tree-draw'
 import { P, resetTree, treeTimelines, MAX_SPLITS, SPLIT_GONE, SPLIT_PRUNE } from '../src/widgets/boards/tree'
 import { TIPS, crown, timelines } from '../src/widgets/boards/tree-grow'
 import { colonise } from '../src/engine/life/grow'
@@ -23,10 +25,18 @@ import { detLint } from './lib/detLint'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const card = withChrome(treeTimelines), active = dot480.dotActive, value = dot480.value
-const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] =>
-  sampleLayers(card({ t, ...extra, data: { ...treeTimelines.defaults, ...extra.data } }), treeTimelines.grid, treeTimelines.style, dot480)
+let tips = 0, tipAt: [number, number] = [0, 0]
+const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => {
+  const layers = card({ t, ...extra, data: { ...treeTimelines.defaults, ...extra.data } })
+  const tl = layers.filter(l => l.tone === 'active' && l.size === RED && l.sites?.length === 1)
+  tips = tl.length
+  if (tl.length) tipAt = tl[0].sites![0]
+  return sampleLayers(layers, treeTimelines.grid, treeTimelines.style, dot480)
+}
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
-const reds = (d: DotInstance[]) => d.filter(x => x.color === active && x.opacity > 0 && x.r > 0).length
+const isRed = (x: DotInstance) => (x.color === active || x.color === dot480.dotActiveDim) && x.opacity > 0 && x.r > 0
+/** One red tip this frame and the red under 8 % of the dots: 1, else 0 (as a count, so the old checks read the same). */
+const reds = (d: DotInstance[]) => (tips === 1 && d.filter(isRed).length <= .08 * d.length ? 1 : 0)
 const pointer = (x: number, y: number, down: boolean, t: number): Pointer => ({ id: 1, x, y, inside: true, down, tDown: t, tUp: 0, vx: 0, vy: 0, pressure: down ? .5 : 0 })
 
 export async function treeChecks(assert: Assert): Promise<void> {
@@ -52,7 +62,7 @@ export async function treeChecks(assert: Assert): Promise<void> {
   }
   assert('tree: the same t gives the same dots in any call order', order === 0, `${order} frames differ`)
   assert('tree: t, t + 30 s and t + 3600 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
-  assert('tree: exactly one red dot in every frame of the loop', red === 0, `${red} frames: ${bad.join(' ')}`)
+  assert('tree: one red tip and the red under 8 % of the dots in every frame of the loop', red === 0, `${red} frames: ${bad.join(' ')}`)
   assert('tree: the loop moves (pulses, growth)', new Set(first.values()).size > P * 4)
 
   // input: a keyboard press on a tip button, just after an auto timeline sprouted (so the split stays the newest)
@@ -66,7 +76,8 @@ export async function treeChecks(assert: Assert): Promise<void> {
   const grown = frame(t0 + 3.5), withSplit = caption(t0 + 3.6)
   assert('tree: Enter on a tip splits a new timeline (more dots, one red)', grown.length > base.length + 10 && reds(grown) === 1 && reds(pressed) === 1, `${base.length} → ${grown.length}, reds ${reds(pressed)} ${reds(grown)}`)
   assert('tree: the caption counts the split', plainCaption !== withSplit && /TIMELINES/.test(withSplit), `${plainCaption} → ${withSplit}`)
-  const redAt = (d: DotInstance[]) => d.find(x => x.color === active)!
+  /** The red tip of the last frame drawn, in card px. */
+  const redAt = (_d: DotInstance[]) => ({ x: tipAt[0] * 2.25, y: tipAt[1] * 2.25 })
   const tipPx = [crown.x[TIPS[k]] * 2.25, crown.y[TIPS[k]] * 2.25], r = redAt(grown)
   assert('tree: the red moves to the new timeline, near the tip it split from', Math.hypot(r.x - tipPx[0], r.y - tipPx[1]) < 30 * 2.25, `${r.x.toFixed(0)},${r.y.toFixed(0)} vs ${tipPx.map(v => v.toFixed(0))}`)
   // a pointer press splits at the branch under it
@@ -88,7 +99,7 @@ export async function treeChecks(assert: Assert): Promise<void> {
   resetTree()
   const hover = frame(8, { hover: 'tip3', pointers: [pointer(crown.x[TIPS[3]], crown.y[TIPS[3]], false, 0)] })
   const plain = frame(8)
-  assert('tree: hover lights the path to the roots in value, never red', hover.filter(x => x.color === value).length > plain.filter(x => x.color === value).length + 10 && reds(hover) === 1)
+  assert('tree: hover lights the path to the foot of the trunk in value, never red', hover.filter(x => x.color === value).length > plain.filter(x => x.color === value).length + 10 && reds(hover) === 1)
   assert('tree: keyboard focus draws a ring around the tip', frame(8, { focus: 'tip3' }).length > plain.length)
   // reduced motion: the settled tree, still
   const still = (t: number) => hash(frame(t, { reducedMotion: true }))

@@ -4,15 +4,17 @@
  * Grown once by space colonisation (`./tree-grow.ts`); drawn by `./tree-draw.ts`.
  *
  * The loop (30 s, one growth cycle): every 6 s one of five side branches sprouts and regrows by birth iteration,
- * then dims as newer ones come and is pruned back, newest growth first. Three light pulses a loop climb from the
- * root tips up the trunk and out along the branches. The one red is the newest timeline's growing tip. Without input
- * the card is a pure function of t mod 30, so the wrap is seamless and goldens are stable.
+ * then dims as newer ones come and is pruned back, newest growth first. The red is one hue used as glow: the core
+ * low in the braided trunk breathes red between its strands, three pulses a loop climb from the root tips up the trunk
+ * and out along the branches (a red head, a white tail), a third of the blossom clumps catch the red as a pulse
+ * arrives, and the newest timeline's growing tip is a red dot (`./tree-bloom.ts`). Without input the card is a pure
+ * function of t mod 30, so the wrap is seamless and goldens are stable.
  *
  * Input: seven tip buttons split the card into columns. A tap or click splits a new timeline from the branch nearest
  * the pointer; the arrow keys step the focus along the tips (the buttons' roving tab stop) and Enter splits there.
  * Splits are a small colony grown from that branch; up to four live at once, then the oldest is pruned. Hover lights
- * the path from the branch under the pointer down to the roots. Reduced motion shows the settled tree, no pulses,
- * and a split appears fully grown.
+ * the path from the branch under the pointer down to the trunk's foot. Reduced motion shows the settled tree, no
+ * pulses, and a split appears fully grown.
  *
  * The splits are card state on the main thread (like the pond board): the worker build resolves this module to
  * `./tree-worker-stub.ts`, so the worker never samples it.
@@ -88,7 +90,7 @@ function input(ctx: WidgetContext) {
   })
 }
 
-// ── hover: the path from a branch down to the roots ───────────────────────────
+// ── hover: the path from a branch down to the foot ───────────────────────────
 const marks = { crown: new Uint8Array(crown.count), roots: new Uint8Array(roots.count) }
 function hoverPath(ctx: WidgetContext): typeof marks | null {
   const p = ctx.pointers?.find(q => q.inside && !q.down && !q.up)
