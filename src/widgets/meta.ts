@@ -391,4 +391,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'watch-world': ['Local time and four cities, summer time included. Tap a row to show that city\'s time large.', 'watch world clock time zones cities control'],
   'watch-steps': ['Today\'s steps filling a ring toward an 8000 goal, with each hour\'s steps as small bars below.', 'watch steps fitness ring goal chart'],
   'watch-faces': ['One watch with all eight faces. Tap the right half for the next face and the left half to go back, or use the arrows.', 'watch faces switcher swipe control animated'],
+  // world: live world data on the Earth in dots, day and night worked out on the device
+  'world-iss': ['The ISS right now on a dot globe, with the path it flew and the path ahead. The position updates every 10 seconds.', 'iss space station orbit globe live data'],
+  'world-quakes': ['Earthquakes of magnitude 2.5 and up from the past day, sized by magnitude. The newest is red. Data from the USGS.', 'earthquakes usgs map magnitude live data'],
+  'world-daynight': ['Where it is day and night right now. The Sun\'s position comes from the date on your device, with no network.', 'day night terminator sun map clock'],
 }

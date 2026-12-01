@@ -66,9 +66,13 @@ export class HttpError extends Error {
   readonly retryAfterMs: number
   constructor(status: number, retryAfterMs = 0) { super(`HTTP ${status}`); this.status = status; this.retryAfterMs = retryAfterMs }
 }
-/** GET `url` as JSON; non-2xx throws an `HttpError` carrying any rate-limit wait. */
-export async function fetchJson<T>(env: SourceEnv, url: string, headers?: Record<string, string>): Promise<T> {
+/**
+ * GET `url` as JSON; non-2xx throws an `HttpError` carrying any rate-limit wait. With `maxBytes`, a response whose
+ * Content-Length says it is bigger is refused before its body is read (a chunked one is capped by its parser instead).
+ */
+export async function fetchJson<T>(env: SourceEnv, url: string, headers?: Record<string, string>, maxBytes?: number): Promise<T> {
   const res = await env.fetch(url, headers ? { headers } : undefined)
+  if (maxBytes !== undefined && Number(res.headers.get('content-length')) > maxBytes) throw new Error(`response over ${maxBytes} bytes`)
   if (!res.ok) {
     const after = Number(res.headers.get('retry-after')), reset = Number(res.headers.get('x-ratelimit-reset'))
     const remaining = res.headers.get('x-ratelimit-remaining')
@@ -106,6 +110,11 @@ export interface SourceSpec<P> {
   fixture: Data
   /** Data key carrying the status code (`STATUS_CODE`). */
   statusKey: string
+  /**
+   * Data key that reads 1 from the start until the first answer (a payload or a failure) when nothing is cached, so
+   * a card can say LOADING; 0 otherwise, and 0 in the fixture.
+   */
+  pendingKey?: string
   /** Data keys holding `textId`s: their strings are cached with the numbers. */
   textKeys?: string[]
   /** A live value older than this reads as `cached` (default: never). */
@@ -133,7 +142,9 @@ interface CacheEntry { v: 1; at: number; data: Data; text?: Record<string, strin
 export function createSource<P>(spec: SourceSpec<P>, envArg?: SourceEnv | (() => SourceEnv)): Source<P> {
   const { id, fixture, statusKey } = spec
   const keys = Object.keys(fixture)
-  const withStatus = (data: Data, status: SourceStatus): Data => ({ ...data, [statusKey]: STATUS_CODE[status] })
+  let pending = false
+  const withStatus = (data: Data, status: SourceStatus): Data =>
+    spec.pendingKey ? { ...data, [statusKey]: STATUS_CODE[status], [spec.pendingKey]: pending ? 1 : 0 } : { ...data, [statusKey]: STATUS_CODE[status] }
   let env: SourceEnv | null = null
   let snap: Snapshot = { data: withStatus(fixture, 'offline'), status: 'offline', updatedAt: null, error: null, retryInMs: null }
   const listeners = new Set<(s: Snapshot) => void>()
@@ -167,6 +178,7 @@ export function createSource<P>(spec: SourceSpec<P>, envArg?: SourceEnv | (() =>
   const accept = (payload: P) => {
     const e = env ?? resolveEnv()
     let mapped: Data
+    pending = false
     try { mapped = spec.map(payload, e.now()) } catch (err) { set({ error: String(err) }); return }
     const data: Data = { ...fixture }
     for (const k of keys) if (typeof mapped[k] === 'number' && Number.isFinite(mapped[k])) data[k] = mapped[k]
@@ -183,11 +195,12 @@ export function createSource<P>(spec: SourceSpec<P>, envArg?: SourceEnv | (() =>
     get env() { return resolveEnv() },
     emit: accept,
     // keep the last good value on screen; only the status says it is no longer fresh
-    fail: (err, retryInMs) => set({ status: snap.updatedAt === null ? 'offline' : 'cached', error: err instanceof Error ? err.message : String(err), retryInMs }),
+    fail: (err, retryInMs) => { pending = false; set({ status: snap.updatedAt === null ? 'offline' : 'cached', error: err instanceof Error ? err.message : String(err), retryInMs }) },
   }
   const start = () => {
     const e = resolveEnv()
     loadCache(e)
+    if (spec.pendingKey && snap.updatedAt === null) { pending = true; set({}) }
     conns = spec.transports.map(t => t.open(link))
     const sync = () => { for (const c of conns) (e.hidden() ? c.pause : c.resume)?.call(c) }
     unVisibility = e.onVisibility(sync)

@@ -349,6 +349,12 @@ shareChecks(assert)
   watchChecks(assert)
 }
 
+// world board (#130): hostile ISS and USGS payloads, polling and pausing, the Sun's point, the globe, the ground track, one red per card (scripts/world.ts)
+{
+  const { worldChecks } = await import('./world')
+  await worldChecks(assert)
+}
+
 // blog syntax colouring (#84): code blocks round-trip, regex vs division, kinds (scripts/site/highlight.ts)
 {
   const { highlightChecks } = await import('./site/highlight')

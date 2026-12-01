@@ -258,4 +258,7 @@ export const catalog: readonly CatalogRow[] = [
   ['watch-world', 'd81jrrs7', 'watch'],
   ['watch-steps', 'qqfps0r9', 'watch'],
   ['watch-faces', '8fs777n1', 'watch'],
+  ['world-iss', '14p4fx7m', 'world'],
+  ['world-quakes', '5wje9xbw', 'world'],
+  ['world-daynight', 'z7ybwwt8', 'world'],
 ]

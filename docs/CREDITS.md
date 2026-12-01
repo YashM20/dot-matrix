@@ -80,6 +80,7 @@ By Jean Meeus.
 
 - Moon (`watch-moon`), board `/watch/`: moon phase from the series of chapters 47 and 48
 - Sun (`watch-sun`), board `/watch/`: sunrise and sunset from the solar position, as in the NOAA solar calculator
+- Day and Night (`world-daynight`), board `/world/`: the point under the Sun, from the solar position of chapter 25
 
 ### [Better fog](https://iquilezles.org/articles/fog/)
 
@@ -140,6 +141,12 @@ By lionleaf.
 - Starfield (`gpu-starfield`), board `/gpu/`: demos in 140 characters
 - Dial (`ir-dial`), board `/ir/`: demos in 140 characters
 - Ripple (`ir-ripple`), board `/ir/`: demos in 140 characters
+
+### [Earthquake data from the U.S. Geological Survey (public domain)](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
+
+By USGS.
+
+- Earthquakes (`world-quakes`), board `/world/`: data
 
 ### [ESP-Mosaico concept screens](https://x.com/henry19840301/status/2090273665669874050)
 
@@ -227,6 +234,12 @@ By Michele Ballerini, Andrea Cavagna, Irene Giardina.
 
 - Pond Murmur (`pond-murmur`), board `/pond/`: seven nearest neighbours, from a team of twelve; the alarm wave after Procaccini and others (2011)
 
+### [ISS position from the Where the ISS at? API](https://wheretheiss.at/w/developer)
+
+By wheretheiss.at.
+
+- ISS (`world-iss`), board `/world/`: data
+
 ### [Kuramoto model](https://en.wikipedia.org/wiki/Kuramoto_model)
 
 By Yoshiki Kuramoto.
@@ -256,6 +269,14 @@ By Adam Runions, Brendan Lane, Przemyslaw Prusinkiewicz.
 By Christopher Carlson.
 
 - Truchet (`sq-truchet`), board `/squares/`: technique
+
+### [Natural Earth 1:110m land (public domain)](https://www.naturalearthdata.com/)
+
+By Natural Earth.
+
+- Day and Night (`world-daynight`), board `/world/`: the land, packed into a 2° mask
+- ISS (`world-iss`), board `/world/`: the land, packed into a 2° mask
+- Earthquakes (`world-quakes`), board `/world/`: the land, packed into a 2° mask
 
 ### [OP-1 and pocket operator industrial design](https://teenage.engineering/)
 

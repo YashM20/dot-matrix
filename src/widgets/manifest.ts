@@ -76,6 +76,7 @@ export const boardManifest = [
   { id: 'charts', title: 'CHARTS: A DOT CHARTS KIT', columns: 3, density: 'standard', load: () => import('./boards/charts').then(m => ({ items: m.chartsBoard })) },
   { id: 'motion', title: 'MOTION: LOADERS, PROGRESS, TOASTS AND REPLIES', columns: 3, density: 'standard', load: () => import('./boards/motion').then(m => ({ items: m.motionBoard })) },
   { id: 'watch', title: 'WATCH: EIGHT SMARTWATCH FACES', columns: 3, density: 'standard', load: () => import('./boards/watch').then(m => ({ items: m.watchBoard })) },
+  { id: 'world', title: 'WORLD: ISS, EARTHQUAKES, DAY AND NIGHT', columns: 3, density: 'hero', load: () => import('./boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
 export type BoardId = typeof boardManifest[number]['id']
@@ -128,7 +129,7 @@ export const boardLabel = (id: string): string => LABELS[id as BoardId] ?? id.to
 export const boardGroups = [
   { id: 'start', label: 'START HERE', boards: ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema'] },
   { id: 'ui', label: 'INTERFACES', boards: ['henry', 'deerflow12', 'mosaic', 'henry3', 'metro', 'ride', 'audio', 'lock', 'components', 'surfaces', 'dash', 'motion', 'watch'] },
-  { id: 'data', label: 'DATA', boards: ['live', 'departures', 'heartbeat', 'charts'] },
+  { id: 'data', label: 'DATA', boards: ['live', 'world', 'departures', 'heartbeat', 'charts'] },
   { id: 'play', label: 'PLAY', boards: ['levels', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces'] },
   { id: 'engine', label: 'ENGINE', boards: ['ir', 'sim', 'algorithms', 'squares', 'light', 'gpu', 'type', 'cinema', 'fractals', 'oldschool', 'scenes'] },
 ] as const satisfies readonly { id: string; label: string; boards: readonly BoardId[] }[]
@@ -136,7 +137,7 @@ export type BoardGroupId = typeof boardGroups[number]['id']
 /** The group a board lives in (START HERE is a tour, not a home). */
 export const groupOf = (id: string): BoardGroupId => boardGroups.find(g => g.id !== 'start' && (g.boards as readonly string[]).includes(id))?.id ?? 'start'
 /** Boards that stream live data: the header shows LIVE while one is open. */
-export const liveBoards: readonly string[] = ['live', 'surfaces'] satisfies BoardId[]
+export const liveBoards: readonly string[] = ['live', 'world', 'surfaces'] satisfies BoardId[]
 
 const loaded = new Map<string, Promise<BoardDef>>()
 /** Waits between tries of a board chunk: a network blip heals, a chunk gone with an old deploy fails in about 2 s. */
