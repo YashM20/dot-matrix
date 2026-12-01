@@ -234,3 +234,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 The live board's weather card shows data from [Open-Meteo](https://open-meteo.com/), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The card's footer reads OPEN-METEO, and its page carries
 the credit line "Weather data by Open-Meteo.com (CC BY 4.0)".
+
+## The world board
+
+The world board's map and globe use the land polygons of [Natural Earth](https://www.naturalearthdata.com/)
+(1:110m), which are in the public domain, packed into a 2° land mask by `scripts/world-land.ts`.
+
+Its earthquakes come from the [USGS earthquake feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php).
+USGS data is in the public domain. The card's footer reads USGS, and its page carries the credit line.
+
+Its ISS position comes from the [wheretheiss.at API](https://wheretheiss.at/w/developer), free and without a key,
+about one request a second at most. The board asks every 10 seconds, and only while the ISS card is on screen.

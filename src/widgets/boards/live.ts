@@ -13,13 +13,13 @@
 import { hash01 } from '../../engine/math'
 import type { Layer, Tone } from '../../engine/types'
 import { parseLiveConfig } from '../../data/parse'
-import { statusName, type SourceStatus } from '../../data/source'
 import { contribSource, GH_WEEKS, nowPlayingSource, weatherSource, WX_HOURS } from '../../data/sources'
 import { fit, textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
 import { capSize } from '../sites'
 import { scrubber, transportGlyph, type ScrubSpec } from '../dot-controls'
 import { dotText } from './henry'
+import { liveFooter as footer } from './live-foot'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -34,26 +34,6 @@ const sources = {
   contribs: contribSource({ user: liveConfig.user }),
 }
 export const liveSources = [sources.weather, sources.nowPlaying, sources.contribs]
-
-// ── shared footer: hairline, status dot + word, source name ────────────────
-const FOOT = 136
-/** The status word drawn in the footer, and what a screen reader hears for it (the card's text). */
-const STATUS: Record<SourceStatus, [shown: string, spoken: string]> = {
-  live: ['LIVE', 'live data'], cached: ['CACHED', 'cached, showing the last good data'], offline: ['SAMPLE', 'offline, showing sample data'],
-}
-function footer(code: number | undefined, origin: string): Layer[] {
-  const s = statusName(code), y = FOOT + 3, [shown, spoken] = STATUS[s], word = T.text(shown, 10, FOOT)
-  word.text = spoken // a fresh field per call, so the spoken phrase never leaks onto another frame
-  const mark = s === 'offline'
-    ? layer(T.dotRing(3.5, y, 2.4, { spacing: (TAU * 2.4) / 8, size: .8 }), 'mid')
-    : layer(T.dots([[3.5, y]], 3.4), s === 'live' ? 'value' : 'mid')
-  return [
-    layer(T.dotLine(1, 131.5, 142, 131.5, { spacing: 2.25, size: .6 }), 'faint'),
-    mark,
-    layer(word, s === 'live' ? 'value' : 'idle'),
-    layer(T.text(origin, 143, FOOT, { align: 'right' }), 'mid'),
-  ]
-}
 
 // ── 01 WEATHER ──────────────────────────────────────────────────────────────
 const condition = (code: number, day: boolean) =>

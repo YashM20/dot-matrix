@@ -9,19 +9,19 @@ import type { ContribDay, Contribs, NowPlaying, OpenMeteo } from './sources'
 import { sanitize } from './text'
 
 export class ShapeError extends Error {}
-const bad = (what: string): never => { throw new ShapeError(`bad payload: ${what}`) }
+export const bad = (what: string): never => { throw new ShapeError(`bad payload: ${what}`) }
 
 type Obj = Record<string, unknown>
-const obj = (v: unknown, what: string): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : bad(what))
-const num = (v: unknown, what: string, min: number, max: number): number =>
+export const obj = (v: unknown, what: string): Obj => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Obj : bad(what))
+export const num = (v: unknown, what: string, min: number, max: number): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : bad(what)
-const int = (v: unknown, what: string, min: number, max: number): number => (Number.isInteger(num(v, what, min, max)) ? v as number : bad(what))
-const opt = <T>(v: unknown, check: (v: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : check(v))
+export const int = (v: unknown, what: string, min: number, max: number): number => (Number.isInteger(num(v, what, min, max)) ? v as number : bad(what))
+export const opt = <T>(v: unknown, check: (v: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : check(v))
 /** A structural string (a date, an event type): over `max` is malformed. */
-const str = (v: unknown, what: string, max: number): string => (typeof v === 'string' && v.length <= max ? v : bad(what))
+export const str = (v: unknown, what: string, max: number): string => (typeof v === 'string' && v.length <= max ? v : bad(what))
 /** A display string: cut to `max` (the card fits far fewer glyphs anyway). */
-const label = (v: unknown, what: string, max: number): string => (typeof v === 'string' ? v.slice(0, max) : bad(what))
-const list = (v: unknown, what: string, max: number): unknown[] => (Array.isArray(v) && v.length <= max ? v : bad(`${what} (array of at most ${max})`))
+export const label = (v: unknown, what: string, max: number): string => (typeof v === 'string' ? v.slice(0, max) : bad(what))
+export const list = (v: unknown, what: string, max: number): unknown[] => (Array.isArray(v) && v.length <= max ? v : bad(`${what} (array of at most ${max})`))
 const nums = (v: unknown, what: string, max: number, lo: number, hi: number): number[] => list(v, what, max).map(x => num(x, what, lo, hi))
 
 // ── Open-Meteo ──────────────────────────────────────────────────────────────

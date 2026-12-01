@@ -40,8 +40,8 @@ export interface WidgetPageProps {
 }
 
 type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[] }
-/** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age) and the light hub. */
-const PAGE_SOURCES = new Set(['pond-day', 'light'])
+/** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age), the light hub and the world feeds. */
+const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
 export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {

@@ -256,4 +256,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "watch-world": ["World", "watch world clock time zones cities control"],
   "watch-steps": ["Steps", "watch steps fitness ring goal chart"],
   "watch-faces": ["Faces", "watch faces switcher swipe control animated"],
+  "world-iss": ["ISS", "iss space station orbit globe live data"],
+  "world-quakes": ["Earthquakes", "earthquakes usgs map magnitude live data"],
+  "world-daynight": ["Day and Night", "day night terminator sun map clock"],
 }
