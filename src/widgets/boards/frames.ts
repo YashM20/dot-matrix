@@ -90,7 +90,7 @@ export function rainLayers(ctx: WidgetContext): Layer[] {
 }
 
 export const framesRain: WidgetPreset = {
-  id: 'frames-rain', name: 'Rain Window', label: 'RAIN WINDOW', group: 'photo', chrome: 'dots', grid: GRID, inset: 'dark', animated: true, fps: 20,
+  id: 'frames-rain', name: 'Rain Window', label: 'RAIN WINDOW', group: 'photo', chrome: 'dots', grid: GRID, inset: 'dark', animated: true, fps: 15,
   style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 0, opacityMode: 'constant' },
   defaults: { wx: .5, wy: .5, knock: 0 },
   controls: framesControls,

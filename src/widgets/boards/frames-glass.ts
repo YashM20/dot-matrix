@@ -30,7 +30,7 @@ const LAT: GridConfig = { cols: LC, rows: LR }
 const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'active']
 const FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, RED = 5
 /** The fog veil's base value: thick enough that a fogged pane reads as a field of small dots. */
-const VEIL = .3
+const VEIL = .26
 const toneByValue = (v: number) => (v > .82 ? VALUE : v > .55 ? IDLE : v > .3 ? MID : FAINT)
 
 /** Look variants for the owner to compare (PR shots): fog strength, bokeh gain, drop lens strength. */
@@ -112,8 +112,9 @@ export function paint(lt: number, wet: Wet, look: Look = LOOK) {
       if (!lit && windowAt(x, y, off) > 0) lit = true
     }
     // the fog is a lit veil: thin everywhere, brighter round the lights; a window shines through it
-    const ff = Math.min(1, f), b = lat[o] * (1.1 - .3 * ff) * (.86 + .14 * stbn(i, j, 3)) * look.bokeh
-    let veil = lit && b < .3 ? 0 : ff * (VEIL + .5 * glow[o])
+    const ff = Math.min(1, f), b = lat[o] * (1.25 - .3 * ff) * (.86 + .14 * stbn(i, j, 3)) * look.bokeh
+    // a building lit from behind scatters less light into the fog than the sky glow does: towers read as dark columns
+    let veil = lit && b < .3 ? 0 : ff * (VEIL + .35 * glow[o]) * (builtAt(cx, cy, off) ? .45 : 1)
     // thin veil: dithered presence at a fixed small dot (blue noise), so dark fog reads as grain, not a grid
     if (veil < .34) veil = stbn(i, j, 5) < veil / .34 * .8 ? .3 : 0
     // clear glass (a streak, a wipe) has no blur: the site goes, and the city shows sharp on the card cells below

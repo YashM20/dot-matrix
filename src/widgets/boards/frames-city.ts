@@ -46,7 +46,7 @@ export const beacons: [number, number, number][] = []
   // far towers: thin, tall, one-cell windows on a 2 × 3 pitch, lit in floor bands; a few lit crowns
   let x = -M, k = 0
   while (x < W + M) {
-    const w = 7 + Math.floor(hash01(k, 1, 457) * 9), tall = hash01(k, 2, 457), top = Math.round(3 + 26 * tall), lit = .35 + .4 * hash01(k, 3, 457)
+    const w = 7 + Math.floor(hash01(k, 1, 457) * 9), tall = hash01(k, 2, 457), top = Math.round(3 + 26 * tall), lit = .45 + .35 * hash01(k, 3, 457)
     block(far, x, x + w, top, STREET)
     for (let y = top + 2; y < STREET - 4; y += 3) {
       const band = hash01(k, Math.floor(y / 9), 458) < .75 ? 1 : .35
@@ -86,14 +86,14 @@ export const RED_LIGHT: Light = { x: 134, y: 47, r: 7, v: 1, d: 2, red: true }
 {
   for (const [x, y0, y1] of signs) for (let y = y0; y <= y1; y += 3.5) lights.push({ x, y, r: 3.2, v: .92, d: 1 })
   // the far city: a scatter of small lights down to the street, and a row of street lamps along it
-  for (let i = 0; i < 24; i++) lights.push({ x: hash01(i, 1, 467) * (W + 16) - 8, y: 50 + 22 * Math.sqrt(hash01(i, 2, 467)), r: 1.8 + 1.2 * hash01(i, 3, 467), v: .4 + .3 * hash01(i, 4, 467), d: 1 })
+  for (let i = 0; i < 24; i++) lights.push({ x: hash01(i, 1, 467) * (W + 16) - 8, y: 50 + 22 * Math.sqrt(hash01(i, 2, 467)), r: 1.8 + 1.2 * hash01(i, 3, 467), v: .35 + .25 * hash01(i, 4, 467), d: 1 })
   for (let i = 0; i < 12; i++) lights.push({ x: 4 + i * 16.5 + hash01(i, 1, 465) * 6, y: STREET - 1, r: 2.2 + hash01(i, 2, 465), v: .62 + .25 * hash01(i, 3, 465), d: 1 })
-  for (const [x, y, r] of [[22, 30, 15], [98, 24, 12], [170, 36, 16]]) lights.push({ x, y, r, v: 1, d: 2 })
-  for (let i = 0; i < 8; i++) lights.push({ x: 6 + i * 25 + hash01(i, 1, 466) * 10, y: 64 + hash01(i, 2, 466) * 7, r: 7 + hash01(i, 3, 466) * 4, v: .62 + .33 * hash01(i, 4, 466), d: 2 })
+  for (const [x, y, r] of [[22, 30, 16], [98, 24, 13], [170, 36, 17]]) lights.push({ x, y, r, v: 1, d: 2 })
+  for (let i = 0; i < 6; i++) lights.push({ x: 10 + i * 33 + hash01(i, 1, 466) * 12, y: 64 + hash01(i, 2, 466) * 7, r: 7 + hash01(i, 3, 466) * 4, v: .55 + .3 * hash01(i, 4, 466), d: 2 })
   // two big soft lights right at the glass's lower corners: a lamp just out of the frame
   lights.push({ x: -4, y: 90, r: 14, v: .42, d: 2 }, { x: 198, y: 8, r: 13, v: .36, d: 2 })
   // wet street: every light above the street hangs a long, dim copy under it (not the red: it stays rare)
-  for (const l of [...lights]) if ((l.d === 2 && l.y > 40 && l.r < 13) || l.y > STREET - 12) lights.push({ ...l, y: Math.min(H - 2, STREET + (STREET - l.y) * .45 + 4), r: l.r * .6, v: l.v * .36, refl: true })
+  for (const l of [...lights]) if ((l.d === 2 && l.y > 40 && l.r < 13) || l.y > STREET - 12) lights.push({ ...l, y: Math.min(H - 2, STREET + (STREET - l.y) * .45 + 4), r: l.r * .6, v: l.v * .28, refl: true })
   // two lanes of cars, crossing in whole loops (speed × loop = a whole number of spans, so the wrap is exact)
   for (let i = 0; i < 3; i++) for (const dx of [0, 6]) lights.push({ x: i * 80 + dx, y: 83, r: 3.4, v: .9, d: 2, car: [12, 240] })
   for (let i = 0; i < 2; i++) for (const dx of [0, 5]) lights.push({ x: 40 + i * 120 + dx, y: 78, r: 2.6, v: .55, d: 2, car: [-12, 240] })
@@ -109,7 +109,7 @@ export function lightAt(l: Light, lt: number): [number, number] {
  * A bokeh disc's value at distance q (in radii) from its centre: a soft halftone ramp over the outer half (so the
  * disc grows from small dots at its edge to full ones inside), a slightly brighter ring near the rim like a real lens.
  */
-export const disc = (q: number, r: number) => (q >= 1 + 1.2 / r ? 0 : (.78 + .22 * smoothstep(.35, .8, q)) * (1 - smoothstep(.45, 1 + 1.2 / r, q)))
+export const disc = (q: number, r: number) => (q >= 1 + 1.2 / r ? 0 : (.9 + .1 * smoothstep(.35, .8, q)) * (1 - smoothstep(.45, 1 + 1.2 / r, q)))
 
 // ── the lens image: every plane sharp, lights as points, dilated ─────────────
 {
