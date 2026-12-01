@@ -1,0 +1,26 @@
+{
+ "about": "FNV-1a 32 of the sorted quantized dot list per preset on the world board (scripts/golden.ts). Re-baseline with `pnpm golden` when a change is intended.",
+ "presets": {
+  "world-iss": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "e9cf5368",
+    "dots": 2057
+   }
+  },
+  "world-quakes": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "293a0848",
+    "dots": 2522
+   }
+  },
+  "world-daynight": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "88f122f8",
+    "dots": 2541
+   }
+  }
+ }
+}
