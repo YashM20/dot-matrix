@@ -2,7 +2,8 @@
  * Checks for the FRAMES board's night city (#468, src/widgets/boards/frames-night*.ts), run by `./frames.ts`:
  * - Determinism: the same t gives the same dots in any call order.
  * - The loop: t, t + 24 s and t + 3600 s give bit-equal dots, every frame of a loop.
- * - The red: there is red in every frame, it stays a small share of the lit dots (white and grey carry the picture),
+ * - The red: there is red in every frame, generous but capped (8 to 18 % of the lit dots on average, never over
+ *   20 %, so white and grey still carry the picture), the lighter-red look shows about half as much,
  *   and the tallest tower's warning light is on at the still frame and off between its flashes.
  * - Pan: a drag moves the city like the keys' pan does (same frame), and nearer planes move further than far ones.
  * - Tap: a tap on a tower switches its windows off floor by floor (the LIT readout drops), a second tap lights it
@@ -16,7 +17,7 @@ import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { STILL, citySwitches, cityLoop, framesCity, resetCity } from '../src/widgets/boards/frames-night-card'
-import { LANDMARK, P, pickable } from '../src/widgets/boards/frames-night'
+import { LANDMARK, LOOK, P, pickable } from '../src/widgets/boards/frames-night'
 import { Y0 } from '../src/widgets/boards/frames-skyline'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -40,19 +41,25 @@ export async function cityChecks(assert: Assert): Promise<void> {
   // determinism, the loop, the red
   const times = Array.from({ length: P * 4 }, (_, f) => f / 4), first = new Map<number, string>()
   for (const t of [...times].reverse()) first.set(t, hash(frame(t)))
-  let order = 0, wrap = 0, red = 0, share = 0
+  let order = 0, wrap = 0, red = 0, share = 0, mean = 0
   const bad: string[] = []
   for (const t of times) {
     const d = frame(t), h = hash(d), lit = d.filter(x => x.r > 0), reds = lit.filter(isRed).length
     if (h !== first.get(t)) order++
     if (hash(frame(t + P)) !== h || (t % 2 === 0 && hash(frame(t + 150 * P)) !== h)) { wrap++; if (bad.length < 3) bad.push(`t=${t}`) }
     if (!reds) { red++; if (bad.length < 3) bad.push(`t=${t} no red`) }
-    share = Math.max(share, reds / lit.length)
+    share = Math.max(share, reds / lit.length); mean += reds / lit.length / times.length
   }
   assert('city: the same t gives the same dots in any call order', order === 0, `${order} frames differ`)
   assert('city: t, t + 24 s and t + 3600 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
   assert('city: the loop moves (windows, traffic, the train, beacons)', new Set(first.values()).size > P * 3.5)
-  assert('city: red in every frame, under 8 % of the lit dots', red === 0 && share < .08, `${red} frames without; at most ${(share * 100).toFixed(1)} %`)
+  assert('city: red in every frame, 8 to 18 % of the lit dots on average and never over 20 %', red === 0 && mean > .08 && mean < .18 && share < .2, `${red} frames without; mean ${(mean * 100).toFixed(1)} %, at most ${(share * 100).toFixed(1)} %`)
+  // the lighter-red look: about half the red
+  LOOK.red = .5
+  let half = 0
+  for (const t of times.filter((_, i) => i % 4 === 0)) { const lit = frame(t).filter(x => x.r > 0); half += lit.filter(isRed).length / lit.length / (times.length / 4) }
+  LOOK.red = 1
+  assert('city: the lighter-red look shows about half the red', half / mean > .35 && half / mean < .7, `${(half * 100).toFixed(1)} % vs ${(mean * 100).toFixed(1)} %`)
   assert('city: the tallest tower\'s red light is on at the still frame and off between flashes', tipReds(frame(STILL)).length >= 3 && tipReds(frame(.5)).length === 0)
 
   // pan: a drag of 14 cells equals the keys' pan of 0.5 (14 cells), and the planes move by depth

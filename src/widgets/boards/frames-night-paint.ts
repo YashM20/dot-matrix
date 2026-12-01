@@ -6,12 +6,14 @@
  * the towers' windows and edges, the street, the train and the river; the near towers' windows and red lights are
  * big dots on their own sites; the bokeh nearest the camera is a 2-cell lattice of soft discs.
  *
- * Tones: white and greys for the city, the accent (`active`) for the nearer red lights and its dim step
- * (`activeDim`) for far ones, tail-light trails, the street's haze and reflections.
+ * Tones: white and greys carry the city. The accent (`active`) is the nearer red light and its dim step (`activeDim`)
+ * the farther and softer red: warning lights on most towers, tail-light trails, red signs and windows, a haze over
+ * the street that fades up into the lower towers, the clouds' underside, and the river's streaks. Every red choice
+ * scales with `look.red`, so the lighter-red look shows about half as much.
  */
 import type { Field, GridConfig, Layer, Tone } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
-import { clamp, smoothstep } from '../../engine/math'
+import { clamp, hash01, smoothstep } from '../../engine/math'
 import { valueNoise2 } from '../../engine/noise/value'
 import { dcos, dsin, TAU } from '../../engine/noise/dmath'
 import { H, W, Y0, bokehInto, cellOf } from './frames-skyline'
@@ -30,7 +32,9 @@ export const K = 2
 const LC = COLS / K, LR = Math.floor((ROWS - Y0) / K)
 const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS), lat = new Float32Array(LC * LR), occ = new Uint8Array(W * H)
 type Pt = [number, number]
-const big: Record<'v' | 'i' | 'r', Pt[]> = { v: [], i: [], r: [] }
+const big: Record<'v' | 'i' | 'r' | 'd', Pt[]> = { v: [], i: [], r: [], d: [] }
+/** Light sources the river mirrors this frame: x, value, tone, streak length (rows). */
+const glints: [number, number, number, number][] = []
 /** Light value at scene cell (x, y), a red one always winning over a grey one. */
 function set(x: number, y: number, v: number, tone: number) {
   if (x < 0 || x >= W || y < 0 || y >= H) return
@@ -67,30 +71,52 @@ for (let y = 0; y < CLOUD_ROWS; y++) {
   for (let x = 0; x < CW; x++) CLOUD[y * CW + x] = band * smoothstep(.52, .74, .65 * valueNoise2((x - CM) / 16, y / 4, 4704) + .35 * valueNoise2((x - CM) / 6, y / 2.5, 4705))
 }
 
+/** Is sky cell (x, y) a narrow slit between towers (a tower within 3 cells on both sides)? Slits stay dark. */
+function slit(x: number, y: number) {
+  const row = y * W
+  let l = false, r = false
+  for (let k = 1; k <= 3; k++) { if (x - k >= 0 && occ[row + x - k] !== SKY) l = true; if (x + k < W && occ[row + x + k] !== SKY) r = true }
+  return l && r
+}
+
 function sky(lt: number, off: readonly number[], look: Look) {
   const drift = Math.max(-CM, Math.min(CM, off[SKY] + Math.round(6 * dsin(TAU * lt / P)))), beams = searchlights.map(([fx, c, a, ph]) => {
     const th = c + a * dsin(TAU * (lt + ph) / P)
     return [fx + off[FAR], dsin(th), -dcos(th)]
   })
   for (let y = 0; y < STREET; y++) {
-    const g = smoothstep(-12, 48, y), v0 = (.15 + .85 * g) * look.sky, haze = .14 * smoothstep(50, 78, y) * look.red, row = y * W
+    // the glow: dark up high, rising smoothly to its brightest just above the towers and the street
+    const g = smoothstep(2, 42, y), v0 = (.08 + .95 * g) * look.sky, row = y * W
     for (let x = 0; x < W; x++) {
-      if (occ[row + x] !== SKY) continue
-      // the cloud band, lit from below by the city
+      if (occ[row + x] !== SKY || (y > 40 && slit(x, y))) continue
+      // the cloud band catches the glow from below, its underside touched with red
       const cl = y < CLOUD_ROWS ? CLOUD[y * CW + x - drift + CM] : 0
-      let v = v0 + .16 * cl, dens = .3 * cl
+      let v = v0 + .22 * cl, dens = .35 * cl
       // the searchlights: thin cones that widen and fade with distance from their foot
       for (const [fx, ux, uy] of beams) {
         const dx = x - fx, dy = y - 78, along = dx * ux + dy * uy
         if (along <= 0) continue
         const perp = Math.abs(dx * uy - dy * ux), w = 1.2 + along * .09
-        if (perp < w) { const s = (1 - perp / w) * (1 - smoothstep(40, 110, along)); v += .2 * s; dens += .3 * s }
+        if (perp < w) { const s = (1 - perp / w) * (1 - smoothstep(40, 110, along)); v += .18 * s; dens += .25 * s }
       }
-      if (haze > 0 && HAZE_T[row + x] < haze) { set(x, y, .34, DIM); continue }
-      if (SKY_T[row + x] < clamp(2.2 * v - .45 + dens)) set(x, y, clamp(v * (.82 + .25 * SKY_S[row + x])), v > .78 ? IDLE : v > .45 ? GREY : FAINT)
+      if (SKY_T[row + x] >= clamp(1.7 * v - .12 + dens)) continue
+      const size = clamp(v * (.85 + .3 * SKY_S[row + x]))
+      if (cl > .45 && HAZE_T[row + x] < .28 * cl * look.red) set(x, y, size, DIM)
+      else if (HAZE_T[row + x] < .45 * smoothstep(54, 80, y) * look.red) set(x, y, size, DIM)
+      else set(x, y, size, v > .75 ? IDLE : v > .4 ? GREY : FAINT)
     }
   }
 }
+
+/** The red haze over the street, fading up into the lower towers: a dim red dither on dark tower cells. */
+function haze(look: Look) {
+  for (let y = 56; y < STREET; y++) {
+    const dens = .2 * smoothstep(56, STREET, y) * look.red, row = y * W
+    for (let x = 0; x < W; x++) { const o = occ[row + x]; if ((o === FAR || o === MID) && HAZE_T[row + x] < dens) set(x, y, .3 + .2 * smoothstep(56, STREET, y), DIM) }
+  }
+}
+
+const nearMid = (x: number, y: number) => { const row = y * W; for (let k = -2; k <= 2; k++) if (x + k >= 0 && x + k < W && occ[row + x + k] === MID) return true; return false }
 
 function windows(lt: number, off: readonly number[], switches: ReadonlyMap<string, Switch>, now: number, look: Look): [number, number] {
   let lit = 0, all = 0
@@ -102,9 +128,20 @@ function windows(lt: number, off: readonly number[], switches: ReadonlyMap<strin
       if (!p.win[c]) continue
       all++
       // a far tower's dark windows still show faintly, so the far towers read as a lighter plane than the mid ones
-      if (!litAt(p, d, c, x - o, y, lt, switches.get(`${d}:${p.mask[c] - 1}`), now, look)) { if (d === 0) set(x, y, .36, GREY); continue }
+      if (!litAt(p, d, c, x - o, y, lt, switches.get(`${d}:${p.mask[c] - 1}`), now, look)) {
+        // a far tower's dark windows still show faintly, so the far plane reads lighter than the mid one; they stay
+        // dark next to a mid tower, which gives the mid towers a dark rim against the far ones
+        if (d === 0 && !nearMid(x, y)) set(x, y, .36, GREY)
+        continue
+      }
       lit++
       const v = tvAt(x - o, y, lt) || p.win[c]
+      // a few windows glow red (a sign behind the glass), some of them flickering
+      if (d > 0 && hash01(x - o, y, 4710 + d) < .07 * look.red) {
+        const hot = hash01(x - o, y, Math.floor(lt * 4)) < .2
+        if (d === 2) (hot ? big.r : big.d).push([x, y + Y0]); else set(x, y, hot ? .95 : .75, hot ? RED : DIM)
+        continue
+      }
       if (d === 2) { (v > .82 ? big.v : big.i).push([x, y + Y0]); continue }
       const w = d === 0 ? .5 + .4 * v : .5 + .5 * v
       set(x, y, w, d === 0 ? (w > .7 ? IDLE : GREY) : w > .86 ? VALUE : w > .62 ? IDLE : GREY)
@@ -131,10 +168,14 @@ function edges(lt: number, off: readonly number[], look: Look) {
     }
   }
   // signs low on the mid towers: lit strips that step along; the red ones glow dim and flare now and then
-  for (const [sx, y0, n, red] of signs) {
-    const x = sx + off[MID], hot = Math.floor(lt * 2 + sx) % 7 === 0
-    for (let k = 0; k < n; k++) if (shows(x, y0 + k, MID) && (k + Math.floor(lt * 2 + sx)) % 4 !== 0) set(x, y0 + k, red ? (hot ? .95 : .7) : .8, red && look.red >= 1 ? (hot ? RED : DIM) : IDLE)
+  for (const [sx, y0, n, share] of signs) {
+    const x = sx + off[MID], hot = Math.floor(lt * 2 + sx) % 7 === 0, red = share < .7 * look.red
+    for (let k = 0; k < n; k++) if (shows(x, y0 + k, MID) && (k + Math.floor(lt * 2 + sx)) % 4 !== 0) set(x, y0 + k, red ? (hot ? .95 : .75) : .8, red ? (hot ? RED : DIM) : IDLE)
+    if (red && shows(x, y0 + n, MID)) glints.push([x, hot ? .9 : .7, hot ? RED : DIM, 5])
   }
+  // a tall red sign down the left near tower's inner edge: big dots that light one by one, then all flash
+  const nt = planes[2].towers[0], nx = nt.x0 + nt.w - 3 + off[NEAR], step = Math.floor(lt * 3) % 12
+  if (look.red > .6 && nx >= 0 && nx < W) for (let k = 0; k < 8; k++) if (k <= step || step >= 10) (step >= 10 ? big.r : big.d).push([nx, nt.top + 8 + k * 3 + Y0])
 }
 
 function street(lt: number, off: readonly number[], look: Look) {
@@ -155,72 +196,79 @@ function street(lt: number, off: readonly number[], look: Look) {
   for (const [i, [sx, w, v]] of shops.entries()) for (let x = sx + o; x < sx + o + w; x++) {
     if (!shows(x, STREET, MID + 1)) continue
     set(x, STREET, v, v > .8 ? VALUE : IDLE); set(x, STREET - 1, v * .8, v > .8 ? IDLE : GREY)
-    if (i % 3 === 0 && x > sx + o && x < sx + o + w - 1 && shows(x, STREET - 3, MID + 1)) set(x, STREET - 3, .7, i % 9 === 3 && look.red >= 1 ? DIM : IDLE)
+    const redSign = hash01(i, 7, 4693) < .35 * look.red
+    if (i % 3 === 0 && x > sx + o && x < sx + o + w - 1 && shows(x, STREET - 3, MID + 1)) set(x, STREET - 3, .7, redSign ? DIM : IDLE)
     if ((x & 1) === 0) set(x, STREET + 1, v * .55, GREY)
+    if (x === sx + o + (w >> 1)) glints.push([x, v * .8, i % 3 === 0 && redSign ? DIM : IDLE, 5])
   }
   for (const sx of lamps) {
     const x = sx + o
     if (!shows(x, STREET - 3, MID + 1)) continue
     set(x, STREET - 3, 1, VALUE); set(x - 1, STREET - 3, .45, GREY); set(x + 1, STREET - 3, .45, GREY); set(x, STREET - 1, .26, FAINT)
+    glints.push([x, 1, VALUE, 9])
     for (let k = -3; k <= 3; k++) if (stbn(x + k, LANE_E, 4) < .55 - Math.abs(k) * .14) set(x + k, LANE_E + 1, .3, FAINT)
   }
-  for (let y = STREET + 2; y < BANK; y++) for (let x = 0; x < W; x++) if (shows(x, y, MID + 1) && stbn(x, y, 6) < .16) set(x, y, .26, stbn(x, y, 7) < .3 * look.red ? DIM : FAINT)
+  // the road: a faint dither, red over the westbound lane where the tail lights glow on the tarmac
+  for (let y = STREET + 2; y < BANK; y++) for (let x = 0; x < W; x++) if (shows(x, y, MID + 1) && stbn(x, y, 6) < .2) set(x, y, .28, stbn(x, y, 7) < (y >= LANE_E + 1 ? .7 : .35) * look.red ? DIM : FAINT)
   for (let x = 0; x < W; x += 2) if (shows(x, BANK, MID + 1)) set(x, BANK, .3, FAINT)
+  // traffic: white heads one way; red tail lights the other, a bright head and a long fade (shorter with less red)
   for (const [y, x0, v] of cars) {
-    const east = v > 0, head = ((x0 + v * lt) % SPAN + SPAN) % SPAN - M + o
-    for (let k = 0; k < 11; k++) {
-      const x = Math.round(head - Math.sign(v) * k), f = 1 - k / 11
+    const east = v > 0, head = ((x0 + v * lt) % SPAN + SPAN) % SPAN - M + o, n = east ? 11 : Math.round(8 + 18 * look.red)
+    for (let k = 0; k < n; k++) {
+      const x = Math.round(head - Math.sign(v) * k), f = 1 - k / n
       if (!shows(x, y, MID + 1)) continue
       if (east) set(x, y, .4 + .6 * f, k < 2 ? VALUE : k < 6 ? IDLE : GREY)
-      else set(x, y, .3 + .65 * f, k < 2 ? RED : look.red >= 1 || k < 4 ? DIM : GREY)
+      else set(x, y, .25 + .7 * f, k < 3 ? RED : DIM)
+      if (k === 0) glints.push([x, east ? .8 : .9, east ? IDLE : RED, east ? 5 : 7])
     }
   }
 }
 
-function lights(lt: number, off: readonly number[]) {
+function lights(lt: number, off: readonly number[], look: Look) {
   for (const b of beacons) {
     const x = b.x + off[b.d], s = blink(lt, b.period, b.phase)
-    if (s < .2 || !shows(x, b.y, b.d)) continue
+    if (s < .2 || !shows(x, b.y, b.d) || (b.red && b.keep >= look.red)) continue
     if (!b.red) { set(x, b.y, .95, VALUE); continue }
-    if (b.d === NEAR) { big.r.push([x, b.y + Y0]); for (const [dx, dy] of [[2, 0], [-2, 0], [0, -2]]) set(x + dx, b.y + dy, .45 * s, DIM); continue }
-    if (b.d === FAR) { set(x, b.y, .35 + .35 * s, DIM); continue }
-    set(x, b.y, .6 + .4 * s, RED); set(x - 1, b.y, .5 * s, DIM); set(x + 1, b.y, .5 * s, DIM)
+    // red warning lights by distance: far ones a small dim dot, mid ones a bright dot with a dim cross, near ones a
+    // big dot with a soft ring
+    if (b.d === NEAR) {
+      big.r.push([x, b.y + Y0])
+      for (const [dx, dy, k] of [[2, 0, .7], [-2, 0, .7], [0, -2, .7], [0, 2, .6], [2, -2, .4], [-2, -2, .4], [3, 0, .3], [-3, 0, .3], [0, -3, .3]] as const) set(x + dx, b.y + dy, k * s, DIM)
+    } else if (b.d === FAR) set(x, b.y, .4 + .3 * s, DIM)
+    else { set(x, b.y, .6 + .4 * s, RED); for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) set(x + dx, b.y + dy, .5 * s, DIM) }
+    glints.push([x, .55 * s, b.d === FAR ? DIM : RED, 4])
   }
   // the brightest red: the tallest tower's spire, a cluster that fades up and down
   const on = redLevel(lt), rx = RED_TIP[0] + off[MID], ry = RED_TIP[1]
   if (on > 0 && shows(rx, ry, MID)) {
     set(rx, ry, .7 + .3 * on, RED)
     for (const [dx, dy, k] of [[1, 0, .75], [-1, 0, .75], [0, -1, .75], [0, 1, .6], [1, -1, .45], [-1, -1, .45], [2, 0, .3], [-2, 0, .3]] as const) if (on * k > .2) set(rx + dx, ry + dy, on * k, k > .5 ? RED : DIM)
+    glints.push([rx, .7 * on, RED, 6])
   }
 }
 
-const bankV = new Float32Array(W), bankT = new Uint8Array(W)
 function river(lt: number) {
-  // the river: the embankment's lights (shops, lamps, cars) streak straight down the water, wobbling with the
-  // ripples and breaking up with depth; red lights stay red, a step dimmer
-  for (let x = 0; x < W; x++) {
-    bankV[x] = 0; bankT[x] = 0
-    for (let y = STREET - 3; y < BANK; y++) { const c = (y + Y0) * COLS + x; if (fineTone[c] > FAINT && fine[c] > bankV[x]) { bankV[x] = fine[c]; bankT[x] = fineTone[c] } }
-  }
-  for (let y = RIVER; y < H; y++) {
-    const depth = y - RIVER, wob = TAU * 3 * lt / P + y * 1.3
-    for (let x = 0; x < W; x++) {
-      if (occ[y * W + x] === NEAR) continue
-      const sx = x + Math.round(.9 * dsin(wob + x * .35)), v = sx >= 0 && sx < W ? bankV[sx] : 0
-      if (v < .4 || RIVER_T[y * W + x] > .92 - .075 * depth) continue
-      set(x, y, v * (.95 - .05 * depth), depth < 2 && bankT[sx] === VALUE ? IDLE : DOWN[bankT[sx]])
+  // calm dark water: under each light a broken column of dots that wavers a cell and fades downward
+  for (const [x0, v, tone, n] of glints) {
+    if (v < .3) continue
+    for (let k = 0; k < n && RIVER + k < H; k++) {
+      const y = RIVER + k, x = x0 + Math.round(.6 * dsin(TAU * 2 * lt / P + y * .45 + x0 * .37))
+      if (x < 0 || x >= W || occ[y * W + x] === NEAR || RIVER_T[y * W + x] > .95 - .5 * k / n) continue
+      set(x, y, v * (1 - .7 * k / n), k < 2 ? tone : DOWN[tone])
     }
   }
+  // the far bank's edge catches a little light
+  for (let x = 1; x < W; x += 4) if (occ[RIVER * W + x] !== NEAR && RIVER_T[RIVER * W + x] < .5) set(x, RIVER, .26, FAINT)
 }
 
 /** Paint loop time lt at pan `pan` (near-plane cells) with the visitor's switches. Returns the lit share of windows. */
 export function paintCity(lt: number, pan: number, switches: ReadonlyMap<string, Switch>, now: number, look: Look = LOOK): number {
-  fine.fill(0); fineTone.fill(0); lat.fill(0); big.v.length = 0; big.i.length = 0; big.r.length = 0
+  fine.fill(0); fineTone.fill(0); lat.fill(0); big.v.length = 0; big.i.length = 0; big.r.length = 0; big.d.length = 0; glints.length = 0
   const drift = driftAt(lt), off = DEPTH.map(k => Math.round((pan + drift) * k))
   occupancy(off)
-  sky(lt, off, look)
+  sky(lt, off, look); haze(look)
   const [lit, all] = windows(lt, off, switches, now, look)
-  edges(lt, off, look); street(lt, off, look); lights(lt, off); river(lt)
+  edges(lt, off, look); street(lt, off, look); lights(lt, off, look); river(lt)
   for (const [x, y, r, v] of bokeh) bokehInto(lat, LC, LR, K, x + (pan + drift) * FG, y, r, v * look.bokeh)
   return all ? lit / all : 0
 }
@@ -236,5 +284,6 @@ export const cityLayers = (): Layer[] => [
   { field: fineField, toneOf: fineToneOf },
   { field: () => .95, sites: big.v, size: 1.55, tone: 'value' },
   { field: () => .8, sites: big.i, size: 1.55, tone: 'idle' },
+  { field: () => .85, sites: big.d, size: 1.55, tone: 'activeDim' },
   { field: () => 1, sites: big.r, size: 1.8, tone: 'active' },
 ]

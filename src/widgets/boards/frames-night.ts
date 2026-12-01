@@ -3,7 +3,7 @@
  *
  * A city across a river at night, seen clearly. Back to front:
  * - Sky: dark up high, a halftone glow toward the skyline, a slow band of cloud lit from below, two searchlights.
- * - Far towers: a continuous skyline in a thin haze, small dim windows, small dim red beacons.
+ * - Far towers: a continuous skyline of faint window grids, small dim red beacons.
  * - Mid towers: solid dark silhouettes with setbacks and window grids, vertical signs, the tallest tower with its
  *   spire and lift, rooftop lights.
  * - A viaduct in front of them with a train crossing once a loop.
@@ -55,22 +55,26 @@ export const pickable: [plane: number, id: number][] = [...near.towers.map(t => 
   .sort((a, b) => centre(...a) - centre(...b))
 
 // ── lights ────────────────────────────────────────────────────────────────────
-/** A rooftop light: depth code, plane x, row, period (s, divides the loop), phase (s), red, and how bright. */
-export interface Beacon { d: number; x: number; y: number; period: number; phase: number; red: boolean; v: number }
+/**
+ * A rooftop light: depth code, plane x, row, period (s, divides the loop), phase (s), red, how bright, and `keep`:
+ * a red light shows while `keep` < the look's red share, so a lighter-red look drops about half of them.
+ */
+export interface Beacon { d: number; x: number; y: number; period: number; phase: number; red: boolean; v: number; keep: number }
 export const beacons: Beacon[] = []
 for (const [d, p] of planes.entries()) for (const t of p.towers) {
   if (t === LANDMARK) continue
   const h = (k: number) => hash01(t.id, d * 8 + k, 4690), tall = t.tip[1] < (d === 0 ? 32 : 42)
-  if (!tall && d !== 2 && h(0) > .3) continue
-  // tall towers and the near pair carry red warning lights, out of phase; the rest a white roof light
-  const red = tall || d === 2, period = red ? [3, 4, 6][Math.floor(h(1) * 3)] : 2
-  beacons.push({ d: depthOf(d), x: t.tip[0], y: t.tip[1], period, phase: h(2) * period, red, v: d === 0 ? .55 : d === 1 ? .85 : 1 })
+  // most towers carry a red warning light, out of phase with the others; some a white roof light; a few none
+  const red = tall || d === 2 || h(0) < (d === 0 ? .5 : .65), white = !red && h(0) < .82
+  if (!red && !white) continue
+  const period = red ? [2, 3, 4, 6][Math.floor(h(1) * 4)] : 2
+  beacons.push({ d: depthOf(d), x: t.tip[0], y: t.tip[1], period, phase: h(2) * period, red, v: d === 0 ? .55 : d === 1 ? .85 : 1, keep: tall ? 0 : h(3) })
 }
 /** The landmark's warning light: on for a second in every four, a cluster that fades up and down. */
 export const RED_TIP = LANDMARK.tip
-/** Vertical signs low on some mid towers: plane x, top row, length, and whether it is a red one. */
-export const signs: [number, number, number, boolean][] = mid.towers.filter(t => t !== LANDMARK && hash01(t.id, 1, 4702) < .5)
-  .map((t, i) => [hash01(t.id, 2, 4702) < .5 ? t.x0 + 1 : t.x0 + t.w - 2, STREET - 13 - Math.floor(hash01(t.id, 3, 4702) * 10), 5 + Math.floor(hash01(t.id, 4, 4702) * 5), i % 2 === 1])
+/** Vertical signs low on some mid towers: plane x, top row, length, and a share: red while it is under the look's red share. */
+export const signs: [number, number, number, number][] = mid.towers.filter(t => t !== LANDMARK && hash01(t.id, 1, 4702) < .6)
+  .map(t => [hash01(t.id, 2, 4702) < .5 ? t.x0 + 1 : t.x0 + t.w - 2, STREET - 13 - Math.floor(hash01(t.id, 3, 4702) * 10), 5 + Math.floor(hash01(t.id, 4, 4702) * 5), hash01(t.id, 5, 4702)])
 /** Lamps along the embankment (street-plane x), and shop fronts as lit runs at the towers' feet: x, width, value. */
 export const lamps = Array.from({ length: 18 }, (_, i) => -M + 6 + i * 15 + Math.floor(hash01(i, 1, 4692) * 5))
 export const shops: [number, number, number][] = []
@@ -79,7 +83,7 @@ for (let x = -M; x < W + M;) { const w = 3 + Math.floor(hash01(x, 1, 4693) * 7);
 export const SPAN = W + 2 * M
 export const cars: [number, number, number][] = [
   ...Array.from({ length: 7 }, (_, i): [number, number, number] => [LANE_E, Math.floor(hash01(i, 1, 4694) * SPAN), SPAN * 2 / P]),
-  ...Array.from({ length: 7 }, (_, i): [number, number, number] => [LANE_W, Math.floor(hash01(i, 2, 4694) * SPAN), -SPAN * 3 / P]),
+  ...Array.from({ length: 9 }, (_, i): [number, number, number] => [LANE_W, Math.floor(hash01(i, 2, 4694) * SPAN), -SPAN * 3 / P]),
 ]
 /** Soft bokeh of lights nearer than the near towers: x, y, radius, brightness (scene cells, bokeh pan). */
 export const bokeh: [number, number, number, number][] = [[-4, 90, 9, .85], [16, 95, 6, .75], [32, 92, 3.5, .65], [172, 92, 4, .7], [188, 94, 8, .85], [212, 88, 7, .75], [-28, 93, 8, .7], [96, 100, 5, .55], [60, 99, 4, .5], [140, 99, 4.5, .55]]
