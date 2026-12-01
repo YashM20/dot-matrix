@@ -77,6 +77,7 @@ export const boardManifest = [
   { id: 'motion', title: 'MOTION: LOADERS, PROGRESS, TOASTS AND REPLIES', columns: 3, density: 'standard', load: () => import('./boards/motion').then(m => ({ items: m.motionBoard })) },
   { id: 'watch', title: 'WATCH: EIGHT SMARTWATCH FACES', columns: 3, density: 'standard', load: () => import('./boards/watch').then(m => ({ items: m.watchBoard })) },
   { id: 'world', title: 'WORLD: ISS, EARTHQUAKES, DAY AND NIGHT', columns: 3, density: 'hero', load: () => import('./boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources })) },
+  { id: 'tree', title: 'WORLD TREE: TIMELINES THAT BRANCH', columns: 2, density: 'hero', load: () => import('./boards/tree').then(m => ({ items: m.treeBoard })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
 export type BoardId = typeof boardManifest[number]['id']
@@ -124,13 +125,13 @@ export const removedCardBoard = (key: string): string | undefined => {
  * don't depend on them. Every board sits in exactly one group after START HERE, the curated tour
  * (`scripts/verify.ts` checks). One-line descriptions are in `./blurbs.ts`, lazy.
  */
-const LABELS: Partial<Record<BoardId, string>> = { henry: 'MICRO UI', deerflow12: 'DASHBOARD', henry3: 'PERSONAL', ir: 'PROGRAMS', sim: 'LIVING', gpu: '500K DOTS', dash: 'CAR', kinetic: 'KINETIC TYPE', motion: 'MICRO MOTION', charts: 'CHARTS', watch: 'WATCH FACES' }
+const LABELS: Partial<Record<BoardId, string>> = { henry: 'MICRO UI', deerflow12: 'DASHBOARD', henry3: 'PERSONAL', ir: 'PROGRAMS', sim: 'LIVING', gpu: '500K DOTS', dash: 'CAR', kinetic: 'KINETIC TYPE', motion: 'MICRO MOTION', charts: 'CHARTS', watch: 'WATCH FACES', tree: 'WORLD TREE' }
 export const boardLabel = (id: string): string => LABELS[id as BoardId] ?? id.toUpperCase()
 export const boardGroups = [
   { id: 'start', label: 'START HERE', boards: ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema'] },
   { id: 'ui', label: 'INTERFACES', boards: ['henry', 'deerflow12', 'mosaic', 'henry3', 'metro', 'ride', 'audio', 'lock', 'components', 'surfaces', 'dash', 'motion', 'watch'] },
   { id: 'data', label: 'DATA', boards: ['live', 'world', 'departures', 'heartbeat', 'charts'] },
-  { id: 'play', label: 'PLAY', boards: ['levels', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces'] },
+  { id: 'play', label: 'PLAY', boards: ['levels', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree'] },
   { id: 'engine', label: 'ENGINE', boards: ['ir', 'sim', 'algorithms', 'squares', 'light', 'gpu', 'type', 'cinema', 'fractals', 'oldschool', 'scenes'] },
 ] as const satisfies readonly { id: string; label: string; boards: readonly BoardId[] }[]
 export type BoardGroupId = typeof boardGroups[number]['id']

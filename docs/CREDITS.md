@@ -263,6 +263,7 @@ By Shufang Lu, Aubrey Jaffer, Xiaogang Jin, Hanli Zhao, Xiaoyang Mao.
 By Adam Runions, Brendan Lane, Przemyslaw Prusinkiewicz.
 
 - Pond Terrarium (`pond-terrarium`), board `/pond/`: how the creeper grows
+- World Tree (`tree-timelines`), board `/tree/`: how the crown, the roots and every new timeline grow
 
 ### [Multi-scale Truchet patterns (2018)](https://archive.bridgesmathart.org/2018/bridges2018-39.html)
 
@@ -417,6 +418,12 @@ By Renato E. Mirollo, Steven H. Strogatz.
 By John Adams.
 
 - Teletext (`sq-teletext`), board `/squares/`: the page format and its block graphics
+
+### [The Algorithmic Beauty of Plants (1990)](https://algorithmicbotany.org/papers/#abop)
+
+By Przemyslaw Prusinkiewicz, Aristid Lindenmayer.
+
+- World Tree (`tree-timelines`), board `/tree/`: the L-system sprigs on the twig tips
 
 ### [The chemical basis of morphogenesis (1952); reaction and diffusion on growing domains (1999)](https://doi.org/10.1006/bulm.1999.0131)
 

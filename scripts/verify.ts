@@ -355,6 +355,12 @@ shareChecks(assert)
   await worldChecks(assert)
 }
 
+// world tree board (#454): determinism, the seamless loop wrap, one red per frame, splits by tap and keyboard (scripts/tree.ts)
+{
+  const { treeChecks } = await import('./tree')
+  await treeChecks(assert)
+}
+
 // blog syntax colouring (#84): code blocks round-trip, regex vs division, kinds (scripts/site/highlight.ts)
 {
   const { highlightChecks } = await import('./site/highlight')
