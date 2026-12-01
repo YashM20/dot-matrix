@@ -49,7 +49,7 @@ function bloom(): Blooms {
   }
   const X: number[] = [], Y: number[] = [], S: number[] = [], Rk: number[] = [], C: number[] = []
   anchors.forEach((a, k) => {
-    const rng = rngFor(SEED, 0xb100, k), R = 2.6 + 3.8 * rng(), n = Math.round(1.3 * R * R)
+    const rng = rngFor(SEED, 0xb100, k), R = 3.2 + 4.4 * rng(), n = Math.round(1.5 * R * R)
     for (let q = 0; q < n; q++) {
       const t = rng() * 6.2832, u = rng(), rr = R * dpow(u, .75), x = crown.x[a] + rr * dcos(t), y = crown.y[a] + rr * dsin(t) * .85
       const rank = rr / R, sz = rank < .3 ? (rng() < .5 ? 3 : 2) : rank < .6 ? (rng() < .5 ? 2 : 1) : rank < .85 ? 1 : 0

@@ -168,7 +168,7 @@ export function drawTree(f: TreeFrame): Layer[] {
     const c = blooms.clump[q], a = blooms.anchor[c], v = vis[a]
     if (v < 0) continue
     const rank = blooms.rank[q], arrived = blooms.red[c] && fronts.some(fr => fr - crown.dist[a] >= 0 && fr - crown.dist[a] < BLOOM_CATCH)
-    let t = rank < .3 ? (hash01(q, 3, 454) < .14 ? 3 : 2) : rank < .65 ? 1 : 0
+    let t = rank < .38 ? (hash01(q, 3, 454) < .2 ? 3 : 2) : rank < .72 ? 1 : 0
     t -= v === 1 ? 1 : v === 0 ? 2 : 0
     if (arrived && rank < .5) b.add(blooms.x[q], blooms.y[q], blooms.size[q], rank < .2 ? 'active' : 'activeDim')
     else if (t >= 0) b.add(blooms.x[q], blooms.y[q], blooms.size[q], TONES[t])
