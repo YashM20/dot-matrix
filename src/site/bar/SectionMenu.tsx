@@ -44,16 +44,27 @@ const ID = 'bar-contents'
 /**
  * Scrolls a section to the top (under the bar: the page's scroll padding). Figures above it mount as the page passes
  * them and change height mid-scroll, so a smooth scroll can end off target: once it ends (or after a second where
- * `scrollend` is missing) it lines up again, instantly. After that the browser's scroll anchoring holds it.
+ * `scrollend` is missing) it lines up again, instantly. After that the browser's scroll anchoring holds it. A reader
+ * who scrolls, taps or presses a key first, or a second pick, cancels the correction.
  */
+let cancelLanding = () => {}
+const INTERRUPT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 function land(el: HTMLElement) {
+  cancelLanding()
   const behavior = scrollBehavior()
   el.scrollIntoView({ behavior, block: 'start' })
   if (behavior !== 'smooth') return
-  let done = false
-  const again = () => { if (done) return; done = true; removeEventListener('scrollend', again); el.scrollIntoView({ behavior: 'instant', block: 'start' }) }
-  addEventListener('scrollend', again, { once: true })
-  setTimeout(again, 1000)
+  const stop = () => {
+    clearTimeout(timer)
+    removeEventListener('scrollend', again)
+    for (const t of INTERRUPT) removeEventListener(t, stop, true)
+    cancelLanding = () => {}
+  }
+  function again() { stop(); el.scrollIntoView({ behavior: 'instant', block: 'start' }) }
+  const timer = setTimeout(again, 1000)
+  addEventListener('scrollend', again)
+  for (const t of INTERRUPT) addEventListener(t, stop, { capture: true, passive: true })
+  cancelLanding = stop
 }
 
 /** `site`: the bar's nav links, repeated at the foot of the phone sheet (the bar hides them there to make room). */

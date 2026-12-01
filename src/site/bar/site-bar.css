@@ -153,8 +153,10 @@ html {
   .site-bar-nav { gap: var(--space-4) }
   /* the legal pair leaves the bar on a phone (the page's title and footer name them) */
   .site-bar-place { display: none }
-  /* a post: the indicator takes the room and the nav moves into the sheet */
-  .site-bar--post .site-bar-nav { display: none }
+  /* a post: the indicator takes the room and the nav moves into the sheet (only where the sheet can open) */
+  @supports selector(:popover-open) {
+    .site-bar--post .site-bar-nav { display: none }
+  }
   .site-bar-sec { flex: 1 1 auto; justify-content: space-between }
   .bar-contents {
     top: auto;
