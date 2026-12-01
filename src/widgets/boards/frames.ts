@@ -1,0 +1,106 @@
+/**
+ * Board · FRAMES (#457): background shots in dots, one wide 16:9 card each, like frames of a film.
+ *
+ * RAIN WINDOW: a city at night through rainy glass. The city is out of focus behind the glass (`./frames-city.ts`):
+ * lights are soft bokeh discs on a coarse lattice, tower windows tiny clusters, three planes swaying in parallax.
+ * The water is on a 20 s schedule (`./frames-rain.ts`): drops grow, merge and slide, clearing streaks in the fog
+ * that heal back. Each drop is a lens that shows the city flipped and sharp (`./frames-glass.ts`). The one red is
+ * the traffic light down in the street: a blurred disc, and tiny flipped points in the drops near it.
+ *
+ * Input: drag on the glass to wipe the fog (it heals back over 12 s); tap to knock the drops there loose. Keys: the
+ * wiper is an xy pad (the arrows move it and wipe as they go), and Enter or Space on the glass knocks the drops at
+ * the wiper loose. Reduced motion shows a settled frame; a knock then clears its streak at once.
+ *
+ * The visitor's marks are card state on the main thread (like the tree board): the worker build resolves this
+ * module to `./frames-worker-stub.ts`, so the worker never samples it. Without input the card is a pure function
+ * of t mod 20, so the wrap is seamless and goldens are stable.
+ */
+import type { Control } from '../../engine/context'
+import type { Layer } from '../../engine/types'
+import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { marching, rr, circle, ui } from '../dot-controls'
+import { H, P, W, Y0 } from './frames-city'
+import { V, WIPE_R, fogLevel, knock, resetRain, wetAt, wipe } from './frames-rain'
+import { GRID, glassLayers, paint } from './frames-glass'
+
+const T = layoutFor(GRID)
+/** Loop time of board time t, on a 1/120 s grid so t and t + P give the same value. */
+export const loopTime = (t: number) => Math.round((((t % P) + P) % P) * 120) / 120 % P
+/** The settled moment reduced motion shows: two streaks healing, a pair about to merge. */
+export const SETTLED = 7.25
+
+// ── input ─────────────────────────────────────────────────────────────────────
+interface Touch { x0: number; y0: number; t0: number; moved: number; lx: number; ly: number }
+const S = { lastT: -Infinity, touches: new Map<number | string, Touch>(), taps: new Set<string>(), wiper: '', held: false }
+/** Forget every mark and touch (a fresh board clock, and the checks). */
+export function resetFrames() { resetRain(); S.lastT = -Infinity; S.touches.clear(); S.taps.clear(); S.wiper = ''; S.held = false }
+const wiperAt = (d: Record<string, number>): [number, number] => [(d.wx ?? .5) * (W - 1), (1 - (d.wy ?? .5)) * (H - 1)]
+function stroke(x0: number, y0: number, x1: number, y1: number, t: number) {
+  const n = Math.max(1, Math.ceil(Math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2) / 1.5))
+  for (let k = 1; k <= n; k++) wipe(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, t)
+}
+const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
+function input(ctx: WidgetContext, lt: number, still: boolean) {
+  if (IN_WORKER) throw new Error('the rain window keeps its marks on the main thread')
+  if (ctx.t < S.lastT - .5) resetFrames()
+  S.lastT = ctx.t
+  const t = ctx.t, seen = new Set<number | string>()
+  for (const p of ctx.pointers ?? []) {
+    const x = p.x, y = p.y - Y0
+    seen.add(p.id)
+    if (p.down && !p.up) {
+      let s = S.touches.get(p.id)
+      if (!s) S.touches.set(p.id, (s = { x0: x, y0: y, t0: t, moved: 0, lx: x, ly: y }))
+      s.moved += Math.sqrt((x - s.lx) ** 2 + (y - s.ly) ** 2)
+      if (s.moved > 2) stroke(s.lx, s.ly, x, y, t)
+      s.lx = x; s.ly = y
+      continue
+    }
+    const s = S.touches.get(p.id), tap = `${p.id}:${p.tDown}`
+    if (s) { if (s.moved <= 2 && t - s.t0 < .5) knock(s.x0, s.y0, t, lt, still); S.touches.delete(p.id); S.taps.add(tap) }
+    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(tap) && y >= 0) { knock(x, y, t, lt, still); S.taps.add(tap) }
+  }
+  for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && t - s.t0 < .5) knock(s.x0, s.y0, t, lt, still); S.touches.delete(id) }
+  if (S.taps.size > 32) S.taps.clear()
+  // keys: the xy pad moves the wiper and wipes along its way; Enter / Space on the glass knocks drops loose there
+  const [wx, wy] = wiperAt(ctx.data), key = `${wx},${wy}`
+  if (ctx.focus === 'wx') { if (S.wiper && S.wiper !== key) { const [px, py] = S.wiper.split(',').map(Number); stroke(px, py, wx, wy, t) } S.wiper = key }
+  const on = (ctx.data.knock ?? 0) >= .5
+  if (on && !S.held && !(ctx.pointers ?? []).some(p => p.down)) knock(wx, wy, t, lt, still)
+  S.held = on
+}
+
+// ── the card ──────────────────────────────────────────────────────────────────
+export const framesControls: Control[] = [
+  { key: 'wx', keyY: 'wy', kind: 'xy', box: [0, Y0, W, H], label: 'Wiper: the arrow keys move it across the glass and wipe the fog' },
+  { key: 'knock', kind: 'button', gesture: 'surface', box: [0, Y0, W, H], label: 'Rainy window: drag to wipe the fog, tap or press Enter to knock drops loose' },
+]
+export function rainLayers(ctx: WidgetContext): Layer[] {
+  const still = !!ctx.reducedMotion, lt = still ? SETTLED : loopTime(ctx.t)
+  input(ctx, lt, still)
+  const wet = wetAt(lt, ctx.t)
+  paint(lt, wet)
+  const fog = Math.round(fogLevel(wet.fog) * 100), [wx, wy] = wiperAt(ctx.data), clock = still ? 0 : ctx.t
+  return [
+    layer(T.text(`FOG ${String(fog).padStart(2, '0')}%`, GRID.cols - 1, 0, { align: 'right' }), 'mid'),
+    ...glassLayers(),
+    ...(ui(ctx, 'wx').focus ? [marching(circle(wx, wy + Y0, WIPE_R), clock, 1)] : []),
+    ...(ui(ctx, 'knock').focus ? [marching(rr(4, Y0 + 4, W - 8, H - 8, 6), clock, 0)] : []),
+  ]
+}
+
+export const framesRain: WidgetPreset = {
+  id: 'frames-rain', name: 'Rain Window', label: 'RAIN WINDOW', group: 'photo', chrome: 'dots', grid: GRID, inset: 'dark', animated: true, fps: 20,
+  style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 0, opacityMode: 'constant' },
+  defaults: { wx: .5, wy: .5, knock: 0 },
+  controls: framesControls,
+  credit: [
+    { by: ['Susipaku'], title: 'Neon through raindrops on a window (PAKUTASO)', source: 'https://www.pakutaso.com/20210426098post-34208.html', note: 'mood: drops as lenses over city bokeh' },
+    { by: ['DP Singh Bhullar'], title: 'Raindrops on a window with bokeh lights (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Raindrops_on_a_window_with_vibrant_bokeh_lights_creating_an_artistic,_abstract_effect.jpg', note: 'mood: runs and bokeh on wet glass' },
+    { by: ['Yukino Ohmura'], title: 'Tokyo nightscapes in neon dot stickers (2014)', source: 'https://www.animenewsnetwork.com/interest/2014-02-03/artist-recreates-tokyo-nightscapes-with-neon-dots', note: 'mood: a night city made of dots' },
+  ],
+  layers: rainLayers,
+}
+export const framesBoard: WidgetPreset[] = [framesRain]
+/** The visitor's marks, for the checks. */
+export { V as framesMarks }

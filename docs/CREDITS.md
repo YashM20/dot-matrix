@@ -279,6 +279,12 @@ By Natural Earth.
 - ISS (`world-iss`), board `/world/`: the land, packed into a 2° mask
 - Earthquakes (`world-quakes`), board `/world/`: the land, packed into a 2° mask
 
+### [Neon through raindrops on a window (PAKUTASO)](https://www.pakutaso.com/20210426098post-34208.html)
+
+By Susipaku.
+
+- Rain Window (`frames-rain`), board `/frames/`: mood: drops as lenses over city bokeh
+
 ### [OP-1 and pocket operator industrial design](https://teenage.engineering/)
 
 By Teenage Engineering.
@@ -326,6 +332,12 @@ By Matthias Müller, Bruno Heidelberger, Marcus Hennix, John Ratcliff.
 By Michael Fogleman.
 
 - Quads (`sq-quads`), board `/squares/`: split the worst quad, again and again
+
+### [Raindrops on a window with bokeh lights (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Raindrops_on_a_window_with_vibrant_bokeh_lights_creating_an_artistic,_abstract_effect.jpg)
+
+By DP Singh Bhullar.
+
+- Rain Window (`frames-rain`), board `/frames/`: mood: runs and bokeh on wet glass
 
 ### [Random domino tilings and the arctic circle theorem](https://arxiv.org/abs/math/9801068)
 
@@ -457,6 +469,12 @@ By Martin Kleppe.
 - Starfield (`gpu-starfield`), board `/gpu/`: one small program drives the whole card; this program is our own
 - Dial (`ir-dial`), board `/ir/`: one small program drives the whole card; this program is our own
 - Ripple (`ir-ripple`), board `/ir/`: one small program drives the whole card; this program is our own
+
+### [Tokyo nightscapes in neon dot stickers (2014)](https://www.animenewsnetwork.com/interest/2014-02-03/artist-recreates-tokyo-nightscapes-with-neon-dots)
+
+By Yukino Ohmura.
+
+- Rain Window (`frames-rain`), board `/frames/`: mood: a night city made of dots
 
 ### [Vera Molnár](https://en.wikipedia.org/wiki/Vera_Moln%C3%A1r)
 

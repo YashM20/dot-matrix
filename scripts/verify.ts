@@ -361,6 +361,12 @@ shareChecks(assert)
   await treeChecks(assert)
 }
 
+// frames board (#457): the rain window's determinism, the seamless wrap, one red, wipe and heal, knocks and keys (scripts/frames.ts)
+{
+  const { framesChecks } = await import('./frames')
+  await framesChecks(assert)
+}
+
 // blog syntax colouring (#84): code blocks round-trip, regex vs division, kinds (scripts/site/highlight.ts)
 {
   const { highlightChecks } = await import('./site/highlight')

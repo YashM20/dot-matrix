@@ -28,10 +28,11 @@ export interface BoardContents {
  * `repeat(auto-fill, minmax(--card-min, 1fr))` with `--card-min` per density, capped by the visitor's CARD SIZE
  * (`src/site/cards.ts`: 3 a row by default, a dense board 4). `hero`: few cards that want size
  * (showpieces, cameras, lock screens); `pair`: two showpieces, two wide cards a row at every CARD SIZE;
- * `standard`: the default; `dense`: many small tiles (dashboards).
+ * `standard`: the default; `dense`: many small tiles (dashboards); `wide`: one 16:9 card a row, as wide as the
+ * frame allows under the height cap (film frames).
  * A board without one is `standard`.
  */
-export type BoardDensity = 'hero' | 'pair' | 'standard' | 'dense'
+export type BoardDensity = 'hero' | 'pair' | 'standard' | 'dense' | 'wide'
 /** `columns` is the reference sheet's column count (snapshots, the entry stagger); the site grid uses `density`. */
 export interface BoardMeta { id: string; title: string; columns: number; density?: BoardDensity }
 export interface BoardDef extends BoardMeta, BoardContents {}
@@ -78,6 +79,7 @@ export const boardManifest = [
   { id: 'watch', title: 'WATCH: EIGHT SMARTWATCH FACES', columns: 3, density: 'standard', load: () => import('./boards/watch').then(m => ({ items: m.watchBoard })) },
   { id: 'world', title: 'WORLD: ISS, EARTHQUAKES, DAY AND NIGHT', columns: 3, density: 'hero', load: () => import('./boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources })) },
   { id: 'tree', title: 'WORLD TREE: TIMELINES THAT BRANCH', columns: 2, density: 'hero', load: () => import('./boards/tree').then(m => ({ items: m.treeBoard })) },
+  { id: 'frames', title: 'FRAMES: BACKGROUND SHOTS IN DOTS', columns: 1, density: 'wide', load: () => import('./boards/frames').then(m => ({ items: m.framesBoard })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
 export type BoardId = typeof boardManifest[number]['id']
@@ -125,13 +127,13 @@ export const removedCardBoard = (key: string): string | undefined => {
  * don't depend on them. Every board sits in exactly one group after START HERE, the curated tour
  * (`scripts/verify.ts` checks). One-line descriptions are in `./blurbs.ts`, lazy.
  */
-const LABELS: Partial<Record<BoardId, string>> = { henry: 'MICRO UI', deerflow12: 'DASHBOARD', henry3: 'PERSONAL', ir: 'PROGRAMS', sim: 'LIVING', gpu: '500K DOTS', dash: 'CAR', kinetic: 'KINETIC TYPE', motion: 'MICRO MOTION', charts: 'CHARTS', watch: 'WATCH FACES', tree: 'WORLD TREE' }
+const LABELS: Partial<Record<BoardId, string>> = { henry: 'MICRO UI', deerflow12: 'DASHBOARD', henry3: 'PERSONAL', ir: 'PROGRAMS', sim: 'LIVING', gpu: '500K DOTS', dash: 'CAR', kinetic: 'KINETIC TYPE', motion: 'MICRO MOTION', charts: 'CHARTS', watch: 'WATCH FACES', tree: 'WORLD TREE', frames: 'FRAMES' }
 export const boardLabel = (id: string): string => LABELS[id as BoardId] ?? id.toUpperCase()
 export const boardGroups = [
   { id: 'start', label: 'START HERE', boards: ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema'] },
   { id: 'ui', label: 'INTERFACES', boards: ['henry', 'deerflow12', 'mosaic', 'henry3', 'metro', 'ride', 'audio', 'lock', 'components', 'surfaces', 'dash', 'motion', 'watch'] },
   { id: 'data', label: 'DATA', boards: ['live', 'world', 'departures', 'heartbeat', 'charts'] },
-  { id: 'play', label: 'PLAY', boards: ['levels', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree'] },
+  { id: 'play', label: 'PLAY', boards: ['levels', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree', 'frames'] },
   { id: 'engine', label: 'ENGINE', boards: ['ir', 'sim', 'algorithms', 'squares', 'light', 'gpu', 'type', 'cinema', 'fractals', 'oldschool', 'scenes'] },
 ] as const satisfies readonly { id: string; label: string; boards: readonly BoardId[] }[]
 export type BoardGroupId = typeof boardGroups[number]['id']

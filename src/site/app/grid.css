@@ -46,6 +46,29 @@
   }
 }
 
+/* wide: one 16:9 card a row (film frames). The card keeps its grid's shape instead of a square, and is as wide as a
+   card no taller than 62svh can be, centred in the frame */
+.board-grid[data-density="wide"] {
+  --cols: 1;
+  grid-template-columns: minmax(0, 1fr)
+}
+
+.board-grid[data-density="wide"] > .dot-slot {
+  max-width: var(--card-max-wide)
+}
+
+.board-grid[data-density="wide"] > .dot-slot > .dot-card {
+  aspect-ratio: auto
+}
+
+:root[data-grid="ruled"] .board-grid[data-density="wide"] {
+  grid-template-columns: minmax(0, 1fr)
+}
+
+:root[data-grid="ruled"] .board-grid[data-density="wide"] > .dot-slot {
+  max-width: calc(var(--card-max-wide) + 1px)
+}
+
 .board-grid[data-density="dense"] {
   --card-min: var(--card-min-dense);
   --cols: calc(var(--board-cols-max) + 1)

@@ -81,7 +81,7 @@
     { "source": "/privacy/", "destination": "/privacy.html" },
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/terms/", "destination": "/terms.html" },
-    { "source": "/:board(henry|deerflow12|mosaic|henry3|metro|ride|audio|departures|instrument|ir|cinema|light|levels|heartbeat|sim|lock|live|mirror|gpu|surfaces|components|type|physics|scope|heal|algorithms|pond|workshop|squares|fractals|oldschool|scenes|dash|kinetic|faces|charts|motion|watch|world|tree)", "destination": "/:board/index.html" },
+    { "source": "/:board(henry|deerflow12|mosaic|henry3|metro|ride|audio|departures|instrument|ir|cinema|light|levels|heartbeat|sim|lock|live|mirror|gpu|surfaces|components|type|physics|scope|heal|algorithms|pond|workshop|squares|fractals|oldschool|scenes|dash|kinetic|faces|charts|motion|watch|world|tree|frames)", "destination": "/:board/index.html" },
     { "source": "/:about([Aa][Bb][Oo][Uu][Tt])", "destination": "/about/index.html" },
     { "source": "/:about([Aa][Bb][Oo][Uu][Tt])/", "destination": "/about/index.html" },
     { "source": "/widget/:key", "destination": "/index.html" },

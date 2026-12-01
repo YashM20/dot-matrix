@@ -200,6 +200,7 @@ There is no substitute typeface — the bitmap dot-font *is* the typography syst
 | `--frame-inset` | `max(0, (100cqi − --frame-max) / 2) + --frame-pad` | the frame's content edge from the viewport edge, for fixed or full-bleed things (the editor bar, the widget page's pinned toolbar). `body` is an inline-size container, so `100cqi` is the page width without the scrollbar; full-bleed widths use it, never `100vw` (which counts the scrollbar and overflows) |
 | `--card-max` | `min(62svh, 520px)` | the widest (so, for square cards, the tallest) a board card gets; a wider column centres it |
 | `--card-min-hero` / `--card-min-standard` / `--card-min-dense` | 340 / 240 / 200 px | the narrowest card per board density before the grid drops a column (› Board grid) |
+| `--card-max-wide` | (62svh − 2 × card pad) × 16 / 9 + 2 × card pad | the widest a `wide` board's 16:9 card gets (› Board grid) |
 | `--board-cols-max` | 3; 4 under `html[data-cards="m"]`; 99 (no cap) under `"s"` | the most columns a board shows at the visitor's CARD SIZE; a dense board shows one more (› Board grid) |
 | `--board-cols-min` | 1; 2 under `html[data-cards="s"]` | the fewest columns a board shows: COMPACT keeps 2 on a phone (› Board grid) |
 | `--measure` | 68ch | longest line of body text |
@@ -250,6 +251,7 @@ Boards declare intent, not columns. `BoardMeta.density` (`src/widgets/manifest.t
 | `pair` | 340 px | boards of two showpieces (keep the count even): two wide cards a row at every CARD SIZE, drawn together at the middle of the row, one column below 2 × 340 px | ir, gpu, heal |
 | `standard` | 240 px | the default | every other board (home, components, surfaces, ...) |
 | `dense` | 200 px | dashboards and boards of small tiles, 4 a row at LARGE; a short last row centres (physics has 5, so its fifth card sits in the middle) | deerflow12 (12), audio (8), departures (6), physics (5), workshop (4) |
+| `wide` | (one column) | film frames: one 16:9 card a row at every width and CARD SIZE. The card keeps its grid's shape (not square) and is `--card-max-wide` at most, the widest a card no taller than 62svh can be, centred in the frame | frames |
 
 **CARD SIZE** (owner feedback on round 3: T3's 5 a row at 1440 lost the cards' impact and detail; 3 a row is the default again, and the visitor can choose). Three sizes, set as `html[data-cards]` (`src/site/cards.ts`): only CSS custom properties change, so nothing re-renders. The pick is kept in localStorage `dot480:cards`, and the theme boot script sets the attribute before first paint, so a reload does not reflow. The control is a segmented radio group (LARGE / MEDIUM / COMPACT) under the theme in the THEME popover, under TOOLS › DISPLAY on a phone, and in ⌘K as "Card size: large / medium / compact". A missing attribute reads as LARGE.
 
@@ -261,7 +263,7 @@ Boards declare intent, not columns. `BoardMeta.density` (`src/widgets/manifest.t
 
 A hero board fits 3 columns at most in the frame, so on a desktop the cap never reaches it; only COMPACT's 2 on a phone changes it. A pair board stops at 2. When a column is wider than `--card-max`, its two cards sit at the inner edges of their columns, one gap apart, so the pair reads as one block in the middle of the row.
 
-- **Square, capped.** Cards are square at every width (phones too) and at most `--card-max`; on a wide, short screen the card stops and centres in its column.
+- **Square, capped.** Cards are square at every width (phones too) and at most `--card-max`; on a wide, short screen the card stops and centres in its column. A `wide` board is the one exception: its 16:9 cards keep their grid's shape.
 - **Card internals** follow the card, not the viewport: each board card is a size container (`card`). Under 240 px the hint verb goes and the label sits tighter.
 - **Orphans.** A last row less than half full is centred under the row above; a fuller one stays on the columns. It is never stretched. The column count per width comes from container queries on the grid (`board-grid`) that mirror auto-fill: n columns when the grid is at least n·`--card-min` + (n−1)·`{spacing.cardGap}` wide, up to the CARD SIZE cap (the queries are keyed by `html[data-cards]` too). Change the tokens and these queries together.
 - **Grid style** (owner decision 10). The default is separated cards: a `{spacing.cardGap}` gutter, a radius-12 card, a hairline. The alternative, `html[data-grid="ruled"]`, is edge-to-edge cells with dotted rules: each cell draws its rules and the quarter of a 5×5 dot cross at each corner (in `--mute`, ≥ 3:1). Cells overlap by the 1 px rule, so a cross is whole only where four cells meet, a T on an outer edge and an L at a corner, and nothing is drawn where there is no cell. Ruled orphans stay on the columns.
