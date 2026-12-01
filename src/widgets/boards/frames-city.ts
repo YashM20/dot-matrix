@@ -1,13 +1,15 @@
 /**
- * FRAMES · the rain window (#457): the city behind the glass. Three depth planes (far towers, mid blocks, the street)
- * sway a few cells over the loop, nearer planes more, like a slow camera pan.
+ * FRAMES · the rain window (#457): the city behind the glass, and the window it is seen through.
  *
- * - Tower and block windows are tiny clusters on the card's own cells (1 cell far, 2 × 2 mid), with a little sky glow
- *   round the skyline. They are the only sharp part of the city: the camera focuses on the glass.
- * - Every light (street lamps, shop fronts, signs, cars, their wet reflections and the one red traffic light) is a
- *   soft bokeh disc on the coarse lattice, nearer lights bigger, with a slightly brighter rim like a real lens.
+ * - A skyline along the lower half: far towers and nearer blocks as dark silhouettes against a sky that glows toward
+ *   the street, each with a regular grid of lit windows (some off, some floors dark), a few rooftop lights, two tall
+ *   towers that break the line. Windows are the only sharp part of the city: the camera focuses on the glass.
+ * - Lights are soft round bokeh discs on a 2-cell lattice with a smooth halftone falloff to the edge: a row of street
+ *   lights, bigger soft discs at street level (shops, cars), a few signs up the towers, and the one red traffic light.
+ * - Three planes (far towers, blocks, the street) sway a few cells over the loop, nearer planes more.
+ * - The window: a faint frame edge, a mullion and a sill. Water sits only on the panes.
  * - Each drop on the glass sees the city flipped and sharp: `lensAt` reads a dilated copy of every plane, so a light
- *   still lands on at least one cell after the drop shrinks it.
+ *   still lands on a cell after the drop shrinks it.
  *
  * All of it is static or a pure function of loop time (`lt`), so the frame wraps bit-equal.
  */
@@ -20,15 +22,19 @@ import { dsin, TAU } from '../../engine/noise/dmath'
 export const W = 192, H = 98, Y0 = 10, P = 20
 /** Plane margin (cells) either side, so a swaying plane never shows its edge. */
 const M = 8, WW = W + 2 * M
-/** The street line: blocks stand on it, reflections hang under it. */
-export const STREET = 74
-/** Sway amplitude (cells) of the far, mid and street planes. */
-const SWAY = [.8, 1.8, 3.6]
+/** The street line (towers stand on it) and the sill (the panes end above it). */
+export const STREET = 80, SILL = 89
+/** The mullion between the two panes: its two edge columns. */
+export const MULLION: readonly [number, number] = [125, 129]
+/** Is glass cell (x, y) on a pane (not the mullion or the sill)? */
+export const onPane = (x: number, y: number) => y < SILL - 1 && (x < MULLION[0] - 1 || x > MULLION[1] + 1) && x >= 1 && x <= W - 2
+/** Sway amplitude (cells) of the far, block and street planes. */
+const SWAY = [.8, 1.8, 3.4]
 export const sway = (d: number, lt: number) => SWAY[d] * dsin(TAU * lt / P)
 /** Whole-cell sway for the planes drawn on card cells (windows), so a window never smears across two cells. */
 export const swayCell = (d: number, lt: number) => Math.round(sway(d, lt))
 
-// ── the planes: buildings and their windows ───────────────────────────────────
+// ── the planes: towers and their windows ──────────────────────────────────────
 interface Plane { mask: Uint8Array; win: Float32Array; lens: Raster }
 const plane = (): Plane => ({ mask: new Uint8Array(WW * H), win: new Float32Array(WW * H), lens: createRaster({ cols: WW, rows: H }) })
 const far = plane(), mid = plane(), near = plane()
@@ -37,66 +43,57 @@ const put = (p: Plane, x: number, y: number, v: number) => {
   const c = x + M
   if (c >= 0 && c < WW && y >= 0 && y < H) p.win[y * WW + c] = Math.max(p.win[y * WW + c], v)
 }
-const block = (p: Plane, x0: number, x1: number, top: number, bottom: number) => {
-  for (let y = Math.max(0, top); y < Math.min(H, bottom); y++) for (let x = Math.max(-M, x0); x < Math.min(W + M, x1); x++) p.mask[y * WW + x + M] = 1
-}
-/** Aviation lights on the tallest far towers: they blink white, 0.4 s every 2 s (2 s divides the loop). */
-export const beacons: [number, number, number][] = []
-{
-  // far towers: thin, tall, one-cell windows on a 2 × 3 pitch, lit in floor bands; a few lit crowns
-  let x = -M, k = 0
-  while (x < W + M) {
-    const w = 7 + Math.floor(hash01(k, 1, 457) * 9), tall = hash01(k, 2, 457), top = Math.round(3 + 26 * tall), lit = .45 + .35 * hash01(k, 3, 457)
-    block(far, x, x + w, top, STREET)
-    for (let y = top + 2; y < STREET - 4; y += 3) {
-      const band = hash01(k, Math.floor(y / 9), 458) < .75 ? 1 : .35
-      for (let c = x + 1; c < x + w - 1; c += 2) if (hash01(c, y, 459) < lit * band) put(far, c, y, .72 + .24 * hash01(c, y, 460))
-    }
-    if (hash01(k, 4, 457) < .35) for (let c = x + 1; c < x + w - 1; c++) put(far, c, top, .9)
-    if (top < 12) beacons.push([x + (w >> 1), top - 2, hash01(k, 5, 457) * 2])
-    x += w + Math.floor(hash01(k, 6, 457) * 4); k++
+/** A tower: its silhouette, then a regular window grid (2 cells across, `pitch` down), some floors dark, some windows off. */
+function tower(p: Plane, x0: number, w: number, top: number, pitch: number, lit: number, v0: number, k: number) {
+  for (let y = Math.max(0, top); y < STREET; y++) for (let x = Math.max(-M, x0); x < Math.min(W + M, x0 + w); x++) p.mask[y * WW + x + M] = 1
+  for (let y = top + 2, f = 0; y < STREET - 2; y += pitch, f++) {
+    const floor = hash01(k, f, 458) < .82
+    for (let x = x0 + 1 + (w & 1); x < x0 + w - 1; x += 2) if (floor && hash01(x, y, 459) < lit) put(p, x, y, v0 + (1 - v0) * hash01(x, y, 460))
   }
 }
-/** Signs on the mid blocks: columns of bokeh discs. */
-const signs: [number, number, number][] = []
+/** Rooftop lights: white, blinking 0.5 s in every 2.5 s (2.5 s divides the loop), each on its own phase. */
+export const beacons: [number, number, number][] = []
 {
-  // mid blocks: wider, 2 × 2 window clusters on a 4 × 4 pitch, some with only the top row lit (blinds)
-  let x = -M + 3, k = 0
+  // far towers: narrow, dimmer, windows every 2 rows; two tall ones break the line
+  let x = -M, k = 0
   while (x < W + M) {
-    const w = 16 + Math.floor(hash01(k, 1, 461) * 13), top = 24 + Math.floor(hash01(k, 2, 461) * 22), lit = .3 + .3 * hash01(k, 3, 461)
-    block(mid, x, x + w, top, STREET)
-    for (let y = top + 3; y < STREET - 3; y += 4) for (let c = x + 2; c < x + w - 2; c += 4) {
-      const h = hash01(c, y, 462)
-      if (h >= lit) continue
-      const v = .8 + .2 * hash01(c, y, 463), blind = hash01(c, y, 464) < .3
-      put(mid, c, y, v); put(mid, c + 1, y, v)
-      if (!blind) { put(mid, c, y + 1, v * .85); put(mid, c + 1, y + 1, v * .85) }
-    }
-    if (hash01(k, 4, 461) < .45) signs.push([x + (hash01(k, 5, 461) < .5 ? 1 : w - 2), top + 3, top + 12 + Math.floor(hash01(k, 6, 461) * 10)])
-    x += w + 2 + Math.floor(hash01(k, 7, 461) * 5); k++
+    const w = 6 + Math.floor(hash01(k, 1, 457) * 7), tall = k === 3 || k === 10, top = tall ? 20 + Math.floor(hash01(k, 2, 457) * 6) : 36 + Math.floor(hash01(k, 2, 457) * 20)
+    tower(far, x, w, top, 2, .55, .6, k)
+    if (tall || hash01(k, 3, 457) < .3) beacons.push([x + (w >> 1), top - 1, hash01(k, 4, 457) * 2.5])
+    if (tall) for (let y = top - 6; y < top; y++) far.mask[y * WW + x + (w >> 1) + M] = 1
+    x += w + 2 + Math.floor(hash01(k, 5, 457) * 6); k++
+  }
+}
+/** Signs on the blocks: bokeh discs part way up. */
+const signs: [number, number][] = []
+{
+  // blocks: wider and lower, in front; brighter windows every 3 rows
+  let x = -M + 4, k = 0
+  while (x < W + M) {
+    const w = 12 + Math.floor(hash01(k, 1, 461) * 11), top = 48 + Math.floor(hash01(k, 2, 461) * 18)
+    tower(mid, x, w, top, 3, .5, .8, 100 + k)
+    if (hash01(k, 3, 461) < .35) beacons.push([x + 2, top - 1, hash01(k, 4, 461) * 2.5])
+    if (hash01(k, 5, 461) < .4) signs.push([x + (hash01(k, 6, 461) < .5 ? 1 : w - 2), top + 6])
+    x += w + 5 + Math.floor(hash01(k, 7, 461) * 9); k++
   }
 }
 
 // ── lights: bokeh discs on the lattice ───────────────────────────────────────
 /** A light: centre (glass cells), disc radius, brightness, plane, and how it moves (cars). */
-export interface Light { x: number; y: number; r: number; v: number; d: number; red?: boolean; refl?: boolean; car?: [speed: number, span: number] }
+export interface Light { x: number; y: number; r: number; v: number; d: number; red?: boolean; car?: [speed: number, span: number] }
 export const lights: Light[] = []
-/** The one red: a traffic light on the street corner, right of centre. */
-export const RED_LIGHT: Light = { x: 134, y: 47, r: 7, v: 1, d: 2, red: true }
+/** The one red: a traffic light on a street corner, clear of the runs' paths. */
+export const RED_LIGHT: Light = { x: 70, y: 63, r: 6, v: 1, d: 2, red: true }
 {
-  for (const [x, y0, y1] of signs) for (let y = y0; y <= y1; y += 3.5) lights.push({ x, y, r: 3.2, v: .92, d: 1 })
-  // the far city: a scatter of small lights down to the street, and a row of street lamps along it
-  for (let i = 0; i < 24; i++) lights.push({ x: hash01(i, 1, 467) * (W + 16) - 8, y: 50 + 22 * Math.sqrt(hash01(i, 2, 467)), r: 1.8 + 1.2 * hash01(i, 3, 467), v: .35 + .25 * hash01(i, 4, 467), d: 1 })
-  for (let i = 0; i < 12; i++) lights.push({ x: 4 + i * 16.5 + hash01(i, 1, 465) * 6, y: STREET - 1, r: 2.2 + hash01(i, 2, 465), v: .62 + .25 * hash01(i, 3, 465), d: 1 })
-  for (const [x, y, r] of [[22, 30, 16], [98, 24, 13], [170, 36, 17]]) lights.push({ x, y, r, v: 1, d: 2 })
-  for (let i = 0; i < 6; i++) lights.push({ x: 10 + i * 33 + hash01(i, 1, 466) * 12, y: 64 + hash01(i, 2, 466) * 7, r: 7 + hash01(i, 3, 466) * 4, v: .55 + .3 * hash01(i, 4, 466), d: 2 })
-  // two big soft lights right at the glass's lower corners: a lamp just out of the frame
-  lights.push({ x: -4, y: 90, r: 14, v: .42, d: 2 }, { x: 198, y: 8, r: 13, v: .36, d: 2 })
-  // wet street: every light above the street hangs a long, dim copy under it (not the red: it stays rare)
-  for (const l of [...lights]) if ((l.d === 2 && l.y > 40 && l.r < 13) || l.y > STREET - 12) lights.push({ ...l, y: Math.min(H - 2, STREET + (STREET - l.y) * .45 + 4), r: l.r * .6, v: l.v * .28, refl: true })
+  for (const [x, y] of signs) lights.push({ x, y, r: 3.2, v: .75, d: 1 })
+  // the row of street lights along the street, small and bright
+  for (let i = 0; i < 14; i++) lights.push({ x: 4 + i * 14.2 + hash01(i, 1, 465) * 3, y: STREET - 3, r: 3.2 + 1.2 * hash01(i, 2, 465), v: 1, d: 2 })
+  // big soft discs at street level: shop fronts and nearer lamps, a few sizes, overlapping the row
+  for (const [x, y, r, v] of [[14, 78, 15, 1], [50, 86, 10, .85], [82, 74, 8, .8], [152, 80, 17, 1], [184, 70, 10, .85], [112, 86, 9, .75], [66, 60, 6, .7], [172, 50, 5, .6]]) lights.push({ x, y, r, v, d: 2 })
+  // one lamp just above the frame: a huge dim disc in the top corner
+  lights.push({ x: 168, y: 2, r: 15, v: .3, d: 2 })
   // two lanes of cars, crossing in whole loops (speed × loop = a whole number of spans, so the wrap is exact)
-  for (let i = 0; i < 3; i++) for (const dx of [0, 6]) lights.push({ x: i * 80 + dx, y: 83, r: 3.4, v: .9, d: 2, car: [12, 240] })
-  for (let i = 0; i < 2; i++) for (const dx of [0, 5]) lights.push({ x: 40 + i * 120 + dx, y: 78, r: 2.6, v: .55, d: 2, car: [-12, 240] })
+  for (let i = 0; i < 3; i++) for (const dx of [0, 5]) lights.push({ x: i * 80 + dx, y: STREET + 4, r: 2.4, v: .85, d: 2, car: [12, 240] })
   lights.push(RED_LIGHT)
 }
 /** Where light `l` is at loop time `lt` (glass cells). */
@@ -105,11 +102,8 @@ export function lightAt(l: Light, lt: number): [number, number] {
   const [v, span] = l.car, x = (((l.x + v * lt) % span) + span) % span - (span - W) / 2
   return [x + sway(l.d, lt), l.y]
 }
-/**
- * A bokeh disc's value at distance q (in radii) from its centre: a soft halftone ramp over the outer half (so the
- * disc grows from small dots at its edge to full ones inside), a slightly brighter ring near the rim like a real lens.
- */
-export const disc = (q: number, r: number) => (q >= 1 + 1.2 / r ? 0 : (.9 + .1 * smoothstep(.35, .8, q)) * (1 - smoothstep(.45, 1 + 1.2 / r, q)))
+/** A bokeh disc's value at distance q (in radii) from its centre: a bright core falling smoothly to nothing at the rim. */
+export const disc = (q: number, r: number) => (q >= 1 + .8 / r ? 0 : 1 - smoothstep(.1, 1 + .8 / r, q))
 
 // ── the lens image: every plane sharp, lights as points, dilated ─────────────
 {
@@ -117,10 +111,10 @@ export const disc = (q: number, r: number) => (q >= 1 + 1.2 / r ? 0 : (.9 + .1 *
     const d = p.lens.data
     for (let k = 0; k < d.length; k++) d[k] = p.win[k]
     for (const l of lights) if (l.d === i && !l.car && !l.red) {
-      const s = Math.max(1.2, l.r * .28)
+      const s = Math.max(1.2, l.r * .3)
       for (let y = Math.floor(l.y - s); y <= l.y + s; y++) for (let x = Math.floor(l.x - s); x <= l.x + s; x++) {
         const c = x + M
-        if (c >= 0 && c < WW && y >= 0 && y < H && (x - l.x) ** 2 + (y - l.y) ** 2 <= s * s) d[y * WW + c] = Math.max(d[y * WW + c], l.refl ? l.v * 2 : l.v)
+        if (c >= 0 && c < WW && y >= 0 && y < H && (x - l.x) ** 2 + (y - l.y) ** 2 <= s * s) d[y * WW + c] = Math.max(d[y * WW + c], l.v)
       }
     }
     p.lens = dilate(p.lens, 1)
@@ -141,10 +135,10 @@ export function lensAt(x: number, y: number, lt: number): [v: number, red: boole
 }
 /** Window value at glass cell (x, y), with each plane at its whole-cell sway `off` (0 = no window). */
 export function windowAt(x: number, y: number, off: readonly number[]): number {
-  const a = far.win[y * WW + x - off[0] + M] ?? 0, b = mid.win[y * WW + x - off[1] + M] ?? 0
-  return mid.mask[y * WW + x - off[1] + M] ? b : a
+  const i = y * WW + M, b = mid.win[i + x - off[1]] ?? 0
+  return mid.mask[i + x - off[1]] ? b : far.win[i + x - off[0]] ?? 0
 }
-/** Is glass cell (x, y) behind a far or mid building (no sky glow there)? */
+/** Is glass cell (x, y) inside a tower's silhouette? */
 export const builtAt = (x: number, y: number, off: readonly number[]) => !!(far.mask[y * WW + x - off[0] + M] || mid.mask[y * WW + x - off[1] + M])
-/** Sky glow density over the city: faint up high, strongest just above the street; the street itself is dark. */
-export const skyGlow = (y: number) => (y >= STREET ? .04 : .04 + .42 * smoothstep(6, STREET, y) ** 2)
+/** Sky glow over the city (a halftone value): faint up high, strongest toward the street. */
+export const skyGlow = (y: number) => (y >= STREET ? .3 : .1 + .42 * smoothstep(4, 66, y))

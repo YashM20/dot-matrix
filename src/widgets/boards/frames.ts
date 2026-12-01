@@ -2,7 +2,7 @@
  * Board · FRAMES (#457): background shots in dots, one wide 16:9 card each, like frames of a film.
  *
  * RAIN WINDOW: a city at night through rainy glass. The city is out of focus behind the glass (`./frames-city.ts`):
- * lights are soft bokeh discs on a coarse lattice, tower windows tiny clusters, three planes swaying in parallax.
+ * a skyline with lit window grids against a glowing sky, soft round bokeh at street level, three planes in parallax.
  * The water is on a 20 s schedule (`./frames-rain.ts`): drops grow, merge and slide, clearing streaks in the fog
  * that heal back. Each drop is a lens that shows the city flipped and sharp (`./frames-glass.ts`). The one red is
  * the traffic light down in the street: a blurred disc, and tiny flipped points in the drops near it.

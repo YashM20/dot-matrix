@@ -5,7 +5,7 @@
  * - Five runs a loop. Each starts as two drops that grow, drift together and merge, then the merged drop slides down
  *   in stick-slip steps along a path baked once (`slide`), clearing a streak in the fog and dropping a few beads. The
  *   streak heals over 9 s. The run's two drops form again a few seconds after it leaves.
- * - Medium drops and micro droplets sit still. Rain lands as new droplets through the loop (a short bright flash),
+ * - Big, medium and small drops sit still, the small ones mostly in old trails. Rain lands as new drops through the loop,
  *   each lives a while, and a run that passes over a drop takes it; it forms again a few seconds later.
  * - The fog is patchy, a little thicker low on the pane.
  *
@@ -14,7 +14,7 @@
  */
 import { clamp, hash01, smoothstep } from '../../engine/math'
 import { valueNoise2 } from '../../engine/noise/value'
-import { H, P, W } from './frames-city'
+import { H, P, SILL, W, onPane } from './frames-city'
 
 const mod = (x: number, m: number) => ((x % m) + m) % m
 /** A point of a baked run: seconds since it started sliding, centre (glass cells), radius. */
@@ -28,7 +28,7 @@ const DT = 1 / 60
 export function slide(x0: number, y0: number, r0: number, seed: number): Run {
   const path: PathPt[] = [], beads: PathPt[] = []
   let x = x0, y = y0, v = 0, a = 0, stick = 0, drift = 0, last = -1, bead = 4 + 4 * hash01(seed, 9, 471)
-  for (let n = 0; y < H + r0 * 2 && n < 7 / DT; n++, a += DT) {
+  for (let n = 0; y < SILL + r0 && n < 7 / DT; n++, a += DT) {
     const bucket = Math.floor(a * 4)
     if (stick <= 0 && hash01(seed, bucket, 472) < .09 && a > .4 && (n & 15) === 0) stick = .2 + .3 * hash01(seed, bucket, 473)
     if (stick > 0) { stick -= DT; v *= .8 } else v = Math.min(26 + 22 * hash01(seed, 1, 474), v + 34 * DT)
@@ -37,7 +37,7 @@ export function slide(x0: number, y0: number, r0: number, seed: number): Run {
     x += drift * dy * .35; y += dy
     const r = Math.min(r0 + .8, r0 + .006 * (y - y0))
     if (y - last >= .4) { path.push({ a, x, y, r }); last = y }
-    if (y - y0 > bead && y < H - 2) { beads.push({ a, x: x + (hash01(seed, beads.length, 476) - .5) * 1.2, y: y - r, r: .55 + .35 * hash01(seed, beads.length, 477) }); bead += 6 + 5 * hash01(seed, beads.length, 478) }
+    if (y - y0 > bead && y < SILL - 4) { beads.push({ a, x: x + (hash01(seed, beads.length, 476) - .5) * 1.2, y: y - r, r: 1.1 + .3 * hash01(seed, beads.length, 477) }); bead += 6 + 5 * hash01(seed, beads.length, 478) }
   }
   return { path, beads, D: a }
 }
@@ -51,7 +51,7 @@ export function runAt(run: Run, a: number): PathPt {
 
 // ── the scripted runs ─────────────────────────────────────────────────────────
 /** Start (loop s), merge point (glass cells) and radius of each run. */
-const RUNS: [number, number, number, number][] = [[.6, 40, 6, 3.1], [4.4, 152, 15, 3.3], [8.1, 93, 4, 3], [12.3, 19, 21, 3.2], [16.2, 121, 9, 3.4]]
+const RUNS: [number, number, number, number][] = [[.6, 40, 6, 4.2], [4.4, 158, 14, 4.6], [8.1, 92, 4, 4], [12.3, 18, 20, 4.4], [16.2, 110, 9, 4.8]]
 export const runs = RUNS.map(([s, x, y, r], j) => ({ s, x, y, r, ...slide(x, y, r, 40 + j) }))
 /** Seconds a run's pair takes to grow and merge, and when (before it slides) they merge. */
 const PAIR = 4, MERGE = 1.5
@@ -62,19 +62,35 @@ export const streakHeal = (tau: number) => smoothstep(1.2, HEAL_END, tau)
 export const wipeHeal = (tau: number) => smoothstep(2, 12, tau)
 
 // ── still drops ───────────────────────────────────────────────────────────────
-/** Medium drops (4 to 8 cells wide) on a jittered 10 × 5 grid, two in five left dry, then the micro droplets. */
+/**
+ * Still drops, every one round: six big ones (8 to 11 cells), medium ones on a jittered 12 × 5 grid (4 to 7 cells),
+ * then many small ones (3 cells), some of which land through the loop. None overlaps another, and none sits on the
+ * mullion or the sill.
+ */
 interface Slot { x: number; y: number; r: number; born: number; life: number; regrow: number }
 export const slots: Slot[] = []
-for (let j = 0; j < 5; j++) for (let i = 0; i < 10; i++) {
-  const k = j * 10 + i, h = hash01(k, 2, 481)
-  if (hash01(k, 7, 481) < .4) continue
-  slots.push({ x: i * 19.2 + 4 + 11 * hash01(k, 0, 481), y: j * 19.6 + 4 + 11 * hash01(k, 1, 481), r: 1.9 + 1.9 * h * h, born: 0, life: P, regrow: 3 + 4 * hash01(k, 3, 481) })
+const RING = [[1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7], [0, -1], [.7, -.7]]
+const fits = (x: number, y: number, r: number) => RING.every(([a, b]) => onPane(Math.round(x + a * r), Math.round(y + b * r)))
+  && slots.every(q => (q.x - x) ** 2 + (q.y - y) ** 2 > (q.r + r + 1.5) ** 2)
+const add = (x: number, y: number, r: number, k: number, lands: boolean) => {
+  if (fits(x, y, r)) slots.push({ x, y, r, born: lands ? hash01(k, 3, 482) * P : 0, life: lands ? 8 + 9 * hash01(k, 4, 482) : P, regrow: 3 + 4 * hash01(k, 6, 482) })
+}
+for (let k = 0; k < 6; k++) add(12 + k * 31 + 12 * hash01(k, 0, 480), 10 + 52 * hash01(k, 1, 480), 4 + 1.5 * hash01(k, 2, 480), k, false)
+for (let j = 0; j < 5; j++) for (let i = 0; i < 12; i++) {
+  const k = 10 + j * 12 + i
+  if (hash01(k, 7, 481) < .35) continue
+  add(i * 16 + 3 + 10 * hash01(k, 0, 481), j * 17 + 3 + 11 * hash01(k, 1, 481), 2.6 + 1 * hash01(k, 2, 481), k, false)
 }
 export const MEDIUM = slots.length
-for (let k = 0; k < 760; k++) {
-  const lands = hash01(k, 5, 482) < .4
-  slots.push({ x: hash01(k, 0, 482) * W, y: hash01(k, 1, 482) * H, r: .45 + .6 * hash01(k, 2, 482), born: lands ? hash01(k, 3, 482) * P : 0, life: lands ? 7 + 10 * hash01(k, 4, 482) : P, regrow: 2 + 5 * hash01(k, 6, 482) })
+// small drops: most along old trails (lines of beads a run left down the pane earlier), a few on their own
+for (let tr = 0; tr < 16; tr++) {
+  let x = 6 + tr * 11.6 + 6 * hash01(tr, 0, 483), y = 4 + 20 * hash01(tr, 1, 483)
+  for (let n = 0; y < SILL - 3; n++) {
+    add(x, y, 1.15 + .45 * hash01(tr, n, 484), 300 + tr * 40 + n, hash01(tr, n, 485) < .3)
+    y += 4 + 6 * hash01(tr, n, 486); x += (hash01(tr, n, 487) - .5) * 1.6
+  }
 }
+for (let k = 0; k < 50; k++) add(hash01(k, 0, 482) * W, hash01(k, 1, 482) * (SILL - 2), 1.2 + .5 * hash01(k, 2, 482), 100 + k, hash01(k, 5, 482) < .4)
 /** Loop times at which a scripted run passes over each slot. */
 const passes: number[][] = slots.map(() => [])
 for (const run of runs) slots.forEach((q, i) => {
@@ -113,7 +129,7 @@ export function wipe(x: number, y: number, t: number, r = WIPE_R) {
 /** Knock drops loose near (x, y): the two nearest medium drops slide (or one new drop where the glass is bare). */
 export function knock(x: number, y: number, t: number, lt: number, still: boolean) {
   const near = slots.slice(0, MEDIUM).map((q, i) => ({ i, d: (q.x - x) ** 2 + (q.y - y) ** 2 })).filter(o => o.d < 144 && slotAt(o.i, lt, t)[0] > .5).sort((a, b) => a.d - b.d).slice(0, 2)
-  const from = near.length ? near.map(o => ({ x: slots[o.i].x, y: slots[o.i].y, r: slots[o.i].r * 1.25 + .6, i: o.i })) : [{ x, y, r: 2.6, i: -1 }]
+  const from = near.length ? near.map(o => ({ x: slots[o.i].x, y: slots[o.i].y, r: Math.min(5, slots[o.i].r * 1.25 + .6), i: o.i })) : [{ x, y, r: 2.6, i: -1 }]
   for (const f of from) {
     if (f.i >= 0) V.clearAt[f.i] = t
     const run = slide(f.x, f.y, f.r, 900 + V.n++), k: Knock = { ...run, t0: t }
@@ -149,7 +165,7 @@ export function wetAt(lt: number, t: number): Wet {
     if (b >= PAIR - MERGE) { drops.push({ x: run.x, y: run.y, r: run.r * (1 + .1 * (1 - (b - PAIR + MERGE) / MERGE)), glow: 0, run: false }); continue }
     const grow = b >= 0 ? b / (PAIR - MERGE) : 0, born = smoothstep(run.D + 6, run.D + 8, a)
     if (born <= 0) continue
-    const r = (1.6 + .7 * grow) * born, o = 2.6 - 1.2 * grow
+    const r = (2.2 + .9 * grow) * born, o = 3.6 - 1.6 * grow
     drops.push({ x: run.x - o, y: run.y + .5, r, glow: 0, run: false }, { x: run.x + o * .9, y: run.y - .4, r: r * .92, glow: 0, run: false })
   }
   for (const k of V.knocks) {
