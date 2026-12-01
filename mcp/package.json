@@ -24,6 +24,5 @@
     "esbuild": "^0.28.2",
     "tsx": "^4.20.0",
     "typescript": "~7.0.2"
-  },
-  "pnpm": { "onlyBuiltDependencies": ["esbuild"] }
+  }
 }

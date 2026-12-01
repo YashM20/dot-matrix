@@ -1,0 +1,14 @@
+# pnpm settings. pnpm 10 reads them here too, and pnpm 11+ ignores the old "pnpm" field in package.json.
+# Settings only: the site is one package. mcp/ has its own pnpm-workspace.yaml and lockfile.
+overrides:
+  source-map-js: ^1.2.2
+  minimatch@<11.0.1: ^11.0.1
+
+# Their install scripts never ran here (pnpm 10 skips builds nobody approved). These keep it that way:
+# pnpm 10 reads ignoredBuiltDependencies, pnpm 11+ reads allowBuilds and fails the install without it.
+ignoredBuiltDependencies:
+  - core-js
+  - esbuild
+allowBuilds:
+  core-js: false
+  esbuild: false
