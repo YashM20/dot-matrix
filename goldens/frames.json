@@ -4,24 +4,24 @@
   "frames-rain": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "c462bf5a",
-    "dots": 13571
+    "hash": "1143b06c",
+    "dots": 13322
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "1f9edb8f",
-    "dots": 13540
+    "hash": "38bc4eea",
+    "dots": 13285
    }
   },
   "frames-city": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "746796d1",
+    "hash": "c25b613f",
     "dots": 20062
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "de62ea65",
+    "hash": "89153dc3",
     "dots": 20034
    }
   }
