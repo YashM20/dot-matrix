@@ -56,8 +56,11 @@ export async function wallpaperChecks(assert: Assert) {
     // the card's own dots equal the card sampled at the wallpaper pitch, moved to its corner (nothing else touches them)
     const want = sampleLayers(card.layers({ t: 0, data: card.data }), { ...card.grid, pitch: p.pitch }, { ...card.style, sizeMin: card.style.sizeMin * p.k, sizeMax: card.style.sizeMax * p.k }, dot480)
     const moved = want.map(d => ({ ...d, x: d.x + p.x, y: d.y + p.y }))
-    assert('wallpaper: the card is its own sampler output at the new pitch, drawn after the empty grid',
-      frameSig(own) === frameSig(moved) && frameSig(src.frame(0)) === frameSig(back.concat(own)), `${own.length} card dots, pitch ${p.pitch}`)
+    // a drawn frame is the card's dots over the empty grid's pattern, after a surface dot on each cleared cell
+    const drawn = src.frame(0), cleared = drawn.slice(0, drawn.length - own.length), cells = p.across * p.down
+    assert('wallpaper: the card is its own sampler output at the new pitch, drawn over the empty grid',
+      frameSig(own) === frameSig(moved) && frameSig(drawn.slice(cleared.length)) === frameSig(own) && cleared.length === cells - back.length && cleared.every(d => d.color === dot480.surface),
+      `${own.length} card dots, ${cleared.length} cleared, pitch ${p.pitch}`)
   }
 
   // ── the empty grid: it shows in both schemes (a light phone wallpaper once read as a plain sheet: value-0 dots are

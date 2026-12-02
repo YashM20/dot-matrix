@@ -21,6 +21,8 @@ export interface ClipSource {
   /** Theme tones that may appear (GIF palette); colours seen in sampled frames are added. */
   tones: string[]
   frame(t: number): DotInstance[]
+  /** Dots that never change, drawn before each frame's in the same space (the wallpaper's empty grid, as a pattern). */
+  underlay?(ctx: CanvasRenderingContext2D): void
 }
 export type ClipFormat = 'apng' | 'gif' | 'webm' | 'mp4'
 export interface ClipOptions {
@@ -62,6 +64,7 @@ export async function recordClip(src: ClipSource, o: ClipOptions): Promise<Clip>
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.fillStyle = src.background; ctx.fillRect(0, 0, W, H)
     ctx.setTransform(scale, 0, 0, scale, pad * scale, pad * scale)
+    src.underlay?.(ctx as CanvasRenderingContext2D)
     renderCanvas(ctx as CanvasRenderingContext2D, src.frame(t0 + i / o.fps))
   }
   const grab = (): RGBAFrame => ctx.getImageData(0, 0, W, H)

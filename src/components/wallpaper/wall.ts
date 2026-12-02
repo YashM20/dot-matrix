@@ -9,6 +9,7 @@
  */
 import type { DotInstance, DotStyle, GridConfig, JointGeom, Layer, ThemeTokens } from '../../engine/types'
 import { sampleField, sampleLayers } from '../../engine/sampler/gridSampler'
+import { renderCanvas } from '../../engine/renderer/canvasRenderer'
 import { dot480 } from '../../engine/theme/tokens'
 import type { WidgetContext } from '../../widgets/types'
 import type { ClipSource } from '../../export/record'
@@ -86,49 +87,69 @@ export function emptyLevel(s: DotStyle, native: number): number {
 /**
  * The empty grid: one dot per wallpaper cell, card cells too, in `dotFaint` (the site's off-dot tone, DESIGN.md Dot
  * Faint) at full opacity, so the whole wallpaper reads as one dot display. `out` is the cells around the card, `inner`
- * the card's own cells by index (row × cols + col). Never changes.
+ * the card's own cells by index (row × cols + col), `dot` one cell's dot at its cell's corner + pitch / 2. Never changes.
  */
-function emptyGrid(p: WallPlan, card: DotStyle, native: number, theme: ThemeTokens): { out: DotInstance[]; inner: DotInstance[] } {
+function emptyGrid(p: WallPlan, card: DotStyle, native: number, theme: ThemeTokens) {
   const look: DotStyle = { ...scaledStyle(card, p.k), opacityMode: 'constant', jitter: 0 }, faint = theme.dotFaint ?? theme.dotIdle, level = emptyLevel(card, native)
-  const dots = shift(sampleField(() => level, { cols: p.across, rows: p.down, pitch: p.pitch }, look, theme, () => faint), p.x - p.left * p.pitch, p.y - p.top * p.pitch)
+  const ox = p.x - p.left * p.pitch, oy = p.y - p.top * p.pitch
+  const dots = shift(sampleField(() => level, { cols: p.across, rows: p.down, pitch: p.pitch }, look, theme, () => faint), ox, oy)
   const out: DotInstance[] = [], inner: DotInstance[] = new Array(p.cols * p.rows)
   for (const d of dots) {
     const c = Math.floor((d.x - p.x) / p.pitch), r = Math.floor((d.y - p.y) / p.pitch)
     if (c < 0 || c >= p.cols || r < 0 || r >= p.rows) out.push(d); else inner[r * p.cols + c] = d
   }
-  return { out, inner }
+  return { out, inner, ox, oy, dot: { ...dots[0], x: p.pitch / 2, y: p.pitch / 2 } }
 }
 
-/** The card's empty dots this frame: every card cell's, less those under a big card dot (a coarse lattice or a dot
- * site wider than a cell), so a translucent big dot never shows the fine grid through it. */
-function emptyUnder(p: WallPlan, inner: readonly DotInstance[], card: readonly DotInstance[]): DotInstance[] {
-  const hide = new Uint8Array(inner.length), P = p.pitch
+/** The card cells under a big card dot (a coarse lattice or a dot site wider than a cell), by index: their empty dot
+ * stays off, so a translucent big dot never shows the fine grid through it. */
+function underBig(p: WallPlan, card: readonly DotInstance[]): number[] {
+  const out = new Set<number>(), P = p.pitch
   for (const d of card) {
     if (d.r <= P / 2 || !(d.opacity > 0)) continue
     const c0 = Math.max(0, Math.ceil((d.x - p.x - d.r) / P - .5)), c1 = Math.min(p.cols - 1, Math.floor((d.x - p.x + d.r) / P - .5))
     const r0 = Math.max(0, Math.ceil((d.y - p.y - d.r) / P - .5)), r1 = Math.min(p.rows - 1, Math.floor((d.y - p.y + d.r) / P - .5))
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      if (Math.hypot(p.x + (c + .5) * P - d.x, p.y + (r + .5) * P - d.y) <= d.r) hide[r * p.cols + c] = 1
+      if (Math.hypot(p.x + (c + .5) * P - d.x, p.y + (r + .5) * P - d.y) <= d.r) out.add(r * p.cols + c)
     }
   }
-  return inner.filter((_, i) => !hide[i])
+  return [...out]
 }
 
-/** A frame's two parts: the empty grid (behind) and the card's dots. */
+/** A frame's two parts as dots: the empty grid the wallpaper shows (behind) and the card's dots. */
 export interface WallFrame { back: DotInstance[]; card: DotInstance[] }
 
-/** The wallpaper as a clip source (`recordClip`, `stillPNG` at scale 1 with no pad): dots in output px. A frame is the
- * empty grid first (`parts`), then the card's dots. */
+/**
+ * The wallpaper as a clip source (`recordClip`, `stillPNG` at scale 1 with no pad): dots in output px. The empty grid
+ * never changes, so it is drawn as a pattern (`underlay`: one cell's sampled dot, tiled on the lattice) instead of
+ * 100 000 dots a frame; a frame is then surface dots over the empty dots under a big card dot, and the card's dots.
+ * `parts` gives the same picture as dots, for the checks.
+ */
 export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan): ClipSource & { parts: (t: number) => WallFrame } {
   const style = scaledStyle(card.style, p.k), grid = { ...card.grid, pitch: p.pitch }
   const empty = emptyGrid(p, card.style, card.grid.pitch ?? theme.gridPx, theme)
-  const parts = (t: number): WallFrame => {
-    const own = shift(sampleLayers(card.layers({ t, data: card.data }), grid, style, theme), p.x, p.y)
-    return { back: empty.out.concat(emptyUnder(p, empty.inner, own)), card: own }
-  }
+  const own = (t: number) => shift(sampleLayers(card.layers({ t, data: card.data }), grid, style, theme), p.x, p.y)
+  // a cleared cell: the surface over its empty dot, half a pixel wider for the dot's soft edge
+  const clear = (i: number): DotInstance => ({ ...empty.inner[i], r: empty.inner[i].r + .5, color: theme.surface })
+  const patterns = new WeakMap<object, CanvasPattern | null>()
+  let tile: HTMLCanvasElement | OffscreenCanvas | undefined
   return {
-    width: p.width, height: p.height, background: theme.surface, tones: themeTones(theme), parts,
-    frame: t => { const f = parts(t); return f.back.concat(f.card) },
+    width: p.width, height: p.height, background: theme.surface, tones: themeTones(theme),
+    parts: t => {
+      const dots = own(t), off = new Set(underBig(p, dots))
+      return { back: empty.out.concat(empty.inner.filter((_, i) => !off.has(i))), card: dots }
+    },
+    frame: t => { const dots = own(t); return underBig(p, dots).map(clear).concat(dots) },
+    underlay(ctx) {
+      if (!tile) {
+        tile = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(p.pitch, p.pitch) : Object.assign(document.createElement('canvas'), { width: p.pitch, height: p.pitch })
+        renderCanvas(tile.getContext('2d') as CanvasRenderingContext2D, [empty.dot])
+      }
+      if (!patterns.has(ctx)) patterns.set(ctx, ctx.createPattern(tile, 'repeat'))
+      const pat = patterns.get(ctx)
+      if (!pat) return
+      ctx.save(); ctx.translate(empty.ox, empty.oy); ctx.fillStyle = pat; ctx.fillRect(0, 0, p.across * p.pitch, p.down * p.pitch); ctx.restore()
+    },
   }
 }
 
