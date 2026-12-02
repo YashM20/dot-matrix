@@ -5,6 +5,9 @@
  * floor, and tap again to light it back up. Keys: the arrows on the skyline pan it; the tower picker's arrows move a
  * ring between towers, and Enter or Space on the city switches the picked one. Reduced motion shows a still frame.
  *
+ * On a phone (#467) the card is a 4:3 crop of the same frame from column 48 (`PHONE`, `WidgetPreset.narrow`); taps,
+ * the pick ring and the readout follow the crop.
+ *
  * The switches and the drag are card state on the main thread, like the rain window's marks (the worker build never
  * samples a frames card). Without input the card is a pure function of t mod 24, so the wrap is seamless.
  */
@@ -12,11 +15,12 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
-import { H, W, Y0, towerAt } from './frames-skyline'
+import { FULL, H, PHONE, PHONE_BELOW, W, Y0, towerAt, type Crop } from './frames-skyline'
 import { DEPTH, P, PAN, depthOf, driftAt, pickable, planes, type Switch } from './frames-night'
 import { GRID, cityLayers, paintCity } from './frames-night-paint'
 
-const T = layoutFor(GRID)
+/** The phone crop (#467): from column 48, so the tallest tower stands near the middle and the right near tower frames it. */
+const PHONE_CROP: Crop = { x0: 48, cols: PHONE.cols }
 /** Loop time of board time t, on a 1/120 s grid so t and t + 24 give the same value. */
 export const cityLoop = (t: number) => Math.round((((t % P) + P) % P) * 120) / 120 % P
 /** The still moment reduced motion shows: the red light on, the train on the viaduct. */
@@ -40,11 +44,14 @@ function flip(key: string, t: number) {
   S.switches.set(key, { dark: !s?.dark, t })
 }
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
-function input(ctx: WidgetContext, lt: number) {
+function input(ctx: WidgetContext, lt: number, x0: number) {
   if (IN_WORKER) throw new Error('the night city keeps its switches on the main thread')
+  // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when the
+  // card switches between its wide and phone forms): it leaves the visitor's marks alone; a real restart resets next frame
+  if (ctx.t === 0 && S.lastT > .5) return
   if (ctx.t < S.lastT - .5) resetCity()
   S.lastT = ctx.t
-  const t = ctx.t, seen = new Set<number | string>(), tap = (x: number, y: number) => { const hit = towerUnder(x, y - Y0, panOf(ctx.data), lt); if (hit) flip(`${hit[0]}:${hit[1]}`, t) }
+  const t = ctx.t, seen = new Set<number | string>(), tap = (x: number, y: number) => { const hit = towerUnder(x + x0, y - Y0, panOf(ctx.data), lt); if (hit) flip(`${hit[0]}:${hit[1]}`, t) }
   for (const p of ctx.pointers ?? []) {
     seen.add(p.id)
     if (p.down && !p.up) {
@@ -74,37 +81,45 @@ function input(ctx: WidgetContext, lt: number) {
   S.held = on
 }
 const pickedOf = (data: Record<string, number>) => Math.max(0, Math.min(pickable.length - 1, Math.round(data.pick ?? 0)))
-/** The picked tower's outline box (card cells) at pan `pan`, kept inside the scene. */
-function pickBox(data: Record<string, number>, pan: number, lt: number): [number, number, number, number] {
-  const [d, id] = pickable[pickedOf(data)], tw = planes[d].towers[id], o = offOf(d, pan, lt)
+/** The picked tower's outline box (card cells of `crop`) at pan `pan`, kept inside the part of the scene it shows. */
+function pickBox(data: Record<string, number>, pan: number, lt: number, crop: Crop): [number, number, number, number] {
+  const [d, id] = pickable[pickedOf(data)], tw = planes[d].towers[id], o = offOf(d, pan, lt) - crop.x0, cols = crop.cols
   // clamped to the grid, at least 3 cells wide, so a tower panned off the edge still shows its ring there
-  const x0 = Math.max(2, Math.min(W - 5, tw.x0 + o - 1)), x1 = Math.max(x0 + 3, Math.min(W - 2, tw.x0 + tw.w + o)), y0 = Math.max(Y0 + 2, tw.tip[1] + Y0 - 1), y1 = Math.min(Y0 + H - 2, tw.base + Y0)
+  const x0 = Math.max(2, Math.min(cols - 5, tw.x0 + o - 1)), x1 = Math.max(x0 + 3, Math.min(cols - 2, tw.x0 + tw.w + o)), y0 = Math.max(Y0 + 2, tw.tip[1] + Y0 - 1), y1 = Math.min(Y0 + H - 2, tw.base + Y0)
   return [x0, y0, Math.max(3, x1 - x0), Math.max(3, y1 - y0)]
 }
 
-export const cityControls: Control[] = [
-  { key: 'pan', kind: 'slider', min: -1, max: 1, step: .05, box: [0, Y0, W, H], label: 'Skyline: the arrow keys pan the city' },
-  { key: 'pick', kind: 'segmented', options: pickable.length, box: [0, Y0, W, H], label: 'Tower: the arrow keys pick a tower to switch' },
-  { key: 'light', kind: 'button', gesture: 'surface', box: [0, Y0, W, H], label: 'Night city: drag to pan, tap a tower or press Enter to switch its windows' },
+/** The controls over a card `cols` cells wide. */
+const controlsOf = (cols: number): Control[] => [
+  { key: 'pan', kind: 'slider', min: -1, max: 1, step: .05, box: [0, Y0, cols, H], label: 'Skyline: the arrow keys pan the city' },
+  { key: 'pick', kind: 'segmented', options: pickable.length, box: [0, Y0, cols, H], label: 'Tower: the arrow keys pick a tower to switch' },
+  { key: 'light', kind: 'button', gesture: 'surface', box: [0, Y0, cols, H], label: 'Night city: drag to pan, tap a tower or press Enter to switch its windows' },
 ]
-export function cityFrame(ctx: WidgetContext): Layer[] {
-  const still = !!ctx.reducedMotion, lt = still ? STILL : cityLoop(ctx.t)
-  input(ctx, lt)
-  const pan = panOf(ctx.data), share = paintCity(lt, pan, S.switches, ctx.t), clock = still ? 0 : ctx.t
-  const [bx, by, bw, bh] = pickBox(ctx.data, pan, lt)
-  return [
-    layer(T.text(`LIT ${String(Math.round(share * 100)).padStart(2, '0')}%`, GRID.cols - 1, 0, { align: 'right' }), 'mid'),
-    ...cityLayers(),
-    ...(ui(ctx, 'pan').focus ? [marching(rr(4, Y0 + 4, W - 8, H - 8, 6), clock, 0)] : []),
-    ...(ui(ctx, 'pick').focus || ui(ctx, 'light').focus ? [marching(rr(bx, by, bw, bh, 2), clock, 1)] : []),
-  ]
+export const cityControls = controlsOf(W)
+/** The card's layers, showing `crop` of the scene: the whole of it on a wide screen, the phone crop under PHONE_BELOW. */
+function cityView(crop: Crop) {
+  const cols = crop.cols, T = layoutFor({ ...GRID, cols })
+  return (ctx: WidgetContext): Layer[] => {
+    const still = !!ctx.reducedMotion, lt = still ? STILL : cityLoop(ctx.t)
+    input(ctx, lt, crop.x0)
+    const pan = panOf(ctx.data), share = paintCity(lt, pan, S.switches, ctx.t), clock = still ? 0 : ctx.t
+    const [bx, by, bw, bh] = pickBox(ctx.data, pan, lt, crop)
+    return [
+      layer(T.text(`LIT ${String(Math.round(share * 100)).padStart(2, '0')}%`, cols - 1, 0, { align: 'right' }), 'mid'),
+      ...cityLayers(crop),
+      ...(ui(ctx, 'pan').focus ? [marching(rr(4, Y0 + 4, cols - 8, H - 8, 6), clock, 0)] : []),
+      ...(ui(ctx, 'pick').focus || ui(ctx, 'light').focus ? [marching(rr(bx, by, bw, bh, 2), clock, 1)] : []),
+    ]
+  }
 }
+export const cityFrame = cityView(FULL)
 
 export const framesCity: WidgetPreset = {
   id: 'frames-city', name: 'Night City', label: 'NIGHT CITY', group: 'photo', chrome: 'dots', grid: GRID, inset: 'dark', animated: true, fps: 15,
   style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 0, opacityMode: 'constant' },
   defaults: { pan: 0, pick: 0, light: 0 },
   controls: cityControls,
+  narrow: { below: PHONE_BELOW, grid: PHONE, controls: controlsOf(PHONE.cols), layers: cityView(PHONE_CROP) },
   credit: [
     { by: ['Yukino Ohmura'], title: 'Tokyo nightscapes in neon dot stickers (2014)', source: 'https://www.animenewsnetwork.com/interest/2014-02-03/artist-recreates-tokyo-nightscapes-with-neon-dots', note: 'mood: a night city made of dots' },
   ],
