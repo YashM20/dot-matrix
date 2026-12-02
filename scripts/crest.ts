@@ -85,19 +85,23 @@ export function crestChecks(assert: Assert): void {
   hash({ t: 21, data: { gas: 1 }, reducedMotion: true })
   assert('crest: under reduced motion a press starts the run', crestMode() === 'play')
 
-  // play: a press starts a run, gas drives it, idling hands the card back to attract
+  // play: a press starts a run, gas drives it, idling hands the card back to attract (live hills are random: pinned here)
+  const random = Math.random
+  Math.random = () => .5
   resetCrest()
   at(1)
   hash({ t: 1.1, data: { gas: 1 } })
   assert('crest: a press on the card starts a run', crestMode() === 'play' && crestRun().frame === 0)
   for (let i = 1; i <= 120; i++) hash({ t: 1.1 + i / 30, data: { gas: 1 } })
   assert('crest: holding the gas half drives the rover', crestRun().dist > 8, `${crestRun().dist.toFixed(1)} m after 4 s`)
-  hash({ t: 5.3, data: { kbrake: 1 } })
-  assert('crest: the card page\'s held keys reach the run too', crestRun().wheels.some(w => w.down) && crestMode() === 'play')
+  const fast = crestRun().vx
+  for (let i = 1; i <= 30; i++) hash({ t: 5.1 + i / 30, data: { kbrake: i < 30 ? 1 : 0 } })
+  assert('crest: the card page\'s held keys reach the run (the brake key slows the rover)', crestMode() === 'play' && crestRun().vx < fast - 3, `${fast.toFixed(1)} → ${crestRun().vx.toFixed(1)} m/s`)
   hash({ t: 0, data: {} })
   assert('crest: a t = 0 probe while the clock runs leaves the run alone', crestMode() === 'play')
-  hash({ t: 5.4, data: {} }); hash({ t: 26, data: {} })
+  hash({ t: 6.2, data: {} }); hash({ t: 26.5, data: {} })
   assert('crest: 20 s without input hands the card back to the attract loop', crestMode() === 'attract')
+  Math.random = random
   resetCrest()
 
   // the best distance: kept, never lowered, hostile values read as 0 or clamped
