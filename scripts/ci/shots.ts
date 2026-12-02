@@ -21,6 +21,8 @@
  * after the page's one stale-deploy reload, e.g. `/levels/@390@light@load-failed`. `mic-blocked` makes the browser refuse the
  * microphone and taps the SCOPE mic card, so its blocked state shows (`/scope/@1280@light@mic-blocked`, #240). `wallpaper` opens the
  * first card row's MORE, then "Make wallpaper", and captures the viewport once the maker's preview is drawn (#133).
+ * `xray-dot` turns the xray flag on, X-rays the page with ⇧X and hovers the first card until the tooltip names a lit dot,
+ * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
  * Two options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it and
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows; both capture
  * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. Reduced motion is
@@ -38,10 +40,10 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot']
 
 /** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
 const boardChunks = (): string[] => {
@@ -136,6 +138,20 @@ async function act(opts: Option[], phone: boolean): Promise<boolean> {
     await page.js(`window.dispatchEvent(new StorageEvent('storage', { key: 'dot480.editor.v1', newValue: '{"kind":"other tab"}' })), 1`)
     if (!(await page.waitFor(`document.querySelectorAll('.ed-other button').length === 2`, 5000))) return false
   }
+  if (opts.includes('xray-dot')) {
+    // ⇧X x-rays every card; then walk points on the first card until the tooltip names a layer (a lit dot)
+    const sel = '[data-xr-key] .dot-card-body .skin-surface > :first-child'
+    if (!(await page.waitFor(`!!document.querySelector('${sel}')`, 15000))) return false
+    await page.key('X', 'KeyX', 88, 8)
+    if (!(await page.waitFor(`!!document.querySelector('.xr-overlay')`, 5000))) return false
+    let lit = false
+    for (const [fx, fy] of [[.5, .4], [.45, .35], [.55, .45], [.4, .3], [.6, .5], [.5, .25], [.35, .5], [.5, .6]]) {
+      const c = await page.js<{ x: number; y: number }>(`(() => { const b = document.querySelector('${sel}'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width * ${fx}, y: r.top + r.height * ${fy} } })()`)
+      await page.mouse('mouseMoved', c.x, c.y, 0)
+      if ((lit = await page.waitFor(`/layer [0-9]/.test(document.querySelector('.xr-tip')?.textContent ?? '')`, 1500))) break
+    }
+    if (!lit) return false
+  }
   await sleep(400)
   return true
 }
@@ -180,7 +196,7 @@ try {
     // the stored theme, set on the site's origin before the page loads
     await page.cdp('Page.navigate', { url: `${server.url}favicon.svg` }); await sleep(150)
     await page.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme: it.scheme, accent: it.accent }))})`).catch(() => {})
-    await page.setFlags({ xray: it.opts.includes('xray') ? true : null, make: it.opts.includes('make') ? true : null }).catch(() => {})
+    await page.setFlags({ xray: it.opts.includes('xray') || it.opts.includes('xray-dot') ? true : null, make: it.opts.includes('make') ? true : null }).catch(() => {})
     await page.js('window.__shotOld = 1').catch(() => {})
     if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })
     await page.cdp('Page.navigate', { url: new URL(it.route.slice(1), server.url).href })
