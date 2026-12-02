@@ -47,6 +47,8 @@ export interface CommandApi {
   setSkin(name: string): void
   toggleFps(force?: boolean): void
   openShell(): void
+  /** Open the wallpaper maker (#133) on `cardId`, else on the first card on the page. */
+  wallpaper(cardId?: string): void
   boss(): void
 }
 
@@ -85,6 +87,7 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): Pal
   if (hoveredCard && flag('make')) act('studio-hover', `Open ${hoveredCard} in MAKE · COMPOSE`, a => a.studio(hoveredCard), '', 'remix studio edit layers')
   act('link', 'Copy deep link to this view', a => void a.copyLink(), '', 'share url clipboard')
   if (hoveredCard) act('link-card', `Copy deep link to ${hoveredCard}`, a => void a.copyLink(hoveredCard), '', 'share url clipboard card')
+  act('wallpaper', hoveredCard ? `Make a wallpaper of ${hoveredCard}` : 'Make a wallpaper', a => a.wallpaper(hoveredCard), '', 'wallpaper background lock screen phone desktop 4k png video download export')
   act('shell', 'Open the dot shell', a => a.openShell(), '`', 'terminal console cli')
   for (const m of ['on', 'off', 'system'] as const) act(`rm-${m}`, `Reduced motion: ${m}`, a => a.setReducedMotion(m), '', 'motion animation accessibility a11y')
   // engine diagnostics (#41, C2 and C4): the palette lists them in Pro only (src/site/pro.ts); the dot shell runs them for everyone

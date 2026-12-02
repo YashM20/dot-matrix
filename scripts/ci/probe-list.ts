@@ -26,6 +26,8 @@ export const PROBES: Probe[] = [
   { name: 'light', shard: 7, secs: 25, args: ['scripts/light-browser.ts'] },
   { name: 'ir-worker', shard: 8, secs: 30, args: ['scripts/ir-worker-browser.ts'] },
   { name: 'game', shard: 8, secs: 20, args: ['scripts/game-browser.ts', '$BASE'] },
+  // the wallpaper maker (#133): open from a card and ⌘K, a phone PNG's size, the 4K budget, a video's loop, keys, touch
+  { name: 'wallpaper', shard: 8, secs: 60, args: ['scripts/site/wallpaper-browser.ts'] },
   { name: 'nav', shard: 9, secs: 160, args: ['scripts/site/nav.ts', '$BASE'] },
   { name: 'essay', shard: 9, secs: 140, args: ['scripts/essay-browser.ts', '$BASE'] },
   // the #28 timing gates, 10 runs each plus 3 slowed 2× that must fail (Node only: no page, no Chrome)
