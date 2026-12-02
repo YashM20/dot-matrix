@@ -72,9 +72,9 @@ export async function desktopE2(p: Page, h: Helpers) {
   await key('a', 'KeyA', 65, CTRL)
   const gaps = async () => { const [a, b, c] = await Promise.all([f0, f1, f2].map(rectOf)); return [b.x - a.r, c.x - b.r] }
   const g0 = await gaps()
-  await h.clickText('.ed-insp button', 'DISTRIBUTE ↔'); await sleep(300)
+  await p.js(`document.querySelector('.ed-insp button[aria-label="Distribute horizontally"]').click()`); await sleep(300)
   const g1 = await gaps()
-  check('E2: DISTRIBUTE ↔ evens out the gaps between three frames', !near(g0[0], g0[1], 2) && near(g1[0], g1[1], 1), `${g0.map(x => x.toFixed(1))} → ${g1.map(x => x.toFixed(1))}`)
+  check('E2: DISTRIBUTE (horizontally) evens out the gaps between three frames', !near(g0[0], g0[1], 2) && near(g1[0], g1[1], 1), `${g0.map(x => x.toFixed(1))} → ${g1.map(x => x.toFixed(1))}`)
   await undo(); await undo()
 
   // group resize: two code frames (reference frames have no handles), from the SE corner of their box

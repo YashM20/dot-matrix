@@ -9,10 +9,13 @@ import { useFlag } from '../site/useFlag'
 import { useBlurbs } from './useBlurbs'
 import { ConceptCredit } from './ConceptCredit'
 import { BoardTitle } from './DotName'
+import { NextIcon } from './icons'
+import { KeyWords } from './KeyWords'
 
-const Keys = ({ title, rows }: { title: string; rows: readonly Shortcut[] }) => <div className="about-keys">
+/** `spoken`: the keys are keyboard keys, so readers hear them as words (KeyWords); URL rows are read as written. */
+const Keys = ({ title, rows, spoken = false }: { title: string; rows: readonly Shortcut[]; spoken?: boolean }) => <div className="about-keys">
   <h3>{title}</h3>
-  <dl>{rows.map(r => <div key={r.keys}><dt><kbd>{r.keys}</kbd></dt><dd>{r.does}</dd></div>)}</dl>
+  <dl>{rows.map(r => <div key={r.keys}><dt><kbd>{spoken ? <KeyWords keys={r.keys} /> : r.keys}</kbd></dt><dd>{r.does}</dd></div>)}</dl>
 </div>
 
 export function About() {
@@ -24,16 +27,16 @@ export function About() {
       <p className="about-lede">MATRIX runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that
         says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or
         WebGL) draws them, live. {make ? 'EXPLORE has the boards; MAKE lets you tune a preset, compose a card from layers, write a field program or paint dots by hand.' : 'EXPLORE has the boards.'}</p>
-      <p className="about-links"><a href="/blog/dot-matrix-essay/">How it works: the essay →</a>{lab && <a href="/lab/">Lab: interactive pieces →</a>}<a href="/blog/">Blog: all posts →</a><a href="https://github.com/YashM20/dot-matrix">Source →</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
+      <p className="about-links"><a href="/blog/dot-matrix-essay/">How it works: the essay<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>{lab && <a href="/lab/">Lab: interactive pieces<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}<a href="/blog/">Blog: all posts<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="https://github.com/YashM20/dot-matrix">Source<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
       <div className="about-credits" id="credits">
         <h3>CREDITS</h3>
         {credit && <ConceptCredit credit={credit} full />}
         <p className="concept-credit">Cards built on someone else's work name it on their own page. The full list is in <a href="https://github.com/YashM20/dot-matrix/blob/main/docs/CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</p>
       </div>
       <div className="about-cols" id="shortcuts">
-        <Keys title="KEYBOARD" rows={SHORTCUTS} />
+        <Keys title="KEYBOARD" rows={SHORTCUTS} spoken />
         <Keys title="URL" rows={make ? URL_PARAMS : URL_PARAMS.filter(r => !r.keys.startsWith('?make'))} />
-        <Keys title="DOT SHELL (TYPE HELP)" rows={SHELL_KEYS} />
+        <Keys title="DOT SHELL (TYPE HELP)" rows={SHELL_KEYS} spoken />
       </div>
     </section>
     <Changelog />

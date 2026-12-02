@@ -30,6 +30,9 @@ import { selCount, selFrames, selLayers, type Align } from './select'
 import { startTyping } from './typing'
 import { DotIcon, type IconName } from './ui'
 import { Modal } from '../Modal'
+import { CloseIcon, MinusIcon, PlusIcon } from '../icons'
+import { KeyWords } from '../KeyWords'
+import { forPlatform } from '../../site/keys'
 import './editor.css'
 
 const TOOLS: { id: Tool; icon: IconName; key: string; label: string; phone: boolean }[] = [
@@ -85,7 +88,7 @@ function EditorView({ mode, onExit }: EditorProps) {
         {!phone && <LeftPanel />}
         <div className="ed-stage">
           <Canvas phone={phone} landscape={landscape} />
-          {banner && <p className="ed-banner" role="alert">{banner}<button type="button" aria-label="Dismiss" onClick={() => setBanner('')}>×</button></p>}
+          {banner && <p className="ed-banner" role="alert">{banner}<button type="button" aria-label="Dismiss" onClick={() => setBanner('')}><span className="glyph-mark"><CloseIcon /></span></button></p>}
           {prompt && <ImportPrompt prompt={prompt} />}
           <p className="ed-note" role="status" aria-live="polite">{note}</p>
           <OtherTabNote />
@@ -150,13 +153,13 @@ function Zoom({ phone }: { phone: boolean }) {
   const [open, setOpen] = useState(false)
   const s = getEditor(), at = (k: number) => { s.zoomAt(k, vp.w / 2, vp.h / 2); setOpen(false) }
   return <div className="ed-zoom">
-    {!phone && <button type="button" aria-label="Zoom out (−)" onClick={() => s.zoomAt(z / 1.25, vp.w / 2, vp.h / 2)}>−</button>}
+    {!phone && <button type="button" aria-label="Zoom out (−)" onClick={() => s.zoomAt(z / 1.25, vp.w / 2, vp.h / 2)}><span className="glyph-mark"><MinusIcon /></span></button>}
     <button type="button" className="ed-zoom-pct" aria-haspopup="menu" aria-expanded={open} aria-label={`Zoom ${Math.round(z * 100)} %`} onClick={() => setOpen(!open)}>{Math.round(z * 100)}%</button>
-    {!phone && <button type="button" aria-label="Zoom in (+)" onClick={() => s.zoomAt(z * 1.25, vp.w / 2, vp.h / 2)}>+</button>}
+    {!phone && <button type="button" aria-label="Zoom in (+)" onClick={() => s.zoomAt(z * 1.25, vp.w / 2, vp.h / 2)}><span className="glyph-mark"><PlusIcon /></span></button>}
     {open && <div className="ed-menu" role="menu" onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
-      <button type="button" role="menuitem" autoFocus onClick={() => { s.fit(); setOpen(false) }}>Zoom to fit <kbd>⇧1</kbd></button>
-      <button type="button" role="menuitem" disabled={!sel.frame} onClick={() => { if (sel.frame) s.fit([sel.frame], 8); setOpen(false) }}>Zoom to selection <kbd>⇧2</kbd></button>
-      {[.5, 1, 2, 4].map(k => <button key={k} type="button" role="menuitem" onClick={() => at(k)}>{k * 100}%{k === 1 && <kbd>⇧0</kbd>}</button>)}
+      <button type="button" role="menuitem" autoFocus onClick={() => { s.fit(); setOpen(false) }}>Zoom to fit <kbd>{forPlatform('Shift+1')}</kbd></button>
+      <button type="button" role="menuitem" disabled={!sel.frame} onClick={() => { if (sel.frame) s.fit([sel.frame], 8); setOpen(false) }}>Zoom to selection <kbd>{forPlatform('Shift+2')}</kbd></button>
+      {[.5, 1, 2, 4].map(k => <button key={k} type="button" role="menuitem" onClick={() => at(k)}>{k * 100}%{k === 1 && <kbd>{forPlatform('Shift+0')}</kbd>}</button>)}
     </div>}
   </div>
 }
@@ -179,8 +182,8 @@ function TopBar({ phone, onExit }: { phone: boolean; onExit?: () => void }) {
     <header className="ed-top" role="toolbar" aria-label="Editor">
       <div className="ed-toolgroup" role="group" aria-label="Tools">{TOOLS.map(t => <ToolButton key={t.id} t={t} phone={false} />)}</div>
       <div className="ed-toolgroup" role="group" aria-label="History">
-        <button type="button" className="ed-ibtn" aria-label="Undo (Ctrl+Z)" title="Undo · Ctrl+Z" disabled={!canUndo} onClick={undo}><DotIcon name="undo" tone={canUndo ? 'value' : 'faint'} /></button>
-        <button type="button" className="ed-ibtn" aria-label="Redo (Ctrl+Shift+Z)" title="Redo · Ctrl+Shift+Z" disabled={!canRedo} onClick={redo}><DotIcon name="redo" tone={canRedo ? 'value' : 'faint'} /></button>
+        <button type="button" className="ed-ibtn" aria-label={forPlatform('Undo (Ctrl+Z)')} title={forPlatform('Undo · Ctrl+Z')} disabled={!canUndo} onClick={undo}><DotIcon name="undo" tone={canUndo ? 'value' : 'faint'} /></button>
+        <button type="button" className="ed-ibtn" aria-label={forPlatform('Redo (Ctrl+Shift+Z)')} title={forPlatform('Redo · Ctrl+Shift+Z')} disabled={!canRedo} onClick={redo}><DotIcon name="redo" tone={canRedo ? 'value' : 'faint'} /></button>
       </div>
       <span className="ed-docname" title="Document name (DESIGN tab with nothing selected)">{name}</span>
       <button type="button" className="ed-textbtn" onClick={() => getEditor().setShortcuts(true)} aria-label="Keyboard shortcuts (?)">?</button>
@@ -225,13 +228,13 @@ function SelBar() {
 // ── keyboard ───────────────────────────────────────────────────────────────
 const EDITOR_KEYS: [string, string][] = [
   ['V', 'move / select'], ['H · hold Space', 'hand (pan)'], ['F', 'frame: drag out a new card'], ['B', 'draw dots'], ['E', 'eraser'], ['[ ]', 'brush size'],
-  ['T', 'text: click a frame, then type on the canvas'], ['Enter · double-click a text layer', 'type into it on the canvas (Enter finishes, Esc cancels)'], ['I · Alt-click (draw)', 'eyedropper: take the ink of a painted dot'], ['C', 'code: add a Field IR layer'], ['Esc', 'back to move · select the parent · deselect'], ['Enter / ⇧Enter', 'into the frame\'s layers / up to the group or the frame'],
-  ['⇧-click · drag on empty canvas', 'add to the selection · marquee (⇧ adds)'], ['Ctrl-drag on a frame', 'marquee its layers'], ['Ctrl+A', 'select all (frames, or the frame\'s layers)'],
-  ['Ctrl+Z · Ctrl+⇧Z / Ctrl+Y', 'undo · redo'], ['Delete', 'delete the selection'], ['Ctrl+D · Alt-drag', 'duplicate'],
-  ['Ctrl+C · Ctrl+X · Ctrl+V', 'copy · cut · paste (any tab of this browser; the system clipboard as JSON)'], ['Ctrl+G · Ctrl+⇧G', 'group layers · ungroup'], ['Ctrl+⇧L', 'lock / unlock'],
-  ['Alt+A D · W S · H V', 'align left right · top bottom · centres'], ['Alt+⇧H · Alt+⇧V', 'distribute horizontally · vertically'], ['Ctrl+] / Ctrl+[', 'bring forward / send backward'],
-  ['Ctrl+⇧H', 'hide / show'], ['arrows (⇧ ×10)', 'nudge frames (px) or text / sites / placed spec layers (cells)'], ['handles on a selected layer', 'ring radius and sweep, line ends, a spec field\'s bounds (whole cells)'], ['quick bar over a layer', 'tone, lattice or dot size, EDIT, ink and PICK: one undo step each'], ['drag (hold Ctrl: no snapping)', 'frames snap to the edges, centres and spacing of the others'],
-  ['Ctrl+S', 'save the frame to this browser (ASSETS · SAVED)'], ['⇧1 · ⇧2 · ⇧0', 'zoom to fit · to selection · 100 %'], ['Ctrl + / Ctrl − · wheel', 'zoom · pan (Ctrl+wheel or pinch zooms)'], ['?', 'this list'],
+  ['T', 'text: click a frame, then type on the canvas'], ['Enter · double-click a text layer', 'type into it on the canvas (Enter finishes, Esc cancels)'], ['I · Alt-click (draw)', 'eyedropper: take the ink of a painted dot'], ['C', 'code: add a Field IR layer'], ['Esc', 'back to move · select the parent · deselect'], ['Enter / Shift+Enter', 'into the frame\'s layers / up to the group or the frame'],
+  ['Shift-click · drag on empty canvas', 'add to the selection · marquee (Shift adds)'], ['Ctrl-drag on a frame', 'marquee its layers'], ['Ctrl+A', 'select all (frames, or the frame\'s layers)'],
+  ['Ctrl+Z · Ctrl+Shift+Z / Ctrl+Y', 'undo · redo'], ['Delete', 'delete the selection'], ['Ctrl+D · Alt-drag', 'duplicate'],
+  ['Ctrl+C · Ctrl+X · Ctrl+V', 'copy · cut · paste (any tab of this browser; the system clipboard as JSON)'], ['Ctrl+G · Ctrl+Shift+G', 'group layers · ungroup'], ['Ctrl+Shift+L', 'lock / unlock'],
+  ['Alt+A D · W S · H V', 'align left right · top bottom · centres'], ['Alt+Shift+H · Alt+Shift+V', 'distribute horizontally · vertically'], ['Ctrl+] / Ctrl+[', 'bring forward / send backward'],
+  ['Ctrl+Shift+H', 'hide / show'], ['arrows (Shift: ×10)', 'nudge frames (px) or text / sites / placed spec layers (cells)'], ['handles on a selected layer', 'ring radius and sweep, line ends, a spec field\'s bounds (whole cells)'], ['quick bar over a layer', 'tone, lattice or dot size, EDIT, ink and PICK: one undo step each'], ['drag (hold Ctrl: no snapping)', 'frames snap to the edges, centres and spacing of the others'],
+  ['Ctrl+S', 'save the frame to this browser (ASSETS · SAVED)'], ['Shift+1 · Shift+2 · Shift+0', 'zoom to fit · to selection · 100 %'], ['Ctrl + / Ctrl − · wheel', 'zoom · pan (Ctrl+wheel or pinch zooms)'], ['?', 'this list'],
 ]
 const ALIGN_KEYS: Record<string, Align> = { KeyA: 'left', KeyD: 'right', KeyW: 'top', KeyS: 'bottom', KeyH: 'hcenter', KeyV: 'vcenter' }
 /** Text is selected on the page (a copy then copies the text, not the editor's selection). */
@@ -332,8 +335,8 @@ function useShortcuts(phone: boolean) {
 function Shortcuts({ onClose }: { onClose: () => void }) {
   return <Modal className="ed-modal" aria-labelledby="ed-keys-title" onClose={onClose}>
     <div className="ed-modal-card">
-      <h2><span id="ed-keys-title">SHORTCUTS</span> <button type="button" className="ed-ibtn" aria-label="Close" data-autofocus onClick={onClose}>×</button></h2>
-      <dl className="ed-keys">{EDITOR_KEYS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <h2><span id="ed-keys-title">SHORTCUTS</span> <button type="button" className="ed-ibtn" aria-label="Close" data-autofocus onClick={onClose}><span className="glyph-mark"><CloseIcon /></span></button></h2>
+      <dl className="ed-keys">{EDITOR_KEYS.map(([k, v]) => <div key={k}><dt><KeyWords keys={forPlatform(k)} /></dt><dd>{forPlatform(v)}</dd></div>)}</dl>
       <h3>TOUCH</h3>
       <dl className="ed-keys"><div><dt>one finger</dt><dd>use the tool · drag empty canvas to pan · tap to select</dd></div><div><dt>two fingers</dt><dd>pinch to zoom · drag to pan</dd></div><div><dt>tap a selected text layer</dt><dd>type into it on the canvas · DONE or return finishes</dd></div><div><dt>quick bar · handles</dt><dd>over the selected layer: tone, lattice, size, EDIT, INK, PICK · drag a handle for the radius, sweep, ends or bounds</dd></div><div><dt>SELECT (bar above the tools)</dt><dd>taps add to the selection · one finger on empty canvas draws a marquee · DUP, GROUP, COPY, PASTE, DEL act on it</dd></div><div><dt>long press a frame or layer</dt><dd>its menu: duplicate, forward, backward, to front, to back, delete (a layer brings its quick bar)</dd></div><div><dt>sheet handle</dt><dd>drag or tap to resize, drag down to close; each panel opens where you left it</dd></div></dl>
     </div>

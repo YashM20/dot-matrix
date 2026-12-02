@@ -21,6 +21,8 @@ import { ALIGNS, selCount, selGroup, selIds, type Align } from './select'
 import { getEditor, useEditor } from './store'
 import { useTarget } from './target'
 import { Num, Pick, Section, Seg, Slider, Text } from './ui'
+import { DistributeXIcon, DistributeYIcon, DownIcon, UpIcon } from '../icons'
+import { forPlatform } from '../../site/keys'
 
 const GRIDS = { 'tile 144×144': SHARE_GRIDS.square, 'wide 216×108': SHARE_GRIDS.wide, 'tall 108×162': SHARE_GRIDS.tall, 'card 80×74': { ...CARD, pitch: 4 } } as const
 type GridName = keyof typeof GRIDS
@@ -49,8 +51,8 @@ function ManyPanel({ f }: { f: EditorFrame }) {
     <Section title="ALIGN" aside={layers ? (ids.length === 1 ? 'to the frame · text, sites, placed spec · whole cells' : 'text, sites, placed spec · whole cells') : 'Alt+A D W S H V'}>
       <div className="ed-row-btns ed-align">{ALIGNS.map(a => <button key={a} type="button" aria-label={`Align ${ALIGN_LABEL[a].toLowerCase()}`} onClick={() => arrangeSel(a)}>{ALIGN_LABEL[a]}</button>)}</div>
       <div className="ed-row-btns">
-        <button type="button" disabled={ids.length < 3} onClick={() => arrangeSel('dist-x')}>DISTRIBUTE ↔</button>
-        <button type="button" disabled={ids.length < 3} onClick={() => arrangeSel('dist-y')}>DISTRIBUTE ↕</button>
+        <button type="button" disabled={ids.length < 3} aria-label="Distribute horizontally" onClick={() => arrangeSel('dist-x')}><span className="glyph-mark" aria-hidden="true"><DistributeXIcon /></span> DISTRIBUTE</button>
+        <button type="button" disabled={ids.length < 3} aria-label="Distribute vertically" onClick={() => arrangeSel('dist-y')}><span className="glyph-mark" aria-hidden="true"><DistributeYIcon /></span> DISTRIBUTE</button>
       </div>
     </Section>
     <Section title="ARRANGE">
@@ -63,7 +65,7 @@ function ManyPanel({ f }: { f: EditorFrame }) {
         <button type="button" onClick={lockSel}>{locked ? 'UNLOCK' : 'LOCK'}</button>
         <button type="button" className="ed-danger" onClick={deleteSel}>DELETE</button>
       </div>
-      <p className="ed-hint">{layers ? 'Ctrl+G groups, Ctrl+⇧G ungroups. ' : ''}Ctrl+D duplicates, Alt-drag moves a copy, Ctrl+C / Ctrl+V copy and paste (also into another tab).</p>
+      <p className="ed-hint">{forPlatform(`${layers ? 'Ctrl+G groups, Ctrl+Shift+G ungroups. ' : ''}Ctrl+D duplicates, Alt-drag moves a copy, Ctrl+C / Ctrl+V copy and paste (also into another tab).`)}</p>
     </Section>
   </>
 }
@@ -210,8 +212,8 @@ function LayerArrange({ f, l }: { f: EditorFrame; l: StudioLayer }) {
   const sel = { frame: f.id, layer: l.id }, idx = topDown(f.card).findIndex(x => x.id === l.id), locked = !!f.locks?.includes(l.id)
   return <Section title="ARRANGE">
     <div className="ed-row-btns">
-      <button type="button" disabled={idx <= 0} onClick={() => edit(d => moveLayer(d, sel, idx - 1))} aria-label="Bring forward">FORWARD ↑</button>
-      <button type="button" disabled={idx >= f.card.layers.length - 1} onClick={() => edit(d => moveLayer(d, sel, idx + 1))} aria-label="Send backward">BACK ↓</button>
+      <button type="button" disabled={idx <= 0} onClick={() => edit(d => moveLayer(d, sel, idx - 1))} aria-label="Bring forward">FORWARD <span className="glyph-mark" aria-hidden="true"><UpIcon /></span></button>
+      <button type="button" disabled={idx >= f.card.layers.length - 1} onClick={() => edit(d => moveLayer(d, sel, idx + 1))} aria-label="Send backward">BACK <span className="glyph-mark" aria-hidden="true"><DownIcon /></span></button>
       <button type="button" onClick={() => { const r = duplicateLayer(getEditor().h.present, sel); edit(() => r.doc); if (r.id) select({ frame: f.id, layer: r.id }) }}>DUPLICATE</button>
       {groupOf(f, l.id) ? <button type="button" onClick={ungroupSel}>UNGROUP</button> : <button type="button" onClick={groupSel}>GROUP</button>}
       <button type="button" onClick={copyEverywhere}>COPY</button>
@@ -227,7 +229,7 @@ function LayerPanel({ f, l }: { f: EditorFrame; l: StudioLayer }) {
   const presetTone = l.kind === 'preset-layer' || l.kind === 'spec'
   const err = compiledOf(f.card).errors.get(l.id)
   return <>
-    <Section title={KIND_NAME[l.kind]} aside={<button type="button" className="ed-link" onClick={() => select({ frame: f.id })}>IN {f.card.name.toUpperCase()} ↑</button>}>
+    <Section title={KIND_NAME[l.kind]} aside={<button type="button" className="ed-link" onClick={() => select({ frame: f.id })}>IN {f.card.name.toUpperCase()} <span className="glyph-mark" aria-hidden="true"><UpIcon /></span></button>}>
       <div className="ed-grid2">
         <Text label="NAME" value={l.name} onChange={name => layer(x => ({ ...x, name }), `name:${l.id}`)} />
         <Pick label="TONE" value={l.tone} options={(presetTone ? ['preset', ...TONES] : TONES) as LayerTone[]} onChange={tone => layer(x => ({ ...x, tone }))} />

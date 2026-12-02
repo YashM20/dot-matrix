@@ -153,6 +153,29 @@
   flex: none
 }
 
+/* .glyph-mark: an icon in place of a small glyph (a caret, a lock, a link arrow, ×): the size of the text around it
+   (10 px at least) with a 1 px stroke, so it centres the same in every font (#410) */
+.glyph-mark {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle
+}
+
+.glyph-mark .icon {
+  width: max(1em, 10px);
+  height: max(1em, 10px);
+  stroke-width: 1
+}
+
+.glyph-mark .icon > * {
+  vector-effect: non-scaling-stroke
+}
+
+/* a link's trailing arrow keeps its gap in a flex link too, where a space would collapse */
+a > .glyph-mark:last-child {
+  margin-inline-start: .35em
+}
+
 /* ── .status-dot: the 6 px accent dot. Alone it marks the accent (THEME, a page kicker); --live adds the halo for a
    live state (LIVE DATA, a live card, TOOLS while X-ray or the time machine is on) ── */
 .status-dot {

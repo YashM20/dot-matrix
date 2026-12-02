@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { releases, upcoming } from '../changelog'
 import { useFlag } from '../site/useFlag'
+import { NextIcon } from './icons'
 
 export function Changelog() {
   const titleId = useId(), make = useFlag('make'), lab = useFlag('lab')
@@ -19,7 +20,7 @@ export function Changelog() {
               <ul>
                 {r.changes.map((c, i) => <li key={i}><span className={`log-kind log-kind--${c.kind}`}>{c.kind}</span>{c.text}</li>)}
               </ul>
-              {r.link && shown(r.link.href) && <a className="log-link" href={r.link.href}>{r.link.label} →</a>}
+              {r.link && shown(r.link.href) && <a className="log-link" href={r.link.href}>{r.link.label}<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}
             </div>
           </li>
         ))}

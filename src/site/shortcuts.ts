@@ -2,18 +2,20 @@
  * Every keyboard shortcut and URL parameter, in one list (ABOUT shows it, the dot shell's `help keys` reads
  * `SHELL_KEYS`; the U5 `?` sheet is meant to read it too, docs/UX-PLAN.md §5.5). Keys live in `components/palette/CommandLayer.tsx`,
  * URL views in `./views.ts`, release flags in `./flags.ts` (the X rows only show while the `xray` flag is on).
- * Lazy: only ABOUT and the dot shell import it.
+ * Lazy: only ABOUT and the dot shell import it. Keys are written the Windows way and shown for the platform through
+ * `forPlatform` (./keys.ts: ⌘K on Apple, Ctrl K elsewhere).
  */
 import { flag } from './flags'
+import { forPlatform } from './keys'
 
 export interface Shortcut { keys: string; does: string }
 
 export const SHORTCUTS: readonly Shortcut[] = [
-  { keys: '⌘K / Ctrl-K', does: 'command palette: boards, cards, views, actions' },
+  { keys: forPlatform('Ctrl K'), does: 'command palette: boards, cards, views, actions' },
   { keys: '`', does: 'dot shell (type help)' },
-  ...(flag('xray') ? [{ keys: 'X', does: 'X-ray the card under the pointer' }, { keys: '⇧X', does: 'X-ray every card' }] : []),
+  ...(flag('xray') ? [{ keys: 'X', does: 'X-ray the card under the pointer' }, { keys: forPlatform('Shift+X'), does: 'X-ray every card' }] : []),
   { keys: 'hold T', does: 'time machine: freeze the board, move the pointer to scrub' },
-  { keys: '← →', does: 'while frozen: step a frame (⇧ for a second)' },
+  { keys: '← →', does: 'while frozen: step a frame (Shift for a second)' },
   { keys: 'Space', does: 'while frozen: resume the clock' },
   { keys: '↑↑↓↓←→←→BA', does: 'you know' },
 ]
