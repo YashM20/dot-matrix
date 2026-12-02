@@ -22,7 +22,8 @@
  * microphone and taps the SCOPE mic card, so its blocked state shows (`/scope/@1280@light@mic-blocked`, #240). `wallpaper` opens the
  * first card row's MORE, then "Make wallpaper", and captures the viewport once the maker's preview is drawn (#133).
  * `xray-dot` turns the xray flag on, X-rays the page with ⇧X and hovers the first card until the tooltip names a lit dot,
- * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
+ * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`. `log` follows ABOUT's CHANGELOG jump link
+ * and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
  * Two options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it and
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows; both capture
  * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. Reduced motion is
@@ -40,10 +41,10 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'log'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'log']
 
 /** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
 const boardChunks = (): string[] => {
@@ -61,6 +62,8 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   // the search button asks the command layer, which mounts once the page is idle (its dock is the sign)
   palette: { wait: `!!document.querySelector('.pal-dock:not(.dock-ghost)')`, press: '.topbar-search', open: `!!document.querySelector('.pal-item')` },
   // after card-more (which `wallpaper` implies): the menu's "Make wallpaper", then the maker with its preview drawn (#133)
+  // ABOUT's jump link to the LOG: the newest release at the top of the viewport
+  log: { press: '.about-jump a[href="#changelog"]', open: `(() => { const t = document.getElementById('changelog')?.getBoundingClientRect().top; return t !== undefined && t > -2 && t < 300 })()` },
   wallpaper: { press: '.dot-card-menu [data-act="wallpaper"]', open: `!!document.querySelector('dialog.wall-scrim .wall-preview canvas[data-ready="1"]')`, then: `document.activeElement?.blur?.()` },
 }
 /** A card control to hover or focus, by its data key. */
