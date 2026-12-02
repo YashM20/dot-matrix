@@ -1,2 +1,2 @@
 visitor: Header tabs and tools are easier to hit, every board ends with a HOW IT WORKS link next to NEXT BOARD, and the footer's SHORTCUTS link is now ABOUT.
-engineering: Desktop chrome targets padded to --tap-min with a layout.ts `targets` check, the header hairline only once scrolled, the board-end HOW IT WORKS row, the footer on the screen's bottom edge and the stale widget sticky ids gone (#44, #39).
+engineering: Desktop chrome targets padded to --tap-min with a layout.ts `targets` check, the header hairline only once scrolled, the board-end HOW IT WORKS row, the footer on the screen's bottom edge and the stale widget sticky ids gone (#44, #39, #475).
