@@ -1,0 +1,2 @@
+visitor: A new ARCADE board in PLAY has three small games in dots: knock a rhythm back, hop between two rails, and keep a beam level. Each keeps your best score on this device.
+engineering: Lazy /arcade/ board with three seeded mini games (src/game/mini), a shared card runtime with attract loops, pausing and reduced-motion stills, best scores in dot480:games, and scripts/arcade.ts in verify (#131, #487).
