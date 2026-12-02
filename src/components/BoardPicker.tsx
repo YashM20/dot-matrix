@@ -3,7 +3,7 @@ import { useRoving } from '../hooks/useRoving'
 import { boardGroups, boardLabel, groupOf, prefetchBoard, type BoardGroupId } from '../widgets/manifest'
 import { useBlurbs } from './useBlurbs'
 import { intent } from '../site/prefetch'
-import { NextIcon } from './icons'
+import { NextIcon, OpenIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
 
 /** A group by id (every `BoardGroupId` names one; the fallback only satisfies the type). */
@@ -58,12 +58,15 @@ export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board:
 /**
  * The end of a board, at every width: the next one in its group, so nobody has to go back up to move on. A real link
  * (`/<board>/`, so it opens in a new tab too) in the site's toolbar group (src/site/app/pills.css), like the widget page's
- * PREV / NEXT; a plain click switches the board in place.
+ * PREV / NEXT; a plain click switches the board in place. Beside it, HOW IT WORKS: the blog's post on the engine, so the
+ * way in stays on every board once the intro is dismissed (#39).
  */
 export function NextBoard({ board, onPick }: { board: string; onPick: (id: string) => void }) {
   const list = groupById(homeGroup(board)).boards as readonly string[]
   const next = list[(list.indexOf(board) + 1) % list.length]
   return <div className="next-board"><div className="pill">
+    <a className="pill-btn" href="/blog/dot-matrix-essay/">HOW IT WORKS<OpenIcon /></a>
+  </div><div className="pill">
     <a className="pill-btn" href={`/${next}/`} {...intent(() => prefetchBoard(next))}
       onClick={e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.scrollTo({ top: 0, behavior: scrollBehavior() }); onPick(next) }}>
       <span className="pill-label">NEXT BOARD</span><b>{boardLabel(next)}</b><NextIcon />
