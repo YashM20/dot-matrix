@@ -1025,6 +1025,7 @@ var catalog = [
   ["lv-queen", "c2csvka0", "levels"],
   ["lv-over", "vvhg2qd8", "levels"],
   ["lv-scores", "f2s8azzx", "levels"],
+  ["lv-crest", "a9ed4say", "levels"],
   ["hb-thinking", "ftgrp47h", "heartbeat"],
   ["hb-tool-running", "4wm57gw8", "heartbeat"],
   ["hb-awaiting-approval", "rrr4w1wr", "heartbeat"],

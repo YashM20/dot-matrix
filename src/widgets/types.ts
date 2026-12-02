@@ -58,6 +58,11 @@ export interface WidgetPreset {
    * (src/data/text.ts). `max` caps the characters (default 40).
    */
   typing?: { key: string; label: string; placeholder?: string; max?: number }
+  /**
+   * Held keys on the card's own page (a game): `KeyboardEvent.code` → data key, 1 while the key is down, 0 after.
+   * Keep Left / Right out: they walk the board from the page.
+   */
+  keys?: Record<string, string>
   /** `dots`: the card label and live dot are drawn by the engine inside the grid (TILE cards). */
   chrome?: 'dots'
   /** Label text drawn by `chrome: 'dots'` (defaults to `name`; '' = no label). */

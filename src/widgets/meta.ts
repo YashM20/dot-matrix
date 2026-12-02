@@ -225,6 +225,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'lv-queen': ['HIVE level 07: the queen, the final boss.', 'game boss animated'],
   'lv-over': ['Game over, with a continue countdown.', 'game animated'],
   'lv-scores': ['The HIVE high-score table.', 'game scores animated'],
+  'lv-crest': ['CREST, a hill-driving game: hold the right half for gas, the left to brake, and keep the rover on its wheels.', 'game driving physics animated'],
   // heartbeat: agent presence
   'hb-thinking': ['An AI agent thinking about its next step.', 'ai agent status animated'],
   'hb-tool-running': ['An AI agent running a tool: pnpm test.', 'ai agent status animated'],
