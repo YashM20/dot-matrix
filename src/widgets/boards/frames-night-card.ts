@@ -46,6 +46,9 @@ function flip(key: string, t: number) {
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, lt: number, x0: number) {
   if (IN_WORKER) throw new Error('the night city keeps its switches on the main thread')
+  // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when the
+  // card switches between its wide and phone forms): it leaves the visitor's marks alone; a real restart resets next frame
+  if (ctx.t === 0 && S.lastT > .5) return
   if (ctx.t < S.lastT - .5) resetCity()
   S.lastT = ctx.t
   const t = ctx.t, seen = new Set<number | string>(), tap = (x: number, y: number) => { const hit = towerUnder(x + x0, y - Y0, panOf(ctx.data), lt); if (hit) flip(`${hit[0]}:${hit[1]}`, t) }

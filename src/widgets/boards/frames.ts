@@ -49,6 +49,9 @@ function stroke(x0: number, y0: number, x1: number, y1: number, t: number) {
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, lt: number, still: boolean, crop: Crop) {
   if (IN_WORKER) throw new Error('the rain window keeps its marks on the main thread')
+  // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when the
+  // card switches between its wide and phone forms): it leaves the visitor's marks alone; a real restart resets next frame
+  if (ctx.t === 0 && S.lastT > .5) return
   if (ctx.t < S.lastT - .5) resetFrames()
   S.lastT = ctx.t
   const t = ctx.t, seen = new Set<number | string>()

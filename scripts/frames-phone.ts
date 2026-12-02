@@ -6,7 +6,8 @@
  *   cell of the card-cell and lattice layers equals the wide card's cell at the crop's offset (so no read falls off
  *   the tables), every big dot lies on the phone grid, and every dot the sampler draws is inside the card.
  * - Input: the controls fit the phone grid; a tap on the phone city switches the tower under it in the scene, and a
- *   drag on the phone glass wipes the glass under it.
+ *   drag on the phone glass wipes the glass under it. A form switch (DotCanvas reprobes the new form at t = 0) keeps the
+ *   visitor's marks; a real clock restart still clears them.
  * Also alone: `pnpm exec tsx scripts/frames-phone.ts`.
  */
 import { cellU, latticeGrid, sampleLayers } from '../src/engine/sampler/gridSampler'
@@ -94,6 +95,12 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   city.layers(ctxOf(city, t, { pointers: [pointer(tx, 60 + Y0, true, t)] }))
   city.layers(ctxOf(city, t + .1, { pointers: [{ ...pointer(tx, 60 + Y0, false, t), up: true }] }))
   assert('phone: a tap on the phone city switches the tower under it', !!want && citySwitches.has(`${want[0]}:${want[1]}`), `x ${tx} + ${cityX0}, ${[...citySwitches.keys()].join(' ')}`)
+  // switching forms reprobes the new form's first frame at t = 0: the switches survive it, and a real restart still clears them
+  framesCity.layers(ctxOf(framesCity, 0, { frame: 0 }))
+  city.layers(ctxOf(city, t + .2))
+  const kept = citySwitches.size
+  city.layers(ctxOf(city, .1)); city.layers(ctxOf(city, .2))
+  assert('phone: a form switch keeps the city switches; a clock restart clears them', kept === 1 && citySwitches.size === 0, `${kept} kept, ${citySwitches.size} after restart`)
   resetCity()
 
   resetFrames()
@@ -103,6 +110,11 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   const wiped = (x: number) => framesMarks.wipedAt[40 * W + x] > -Infinity
   // the drag runs over phone columns 10 to 70: scene columns 10 + x0 to 70 + x0, clear of scene column 10
   assert('phone: a drag on the phone glass wipes the glass under it', wiped(40 + rainX0) && !wiped(10), `crop from ${rainX0}`)
+  framesRain.layers(ctxOf(framesRain, 0, { frame: 0 }))
+  rain.layers(ctxOf(rain, 60.7))
+  const marked = wiped(40 + rainX0)
+  rain.layers(ctxOf(rain, .1)); rain.layers(ctxOf(rain, .2))
+  assert('phone: a form switch keeps the wiped glass; a clock restart clears it', marked && !wiped(40 + rainX0), `${marked} kept`)
   resetFrames()
 }
 
