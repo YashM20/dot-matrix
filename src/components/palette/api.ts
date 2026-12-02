@@ -122,7 +122,11 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): Pal
   // the essay goes by one label wherever a link points at it (#41, X2): HOW IT WORKS, first for "essay"
   for (const p of POSTS) items.push(p.kind === 'essay'
     ? { id: `v:blog-${p.slug}`, group: 'View', text: 'HOW IT WORKS', run: () => assign(postPath(p.slug)), keywords: `essay how it works ${p.title} blog post ${p.dek}`, boost: 45 }
-    : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
+    : p.guide
+      ? { id: `v:blog-${p.slug}`, group: 'View', text: `Guide: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `guide how to help learn blog post ${p.title} ${p.dek}`, boost: 30 }
+      : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
+  // the guides as a list (#77): the same place ABOUT's GUIDES link opens
+  items.push({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
   const boardOf = new Map(boards.map(b => [b.id, b]))
   for (const m of boardManifest) {
     const b = boardOf.get(m.id)

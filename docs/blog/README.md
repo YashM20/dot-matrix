@@ -4,7 +4,7 @@ The posts at `/blog/` on the site. Every long piece is a post, in one layout: th
 
 ## Posts
 
-The order is deliberate: the essay first, because it tours the whole engine, then the tutorials in reading order.
+The order is deliberate: the essay first, because it tours the whole engine, then the tutorials in reading order, then the guides (`guide: true` in `posts.ts`), which the index lists under GUIDES (`/blog/#guides`, linked from ABOUT and the palette).
 
 | Post | URL | Source | Reader |
 |---|---|---|---|
@@ -12,15 +12,19 @@ The order is deliberate: the essay first, because it tours the whole engine, the
 | Build your own dot engine | `/blog/build-your-own-dot-engine/` | [`build-your-own-dot-engine.md`](build-your-own-dot-engine.md) | front-end developers |
 | A tiny language for dots | `/blog/a-tiny-language-for-dots/` | [`a-tiny-language-for-dots.md`](a-tiny-language-for-dots.md) | tool makers and creative coders |
 | Living matter | `/blog/living-matter/` | [`living-matter.md`](living-matter.md) | generative artists |
+| Make your first card (guide) | `/blog/make-your-first-card/` | [`make-your-first-card.md`](make-your-first-card.md) | visitors using MAKE; listed only while the `make` flag is on |
+| Field IR cookbook (guide) | `/blog/field-ir-cookbook/` | [`field-ir-cookbook.md`](field-ir-cookbook.md) | visitors writing dot programs |
+| Behind the boards (guide) | `/blog/behind-the-boards/` | [`behind-the-boards.md`](behind-the-boards.md) | visitors curious about the pond, squares and workshop |
 
 The essay's old addresses (`/essay`, `/essay/`, `/essay.html`, `?tab=essay`) redirect to its post.
 
 ## Writing a markdown post
 
 1. Add `docs/blog/<slug>.md` and a row in `src/blog/posts.ts` (slug, title, dek, reader, thumbnail card, date).
-2. Plan each section's visual first (`docs/WRITING.md`). Write it as a note: `<!-- VISUAL: kind=card · what=<card id> · notice=<what to look at> -->`. A `card` note shows that live card, and its board must be in `src/blog/cards.ts`. A `diagram`, `steps` or `interactive` note shows a placeholder until its figure is drawn.
+2. Plan each section's visual first (`docs/WRITING.md`). Write it as a note: `<!-- VISUAL: kind=card · what=<card id> · notice=<what to look at> -->`. A `card` note shows that live card, and its board must be in `src/blog/cards.ts`. A `diagram` or `interactive` note whose `what` is in `src/blog/figures.tsx` shows that figure: `quantize` (the essay's quantize and roundness sliders), `ir` (the essay's Field IR editor) or `program` (the same editor running the code block right after the note). Any other note stays hidden until its figure is drawn (`?drafts` shows a placeholder). Write `steps` as a numbered list under the note.
 3. The renderer (`src/blog/markdown.ts`) reads headings, paragraphs, lists, fenced code (shown with COPY), links, bold, italics, inline code and `$…$` maths. Links to another post's `.md` file open that post.
-4. Run `npx tsx scripts/site/prose-lint.ts docs/blog/<slug>.md`: 0 errors.
+4. Run `npx tsx scripts/site/prose-lint.ts docs/blog/<slug>.md`: 0 errors. `npx tsx scripts/verify/blog-posts.ts` checks that every card and program figure loads.
+5. A post about a feature behind a release flag gets `flag` in `posts.ts`: it stays out of the index, the palette, the sitemap and the built pages while the flag is off.
 
 ## Images
 

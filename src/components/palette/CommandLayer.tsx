@@ -133,7 +133,7 @@ function ToolsSheet({ api, xray, frozen, pond, onClose, onPalette, onShell }: { 
       <button type="button" className="tool-shell" onClick={run(onShell)}><b>SHELL</b><span>Type field commands</span></button>
       {/* the lab and the blog are their own pages; on phones these are their way in, as the header links are on desktop */}
       {flag('lab') && <button type="button" className="tool-lab" onClick={run(() => assign('/lab/'))}><b>LAB</b><span>Interactive pieces outside the boards</span></button>}
-      <button type="button" className="tool-blog" onClick={run(() => assign('/blog/'))}><b>BLOG</b><span>The essay and three tutorials</span></button>
+      <button type="button" className="tool-blog" onClick={run(() => assign('/blog/'))}><b>BLOG</b><span>The essay, tutorials and guides</span></button>
     </div>
     <h3 className="tools-head">THEME</h3>
     <ThemeControls />
