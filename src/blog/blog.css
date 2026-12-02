@@ -68,7 +68,7 @@
 
 /* the index's second list: the guides, under a label like MORE POSTS (ABOUT links here, /blog/#guides) */
 .post-group { margin-top: var(--gap-section); scroll-margin-top: var(--space-4) }
-.post-group h2 { font: 500 var(--fs-label-12) var(--mono); letter-spacing: var(--track-wide); color: var(--mute); margin: 0 0 var(--space-4) }
+.post-group > h2 { font: 500 var(--fs-label-12) var(--mono); letter-spacing: var(--track-wide); color: var(--mute); margin: 0 0 var(--space-4) }
 
 /* the end of every post: the other posts */
 .more-posts { margin-top: var(--gap-section); padding-top: var(--space-5); border-top: 1px solid var(--line); border-image: var(--hair-x) 1 }

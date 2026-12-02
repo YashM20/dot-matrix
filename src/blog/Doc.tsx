@@ -110,7 +110,7 @@ function BlockView({ b }: { b: Block }) {
     case 'visual': {
       if (b.kind === 'card') return <Figure id={b.what} body={cardBody(b.what)} minHeight={300} caption={sentence(b.notice)} />
       const body = figureBody(b.what, b.src)
-      if (body) return <Figure id={b.fig ?? b.what} body={body} minHeight={b.what === 'quantize' ? 300 : 420} caption={sentence(b.notice)} />
+      if (body) return <Figure id={b.fig ?? b.what} label={b.what} body={body} minHeight={b.what === 'quantize' ? 300 : 420} caption={sentence(b.notice)} />
       return showDrafts ? <Placeholder kind={b.kind} what={b.what} notice={b.notice} /> : null
     }
     case 'h': {
