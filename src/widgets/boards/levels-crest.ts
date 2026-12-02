@@ -12,7 +12,6 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { reducedMotion } from '../../site/motion'
-import { sound } from '../../game/sound'
 import { driver } from '../../game/crest/bot'
 import { loadBest, saveBest } from '../../game/crest/best'
 import { crestLayers } from '../../game/crest/draw'
@@ -69,7 +68,9 @@ function frame(ctx: WidgetContext): Layer[] {
     advance(S.run, S.clock, dt, S.mode === 'play' ? b : 0)
     if (S.mode === 'play' && S.run.over) { S.mode = 'over'; S.endT = t; S.best = saveBest(S.run.dist) }
   }
-  if (S.run.events.length) { sound(S.run.events); S.run.events.length = 0 }
+  // the sim's sound events (`crest:fuel`, `crest:crash`, …) are dropped: the shared hook (src/game/sound.ts) is silent,
+  // and it needs Vite's import.meta.glob, which the boards can't import (the MCP package type-checks them without Vite)
+  S.run.events.length = 0
   return draw(t, still)
 }
 function start(t: number) {

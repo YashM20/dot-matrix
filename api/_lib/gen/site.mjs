@@ -1025,6 +1025,7 @@ var catalog = [
   ["lv-queen", "c2csvka0", "levels"],
   ["lv-over", "vvhg2qd8", "levels"],
   ["lv-scores", "f2s8azzx", "levels"],
+  ["lv-crest", "a9ed4say", "levels"],
   ["hb-thinking", "ftgrp47h", "heartbeat"],
   ["hb-tool-running", "4wm57gw8", "heartbeat"],
   ["hb-awaiting-approval", "rrr4w1wr", "heartbeat"],
@@ -1180,7 +1181,10 @@ var catalog = [
   ["world-daynight", "z7ybwwt8", "world"],
   ["tree-timelines", "mj9wjw68", "tree"],
   ["frames-rain", "2zm3qaqb", "frames"],
-  ["frames-city", "4pj395sn", "frames"]
+  ["frames-city", "4pj395sn", "frames"],
+  ["arc-knock", "8jfa64zk", "arcade"],
+  ["arc-hopline", "r46mf9z5", "arcade"],
+  ["arc-poise", "43y6802r", "arcade"]
 ];
 
 // src/lib/likes/site.ts
