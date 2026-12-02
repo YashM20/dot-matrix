@@ -1,0 +1,2 @@
+visitor: The blog has three new guides: a Field IR cookbook with nine programs you can edit in the page, a look behind the pond, squares and workshop boards, and a MAKE walkthrough that appears when MAKE is on.
+engineering: The #77 guide drafts move to docs/blog as posts with live cards and editable FigIR program figures (src/blog/figures.tsx), a GUIDES group on the blog index, ABOUT and palette links, flag-gated posts and scripts/verify/blog-posts.ts (#77, PR #TBD).
