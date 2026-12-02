@@ -25,8 +25,12 @@ const BOARDS: Record<string, () => Promise<Loaded>> = {
 const CARD_BOARD: Record<string, keyof typeof BOARDS> = {
   'home-clock': 'henry', timer: 'henry', weather: 'henry', 'device-overview': 'deerflow12', 'audio-levels': 'audio', 'level-03': 'audio', departures: 'departures',
   'ir-ripple': 'ir', 'ir-dial': 'ir', 'gpu-plasma': 'gpu',
-  'pond-koi': 'pond', 'pond-jelly': 'pond', 'pond-marble': 'pond', 'light-torch': 'light', 'sq-stack': 'squares', 'mat-frost': 'workshop',
+  'pond-koi': 'pond', 'pond-jelly': 'pond', 'pond-marble': 'pond', 'pond-plankton': 'pond', 'light-torch': 'light', 'sq-stack': 'squares', 'sq-teletext': 'squares',
+  'mat-frost': 'workshop', 'mat-kintsugi': 'workshop', 'mat-fold': 'workshop',
 }
+
+/** Whether a post can show this card (the blog's checks read it: scripts/verify/blog-posts.ts). */
+export const knowsCard = (id: string): boolean => Object.prototype.hasOwnProperty.call(CARD_BOARD, id)
 
 export interface PostCard { preset: WidgetPreset; sources?: readonly Source[] }
 const boards = new Map<string, Promise<Loaded>>()

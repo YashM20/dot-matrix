@@ -105,6 +105,10 @@ em { color: var(--value) }
 .dot-a11y-hit--tap { touch-action: manipulation; cursor: pointer }
 .dot-a11y-ctl, .dot-a11y-group { margin: 0; padding: 0; border: 0; background: transparent; color: transparent; pointer-events: none }
 .dot-a11y-ctl { appearance: none; -webkit-appearance: none; font: inherit; outline: none; box-shadow: none }
+/* the range thumbs too (as src/site/app/input.css does), or an xy control shows two native thumbs over the card (#77) */
+.dot-a11y-ctl::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 0; height: 0 }
+.dot-a11y-ctl::-moz-range-thumb { width: 0; height: 0; border: 0; background: transparent }
+.dot-a11y-ctl::-moz-range-track { background: transparent }
 
 /* figure controls: plain, mono, grey; red only for a checked switch (it is the live state) */
 .ctls { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: center; margin-top: var(--space-4) }
