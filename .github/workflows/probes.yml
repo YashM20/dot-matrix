@@ -29,13 +29,13 @@ on:
     inputs:
       probes:
         description: 'Comma list of probe names (scripts/ci/probes.ts --list), all, or none'
-        default: all
+        default: none
       shots:
         description: 'Comma list of route@width[@theme] screenshots, e.g. /browse/@1280,/@390@light'
         default: ''
       lighthouse:
-        description: 'Lighthouse on the SEO routes (scripts/ci/lighthouse.ts): build, live, both or none'
-        default: build
+        description: 'Lighthouse on the SEO routes (scripts/ci/lighthouse.ts): build, live, both or none (a dispatch skips it unless asked)'
+        default: none
       lighthouse_routes:
         description: 'Lighthouse on these routes only, e.g. /,/mosaic/ (empty = the SEO routes); a focused run keeps the traces'
         default: ''
@@ -193,7 +193,7 @@ jobs:
     needs: build
     if: github.event_name != 'workflow_dispatch' || inputs.lighthouse != 'none'
     runs-on: ubuntu-latest
-    # a PR push audits three key routes on mobile, once each (about 2 minutes); main and dispatches run the full set
+    # a PR push audits three key routes on mobile, once each (about 2 minutes); main runs the full set, a dispatch only when asked
     timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 60 }}
     strategy:
       fail-fast: false
