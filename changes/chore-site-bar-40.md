@@ -1,2 +1,0 @@
-visitor: The blog and the privacy and terms pages share one bar that stays at the top, and on a long post it shows the section you are reading and opens the contents.
-engineering: One sticky site bar (src/site/bar/) for the blog, the lab and the legal pages, with a section menu on posts, a static copy kept in step by scripts/site/site-bar.ts, essay.css on the site tokens plus --measure-essay, and the sticky:essay known ids gone (#40, #450).
