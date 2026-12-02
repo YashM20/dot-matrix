@@ -93,9 +93,13 @@ export const searchlights: [number, number, number, number][] = [[52, -.62, .22,
 // ── windows ───────────────────────────────────────────────────────────────────
 /** A visitor's switch on a tower: dark (or lit again) from time `t`, floor by floor. */
 export interface Switch { dark: boolean; t: number }
-/** Look variants for the owner to compare (PR shots): sky glow, window share, red share, bokeh gain. */
-export interface Look { sky: number; windows: number; red: number; bokeh: number }
-export const LOOK: Look = { sky: 1, windows: 1, red: 1, bokeh: 1 }
+/**
+ * Look variants for the owner to compare (PR shots): sky glow, window share, red share, bokeh gain, how far the glow
+ * fades out below the roofline (0 keeps it full down to the street), the widest gap (half, in cells) the roofline
+ * bridges, and the street haze's height.
+ */
+export interface Look { sky: number; windows: number; red: number; bokeh: number; fade: number; bridge: number; haze: number }
+export const LOOK: Look = { sky: 1, windows: 1, red: 1, bokeh: 1, fade: .85, bridge: 12, haze: 1 }
 const wrap = (x: number) => ((x % P) + P) % P
 /**
  * Is window slot c of plane p (index d) lit at loop time lt? Its default, then a few windows and whole floors that

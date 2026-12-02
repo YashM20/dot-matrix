@@ -31,11 +31,17 @@ const toneByValue = (v: number) => (v > .82 ? VALUE : v > .55 ? IDLE : v > .3 ? 
 /** Fog dither density over open sky and over a tower (the towers stay darker, so the skyline reads through fog). */
 const FOG_SKY = .16, FOG_TOWER = .015
 
-/** Look variants for the owner to compare (PR shots): fog strength, bokeh gain, drop lens strength. */
-export interface Look { fog: number; bokeh: number; lens: number }
-export const LOOK: Look = { fog: 1, bokeh: 1, lens: 1 }
+/**
+ * Look variants for the owner to compare (PR shots): fog strength, bokeh gain, drop lens strength, and the towers'
+ * edges against the glow: 1 exact (the glow beside an edge goes on the card cells), 0 as before (cut out a whole
+ * lattice site at a time, so edges step two cells), 2 soft (an edge site's dot shrinks with the tower's share of it).
+ */
+export interface Look { fog: number; bokeh: number; lens: number; edges: 0 | 1 | 2 }
+export const LOOK: Look = { fog: 1, bokeh: 1, lens: 1, edges: 1 }
 
 const lat = new Float32Array(LC * LR), latTone = new Uint8Array(LC * LR), red = new Float32Array(LC * LR), clear = new Uint8Array(LC * LR)
+/** 1: a site on a tower's edge (part tower, part sky): its glow goes on the card cells, so the edge is exact. */
+const edge = new Uint8Array(LC * LR)
 const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS)
 /** 3: a drop's cell; 2: a big drop's dark moat (the bokeh site over it is cut too); 1: a small drop's moat (no fog). */
 const wet = new Uint8Array(W * H)
@@ -126,8 +132,12 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
     clear[o] = f < .3 + .3 * stbn(i, j, 7) ? 1 : 0
     let cut = !onPane(x, y) || !onPane(x + 1, Math.min(H - 1, y + 1))
     for (let yy = y; yy <= y + 1 && yy < H && !cut; yy++) for (let xx = x; xx <= x + 1; xx++) if (wet[yy * W + xx] >= 2) { cut = true; break }
-    // the sky glows behind the skyline as a halftone ramp, the towers cut out of it dark; fog lifts it a little
-    const sky = builtAt(x, y, off) ? 0 : skyGlow(y) * (.75 + .3 * f), b = clear[o] ? 0 : lat[o] * (1.2 - .3 * f) * look.bokeh
+    // the sky glows behind the skyline as a halftone ramp, the towers cut out of it dark; fog lifts it a little. A
+    // site that is part tower carries only its bokeh: the glow there goes on the card cells beside the tower
+    const yb = Math.min(H - 1, y + 1), built = +builtAt(x, y, off) + +builtAt(x + 1, y, off) + +builtAt(x, yb, off) + +builtAt(x + 1, yb, off)
+    edge[o] = !cut && look.edges === 1 && built > 0 && built < 4 ? 1 : 0
+    const part = look.edges === 2 ? Math.sqrt(1 - built / 4) : 1
+    const sky = built === 4 || edge[o] || (!look.edges && builtAt(x, y, off)) ? 0 : part * skyGlow(y) * (.75 + .3 * f), b = clear[o] ? 0 : lat[o] * (1.2 - .3 * f) * look.bokeh
     const v = cut ? 0 : clear[o] ? sky * .2 : 1 - (1 - b) * (1 - sky), rv = cut || clear[o] ? 0 : red[o] * (1.05 - .2 * f)
     if (rv > .15 && rv >= v * .6) { lat[o] = Math.min(1, rv); latTone[o] = RED } else { lat[o] = v < .1 ? 0 : Math.min(1, v); latTone[o] = b < sky ? (v > .42 ? MID : FAINT) : v > .7 ? VALUE : toneByValue(v) }
   }
@@ -137,8 +147,13 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
     if (wet[g] || !onPane(x, y)) continue
     const f = Math.min(1, fog[g] * look.fog), win = windowAt(x, y, off)
     if (win > 0) { const v = win * (1 - .2 * f); fine[c] = v; fineTone[c] = v > .88 ? VALUE : v > .5 ? IDLE : MID; continue }
-    const density = builtAt(x, y, off) ? f * FOG_TOWER : f * FOG_SKY
+    const inTower = builtAt(x, y, off), density = inTower ? f * FOG_TOWER : f * FOG_SKY
     if (stbn(x, y) < density) { fine[c] = .42; fineTone[c] = FAINT }
+    // the glow beside a tower's edge: one dot a cell, half the lattice dot's size, so it carries the same light
+    if (!inTower && edge[siteOf(x, y)]) {
+      const o = siteOf(x, y), v = skyGlow(y) * (.75 + .3 * f) * (clear[o] ? .2 : 1)
+      if (v >= .1 && v > fine[c]) { fine[c] = v; fineTone[c] = v > .42 ? MID : FAINT }
+    }
   }
   // the lights through clear glass: small sharp discs (the red one stays red)
   for (const l of lights) {
