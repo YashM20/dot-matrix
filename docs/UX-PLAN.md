@@ -193,7 +193,7 @@ Every other board shows its id. Ids and URLs never change.
 | **U2 · Card ladder** | Header hint verbs; cursors; action strip (ⓘ / Remix / Link / PNG); X-ray SUMMARY tab and glossary; X-ray as a bottom sheet on mobile | 2 days | **Done** 2026-10-26 (§9) |
 | **U3 · IA merge** | EXPLORE / MAKE / ABOUT; alias table and verify check; GALLERY folded in; LOG and essay links in ABOUT | 2 days | **Done** 2026-10-26 (§9), with the plan's proposed names; the taste session can still rename |
 | **U4 · Staged makers** | More folds and plain labels in TUNE/COMPOSE/CODE/DRAW; remembered fold state; mobile single column | 3–4 days | **Done** 2026-10-26 (§9); Pro renderer/worker/FPS controls and raw ids moved to U5 |
-| **U5 · Power layer** | `?` help sheet from one shortcut registry; palette completeness; Pro mode; shell `help` from the same registry; DISPLAY ▾ menu; the dock folds into `⋯ TOOLS` on phones | 1–2 days | DISPLAY ▾ menu **done** 2026-10-26 (§9); the dock folds into the phone tab bar's TOOLS sheet **done** 2026-10-26 (phone shell, `src/site/mobile.css`); the rest next |
+| **U5 · Power layer** | `?` help sheet from one shortcut registry; palette completeness; Pro mode; shell `help` from the same registry; DISPLAY ▾ menu; the dock folds into `⋯ TOOLS` on phones | 1–2 days | **Done** 2026-12-02. DISPLAY ▾ menu 2026-10-26 (§9); the dock folds into the phone tab bar's TOOLS sheet 2026-10-26 (phone shell, `src/site/mobile.css`); the `?` help sheet and a visible Pro switch 2026-12-02 (#35, §9) |
 | **U6 · Check with people** | 3 friends, 5 minutes each, no hints (§8) | 1 hour + fixes | Not started |
 
 Order: U0, U1 and U2 deliver most of the clarity without moving any tool. U3 and U4 are the bigger structural changes, so they come after the taste session confirms names and groups.
@@ -209,7 +209,7 @@ Order: U0, U1 and U2 deliver most of the clarity without moving any tool. U3 and
 |---|---|---|---|
 | Top-level choices on first screen | ≤ 4 views, ≤ 6 groups | 7 tabs + 25 chips + 7 skins | After U1: 7 tabs + 5 groups + 7 skins. **After U3/U5: 3 views + 5 groups + one DISPLAY ▾ button** |
 | First card top at 375 px | ≤ 300 px | about 640 px | 360 px with the intent line; about 250 px once it is dismissed |
-| Features reachable only by key or URL | 0 | X-ray-all, time scrub, shell, Pro toggles, all URL params | After U2–U4: per-card X-ray, remix, link and PNG are on the card; keys and URL params are listed in ABOUT; Pro has no switch yet (`?pro=1` only, U5) |
+| Features reachable only by key or URL | 0 | X-ray-all, time scrub, shell, Pro toggles, all URL params | After U2–U4: per-card X-ray, remix, link and PNG are on the card; keys and URL params are listed in ABOUT and the `?` sheet; Pro has a switch in TOOLS and the `?` sheet (#35) |
 | A newcomer, unprompted, can… | say what the site is in 5 s; make a card react in 30 s; reach "how it works" in 1 min; remix and copy a link in 3 min | not tested; likely fails 1 and 3 | the intent line and descriptions target 1; untested with people (U6) |
 | Breakage | Goldens unchanged; every old link resolves; budget ≤ 150 kB; probes pass | n/a | U1: goldens 173/173, 142.9 kB gz. **U2–U5 merged: goldens 173/173, every old link resolves (verify), 143.87 kB gz, probes pass (§9)** |
 
@@ -317,11 +317,11 @@ The taste-session names (§7) were not decided, so U3 uses the plan's proposals.
 - Per agent, before merge: U2's headless strip and sheet checks; U3's 25 Back/Forward and alias checks; U5's keyboard and 375 px menu checks; and `c6-browser`.
 
 **Pending / known:**
-- **U5 rest:**
-  - the `?` help sheet (data is ready in `src/site/shortcuts.ts`);
-  - a visible Pro switch (the API is ready);
-  - Pro's renderer/worker/FPS controls and raw ids;
-  - the dock folding into `⋯ TOOLS` on phones.
+- **U5 rest (done 2026-12-02, #35):**
+  - the `?` help sheet (`src/components/palette/HelpSheet.tsx`, a lazy chunk): `?`, the dock's help button, TOOLS › HELP or the palette's "Help" row opens it. It is a bottom sheet on every pointer and shows the tables ABOUT shows, from `keySections` in `src/site/shortcuts.ts`;
+  - a visible Pro switch (`ProSwitch.tsx`): a tile in TOOLS beside HELP, and the sheet's first row. It sits in TOOLS, not DISPLAY, because TOOLS holds the on/off modes (X-RAY, TIME, TILT, ANALYTICS) and DISPLAY holds looks;
+  - Pro shows the palette's renderer, worker and fps rows (#41) and each card's raw id next to its name. The id stays searchable when hidden;
+  - the dock folding into TOOLS on phones (done 2026-10-26).
 - **U6:** test with 3 people.
 - **Taste session (§7):** the names, groups, landing board and front door.
 - `studio-browser` "scrub: the enter track…" failed intermittently: its fixed 250 ms wait raced idle scorecard work. `editor-browser` replaced that probe, and its ANIMATE scrub check now waits for the frame to be drawn at t (`window.__editor.tl`) instead of sleeping (#28).

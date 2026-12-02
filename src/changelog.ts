@@ -24,6 +24,7 @@ export const releases: Release[] = [
       { kind: 'new', text: 'FRAMES has two night scenes: a city through rainy glass you can wipe and knock, and the skyline across a river you can pan, with towers you can switch off.' },
       { kind: 'new', text: 'Any card can become a wallpaper: pick a size from phone to 4K, a scheme and an accent, then download a PNG or a looping video from the card’s MORE menu.' },
       { kind: 'new', text: 'Three guides on the blog: a Field IR cookbook with nine programs you can edit in the page, a look behind POND, SQUARES and WORKSHOP, and a MAKE walkthrough.' },
+      { kind: 'new', text: 'Press ? for every key and link in one sheet, with a PRO switch that adds engine rows to search and shows each card’s id.' },
       { kind: 'improved', text: 'The blog and the privacy and terms pages share one bar at the top with a THEME button, and on a long post it shows the section you are reading.' },
       { kind: 'improved', text: 'The ⌘K palette opens on the boards, the boards sheet lists each board once under START HERE, and every board ends with HOW IT WORKS next to NEXT BOARD.' },
       { kind: 'improved', text: 'Header tabs and tools are easier to hit, and carets, the like heart and close buttons are drawn as icons.' },

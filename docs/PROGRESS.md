@@ -9,7 +9,7 @@
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per line of the checkpoint's tracking issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, the tracking issue, issue comments) is the source of truth.
 
-**Now: CP8 · 0.20 · Play, live data and guides is published (2026-12-02), and the breather is on.** Nothing new starts until the owner picks the next checkpoint. 0.20 is in `CHANGELOG.md` and the LOG tab. It shipped the chrome round (#38, #40, #34, #39, #41, #44, #405, #410, #411), then ARCADE (#131), WORLD (#130), WORLD TREE (#454, #456), FRAMES (#457, #467, #468), the wallpaper maker (#133) and the three guides on the blog (#77).
+**Now: CP8 · 0.20 · Play, live data and guides is published (2026-12-02), and the breather is on.** Nothing new starts until the owner picks the next checkpoint. 0.20 is in `CHANGELOG.md` and the LOG tab. It shipped the chrome round (#38, #40, #34, #39, #41, #44, #405, #410, #411), the help sheet (#35), then ARCADE (#131), WORLD (#130), WORLD TREE (#454, #456), FRAMES (#457, #467, #468), the wallpaper maker (#133) and the three guides on the blog (#77).
 
 **What's next:**
 - **The owner picks the next checkpoint** at this breather, from Backlog and the parked milestones. No CP9 is planned yet.

@@ -1,7 +1,8 @@
 /**
  * C10 (the explorable layer) in headless Chrome over CDP (Node's built-in WebSocket, no deps):
  * X-ray on three boards (hover tooltip, inspector, solo/mute, pixels unchanged once off), per-card X,
- * the time machine (T, scrub, Space; a window blur ends a held T), SHARE on the card page (a cancelled press leaves no PNG), the ⌘K palette (search + open), the dot shell (help, ls, xray,
+ * the time machine (T, scrub, Space; a window blur ends a held T), SHARE on the card page (a cancelled press leaves no PNG), the ⌘K palette (search + open),
+ * the `?` help sheet (every registry row, the Pro switch and what it shows in the palette, #35), the dot shell (help, ls, xray,
  * t, open, Tab completion, history across reopening, Ctrl+C / Ctrl+U, did-you-mean, the output log, focus back),
  * remix in DOTS and the Konami boss. Screenshots in `.snapshots/c10/`. X-ray is behind the `xray` flag
  * (src/site/flags.ts, off by default; flags come from localStorage, never the URL), so every page opens with `xray`
@@ -15,6 +16,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pageSocket, startChrome } from './lib/chrome'
+import { SHELL_KEYS, SHORTCUTS, URL_PARAMS } from '../src/site/shortcuts'
 
 const base = process.argv[2] ?? 'http://localhost:5201/'
 const out = join('.snapshots', 'c10')
@@ -48,7 +50,7 @@ const shot = async (name: string) => { const r = await cdp('Page.captureScreensh
 const waitFor = async (expr: string, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(expr).catch(() => false)) return true; await sleep(100) } return false }
 const count = (sel: string) => js(`document.querySelectorAll(${JSON.stringify(sel)}).length`) as Promise<number>
 const text = (sel: string) => js(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ''`) as Promise<string>
-const KEYS: Record<string, { code: string; vk: number }> = { ' ': { code: 'Space', vk: 32 }, Enter: { code: 'Enter', vk: 13 }, Escape: { code: 'Escape', vk: 27 }, '`': { code: 'Backquote', vk: 192 }, ArrowUp: { code: 'ArrowUp', vk: 38 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, Tab: { code: 'Tab', vk: 9 }, PageUp: { code: 'PageUp', vk: 33 }, Home: { code: 'Home', vk: 36 } }
+const KEYS: Record<string, { code: string; vk: number }> = { ' ': { code: 'Space', vk: 32 }, Enter: { code: 'Enter', vk: 13 }, Escape: { code: 'Escape', vk: 27 }, '`': { code: 'Backquote', vk: 192 }, ArrowUp: { code: 'ArrowUp', vk: 38 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, Tab: { code: 'Tab', vk: 9 }, PageUp: { code: 'PageUp', vk: 33 }, Home: { code: 'Home', vk: 36 }, '?': { code: 'Slash', vk: 191 } }
 /** A real key press (keyDown + keyUp). `mods`: 2 ctrl, 8 shift. */
 async function key(k: string, mods = 0, holdMs = 0) {
   const known = KEYS[k], ch = k.length === 1 ? k : ''
@@ -254,9 +256,10 @@ try {
   await reopen()
   await typeText('queen')
   // cards join the search once the lazy board chunks load
-  await waitFor(`(document.querySelector('.pal-item--sel')?.textContent ?? '').includes('lv-queen')`, 8000)
+  // the raw id is searchable, but the row shows it only in Pro (#35): the queen is Level 07 on LEVELS
+  await waitFor(`(document.querySelector('.pal-item--sel')?.textContent ?? '').includes('Level 07')`, 8000)
   const first = await text('.pal-item--sel'), aria = await js(`(() => { const i = document.activeElement; return i.getAttribute('aria-activedescendant') === document.querySelector('[role=option][aria-selected=true]')?.id && i.getAttribute('aria-expanded') === 'true' && !!document.getElementById(i.getAttribute('aria-controls')) })()`)
-  check('palette fuzzy-finds a card; ARIA combobox wiring holds', /lv-queen/.test(first) && aria, first)
+  check('palette fuzzy-finds a card by its id, shown without the id outside Pro; ARIA combobox wiring holds', /Level 07/.test(first) && !/lv-queen/.test(first) && aria, first)
   await shot('05-palette')
   await open('?board=henry'); await sleep(1200)
   // a fresh page: wait for the palette input to take focus before typing (the layer and its panels load lazily)
@@ -271,6 +274,39 @@ try {
   check('palette action toggles x-ray', (await count('.xr-overlay')) > 0)
   await key('x', 8); await sleep(300)
 
+  }
+  // ── the ? help sheet and the Pro switch (#35)
+  if (run('help')) {
+  await open('?board=henry'); await sleep(1200)
+  await js(`(localStorage.removeItem('dot480:pro'), 1)`)
+  const sheet = 'dialog.help-sheet', sw = `${sheet} .tool-pro[role=switch]`
+  await key('?', 8)
+  check('? opens the help sheet, focus inside it', await waitFor(`!!document.querySelector('${sheet}[open]') && document.querySelector('${sheet}').contains(document.activeElement)`, 4000))
+  const listed = await js(`[...document.querySelectorAll('${sheet} .about-keys dd')].map(d => d.textContent)`) as string[]
+  const missing = [...SHORTCUTS, ...SHELL_KEYS, ...URL_PARAMS].filter(r => !listed.includes(r.does)).map(r => r.keys)
+  check('the help sheet lists every key and URL in the registry (src/site/shortcuts.ts)', listed.length > 0 && !missing.length, missing.length ? `missing ${missing.join(', ')}` : `${listed.length} rows`)
+  check('the Pro switch starts off', (await js(`document.querySelector('${sw}')?.getAttribute('aria-checked')`)) === 'false')
+  await js(`(document.querySelector('${sw}').focus(), 1)`); await key(' ')
+  check('Space on the Pro switch turns Pro on and stores it; the sheet stays open',
+    await waitFor(`document.querySelector('${sw}')?.getAttribute('aria-checked') === 'true' && localStorage.getItem('dot480:pro') === 'on'`, 2000), String(await js(`localStorage.getItem('dot480:pro')`)))
+  await shot('07-help-pro')
+  await key('Escape')
+  check('Escape closes the help sheet', await waitFor(`!document.querySelector('${sheet}')`, 2000))
+  const rows = () => js(`[...document.querySelectorAll('.pal-item .pal-text')].map(t => t.textContent)`) as Promise<string[]>
+  const search = async (q: string) => { await key('k', 2); await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 4000); await typeText(q) }
+  await search('renderer')
+  check('Pro: the palette lists the renderer rows', (await rows()).some(t => /^Renderer:/.test(t)), (await rows()).slice(0, 4).join(' | '))
+  await key('Escape'); await search('queen')
+  check('Pro: a card row shows its raw id', await waitFor(`(document.querySelector('.pal-item--sel')?.textContent ?? '').includes('lv-queen')`, 8000), await text('.pal-item--sel'))
+  await key('Escape')
+  // the dock's help button opens the same sheet; the switch turns Pro back off
+  await js(`(document.querySelector('.pal-dock .dock-help').click(), 1)`)
+  check('the dock help button opens the help sheet', await waitFor(`!!document.querySelector('${sheet}[open]')`, 4000))
+  await js(`(document.querySelector('${sw}').click(), 1)`)
+  check('the Pro switch turns Pro off', await waitFor(`document.querySelector('${sw}')?.getAttribute('aria-checked') === 'false' && localStorage.getItem('dot480:pro') === null`, 2000))
+  await key('Escape'); await search('renderer')
+  check('Pro off: the palette hides the renderer rows again', !(await rows()).some(t => /^Renderer:/.test(t)), (await rows()).slice(0, 4).join(' | '))
+  await key('Escape')
   }
   // ── dot shell
   if (run('shell')) {

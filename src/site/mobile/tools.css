@@ -68,6 +68,17 @@
   content: ' · ON'
 }
 
+/* HELP and PRO share a row (#35): HELP starts one, whatever came before it */
+.tools-grid .tool-help {
+  grid-column: 1
+}
+
+/* the ? help sheet (palette/HelpSheet.tsx): the PRO row, then ABOUT's key tables in one column */
+.help-sheet .about-cols {
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: var(--gap-group)
+}
+
 .tools-head {
   margin: var(--space-5) var(--space-2) var(--space-2);
   color: var(--mute);
