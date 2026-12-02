@@ -2,7 +2,8 @@
  * Blog post checks for `pnpm verify` (#77): every live figure a markdown post asks for can load. A `card` note names a
  * card the blog's table knows (`src/blog/cards.ts`), a `program` note is followed by its code block and that program
  * compiles (with the noise pack, as the figure loads it) and draws values in 0..1, every listed markdown post has its
- * file, and a post behind a release flag stays out of the list while the flag is off. On its own:
+ * file, a post behind a release flag stays out of the list while the flag is off, and the essay CSS (the blog's too) hides
+ * the native range thumbs of card controls. On its own:
  * `npx tsx scripts/verify/blog-posts.ts`.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -51,6 +52,10 @@ export function blogPostChecks(assert: Assert) {
   assert('blog: every markdown post in the list has its file', !missing.length, missing.join(', '))
   const guides = POSTS.filter(p => p.guide).map(p => p.slug)
   assert('blog: the cookbook and the boards guide are listed as guides', guides.includes('field-ir-cookbook') && guides.includes('behind-the-boards'), guides.join(', '))
+  // the program figures carry an xy pointer control: without these rules Chrome draws its two range thumbs over the card
+  const css = readFileSync('src/essay/essay.css', 'utf8'), rule = (sel: string) => css.split(sel)[1]?.split('}')[0] ?? ''
+  assert('blog: essay.css hides the range thumbs of card controls (no native thumbs over a FigIR card)',
+    ['.dot-a11y-ctl::-webkit-slider-thumb', '.dot-a11y-ctl::-moz-range-thumb'].every(sel => /width:\s*0/.test(rule(sel))))
   const gated = POSTS.filter(p => p.flag && !flag(p.flag)).map(p => p.slug)
   assert(`blog: a post behind a flag that is off stays out of the list (MAKE is ${flag('make') ? 'on' : 'off'} here)`, !gated.length && POSTS.some(p => p.slug === 'make-your-first-card') === flag('make'), gated.join(', '))
 }
