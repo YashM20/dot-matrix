@@ -18,6 +18,7 @@ import { flag } from '../../site/flags'
 import { assign } from '../../site/safe-url'
 import { analyticsState, setAnalytics } from '../../site/analytics/consent'
 import { toast } from '../xray/store'
+import { setPro } from '../../site/pro'
 
 /** The display skins, from the engine's list (so the palette, shell and header can't drift apart). */
 export const SKINS = SKIN_NAMES
@@ -47,6 +48,8 @@ export interface CommandApi {
   setSkin(name: string): void
   toggleFps(force?: boolean): void
   openShell(): void
+  /** The `?` help sheet: every key and link, and the Pro switch (#35). */
+  openHelp(): void
   /** Open the wallpaper maker (#133) on `cardId`, else on the first card on the page. */
   wallpaper(cardId?: string): void
   boss(): void
@@ -76,8 +79,9 @@ export const allBoards = (): Promise<BoardDef[]> => Promise.all(boardIds.map(loa
 /** The board a card lives on (first one, board order). */
 export const boardOfCard = async (cardId: string) => (await allBoards()).find(b => b.items.some(p => p.id === cardId))
 
-/** Palette items: actions, views and boards (from the manifest) at once; cards once `boards` have loaded. */
-export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): PaletteItem[] {
+/** Palette items: actions, views and boards (from the manifest) at once; cards once `boards` have loaded. A card row
+ * shows its raw id beside its name only in Pro (`pro`, #35, docs/UX-PLAN.md §5.5); the id is always searchable. */
+export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro = false): PaletteItem[] {
   const items: PaletteItem[] = []
   const act = (id: string, text: string, run: PaletteItem['run'], hint?: string, keywords?: string) => items.push({ id: `a:${id}`, group: 'Action', text, run, hint, keywords, boost: 20 })
   if (flag('xray')) act('xray', 'Toggle X-ray on every card', a => a.toggleXray(), '⇧X', 'xray inspect debug grid field layers')
@@ -89,14 +93,17 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): Pal
   if (hoveredCard) act('link-card', `Copy deep link to ${hoveredCard}`, a => void a.copyLink(hoveredCard), '', 'share url clipboard card')
   act('wallpaper', hoveredCard ? `Make a wallpaper of ${hoveredCard}` : 'Make a wallpaper', a => a.wallpaper(hoveredCard), '', 'wallpaper background lock screen phone desktop 4k png video download export')
   act('shell', 'Open the dot shell', a => a.openShell(), '`', 'terminal console cli')
+  act('help', 'Help: every key and link, and the Pro switch', a => a.openHelp(), '?', 'help keys shortcuts keyboard url links pro')
+  act('pro-on', 'Pro: on (engine rows and card ids in search)', () => { setPro(true); toast('pro on') }, '', 'pro mode power developer renderer worker fps ids')
+  act('pro-off', 'Pro: off', () => { setPro(false); toast('pro off') }, '', 'pro mode power developer')
   for (const m of ['on', 'off', 'system'] as const) act(`rm-${m}`, `Reduced motion: ${m}`, a => a.setReducedMotion(m), '', 'motion animation accessibility a11y')
   // engine diagnostics (#41, C2 and C4): the palette lists them in Pro only (src/site/pro.ts); the dot shell runs them for everyone
-  const pro = items.length
+  const diag = items.length
   act('fps', 'Toggle the fps meter', a => a.toggleFps(), '', 'performance frames')
   for (const r of ['auto', 'svg', 'canvas', 'webgl'] as const) act(`r-${r}`, `Renderer: ${r}`, a => a.setRenderer(r), '', 'renderer svg canvas webgl')
   act('worker-off', 'Renderer: main-thread sampling (no worker, reloads)', a => a.setWorker(false), '', 'worker thread')
   act('worker-on', 'Renderer: worker sampling (reloads)', a => a.setWorker(true), '', 'worker thread')
-  for (const item of items.slice(pro)) item.pro = true
+  for (const item of items.slice(diag)) item.pro = true
   for (const s of SKINS) act(`skin-${s}`, `Display skin — ${SKIN_INFO[s].title}`, a => a.setSkin(s), '', `display skin theme ${s}`)
   // the site theme (scheme × accent, src/site/theme): the THEME popover's choices as commands, with its wipe
   // (from the middle of the screen, where the palette was)
@@ -132,7 +139,7 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): Pal
   for (const b of boards) for (const p of b.items) {
     if (seen.has(p.id)) continue
     seen.add(p.id)
-    items.push({ id: `c:${p.id}`, group: 'Card', text: `${p.name} · ${p.id}`, keywords: `${b.id} ${p.group}`, hint: b.id.toUpperCase(), run: a => a.focusCard(p.id) })
+    items.push({ id: `c:${p.id}`, group: 'Card', text: pro ? `${p.name} · ${p.id}` : p.name, keywords: `${p.id} ${b.id} ${p.group}`, hint: b.id.toUpperCase(), run: a => a.focusCard(p.id) })
   }
   return items
 }

@@ -50,7 +50,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   const [touch] = useState(coarse)
   const items = useMemo(() => {
     const pro = isPro()
-    return paletteItems(hoveredCard, boards).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
+    return paletteItems(hoveredCard, boards, pro).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
   }, [hoveredCard, boards])
   const results = useMemo(() => rank(items, query, 60), [items, query])
   const sel = Math.min(index, Math.max(0, results.length - 1))

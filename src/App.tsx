@@ -102,11 +102,11 @@ const WidgetPage = lazy(() => import('./components/widget/WidgetPage').then(m =>
 const loadBoardSheet = () => import('./components/BoardSheet')
 const BoardSheet = lazy(() => loadBoardSheet().then(m => ({ default: m.BoardSheet })))
 // x-ray / time machine / ⌘K palette / dot shell (C10): out of the first load, mounted once the page is idle
-// (or on the first key press). A layer key that triggered the mount (⌘K / Ctrl-K, `, X) is replayed to the
+// (or on the first key press). A layer key that triggered the mount (⌘K / Ctrl-K, `, X, ?) is replayed to the
 // layer once it is listening, so a quick ⌘K still opens the palette instead of being swallowed.
 const CommandLayerLazy = lazy(() => import('./components/palette/CommandLayer').then(m => ({ default: m.CommandLayer })))
 type CommandLayerProps = Parameters<typeof import('./components/palette/CommandLayer').CommandLayer>[0]
-const layerKey = (e: KeyboardEvent) => ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === '`' || e.key === 'x' || e.key === 'X'))
+const layerKey = (e: KeyboardEvent) => ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === '`' || e.key === 'x' || e.key === 'X' || e.key === '?'))
 /** Re-dispatches the key that mounted the layer; rendered after it, so its effect runs once the layer listens. */
 function ReplayKey({ ev }: { ev: KeyboardEvent | null }) {
   useEffect(() => {

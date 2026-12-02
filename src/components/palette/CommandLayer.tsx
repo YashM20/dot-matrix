@@ -1,7 +1,7 @@
 /**
  * C10 command layer, mounted once by the App: global shortcuts (⌘K / Ctrl-K palette, ` dot shell,
- * X / ⇧X x-ray, hold T time machine, Space resume, ← → step, the Konami code), the palette, the
- * shell, the X-ray inspector, the time machine bar, a small dock with the same toggles (the shell has no dock button,
+ * X / ⇧X x-ray, hold T time machine, Space resume, ← → step, ? help, the Konami code), the palette, the
+ * shell, the `?` help sheet with the Pro switch (#35), the X-ray inspector, the time machine bar, a small dock with the same toggles (the shell has no dock button,
  * #41: ` and the palette's "Open the dot shell" reach it), toasts, an
  * fps meter and the boss fight. Every shortcut ignores keys typed into inputs and editors. X-ray (the keys, the dock
  * button, the TOOLS tile, the card's ⓘ and the inspector) only exists while the `xray` flag is on (src/site/flags.ts).
@@ -35,7 +35,8 @@ import { AnalyticsButton } from './analyticsUi'
 import { useTrackEvents } from './useTrackEvents'
 import { scrollBehavior, setReducedMotion } from '../../site/motion'
 import { forPlatform } from '../../site/keys'
-import { SearchIcon } from '../icons'
+import { HelpIcon, SearchIcon } from '../icons'
+import { ProSwitch } from './ProSwitch'
 import type { WallStart } from '../wallpaper/WallpaperMaker'
 
 // the panels load on first use: first-load JS stays inside the site budget. X-ray's are left out of a build with
@@ -43,6 +44,7 @@ import type { WallStart } from '../wallpaper/WallpaperMaker'
 const Inspector = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : lazy(() => import('../xray/Inspector').then(m => ({ default: m.Inspector })))
 const Palette = lazy(() => import('./Palette').then(m => ({ default: m.Palette })))
 const Shell = lazy(() => import('./Shell').then(m => ({ default: m.Shell })))
+const HelpSheet = lazy(() => import('./HelpSheet').then(m => ({ default: m.HelpSheet })))
 // WALLPAPER (#133): a card's "Make wallpaper" and the palette row
 const WallpaperMaker = lazy(() => import('../wallpaper/WallpaperMaker').then(m => ({ default: m.WallpaperMaker })))
 
@@ -112,7 +114,7 @@ function PondMemoryButton({ onClose }: { onClose: () => void }) {
  * share-link opt-in) and DISPLAY (CARD SIZE, then the skins), as one bottom sheet opened from the tab bar's TOOLS. A tool closes the sheet; a
  * theme pick keeps it open (the wipe spreads from the tapped swatch, over the sheet too), so several can be tried.
  */
-function ToolsSheet({ api, xray, frozen, pond, onClose, onPalette, onShell }: { api: CommandApi; /** X-ray's state; absent while its flag is off (no tile). */ xray?: boolean; frozen: boolean; pond: boolean; onClose: () => void; onPalette: () => void; onShell: () => void }) {
+function ToolsSheet({ api, xray, frozen, pond, onClose, onPalette, onShell, onHelp }: { api: CommandApi; /** X-ray's state; absent while its flag is off (no tile). */ xray?: boolean; frozen: boolean; pond: boolean; onClose: () => void; onPalette: () => void; onShell: () => void; onHelp: () => void }) {
   // each tool closes the sheet so its effect is in view; the toggles show their state when it reopens
   const run = (f: () => void) => () => { onClose(); f() }
   const share = () => {
@@ -129,6 +131,9 @@ function ToolsSheet({ api, xray, frozen, pond, onClose, onPalette, onShell }: { 
       {pond && <PondMemoryButton onClose={onClose} />}
       <AnalyticsButton onClose={onClose} />
       <button type="button" className="tool-share" onClick={run(share)}><b>SHARE</b><span>This page's link</span></button>
+      {/* the ? sheet and the Pro switch, side by side (#35): Pro is a mode, like the switches above, not a look */}
+      <button type="button" className="tool-help" onClick={run(onHelp)}><b>HELP</b><span>Keys, links and Pro</span></button>
+      <ProSwitch onFlip={onClose} />
       {/* the shell is a typed terminal: offered where there is a keyboard */}
       <button type="button" className="tool-shell" onClick={run(onShell)}><b>SHELL</b><span>Type field commands</span></button>
       {/* the lab and the blog are their own pages; on phones these are their way in, as the header links are on desktop */}
@@ -147,7 +152,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // left to React as is (#207): the command API uses getters, `this` and lazy import()s, which the React Compiler
   // can't compile yet, and this layer renders only when a palette, shell or X-ray switch changes
   'use no memo'
-  const [palette, setPalette] = useState(false), [shell, setShell] = useState(false), [boss, setBoss] = useState(false), [tools, setTools] = useState(false)
+  const [palette, setPalette] = useState(false), [shell, setShell] = useState(false), [boss, setBoss] = useState(false), [tools, setTools] = useState(false), [help, setHelp] = useState(false)
   const [hovered, setHovered] = useState<string | undefined>()
   const [wall, setWall] = useState<WallStart | null>(null)
   const anyXray = useXR(s => s.global || s.on.size > 0), frozen = useXR(s => s.frozen), fpsHud = useXR(s => s.fpsHud), note = useXR(s => s.toast)
@@ -247,6 +252,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     },
     toggleFps(force) { setXR(s => ({ fpsHud: force ?? !s.fpsHud })) },
     openShell() { setPalette(false); setShell(true) },
+    openHelp() { setPalette(false); setShell(false); setHelp(true) },
     // the hovered card, else the first card on the page
     wallpaper(cardId) { setWall({ id: cardId ?? document.querySelector<HTMLElement>('[data-card-id]')?.dataset.cardId ?? 'timer' }) },
     boss() { setPalette(false); setShell(false); setBoss(true) },
@@ -286,7 +292,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   }), [api])
 
   // the phone tab bar: TOOLS opens the tools sheet, SEARCH the palette (src/site/layer.ts)
-  useEffect(() => onLayerRequest(r => { setShell(false); if (r === 'palette') { setTools(false); setPalette(true) } else { setPalette(false); setTools(true) } }), [])
+  useEffect(() => onLayerRequest(r => { setShell(false); setHelp(false); if (r === 'palette') { setTools(false); setPalette(true) } else { setPalette(false); setTools(true) } }), [])
 
   // a frozen clock would stall the next view's entrance: a view change resumes it
   const viewKey = `${tab}|${board}`, lastView = useRef(viewKey)
@@ -308,6 +314,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const overlayOpen = document.querySelector('.pal-backdrop, .pal-shell, .pal-boss')
       if (k === '`' && !overlayOpen) { e.preventDefault(); setShell(true); return }
       if (overlayOpen) return
+      if (k === '?') { e.preventDefault(); setHelp(true); return }
       if ((k === 'x' || k === 'X') && flag('xray')) {
         e.preventDefault()
         const el = hoveredCard()
@@ -350,12 +357,14 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
       <button onClick={() => setPalette(true)} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
+      <button type="button" className="dock-help" onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
     </div>)}
-    {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={() => setPalette(true)} onShell={() => setShell(true)} />}
+    {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={() => setPalette(true)} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
     {fpsHud && <FpsHud />}
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
     {palette && <Suspense fallback={null}><Palette api={api} hoveredCard={hovered} onClose={() => setPalette(false)} /></Suspense>}
     {shell && <Suspense fallback={null}><Shell api={api} onClose={() => setShell(false)} /></Suspense>}
+    {help && <Suspense fallback={null}><HelpSheet onClose={() => setHelp(false)} /></Suspense>}
     {wall && <Suspense fallback={null}><WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} /></Suspense>}
     {boss && <Modal className="pal-boss" aria-label="Boss fight: Level 07, the queen" onClose={() => setBoss(false)}>
       <div className="pal-boss-card">

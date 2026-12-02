@@ -6,7 +6,7 @@
 > - The intro × stays next to the intro (C12): #179 kept it.
 > - The dot shell has no dock button on any pointer (C6, C7). The backtick key and the palette's "Open the dot shell" row reach it (#41).
 > - The essay has one label everywhere: HOW IT WORKS (X2, #41). Each board ends with a HOW IT WORKS button next to NEXT BOARD (N2, #39).
-> - On coarse pointers the fold "For keyboards and links" also holds the DOT SHELL table (X3, #41). There is still no visible Pro switch; that is #35.
+> - On coarse pointers the fold "For keyboards and links" also holds the DOT SHELL table (X3, #41). The visible Pro switch is in TOOLS and the `?` help sheet (#35).
 > - ABOUT's jump row reads CREDITS · SHORTCUTS · CHANGELOG · COMING UP, after the section headings, in place of WHAT · ESSAY · KEYS · LOG (X4). The changelog shows the latest three releases and folds the rest under OLDER RELEASES (#405).
 > - Essay figures all load on the first Tab on a post, in place of a focusable stand-in per figure (#405).
 > - The header's dotted hairline shows only once the page is scrolled (#39). ABOUT's URL table still stacks at 760 px; at 768 px no key runs into its description (#44).

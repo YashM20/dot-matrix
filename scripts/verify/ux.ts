@@ -6,6 +6,7 @@ import { PLACES, linkView, placeView, urlForView, viewFromUrl, type ViewState } 
 import { matches, readFilters, writeFilters, ROWS, ORDERED, FEATURED, MAX_QUERY } from '../../src/components/browse/data'
 import { readFileSync } from 'node:fs'
 import { ringDots } from '../../src/components/dotRing'
+import { SHELL_KEYS, SHORTCUTS, URL_PARAMS, keySections } from '../../src/site/shortcuts'
 import type { Assert } from '../lib/check'
 
 export function uxChecks(assert: Assert) {
@@ -109,5 +110,14 @@ export function uxChecks(assert: Assert) {
       if (!d.length || !inBox || !sides || touch || !even) bad.push(`${w}×${h}${inBox ? '' : ' off-box'}${sides ? '' : ' short'}${touch ? ' touching' : ''}${even ? '' : ' uneven'}`)
     }
     assert('ux: the dotted pill outline is whole pixels, round on both ends, no dots touching, the straight runs even', !bad.length, bad.slice(0, 6).join(', '))
+  }
+
+  // UX U5 (#35): the ? help sheet and ABOUT show every registry row (keySections); the KEYBOARD table names ? itself.
+  // scripts/c10-browser.ts checks the same rows in the open sheet
+  {
+    const shown = keySections(true).flatMap(t => t.rows), noMake = keySections(false).flatMap(t => t.rows)
+    const missing = [...SHORTCUTS, ...SHELL_KEYS, ...URL_PARAMS].filter(r => !shown.includes(r))
+    assert('ux: the help sheet tables hold every key and URL in the registry, and the ? row', !missing.length && SHORTCUTS.some(r => r.keys === '?'), missing.map(r => r.keys).join(', '))
+    assert('ux: without MAKE the help sheet drops only the ?make rows', noMake.length === shown.length - URL_PARAMS.filter(r => r.keys.startsWith('?make')).length && !noMake.some(r => r.keys.startsWith('?make')))
   }
 }
