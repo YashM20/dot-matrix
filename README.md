@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://matrix.reactopia.me"><b>Open the site</b></a> ·
-  <a href="https://matrix.reactopia.me/blog/dot-matrix-essay/">Read the essay</a> ·
+  <a href="https://matrix.reactopia.me/blog/dot-matrix-essay/">How it works</a> ·
   <a href="https://matrix.reactopia.me/blog/build-your-own-dot-engine/">Build your own</a> ·
   <a href="docs/REGISTRY.md">Use the components</a>
 </p>

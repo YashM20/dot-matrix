@@ -1,11 +1,19 @@
-import { useId } from 'react'
+import { useId, type MouseEvent } from 'react'
 import { releases, upcoming } from '../changelog'
 import { useFlag } from '../site/useFlag'
 
-export function Changelog() {
+/** The blog and the lab are their own pages; every other link is a view of this app. */
+const ownPage = (href: string) => /^\/(blog|lab)\//.test(href)
+
+/** `onGo` opens an in-app link in place (a history entry, no reload: #41, N9); without it the links load as pages. */
+export function Changelog({ onGo }: { onGo?: (href: string) => void }) {
   const titleId = useId(), make = useFlag('make'), lab = useFlag('lab')
   // links into MAKE or the lab show only while their flag is on
   const shown = (href: string) => (make || !href.includes('make')) && (lab || !href.startsWith('/lab/'))
+  const click = (href: string) => (e: MouseEvent) => {
+    if (!onGo || ownPage(href) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault(); onGo(href)
+  }
   return (
     <section className="log-view" aria-labelledby={titleId}>
       <h2 className="log-title" id={titleId}>MATRIX · CHANGELOG</h2>
@@ -19,7 +27,7 @@ export function Changelog() {
               <ul>
                 {r.changes.map((c, i) => <li key={i}><span className={`log-kind log-kind--${c.kind}`}>{c.kind}</span>{c.text}</li>)}
               </ul>
-              {r.link && shown(r.link.href) && <a className="log-link" href={r.link.href}>{r.link.label} →</a>}
+              {r.link && shown(r.link.href) && <a className="log-link" href={r.link.href} onClick={click(r.link.href)}>{r.link.label} {r.link.href.startsWith('/lab/') ? '↗' : '→'}</a>}
             </div>
           </li>
         ))}

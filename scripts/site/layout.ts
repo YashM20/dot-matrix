@@ -135,7 +135,7 @@ const MEASURE = (kind: string, H: number) => `(() => {
   // a board page, or ALL on / (#315): ALL's grid is .browse-grid, with its filter row between the header and the grid
   const G0 = q('.board-grid') || q('.browse-grid')
   const edges = ${JSON.stringify(kind)} === 'board' ? { topbar: q('.topbar .brand'), intro: q('.intro-line'), picker: firstBtn, title: q('.board-title'), grid: G0, footer: q('.bottom-row') }
-    : ${JSON.stringify(kind)} === 'about' ? { topbar: q('.topbar .brand'), about: q('.about-flavour'), keys: q('.about-cols'), log: q('.log-view'), footer: q('.bottom-row') }
+    : ${JSON.stringify(kind)} === 'about' ? { topbar: q('.topbar .brand'), about: q('.about-lede'), keys: q('.about-cols'), log: q('.log-view'), footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'make' ? { topbar: q('.topbar .brand'), tools: q('.ed-top > :first-child') }
     : ${JSON.stringify(kind)} === 'widget' ? { top: q('.wp-top > .pill'), card: q('.wp-stagebox'), footer: q('.bottom-row') } : {}
   const left = {}

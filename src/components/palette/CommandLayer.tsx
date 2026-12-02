@@ -1,7 +1,8 @@
 /**
  * C10 command layer, mounted once by the App: global shortcuts (⌘K / Ctrl-K palette, ` dot shell,
  * X / ⇧X x-ray, hold T time machine, Space resume, ← → step, the Konami code), the palette, the
- * shell, the X-ray inspector, the time machine bar, a small dock with the same toggles, toasts, an
+ * shell, the X-ray inspector, the time machine bar, a small dock with the same toggles (the shell has no dock button,
+ * #41: ` and the palette's "Open the dot shell" reach it), toasts, an
  * fps meter and the boss fight. Every shortcut ignores keys typed into inputs and editors. X-ray (the keys, the dock
  * button, the TOOLS tile, the card's ⓘ and the inspector) only exists while the `xray` flag is on (src/site/flags.ts).
  */
@@ -339,7 +340,6 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
       <button onClick={() => setPalette(true)} data-tip="Command palette" data-kbd="⌘K" aria-label="⌘K command palette" aria-keyshortcuts="Meta+K Control+K">⌘K</button>
-      <button onClick={() => setShell(true)} data-tip="Dot shell" data-kbd="`" aria-label="Dot shell" aria-keyshortcuts="`">&gt;_</button>
     </div>)}
     {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={() => setPalette(true)} onShell={() => setShell(true)} />}
     {fpsHud && <FpsHud />}

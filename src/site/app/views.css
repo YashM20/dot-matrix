@@ -13,13 +13,6 @@
   text-align: left
 }
 
-.about-flavour {
-  margin: 0 0 var(--gap-group);
-  color: var(--mute);
-  font: 500 var(--fs-label-12) var(--mono);
-  letter-spacing: var(--track-wide)
-}
-
 .about-lede {
   max-width: var(--measure);
   margin: var(--gap-group) 0 0;
@@ -50,6 +43,19 @@
   margin-top: var(--gap-action);
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: var(--gap-group) var(--gap-action)
+}
+
+/* touch: the key tables sit in a closed fold (About.tsx); the fold is MAKE's "More" look (makers.css) */
+.about-fold {
+  margin-top: var(--gap-action)
+}
+
+.about-fold > summary {
+  min-height: 44px
+}
+
+.about-fold .about-cols {
+  margin-top: var(--gap-group)
 }
 
 .about-credits {

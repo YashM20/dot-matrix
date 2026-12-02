@@ -58,6 +58,8 @@ export interface PaletteItem {
   hint?: string
   /** Rank bonus over an equal fuzzy score (boards before the cards on them). */
   boost?: number
+  /** An engine diagnostic: the palette lists it only in Pro mode (the shell always can run it). */
+  pro?: boolean
   run(api: CommandApi): void
 }
 
@@ -84,11 +86,14 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): Pal
   act('link', 'Copy deep link to this view', a => void a.copyLink(), '', 'share url clipboard')
   if (hoveredCard) act('link-card', `Copy deep link to ${hoveredCard}`, a => void a.copyLink(hoveredCard), '', 'share url clipboard card')
   act('shell', 'Open the dot shell', a => a.openShell(), '`', 'terminal console cli')
-  act('fps', 'Toggle the fps meter', a => a.toggleFps(), '', 'performance frames')
   for (const m of ['on', 'off', 'system'] as const) act(`rm-${m}`, `Reduced motion: ${m}`, a => a.setReducedMotion(m), '', 'motion animation accessibility a11y')
+  // engine diagnostics (#41, C2 and C4): the palette lists them in Pro only (src/site/pro.ts); the dot shell runs them for everyone
+  const pro = items.length
+  act('fps', 'Toggle the fps meter', a => a.toggleFps(), '', 'performance frames')
   for (const r of ['auto', 'svg', 'canvas', 'webgl'] as const) act(`r-${r}`, `Renderer: ${r}`, a => a.setRenderer(r), '', 'renderer svg canvas webgl')
   act('worker-off', 'Renderer: main-thread sampling (no worker, reloads)', a => a.setWorker(false), '', 'worker thread')
   act('worker-on', 'Renderer: worker sampling (reloads)', a => a.setWorker(true), '', 'worker thread')
+  for (const item of items.slice(pro)) item.pro = true
   for (const s of SKINS) act(`skin-${s}`, `Display skin — ${SKIN_INFO[s].title}`, a => a.setSkin(s), '', `display skin theme ${s}`)
   // the site theme (scheme × accent, src/site/theme): the THEME popover's choices as commands, with its wipe
   // (from the middle of the screen, where the palette was)
@@ -111,7 +116,10 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = []): Pal
   for (const p of PLACES.filter(placeOpen)) items.push({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 })
   // the blog is its own page (blog.html, src/blog): the index, then each post
   items.push({ id: 'v:blog', group: 'View', text: 'Blog', hint: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 })
-  for (const p of POSTS) items.push({ id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post ${p.kind === 'essay' ? 'essay ditherpunk how it works' : 'tutorial guide'} ${p.dek}`, boost: 25 })
+  // the essay goes by one label wherever a link points at it (#41, X2): HOW IT WORKS, first for "essay"
+  for (const p of POSTS) items.push(p.kind === 'essay'
+    ? { id: `v:blog-${p.slug}`, group: 'View', text: 'HOW IT WORKS', run: () => assign(postPath(p.slug)), keywords: `essay how it works ${p.title} blog post ${p.dek}`, boost: 45 }
+    : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
   const boardOf = new Map(boards.map(b => [b.id, b]))
   for (const m of boardManifest) {
     const b = boardOf.get(m.id)
