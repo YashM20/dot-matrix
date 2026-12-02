@@ -19,7 +19,8 @@
  * Chrome with a mouse; add `motion` to see it sink, #341), and `press-multi` on the second button of a group (its
  * neighbours on both sides); `load-failed` answers every board chunk 404, so the boards show their error state (LoadBoundary.tsx)
  * after the page's one stale-deploy reload, e.g. `/levels/@390@light@load-failed`. `mic-blocked` makes the browser refuse the
- * microphone and taps the SCOPE mic card, so its blocked state shows (`/scope/@1280@light@mic-blocked`, #240).
+ * microphone and taps the SCOPE mic card, so its blocked state shows (`/scope/@1280@light@mic-blocked`, #240). `wallpaper` opens the
+ * first card row's MORE, then "Make wallpaper", and captures the viewport once the maker's preview is drawn (#133).
  * Two options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it and
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows; both capture
  * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. Reduced motion is
@@ -37,10 +38,10 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper']
 
 /** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
 const boardChunks = (): string[] => {
@@ -57,6 +58,8 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   'boards-top': { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')` },
   // the search button asks the command layer, which mounts once the page is idle (its dock is the sign)
   palette: { wait: `!!document.querySelector('.pal-dock:not(.dock-ghost)')`, press: '.topbar-search', open: `!!document.querySelector('.pal-item')` },
+  // after card-more (which `wallpaper` implies): the menu's "Make wallpaper", then the maker with its preview drawn (#133)
+  wallpaper: { press: '.dot-card-menu [data-act="wallpaper"]', open: `!!document.querySelector('dialog.wall-scrim .wall-preview canvas[data-ready="1"]')`, then: `document.activeElement?.blur?.()` },
 }
 /** A card control to hover or focus, by its data key. */
 type Target = { how: 'hover' | 'focus'; key: string }
@@ -83,7 +86,7 @@ if (bad.length || !items.length) { console.error(bad.length ? bad.join('\n') : '
 /** Puts the page in an option's state (a real click or tap on MORE, so no keyboard focus ring shows); false if it never showed. */
 async function act(opts: Option[], phone: boolean): Promise<boolean> {
   for (const [opt, btn, menu] of [['more', '.wp-more-btn', '.wp-more'], ['card-more', '.dot-card-row-more', '.dot-card-menu']] as const) {
-    if (!opts.includes(opt)) continue
+    if (!opts.includes(opt) && !(opt === 'card-more' && opts.includes('wallpaper'))) continue
     if (opt === 'card-more' && !(await page.waitFor(`!!document.querySelector('${btn}')`, 15000))) return false
     const c = await page.js<{ x: number; y: number } | null>(`(() => { const b = document.querySelector('${btn}'); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`).catch(() => null)
     if (!c) return false

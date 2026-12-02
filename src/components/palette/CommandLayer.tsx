@@ -36,12 +36,15 @@ import { useTrackEvents } from './useTrackEvents'
 import { scrollBehavior, setReducedMotion } from '../../site/motion'
 import { forPlatform } from '../../site/keys'
 import { SearchIcon } from '../icons'
+import type { WallStart } from '../wallpaper/WallpaperMaker'
 
 // the panels load on first use: first-load JS stays inside the site budget. X-ray's are left out of a build with
 // VITE_FLAG_XRAY=kill (the test stays inline at each import so the bundler sees a constant)
 const Inspector = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : lazy(() => import('../xray/Inspector').then(m => ({ default: m.Inspector })))
 const Palette = lazy(() => import('./Palette').then(m => ({ default: m.Palette })))
 const Shell = lazy(() => import('./Shell').then(m => ({ default: m.Shell })))
+// WALLPAPER (#133): a card's "Make wallpaper" and the palette row
+const WallpaperMaker = lazy(() => import('../wallpaper/WallpaperMaker').then(m => ({ default: m.WallpaperMaker })))
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
 const editable = (t: EventTarget | null) => {
@@ -146,6 +149,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   'use no memo'
   const [palette, setPalette] = useState(false), [shell, setShell] = useState(false), [boss, setBoss] = useState(false), [tools, setTools] = useState(false)
   const [hovered, setHovered] = useState<string | undefined>()
+  const [wall, setWall] = useState<WallStart | null>(null)
   const anyXray = useXR(s => s.global || s.on.size > 0), frozen = useXR(s => s.frozen), fpsHud = useXR(s => s.fpsHud), note = useXR(s => s.toast)
   const xray = useFlag('xray')
   // the latest view for the command API and handlers, written after commit (never during render)
@@ -243,6 +247,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     },
     toggleFps(force) { setXR(s => ({ fpsHud: force ?? !s.fpsHud })) },
     openShell() { setPalette(false); setShell(true) },
+    // the hovered card, else the first card on the page
+    wallpaper(cardId) { setWall({ id: cardId ?? document.querySelector<HTMLElement>('[data-card-id]')?.dataset.cardId ?? 'timer' }) },
     boss() { setPalette(false); setShell(false); setBoss(true) },
   }), [setTab, setBoard, go, urlOf])
 
@@ -267,6 +273,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       }
       return void import('../widget/WidgetPage').then(go, go)
     }
+    // the maker starts on this card as it is now: its data, its layers (a camera card's feed), its grid and dot style
+    if (action === 'wallpaper') return setWall({ id: preset.id, preset, card: { layers, grid, style, data } })
     if (action === 'remix') return void import('../xray/remix').then(m => (m.cardIR(preset, data) ? api.remix(preset.id, data) : api.studio(preset.id)))
     void Promise.all([import('../../export/source'), import('../../export/still')]).then(([{ layerSource }, { stillPNG }]) => stillPNG(layerSource(layers, grid, style, theme, data), animated ? boardTime() : 0))
       .then(blob => {
@@ -348,6 +356,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
     {palette && <Suspense fallback={null}><Palette api={api} hoveredCard={hovered} onClose={() => setPalette(false)} /></Suspense>}
     {shell && <Suspense fallback={null}><Shell api={api} onClose={() => setShell(false)} /></Suspense>}
+    {wall && <Suspense fallback={null}><WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} /></Suspense>}
     {boss && <Modal className="pal-boss" aria-label="Boss fight: Level 07, the queen" onClose={() => setBoss(false)}>
       <div className="pal-boss-card">
         <p className="pal-boss-title">↑↑↓↓←→←→BA · LEVEL 07 · THE QUEEN</p>

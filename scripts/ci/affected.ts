@@ -37,8 +37,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/studio/**', ['editor', 'editor-phone']],
   ['src/components/dwitter/**', ['editor', 'ir-worker']],
   ['src/spec/**', ['editor', 'editor-phone', 'ir-worker']],
-  ['src/export/**', ['editor', 'chunks']],
-  ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys']],
+  ['src/export/**', ['editor', 'chunks', 'wallpaper']],
+  ['src/components/wallpaper/**', ['wallpaper', 'chunks']],
+  ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper']],
   ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui']],
   ['src/components/browse/**', ['browse']], ['src/site/browse.ts', ['browse']],
   ['src/components/skins/**', ['skins', 'a11y-keys']], ['src/site/app/skins.css', ['skins', 'a11y-keys']],
@@ -84,7 +85,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['scripts/editor-browser/**', ['editor', 'editor-phone']],
 
   // nothing a probe loads
-  ['docs/**', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],
+  ['docs/**', []], ['changes/**', []], ['scripts/verify/wallpaper.ts', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],
   ['scripts/*.ts', []], ['scripts/*/**', []],
 ]
 

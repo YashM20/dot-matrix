@@ -1,0 +1,195 @@
+/**
+ * WALLPAPER probe (#133) in headless Chrome over CDP (scripts/lib/cdp.ts), on a board (HENRY):
+ *  - mouse: a card row's MORE has "Make wallpaper"; it opens the maker as a modal dialog with the preview drawn;
+ *  - the PNG at a phone preset (Pixel 9) downloads at exactly 1080 × 2424 (its IHDR), and is kept for the PR;
+ *  - a 4K PNG downloads at 3840 × 2160 within its budget (click to file);
+ *  - VIDEO on MEDICAL MONITOR (a 2.8 s loop) downloads one whole loop: the file's duration is the loop's frames at
+ *    the clip's fps (WebM where Chrome records it, else MP4 or GIF);
+ *  - keyboard: MORE, ↓ to the item, Enter opens the maker with focus on CARD; Tab stays inside; Escape closes back on MORE;
+ *  - ⌘K: "Make a wallpaper" opens it too;
+ *  - reduced motion: the format starts on PNG;
+ *  - touch (390 × 844): a tap opens it as a sheet inside the screen, the close and download targets are 44 px.
+ * Files go to `.snapshots/wallpaper/` (the CI probe artifact). Needs a build: `npx vite build`, then
+ * `npx tsx scripts/site/wallpaper-browser.ts` (it serves dist/).
+ */
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { launch, serveDist, sleep, type Page } from '../lib/cdp'
+import { checker } from '../lib/check'
+import { readGIF, readMP4, readWebM } from '../lib/decode'
+
+const { assert, done } = checker('wallpaper')
+const OUT = resolve('.snapshots', 'wallpaper'), DL = join(OUT, 'downloads')
+rmSync(DL, { recursive: true, force: true }); mkdirSync(DL, { recursive: true })
+/** The 4K PNG's budget, click to file, on a CI runner. */
+const BUDGET_4K_MS = 10_000
+
+type Last = { kind: string; w: number; h: number; ms: number; frames?: number; fps?: number; period?: number; exact?: boolean; durationMs?: number; via?: string }
+const last = (p: Page) => p.js<Last | null>('window.__wallLast ?? null')
+const centre = (p: Page, sel: string) => p.js<{ x: number; y: number } | null>(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+async function click(p: Page, sel: string, touch = false) {
+  const c = await centre(p, sel)
+  if (!c) return false
+  if (touch) await p.tap(c.x, c.y)
+  else { await p.mouse('mouseMoved', c.x, c.y, 0); await p.mouse('mousePressed', c.x, c.y); await p.mouse('mouseReleased', c.x, c.y) }
+  return true
+}
+/** Sets a React-controlled select or input as a person would (the native setter, then the event React listens to),
+ * once it is there and enabled; throws with the selector when it never is, so the log names the step. */
+async function setValue(p: Page, sel: string, v: string, ev = 'change') {
+  const q = JSON.stringify(sel)
+  if (!(await p.waitFor(`!!document.querySelector(${q}) && !document.querySelector(${q}).disabled`, 15000))) throw new Error(`setValue: no enabled ${sel}`)
+  const now = await p.js<string>(`(() => { const el = document.querySelector(${q}); const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event(${JSON.stringify(ev)}, { bubbles: true })); return el.value })()`)
+  if (now !== v) throw new Error(`setValue: ${sel} is "${now}", not "${v}"`)
+  await sleep(150)
+}
+const radio = (p: Page, group: string, text: string) => p.js<boolean>(`(() => { const b = [...document.querySelectorAll('.wall [role=radiogroup][aria-label=${JSON.stringify(group)}] [role=radio]')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b })()`)
+/** Enter as a keyboard sends it: with its text, which is what makes a focused button click. */
+async function enter(p: Page) {
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+  await sleep(150)
+}
+const OPEN = `!!document.querySelector('dialog.wall-scrim:modal .wall-preview canvas[data-ready="1"]')`
+/** The newest file Chrome finished in the download folder (it names them by guid). */
+function newest(after: number): string | undefined {
+  const files = readdirSync(DL).filter(f => !f.endsWith('.crdownload')).map(f => ({ f, t: statSync(join(DL, f)).mtimeMs })).filter(x => x.t >= after).sort((a, b) => b.t - a.t)
+  return files[0] && join(DL, files[0].f)
+}
+const ihdr = (file: string) => { const b = readFileSync(file); return { png: b.readUInt32BE(12) === 0x49484452, w: b.readUInt32BE(16), h: b.readUInt32BE(20) } }
+/** Clicks DOWNLOAD and waits for the file; the time is the page's own (click to blob, `__wallLast`). */
+async function download(p: Page, before: number, ms = 60_000) {
+  const n = p.downloads.length, t0 = Date.now()
+  await p.js(`window.__wallLast = null, 1`)
+  await click(p, '.wall-go')
+  const got = await p.waitFor(`!!window.__wallLast`, ms)
+  while (got && p.downloads.length === n && Date.now() - t0 < 15_000) await sleep(100)
+  await sleep(300)
+  return { info: await last(p), file: newest(before) }
+}
+
+const server = await serveDist(4327)
+const base = server.url
+let page: Page | undefined
+try {
+  // ── desktop, a mouse ──
+  page = await launch(1280, 800, { mouse: true })
+  const p = page
+  await p.allowDownloads(DL)
+  await p.cdp('Page.navigate', { url: `${base}henry/` })
+  const ready = await p.waitFor(`!!document.querySelector('.dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
+  await click(p, '.dot-card-row-more')
+  const item = await p.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 5000)
+  const label = await p.js<string>(`document.querySelector('.dot-card-menu [data-act="wallpaper"]')?.textContent ?? ''`)
+  await click(p, '.dot-card-menu [data-act="wallpaper"]')
+  const opened = await p.waitFor(OPEN, 20000)
+  assert('wallpaper: a card row\'s MORE has "Make wallpaper", which opens the maker as a modal with its preview drawn', ready && item && label === 'Make wallpaper' && opened, `${ready} ${item} "${label}" ${opened} ${p.logs.join(' | ')}`)
+
+  // a phone preset, as a PNG
+  await radio(p, 'Format', 'PNG')
+  await setValue(p, '.wall-row select:not([data-autofocus])', 'pixel')
+  await sleep(400)
+  let t = Date.now() - 1000
+  const phone = await download(p, t)
+  const phoneDims = phone.file ? ihdr(phone.file) : undefined
+  if (phone.file) copyFileSync(phone.file, join(OUT, 'phone-pixel9-1080x2424.png'))
+  assert('wallpaper: the Pixel 9 PNG downloads at exactly 1080 × 2424', !!phoneDims?.png && phoneDims.w === 1080 && phoneDims.h === 2424 && phone.info?.kind === 'png',
+    JSON.stringify({ phoneDims, info: phone.info, downloads: p.downloads }))
+
+  // 4K, in budget
+  await setValue(p, '.wall-row select:not([data-autofocus])', '4k')
+  await sleep(400)
+  t = Date.now() - 1000
+  const k4 = await download(p, t)
+  const k4Dims = k4.file ? ihdr(k4.file) : undefined
+  assert('wallpaper: the 4K PNG downloads at 3840 × 2160', !!k4Dims?.png && k4Dims.w === 3840 && k4Dims.h === 2160, JSON.stringify({ k4Dims, info: k4.info }))
+  assert(`wallpaper: the 4K PNG draws within ${BUDGET_4K_MS / 1000} s, click to file`, !!k4.info && k4.info.ms <= BUDGET_4K_MS, `${Math.round(k4.info?.ms ?? -1)} ms`)
+
+  // VIDEO on a card with a known loop, small so it records fast
+  await setValue(p, '.wall-row select[data-autofocus]', 'medical-monitor')
+  await setValue(p, '.wall-row select:not([data-autofocus])', 'custom')
+  await sleep(300)
+  await setValue(p, '.wall-custom input[aria-label="Width in pixels"]', '480', 'input')
+  await setValue(p, '.wall-custom input[aria-label="Height in pixels"]', '270', 'input')
+  await p.waitFor(`document.querySelector('.wall [aria-label="Card"], .wall-preview canvas')?.getAttribute('aria-label')?.includes('Medical')`, 15000)
+  await radio(p, 'Format', 'VIDEO')
+  const looped = await p.waitFor(`/One loop|loops of/.test(document.querySelector('.wall-note[role=status]')?.textContent ?? '')`, 20000)
+  t = Date.now() - 1000
+  const vid = await download(p, t, 120_000)
+  let fileMs = -1, kind = vid.info?.kind ?? '?'
+  try {
+    const b = new Uint8Array(readFileSync(vid.file!))
+    fileMs = kind === 'webm' ? readWebM(b).durationMs : kind === 'mp4' ? readMP4(b).durationMs : readGIF(b).durationMs
+    copyFileSync(vid.file!, join(OUT, `medical-monitor-loop.${kind}`))
+  } catch { /* reported below */ }
+  const v = vid.info, loopMs = v?.frames && v.fps ? (v.frames / v.fps) * 1000 : NaN
+  assert('wallpaper: MEDICAL MONITOR\'s video is whole loops (frames a multiple of the period) and the file lasts exactly that long',
+    looped && !!v && v.exact === true && v.period === 84 && v.frames! % v.period! === 0 && Math.abs(fileMs - loopMs) <= 1000 / (v.fps ?? 30) + 1,
+    JSON.stringify({ looped, v, fileMs, kind }))
+
+  // keyboard: Escape closes back on MORE; then MORE → ↓ → Enter, focus on CARD, Tab stays inside
+  await p.key('Escape', 'Escape', 27)
+  const closed = await p.waitFor(`!document.querySelector('dialog.wall-scrim') && !!document.activeElement?.classList.contains('dot-card-row-more')`, 5000)
+  await enter(p)
+  await p.waitFor(`document.activeElement?.matches('.dot-card-menu [role^=menuitem]')`, 3000)
+  await p.key('ArrowDown', 'ArrowDown', 40)
+  const onItem = await p.js<boolean>(`document.activeElement?.getAttribute('data-act') === 'wallpaper'`)
+  await enter(p)
+  const keyOpen = await p.waitFor(`${OPEN} && document.activeElement?.matches('.wall select[data-autofocus]')`, 15000)
+  for (let i = 0; i < 5; i++) await p.key('Tab', 'Tab', 9)
+  const inside = await p.js<boolean>(`!!document.activeElement?.closest('.wall')`)
+  const ring = await p.js<boolean>(`document.activeElement?.matches(':focus-visible') ?? false`)
+  await p.key('Escape', 'Escape', 27)
+  const back = await p.waitFor(`!document.querySelector('dialog.wall-scrim') && !!document.activeElement?.classList.contains('dot-card-row-more')`, 5000)
+  assert('wallpaper: keyboard: Escape closes onto MORE; MORE, ↓, Enter opens it on CARD; Tab stays inside with a ring; Escape returns to MORE',
+    closed && onItem && keyOpen && inside && ring && back, JSON.stringify({ closed, onItem, keyOpen, inside, ring, back }))
+
+  // ⌘K
+  await p.key('k', 'KeyK', 75, 2)
+  await p.waitFor(`!!document.querySelector('.pal-input')`, 8000)
+  await p.cdp('Input.insertText', { text: 'make a wallpaper' })
+  await sleep(300)
+  const row = await p.js<string>(`document.querySelector('.pal-item--sel .pal-text')?.textContent ?? ''`)
+  await p.key('Enter', 'Enter', 13)
+  const fromPalette = await p.waitFor(OPEN, 15000)
+  assert('wallpaper: ⌘K "Make a wallpaper" opens the maker', /^Make a wallpaper/.test(row) && fromPalette, `"${row}" ${fromPalette}`)
+  await p.shot(join(OUT, 'desktop-1280.png'))
+  await p.key('Escape', 'Escape', 27)
+  await p.close(); page = undefined
+
+  // ── reduced motion: PNG first ──
+  page = await launch(1280, 800, { mouse: true })
+  await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await page.cdp('Page.navigate', { url: `${base}henry/` })
+  await page.waitFor(`!!document.querySelector('.dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
+  await click(page, '.dot-card-row-more'); await page.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 5000)
+  await click(page, '.dot-card-menu [data-act="wallpaper"]')
+  const rmOpen = await page.waitFor(OPEN, 20000)
+  const fmt = await page.js<string>(`[...document.querySelectorAll('.wall [aria-label="Format"] [role=radio]')].find(b => b.getAttribute('aria-checked') === 'true')?.textContent ?? ''`)
+  assert('wallpaper: under reduced motion the format starts on PNG', rmOpen && fmt === 'PNG', `${rmOpen} "${fmt}"`)
+  await page.close(); page = undefined
+
+  // ── touch ──
+  page = await launch(390, 844)
+  const q = page
+  await q.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
+  await q.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  await q.cdp('Page.navigate', { url: `${base}henry/` })
+  await q.waitFor(`!!document.querySelector('.dot-card-row-more') && !!document.querySelector('.pal-dock')`, 30000)
+  await sleep(1500)
+  await click(q, '.dot-card-row-more', true)
+  await q.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 5000)
+  await click(q, '.dot-card-menu [data-act="wallpaper"]', true)
+  const tOpen = await q.waitFor(OPEN, 20000)
+  const fit = await q.js<{ panel: number[]; close: number[]; go: number[]; overflow: boolean }>(`(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.width), Math.round(b.height)] }
+    const w = document.querySelector('.wall'); return { panel: r('.wall'), close: r('.wall-close'), go: r('.wall-go'), overflow: w.scrollWidth > w.clientWidth + 1 } })()`)
+  await q.shot(join(OUT, 'phone-390.png'))
+  assert('wallpaper: touch: a tap opens it as a sheet inside the screen, close and download are 44 px targets',
+    tOpen && fit.panel[0] >= 0 && fit.panel[1] <= 390 && !fit.overflow && fit.close[2] >= 44 && fit.close[3] >= 44 && fit.go[3] >= 44, JSON.stringify(fit))
+  assert('wallpaper: no uncaught errors', !q.logs.some(l => l.startsWith('exception')), q.logs.join(' | '))
+} finally {
+  await page?.close()
+  server.stop()
+}
+done('wallpaper probe passed')

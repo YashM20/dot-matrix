@@ -287,6 +287,11 @@ await flagChecks(assert)
   const { copyLinkChecks } = await import('./verify/copy-link')
   await copyLinkChecks(assert)
 }
+// WALLPAPER (#133) sizes, the card on its new grid, the 4K budget, whole loops, the site's tokens, lazy (scripts/verify/wallpaper.ts)
+{
+  const { wallpaperChecks } = await import('./verify/wallpaper')
+  await wallpaperChecks(assert)
+}
 // HISTORY (#38) Back closes an open sheet and leaves no entry behind; Back and Forward put each entry's scroll back (scripts/verify/history.ts)
 {
   const { historyChecks } = await import('./verify/history')

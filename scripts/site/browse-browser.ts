@@ -174,7 +174,8 @@ try {
   assert('browse: the row names its card: Open (a link to its page), Copy link and More say whose, each with a tooltip',
     row.open === `Open ${row.name}` && row.link === `Copy link to ${row.name}` && row.more === `More for ${row.name}` && row.href === `/widget/${slug}/` && row.tips.join() === 'Open,Copy link,More', JSON.stringify(row))
   // MORE opens the menu under the row (below the card, never over it); Escape closes it back onto MORE
-  await p.js(`document.querySelector('.browse-item .dot-card-row-more').click(), 1`); await sleep(200)
+  // the row in the middle of the screen first: near the bottom edge the menu flips above, as it should (#133 gave it a second row)
+  await p.js(`(() => { const b = document.querySelector('.browse-item .dot-card-row-more'); b.scrollIntoView({ block: 'center' }); b.click(); return 1 })()`); await sleep(200)
   const menu = await p.js<{ below: boolean; focus: boolean; items: string[] }>(`(() => { const it = document.querySelector('.browse-item'), m = it.querySelector('.dot-card-menu'), c = it.querySelector('.dot-card')
     return { below: !!m && m.getBoundingClientRect().top >= c.getBoundingClientRect().bottom, focus: !!m && m.contains(document.activeElement), items: m ? [...m.querySelectorAll('[role^=menuitem]')].map(b => b.textContent) : [] } })()`)
   assert('browse: MORE opens its menu under the card, focus on its first item', menu.below && menu.focus && menu.items.includes('Download PNG'), JSON.stringify(menu))
