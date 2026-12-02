@@ -1,4 +1,4 @@
-import { lazy, Suspense, use, useCallback, useEffect, useId, useState } from 'react'
+import { lazy, Suspense, use, useCallback, useEffect, useId, useState, type CSSProperties } from 'react'
 import { DotWidget } from './DotWidget'
 import { CardRow } from './CardRow'
 import { widgetPath } from '../site/routes'
@@ -89,7 +89,9 @@ function LoadedBoard({ id, leaving }: { id: string; leaving: boolean }) {
   const live = useLiveData(board.sources)
   const blurbs = useBlurbs(), blurb = blurbs?.boardBlurbs[board.id as BoardId]
   // each grid cell is a slot: the card, then its quiet row (OPEN → and the card's actions, ./CardRow.tsx)
-  const cards = (map: (p: WidgetPreset) => WidgetPreset) => board.items.map((preset, i) => <div key={preset.id} className="dot-slot">
+  // a card with a taller phone form (#467) tells its slot that form's shape, so a wide board caps the slot by it
+  const cards = (map: (p: WidgetPreset) => WidgetPreset) => board.items.map((preset, i) => <div key={preset.id} className="dot-slot"
+    style={preset.narrow && { '--narrow-shape': `${preset.narrow.grid.cols} / ${preset.narrow.grid.rows}` } as CSSProperties}>
     <DotWidget type={preset.id} preset={map(preset)} tick={preset.clock ? tick : undefined} boardOrder={i}
       data={board.sources ? pick(live, preset.defaults) : undefined}
       {...(sharing ? { shared, sharedKeys: board.shared, onShared } : {})} {...cardMotion(i, board.columns, board.items.length, leaving)} />
