@@ -23,6 +23,8 @@
  * first card row's MORE, then "Make wallpaper", and captures the viewport once the maker's preview is drawn (#133).
  * `xray-dot` turns the xray flag on, X-rays the page with ⇧X and hovers the first card until the tooltip names a lit dot,
  * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
+ * `help` opens the `?` help sheet from the dock's help button (the viewport) and `pro` turns Pro mode on before the page
+ * loads (`localStorage['dot480:pro']`, src/site/pro.ts; off otherwise), e.g. `/@390@light@help@pro` (#35).
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
  * clicks it once (held 120 ms; a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495). All three capture
@@ -41,10 +43,10 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help']
 
 /** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
 const boardChunks = (): string[] => {
@@ -61,6 +63,8 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   'boards-top': { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')` },
   // the search button asks the command layer, which mounts once the page is idle (its dock is the sign)
   palette: { wait: `!!document.querySelector('.pal-dock:not(.dock-ghost)')`, press: '.topbar-search', open: `!!document.querySelector('.pal-item')` },
+  // the dock's help button (hidden on phones, where TOOLS › HELP opens the same sheet; a script click still reaches it)
+  help: { wait: `!!document.querySelector('.pal-dock .dock-help')`, press: '.pal-dock .dock-help', open: `!!document.querySelector('dialog.help-sheet[open] .about-keys')` },
   // after card-more (which `wallpaper` implies): the menu's "Make wallpaper", then the maker with its preview drawn (#133)
   wallpaper: { press: '.dot-card-menu [data-act="wallpaper"]', open: `!!document.querySelector('dialog.wall-scrim .wall-preview canvas[data-ready="1"]')`, then: `document.activeElement?.blur?.()` },
 }
@@ -206,6 +210,7 @@ try {
     await page.cdp('Page.navigate', { url: `${server.url}favicon.svg` }); await sleep(150)
     await page.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme: it.scheme, accent: it.accent }))})`).catch(() => {})
     await page.setFlags({ xray: it.opts.includes('xray') || it.opts.includes('xray-dot') ? true : null, make: it.opts.includes('make') ? true : null }).catch(() => {})
+    await page.js(it.opts.includes('pro') ? `localStorage.setItem('dot480:pro', 'on')` : `localStorage.removeItem('dot480:pro')`).catch(() => {})
     await page.js('window.__shotOld = 1').catch(() => {})
     if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })
     await page.cdp('Page.navigate', { url: new URL(it.route.slice(1), server.url).href })
