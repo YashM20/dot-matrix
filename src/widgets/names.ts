@@ -106,6 +106,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "lv-queen": ["Level 07", "game boss animated"],
   "lv-over": ["Game Over", "game animated"],
   "lv-scores": ["High Scores", "game scores animated"],
+  "lv-crest": ["Crest", "game driving physics animated"],
   "hb-thinking": ["THINKING", "ai agent status animated"],
   "hb-tool-running": ["TOOL RUNNING", "ai agent status animated"],
   "hb-awaiting-approval": ["AWAITING APPROVAL", "ai agent status animated"],

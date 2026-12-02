@@ -120,6 +120,11 @@ physicsChecks(assert)
 
 // C4) HIVE game: autopilot reaches the boss, input replay is bit-identical, frame budget (scripts/game.ts)
 gameChecks(assert)
+// #311) CREST: deterministic fixed step, flip = crash, dry tank, attract purity, reduced motion, best score, frame budget (scripts/crest.ts)
+{
+  const { crestChecks } = await import('./crest')
+  crestChecks(assert)
+}
 // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board (scripts/nca/checks.ts)
 ncaChecks(assert)
 // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board (scripts/algorithms.ts)

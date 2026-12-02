@@ -87,8 +87,8 @@ export function CardActions({ xrayOn, xray, onBoard, ...input }: CardActionsProp
       <PillButton label="LINK" title="Copy link" icon={<LinkIcon />} iconOnly onClick={act.link} />
       {share && <PillButton label="SHARE" title="Share" icon={<ShareIcon />} iconOnly onPointerDown={act.pressShare} onClick={act.share} />}
       {flag('make') && <PillButton label="REMIX" title="Remix in MAKE" icon={<RemixIcon />} onClick={act.remix} className="wp-remix" />}
-      {/* the levels board's cards are HIVE's screens: the game opens on its board (HiveStart reads ?play=1) */}
-      {w.board === 'levels' && <PillButton label="PLAY" title="Play HIVE" icon={<PlayIcon />} href="/levels/?play=1" />}
+      {/* the levels board's cards are HIVE's screens: the game opens on its board (HiveStart reads ?play=1); a game card (`keys`) plays in place */}
+      {w.board === 'levels' && !input.preset.keys && <PillButton label="PLAY" title="Play HIVE" icon={<PlayIcon />} href="/levels/?play=1" />}
     </Pill>
     <Pill className="wp-go">
       {xrayOn && <PillButton label="X-RAY" title="X-ray: how it works" icon={<XrayIcon />} onClick={act.xray} on={xray} className="wp-desk" />}

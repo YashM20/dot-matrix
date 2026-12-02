@@ -52,7 +52,7 @@ export interface Run {
   /** Frames since both wheels last touched. */
   air: number
   cam: [number, number]
-  /** Sound / juice events from the last step. */
+  /** Sound events since the caller last emptied the list (`crest:fuel`, `crest:crash`, …). */
   events: string[]
 }
 
@@ -159,7 +159,6 @@ function end(s: Run, why: Over) {
 
 /** One fixed 1/60 s step with the held buttons (`GAS` | `BRAKE`). After the end the rover rolls on, unpowered. */
 export function step(s: Run, buttons: number): void {
-  s.events.length = 0
   const live = !s.over, gas = live && !!(buttons & GAS) && s.fuel > 0, brake = live && !!(buttons & BRAKE) && !gas
   for (let k = 0; k < SUB; k++) substep(s, gas, brake)
   s.frame++
