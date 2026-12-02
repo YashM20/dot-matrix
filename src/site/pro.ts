@@ -4,6 +4,8 @@
  * Pro opens every MAKE "More" fold by default. Shaped for `useSyncExternalStore(subscribePro, isPro)`.
  * Plain module, no React: a palette command / help-sheet switch can call `setPro` / `togglePro`.
  */
+import { replaceUrl } from './safe-url'
+
 const KEY = 'dot480:pro'
 const listeners = new Set<() => void>()
 
@@ -23,6 +25,11 @@ export const isPro = (): boolean => value
 /** Turns Pro on or off for this visitor (persists in localStorage) and notifies subscribers. */
 export function setPro(on: boolean) {
   try { if (on) localStorage.setItem(KEY, 'on'); else localStorage.removeItem(KEY) } catch { /* private mode: this page only */ }
+  // the switch wins over a `?pro=` in the address, which would undo it on the next load (#35)
+  if (typeof location !== 'undefined') {
+    const q = new URLSearchParams(location.search)
+    if (q.has('pro')) { q.delete('pro'); const s = q.toString(); replaceUrl(`${location.pathname}${s ? `?${s}` : ''}${location.hash}`) }
+  }
   if (on === value) return
   value = on
   listeners.forEach(l => l())

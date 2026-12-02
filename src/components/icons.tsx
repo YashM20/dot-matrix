@@ -45,6 +45,8 @@ export const ThemeIcon = () => <Svg><circle cx="12" cy="12" r="10" /><path d="M1
 export const ChevronRightIcon = () => <Svg><path d="m9 18 6-6-6-6" /></Svg>
 /** lucide: search (the dock's command palette button) */
 export const SearchIcon = () => <Svg><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></Svg>
+/** lucide: circle-help (the dock's `?` help sheet, #35) */
+export const HelpIcon = () => <Svg><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></Svg>
 /** lucide: heart (LIKE; filled with currentColor once liked, so it takes the control's colour and never an emoji red) */
 export const HeartIcon = ({ filled = false }: { filled?: boolean }) => <Svg fill={filled ? 'currentColor' : 'none'}><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></Svg>
 /** lucide: lock (the editor's locked layer or frame) */

@@ -5,7 +5,7 @@
  * `<dialog>` (`useModal`, #352): the page behind is inert, and focus goes back to the opener on close. On phones it
  * is a sheet, and a history entry while open, so Back closes it (src/site/history.ts, #38).
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { rank } from './fuzzy'
 import { allBoards, paletteItems, type CommandApi, type PaletteItem } from './api'
 import type { BoardDef } from '../../widgets/manifest'
@@ -14,7 +14,7 @@ import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
 import { track } from '../../site/analytics'
 import { sheetEntry } from '../../site/history'
-import { isPro } from '../../site/pro'
+import { isPro, subscribePro } from '../../site/pro'
 import { forPlatform } from '../../site/keys'
 
 function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode {
@@ -48,10 +48,11 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   const [boards, setBoards] = useState<BoardDef[]>([])
   useEffect(() => { let live = true; allBoards().then(b => { if (live) setBoards(b) }, () => {}); return () => { live = false } }, [])
   const [touch] = useState(coarse)
+  // Pro switched in the help sheet or another tab: the open list follows
+  const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => {
-    const pro = isPro()
-    return paletteItems(hoveredCard, boards).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
-  }, [hoveredCard, boards])
+    return paletteItems(hoveredCard, boards, pro).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
+  }, [hoveredCard, boards, pro])
   const results = useMemo(() => rank(items, query, 60), [items, query])
   const sel = Math.min(index, Math.max(0, results.length - 1))
   const optionId = (i: number) => `${base}-o${i}`

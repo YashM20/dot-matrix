@@ -4,7 +4,6 @@
  * engine's dot type, MATRIX as the mono label beside it (#34).
  */
 import { useState } from 'react'
-import { SHELL_KEYS, SHORTCUTS, URL_PARAMS, type Shortcut } from '../site/shortcuts'
 import { Changelog } from './Changelog'
 import { useFlag } from '../site/useFlag'
 import { useBlurbs } from './useBlurbs'
@@ -12,13 +11,7 @@ import { ConceptCredit } from './ConceptCredit'
 import { BoardTitle } from './DotName'
 import { useAboutAnchors } from './aboutAnchors'
 import { NextIcon } from './icons'
-import { KeyWords } from './KeyWords'
-
-/** `spoken`: the keys are keyboard keys, so readers hear them as words (KeyWords); URL rows are read as written. */
-const Keys = ({ title, rows, spoken = false }: { title: string; rows: readonly Shortcut[]; spoken?: boolean }) => <div className="about-keys">
-  <h3>{title}</h3>
-  <dl>{rows.map(r => <div key={r.keys}><dt><kbd>{spoken ? <KeyWords keys={r.keys} /> : r.keys}</kbd></dt><dd>{r.does}</dd></div>)}</dl>
-</div>
+import { KeyTables } from './KeyTables'
 
 /** `onGo` opens the changelog's in-app links in place (App's view state). */
 export function About({ onGo }: { onGo?: (href: string) => void }) {
@@ -26,11 +19,7 @@ export function About({ onGo }: { onGo?: (href: string) => void }) {
   useAboutAnchors()
   // touch screens fold the key tables away (#41, X3): ABOUT opens on what this is, the essay and the changelog
   const [coarse] = useState(() => matchMedia('(pointer: coarse)').matches)
-  const keys = <div className="about-cols" id="shortcuts">
-    <Keys title="KEYBOARD" rows={SHORTCUTS} spoken />
-    <Keys title="URL" rows={make ? URL_PARAMS : URL_PARAMS.filter(r => !r.keys.startsWith('?make'))} />
-    <Keys title="DOT SHELL (TYPE HELP)" rows={SHELL_KEYS} spoken />
-  </div>
+  const keys = <div className="about-cols" id="shortcuts"><KeyTables make={make} /></div>
   return <>
     <section className="about-intro" aria-labelledby="about-title">
       <BoardTitle title="ABOUT: MATRIX" id="about-title" />
