@@ -1,6 +1,15 @@
 # POLISH-PLAN: refine, fix and patch the site
 
-> **Status (2026-10-28):** planned, queued after round 2. Audited on `feat/round2` at `7737a20` (T3 grids and the essay / legal / X-ray theming included). Since then (2026-11-06): P0 (the probes, #37, PR #113) and its CSS fixes (PR #119), the P3-A token sweep (#45, PR #110) and the P2-A width fix (PR #106, #42 still open) are built. The other P1 to P3 issues are open in Backlog; the CP5 hill climb (#189) covers the current UI polish.
+> **Status (2026-12-02): built.** Every P0 to P3 issue is closed: #37 to #46, with #405 for the essay keys and ABOUT anchors split out of #43. Only #47 (U6, three short sessions with people) stays open; it belongs to `docs/UX-PLAN.md`. Audited on `feat/round2` at `7737a20` on 2026-10-28.
+>
+> **Built differently from this plan:**
+> - The intro × stays next to the intro (C12): #179 kept it.
+> - The dot shell has no dock button on any pointer (C6, C7). The backtick key and the palette's "Open the dot shell" row reach it (#41).
+> - The essay has one label everywhere: HOW IT WORKS (X2, #41). Each board ends with a HOW IT WORKS button next to NEXT BOARD (N2, #39).
+> - On coarse pointers the fold "For keyboards and links" also holds the DOT SHELL table (X3, #41). There is still no visible Pro switch; that is #35.
+> - ABOUT's jump row reads CREDITS · SHORTCUTS · CHANGELOG · COMING UP, after the section headings, in place of WHAT · ESSAY · KEYS · LOG (X4). The changelog shows the latest three releases and folds the rest under OLDER RELEASES (#405).
+> - Essay figures all load on the first Tab on a post, in place of a focusable stand-in per figure (#405).
+> - The header's dotted hairline shows only once the page is scrolled (#39). ABOUT's URL table still stacks at 760 px; at 768 px no key runs into its description (#44).
 > **Asked for (owner):** "refine the product, fix issues and patch things": spacing, padding, overlap, out-of-bounds, text wrapping; layout; navigation; sticky header and footer; options that don't help anyone; and a direct way to reach the essay. Already planned items are referenced, not re-planned: `docs/LAYOUT-THEME-PLAN.md` (T3 grids, T5 picker, T6 type and contrast) and `docs/UX-PLAN.md` (U5, U6, §7 taste session).
 
 ## 0. Evidence
