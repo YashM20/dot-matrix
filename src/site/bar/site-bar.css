@@ -43,8 +43,13 @@ html {
   }
 }
 
+/* the hairline only once the page has scrolled, as on the app's header (#39); the border stays, so nothing moves */
+@container not scroll-state(scrollable: top) {
+  .site-bar { border-image-source: none; border-bottom-color: transparent }
+}
+
 .site-bar a { text-decoration: none }
-.site-bar .brand { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; color: var(--value) }
+.site-bar .brand { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--tap-min); color: var(--value) }
 .site-bar-nav { display: flex; align-items: center; gap: var(--space-5); margin-inline-start: auto }
 .site-bar-place { display: flex; align-items: center; gap: var(--space-4) }
 :is(.site-bar-nav, .site-bar-place, .bar-contents-site) a { color: var(--mute); padding-block: var(--space-2) }
