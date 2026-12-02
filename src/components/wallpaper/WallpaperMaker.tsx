@@ -111,7 +111,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
       if (c.width !== w) c.width = w
       if (c.height !== h) c.height = h
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = src.background; ctx.fillRect(0, 0, w, h)
-      ctx.setTransform(s, 0, 0, s, 0, 0); renderCanvas(ctx, src.frame(animated ? boardTime() : 0))
+      ctx.setTransform(s, 0, 0, s, 0, 0); src.underlay?.(ctx); renderCanvas(ctx, src.frame(animated ? boardTime() : 0))
       c.dataset.ready = '1'
     }
     const ro = new ResizeObserver(paint)

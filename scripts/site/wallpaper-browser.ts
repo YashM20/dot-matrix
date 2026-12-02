@@ -1,12 +1,13 @@
 /**
  * WALLPAPER probe (#133) in headless Chrome over CDP (scripts/lib/cdp.ts), on a board (HENRY):
  *  - mouse: a card row's MORE has "Make wallpaper"; it opens the maker as a modal dialog with the preview drawn;
- *  - the PNG at a phone preset (Pixel 9) downloads at exactly 1080 × 2424 (its IHDR), and is kept for the PR;
+ *  - the PNG at a phone preset (Pixel 9) downloads at exactly 1080 × 2424 (its IHDR); Pixel 9 and 1440p, dark and light,
+ *    are kept for the PR (`home-<size>-<scheme>.png`);
  *  - a 4K PNG downloads at 3840 × 2160 within its budget (click to file);
  *  - VIDEO on MEDICAL MONITOR (a 2.8 s loop) downloads one whole loop: the file's duration is the loop's frames at
  *    the clip's fps (WebM where Chrome records it, else MP4 or GIF);
  *  - keyboard: MORE, ↓ to the item, Enter opens the maker with focus on CARD; Tab stays inside; Escape closes back on MORE;
- *  - ⌘K: "Make a wallpaper" opens it too;
+ *  - ⌘K: "Make a wallpaper" opens it too, and so does the widget page's MORE, on that page's card;
  *  - reduced motion: the format starts on PNG;
  *  - touch (390 × 844): a tap opens it as a sheet inside the screen, the close and download targets are 44 px.
  * Files go to `.snapshots/wallpaper/` (the CI probe artifact). Needs a build: `npx vite build`, then
@@ -93,9 +94,16 @@ try {
   let t = Date.now() - 1000
   const phone = await download(p, t)
   const phoneDims = phone.file ? ihdr(phone.file) : undefined
-  if (phone.file) copyFileSync(phone.file, join(OUT, 'phone-pixel9-1080x2424.png'))
   assert('wallpaper: the Pixel 9 PNG downloads at exactly 1080 × 2424', !!phoneDims?.png && phoneDims.w === 1080 && phoneDims.h === 2424 && phone.info?.kind === 'png',
     JSON.stringify({ phoneDims, info: phone.info, downloads: p.downloads }))
+  // the PR's downloads: a phone and a screen, dark and light (the empty grid shows in both)
+  for (const scheme of ['DARK', 'LIGHT']) for (const size of ['pixel', '1440p']) {
+    await radio(p, 'Scheme', scheme)
+    await setValue(p, '.wall-row select:not([data-autofocus])', size)
+    await sleep(400)
+    const got = await download(p, Date.now() - 1000)
+    if (got.file) copyFileSync(got.file, join(OUT, `home-${size}-${scheme.toLowerCase()}.png`))
+  }
 
   // 4K, in budget
   await setValue(p, '.wall-row select:not([data-autofocus])', '4k')
@@ -155,6 +163,17 @@ try {
   const fromPalette = await p.waitFor(OPEN, 15000)
   assert('wallpaper: ⌘K "Make a wallpaper" opens the maker', /^Make a wallpaper/.test(row) && fromPalette, `"${row}" ${fromPalette}`)
   await p.shot(join(OUT, 'desktop-1280.png'))
+  await p.key('Escape', 'Escape', 27)
+
+  // the widget page's MORE: "Make wallpaper" opens the maker on that page's card
+  await p.cdp('Page.navigate', { url: `${base}widget/timer/` })
+  const wpReady = await p.waitFor(`!!document.querySelector('.wp-more-btn') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
+  await click(p, '.wp-more-btn')
+  const wpItem = await p.waitFor(`[...document.querySelectorAll('.wp-more [role=menuitem]')].some(b => b.textContent === 'Make wallpaper')`, 5000)
+  await p.js(`[...document.querySelectorAll('.wp-more [role=menuitem]')].find(b => b.textContent === 'Make wallpaper')?.click(), 1`)
+  const wpOpen = await p.waitFor(OPEN, 20000)
+  const wpCard = await p.js<string>(`document.querySelector('.wall-row select[data-autofocus]')?.value ?? ''`)
+  assert('wallpaper: the widget page MORE has "Make wallpaper", which opens the maker on the page card', wpReady && wpItem && wpOpen && wpCard === 'timer', JSON.stringify({ wpReady, wpItem, wpOpen, wpCard }))
   await p.key('Escape', 'Escape', 27)
   await p.close(); page = undefined
 
