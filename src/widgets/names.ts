@@ -262,4 +262,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "tree-timelines": ["World Tree", "tree world tree timelines branches roots growth space colonisation l-system animated control"],
   "frames-rain": ["Rain Window", "rain window city night bokeh drops fog anime background animated control"],
   "frames-city": ["Night City", "city night skyline towers river train traffic beacon anime background animated control"],
+  "arc-knock": ["Knock", "game rhythm memory beat tap keyboard control animated"],
+  "arc-hopline": ["Hopline", "game runner one button reflex rails keyboard control animated"],
+  "arc-poise": ["Poise", "game puzzle balance turn based keyboard control animated"],
 }
