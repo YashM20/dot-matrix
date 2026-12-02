@@ -163,19 +163,20 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
           <canvas ref={canvas} role="img" aria-label={`Preview: ${preset?.name ?? 'card'} on a ${size.w} by ${size.h} wallpaper`} />
         </figure>
         <div className="wall-form theme-ctl">
-          <label className="wall-row"><span>CARD</span>
-            <select className="field" data-autofocus value={id} onChange={e => { setId(e.currentTarget.value); setMissing(false); setNote('') }} disabled={busy}>
+          {/* rows are divs: the site's global `label` rule is a three-column grid (chrome.css) */}
+          <div className="wall-row"><span id={`${titleId}-card`}>CARD</span>
+            <select className="field" aria-labelledby={`${titleId}-card`} data-autofocus value={id} onChange={e => { setId(e.currentTarget.value); setMissing(false); setNote('') }} disabled={busy}>
               {CARDS.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-          </label>
-          <label className="wall-row"><span>SIZE</span>
-            <select className="field" value={sizeId} onChange={e => { setSizeId(e.currentTarget.value); setNote('') }} disabled={busy}>
+          </div>
+          <div className="wall-row"><span id={`${titleId}-size`}>SIZE</span>
+            <select className="field" aria-labelledby={`${titleId}-size`} value={sizeId} onChange={e => { setSizeId(e.currentTarget.value); setNote('') }} disabled={busy}>
               {(['Phone', 'Screen'] as const).map(g => <optgroup key={g} label={g}>
                 {SIZES.filter(s => s.group === g).map(s => <option key={s.id} value={s.id}>{s.label} · {s.w} × {s.h}</option>)}
               </optgroup>)}
               <option value={CUSTOM}>Custom</option>
             </select>
-          </label>
+          </div>
           {sizeId === CUSTOM && <div className="wall-custom">
             <input className="field" type="number" inputMode="numeric" min={240} max={7680} step={2} aria-label="Width in pixels" value={custom.w}
               onChange={e => setCustom(c => ({ ...c, w: e.currentTarget.value }))} onBlur={() => setCustom({ w: String(size.w), h: String(size.h) })} disabled={busy} />

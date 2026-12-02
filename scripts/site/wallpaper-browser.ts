@@ -34,9 +34,16 @@ async function click(p: Page, sel: string, touch = false) {
   else { await p.mouse('mouseMoved', c.x, c.y, 0); await p.mouse('mousePressed', c.x, c.y); await p.mouse('mouseReleased', c.x, c.y) }
   return true
 }
-/** Sets a React-controlled select or input as a person would (the native setter, then the event React listens to). */
-const setValue = (p: Page, sel: string, v: string, ev = 'change') => p.js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
-  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event(${JSON.stringify(ev)}, { bubbles: true })); el.dispatchEvent(new Event('blur')); return 1 })()`)
+/** Sets a React-controlled select or input as a person would (the native setter, then the event React listens to),
+ * once it is there and enabled; throws with the selector when it never is, so the log names the step. */
+async function setValue(p: Page, sel: string, v: string, ev = 'change') {
+  const q = JSON.stringify(sel)
+  if (!(await p.waitFor(`!!document.querySelector(${q}) && !document.querySelector(${q}).disabled`, 15000))) throw new Error(`setValue: no enabled ${sel}`)
+  const now = await p.js<string>(`(() => { const el = document.querySelector(${q}); const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event(${JSON.stringify(ev)}, { bubbles: true })); return el.value })()`)
+  if (now !== v) throw new Error(`setValue: ${sel} is "${now}", not "${v}"`)
+  await sleep(150)
+}
 const radio = (p: Page, group: string, text: string) => p.js<boolean>(`(() => { const b = [...document.querySelectorAll('.wall [role=radiogroup][aria-label=${JSON.stringify(group)}] [role=radio]')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b })()`)
 const OPEN = `!!document.querySelector('dialog.wall-scrim:modal .wall-preview canvas[data-ready="1"]')`
 /** The newest file Chrome finished in the download folder (it names them by guid). */
