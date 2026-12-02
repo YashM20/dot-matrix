@@ -124,6 +124,8 @@ function CommandLayer(props: CommandLayerProps) {
     if (ready) return
     const go = () => setWoken(true)
     const onKey = (e: KeyboardEvent) => {
+      // a bare modifier (the Shift of ?, the ⌘ of ⌘K) waits for the key it modifies, so that key is the one replayed
+      if (/^(Shift|Control|Meta|Alt)$/.test(e.key)) return
       const editing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
       if (layerKey(e) && !(editing && !e.metaKey && !e.ctrlKey)) {
         if (e.metaKey || e.ctrlKey) e.preventDefault() // keep the browser's own ⌘K / Ctrl-K away
@@ -131,7 +133,7 @@ function CommandLayer(props: CommandLayerProps) {
       }
       go()
     }
-    window.addEventListener('keydown', onKey, { once: true })
+    window.addEventListener('keydown', onKey)
     const unwake = onLayerWake(go) // a tap on the phone tab bar's TOOLS / SEARCH
     return () => { window.removeEventListener('keydown', onKey); unwake() }
   }, [ready])
