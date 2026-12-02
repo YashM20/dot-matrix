@@ -4,13 +4,13 @@
   "frames-rain": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "ec2fc3a3",
-    "dots": 13915
+    "hash": "1143b06c",
+    "dots": 13322
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "c5f76861",
-    "dots": 13907
+    "hash": "38bc4eea",
+    "dots": 13285
    }
   },
   "frames-city": {
