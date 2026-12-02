@@ -1,0 +1,2 @@
+visitor: NIGHT CITY's sky glow now stays above the skyline and its red haze reads as a soft glow, and the rain window's towers have clean edges against the glow.
+engineering: FRAMES polish (#467, PR #481): the city glow fades below a smoothed roofline, the cloud red and street haze are soft halftones, rain window tower edges are exact to the cell, and scripts/frames-look.ts checks each fix; the phone crop stays open.
