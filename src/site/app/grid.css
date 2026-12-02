@@ -28,6 +28,11 @@
   --card-min: var(--card-min-hero)
 }
 
+/* a hero board of one card (WORLD TREE) gives it the whole row: the slot grows to --card-max, centred */
+.board-grid[data-density="hero"] > .dot-slot:only-child {
+  grid-column: 1 / -1
+}
+
 /* pair: two wide cards a row at every CARD SIZE (boards of two showpieces), one column below two hero cards'
    width. Once a column outgrows --card-max, each card sits at its column's inner edge, so the two stay one gap
    apart in the middle of the row instead of drifting to the frame's edges */
@@ -108,7 +113,7 @@
    3 in the frame, so no cap reaches it. Two columns never orphan (a pair board keeps an even count). ALL's grid (`.browse-grid`, every card, standard)
    is a board-grid container too and takes the standard rules. */
 @container board-grid (1052px <= width) {
-  :root:not([data-grid="ruled"]) .board-grid[data-density="hero"] > :nth-child(3n+1):last-child {
+  :root:not([data-grid="ruled"]) .board-grid[data-density="hero"] > :nth-child(3n+1):last-child:not(:only-child) {
     translate: calc(1 * (100% + var(--spacing-cardGap)))
   }
 }

@@ -1,11 +1,14 @@
 /**
- * The world tree's frame (#454): the bark lattice, the twigs, blossoms and sprigs as sites, the pulses, the red glow.
+ * The world tree's frame (#454, #456): the bark lattice, the twigs, canopy and sprigs as sites, the pulses, the glow.
  * Pure in its input: the card (`./tree.ts`) decides what is shown when; this file only draws it.
- * - Bark: the baked braid (`tree-grow.ts`), strands `idle` and grooves `mid`, roots `mid` fading to `faint`. The core
- *   glows `active` / `activeDim` in the grooves and lights the strands beside it `value`; a pulse head is `active`, its
- *   tail `value`; the hovered path is `value`.
- * - Blossoms, backlight and mist (`tree-bloom.ts`) fill the crown and the air, in greys; drawn after the branches.
- * - Twigs: one site per node, sized by pipe thickness in five steps. Sprigs: fine sites, `mid` and `faint` mixed.
+ * - Bark: the baked braid (`tree-grow.ts`): on the trunk the rope in front `idle`, the ones behind `mid`, the grooves
+ *   `faint`; crown limbs a step darker than the blossoms they hold; roots fading to `faint`. The glow (the core, and
+ *   each pulse as it climbs) is `active` at its heart and `activeDim` round it, in the grooves and on the ropes behind,
+ *   and lights the ropes in front `value`; the hovered path is `value`.
+ * - Canopy, backlight and mist (`tree-bloom.ts`) fill the crown and the air, in greys; drawn after the branches, so
+ *   the stout branches show through the blossoms (thin twigs inside a clump hide under it).
+ * - Twigs: one site per node, sized by pipe thickness in five steps; a pulse's head is `active`, then `activeDim`, then
+ *   a `value` tail. Sprigs: fine sites, `mid` and `faint` mixed.
  * - A timeline draws in its own tone (the newest `value`, then `idle`, `mid`, `faint` as it ages).
  * - Every site is kept clear of the ones placed before it (`Cull`), so dots of any layer never touch.
  */
@@ -13,16 +16,18 @@ import { hash01 } from '../../engine/math'
 import { dsin } from '../../engine/noise'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor } from '../types'
-import { GROUND, K, LIMB_R, NX, NY, ORIGIN, bark, barkDist, barkNode, crown, crownSprigs, onBark, owner, radiusOf, roots, xOf, yOf, type Branches, type Pt, type Sprigs, type Timeline } from './tree-grow'
-import { backlight, blooms, core, mist } from './tree-bloom'
+import { GROUND, K, LIMB_R, NX, NY, ORIGIN, ROOT_R, bark, barkAcross, barkDist, barkNode, crown, crownSprigs, onBark, owner, radiusOf, roots, xOf, yOf, type Branches, type Pt, type Sprigs, type Timeline } from './tree-grow'
+import { backlight, canopy, core, covered, mist } from './tree-bloom'
 
 const T = layoutFor(TILE)
 
 // ── pulses ────────────────────────────────────────────────────────────────────
 /** Three pulses a loop, 10 s apart: each rises from the root tips, climbs the trunk and runs out to the crown. */
-export const PULSE_EVERY = 10, PULSE_SPEED = 30, PULSE_W = 10, PULSE_HEAD = 3.5
+export const PULSE_EVERY = 10, PULSE_SPEED = 30, PULSE_W = 12, PULSE_HEAD = 3
 /** The core breathes on a 10 s cycle (three a loop); a blossom keeps a pulse's red this far behind the front (cells). */
 export const CORE_BREATH = 10, BLOOM_CATCH = 24
+/** Above this row the bark is crown limbs, drawn a step darker than the blossoms they hold. */
+const FORK = 70
 let rootDepth = 0, crownReach = 0
 for (let i = 0; i < roots.count; i++) rootDepth = Math.min(rootDepth, roots.dist[i])
 for (let i = 0; i < crown.count; i++) crownReach = Math.max(crownReach, crown.dist[i])
@@ -111,8 +116,10 @@ export function tipOf(s: Shown): number {
 const TONES: Tone[] = ['faint', 'mid', 'idle', 'value']
 /** Per crown node this frame: its tone index in TONES, or −1 while hidden (a timeline not grown that far). */
 const vis = new Int8Array(crown.count)
-/** Pulse at path distance d: 2 = the head (red), 1 = the tail, 0 = none. */
-const pulseAt = (fronts: number[], d: number) => { let p = 0; for (const f of fronts) if (d <= f && d > f - PULSE_W) p = Math.max(p, f - d < PULSE_HEAD ? 2 : 1); return p }
+/** Pulse at path distance d: 3 = the head (red), 2 = just behind it (dim red), 1 = the tail, 0 = none. */
+const pulseAt = (fronts: number[], d: number) => { let p = 0; for (const f of fronts) if (d <= f && d > f - PULSE_W) p = Math.max(p, f - d < PULSE_HEAD ? 3 : f - d < 2.2 * PULSE_HEAD ? 2 : 1); return p }
+/** A pulse's glow on the bark at path distance d: 1 at its front, fading behind it. */
+const pulseGlow = (fronts: number[], d: number) => { let g = 0; for (const f of fronts) if (d <= f + 1.5 && d > f - PULSE_W) g = Math.max(g, 1 - Math.max(0, f - d) / PULSE_W); return g }
 
 export function drawTree(f: TreeFrame): Layer[] {
   const still = f.lt === null, fronts = still ? [] : pulseFronts(f.lt!), b = new Buckets(), out: Layer[] = []
@@ -128,20 +135,31 @@ export function drawTree(f: TreeFrame): Layer[] {
   const toneAt = (at: number): Tone | null => {
     const n = barkNode[at]
     if (n < 0) return null
-    // the core glows red in the grooves between the strands and lights the strands beside it
-    const g = core[at] * breathe * (.75 + .25 * hash01(at, 5, 454)), p = fronts.length ? pulseAt(fronts, barkDist[at]) : 0, groove = bark[at] < .62
-    if ((groove && g > .62) || p === 2) return 'active'
-    if (groove && g > .32) return 'activeDim'
-    if (g > .3 || p === 1) return 'value'
+    // the glow (the core, and a pulse as it climbs) is red in the grooves between the strands, hot at its heart and
+    // dim round it, and lights the strands beside it
+    const w = bark[at], groove = w < .3, behind = w < .55, front = w >= .66, h = hash01(at, 5, 454), jit = .8 + .2 * h
+    const g = core[at] * breathe * jit
+    const pg = fronts.length ? pulseGlow(fronts, barkDist[at]) * Math.max(0, 1 - Math.abs(barkAcross[at]) / .55) * jit : 0
+    // red in the grooves and on the ropes behind: hot at the heart, dim round it, a sparse dim fringe as it fades
+    if ((groove && (g > .5 || pg > .65)) || (behind && g > .5)) return 'active'
+    if ((behind && (g > .22 || pg > .3)) || (groove && g > .08 && h < .55)) return 'activeDim'
+    // the ropes beside the glow catch its light
+    if (g > .3 || pg > .3) return 'value'
     if (f.path && (n < crown.count ? f.path.crown[n] : f.path.roots[n - crown.count]) === 1) return 'value'
-    // a braid: the strands idle, the grooves between them mid
-    return n < crown.count ? (bark[at] < .62 ? 'mid' : 'idle') : yOf((at / NX) | 0) > GROUND + 14 ? 'faint' : 'mid'
+    // a braid: the strand in front idle, the one behind mid, the grooves between them faint
+    if (n >= crown.count) return yOf((at / NX) | 0) > GROUND + 14 || groove ? 'faint' : 'mid'
+    return yOf((at / NX) | 0) < FORK ? (front ? 'mid' : 'faint') : front ? 'idle' : groove ? 'faint' : 'mid'
   }
-  const field: Field = (u, v) => { const at = idx(u, v), w = bark[at]; if (!w) return 0; const t = toneAt(at); return t === 'idle' || t === 'mid' || t === 'faint' ? w : t === 'value' ? Math.max(w, .5) : Math.min(1, .45 + .55 * Math.max(core[at] * breathe, .5)) }
+  const field: Field = (u, v) => {
+    const at = idx(u, v), w = bark[at]
+    if (!w) return 0
+    const t = toneAt(at)
+    return t === 'active' ? .85 : t === 'activeDim' ? .7 : t === 'value' ? Math.max(w, .6) : w
+  }
   out.push({ field, lattice: K, origin: ORIGIN, toneOf: (_v, u, v) => toneAt(idx(u, v)) ?? undefined })
   // which crown nodes show this frame, in what tone
   for (let i = 0; i < crown.count; i++) vis[i] = owner[i] >= 0 ? -1 : 2
-  const twigTone = (base: Tone, d: number): Tone => { const p = pulseAt(fronts, d); return p === 2 ? 'active' : p === 1 && base !== 'faint' ? 'value' : base }
+  const twigTone = (base: Tone, d: number): Tone => { const p = pulseAt(fronts, d); return p === 3 ? 'active' : p === 2 ? 'activeDim' : p === 1 && base !== 'faint' ? 'value' : base }
   // timelines (newest first, so their dots win the space)
   const shows = [...f.shows].sort((a, c) => (a.tone === 'value' ? -1 : 0) - (c.tone === 'value' ? -1 : 0))
   for (const s of shows) {
@@ -157,21 +175,27 @@ export function drawTree(f: TreeFrame): Layer[] {
   const twigs = (set: Branches, cover: Uint8Array, marks: Uint8Array | undefined, base: Tone, skip?: Int8Array) => {
     for (let i = 1; i < set.count; i++) {
       if ((skip && skip[i] >= 0) || cover[i]) continue
+      if (set === crown && covered[i] > .3 && set.thick[i] < 2.4 && marks?.[i] !== 1) continue
       const th = set.thick[i], deep = set === roots && set.y[i] > GROUND + 14
-      const tone = marks?.[i] === 1 ? 'value' : th >= 2.4 || radiusOf(set, i) >= LIMB_R * .8 ? base : step(base)
+      const tone = marks?.[i] === 1 ? 'value' : th >= 2.4 || radiusOf(set, i) >= (set === roots ? ROOT_R : LIMB_R) * .8 ? base : step(base)
       b.add(set.x[i], set.y[i], twigSize(th), twigTone(deep ? 'faint' : tone, set.dist[i]))
     }
   }
-  twigs(crown, onBark.crown, f.path?.crown, 'idle', owner)
-  // blossom clumps: heart idle with a few bright, rim faint; a clump on an ageing timeline dims with it
-  for (let q = 0; q < blooms.x.length; q++) {
-    const c = blooms.clump[q], a = blooms.anchor[c], v = vis[a]
+  twigs(crown, onBark.crown, f.path?.crown, 'mid', owner)
+  // the canopy: a clump's heart idle, brighter toward the backlight, its rim faint; blossoms on an ageing timeline dim
+  // with it; a clump that catches a pulse glows red from its heart out, then fades back to grey as the pulse passes
+  for (let q = 0; q < canopy.x.length; q++) {
+    const a = canopy.node[q], v = vis[a]
     if (v < 0) continue
-    const rank = blooms.rank[q], arrived = blooms.red[c] && fronts.some(fr => fr - crown.dist[a] >= 0 && fr - crown.dist[a] < BLOOM_CATCH)
-    let t = rank < .38 ? (hash01(q, 3, 454) < .2 ? 3 : 2) : rank < .72 ? 1 : 0
-    t -= v === 1 ? 1 : v === 0 ? 2 : 0
-    if (arrived && rank < .5) b.add(blooms.x[q], blooms.y[q], blooms.size[q], rank < .2 ? 'active' : 'activeDim')
-    else if (t >= 0) b.add(blooms.x[q], blooms.y[q], blooms.size[q], TONES[t])
+    const d = canopy.d[q], l = canopy.l[q], h = hash01(q, 3, 454)
+    const t = Math.min(l > .55 ? 3 : 2, Math.floor(.8 + d * 1.9 + l * 2.1 + (h - .5) * .7)) - (v === 1 ? 1 : v === 0 ? 2 : 0)
+    let glow: Tone | null = null
+    if (canopy.red[canopy.clump[q]]) for (const fr of fronts) {
+      const age = (fr - crown.dist[a]) / BLOOM_CATCH
+      if (age >= 0 && age < 1 && d > .3 + .55 * age) glow = d > .62 + .3 * age && h < .6 ? 'active' : 'activeDim'
+    }
+    if (glow) b.add(canopy.x[q], canopy.y[q], canopy.size[q], glow)
+    else if (t >= 0) b.add(canopy.x[q], canopy.y[q], canopy.size[q], TONES[t])
   }
   twigs(roots, onBark.roots, f.path?.roots, 'mid')
   // the visitor's timelines' sprigs, then the standing crown's
@@ -180,11 +204,11 @@ export function drawTree(f: TreeFrame): Layer[] {
     const i = s.tl.nodes[k]
     for (let q = s.sprigs.start[i]; q < s.sprigs.end[i]; q++) b.add(s.sprigs.x[q], s.sprigs.y[q], SPRIG, step(s.tone))
   }
-  for (let i = 1; i < crown.count; i++) if (vis[i] >= 0) for (let q = crownSprigs.start[i]; q < crownSprigs.end[i]; q++) b.add(crownSprigs.x[q], crownSprigs.y[q], SPRIG, hash01(q, 7, 454) < .4 ? 'mid' : 'faint')
+  for (let i = 1; i < crown.count; i++) if (vis[i] >= 0 && covered[i] < .2) for (let q = crownSprigs.start[i]; q < crownSprigs.end[i]; q++) b.add(crownSprigs.x[q], crownSprigs.y[q], SPRIG, hash01(q, 7, 454) < .4 ? 'mid' : 'faint')
   // backlight behind the crown's centre, the ground, then the mist
-  for (let q = 0; q < backlight.x.length; q++) { const k = backlight.k[q]; b.add(backlight.x[q], backlight.y[q], k < .4 ? 1 : k < .7 ? .8 : .6, k < .22 ? 'value' : k < .5 ? 'idle' : k < .8 ? 'mid' : 'faint') }
+  for (let q = 0; q < backlight.x.length; q++) { const k = backlight.k[q]; b.add(backlight.x[q], backlight.y[q], k < .35 ? 1 : k < .65 ? .8 : .6, k < .25 ? 'value' : k < .5 ? 'idle' : k < .8 ? 'mid' : 'faint') }
   for (let x = 2; x <= 142; x += 2.2) b.add(x, GROUND + .5, hash01(Math.round(x * 10), 5, 454) < .3 ? .8 : .6, hash01(Math.round(x * 10), 9, 454) < .3 ? 'mid' : 'faint')
-  for (let q = 0; q < mist.x.length; q++) b.add(mist.x[q], mist.y[q], mist.k[q] > .6 ? .6 : .5, 'faint')
+  for (let q = 0; q < mist.x.length; q++) b.add(mist.x[q], mist.y[q], mist.k[q] > .7 ? .8 : mist.k[q] > .45 ? .6 : .5, 'faint')
   out.push(...b.layers())
   if (red) out.push(layer(T.dots([red], RED), 'active'))
   return out

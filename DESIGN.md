@@ -247,7 +247,7 @@ Boards declare intent, not columns. `BoardMeta.density` (`src/widgets/manifest.t
 
 | Density | `--card-min` | For | Boards |
 |---|---|---|---|
-| `hero` | 340 px | a few cards that want size: showpieces, cameras, lock screens | lock, algorithms, sim, live, mirror, scope, squares |
+| `hero` | 340 px | a few cards that want size: showpieces, cameras, lock screens. A hero board of one card gives it the whole row, so it grows to `--card-max`, centred | lock, algorithms, sim, live, mirror, scope, squares, tree (one card) |
 | `pair` | 340 px | boards of two showpieces (keep the count even): two wide cards a row at every CARD SIZE, drawn together at the middle of the row, one column below 2 × 340 px | ir, gpu, heal |
 | `standard` | 240 px | the default | every other board (home, components, surfaces, ...) |
 | `dense` | 200 px | dashboards and boards of small tiles, 4 a row at LARGE; a short last row centres (physics has 5, so its fifth card sits in the middle) | deerflow12 (12), audio (8), departures (6), physics (5), workshop (4) |
