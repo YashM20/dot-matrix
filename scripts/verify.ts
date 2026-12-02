@@ -393,6 +393,12 @@ shareChecks(assert)
   highlightChecks(assert)
 }
 
+// blog posts (#77): every card and program figure a markdown post asks for loads, flag-gated posts stay out (scripts/verify/blog-posts.ts)
+{
+  const { blogPostChecks } = await import('./verify/blog-posts')
+  blogPostChecks(assert)
+}
+
 // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives (scripts/shape.ts)
 {
   const { shapeChecks } = await import('./shape')

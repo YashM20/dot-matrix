@@ -1,6 +1,6 @@
 # WRITING: how visitor text should sound
 
-This page is for anything a visitor reads. That means the essay (`src/essay/Essay.tsx`), the blog posts and guides (`docs/blog/`, `docs/guides/`), both changelogs, the legal pages, `README.md`, `CONTRIBUTING.md`, the board blurbs and the About text. Commit messages, PR bodies and issue comments follow it too.
+This page is for anything a visitor reads. That means the essay (`src/essay/Essay.tsx`), the blog posts and guides (`docs/blog/`), both changelogs, the legal pages, `README.md`, `CONTRIBUTING.md`, the board blurbs and the About text. Commit messages, PR bodies and issue comments follow it too.
 
 `scripts/site/prose-lint.ts` checks the mechanical part and runs in `pnpm check`. It catches the tells. It can't make a sentence good, so read this page as well.
 

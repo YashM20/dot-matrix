@@ -2,7 +2,7 @@
  * The blog (GitHub #77, #12): `/blog/` lists every post, `/blog/<slug>/` is one post. Every post uses the essay's
  * shell: its `.essay` measure, type and theme, the site bar, the post line, the hero image (when
  * `public/og/blog/<slug>-hero.png` exists: `scripts/og-blog.ts` draws it), "More posts" and the footer. The essay keeps
- * its own TSX page and figures (`src/essay/Essay.tsx`); the tutorials are markdown (`docs/blog/*.md`, `./Doc.tsx`).
+ * its own TSX page and figures (`src/essay/Essay.tsx`); the tutorials and guides are markdown (`docs/blog/*.md`, `./Doc.tsx`).
  */
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import meta from 'virtual:blog-meta'
@@ -14,6 +14,7 @@ import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
 import { cardBody } from './LiveCard'
 import { BLOG, heroImage, POSTS, postFromPath, postPath, type PostInfo } from './posts'
+import { scrollToHash } from '../site/safe-url'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 /** Reading time at about 220 words a minute (word counts from the build, `virtual:blog-meta`). */
@@ -84,7 +85,28 @@ function PostPage({ post }: { post: PostInfo }) {
   )
 }
 
+/** One tile per post: the live thumbnail (a still picture of it, so it takes no input) and the post's line. */
+function tile(p: PostInfo) {
+  const Thumb = cardBody(p.thumb) // one lazy component per card id, made once (LiveCard.tsx)
+  return (
+    <li key={p.slug} className="post-tile">
+      {/* the thumbnail is a picture of the post: the tile is its link, so a live card takes no input */}
+      <div className="post-thumb" inert>
+        <Suspense fallback={<div className="post-thumb-wait" />}><Thumb /></Suspense>
+      </div>
+      <div className="post-meta">
+        <span className="post-num">{pad(POSTS.indexOf(p) + 1)}{p.guide && <> · GUIDE</>}{p.reader && <> · FOR {p.reader.toUpperCase()}</>} · {minutes(p.slug)} MIN</span>
+        <h2><a href={postPath(p.slug)}>{p.title}</a></h2>
+        <p>{p.dek}</p>
+      </div>
+    </li>
+  )
+}
+
 function BlogIndex() {
+  const reads = POSTS.filter(p => !p.guide), guides = POSTS.filter(p => p.guide)
+  // a link to a list (ABOUT's GUIDES opens /blog/#guides): the page renders after load, so scroll once it is in
+  useEffect(() => scrollToHash(), [])
   return (
     <Shell kind="blog">
       <header className="hero">
@@ -92,27 +114,14 @@ function BlogIndex() {
         <DotTitle text="Blog" level={1} max={10} smooth />
         <p className="lede">
           Long reads on how the Dot/480 engine draws interfaces in dots. The essay is the tour of the whole engine. The three tutorials each
-          follow one small build from the first field to a working card, with code you can copy and run.
+          follow one small build from the first field to a working card, with code you can copy and run. The guides show what you can do on the site itself.
         </p>
       </header>
-      <ol className="post-list">
-        {POSTS.map((p, i) => {
-          const Thumb = cardBody(p.thumb)
-          return (
-            <li key={p.slug} className="post-tile">
-              {/* the thumbnail is a picture of the post: the tile is its link, so a live card takes no input */}
-              <div className="post-thumb" inert>
-                <Suspense fallback={<div className="post-thumb-wait" />}><Thumb /></Suspense>
-              </div>
-              <div className="post-meta">
-                <span className="post-num">{pad(i + 1)}{p.reader && <> · FOR {p.reader.toUpperCase()}</>} · {minutes(p.slug)} MIN</span>
-                <h2><a href={postPath(p.slug)}>{p.title}</a></h2>
-                <p>{p.dek}</p>
-              </div>
-            </li>
-          )
-        })}
-      </ol>
+      <ol className="post-list">{reads.map(tile)}</ol>
+      {guides.length > 0 && <section className="post-group" id="guides" aria-labelledby="guides-h">
+        <h2 id="guides-h">GUIDES</h2>
+        <ol className="post-list">{guides.map(tile)}</ol>
+      </section>}
     </Shell>
   )
 }

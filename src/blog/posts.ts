@@ -7,18 +7,29 @@
  * `docs/blog/<slug>.md`. `thumb` is the live card on the index (a preset id that `./cards.ts` can load);
  * `reader` is who it is for, when the post has one in mind. Reading times come from `virtual:blog-words`
  * (vite.config.ts counts the words at build time).
+ *
+ * Guides (#77, `guide`) are markdown posts for visitors who want to use the site rather than build an engine; the index
+ * lists them under GUIDES. A post with `flag` exists only while that release flag is on: off, it leaves the index, the
+ * palette, the sitemap and the built pages, and its URL opens the index (like a MAKE URL opening the home board).
  */
-export interface PostInfo { slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string }
+import { flag, type FlagId } from '../site/flags'
+
+export interface PostInfo { slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string; guide?: boolean; flag?: FlagId }
 
 export const ESSAY_SLUG = 'dot-matrix-essay'
-export const POSTS: readonly PostInfo[] = [
+const ALL_POSTS: readonly PostInfo[] = [
   { slug: ESSAY_SLUG, title: 'Ditherpunk for UI', dek: 'How the Dot/480 engine turns fields into dots, with every figure running live in the page.', thumb: 'level-03', kind: 'essay', date: '2026-10-24' },
   { slug: 'build-your-own-dot-engine', title: 'Build your own dot engine', dek: 'Write a field, a sampler and a canvas renderer, then build a dot clock with them.', reader: 'Front-end developers', thumb: 'home-clock', kind: 'md', date: '2026-11-01' },
   { slug: 'a-tiny-language-for-dots', title: 'A tiny language for dots', dek: 'Parse a safe formula language and share programs as links.', reader: 'Tool makers and creative coders', thumb: 'ir-ripple', kind: 'md', date: '2026-11-01' },
   { slug: 'living-matter', title: 'Living matter', dek: 'Make ripples, swimming koi and lit materials that run for hours.', reader: 'Generative artists', thumb: 'pond-koi', kind: 'md', date: '2026-11-01' },
+  { slug: 'make-your-first-card', title: 'Make your first card', dek: 'Build a card in the MAKE editor, type on it, and share it as a link from a desktop or a phone.', thumb: 'ir-dial', kind: 'md', date: '2026-12-02', guide: true, flag: 'make' },
+  { slug: 'field-ir-cookbook', title: 'Field IR cookbook', dek: 'Nine short dot programs that run in the page, with the numbers worth changing.', thumb: 'gpu-plasma', kind: 'md', date: '2026-12-02', guide: true },
+  { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true },
 ]
+/** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
+export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))
 /** The index page's own meta (title, description; its images are `public/og/blog/blog-*`). */
-export const BLOG = { slug: 'blog', title: 'Blog · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay and three tutorials with live cards and code you can copy.' }
+export const BLOG = { slug: 'blog', title: 'Blog · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
 /** Images by convention (`scripts/og-blog.ts` draws them): the hero at the top of a post and on the index, the social card. */
 export const heroImage = (slug: string): string => `/og/blog/${slug}-hero.png`
 export const socialImage = (slug: string): string => `/og/blog/${slug}-social.png`
