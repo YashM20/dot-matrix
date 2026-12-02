@@ -244,7 +244,7 @@ html:has(.sheet[open]) {
   display: inline-flex;
   align-items: center;
   width: auto;
-  min-height: 44px;
+  min-height: var(--tap);
   padding: 0 var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);

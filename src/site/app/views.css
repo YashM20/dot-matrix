@@ -51,7 +51,7 @@
 }
 
 .about-fold > summary {
-  min-height: 44px
+  min-height: var(--tap)
 }
 
 .about-fold .about-cols {
