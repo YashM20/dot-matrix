@@ -3,8 +3,9 @@
  *
  * A wallpaper is a new dot grid at the target size. The card keeps its own cell grid, so its text and glyphs stay on
  * their dots, and is sampled again at a pitch picked for the target (the engine's density lever: pitch × k, dot sizes
- * × k, as `DotWidget` does). The cells around it continue the card's empty dots to the edges, sampled on the same
- * pitch and lined up with the card's cells. Field → Grid Sampler → Renderer at the output size, never a scaled picture.
+ * × k, as `DotWidget` does). Behind it, an empty dot on every cell of the wallpaper, the card's cells too, on the same
+ * pitch and lined up with the card's cells (`emptyGrid`), so the image reads as one larger dot display. Field → Grid
+ * Sampler → Renderer at the output size, never a scaled picture.
  */
 import type { DotInstance, DotStyle, GridConfig, JointGeom, Layer, ThemeTokens } from '../../engine/types'
 import { sampleField, sampleLayers } from '../../engine/sampler/gridSampler'
@@ -67,24 +68,67 @@ function shift(dots: DotInstance[], dx: number, dy: number): DotInstance[] {
   })
 }
 
-/** The empty cells around the card: a field of 0 on the wallpaper grid, minus the cells the card covers. Never changes. */
-function backdrop(p: WallPlan, style: DotStyle, theme: ThemeTokens): DotInstance[] {
-  const dots = sampleField(() => 0, { cols: p.across, rows: p.down, pitch: p.pitch }, style, theme)
-  const out = dots.filter(d => {
-    const c = Math.floor(d.x / p.pitch), r = Math.floor(d.y / p.pitch)
-    return c < p.left || c >= p.left + p.cols || r < p.top || r >= p.top + p.rows
-  })
-  return shift(out, p.x - p.left * p.pitch, p.y - p.top * p.pitch)
+/**
+ * The empty dot's size: the card's lowest quantized step (5 steps if it has none) whose radius is at least `EMPTY_R`
+ * of the pitch. A value-0 dot is a hairline at 0 opacity, which left the backdrop blank; this one shows, on the card's
+ * own size ladder.
+ */
+export const EMPTY_R = .15
+export function emptyLevel(s: DotStyle, native: number): number {
+  const steps = s.quantizeSteps && s.quantizeSteps >= 2 ? s.quantizeSteps : 5
+  for (let i = 1; i < steps; i++) {
+    const v = i / (steps - 1), e = s.sizeCurve ? s.sizeCurve(v) : v
+    if (s.sizeMin + (s.sizeMax - s.sizeMin) * e >= EMPTY_R * native) return v
+  }
+  return 1
 }
 
+/**
+ * The empty grid: one dot per wallpaper cell, card cells too, in `dotFaint` (the site's off-dot tone, DESIGN.md Dot
+ * Faint) at full opacity, so the whole wallpaper reads as one dot display. `out` is the cells around the card, `inner`
+ * the card's own cells by index (row × cols + col). Never changes.
+ */
+function emptyGrid(p: WallPlan, card: DotStyle, native: number, theme: ThemeTokens): { out: DotInstance[]; inner: DotInstance[] } {
+  const look: DotStyle = { ...scaledStyle(card, p.k), opacityMode: 'constant', jitter: 0 }, faint = theme.dotFaint ?? theme.dotIdle, level = emptyLevel(card, native)
+  const dots = shift(sampleField(() => level, { cols: p.across, rows: p.down, pitch: p.pitch }, look, theme, () => faint), p.x - p.left * p.pitch, p.y - p.top * p.pitch)
+  const out: DotInstance[] = [], inner: DotInstance[] = new Array(p.cols * p.rows)
+  for (const d of dots) {
+    const c = Math.floor((d.x - p.x) / p.pitch), r = Math.floor((d.y - p.y) / p.pitch)
+    if (c < 0 || c >= p.cols || r < 0 || r >= p.rows) out.push(d); else inner[r * p.cols + c] = d
+  }
+  return { out, inner }
+}
+
+/** The card's empty dots this frame: every card cell's, less those under a big card dot (a coarse lattice or a dot
+ * site wider than a cell), so a translucent big dot never shows the fine grid through it. */
+function emptyUnder(p: WallPlan, inner: readonly DotInstance[], card: readonly DotInstance[]): DotInstance[] {
+  const hide = new Uint8Array(inner.length), P = p.pitch
+  for (const d of card) {
+    if (d.r <= P / 2 || !(d.opacity > 0)) continue
+    const c0 = Math.max(0, Math.ceil((d.x - p.x - d.r) / P - .5)), c1 = Math.min(p.cols - 1, Math.floor((d.x - p.x + d.r) / P - .5))
+    const r0 = Math.max(0, Math.ceil((d.y - p.y - d.r) / P - .5)), r1 = Math.min(p.rows - 1, Math.floor((d.y - p.y + d.r) / P - .5))
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      if (Math.hypot(p.x + (c + .5) * P - d.x, p.y + (r + .5) * P - d.y) <= d.r) hide[r * p.cols + c] = 1
+    }
+  }
+  return inner.filter((_, i) => !hide[i])
+}
+
+/** A frame's two parts: the empty grid (behind) and the card's dots. */
+export interface WallFrame { back: DotInstance[]; card: DotInstance[] }
+
 /** The wallpaper as a clip source (`recordClip`, `stillPNG` at scale 1 with no pad): dots in output px. A frame is the
- * `backdrop` dots first, then the card's. */
-export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan): ClipSource & { backdrop: number } {
+ * empty grid first (`parts`), then the card's dots. */
+export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan): ClipSource & { parts: (t: number) => WallFrame } {
   const style = scaledStyle(card.style, p.k), grid = { ...card.grid, pitch: p.pitch }
-  const back = backdrop(p, style, theme)
+  const empty = emptyGrid(p, card.style, card.grid.pitch ?? theme.gridPx, theme)
+  const parts = (t: number): WallFrame => {
+    const own = shift(sampleLayers(card.layers({ t, data: card.data }), grid, style, theme), p.x, p.y)
+    return { back: empty.out.concat(emptyUnder(p, empty.inner, own)), card: own }
+  }
   return {
-    width: p.width, height: p.height, background: theme.surface, tones: themeTones(theme), backdrop: back.length,
-    frame: t => back.concat(shift(sampleLayers(card.layers({ t, data: card.data }), grid, style, theme), p.x, p.y)),
+    width: p.width, height: p.height, background: theme.surface, tones: themeTones(theme), parts,
+    frame: t => { const f = parts(t); return f.back.concat(f.card) },
   }
 }
 
