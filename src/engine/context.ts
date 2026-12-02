@@ -86,6 +86,11 @@ export interface FrameContext<D = Record<string, number>> {
   focus?: string
   state?: string
   reducedMotion?: boolean
+  /**
+   * Set with `reducedMotion` on the frames a host clocks for a game the visitor started (`WidgetPreset.playing`, #495):
+   * `t` runs, so the game keeps time, while decoration still holds still. Without it a reduced-motion frame is a still.
+   */
+  playing?: boolean
   seed?: number
   /** Control key under the primary pointer (P2). */
   hover?: string

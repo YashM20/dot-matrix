@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
@@ -91,6 +91,12 @@ export interface DotCanvasProps {
   onInput?: (patch: ControlPatch) => void
   /** Touch engagement (a hold grabbed the card): called with a way out while engaged, `null` when it lets go. */
   onEngage?: (exit: (() => void) | null) => void
+  /**
+   * A game that keeps time (`WidgetPreset.playing`, #495). Under reduced motion an animated card runs no clock, except
+   * after a press when this says a game is under way: the clock then runs until it says no, the card leaves view or the
+   * page is hidden, with `ctx.playing` and `ctx.reducedMotion` on every frame. Then the card is a still again.
+   */
+  playing?: () => boolean
 }
 const CANVAS_THRESHOLD = 2000
 const MAX_BACKING_SCALE = 3
@@ -108,19 +114,21 @@ const INPUT_CUT_MS = 250
 /** A card stays on this thread this long (ms) after its input ends, so it can ease out of the input state (the light
  *  board's torch glides back to its orbit). The worker never sees the pointer, so it could only jump. */
 const SETTLE_MS = 600
+/** Live frames of a game started under reduced motion: still motion for everything but the game's own time. */
+const PLAYING = { reducedMotion: true, playing: true } as const
 
 const usePrefersReducedMotion = () => useSyncExternalStore(onMotionChange, () => motionReduced(), () => false)
 
-/** True while the element is (near) the viewport. Only observes when `enabled`, so static cards pay nothing. */
-function useOnScreen(ref: RefObject<Element | null>, enabled: boolean): boolean {
+/** True while the element is (near) the viewport. Only observes when `enabled`, so static cards pay nothing. `onLeave`: called as it leaves (stable). */
+function useOnScreen(ref: RefObject<Element | null>, enabled: boolean, onLeave?: () => void): boolean {
   const [onScreen, setOnScreen] = useState(true)
   useEffect(() => {
     const el = ref.current
     if (!enabled || !el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { rootMargin: '64px' })
+    const io = new IntersectionObserver(([entry]) => { setOnScreen(entry.isIntersecting); if (!entry.isIntersecting) onLeave?.() }, { rootMargin: '64px' })
     io.observe(el)
     return () => { io.disconnect(); setOnScreen(true) }
-  }, [ref, enabled])
+  }, [ref, enabled, onLeave])
   return onScreen
 }
 
@@ -175,13 +183,16 @@ type Transient =
   | { kind: 'migrate'; t0: number | null; m: Migration; delay: number; duration: number; back: boolean; out: DotInstance[] }
 
 /** Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated. */
-export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, onMode, className, controls, onInput, onEngage }: DotCanvasProps) {
+export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, onMode, className, controls, onInput, onEngage, playing }: DotCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const svgRef = useRef<HTMLDivElement>(null)
   const reducedMotion = usePrefersReducedMotion()
   const motion = !!animated && !reducedMotion
+  // reduced motion: a game the visitor started takes the clock until it ends, the card leaves view or the page hides
+  const [playRun, setPlayRun] = useState(false), stopPlay = useCallback(() => setPlayRun(false), [])
+  const playable = !!animated && reducedMotion && !!playing && !!layers, play = playable && playRun
   // the observed element is whichever renderer is mounted; `mode` is stable for animated cards (always canvas unless forced)
-  const onScreen = useOnScreen(renderer === 'svg' ? svgRef : canvasRef, motion)
+  const onScreen = useOnScreen(renderer === 'svg' ? svgRef : canvasRef, motion || playable, stopPlay)
   // live = drawn imperatively from the master clock (no React render per frame; the clock itself pauses
   // while the page is hidden). Otherwise the card is one sampled frame: t=0 for animated cards under
   // reduced motion or off-screen, `tick` for wall-clock cards.
@@ -191,7 +202,13 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // engaged: a control is hovered, pressed or focused, so even a static card runs on the clock (glow, press
   // ripple and the marching focus ring read `t`); under reduced motion it stays a re-sampled still frame
   const engaged = interactive && !reducedMotion && !!(input.ix?.hover || input.ix?.pressed || input.ix?.focus || input.ix?.pointers?.some(p => p.up))
-  const live = ((motion && onScreen) || engaged) && !!layers
+  const live = (((motion || play) && onScreen) || engaged) && !!layers
+  useEffect(() => {
+    if (!play) return
+    const hide = () => { if (document.hidden) stopPlay() }
+    document.addEventListener('visibilitychange', hide)
+    return () => document.removeEventListener('visibilitychange', hide)
+  }, [play, stopPlay])
 
   // entrance: sampling waits for the stagger delay, so a board spreads its sampling cost over the stagger
   const [enterSpec] = useState(() => (enter && !motionReduced() ? enter : undefined))
@@ -233,6 +250,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const dots = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, ready && !live, ix)
   const pitch = grid.pitch ?? theme.gridPx
   const width = grid.cols * pitch, height = grid.rows * pitch
+  // the still this card's own press just re-sampled started (or resumed) a game: hand it the clock
+  useEffect(() => {
+    if (playable && !playRun && onScreen && !document.hidden && performance.now() - input.inputAt.current < INPUT_CUT_MS && playing!()) setPlayRun(true)
+  }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs
   // Transients start in layout effects on purpose (#207): each one starts from the frame on screen (`shownRef`) and
@@ -456,22 +477,23 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     // P5-B: a registered preset card is sampled in the worker (main thread only draws). On this thread instead
     // while a transient runs, while a control is engaged (input answers without a worker round trip), for the
     // first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
-    const remote = webgl ? null : remoteSampler(layers, (buf, _t, bitmap) => { if (!transientRef.current && !engagedNow()) drawBuffer(canvas, buf, frameData, bitmap); else bitmap?.close() })
+    const remote = webgl || play ? null : remoteSampler(layers, (buf, _t, bitmap) => { if (!transientRef.current && !engagedNow()) drawBuffer(canvas, buf, frameData, bitmap); else bitmap?.close() })
     let engagedAt = -Infinity
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - engagedAt < SETTLE_MS }
     const local = acquireDotBuffer(cols * rows)
+    const rm = play ? PLAYING : undefined
     const frameAt = (t: number, frame: number, sync: boolean) => {
       const d = springKey && springsRef.current ? { ...frameData, ...springsRef.current.at(t) } : frameData
       // P5-A: GPU passes leave the CPU sample and are drawn by WebGL2 under the rest, on this thread (all CPU when WebGL2 is unavailable or lost)
       if (webgl && gl && gl.webglReady()) {
-        const { cpu, passes } = splitGPULayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current }), g, s, gridPitch ?? theme.gridPx)
+        const { cpu, passes } = splitGPULayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, gridPitch ?? theme.gridPx)
         draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes)
-      } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current }), g, s, theme), t), frameData)
+      } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
       else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale })
-      else drawBuffer(canvas, sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current }), g, s, theme, local), frameData)
+      else drawBuffer(canvas, sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme, local), frameData)
     }
     const sub = {
-      fps: fps ?? (motion ? 12 : 30),
+      fps: fps ?? (motion || play ? 12 : 30),
       order: boardOrder,
       staggerable: () => !webgl && (!transientRef.current || transientRef.current.kind === 'enter') && !engagedNow(),
       onFrame(t: number, frame: number, sync = false) {
@@ -480,6 +502,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
           if (!failed) console.error('DotCanvas: frame failed, keeping the last good frame', error)
           failed = true
         }
+        // the game ended (or paused itself): back to a still
+        if (play && !playing!()) setPlayRun(false)
       },
     }
     // input invalidates this subscriber, so feedback lands on the next animation frame rather than the next fps tick.
@@ -494,10 +518,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     }
     const off = sharedClock().subscribe(sub), unbind = bindLive(sub)
     return () => { off(); unbind(); remote?.dispose(); releaseDotBuffer(local) }
-  }, [live, ready, mode, webgl, gl, layers, cols, rows, gridPitch, shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, theme, dataKey, springKey, fps, motion, width, height, scale, boardOrder]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, ready, mode, webgl, gl, layers, cols, rows, gridPitch, shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, theme, dataKey, springKey, fps, motion, play, width, height, scale, boardOrder]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // C7 display skins: post-raster stage around the surface (src/components/skins/); OLED = no-op wrapper
-  const surface = <DisplaySurface mode={mode} dots={dots} running={live || !!transient} fps={transient ? 30 : fps ?? (motion ? 12 : 30)} cols={grid.cols} rows={grid.rows} width={width} height={height} accent={theme.dotActive}>{mode === 'canvas'
+  const surface = <DisplaySurface mode={mode} dots={dots} running={live || !!transient} fps={transient ? 30 : fps ?? (motion || play ? 12 : 30)} cols={grid.cols} rows={grid.rows} width={width} height={height} accent={theme.dotActive}>{mode === 'canvas'
     ? <canvas ref={canvasRef} className={className} style={{ width: '100%', height: 'auto', display: 'block', aspectRatio: `${width} / ${height}` }} aria-hidden="true" />
     : <div ref={svgRef} className={`dot-svg ${className ?? ''}`} style={{ aspectRatio: `${width} / ${height}`, width: '100%', height: 'auto' }} dangerouslySetInnerHTML={{ __html: svg }} aria-hidden="true" />}</DisplaySurface>
   if (!interactive) return surface

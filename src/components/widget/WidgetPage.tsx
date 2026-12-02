@@ -28,6 +28,7 @@ import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { WidgetLike } from '../likes/slot'
 import { TypeField } from './TypeField'
+import { useHeldKeys } from './heldKeys'
 import { CardActions } from './WidgetActions'
 import './WidgetPage.css'
 
@@ -83,14 +84,16 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
   const live = useLiveData(sources)
   // a card that sets words (`typing`): the field's text, as card data
   const [typed, setTyped] = useState<Record<string, number>>()
+  // a game card's held keys (`keys`), as card data
+  const held = useHeldKeys(preset.keys)
   const stage = useRef<HTMLElement>(null)
   const xrayOn = useFlag('xray')
   const xray = useXR(s => s.global || s.on.size > 0)
   const i = items.findIndex(p => p.id === preset.id), prev = items[(i - 1 + items.length) % items.length], next = items[(i + 1) % items.length]
   const name = widgetTitle(preset.name)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2
-  // the data the card shows now (live values, typed words), so the stage, exports and REMIX match
-  const cardData = sources || typed ? { ...(sources ? pick(live, preset.defaults) : {}), ...typed } : undefined
+  // the data the card shows now (live values, typed words, held keys), so the stage, exports and REMIX match
+  const cardData = sources || typed || held ? { ...(sources ? pick(live, preset.defaults) : {}), ...typed, ...held } : undefined
 
   // ← → walk the board (not while typing, scrubbing the frozen clock, or inside the card's own controls); one
   // listener for the page's life, reading the current neighbours

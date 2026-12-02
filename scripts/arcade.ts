@@ -5,8 +5,8 @@
  * - the rules, from scripted inputs: KNOCK scores a clean bar and takes a life for a wrong knock, HOPLINE drops a
  *   runner who never hops, POISE clears three alike, tips past the limit and refuses nothing;
  * - the card runtime: the attract loop is a pure function of t, a keyboard press and a pointer press each start a
- *   game once (never twice), a jump in the clock pauses and a press resumes, under reduced motion a timed game stays
- *   on its still title while the turn-based one moves once per tap;
+ *   game once (never twice), a jump in the clock pauses and a press resumes; under reduced motion a press starts a timed
+ *   game that waits for the host's clock (`ctx.playing`, #495), stills never move it, and the turn-based one moves once per tap;
  * - the cards: one red layer at most, control boxes inside the grid, and a frame (layers + sampling) in budget (warn-only).
  * Called from verify.ts (`arcadeChecks(assert)`); also runnable alone: `npx tsx scripts/arcade.ts`.
  */
@@ -102,21 +102,38 @@ export function arcadeChecks(assert: Assert): void {
     assert('arcade: a press resumes it', back.mode === 'play')
     const rewind = knockSession.frame(ctx(0))
     assert('arcade: the clock running backwards (the card left the screen) pauses too', rewind.mode === 'paused')
-    // reduced motion: no clock
+    // reduced motion: stills (t = 0) run no clock; a started game gets the host's clock back, its frames marked `playing` (#495)
+    const rm = (t: number, extra: Partial<WidgetContext> = {}) => ctx(t, { reducedMotion: true, ...extra })
+    const run = (t: number, extra: Partial<WidgetContext> = {}) => rm(t, { playing: true, ...extra })
     knockSession.reset()
-    const rest = knockSession.frame(ctx(0, { reducedMotion: true })), restFrame = rest.s.frame
-    assert('arcade: under reduced motion the attract loop holds its settled moment, not the empty start', rest.mode === 'attract' && !rest.still && restFrame === Math.round(2.2 * 60))
-    const still = knockSession.frame(ctx(0, { reducedMotion: true, pointers: [ptr(.01, true)] }))
-    const after = knockSession.frame(ctx(0, { reducedMotion: true, pointers: [ptr(.01, false)] }))
-    assert('arcade: under reduced motion a press on a timed game says motion is off, and it stays said', still.mode === 'attract' && still.still && after.still && after.s.frame === restFrame)
-    const motionBack = knockSession.frame(ctx(3))
-    assert('arcade: with motion back the note goes and the attract loop runs again', motionBack.mode === 'attract' && !motionBack.still)
+    const rest = knockSession.frame(rm(0)), restFrame = rest.s.frame
+    assert('arcade: under reduced motion the attract loop holds its settled moment, not the empty start', rest.mode === 'attract' && restFrame === Math.round(2.2 * 60) && !knockSession.playing())
+    // the host's clock stands still, so a pointer press carries tDown 0; it sets the button's data too, as the host does
+    const tap = (down: boolean) => rm(0, { pointers: [ptr(0, down)], data: { knock: down ? 1 : 0 } })
+    const pressed = knockSession.frame(tap(true)), wait = knockSession.frame(tap(false))
+    assert('arcade: under reduced motion a press starts a timed game, which waits for the clock', pressed.mode === 'play' && wait.mode === 'play' && wait.s.frame === 0 && knockSession.playing())
+    const first = knockSession.frame(run(40.05)).s.frame, later = knockSession.frame(run(40.35)).s.frame
+    assert('arcade: the clocked frames of a started game move it on, from its first one', first === 0 && later === 18, `${first} → ${later}`)
+    const frozen = knockSession.frame(rm(0)), heldAgain = knockSession.frame(rm(0))
+    assert('arcade: a still mid-game (the card left view) shows it paused and moves nothing', frozen.mode === 'paused' && heldAgain.s.frame === later && knockSession.playing())
+    // the same pointer, the same standing clock: a second press with the same tDown still counts
+    const resumed = knockSession.frame(tap(true)); knockSession.frame(tap(false))
+    const picked = knockSession.frame(run(52.05)).s.frame, moved = knockSession.frame(run(52.35)).s.frame
+    assert('arcade: a second press under a standing clock resumes it, and the clock picks up where it left off, without a pause for the gap', resumed.mode === 'play' && picked === later && moved === later + 18, `${later} → ${picked} → ${moved}`)
+    const motionBack = knockSession.frame(ctx(52.38))
+    assert('arcade: with motion back the game runs on', motionBack.mode === 'play' && motionBack.s.frame > moved)
     knockSession.reset()
-    // a timed game under way when motion goes off holds still and says why; a press does not resume it
-    knockSession.frame(ctx(5)); knockSession.frame(ctx(5.03, { data: { knock: 1 } })); knockSession.frame(ctx(5.06, { data: { knock: 1 } }))
-    const off = knockSession.frame(ctx(0, { reducedMotion: true })), offPress = knockSession.frame(ctx(0, { reducedMotion: true, data: { knock: 0 }, pointers: [ptr(.02, true)] }))
-    assert('arcade: motion turned off mid-game shows a timed game held, with the motion note', off.mode === 'paused' && off.still && offPress.mode === 'paused')
-    knockSession.reset()
+    // a game ends under the clock: the card says so (no longer playing), and a press in the still starts the next one
+    hoplineSession.reset()
+    hoplineSession.frame(rm(0, { data: { hop: 0 } })); hoplineSession.frame(rm(0, { data: { hop: 1 } })); hoplineSession.frame(rm(0, { data: { hop: 0 } }))
+    let t = 3, over = hoplineSession.frame(run(t, { data: { hop: 0 } }))
+    while (over.mode === 'play' && t < 120) over = hoplineSession.frame(run((t += 1 / 30), { data: { hop: 0 } }))
+    const overStill = hoplineSession.frame(rm(0, { data: { hop: 0 } })), again = hoplineSession.frame(rm(0, { data: { hop: 1 } }))
+    assert('arcade: a game that ends under reduced motion stops playing and holds its score', over.mode === 'over' && overStill.mode === 'over', `${over.mode} at ${t.toFixed(1)} s`)
+    assert('arcade: a press on the score starts the next game, waiting for the clock', again.mode === 'play' && again.s.frame === 0 && hoplineSession.playing())
+    hoplineSession.reset()
+    // only the timed games ask for the clock: POISE is turn-based
+    assert('arcade: KNOCK and HOPLINE declare `playing`, POISE does not', !!card('arc-knock').playing && !!card('arc-hopline').playing && !card('arc-poise').playing)
     // describe() samples the card as a reduced-motion still after every data edit: mid-game, that must change nothing
     knockSession.frame(ctx(5)); knockSession.frame(ctx(5.03, { data: { knock: 1 } }))
     const mid = knockSession.frame(ctx(5.3, { data: { knock: 1 } })), at = mid.s.frame

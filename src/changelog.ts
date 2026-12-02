@@ -16,9 +16,10 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 export const releases: Release[] = [
   {
     version: '0.20', date: '2026-12-02', title: 'Games, a live world and guides',
-    summary: 'Four new boards to play with and watch, a wallpaper maker for any card, three guides on the blog, and a site that is easier to find your way around.',
+    summary: 'Four new boards and a driving game to play with and watch, a wallpaper maker for any card, three guides on the blog, and a site that is easier to find your way around.',
     changes: [
       { kind: 'new', text: 'ARCADE has three small games in dots: knock a rhythm back, hop between two rails, and keep a beam level. Each keeps your best score on this device.' },
+      { kind: 'new', text: 'CREST is a driving game on LEVELS: hold the right half of the card for gas and the left to brake, collect fuel cans, and keep the rover on its wheels.' },
       { kind: 'new', text: 'WORLD shows the ISS on a dot globe or map, the past day’s earthquakes from the USGS, and where it is day and night right now.' },
       { kind: 'new', text: 'WORLD TREE grows a tree where every branch is a timeline. New branches sprout, old ones fade, and a tap splits a new one from the branch you touch.' },
       { kind: 'new', text: 'FRAMES has two night scenes: a city through rainy glass you can wipe and knock, and the skyline across a river you can pan, with towers you can switch off.' },
@@ -29,6 +30,7 @@ export const releases: Release[] = [
       { kind: 'improved', text: 'The ⌘K palette opens on the boards, the boards sheet lists each board once under START HERE, and every board ends with HOW IT WORKS next to NEXT BOARD.' },
       { kind: 'improved', text: 'Header tabs and tools are easier to hit, and carets, the like heart and close buttons are drawn as icons.' },
       { kind: 'improved', text: 'Keyboard hints show ⌘ on a Mac and Ctrl everywhere else, essay figures take Tab, and ABOUT has jump links under its title.' },
+      { kind: 'fixed', text: 'With reduced motion on, KNOCK, HOPLINE and CREST play after a tap, and the card goes still again when the game ends.' },
       { kind: 'fixed', text: 'On a phone, Back closes an open sheet or the search instead of leaving the page, and Back and Forward return you to where you were.' },
     ],
   },

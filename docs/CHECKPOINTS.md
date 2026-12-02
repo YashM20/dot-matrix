@@ -80,7 +80,7 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 - **Goal:** new things to do on the site, built to the same bar: original games, a live world board, a wallpaper maker, and the guides published on the blog. The chrome those pages lean on comes first.
 - **Issues:** site first: #38 Back and scroll, #40 the blog and legal bar, #34 the theme control in it, #39 footer and board end, #41 wayfinding and cuts, #44 desktop hit targets. Then #131 three games, #311 the hill-driving game, #130 the world board, #133 the wallpaper maker and #77 the guides.
 - **Exit criterion:** every CP8 issue is closed, games and the world board work with mouse, touch and keyboard and respect reduced motion, the world board has loading, cached and offline states with goldens on fixed data, the guides are live, first load is at or under 150 kB gz with every new view lazy, CI is green, and 0.20 is published.
-- **Joined during CP8:** WORLD TREE #454 and its polish #456, FRAMES #457, #468 and #467, #405, #410 and #411 from the chrome list, and the help sheet #35 from Backlog. All of them shipped in 0.20.
+- **Joined during CP8:** WORLD TREE #454 and its polish #456, FRAMES #457, #468 and #467, #405, #410 and #411 from the chrome list, reduced motion for games #495, and the help sheet #35 from Backlog. All of them shipped in 0.20.
 
 ### Parked theme milestones
 Two milestones hold future bodies of work that no checkpoint has picked yet. The owner reopened both on Nov 16.
