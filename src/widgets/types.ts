@@ -85,8 +85,26 @@ export interface WidgetPreset {
    * the board's default (`conceptCredit.boards`, src/widgets/blurbs.ts). Read it through `hasConcept`.
    */
   concept?: boolean
+  /**
+   * A taller form for narrow screens (#467): below `below` px of viewport width the site draws the card on `grid`
+   * with these `layers` and `controls` (boxes in that grid's cells). Opt-in: a card without it keeps `grid` at every
+   * width. Read it through `atWidth`.
+   */
+  narrow?: NarrowForm
   layers(ctx: WidgetContext): Layer[]
 }
+export interface NarrowForm { below: number; grid: GridConfig; controls?: Control[]; layers(ctx: WidgetContext): Layer[] }
+const narrowed = new WeakMap<WidgetPreset, WidgetPreset>()
+/** The preset in its narrow form (the preset itself when it has none). Stable per preset, so its layers cache once. */
+export function narrowForm(p: WidgetPreset): WidgetPreset {
+  const n = p.narrow
+  if (!n) return p
+  let q = narrowed.get(p)
+  if (!q) narrowed.set(p, (q = { ...p, grid: n.grid, controls: n.controls ?? p.controls, layers: n.layers, narrow: undefined }))
+  return q
+}
+/** The preset a viewport `width` px wide shows: its narrow form below the breakpoint, else the preset itself. */
+export const atWidth = (p: WidgetPreset, width: number): WidgetPreset => (p.narrow && width < p.narrow.below ? narrowForm(p) : p)
 
 /** Standard card raster: 80×74 dots at the 4px reference pitch, card header drawn by CSS above it. */
 export const CARD: GridConfig = { cols: 80, rows: 74 }

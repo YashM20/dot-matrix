@@ -66,6 +66,11 @@
   aspect-ratio: auto
 }
 
+/* a card showing its taller phone form (#467, `WidgetPreset.narrow`) caps its slot by that form's shape */
+.board-grid[data-density="wide"] > .dot-slot:has(> .dot-card[data-narrow]) {
+  --card-max-wide: calc((62svh - 2 * var(--spacing-cardPad)) * var(--narrow-shape, 16 / 9) + 2 * var(--spacing-cardPad))
+}
+
 :root[data-grid="ruled"] .board-grid[data-density="wide"] {
   grid-template-columns: minmax(0, 1fr)
 }

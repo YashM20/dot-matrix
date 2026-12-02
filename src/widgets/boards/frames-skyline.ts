@@ -13,10 +13,30 @@
  *
  * Everything here is built once from fixed seeds, so every frame drawn from it is a pure function of loop time.
  */
+import type { GridConfig } from '../../engine/types'
 import { hash01, smoothstep } from '../../engine/math'
 
 /** A FRAMES scene in card cells: 192 wide, 98 tall, from card row 10 (the title row sits above it). */
 export const W = 192, H = 98, Y0 = 10
+/**
+ * The phone form of a FRAMES card (#467): under `PHONE_BELOW` px of viewport the card is a 4:3 crop of its scene,
+ * 144 of the 192 columns at full height, so a 390 px phone shows it about 270 px tall instead of 200.
+ */
+export const PHONE: GridConfig = { cols: 144, rows: 108, pitch: 2.25 }, PHONE_BELOW = 600
+/**
+ * Which part of a painted frame a card shows: `cols` card columns from scene column `x0`. The wide card shows the
+ * whole frame; the phone card a crop of it. `x0` is even, so a 2-cell lattice keeps its sites.
+ */
+export interface Crop { x0: number; cols: number }
+export const FULL: Crop = { x0: 0, cols: W }
+/** Check a crop fits the frame and the lattice (a bad one would read the tables out of range). */
+export function checkCrop({ x0, cols }: Crop, k: number) {
+  if (x0 % k || x0 < 0 || cols < 1 || x0 + cols > W) throw new Error(`frames: crop ${x0}+${cols} is off the frame`)
+}
+type Pt = [number, number]
+/** Sites in card cells, moved into `crop`'s cells; those outside it are dropped. The whole frame keeps the list. */
+export const cropSites = ({ x0, cols }: Crop, sites: Pt[]): Pt[] =>
+  (x0 === 0 && cols === W ? sites : sites.flatMap(([x, y]): Pt[] => (x - x0 >= 0 && x - x0 <= cols - 1 ? [[x - x0, y]] : [])))
 
 /** One depth layer of towers. Index scene cell (x, y) as `y * (w + 2m) + x + m`. */
 export interface Plane { w: number; h: number; m: number; mask: Uint16Array; win: Float32Array; lit: Uint8Array; floor: Uint8Array; towers: Tower[] }

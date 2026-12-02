@@ -134,20 +134,21 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
         {creditsOf(preset).map(c => <p key={c.source} className="wp-credit">by {c.by.join(', ')} · <a className="wp-link" href={c.source} target="_blank" rel="noopener noreferrer">{c.title}</a>{c.note && <> · {c.note}</>}</p>)}
         {concept && <ConceptCredit credit={concept} />}
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
-        <CardFacts w={w} meta={meta} onBoard={onBoard} />
+        <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} />
       </aside>
     </div>
   </section>
 }
 
 /** What the card does (plain labels, not controls, #185), then the facts table. */
-function CardFacts({ w, meta, onBoard }: { w: ResolvedWidget; meta: WidgetMeta; onBoard: (board: string, slug?: string) => void }) {
+function CardFacts({ w, meta, phone, onBoard }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void }) {
   // a camera card's hint is CAMERA too: each chip once
   const chips = [...new Set([meta.hint, meta.animated && 'ANIMATED', meta.live && 'LIVE DATA', meta.media === 'camera' && 'CAMERA', meta.media === 'mic' && 'MICROPHONE', meta.clock && 'CLOCK'].filter((c): c is string => !!c))]
   const facts: [string, ReactNode][] = [
     ['Board', <a key="b" className="wp-link" href={`/${w.board}/`} onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); onBoard(w.board, w.slug) } }}>{boardLabel(w.board)}</a>],
     ['Kind', meta.group],
-    ['Grid', `${meta.grid.cols} × ${meta.grid.rows} dots · ${meta.grid.pitch} px pitch`],
+    // a card with a phone form (#467) names that grid too
+    ['Grid', `${meta.grid.cols} × ${meta.grid.rows} dots${phone ? `, ${phone.cols} × ${phone.rows} on a phone` : ''} · ${meta.grid.pitch} px pitch`],
     ['Dots lit', meta.dots.toLocaleString('en')],
     ['Renderer', meta.renderer.toUpperCase()],
     ['Layers', `${meta.layerCount} · ${meta.layers.join(', ')}`],

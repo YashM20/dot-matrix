@@ -16,7 +16,7 @@ import { stbn } from '../../engine/halftone/mask'
 import { clamp, hash01, smoothstep } from '../../engine/math'
 import { valueNoise2 } from '../../engine/noise/value'
 import { dcos, dsin, TAU } from '../../engine/noise/dmath'
-import { H, W, Y0, bokehInto, cellOf } from './frames-skyline'
+import { FULL, H, W, Y0, bokehInto, cellOf, checkCrop, cropSites, type Crop } from './frames-skyline'
 import {
   BANK, DEPTH, FAR, FG, LANDMARK, LANE_E, LOOK, MID, NEAR, P, RED_TIP, RIVER, SKY, SPAN, STREET, VIA, VIA_D, M,
   beacons, bokeh, cars, depthOf, driftAt, lamps, litAt, planes, searchlights, shops, signs, tvAt, type Look, type Switch,
@@ -303,17 +303,31 @@ export function paintCity(lt: number, pan: number, switches: ReadonlyMap<string,
   return all ? lit / all : 0
 }
 
-const at = (u: number, v: number, cols: number, rows: number) => Math.round(v * (rows - 1)) * cols + Math.round(u * (cols - 1))
-const latField: Field = (u, v) => { const x = lat[at(u, v, LC, LR)] ?? 0; return x < .12 ? 0 : x }
 const latTone = (x: number): Tone => (x > .7 ? 'value' : x > .45 ? 'idle' : x > .25 ? 'mid' : 'faint')
-const fineField: Field = (u, v) => fine[at(u, v, COLS, ROWS)] ?? 0
-const fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[at(u, v, COLS, ROWS)] ?? 0]
-/** The painted frame as layers: the near bokeh lattice, the card cells, then the near towers' big dots. */
-export const cityLayers = (): Layer[] => [
-  { field: latField, lattice: K, origin: [0, Y0], toneOf: latTone },
-  { field: fineField, toneOf: fineToneOf },
-  { field: () => .95, sites: big.v, size: 1.55, tone: 'value' },
-  { field: () => .8, sites: big.i, size: 1.55, tone: 'idle' },
-  { field: () => .85, sites: big.d, size: 1.55, tone: 'activeDim' },
-  { field: () => 1, sites: big.r, size: 1.8, tone: 'active' },
-]
+/** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */
+function view(crop: Crop) {
+  checkCrop(crop, K)
+  const { x0, cols } = crop
+  const lc = Math.floor(cols / K), lx = x0 / K
+  const latAt = (u: number, v: number) => Math.round(v * (LR - 1)) * LC + lx + Math.round(u * (lc - 1))
+  const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
+  const latField: Field = (u, v) => { const x = lat[latAt(u, v)] ?? 0; return x < .12 ? 0 : x }
+  const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[fineAt(u, v)] ?? 0]
+  const shift = (sites: Pt[]) => cropSites(crop, sites)
+  return (): Layer[] => [
+    { field: latField, lattice: K, origin: [0, Y0], toneOf: latTone },
+    { field: fineField, toneOf: fineToneOf },
+    { field: () => .95, sites: shift(big.v), size: 1.55, tone: 'value' },
+    { field: () => .8, sites: shift(big.i), size: 1.55, tone: 'idle' },
+    { field: () => .85, sites: shift(big.d), size: 1.55, tone: 'activeDim' },
+    { field: () => 1, sites: shift(big.r), size: 1.8, tone: 'active' },
+  ]
+}
+const views = new Map<string, () => Layer[]>()
+/** The painted frame as layers for `crop`: the near bokeh lattice, the card cells, then the near towers' big dots. */
+export function cityLayers(crop: Crop = FULL): Layer[] {
+  const key = `${crop.x0}:${crop.cols}`
+  let v = views.get(key)
+  if (!v) views.set(key, (v = view(crop)))
+  return v()
+}
