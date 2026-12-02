@@ -3,7 +3,7 @@
  * fields the sampler asked, in the same order it asks them (lattice groups → explicit sites → the
  * card lattice; max value wins, later layers win ties). Read-only: nothing here feeds the renderer.
  */
-import { cellU, latticeGrid } from '../../engine/sampler/gridSampler'
+import { cellU, factors, latticeGrid } from '../../engine/sampler/gridSampler'
 import { coverExponent, squareLike } from '../../engine/sampler/cover'
 import { samplerExt } from '../../engine/sampler/ext'
 import { quantize } from '../../engine/sampler/quantize'
@@ -11,8 +11,12 @@ import { dot480 } from '../../engine/theme/tokens'
 import type { DotStyle, GridConfig, Layer, Tone } from '../../engine'
 
 const safe = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
-/** A lattice factor (a rect lattice, squares Q2, reads as its x factor here). */
-const factor = (k: number | number[] | undefined) => (k = typeof k == 'object' ? k[0] : k, k !== undefined && Number.isFinite(k) && k > 0 ? k : 1)
+/** A site's size factor, read like the sampler's (a rect `lattice` on a site layer falls back to 1). */
+const factor = (k: number | number[] | undefined) => (typeof k == 'number' && Number.isFinite(k) && k > 0 ? k : 1)
+/** A bar / line axis ('x' / 'y'), or undefined ('both', unset): the sampler's `axisOf`. */
+const axisOf = (l: Layer) => (l.sizeAxis === 'both' ? undefined : l.sizeAxis)
+/** On the card lattice: square 1× cells, no origin, no bar / line axis (else the sampler samples it as its own group). */
+const onCard = (l: Layer) => { const [kx, ky] = factors(l.lattice); return kx * ky === 1 && !l.origin && !axisOf(l) }
 const shown = (v: number, style: DotStyle) => (style.quantizeSteps ? quantize(v, style.quantizeSteps) : v)
 
 /** A short human name for a layer: its text, its layout generator, `ir`, or its tone. */
@@ -30,8 +34,9 @@ export function layerName(l: Layer): string {
 /** Where the layer samples: the card lattice, a coarser lattice, or explicit sites. */
 export function layerKind(l: Layer): string {
   if (l.sites) return `sites ×${l.sites.length}${l.size ? ` · size ${l.size}` : ''}`
-  const k = factor(l.lattice)
-  return k !== 1 || l.origin ? `lattice ${k}×${l.origin ? ` @${l.origin.join(',')}` : ''}` : 'card lattice'
+  if (onCard(l)) return 'card lattice'
+  const [kx, ky] = factors(l.lattice), axis = axisOf(l)
+  return `lattice ${kx === ky ? `${kx}×` : `${kx}×${ky}`}${axis ? ` ${axis === 'y' ? 'lines' : 'bars'}` : ''}${l.origin ? ` @${l.origin.join(',')}` : ''}`
 }
 /** IR source behind a layer (directly or wrapped by a layout generator), if any. */
 export function layerIR(l: Layer): string | undefined {
@@ -50,8 +55,10 @@ export interface DotProbe {
   value: number; shown: number
   /** Size step (0-based) and step count, when the style quantizes. */
   step?: number; steps?: number
-  /** Drawn radius in grid px. */
+  /** Drawn radius in grid px (a rect cell: its half width). */
   r: number
+  /** Drawn half height in grid px: `r` unless the dot is a rect cell (squares Q2). */
+  ry: number
   tone: string
   /** Index of the winning layer in the card's full layer list (-1: nothing lit). */
   layer: number
@@ -72,30 +79,33 @@ export function probeDot(layers: Layer[], grid: GridConfig, style: DotStyle, fx:
   const styleSquare = squareLike(coverExponent(style.shape, style.cornerRoundness))
   // the sampler's radius (gridSampler `emit`): size ramp × lattice, then the {grid.gap} clamp on square-like dots, then
   // the squares hook for a form dot (`shapeOf` / rotation / motif keep the style's ink). A dot's form comes from the
-  // squares hooks once installed (15 = a plain dot); a joined cell keeps the clamped r (the join only reshapes its outline)
-  const radius = (l: Layer | undefined, v: number, k: number, u: number, w: number) => {
+  // squares hooks once installed (15 = a plain dot); a joined cell keeps the clamped r (the join only reshapes its outline).
+  // A rect cell (`ky` > 0, squares Q2) takes its half sides from the same hook; without it the sampler drops the aspect
+  // and draws a plain dot of half side r, so the probe does too. Returns [r, ry].
+  const radius = (l: Layer | undefined, v: number, k: number, u: number, w: number, ky = 0, axis?: 'x' | 'y'): [number, number] => {
     const s = shown(v, style), e = style.sizeCurve ? style.sizeCurve(s) : s
-    let r = (style.sizeMin + (style.sizeMax - style.sizeMin) * e) * k
+    let r = (style.sizeMin + (style.sizeMax - style.sizeMin) * e) * k, aspect = 1
     const form = l && samplerExt.form ? samplerExt.form(l, v, u, w) : 15
     const sq = style.gap !== undefined && ((form & 15) === 15 ? styleSquare : (form & 15) >= 4)
     if (sq) r = Math.min(r, (1 - style.gap!) * k * pitch / 2)
-    if (form !== 15 && samplerExt.rect) r = samplerExt.rect(r, k, 0, undefined, sq ? style.gap! : 0, pitch, form, { shape: style.shape, roundness: style.cornerRoundness })[0]
-    return r
+    if ((ky || form !== 15) && samplerExt.rect) [r, aspect] = samplerExt.rect(r, k, ky, axis, sq ? style.gap! : 0, pitch, form, { shape: style.shape, roundness: style.cornerRoundness })
+    return [r, r * aspect]
   }
   const toneName = (l: Layer, v: number, u: number, w: number): string => {
     const t: Tone | undefined = l.toneOf ? l.toneOf(v, u, w) : l.tone
     return !t || t === 'auto' ? `auto → ${bandOf(v)}` : t
   }
-  const result = (i: number, value: number, kind: DotProbe['kind'], box: DotProbe['box'], k: number, u: number, v: number): DotProbe => {
-    const s = shown(value, style), steps = style.quantizeSteps && style.quantizeSteps >= 2 ? style.quantizeSteps : undefined
+  const result = (i: number, value: number, kind: DotProbe['kind'], box: DotProbe['box'], k: number, u: number, v: number, ky = 0, axis?: 'x' | 'y'): DotProbe => {
+    const s = shown(value, style), steps = style.quantizeSteps && style.quantizeSteps >= 2 ? style.quantizeSteps : undefined, [r, ry] = radius(layers[i], value, k, u, v, ky, axis)
     return {
-      col, row, value, shown: s, step: steps ? Math.round(s * (steps - 1)) : undefined, steps, r: radius(layers[i], value, k, u, v),
+      col, row, value, shown: s, step: steps ? Math.round(s * (steps - 1)) : undefined, steps, r, ry,
       tone: i < 0 ? '—' : toneName(layers[i], value, u, v), layer: i, name: i < 0 ? '—' : layerName(layers[i]), kind, box, u, v,
     }
   }
   // 1. explicit sites: the nearest lit site whose dot covers the point (drawn after lattices, before the card lattice)
   let site: DotProbe | null = null, siteD = Infinity, siteValue = 0
-  // 2. lattice groups: one dot per lattice cell (bigger lattices first; a later, finer one draws on top)
+  // 2. lattice groups: one dot per lattice cell (bigger cells first; a later, finer one draws on top). Grouped like the
+  // sampler: a rect lattice [kx, ky] or a bar / line axis is its own group, one cell geometry per group
   let lattice: DotProbe | null = null
   const groups = new Map<string, number[]>()
   for (let i = 0; i < layers.length; i++) {
@@ -114,14 +124,16 @@ export function probeDot(layers: Layer[], grid: GridConfig, style: DotStyle, fx:
       }
       continue
     }
-    if (factor(l.lattice) === 1 && !l.origin) continue
-    const key = `${factor(l.lattice)}|${l.origin ?? '0,0'}`
+    if (onCard(l)) continue
+    const [kx, ky] = factors(l.lattice), key = `${kx},${ky},${axisOf(l)}|${l.origin ?? '0,0'}`
     groups.set(key, [...(groups.get(key) ?? []), i])
   }
-  const sorted = [...groups.values()].sort((a, b) => factor(layers[b[0]].lattice) - factor(layers[a[0]].lattice))
+  const area = (i: number) => factors(layers[i].lattice).reduce((a, b) => a * b)
+  const sorted = [...groups.values()].sort((a, b) => area(b[0]) - area(a[0]))
   for (const group of sorted) {
-    const first = layers[group[0]], k = factor(first.lattice), [ox, oy] = first.origin ?? [0, 0], sub = latticeGrid(grid, k, [ox, oy])
-    const lc = Math.floor((fx - ox) / k), lr = Math.floor((fy - oy) / k)
+    const first = layers[group[0]], [k, ky] = factors(first.lattice), [ox, oy] = first.origin ?? [0, 0], sub = latticeGrid(grid, [k, ky], [ox, oy])
+    const axis = axisOf(first), rect = k !== ky || axis ? ky : 0
+    const lc = Math.floor((fx - ox) / k), lr = Math.floor((fy - oy) / ky)
     if (lc < 0 || lr < 0 || lc >= sub.cols || lr >= sub.rows) continue
     const u = cellU(lc, sub.cols), v = cellU(lr, sub.rows)
     let best = 0, win = -1
@@ -131,7 +143,7 @@ export function probeDot(layers: Layer[], grid: GridConfig, style: DotStyle, fx:
       if (b && (lc < Math.floor(b[0]) || lc > Math.ceil(b[2]) || lr < Math.floor(b[1]) || lr > Math.ceil(b[3]))) continue
       const value = safe(layers[i].field(u, v)); if (value > 0 && value >= best) { best = value; win = i }
     }
-    if (win >= 0 && shown(best, style) > 0) lattice = result(win, best, 'lattice', [ox + lc * k, oy + lr * k, k, k], k, u, v)
+    if (win >= 0 && shown(best, style) > 0) lattice = result(win, best, 'lattice', [ox + lc * k, oy + lr * ky, k, ky], k, u, v, rect, axis)
   }
   // 3. the card lattice, unless a lattice / site dot covers this cell
   if (site) return site
@@ -140,7 +152,7 @@ export function probeDot(layers: Layer[], grid: GridConfig, style: DotStyle, fx:
   let best = 0, win = -1
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i]
-    if (skip(i) || l.sites || factor(l.lattice) !== 1 || l.origin) continue
+    if (skip(i) || l.sites || !onCard(l)) continue
     const b = l.field.bounds
     if (b && (col < Math.floor(b[0]) || col > Math.ceil(b[2]) || row < Math.floor(b[1]) || row > Math.ceil(b[3]))) continue
     const value = safe(l.field(u, v))

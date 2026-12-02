@@ -19,19 +19,18 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 export function c10Checks(check: Assert) {
   freezeWallClock()
 
-  // 1. probe ≡ sampler: at sampled points, the probed dot is the dot the sampler drew there
+  // 1. probe ≡ sampler: at sampled points, the probed dot is the dot the sampler drew there (its half width and, on a
+  // rect cell, its half height: every card, rect lattices included, #74)
   {
-    let points = 0, bad = 0, cards = 0
-    const misses: string[] = [], rect: string[] = []
+    let points = 0, bad = 0, cards = 0, rects = 0
+    const misses: string[] = []
     for (const p of uniquePresets()) {
       if (p.style.jitter || p.media) continue
       const layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid: p.grid })
-      // known gap (Q2): the probe reads a rect lattice [kx, ky] by its x factor only, to keep rect math out of first
-      // load, so its box is off on those cards. Skipped and listed until the probe learns rect cells (see #74).
-      if (layers.some(l => Array.isArray(l.lattice))) { rect.push(p.id); continue }
+      if (layers.some(l => Array.isArray(l.lattice) || (l.sizeAxis && l.sizeAxis !== 'both'))) rects++
       const pitch = p.grid.pitch ?? theme.gridPx, dots = sampleLayers(layers, p.grid, p.style, theme)
       // the dot drawn at card-cell point (x, y), within float noise (fractional lattices land on x.xx5)
-      const at = (x: number, y: number) => dots.find(d => Math.abs(d.x / pitch - x) < .02 && Math.abs(d.y / pitch - y) < .02)?.r
+      const at = (x: number, y: number) => dots.find(d => Math.abs(d.x / pitch - x) < .02 && Math.abs(d.y / pitch - y) < .02)
       cards++
       let seed = 7
       const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
@@ -40,12 +39,15 @@ export function c10Checks(check: Assert) {
         const probe = probeDot(layers, p.grid, p.style, c + .5, r + .5)
         if (probe.kind === 'empty' || probe.shown <= 0) continue
         const [bx, by, bw, bh] = probe.box
-        const drawn = at(bx + bw / 2, by + bh / 2)
+        const drawn = at(bx + bw / 2, by + bh / 2), ry = drawn && drawn.r * (drawn.aspect ?? 1)
         points++
-        if (drawn === undefined || Math.abs(drawn - probe.r) > 1e-3) { bad++; if (misses.length < 6) misses.push(`${p.id} c${c} r${r} ${probe.kind} r=${probe.r.toFixed(3)} drawn=${drawn?.toFixed(3)}`) }
+        if (!drawn || Math.abs(drawn.r - probe.r) > 1e-3 || Math.abs(ry! - probe.ry) > 1e-3) {
+          bad++
+          if (misses.length < 6) misses.push(`${p.id} c${c} r${r} ${probe.kind} r=${probe.r.toFixed(3)}×${probe.ry.toFixed(3)} drawn=${drawn?.r.toFixed(3)}×${ry?.toFixed(3)}`)
+        }
       }
     }
-    check('x-ray probe finds the dot the sampler drew (position + radius)', bad <= points * .01, `${points - bad}/${points} points on ${cards} cards${rect.length ? ` (rect-lattice cards skipped: ${rect.join(', ')})` : ''}${misses.length ? `; ${misses.join(' | ')}` : ''}`)
+    check('x-ray probe finds the dot the sampler drew (position + radius)', bad <= points * .01, `${points - bad}/${points} points on ${cards} cards (${rects} with rect cells)${misses.length ? `; ${misses.join(' | ')}` : ''}`)
   }
 
   // 2. time machine: seek while paused draws one frame at the new time; resume continues from there
