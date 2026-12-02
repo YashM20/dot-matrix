@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { Board, VIEW_EXIT_MS } from './components/Board'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker, NextBoard } from './components/BoardPicker'
+import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
 import { prefetchBoard } from './widgets/manifest'
 import { watchCardLinks } from './site/prefetch'
@@ -153,8 +154,8 @@ function IntroLine() {
     {/* phones show the short line (one text line, so intro + picker stay ≤ 120 px; src/site/mobile/) */}
     <span className="intro-long"><span className="intro-lead">Interfaces drawn entirely in dots: every card is a live field, sampled onto a grid.</span> <span>{xray ? <>Touch the cards, try another <b>DISPLAY</b>, or press <b>X-RAY</b> to see how one works.</> : <>Touch the cards, or try another <b>DISPLAY</b>.</>}</span></span>
     <span className="intro-short">Every card is a live dot field.</span>
-    <a href="/blog/dot-matrix-essay/">HOW IT WORKS →</a>
-    <button type="button" aria-label="Hide this note" onClick={() => { setShown(false); try { localStorage.setItem('dot480:intro', 'off') } catch { /* private mode */ } }}>×</button>
+    <a href="/blog/dot-matrix-essay/">HOW IT WORKS<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>
+    <button type="button" aria-label="Hide this note" onClick={() => { setShown(false); try { localStorage.setItem('dot480:intro', 'off') } catch { /* private mode */ } }}><span className="glyph-mark"><CloseIcon /></span></button>
   </p>
 }
 interface PlaceViewProps {

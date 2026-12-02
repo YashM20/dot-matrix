@@ -34,6 +34,10 @@
   white-space: nowrap
 }
 
+.xr-time-label .status-dot {
+  vertical-align: middle
+}
+
 .xr-time input[type="range"] {
   flex: 1;
   accent-color: var(--red);

@@ -11,6 +11,7 @@ import { SiteFoot } from '../essay/ui/SiteNav'
 import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
+import { NextIcon } from '../components/icons'
 import { cardBody } from './LiveCard'
 import { BLOG, heroImage, POSTS, postFromPath, postPath, type PostInfo } from './posts'
 
@@ -46,7 +47,7 @@ function MorePosts({ current }: { current: PostInfo }) {
           <li key={p.slug}><a href={postPath(p.slug)}>{p.title}</a><span>{p.dek}</span></li>
         ))}
       </ul>
-      <a className="more-posts-all" href="/blog/">All posts →</a>
+      <a className="more-posts-all" href="/blog/">All posts<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>
     </nav>
   )
 }

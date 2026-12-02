@@ -15,6 +15,7 @@ import { flag } from '../../site/flags'
 import { track } from '../../site/analytics'
 import { sheetEntry } from '../../site/history'
 import { isPro } from '../../site/pro'
+import { forPlatform } from '../../site/keys'
 
 function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode {
   if (!hits.length) return text
@@ -79,7 +80,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
       <div ref={palRef} className="pal" tabIndex={-1}>
         <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
         <div className="pal-field">
-          <span className="pal-prompt" aria-hidden="true">⌘K</span>
+          <span className="pal-prompt" aria-hidden="true">{forPlatform('Ctrl K')}</span>
           <input ref={inputRef} className="pal-input" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
             aria-activedescendant={results.length ? optionId(sel) : undefined} aria-label="Search boards, cards and actions"
             placeholder="Search boards, cards, actions…" value={query} onChange={e => { setQuery(e.target.value); setIndex(0) }} onKeyDown={onKey} spellCheck={false} autoComplete="off" enterKeyHint="go" />
@@ -97,7 +98,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
           })}
           {!results.length && <li className="pal-empty" role="option" aria-selected="false" aria-disabled="true">No match. Try a board (“levels”), a card (“queen”) or an action (“{flag('xray') ? 'xray' : 'skin'}”).</li>}
         </ul>
-        <footer className="pal-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> run</span><span><kbd>ESC</kbd> close</span><span><kbd>`</kbd> dot shell</span></footer>
+        <footer className="pal-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>ENTER</kbd> run</span><span><kbd>ESC</kbd> close</span><span><kbd>`</kbd> dot shell</span></footer>
         <div className="sr-only" aria-live="polite">{results.length} results</div>
       </div>
     </dialog>

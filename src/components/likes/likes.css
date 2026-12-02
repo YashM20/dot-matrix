@@ -63,6 +63,7 @@
   line-height: 1
 }
 
+/* the heart fills with currentColor once liked: the board's accent text, never a second hue */
 .lk-btn[aria-pressed="true"] .lk-glyph {
   color: var(--red-text)
 }

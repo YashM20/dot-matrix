@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { ChevronDownIcon } from '../icons'
 
 // the popover's content is its own chunk: warmed while the mouse rests on the button (the 100 ms of hover intent)
 const load = () => import('./ThemePicker')
@@ -52,7 +53,7 @@ export function ThemeButton() {
       <button ref={btn} type="button" className="skin-menu-btn theme-menu-btn dot-ring" aria-haspopup="dialog" aria-expanded={!!open} aria-controls={open ? id : undefined}
         onClick={() => { clearTimeout(timer.current); if (open === 'click') close(false); else setOpen('click') }}
         onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen('click') } }}>
-        THEME<i className="status-dot" aria-hidden="true" /><span aria-hidden="true">▾</span>
+        THEME<i className="status-dot" aria-hidden="true" /><span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>
       </button>
       {open && <Suspense fallback={null}><ThemePopover id={id} focus={open === 'click'} /></Suspense>}
     </div>

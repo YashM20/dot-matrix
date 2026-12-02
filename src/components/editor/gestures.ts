@@ -6,6 +6,7 @@
 import { useCallback, useRef, type Dispatch, type PointerEvent as RPointerEvent, type RefObject, type SetStateAction } from 'react'
 import { PAINT_LIVE, paintCells, paintLayer, type PaintLayer, type SitesLayer, type SpecLayer, type StudioLayer } from '../studio/doc'
 import { EXAMPLES } from '../dwitter/examples'
+import { forPlatform } from '../../site/keys'
 import { addFrame, addLayer, blankCard, copyFrames, copyLayers, drawingCard, editFrame, editLayer, encodeCells, frameById, hitFrame, hitLayer, layerOf, line, movable, newIRLayer, newTextLayer, nudgeLayer, paintCellAt, pitchOf, programCard, programSource, stamp, topDown, type EditorDoc, type EditorFrame } from './doc'
 import { dragCells, dragFramePos, draftFrame, pinchCam, PRESS_SLOP, resizeByHandle, type Handle } from './input'
 import { canResize, clickLayer, frameBox, framesBox, framesSel, inSel, layersSel, marqueeLayers, marqueeSel, normBox, resizeGroup, selCount, selFrames, selLayers, snapBox, toggleSel, type Box, type Gap, type Guide } from './select'
@@ -100,7 +101,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
   const startStroke = (wx: number, wy: number, erase: boolean) => {
     const s = getEditor()
     let f = hitFrame(s.h.present, wx, wy)
-    if (f?.locked) { s.setNote(`${f.card.name} is locked (Ctrl+⇧L unlocks it)`); return }
+    if (f?.locked) { s.setNote(`${f.card.name} is locked (${forPlatform('Ctrl+Shift+L')} unlocks it)`); return }
     s.begin()
     if (!f) {
       const card = drawingCard()
@@ -423,7 +424,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       const { sx, sy } = local(e), { wx, wy } = world(sx, sy)
       if (Math.hypot(sx - o.sx, sy - o.sy) > 10) return
       const f = hitFrame(s.h.present, wx, wy), p = f ? pitchOf(f.card) : 1
-      if (f?.locked) { s.setNote(`${f.card.name} is locked (Ctrl+⇧L unlocks it)`); return }
+      if (f?.locked) { s.setNote(`${f.card.name} is locked (${forPlatform('Ctrl+Shift+L')} unlocks it)`); return }
       if (s.tool === 'text') {
         if (!f) { s.setNote('Tap inside a frame to add text'); return }
         // the new layer and what is typed into it on the canvas are one undo step

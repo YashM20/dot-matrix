@@ -13,6 +13,7 @@ import { LATTICES, SITE_SIZES } from '../studio/doc'
 import { getEditor, useEditor, type Camera } from './store'
 import { menuItems, runMenu, selTitle } from './actions'
 import { bindTypingInput, cancelTyping, commitTyping, startTyping, typeText } from './typing'
+import { MinusIcon, PlusIcon } from '../icons'
 
 const KIND: Record<StudioLayer['kind'], string> = { ir: 'CODE', text: 'TEXT', sites: 'SITES', 'preset-layer': 'REF', spec: 'SPEC', paint: 'PAINT' }
 const num = (k: number) => `${+k.toFixed(2)}×`
@@ -48,16 +49,16 @@ export function QuickBar({ f, l, box, phone, landscape = false, vp, inline = fal
   const tone = l.tone === 'preset' ? 'OWN' : l.tone.toUpperCase()
   return <div ref={ref} className={`ed-qbar${inline ? ' ed-qbar--inline' : ''}`} role="toolbar" aria-label={`Quick edits: ${l.name}`} style={inline ? undefined : pos}>
     <span className="ed-qbar-kind" aria-hidden="true">{KIND[l.kind]}</span>
-    <Q q="tone" label={`Tone: ${tone.toLowerCase()} (tap for the next one of ${tonesFor(l).length}, ⇧ for the one before)`} onClick={e => set(x => stepTone(x, e.shiftKey ? -1 : 1))}>TONE <b>{tone}</b></Q>
+    <Q q="tone" label={`Tone: ${tone.toLowerCase()} (tap for the next one of ${tonesFor(l).length}, Shift for the one before)`} onClick={e => set(x => stepTone(x, e.shiftKey ? -1 : 1))}>TONE <b>{tone}</b></Q>
     {k !== undefined && <span className="ed-qbar-step" role="group" aria-label={`Lattice ${num(k)}`}>
-      <Q q="lattice-" label="Finer lattice (smaller dots)" disabled={nextRung(LATTICES, k, -1) === undefined} onClick={() => set(x => stepLattice(x, -1))}>−</Q>
+      <Q q="lattice-" label="Finer lattice (smaller dots)" disabled={nextRung(LATTICES, k, -1) === undefined} onClick={() => set(x => stepLattice(x, -1))}><span className="glyph-mark"><MinusIcon /></span></Q>
       <b>{num(k)}</b>
-      <Q q="lattice+" label="Coarser lattice (bigger dots)" disabled={nextRung(LATTICES, k, 1) === undefined} onClick={() => set(x => stepLattice(x, 1))}>+</Q>
+      <Q q="lattice+" label="Coarser lattice (bigger dots)" disabled={nextRung(LATTICES, k, 1) === undefined} onClick={() => set(x => stepLattice(x, 1))}><span className="glyph-mark"><PlusIcon /></span></Q>
     </span>}
     {l.kind === 'sites' && <span className="ed-qbar-step" role="group" aria-label={`Dot size ${num(l.size)}`}>
-      <Q q="size-" label="Smaller site dots" disabled={nextRung(SITE_SIZES, l.size, -1) === undefined} onClick={() => set(x => stepSize(x as SitesLayer, -1))}>−</Q>
+      <Q q="size-" label="Smaller site dots" disabled={nextRung(SITE_SIZES, l.size, -1) === undefined} onClick={() => set(x => stepSize(x as SitesLayer, -1))}><span className="glyph-mark"><MinusIcon /></span></Q>
       <b>{num(l.size)}</b>
-      <Q q="size+" label="Bigger site dots" disabled={nextRung(SITE_SIZES, l.size, 1) === undefined} onClick={() => set(x => stepSize(x as SitesLayer, 1))}>+</Q>
+      <Q q="size+" label="Bigger site dots" disabled={nextRung(SITE_SIZES, l.size, 1) === undefined} onClick={() => set(x => stepSize(x as SitesLayer, 1))}><span className="glyph-mark"><PlusIcon /></span></Q>
     </span>}
     {editableText(l) && (typing
       ? <Q q="done" label="Done typing (Enter)" onClick={() => commitTyping()}>DONE</Q>
@@ -69,9 +70,9 @@ function PaintQ({ l }: { l: PaintLayer }) {
   const brush = useEditor(s => s.brush), picking = useEditor(s => s.picking), { setBrush, setPicking, setNote } = getEditor()
   return <>
     <span className="ed-qbar-step" role="group" aria-label={`Ink ${brush.value.toFixed(1)}`}>
-      <Q q="ink-" label="Lighter ink" disabled={brush.value <= .2} onClick={() => setBrush({ value: inkStep(brush.value - .2), erase: false })}>−</Q>
+      <Q q="ink-" label="Lighter ink" disabled={brush.value <= .2} onClick={() => setBrush({ value: inkStep(brush.value - .2), erase: false })}><span className="glyph-mark"><MinusIcon /></span></Q>
       <b>INK {brush.value.toFixed(1)}</b>
-      <Q q="ink+" label="Stronger ink" disabled={brush.value >= 1} onClick={() => setBrush({ value: inkStep(brush.value + .2), erase: false })}>+</Q>
+      <Q q="ink+" label="Stronger ink" disabled={brush.value >= 1} onClick={() => setBrush({ value: inkStep(brush.value + .2), erase: false })}><span className="glyph-mark"><PlusIcon /></span></Q>
     </span>
     <Q q="pick" label={`Eyedropper (I): pick the ink from a dot of ${l.name}`} pressed={picking} onClick={() => { setPicking(!picking); if (!picking) setNote('PICK: tap a painted dot to take its ink') }}>PICK</Q>
   </>

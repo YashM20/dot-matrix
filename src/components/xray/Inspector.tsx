@@ -14,6 +14,7 @@ import { fmt, layerKind, layerName, layerIR } from './probe'
 import { cardElement, muteLayer, probes, setXR, soloLayer, toggleCard, toggleGlobal, useXR, xrState, type CardProbe } from './store'
 import './inspector.css'
 import { scrollBehavior } from '../../site/motion'
+import { CloseIcon } from '../icons'
 
 /** At this width the inspector is a bottom sheet (./inspector.css): a grip, swipe down to close, swipe up for more. */
 const SHEET = '(max-width: 760px)'
@@ -170,7 +171,7 @@ export function Inspector({ onRemix, onStudio, onCopyLink }: { onRemix: (cardId:
         <button type="button" className="xr-grip" aria-label={sheet.full ? 'Show less of the inspector' : 'Show more of the inspector'} aria-expanded={sheet.full} onClick={() => sheet.setFull(f => !f)} />
         <header className="xr-panel-head">
           <div><b>{probe.preset.name.toUpperCase()}</b><small>{probe.preset.id} · {probe.preset.group}</small></div>
-          <button aria-label="Close inspector" onClick={() => (isSheet() ? dismiss(active) : setXR({ active: null }))}>×</button>
+          <button aria-label="Close inspector" onClick={() => (isSheet() ? dismiss(active) : setXR({ active: null }))}><span className="glyph-mark"><CloseIcon /></span></button>
         </header>
       </div>
       <RuntimeFacts probe={probe} mode={probe.mode()} worker={probe.worker()} />

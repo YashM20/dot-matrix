@@ -19,6 +19,8 @@ import { layersSel, selFrames, selGroup, selLayers, toggleSel } from './select'
 import { getEditor, useEditor } from './store'
 import { EditorBoundary } from './EditorBoundary'
 import { attempt } from './attempt'
+import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, GripIcon, LockIcon, UnlockIcon } from '../icons'
+import { forPlatform } from '../../site/keys'
 
 const KIND: Record<StudioLayer['kind'], string> = { ir: 'CODE', text: 'TEXT', sites: 'SITES', 'preset-layer': 'REF', spec: 'SPEC', paint: 'PAINT' }
 
@@ -70,17 +72,17 @@ function FrameRows({ f }: { f: EditorFrame }) {
     else if (e.key === 'F2') { e.preventDefault(); setRenaming(id) }
   }
   const frameOn = selFrames(sel).includes(f.id)
-  const lockBtn = (on: boolean, label: string, flip: () => void) => <button type="button" className="ed-lock" aria-pressed={on} aria-label={`${on ? 'Unlock' : 'Lock'} ${label}`} title={`${on ? 'Unlock' : 'Lock'} · Ctrl+⇧L`} onClick={flip}>{on ? '◆' : '◇'}</button>
+  const lockBtn = (on: boolean, label: string, flip: () => void) => <button type="button" className="ed-lock" aria-pressed={on} aria-label={`${on ? 'Unlock' : 'Lock'} ${label}`} title={`${on ? 'Unlock' : 'Lock'} · ${forPlatform('Ctrl+Shift+L')}`} onClick={flip}><span className="glyph-mark">{on ? <LockIcon /> : <UnlockIcon />}</span></button>
   const row = (l: StudioLayer, i: number, child: boolean) => {
     const on = picks.includes(l.id), dragging = drag?.id === l.id, locked = !!f.locks?.includes(l.id)
     return (
       <li key={l.id} data-index={i} className={`ed-row ed-row--layer${child ? ' ed-row--child' : ''}${on ? ' on' : ''}${l.visible ? '' : ' off'}${dragging ? ' drag' : ''}${drag && drag.to === i && !dragging ? ' drop' : ''}`}>
-        <span className="ed-grip" aria-hidden="true" title="Drag to reorder (keys: Alt+↑/↓ on the name)" onPointerDown={e => onGrip(e, l.id, i)} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={() => setDrag(null)}>⋮⋮</span>
+        <span className="ed-grip" aria-hidden="true" title="Drag to reorder (keys: Alt+↑/↓ on the name)" onPointerDown={e => onGrip(e, l.id, i)} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={() => setDrag(null)}><span className="glyph-mark"><GripIcon /></span></span>
         {renaming === l.id ? <Rename value={l.name} onDone={v => { setRenaming(null); if (v) edit(d => editLayer(d, { frame: f.id, layer: l.id }, x => ({ ...x, name: v }))) }} />
-          : <button type="button" className="ed-row-name" aria-pressed={on} title="Select (⇧ adds) · double-click or F2 renames · Alt+↑/↓ reorders" onClick={e => pick(e, l.id)} onDoubleClick={() => setRenaming(l.id)} onKeyDown={e => onKey(e, l.id, i)}>
+          : <button type="button" className="ed-row-name" aria-pressed={on} title="Select (Shift adds) · double-click or F2 renames · Alt+↑/↓ reorders" onClick={e => pick(e, l.id)} onDoubleClick={() => setRenaming(l.id)} onKeyDown={e => onKey(e, l.id, i)}>
             <b>{KIND[l.kind]}</b><span className="ed-name" dir="auto">{l.name}</span>{errors.has(l.id) && <i className="ed-err" title={errors.get(l.id)!.message}>ERR</i>}{l.blend !== 'normal' && <small>{l.blend}</small>}</button>}
         {lockBtn(locked, l.name, () => edit(d => lockLayers(d, f.id, [l.id], !locked)))}
-        <button type="button" className="ed-eye" aria-pressed={l.visible} aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} onClick={() => edit(d => editLayer(d, { frame: f.id, layer: l.id }, x => ({ ...x, visible: !x.visible })))}>{l.visible ? '●' : '○'}</button>
+        <button type="button" className="ed-eye" aria-pressed={l.visible} aria-label={`${l.visible ? 'Hide' : 'Show'} ${l.name}`} onClick={() => edit(d => editLayer(d, { frame: f.id, layer: l.id }, x => ({ ...x, visible: !x.visible })))}><span className="glyph-mark">{l.visible ? <EyeIcon /> : <EyeOffIcon />}</span></button>
       </li>
     )
   }
@@ -88,12 +90,12 @@ function FrameRows({ f }: { f: EditorFrame }) {
   return (
     <li className={`ed-tree-frame${frameOn ? ' on' : ''}${sel.frame === f.id ? ' within' : ''}${f.hidden ? ' off' : ''}`}>
       <div className="ed-row ed-row--frame">
-        <button type="button" className="ed-twist" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${f.card.name}`} onClick={() => setOpen(!isOpen)}>{isOpen ? '▾' : '▸'}</button>
+        <button type="button" className="ed-twist" aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${f.card.name}`} onClick={() => setOpen(!isOpen)}><span className="glyph-mark">{isOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}</span></button>
         {renaming === f.id ? <Rename value={f.card.name} onDone={v => { setRenaming(null); if (v) edit(d => editFrame(d, f.id, x => ({ ...x, card: { ...x.card, name: v } }))) }} />
           : <button type="button" className="ed-row-name" aria-pressed={frameOn} onClick={e => pick(e)} onDoubleClick={() => setRenaming(f.id)} onKeyDown={e => { if (e.key === 'F2') setRenaming(f.id) }}>
             <b>#</b><span className="ed-name" dir="auto">{f.card.name}</span><small>{f.card.grid.cols}×{f.card.grid.rows}</small></button>}
         {lockBtn(!!f.locked, `frame ${f.card.name}`, () => edit(d => lockFrames(d, [f.id])))}
-        <button type="button" className="ed-eye" aria-pressed={!f.hidden} aria-label={`${f.hidden ? 'Show' : 'Hide'} frame ${f.card.name}`} onClick={() => edit(d => editFrame(d, f.id, x => ({ ...x, hidden: !x.hidden })))}>{f.hidden ? '○' : '●'}</button>
+        <button type="button" className="ed-eye" aria-pressed={!f.hidden} aria-label={`${f.hidden ? 'Show' : 'Hide'} frame ${f.card.name}`} onClick={() => edit(d => editFrame(d, f.id, x => ({ ...x, hidden: !x.hidden })))}><span className="glyph-mark">{f.hidden ? <EyeOffIcon /> : <EyeIcon />}</span></button>
       </div>
       {isOpen && <ol ref={list} className="ed-tree-layers" aria-label={`Layers of ${f.card.name}`}>
         {unitsOf(f).map(u => {
@@ -104,12 +106,12 @@ function FrameRows({ f }: { f: EditorFrame }) {
           return (
             <li key={g.id} className="ed-tree-group">
               <div className={`ed-row ed-row--group${gOn ? ' on' : ''}${shown ? '' : ' off'}`}>
-                <button type="button" className="ed-twist" aria-expanded={gOpen} aria-label={`${gOpen ? 'Collapse' : 'Expand'} group ${g.name}`} onClick={() => setShut(x => ({ ...x, [g.id]: gOpen }))}>{gOpen ? '▾' : '▸'}</button>
+                <button type="button" className="ed-twist" aria-expanded={gOpen} aria-label={`${gOpen ? 'Collapse' : 'Expand'} group ${g.name}`} onClick={() => setShut(x => ({ ...x, [g.id]: gOpen }))}><span className="glyph-mark">{gOpen ? <ChevronDownIcon /> : <ChevronRightIcon />}</span></button>
                 {renaming === g.id ? <Rename value={g.name} onDone={v => { setRenaming(null); if (v) edit(d => renameGroup(d, f.id, g.id, v)) }} />
-                  : <button type="button" className="ed-row-name" aria-pressed={gOn} title="Select the group · double-click or F2 renames · Ctrl+⇧G ungroups" onClick={e => pickGroup(e, g)} onDoubleClick={() => setRenaming(g.id)} onKeyDown={e => { if (e.key === 'F2') setRenaming(g.id) }}>
+                  : <button type="button" className="ed-row-name" aria-pressed={gOn} title={`Select the group · double-click or F2 renames · ${forPlatform('Ctrl+Shift+G')} ungroups`} onClick={e => pickGroup(e, g)} onDoubleClick={() => setRenaming(g.id)} onKeyDown={e => { if (e.key === 'F2') setRenaming(g.id) }}>
                     <b>GROUP</b><span className="ed-name" dir="auto">{g.name}</span><small>{members.length}</small></button>}
                 {lockBtn(locked, `group ${g.name}`, () => edit(d => lockLayers(d, f.id, g.layers, !locked)))}
-                <button type="button" className="ed-eye" aria-pressed={shown} aria-label={`${shown ? 'Hide' : 'Show'} group ${g.name}`} onClick={() => edit(d => g.layers.reduce((x, id) => editLayer(x, { frame: f.id, layer: id }, l => ({ ...l, visible: !shown })), d))}>{shown ? '●' : '○'}</button>
+                <button type="button" className="ed-eye" aria-pressed={shown} aria-label={`${shown ? 'Hide' : 'Show'} group ${g.name}`} onClick={() => edit(d => g.layers.reduce((x, id) => editLayer(x, { frame: f.id, layer: id }, l => ({ ...l, visible: !shown })), d))}><span className="glyph-mark">{shown ? <EyeIcon /> : <EyeOffIcon />}</span></button>
               </div>
               {gOpen && <ol className="ed-tree-layers ed-tree-members" aria-label={`Layers of group ${g.name}`}>{members.map(l => row(l, index.get(l.id)!, true))}</ol>}
             </li>
@@ -249,7 +251,7 @@ export function AssetsPanel({ onInserted }: { onInserted?: () => void }) {
         const closed = shut[b.id] && !needle
         return (
           <section key={b.id} className="ed-agroup" aria-label={`Board ${b.id}`}>
-            <h3><button type="button" aria-expanded={!closed} onClick={() => setShut(x => ({ ...x, [b.id]: !closed }))}>{closed ? '▸' : '▾'} {(b.title ?? b.id).toUpperCase()}</button><small>{items.length}</small></h3>
+            <h3><button type="button" aria-expanded={!closed} onClick={() => setShut(x => ({ ...x, [b.id]: !closed }))}><span className="glyph-mark" aria-hidden="true">{closed ? <ChevronRightIcon /> : <ChevronDownIcon />}</span> {(b.title ?? b.id).toUpperCase()}</button><small>{items.length}</small></h3>
             {!closed && <ul className="ed-agrid">{items.map((p, i) => <Asset key={p.id + i} name={p.name} sub={p.id} thumb={presetThumb(p)} onPick={() => { s.insertPreset(p.id); done() }} />)}</ul>}
           </section>
         )

@@ -1,6 +1,7 @@
 import { useId, type MouseEvent } from 'react'
 import { releases, upcoming } from '../changelog'
 import { useFlag } from '../site/useFlag'
+import { NextIcon, OpenIcon } from './icons'
 
 /** The blog and the lab are their own pages; every other link is a view of this app. */
 const ownPage = (href: string) => /^\/(blog|lab)\//.test(href)
@@ -27,7 +28,7 @@ export function Changelog({ onGo }: { onGo?: (href: string) => void }) {
               <ul>
                 {r.changes.map((c, i) => <li key={i}><span className={`log-kind log-kind--${c.kind}`}>{c.kind}</span>{c.text}</li>)}
               </ul>
-              {r.link && shown(r.link.href) && <a className="log-link" href={r.link.href} onClick={click(r.link.href)}>{r.link.label} {r.link.href.startsWith('/lab/') ? '↗' : '→'}</a>}
+              {r.link && shown(r.link.href) && <a className="log-link" href={r.link.href} onClick={click(r.link.href)}>{r.link.label}<span className="glyph-mark" aria-hidden="true">{r.link.href.startsWith('/lab/') ? <OpenIcon /> : <NextIcon />}</span></a>}
             </div>
           </li>
         ))}
