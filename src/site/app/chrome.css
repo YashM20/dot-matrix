@@ -57,7 +57,16 @@ body {
   width: 100%;
   max-width: var(--frame-max);
   margin-inline: auto;
-  padding: var(--gap-group) var(--frame-pad) 0
+  padding: var(--gap-group) var(--frame-pad) 0;
+  /* short pages (S6, #39): the shell is at least a screen tall and <main> takes the slack, so the footer meets the
+     bottom of the screen and keeps its own gap above it */
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh
+}
+
+.shell > main {
+  flex: 1 0 auto
 }
 
 /* the frame's quiet panel edge: a dotted hairline down each side */
@@ -112,6 +121,15 @@ html {
       /* hiding is quicker than showing: the transition comes from the state it moves to */
       transition-duration: var(--dur-exit)
     }
+  }
+}
+
+/* the dotted hairline shows once the page has scrolled (#39): at the top the bar sits on the page with no line under
+   it. The 1 px border stays, so nothing moves. Without scroll-state queries the line always shows. */
+@container not scroll-state(scrollable: top) {
+  .topbar {
+    border-image-source: none;
+    border-bottom-color: transparent
   }
 }
 

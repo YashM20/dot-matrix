@@ -24,11 +24,15 @@
  *  - `phone-head`, `strip-overlap` (T3, phones): the intro and the picker together ≤ 120 px tall; no two buttons of
  *    the group strip overlap, at either end of its scroll (the old sticky ALL pill covered the first group);
  *  - `gaps`: section gaps only from the token set: each vertical gap between the page's blocks is --gap-group,
- *    --gap-action or --gap-section (as computed at that width), ±1 px;
+ *    --gap-action or --gap-section (as computed at that width), ±1 px; on a page shorter than the screen the footer
+ *    meets its bottom (#39), so the gap above it may be wider than --gap-section;
  *  - `type` (T6): under 10% of the chrome characters (outside cards; hidden, screen-reader-only and aria-hidden text
  *    skipped) set under 12 px;
- *  - `sticky` (1440 and 768; home, ABOUT, the essay, privacy, the widget page): after scrolling to the middle or the
- *    bottom and then up 160 px with the wheel, the header's top is in [0, 1] (scripts/lib/site-probe.ts);
+ *  - `sticky` (1440 and 768; home, ABOUT, the essay, privacy; the widget page has its own toolbar, #362): after
+ *    scrolling to the middle or the bottom and then up 160 px with the wheel, the header's top is in [0, 1]
+ *    (scripts/lib/site-probe.ts);
+ *  - `targets` (desktop widths, a fine pointer; #44): every visible header link and button, tool dock button, group
+ *    and board tab and the intro's × is at least 24 × 24 px (--tap-min, WCAG 2.5.8);
  *  - `covered`: at the bottom of the page no footer link is under a fixed or sticky layer;
  *  - `footer-wrap`: no footer link alone on a line, or split over two;
  *  - `no-app-scroll` (MAKE and the widget page, desktop): the page doesn't scroll (scrollHeight ≤ innerHeight).
@@ -50,8 +54,6 @@ import { coveredFooterLinks, FOOTER_WRAP, headerTopAfterScroll, scrollTo } from 
  * check a gate. Seeded from a run against `pnpm dev`.
  */
 const KNOWN: readonly string[] = [
-  // N3 (P1-C): the widget page has no header (the essay's went with the sticky site bar, #40)
-  'sticky:widget@1440:mid', 'sticky:widget@1440:bottom', 'sticky:widget@768:mid', 'sticky:widget@768:bottom',
   // S3 (P1-B): MAKE scrolls to show the footer under the editor
   'no-app-scroll:make@1920', 'no-app-scroll:make@1440', 'no-app-scroll:make@1280', 'no-app-scroll:make@1024', 'no-app-scroll:make@768',
 ]
@@ -102,8 +104,10 @@ const ALL_PAGES = [
   { name: 'terms', path: 'terms', kind: 'legal' },
 ] as const
 const PAGES = ALL_PAGES.filter(p => !onlyPages || onlyPages.includes(p.name))
-/** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). */
-const STICKY_PAGES = ['home', 'about', 'essay', 'privacy', 'widget'], STICKY_WIDTHS = [1440, 768]
+/** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has no header: its own toolbar (#362). */
+const STICKY_PAGES = ['home', 'about', 'essay', 'privacy'], STICKY_WIDTHS = [1440, 768]
+/** `targets`: the chrome a mouse aims at (#44). Inline text links are exempt (WCAG 2.5.8), so only these. */
+const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-tabs button, .intro-line button'
 const READY: Record<string, string> = {
   board: `!!document.querySelector('.board-grid canvas, .board-grid svg, .browse-grid canvas, .browse-grid svg') && !!document.querySelector('.live-band canvas, .live-band svg')`,
   about: `!!document.querySelector('.log-view') && !!document.querySelector('.live-band canvas, .live-band svg')`,
@@ -154,7 +158,9 @@ const MEASURE = (kind: string, H: number) => `(() => {
     const above = placed.slice(0, i).filter(p => !(p.float && p.bottom > b.top + 1) && p.bottom <= b.top + 1)
     if (!above.length) continue
     const from = above.reduce((m, p) => (p.bottom > m.bottom ? p : m))
-    gaps.push({ from: from.n, to: b.n, px: Math.round((b.top - from.bottom) * 10) / 10 })
+    // a short page: the footer meets the screen's bottom (#39), so its gap may grow past --gap-section
+    const fill = b.n === 'footer' && document.documentElement.scrollHeight <= innerHeight + 1
+    gaps.push({ from: from.n, to: b.n, px: Math.round((b.top - from.bottom) * 10) / 10, fill })
   }
   // cards
   const cards = [...document.querySelectorAll('.board-grid > .dot-card, .board-grid .dot-card, .browse-grid > .browse-item > .dot-card')].filter(vis).filter((c, i, a) => !a.slice(0, i).some(p => p.contains(c)))
@@ -202,9 +208,11 @@ const MEASURE = (kind: string, H: number) => `(() => {
     all += t.length; if (parseFloat(getComputedStyle(el).fontSize) < 12) small += t.length
   }
   const doc = document.documentElement
-  return { tok, left, gaps, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth) }
+  // fine-pointer targets under 24 × 24 px (TARGETS; hidden ones and the dock's stand-in skipped)
+  const tiny = [...document.querySelectorAll(${JSON.stringify(TARGETS)})].filter(el => vis(el) && !el.closest('[aria-hidden="true"]')).map(el => [el, R(el)]).filter(([, r]) => r.width < 23.5 || r.height < 23.5).map(([el, r]) => (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16) + ' ' + Math.round(r.width) + '×' + Math.round(r.height))
+  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth) }
 })()`
-type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number }[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number }
+type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number }
 
 const { check, done } = knownChecker(KNOWN, 'layout')
 const colsSeen = new Map<string, number>()
@@ -235,8 +243,9 @@ try {
       const lefts = Object.entries(m.left), off = lefts.filter(([, x]) => Math.abs(x - edge) > 1)
       if (lefts.length) check(id('edge'), !off.length, off.length ? `${edge.toFixed(1)} expected; off: ${off.map(([k, x]) => `${k} ${x}`).join(', ')}` : '')
       check(id('overflow'), m.scrollW <= W + 1, `scrollWidth ${m.scrollW}`)
-      const set = Object.values(m.tok), bad = m.gaps.filter(g => !set.some(t => Math.abs(g.px - t) <= 1))
+      const set = Object.values(m.tok), bad = m.gaps.filter(g => !set.some(t => Math.abs(g.px - t) <= 1) && !(g.fill && g.px >= Math.max(...set) - 1))
       if (m.gaps.length) check(id('gaps'), !bad.length, bad.length ? `off the token set (${set.map(t => t.toFixed(1)).join(' / ')}): ${bad.map(g => `${g.from}→${g.to} ${g.px}`).join(', ')}` : '')
+      if (!mobile) check(id('targets'), !m.tiny.length, m.tiny.join(', '))
       check(id('type'), m.small < .1, `${(m.small * 100).toFixed(1)}% of the chrome characters under 12 px, want < 10%`)
       if (p.kind === 'board') {
         check(id('tall'), m.tallest <= .62 * H + 1, `tallest card ${m.tallest}px, 62svh = ${Math.round(.62 * H)}`)
