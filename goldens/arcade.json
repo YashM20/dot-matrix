@@ -1,0 +1,41 @@
+{
+ "about": "FNV-1a 32 of the sorted quantized dot list per preset on the arcade board (scripts/golden.ts). Re-baseline with `pnpm golden` when a change is intended.",
+ "presets": {
+  "arc-knock": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "eae66566",
+    "dots": 889
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "a4a43bf6",
+    "dots": 889
+   }
+  },
+  "arc-hopline": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "ed129dcc",
+    "dots": 879
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "d9c4c9e5",
+    "dots": 875
+   }
+  },
+  "arc-poise": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "b49860f7",
+    "dots": 727
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "dfd31a7c",
+    "dots": 729
+   }
+  }
+ }
+}
