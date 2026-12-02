@@ -27,8 +27,10 @@ const isTabbed = () => tabbed
  * so the first view ships prose and the title and nothing else. The placeholder keeps the figure's box (no layout
  * shift). Once mounted it stays mounted; off-screen animated cards pause themselves.
  */
-export function Figure({ id, body: Body, caption, wide, minHeight = 320 }: {
+export function Figure({ id, body: Body, caption, wide, minHeight = 320, label = id }: {
   id: string
+  /** The name in the caption's "FIG 01 · NAME" (default: the id; a page with many figures of one kind keeps ids unique). */
+  label?: string
   /** A `React.lazy` component made at module level (its chunk is fetched on first render). */
   body: ComponentType
   caption?: ReactNode
@@ -51,7 +53,7 @@ export function Figure({ id, body: Body, caption, wide, minHeight = 320 }: {
       <div className="fig-body" style={near ? undefined : { minHeight }}>
         {near ? <Suspense fallback={<div className="fig-wait" style={{ minHeight }} aria-hidden="true" />}><Body /></Suspense> : <div className="fig-wait" aria-hidden="true" />}
       </div>
-      {caption && <figcaption data-fig={id}>{caption}</figcaption>}
+      {caption && <figcaption data-fig={label}>{caption}</figcaption>}
     </figure>
   )
 }

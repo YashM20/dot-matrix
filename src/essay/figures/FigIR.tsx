@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { Layer } from '../../engine/types'
 import type { Control } from '../../engine/context'
 import { compileUntrusted, contextEnv, IRError, irGuard, type IRProgram } from '../../engine/ir'
@@ -29,13 +29,16 @@ function compile(src: string): { program?: IRProgram; error?: string } {
   catch (e) { return { error: e instanceof IRError ? e.message : String(e) } }
 }
 
-/** Field IR: edit the program, the card follows; the same source opens in MAKE · CODE. */
-export default function FigIR() {
-  const theme = useThemeTokens()
-  const [src, setSrc] = useState(START)
+/**
+ * Field IR: edit the program, the card follows; the same source opens in MAKE · CODE. `start` is the first program
+ * (the blog's cookbook runs each recipe in its own copy, #77), and ids are per figure, so a page can hold several.
+ */
+export default function FigIR({ start = START }: { start?: string }) {
+  const theme = useThemeTokens(), id = useId()
+  const [src, setSrc] = useState(start)
   const compiled = useMemo(() => compile(src), [src])
   // keep drawing the last program that compiled while the source is broken
-  const [good, setGood] = useState<{ program: IRProgram; src: string }>(() => ({ program: compile(START).program!, src: START }))
+  const [good, setGood] = useState<{ program: IRProgram; src: string }>(() => { const p = compile(start).program; return p ? { program: p, src: start } : { program: compile(START).program!, src: START } })
   const edit = (next: string) => { setSrc(next); const c = compile(next); const p = c.program; if (p) setGood({ program: p, src: next }) }
   const [paused, setPaused] = useState('')
   useEffect(() => guard.watch((key, state) => { if (state === 'paused') setPaused(key) }), [])
@@ -54,9 +57,9 @@ export default function FigIR() {
   return (
     <div className="ir">
       <div className="ir-code">
-        <label className="ctl-label" htmlFor="ir-src">Field IR source ({new TextEncoder().encode(src).length} B)</label>
-        <textarea id="ir-src" value={src} spellCheck={false} rows={9} onChange={e => edit(e.target.value)} aria-describedby="ir-status" />
-        <span id="ir-status" className={compiled.error || stopped ? 'ir-status ir-status--err' : 'ir-status'} role="status">
+        <label className="ctl-label" htmlFor={`${id}-src`}>Field IR source ({new TextEncoder().encode(src).length} B)</label>
+        <textarea id={`${id}-src`} value={src} spellCheck={false} rows={9} onChange={e => edit(e.target.value)} aria-describedby={`${id}-status`} />
+        <span id={`${id}-status`} className={compiled.error || stopped ? 'ir-status ir-status--err' : 'ir-status'} role="status">
           {compiled.error ? `ERROR ${compiled.error}` : stopped ? 'PAUSED · TOO SLOW TO DRAW ON THIS DEVICE · EDIT TO TRY AGAIN' : `OK · ${info?.nodes ?? 0} NODES · LATTICE ${LATTICE}×`}
         </span>
         {flag('make') && <a className="ctl-link" href={href}>Open in MAKE · CODE<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}

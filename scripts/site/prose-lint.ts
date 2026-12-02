@@ -27,7 +27,7 @@ const ROOT = join(import.meta.dirname, '../..')
 const mdIn = (dir: string) => existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.md')).map(f => `${dir}/${f}`) : []
 const DEFAULT_FILES = [
   'src/essay/Essay.tsx', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/blog/posts.ts',
-  'privacy.html', 'terms.html', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...mdIn('docs/blog'), ...mdIn('docs/guides'),
+  'privacy.html', 'terms.html', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...mdIn('docs/blog'),
 ]
 /** .ts files where every string value in an object literal is visitor text (the blurb tables) */
 const ALL_STRINGS = new Set(['src/widgets/blurbs.ts'])

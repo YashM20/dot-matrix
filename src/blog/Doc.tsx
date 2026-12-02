@@ -1,7 +1,7 @@
 /**
  * A markdown post (`docs/blog/<slug>.md`, read at build time through Vite `?raw`, one chunk per post) in the essay's
  * layout: the title and intro in the hero, a section per `##` with a dot title, live cards as the essay's figures,
- * code with COPY.
+ * the essay's own figures for the diagram and interactive notes it has (`./figures.tsx`), code with COPY.
  */
 import { Fragment, Suspense, use, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePublishSections } from '../site/bar/sections'
@@ -10,9 +10,16 @@ import { Figure } from '../essay/ui/Lazy'
 import { copyText } from '../lib/copyText'
 import { highlight } from './highlight'
 import { cardBody } from './LiveCard'
-import { inline, parse, tex, type Block, type Inline, type ListBlock, type VisualKind } from './markdown'
+import { figureBody } from './figures'
+import { inline, parse, tex, type Block as MdBlock, type Inline, type ListBlock, type VisualKind } from './markdown'
 import { POSTS, postPath, type PostInfo } from './posts'
 import { scrollToHash } from '../site/safe-url'
+
+/**
+ * A parsed block, with what the page adds to a visual note: `src`, the code block a `program` note runs (taken out
+ * of the flow, the figure shows it), and `fig`, an id unique on the page (a post has many `program` figures).
+ */
+type Block = Exclude<MdBlock, { t: 'visual' }> | (Extract<MdBlock, { t: 'visual' }> & { src?: string; fig?: string })
 
 const SOURCES = import.meta.glob<string>('../../docs/blog/*.md', { query: '?raw', import: 'default' })
 
@@ -77,8 +84,8 @@ const KIND: Record<VisualKind, string> = { card: 'CARD', diagram: 'DIAGRAM', ste
 const showDrafts = typeof location !== 'undefined' && new URLSearchParams(location.search).has('drafts')
 /**
  * A figure the post asks for that has no drawing yet: its kind, what it shows and its caption.
- * TODO(later): draw the real figures for the `diagram`, `steps` and `interactive` notes (figure components like
- * the essay's FigPipeline in src/essay/figures/), then map `what` to them here.
+ * TODO(later): draw the rest of the `diagram`, `steps` and `interactive` notes (figure components like the essay's
+ * FigPipeline in src/essay/figures/), then map `what` to them in ./figures.tsx.
  */
 function Placeholder({ kind, what, notice }: { kind: VisualKind; what: string; notice: string }) {
   return (
@@ -100,9 +107,12 @@ function BlockView({ b }: { b: Block }) {
     case 'code': return <Code lang={b.lang} text={b.text} />
     case 'math': return <p className="post-math" role="math" aria-label={b.tex}><Maths src={b.tex} /></p>
     // undrawn diagrams stay hidden from visitors until their figure exists (TODO(later) above); `?drafts` shows them
-    case 'visual': return b.kind === 'card'
-      ? <Figure id={b.what} body={cardBody(b.what)} minHeight={300} caption={sentence(b.notice)} />
-      : showDrafts ? <Placeholder {...b} /> : null
+    case 'visual': {
+      if (b.kind === 'card') return <Figure id={b.what} body={cardBody(b.what)} minHeight={300} caption={sentence(b.notice)} />
+      const body = figureBody(b.what, b.src)
+      if (body) return <Figure id={b.fig ?? b.what} label={b.what} body={body} minHeight={b.what === 'quantize' ? 300 : 420} caption={sentence(b.notice)} />
+      return showDrafts ? <Placeholder kind={b.kind} what={b.what} notice={b.notice} /> : null
+    }
     case 'h': {
       const Tag = b.level === 3 ? 'h3' : 'h4'
       return <Tag id={b.id} className={`post-h post-h--${b.level}`}><Spans c={inline(b.text)} /></Tag>
@@ -111,13 +121,15 @@ function BlockView({ b }: { b: Block }) {
 }
 
 interface Section { id: string; title: string; blocks: Block[] }
-/** The blocks under the title (the intro) and one section per `##`. */
-function sections(blocks: Block[]): { title: string; intro: Block[]; secs: Section[] } {
-  let title = '', cur: Block[] = []
+/** The blocks under the title (the intro) and one section per `##`; a `program` note takes the code block after it. */
+function sections(blocks: MdBlock[]): { title: string; intro: Block[]; secs: Section[] } {
+  let title = '', cur: Block[] = [], where = 'intro'
   const intro = cur, secs: Section[] = []
   for (const b of blocks) {
     if (b.t === 'h' && b.level === 1) { title = b.text; continue }
-    if (b.t === 'h' && b.level === 2) { const s: Section = { id: b.id, title: b.text, blocks: [] }; secs.push(s); cur = s.blocks; continue }
+    if (b.t === 'h' && b.level === 2) { const s: Section = { id: b.id, title: b.text, blocks: [] }; secs.push(s); cur = s.blocks; where = b.id; continue }
+    const last = cur[cur.length - 1]
+    if (b.t === 'code' && last?.t === 'visual' && last.what === 'program' && last.src === undefined) { cur[cur.length - 1] = { ...last, src: b.text, fig: `program-${where}` }; continue }
     cur.push(b)
   }
   return { title, intro, secs }
