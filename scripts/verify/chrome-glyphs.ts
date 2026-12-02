@@ -17,8 +17,6 @@ const ROOTS = ['src/components', 'src/site', 'src/essay', 'src/blog', 'src/App.t
 const SKIP = /src\/components\/palette\/(Shell|shell)/
 /** Known lines, file + a piece of the line, with the reason. Keep it short; an entry no longer found is reported. */
 const ALLOW: { file: string; has: string; why: string }[] = [
-  { file: 'src/components/palette/CommandLayer.tsx', has: '&gt;_</button>', why: 'the dock\'s shell button: #41 removes it from the desktop dock' },
-  { file: 'src/site/app/bars.tsx', has: '<button type="button">&gt;_</button>', why: 'the dock ghost\'s copy of it, removed with it (#41)' },
   { file: 'src/components/palette/CommandLayer.tsx', has: "frozen ? ' ■' : ''", why: 'the FPS HUD (aria-hidden, a debug readout): the paused mark beside T' },
 ]
 

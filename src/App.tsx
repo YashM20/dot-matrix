@@ -19,7 +19,7 @@ import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
-import { GALLERY_BOARD, placeFromName, placeView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
+import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
 import './site/app/chrome.css'
@@ -48,7 +48,7 @@ import './site/mobile/touch.css'
 import { reducedMotion } from './site/motion'
 
 // every view but EXPLORE (and every MAKE mode) is its own chunk, fetched when it opens (first-load budget, docs/WEB-PLAN.md §1)
-const later = <K extends string>(load: () => Promise<{ [k in K]: ComponentType }>, name: K) => lazy(() => load().then(m => ({ default: m[name] })))
+const later = <K extends string, P = object>(load: () => Promise<{ [k in K]: ComponentType<P> }>, name: K) => lazy(() => load().then(m => ({ default: m[name] })))
 const About = later(() => import('./components/About'), 'About')
 // T2: the home's touchable hero card and the footer's live number band, their own chunks, mounted once the page is idle
 const home = () => import('./components/hero/home')
@@ -154,7 +154,7 @@ function IntroLine() {
     {/* phones show the short line (one text line, so intro + picker stay ≤ 120 px; src/site/mobile/) */}
     <span className="intro-long"><span className="intro-lead">Interfaces drawn entirely in dots: every card is a live field, sampled onto a grid.</span> <span>{xray ? <>Touch the cards, try another <b>DISPLAY</b>, or press <b>X-RAY</b> to see how one works.</> : <>Touch the cards, or try another <b>DISPLAY</b>.</>}</span></span>
     <span className="intro-short">Every card is a live dot field.</span>
-    <a href="/blog/dot-matrix-essay/">Read the essay<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>
+    <a href="/blog/dot-matrix-essay/">HOW IT WORKS<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>
     <button type="button" aria-label="Hide this note" onClick={() => { setShown(false); try { localStorage.setItem('dot480:intro', 'off') } catch { /* private mode */ } }}><span className="glyph-mark"><CloseIcon /></span></button>
   </p>
 }
@@ -163,9 +163,11 @@ interface PlaceViewProps {
   place: string; shownBoard: string; leaving: boolean
   board: string; all: boolean; mode: Mode
   onPick: (id: string) => void; onPickAll: () => void; onSheet: () => void; onOpen: (slug: string) => void; onExit: () => void
+  /** An in-app link (the changelog's), opened in place. */
+  onGo: (href: string) => void
 }
 /** The place on screen inside its load boundary: EXPLORE (ALL or one board), ABOUT, or MAKE's editor. */
-function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPickAll, onSheet, onOpen, onExit }: PlaceViewProps) {
+function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPickAll, onSheet, onOpen, onExit, onGo }: PlaceViewProps) {
   const shownAll = shownBoard === '*', heroBeside = useHeroBeside()
   return <LoadBoundary key={place} fallback={viewFailed}>
     <Suspense fallback={<section className="view-loading" aria-busy="true" />}>
@@ -180,7 +182,7 @@ function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPic
         {shownAll && !heroBeside && <Hero />}
       </section>
     ) : place === 'ABOUT' ? (
-      <section className="about-view" role="tabpanel" aria-labelledby="tab-ABOUT"><About /></section>
+      <section className="about-view" role="tabpanel" aria-labelledby="tab-ABOUT"><About onGo={onGo} /></section>
     ) : (
       // MAKE: one editor; `mode` (any old ?make= / ?tab= name) only picks its starting tool and panels
       <section className="make-view" role="tabpanel" aria-labelledby="tab-MAKE">
@@ -259,6 +261,12 @@ export default function App() {
     if (name.toLowerCase() === 'gallery') { setBoard(GALLERY_BOARD); setAll(false) } else if (v.view === 'EXPLORE') setAll(true)
     setMode(v.mode); setView(v.view); setWidget(undefined)
   }
+  /** An in-app link (`?make=code`, `/departures/`) as view state: the URL sync makes it a history entry, no reload (#41, N9). */
+  const goHref = (href: string) => {
+    const v = linkView(href, mode)
+    if (v.view === 'MAKE' && !flag('make')) return
+    setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
+  }
   // widget page ⇄ boards: each move is a history entry; back on a board, the card it came from is brought to the eye
   const openWidget = (slug: string) => {
     const q = new URLSearchParams(location.search); q.delete('card')
@@ -309,7 +317,7 @@ export default function App() {
     <main id="main" tabIndex={-1}>
     <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
     <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} mode={mode}
-      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openWidget} onExit={() => setView('EXPLORE')} />
+      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openWidget} onExit={() => setView('EXPLORE')} onGo={goHref} />
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
     </main>

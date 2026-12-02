@@ -238,8 +238,20 @@ try {
   }
   // ── ⌘K palette
   if (run('palette')) {
+  const reopen = async () => { await key('Escape'); await key('k', 2); await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 2000) }
+  const rows = () => js(`[...document.querySelectorAll('.pal-item .pal-text')].map(t => t.textContent)`) as Promise<string[]>
   await key('k', 2)
   check('Ctrl-K opens the palette, focus in the combobox', await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 2000))
+  // #41: boards and places come first on a mouse too; renderer, worker and fps rows only in Pro; one label for the essay;
+  // the dock has no shell button, so the palette must still offer the shell
+  check('palette opens on the boards (every pointer)', (await text('.pal-item .pal-group')) === 'BOARD', await text('.pal-item .pal-group'))
+  await typeText('renderer')
+  check('palette lists no renderer, worker or fps rows outside Pro', !(await rows()).some(t => /^Renderer:|fps meter/.test(t)), (await rows()).slice(0, 4).join(' | '))
+  await reopen(); await typeText('essay')
+  check('palette: "essay" ranks HOW IT WORKS first', (await text('.pal-item--sel .pal-text')) === 'HOW IT WORKS', await text('.pal-item--sel .pal-text'))
+  await reopen(); await typeText('shell')
+  check('palette offers the dot shell; the dock has no shell button', /Open the dot shell/.test(await text('.pal-item--sel')) && !(await js(`[...document.querySelectorAll('.pal-dock button')].some(b => b.textContent === '>_')`)), await text('.pal-item--sel'))
+  await reopen()
   await typeText('queen')
   // cards join the search once the lazy board chunks load
   await waitFor(`(document.querySelector('.pal-item--sel')?.textContent ?? '').includes('lv-queen')`, 8000)
@@ -284,8 +296,9 @@ try {
   // #152: help, Tab completion, Ctrl+U / Ctrl+C, did-you-mean, the output log, history across reopening, focus back
   const val = () => js(`document.querySelector('.pal-shell-input')?.value ?? ''`) as Promise<string>
   const log = () => text('.pal-shell [role=log]')
-  await js(`(() => { const b = document.querySelector('.pal-dock button[aria-label="Dot shell"]'); b.focus(); b.click() })()`)
-  await waitFor(`document.activeElement?.classList.contains('pal-shell-input')`, 2000)
+  // the dock has no shell button (#41): open it with ` from the dock's ⌘K button, which takes focus back on close
+  await js(`document.querySelector('.pal-dock button[aria-keyshortcuts^="Meta+K"]').focus()`)
+  await key('`'); await waitFor(`document.activeElement?.classList.contains('pal-shell-input')`, 2000)
   await typeText('help'); await key('Enter'); await sleep(400)
   check('shell help is the command table', /describe <card>/.test(await log()) && /theme <system\|light\|dark>/.test(await log()))
   await shot('06c-shell-help')
@@ -315,7 +328,7 @@ try {
   await typeText('dra'); await key('ArrowUp'); const up = await val(); await key('ArrowDown')
   check('shell ↑ recalls history, ↓ brings the half-typed line back', up === 'fps' && (await val()) === 'dra', `${up} | ${await val()}`)
   await key('Escape')
-  check('closing the shell puts focus back on what opened it', await js(`document.activeElement?.getAttribute('aria-label') === 'Dot shell'`))
+  check('closing the shell puts focus back on what opened it', await js(`!!document.activeElement?.getAttribute('aria-keyshortcuts')?.startsWith('Meta+K')`))
   await key('`'); await waitFor(`document.activeElement?.classList.contains('pal-shell-input')`, 2000)
   await key('ArrowUp')
   check('shell history survives reopening', (await val()) === 'fps', await val())

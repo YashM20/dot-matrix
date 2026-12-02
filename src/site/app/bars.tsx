@@ -29,7 +29,7 @@ function Tabs<T extends string>({ label, items, value, onPick, className }: { la
 function DockGhost() {
   'use no memo'
   const xray = useFlag('xray')
-  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button"><span className="glyph-mark"><SearchIcon /></span></button><button type="button">&gt;_</button></div>
+  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button"><span className="glyph-mark"><SearchIcon /></span></button></div>
 }
 
 /** A 5×5 dot glyph for the tab bar: chrome, drawn as dots like everything else ('1' = a dot). */

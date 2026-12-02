@@ -14,6 +14,7 @@ import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
 import { track } from '../../site/analytics'
 import { sheetEntry } from '../../site/history'
+import { isPro } from '../../site/pro'
 import { forPlatform } from '../../site/keys'
 
 function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode {
@@ -26,11 +27,12 @@ function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode 
   return out
 }
 
-// touch: open on the list, not the keyboard; boards and places first, developer actions after them
+// touch: open on the list, not the keyboard
 const coarse = () => window.matchMedia('(pointer: coarse)').matches
 /** Where the palette is a bottom sheet (src/site/mobile/phone.css). */
 const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
-const TOUCH_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
+// boards and places first on every pointer (#41, C5): people open the palette to go somewhere
+const ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
 
 export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hoveredCard?: string; onClose: () => void }) {
   const [query, setQuery] = useState('')
@@ -47,9 +49,9 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   useEffect(() => { let live = true; allBoards().then(b => { if (live) setBoards(b) }, () => {}); return () => { live = false } }, [])
   const [touch] = useState(coarse)
   const items = useMemo(() => {
-    const all = paletteItems(hoveredCard, boards)
-    return touch ? all.map((item, i) => ({ item, i })).sort((a, b) => TOUCH_ORDER[a.item.group] - TOUCH_ORDER[b.item.group] || a.i - b.i).map(x => x.item) : all
-  }, [hoveredCard, boards, touch])
+    const pro = isPro()
+    return paletteItems(hoveredCard, boards).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
+  }, [hoveredCard, boards])
   const results = useMemo(() => rank(items, query, 60), [items, query])
   const sel = Math.min(index, Math.max(0, results.length - 1))
   const optionId = (i: number) => `${base}-o${i}`

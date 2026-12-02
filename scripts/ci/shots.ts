@@ -11,8 +11,9 @@
  * viewport, the row in its middle), `other-tab` (another tab saves the editor's document, so the two-tab note shows),
  * `display` (the header's DISPLAY ▾ menu), `theme` (the header's THEME popover), `bar-theme` (the site bar's THEME popover on
  * the blog, a post or a legal page, #34), `tools` (the phone TOOLS sheet,
- * scrolled to its skin list) and `boards` (the BOARDS sheet, scrolled to its ENGINE group); `card-more`, `display`, `theme`,
- * `tools` and `boards` capture the viewport only, e.g. `/@1280@dark@display`, `/@390@light@tools`. `focus` puts the
+ * scrolled to its skin list), `boards` (the BOARDS sheet, scrolled to its ENGINE group), `boards-top` (the same sheet at its
+ * top) and `palette` (the ⌘K palette, opened as the header's search button does); `card-more`, `display`, `theme`,
+ * `tools`, `boards`, `boards-top` and `palette` capture the viewport only, e.g. `/@1280@dark@display`, `/@390@light@tools`. `focus` puts the
  * keyboard focus ring on the page's first toolbar button, else the first card row action (the viewport, the control in
  * its middle); `press` holds a mouse press on the page's first toolbar button (the viewport, the button in its middle, in a
  * Chrome with a mouse; add `motion` to see it sink, #341), and `press-multi` on the second button of a group (its
@@ -36,23 +37,26 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked'] as const
+const OPTIONS = ['2x', 'xray', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'focus', 'press', 'press-multi']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi']
 
 /** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
 const boardChunks = (): string[] => {
   const m = readdirSync('dist/assets').find(f => /^manifest-[\w-]+\.js$/.test(f))
   return m ? [...readFileSync(join('dist/assets', m), 'utf8').matchAll(/import\([`"']\.\/([^`"']+\.js)[`"']\)/g)].map(x => x[1]) : []
 }
-/** UI states opened by a script click: the control to press, then what shows it is open. */
-const STATES: Partial<Record<Option, { press: string; open: string; then?: string }>> = {
+/** UI states opened by a script click: what must be there first, the control to press, then what shows it is open. */
+const STATES: Partial<Record<Option, { wait?: string; press: string; open: string; then?: string }>> = {
   display: { press: '.skin-switch .skin-menu-btn', open: `!!document.querySelector('.skin-menu [role=menuitemradio]')` },
   theme: { press: '.theme-switch .theme-menu-btn', open: `!!document.querySelector('.theme-pop .theme-seg [role=radio]')` },
   'bar-theme': { press: '.site-bar .site-bar-theme', open: `!!document.querySelector('#bar-theme .theme-seg [role=radio]')` },
   tools: { press: '.tabbar button[aria-haspopup="dialog"]', open: `!!document.querySelector('.tools-sheet .skin-list [role=radio]')`, then: `document.querySelector('.tools-sheet .skin-list')?.scrollIntoView({ block: 'center' })` },
   boards: { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')`, then: `document.querySelector('.board-sheet #bs-engine')?.scrollIntoView({ block: 'start' })` },
+  'boards-top': { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')` },
+  // the search button asks the command layer, which mounts once the page is idle (its dock is the sign)
+  palette: { wait: `!!document.querySelector('.pal-dock:not(.dock-ghost)')`, press: '.topbar-search', open: `!!document.querySelector('.pal-item')` },
 }
 /** A card control to hover or focus, by its data key. */
 type Target = { how: 'hover' | 'focus'; key: string }
@@ -90,6 +94,7 @@ async function act(opts: Option[], phone: boolean): Promise<boolean> {
   for (const o of opts) {
     const st = STATES[o]
     if (!st) continue
+    if (st.wait && !(await page.waitFor(st.wait, 15000))) return false
     await page.js(`document.querySelector(${JSON.stringify(st.press)})?.click()`).catch(() => {})
     if (!(await page.waitFor(st.open, 8000))) return false
     if (st.then) await page.js(st.then).catch(() => {})

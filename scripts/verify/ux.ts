@@ -2,7 +2,7 @@
 import { boardGroups, boardIds, boardLabel, groupOf } from '../../src/widgets/manifest'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardFromPath } from '../../src/site/meta'
-import { PLACES, placeView, urlForView, viewFromUrl, type ViewState } from '../../src/site/views'
+import { PLACES, linkView, placeView, urlForView, viewFromUrl, type ViewState } from '../../src/site/views'
 import { matches, readFilters, writeFilters, ROWS, ORDERED, FEATURED, MAX_QUERY } from '../../src/components/browse/data'
 import { readFileSync } from 'node:fs'
 import { ringDots } from '../../src/components/dotRing'
@@ -25,6 +25,8 @@ export function uxChecks(assert: Assert) {
     const at = (url: string) => { const u = new URL(url, 'https://x'); return viewFromUrl(u.search, u.pathname) }
     const is = (v: ViewState, view: string, mode: string | null, board: string) => v.view === view && (mode === null || v.mode === mode) && (view !== 'EXPLORE' || v.all === (board === '*')) && v.board === (board === '*' ? first : board)
     const first = boardIds[0]
+    // the changelog's in-app links (#41): read from the site root, so `?make=compose` opens MAKE even from ABOUT
+    assert('ux: in-app links name their view from any page (?make=compose, ?make=code, /departures/)', is(linkView('?make=compose'), 'MAKE', 'COMPOSE', first) && is(linkView('?make=code'), 'MAKE', 'CODE', first) && is(linkView('/departures/'), 'EXPLORE', null, 'departures'))
     const old: [string, string, string | null, string][] = [
       ['/', 'EXPLORE', null, '*'], ['/?tab=boards', 'EXPLORE', null, '*'], ['/?tab=BOARDS', 'EXPLORE', null, '*'],
       ['/?tab=gallery', 'EXPLORE', null, 'henry'], ['/?tab=Gallery', 'EXPLORE', null, 'henry'], ['/henry/', 'EXPLORE', null, 'henry'],
