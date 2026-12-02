@@ -1,7 +1,9 @@
 /**
  * WALLPAPER (#133), the maker's render path without a browser (src/components/wallpaper/wall.ts, sizes.ts):
- *  - every size preset gives a wallpaper of exactly that size, the card centred, its dots and the backdrop's on one
- *    lattice of whole-px cells, no backdrop dot under the card, nothing drawn off the edges;
+ *  - every size preset gives a wallpaper of exactly that size, the card centred, its dots and the empty grid's on one
+ *    lattice of whole-px cells, nothing drawn off the edges;
+ *  - the empty grid shows: an opaque `dotFaint` dot on every cell, the card's too (none under a big card dot), at least
+ *    1.35:1 on the surface and `2 × EMPTY_R` of the pitch wide, in both schemes and every accent;
  *  - a typed custom size is made safe (whole, even, 240 to 7680 px a side, at most 4096² px);
  *  - a 4K wallpaper's frame samples within its budget (the PNG's encode is the browser's: scripts/site/wallpaper-browser.ts);
  *  - the video is a whole loop: a card with a known period gets a whole number of periods, its last frame leads back
@@ -16,9 +18,10 @@ import type { Layer } from '../../src/engine/types'
 import { widgetById, withChrome } from '../../src/widgets'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
-import { FILLS, findLoop, frameSig, loopSource, planWall, rolesToTokens, wallSource, wallTheme, type WallCard } from '../../src/components/wallpaper/wall'
+import { EMPTY_R, FILLS, findLoop, frameSig, loopSource, planWall, rolesToTokens, wallSource, wallTheme, type WallCard } from '../../src/components/wallpaper/wall'
 import { MAX_AREA, MAX_SIDE, MIN_SIDE, SIZES, customSize, gifSize } from '../../src/components/wallpaper/sizes'
 import { ACCENT_SPECS, customCss, generate, generateHue } from '../../src/site/theme/accents'
+import { wcag } from '../../src/site/theme/color'
 import { tokensOf } from '../../src/site/theme/tokens'
 import { ACCENTS, SCHEMES } from '../../src/site/theme/names'
 
@@ -33,7 +36,7 @@ export async function wallpaperChecks(assert: Assert) {
   const cards = ['timer', 'messages', 'sq-stack'].map(id => [id, cardOf(id)] as const)
   const bad: string[] = []
   for (const s of SIZES) for (const [id, card] of cards) for (const f of Object.values(FILLS)) {
-    const native = card.grid.pitch ?? dot480.gridPx, p = planWall(card.grid, native, s, f), src = wallSource(card, dot480, p), dots = src.frame(1.3)
+    const native = card.grid.pitch ?? dot480.gridPx, p = planWall(card.grid, native, s, f), src = wallSource(card, dot480, p), { back } = src.parts(1.3), dots = src.frame(1.3)
     const where = `${id}@${s.id}/${f}`
     if (src.width !== s.w || src.height !== s.h) bad.push(`${where}: ${src.width}×${src.height}`)
     if (!Number.isInteger(p.pitch) || p.pitch < 1) bad.push(`${where}: pitch ${p.pitch}`)
@@ -42,19 +45,54 @@ export async function wallpaperChecks(assert: Assert) {
     if (cw > s.w * f + 1e-9 || ch > s.h * f + 1e-9 || Math.abs(p.x - (s.w - cw) / 2) > .5 || Math.abs(p.y - (s.h - ch) / 2) > .5) bad.push(`${where}: card at ${p.x},${p.y} ${cw}×${ch}`)
     // one lattice: every backdrop dot centre is a cell centre measured from the card's corner (the card's own lattice
     // layers and dot sites sit where the card puts them)
-    const off = dots.slice(0, src.backdrop).find(d => [(d.x - p.x) / p.pitch - .5, (d.y - p.y) / p.pitch - .5].some(v => Math.abs(v - Math.round(v)) > 1e-6))
+    const off = back.find(d => [(d.x - p.x) / p.pitch - .5, (d.y - p.y) / p.pitch - .5].some(v => Math.abs(v - Math.round(v)) > 1e-6))
     if (off) bad.push(`${where}: dot off the lattice at ${off.x},${off.y}`)
     if (dots.some(d => d.x < -p.pitch / 2 || d.y < -p.pitch / 2 || d.x > s.w + p.pitch / 2 || d.y > s.h + p.pitch / 2)) bad.push(`${where}: a dot past the edge`)
   }
   assert('wallpaper: every size preset renders at exactly its size, the card centred in its share, all dots on one whole-px lattice', !bad.length, bad.slice(0, 4).join('; '))
   {
     const card = cards[0][1], native = card.grid.pitch ?? 4, p = planWall(card.grid, native, SIZES[0], FILLS.m), src = wallSource(card, dot480, p)
-    const back = src.frame(0).slice(0, src.backdrop)
-    const under = back.filter(d => d.x > p.x && d.x < p.x + p.cols * p.pitch && d.y > p.y && d.y < p.y + p.rows * p.pitch)
+    const { back, card: own } = src.parts(0)
     // the card's own dots equal the card sampled at the wallpaper pitch, moved to its corner (nothing else touches them)
-    const own = sampleLayers(card.layers({ t: 0, data: card.data }), { ...card.grid, pitch: p.pitch }, { ...card.style, sizeMin: card.style.sizeMin * p.k, sizeMax: card.style.sizeMax * p.k }, dot480)
-    const moved = own.map(d => ({ ...d, x: d.x + p.x, y: d.y + p.y }))
-    assert('wallpaper: the backdrop leaves the card\'s cells alone, and the card is its own sampler output at the new pitch', under.length === 0 && frameSig(src.frame(0).slice(back.length)) === frameSig(moved), `${under.length} under, ${own.length} card dots, pitch ${p.pitch}`)
+    const want = sampleLayers(card.layers({ t: 0, data: card.data }), { ...card.grid, pitch: p.pitch }, { ...card.style, sizeMin: card.style.sizeMin * p.k, sizeMax: card.style.sizeMax * p.k }, dot480)
+    const moved = want.map(d => ({ ...d, x: d.x + p.x, y: d.y + p.y }))
+    // a drawn frame is the card's dots over the empty grid's pattern, after a surface dot on each cleared cell
+    const drawn = src.frame(0), cleared = drawn.slice(0, drawn.length - own.length), cells = p.across * p.down
+    assert('wallpaper: the card is its own sampler output at the new pitch, drawn over the empty grid',
+      frameSig(own) === frameSig(moved) && frameSig(drawn.slice(cleared.length)) === frameSig(own) && cleared.length === cells - back.length && cleared.every(d => d.color === dot480.surface),
+      `${own.length} card dots, ${cleared.length} cleared, pitch ${p.pitch}`)
+  }
+
+  // ── the empty grid: it shows in both schemes (a light phone wallpaper once read as a plain sheet: value-0 dots are
+  // transparent hairlines) ──
+  {
+    const MIN_EMPTY = 1.35, hex = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
+    const over = (c: string, bg: string, a: number) => `#${[0, 1, 2].map(i => Math.round(hex(c, i) * a + hex(bg, i) * (1 - a)).toString(16).padStart(2, '0')).join('')}`
+    // tone: every scheme and accent (the custom hue at three hues); the dots' look is one per wallpaper, so the set of
+    // looks is small
+    const bad: string[] = [], timer = cards[0][1], phone = SIZES[0], wide = SIZES.find(z => z.id === '1440p')!
+    let lowest = Infinity
+    for (const s of SCHEMES) for (const a of [...ACCENTS, 'custom'] as const) for (const h of a === 'custom' ? [0, 137, 290] : [0]) {
+      const theme = wallTheme(s, a, h), src = wallSource(timer, theme, planWall(timer.grid, timer.grid.pitch ?? 4, phone, FILLS.m))
+      for (const look of new Set(src.parts(0).back.map(d => `${d.color}|${d.opacity}`))) {
+        const [color, op] = look.split('|'), cr = wcag(over(color, src.background, +op), src.background)
+        lowest = Math.min(lowest, cr)
+        if (cr < MIN_EMPTY || color !== theme.dotFaint) bad.push(`${s}_${a}${a === 'custom' ? h : ''}: ${color} at ${op}, ${cr.toFixed(2)}:1`)
+      }
+    }
+    // size and coverage: card shapes (a square ladder, LEVEL 03's big digits), phone and screen, both schemes
+    for (const [id, card] of [...cards, ['level-03', cardOf('level-03')] as const]) for (const size of [phone, wide]) for (const s of SCHEMES) {
+      const p = planWall(card.grid, card.grid.pitch ?? 4, size, FILLS.m), { back, card: own } = wallSource(card, wallTheme(s, 'signal'), p).parts(1), where = `${id}@${size.id}/${s}`
+      const inside = (d: { x: number; y: number }) => d.x > p.x && d.x < p.x + p.cols * p.pitch && d.y > p.y && d.y < p.y + p.rows * p.pitch
+      const big = own.filter(d => d.r > p.pitch / 2 && d.opacity > 0), inCard = back.filter(inside)
+      // every cell outside the card has its dot; inside, only a cell under a big card dot goes without
+      if (back.length - inCard.length !== p.across * p.down - p.cols * p.rows || inCard.length > p.cols * p.rows || (!big.length && inCard.length !== p.cols * p.rows)) bad.push(`${where}: ${back.length} empty dots, ${inCard.length} in the card`)
+      const narrow = back.find(d => d.r < EMPTY_R * p.pitch - 1e-9 || 2 * d.r < 1.5)
+      if (narrow) bad.push(`${where}: ${(2 * narrow.r).toFixed(2)} px wide on a ${p.pitch} px pitch`)
+      if (big.some(d => inCard.some(e => Math.abs(e.x - d.x) <= d.r && Math.abs(e.y - d.y) <= d.r && Math.hypot(e.x - d.x, e.y - d.y) <= d.r))) bad.push(`${where}: an empty dot under a big card dot`)
+    }
+    assert(`wallpaper: the empty grid shows in both schemes and every accent: opaque dotFaint at ≥ ${MIN_EMPTY}:1 on the surface, at least ${2 * EMPTY_R} of the pitch wide, on every cell but those under a big card dot`,
+      !bad.length, `${bad.slice(0, 3).join('; ')} (lowest ${lowest.toFixed(2)}:1)`)
   }
 
   // ── custom sizes ──

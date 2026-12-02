@@ -18,6 +18,7 @@ export function stillPNG(src: ClipSource, t = 0, scale = 2, pad = 14, frame?: Ca
     ctx.lineWidth = 1; ctx.strokeStyle = frame.border; ctx.stroke()
   } else { ctx.fillStyle = src.background; ctx.fillRect(0, 0, c.width, c.height) }
   ctx.setTransform(scale, 0, 0, scale, pad * scale, pad * scale)
+  src.underlay?.(ctx)
   renderCanvas(ctx, src.frame(t))
   return new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('toBlob failed'))), 'image/png'))
 }
