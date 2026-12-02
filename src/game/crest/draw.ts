@@ -10,7 +10,7 @@ import { latticeGrid } from '../../engine/sampler/gridSampler'
 import type { Field, Layer } from '../../engine/types'
 import { TILE, layer, layoutFor, type LatticeField } from '../../widgets/types'
 import { ground } from './terrain'
-import { AX, AY, R, REST, canX, type Run } from './sim'
+import { AX, AY, R, canX, type Run } from './sim'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -40,9 +40,9 @@ function land(hr: Float64Array, v: View): LatticeField {
   const wc = v.sx / K, wr = v.sy / K
   const field: Field = (u, w) => {
     const c = Math.round(u * (LAND.cols - 1)), r = Math.round(w * (LAND.rows - 1)), d = (r * K + 1 - hr[c]) / K
-    if (d < -.5) return 0
-    if (d < .5) return .95
-    if (d < 1.5) return .62
+    if (d < -.15) return 0
+    if (d < .85) return .95
+    if (d < 1.85) return .62
     return hash01((c + wc) * 7 + 3, r - wr) < .2 ? .2 : d < 5 ? .42 : .32
   }
   return { field, lattice: K, origin: [0, 0] }
@@ -64,10 +64,11 @@ function ridge(s: Run, hr: Float64Array): LatticeField {
 // ── the rover, in chassis-local metres (x forward, y up); one unit = 0.36 m ─────────────────────────────────────
 const U = .36
 const unit = (pts: Pt[]): Pt[] => pts.map(([x, y]) => [x * U, y * U])
-const DECK = unit([...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(x => [x, 0] as Pt), ...[-4, -3, -2, -1, 0, 1, 2, 3].map(x => [x, 1] as Pt), [5.2, .9]])
-const CAB = unit([[-3.4, 2], [.4, 2], [-3, 3], [-2, 3], [-1, 3], [0, 3]])
-const HEAD = unit([[-1.6, 2.1]])
-const MAST = unit([[-4.3, 1.6], [-4.6, 2.6]]), TIP = unit([[-4.9, 3.6], [-5.2, 4.6]])
+/** A low deck with a hood up front, a roll cage over the driver, a whip antenna at the back. */
+const DECK = unit([...[-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(x => [x, 0] as Pt), [1.5, 1], [2.5, 1], [3.5, 1], [4.4, .9]])
+const CAGE = unit([[-4, 1], [-4, 2], [0, 1], [0, 2], [-4, 3], [-3, 3], [-2, 3], [-1, 3], [0, 3]])
+const HEAD = unit([[-2, 1.7]])
+const MAST = unit([[-5, 1], [-5.4, 2]]), TIP = unit([[-5.8, 3], [-6.2, 4]])
 
 const place = (s: Run, v: View, pts: Pt[], sway = 0): Pt[] => {
   const ca = Math.cos(s.a), sa = Math.sin(s.a)
@@ -76,18 +77,18 @@ const place = (s: Run, v: View, pts: Pt[], sway = 0): Pt[] => {
     return [colOf(v, s.x + lx * ca - y * sa), rowOf(v, s.y + lx * sa + y * ca)]
   })
 }
-/** Each wheel: eight tread dots and a two-dot spoke turning with it; a strut dot joins it to the deck. */
+/** Each wheel: eight tread dots (one darker, so the turn shows) round a hub; a strut dot halfway to the deck. */
 function wheels(s: Run, v: View) {
-  const tread: Pt[] = [], spokes: Pt[] = [], struts: Pt[] = []
+  const tread: Pt[] = [], marks: Pt[] = [], hubs: Pt[] = [], struts: Pt[] = []
   const ca = Math.cos(s.a), sa = Math.sin(s.a)
   for (let i = 0; i < 2; i++) {
     const wh = s.wheels[i], x = colOf(v, wh.x), y = rowOf(v, wh.y), r = R * SCALE
-    for (let k = 0; k < 8; k++) { const q = -wh.turn + (k * Math.PI) / 4; tread.push([x + r * Math.cos(q), y - r * Math.sin(q)]) }
-    for (const f of [-1, 1]) { const q = -wh.turn + Math.PI / 8; spokes.push([x + f * 2 * Math.cos(q), y - f * 2 * Math.sin(q)]) }
-    const ax = AX[i], ay = AY - REST * .45
-    struts.push([colOf(v, s.x + ax * ca - ay * sa), rowOf(v, s.y + ax * sa + ay * ca)])
+    for (let k = 0; k < 8; k++) { const q = -wh.turn + (k * Math.PI) / 4; (k ? tread : marks).push([x + r * Math.cos(q), y - r * Math.sin(q)]) }
+    hubs.push([x, y])
+    const ax = colOf(v, s.x + AX[i] * ca - AY * sa), ay = rowOf(v, s.y + AX[i] * sa + AY * ca)
+    struts.push([(ax + x) / 2, (ay + y) / 2])
   }
-  return { tread, spokes, struts }
+  return { tread, marks, hubs, struts }
 }
 
 /** A fuel can standing on the ground at x: a 2 × 3 block of red dots and a spout. */
@@ -111,7 +112,7 @@ export interface Hud {
 /** The whole card for a run state. */
 export function crestLayers(s: Run, hud: Hud): Layer[] {
   const v = viewOf(s), hr = surface(s, v, new Float64Array(LAND.cols))
-  const { tread, spokes, struts } = wheels(s, v)
+  const { tread, marks, hubs, struts } = wheels(s, v)
   const sway = Math.max(-.12, Math.min(.12, -.03 * s.w - .004 * s.vx))
   const cans = [s.can, s.can + 1].flatMap(i => can(s, v, canX(s.T, i)))
   const fuel = Math.ceil(s.fuel * 10 - 1e-9), low = s.fuel < .25
@@ -119,13 +120,14 @@ export function crestLayers(s: Run, hud: Hud): Layer[] {
     layer(ridge(s, hr), 'faint'),
     layer(land(hr, v)),
     layer(T.dots(struts, 1.6, undefined, 0), 'mid'),
-    layer(T.dots(place(s, v, DECK), 2.3, undefined, 0)),
-    layer(T.dots(place(s, v, CAB), 2.3, undefined, 0)),
-    layer(T.dots(place(s, v, HEAD), 2.1, undefined, 0), 'idle'),
+    layer(T.dots(place(s, v, DECK), 2.5, undefined, 0)),
+    layer(T.dots(place(s, v, CAGE), 2, undefined, 0), 'idle'),
+    layer(T.dots(place(s, v, HEAD), 2.6, undefined, 0)),
     layer(T.dots(place(s, v, MAST, sway), 1.4, undefined, 0), 'mid'),
     layer(T.dots(place(s, v, TIP, sway * 1.6), 1.8, undefined, 0)),
-    layer(T.dots(tread, 2.2, undefined, 0)),
-    layer(T.dots(spokes, 1.5, undefined, 0), 'mid'),
+    layer(T.dots(tread, 2.4, undefined, 0)),
+    layer(T.dots(marks, 2.4, undefined, 0), 'mid'),
+    layer(T.dots(hubs, 2.2, undefined, 0), 'mid'),
     ...(cans.length ? [layer(T.dots(cans, 1.6, undefined, 0), 'active')] : []),
     // HUD: name, fuel gauge, metres
     layer(T.big('CREST', 5, 5, { lattice: .92 }), 'idle'),

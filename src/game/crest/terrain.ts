@@ -7,8 +7,9 @@ import { rngFrom } from '../rng'
 
 /** Wavelength (m) and amplitude (m) of each octave at full difficulty. */
 const OCTAVES: readonly [number, number][] = [[74, 5.2], [33, 2.3], [14, .8], [6.5, .2]]
-/** The flat start (m) and the distance (m) over which the hills grow to full size. */
-export const FLAT = 14
+/** The flat start (m), the run (m) over which hills ease in after it, and the distance (m) to full size. */
+export const FLAT = 12
+const EASE = 20
 const RAMP = 900
 const MIN = .5
 
@@ -22,10 +23,10 @@ export function terrain(seed: number): Terrain {
   return { seed, waves: OCTAVES.map(([len, amp]) => [(2 * Math.PI) / (len * (.85 + .3 * r())), amp, r() * 2 * Math.PI]) }
 }
 
-/** How big the hills are at x: 0 on the flat start, easing in, then MIN → 1 over RAMP metres. */
+/** How big the hills are at x: 0 on the flat start, easing in over EASE, then MIN → 1 over RAMP metres. */
 function size(x: number): [number, number] {
-  if (x <= 0) return [0, 0]
-  const e = x < FLAT ? x / FLAT : 1, de = x < FLAT ? 1 / FLAT : 0
+  if (x <= FLAT) return [0, 0]
+  const e = x < FLAT + EASE ? (x - FLAT) / EASE : 1, de = x < FLAT + EASE ? 1 / EASE : 0
   const s = e * e * (3 - 2 * e), ds = 6 * e * (1 - e) * de
   const g = MIN + (1 - MIN) * Math.min(1, x / RAMP), dg = x < RAMP ? (1 - MIN) / RAMP : 0
   return [s * g, ds * g + s * dg]

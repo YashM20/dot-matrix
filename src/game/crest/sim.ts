@@ -28,8 +28,8 @@ export const BURN_IDLE = .012, BURN_GAS = .042
 /** Seconds a dry rover may coast before the run ends. */
 const DRY_S = 6
 /** Chassis points that touch the ground: the hull (bounces off) and the cab (a crash). */
-const HULL: readonly [number, number][] = [[-1.6, -.05], [1.65, -.05], [1.8, .25], [-1.7, .3]]
-export const CAB: readonly [number, number][] = [[-.8, 1.02], [.2, 1.02], [-.3, 1.15]]
+const HULL: readonly [number, number][] = [[-1.8, -.05], [1.8, -.05], [1.6, .4], [-1.9, .3]]
+export const CAB: readonly [number, number][] = [[-1.5, 1.1], [.05, 1.1], [-.72, 1.15]]
 
 export const GAS = 1, BRAKE = 2
 export type Over = '' | 'flip' | 'fuel'
