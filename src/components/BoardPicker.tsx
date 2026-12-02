@@ -3,7 +3,7 @@ import { useRoving } from '../hooks/useRoving'
 import { boardGroups, boardLabel, groupOf, prefetchBoard, type BoardGroupId } from '../widgets/manifest'
 import { useBlurbs } from './useBlurbs'
 import { intent } from '../site/prefetch'
-import { NextIcon } from './icons'
+import { ChevronDownIcon, NextIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
 
 /** A group by id (every `BoardGroupId` names one; the fallback only satisfies the type). */
@@ -40,7 +40,7 @@ export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board:
   }, [board, group, all])
   return <div className="board-picker" ref={root}>
     <div className="board-groups">
-      {onSheet && <button type="button" className="board-all" aria-haspopup="dialog" onClick={onSheet}>BOARDS<span aria-hidden="true"> ▾</span></button>}
+      {onSheet && <button type="button" className="board-all" aria-haspopup="dialog" onClick={onSheet}>BOARDS <span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span></button>}
       <div className="board-group-tabs" role="tablist" aria-label="Board groups" onKeyDown={groupKey}>
         {boardGroups.map(g => <button key={g.id} type="button" role="tab" id={`${ids}-${g.id}`} aria-selected={g.id === group} aria-controls={`${ids}-boards`} tabIndex={g.id === group ? 0 : -1}
           className={g.id === group ? 'selected' : ''} onClick={() => setGroup(g.id)}>{g.label}</button>)}

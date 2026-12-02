@@ -3,6 +3,7 @@
  * the phone's bottom tab bar. App owns the view state and passes it in; styles are in chrome.css and mobile/.
  */
 import { useRoving } from '../../hooks/useRoving'
+import { ChevronDownIcon, SearchIcon } from '../../components/icons'
 import { SkinSwitcher } from '../../components/skins/SkinSwitcher'
 import { ThemeButton } from '../../components/theme/ThemeButton'
 import { useXR } from '../../components/xray/store'
@@ -28,7 +29,7 @@ function Tabs<T extends string>({ label, items, value, onPick, className }: { la
 function DockGhost() {
   'use no memo'
   const xray = useFlag('xray')
-  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button">⌘K</button><button type="button">&gt;_</button></div>
+  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button"><span className="glyph-mark"><SearchIcon /></span></button><button type="button">&gt;_</button></div>
 }
 
 /** A 5×5 dot glyph for the tab bar: chrome, drawn as dots like everything else ('1' = a dot). */
@@ -53,7 +54,7 @@ export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
   return <header className="topbar"><a className="brand" href="/" aria-label="MATRIX home"><i className="mark" aria-hidden="true" />MATRIX</a>
     {/* phones: the place's name (on EXPLORE it opens every board) and search; the tab bar holds the views */}
     {view === 'EXPLORE'
-      ? <button type="button" className="topbar-place" aria-haspopup="dialog" aria-label={`Board: ${title}. All boards`} onClick={onBoards}>{title}<span aria-hidden="true"> ▾</span></button>
+      ? <button type="button" className="topbar-place" aria-haspopup="dialog" aria-label={`Board: ${title}. All boards`} onClick={onBoards}>{title} <span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span></button>
       : <span className="topbar-place">{title}</span>}
     {/* one evenly spaced group: the views, then the lab and the blog (their own pages: lab.html, blog.html) */}
     <div className="topbar-nav">

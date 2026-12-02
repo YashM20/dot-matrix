@@ -94,6 +94,8 @@
 }
 
 .pal-prompt {
+  flex: none;
+  white-space: nowrap;
   color: var(--red-text);
   font: 600 var(--fs-label-12) var(--mono);
   letter-spacing: var(--track-caps)

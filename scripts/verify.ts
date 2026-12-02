@@ -272,6 +272,16 @@ await flagChecks(assert)
   const { skinChecks } = await import('./verify/skins')
   await skinChecks(assert)
 }
+// KEYS (#411) the platform's modifier (⌘ on Apple, Ctrl elsewhere) and words for screen readers (scripts/verify/keys.ts)
+{
+  const { keyChecks } = await import('./verify/keys')
+  keyChecks(assert)
+}
+// CHROME GLYPHS (#410) the site's controls draw icons, not Unicode stand-ins (scripts/verify/chrome-glyphs.ts)
+{
+  const { chromeGlyphChecks } = await import('./verify/chrome-glyphs')
+  chromeGlyphChecks(assert)
+}
 // COPY LINK (#353) one path for every copy-link action: the shared link, the timeout, the outcome (scripts/verify/copy-link.ts)
 {
   const { copyLinkChecks } = await import('./verify/copy-link')
