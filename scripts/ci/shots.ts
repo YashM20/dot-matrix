@@ -23,8 +23,9 @@
  * first card row's MORE, then "Make wallpaper", and captures the viewport once the maker's preview is drawn (#133).
  * `xray-dot` turns the xray flag on, X-rays the page with ⇧X and hovers the first card until the tooltip names a lit dot,
  * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
- * Two options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it and
- * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows; both capture
+ * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
+ * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
+ * clicks it once (a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495). All three capture
  * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. Reduced motion is
  * emulated so nothing is caught mid-animation; `motion` turns it off (a press or hover comes in at once). Files:
  * `<route>-<width>-<theme>[-<option>...].png` in `--out` (default `.snapshots/ci-shots/`). Exit 1 when a page never
@@ -63,8 +64,8 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   // after card-more (which `wallpaper` implies): the menu's "Make wallpaper", then the maker with its preview drawn (#133)
   wallpaper: { press: '.dot-card-menu [data-act="wallpaper"]', open: `!!document.querySelector('dialog.wall-scrim .wall-preview canvas[data-ready="1"]')`, then: `document.activeElement?.blur?.()` },
 }
-/** A card control to hover or focus, by its data key. */
-type Target = { how: 'hover' | 'focus'; key: string }
+/** A card control to hover, focus or tap, by its data key. */
+type Target = { how: 'hover' | 'focus' | 'tap'; key: string }
 type Item = { route: string; width: number; scheme: string; accent: string; opts: Option[]; target?: Target; file: string }
 const parse = (s: string): Item | string => {
   // the leading slash is optional: Git Bash on Windows rewrites a leading `/` into a Windows path
@@ -74,9 +75,9 @@ const parse = (s: string): Item | string => {
   if (!Number.isInteger(width) || width < 240 || width > 3840) return `bad width in "${s}" (240 to 3840)`
   const [scheme, accent = 'signal'] = theme.split('_')
   if (!(SCHEMES as readonly string[]).includes(scheme) || !(ACCENTS as readonly string[]).includes(accent)) return `bad theme in "${s}" (dark, light or <scheme>_<accent>)`
-  const targets = rest.map(o => /^(hover|focus)=([A-Za-z0-9]{1,24})$/.exec(o)).filter(m => m !== null).map(m => ({ how: m[1] as Target['how'], key: m[2] }))
+  const targets = rest.map(o => /^(hover|focus|tap)=([A-Za-z0-9]{1,24})$/.exec(o)).filter(m => m !== null).map(m => ({ how: m[1] as Target['how'], key: m[2] }))
   const opts = rest.filter((o): o is Option => (OPTIONS as readonly string[]).includes(o))
-  if (opts.length + targets.length !== rest.length || targets.length > 1) return `bad option in "${s}" (${OPTIONS.join(', ')}, hover=<key> or focus=<key>)`
+  if (opts.length + targets.length !== rest.length || targets.length > 1) return `bad option in "${s}" (${OPTIONS.join(', ')}, hover=<key>, focus=<key> or tap=<key>)`
   const slug = route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home', target = targets[0]
   const tail = `${opts.map(o => `-${o}`).join('')}${target ? `-${target.how}-${target.key}` : ''}`
   return { route, width, scheme, accent, opts, target, file: `${slug}-${width}-${scheme}_${accent}${tail}.png` }
@@ -160,13 +161,20 @@ async function act(opts: Option[], phone: boolean): Promise<boolean> {
 const PRESSES = [['press', '.pill-btn'], ['press-multi', '.pill > .pill-btn + .pill-btn']] as const
 const pressing = (opts: Option[]) => opts.includes('press') || opts.includes('press-multi')
 
-/** Hovers or keyboard-focuses a card control (its overlay element, `data-dot-focus`); false if it never got there. */
-async function reach(t: Target): Promise<boolean> {
+/** Hovers, keyboard-focuses or taps a card control (its overlay element, `data-dot-focus`); false if it never got there. */
+async function reach(t: Target, phone: boolean): Promise<boolean> {
   const sel = JSON.stringify(`[data-dot-focus="${t.key}"]`)
   if (!(await page.waitFor(`!!document.querySelector(${sel})`, 15000))) return false
   const c = await page.js<{ x: number; y: number }>(`(() => { const b = document.querySelector(${sel}); b.closest('canvas, svg, .dot-a11y-group')?.parentElement?.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
   await sleep(600)
   if (t.how === 'hover') { await page.mouse('mouseMoved', c.x, c.y, 0); await sleep(800); return true }
+  if (t.how === 'tap') {
+    if (phone) await page.tap(c.x, c.y)
+    else { await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y); await page.mouse('mouseReleased', c.x, c.y); await page.mouse('mouseMoved', 4, 4, 0) }
+    await page.js(`(document.activeElement?.blur?.(), 1)`)
+    await sleep(1500)
+    return true
+  }
   // from the keyboard: land on it without a ring, step back, then Tab onto it
   await page.js(`document.querySelector(${sel}).focus({ preventScroll: true, focusVisible: false }), 1`)
   await page.key('Tab', 'Tab', 9, 8)
@@ -203,7 +211,7 @@ try {
     const ok = await page.waitFor(`!window.__shotOld && document.readyState === 'complete' && !document.querySelector('.view-loading, [aria-busy="true"]')`, 30000)
     await page.js(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`).catch(() => {})
     await sleep(1500)
-    const state = (await act(it.opts, phone)) && (!it.target || (await reach(it.target)))
+    const state = (await act(it.opts, phone)) && (!it.target || (await reach(it.target, phone)))
     // a full page (capped), except the viewport-only options
     if (!it.target && !it.opts.some(o => VIEWPORT.includes(o))) {
       const h = Math.min(4000, Math.max(H, Math.ceil(await page.js<number>('document.documentElement.scrollHeight').catch(() => H))))
