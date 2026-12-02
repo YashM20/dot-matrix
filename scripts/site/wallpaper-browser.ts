@@ -45,6 +45,12 @@ async function setValue(p: Page, sel: string, v: string, ev = 'change') {
   await sleep(150)
 }
 const radio = (p: Page, group: string, text: string) => p.js<boolean>(`(() => { const b = [...document.querySelectorAll('.wall [role=radiogroup][aria-label=${JSON.stringify(group)}] [role=radio]')].find(x => x.textContent.trim() === ${JSON.stringify(text)}); b?.click(); return !!b })()`)
+/** Enter as a keyboard sends it: with its text, which is what makes a focused button click. */
+async function enter(p: Page) {
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+  await sleep(150)
+}
 const OPEN = `!!document.querySelector('dialog.wall-scrim:modal .wall-preview canvas[data-ready="1"]')`
 /** The newest file Chrome finished in the download folder (it names them by guid). */
 function newest(after: number): string | undefined {
@@ -125,11 +131,11 @@ try {
   // keyboard: Escape closes back on MORE; then MORE → ↓ → Enter, focus on CARD, Tab stays inside
   await p.key('Escape', 'Escape', 27)
   const closed = await p.waitFor(`!document.querySelector('dialog.wall-scrim') && !!document.activeElement?.classList.contains('dot-card-row-more')`, 5000)
-  await p.key('Enter', 'Enter', 13)
+  await enter(p)
   await p.waitFor(`document.activeElement?.matches('.dot-card-menu [role^=menuitem]')`, 3000)
   await p.key('ArrowDown', 'ArrowDown', 40)
   const onItem = await p.js<boolean>(`document.activeElement?.getAttribute('data-act') === 'wallpaper'`)
-  await p.key('Enter', 'Enter', 13)
+  await enter(p)
   const keyOpen = await p.waitFor(`${OPEN} && document.activeElement?.matches('.wall select[data-autofocus]')`, 15000)
   for (let i = 0; i < 5; i++) await p.key('Tab', 'Tab', 9)
   const inside = await p.js<boolean>(`!!document.activeElement?.closest('.wall')`)
