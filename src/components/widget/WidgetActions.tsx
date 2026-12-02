@@ -1,5 +1,6 @@
 /**
- * The widget page's card actions: copy and download (PNG, SVG, HTML), the links, SHARE, REMIX and X-RAY, and the
+ * The widget page's card actions: copy and download (PNG, SVG, HTML), the links, SHARE, REMIX, X-RAY and the wallpaper
+ * maker, and the
  * toolbar that holds them, grouped by what they do. Exports are what the visitor sees: the card's theme and clock at the moment
  * of the click, and the data on the stage (live values, typed words). The export code loads on the first export (#214).
  */
@@ -63,6 +64,8 @@ function useWidgetActs({ w, preset, name, cardData, stageRef }: ActsInput) {
     // button would otherwise share an old one, in the theme and at the time of that press (docs/STATE-MACHINES.md A9.1)
     share: (e?: { detail: number }) => { const p = (e?.detail ? sharePNG.current : undefined) ?? png(); sharePNG.current = undefined; void shareCard({ title: `${name} · MATRIX`, url: shareLink(url, pond), png: p, file: `${w.slug}.png` }).then(report('card')) },
     remix: () => cardAction('remix', actionArgs()),
+    // the lazy wallpaper maker (#133), on this card as the stage shows it: its data, theme and dot style
+    wallpaper: () => cardAction('wallpaper', actionArgs()),
     xray: () => cardAction('how', actionArgs()),
   }
 }
@@ -97,6 +100,7 @@ export function CardActions({ xrayOn, xray, onBoard, ...input }: CardActionsProp
         { label: 'Copy HTML', note: 'static SVG', run: act.html },
         { label: 'Download PNG', run: act.savePNG, group: true },
         { label: 'Download SVG', run: act.saveSVG },
+        { label: 'Make wallpaper', run: act.wallpaper },
         ...(xrayOn ? [{ label: 'X-ray: how it works', run: act.xray, group: true, className: 'wp-phone' }] : []),
         { label: `Back to ${boardLabel(w.board)}`, run: () => onBoard(w.board, w.slug), group: true },
       ]} />

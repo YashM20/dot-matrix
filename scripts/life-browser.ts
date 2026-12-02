@@ -53,6 +53,15 @@ const watchdog = setTimeout(() => {
 const card = `document.querySelector('[data-card-id="pond-koi"]')`
 /** Ready waits (ms): a first paint on a starved shared box has taken over 20 s (a load wait, not a budget). */
 const READY_MS = 60_000
+/**
+ * Scroll pond card `id` to the middle and wait (bounded) for its next draw: DotCanvas sleeps a card off screen, so a
+ * draw after the scroll means it is awake on screen. Replaces a fixed 900 ms; a card that never draws fails its own check.
+ */
+const showCard = async (p: Page, id: string, ms = 5000) => {
+  const d = `globalThis.__pondBoard?.draws('${id}') ?? 0`
+  const d0 = await p.js<number>(`document.querySelector('[data-card-id="${id}"]')?.scrollIntoView({ block: 'center' }), ${d}`)
+  return p.waitFor(`${d} > ${d0}`, ms)
+}
 const rectOf = `(() => { const r = ${card}.querySelector('canvas,svg').getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })()`
 try {
   // ── desktop ──
@@ -91,7 +100,7 @@ try {
     for (const id of ['pond-jelly', 'pond-slime', 'pond-fireflies', 'pond-murmur', 'pond-terrarium', 'pond-plankton', 'pond-turing']) {
       at(`desktop: ${id}`)
       const el = `document.querySelector('[data-card-id="${id}"]')`
-      await page.js(`${el}?.scrollIntoView({ block: 'center' })`); await sleep(900)
+      await showCard(page, id)
       const painted = await page.waitFor(`!!globalThis.__pondBoard && !!${el}?.querySelector('canvas,svg')`, 15000)
       const [cx, cy, cw, ch] = await page.js<number[]>(`(() => { const r = ${el}.querySelector('canvas,svg').getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })()`)
       await page.mouse('mouseMoved', cx + cw * .5, cy + ch * .55, 0); await page.mouse('mousePressed', cx + cw * .5, cy + ch * .55); await sleep(80); await page.mouse('mouseReleased', cx + cw * .5, cy + ch * .55)
@@ -212,11 +221,11 @@ try {
     await ph.js(`${tools}.click()`)
     const shown = await ph.waitFor(`!!document.querySelector('.tools-sheet .tool-pond')`, 15000)
     const before = await ph.js<string | null>(`localStorage.getItem('dot480:pond')`)
-    await ph.js(`document.querySelector('.tools-sheet .tool-pond').click()`); await sleep(400)
+    await ph.js(`document.querySelector('.tools-sheet .tool-pond').click()`); await ph.waitFor(`localStorage.getItem('dot480:pond') !== null`, 5000)
     const on = await ph.js<string | null>(`localStorage.getItem('dot480:pond')`)
     await ph.js(`${tools}.click()`); await ph.waitFor(`!!document.querySelector('.tools-sheet .tool-pond')`, 15000)
     const pressed = await ph.js<string | null>(`document.querySelector('.tools-sheet .tool-pond').getAttribute('aria-checked')`)
-    await ph.js(`document.querySelector('.tools-sheet .tool-pond').click()`); await sleep(400)
+    await ph.js(`document.querySelector('.tools-sheet .tool-pond').click()`); await ph.waitFor(`localStorage.getItem('dot480:pond') === null`, 5000)
     const off = await ph.js<string | null>(`localStorage.getItem('dot480:pond')`)
     check('life-browser: X1 TOOLS › POND MEMORY (on /pond/): off at first; on writes one small record; it shows pressed; off deletes it',
       shown && before === null && !!on && on.length <= 200 && /"visits":1/.test(on) && pressed === 'true' && off === null, `before ${before}, on ${on}, pressed ${pressed}, off ${off}`)
@@ -224,10 +233,14 @@ try {
     await ph.close(); pages.delete(ph)
 
     // view transitions: OPEN on a card, Back home; with and without reduced motion, and without the API
+    /** Every view transition the hook saw has finished (none ran: true at once). */
+    const settled = '!globalThis.__vt || __vt.done === __vt.n'
+    /** No card carries the flight's name or class. */
+    const unnamed = `![...document.querySelectorAll('[data-card-id]')].some(e => e.style.viewTransitionName || e.classList.contains('vt-fly'))`
     const vtRun = async (mode: 'vt' | 'reduce' | 'none') => {
       at(`X1: view transition (${mode})`)
       const p = await open(1280, 900)
-      await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__POND_PROBE__ = true; globalThis.__vt = { n: 0, named: [], hidden: [] };
+      await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__POND_PROBE__ = true; globalThis.__vt = { n: 0, done: 0, named: [], hidden: [] };
         ${mode === 'none' ? 'delete Document.prototype.startViewTransition; delete document.startViewTransition;' : `
         // in its own scope: other scripts injected into the page share the global one (a second top-level const throws)
         ;(() => {
@@ -236,7 +249,11 @@ try {
             __vt.n++
             const seen = () => { for (const e of document.querySelectorAll('[data-card-id]')) if (e.style.viewTransitionName) { __vt.named.push(e.closest('.wp') ? 'page' : 'board'); const c = e.querySelector('canvas'); if (c) __vt.hidden.push(getComputedStyle(c).visibility) } }
             seen()
-            return o.call(this, async () => { await cb(); seen() })
+            const t = o.call(this, async () => { await cb(); seen() })
+            // the site clears the name when finished settles; this handler runs just before the site's
+            const end = () => { __vt.done++ }
+            t.finished.then(end, end)
+            return t
           }
         })()`}` })
       if (mode === 'reduce') await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
@@ -246,15 +263,17 @@ try {
       // OPEN → sits in the row under the card
       await p.js(`${mcard}.parentElement.querySelector('.dot-card-row-open').click()`)
       const opened = await p.waitFor(`location.pathname === '/widget/pond-marble/' && !!document.querySelector('.wp [data-card-id="pond-marble"] canvas')`, 20000)
-      await sleep(900)
+      await p.waitFor(settled, 10000)
       if (mode === 'vt') await p.shot(join(out, 'x1-vt-widget.png'))
       // read safely: a missing hook fails the check with where the page went, not the whole run
       const n1 = await p.js<number>('globalThis.__vt?.n ?? -1')
       await p.js('history.back()')
+      // the canvas is back inside the transition's update, before it animates: wait for every transition to finish
+      // (bounded) and the site's cleanup, then read the names (a fixed 900 ms raced a busy runner, #489)
       const back = await p.waitFor(`location.pathname === '/pond/' && !!${mcard}?.querySelector('canvas')`, 20000)
-      await sleep(900)
-      const vt = await p.js<{ n: number; named: string[]; hidden: string[]; lost?: string }>(`globalThis.__vt ?? { n: -1, named: [], hidden: [], lost: location.href + ' after ' + performance.getEntriesByType('navigation').length + ' load(s), probe ' + !!globalThis.__POND_PROBE__ }`)
-      const clean = await p.js<boolean>(`![...document.querySelectorAll('[data-card-id]')].some(e => e.style.viewTransitionName || e.classList.contains('vt-fly'))`)
+      await p.waitFor(`(${settled}) && ${unnamed}`, 10000)
+      const vt = await p.js<{ n: number; done: number; named: string[]; hidden: string[]; lost?: string }>(`globalThis.__vt ?? { n: -1, done: -1, named: [], hidden: [], lost: location.href + ' after ' + performance.getEntriesByType('navigation').length + ' load(s), probe ' + !!globalThis.__POND_PROBE__ }`)
+      const clean = await p.js<boolean>(unnamed)
       const errs = p.logs.filter(l => !/main thread/.test(l))
       await p.close(); pages.delete(p)
       return { ready, opened, back, n1, vt, clean, errs }
@@ -302,7 +321,7 @@ try {
     for (const id of IDS) {
       at(`phone ${width}: ${id} fps`)
       const want = cardFps((await page.js<number>(`__pondBoard.fps('${id}')`)) ?? 12, 'phone')
-      await page.js(`${elOf(id)}.scrollIntoView({ block: 'center' })`); await sleep(900)
+      await showCard(page, id)
       let rate = Infinity
       for (let k = 0; k < 2 && !(rate <= want * 1.15 + 1); k++) {
         const d0 = await page.js<number>(`__pondBoard.draws('${id}')`); await sleep(2000)
