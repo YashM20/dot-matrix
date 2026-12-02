@@ -8,6 +8,7 @@
  * - Knock: a tap sends drops sliding and the glass heals back too; the arrow keys on the wiper wipe, Enter knocks.
  * - Focus draws a ring; reduced motion holds still, with its red.
  * - The look fixes of #467 (`./frames-look.ts`): the city's glow and red, the rain window's tower edges.
+ * - The phone form of both cards (#467, `./frames-phone.ts`): opt-in only, a crop of the same frame, input in range.
  * - Frame time (warn-only), and no engine-specific Math in the frames files.
  * The night city's checks are in `./frames-city.ts`.
  * Called from verify.ts (`framesChecks(assert)`); also alone: `pnpm exec tsx scripts/frames.ts`.
@@ -23,6 +24,7 @@ import { P, RED_LIGHT, Y0, sway } from '../src/widgets/boards/frames-city'
 import { detLint } from './lib/detLint'
 import { cityChecks } from './frames-city'
 import { lookChecks } from './frames-look'
+import { phoneChecks } from './frames-phone'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const card = withChrome(framesRain), pitch = framesRain.grid.pitch ?? 2.25, active = dot480.dotActive
@@ -104,6 +106,7 @@ export async function framesChecks(assert: Assert): Promise<void> {
 
   await cityChecks(assert)
   lookChecks(assert)
+  await phoneChecks(assert)
 
   const det = detLint(['src/widgets/boards/frames'])
   assert('det: no engine-specific Math in the frames board', !det.violations.length && det.scanned.length >= 8, det.violations.map(x => `${x.file}:${x.line} ${x.rule}`).join('; ') + ` (${det.scanned.length} scanned)`)

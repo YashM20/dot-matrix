@@ -17,6 +17,7 @@ import { stbn } from '../../engine/halftone/mask'
 import { clamp } from '../../engine/math'
 import { H, MULLION, SILL, W, Y0, beacons, builtAt, disc, lensAt, lightAt, lights, onPane, skyGlow, swayCell, windowAt } from './frames-city'
 import type { Drop, Wet } from './frames-rain'
+import { FULL, checkCrop, cropSites, type Crop } from './frames-skyline'
 
 /** Card grid: 192 × 108 cells (16:9) at the TILE pitch; the glass is rows 10 to 107. */
 export const GRID: GridConfig = { cols: 192, rows: 108, pitch: 2.25 }
@@ -171,14 +172,28 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
   frame()
 }
 
-const latField: Field = (u, v) => lat[Math.round(v * (LR - 1)) * LC + Math.round(u * (LC - 1))] ?? 0
-const latToneOf = (_: number, u: number, v: number) => TONES[latTone[Math.round(v * (LR - 1)) * LC + Math.round(u * (LC - 1))] ?? 0]
-const fineField: Field = (u, v) => fine[Math.round(v * (ROWS - 1)) * COLS + Math.round(u * (COLS - 1))] ?? 0
-const fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[Math.round(v * (ROWS - 1)) * COLS + Math.round(u * (COLS - 1))] ?? 0]
 const dots = (sites: Pt[], size: number, v: number, tone: Tone): Layer => ({ field: () => v, sites, size, tone })
-/** The painted frame as layers: the bokeh lattice, the sharp card cells, then the small drops. */
-export const glassLayers = (): Layer[] => [
-  { field: latField, lattice: K, origin: ORIGIN, toneOf: latToneOf },
-  { field: fineField, toneOf: fineToneOf },
-  dots(small.s, 2.2, .7, 'idle'), dots(small.S, 2.8, .7, 'idle'), dots(small.b, 2.2, .95, 'value'), dots(small.B, 2.8, .95, 'value'),
-]
+/** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */
+function view(crop: Crop) {
+  checkCrop(crop, K)
+  const { x0, cols } = crop
+  const lc = Math.floor(cols / K), lx = x0 / K
+  const latAt = (u: number, v: number) => Math.round(v * (LR - 1)) * LC + lx + Math.round(u * (lc - 1))
+  const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
+  const latField: Field = (u, v) => lat[latAt(u, v)] ?? 0, latToneOf = (_: number, u: number, v: number) => TONES[latTone[latAt(u, v)] ?? 0]
+  const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[fineAt(u, v)] ?? 0]
+  const shift = (sites: Pt[]) => cropSites(crop, sites)
+  return (): Layer[] => [
+    { field: latField, lattice: K, origin: ORIGIN, toneOf: latToneOf },
+    { field: fineField, toneOf: fineToneOf },
+    dots(shift(small.s), 2.2, .7, 'idle'), dots(shift(small.S), 2.8, .7, 'idle'), dots(shift(small.b), 2.2, .95, 'value'), dots(shift(small.B), 2.8, .95, 'value'),
+  ]
+}
+const views = new Map<string, () => Layer[]>()
+/** The painted frame as layers for `crop`: the bokeh lattice, the sharp card cells, then the small drops. */
+export function glassLayers(crop: Crop = FULL): Layer[] {
+  const key = `${crop.x0}:${crop.cols}`
+  let v = views.get(key)
+  if (!v) views.set(key, (v = view(crop)))
+  return v()
+}

@@ -1,8 +1,8 @@
 import type { Control, ControlPatch, DotStyle, ThemeTokens } from '../engine'
 import { needsHold } from '../engine/interaction'
 import { describe } from '../engine/describe'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { withChrome, type WidgetPreset } from '../widgets/types'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { narrowForm, withChrome, type WidgetPreset } from '../widgets/types'
 import { registeredPreset } from '../widgets/registry'
 import { findPreset } from '../widgets/manifest'
 import { cardFps, fpsTier } from '../widgets/fps'
@@ -79,6 +79,22 @@ function usePreset(type: string, presetProp: WidgetPreset | undefined): WidgetPr
     return () => { live = false }
   }, [presetProp, type])
   return presetProp ?? registeredPreset(type) ?? found
+}
+
+/**
+ * The form this screen shows (#467): a card with a `narrow` form swaps to it while the viewport is under its
+ * breakpoint, and back as the window grows. Every other card is returned as is.
+ */
+function useScreenForm(p: WidgetPreset | undefined): [WidgetPreset | undefined, boolean] {
+  const below = p?.narrow?.below
+  const subscribe = useCallback((cb: () => void) => {
+    if (!below) return () => {}
+    const m = window.matchMedia(`(width < ${below}px)`)
+    m.addEventListener('change', cb)
+    return () => m.removeEventListener('change', cb)
+  }, [below])
+  const narrow = useSyncExternalStore(subscribe, () => !!below && window.matchMedia(`(width < ${below}px)`).matches, () => false)
+  return [p && narrow ? narrowForm(p) : p, narrow]
 }
 
 /**
@@ -161,7 +177,7 @@ function CardHead({ preset, hint, touchHint }: { preset: WidgetPreset; hint?: st
 }
 
 export function DotWidget({ type, density, dotShape, roundness, size, theme: themeProp, animated, data, tick, preset: presetProp, enter, exit, boardOrder, shared, sharedKeys, onShared }: DotWidgetProps) {
-  const preset = usePreset(type, presetProp)
+  const [preset, narrow] = useScreenForm(usePreset(type, presetProp))
   const site = useTheme(), skin = useDisplaySkin()
   // touch engagement (a hold grabbed the card): the way out, shown as DONE in the bar
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
@@ -184,7 +200,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   return (
     // a group (it holds the strip); a static card's body is one dot-matrix picture (role="img"), an
     // interactive card's body holds its accessibility overlay (real controls)
-    <div className={`dot-card${preset.bleed ? ' dot-card--bleed' : ''}${letGo ? ' dot-card--engaged' : ''}`} role="group" data-xr-key={xr.key} data-card-id={preset.id} aria-label={interactive ? label : name}
+    <div className={`dot-card${preset.bleed ? ' dot-card--bleed' : ''}${letGo ? ' dot-card--engaged' : ''}`} role="group" data-xr-key={xr.key} data-card-id={preset.id} data-narrow={narrow || undefined} aria-label={interactive ? label : name}
       {...(inset ? { 'data-scheme': scheme, 'data-accent': site.accent } : {})}>
       {preset.chrome !== 'dots' && <CardHead preset={preset} hint={hint} touchHint={touchHint} />}
       {/* the hint on a dots-only card and DONE; the card's actions are in the row under it (CardRow) */}
