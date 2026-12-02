@@ -16,6 +16,7 @@ import { HALL_CEIL, HALL_FLOOR, castHall, fog, hallCells, lamp, project, seam, t
 import type { Field } from '../../engine/types'
 import { TILE, baked, layer, layoutFor, tileStyle, type LatticeField, type WidgetPreset } from '../types'
 import { SHIP } from '../sprites'
+import { lvCrest } from './levels-crest'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -565,4 +566,5 @@ export const lvScores: WidgetPreset = {
   },
 }
 
-export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores]
+// CREST (#311) is a second game, playable on its card: after HIVE's screens
+export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores, lvCrest]
