@@ -9,6 +9,7 @@ import { useFlag } from '../site/useFlag'
 import { useBlurbs } from './useBlurbs'
 import { ConceptCredit } from './ConceptCredit'
 import { BoardTitle } from './DotName'
+import { useAboutAnchors } from './aboutAnchors'
 
 const Keys = ({ title, rows }: { title: string; rows: readonly Shortcut[] }) => <div className="about-keys">
   <h3>{title}</h3>
@@ -17,10 +18,12 @@ const Keys = ({ title, rows }: { title: string; rows: readonly Shortcut[] }) => 
 
 export function About() {
   const make = useFlag('make'), lab = useFlag('lab'), credit = useBlurbs()?.conceptCredit
+  useAboutAnchors()
   return <>
     <section className="about-intro" aria-labelledby="about-title">
       <p className="about-flavour" aria-hidden="true">CONFIGURATION 01 · STATUS: NOMINAL</p>
       <BoardTitle title="ABOUT: MATRIX" id="about-title" />
+      <nav className="about-jump" aria-label="On this page"><a href="#credits">CREDITS</a><a href="#shortcuts">SHORTCUTS</a><a href="#changelog">CHANGELOG</a><a href="#coming-up">COMING UP</a></nav>
       <p className="about-lede">MATRIX runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that
         says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or
         WebGL) draws them, live. {make ? 'EXPLORE has the boards; MAKE lets you tune a preset, compose a card from layers, write a field program or paint dots by hand.' : 'EXPLORE has the boards.'}</p>

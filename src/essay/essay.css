@@ -104,7 +104,7 @@ em { color: var(--value) }
 .dot-a11y-root:active .dot-a11y-hit--drag { cursor: grabbing }
 .dot-a11y-hit--tap { touch-action: manipulation; cursor: pointer }
 .dot-a11y-ctl, .dot-a11y-group { margin: 0; padding: 0; border: 0; background: transparent; color: transparent; pointer-events: none }
-.dot-a11y-ctl { appearance: none; -webkit-appearance: none; font: inherit; outline: none }
+.dot-a11y-ctl { appearance: none; -webkit-appearance: none; font: inherit; outline: none; box-shadow: none }
 
 /* figure controls: plain, mono, grey; red only for a checked switch (it is the live state) */
 .ctls { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: center; margin-top: var(--space-4) }

@@ -59,7 +59,10 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile']],
-  ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile']],
+  // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
+  ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
+  ['src/components/Changelog.tsx', ['layout', 'mobile', 'a11y-keys']], ['src/site/app/views.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']],
+  ['src/site/app/log.css', ['layout', 'mobile', 'a11y-keys']],
   ['src/lab/**', ['csp']], ['src/legal/**', ['essay', 'layout', 'csp', 'a11y-phone']],
   ['privacy.html', ['essay', 'layout', 'csp', 'a11y-phone']], ['terms.html', ['essay', 'layout', 'csp', 'a11y-phone']],
   ['src/site/bar/**', ['essay', 'layout', 'layout-narrow', 'csp', 'a11y', 'a11y-phone']], ['scripts/site/site-bar.ts', ['essay', 'layout', 'a11y-phone']],

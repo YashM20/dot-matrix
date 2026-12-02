@@ -2,7 +2,9 @@
  * The launch essay (P6-F, now the post `/blog/dot-matrix-essay/` of blog.html) in headless Chrome over CDP (Node's built-in WebSocket, no deps):
  * loads at 1280 and 375 px without console errors, figures mount only when scrolled near, every figure
  * draws and responds to its input, reduced motion shows stills, no horizontal overflow on phones, and the site bar's
- * section menu (#40) and THEME popover (#34, also on /privacy) work with a mouse and Escape at both widths.
+ * section menu (#40) and THEME popover (#34, also on /privacy) work with a mouse and Escape at both widths. At 1440
+ * (#405) the first Tab mounts every figure and Tab reaches each figure's controls, each with a name and a ring; under
+ * reduced motion a focused control keeps its card still. `ESSAY_ONLY=desktop|keys|phone|reduced` runs one part.
  * Needs the dev server (`pnpm dev --port 5200`), then `npx tsx scripts/essay-browser.ts [baseUrl]`.
  * Screenshots go to `.snapshots/essay/`. Chrome path: $CHROME, else the usual install paths.
  */
@@ -133,8 +135,56 @@ async function themeMenu(phone = false): Promise<{ ok: boolean; detail: string }
   return { ok, detail: `lazy ${lazy}, loaded ${loaded}, open ${opened}, focus on the scheme ${focusIn}, box ${l},${t}–${r},${b} in ${w}×${h}; pick ${want}: page ${scheme}, stored ${stored}, still open ${still}; closes ${closed}, focus back ${back}` }
 }
 
+/** The focused element's role and name in Chrome's accessibility tree (as in scripts/site/a11y-keys.ts). */
+async function axName(): Promise<string> {
+  const r = await cdp('Runtime.evaluate', { expression: 'document.activeElement' })
+  const t = await cdp('Accessibility.getPartialAXTree', { objectId: r.result?.result?.objectId, fetchRelatives: false })
+  const n = t.result?.nodes?.find((x: { ignored?: boolean }) => !x.ignored) ?? t.result?.nodes?.[0]
+  return String(n?.name?.value ?? '').trim()
+}
+/**
+ * #405, keyboard reach: the first Tab mounts every figure, then Tab walks the page. Every figure with a control gets
+ * a stop, and each stop in a figure has a name, sits on screen and shows a ring (a card's own controls draw theirs
+ * in dots, so only their name is judged).
+ */
+async function figureKeys(): Promise<{ ok: boolean; detail: string }> {
+  await js(`(() => { document.activeElement?.blur?.(); window.scrollTo({ top: 0, behavior: 'instant' }); window.__seen = new WeakSet(); return 1 })()`)
+  await key('Tab', 9)
+  const all = await waitFor(`[...document.querySelectorAll('figure[data-fig]')].every(f => f.dataset.mounted === '1') && !document.querySelector('.fig-wait')`, 20000)
+  await sleep(1500)
+  const want = await js(`[...document.querySelectorAll('figure[data-fig]')].filter(f => f.querySelector('a[href], button, input, textarea, select, [tabindex="0"]')).map(f => f.dataset.fig)`) as string[]
+  const reached = new Set<string>(), bad: string[] = []
+  let n = 0
+  for (; n < 400; n++) {
+    const s = await js(`(async () => {
+      const a = document.activeElement
+      if (!a || a === document.body) return null
+      if (window.__seen.has(a)) return 'wrap'
+      window.__seen.add(a)
+      const fig = a.closest('figure[data-fig]')
+      if (!fig) return { fig: '' }
+      for (let i = 0, y = -1, still = 0; i < 60 && still < 3; i++) { await new Promise(r => requestAnimationFrame(r)); still = scrollY === y ? still + 1 : 0; y = scrollY }
+      const r = a.getBoundingClientRect(), card = !!a.closest('.dot-card, .dot-a11y-group')
+      const drawn = s => (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || (s.boxShadow !== 'none' && s.boxShadow !== '')
+      return { fig: fig.dataset.fig, card, label: a.tagName.toLowerCase() + (a.className && typeof a.className === 'string' ? '.' + a.className.split(' ')[0] : ''),
+        ring: card || (a.matches(':focus-visible') && [null, '::before', '::after'].some(pe => drawn(getComputedStyle(a, pe)))),
+        on: card || (r.width >= 4 && r.height >= 4 && r.bottom > 0 && r.top < innerHeight) }
+    })()`) as null | 'wrap' | { fig: string; card?: boolean; label?: string; ring?: boolean; on?: boolean }
+    if (s === 'wrap') break
+    if (s?.fig) {
+      reached.add(s.fig)
+      const name = await axName()
+      const why = [!s.ring && 'no ring', !s.on && 'off screen', !name && 'no name'].filter(Boolean).join(', ')
+      if (why) bad.push(`${s.fig} ${s.label}: ${why}`)
+    }
+    await key('Tab', 9)
+  }
+  const missed = want.filter(f => !reached.has(f))
+  return { ok: all && want.length > 5 && !missed.length && !bad.length, detail: `all mounted ${all}, ${n} stops, ${reached.size}/${want.length} figures reached${missed.length ? `, missed ${missed.join(' ')}` : ''}${bad.length ? `; ${bad.slice(0, 6).join(' | ')}` : ''}` }
+}
+
 try {
-  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable')
+  await cdp('Page.enable'); await cdp('Runtime.enable'); await cdp('Log.enable'); await cdp('Accessibility.enable')
   // MAKE is behind a release flag that is off by default (src/site/flags.ts); the IR figure's MAKE link shows with it,
   // so seed it the way scripts/lib/cdp.ts `launch()` does
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{var k='dot480:flags',o=JSON.parse(localStorage.getItem(k)||'{}');if(!('make' in o))o.make=true;localStorage.setItem(k,JSON.stringify(o))}catch(e){}` })
@@ -218,6 +268,16 @@ try {
   check('1280: /privacy, the THEME popover loads on use, switches and stores the scheme, and closes on Escape with focus back', legal.ok, legal.detail)
   check('1280: /privacy, no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
+  if (!only || only === 'keys') {
+  // ── keyboard, 1440: a fresh load, figures reached with Tab before any scroll (#405) ─────
+  await open(1440, 900, false)
+  const before = (await mounted()).length, keys = await figureKeys()
+  check('1440: the first Tab mounts every figure, and Tab reaches each figure control with a name and a ring', before < (await figIds()).length / 3 && keys.ok, `${before} mounted before; ${keys.detail}`)
+  await js(`document.querySelector('#fig-pipeline .stage--drag').focus({ focusVisible: true })`)
+  await key('ArrowRight', 39); await sleep(500)
+  await shot('1440-keys-pipeline')
+  check('1440 keys: no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
+  }
   if (!only || only === 'phone') {
 
   // ── phone, 375 ────────────────────────────────────────────────────────────
@@ -246,6 +306,8 @@ try {
   // surfaces is left out on purpose: its clock source re-samples it once a second (a ticking still)
   for (const id of ['departures', 'sim', 'flicker', 'light']) {
     await reach(id)
+    // a focused control must not wake a card either (#405)
+    await js(`document.querySelector('#fig-${id} :is(.dot-a11y-ctl, input, button, textarea, [tabindex="0"])')?.focus(); 1`)
     // let every card settle its first frame, then count draws for 3 s: a live 12 fps card would draw ~36 times,
     // a still at most a re-draw or two (backing-store re-measure). Pixel signatures are not used here: headless
     // canvas readback of an unchanged card is not always bit-stable.
@@ -255,7 +317,7 @@ try {
     const draws = await js('window.__draws') as number, cards = await js(`document.querySelectorAll('#fig-${id} canvas').length`) as number
     if (!(a.n > 0 && draws <= cards * 3)) stills.push(`${id}: ${a.n} lit, ${draws} draws over ${cards} canvases in 3 s`)
   }
-  check('reduced motion: animated figures draw a still frame', stills.length === 0, stills.join('; '))
+  check('reduced motion: animated figures draw a still frame, with a control focused', stills.length === 0, stills.join('; '))
   await shot('1280-reduced-sim')
   check('reduced motion: no console errors', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
