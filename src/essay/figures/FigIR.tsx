@@ -53,14 +53,14 @@ export default function FigIR() {
   const info = good.program.info, stopped = paused === good.src
   return (
     <div className="ir">
-      <label className="ir-code">
-        <span className="ctl-label">Field IR source ({new TextEncoder().encode(src).length} B)</span>
-        <textarea value={src} spellCheck={false} rows={9} onChange={e => edit(e.target.value)} aria-describedby="ir-status" />
+      <div className="ir-code">
+        <label className="ctl-label" htmlFor="ir-src">Field IR source ({new TextEncoder().encode(src).length} B)</label>
+        <textarea id="ir-src" value={src} spellCheck={false} rows={9} onChange={e => edit(e.target.value)} aria-describedby="ir-status" />
         <span id="ir-status" className={compiled.error || stopped ? 'ir-status ir-status--err' : 'ir-status'} role="status">
           {compiled.error ? `ERROR ${compiled.error}` : stopped ? 'PAUSED · TOO SLOW TO DRAW ON THIS DEVICE · EDIT TO TRY AGAIN' : `OK · ${info?.nodes ?? 0} NODES · LATTICE ${LATTICE}×`}
         </span>
         {flag('make') && <a className="ctl-link" href={href}>Open in MAKE · CODE<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}
-      </label>
+      </div>
       <Panel label="THE PROGRAM, SAMPLED">
         <div className="stage stage--sq"><DotCanvas theme={theme} layers={layers} grid={GRID} style={tileStyle} animated controls={POINTER} onInput={ignore} change={false} /></div>
       </Panel>

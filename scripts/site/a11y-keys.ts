@@ -35,6 +35,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
+import { releases } from '../../src/changelog'
 
 const KNOWN: readonly string[] = []
 
@@ -138,6 +139,35 @@ async function ringWalk(p: Page, page: string, mode: string, max = 60) {
   check(`ring:${page}:${mode}`, n > 0 && !bad.length, `${n} stops${bad.length ? `; ${bad.slice(0, 6).join(' | ')}` : ''}`)
 }
 
+/**
+ * ABOUT's anchors (#405), at 1440. Arriving at `/about/#v<oldest>` opens OLDER RELEASES and lands on that release;
+ * Enter on an anchor in the row under the title scrolls its part under the header, moves focus there, replaces the
+ * address (no new history entry, so the app's scroll keeper leaves it) and the page is still there a second later.
+ * Both views go to `.snapshots/a11y-keys/` (or `--shots`) for the PR.
+ */
+async function aboutAnchors(p: Page, mode: string) {
+  const ready = PAGES[4][2], dir = shots ?? join('.snapshots', 'a11y-keys')
+  mkdirSync(dir, { recursive: true })
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+  const oldest = `v${releases[releases.length - 1].version}`
+  await p.cdp('Page.navigate', { url: 'about:blank' }); await sleep(300)
+  await load(p, `${base}about/#${oldest}`, ready)
+  const arrive = await p.js<{ open: boolean; top: number; head: number }>(`(() => { const t = document.getElementById(${q(oldest)}), d = document.getElementById('older-releases')
+    return { open: !!d?.open && !!d.contains(t), top: Math.round(t?.getBoundingClientRect().top ?? -1), head: Math.round(document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0) } })()`)
+  check(`about-anchor: arrival opens the fold:${mode}`, arrive.open && arrive.top >= arrive.head - 1 && arrive.top < 300, JSON.stringify(arrive))
+  await p.shot(join(dir, `about-arrival-1440-${mode}.png`))
+  await load(p, `${base}about/`, ready)
+  const len = await p.js<number>('history.length')
+  const reached = await tabTo(p, '.about-jump a[href="#changelog"]', 60)
+  await press(p, 'Enter', 0, 1500)
+  const s = await p.js<{ top: number; head: number; hash: string; focus: boolean; len: number }>(`(() => ({ top: Math.round(document.getElementById('changelog').getBoundingClientRect().top),
+    head: Math.round(document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0), hash: location.hash, focus: document.getElementById('changelog').contains(document.activeElement), len: history.length }))()`)
+  check(`about-anchor: Enter scrolls, focuses and stays:${mode}`, reached && s.hash === '#changelog' && s.focus && s.len === len && s.top >= -1 && s.top < 300,
+    `reached ${reached}, ${JSON.stringify(s)}, history ${len}`)
+  await p.shot(join(dir, `about-anchor-1440-${mode}.png`))
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+}
+
 /** A toolbar button's state right now: its own scale, its group's (`.pill`) scale (1 for no transform), how many
  * buttons the group holds, and its background. */
 type PillState = { btn: number; group: number; n: number; bg: string }
@@ -207,6 +237,7 @@ async function desktop() {
         if (!(await load(p, base + path, ready))) { check(`ready:${name}:${mode}`, false, 'not ready in 30 s'); continue }
         await ringWalk(p, name, mode)
       }
+      if (mode === MODES[0]) await aboutAnchors(p, mode)
 
       await load(p, base, ALL_READY)
       const marks = await p.js<string[]>(`[...document.querySelectorAll('header, main, footer')].filter(e => !e.closest('main') || e.tagName === 'MAIN').map(e => e.tagName.toLowerCase() + (e.className ? '.' + String(e.className).split(' ')[0] : ''))`)

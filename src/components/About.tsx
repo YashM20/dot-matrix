@@ -10,6 +10,7 @@ import { useFlag } from '../site/useFlag'
 import { useBlurbs } from './useBlurbs'
 import { ConceptCredit } from './ConceptCredit'
 import { BoardTitle } from './DotName'
+import { useAboutAnchors } from './aboutAnchors'
 import { NextIcon } from './icons'
 import { KeyWords } from './KeyWords'
 
@@ -22,6 +23,7 @@ const Keys = ({ title, rows, spoken = false }: { title: string; rows: readonly S
 /** `onGo` opens the changelog's in-app links in place (App's view state). */
 export function About({ onGo }: { onGo?: (href: string) => void }) {
   const make = useFlag('make'), lab = useFlag('lab'), credit = useBlurbs()?.conceptCredit
+  useAboutAnchors()
   // touch screens fold the key tables away (#41, X3): ABOUT opens on what this is, the essay and the changelog
   const [coarse] = useState(() => matchMedia('(pointer: coarse)').matches)
   const keys = <div className="about-cols" id="shortcuts">
@@ -32,6 +34,7 @@ export function About({ onGo }: { onGo?: (href: string) => void }) {
   return <>
     <section className="about-intro" aria-labelledby="about-title">
       <BoardTitle title="ABOUT: MATRIX" id="about-title" />
+      <nav className="about-jump" aria-label="On this page"><a href="#credits">CREDITS</a><a href="#shortcuts">SHORTCUTS</a><a href="#changelog">CHANGELOG</a><a href="#coming-up">COMING UP</a></nav>
       <p className="about-lede">MATRIX runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that
         says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or
         WebGL) draws them, live. {make ? 'EXPLORE has the boards; MAKE lets you tune a preset, compose a card from layers, write a field program or paint dots by hand.' : 'EXPLORE has the boards.'}</p>

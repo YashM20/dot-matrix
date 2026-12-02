@@ -117,6 +117,51 @@
   text-decoration: underline
 }
 
+/* releases after the latest three (#405); a link into one opens the fold (src/components/aboutAnchors.ts) */
+.log-older > summary {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  border-top: 1px solid var(--line);
+  border-image: var(--hair-x) 1;
+  color: var(--label);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-wide);
+  list-style: none;
+  cursor: pointer
+}
+
+.log-older > summary::-webkit-details-marker {
+  display: none
+}
+
+/* the fold's state, in the label's own type: + folded, − open */
+.log-older > summary::after {
+  content: '+';
+  margin-left: var(--space-2);
+  color: var(--mute)
+}
+
+.log-older[open] > summary::after {
+  content: '\2212'
+}
+
+.log-older > summary:hover,
+.log-older > summary:focus-visible,
+.log-older > summary:active {
+  color: var(--value)
+}
+
+.log-older > summary:focus-visible {
+  outline-offset: var(--focus-in)
+}
+
+@media (pointer: coarse) {
+  .log-older > summary {
+    min-height: var(--tap)
+  }
+}
+
 .log-next {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

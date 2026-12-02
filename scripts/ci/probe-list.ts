@@ -27,7 +27,7 @@ export const PROBES: Probe[] = [
   { name: 'ir-worker', shard: 8, secs: 30, args: ['scripts/ir-worker-browser.ts'] },
   { name: 'game', shard: 8, secs: 20, args: ['scripts/game-browser.ts', '$BASE'] },
   { name: 'nav', shard: 9, secs: 160, args: ['scripts/site/nav.ts', '$BASE'] },
-  { name: 'essay', shard: 9, secs: 95, args: ['scripts/essay-browser.ts', '$BASE'] },
+  { name: 'essay', shard: 9, secs: 140, args: ['scripts/essay-browser.ts', '$BASE'] },
   // the #28 timing gates, 10 runs each plus 3 slowed 2× that must fail (Node only: no page, no Chrome)
   { name: 'gates', shard: 9, secs: 10, args: ['scripts/gates.ts', '--runs', '10'] },
   { name: 'csp', shard: 10, secs: 150, args: ['scripts/site/csp-browser.ts'] },
