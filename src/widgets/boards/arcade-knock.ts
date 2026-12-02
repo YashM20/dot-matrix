@@ -60,4 +60,5 @@ export const knockCard: WidgetPreset = {
   defaults: { [KEY]: 0 },
   controls: [{ key: KEY, kind: 'button', box: PLAY_BOX, label: 'Knock: press on the beat' }],
   layers: ctx => knockFrame(ctx, knockSession.frame(ctx)),
+  playing: () => knockSession.playing(),
 }

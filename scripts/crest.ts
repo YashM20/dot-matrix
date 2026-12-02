@@ -1,7 +1,8 @@
 /**
  * CREST checks (#311): the fixed-step sim is deterministic (a replay and any split of real time into frames land on
  * the same state), a flip registers as a crash, the tank runs dry and ends the run, a can refills it, the attract
- * loop survives its whole length and is a pure function of t, reduced motion holds still until a press, a press
+ * loop survives its whole length and is a pure function of t, reduced motion holds still until a press (which runs the
+ * host's clock for the run, #495), a press
  * starts a run and idling hands back, the best distance survives hostile storage, and a card frame (layers +
  * sampling) stays inside the 4 ms live-card budget.
  * Called from verify.ts (`crestChecks(assert)`); runnable alone: `npx tsx scripts/crest.ts`.
@@ -84,6 +85,18 @@ export function crestChecks(assert: Assert): void {
   assert('crest: reduced motion holds one still frame', still.every(s => s === still[0]))
   hash({ t: 21, data: { gas: 1 }, reducedMotion: true })
   assert('crest: under reduced motion a press starts the run', crestMode() === 'play')
+  // #495: the run waits for the host's clock; the clocked frames (`playing`) drive it, and stills never move it
+  const rmStill = (gas: number) => hash({ t: 0, data: { gas }, reducedMotion: true })
+  const clocked = (t: number, gas = 1) => hash({ t, data: { gas }, reducedMotion: true, playing: true })
+  rmStill(1); const waiting = crestRun().frame
+  assert('crest: under reduced motion the card declares `playing` and the new run waits for the clock', lvCrest.playing?.() === true && waiting === 0)
+  for (let i = 0; i <= 60; i++) clocked(500 + i / 30)
+  const driven = crestRun().frame
+  assert('crest: its clocked frames drive the run from the first one, however far the clock stood', crestMode() === 'play' && driven >= 115 && driven <= 125, `${driven} steps in 2 s`)
+  rmStill(0); rmStill(0)
+  const held = crestRun().frame
+  rmStill(1); clocked(900); clocked(900 + 1 / 30)
+  assert('crest: a still mid-run holds it; a press resumes it with no jump for the gap', held === driven && crestMode() === 'play' && crestRun().frame - held <= 3, `${driven} → ${held} → ${crestRun().frame}`)
 
   // play: a press starts a run, gas drives it, idling hands the card back to attract (live hills are random: pinned here)
   const random = Math.random

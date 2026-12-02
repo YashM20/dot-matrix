@@ -64,4 +64,5 @@ export const hoplineCard: WidgetPreset = {
   defaults: { [KEY]: 0 },
   controls: [{ key: KEY, kind: 'button', box: PLAY_BOX, label: 'Hopline: press to hop to the other rail' }],
   layers: ctx => hoplineFrame(ctx, hoplineSession.frame(ctx)),
+  playing: () => hoplineSession.playing(),
 }

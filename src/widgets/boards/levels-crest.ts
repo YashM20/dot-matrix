@@ -1,7 +1,8 @@
 /**
  * LEVELS · CREST (#311): a playable hill-driving card. Nobody playing: an attract loop, the autopilot driving seed
  * `ATTRACT_SEED` for `LOOP` seconds, a pure function of `t` (goldens, thumbnails). Under reduced motion it holds one
- * still frame (`STILL_T`) until the first press. A press starts a run on fresh hills: the left half of the card
+ * still frame (`STILL_T`) until the first press; the press starts a run and the card declares `playing`, so the host
+ * runs its clock until the run ends (#495). Those frames carry `ctx.playing`; blinks stay still. A press starts a run on fresh hills: the left half of the card
  * brakes (and reverses), the right half is the gas, Enter on either half presses it, and the card page adds held
  * keys (`keys`: Up / W / D / Space gas, Down / S / A brake). The run steps the fixed 60 Hz sim from the card clock, so the frame rate only
  * sets how often it is drawn. FLIPPED or NO FUEL ends it; the best distance stays on the device. 20 s without
@@ -37,11 +38,14 @@ export function attractAt(t: number): Run {
 
 // ── the live game ───────────────────────────────────────────────────────────────────────────────────────────
 type Mode = 'attract' | 'play' | 'over'
-interface Live { mode: Mode; run: Run; clock: Clock; lastT: number; endT: number; inputT: number; held: number; best: number; runs: number }
-const S: Live = { mode: 'attract', run: demo, clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, best: -1, runs: 0 }
+/** `wait`: a press in a reduced-motion still started or resumed the run, and its next clocked frame sets the time. */
+interface Live { mode: Mode; run: Run; clock: Clock; lastT: number; endT: number; inputT: number; held: number; best: number; runs: number; wait: boolean }
+const S: Live = { mode: 'attract', run: demo, clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, best: -1, runs: 0, wait: false }
 /** Back to the attract loop (tests, a restarted clock). */
-export function resetCrest() { Object.assign(S, { mode: 'attract', clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, runs: 0 }) }
+export function resetCrest() { Object.assign(S, { mode: 'attract', clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, runs: 0, wait: false }) }
 export const crestMode = (): Mode => S.mode
+/** A run is under way: the host keeps the clock for it under reduced motion (`WidgetPreset.playing`, #495). */
+export const crestPlaying = () => S.mode === 'play'
 export const crestRun = (): Run => S.run
 
 const on = (d: Record<string, number>, k: string) => (d[k] ?? 0) >= .5
@@ -50,10 +54,21 @@ const seedOf = (n: number) => (Math.imul(n + 1, 0x9e3779b1) ^ Math.floor(Math.ra
 
 function frame(ctx: WidgetContext): Layer[] {
   if (IN_WORKER) throw new Error('the CREST card keeps its live run on the main thread')
+  // `still`: nothing blinks (reduced motion, clocked for a run or not)
   const t = ctx.t, still = !!ctx.reducedMotion || reducedMotion()
   if (S.best < 0) S.best = loadBest()
   const attract = (): Layer[] => crestLayers(attractAt(still ? STILL_T : t), { screen: 'attract', blink: still || t % 1 < .6, best: S.best, lowBlink: false })
-  // t = 0 while the clock runs is a probe (a describe(), a form switch): draw, change nothing
+  if (ctx.reducedMotion && !ctx.playing) {
+    // a reduced-motion still (also every describe()): no clock, so nothing moves. A press starts a run (or the next one,
+    // or resumes a held one), which waits for the host's clock
+    const b = buttonsOf(ctx.data), press = b !== 0 && S.held === 0
+    S.held = b
+    if (press) { if (S.mode !== 'play') start(t); S.wait = true }
+    return S.mode === 'attract' ? attract() : draw(t, still)
+  }
+  // the first clocked frame after a still: time starts here, so the gap since the run was last drawn never counts
+  if (S.wait) { S.wait = false; S.lastT = S.inputT = t }
+  // t = 0 while the clock runs is a probe (a form switch): draw, change nothing
   if (t === 0 && S.lastT > .5) return S.mode === 'attract' ? attract() : draw(t, still)
   if (t < S.lastT - .5) resetCrest()
   const dt = t - S.lastT, b = buttonsOf(ctx.data), press = b !== 0 && S.held === 0
@@ -94,4 +109,5 @@ export const lvCrest: WidgetPreset = {
   grid: TILE, style: tileStyle, concept: false, controls, defaults: { gas: 0, brake: 0 },
   keys: Object.fromEntries([...GAS_KEYS.map(k => [k, 'kgas']), ...BRAKE_KEYS.map(k => [k, 'kbrake'])]),
   layers: frame,
+  playing: crestPlaying,
 }

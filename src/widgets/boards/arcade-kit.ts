@@ -9,8 +9,10 @@
  *   steps by one per tap on either half or per arrow key: +1 is the right, -1 the left.
  * - Clock: steps run at 60 Hz from the board clock. When `t` runs backwards or jumps (the card left the screen, the
  *   page was hidden) the game pauses until the next press. Under reduced motion the card host runs no clock (every
- *   frame is t = 0), so the attract loop holds one settled frame (`still`): a `side` game (turn-based) starts on a
- *   tap and takes one step per move, a `press` game (it needs time) answers a press by saying motion is off.
+ *   frame is a still at t = 0), so the attract loop holds one settled frame (`still`) and a `side` game (turn-based)
+ *   takes one step per move. A `press` game needs time: a press starts it (or resumes it) and waits, and a card that
+ *   declares `playing` (WidgetPreset) gets the host's clock back for that game, its frames marked `ctx.playing` (#495).
+ *   A still never moves a timed game on, since describe() samples every card as a reduced-motion still too.
  * - State lives where the input is, so these cards refuse the sampling worker (as the physics board does).
  */
 import { latticeGrid } from '../../engine/sampler/gridSampler'
@@ -54,8 +56,6 @@ export interface View<S> {
   best: number
   /** The game that just ended set a new best. */
   record: boolean
-  /** Reduced motion and a press came: a `press` game says motion is off instead of starting. */
-  still: boolean
 }
 export interface SessionOptions {
   /** Control key the game reads. */
@@ -73,19 +73,28 @@ export const SIDE_N = 8
 const MAX_GAP = .4, MAX_STEPS = 30, OVER_IDLE = 15
 
 interface Pending { at: number; input: MiniInput }
-export interface Session<S> { frame(ctx: WidgetContext): View<S>; reset(): void }
+export interface Session<S> {
+  frame(ctx: WidgetContext): View<S>
+  reset(): void
+  /** A game is under way (not the attract loop, paused or over): what a card's `playing` reports to the host. */
+  playing(): boolean
+}
 
 export function session<S extends MiniState>(game: MiniGame<S>, o: SessionOptions): Session<S> {
   let mode: Mode = 'attract', s: S | undefined, lastT = 0, acc = 0, games = 0, record = false, overAt = 0
-  let asked = false, held = false, lastDown = -Infinity, lastSide: number | undefined, pending: Pending[] = [], demo: S | undefined
+  let held = false, lastDown = -Infinity, lastSide: number | undefined, pending: Pending[] = [], demo: S | undefined
   const attractAt = (t: number): S => {
     const target = Math.floor((((t % o.loop) + o.loop) % o.loop) / DT + 1e-6)
     if (!demo || demo.frame > target) demo = game.create(o.seed)
     while (demo.frame < target) game.step(demo, game.bot(demo))
     return demo
   }
-  /** This frame's inputs, each with the board-clock time it happened (keyboard: the frame's time). */
-  const read = (ctx: WidgetContext): Pending[] => {
+  /**
+   * This frame's inputs, each with the board-clock time it happened (keyboard: the frame's time). In a still the clock
+   * stands (every press may carry the same `tDown`, often 0), so there a press is the button's data going up, which a
+   * pointer press sets too (#495).
+   */
+  const read = (ctx: WidgetContext, still: boolean): Pending[] => {
     const out: Pending[] = [], ps = ctx.pointers ?? []
     if (o.kind === 'side') {
       const v = Math.round(ctx.data[o.key] ?? 0)
@@ -97,47 +106,51 @@ export function session<S extends MiniState>(game: MiniGame<S>, o: SessionOption
       return out
     }
     let newest = lastDown
-    for (const p of ps) if (p.tDown > lastDown && p.tDown > 0) { out.push({ at: p.tDown, input: 1 }); if (p.tDown > newest) newest = p.tDown }
-    const recent = ps.some(p => p.down || ctx.t - p.tDown < .35)
+    for (const p of ps) if (p.tDown > lastDown && p.tDown > 0) { if (!still) out.push({ at: p.tDown, input: 1 }); if (p.tDown > newest) newest = p.tDown }
+    const recent = !still && ps.some(p => p.down || ctx.t - p.tDown < .35)
     const on = (ctx.data[o.key] ?? 0) >= .5
     if (on && !held && !recent) out.push({ at: ctx.t, input: 1 })
     held = on; lastDown = newest
     return out.sort((a, b) => a.at - b.at)
   }
+  /** A new game. From a still, a timed game waits for the clock (`lastT` NaN: its first clocked frame only sets it). */
   const start = (t: number) => { s = game.create(o.seed + 7919 * ++games); mode = 'play'; lastT = t; acc = 0; record = false; pending = [] }
-  const view = (st: S, m: Mode, still = false): View<S> => ({ s: st, mode: m, best: bestOf(game.id), record, still })
+  const view = (st: S, m: Mode): View<S> => ({ s: st, mode: m, best: bestOf(game.id), record })
 
   return {
-    reset() { asked = false; mode = 'attract'; s = undefined; demo = undefined; games = 0; held = false; lastDown = -Infinity; lastSide = undefined; pending = [] },
+    playing: () => mode === 'play',
+    reset() { mode = 'attract'; s = undefined; demo = undefined; games = 0; held = false; lastDown = -Infinity; lastSide = undefined; pending = [] },
     frame(ctx) {
       mainThread()
-      const t = ctx.t, reduced = !!ctx.reducedMotion, ins = read(ctx), turnBased = o.kind === 'side'
-      if (!reduced) asked = false
+      // a still: reduced motion with no clock (t = 0). A reduced-motion frame the host clocks for a game is not one
+      const t = ctx.t, still = !!ctx.reducedMotion && !ctx.playing, ins = read(ctx, still), turnBased = o.kind === 'side'
+      const wait = still && !turnBased ? NaN : t
       if (mode === 'attract') {
-        if (reduced && !turnBased && ins.length) asked = true
-        if (!ins.length || asked) return view(attractAt(reduced ? o.still : t), 'attract', asked)
-        start(t)
+        if (!ins.length) return view(attractAt(still ? o.still : t), 'attract')
+        start(wait)
         return view(s!, 'play')
       }
       const g = s!
       if (mode === 'over') {
-        if (ins.length && reduced && !turnBased) { mode = 'attract'; asked = true; return view(attractAt(o.still), 'attract', true) }
-        if (ins.length && (reduced || t - overAt > .5)) { start(t); return view(s!, 'play') }
-        if (!reduced && t - overAt > OVER_IDLE) { mode = 'attract'; return view(attractAt(t), 'attract') }
+        if (ins.length && (still || t - overAt > .5)) { start(wait); return view(s!, 'play') }
+        if (!still && t - overAt > OVER_IDLE) { mode = 'attract'; return view(attractAt(t), 'attract') }
         return view(g, 'over')
       }
       if (mode === 'paused') {
-        if (reduced && !turnBased) return view(g, 'paused', true)
-        if (ins.length) { mode = 'play'; lastT = t; acc = 0 }
+        if (ins.length) { mode = 'play'; lastT = wait; acc = 0; pending = [] }
         return view(g, mode)
       }
       // play
-      if (reduced) {
-        // no clock: a turn-based game moves once per input; a timed one shows itself held, and changes nothing, since
-        // describe() samples every card as a reduced-motion still too (DotWidget `useCardLabel`), mid-game included
-        if (!turnBased) return view(g, 'paused', true)
-        for (const i of ins) game.step(g, i.input)
+      if (still) {
+        if (turnBased) for (const i of ins) game.step(g, i.input)
+        else {
+          // no clock: a press resumes a held game once the clock comes back; until then it shows as paused, unless it
+          // is waiting for its first clocked frame. Nothing moves, so a describe() still mid-game changes nothing
+          if (ins.length) { lastT = NaN; acc = 0; pending = [] }
+          return view(g, Number.isNaN(lastT) ? 'play' : 'paused')
+        }
       } else {
+        if (Number.isNaN(lastT)) lastT = t
         const gap = t - lastT
         if (gap < 0 || gap > MAX_GAP) { mode = 'paused'; lastT = t; pending = []; return view(g, 'paused') }
         const t0 = lastT
@@ -194,7 +207,6 @@ export function message(lines: string[], row: number, tones: Tone[] = ['value', 
 }
 /** Overlay text for the modes that pause play: title, paused, game over. `end` names how the game ended. */
 export function overlay<S extends MiniState>(v: View<S>, howTo: string[], end: string): string[] | undefined {
-  if (v.still) return ['MOTION IS OFF', '', 'TURN IT ON TO PLAY']
   if (v.mode === 'paused') return ['PAUSED', '', 'TAP TO GO ON']
   if (v.mode === 'over') return [end, '', `SCORE ${v.s.score}`, v.record ? 'NEW BEST' : `BEST ${v.best}`, '', 'TAP TO PLAY AGAIN']
   if (v.mode === 'attract') return ['TAP TO PLAY', '', ...howTo]

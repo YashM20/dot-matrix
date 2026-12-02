@@ -96,6 +96,13 @@ export interface WidgetPreset {
    * width. Read it through `atWidth`.
    */
   narrow?: NarrowForm
+  /**
+   * A game that keeps time (#495): true while one the visitor started is under way. Under reduced motion the card host
+   * runs no clock, except here: after a press starts or resumes a game, the clock runs (frames carry `ctx.playing` and
+   * `ctx.reducedMotion`) until this turns false, the card leaves view or the page is hidden. Then the card holds a still
+   * frame again. Idle, the card is a still like any other.
+   */
+  playing?: () => boolean
   layers(ctx: WidgetContext): Layer[]
 }
 export interface NarrowForm { below: number; grid: GridConfig; controls?: Control[]; layers(ctx: WidgetContext): Layer[] }

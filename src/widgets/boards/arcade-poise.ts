@@ -79,8 +79,8 @@ export const poiseSession = session(poise, { key: KEY, kind: 'side', loop: 18, s
 export const POISE_HOWTO = ['TAP LEFT OR RIGHT', 'THREE ALIKE VANISH']
 export function poiseFrame(ctx: WidgetContext, v: View<Poise>): Layer[] {
   // the attract text sits under the beam (no TAP TO PLAY line: the stacks need the room above)
-  const lines = v.mode === 'attract' && !v.still ? POISE_HOWTO : overlay(v, POISE_HOWTO, v.s.end === 2 ? 'SPILLED' : 'TIPPED')
-  return frame(ctx, KEY, v, poiseLayers(v.s, !!ctx.reducedMotion), lines, v.mode === 'attract' && !v.still ? [118, 143] : [30, 100])
+  const lines = v.mode === 'attract' ? POISE_HOWTO : overlay(v, POISE_HOWTO, v.s.end === 2 ? 'SPILLED' : 'TIPPED')
+  return frame(ctx, KEY, v, poiseLayers(v.s, !!ctx.reducedMotion), lines, v.mode === 'attract' ? [118, 143] : [30, 100])
 }
 
 export const poiseCard: WidgetPreset = {
