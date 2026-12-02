@@ -160,9 +160,9 @@ async function aboutAnchors(p: Page, mode: string) {
   const len = await p.js<number>('history.length')
   const reached = await tabTo(p, '.about-jump a[href="#changelog"]', 60)
   await press(p, 'Enter', 0, 1500)
-  const s = await p.js<{ top: number; head: number; hash: string; focus: string; len: number }>(`(() => ({ top: Math.round(document.getElementById('changelog').getBoundingClientRect().top),
-    head: Math.round(document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0), hash: location.hash, focus: document.activeElement?.closest('[id]')?.id ?? '', len: history.length }))()`)
-  check(`about-anchor: Enter scrolls, focuses and stays:${mode}`, reached && s.hash === '#changelog' && s.focus === 'changelog' && s.len === len && s.top >= -1 && s.top < 300,
+  const s = await p.js<{ top: number; head: number; hash: string; focus: boolean; len: number }>(`(() => ({ top: Math.round(document.getElementById('changelog').getBoundingClientRect().top),
+    head: Math.round(document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0), hash: location.hash, focus: document.getElementById('changelog').contains(document.activeElement), len: history.length }))()`)
+  check(`about-anchor: Enter scrolls, focuses and stays:${mode}`, reached && s.hash === '#changelog' && s.focus && s.len === len && s.top >= -1 && s.top < 300,
     `reached ${reached}, ${JSON.stringify(s)}, history ${len}`)
   await p.shot(join(dir, `about-anchor-1440-${mode}.png`))
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })

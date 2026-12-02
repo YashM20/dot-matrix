@@ -273,9 +273,10 @@ try {
   await open(1440, 900, false)
   const before = (await mounted()).length, keys = await figureKeys()
   check('1440: the first Tab mounts every figure, and Tab reaches each figure control with a name and a ring', before < (await figIds()).length / 3 && keys.ok, `${before} mounted before; ${keys.detail}`)
-  await js(`document.querySelector('#fig-pipeline .stage--drag').focus({ focusVisible: true })`)
-  await key('ArrowRight', 39); await sleep(500)
-  await shot('1440-keys-pipeline')
+  // a figure control with its ring, for the PR: the lattice figure's second choice, after a key press (focus-visible)
+  await js(`(() => { const b = document.querySelector('#fig-lattice .ctl-buttons button:last-child'); b.closest('figure').scrollIntoView({ block: 'center', behavior: 'instant' }); b.focus({ preventScroll: true, focusVisible: true }); return 1 })()`)
+  await key('Shift', 16); await sleep(600)
+  await shot('1440-keys-lattice')
   check('1440 keys: no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
   if (!only || only === 'phone') {
