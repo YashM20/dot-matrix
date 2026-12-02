@@ -4,8 +4,8 @@
  *   both sides of the same row) the glow never forms a block of big pale dots.
  * - Night city, red haze and cloud glow: the red there reads as a soft glow, not as specks. Few of its dots stand
  *   alone (no other red dot next to them).
- * - Rain window, tower edges: the glow behind the towers is exact to the cell. No glow dot on the bokeh lattice
- *   stands over a tower cell, and the sky cells beside a tower keep their glow.
+ * - Rain window, tower edges (soft, the owner's pick): no glow dot on the bokeh lattice stands on a site a tower
+ *   fully covers, and the sky cells beside a tower keep their glow (an edge site shrinks instead of being cut out).
  */
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
@@ -81,7 +81,7 @@ function rainLook(assert: Assert) {
       if (isRed(d)) continue
       const i = k % 1000, j = Math.round((k - i) / 1000), x = i * K, y = j * K
       sites++
-      if (builtAt(x, y, off) || builtAt(x + 1, y, off) || builtAt(x, y + 1, off) || builtAt(x + 1, y + 1, off)) over++
+      if (builtAt(x, y, off) && builtAt(x + 1, y, off) && builtAt(x, y + 1, off) && builtAt(x + 1, y + 1, off)) over++
     }
     for (let y = 30; y < 76; y++) for (let x = 1; x < W - 1; x++) {
       if (builtAt(x, y, off) || !(builtAt(x - 1, y, off) || builtAt(x + 1, y, off)) || !onPane(x, y) || skyGlow(y) < .5) continue
@@ -90,7 +90,7 @@ function rainLook(assert: Assert) {
     }
   }
   GLASS.bokeh = bokeh
-  assert('frames: no glow dot on the lattice stands over a tower (edges exact to the cell)', over === 0, `${over} of ${sites} glow sites`)
+  assert('frames: no glow dot on the lattice stands on a site a tower fully covers', over === 0, `${over} of ${sites} glow sites`)
   assert('frames: the sky cells beside a tower keep their glow', lit / beside > .8, `${lit} of ${beside}`)
   resetFrames()
 }

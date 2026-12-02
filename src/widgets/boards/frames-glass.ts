@@ -37,7 +37,7 @@ const FOG_SKY = .16, FOG_TOWER = .015
  * lattice site at a time, so edges step two cells), 2 soft (an edge site's dot shrinks with the tower's share of it).
  */
 export interface Look { fog: number; bokeh: number; lens: number; edges: 0 | 1 | 2 }
-export const LOOK: Look = { fog: 1, bokeh: 1, lens: 1, edges: 1 }
+export const LOOK: Look = { fog: 1, bokeh: 1, lens: 1, edges: 2 }
 
 const lat = new Float32Array(LC * LR), latTone = new Uint8Array(LC * LR), red = new Float32Array(LC * LR), clear = new Uint8Array(LC * LR)
 /** 1: a site on a tower's edge (part tower, part sky): its glow goes on the card cells, so the edge is exact. */
