@@ -18,7 +18,7 @@ import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
-import { GALLERY_BOARD, placeFromName, placeView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
+import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
 import './site/app/chrome.css'
@@ -262,7 +262,7 @@ export default function App() {
   }
   /** An in-app link (`?make=code`, `/departures/`) as view state: the URL sync makes it a history entry, no reload (#41, N9). */
   const goHref = (href: string) => {
-    const u = new URL(href, location.href), v = viewFromUrl(u.search, u.pathname, mode)
+    const v = linkView(href, mode)
     if (v.view === 'MAKE' && !flag('make')) return
     setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
   }

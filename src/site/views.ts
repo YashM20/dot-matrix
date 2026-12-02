@@ -71,6 +71,13 @@ export function viewFromUrl(search: string, pathname: string, mode: Mode = 'TUNE
   }
 }
 
+/** The view an in-app link names (the changelog's `?make=code`, `/departures/`), from the site root: a query-only link
+ * read on `/about/` would otherwise stay on ABOUT (#41). */
+export function linkView(href: string, mode: Mode = 'TUNE'): ViewState {
+  const u = new URL(href, 'https://site.invalid/')
+  return viewFromUrl(u.search, u.pathname, mode)
+}
+
 /** The canonical path + query for a view; params that aren't about the view (`?skin`, `?worker`, …) stay. */
 export function urlForView(v: Pick<ViewState, 'view' | 'mode' | 'board' | 'all'>, search: string, pathname: string): string {
   const q = new URLSearchParams(search)
