@@ -222,11 +222,13 @@ function XRayHud({ stats, animated, cardFps, grid }: { stats: { fps: number; dot
 /** The hovered dot's card: where it is, what lit it (value, size step, radius, tone, layer) and on which lattice. */
 function XRayTip({ hover, box }: { hover: { p: DotProbe; x: number; y: number }; box: { width: number; height: number } | null }) {
   const tip = hover.p, flipX = !!box && hover.x > box.width * .55, flipY = !!box && hover.y > box.height * .6
-  const lattice = tip.kind === 'card' ? 'card lattice' : tip.kind === 'lattice' ? `lattice ${tip.box[2]}× dot` : `site dot ${tip.box[2]}×`
+  // a rect cell (squares Q2) reads both factors and both half sides
+  const [, , bw, bh] = tip.box, cell = bw === bh ? `${bw}×` : `${bw}×${bh}`, r = Math.abs(tip.ry - tip.r) > 5e-3 ? `${tip.r.toFixed(2)}×${tip.ry.toFixed(2)}` : tip.r.toFixed(2)
+  const lattice = tip.kind === 'card' ? 'card lattice' : tip.kind === 'lattice' ? `lattice ${cell} ${bw === bh ? 'dot' : 'cell'}` : `site dot ${bw}×`
   return <div className={`xr-tip${flipX ? ' xr-tip--left' : ''}${flipY ? ' xr-tip--up' : ''}`} style={{ left: hover.x, top: hover.y }}>
     <div className="xr-tip-dim">c{tip.col} r{tip.row} · u {fmt(tip.u)} v {fmt(tip.v)}</div>
     {tip.layer < 0 ? <div>empty cell · no layer lit</div> : <>
-      <div>value <b>{fmt(tip.value)}</b>{tip.steps ? <> → size step <b>{tip.step}</b>/{tip.steps - 1}</> : <> (unquantized)</>} · r {tip.r.toFixed(2)}px</div>
+      <div>value <b>{fmt(tip.value)}</b>{tip.steps ? <> → size step <b>{tip.step}</b>/{tip.steps - 1}</> : <> (unquantized)</>} · r {r}px</div>
       <div>tone <b>{tip.tone}</b> · layer <b>{tip.layer}</b> {layerLabel(tip)}</div>
       <div className="xr-tip-dim">{lattice}</div>
     </>}
