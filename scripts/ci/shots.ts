@@ -25,7 +25,7 @@
  * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
- * clicks it once (a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495). All three capture
+ * clicks it once (held 120 ms; a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495). All three capture
  * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. Reduced motion is
  * emulated so nothing is caught mid-animation; `motion` turns it off (a press or hover comes in at once). Files:
  * `<route>-<width>-<theme>[-<option>...].png` in `--out` (default `.snapshots/ci-shots/`). Exit 1 when a page never
@@ -170,7 +170,8 @@ async function reach(t: Target, phone: boolean): Promise<boolean> {
   if (t.how === 'hover') { await page.mouse('mouseMoved', c.x, c.y, 0); await sleep(800); return true }
   if (t.how === 'tap') {
     if (phone) await page.tap(c.x, c.y)
-    else { await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y); await page.mouse('mouseReleased', c.x, c.y); await page.mouse('mouseMoved', 4, 4, 0) }
+    // held like a real click: a press and release inside one frame merge, and a still card never sees the button go down
+    else { await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y); await sleep(120); await page.mouse('mouseReleased', c.x, c.y); await page.mouse('mouseMoved', 4, 4, 0) }
     await page.js(`(document.activeElement?.blur?.(), 1)`)
     await sleep(1500)
     return true

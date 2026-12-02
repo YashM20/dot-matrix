@@ -29,10 +29,11 @@ async function frames(id: string, n = 5, gap = 300): Promise<number> {
   for (let i = 0; i < n; i++) { seen.add(await hash(id)); await sleep(gap) }
   return seen.size
 }
-/** A mouse click in the middle of a card control, then the mouse leaves the card. */
+/** A mouse click in the middle of a card control, held like a real one (a press and release inside one frame merge, and a
+ *  still card never sees the button go down), then the mouse leaves the card. */
 async function press(id: string, key: string) {
   const c = await p.js<{ x: number; y: number }>(`(() => { const r = document.querySelector(${card(id)} + ' [data-dot-focus="${key}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
-  await p.mouse('mouseMoved', c.x, c.y, 0); await p.mouse('mousePressed', c.x, c.y); await p.mouse('mouseReleased', c.x, c.y)
+  await p.mouse('mouseMoved', c.x, c.y, 0); await p.mouse('mousePressed', c.x, c.y); await sleep(120); await p.mouse('mouseReleased', c.x, c.y)
   await p.mouse('mouseMoved', 4, 4, 0)
 }
 
