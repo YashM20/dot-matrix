@@ -32,8 +32,8 @@ export interface CardRowProps {
 }
 
 /** The menu: the widget page's wording (its MORE menu). Open and copy link are in the row itself; Copy link shows here
- * only while the card isn't mounted (the rest need it). */
-const MORE: [CardAction, string][] = [['png', 'Download PNG'], ['link', 'Copy link'], ['remix', 'Remix in MAKE'], ['how', 'X-ray: how it works']]
+ * only while the card isn't mounted (the rest need it). Make wallpaper opens the lazy maker (#133). */
+const MORE: [CardAction, string][] = [['png', 'Download PNG'], ['wallpaper', 'Make wallpaper'], ['link', 'Copy link'], ['remix', 'Remix in MAKE'], ['how', 'X-ray: how it works']]
 const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 /** The row's actions: OPEN, LINK, MORE and (ALL) the board link; not MORE's menu items. */
 const ACTS = ':scope > a, :scope > button, :scope > .dot-card-row-meta a'
@@ -81,7 +81,7 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
     {opened && <div {...m.menu} className="dot-card-menu" aria-label={`${name}: more`}>
       {items.map(([a, label]) => a === 'how'
         ? <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitemcheckbox" aria-checked={!!own?.xrOn} onClick={pick(a)}>{label}</button>
-        : <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitem" onClick={pick(a)}>{label}</button>)}
+        : <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitem" data-act={a} onClick={pick(a)}>{label}</button>)}
     </div>}
   </div>
 }

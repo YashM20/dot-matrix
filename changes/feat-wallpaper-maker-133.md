@@ -1,0 +1,2 @@
+visitor: Any card can become a wallpaper: pick a size from phone to 4K, a scheme and accent, then download a sharp PNG or a looping video from the card's More menu or the command palette.
+engineering: Lazy wallpaper maker in src/components/wallpaper that samples the card on a new grid at the target size, with size presets, the site's schemes and custom hue, PNG through stillPNG, video through recordClip (WebM, then MP4, then GIF) at a whole loop or a bounce, a Node check (scripts/verify/wallpaper.ts) and the wallpaper probe (#133).
