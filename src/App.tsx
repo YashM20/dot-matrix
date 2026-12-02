@@ -11,7 +11,8 @@ import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
 import { ABOUT_META, boardFromPath, setPageMeta, syncUrl } from './site/meta'
 import { flag } from './site/flags'
-import { pushUrl, replace } from './site/safe-url'
+import { replace } from './site/safe-url'
+import { keepScroll, push } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
@@ -217,20 +218,26 @@ export default function App() {
   // per-view <title>, description and OG tags (crawlers get the same from the prebuilt dist/<board>/index.html),
   // and the address bar: moving to another view is a history entry; the first render, and a URL that already
   // names this view in an older form (a remix's ?tab=dots&p=…), are only normalised in place
-  const first = useRef(true)
+  const first = useRef(true), lastView = useRef(view)
   useEffect(() => {
     if (widget) return // the widget page keeps its own URL and meta
     const want = { view, mode, board, all }, url = urlForView(want, location.search, location.pathname)
     // the home page (`/`, ALL) keeps the site's own title and canonical; ABOUT has its own; a board path gets the board's
     setPageMeta(view === 'ABOUT' ? ABOUT_META : view === 'EXPLORE' && !all && boardFromPath(url.split('?')[0]) ? board : undefined)
-    syncUrl(url, !first.current && !sameView(urlView(mode), want))
-    first.current = false
+    const moved = !first.current && !sameView(urlView(mode), want)
+    syncUrl(url, moved)
+    // a new view starts at the top (Back and Forward put an entry's own scroll back: src/site/history.ts); a board
+    // switch inside EXPLORE scrolls where its own control says
+    if (moved && view !== lastView.current) window.scrollTo(0, 0)
+    first.current = false; lastView.current = view
   }, [view, mode, board, all, widget])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)
   const shownWidget = useRef(widget)
   useEffect(() => { shownWidget.current = widget })
   // a card's OPEN (any link to a card page) fetches the card page on intent
   useEffect(watchCardLinks, [])
+  const swapping = useRef(false)
+  useEffect(() => keepScroll(() => swapping.current), [])
   useEffect(() => {
     const onPop = () => {
       const v = urlView(), was = shownWidget.current
@@ -255,11 +262,11 @@ export default function App() {
   const openWidget = (slug: string) => {
     const q = new URLSearchParams(location.search); q.delete('card')
     for (const k of BROWSE_PARAMS) q.delete(k)
-    pushUrl(widgetPath(slug) + (q.size ? `?${q}` : ''))
+    push(widgetPath(slug) + (q.size ? `?${q}` : ''))
     setWidget({ key: slug, scope: '', via: 'path' })
   }
   const leaveWidget = (id: string, slug?: string) => {
-    pushUrl(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
+    push(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
     const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false) }
     if (!slug) return apply()
     cardTransition(slug, apply, flushSync, true)
@@ -271,7 +278,7 @@ export default function App() {
   }
   /** A card's page → ALL (a history entry, like leaving to its board). */
   const leaveToAll = () => {
-    pushUrl(urlForView({ view: 'EXPLORE', mode, board, all: true }, location.search, location.pathname))
+    push(urlForView({ view: 'EXPLORE', mode, board, all: true }, location.search, location.pathname))
     setWidget(undefined); setView('EXPLORE'); setAll(true)
   }
   /** One board in EXPLORE (leaves ALL); `showAll` is EXPLORE's ALL. The fetch starts now, under the exit dissolve
@@ -284,6 +291,7 @@ export default function App() {
   // `*` is ALL in the swap key: ALL ⇄ a board dissolves like a board switch
   const [shown, leaving] = useExitSwap(`${place}|${all ? '*' : board}`, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
+  useEffect(() => { swapping.current = leaving })
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
     <main id="main" tabIndex={-1}>

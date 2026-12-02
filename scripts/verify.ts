@@ -277,6 +277,11 @@ await flagChecks(assert)
   const { copyLinkChecks } = await import('./verify/copy-link')
   await copyLinkChecks(assert)
 }
+// HISTORY (#38) Back closes an open sheet and leaves no entry behind; Back and Forward put each entry's scroll back (scripts/verify/history.ts)
+{
+  const { historyChecks } = await import('./verify/history')
+  await historyChecks(assert)
+}
 // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus (scripts/verify/dot-states.ts)
 {
   const { dotStateChecks } = await import('./verify/dot-states')

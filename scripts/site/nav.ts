@@ -28,12 +28,7 @@ import { tabWalk } from '../lib/site-probe'
  * Today's failures (docs/POLISH-PLAN.md §2). Each P1–P3 task deletes its ids when its fix lands, which makes the
  * check a gate. Seeded from a run against `pnpm dev`.
  */
-const KNOWN: readonly string[] = [
-  // N5 (P1-A): Forward to ABOUT lands near the top, not where it was left (Back restores both)
-  'scroll:forward-about',
-  // N4 (P1-A): Back with a sheet open leaves the view and keeps the sheet open
-  'sheet-back:boards', 'sheet-url:boards', 'sheet-back:tools', 'sheet-url:tools', 'sheet-back:palette', 'sheet-url:palette',
-]
+const KNOWN: readonly string[] = []
 
 const args = process.argv.slice(2)
 const base = (args.find(a => /^https?:/.test(a)) ?? 'http://localhost:4319/').replace(/\/?$/, '/')

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { sheetEntry } from '../site/history'
 import { reducedMotion } from '../site/motion'
 import { useModal } from './Modal'
 
@@ -9,11 +10,13 @@ import { useModal } from './Modal'
  * end), so dragging it down is the browser's own scroll, with no gesture code. It opens at the open stop; a
  * drag or flick that settles on the closed stop closes it, as do DONE, Escape and a tap above or beside the
  * panel. The scrim follows the scroll. The page under it doesn't scroll. Mounted only while open. The modal part
- * (open, Escape, focus back to the opener) is `useModal` (#352); this adds the snap scroll.
+ * (open, Escape, focus back to the opener) is `useModal` (#352); this adds the snap scroll. While open it is a history
+ * entry, so Back closes it (src/site/history.ts, #38).
  */
 export function Sheet({ label, onClose, children, className = '' }: { label: string; onClose: () => void; children: ReactNode; className?: string }) {
   const ref = useModal(onClose), close = useRef(onClose)
   useEffect(() => { close.current = onClose })
+  useEffect(() => sheetEntry(() => close.current()), [])
   useEffect(() => {
     const d = ref.current
     if (!d) return

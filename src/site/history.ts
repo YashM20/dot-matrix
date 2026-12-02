@@ -1,0 +1,137 @@
+/**
+ * Back and Forward for sheets and the scroll (#38, docs/POLISH-PLAN.md N4, N5). Every URL call goes through ./safe-url.
+ *  - Sheets: a phone sheet (the boards and TOOLS sheets, the palette on phones, a site bar popover on phones) is a
+ *    history entry while it is open. `sheetEntry` pushes `{ sheet }` at the same URL, and Back closes the sheet. A
+ *    sheet closed any other way (DONE, Escape, the scrim, a pick) goes Back off its own entry once it is gone, so no
+ *    entry is left behind. A pick that moves to another view `push`es, which replaces the sheet's entry instead.
+ *  - Scroll (`keepScroll`, the app only): the browser leaves the scroll alone (`scrollRestoration = 'manual'`). Each
+ *    entry keeps the scroll it was left at (`y`), written as the page scrolls and before each push. Back and Forward
+ *    put it back once the old view has left and the new one is tall enough, holding it while the view mounts, until
+ *    the reader scrolls, taps or types. A new entry has no `y`: the app puts a new view at the top.
+ */
+import { isLeaving, pushUrl, replaceUrl } from './safe-url'
+
+type Entry = { sheet?: string; y?: number }
+const entry = (): Entry => { const s: unknown = history.state; return s && typeof s === 'object' ? s as Entry : {} }
+
+/** The open sheets' entries, each with what closes its sheet. */
+const open = new Map<string, () => void>()
+let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false
+
+/** Writes the scroll the reader left this entry at into it (the app only). Leaving the entry ends a hold on it. */
+function saveY(y?: number) {
+  window.clearTimeout(saveTimer)
+  if (!keeping) return
+  stopHold()
+  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY) })
+}
+
+/**
+ * A history entry: the scroll goes into the entry being left, then the new one is pushed. On top of an open sheet's
+ * entry it replaces that entry (the sheet closes as the view moves, and Back skips it).
+ */
+export function push(to: string) {
+  if (entry().sheet) return replaceUrl(to, null)
+  saveY()
+  pushUrl(to)
+}
+
+/**
+ * An open sheet's history entry; `onBack` closes the sheet when Back (or Forward) leaves it. Returns the call for
+ * when the sheet is gone, by any path: it goes Back off the sheet's entry if that is still the top one. That waits a
+ * task, so a pick that closes the sheet and moves to a view replaces the entry first. A sheet opened over another
+ * sheet's entry (TOOLS → SEARCH) takes that entry over.
+ */
+export function sheetEntry(onBack: () => void): () => void {
+  const id = `s${++seq}`
+  const over = entry().sheet
+  if (over) { open.delete(over); replaceUrl(location.href, { ...entry(), sheet: id }) }
+  else { saveY(); pushUrl(location.href, { sheet: id }) }
+  open.set(id, onBack)
+  listen()
+  return () => {
+    open.delete(id)
+    window.setTimeout(() => { if (entry().sheet === id && !isLeaving()) { closing = true; history.back() } }, 0)
+  }
+}
+
+/** A native popover (`popover="auto"`) is a sheet entry while it is open, if `media` matched as it opened. */
+export function popoverEntry(el: HTMLElement, media: string): () => void {
+  let gone: (() => void) | undefined
+  const toggle = (e: Event) => {
+    if ((e as ToggleEvent).newState === 'open') { if (!gone && matchMedia(media).matches) gone = sheetEntry(() => { try { el.hidePopover() } catch { /* already gone */ } }) }
+    else { gone?.(); gone = undefined }
+  }
+  el.addEventListener('toggle', toggle)
+  return () => { el.removeEventListener('toggle', toggle); gone?.() }
+}
+
+let listening = false
+function listen() {
+  if (listening) return
+  listening = true
+  addEventListener('popstate', () => {
+    window.clearTimeout(saveTimer) // a pending write belongs to the entry just left
+    const at = entry()
+    let closed = closing
+    closing = false
+    for (const [id, close] of open) if (id !== at.sheet) { open.delete(id); close(); closed = true }
+    // a sheet opening or closing leaves the page where it is
+    if (keeping && !closed && !at.sheet) hold(at.y ?? 0)
+  })
+}
+
+const INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+let stopHold = () => {}, swapping = () => false
+/**
+ * Scrolls to `y` and holds it while the view mounts: each frame, once the old view has left (`swapping`) and the page
+ * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types.
+ */
+const SETTLE = 1000, MAX = 4000
+function hold(y: number) {
+  stopHold()
+  holding = true
+  const t0 = performance.now()
+  let raf = 0, since = -1
+  const stop = () => {
+    cancelAnimationFrame(raf)
+    for (const t of INPUT) removeEventListener(t, stop, true)
+    holding = false
+    lastY = scrollY
+    stopHold = () => {}
+  }
+  const tick = () => {
+    const now = performance.now(), max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
+    if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
+    const there = !busy && Math.abs(scrollY - y) <= 1
+    if (!there) since = -1; else if (since < 0) since = now
+    if ((since >= 0 && now - since >= SETTLE) || now - t0 >= MAX) return stop()
+    raf = requestAnimationFrame(tick)
+  }
+  for (const t of INPUT) addEventListener(t, stop, { capture: true, passive: true })
+  stopHold = stop
+  // from the next frame: by then the app has rendered the popped entry (and marked a view swap)
+  raf = requestAnimationFrame(tick)
+}
+
+/**
+ * The app keeps its own scroll per entry (above); a reload or a return from another page puts this entry's back.
+ * `swap`: true while the old view is still leaving (its exit animation), so its scroll is left alone.
+ */
+export function keepScroll(swap: () => boolean = () => false) {
+  swapping = swap
+  if (keeping) return
+  keeping = true
+  history.scrollRestoration = 'manual'
+  lastY = scrollY
+  addEventListener('scroll', () => {
+    if (holding) return
+    lastY = scrollY
+    window.clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(saveY, 120)
+  }, { passive: true })
+  addEventListener('pagehide', () => saveY(scrollY))
+  listen()
+  const y = entry().y
+  if (y) hold(y)
+}

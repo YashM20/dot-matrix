@@ -33,9 +33,18 @@ export function localUrl(target: string | URL, base: string = location.href, fal
   } catch { return fallback }
 }
 
+/**
+ * True once `assign` or `replace` has started loading a page (until it comes back from the back/forward cache): a
+ * sheet that closes on the way out leaves history alone (./history.ts), since going Back would cancel the load.
+ */
+let leaving = false
+export const isLeaving = () => leaving
+globalThis.addEventListener?.('pageshow', () => { leaving = false })
+/** Whether the top history entry is an open sheet's own (./history.ts): a page loaded from it takes its place. */
+const onSheet = () => { const s: unknown = history.state; return !!s && typeof s === 'object' && 'sheet' in s }
 /** `location.assign` / `location.replace` to a same-origin URL only. */
-export const assign = (to: string | URL) => location.assign(localUrl(to))
-export const replace = (to: string | URL) => location.replace(localUrl(to))
+export const assign = (to: string | URL) => { leaving = true; if (onSheet()) location.replace(localUrl(to)); else location.assign(localUrl(to)) }
+export const replace = (to: string | URL) => { leaving = true; location.replace(localUrl(to)) }
 /** `history.pushState` / `replaceState` to a same-origin URL only (`state` as in the History API). */
 export const pushUrl = (to: string | URL, state: unknown = null) => history.pushState(state, '', localUrl(to))
 export const replaceUrl = (to: string | URL, state: unknown = history.state) => history.replaceState(state, '', localUrl(to))
