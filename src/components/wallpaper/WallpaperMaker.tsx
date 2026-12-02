@@ -179,10 +179,10 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
           </div>
           {sizeId === CUSTOM && <div className="wall-custom">
             <input className="field" type="number" inputMode="numeric" min={240} max={7680} step={2} aria-label="Width in pixels" value={custom.w}
-              onChange={e => setCustom(c => ({ ...c, w: e.currentTarget.value }))} onBlur={() => setCustom({ w: String(size.w), h: String(size.h) })} disabled={busy} />
+              onChange={e => { const w = e.currentTarget.value; setCustom(c => ({ ...c, w })) }} onBlur={() => setCustom({ w: String(size.w), h: String(size.h) })} disabled={busy} />
             <span aria-hidden="true">×</span>
             <input className="field" type="number" inputMode="numeric" min={240} max={7680} step={2} aria-label="Height in pixels" value={custom.h}
-              onChange={e => setCustom(c => ({ ...c, h: e.currentTarget.value }))} onBlur={() => setCustom({ w: String(size.w), h: String(size.h) })} disabled={busy} />
+              onChange={e => { const h = e.currentTarget.value; setCustom(c => ({ ...c, h })) }} onBlur={() => setCustom({ w: String(size.w), h: String(size.h) })} disabled={busy} />
           </div>}
           <div className="wall-row"><span>SCHEME</span><Seg label="Scheme" value={scheme} options={SCHEME_OPTS} onPick={setScheme} /></div>
           <div className="wall-row"><span>ACCENT</span><Accents scheme={shownScheme} value={accent} customColor={customColor} onPick={setAccent} /></div>
