@@ -2,6 +2,7 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react
 import { SKINS, SKIN_NAMES } from '../../engine/display/names'
 import { useMenuButton } from '../../hooks/useMenuButton'
 import { setSkin, useDisplaySkin } from './store'
+import { ChevronDownIcon } from '../icons'
 
 /** The one-line description: the skin title after its "NAME: " prefix. */
 const blurb = (title: string) => title.slice(title.indexOf(': ') + 2)
@@ -31,7 +32,7 @@ export function SkinSwitcher() {
     <div className="skin-switch" onPointerEnter={e => intent(e, true)} onPointerLeave={e => intent(e, false)}>
       <button {...m.button} type="button" className="skin-menu-btn dot-ring"
         onClick={() => { clearTimeout(timer.current); if (open === 'hover') m.setOpen('first'); else m.toggle() }}>
-        DISPLAY: <b>{SKINS[skin].label}</b><span aria-hidden="true">▾</span>
+        DISPLAY: <b>{SKINS[skin].label}</b><span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>
       </button>
       {open && (
         <div {...m.menu} className="skin-menu" aria-label="Display">

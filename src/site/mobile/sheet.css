@@ -232,6 +232,27 @@ html:has(.sheet[open]) {
   background: var(--red)
 }
 
+/* START HERE: a row of chips, the tour; each board's own row is in its group below (#41) */
+.board-sheet .bs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0 var(--space-2)
+}
+
+.board-sheet .bs-chips button {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  color: var(--label);
+  font-weight: 600;
+  letter-spacing: var(--track-caps)
+}
+
 /* sheet rows (one look, the menu rows' look): a wash on hover, one step more on press, over the selected dots */
 .board-sheet li button:hover,
 .board-sheet li button:focus-visible,

@@ -157,7 +157,7 @@ export const releases: Release[] = [
       { kind: 'new', text: 'Edit a tiny dot program right in the page, then open it in DOTS to keep going.' },
       { kind: 'improved', text: 'Figures load only when you scroll to them, and show still frames if you prefer reduced motion.' },
     ],
-    link: { href: '/blog/dot-matrix-essay/', label: 'READ THE ESSAY' },
+    link: { href: '/blog/dot-matrix-essay/', label: 'HOW IT WORKS' },
   },
   {
     version: '0.8', date: '2026-10-23', title: 'Dot Studio: build your own card',
@@ -249,6 +249,6 @@ export const releases: Release[] = [
 ]
 
 export const upcoming: Upcoming[] = [
-  { phase: 'CP8', title: 'Games, a live world and guides', status: 'next', text: 'Three small games, a board of live world data, a wallpaper maker, and the guides published on the blog.' },
+  { phase: 'CP8', title: 'Games, a wallpaper maker and guides', status: 'next', text: 'Three small games, a wallpaper maker, and the guides published on the blog.' },
   { phase: 'C1', title: 'A million dots', status: 'planned', text: 'Fields evaluated on the GPU with WebGPU: a full-screen field that follows the cursor, and a zoom from one card into a million dots.' },
 ]

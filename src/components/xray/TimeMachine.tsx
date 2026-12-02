@@ -4,6 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 import { boardTime, resume, scrub, useXR } from './store'
+import { BackIcon, ChevronRightIcon } from '../icons'
 
 export function TimeMachine() {
   const frozen = useXR(s => s.frozen)
@@ -20,11 +21,11 @@ export function TimeMachine() {
   const go = (x: number) => { const v = Math.max(0, x); scrub(v); setT(v) }
   return (
     <div className="xr-time" role="region" aria-label="Time machine">
-      <b className="xr-time-label">■ TIME MACHINE</b>
+      <b className="xr-time-label"><i className="status-dot status-dot--live" aria-hidden="true" /> TIME MACHINE</b>
       <button aria-label="Back one second" onClick={() => go(t - 1)}>−1S</button>
-      <button aria-label="Back one frame" onClick={() => go(t - 1 / 12)}>◀</button>
+      <button aria-label="Back one frame" onClick={() => go(t - 1 / 12)}><span className="glyph-mark"><BackIcon /></span></button>
       <input type="range" min={0} max={span} step={1 / 60} value={Math.min(t, span)} aria-label="Board time in seconds" aria-valuetext={`${t.toFixed(2)} seconds`} onChange={e => go(+e.target.value)} />
-      <button aria-label="Forward one frame" onClick={() => go(t + 1 / 12)}>▶</button>
+      <button aria-label="Forward one frame" onClick={() => go(t + 1 / 12)}><span className="glyph-mark"><ChevronRightIcon /></span></button>
       <button aria-label="Forward one second" onClick={() => go(t + 1)}>+1S</button>
       <output className="xr-time-t" aria-live="off">T = {t.toFixed(2)}s</output>
       <button className="xr-time-go" onClick={() => resume()}>RESUME <kbd>SPACE</kbd></button>

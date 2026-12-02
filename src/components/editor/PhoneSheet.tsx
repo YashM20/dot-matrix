@@ -9,6 +9,7 @@ import { InspectorBody, InspectorTabs } from './Inspector'
 import { AssetsPanel, LayersPanel } from './Panels'
 import { DETENTS, detentFor, panelOf, rememberDetent, rememberedDetent, type SheetPanel } from './phone'
 import { revealAbove, useEditor, type Sheet } from './store'
+import { CloseIcon } from '../icons'
 
 /** The panel's detent: where it was last left, remembered on each change; another inspector tab adopts its own. */
 function useDetent(panel: SheetPanel) {
@@ -82,7 +83,7 @@ export function PhoneSheet({ onClose, side, vh: visible }: { onClose: () => void
         role="slider" aria-label="Sheet height: drag, or tap to step" aria-valuemin={0} aria-valuemax={2} aria-valuenow={detent} tabIndex={0} onKeyDown={grab.onKey}><i /></div>}
       <div className="ed-sheet-head">
         {title ? <b>{title}</b> : <InspectorTabs className="ed-tabs--sheet" />}
-        <button type="button" className="ed-ibtn" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" className="ed-ibtn" aria-label="Close" onClick={onClose}><span className="glyph-mark"><CloseIcon /></span></button>
       </div>
       <div className="ed-sheet-body"><SheetBody sheet={sheet} onClose={onClose} /></div>
     </section>

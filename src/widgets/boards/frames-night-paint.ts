@@ -71,6 +71,9 @@ for (let y = 0; y < CLOUD_ROWS; y++) {
   for (let x = 0; x < CW; x++) CLOUD[y * CW + x] = band * smoothstep(.52, .74, .65 * valueNoise2((x - CM) / 16, y / 4, 4704) + .35 * valueNoise2((x - CM) / 6, y / 2.5, 4705))
 }
 
+/** How the street haze swells and thins along the street (a slow noise, 0 to 1). */
+const HAZE_N = Float32Array.from({ length: W }, (_, x) => valueNoise2(x / 22, .5, 4706))
+
 /** Is sky cell (x, y) a narrow slit between towers (a tower within 3 cells on both sides)? Slits stay dark. */
 function slit(x: number, y: number) {
   const row = y * W
@@ -79,19 +82,36 @@ function slit(x: number, y: number) {
   return l && r
 }
 
+/**
+ * The roofline this frame, smoothed: per column the top of the skyline with every gap up to 25 cells wide bridged at
+ * the lower of the two roofs either side (a min then a max filter), then blurred over 17 cells. The glow peaks just
+ * above it and fades out below it, so a gap between towers shows the glow thinning out instead of a pale block.
+ */
+const top = new Float32Array(W), tmp = new Float32Array(W), roof = new Float32Array(W)
+const filter = (src: Float32Array, dst: Float32Array, r: number, pick: (a: number, b: number) => number) => {
+  for (let x = 0; x < W; x++) { let v = src[x]; for (let k = -r; k <= r; k++) v = pick(v, src[Math.max(0, Math.min(W - 1, x + k))]); dst[x] = v }
+}
+function roofline(bridge: number) {
+  for (let x = 0; x < W; x++) { let y = 0; while (y < STREET && occ[y * W + x] === SKY) y++; top[x] = y }
+  filter(top, tmp, bridge, Math.min); filter(tmp, top, bridge, Math.max)
+  for (let x = 0; x < W; x++) { let a = 0; for (let k = -8; k <= 8; k++) a += top[Math.max(0, Math.min(W - 1, x + k))]; roof[x] = a / 17 }
+}
+
 function sky(lt: number, off: readonly number[], look: Look) {
   const drift = Math.max(-CM, Math.min(CM, off[SKY] + Math.round(6 * dsin(TAU * lt / P)))), beams = searchlights.map(([fx, c, a, ph]) => {
     const th = c + a * dsin(TAU * (lt + ph) / P)
     return [fx + off[FAR], dsin(th), -dcos(th)]
   })
+  roofline(look.bridge)
   for (let y = 0; y < STREET; y++) {
-    // the glow: dark up high, rising smoothly to its brightest just above the towers and the street
-    const g = smoothstep(2, 42, y), v0 = (.08 + .95 * g) * look.sky, row = y * W
+    const row = y * W
     for (let x = 0; x < W; x++) {
       if (occ[row + x] !== SKY || (y > 40 && slit(x, y))) continue
-      // the cloud band catches the glow from below, its underside touched with red
+      // the glow: dark up high, rising smoothly to its brightest just above the roofline, fading out below it
+      const g = smoothstep(2, 42, y) * (1 - look.fade * smoothstep(roof[x] - 4, roof[x] + 8, y))
+      // the cloud band catches the glow from below
       const cl = y < CLOUD_ROWS ? CLOUD[y * CW + x - drift + CM] : 0
-      let v = v0 + .22 * cl, dens = .35 * cl
+      let v = (.08 + .95 * g) * look.sky + .22 * cl, dens = .35 * cl
       // the searchlights: thin cones that widen and fade with distance from their foot
       for (const [fx, ux, uy] of beams) {
         const dx = x - fx, dy = y - 78, along = dx * ux + dy * uy
@@ -101,18 +121,29 @@ function sky(lt: number, off: readonly number[], look: Look) {
       }
       if (SKY_T[row + x] >= clamp(1.7 * v - .12 + dens)) continue
       const size = clamp(v * (.85 + .3 * SKY_S[row + x]))
-      if (cl > .45 && HAZE_T[row + x] < .28 * cl * look.red) set(x, y, size, DIM)
-      else if (HAZE_T[row + x] < .45 * smoothstep(54, 80, y) * look.red) set(x, y, size, DIM)
-      else set(x, y, size, v > .75 ? IDLE : v > .4 ? GREY : FAINT)
+      // the cloud's underside takes the city's red: a soft patch low in the band, solid in its core and dithered
+      // over a wide edge, so it fades out as a glow instead of scattering specks
+      const under = cl * smoothstep(14, 30, y) * look.red
+      set(x, y, size, under > .32 + .36 * HAZE_T[row + x] ? DIM : v > .75 ? IDLE : v > .4 ? GREY : FAINT)
     }
   }
 }
 
-/** The red haze over the street, fading up into the lower towers: a dim red dither on dark tower cells. */
+/**
+ * The red haze over the street: a soft halftone over the sky and the towers' dark lower floors, 14 rows tall (less
+ * in the lighter-red look). Near the street every cell glows; higher up the dots thin out and shrink together, so
+ * the haze fades without stray specks. It swells and thins a little along the street. Lit windows and shops show
+ * over it.
+ */
 function haze(look: Look) {
-  for (let y = 56; y < STREET; y++) {
-    const dens = .2 * smoothstep(56, STREET, y) * look.red, row = y * W
-    for (let x = 0; x < W; x++) { const o = occ[row + x]; if ((o === FAR || o === MID) && HAZE_T[row + x] < dens) set(x, y, .3 + .2 * smoothstep(56, STREET, y), DIM) }
+  const y0 = STREET - Math.round(14 * look.red * look.haze)
+  for (let y = y0; y < STREET; y++) {
+    const row = y * W
+    for (let x = 0; x < W; x++) {
+      if (occ[row + x] > MID) continue
+      const f = smoothstep(y0 - 1, STREET - 2, y) * (.75 + .5 * HAZE_N[x])
+      if (HAZE_T[row + x] < .8 * f * f && f > .3) set(x, y, .12 + .3 * Math.min(1, f), DIM)
+    }
   }
 }
 
@@ -127,7 +158,6 @@ function windows(lt: number, off: readonly number[], switches: ReadonlyMap<strin
       const c = cellOf(p, x - o, y)
       if (!p.win[c]) continue
       all++
-      // a far tower's dark windows still show faintly, so the far towers read as a lighter plane than the mid ones
       if (!litAt(p, d, c, x - o, y, lt, switches.get(`${d}:${p.mask[c] - 1}`), now, look)) {
         // a far tower's dark windows still show faintly, so the far plane reads lighter than the mid one; they stay
         // dark next to a mid tower, which gives the mid towers a dark rim against the far ones

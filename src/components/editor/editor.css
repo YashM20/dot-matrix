@@ -156,7 +156,7 @@
 .ed-row.drop { box-shadow: inset 0 2px 0 var(--value) }
 .ed-twist, .ed-eye { flex: none; width: 24px; height: 28px; padding: 0; background: none; border: 0; color: var(--mute) }
 .ed-eye[aria-pressed="false"] { color: var(--dim) }
-.ed-grip { flex: none; width: 16px; height: 28px; display: grid; place-items: center; color: var(--dim); cursor: grab; touch-action: none; user-select: none; font-size: var(--fs-tag-9); letter-spacing: -2px }
+.ed-grip { flex: none; width: 16px; height: 28px; display: grid; place-items: center; color: var(--dim); cursor: grab; touch-action: none; user-select: none; font-size: var(--fs-tag-9) }
 .ed-grip:active { cursor: grabbing; color: var(--value) }
 .ed-err { color: var(--red-text); font-style: normal; font-size: var(--fs-label-12); letter-spacing: .1em }
 .ed-rename { flex: 1; min-width: 0; height: 26px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--value); font: inherit; padding: 0 var(--space-2) }
