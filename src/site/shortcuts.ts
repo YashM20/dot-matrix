@@ -36,7 +36,7 @@ export const URL_PARAMS: readonly Shortcut[] = [
   { keys: '/<board>/', does: 'open a board (the first board is /)' },
   { keys: '?make=tune|compose|code|draw', does: 'open MAKE in a mode' },
   { keys: '?make=code&p=…', does: 'a shared field program' },
-  { keys: '/about/', does: 'this page' },
+  { keys: '/about/', does: 'the about page: credits, keys and the changelog' },
   { keys: '/widget/<id>/', does: 'one card on its own page (also /<short id>)' },
   { keys: '?skin=nixie|vfd|crt', does: 'display skin' },
   { keys: '?tab=…, ?board=…', does: 'old links: still open the view they named' },

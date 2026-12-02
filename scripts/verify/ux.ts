@@ -119,5 +119,10 @@ export function uxChecks(assert: Assert) {
     const missing = [...SHORTCUTS, ...SHELL_KEYS, ...URL_PARAMS].filter(r => !shown.includes(r))
     assert('ux: the help sheet tables hold every key and URL in the registry, and the ? row', !missing.length && SHORTCUTS.some(r => r.keys === '?'), missing.map(r => r.keys).join(', '))
     assert('ux: without MAKE the help sheet drops only the ?make rows', noMake.length === shown.length - URL_PARAMS.filter(r => r.keys.startsWith('?make')).length && !noMake.some(r => r.keys.startsWith('?make')))
+    // the sheet reads the `make` flag like ABOUT, so a visitor without MAKE never sees the ?make rows (#35 review)
+    const sheet = readFileSync('src/components/palette/HelpSheet.tsx', 'utf8')
+    assert('ux: the help sheet passes the make flag to its tables', /useFlag\('make'\)/.test(sheet) && /<KeyTables make=\{make\} \/>/.test(sheet))
+    // the rows show in ABOUT and in the sheet, so none may speak as if it were the page it sits on
+    assert('ux: no registry row says "this page"', ![...SHORTCUTS, ...SHELL_KEYS, ...URL_PARAMS].some(r => /this page/i.test(r.does)))
   }
 }
