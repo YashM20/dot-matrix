@@ -6,8 +6,10 @@
  * - The one red: never more than one red dot, on a lamp; one in every frame the lamps flash, none when quiet.
  * - The cloud: tops brighter than the bellies at noon; at dusk the rims glow over a dark body; it towers (its top in the
  *   frame near the top, the middle of the sky filled).
- * - The still: the ground is calm (no stray dot alone, under 2000 marks; it had about 3200 with 20 strays); the raised
- *   barrier leans off its pivot like an arm instead of standing up like a second post.
+ * - The still: the ground off the road is calm (no stray dot alone, under 2000 marks; it had about 3200 with 20
+ *   strays); the road below the track has a surface (an even dither, not a dark hole in the fields), at noon and at
+ *   dusk; the raised barrier leans off its pivot like an arm instead of standing up like a second post. The loop has
+ *   no cloud shadow: the quiet part of the loop is one still frame.
  * - Call: a tap on a quiet crossing calls a train (lamps, barrier, the train), a tap during a crossing does nothing,
  *   and the card comes back to the loop's own frame once the call and the loop's held-back train are over. Space on
  *   the crossing calls one too.
@@ -25,7 +27,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { atWidth, withChrome, type WidgetContext, type WidgetPreset } from '../src/widgets/types'
-import { BASE, CR, LAMPS, LIFT, P, PIVOT, SEQ, cloud, crossingAt, loopSeq } from '../src/widgets/boards/frames-crossing'
+import { BASE, CR, LAMPS, LIFT, P, PIVOT, RAIL_N, ROAD_X, SEQ, cloud, crossingAt, loopSeq, roadHalf } from '../src/widgets/boards/frames-crossing'
 import { crossLoop, crossingCall, crossingPlaying, framesCrossing, resetCrossing } from '../src/widgets/boards/frames-crossing-card'
 import { W, Y0 } from '../src/widgets/boards/frames-skyline'
 
@@ -64,7 +66,7 @@ export function crossingChecks(assert: Assert): void {
   assert('crossing: t, t + 24 s and t + 3600 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
   assert('crossing: one red dot on a lamp while the lamps flash, none when quiet, never more', red === 0, `${red} frames: ${bad.join(' ')}`)
   assert('crossing: the lamps take turns', reds(frame(1.3))[0]?.x !== reds(frame(1.9))[0]?.x)
-  assert('crossing: the loop moves (lamps, barrier, train, cloud shadow)', new Set(first.values()).size > P * 3, `${new Set(first.values()).size} distinct`)
+  assert('crossing: the loop moves (lamps, barrier, train) and holds still when quiet', new Set(first.values()).size > SEQ * 4 * .5 && new Set(first.values()).size < SEQ * 4 + 4, `${new Set(first.values()).size} distinct`)
   assert('crossing: the loop\'s train passes (its head light) and the timeline ends quiet', head(frame(5.5)) && !head(frame(18)) && crossingAt(SEQ).s < 0)
 
   // the cloud: tops bright and bellies mid at noon; at dusk the rims glow over a dark body
@@ -91,9 +93,16 @@ export function crossingChecks(assert: Assert): void {
   // the still: a calm ground (below the trees), and the raised barrier leaning like an arm (a row below the horizon, clear of the trees)
   resetCrossing()
   const quiet = frame(0, { reducedMotion: true }).filter(d => d.r > 0).map(d => [Math.floor(d.x / pitch), Math.floor(d.y / pitch) - Y0])
-  const cells = new Set(quiet.map(([x, y]) => y * W + x)), ground = quiet.filter(([, y]) => y >= 65)
+  const cells = new Set(quiet.map(([x, y]) => y * W + x)), ground = quiet.filter(([x, y]) => y >= 65 && Math.abs(x + .5 - ROAD_X) >= roadHalf(y))
   const alone = ground.filter(([x, y]) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if ((i || j) && cells.has((y + j) * W + x + i)) return false; return true }).length
   const row = PIVOT[1] - 15, armX = Math.round(PIVOT[0] + 15 / Math.tan(LIFT)), onRow = quiet.filter(([, y]) => y === row).map(([x]) => x)
+  for (const dusk of [0, 1]) {
+    resetCrossing()
+    const lit = new Set(frame(0, { reducedMotion: true, data: { dusk } }).filter(d => d.r > 0).map(d => (Math.floor(d.y / pitch) - Y0) * W + Math.floor(d.x / pitch)))
+    let n = 0, on = 0
+    for (let y = RAIL_N + 3; y < 98; y++) for (let x = 0; x < W; x++) if (Math.abs(x + .5 - ROAD_X) < roadHalf(y) - 3) { n++; if (lit.has(y * W + x)) on++ }
+    assert(`crossing: the road has a surface at ${dusk ? 'dusk' : 'noon'} (not a dark hole in the fields)`, on > .4 * n, `${on} of ${n} road cells lit`)
+  }
   assert('crossing: the ground is calm (no stray dot alone, a few deliberate marks)', alone === 0 && ground.length < 2000, `${alone} alone, ${ground.length} marks`)
   assert('crossing: the raised barrier leans off its pivot like an arm (not a post over it)', onRow.some(x => Math.abs(x - armX) <= 1) && !onRow.some(x => Math.abs(x - PIVOT[0]) <= 1), `row ${row}: ${onRow.filter(x => Math.abs(x - PIVOT[0]) < 14).join(' ')}`)
 

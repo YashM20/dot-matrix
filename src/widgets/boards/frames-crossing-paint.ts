@@ -3,7 +3,7 @@
  *
  * The still part of a frame (sky, cloud, trees, fields, track, road, the far poles and the wires) depends only on the
  * time of day, so it is painted once per step of the dusk slider and copied each frame. Then, back to front: the
- * train, the near pole, the crossing signal, the barrier, and the cloud shadow over the ground.
+ * train, the near pole, the crossing signal and the barrier.
  *
  * Card cells carry all of it but the signal's lamps and the train's head light, big dots on their own sites. The fields
  * are a few deliberate marks: two dotted rows far off, then furrows running to the road's vanishing point. Near things over a bright cloud get a one-cell dark halo, and
@@ -15,7 +15,6 @@ import type { Field, GridConfig, Layer, Tone } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
 import { clamp, hash01, smoothstep } from '../../engine/math'
 import { dcos, dsin } from '../../engine/noise/dmath'
-import { fbm2 } from '../../engine/noise/gradient'
 import { FULL, H, W, Y0, checkCrop, cropSites, type Crop } from './frames-skyline'
 import {
   ARM, BELL, CR, HORIZON, LAMPS, LIFT, PIVOT, POLE, RAIL_F, RAIL_N, ROAD_X, XSIGN,
@@ -27,8 +26,8 @@ export const GRID: GridConfig = { cols: 192, rows: 108, pitch: 2.25 }
 const COLS = GRID.cols, ROWS = GRID.rows
 const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value']
 const FAINT = 1, GREY = 2, IDLE = 3, VALUE = 4
-/** One step down the ladder, for the cloud shadow. */
-const DOWN = [0, 0, FAINT, GREY, IDLE]
+/** One step down the ladder, for the near things at dusk. */
+const DOWN = [0, FAINT, FAINT, GREY, IDLE]
 const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS)
 const base = { key: -1, fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS) }
 type Pt = [number, number]
@@ -102,11 +101,13 @@ function ground(s: number) {
     }
     if (road) {
       const z = 600 / (y - 56)
-      // edge lines, the centre dashes (longer as they come nearer), the stop lines either side of the crossing
+      // edge lines, the centre dashes (longer as they come nearer), the stop lines either side of the crossing, and the
+      // surface: an even light dither, so the road reads as asphalt and not as a hole in the fields
       if (off > hw - (y > 80 ? 2.2 : 1.2)) put(x, y, .85, s < .6 ? IDLE : GREY)
-      else if (off < (y > 86 ? 1 : .6) && Math.floor(z / 5) % 2 === 0) put(x, y, .85, s < .6 ? VALUE : IDLE)
+      else if (off < (y > 86 ? 1 : .6) && Math.floor(z / 2.5) % 2 === 0) put(x, y, .85, s < .6 ? VALUE : IDLE)
       else if ((y === 84 || y === 85) && x < ROAD_X - 1) put(x, y, .85, s < .6 ? VALUE : IDLE)
       else if (y === 67 && x > ROAD_X + 1) put(x, y, .75, IDLE)
+      else if ((x + y) % 2 === 0) put(x, y, .45, s < .6 ? GREY : FAINT)
       continue
     }
     if (!open(x, y)) continue
@@ -202,19 +203,8 @@ function barrier(arm: number) {
   near(px, py, 1, VALUE)
 }
 
-/** The cloud shadow over the ground at column cx: everything under it a step darker. */
-const SHADOW_N = Float32Array.from({ length: H }, (_, y) => 1 + .3 * fbm2(y / 5, 3.5, 2, 4574))
-const shadowHalf = (y: number) => (14 + .8 * (y - 57)) * SHADOW_N[Math.min(H - 1, y)]
-function shadow(cx: number) {
-  if (cx < -120 || cx > W + 120) return
-  for (let y = 57; y < H; y++) {
-    const hw = shadowHalf(y), x0 = Math.max(0, Math.ceil(cx - hw)), x1 = Math.min(W - 1, Math.floor(cx + hw))
-    for (let x = x0; x <= x1; x++) { const i = at(x, y); fine[i] *= .55; tone[i] = DOWN[tone[i]] }
-  }
-}
-
-/** Paint one frame: time of day s (0 noon to 1 dusk), the crossing's moment c, the shadow's column, the frame index. */
-export function paintCrossing(s: number, c: Crossing, shadowAt: number, fi: number) {
+/** Paint one frame: time of day s (0 noon to 1 dusk), the crossing's moment c, the frame index. */
+export function paintCrossing(s: number, c: Crossing, fi: number) {
   const key = Math.round(clamp(s) * 40), sk = key / 40
   if (base.key !== key) { paintBase(sk); base.key = key }
   fine.set(base.fine); tone.set(base.tone)
@@ -228,7 +218,6 @@ export function paintCrossing(s: number, c: Crossing, shadowAt: number, fi: numb
     put(Math.round(BELL[0] - .5 + side * r * dcos(a)), Math.round(BELL[1] + r * dsin(a)), .8, IDLE)
   }
   for (const [k, [lx, ly]] of LAMPS.entries()) (c.lamp === k ? big.r : big.g).push([lx, ly + Y0])
-  shadow(shadowAt)
 }
 
 /** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */

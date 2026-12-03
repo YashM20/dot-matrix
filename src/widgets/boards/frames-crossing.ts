@@ -57,8 +57,6 @@ export function crossingAt(s: number): Crossing {
 }
 /** Seconds into the loop's own crossing at loop time lt (it runs from LOOP_AT over the wrap). */
 export const loopSeq = (lt: number) => (((lt - LOOP_AT) % P) + P) % P
-/** Centre column of the cloud shadow crossing the ground at loop time lt (off the frame outside 12 s to 24 s). */
-export const shadowX = (lt: number) => (lt < 12 ? -999 : -70 + (lt - 12) / 12 * (W + 140))
 
 // ── the thunderhead ───────────────────────────────────────────────────────────
 /** Rows of the sky the cloud tables cover. */

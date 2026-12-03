@@ -3,8 +3,8 @@
  * it `./frames-crossing-paint.ts`.
  *
  * The loop (24 s): a quiet crossing under the cloud, then the lamps and the bell start, the barrier drops, a train
- * passes, the barrier lifts, and a cloud shadow crosses the fields. Without input a frame is a pure function of t
- * mod 24, so the wrap is seamless and goldens are stable.
+ * passes, and the barrier lifts. Without input a frame is a pure function of t mod 24, so the wrap is seamless and
+ * goldens are stable.
  *
  * Input: a tap (or Space / Enter on the crossing) calls a train when the crossing is quiet: the same timeline runs
  * from that moment, and the loop's own train waits its turn. Drag sideways to move the light from noon to dusk; the
@@ -22,14 +22,14 @@ import type { Layer } from '../../engine/types'
 import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, type Crop } from './frames-skyline'
-import { LAMPS, P, QUIET, SEQ, XSIGN, crossingAt, loopSeq, shadowX, type Crossing } from './frames-crossing'
+import { LAMPS, P, QUIET, SEQ, XSIGN, crossingAt, loopSeq, type Crossing } from './frames-crossing'
 import { GRID, crossingLayers, paintCrossing } from './frames-crossing-paint'
 
 /** The phone crop (#467): from column 40, so the signal and the cloud's tower stay in frame. */
 const PHONE_CROP: Crop = { x0: 40, cols: PHONE.cols }
 /** Loop time of board time t, on a 1/120 s grid so t and t + 24 give the same value. */
 export const crossLoop = (t: number) => Math.round((((t % P) + P) % P) * 120) / 120 % P
-/** The loop time reduced motion holds: a quiet crossing, the cloud shadow on the fields to the left. */
+/** The loop time reduced motion holds: a quiet crossing. */
 export const STILL = 16.5
 
 interface Touch { x0: number; t0: number; moved: number; lx: number; base: number }
@@ -122,7 +122,7 @@ function crossingView(crop: Crop) {
     const rm = !!ctx.reducedMotion, lt = rm ? STILL : crossLoop(ctx.t)
     input(ctx, lt, cols)
     const dusk = duskOf(ctx.data), c = crossingNow(ctx.t, lt, rm)
-    paintCrossing(dusk, c, shadowX(lt), Math.floor(Math.max(0, c.s) * 15))
+    paintCrossing(dusk, c, Math.floor(Math.max(0, c.s) * 15))
     const clock = rm ? 0 : ctx.t, sy = XSIGN[1]
     return [
       layer(T.text(clockOf(dusk), cols - 1, 0, { align: 'right' }), 'mid'),
