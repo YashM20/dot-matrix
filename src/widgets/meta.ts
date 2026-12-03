@@ -140,6 +140,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'ai-assistant': ['A voice assistant greeting, with suggested prompts to pick from.', 'ai assistant chat'],
   'vision-camera': ['A camera scene with the objects it recognised: mug, plant, laptop, notebook.', 'ai vision camera'],
   'deerflow-agent': ['A running agent: task progress, CPU, memory, network and temperature.', 'ai agent system'],
+  'xray-belt': ['Bags ride through an airport X-ray scanner. Hold to stop the belt, drag to move it, tap a flagged item to clear it.', 'xray x-ray airport security baggage scanner belt animated control'],
   // henry3: a personal day
   'boarding-pass': ['A boarding pass: seat 14A, San Francisco to London.', 'travel flight ticket'],
   'sunburst': ['Day 3 of 7 as a sunburst of rays.', 'progress ring calendar'],

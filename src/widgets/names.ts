@@ -31,6 +31,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "ai-assistant": ["AI Assistant", "ai assistant chat"],
   "vision-camera": ["Vision Camera", "ai vision camera"],
   "deerflow-agent": ["DeerFlow Agent", "ai agent system"],
+  "xray-belt": ["X-Ray Belt", "xray x-ray airport security baggage scanner belt animated control"],
   "boarding-pass": ["Boarding Pass", "travel flight ticket"],
   "sunburst": ["Day 3 of 7", "progress ring calendar"],
   "power-ring": ["247 W", "power energy ring"],

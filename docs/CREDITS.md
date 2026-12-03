@@ -514,6 +514,12 @@ By Adrian Secord.
 
 - Stipple (`algo-stipple`), board `/algorithms/`: technique
 
+### [X-ray luggage screening at Suvarnabhumi Airport (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Luggage_screening_at_VTBS.JPG)
+
+By Mattes.
+
+- X-Ray Belt (`xray-belt`), board `/mosaic/`: mood: packed bags on a scanner screen
+
 ## Code ports
 
 Code ported into the engine, by article. What each port covers, and the credits the articles give, are in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md).
