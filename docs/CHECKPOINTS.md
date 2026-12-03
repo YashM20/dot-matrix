@@ -13,6 +13,7 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 4. **Publish.**
    - Turn the shipped `upcoming` rows into a released version in `src/changelog.ts` and `CHANGELOG.md`.
    - Fold the fragments in `changes/` into that version: the engineering lines into `CHANGELOG.md`, the visitor lines that aren't `none` into `src/changelog.ts`. Delete the fragments in the same PR and keep `changes/README.md`.
+   - Card tags (#498): in `src/widgets/fresh.ts`, list the cards the release added under `ADDED` and the cards it reworked on screen under `UPDATED`, both under the new version. The goldens diff since the last release names them. Tags from older releases expire on their own.
    - Close the milestone's issues, the tracking issue and the milestone itself.
 5. **Breather (mandatory, nothing new starts):**
    - **Clean up:** remove finished worktrees (junction-safe), scratch dirs and merged branches.

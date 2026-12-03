@@ -227,6 +227,11 @@ frameCacheChecks(assert)
   const { levelsChecks } = await import('./verify/levels')
   levelsChecks(assert)
 }
+// card tags (#498): the data names real cards, the floor follows the release list, NEW wins (scripts/verify/fresh.ts)
+{
+  const { freshChecks } = await import('./verify/fresh')
+  freshChecks(assert)
+}
 // MOSAIC refine fixes (#253): POWER label, codex caption, stars clear of invaders, tag gaps (scripts/verify/mosaic.ts)
 {
   const { mosaicChecks } = await import('./verify/mosaic')

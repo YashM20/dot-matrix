@@ -8,6 +8,8 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
+import { releases } from './src/changelog.ts'
+import { tagSince } from './src/widgets/fresh.ts'
 
 /**
  * After a production build: OG images + per-board crawler pages (scripts/site/postbuild.ts), then the SEO step
@@ -133,6 +135,8 @@ export default defineConfig({
     sizeModules(),
     chunkGraph(),
   ],
+  // card tags (#498, src/widgets/fresh.ts): the oldest release whose cards still carry NEW or UPDATED, from the release list
+  define: { __TAG_SINCE__: JSON.stringify(tagSince(releases.map(r => r.version))) },
   // agent worktrees live under .claude/ — don't let their edits reload this checkout's dev server
   server: { watch: { ignored: ['**/.claude/**'] } },
   resolve: {

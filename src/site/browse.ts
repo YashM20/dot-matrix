@@ -9,3 +9,12 @@ export const BROWSE_PATH = '/browse/'
 /** ALL's filters in the query: `tag` = a card tag, `q` = name search. ALL keeps them, other views drop them. BROWSE's
  * old `in=<board>` filter opens that board instead (src/site/views.ts). */
 export const BROWSE_PARAMS = ['tag', 'q'] as const
+
+/** Sent on `window` when something outside ALL asks for a tag filter (`wantTag`): ALL, if it is showing, takes it at once. */
+export const WANT_TAG_EVENT = 'dot480:want-tag'
+let wanted: string | undefined
+/** Open ALL on a tag (the palette's "New cards", #498): ALL takes it when it mounts, or at once if it is showing. */
+export function wantTag(tag: string) { wanted = tag; window.dispatchEvent(new Event(WANT_TAG_EVENT)) }
+/** The tag asked for and not yet taken (ALL's first render reads it; its mount effect clears it). */
+export const wantedTag = (): string | undefined => wanted
+export const clearWantedTag = () => { wanted = undefined }

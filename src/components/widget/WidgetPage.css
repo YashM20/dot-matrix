@@ -158,6 +158,11 @@
   letter-spacing: var(--track-wide)
 }
 
+/* NEW or UPDATED after the number (CardTag.tsx, #498) */
+.wp-eyebrow .card-tag {
+  margin-left: var(--space-2)
+}
+
 /* the card's name in dot type (DotName.tsx, T6); the missing-card title stays text */
 .wp-rail h1 {
   margin: 0 0 var(--space-3)
