@@ -93,11 +93,13 @@ function input(ctx: WidgetContext, lt: number, cols: number): void {
     if (s) { if (s.moved <= 2 && (!clocked || t - s.t0 < .5)) call(t, lt, rm, clocked); S.touches.delete(p.id); S.taps.add(key) }
     else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key) && p.y >= Y0) { call(t, lt, rm, clocked); S.taps.add(key) }
   }
-  for (const id of [...S.touches.keys()]) if (!seen.has(id)) S.touches.delete(id)
+  // a touch gone without a frame of its lift (a still is sampled only on a change) still counts as a tap
+  for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && (!clocked || t - s.t0 < .5)) call(t, lt, rm, clocked); S.touches.delete(id) }
   if (S.taps.size > 32) S.taps.clear()
-  // Space / Enter on the crossing calls a train (a key press only: a pointer press already tapped)
+  // Space / Enter on the crossing calls a train (a key press only: a pointer press already tapped). In a still the
+  // press may come only as the button's value, so any rise of it calls there
   const on = (ctx.data.call ?? 0) >= .5
-  if (on && !S.held && ctx.focus === 'call' && !(ctx.pointers ?? []).some(p => p.down)) call(t, lt, rm, clocked)
+  if (on && !S.held && (!clocked || (ctx.focus === 'call' && !(ctx.pointers ?? []).some(p => p.down)))) call(t, lt, rm, clocked)
   S.held = on
 }
 

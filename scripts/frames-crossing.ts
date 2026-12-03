@@ -127,6 +127,13 @@ export function crossingChecks(assert: Assert): void {
   clocked(514.5)
   assert('crossing: after the train the card is a still again', !crossingPlaying() && hash(still()) === rest)
   resetCrossing()
+  // a still is sampled only on a change: the press may show as a touch that is then gone, or as the button's value
+  still({ pointers: [pointer(96, 60, true, 0)] }); still()
+  const vanished = crossingPlaying()
+  resetCrossing()
+  still({ data: { call: 1 } }); still()
+  assert('crossing: in a still, a touch gone without its lift or the button\'s value calls a train', vanished && crossingPlaying())
+  resetCrossing()
 
   // phone: the same input on the crop
   const phone = atWidth(framesCrossing, 390)
