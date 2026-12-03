@@ -230,3 +230,18 @@
 .dot-card-row-meta .card-tag {
   margin-left: var(--space-1)
 }
+
+/* a narrow slot (two small cards a row on a phone): three 44 px actions leave no room for the word, so only the dot
+   stays (the actions still say it to a screen reader); the tag gives way before the row can push the page wider */
+.dot-card-row > .card-tag {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden
+}
+
+@container slot (width < 220px) {
+  .card-tag {
+    gap: 0;
+    font-size: 0
+  }
+}
