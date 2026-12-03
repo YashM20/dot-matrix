@@ -1,0 +1,17 @@
+{
+ "about": "FNV-1a 32 of the sorted quantized dot list per preset on the optics board (scripts/golden.ts). Re-baseline with `pnpm golden` when a change is intended.",
+ "presets": {
+  "optics-finder": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "28fcbb7a",
+    "dots": 2815
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "c00612ea",
+    "dots": 2803
+   }
+  }
+ }
+}
