@@ -77,13 +77,13 @@
   "xray-belt": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "b75ae261",
-    "dots": 5271
+    "hash": "0dd8d46e",
+    "dots": 5269
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "9abb1b80",
-    "dots": 5637
+    "hash": "759847a7",
+    "dots": 5635
    }
   }
  }
