@@ -543,6 +543,7 @@ export const deerflowAgent: WidgetPreset = {
 export const xrayBelt: WidgetPreset = {
   id: 'xray-belt', name: 'X-Ray Belt', label: 'X-RAY BELT', numbered: true, group: 'photo', chrome: 'dots', inset: 'dark', animated: true, concept: false,
   grid: TILE, style: photoStyle, defaults: { scrub: 0, clear: 0, belt: 0 }, controls: xrayControls, playing: xrayPlaying,
+  credit: { by: ['Mattes'], title: 'X-ray luggage screening at Suvarnabhumi Airport (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Luggage_screening_at_VTBS.JPG', note: 'mood: packed bags on a scanner screen' },
   layers: ctx => [num(xrayBelt), ...menuGlyph, ...xrayLayers(ctx)],
 }
 

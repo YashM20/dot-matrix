@@ -121,7 +121,7 @@ export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boo
     layer(T.dots([[SLIT - 1, RAIL0 - 3], [SLIT - 1, RAIL1 + 3]], 1.6), 'value'),
     xray(bags, flags),
     // a bag still in the tunnel is a closed shell: its cover as a coarse faint weave
-    ...bags.map(({ bag, x }) => layer(T.dots(cover(bag).flatMap(([cx, cy]): [number, number][] => (x + cx < SLIT - 1 && x + cx >= 0 ? [[x + cx, bag.y + cy]] : [])), 1), 'faint')),
+    ...bags.map(({ bag, x }) => layer(T.dots(cover(bag).flatMap(([cx, cy]): [number, number][] => (x + cx < SLIT - 1 && x + cx >= 0 ? [[x + cx, bag.y + cy]] : [])), 1, undefined, 0), 'faint')),
     // each bag's shell, before the slit and after it
     ...bags.map(({ bag, x }) => { const o = T.rrect(x, bag.y, bag.w - 1, bag.h - 1, bag.r, { spacing: 2.2, size: 1.05 }); return layer({ ...o, sites: o.sites!.filter(([sx]) => sx > -.5 && sx < N + .5) }, 'mid') }),
     ...flags.flatMap(f => {
@@ -203,7 +203,7 @@ export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
     if (S.wait) { S.wait = false; S.run = t }
     const dt = t - S.lastT
     // a stopped belt: its time stands still while the board clock runs on
-    if (!rm && (S.paused || down) && dt > 0 && dt < 1) S.off -= dt
+    if (!rm && (S.paused || down) && dt > 0 && Number.isFinite(dt)) S.off -= dt
     if (S.run !== null && t - S.run >= STEP_S) { S.rmOff += STEP; S.run = null }
     S.lastT = t
   }

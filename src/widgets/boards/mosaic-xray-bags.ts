@@ -17,6 +17,8 @@ type Dense = (x: number, y: number) => number
 
 /** Material densities: one layer of cloth, a plastic or liquid body, the extra on a solid's rim, metal. */
 const CLOTH = .13, BODY = .38, RIM = .14, METAL = .95
+/** The densities, for the checks. */
+export const MATERIALS = { CLOTH, BODY, RIM, METAL } as const
 
 /** Signed distance to a rounded rectangle [x0, y0] w × h, corner r (negative inside). */
 const sdRect = (x: number, y: number, x0: number, y0: number, w: number, h: number, r: number) => {

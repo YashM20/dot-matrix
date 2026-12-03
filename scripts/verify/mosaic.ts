@@ -2,11 +2,13 @@
  * MOSAIC refine fixes (#253) for `pnpm verify`: each pins one fix so it can't come back.
  * The ev-charge kW figure is labelled POWER, the codex-usage caption clears the card's bottom edge, no mini-game
  * star sits in or against an invader at any sway, and every vision-camera tag keeps an empty cell before each bracket.
+ * The X-ray belt (#461) has its own checks in `./mosaic-xray.ts`, run from here.
  */
 import { describe } from '../../src/engine/describe'
 import { codexUsage, evCharge, miniGame, visionCamera } from '../../src/widgets/boards/mosaic'
 import type { LatticeField, WidgetPreset } from '../../src/widgets/types'
 import { checker, type Assert } from '../lib/check'
+import { xrayChecks } from './mosaic-xray'
 
 type Box = [number, number, number, number]
 const at = (p: WidgetPreset, t = 1.3) => p.layers({ t, data: { ...p.defaults } }) as LatticeField[]
@@ -38,6 +40,9 @@ export function mosaicChecks(assert: Assert) {
   const tags = idle.filter(b => b[3] - b[1] === 10), arms = idle.filter(b => (b[2] - b[0] === 3 && b[1] === b[3]) || (b[3] - b[1] === 3 && b[0] === b[2]))
   const tight = tags.flatMap(t => arms.filter(a => gap(t, a) < 1).map(a => `tag ${t} / arm ${a}`))
   assert('mosaic: vision-camera tags keep an empty cell before every bracket', tags.length === 4 && arms.length === 32 && !tight.length, `${tags.length} tags, ${arms.length} arms; ${tight.join('; ')}`)
+
+  // the X-ray belt (#461): its own checks
+  xrayChecks(assert)
 }
 
 // standalone: pnpm exec tsx scripts/verify/mosaic.ts
