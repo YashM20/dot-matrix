@@ -30,7 +30,10 @@
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
  * clicks it once (held 120 ms; a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495). All three capture
- * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. Reduced motion is
+ * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. After one of them,
+ * `key=<key>` (End, Home, PageUp, PageDown, ArrowLeft or ArrowRight) presses that key on the focused control, then moves the
+ * focus off so no ring shows, e.g. a slider at its end (`/widget/frames-crossing/@1280@dark@focus=dusk@key=End`), and
+ * `wait=<seconds>` (1 to 15) waits that much longer before the shot, e.g. a called train halfway (`@tap=call@wait=6`). Reduced motion is
  * emulated so nothing is caught mid-animation; `motion` turns it off (a press or hover comes in at once). Files:
  * `<route>-<width>-<theme>[-<option>...].png` in `--out` (default `.snapshots/ci-shots/`). Exit 1 when a page never
  * got ready (or an option's state never showed), 2 on a bad item.
@@ -74,12 +77,18 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
 }
 /** A card control to hover, focus or tap, by its data key. */
 type Target = { how: 'hover' | 'focus' | 'tap'; key: string }
-type Item = { route: string; width: number; scheme: string; accent: string; opts: Option[]; target?: Target; query?: string; file: string }
+/** The keys `key=<key>` may press, with their key codes. */
+const KEYS: Record<string, number> = { End: 35, Home: 36, PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowRight: 39 }
+type Item = { route: string; width: number; scheme: string; accent: string; opts: Option[]; target?: Target; query?: string; key?: string; wait?: number; file: string }
 const parse = (s: string): Item | string => {
   // the leading slash is optional: Git Bash on Windows rewrites a leading `/` into a Windows path
   const [r, w, theme = 'dark', ...all] = s.split('@'), route = r.startsWith('/') ? r : `/${r}`
-  const query = all.map(o => /^q=([A-Za-z0-9]{1,24})$/.exec(o)?.[1]).find(Boolean), rest = all.filter(o => !o.startsWith('q='))
+  const query = all.map(o => /^q=([A-Za-z0-9]{1,24})$/.exec(o)?.[1]).find(Boolean), rest = all.filter(o => !/^(q|key|wait)=/.test(o))
   if (all.some(o => o.startsWith('q=')) && !query) return `bad q=<word> in "${s}" (letters and digits)`
+  const keys = all.filter(o => o.startsWith('key=')).map(o => o.slice(4)), waits = all.filter(o => o.startsWith('wait=')).map(o => Number(o.slice(5)))
+  if (keys.length > 1 || keys.some(k => !(k in KEYS))) return `bad key=<key> in "${s}" (${Object.keys(KEYS).join(', ')})`
+  if (waits.length > 1 || waits.some(w => !Number.isInteger(w) || w < 1 || w > 15)) return `bad wait=<seconds> in "${s}" (1 to 15)`
+  const key = keys[0], wait = waits[0]
   if (!/^\/[\w\-./?=&%]*$/.test(route) || route.includes('..')) return `bad route in "${s}"`
   const width = Number(w)
   if (!Number.isInteger(width) || width < 240 || width > 3840) return `bad width in "${s}" (240 to 3840)`
@@ -87,10 +96,11 @@ const parse = (s: string): Item | string => {
   if (!(SCHEMES as readonly string[]).includes(scheme) || !(ACCENTS as readonly string[]).includes(accent)) return `bad theme in "${s}" (dark, light or <scheme>_<accent>)`
   const targets = rest.map(o => /^(hover|focus|tap)=([A-Za-z0-9]{1,24})$/.exec(o)).filter(m => m !== null).map(m => ({ how: m[1] as Target['how'], key: m[2] }))
   const opts = rest.filter((o): o is Option => (OPTIONS as readonly string[]).includes(o))
+  if (key && !targets.length) return `key=<key> in "${s}" needs a hover=, focus= or tap= target`
   if (opts.length + targets.length !== rest.length || targets.length > 1) return `bad option in "${s}" (${OPTIONS.join(', ')}, hover=<key>, focus=<key> or tap=<key>)`
   const slug = route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home', target = targets[0]
-  const tail = `${opts.map(o => `-${o}`).join('')}${target ? `-${target.how}-${target.key}` : ''}${query ? `-q-${query}` : ''}`
-  return { route, width, scheme, accent, opts, target, query, file: `${slug}-${width}-${scheme}_${accent}${tail}.png` }
+  const tail = `${opts.map(o => `-${o}`).join('')}${target ? `-${target.how}-${target.key}` : ''}${key ? `-key-${key}` : ''}${wait ? `-wait-${wait}` : ''}${query ? `-q-${query}` : ''}`
+  return { route, width, scheme, accent, opts, target, query, key, wait, file: `${slug}-${width}-${scheme}_${accent}${tail}.png` }
 }
 const parsed = items.map(parse)
 const bad = parsed.filter((p): p is string => typeof p === 'string')
@@ -224,6 +234,8 @@ try {
     await page.js(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`).catch(() => {})
     await sleep(1500)
     const state = (await act(it.opts, phone)) && (!it.target || (await reach(it.target, phone)))
+    if (it.key) { await page.key(it.key, it.key, KEYS[it.key]); await page.js(`(document.activeElement?.blur?.(), 1)`).catch(() => {}); await sleep(800) }
+    if (it.wait) await sleep(it.wait * 1000)
     // q=<word>: typed into the open palette (a phone opens it on the list, so the field takes focus first)
     if (it.query) { await page.js(`document.querySelector('.pal-input')?.focus(), 1`).catch(() => {}); await page.cdp('Input.insertText', { text: it.query }); await sleep(800) }
     // a full page (capped), except the viewport-only options
