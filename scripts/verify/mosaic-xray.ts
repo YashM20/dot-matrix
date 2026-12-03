@@ -81,8 +81,8 @@ export function xrayChecks(assert: Assert): void {
   resetXray()
   assert('xray: a hold stops the belt', hash(held, BELT_ROWS) === hash(frame(2), BELT_ROWS) && words(3, { pointers: [pointer(100, 60, true, 2)] }).includes('HOLD'))
   resetXray()
-  // the lift lands at 3.1: the belt ran from 3 to 3.1, so at 4.1 it is where the clock was at 3.1
-  assert('xray: after a hold the belt runs on from where it stopped', after === hash(frame(3.1), BELT_ROWS))
+  // the lift lands at 3.1: the belt stayed still up to it, so at 4.1 it is where the clock was at 3
+  assert('xray: after a hold the belt runs on from where it stopped (held up to the lift)', after === hash(frame(3), BELT_ROWS))
 
   // a drag moves the belt with the finger (the hold stops the clock, so only the drag moves it)
   resetXray()
@@ -113,7 +113,8 @@ export function xrayChecks(assert: Assert): void {
   const rm = { reducedMotion: true }
   const still = hash(frame(0, rm))
   assert('xray: reduced motion holds one still', hash(frame(5, rm)) === still && !xrayPlaying())
-  frame(0, { ...rm, data: { belt: 1 } })
+  // a mouse resting on the card (not down) doesn't swallow the key
+  frame(0, { ...rm, focus: 'belt', pointers: [pointer(100, 60, false, 0)], data: { belt: 1 } })
   // bag 0 sits at its place in the still; one advance brings bag 1 to that place
   const asked = xrayPlaying(), base = bag0(0) ?? 0
   for (let t = 10; t <= 12.6; t += .1) frame(t, { ...rm, playing: true })

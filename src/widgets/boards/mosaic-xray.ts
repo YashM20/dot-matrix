@@ -206,6 +206,11 @@ export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
     const dt = t - S.lastT
     // a stopped belt: its time stands still while the board clock runs on
     if (!rm && (S.paused || down) && dt > 0 && Number.isFinite(dt)) S.off -= dt
+    // a hold that lifted during this interval kept the belt still up to the lift
+    else if (!rm && dt > 0 && Number.isFinite(dt)) {
+      const lift = pointers.reduce((m, p) => (!p.down && S.touches.has(p.id) ? Math.max(m, p.tUp) : m), -Infinity)
+      if (lift > S.lastT) S.off -= Math.min(dt, lift - S.lastT)
+    }
     if (S.run !== null && t - S.run >= STEP_S) { S.rmOff += STEP; S.run = null }
     S.lastT = t
   }
@@ -234,7 +239,8 @@ export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
   const keyed = (k: 'belt' | 'clear') => {
     const on = (ctx.data[k] ?? 0) >= .5, rise = on && !S.held[k]
     S.held[k] = on
-    return rise && (clocked ? ctx.focus === k && !down : !pointers.length)
+    // in a still a hovering mouse is no press: only a pointer that is down or just lifted raised the button
+    return rise && (clocked ? ctx.focus === k && !down : !pointers.some(p => p.down || p.up))
   }
   if (keyed('belt')) { if (rm) advance(clocked, t); else S.paused = !S.paused }
   if (keyed('clear')) { const f = newestUp(s); if (f) S.cleared.add(f.p.serial) }
