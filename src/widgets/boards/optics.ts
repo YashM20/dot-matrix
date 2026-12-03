@@ -26,7 +26,7 @@ import { pad2 } from '../numbered'
 import { circle, marching, rr, ui } from '../dot-controls'
 import { smoothstep } from '../../engine/math'
 import { CX, CY, scenes } from './optics-scenes'
-import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, compose, tone, xOf, yOf } from './optics-view'
+import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, compose, tone, yOf } from './optics-view'
 
 const T = layoutFor(TILE)
 /** A scene's time (s), the loop (s), when the loop fires the shutter in a scene, and the wipe's length (s). */
