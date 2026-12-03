@@ -1,2 +1,0 @@
-visitor: The ⌘K palette opens on the boards, the boards sheet lists each board once under a row of START HERE chips, ABOUT on a phone folds the keyboard tables away, and the essay goes by one name, HOW IT WORKS.
-engineering: Palette boards-first on every pointer with renderer, worker and fps rows Pro-only, no shell button in the dock, ABOUT without the CONFIGURATION line and with a coarse-pointer key fold, START HERE chips in the boards sheet, changelog links through the app's view state, one essay label and a shorter Coming up (#41).

@@ -61,8 +61,9 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 | CP4 | `CP4 · 0.16 · Flags, SEO, analytics, shell and security` | feature flags and X-ray off, SEO, analytics, the shell, likes (#169, #176), security fixes | **published** 2026-11-04 (`CHANGELOG.md` 0.16); closed 2026-11-16 |
 | CP5 | `CP5 · 0.17 · UI hill climb` | UI polish before new features (#178 to #188, tracker #189), CI, flags from localStorage only, the SEO checkup | **published**; closed 2026-11-16. #186 waits in Backlog for MAKE |
 | CP6 | `CP6 · 0.18 · Stabilise` | bugs, flaky gates, accessibility, the design system audit (#361), card cuts and the first board refines | **published** 2026-11-16 (PR #417, `CHANGELOG.md` 0.18); closed 2026-11-16 |
-| CP7 | `CP7 · 0.19 · Board refinement` | the remaining #221 cuts, then twenty boards brought up to the bar | **published** 2026-11-24 (PR #448, `CHANGELOG.md` 0.19); the milestone closes after the breather |
-| CP8 | `CP8 · 0.20 · Play, live data and guides` | games, a live world board, a wallpaper maker, the guides on the blog, and the chrome they need | **next**; queue #402 |
+| CP7 | `CP7 · 0.19 · Board refinement` | the remaining #221 cuts, then twenty boards brought up to the bar | **published** 2026-11-24 (PR #448, `CHANGELOG.md` 0.19); closed 2026-11-24 |
+| CP8 | `CP8 · 0.20 · Play, live data and guides` | games, a live world board, WORLD TREE, FRAMES, a wallpaper maker, the guides on the blog, and the chrome they need | **published** 2026-12-02 (`CHANGELOG.md` 0.20); the milestone closes after the breather |
+| next | not picked | the owner picks the next checkpoint at the CP8 breather, from Backlog and the parked milestones | waiting |
 | later | Backlog | picked at a breather, highest priority first | waiting |
 
 ### CP6 · 0.18 · Stabilise (published 2026-11-16, PR #417)
@@ -76,10 +77,11 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 - **Exit criterion:** every CP7 issue is closed, removed cards keep their links, each lane changes only its own board's goldens and on purpose, the owner has OK'd the shots, CI is green, and 0.19 is published.
 - **Joined during CP7:** LIGHT #236, KINETIC TYPE #252, SCENES #254 and FACES #255 once the #221 picks unblocked them, PROGRAMS #227, PHYSICS #235, MICRO UI #247 and LOCK #260 from Backlog, and #408, #412, #413 and #416. All of them shipped in 0.19.
 
-### CP8 · 0.20 · Play, live data and guides
+### CP8 · 0.20 · Play, live data and guides (published 2026-12-02)
 - **Goal:** new things to do on the site, built to the same bar: original games, a live world board, a wallpaper maker, and the guides published on the blog. The chrome those pages lean on comes first.
 - **Issues:** site first: #38 Back and scroll, #40 the blog and legal bar, #34 the theme control in it, #39 footer and board end, #41 wayfinding and cuts, #44 desktop hit targets. Then #131 three games, #311 the hill-driving game, #130 the world board, #133 the wallpaper maker and #77 the guides.
 - **Exit criterion:** every CP8 issue is closed, games and the world board work with mouse, touch and keyboard and respect reduced motion, the world board has loading, cached and offline states with goldens on fixed data, the guides are live, first load is at or under 150 kB gz with every new view lazy, CI is green, and 0.20 is published.
+- **Joined during CP8:** WORLD TREE #454 and its polish #456, FRAMES #457, #468 and #467, #405, #410 and #411 from the chrome list, reduced motion for games #495, and the help sheet #35 from Backlog. All of them shipped in 0.20.
 
 ### Parked theme milestones
 Two milestones hold future bodies of work that no checkpoint has picked yet. The owner reopened both on Nov 16.
@@ -89,4 +91,4 @@ Two milestones hold future bodies of work that no checkpoint has picked yet. The
 A parked milestone stays open even when it looks empty or blocked. A checkpoint takes issues from it when the owner chooses, and they move to that checkpoint's milestone. Close a parked milestone only when its work is done or the owner drops it.
 
 ### Backlog
-Ordered by priority. Medium: the polish tracker #72 and the decisions tracker #12. Low: MAKE's return as one batch (#186, #18, #19, #31, #33; MAKE is off by default), the tixy gallery (#51 to #58, #60, blocked on the permission request in #52), pond senses (#22), WebGPU (#24, ideation), the power layer (#35), sessions with people (#47, after CP8), X-ray rect cells (#74), Speculation Rules (#347) and the IQ ideation list (#70).
+Ordered by priority. Medium: the polish tracker #72 and the decisions tracker #12. Low: MAKE's return as one batch (#186, #18, #19, #31, #33; MAKE is off by default), the tixy gallery (#51 to #58, #60, blocked on the permission request in #52), pond senses (#22), WebGPU (#24, ideation), sessions with people (#47), the card ideas #458 to #464, Speculation Rules (#347) and the IQ ideation list (#70).

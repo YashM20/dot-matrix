@@ -15,6 +15,26 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.20', date: '2026-12-02', title: 'Games, a live world and guides',
+    summary: 'Four new boards and a driving game to play with and watch, a wallpaper maker for any card, three guides on the blog, and a site that is easier to find your way around.',
+    changes: [
+      { kind: 'new', text: 'ARCADE has three small games in dots: knock a rhythm back, hop between two rails, and keep a beam level. Each keeps your best score on this device.' },
+      { kind: 'new', text: 'CREST is a driving game on LEVELS: hold the right half of the card for gas and the left to brake, collect fuel cans, and keep the rover on its wheels.' },
+      { kind: 'new', text: 'WORLD shows the ISS on a dot globe or map, the past day’s earthquakes from the USGS, and where it is day and night right now.' },
+      { kind: 'new', text: 'WORLD TREE grows a tree where every branch is a timeline. New branches sprout, old ones fade, and a tap splits a new one from the branch you touch.' },
+      { kind: 'new', text: 'FRAMES has two night scenes: a city through rainy glass you can wipe and knock, and the skyline across a river you can pan, with towers you can switch off.' },
+      { kind: 'new', text: 'Any card can become a wallpaper: pick a size from phone to 4K, a scheme and an accent, then download a PNG or a looping video from the card’s MORE menu.' },
+      { kind: 'new', text: 'Three guides on the blog: a Field IR cookbook with nine programs you can edit in the page, a look behind POND, SQUARES and WORKSHOP, and a MAKE walkthrough.' },
+      { kind: 'new', text: 'Press ? for every key and link in one sheet, with a PRO switch that adds engine rows to search and shows each card’s id.' },
+      { kind: 'improved', text: 'The blog and the privacy and terms pages share one bar at the top with a THEME button, and on a long post it shows the section you are reading.' },
+      { kind: 'improved', text: 'The ⌘K palette opens on the boards, the boards sheet lists each board once under START HERE, and every board ends with HOW IT WORKS next to NEXT BOARD.' },
+      { kind: 'improved', text: 'Header tabs and tools are easier to hit, and carets, the like heart and close buttons are drawn as icons.' },
+      { kind: 'improved', text: 'Keyboard hints show ⌘ on a Mac and Ctrl everywhere else, essay figures take Tab, and ABOUT has jump links under its title.' },
+      { kind: 'fixed', text: 'With reduced motion on, KNOCK, HOPLINE and CREST play after a tap, and the card goes still again when the game ends.' },
+      { kind: 'fixed', text: 'On a phone, Back closes an open sheet or the search instead of leaving the page, and Back and Forward return you to where you were.' },
+    ],
+  },
+  {
     version: '0.19', date: '2026-11-24', title: 'Twenty boards, card by card',
     summary: 'Twenty boards had their cards fixed one at a time, ten cards that repeated a neighbour are gone, and the dot font draws a few more characters.',
     changes: [
@@ -249,6 +269,5 @@ export const releases: Release[] = [
 ]
 
 export const upcoming: Upcoming[] = [
-  { phase: 'CP8', title: 'Games, a wallpaper maker and guides', status: 'next', text: 'Three small games, a wallpaper maker, and the guides published on the blog.' },
   { phase: 'C1', title: 'A million dots', status: 'planned', text: 'Fields evaluated on the GPU with WebGPU: a full-screen field that follows the cursor, and a zoom from one card into a million dots.' },
 ]
