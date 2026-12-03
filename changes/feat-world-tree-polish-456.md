@@ -1,2 +1,0 @@
-visitor: The WORLD TREE card is fuller and bigger: a canopy of blossom clumps lit from the middle, a taller braided trunk with a red glow inside it, and pulses that carry that glow up into the crown.
-engineering: WORLD TREE look polish toward the owner's reference (#456, PR to follow): clumped crown growth with bent limbs, halftone canopy, rope braid on a finer bark lattice, core and pulse glow, base mist, and a lone hero card spans its row.

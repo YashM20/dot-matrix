@@ -1,2 +1,0 @@
-visitor: FRAMES has a second scene: the city at night seen clearly across a river, with trains, traffic and blinking red warning lights; drag to pan the skyline and tap a tower to switch its windows off and on.
-engineering: frames-city card on a 24 s loop that wraps bit-equal, a shared skyline module (towers with setbacks, window grids, bokeh) now also behind the rain window, whose towers stand out darker against a brighter glow with fuller street bokeh, and city checks in scripts/frames.ts (#468, #467).
