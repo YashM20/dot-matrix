@@ -44,6 +44,12 @@ By Clifford A. Reiter.
 
 - Frost (`mat-frost`), board `/workshop/`: the automaton
 
+### [A railway crossing with power lines (PAKUTASO)](https://www.pakutaso.com/20171105326post-14152.html)
+
+By YAT.
+
+- Summer Crossing (`frames-crossing`), board `/frames/`: mood: a country crossing under summer clouds
+
 ### [A reaction-diffusion wave on the skin of the marine angelfish Pomacanthus (1995)](https://doi.org/10.1038/376765a0)
 
 By Shigeru Kondo, Rihito Asai.

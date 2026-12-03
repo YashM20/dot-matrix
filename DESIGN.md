@@ -690,7 +690,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
 - Fuse cells with `Layer.join`, never with rects drawn outside the pipeline. The accent joins only with `join.accent`.
 - Auto-select Canvas rendering for any widget exceeding ~2,000 dots or requiring animation; keep SVG for static, sparse, copy-paste-friendly widgets.
 - Animate on the shared clock at 12 fps by default (30 while a card is engaged or under reduced motion). A card that needs more declares `fps` on its preset; on a phone (coarse pointer, save-data, or ≤ 4 cores) it runs at max(12, round(fps / 2)) and never above its own rate (`cardFps`, `src/widgets/fps.ts`). Step motion by time, not by frame, so it reads the same at any rate; goldens sample fixed t and never see `fps`.
-- Under reduced motion an animated card holds one still frame (`ctx.reducedMotion`, t = 0). One exception: a game that keeps time declares `playing` on its preset (ARCADE's KNOCK and HOPLINE, CREST on LEVELS). Once a press starts or resumes a game, its card runs the clock until the game ends, the card leaves view or the page is hidden, with `ctx.playing` set beside `ctx.reducedMotion` so the rest of the card (focus rings, decoration) still holds still. Then it is a still again (#495).
+- Under reduced motion an animated card holds one still frame (`ctx.reducedMotion`, t = 0). One exception: a game that keeps time declares `playing` on its preset (ARCADE's KNOCK and HOPLINE, CREST on LEVELS). So does FRAMES' SUMMER CROSSING for a train the visitor calls (#458). Once a press starts or resumes a game, its card runs the clock until the game ends, the card leaves view or the page is hidden, with `ctx.playing` set beside `ctx.reducedMotion` so the rest of the card (focus rings, decoration) still holds still. Then it is a still again (#495).
   Cards that declare a rate:
 
   | Card | `fps` | Why |
@@ -717,6 +717,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `face-pip` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `frames-rain` | 15 | a sliding drop moves up to ~48 cells/s, about 3 cells a frame at 15; every frame repaints the glass on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-city` | 15 | the fastest thing is the westbound traffic at ~33 cells/s, about 2 cells a frame at 15; every frame repaints the city on the CPU, so 15 keeps the cost down; 12 on a phone |
+  | `frames-crossing` | 15 | the train passes at ~120 cells/s and strobes its windows frame by frame; the still part of the frame is cached per step of the light, so 15 keeps the cost down; 12 on a phone |
   | `mo-bounce` | 24 | the dots hop 26 cells in a quarter second; at 12 the arc reads as three jumps; 12 on a phone |
   | `mo-scan` | 24 | the head crosses 114 cells in 1.2 s, about 4 cells a frame at 24, so the trail stays connected; 12 on a phone |
   | `mo-wait` | 24 | the bars cross the rail in under a second; at 12 they skip sites; 12 on a phone |
