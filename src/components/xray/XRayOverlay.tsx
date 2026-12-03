@@ -13,7 +13,7 @@ import { workerPresetId } from '../../workers/client'
 import './overlay.css'
 import { flag } from '../../site/flags'
 import { fmt, probeDot, type DotProbe } from './probe'
-import { placeTip } from './tip'
+import { placeTip, roomOf } from './tip'
 import { probes, setXR, xrState, type CardProbe } from './store'
 import type { XRayHook } from './useXRay'
 import { reducedMotion } from '../../site/motion'
@@ -222,16 +222,17 @@ function XRayHud({ stats, animated, cardFps, grid }: { stats: { fps: number; dot
 
 /**
  * The hovered dot's card: where it is, what lit it (value, size step, radius, tone, layer) and on which lattice. It sits
- * beside the pointer on the side with room and stays inside the viewport (`placeTip`, #502): measured and placed before
- * paint, every render, as its text sets its size.
+ * beside the pointer on the side with room, inside the viewport and the card body that clips it (`placeTip`, #502):
+ * measured and placed before paint, every render, as its text sets its size.
  */
 function XRayTip({ hover }: { hover: { p: DotProbe; x: number; y: number } }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const el = ref.current, root = el?.parentElement
-    if (!el || !root) return
+    const el = ref.current, root = el?.parentElement, body = root?.parentElement
+    if (!el || !root || !body) return
     const r = root.getBoundingClientRect(), vp = document.documentElement
-    const at = placeTip(r.left + hover.x, r.top + hover.y, el.offsetWidth, el.offsetHeight, vp.clientWidth, vp.clientHeight)
+    const room = roomOf(body.getBoundingClientRect(), vp.clientWidth, vp.clientHeight)
+    const at = placeTip(r.left + hover.x, r.top + hover.y, el.offsetWidth, el.offsetHeight, room)
     el.style.left = `${at.left - r.left}px`; el.style.top = `${at.top - r.top}px`
   })
   const tip = hover.p
