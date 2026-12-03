@@ -50,7 +50,7 @@ export const distanceOf = (ring: number) => MARKS[Math.round(Math.max(0, Math.mi
 /** The window's box in card cells: the controls cover it. */
 const BOX: [number, number, number, number] = [0, Math.floor(yOf(R0) - 2), TILE.cols, Math.ceil(yOf(R1) - yOf(R0) + 4)]
 // ── input ─────────────────────────────────────────────────────────────────────
-interface Touch { x0: number; t0: number; moved: number; lx: number; base: number | null }
+interface Touch { x0: number; t0: number; moved: number; lx: number; base: number | null; key: string }
 /**
  * `own`: the visitor holds the ring (the drift has stopped). `drag`: the ring minus the keys' value. `scene`, `frame`:
  * the scene shown and the frame counter once the visitor holds it. `fire`: when the visitor's shutter fired (board
@@ -106,7 +106,7 @@ function input(ctx: WidgetContext, lt: number): void {
     seen.add(p.id)
     if (p.down && !p.up) {
       let s = S.touches.get(p.id)
-      if (!s) S.touches.set(p.id, (s = { x0: p.x, t0: t, moved: 0, lx: p.x, base: null }))
+      if (!s) S.touches.set(p.id, (s = { x0: p.x, t0: t, moved: 0, lx: p.x, base: null, key: `${p.id}:${p.tDown}` }))
       s.moved += Math.abs(p.x - s.lx)
       // a sideways drag racks the ring: the card's width is the whole scale, from where the ring was when the drag
       // began; past an end it rebases, so turning back racks at once
@@ -120,16 +120,20 @@ function input(ctx: WidgetContext, lt: number): void {
       continue
     }
     const s = S.touches.get(p.id), key = `${p.id}:${p.tDown}`
-    if (s) { if (s.moved <= 2 && (!clocked || t - s.t0 < .5)) fire(t, lt, keys, clocked); S.touches.delete(p.id); S.taps.add(key) }
-    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key) && p.y >= BOX[1]) { fire(t, lt, keys, clocked); S.taps.add(key) }
+    if (s) { if (clocked && s.moved <= 2 && t - s.t0 < .5) fire(t, lt, keys, true); S.touches.delete(p.id); S.taps.add(key) }
+    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key) && p.y >= BOX[1]) { if (clocked) fire(t, lt, keys, true); S.taps.add(key) }
   }
-  // a touch gone without a frame of its lift (a still is sampled only on a change) still counts as a tap
-  for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && (!clocked || t - s.t0 < .5)) fire(t, lt, keys, clocked); S.touches.delete(id) }
+  // a touch gone without a frame of its lift still counts as a tap, once
+  for (const [id, s] of S.touches) if (!seen.has(id)) { if (clocked && s.moved <= 2 && t - s.t0 < .5) fire(t, lt, keys, true); S.touches.delete(id); S.taps.add(s.key) }
   if (S.taps.size > 32) S.taps.clear()
-  // Space / Enter on the shutter (a key press only: a pointer press already tapped). In a still the press may come
-  // only as the button's value, so any rise of it fires there
+  // Space / Enter on the shutter (a key press only: a pointer press already tapped). In a still the clock stands, so
+  // there a press is only the button's value going up, which a pointer press sets too (like ARCADE, #495): a still
+  // never fires from the pointer, so one tap fires once
   const on = (ctx.data.shutter ?? 0) >= .5
-  if (on && !S.held && (!clocked || (ctx.focus === 'shutter' && !(ctx.pointers ?? []).some(p => p.down)))) fire(t, lt, keys, clocked)
+  // and only while the shutter has the focus or the press: a caller that draws the card with its defaults (the page's
+  // stats, an export) resets `held`, and its next frame must not read as a second press
+  const mine = ctx.focus === 'shutter' || ctx.pressed === 'shutter'
+  if (on && !S.held && mine && (!clocked || !(ctx.pointers ?? []).some(p => p.down || t - p.tDown < .35))) fire(t, lt, keys, clocked)
   S.held = on
   if (S.own) clampRing(keys)
 }
@@ -142,8 +146,10 @@ export interface Shot { scene: number; ring: number; frame: number; wipe: null |
 export function shotAt(ctx: WidgetContext, lt: number): Shot {
   const keys = ctx.data.ring ?? scenes[0].sharp
   if (S.own) {
-    const ring = Math.max(0, Math.min(1, keys + S.drag)), u = S.fire === null ? Infinity : ctx.t - S.fire
-    return u < WIPE ? { scene: S.from, ring, frame: S.frame, wipe: { u, next: S.scene, nextRing: ring } } : { scene: S.scene, ring, frame: S.frame, wipe: null }
+    // a wipe shows on clocked frames only: a still's t stands at 0, before the fire
+    const still = !!ctx.reducedMotion && !ctx.playing, u = S.fire === null || still ? Infinity : ctx.t - S.fire
+    const ring = Math.max(0, Math.min(1, keys + S.drag))
+    return u >= 0 && u < WIPE ? { scene: S.from, ring, frame: S.frame, wipe: { u, next: S.scene, nextRing: ring } } : { scene: S.scene, ring, frame: S.frame, wipe: null }
   }
   const a = auto(lt), frame = 7 + a.k
   if (a.s < FIRE) return { scene: a.k, ring: a.ring, frame, wipe: null }

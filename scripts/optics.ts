@@ -117,6 +117,21 @@ export function opticsChecks(assert: Assert): void {
   const wiping = opticsPlaying()
   frame(5 + WIPE + .1, { reducedMotion: true, playing: true })
   assert('optics: under reduced motion the shutter runs the clock for its wipe, then stops on the next scene', waiting && wiping && !opticsPlaying() && opticsState().scene === 1)
+  // one tap on a still fires once, though it comes as a pointer and as the button's value, and another caller with
+  // no pointers draws in between (the bug: the counter stepped twice, 09 after one tap)
+  resetOptics()
+  const rm = { reducedMotion: true }
+  frame(0, rm)
+  frame(0, { ...rm, pointers: [pointer(70, 60, true, 0, 0)], data: { shutter: 1 }, pressed: 'shutter' })
+  frame(0, rm)
+  frame(0, { ...rm, pointers: [{ ...pointer(70, 60, false, .12, 0), up: true }], data: { shutter: 1 }, focus: 'shutter' })
+  for (const t of [.05, .1, .3, .5, .7, .9]) frame(t, { ...rm, playing: true, data: { shutter: t < .3 ? 1 : 0 }, pointers: t < .3 ? [{ ...pointer(70, 60, false, .12, 0), up: true }] : [] })
+  // a caller drawing with the defaults, then the page's still with the button's value still up and no focus
+  frame(0, rm)
+  frame(0, { ...rm, data: { shutter: 1 } })
+  const after = shotAt(ctxOf(0, rm), STILL)
+  assert('optics: one tap on a reduced-motion still fires the shutter once (one frame on, one scene on)', opticsState().frame === 8 && opticsState().scene === 1 && !opticsPlaying(), JSON.stringify(opticsState()))
+  assert('optics: after the wipe the still shows the new scene, not the wipe', after.scene === 1 && after.wipe === null && after.frame === 8, JSON.stringify(after))
   resetOptics()
   frame(0, { reducedMotion: true })
   frame(0, { reducedMotion: true, data: { ring: 0 }, focus: 'ring' })
