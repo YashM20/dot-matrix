@@ -19,7 +19,7 @@ import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, type WidgetContext } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { clamp, hash01 } from '../../engine/math'
-import { BAGS, bagDensity, stepAt, type Box } from './mosaic-xray-bags'
+import { BAGS, bagDensity, stepAt, type Bag, type Box } from './mosaic-xray-bags'
 
 const T = layoutFor(TILE)
 const N = TILE.cols - 1, COLS = TILE.cols
@@ -85,19 +85,38 @@ const previewOf = (d: number, x: number, y: number): [number, number] =>
  * The X-ray of the bags at their places: one layer, its tone per cell. Cells under a flag's box line and caption stay
  * empty. Each bag's steps and sizes come from its density table and a hash in bag cells, so the texture rides with it.
  */
+/** A bag's look, worked out once: step and dot size per bag cell, for its scan and for its preview before the slit. */
+interface Look { scan: Int8Array; scanSize: Float32Array; pre: Int8Array; preSize: Float32Array }
+const looks = new Map<Bag, Look>()
+function lookOf(bag: Bag): Look {
+  let l = looks.get(bag)
+  if (l) return l
+  const a = bagDensity(bag), n = a.length
+  l = { scan: new Int8Array(n).fill(-1), scanSize: new Float32Array(n), pre: new Int8Array(n).fill(-1), preSize: new Float32Array(n) }
+  for (let i = 0; i < n; i++) {
+    const d = a[i], bx = i % bag.w, r = (i - bx) / bag.w, st = stepAt(d, bx, r);
+    [l.pre[i], l.preSize[i]] = previewOf(d, bx, r)
+    if (st < 0) continue
+    // cloth: the thicker the pile, the more of its dots show a step up, so a soft mass reads as a speckled halftone
+    l.scan[i] = st + (st === 0 && hash01(bx * 73 + r * 197, 9) < clamp((d - .13) / .3) * .75 ? 1 : 0); l.scanSize[i] = sizeOf(d)
+  }
+  looks.set(bag, l)
+  return l
+}
 function xray(bags: Placed[], flags: Shown[]): Layer {
   const y0 = RAIL0 + 1, rows = RAIL1 - RAIL0 - 1, steps = new Int8Array(COLS * rows).fill(-1), sizes = new Float32Array(COLS * rows)
   for (const { bag, x } of bags) {
-    const a = bagDensity(bag)
-    for (let r = 0; r < bag.h; r++) for (let c = Math.max(0, x); c < Math.min(COLS, x + bag.w); c++) {
-      const bx = c - x, d = a[r * bag.w + bx], i = (bag.y + r - y0) * COLS + c
-      if (c < SLIT) { const [st, sz] = previewOf(d, bx, r); steps[i] = st; sizes[i] = sz; continue }
-      const st = stepAt(d, bx, r)
-      if (st < 0) continue
-      const swept = c - SLIT < SWEEP
-      // cloth: the thicker the pile, the more of its dots show a step up, so a soft mass reads as a speckled halftone
-      const pile = st === 0 && hash01(bx * 73 + r * 197, 9) < clamp((d - .13) / .3) * .75 ? 1 : 0
-      steps[i] = Math.min(3, st + pile + (swept ? 1 : 0)); sizes[i] = Math.min(1, sizeOf(d) * (swept ? 1.15 : 1))
+    const l = lookOf(bag), c0 = Math.max(0, x), c1 = Math.min(COLS, x + bag.w)
+    for (let r = 0; r < bag.h; r++) {
+      const row = (bag.y + r - y0) * COLS, src = r * bag.w - x
+      for (let c = c0; c < c1; c++) {
+        const j = src + c, i = row + c
+        if (c < SLIT) { steps[i] = l.pre[j]; sizes[i] = l.preSize[j]; continue }
+        if (l.scan[j] < 0) continue
+        // the sweep: just past the slit every dot is a step brighter and a little bigger
+        const swept = c - SLIT < SWEEP
+        steps[i] = swept ? Math.min(3, l.scan[j] + 1) : l.scan[j]; sizes[i] = swept ? Math.min(1, l.scanSize[j] * 1.15) : l.scanSize[j]
+      }
     }
   }
   // clear the tag's caption box and the line the dashed box runs on
