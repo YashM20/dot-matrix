@@ -67,7 +67,7 @@ export const thermos: Dense = (() => {
     let d = .95 * (wall(dx, r, .8) + wall(dx, ri, .7))
     if (y > 20 && Math.abs(dx) < ri - .7) d += .2 * Math.sqrt(1 - (dx / ri) ** 2)
     // the bottom: both walls turn in, so the base reads as a bright curve
-    if (y > 59.5) d += .25
+    if (y > 59.5 && Math.abs(dx) < r) d += .25
     return d
   }
   return sum([
@@ -108,7 +108,7 @@ const key = (hx: number, hy: number, dx: number, dy: number, cuts: number[]): De
   const depth = u > 16 ? 1.6 - (u - 16) * .5 : 1.2 + .7 * cuts[Math.min(cuts.length - 1, Math.floor((u - 4) / 2))]
   return v > -1.1 && v < depth ? (Math.abs(v - .2) < .3 ? .7 : METAL) : 0
 }
-/** A bunch of keys on a ring (30 × 30), with a plastic fob holding a coin cell. */
+/** A bunch of keys on a ring (30 × 34), with a plastic fob holding a coin cell. */
 export const keys: Dense = sum([
   ring(21, 7, 5, 1.3, METAL),
   key(13, 11, -.7, .7, [0, 1, .3, .8, .1, .6]), key(18.5, 15.5, -.2, .98, [.7, .2, 1, .4, .9, 0]),

@@ -21,6 +21,7 @@ import { withChrome, type WidgetContext } from '../../src/widgets/types'
 import { xrayBelt } from '../../src/widgets/boards/mosaic'
 import { P, SLIT, flagsAt, placed, resetXray, xrayInput, xrayPlaying } from '../../src/widgets/boards/mosaic-xray'
 import { BAGS, MATERIALS, band, bagDensity, inside } from '../../src/widgets/boards/mosaic-xray-bags'
+import { camera, earbuds, headphones, keys, laptop, phone, thermos, umbrella } from '../../src/widgets/boards/mosaic-xray-objects'
 import { checker, type Assert } from '../lib/check'
 
 const p = xrayBelt, pitch = p.grid.pitch ?? 2.25
@@ -50,6 +51,16 @@ export function xrayChecks(assert: Assert): void {
     return k / n
   })
   assert('xray: every bag is packed: two thirds of its inside or more holds something', packed.every(f => f >= 2 / 3), packed.map(f => f.toFixed(2)).join(' '))
+  // each object stays in its own cells: no density leaks past its size into the rest of the bag (the thermos base once ran across the backpack)
+  const sized: [string, (x: number, y: number) => number, number, number][] = [
+    ['camera', camera, 44, 31], ['headphones', headphones, 52, 38], ['umbrella', umbrella, 16, 76], ['thermos', thermos, 24, 64],
+    ['laptop', laptop, 68, 46], ['keys', keys, 30, 34], ['phone', phone, 19, 36], ['earbuds', earbuds, 18, 13],
+  ]
+  const leaks = sized.filter(([, f, w, h]) => {
+    for (let y = -8; y <= h + 8; y++) for (let x = -8; x <= w + 8; x++) if ((x < -1 || x > w + 1 || y < -1 || y > h + 1) && f(x, y) > 0) return true
+    return false
+  }).map(([n]) => n)
+  assert('xray: every packed object stays within its own size', leaks.length === 0, leaks.join(' '))
 
   // the loop
   resetXray()
