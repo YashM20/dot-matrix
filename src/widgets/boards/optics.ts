@@ -204,7 +204,8 @@ export function opticsLayers(ctx: WidgetContext): Layer[] {
     layer(T.text(sc.stop, 139, 113, { align: 'right', scale: 2 }), readTone),
     ...footer(sc.name, `${pad2(shot.frame)}/36`, 136),
     ...(ui(ctx, 'ring').focus ? [marching(circle(CX, CY, (COLLAR + 1.5) * K), clock, 0)] : []),
-    ...(ui(ctx, 'shutter').focus ? [marching(rr(xOf(C0) - 2, yOf(R0) - 2, xOf(C1) - xOf(C0) + 4, yOf(R1) - yOf(R0) + 4, 3), clock, 0)] : []),
+    // the shutter's focus ring frames the exposure readout, clear of the window's dots
+    ...(ui(ctx, 'shutter').focus ? [marching(rr(1, 110, 142, 20, 4), clock, 0)] : []),
   ]
 }
 
