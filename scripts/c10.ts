@@ -1,6 +1,7 @@
 /**
  * C10 checks in Node (no browser): the X-ray probe agrees with the sampler, the time machine clock
- * seeks while paused, every card's remix program compiles as Field IR, and the palette's fuzzy rank.
+ * seeks while paused, every card's remix program compiles as Field IR, the palette's fuzzy rank, and the dot
+ * tooltip's place (#502: inside the viewport and the card at 390 px for a dot on the card's right).
  * `pnpm verify` runs them through `c10Checks()`; standalone:
  *   npx tsx scripts/c10.ts
  */
@@ -13,6 +14,7 @@ import { probeDot } from '../src/components/xray/probe'
 import { remixProgram } from '../src/components/xray/remix'
 import { compileSource } from '../src/components/dwitter/program'
 import { rank } from '../src/components/palette/fuzzy'
+import { placeTip, roomOf, TIP_EDGE } from '../src/components/xray/tip'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 
@@ -89,6 +91,28 @@ export function c10Checks(check: Assert) {
     check('fuzzy: scattered subsequence', rank(items, 'tgxr')[0]?.item.text === 'Toggle X-ray on every card')
     check('fuzzy: no match → empty', rank(items, 'zzzq').length === 0)
   }
+
+  // 5. the dot tooltip stays on screen (#502): a 390 px phone whose card body (it clips the tip) runs from x 33 to 358,
+  // a 265 × 64 px tip; and the same card scrolled half above the viewport
+  {
+    const vw = 390, vh = 844, w = 265, h = 64, card = { left: 33, top: 105, right: 358, bottom: 410 }
+    const out: string[] = []
+    for (const clip of [card, { ...card, top: -150, bottom: 155 }]) {
+      const room = roomOf(clip, vw, vh)
+      for (let x = clip.left; x < clip.right; x += 25) for (let y = Math.max(0, clip.top); y < clip.bottom; y += 30) {
+        const { left, top } = placeTip(x, y, w, h, room)
+        if (left < 0 || top < 0 || left + w > vw || top + h > vh || left < clip.left || left + w > clip.right || top < clip.top || top + h > clip.bottom) out.push(`${x},${y}`)
+      }
+    }
+    check("x-ray tip: inside the viewport and the card at 390 px wherever the dot is, the card's right included", !out.length, out.slice(0, 6).join(' '))
+    const desk = roomOf({ left: 100, top: 100, right: 1100, bottom: 700 }, 1280, 800), phone = roomOf(card, vw, vh)
+    check('x-ray tip: right of the pointer where it has room', placeTip(200, 200, w, h, desk).left === 212)
+    check("x-ray tip: on a desktop, right of a dot past the card's middle", placeTip(700, 200, w, h, desk).left === 712)
+    check('x-ray tip: left of the pointer on a dot near the right', placeTip(1000, 200, w, h, desk).left === 1000 - 12 - w)
+    check('x-ray tip: above the pointer near the bottom', placeTip(200, 690, w, h, desk).top === 690 - 12 - h)
+    check("x-ray tip: against the card's right edge on a phone when neither side has room", placeTip(195, 200, w, h, phone).left === 358 - TIP_EDGE - w)
+  }
+
 }
 
 if (/c10\.ts$/.test(process.argv[1] ?? '')) {

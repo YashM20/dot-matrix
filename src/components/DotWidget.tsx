@@ -11,6 +11,7 @@ import { useCamera, withMedia } from '../media/useCamera'
 import { HAND_KEY, useHandMode } from '../media/useHand'
 import { useXRay } from './xray/useXRay'
 import { cardAction, type CardAction } from './xray/store'
+import { exportArgs } from './cardExport'
 import { DotWidgetBar } from './DotWidgetBar'
 import { useFlag } from '../site/useFlag'
 import { useDisplaySkin } from './skins/store'
@@ -177,7 +178,7 @@ function CardHead({ preset, hint, touchHint }: { preset: WidgetPreset; hint?: st
 }
 
 export function DotWidget({ type, density, dotShape, roundness, size, theme: themeProp, animated, data, tick, preset: presetProp, enter, exit, boardOrder, shared, sharedKeys, onShared }: DotWidgetProps) {
-  const [preset, narrow] = useScreenForm(usePreset(type, presetProp))
+  const wide = usePreset(type, presetProp), [preset, narrow] = useScreenForm(wide)
   const site = useTheme(), skin = useDisplaySkin()
   // touch engagement (a hold grabbed the card): the way out, shown as DONE in the bar
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
@@ -196,7 +197,8 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   const interactive = !!controls, name = preset.liveData ? `${preset.name} (live)` : preset.name
   // a still card's picture carries the words on it; an interactive card has no picture role, so its group does
   const label = spoken ?? name
-  const onAct = (a: CardAction) => cardAction(a, { key: xr.key, preset, data: merged, layers, grid, style, theme, animated: !!(animated ?? preset.animated) })
+  // the card's actions save the full scene, never the phone crop (#502)
+  const onAct = (a: CardAction) => cardAction(a, exportArgs(wide!, { key: xr.key, preset, data: merged, layers, grid, style, theme, animated: !!(animated ?? preset.animated) }, !!size))
   return (
     // a group (it holds the strip); a static card's body is one dot-matrix picture (role="img"), an
     // interactive card's body holds its accessibility overlay (real controls)
