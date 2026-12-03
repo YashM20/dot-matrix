@@ -19,7 +19,7 @@ import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { FIRE, P, SEG, STILL, WIPE, opticsPlaying, opticsState, opticsViewfinder as card, resetOptics, shotAt, loopTime } from '../src/widgets/boards/optics'
-import { NX, SHARP, compose, levelsOf, region, split } from '../src/widgets/boards/optics-view'
+import { MR, NX, SHARP, collarSites, compose, levelsOf, region, split } from '../src/widgets/boards/optics-view'
 import { CX, CY, scenes } from '../src/widgets/boards/optics-scenes'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
@@ -30,8 +30,8 @@ const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => 
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const redDots = (d: DotInstance[]) => d.filter(x => x.color === active && x.r > 0)
 const reds = (d: DotInstance[]) => redDots(d).length
-/** Red dots off the readout band (rows 110 to 130) and the centre dot. */
-const strayRed = (d: DotInstance[]) => redDots(d).filter(x => !(x.y >= 110 * pitch && x.y <= 130 * pitch) && Math.hypot(x.x - CX * pitch, x.y - CY * pitch) > 3 * pitch).length
+/** Red dots off the readout line (rows 130 to 140) and the centre dot. */
+const strayRed = (d: DotInstance[]) => redDots(d).filter(x => !(x.y >= 130 * pitch && x.y <= 140 * pitch) && Math.hypot(x.x - CX * pitch, x.y - CY * pitch) > 3 * pitch).length
 const pointer = (x: number, y: number, down: boolean, t: number, tDown = t): Pointer => ({ id: 1, x, y, inside: true, down, tDown, tUp: down ? 0 : t, vx: 0, vy: 0, pressure: down ? .5 : 0 })
 const ringOf = (t: number, extra: Partial<WidgetContext> = {}) => shotAt(ctxOf(t, extra), loopTime(t)).ring
 
@@ -55,24 +55,29 @@ export function opticsChecks(assert: Assert): void {
   assert('optics: t, t + the loop and t + 100 loops are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
   assert('optics: the red is lit exactly while the halves line up, and only in the readout and the centre dot', redBad === 0, `${redBad} frames: ${badRed.join(' ')}`)
   assert('optics: every scene holds sharp for a while, and the loop shows every scene', holds >= scenes.length * 4 * 4 && seen.size === scenes.length, `${holds} sharp frames, ${seen.size} scenes`)
-  const black = frame(FIRE + .26).filter(x => x.r > 0 && x.y > 20 * 2.25 && x.y < 100 * 2.25).length
-  assert('optics: the shutter blacks the window out between scenes', black === 0, `${black} dots in the window`)
+  const black = frame(FIRE + .26).filter(x => x.r > 0 && x.y > 11 * 2.25 && x.y < 127 * 2.25).length
+  assert('optics: the shutter blacks the window out between scenes, the reticle with it', black === 0, `${black} dots in the window`)
   assert('optics: the loop drifts out of focus at the start of a scene', reds(frame(1.3)) === 0 && reds(frame(SEG + 1.3)) === 0)
 
   // ── the split: halves part sideways by whole dots, opposite ways, and line up at focus ──
-  const out = new Float32Array(NX * NX), sharp = levelsOf(0)[0]
-  /** The darkest column (the lamp post) in lattice row r between columns 22 and 34. */
-  const post = (a: Float32Array, r: number) => { let best = 22; for (let c = 22; c <= 34; c++) if (a[r * NX + c] < a[r * NX + best]) best = c; return best }
+  const out = new Float32Array(NX * NX), ring = new Float32Array(collarSites.length), sharp = levelsOf(0)[0]
+  const above = MR - 2, below = MR + 2
+  /** The darkest column (the lamp post) in lattice row r between columns 22 and 34, the reticle's dark gaps (-1) left out. */
+  const post = (a: Float32Array, r: number) => { let best = -1; for (let c = 22; c <= 34; c++) if (a[r * NX + c] >= 0 && (best < 0 || a[r * NX + c] < a[r * NX + best])) best = c; return best }
   const tops: number[] = [], bottoms: number[] = []
-  for (const d of [-.3, -.1, 0, .1, .3]) { compose({ scene: 0, d, shimmer: 0 }, out); tops.push(post(out, 21)); bottoms.push(post(out, 24)) }
-  const base = post(sharp, 21)
-  assert('optics: the lamp post sits in the split circle on both sides of the split line', region[21 * NX + base] === 3 && region[24 * NX + post(sharp, 24)] === 4, `${base}`)
+  for (const d of [-.3, -.1, 0, .1, .3]) { compose({ scene: 0, d, shimmer: 0 }, out, ring); tops.push(post(out, above)); bottoms.push(post(out, below)) }
+  const base = post(sharp, above)
+  assert('optics: the lamp post sits in the split circle on both sides of the split line', region[above * NX + base] === 3 && region[below * NX + post(sharp, below)] === 4 && region[MR * NX + base] === 2, `${base}`)
   const parted = [-.3, -.1, 0, .1, .3].every((d, k) => tops[k] - bottoms[k] === -2 * split(d))
   assert('optics: off focus the two halves part sideways by whole dots, opposite ways, and line up at focus', parted && split(.3) >= 4 && tops[2] === bottoms[2], `top ${tops} bottom ${bottoms}`)
-  compose({ scene: 0, d: 0, shimmer: 0 }, out)
+  compose({ scene: 0, d: 0, shimmer: 0 }, out, ring)
   let same = true
-  for (let i = 0; i < out.length; i++) if (region[i] && (region[i] === 5 ? !(out[i] < sharp[i] || !sharp[i]) : out[i] !== sharp[i])) same = false
-  assert('optics: at focus the whole window is the sharp scene, the hairline rings only dimmer', same)
+  for (let i = 0; i < out.length; i++) if (region[i] && (region[i] === 2 ? out[i] !== -1 : out[i] !== sharp[i])) same = false
+  assert('optics: at focus the window is the sharp scene, the collar band and the split line stay dark', same)
+  // the collar is always there: its sites never drop under a third, in focus or out
+  let faint = 0
+  for (const d of [-.5, -.1, 0, .2, .5]) { compose({ scene: 1, d, shimmer: 1 }, out, ring); for (const v of ring) if (v < .33) faint++ }
+  assert('optics: the microprism collar shows in every focus state, by day and at night', faint === 0, `${faint} faint sites`)
 
   // ── input ──
   // the keys: the ring moves on from where the loop had it, by the key's step

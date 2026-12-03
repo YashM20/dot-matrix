@@ -21,12 +21,11 @@
 import type { Control } from '../../engine/context'
 import type { Field, Layer } from '../../engine/types'
 import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
-import { footer } from '../captions'
 import { pad2 } from '../numbered'
 import { circle, marching, rr, ui, type Shape } from '../dot-controls'
 import { smoothstep } from '../../engine/math'
 import { CX, CY, scenes } from './optics-scenes'
-import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, compose, tone, yOf } from './optics-view'
+import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, collarSites, compose, outlineSites, tone, yOf } from './optics-view'
 
 const T = layoutFor(TILE)
 /** A scene's time (s), the loop (s), when the loop fires the shutter in a scene, and the wipe's length (s). */
@@ -165,6 +164,7 @@ function curtain(u: number): { edge: number; top: 'old' | 'new' | null; bottom: 
 }
 
 const buf = new Float32Array(NX * NY), other = new Float32Array(NX * NY), view = new Float32Array(NX * NY)
+const ring = new Float32Array(collarSites.length), ringNext = new Float32Array(collarSites.length), ringView = new Float32Array(collarSites.length)
 /** The brightline frame: four corners inside the window, on the lattice. */
 const BRIGHT = new Uint8Array(NX * NY)
 {
@@ -173,42 +173,56 @@ const BRIGHT = new Uint8Array(NX * NY)
     for (let k = 0; k < arm; k++) { BRIGHT[cy * NX + cx + sx * k] = 1; BRIGHT[(cy + sy * k) * NX + cx] = 1 }
   }
 }
-/** The dots the focus dot clears round itself (the two on the split line under it). */
-const MOAT = [Math.round((CY - ORIGIN[1] + .5) / K - 1) * NX + 28, Math.round((CY - ORIGIN[1] + .5) / K) * NX + 28]
+/** The lattice row a card row falls in (the curtain covers whole rows, the collar's sites with them). */
+const rowOf = (y: number) => Math.round((y - ORIGIN[1] + .5) / K - .5)
+/** A sites layer whose value is looked up per site: `vals[j]` for site j (keyed by position to a tenth of a cell). */
+function sitesLayer(sites: [number, number][], vals: ArrayLike<number>, size: number, tn: Layer['tone']): Layer {
+  const index = new Map(sites.map(([x, y], j) => [Math.round(x * 10) * 1e5 + Math.round(y * 10), j]))
+  const field: Field = (u, v) => vals[index.get(Math.round(u * (TILE.cols - 1) * 10) * 1e5 + Math.round(v * (TILE.rows - 1) * 10)) ?? -1] ?? 0
+  return layer({ field, sites, size }, tn)
+}
+const outlineOn = new Float32Array(outlineSites.length)
 /** A line under the distance caption (card row 8.5, between the label row and the window). */
 const UNDER: Shape = (_d, sp) => Array.from({ length: Math.floor(34 / sp) + 1 }, (_, k): [number, number] => [109 + k * sp, 8.5])
 const latticeLayer = (field: Field, tn: Layer['tone']): Layer => layer({ field, lattice: K, origin: ORIGIN }, tn)
+/** The readout's row: one line of 5 × 7 type under the window. */
+const READ = 132
 
 export function opticsLayers(ctx: WidgetContext): Layer[] {
   const rm = !!ctx.reducedMotion, lt = rm && !ctx.playing ? STILL : loopTime(ctx.t)
   input(ctx, lt)
   const shot = shotAt(ctx, rm && !ctx.playing && !S.own ? STILL : lt), sc = scenes[shot.scene]
   const d = shot.ring - sc.sharp, sharp = !shot.wipe && Math.abs(d) < SHARP, shimmer = rm ? 0 : Math.floor(ctx.t * 6) & 1
-  compose({ scene: shot.scene, d, shimmer }, buf)
+  compose({ scene: shot.scene, d, shimmer }, buf, ring)
+  ringView.set(ring); outlineOn.fill(1)
   if (shot.wipe) {
-    const w = shot.wipe, cu = curtain(w.u)
-    if (cu.top === 'new' || cu.bottom === 'new') compose({ scene: w.next, d: w.nextRing - scenes[w.next].sharp, shimmer }, other)
+    const w = shot.wipe, cu = curtain(w.u), pick = (r: number) => (r < cu.edge ? cu.top : cu.bottom)
+    if (cu.top === 'new' || cu.bottom === 'new') compose({ scene: w.next, d: w.nextRing - scenes[w.next].sharp, shimmer }, other, ringNext)
     for (let r = R0; r <= R1; r++) {
-      const src = r < cu.edge ? cu.top : cu.bottom
-      for (let c = C0; c <= C1; c++) { const i = r * NX + c; buf[i] = src === 'old' ? buf[i] : src === 'new' ? other[i] : 0 }
+      const src = pick(r)
+      for (let c = C0; c <= C1; c++) { const i = r * NX + c; buf[i] = src === 'old' ? buf[i] : src === 'new' ? other[i] : -1 }
     }
+    // the reticle is on the screen behind the mirror: the curtain hides it with the picture
+    collarSites.forEach(([, y], j) => { const src = pick(rowOf(y)); ringView[j] = src === 'old' ? ring[j] : src === 'new' ? ringNext[j] : 0 })
+    outlineSites.forEach(([, y], j) => { outlineOn[j] = pick(rowOf(y)) ? 1 : 0 })
   }
   for (let i = 0; i < buf.length; i++) view[i] = BRIGHT[i] ? 0 : tone(buf[i])
-  if (sharp) for (const i of MOAT) view[i] = 0
   const black = !!shot.wipe && curtain(shot.wipe.u).top === null && curtain(shot.wipe.u).bottom === null
   const readTone = sharp ? 'active' : 'faint', clock = rm ? 0 : ctx.t
   return [
     layer(T.text(`${distanceOf(shot.ring)} M`, 143, 0, { align: 'right' }), 'mid'),
     latticeLayer((u, v) => view[at(u, v)], 'value'),
+    sitesLayer(collarSites, ringView, 3.4, 'value'),
+    sitesLayer(outlineSites, outlineOn, 1.1, 'mid'),
     ...(black ? [] : [latticeLayer((u, v) => BRIGHT[at(u, v)], 'mid')]),
     ...(sharp ? [layer(T.dots([[CX, CY]], 2.2), 'active')] : []),
-    layer(T.text(sc.shutter, 4, 113, { scale: 2 }), readTone),
-    layer(T.text(sc.stop, 139, 113, { align: 'right', scale: 2 }), readTone),
-    ...footer(sc.name, `${pad2(shot.frame)}/36`, 136),
+    // the exposure readout: one LED line under the window, lit only while the halves line up; the frame counter
+    layer(T.text(`${sc.shutter} ${sc.stop}`, 3, READ), readTone),
+    layer(T.text(`${pad2(shot.frame)}/36`, 140, READ, { align: 'right' }), 'idle'),
     // the focus ring's focus: round the collar, and under the distance it sets, in the clear row above the window
-    ...(ui(ctx, 'ring').focus ? [marching(circle(CX, CY, (COLLAR + 1.5) * K), clock, 0), marching(UNDER, clock, 0)] : []),
+    ...(ui(ctx, 'ring').focus ? [marching(circle(CX, CY, COLLAR + 3), clock, 0), marching(UNDER, clock, 0)] : []),
     // the shutter's focus ring frames the exposure readout, clear of the window's dots
-    ...(ui(ctx, 'shutter').focus ? [marching(rr(1, 110, 142, 20, 4), clock, 0)] : []),
+    ...(ui(ctx, 'shutter').focus ? [marching(rr(1, READ - 2.5, 142, 12, 4), clock, 0)] : []),
   ]
 }
 
