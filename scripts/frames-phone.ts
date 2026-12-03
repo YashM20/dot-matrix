@@ -1,7 +1,7 @@
 /**
  * Checks for the FRAMES cards' phone form (#467, `WidgetPreset.narrow`, src/widgets/boards/frames*.ts), run by `./frames.ts`:
  * - Opt-in: on every board, a card without a `narrow` form is the same preset at 390 px and at 1280 px (same grid,
- *   same layers), so no other card changes on a phone. Only the two FRAMES cards opt in, each to a taller grid.
+ *   same layers), so no other card changes on a phone. Only the FRAMES cards opt in, each to a taller grid.
  * - The crop: on the phone grid each card reads the same painted frame as the wide card, shifted by its crop. Every
  *   cell of the card-cell and lattice layers equals the wide card's cell at the crop's offset (so no read falls off
  *   the tables), every big dot lies on the phone grid, and every dot the sampler draws is inside the card.
@@ -18,6 +18,7 @@ import { atWidth, withChrome, type WidgetContext, type WidgetPreset } from '../s
 import { boardManifest } from '../src/widgets/manifest'
 import { framesMarks, framesRain, resetFrames } from '../src/widgets/boards/frames'
 import { citySwitches, framesCity, resetCity, towerUnder } from '../src/widgets/boards/frames-night-card'
+import { framesCrossing, resetCrossing } from '../src/widgets/boards/frames-crossing-card'
 import { W, Y0 } from '../src/widgets/boards/frames-skyline'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -62,8 +63,8 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   const moved = all.filter(p => !p.narrow && (atWidth(p, PHONE_W) !== p || atWidth(p, DESK_W) !== p)).map(p => p.id)
   const opted = all.filter(p => p.narrow).map(p => p.id).sort()
   assert('phone: a card without a narrow form keeps its grid and layers at every width', moved.length === 0, moved.join(', '))
-  assert('phone: only the two FRAMES cards opt in to a phone form', opted.join() === 'frames-city,frames-rain', opted.join(', '))
-  for (const p of [framesRain, framesCity]) {
+  assert('phone: only the FRAMES cards opt in to a phone form', opted.join() === 'frames-city,frames-crossing,frames-rain', opted.join(', '))
+  for (const p of [framesRain, framesCity, framesCrossing]) {
     const phone = atWidth(p, PHONE_W), g = phone.grid
     assert(`phone: ${p.id} is wide on a desktop and taller on a phone`, atWidth(p, DESK_W) === p && phone !== p && g.cols / g.rows < p.grid.cols / p.grid.rows && g.rows === p.grid.rows,
       `${g.cols}×${g.rows} vs ${p.grid.cols}×${p.grid.rows}`)
@@ -72,7 +73,7 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   }
 
   // the crop: the same painted frame, read at an offset, never off the tables
-  for (const [p, reset] of [[framesRain, resetFrames], [framesCity, resetCity]] as const) {
+  for (const [p, reset] of [[framesRain, resetFrames], [framesCity, resetCity], [framesCrossing, resetCrossing]] as const) {
     reset()
     const bad: string[] = []
     let x0 = -2

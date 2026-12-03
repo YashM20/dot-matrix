@@ -46,7 +46,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
   tree: 'A world tree in dots where every branch is a timeline. Tap a branch to split a new one and watch the old ones fall away.',
   arcade: 'Three small games made for the dot grid: knock a rhythm back, hop between two rails, keep a beam level. Tap a card to play. Your best score stays on this device.',
-  frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, and the same city seen clearly across the river: wipe the fog, pan the skyline, switch towers off.',
+  frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, and a country railway crossing under a summer cloud: wipe the fog, pan the skyline, call a train.',
 }
 
 export const groupBlurbs: Record<BoardGroupId, string> = {

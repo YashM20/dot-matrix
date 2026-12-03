@@ -10,7 +10,7 @@
  * - The look fixes of #467 (`./frames-look.ts`): the city's glow and red, the rain window's tower edges.
  * - The phone form of both cards (#467, `./frames-phone.ts`): opt-in only, a crop of the same frame, input in range.
  * - Frame time (warn-only), and no engine-specific Math in the frames files.
- * The night city's checks are in `./frames-city.ts`.
+ * The night city's checks are in `./frames-city.ts`, the railway crossing's in `./frames-crossing.ts`.
  * Called from verify.ts (`framesChecks(assert)`); also alone: `pnpm exec tsx scripts/frames.ts`.
  */
 import { createHash } from 'node:crypto'
@@ -23,6 +23,7 @@ import { framesRain, framesMarks, loopTime, resetFrames } from '../src/widgets/b
 import { P, RED_LIGHT, Y0, sway } from '../src/widgets/boards/frames-city'
 import { detLint } from './lib/detLint'
 import { cityChecks } from './frames-city'
+import { crossingChecks } from './frames-crossing'
 import { lookChecks } from './frames-look'
 import { phoneChecks } from './frames-phone'
 
@@ -105,11 +106,12 @@ export async function framesChecks(assert: Assert): Promise<void> {
   assert('frames: median frame ≤ 14 ms (budget)', ms[30] <= 14, `${ms[30].toFixed(1)} ms`)
 
   await cityChecks(assert)
+  crossingChecks(assert)
   lookChecks(assert)
   await phoneChecks(assert)
 
   const det = detLint(['src/widgets/boards/frames'])
-  assert('det: no engine-specific Math in the frames board', !det.violations.length && det.scanned.length >= 8, det.violations.map(x => `${x.file}:${x.line} ${x.rule}`).join('; ') + ` (${det.scanned.length} scanned)`)
+  assert('det: no engine-specific Math in the frames board', !det.violations.length && det.scanned.length >= 12, det.violations.map(x => `${x.file}:${x.line} ${x.rule}`).join('; ') + ` (${det.scanned.length} scanned)`)
 }
 
 const self = process.argv[1]?.replace(/\\/g, '/')

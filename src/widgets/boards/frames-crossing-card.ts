@@ -121,7 +121,7 @@ function crossingView(crop: Crop) {
     input(ctx, lt, cols)
     const dusk = duskOf(ctx.data), c = crossingNow(ctx.t, lt, rm)
     paintCrossing(dusk, c, shadowX(lt), Math.floor(Math.max(0, c.s) * 15))
-    const clock = rm ? 0 : ctx.t, [sx, sy] = XSIGN
+    const clock = rm ? 0 : ctx.t, sy = XSIGN[1]
     return [
       layer(T.text(clockOf(dusk), cols - 1, 0, { align: 'right' }), 'mid'),
       ...crossingLayers(crop),
