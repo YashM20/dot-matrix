@@ -168,8 +168,14 @@ try {
   // the widget page's MORE: "Make wallpaper" opens the maker on that page's card
   await p.cdp('Page.navigate', { url: `${base}widget/timer/` })
   const wpReady = await p.waitFor(`!!document.querySelector('.wp-more-btn') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
-  await click(p, '.wp-more-btn')
-  const wpItem = await p.waitFor(`[...document.querySelectorAll('.wp-more [role=menuitem]')].some(b => b.textContent === 'Make wallpaper')`, 5000)
+  // under a full CI run the button can be there before the page hydrates, so a first click may do nothing: click again
+  // until the menu shows, up to three times (failed twice on main after #499, passed alone)
+  const hasItem = `[...document.querySelectorAll('.wp-more [role=menuitem]')].some(b => b.textContent === 'Make wallpaper')`
+  let wpItem = false
+  for (let t = 0; t < 3 && !wpItem; t++) {
+    if (!(await p.js<boolean>(`!!document.querySelector('.wp-more')`))) await click(p, '.wp-more-btn')
+    wpItem = await p.waitFor(hasItem, 4000)
+  }
   await p.js(`[...document.querySelectorAll('.wp-more [role=menuitem]')].find(b => b.textContent === 'Make wallpaper')?.click(), 1`)
   const wpOpen = await p.waitFor(OPEN, 20000)
   const wpCard = await p.js<string>(`document.querySelector('.wall-row select[data-autofocus]')?.value ?? ''`)
