@@ -950,6 +950,7 @@ var catalog = [
   ["ai-assistant", "4n6c9j85", "mosaic"],
   ["vision-camera", "7g6b896m", "mosaic"],
   ["deerflow-agent", "n8ar29cd", "mosaic"],
+  ["xray-belt", "x3hr8hpx", "mosaic"],
   ["boarding-pass", "wcbx07d5", "henry3"],
   ["sunburst", "9033gp3n", "henry3"],
   ["power-ring", "gnc3t2qb", "henry3"],
