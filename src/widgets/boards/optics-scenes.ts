@@ -26,61 +26,53 @@ export const CX = 71.5, CY = 57.75
 const frac = (x: number) => x - Math.floor(x)
 const band = (x: number, a: number, b: number) => x >= a && x < b
 
-// ── STREET: a shopping street by day, the near pavement on the right ─────────
-// Camera 1.6 m up, looking down the street. The right facade runs from the frame edge to the vanishing point; a
-// lamp post on the right kerb stands in the middle of the frame, dark against the sunlit wall.
-const S1 = { vx: 40, vy: 50, f: 70, eye: 1.6, left: -7, right: 5.4, kerbL: -5, kerbR: 2.6, post: 5.6 }
-/** Right facade: segments along the street, [start Z, roof height m, wall tone]. */
-const RIGHT: [number, number, number][] = [[0, 15, .6], [8.5, 11, .5], [15, 17, .62], [24, 10, .52], [33, 13, .58], [46, 9, .5]]
-/** Left facade (in shade): [start Z, roof height, tone]. */
-const LEFT: [number, number, number][] = [[0, 8, .3], [16, 10, .36], [27, 7, .28], [38, 9, .34]]
+// ── STREET: a street that opens onto a bright square ─────────────────────────
+// Camera 1.6 m up, looking down the street into the afternoon light. Shaded facades run down the left side; on the
+// right one near building ends, and past it the street opens onto a sunlit square under a pale sky with a far
+// skyline. A lamp post on the right pavement stands in the middle of the frame, dark against that bright gap.
+const S1 = { vx: 46, vy: 62, f: 70, eye: 1.6, left: -6, right: 5.4, kerbL: -4.4, kerbR: 2, end: 11, post: 6, far: 34 }
+/** Left facades (in shade): segments along the street, [start Z, roof height m, wall tone]. */
+const LEFT: [number, number, number][] = [[0, 12, .3], [9, 9, .36], [16, 13, .28], [25, 10, .34]]
+const RIGHT: [number, number, number][] = [[0, 14, .38]]
 const segOf = (segs: [number, number, number][], z: number) => { let s = segs[0]; for (const q of segs) if (z >= q[0]) s = q; return s }
 /** A facade at depth z (m along the street) and height h (m): storeys of windows, a shopfront at street level. */
-function facade(z: number, h: number, tone: number, shade: boolean): number {
-  const far = smoothstep(30, 12, z)
-  const roof = segOf(shade ? LEFT : RIGHT, z)[1]
-  if (h > roof - .6) return tone + .3 // the cornice, catching the sky
-  let v = tone
+function facade(z: number, h: number, tone: number, roof: number): number {
+  if (h > roof - .6) return tone + .35 // the cornice, catching the sky
   if (h < 3.4) {
-    // the shopfront: big panes that mirror the bright street, a dark fascia over them
+    // the shopfront: panes that mirror the bright square, a dark fascia over them
     const bay = frac(z / 4.5)
-    v = h > 2.7 ? .04 : band(bay, .1, .9) && h > .4 ? (shade ? .5 : .86) : .04
-  } else {
-    // upper storeys: big dark windows, three to a facade bay
-    const st = frac((h - 3.4) / 3.2), bay = frac(z / 3)
-    if (band(st, .2, .75) && band(bay, .25, .75)) v = 0
+    return h > 2.7 ? .04 : band(bay, .1, .9) && h > .4 ? .62 : .04
   }
-  // far down the street the windows melt into the wall's average
-  return v * far + (tone - .1) * (1 - far)
+  // upper storeys: big dark windows, three to a facade bay
+  const st = frac((h - 3.4) / 3.2), bay = frac(z / 3)
+  return band(st, .2, .75) && band(bay, .25, .75) ? 0 : tone
 }
+/** The far skyline across the square: rows (cells) it rises above the horizon at column x. */
+const skyline = (x: number) => { const b = Math.floor(x / 7); return 2.5 + 6 * hash01(b, 1, 4595) + (b % 5 === 2 ? 5 : 0) }
 export const street: Luma = (x, y) => {
   const { vx, vy, f, eye } = S1, dx = (x - vx) / f, dy = (y - vy) / f
-  // the lamp post at Z 5 on the right kerb: a column, a cross arm toward the road and a lamp under its end
-  const pz = S1.post, px = vx + f * (CX - vx) / f, top = vy - f * (4.4 - eye) / pz, foot = vy + f * eye / pz
-  if (Math.abs(x - px) < 2.6 && y > top && y < foot) return 0
-  if (y > top - 2.6 && y <= top + .5 && x > px - 15 && x < px + 2.6) return 0
-  if (x > px - 16 && x < px - 7 && y > top && y < top + 3.5) return 1
+  // the lamp post: a column, an arm out over the road and the lamp's housing at its end
+  const pz = S1.post, px = CX, top = vy - f * (5 - eye) / pz, foot = vy + f * eye / pz
+  if (Math.abs(x - px) < 2.5 && y > top && y < foot) return 0
+  if (y > top - 2.5 && y <= top + .5 && x > px - 16 && x < px + 2.5) return 0
+  if (x > px - 18 && x < px - 9 && y > top && y < top + 3) return y > top + 2 ? .9 : 0
   const zg = dy > 0 ? eye / dy : Infinity
   const zr = dx > 0 ? S1.right / dx : Infinity, zl = dx < 0 ? S1.left / dx : Infinity
-  for (const [zw, segs, shade] of [[zr, RIGHT, false], [zl, LEFT, true]] as const) {
-    if (!(zw < zg) || zw <= 0) continue
-    const h = eye - dy * zw, [, roof, tone] = segOf(segs, zw)
-    if (h <= roof) return facade(zw, h, tone, shade)
-  }
+  if (zr < zg && zr < S1.end) { const h = eye - dy * zr; if (h <= RIGHT[0][1]) return facade(zr, h, RIGHT[0][2], RIGHT[0][1]) }
+  if (zl < zg && zl < S1.far) { const h = eye - dy * zl, [, roof, tone] = segOf(LEFT, zl); if (h <= roof) return facade(zl, h, tone, roof) }
   if (zg < Infinity) {
-    const gx = dx * zg, far = smoothstep(60, 20, zg)
-    let v: number
-    if (gx > S1.kerbR || gx < S1.kerbL) v = Math.abs(gx - (gx > 0 ? S1.kerbR : S1.kerbL)) < .2 ? .95 : frac(zg / 1.6) < .08 ? .3 : .48
-    else {
-      v = .2 + .06 * (frac(zg / 2.3) < .5 ? 1 : 0)
-      // the zebra crossing, and the dashed centre line beyond it
-      if (band(zg, 8, 11.5) && frac((gx + 5) / 1.3) < .5) v = 1
-      else if (Math.abs(gx + 1.2) < .14 && frac(zg / 5) < .45) v = .95
-    }
-    return v * far + .3 * (1 - far)
+    const gx = dx * zg
+    // the square: sunlit paving in big slabs
+    if (zg > S1.end + 1) return .74 + (frac(zg / 3) < .1 ? -.2 : 0)
+    if (gx > S1.kerbR || gx < S1.kerbL) return Math.abs(gx - (gx > 0 ? S1.kerbR : S1.kerbL)) < .2 ? .95 : frac(zg / 1.6) < .08 ? .3 : .5
+    // the road: asphalt, the zebra crossing where it meets the square, the dashed centre line
+    if (zg > S1.end - 2.5 && frac((gx + 5) / 1.2) < .5) return 1
+    if (Math.abs(gx + 1.2) < .14 && frac(zg / 4) < .45) return .95
+    return .2 + .06 * (frac(zg / 2.3) < .5 ? 1 : 0)
   }
-  // the sky: brighter down at the horizon
-  return .9 + .1 * smoothstep(0, vy, y)
+  // the far skyline across the square, hazy; the sky above it
+  if (vy - y < skyline(x)) return .5
+  return .92 + .08 * smoothstep(0, vy, y)
 }
 
 // ── CORNER: a corner building at night, its lit corner in the middle ─────────
