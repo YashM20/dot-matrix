@@ -9,7 +9,7 @@
  *   vertical breaks at the split line and lines up when `d` reaches 0;
  * - the microprism collar: each dot looks through a tiny prism, alternating sides in a checker, so an unsharp image
  *   shimmers there and turns smooth when sharp;
- * - dark hairline rings round the circle and the collar, and the window's dark border.
+ * - hairline rings round the circle and the collar that dim the ground glass, and the window's dark border.
  * Whole dots only: every move is a whole number of lattice dots, so the halftone stays on its grid.
  */
 import { clamp, hash01 } from '../../engine/math'
@@ -30,8 +30,8 @@ export const C0 = 1, C1 = 55, R0 = 4, R1 = 41
 /** The split circle's centre in lattice units, its radius, the collar's outer radius (dots). */
 const MC = (CX - ORIGIN[0] + .5) / K - .5, MR = (CY - ORIGIN[1] + .5) / K - .5
 export const SPLIT = 6.4, COLLAR = 10.2
-/** Dark rings: [inner, outer) radius bands with no dots. */
-const RINGS: [number, number][] = [[SPLIT, SPLIT + .9], [COLLAR, COLLAR + .8]]
+/** Hairline rings: [inner, outer) radius bands where the scene shows at `RING` of its light. */
+const RINGS: [number, number][] = [[SPLIT, SPLIT + .9], [COLLAR, COLLAR + .8]], RING = .45
 
 /** Region of each dot: 0 off the window, 1 ground glass, 2 collar, 3 split top, 4 split bottom, 5 ring. */
 export const region = new Uint8Array(NX * NY)
@@ -93,9 +93,9 @@ export function compose(v: View, out: Float32Array): Float32Array {
   const s = split(d), m = Math.min(3, Math.round(Math.abs(d) * 9))
   for (let i = 0; i < out.length; i++) {
     const g = region[i]
-    if (g === 0 || g === 5) { out[i] = 0; continue }
+    if (g === 0) { out[i] = 0; continue }
     const c = i % NX
-    if (g === 1) out[i] = A[i] + (B[i] - A[i]) * w
+    if (g === 1 || g === 5) out[i] = (A[i] + (B[i] - A[i]) * w) * (g === 5 ? RING : 1)
     else if (g === 3 || g === 4) out[i] = sharp[i - c + Math.min(NX - 1, Math.max(0, c + (g === 3 ? s : -s)))]
     else {
       // the collar: a checker of tiny prisms, each looking a little to one side

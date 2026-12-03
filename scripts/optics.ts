@@ -71,8 +71,8 @@ export function opticsChecks(assert: Assert): void {
   assert('optics: off focus the two halves part sideways by whole dots, opposite ways, and line up at focus', parted && split(.3) >= 4 && tops[2] === bottoms[2], `top ${tops} bottom ${bottoms}`)
   compose({ scene: 0, d: 0, shimmer: 0 }, out)
   let same = true
-  for (let i = 0; i < out.length; i++) if (region[i] && region[i] !== 5 && out[i] !== sharp[i]) same = false
-  assert('optics: at focus the whole window is the sharp scene', same)
+  for (let i = 0; i < out.length; i++) if (region[i] && (region[i] === 5 ? !(out[i] < sharp[i] || !sharp[i]) : out[i] !== sharp[i])) same = false
+  assert('optics: at focus the whole window is the sharp scene, the hairline rings only dimmer', same)
 
   // ── input ──
   // the keys: the ring moves on from where the loop had it, by the key's step
