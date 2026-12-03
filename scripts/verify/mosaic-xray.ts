@@ -48,11 +48,13 @@ export function xrayChecks(assert: Assert): void {
   resetXray()
   const times = Array.from({ length: P * 4 }, (_, f) => f / 4), first = new Map<number, string>()
   for (const t of [...times].reverse()) first.set(t, hash(frame(t)))
-  let order = 0, wrap = 0, red = 0
+  let order = 0, wrap = 0, red = 0, out = 0
   const bad: string[] = []
   for (const t of times) {
     const d = frame(t), h = hash(d)
     if (h !== first.get(t)) order++
+    // every dot on the card (the rails' first dots once started left of it)
+    if (d.some(x => x.x < 0 || x.y < 0 || x.x > 144 * pitch || x.y > 144 * pitch)) out++
     const belt = hash(d, BELT_ROWS)
     if (hash(frame(t + P), BELT_ROWS) !== belt || (t % 3 === 0 && hash(frame(t + 200 * P), BELT_ROWS) !== belt)) { wrap++; if (bad.length < 3) bad.push(`t=${t}`) }
     // red only on the dashed box of a flag that is up
@@ -66,6 +68,7 @@ export function xrayChecks(assert: Assert): void {
   assert('xray: the same t gives the same dots in any call order', order === 0, `${order} frames differ`)
   assert('xray: above the readout t, t + 18 s and t + 3600 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
   assert('xray: red only on the dashed box of a flag that shows, and a red box whenever one shows', red === 0, `${red} frames: ${bad.join(' ')}`)
+  assert('xray: every dot of every frame lies on the card', out === 0, `${out} frames`)
   assert('xray: the belt moves', new Set(first.values()).size > P * 4 * .8, `${new Set(first.values()).size} distinct of ${P * 4}`)
   assert('xray: a flag shows only once its object is through the slit', times.every(t => flagsAt(t, new Set()).every(f => f.box[0] >= SLIT)))
 

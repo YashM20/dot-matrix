@@ -92,7 +92,7 @@ function xray(bags: Placed[], flags: Shown[]): Layer {
       const edge = r === b - pad || r === d + pad || col === a - pad || col === c + pad
       if (edge) steps[(r - y0) * COLS + col] = -1
     }
-    if (f.snap < 1) continue
+    if (!tagOn(f)) continue
     const [ta, tb, tc, td] = f.tag
     for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[(r - y0) * COLS + col] = -1
   }
@@ -104,6 +104,8 @@ function xray(bags: Placed[], flags: Shown[]): Layer {
   field.bounds = [0, y0, N, RAIL1 - 1]
   return { field, toneOf: (_, u, v) => TONES[at(u, v)] }
 }
+/** The caption tag shows once the box has snapped on, while the whole tag fits on the card. */
+const tagOn = (f: Shown) => f.snap >= 1 && f.tag[2] <= N
 /** The flag box's distance from the object: wide as it arrives, two cells once it has snapped on. */
 const pads = (f: Shown) => 2 + Math.round(6 * (1 - f.snap))
 
@@ -115,7 +117,7 @@ export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boo
   const newest = flags.reduce<Shown | undefined>((m, f) => (!m || f.box[0] < m.box[0] ? f : m), undefined)
   return [
     // the belt's two rails, their dots riding along with it
-    ...[RAIL0, RAIL1].map(y => layer(T.dotLine(-3 + (shift % 3), y, N, y, { spacing: 3, size: 1.1 }), 'faint')),
+    ...[RAIL0, RAIL1].map(y => layer(T.dotLine(0, y, N, y, { spacing: 3, size: 1.1, from: shift % 3 }), 'faint')),
     // the slit: lit where a bag is passing through it
     layer(T.dots(slit.filter(([x, y]) => !inBag(x + 1, y)), 1), 'mid'), layer(T.dots(slit.filter(([x, y]) => inBag(x + 1, y)), 1), 'value'),
     layer(T.dots([[SLIT - 1, RAIL0 - 3], [SLIT - 1, RAIL1 + 3]], 1.6), 'value'),
@@ -128,7 +130,7 @@ export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boo
       const pad = pads(f), [a, b, c, d] = f.box, [ta, tb] = f.tag
       return [
         layer(T.box(a - pad, b - pad, c - a + 1 + 2 * pad, d - b + 1 + 2 * pad, 2), f.cleared ? 'idle' : 'active'),
-        ...(f.snap < 1 ? [] : [layer(T.box(ta, tb, tagW(f.p.bag.flag.name), TAG_H, 2), 'idle'), layer(cap(f.p.bag.flag.name, ta + 4, tb + 3), 'value')]),
+        ...(!tagOn(f) ? [] : [layer(T.box(ta, tb, tagW(f.p.bag.flag.name), TAG_H, 2), 'idle'), layer(cap(f.p.bag.flag.name, ta + 4, tb + 3), 'value')]),
       ]
     }),
     // the readout: the belt, the bag count, the newest flag
