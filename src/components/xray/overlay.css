@@ -45,9 +45,9 @@
   font-weight: 600
 }
 
+/* placed by XRayTip (./tip.ts): beside the pointer on the side with room, inside the viewport (#502) */
 .xr-tip {
   position: absolute;
-  transform: translate(12px, 12px);
   min-width: 190px;
   padding: var(--space-2) var(--space-2);
   background: color-mix(in srgb, var(--panel) 94%, transparent);
@@ -55,18 +55,6 @@
   border-radius: var(--radius-ctl);
   color: var(--value);
   white-space: nowrap
-}
-
-.xr-tip--left {
-  transform: translate(calc(-100% - 12px), 12px)
-}
-
-.xr-tip--up {
-  transform: translate(12px, calc(-100% - 12px))
-}
-
-.xr-tip--left.xr-tip--up {
-  transform: translate(calc(-100% - 12px), calc(-100% - 12px))
 }
 
 .xr-tip b {
