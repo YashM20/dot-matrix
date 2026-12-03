@@ -13,6 +13,7 @@ import { workerPresetId } from '../../workers/client'
 import './overlay.css'
 import { flag } from '../../site/flags'
 import { fmt, probeDot, type DotProbe } from './probe'
+import { placeTip } from './tip'
 import { probes, setXR, xrState, type CardProbe } from './store'
 import type { XRayHook } from './useXRay'
 import { reducedMotion } from '../../site/motion'
@@ -203,7 +204,7 @@ export function XRayOverlay({ xr, preset, layers, data, grid, style, theme, anim
     <div ref={rootRef} className="xr-overlay" style={box ? { left: box.left, top: box.top, width: box.width, height: box.height } : { display: 'none' }} aria-hidden="true">
       <canvas ref={canvasRef} className="xr-grid" />
       <XRayHud stats={stats} animated={animated} cardFps={cardFps} grid={grid} />
-      {hover && <XRayTip hover={hover} box={box} />}
+      {hover && <XRayTip hover={hover} />}
     </div>
   )
 }
@@ -219,13 +220,25 @@ function XRayHud({ stats, animated, cardFps, grid }: { stats: { fps: number; dot
   </div>
 }
 
-/** The hovered dot's card: where it is, what lit it (value, size step, radius, tone, layer) and on which lattice. */
-function XRayTip({ hover, box }: { hover: { p: DotProbe; x: number; y: number }; box: { width: number; height: number } | null }) {
-  const tip = hover.p, flipX = !!box && hover.x > box.width * .55, flipY = !!box && hover.y > box.height * .6
+/**
+ * The hovered dot's card: where it is, what lit it (value, size step, radius, tone, layer) and on which lattice. It sits
+ * beside the pointer on the side with room and stays inside the viewport (`placeTip`, #502): measured and placed before
+ * paint, every render, as its text sets its size.
+ */
+function XRayTip({ hover }: { hover: { p: DotProbe; x: number; y: number } }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current, root = el?.parentElement
+    if (!el || !root) return
+    const r = root.getBoundingClientRect(), vp = document.documentElement
+    const at = placeTip(r.left + hover.x, r.top + hover.y, el.offsetWidth, el.offsetHeight, vp.clientWidth, vp.clientHeight)
+    el.style.left = `${at.left - r.left}px`; el.style.top = `${at.top - r.top}px`
+  })
+  const tip = hover.p
   // a rect cell (squares Q2) reads both factors and both half sides
   const [, , bw, bh] = tip.box, cell = bw === bh ? `${bw}×` : `${bw}×${bh}`, r = Math.abs(tip.ry - tip.r) > 5e-3 ? `${tip.r.toFixed(2)}×${tip.ry.toFixed(2)}` : tip.r.toFixed(2)
   const lattice = tip.kind === 'card' ? 'card lattice' : tip.kind === 'lattice' ? `lattice ${cell} ${bw === bh ? 'dot' : 'cell'}` : `site dot ${bw}×`
-  return <div className={`xr-tip${flipX ? ' xr-tip--left' : ''}${flipY ? ' xr-tip--up' : ''}`} style={{ left: hover.x, top: hover.y }}>
+  return <div ref={ref} className="xr-tip">
     <div className="xr-tip-dim">c{tip.col} r{tip.row} · u {fmt(tip.u)} v {fmt(tip.v)}</div>
     {tip.layer < 0 ? <div>empty cell · no layer lit</div> : <>
       <div>value <b>{fmt(tip.value)}</b>{tip.steps ? <> → size step <b>{tip.step}</b>/{tip.steps - 1}</> : <> (unquantized)</>} · r {r}px</div>

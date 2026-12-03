@@ -8,6 +8,8 @@
  * - Input: the controls fit the phone grid; a tap on the phone city switches the tower under it in the scene, and a
  *   drag on the phone glass wipes the glass under it. A form switch (DotCanvas reprobes the new form at t = 0) keeps the
  *   visitor's marks; a real clock restart still clears them.
+ * - Export (#502): at 390 px a card's actions (PNG, wallpaper maker) save the full 16:9 scene at the card's pitch, not
+ *   the phone crop; a card without a phone form exports what it shows.
  * Also alone: `pnpm exec tsx scripts/frames-phone.ts`.
  */
 import { cellU, latticeGrid, sampleLayers } from '../src/engine/sampler/gridSampler'
@@ -20,6 +22,8 @@ import { framesMarks, framesRain, resetFrames } from '../src/widgets/boards/fram
 import { citySwitches, framesCity, resetCity, towerUnder } from '../src/widgets/boards/frames-night-card'
 import { framesCrossing, resetCrossing } from '../src/widgets/boards/frames-crossing-card'
 import { W, Y0 } from '../src/widgets/boards/frames-skyline'
+import { exportArgs } from '../src/components/cardExport'
+import { layerSource } from '../src/export/source'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const PHONE_W = 390, DESK_W = 1280
@@ -118,6 +122,18 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   rain.layers(ctxOf(rain, .1)); rain.layers(ctxOf(rain, .2))
   assert('phone: a form switch keeps the wiped glass; a clock restart clears it', marked && !wiped(40 + rainX0), `${marked} kept`)
   resetFrames()
+
+  // export (#502): the args a phone card hands its actions are the wide scene's, so the saved picture is 16:9
+  for (const p of [framesRain, framesCity, framesCrossing]) {
+    const phone = atWidth(p, PHONE_W), pitch = phone.grid.pitch! * 2
+    const shown = { key: p.id, preset: phone, data: { ...p.defaults }, layers: withChrome(phone), grid: { ...phone.grid, pitch }, style: phone.style, theme: dot480, animated: !!p.animated }
+    const a = exportArgs(p, shown), src = layerSource(a.layers, a.grid, a.style, a.theme, a.data)
+    const right = Math.max(...src.frame(2).filter(d => d.r > 0).map(d => d.x))
+    assert(`export: ${p.id} at ${PHONE_W} px saves the full ${p.grid.cols} × ${p.grid.rows} scene`, a.preset === p && src.width === p.grid.cols * pitch && src.height === p.grid.rows * pitch && right > phone.grid.cols * pitch,
+      `${src.width} × ${src.height} px, dots to x ${right.toFixed(0)}`)
+  }
+  const plain = all.find(p => !p.narrow)!, args = { key: plain.id, preset: plain, data: {}, layers: withChrome(plain), grid: plain.grid, style: plain.style, theme: dot480, animated: false }
+  assert('export: a card without a phone form exports what it shows', exportArgs(plain, args) === args)
 }
 
 const self = process.argv[1]?.replace(/\\/g, '/')

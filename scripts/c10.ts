@@ -1,6 +1,7 @@
 /**
  * C10 checks in Node (no browser): the X-ray probe agrees with the sampler, the time machine clock
- * seeks while paused, every card's remix program compiles as Field IR, and the palette's fuzzy rank.
+ * seeks while paused, every card's remix program compiles as Field IR, the palette's fuzzy rank, and the dot
+ * tooltip's place (#502: inside the viewport at 390 px for a dot on the card's right).
  * `pnpm verify` runs them through `c10Checks()`; standalone:
  *   npx tsx scripts/c10.ts
  */
@@ -13,6 +14,7 @@ import { probeDot } from '../src/components/xray/probe'
 import { remixProgram } from '../src/components/xray/remix'
 import { compileSource } from '../src/components/dwitter/program'
 import { rank } from '../src/components/palette/fuzzy'
+import { placeTip, TIP_EDGE } from '../src/components/xray/tip'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 
@@ -88,6 +90,21 @@ export function c10Checks(check: Assert) {
     check('fuzzy: substring first', rank(items, 'queen')[0]?.item.text === 'Level 07 · lv-queen')
     check('fuzzy: scattered subsequence', rank(items, 'tgxr')[0]?.item.text === 'Toggle X-ray on every card')
     check('fuzzy: no match → empty', rank(items, 'zzzq').length === 0)
+  }
+
+  // 5. the dot tooltip stays inside the viewport (#502): a 390 px phone with a card from 8 to 382 px, a 230 × 64 px tip
+  {
+    const vw = 390, vh = 844, w = 230, h = 64, inside = (x: number, y: number) => {
+      const { left, top } = placeTip(x, y, w, h, vw, vh)
+      return left >= TIP_EDGE && top >= TIP_EDGE && left + w <= vw - TIP_EDGE && top + h <= vh - TIP_EDGE
+    }
+    const out: string[] = []
+    for (const x of [10, 100, 195, 290, 360, 381]) for (const y of [20, 400, 830]) if (!inside(x, y)) out.push(`${x},${y}`)
+    check("x-ray tip: inside the viewport at 390 px wherever the dot is, the card's right included", !out.length, out.join(' '))
+    check('x-ray tip: right of the pointer where it has room', placeTip(40, 100, w, h, vw, vh).left === 52)
+    check('x-ray tip: left of the pointer on a dot near the right', placeTip(360, 100, w, h, vw, vh).left === 360 - 12 - w)
+    check('x-ray tip: above the pointer near the bottom', placeTip(40, 820, w, h, vw, vh).top === 820 - 12 - h)
+    check("x-ray tip: on a desktop, right of a dot past the card's middle", placeTip(700, 300, w, h, 1280, 800).left === 712)
   }
 }
 
