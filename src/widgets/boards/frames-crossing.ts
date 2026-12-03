@@ -9,7 +9,7 @@
  *   shaded once: noon, a low golden light, and dusk, when the sun sits behind it and only the rims catch the light.
  * - A tree line on the horizon, fields, utility poles with their wires sagging across the sky.
  * - The track across the frame, the road running up to it and away, the crossing signal (bell, the X sign, two
- *   lamps) and its barrier on the near side.
+ *   lamps) on the right, and on the near side a barrier hinged on its machine at the road's left edge.
  *
  * The crossing runs on a 14 s timeline (`crossingAt`): the lamps and the bell start, the barrier drops, a train
  * passes, the barrier lifts. The loop plays it once every 24 s; a visitor can call one more.
@@ -25,8 +25,8 @@ import { H, W } from './frames-skyline'
 
 /** Loop length (s); the crossing's timeline (s), and the loop time it starts at. */
 export const P = 24, SEQ = 14, LOOP_AT = 23
-/** Rows: the cloud's flat base, the horizon, the far and near rails, the barrier's pivot. */
-export const BASE = 52, HORIZON = 64, RAIL_F = 71, RAIL_N = 77, PIVOT: [number, number] = [167, 80]
+/** Rows: the cloud's flat base, the horizon, the far and near rails. */
+export const BASE = 52, HORIZON = 64, RAIL_F = 71, RAIL_N = 77
 /** The road: its centre column and its half width at row y (it vanishes just above the horizon). */
 export const ROAD_X = 110
 export const roadHalf = (y: number) => Math.max(0, 58 * (y - 58) / 39)
@@ -35,8 +35,8 @@ export const TRAIN = 232, ROOF = 49, FLOOR = 74, WIN: [number, number] = [55, 59
 /** The signal: the pole's left column (it is three wide), bell, X sign centre, the two lamps (scene cells). */
 export const POLE = 149, BELL: [number, number] = [150, 13], XSIGN: [number, number] = [150, 27]
 export const LAMPS: [number, number][] = [[140, 42], [160, 42]]
-/** The barrier's length (cells). */
-export const ARM = 88
+/** The barrier: its pivot on the machine at the road's left edge, its length (cells), how far it lifts (radians). */
+export const PIVOT: [number, number] = [72, 80], ARM = 48, LIFT = 62 * Math.PI / 180
 
 // ── the timeline ──────────────────────────────────────────────────────────────
 /** One moment of the crossing: the lit lamp (-1 none), the bell's beat (-1 quiet), the barrier (1 up, 0 down), the train's front (null: none). */
@@ -65,15 +65,12 @@ export const shadowX = (lt: number) => (lt < 12 ? -999 : -70 + (lt - 12) / 12 * 
 export const CR = BASE + 2
 /** A billow: centre, radius and how far it stands forward (cells). */
 type Billow = [x: number, y: number, r: number, z: number]
-/** The big billows, by hand: the main tower in tiers up to its domes, a smaller tower left, low ones either side. */
+/** The big billows, by hand: the main tower in tiers from a wide base up to its lit domes near the top of the frame, a smaller tower left. */
 const BODY: [number, number, number][] = [
-  [90, 46, 10], [106, 44, 12], [122, 44, 12], [138, 45, 11], [154, 47, 9], [166, 49, 6], [76, 48, 8],
-  [96, 38, 9], [113, 35, 11], [129, 36, 10], [145, 40, 8], [84, 42, 6],
-  [106, 25, 9], [120, 22, 10], [132, 28, 7],
-  [112, 13, 8], [124, 12, 7], [103, 16, 6],
-  [117, 5, 6], [108, 7, 4.5],
-  [40, 46, 8], [29, 48, 6], [51, 47, 6], [42, 36, 7], [35, 30, 5], [47, 29, 5], [41, 23, 4.5],
-  [176, 47, 5], [186, 45, 5], [168, 48, 4], [62, 48, 5],
+  [68, 48, 6], [82, 46, 9], [99, 45, 11], [118, 44, 12], [136, 45, 10], [151, 47, 8], [164, 49, 5],
+  [104, 35, 10], [121, 34, 10], [112, 26, 10], [100, 19, 7], [125, 21, 8],
+  [101, 14, 7], [115, 12, 8], [129, 15, 6.5],
+  [38, 46, 8], [27, 48, 6], [50, 47, 6], [40, 36, 7], [33, 30, 5], [46, 29, 5], [40, 23, 4.5],
 ]
 const billows: Billow[] = []
 /** A billow and, on its upper rim, a few smaller ones (and those again), so the surface piles up like cauliflower. */
@@ -90,7 +87,8 @@ function pile(x: number, y: number, r: number, z: number, depth: number, seed: n
     pile(sx, sy, sr, sz, depth - 1, seed * 7 + k + 1)
   }
 }
-for (const [i, [x, y, r]] of BODY.entries()) pile(x, y, r, r * .25 * hash01(i, 2, 4584), 2, 4590 + i)
+// the small billows stand as far forward as the big ones, so the domes up top are not left in the creases' shade
+for (const [i, [x, y, r]] of BODY.entries()) pile(x, y, r, Math.max(0, 12 - r) + r * .25 * hash01(i, 2, 4584), 2, 4590 + i)
 /** The base: flat, a cell or two of give along it. */
 export const baseAt = (x: number) => BASE - 1 + 1.4 * fbm2(x / 11, .5, 2, 4585)
 
@@ -132,18 +130,22 @@ export const cloud = { cover: new Float32Array(W * CR), noon: new Float32Array(W
     }
     return 0
   }
-  /** One sunlit look: lambert from the light module, the billows' shadows, the belly darkening toward the base. */
+  /**
+   * One sunlit look: lambert from the light module, wrapped (half lambert, from the lit and the unlit side), so a
+   * billow's terminator is a soft ramp instead of a hard line; the billows' shadows; the belly darker toward the base.
+   */
+  const back = createRaster(grid)
   const lit = (into: Float32Array, L: Vec3, amb: number, gain: number, shade: number) => {
-    lambert(nr, L, { into: dif })
+    lambert(nr, L, { into: dif }); lambert(nr, [-L[0], -L[1], -L[2]], { into: back })
     for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x
       if (!cloud.cover[i]) continue
       if (cloud.cover[i] < 1) { into[i] = amb + .4 * gain; continue }
-      const belly = smoothstep(baseAt(x) - 18, baseAt(x), y)
-      into[i] = clamp((amb + gain * dif.data[i] * (1 - shade * shadowed(x, y, L))) * crease(i) * (1 - .5 * belly))
+      const belly = smoothstep(baseAt(x) - 16, baseAt(x), y), hl = .5 + .5 * (dif.data[i] - back.data[i]), wrap = hl * Math.sqrt(hl)
+      into[i] = clamp((amb + gain * wrap * (1 - shade * shadowed(x, y, L))) * crease(i) * (1 - .4 * belly))
     }
   }
-  lit(cloud.noon, [-.5, -.55, .68], .12, 1.12, 0)
+  lit(cloud.noon, [-.4, -.7, .6], .14, 1.1, 0)
   lit(cloud.gold, [-.85, -.25, .46], .1, 1.12, .3)
   // dusk: the sun behind the cloud, low on the left. The body goes dark; the rims facing the sun glow, most where the
   // cloud is thin (the fringe and the cells near its edge); the base catches a little of the glow below
@@ -160,9 +162,6 @@ export const cloud = { cover: new Float32Array(W * CR), noon: new Float32Array(W
 // ── the ground ────────────────────────────────────────────────────────────────
 /** The top row of the tree line at column x: rounded crowns over a slow swell. */
 export const treeTop = (x: number) => 58.5 + 2.2 * fbm2(x / 16, 1.5, 2, 4560) - 1.6 * (.5 - .5 * dcos(x * 1.1 + 2.4 * fbm2(x / 5, 2.5, 1, 4561)))
-/** Grass texture (0 to 1) per scene cell, static. */
-export const GRASS = new Float32Array(W * H)
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) GRASS[y * W + x] = clamp(.5 + .9 * fbm2(x / 6, y / 2.2, 3, 4562) + .25 * (hash01(x, y, 4563) - .5))
 
 // ── poles and wires ───────────────────────────────────────────────────────────
 /** Utility poles: column, top row, foot row, crossarms as [row, half width]. Nearest first. */

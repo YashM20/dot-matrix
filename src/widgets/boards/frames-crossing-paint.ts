@@ -5,8 +5,8 @@
  * time of day, so it is painted once per step of the dusk slider and copied each frame. Then, back to front: the
  * train, the near pole, the crossing signal, the barrier, and the cloud shadow over the ground.
  *
- * Card cells carry nearly all of it. The near grass is a 2-cell lattice of bigger tufts; the signal's lamps and the
- * train's head light are big dots on their own sites. Near things over a bright cloud get a one-cell dark halo, and
+ * Card cells carry all of it but the signal's lamps and the train's head light, big dots on their own sites. The fields
+ * are a few deliberate marks: two dotted rows far off, then furrows running to the road's vanishing point. Near things over a bright cloud get a one-cell dark halo, and
  * the far poles and wires show as dark lines across it, so they read as silhouettes.
  *
  * Tones: white and greys only. The one red is the lit crossing lamp: one big dot, on one lamp at a time.
@@ -18,7 +18,7 @@ import { dcos, dsin } from '../../engine/noise/dmath'
 import { fbm2 } from '../../engine/noise/gradient'
 import { FULL, H, W, Y0, checkCrop, cropSites, type Crop } from './frames-skyline'
 import {
-  ARM, BELL, CR, GRASS, HORIZON, LAMPS, PIVOT, POLE, RAIL_F, RAIL_N, ROAD_X, XSIGN,
+  ARM, BELL, CR, HORIZON, LAMPS, LIFT, PIVOT, POLE, RAIL_F, RAIL_N, ROAD_X, XSIGN,
   cloud, poles, roadHalf, treeTop, wireCells, type Crossing,
 } from './frames-crossing'
 import { train } from './frames-crossing-train'
@@ -29,12 +29,8 @@ const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle',
 const FAINT = 1, GREY = 2, IDLE = 3, VALUE = 4
 /** One step down the ladder, for the cloud shadow. */
 const DOWN = [0, 0, FAINT, GREY, IDLE]
-export const K = 2
-const LC = COLS / K, LR = Math.floor((ROWS - Y0) / K)
-/** Scene rows from which the near grass is a lattice of tufts. */
-const NEAR_Y = 86
-const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS), lat = new Float32Array(LC * LR)
-const base = { key: -1, fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS), lat: new Float32Array(LC * LR) }
+const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS)
+const base = { key: -1, fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS) }
 type Pt = [number, number]
 /** Big dots this frame: the red lamp, the dark lamp, the train's head light. */
 export const big: Record<'r' | 'g' | 'v', Pt[]> = { r: [], g: [], v: [] }
@@ -55,8 +51,16 @@ const toneOf = (v: number) => (v > .8 ? VALUE : v > .56 ? IDLE : v > .3 ? GREY :
 /** The weights of the three looks at time of day s (0 noon, .5 golden, 1 dusk). */
 const looks = (s: number): [number, number, number] => (s <= .5 ? [1 - 2 * s, 2 * s, 0] : [0, 2 - 2 * s, 2 * s - 1])
 const TREE = Float32Array.from({ length: W }, (_, x) => treeTop(x))
-/** Is scene cell (x, y) of the near grass on the lattice (not the road, not the feet of the near pole or the signal)? */
-const tuft = (x: number, y: number) => y >= NEAR_Y && Math.abs(x + .5 - ROAD_X) > roadHalf(y) + 1 && !(x >= 145 && x <= 175) && !(x >= 18 && x <= 26)
+/** Is scene cell (x, y) clear of the road and of the feet of the near pole, the barrier's machine and the signal? */
+const open = (x: number, y: number) => Math.abs(x + .5 - ROAD_X) > roadHalf(y) + 1 && !(x >= 18 && x <= 26) && !(x >= PIVOT[0] - 9 && x <= PIVOT[0] + 2) && !(x >= POLE - 3 && x <= POLE + 5)
+/** The furrows run to the road's vanishing point, FURROW apart (in cells per row below it), from just off the road's edges. */
+const VANISH = 58, EDGE = 58 / 39, FURROW = .6
+/** How far (cells, across) scene point (x, y) is from the nearest furrow, against the furrow's half width there. */
+function furrow(x: number, y: number): number {
+  const d = y - VANISH, side = Math.abs(x - ROAD_X) / d - EDGE, n = Math.round(side / FURROW)
+  if (n < 1) return 9
+  return Math.abs(side - n * FURROW) * d / Math.max(.5, (EDGE + n * FURROW) / 2)
+}
 
 // ── the still part, per time of day ──────────────────────────────────────────
 function sky(s: number) {
@@ -87,13 +91,13 @@ function ground(s: number) {
     if (stbn(x, y, 3) < (edge ? .95 : .85)) put(x, y, edge ? .7 : .55, edge && s < .6 ? GREY : FAINT)
   }
   for (let y = HORIZON + 1; y < H; y++) for (let x = 0; x < W; x++) {
-    const g = GRASS[y * W + x], near = smoothstep(HORIZON, H, y), off = Math.abs(x + .5 - ROAD_X), hw = roadHalf(y), road = off < hw
+    const off = Math.abs(x + .5 - ROAD_X), hw = roadHalf(y), road = off < hw
     if (y >= RAIL_F - 1 && y <= RAIL_N + 1) {
       // the track: ballast, sleepers, the two rails (glinting at dusk); a smooth deck where the road crosses
       if (y === RAIL_F || y === RAIL_N) { const glint = s > .5 && hash01(x, y, 4571) < .5 * s; put(x, y, glint ? .95 : .8, glint || (y === RAIL_N && s < .6) ? VALUE : IDLE) }
       else if (road) put(x, y, .7, stbn(x, y, 5) < .5 * light ? GREY : FAINT)
       else if (x % 4 === 0 && y > RAIL_F && y < RAIL_N) put(x, y, .75, s < .6 ? GREY : FAINT)
-      else if (stbn(x, y, 5) < .62) put(x, y, .45 + .2 * stbn(x, y, 10), FAINT)
+      else if ((y === RAIL_F - 1 || y === RAIL_N + 1) && x % 2 === 0) put(x, y, .5, FAINT)
       continue
     }
     if (road) {
@@ -103,19 +107,12 @@ function ground(s: number) {
       else if (off < (y > 86 ? 1 : .6) && Math.floor(z / 5) % 2 === 0) put(x, y, .85, s < .6 ? VALUE : IDLE)
       else if ((y === 84 || y === 85) && x < ROAD_X - 1) put(x, y, .85, s < .6 ? VALUE : IDLE)
       else if (y === 67 && x > ROAD_X + 1) put(x, y, .75, IDLE)
-      else if (stbn(x, y, 6) < .1) put(x, y, .4, FAINT)
       continue
     }
-    // fields: crop rows far off, tufts nearer, brighter where the grass catches the sun
-    if (tuft(x, y)) continue
-    if (stbn(x, y, 4) < .42 + .5 * g) { const v = .5 + .4 * g * (.5 + .5 * near), lit = g * light; put(x, y, v, lit > .66 ? IDLE : lit > .36 ? GREY : FAINT) }
-  }
-  // the near grass: big tufts on the lattice
-  for (let j = NEAR_Y / K; j < LR; j++) for (let i = 0; i < LC; i++) {
-    const x = i * K, y = j * K
-    if (!tuft(x, y) || !tuft(x + 1, y)) continue
-    const g = GRASS[y * W + x]
-    if (stbn(i, j, 7) < .3 + .6 * g) lat[j * LC + i] = (.35 + .6 * g) * light
+    if (!open(x, y)) continue
+    // the far meadow: two dotted rows; nearer, the furrows
+    if (y < RAIL_F) { if ((y === 66 && x % 3 === 0) || (y === 68 && x % 2 === 0)) put(x, y, .45, FAINT); continue }
+    if (furrow(x + .5, y + .5) < 1) put(x, y, .55, s < .6 ? GREY : FAINT)
   }
 }
 
@@ -129,9 +126,9 @@ function far() {
 }
 
 function paintBase(s: number) {
-  fine.fill(0); tone.fill(0); lat.fill(0)
+  fine.fill(0); tone.fill(0)
   sky(s); ground(s); far()
-  base.fine.set(fine); base.tone.set(tone); base.lat.set(lat)
+  base.fine.set(fine); base.tone.set(tone)
 }
 
 // ── the near things ───────────────────────────────────────────────────────────
@@ -155,7 +152,7 @@ function nearPole() {
   }
 }
 
-/** The crossing signal: bell, X sign, the lamp bracket and housings, the mechanism box. */
+/** The crossing signal: bell, X sign, the lamp bracket and housings. */
 function signal() {
   for (let y = BELL[1] + 2; y < 93; y++) {
     // black and yellow bands low on the pole
@@ -181,22 +178,25 @@ function signal() {
     else if (r <= 5.4) near(x, y, .85, FAINT)
     else if (r <= 6.8 && y < ly - 1) near(x, y, .88, IDLE)
   }
-  // the mechanism box at the pole's foot
-  for (let y = 72; y < 92; y++) for (let x = PIVOT[0] - 4; x <= PIVOT[0] + 3; x++) {
-    const edge = y === 72 || y === 91 || x === PIVOT[0] - 4 || x === PIVOT[0] + 3
-    near(x, y, edge ? .88 : .7, edge ? GREY : FAINT)
-  }
 }
 
-/** The barrier: a striped arm swinging from the pivot (1 up, 0 down), its counterweight behind. */
+/**
+ * The barrier at the road's left edge: its machine (a box, the pivot near its top), and the striped arm hinged there,
+ * across the near lane when down (0) and lifted to a steep slant when up (1), its counterweight on the short end.
+ */
 function barrier(arm: number) {
-  const a = arm * Math.PI / 2, ca = dcos(a), sa = dsin(a), [px, py] = PIVOT
-  for (let k = -7; k <= ARM; k += .5) {
-    const x = px - k * ca, y = py - k * sa
+  const [px, py] = PIVOT
+  for (let y = py - 2; y <= py + 11; y++) for (let x = px - 6; x <= px + 1; x++) {
+    const edge = y === py - 2 || y === py + 11 || x === px - 6 || x === px + 1
+    near(x, y, edge ? .88 : .7, edge ? GREY : FAINT)
+  }
+  const a = arm * LIFT, ca = dcos(a), sa = dsin(a)
+  for (let k = -6; k <= ARM; k += .5) {
+    const x = px + k * ca, y = py - k * sa
     for (const p of [0, 1]) {
-      const cx = Math.round(x - p * sa), cy = Math.round(y + p * ca)
+      const cx = Math.round(x + p * sa), cy = Math.round(y + p * ca)
       if (k <= 0) near(cx, cy, .88, GREY)
-      else { const stripe = Math.floor(k / 5) % 2 === 0; near(cx, cy, .92, stripe ? VALUE : FAINT) }
+      else { const stripe = Math.floor(k / 5) % 2 === 0; near(cx, cy, .92, stripe ? VALUE : GREY) }
     }
   }
   near(px, py, 1, VALUE)
@@ -211,14 +211,13 @@ function shadow(cx: number) {
     const hw = shadowHalf(y), x0 = Math.max(0, Math.ceil(cx - hw)), x1 = Math.min(W - 1, Math.floor(cx + hw))
     for (let x = x0; x <= x1; x++) { const i = at(x, y); fine[i] *= .55; tone[i] = DOWN[tone[i]] }
   }
-  for (let j = Math.ceil(57 / K); j < LR; j++) for (let i = 0; i < LC; i++) if (Math.abs(i * K + 1 - cx) < shadowHalf(j * K)) lat[j * LC + i] *= .55
 }
 
 /** Paint one frame: time of day s (0 noon to 1 dusk), the crossing's moment c, the shadow's column, the frame index. */
 export function paintCrossing(s: number, c: Crossing, shadowAt: number, fi: number) {
   const key = Math.round(clamp(s) * 40), sk = key / 40
   if (base.key !== key) { paintBase(sk); base.key = key }
-  fine.set(base.fine); tone.set(base.tone); lat.set(base.lat)
+  fine.set(base.fine); tone.set(base.tone)
   big.r.length = 0; big.g.length = 0; big.v.length = 0
   if (c.front !== null) train(c.front, fi, sk, put, big.v)
   late = sk > .6
@@ -232,19 +231,14 @@ export function paintCrossing(s: number, c: Crossing, shadowAt: number, fi: numb
   shadow(shadowAt)
 }
 
-const latTone = (x: number): Tone => (x > .75 ? 'idle' : x > .5 ? 'mid' : 'faint')
 /** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */
 function view(crop: Crop) {
-  checkCrop(crop, K)
+  checkCrop(crop, 1)
   const { x0, cols } = crop
-  const lc = Math.floor(cols / K), lx = x0 / K
-  const latAt = (u: number, v: number) => Math.round(v * (LR - 1)) * LC + lx + Math.round(u * (lc - 1))
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
-  const latField: Field = (u, v) => { const x = lat[latAt(u, v)] ?? 0; return x < .12 ? 0 : x }
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[tone[fineAt(u, v)] ?? 0]
   const shift = (sites: Pt[]) => cropSites(crop, sites)
   return (): Layer[] => [
-    { field: latField, lattice: K, origin: [0, Y0], toneOf: latTone },
     { field: fineField, toneOf: fineToneOf },
     { field: () => .95, sites: shift(big.v), size: 1.6, tone: 'value' },
     { field: () => .75, sites: shift(big.g), size: 2.2, tone: 'mid' },
@@ -252,7 +246,7 @@ function view(crop: Crop) {
   ]
 }
 const views = new Map<string, () => Layer[]>()
-/** The painted frame as layers for `crop`: the near grass lattice, the card cells, then the big dots. */
+/** The painted frame as layers for `crop`: the card cells, then the big dots. */
 export function crossingLayers(crop: Crop = FULL): Layer[] {
   const key = `${crop.x0}:${crop.cols}`
   let v = views.get(key)

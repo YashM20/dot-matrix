@@ -25,8 +25,8 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 const PHONE_W = 390, DESK_W = 1280
 const pointer = (x: number, y: number, down: boolean, t: number, id = 1): Pointer => ({ id, x, y, inside: true, down, tDown: t, tUp: down ? 0 : t, vx: 0, vy: 0, pressure: down ? .5 : 0 })
 const ctxOf = (p: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...p.defaults, ...extra.data } })
-/** The card-cell and lattice layers of a frame (the ones without sites, after the readout), and the site layers. */
-const parts = (ls: Layer[]) => ({ lat: ls.find(l => l.lattice && !l.sites)!, fine: ls.find(l => !l.lattice && !l.sites && l.toneOf)!, sites: ls.filter(l => l.sites) })
+/** The card-cell and lattice layers of a frame (the ones without sites, after the readout; a card may have no lattice), and the site layers. */
+const parts = (ls: Layer[]) => ({ lat: ls.find(l => l.lattice && !l.sites), fine: ls.find(l => !l.lattice && !l.sites && l.toneOf)!, sites: ls.filter(l => l.sites) })
 
 /** Phone vs wide at time t: cells that differ, sites off the grid, and dots drawn outside the card. */
 function crop(p: WidgetPreset, t: number) {
@@ -35,16 +35,17 @@ function crop(p: WidgetPreset, t: number) {
     for (let x0 = 0; x0 + g.cols <= p.grid.cols; x0 += 2) if (same(x0)) return x0
     return -1
   }
-  const n = parts(phone.layers(ctxOf(phone, t))), nf = n.fine.field, nl = n.lat.field, nt = n.fine.toneOf!, sites = n.sites.flatMap(l => l.sites!)
-  const w = parts(p.layers(ctxOf(p, t))), wf = w.fine.field, wl = w.lat.field, wt = w.fine.toneOf!
-  const sub = latticeGrid(g, 2, n.lat.origin), wsub = latticeGrid(p.grid, 2, w.lat.origin)
+  const n = parts(phone.layers(ctxOf(phone, t))), nf = n.fine.field, nl = n.lat?.field, nt = n.fine.toneOf!, sites = n.sites.flatMap(l => l.sites!)
+  const w = parts(p.layers(ctxOf(p, t))), wf = w.fine.field, wl = w.lat?.field, wt = w.fine.toneOf!
+  const sub = latticeGrid(g, 2, n.lat?.origin), wsub = latticeGrid(p.grid, 2, w.lat?.origin)
   function same(x0: number, count = false) {
     let bad = 0
     for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
       const u = cellU(c, g.cols), v = cellU(r, g.rows), wu = cellU(c + x0, p.grid.cols)
       if (nf(u, v) !== wf(wu, v) || nt(nf(u, v), u, v) !== wt(wf(wu, v), wu, v)) { if (!count) return false; bad++ }
     }
-    for (let r = 0; r < sub.rows; r++) for (let c = 0; c < sub.cols; c++) {
+    if (!nl !== !wl) { if (!count) return false; bad++ }
+    if (nl && wl) for (let r = 0; r < sub.rows; r++) for (let c = 0; c < sub.cols; c++) {
       const u = cellU(c, sub.cols), v = cellU(r, sub.rows), wu = cellU(c + x0 / 2, wsub.cols)
       if (nl(u, v) !== wl(wu, v)) { if (!count) return false; bad++ }
     }

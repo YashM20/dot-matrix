@@ -4,7 +4,10 @@
  * - Determinism: the same t gives the same dots in any call order.
  * - The loop: t, t + 24 s and t + 3600 s give bit-equal dots, every frame of a loop; the loop moves.
  * - The one red: never more than one red dot, on a lamp; one in every frame the lamps flash, none when quiet.
- * - The cloud: tops brighter than the bellies at noon; at dusk the rims glow over a dark body.
+ * - The cloud: tops brighter than the bellies at noon; at dusk the rims glow over a dark body; it towers (its top in the
+ *   frame near the top, the middle of the sky filled).
+ * - The still: the ground is calm (no stray dot alone, under 2000 marks; it had about 3200 with 20 strays); the raised
+ *   barrier leans off its pivot like an arm instead of standing up like a second post.
  * - Call: a tap on a quiet crossing calls a train (lamps, barrier, the train), a tap during a crossing does nothing,
  *   and the card comes back to the loop's own frame once the call and the loop's held-back train are over. Space on
  *   the crossing calls one too.
@@ -22,7 +25,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { atWidth, withChrome, type WidgetContext, type WidgetPreset } from '../src/widgets/types'
-import { CR, LAMPS, P, SEQ, cloud, crossingAt, loopSeq } from '../src/widgets/boards/frames-crossing'
+import { BASE, CR, LAMPS, LIFT, P, PIVOT, SEQ, cloud, crossingAt, loopSeq } from '../src/widgets/boards/frames-crossing'
 import { crossLoop, crossingCall, crossingPlaying, framesCrossing, resetCrossing } from '../src/widgets/boards/frames-crossing-card'
 import { W, Y0 } from '../src/widgets/boards/frames-skyline'
 
@@ -79,6 +82,20 @@ export function crossingChecks(assert: Assert): void {
   top /= nt; low /= nl; rim /= nr; body /= nb
   assert('crossing: at noon the cloud\'s tops are brighter than its belly', top > low + .2, `tops ${top.toFixed(2)}, belly ${low.toFixed(2)}`)
   assert('crossing: at dusk the cloud is rim-lit (its edge glows over a dark body)', rim > 1.6 * body && body < .45, `rim ${rim.toFixed(2)}, body ${body.toFixed(2)}`)
+  // a tower, not a low band: its top within the frame's first rows (not cut by the edge), the middle third of the sky over the base mostly cloud
+  let topRow = -1, middle = 0
+  for (let y = 0; y < BASE && topRow < 0; y++) for (let x = 0; x < W; x++) if (cloud.cover[y * W + x] === 1) { topRow = y; break }
+  for (let y = 0; y < BASE; y++) for (let x = 64; x < 128; x++) if (cloud.cover[y * W + x]) middle++
+  assert('crossing: the cloud towers (its top in the frame near the top, the middle of the sky filled)', topRow >= 1 && topRow <= 6 && middle > .55 * 64 * BASE, `top row ${topRow}, ${(100 * middle / (64 * BASE)).toFixed(0)} % of the middle`)
+
+  // the still: a calm ground (below the trees), and the raised barrier leaning like an arm (a row below the horizon, clear of the trees)
+  resetCrossing()
+  const quiet = frame(0, { reducedMotion: true }).filter(d => d.r > 0).map(d => [Math.floor(d.x / pitch), Math.floor(d.y / pitch) - Y0])
+  const cells = new Set(quiet.map(([x, y]) => y * W + x)), ground = quiet.filter(([, y]) => y >= 65)
+  const alone = ground.filter(([x, y]) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if ((i || j) && cells.has((y + j) * W + x + i)) return false; return true }).length
+  const row = PIVOT[1] - 15, armX = Math.round(PIVOT[0] + 15 / Math.tan(LIFT)), onRow = quiet.filter(([, y]) => y === row).map(([x]) => x)
+  assert('crossing: the ground is calm (no stray dot alone, a few deliberate marks)', alone === 0 && ground.length < 2000, `${alone} alone, ${ground.length} marks`)
+  assert('crossing: the raised barrier leans off its pivot like an arm (not a post over it)', onRow.some(x => Math.abs(x - armX) <= 1) && !onRow.some(x => Math.abs(x - PIVOT[0]) <= 1), `row ${row}: ${onRow.filter(x => Math.abs(x - PIVOT[0]) < 14).join(' ')}`)
 
   // call: a tap on a quiet crossing calls a train; the loop's own train waits; then the loop's frame comes back
   resetCrossing()
