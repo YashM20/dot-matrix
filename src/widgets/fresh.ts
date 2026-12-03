@@ -16,6 +16,7 @@
 /** Cards each release added. */
 const ADDED: Readonly<Record<string, readonly string[]>> = {
   '0.20': ['arc-knock', 'arc-hopline', 'arc-poise', 'lv-crest', 'world-iss', 'world-quakes', 'world-daynight', 'tree-timelines', 'frames-rain', 'frames-city'],
+  '0.21': ['frames-crossing'],
 }
 /** Cards each release reworked on screen (their goldens moved in a board refinement PR). */
 const UPDATED: Readonly<Record<string, readonly string[]>> = {
