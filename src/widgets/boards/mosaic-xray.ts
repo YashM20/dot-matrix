@@ -104,11 +104,12 @@ function lookOf(bag: Bag): Look {
   return l
 }
 function xray(bags: Placed[], flags: Shown[]): Layer {
-  const y0 = RAIL0 + 1, rows = RAIL1 - RAIL0 - 1, steps = new Int8Array(COLS * rows).fill(-1), sizes = new Float32Array(COLS * rows)
+  // whole-card arrays (row r of the card at r * COLS), so the sampler reads them straight (`Field.cells`)
+  const y0 = RAIL0 + 1, steps = new Int8Array(COLS * COLS).fill(-1), sizes = new Float32Array(COLS * COLS)
   for (const { bag, x } of bags) {
     const l = lookOf(bag), c0 = Math.max(0, x), c1 = Math.min(COLS, x + bag.w)
     for (let r = 0; r < bag.h; r++) {
-      const row = (bag.y + r - y0) * COLS, src = r * bag.w - x
+      const row = (bag.y + r) * COLS, src = r * bag.w - x
       for (let c = c0; c < c1; c++) {
         const j = src + c, i = row + c
         if (c < SLIT) { steps[i] = l.pre[j]; sizes[i] = l.preSize[j]; continue }
@@ -124,18 +125,20 @@ function xray(bags: Placed[], flags: Shown[]): Layer {
     const pad = pads(f), [a, b, c, d] = f.box
     for (let r = Math.max(y0, b - pad); r <= Math.min(RAIL1 - 1, d + pad); r++) for (let col = Math.max(0, a - pad); col <= Math.min(N, c + pad); col++) {
       const edge = r === b - pad || r === d + pad || col === a - pad || col === c + pad
-      if (edge) steps[(r - y0) * COLS + col] = -1
+      if (edge) steps[r * COLS + col] = -1
     }
     if (!tagOn(f)) continue
     const [ta, tb, tc, td] = f.tag
-    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[(r - y0) * COLS + col] = -1
+    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[r * COLS + col] = -1
   }
+  for (let i = 0; i < sizes.length; i++) if (steps[i] < 0) sizes[i] = 0
   const at = (u: number, v: number) => {
-    const c = Math.round(u * N), r = Math.round(v * N) - y0
-    return c < 0 || c > N || r < 0 || r >= rows ? -1 : r * COLS + c
+    const c = Math.round(u * N), r = Math.round(v * N)
+    return c < 0 || c > N || r < y0 || r >= RAIL1 ? -1 : r * COLS + c
   }
-  const field: Field = (u, v) => { const i = at(u, v); return i < 0 || steps[i] < 0 ? 0 : sizes[i] }
+  const field: Field = (u, v) => { const i = at(u, v); return i < 0 ? 0 : sizes[i] }
   field.bounds = [0, y0, N, RAIL1 - 1]
+  field.cells = { data: sizes, cols: COLS, rows: COLS, mask: steps }
   return { field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }
 }
 /** The caption tag shows once the box has snapped on, while the whole tag fits on the card. */
