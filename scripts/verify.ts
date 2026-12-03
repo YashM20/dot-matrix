@@ -397,6 +397,12 @@ shareChecks(assert)
   await framesChecks(assert)
 }
 
+// optics viewfinder (#459): determinism, the seamless wrap, the split halves, the red only at focus, focus and shutter input, reduced motion (scripts/optics.ts)
+{
+  const { opticsChecks } = await import('./optics')
+  opticsChecks(assert)
+}
+
 // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion on the cards (scripts/arcade.ts)
 {
   const { arcadeChecks } = await import('./arcade')
