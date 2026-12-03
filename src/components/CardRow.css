@@ -206,3 +206,42 @@
 :where([data-motion="reduce"]) :is(.dot-card-row-meta, .dot-card-row a, .dot-card-row > button):not(:hover, :active, :focus-visible) {
   transition-duration: var(--dur-out) !important
 }
+
+/* a card's NEW or UPDATED tag (CardTag.tsx, #498): a dot and the word, one step up from the row's --mute, in the row's
+   own type. It never takes a click or a Tab stop; on a board it holds the row's left, on ALL it follows the board link */
+.card-tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--label);
+  white-space: nowrap
+}
+
+.card-tag::before {
+  content: "";
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: 50%;
+  background: var(--dot-mid)
+}
+
+/* on ALL the tag follows the name and the board link, a step apart */
+.dot-card-row-meta .card-tag {
+  margin-left: var(--space-1)
+}
+
+/* a narrow slot (two small cards a row on a phone): three 44 px actions leave no room for the word, so only the dot
+   stays (the actions still say it to a screen reader); the tag gives way before the row can push the page wider */
+.dot-card-row > .card-tag {
+  min-width: 0;
+  flex-shrink: 1;
+  overflow: hidden
+}
+
+@container slot (width < 220px) {
+  .card-tag {
+    gap: 0;
+    font-size: 0
+  }
+}

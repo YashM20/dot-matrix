@@ -4,11 +4,13 @@
  * a card's chunk loads only when its slot comes near the screen. The filters live in the URL query
  * (`?in=<board>&tag=<tag>&q=<words>`, `BROWSE_PARAMS`), and the query is hostile input: a board must be a real
  * id (aliases resolve), a tag must be one the cards carry, the words are stripped of control characters and capped.
- * Pure and DOM-free.
+ * A card's NEW or UPDATED tag (#498, src/widgets/fresh.ts) joins its tags, so `?tag=new` and `?tag=updated` filter by
+ * it and the TAG menu lists both first. Pure and DOM-free.
  */
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
 import { boardGroups, boardIds, boardLabel, resolveBoardId } from '../../widgets/manifest'
+import { cardTag } from '../../widgets/fresh'
 
 export interface Row { slug: string; board: string; name: string; tags: readonly string[]; /** Lowercase search text: name, slug words, tags, board. */ hay: string }
 /** `''` means any. */
@@ -19,10 +21,13 @@ export const MAX_QUERY = 60
 /** A tag shows in the TAG menu when at least this many cards carry it (rarer ones are still found by search). */
 const TAG_MIN = 3
 
+/** The tag filters for NEW and UPDATED cards: first in the TAG menu, listed while any card carries them. */
+const FRESH: readonly string[] = ['new', 'updated']
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
 
 export const ROWS: readonly Row[] = catalog.map(([slug, , board]) => {
-  const [name, tagText] = cardNames[slug] ?? [slug, ''], tags = tagText.split(/\s+/).filter(Boolean)
+  const [name, tagText] = cardNames[slug] ?? [slug, ''], fresh = cardTag(slug)
+  const tags = [...tagText.split(/\s+/).filter(Boolean), ...(fresh ? [fresh] : [])]
   return { slug, board, name, tags, hay: fold(`${name} ${slug.replace(/-/g, ' ')} ${tags.join(' ')} ${board} ${boardLabel(board)}`) }
 })
 
@@ -45,9 +50,14 @@ export const ORDERED: readonly Row[] = ROWS.map((r, i) => [r, i] as const).sort(
 
 const tagCount = new Map<string, number>()
 for (const r of ROWS) for (const t of r.tags) tagCount.set(t, (tagCount.get(t) ?? 0) + 1)
-/** The TAG menu: common tags, A to Z, with their counts. */
-export const TAG_OPTIONS: readonly (readonly [tag: string, count: number])[] = [...tagCount].filter(([, n]) => n >= TAG_MIN).sort(([a], [b]) => a.localeCompare(b))
+/** The TAG menu: NEW and UPDATED first while any card carries them, then common tags A to Z, with their counts. */
+export const TAG_OPTIONS: readonly (readonly [tag: string, count: number])[] = [
+  ...FRESH.filter(t => tagCount.has(t)).map(t => [t, tagCount.get(t)!] as const),
+  ...[...tagCount].filter(([t, n]) => n >= TAG_MIN && !FRESH.includes(t)).sort(([a], [b]) => a.localeCompare(b)),
+]
 export const tagCountOf = (t: string) => tagCount.get(t) ?? 0
+/** How the TAG menu names a tag: NEW and UPDATED as the cards show them, the rest as they are. */
+export const tagLabel = (t: string) => (FRESH.includes(t) ? t.toUpperCase() : t)
 
 /** Search text as typed: control characters become spaces, runs of space collapse, capped at `MAX_QUERY`. */
 export const cleanQuery = (s: string) => [...s].map(c => { const n = c.charCodeAt(0); return n < 32 || (n >= 127 && n < 160) ? ' ' : c }).join('').replace(/\s+/g, ' ').trimStart().slice(0, MAX_QUERY)

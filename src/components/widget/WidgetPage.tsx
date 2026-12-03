@@ -28,6 +28,8 @@ import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { WidgetLike } from '../likes/slot'
 import { TypeField } from './TypeField'
+import { CardTagMark } from '../CardTag'
+import { cardTag } from '../../widgets/fresh'
 import { useHeldKeys } from './heldKeys'
 import { CardActions } from './WidgetActions'
 import './WidgetPage.css'
@@ -90,7 +92,7 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
   const xrayOn = useFlag('xray')
   const xray = useXR(s => s.global || s.on.size > 0)
   const i = items.findIndex(p => p.id === preset.id), prev = items[(i - 1 + items.length) % items.length], next = items[(i + 1) % items.length]
-  const name = widgetTitle(preset.name)
+  const name = widgetTitle(preset.name), tag = cardTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2
   // the data the card shows now (live values, typed words, held keys), so the stage, exports and REMIX match
   const cardData = sources || typed || held ? { ...(sources ? pick(live, preset.defaults) : {}), ...typed, ...held } : undefined
@@ -129,7 +131,8 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
         <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px · {meta.renderer.toUpperCase()}</figcaption>
       </figure></div>
       <aside className="wp-rail" aria-label="About this card">
-        <p className="wp-eyebrow">{boardLabel(w.board)} · {String(i + 1).padStart(2, '0')}</p>
+        {/* the card's number, then NEW or UPDATED when a recent release added or reworked it (#498) */}
+        <p className="wp-eyebrow">{boardLabel(w.board)} · {String(i + 1).padStart(2, '0')}{tag && <CardTagMark tag={tag} quiet={false} />}</p>
         <h1 id="wp-title"><span className="sr-only">{name}</span><DotName text={name} pitch={4} /></h1>
         <p className="wp-blurb">{meta.blurb}</p>
         {preset.typing && <TypeField typing={preset.typing} onText={setTyped} />}

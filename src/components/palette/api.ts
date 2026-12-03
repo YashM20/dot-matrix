@@ -19,6 +19,8 @@ import { assign } from '../../site/safe-url'
 import { analyticsState, setAnalytics } from '../../site/analytics/consent'
 import { toast } from '../xray/store'
 import { setPro } from '../../site/pro'
+import { wantTag } from '../../site/browse'
+import { cardTag, taggedSlugs, TAG_TEXT } from '../../widgets/fresh'
 
 /** The display skins, from the engine's list (so the palette, shell and header can't drift apart). */
 export const SKINS = SKIN_NAMES
@@ -134,6 +136,9 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
       : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
   // the guides as a list (#77): the same place ABOUT's GUIDES link opens
   items.push({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
+  // NEW cards (#498): ALL filtered to them, while a recent release added any
+  const fresh = taggedSlugs().filter(s => cardTag(s) === 'new').length
+  if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
   const boardOf = new Map(boards.map(b => [b.id, b]))
   for (const m of boardManifest) {
     const b = boardOf.get(m.id)
@@ -143,7 +148,9 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
   for (const b of boards) for (const p of b.items) {
     if (seen.has(p.id)) continue
     seen.add(p.id)
-    items.push({ id: `c:${p.id}`, group: 'Card', text: pro ? `${p.name} · ${p.id}` : p.name, keywords: `${p.id} ${b.id} ${p.group}`, hint: b.id.toUpperCase(), run: a => a.focusCard(p.id) })
+    // a recent card says so after its name ("Crest · NEW", #498)
+    const tag = cardTag(p.id), word = tag && TAG_TEXT[tag]
+    items.push({ id: `c:${p.id}`, group: 'Card', text: [p.name, word, pro && p.id].filter(Boolean).join(' · '), keywords: `${p.id} ${b.id} ${p.group}${tag ? ` ${tag}` : ''}`, hint: b.id.toUpperCase(), run: a => a.focusCard(p.id) })
   }
   return items
 }
