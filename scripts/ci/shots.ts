@@ -25,6 +25,7 @@
  * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
  * `help` opens the `?` help sheet from the dock's help button (the viewport) and `pro` turns Pro mode on before the page
  * loads (`localStorage['dot480:pro']`, src/site/pro.ts; off otherwise), e.g. `/@390@light@help@pro` (#35).
+ * `q=<word>` (letters and digits) types the word into the open palette, e.g. `/@1280@dark@palette@q=new` (#498).
  * `log` follows ABOUT's CHANGELOG jump link and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
@@ -73,10 +74,12 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
 }
 /** A card control to hover, focus or tap, by its data key. */
 type Target = { how: 'hover' | 'focus' | 'tap'; key: string }
-type Item = { route: string; width: number; scheme: string; accent: string; opts: Option[]; target?: Target; file: string }
+type Item = { route: string; width: number; scheme: string; accent: string; opts: Option[]; target?: Target; query?: string; file: string }
 const parse = (s: string): Item | string => {
   // the leading slash is optional: Git Bash on Windows rewrites a leading `/` into a Windows path
-  const [r, w, theme = 'dark', ...rest] = s.split('@'), route = r.startsWith('/') ? r : `/${r}`
+  const [r, w, theme = 'dark', ...all] = s.split('@'), route = r.startsWith('/') ? r : `/${r}`
+  const query = all.map(o => /^q=([A-Za-z0-9]{1,24})$/.exec(o)?.[1]).find(Boolean), rest = all.filter(o => !o.startsWith('q='))
+  if (all.some(o => o.startsWith('q=')) && !query) return `bad q=<word> in "${s}" (letters and digits)`
   if (!/^\/[\w\-./?=&%]*$/.test(route) || route.includes('..')) return `bad route in "${s}"`
   const width = Number(w)
   if (!Number.isInteger(width) || width < 240 || width > 3840) return `bad width in "${s}" (240 to 3840)`
@@ -86,8 +89,8 @@ const parse = (s: string): Item | string => {
   const opts = rest.filter((o): o is Option => (OPTIONS as readonly string[]).includes(o))
   if (opts.length + targets.length !== rest.length || targets.length > 1) return `bad option in "${s}" (${OPTIONS.join(', ')}, hover=<key>, focus=<key> or tap=<key>)`
   const slug = route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home', target = targets[0]
-  const tail = `${opts.map(o => `-${o}`).join('')}${target ? `-${target.how}-${target.key}` : ''}`
-  return { route, width, scheme, accent, opts, target, file: `${slug}-${width}-${scheme}_${accent}${tail}.png` }
+  const tail = `${opts.map(o => `-${o}`).join('')}${target ? `-${target.how}-${target.key}` : ''}${query ? `-q-${query}` : ''}`
+  return { route, width, scheme, accent, opts, target, query, file: `${slug}-${width}-${scheme}_${accent}${tail}.png` }
 }
 const parsed = items.map(parse)
 const bad = parsed.filter((p): p is string => typeof p === 'string')
@@ -221,6 +224,8 @@ try {
     await page.js(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`).catch(() => {})
     await sleep(1500)
     const state = (await act(it.opts, phone)) && (!it.target || (await reach(it.target, phone)))
+    // q=<word>: typed into the open palette (a phone opens it on the list, so the field takes focus first)
+    if (it.query) { await page.js(`document.querySelector('.pal-input')?.focus(), 1`).catch(() => {}); await page.cdp('Input.insertText', { text: it.query }); await sleep(800) }
     // a full page (capped), except the viewport-only options
     if (!it.target && !it.opts.some(o => VIEWPORT.includes(o))) {
       const h = Math.min(4000, Math.max(H, Math.ceil(await page.js<number>('document.documentElement.scrollHeight').catch(() => H))))

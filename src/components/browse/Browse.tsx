@@ -14,8 +14,9 @@ import { useMinuteTick } from '../Board'
 import { LoadBoundary, LoadFailed } from '../LoadBoundary'
 import { boardLabel, loadBoard, prefetchBoard } from '../../widgets/manifest'
 import { replaceUrl } from '../../site/safe-url'
+import { WANT_TAG_EVENT, clearWantedTag, wantedTag } from '../../site/browse'
 import { intent } from '../../site/prefetch'
-import { ORDERED, ROWS, TAG_OPTIONS, cleanQuery, matches, readFilters, tagCountOf, writeFilters, type Filters, type Row } from './data'
+import { ORDERED, ROWS, TAG_OPTIONS, cleanQuery, matches, readFilters, tagCountOf, tagLabel, writeFilters, type Filters, type Row } from './data'
 import { useWindow } from './useWindow'
 import './Browse.css'
 
@@ -36,6 +37,9 @@ const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !
 /** ALL's own address: `/` (or `/index.html`); a widget page shown over it keeps its own. */
 const home = () => /^\/(index\.html)?$/.test(location.pathname)
 
+/** A tag asked for from outside ALL (the palette's "New cards", #498), if the cards carry it. */
+const asked = () => { const t = wantedTag(); return t && tagCountOf(t) ? t : '' }
+
 const Ghost = () => <div className="dot-card browse-ghost" aria-hidden="true" />
 /** A slot whose board chunk failed (after the loader's retries): the card's square with the error state. */
 const Failed = () => <LoadFailed what="This card" className="dot-card browse-ghost" />
@@ -48,10 +52,17 @@ function Card({ row, tick }: { row: Row; tick: number }) {
 
 export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
   // the board filter is the picker's board chips now: ALL filters by tag and name only
-  const [f, setF] = useState<Filters>(() => ({ ...readFilters(location.search), board: '' }))
+  // a tag asked for from outside wins over the address
+  const [f, setF] = useState<Filters>(() => { const t = asked(); return t ? { board: '', tag: t, q: '' } : { ...readFilters(location.search), board: '' } })
   const [typed, setTyped] = useState(f.q)
   const search = useRef<HTMLInputElement>(null)
   const ids = useId(), titleId = `${ids}t`, countId = `${ids}c`
+  useEffect(() => {
+    clearWantedTag()
+    const take = () => { const t = asked(); clearWantedTag(); if (t) { setTyped(''); setF({ board: '', tag: t, q: '' }) } }
+    window.addEventListener(WANT_TAG_EVENT, take)
+    return () => window.removeEventListener(WANT_TAG_EVENT, take)
+  }, [])
   // the box answers each key; the grid, URL and count follow once typing pauses
   useEffect(() => {
     const t = window.setTimeout(() => setF(x => (x.q === typed.trim() ? x : { ...x, q: typed.trim() })), SEARCH_MS)
@@ -83,7 +94,7 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
       <label className="browse-field"><span>TAG</span>
         <select className="field" value={f.tag} onChange={e => { const tag = e.target.value; setF(x => ({ ...x, tag })) }}>
           <option value="">All tags</option>
-          {tags.map(([t, n]) => <option key={t} value={t}>{t} ({n})</option>)}
+          {tags.map(([t, n]) => <option key={t} value={t}>{tagLabel(t)} ({n})</option>)}
         </select>
       </label>
       <button type="button" className="browse-clear" onClick={clear} disabled={!any}>CLEAR</button>

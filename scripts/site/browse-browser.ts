@@ -173,6 +173,13 @@ try {
     tips: [...r.querySelectorAll('[data-tip]')].map(e => e.dataset.tip) }))(document.querySelector('.browse-item .dot-card-row'))`)
   assert('browse: the row names its card: Open (a link to its page), Copy link and More say whose, each with a tooltip',
     row.open === `Open ${row.name}` && row.link === `Copy link to ${row.name}` && row.more === `More for ${row.name}` && row.href === `/widget/${slug}/` && row.tips.join() === 'Open,Copy link,More', JSON.stringify(row))
+  // card tags (#498): ?tag=new lists only NEW cards, NEW leads the TAG menu, each row shows NEW and its Open says it
+  await open(p, `${base}?tag=new`); await p.waitFor(`!!document.querySelector('.browse-item .dot-card-row-open')`, 15000)
+  const fresh = await p.js<{ n: number; tags: string[]; open: string; name: string; opt: string }>(`(() => { const items = [...document.querySelectorAll('.browse-item')], r = items[0].querySelector('.dot-card-row')
+    return { n: items.length, tags: items.map(i => i.querySelector('.card-tag')?.textContent ?? ''), open: r.querySelector('.dot-card-row-open').getAttribute('aria-label'), name: r.querySelector('.dot-card-row-name').textContent,
+      opt: document.querySelector('.browse-field select option:nth-child(2)')?.textContent ?? '' } })()`)
+  assert('browse: ?tag=new lists only NEW cards, each tagged NEW, and Open says it after the name', fresh.n > 0 && fresh.tags.every(t => t === 'NEW') && fresh.open === `Open ${fresh.name}, new` && /^NEW \(\d+\)$/.test(fresh.opt), JSON.stringify(fresh))
+  await open(p, `${base}?tag=clock`); await p.waitFor(`!!document.querySelector('.browse-item .dot-card-row-open') && !!document.querySelector('.browse-item .dot-card')`, 15000); await sleep(600)
   // MORE opens the menu under the row (below the card, never over it); Escape closes it back onto MORE
   // the row in the middle of the screen first: near the bottom edge the menu flips above, as it should (#133 gave it a second row)
   await p.js(`(() => { const b = document.querySelector('.browse-item .dot-card-row-more'); b.scrollIntoView({ block: 'center' }); b.click(); return 1 })()`); await sleep(200)
