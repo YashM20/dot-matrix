@@ -213,6 +213,9 @@ export const opticsViewfinder: WidgetPreset = {
   defaults: { ring: scenes[0].sharp, shutter: 0 },
   controls: opticsControls,
   playing: opticsPlaying,
+  credit: [
+    { by: ['Dave Fischer'], title: 'A split-image screen and prism ring, out of focus, seen through an SLR viewfinder (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Focus-screen-1.jpg', note: 'mechanics: the split circle and its microprism collar' },
+  ],
   layers: opticsLayers,
 }
 export const opticsBoard: WidgetPreset[] = [opticsViewfinder]

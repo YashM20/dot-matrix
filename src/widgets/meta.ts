@@ -405,5 +405,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   // arcade: three small games (#131), an attract loop until the first press, best scores on the device
   'arc-knock': ['A rhythm memory game. Listen to the knocks round the ring, then knock the same beats back. Tap, click, Space or Enter.', 'game rhythm memory beat tap keyboard control animated'],
   'arc-hopline': ['A one-button runner on two rails. Tap, click, Space or Enter to hop rails past gaps and posts. Sparks score five.', 'game runner one button reflex rails keyboard control animated'],
+  // optics: a film camera viewfinder (#459), the focus drifts in until the first touch
+  'optics-finder': ['A camera viewfinder with a split-image circle. Drag sideways or press the arrow keys to focus until the halves line up; tap or press Space to fire the shutter.', 'camera viewfinder focus split prism lens halftone street photo animated control'],
   'arc-poise': ['A balance puzzle with no timer. Tap a side or press an arrow key to place the red weight. Three alike vanish.', 'game puzzle balance turn based keyboard control animated'],
 }

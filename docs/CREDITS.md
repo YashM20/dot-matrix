@@ -56,6 +56,12 @@ By Shigeru Kondo, Rihito Asai.
 
 - Pond Turing (`pond-turing`), board `/pond/`: spots that multiply as the fish grows
 
+### [A split-image screen and prism ring, out of focus, seen through an SLR viewfinder (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Focus-screen-1.jpg)
+
+By Dave Fischer.
+
+- Viewfinder (`optics-finder`), board `/optics/`: mechanics: the split circle and its microprism collar
+
 ### [Ammann–Beenker tiling, by de Bruijn’s multigrid](https://en.wikipedia.org/wiki/Ammann%E2%80%93Beenker_tiling)
 
 By Robert Ammann, Frans Beenker, Nicolaas Govert de Bruijn.
