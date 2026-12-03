@@ -1,0 +1,259 @@
+/**
+ * MOSAIC · X-RAY BELT (#461): a baggage scanner's belt. Three bags (`./mosaic-xray-bags.ts`) ride left to right
+ * through a scan slit on an 18 s loop. Left of the slit a bag is a closed dotted shell; as it crosses the slit its
+ * X-ray shows, brightest just past the slit (the sweep). Once a bag's flagged object is through, MOSAIC's dashed tag
+ * box snaps onto it in red with the object's name beside it: the board's one red.
+ *
+ * Input: hold the belt to stop it, drag to move it under the finger, tap the flagged object to clear it (its box goes
+ * grey). Keys: Space or Enter on the belt stops and starts it, the arrow keys step it (`scrub`), and the CLEAR button
+ * clears the newest flag. Reduced motion holds the t = 0 frame; a tap or Space there runs the belt on to the next bag
+ * (`playing`, #495), then the card is a still again.
+ *
+ * Without input a frame is a pure function of t mod 18 (the bag count aside), so the wrap is seamless and goldens
+ * are stable. The visitor's stops, drags and clears are card state on the main thread: in the sampling worker the
+ * card throws, so it samples on the main thread (`src/workers/client.ts`).
+ */
+import type { Control } from '../../engine/context'
+import type { Field, Layer, Tone } from '../../engine/types'
+import { TILE, layer, layoutFor, type WidgetContext } from '../types'
+import { marching, rr, ui } from '../dot-controls'
+import { BAGS, band, bagDensity, inside, type Bag, type Box } from './mosaic-xray-bags'
+
+const T = layoutFor(TILE)
+const N = TILE.cols - 1, COLS = TILE.cols
+/** The loop (s), the distance between bags (cells), the belt's length round the loop and its speed. */
+export const P = 18
+const D = 76, L = 3 * D, V = L / P
+/** Time steps per second: belt time runs on a 1/120 s grid, so a position is an exact count of steps. */
+const Q = 120
+/** Card columns left of `SLIT` are inside the tunnel; from it on the X-ray shows. */
+export const SLIT = 34
+/** The belt's rails (rows) and the box input reads. */
+const RAIL0 = 13, RAIL1 = 109
+const BELT: [number, number, number, number] = [0, RAIL0 - 1, COLS, RAIL1 - RAIL0 + 3]
+/** Where bag 0's left edge sits at belt time 0, and how far left of the card a bag waits off screen. */
+const X0 = 74, OFF = 84
+/** Belt time a reduced-motion still shows, and how far one advance from it runs (one bag) and how long that takes. */
+const STILL = 0, STEP = D / V, STEP_S = 2
+
+// ── the belt at a moment ────────────────────────────────────────────────────────────────────────────────────────
+/** One bag on the card: its left column, its serial (bag j of the endless line, so a flag cleared once stays cleared). */
+export interface Placed { bag: Bag; x: number; serial: number }
+/** The bags on screen at belt time `s` (seconds, unbounded). */
+export function placed(s: number): Placed[] {
+  // in integer steps: cells × Q × P, so t and t + 18 land on the very same columns
+  const n = Math.round(s * Q), unit = Q * P, out: Placed[] = []
+  for (let k = 0; k < BAGS.length; k++) {
+    const raw = n * L + (X0 - k * D + OFF) * unit, lap = Math.floor(raw / (L * unit))
+    const x = Math.round((raw - lap * L * unit) / unit) - OFF, b = BAGS[k]
+    if (x + b.w > 0 && x < COLS) out.push({ bag: b, x, serial: lap * BAGS.length + k })
+  }
+  return out
+}
+/** Bags whose left edge has crossed the slit by belt time `s`, counted from a round number. */
+const scanned = (s: number) => 412 + Math.floor((Math.round(s * Q) * L / (Q * P) + X0 - SLIT) / D)
+
+const CAP = .72
+const cap = (s: string, col: number, row: number) => T.big(s, col, row, { lattice: CAP })
+const TAG_H = 11
+const tagW = (s: string) => Math.round(T.size(s)[0] * CAP) + 8
+/** A flag on the card: the object's box (card cells), the snap (0 just through the slit, 1 settled), the caption box. */
+export interface Shown { p: Placed; box: Box; snap: number; tag: Box; cleared: boolean }
+/** The flags on screen at belt time `s`: an object's flag shows once the whole object is through the slit. */
+export function flagsAt(s: number, cleared: ReadonlySet<number>): Shown[] {
+  return placed(s).flatMap(p => {
+    const { box: [a, b, c, d], name, tag } = p.bag.flag, y = p.bag.y
+    const box: Box = [p.x + a, y + b, p.x + c, y + d]
+    if (box[0] < SLIT || box[0] > N) return []
+    const ty = tag === 'above' ? box[1] - 4 - TAG_H : box[3] + 5
+    return [{ p, box, snap: Math.min(1, (box[0] - SLIT) / 10), tag: [box[0] - 2, ty, box[0] - 3 + tagW(name), ty + TAG_H - 1] as Box, cleared: cleared.has(p.serial) }]
+  })
+}
+
+/** Tone and dot size of the four density steps. */
+const TONES: readonly Tone[] = ['faint', 'mid', 'idle', 'value']
+const SIZE = [.42, .62, .8, 1]
+/** Columns past the slit that the sweep lifts a step. */
+const SWEEP = 4
+/** The X-ray of the bags at their places: one layer, its tone per cell. Cells under a flag's box and caption stay empty. */
+function xray(bags: Placed[], flags: Shown[]): Layer {
+  const y0 = RAIL0 + 1, rows = RAIL1 - RAIL0 - 1, steps = new Int8Array(COLS * rows).fill(-1)
+  for (const { bag, x } of bags) {
+    const a = bagDensity(bag)
+    for (let r = 0; r < bag.h; r++) for (let c = Math.max(SLIT, x); c < Math.min(COLS, x + bag.w); c++) {
+      const st = band(a[r * bag.w + (c - x)])
+      if (st >= 0) steps[(bag.y + r - y0) * COLS + c] = Math.min(3, st + (c - SLIT < SWEEP ? 1 : 0))
+    }
+  }
+  // clear the tag's caption box and the line the dashed box runs on
+  for (const f of flags) {
+    const pad = pads(f), [a, b, c, d] = f.box
+    for (let r = Math.max(y0, b - pad); r <= Math.min(RAIL1 - 1, d + pad); r++) for (let col = Math.max(0, a - pad); col <= Math.min(N, c + pad); col++) {
+      const edge = r === b - pad || r === d + pad || col === a - pad || col === c + pad
+      if (edge) steps[(r - y0) * COLS + col] = -1
+    }
+    if (f.snap < 1) continue
+    const [ta, tb, tc, td] = f.tag
+    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[(r - y0) * COLS + col] = -1
+  }
+  const at = (u: number, v: number) => {
+    const c = Math.round(u * N), r = Math.round(v * N) - y0
+    return c < 0 || c > N || r < 0 || r >= rows ? -1 : steps[r * COLS + c]
+  }
+  const field: Field = (u, v) => { const s = at(u, v); return s < 0 ? 0 : SIZE[s] }
+  field.bounds = [0, y0, N, RAIL1 - 1]
+  return { field, toneOf: (_, u, v) => TONES[at(u, v)] }
+}
+/** The flag box's distance from the object: wide as it arrives, two cells once it has snapped on. */
+const pads = (f: Shown) => 2 + Math.round(6 * (1 - f.snap))
+
+/** Everything on the card below the label row at belt time `s`. */
+export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boolean): Layer[] {
+  const bags = placed(s), flags = flagsAt(s, cleared), shift = Math.round(s * Q) * L / (Q * P)
+  const inBag = (x: number, y: number) => bags.some(({ bag, x: bx }) => x >= bx && x < bx + bag.w && y >= bag.y && y < bag.y + bag.h)
+  const slit = T.dotLine(SLIT - 1, RAIL0 + 2, SLIT - 1, RAIL1 - 2, { spacing: 2, size: 1 }).sites!
+  const newest = flags.reduce<Shown | undefined>((m, f) => (!m || f.box[0] < m.box[0] ? f : m), undefined)
+  return [
+    // the belt's two rails, their dots riding along with it
+    ...[RAIL0, RAIL1].map(y => layer(T.dotLine(-3 + (shift % 3), y, N, y, { spacing: 3, size: 1.1 }), 'faint')),
+    // the slit: lit where a bag is passing through it
+    layer(T.dots(slit.filter(([x, y]) => !inBag(x + 1, y)), 1), 'mid'), layer(T.dots(slit.filter(([x, y]) => inBag(x + 1, y)), 1), 'value'),
+    layer(T.dots([[SLIT - 1, RAIL0 - 3], [SLIT - 1, RAIL1 + 3]], 1.6), 'value'),
+    xray(bags, flags),
+    // a bag still in the tunnel is a closed shell: its cover as a coarse faint weave
+    ...bags.map(({ bag, x }) => layer(T.dots(cover(bag).flatMap(([cx, cy]): [number, number][] => (x + cx < SLIT - 1 && x + cx >= 0 ? [[x + cx, bag.y + cy]] : [])), 1), 'faint')),
+    // each bag's shell, before the slit and after it
+    ...bags.map(({ bag, x }) => { const o = T.rrect(x, bag.y, bag.w - 1, bag.h - 1, bag.r, { spacing: 2.2, size: 1.05 }); return layer({ ...o, sites: o.sites!.filter(([sx]) => sx > -.5 && sx < N + .5) }, 'mid') }),
+    ...flags.flatMap(f => {
+      const pad = pads(f), [a, b, c, d] = f.box, [ta, tb] = f.tag
+      return [
+        layer(T.box(a - pad, b - pad, c - a + 1 + 2 * pad, d - b + 1 + 2 * pad, 2), f.cleared ? 'idle' : 'active'),
+        ...(f.snap < 1 ? [] : [layer(T.box(ta, tb, tagW(f.p.bag.flag.name), TAG_H, 2), 'idle'), layer(cap(f.p.bag.flag.name, ta + 4, tb + 3), 'value')]),
+      ]
+    }),
+    // the readout: the belt, the bag count, the newest flag
+    ...([['BELT', running ? 'RUN' : 'HOLD', 1], ['BAGS', String(scanned(s)).padStart(4, '0'), 47], ['ALERT', newest ? (newest.cleared ? 'CLEAR' : newest.p.bag.flag.name) : 'NONE', 93]] as const).flatMap(([k, v, x]) => [
+      layer(cap(k, x, 120), 'idle'), layer(T.big(v, x, 130, { lattice: 1.1 })),
+    ]),
+    layer(T.vrule(41, 119, 22), 'faint'), layer(T.vrule(87, 119, 22), 'faint'),
+  ]
+}
+
+const covers = new Map<Bag, [number, number][]>()
+/** A bag's cover weave: sites 3 cells apart, kept 3 cells inside its shell. */
+function cover(b: Bag): [number, number][] {
+  let c = covers.get(b)
+  if (!c) {
+    c = []
+    for (let y = 4; y < b.h - 4; y += 3) for (let x = 4; x < b.w - 4; x += 3) if (inside(b, x, y, 3)) c.push([x, y])
+    covers.set(b, c)
+  }
+  return c
+}
+
+// ── input ───────────────────────────────────────────────────────────────────────────────────────────────────────
+interface Touch { lx: number; ly: number; moved: number; t0: number }
+/**
+ * `off`: seconds the visitor has moved the belt (stops and drags); `paused`: stopped from the keyboard; `rmOff`: the
+ * advances a reduced-motion still has run; `run`: board time the running advance started; `wait`: an advance asked
+ * for in a still, timed by the next clocked frame.
+ */
+const S = {
+  lastT: -Infinity, off: 0, paused: false, rmOff: 0, run: null as number | null, wait: false,
+  touches: new Map<number | string, Touch>(), taps: new Set<string>(), cleared: new Set<number>(), held: { belt: false, clear: false },
+}
+/** Forget every stop, drag, clear and touch (a fresh board clock, and the checks). */
+export function resetXray() {
+  S.lastT = -Infinity; S.off = 0; S.paused = false; S.rmOff = 0; S.run = null; S.wait = false
+  S.touches.clear(); S.taps.clear(); S.cleared.clear(); S.held.belt = false; S.held.clear = false
+}
+/** Under reduced motion the host runs the clock while an advance is under way (#495). */
+export const xrayPlaying = () => S.wait || S.run !== null
+
+/** Belt time at board time t. */
+function beltTime(ctx: WidgetContext, rm: boolean): number {
+  const scrub = (ctx.data.scrub ?? 0) * P
+  if (!rm) return ctx.t + S.off + scrub
+  const run = S.run === null ? 0 : Math.min(STEP, (Math.max(0, ctx.t - S.run) * STEP) / STEP_S)
+  return STILL + S.rmOff + run + S.off + scrub
+}
+/** Clear the flag at card cell (x, y), if one shows there. */
+function clearAt(s: number, x: number, y: number): boolean {
+  const f = flagsAt(s, S.cleared).find(({ box: [a, b, c, d] }) => x >= a - 4 && x <= c + 4 && y >= b - 4 && y <= d + 4)
+  if (!f) return false
+  S.cleared.add(f.p.serial)
+  if (S.cleared.size > 64) S.cleared.delete(S.cleared.values().next().value!)
+  return true
+}
+/** The newest flag still up: what the CLEAR key clears. */
+const newestUp = (s: number) => flagsAt(s, S.cleared).filter(f => !f.cleared).sort((a, b) => a.box[0] - b.box[0])[0]
+/** Run a still on to the next bag. */
+const advance = (clocked: boolean, t: number) => { if (S.run !== null) return; if (clocked) S.run = t; else S.wait = true }
+
+const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
+/** Read this frame's input into `S`. Returns the belt time to draw and whether the belt is running. */
+export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
+  if (IN_WORKER) throw new Error('the X-ray belt keeps its input on the main thread')
+  const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, t = ctx.t, pointers = ctx.pointers ?? []
+  const down = pointers.some(p => p.down && !p.up)
+  if (clocked) {
+    // a frame at t = 0 while the clock runs is a probe (a first frame for GPU passes): it leaves the visitor's state alone
+    if (t === 0 && S.lastT > .5) return { s: beltTime(ctx, rm), running: !rm }
+    if (!rm && t < S.lastT - .5) resetXray()
+    if (S.wait) { S.wait = false; S.run = t }
+    const dt = t - S.lastT
+    // a stopped belt: its time stands still while the board clock runs on
+    if (!rm && (S.paused || down) && dt > 0 && dt < 1) S.off -= dt
+    if (S.run !== null && t - S.run >= STEP_S) { S.rmOff += STEP; S.run = null }
+    S.lastT = t
+  }
+  let s = beltTime(ctx, rm)
+  const seen = new Set<number | string>()
+  const tap = (x: number, y: number) => { if (!clearAt(s, x, y) && rm) advance(clocked, t) }
+  for (const p of pointers) {
+    seen.add(p.id)
+    if (p.down && !p.up) {
+      let k = S.touches.get(p.id)
+      if (!k) S.touches.set(p.id, (k = { lx: p.x, ly: p.y, moved: 0, t0: t }))
+      // the belt follows the finger, cell for cell
+      k.moved += Math.abs(p.x - k.lx); S.off += (p.x - k.lx) / V; k.lx = p.x; k.ly = p.y
+      continue
+    }
+    const k = S.touches.get(p.id), id = `${p.id}:${p.tDown}`
+    if (k) { if (k.moved <= 2 && (!clocked || t - k.t0 < .5)) tap(k.lx, k.ly); S.touches.delete(p.id); S.taps.add(id) }
+    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(id)) { tap(p.x, p.y); S.taps.add(id) }
+  }
+  // a touch gone without a frame of its lift still counts as a tap (a still is sampled only on a change)
+  for (const [id, k] of S.touches) if (!seen.has(id)) { if (k.moved <= 2 && (!clocked || t - k.t0 < .5)) tap(k.lx, k.ly); S.touches.delete(id) }
+  if (S.taps.size > 32) S.taps.clear()
+  s = beltTime(ctx, rm)
+  // keys: Space / Enter on the belt stops and starts it (a still: runs on to the next bag); the CLEAR button clears.
+  // A pointer press also raises the belt button, so a rise counts only from the keyboard (or in a still without pointers)
+  const keyed = (k: 'belt' | 'clear') => {
+    const on = (ctx.data[k] ?? 0) >= .5, rise = on && !S.held[k]
+    S.held[k] = on
+    return rise && (clocked ? ctx.focus === k && !down : !pointers.length)
+  }
+  if (keyed('belt')) { if (rm) advance(clocked, t); else S.paused = !S.paused }
+  if (keyed('clear')) { const f = newestUp(s); if (f) S.cleared.add(f.p.serial) }
+  return { s, running: rm ? S.run !== null || S.wait : !(S.paused || down) }
+}
+/** The cleared serials, for drawing. */
+export const clearedFlags = (): ReadonlySet<number> => S.cleared
+
+export const xrayControls: Control[] = [
+  { key: 'scrub', kind: 'crank', min: 0, max: 1, wrap: true, step: 1 / 36, perTurn: 1, box: BELT, label: 'Belt position: the arrow keys step the belt', valueText: v => `${Math.round(v * P * 2) / 2} s` },
+  { key: 'clear', kind: 'button', box: [SLIT, BELT[1], COLS - SLIT, BELT[3]], label: 'Clear the newest flagged item' },
+  { key: 'belt', kind: 'button', gesture: 'surface', box: BELT, label: 'X-ray belt: hold to stop it, drag to move it, tap a flagged item to clear it, Space to stop and start it' },
+]
+
+/** The card below its label row: input, the belt, focus rings. */
+export function xrayLayers(ctx: WidgetContext): Layer[] {
+  const { s, running } = xrayInput(ctx), clock = ctx.reducedMotion ? 0 : ctx.t
+  const up = ui(ctx, 'clear').focus ? newestUp(s) : undefined
+  return [
+    ...beltLayers(s, S.cleared, running),
+    ...(ui(ctx, 'belt').focus || ui(ctx, 'scrub').focus ? [marching(rr(3, RAIL0 + 3, N - 6, RAIL1 - RAIL0 - 6, 4), clock, 0)] : []),
+    ...(up ? [marching(rr(up.box[0] - 4, up.box[1] - 4, up.box[2] - up.box[0] + 8, up.box[3] - up.box[1] + 8, 3), clock, 0)] : []),
+  ]
+}

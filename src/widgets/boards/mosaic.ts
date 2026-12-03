@@ -9,6 +9,7 @@ import type { Field } from '../../engine/types'
 import { TAU, TILE, baked, layer, layoutFor, tileStyle, toneRamp, type LatticeField, type WidgetPreset } from '../types'
 import { numberBoard, pad2 } from '../numbered'
 import { HEART, INVADER } from '../sprites'
+import { xrayControls, xrayLayers, xrayPlaying } from './mosaic-xray'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -538,4 +539,11 @@ export const deerflowAgent: WidgetPreset = {
   },
 }
 
-export const mosaicBoard = numberBoard([thermalMonitor, evCharge, codexUsage, fitnessRings, henrySleep, miniGame, aiAssistant, visionCamera, deerflowAgent])
+// ── 10 X-ray belt (#461): ./mosaic-xray.ts ──────────────────────────────────────────────────────────────────────
+export const xrayBelt: WidgetPreset = {
+  id: 'xray-belt', name: 'X-Ray Belt', label: 'X-RAY BELT', numbered: true, group: 'photo', chrome: 'dots', inset: 'dark', animated: true, concept: false,
+  grid: TILE, style: photoStyle, defaults: { scrub: 0, clear: 0, belt: 0 }, controls: xrayControls, playing: xrayPlaying,
+  layers: ctx => [num(xrayBelt), ...menuGlyph, ...xrayLayers(ctx)],
+}
+
+export const mosaicBoard = numberBoard([thermalMonitor, evCharge, codexUsage, fitnessRings, henrySleep, miniGame, aiAssistant, visionCamera, deerflowAgent, xrayBelt])
