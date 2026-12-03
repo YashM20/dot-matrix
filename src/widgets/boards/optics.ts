@@ -23,7 +23,7 @@ import type { Field, Layer } from '../../engine/types'
 import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { footer } from '../captions'
 import { pad2 } from '../numbered'
-import { circle, marching, rr, ui } from '../dot-controls'
+import { circle, marching, rr, ui, type Shape } from '../dot-controls'
 import { smoothstep } from '../../engine/math'
 import { CX, CY, scenes } from './optics-scenes'
 import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, compose, tone, yOf } from './optics-view'
@@ -175,6 +175,8 @@ const BRIGHT = new Uint8Array(NX * NY)
 }
 /** The dots the focus dot clears round itself (the two on the split line under it). */
 const MOAT = [Math.round((CY - ORIGIN[1] + .5) / K - 1) * NX + 28, Math.round((CY - ORIGIN[1] + .5) / K) * NX + 28]
+/** A line under the distance caption (card row 8.5, between the label row and the window). */
+const UNDER: Shape = (_d, sp) => Array.from({ length: Math.floor(34 / sp) + 1 }, (_, k): [number, number] => [109 + k * sp, 8.5])
 const latticeLayer = (field: Field, tn: Layer['tone']): Layer => layer({ field, lattice: K, origin: ORIGIN }, tn)
 
 export function opticsLayers(ctx: WidgetContext): Layer[] {
@@ -203,7 +205,8 @@ export function opticsLayers(ctx: WidgetContext): Layer[] {
     layer(T.text(sc.shutter, 4, 113, { scale: 2 }), readTone),
     layer(T.text(sc.stop, 139, 113, { align: 'right', scale: 2 }), readTone),
     ...footer(sc.name, `${pad2(shot.frame)}/36`, 136),
-    ...(ui(ctx, 'ring').focus ? [marching(circle(CX, CY, (COLLAR + 1.5) * K), clock, 0)] : []),
+    // the focus ring's focus: round the collar, and under the distance it sets, in the clear row above the window
+    ...(ui(ctx, 'ring').focus ? [marching(circle(CX, CY, (COLLAR + 1.5) * K), clock, 0), marching(UNDER, clock, 0)] : []),
     // the shutter's focus ring frames the exposure readout, clear of the window's dots
     ...(ui(ctx, 'shutter').focus ? [marching(rr(1, 110, 142, 20, 4), clock, 0)] : []),
   ]
