@@ -109,8 +109,8 @@ const SPOKE: readonly Pt[] = [[1, 0], [1, -1], [0, -1], [-1, -1]]
 
 /** The drawn crest line under the rover: the centre row of the crest dot in each terrain lattice column. */
 export interface Crest { k: number; rows: Float64Array }
-/** Centre-to-centre distance at which a tyre dot rests on a crest dot (their radii plus the rover's dot gap). */
-export const REST_D = 2.4
+/** Centre-to-centre distance at which a tyre dot rests on a crest dot: their rims meet (on whole cells, 3 leaves air). */
+export const REST_D = 2
 
 /**
  * The hub row (card cells, whole) of a wheel centred at (x, y): never lower than where its tyre would overlap a crest
