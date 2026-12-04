@@ -50,7 +50,7 @@ export const headingAt = (t: number) => ((((-360 * t) / LOOP + 90) % 360) + 360)
 export function targetAt(i: number, t: number): Target {
   if (i === 1) { const a = (Math.PI * 2 * t) / 12 + 2; return { kind: 'wing', x: EYE.x + 30 * Math.sin(a), y: EYE.y - 30 * Math.cos(a), a: a + Math.PI / 2 } }
   if (i === 0) return { kind: 'quad', x: EYE.x + 22 * W(12, t, 0) - 6, y: EYE.y + 16 * W(8, t, 1) - 8, a: 0 }
-  return { kind: 'quad', x: EYE.x + 18 * W(24, t, 3) + 8, y: EYE.y + 20 * W(6, t, .5) + 10, a: 0 }
+  return { kind: 'quad', x: EYE.x + 18 * W(24, t, 3) + 6, y: EYE.y + 14 * W(6, t, .5) + 8, a: 0 }
 }
 const ORDER = [0, 1, 2, 1]
 /** The radar beam's angle at t: one turn every 3 s. */
