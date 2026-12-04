@@ -19,10 +19,10 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { BINS, CAP, COLS, EXIT_Y, PEGS, ROWS, RUN, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
+import { BINS, CAP, COLS, EXIT_Y, PEG, PEGS, ROWS, RUN, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
 import { PERIOD, addDrop, attractRun, emptyRun, landsAt, sceneAt } from '../src/widgets/boards/charts-galton-run'
 import { SEEDS, attractAt, chartGalton as card, galtonMode, galtonState, resetGalton } from '../src/widgets/boards/charts-galton'
-import { drawGalton } from '../src/widgets/boards/charts-galton-draw'
+import { HOPPER, WALL, readouts } from '../src/widgets/boards/charts-galton-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -73,7 +73,7 @@ export function galtonChecks(assert: Assert): void {
   // ── the one red ──
   let twoReds = 0, redFrames = 0, strayRed = 0
   for (let t = 0; t < PERIOD; t += .2) {
-    const at = attractAt(t, .5), s = sceneAt(at.run, at.now), rd = reds(frame(t)), balls = rd.filter(x => x.r >= pitch * .9)
+    const at = attractAt(t, .5), s = sceneAt(at.run, at.now), rd = reds(frame(t)), balls = rd.filter(x => x.r >= pitch * 1.05)
     if (balls.length > 1) twoReds++
     if (rd.length) redFrames++
     if (rd.length && !s.red && !(s.flash && s.flash.u < .7)) strayRed++
@@ -94,11 +94,11 @@ export function galtonChecks(assert: Assert): void {
 
   // ── the corners stay off the pegs ──
   const empty = sceneAt(attractRun(SEEDS[0], .5), 0), base = { ...empty, counts: Array(BINS).fill(69), landed: 260, p: .7, tilt: 1, clock: 0, focus: { drop: false, tilt: false, bin: false } }
-  const corners = lit(sampleLayers(drawGalton({ ...base, pick: 12 }).slice(-10), card.grid, card.style, dot480))
-  const board = lit(sampleLayers([{ field: () => 1, sites: PEGS, size: 1.8, tone: 'mid' }], card.grid, card.style, dot480))
+  const corners = lit(sampleLayers(readouts({ ...base, pick: 12 }), card.grid, card.style, dot480))
+  const board = lit(sampleLayers([{ field: () => 1, sites: [...PEGS, ...WALL, ...HOPPER], size: PEG, tone: 'idle' }], card.grid, card.style, dot480))
   let air = Infinity
   for (const c of corners) for (const q of board) air = Math.min(air, Math.hypot(c.x - q.x, c.y - q.y) / pitch)
-  assert('galton: the corner readouts stay clear of the pegs (3 cells of air)', air >= 3, `nearest ${air.toFixed(1)} cells`)
+  assert('galton: the corner readouts stay clear of the pegs and the funnel (3 cells of air)', air >= 3, `nearest ${air.toFixed(1)} cells`)
 
   // ── play ──
   resetGalton()

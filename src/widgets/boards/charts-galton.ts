@@ -197,7 +197,7 @@ const controls: Control[] = [
 ]
 
 export const chartGalton: WidgetPreset = {
-  id: 'chart-galton', name: 'Galton Board', label: 'GALTON / BELL', group: 'chart', chrome: 'dots', grid: TILE, style, animated: true, fps: 30,
+  id: 'chart-galton', name: 'Galton Board', label: 'GALTON', group: 'chart', chrome: 'dots', grid: TILE, style, animated: true, fps: 30,
   defaults: { tilt: 0, bin: 6, drop: 0 }, controls,
   layers: frame,
   playing: galtonPlaying,
