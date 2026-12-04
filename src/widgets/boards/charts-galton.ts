@@ -200,5 +200,6 @@ export const chartGalton: WidgetPreset = {
   defaults: { tilt: 0, bin: 6, drop: 0 }, controls,
   layers: frame,
   playing: galtonPlaying,
+  credit: { by: ['Francis Galton'], title: 'Quincunx diagram (1889)', source: 'https://commons.wikimedia.org/wiki/File:Quincunx_(Galton_Box)_-_Galton_1889_diagram.png', note: 'the mechanics: a funnel, rows of pins and bins that build a bell' },
 }
 export { RUN }
