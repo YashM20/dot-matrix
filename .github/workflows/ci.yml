@@ -38,6 +38,10 @@ jobs:
       - name: CSS token lint
         run: pnpm exec tsx scripts/site/css-tokens.ts
 
+      # every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522)
+      - name: Probe map check
+        run: pnpm exec tsx scripts/ci/affected.ts --check
+
   # the headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`
   verify:
     name: verify
@@ -49,6 +53,20 @@ jobs:
 
       - name: Verify
         run: pnpm verify
+
+  # the live-card frame budget (#522, scripts/frame-gate.ts): every animated CPU card, median of 12 s of frames read in
+  # reference units (ms / load of a reference loop timed beside them). Fails past the budget × 1.25 after two re-runs;
+  # over the budget but inside the margin is a warning. How to read a failure: docs/HARNESS.md › Frame budgets in CI.
+  frames:
+    name: frame budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+
+      - name: Frame gate
+        run: pnpm exec tsx scripts/frame-gate.ts
 
   build:
     name: build + site checks
@@ -149,11 +167,10 @@ jobs:
         working-directory: mcp
         run: pnpm test
 
-  # Report-only: shared CI runners are too noisy to gate on timings yet (MASTER-PLAN §6), so it runs on main only
-  # and isn't part of the gate. Switch to `pnpm bench --strict` once budgets are met on a stable runner.
+  # Report-only: the board tables (mount, viewport frame, SVG bytes) beside the frame gate above, which gates the
+  # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
   bench:
     name: perf report
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -188,7 +205,7 @@ jobs:
   gate:
     name: check + build
     if: always()
-    needs: [static, verify, build, mcp]
+    needs: [static, verify, frames, build, mcp]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

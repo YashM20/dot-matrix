@@ -63,6 +63,9 @@ export const PROBES: Probe[] = [
   // what a visitor's browser spends per frame on SQUARES and SCENES (#416), and the bench's viewport model against the page
   { name: 'viewport-frames', shard: 15, secs: 300, args: ['scripts/site/viewport-frames.ts', '$BASE'], timeoutMin: 9 },
   // per-card sample and Canvas draw time in Chrome for the same boards (#416): a report, Node only builds the page
+  // every board (or CARD_BOARDS, the ones a PR's files reach: affected.ts --boards) opened, a card tapped, the board's
+  // frame and each named board's live cards timed in the page (#522): a report, fails on a page error or a blank card
+  { name: 'card-tap', shard: 16, secs: 180, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: 8 },
   { name: 'card-time', shard: 15, secs: 50, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
 ]
 
