@@ -99,7 +99,7 @@ interface Report { categories: Record<string, { score: number | null; auditRefs:
 
 /** Run a command without blocking this process's event loop; resolves its exit code (null when killed at `--timeout`). */
 const exec = (cmd: string, args: string[]) => new Promise<number | null>(done => {
-  const env = { ...process.env, CHROME_PATH: chrome, ...(process.platform === 'linux' && !process.env.DBUS_SESSION_BUS_ADDRESS ? { DBUS_SESSION_BUS_ADDRESS: '/dev/null' } : {}) }
+  const env = { ...process.env, CHROME_PATH: chrome }
   const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'inherit'], env, shell: process.platform === 'win32' && !lhBin })
   const timer = setTimeout(() => child.kill('SIGKILL'), limit)
   child.on('error', () => { clearTimeout(timer); done(null) })

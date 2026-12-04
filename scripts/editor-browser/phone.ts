@@ -47,7 +47,7 @@ export async function landscape() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
-export async function phone(part: 'all' | 'core' | 'ext' = 'all') {
+export async function phone(part: 'all' | 'core' | 'ext' | 'e35' | 'e6' = 'all') {
   console.log(`\n── phone 390×844, touch${part === 'all' ? '' : ` (${part})`}`)
   const W = 390, H = 844
   const p = await launch(W, H), h = helpers(p)
@@ -58,7 +58,7 @@ export async function phone(part: 'all' | 'core' | 'ext' = 'all') {
     await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: E6_STUBS })
     await p.allowDownloads(out)
-    if (part !== 'ext') {
+    if (part === 'all' || part === 'core') {
     const opened = await h.fresh(`${base}?make`)
     check('phone: ?make opens the full-screen editor', opened && await p.js(`!!document.querySelector('.ed-root.is-phone')`), opened ? '' : p.logs.join(' | '))
     if (!opened) { await p.shot(join(out, 'phone-00-failed.png')); return }
@@ -193,9 +193,11 @@ export async function phone(part: 'all' | 'core' | 'ext' = 'all') {
     check('phone: ?tab=studio opens on Move', (await h.tool()).startsWith('Move') && await p.js(`location.search === '?make=compose'`))
     }
 
-    if (part !== 'core') {
+    if (part === 'all' || part === 'ext' || part === 'e35') {
     await phoneE3(p, h, tapEl) // after the old links: it replaces the document with its own
     await phoneE5(p, h, tapEl)
+    }
+    if (part === 'all' || part === 'ext' || part === 'e6') {
     await phoneE6(p, h, tapEl)
 
     // ── leaving: the site's tab bar comes back, uncovered

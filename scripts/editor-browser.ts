@@ -62,7 +62,7 @@ const server = urlArg ? undefined : await serveDist(4319)
 setBase((urlArg ?? server!.url).replace(/\/?$/, '/'))
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
-async function desktop(part: 'all' | 'core' | 'e23' | 'e5' = 'all') {
+async function desktop(part: 'all' | 'core' | 'e2' | 'e3' | 'e23' | 'e5' = 'all') {
   console.log(`\n── desktop 1440×900${part === 'all' ? '' : ` (${part})`}`)
   const p = await launch(1440, 900), h = helpers(p)
   try {
@@ -278,7 +278,8 @@ async function desktop(part: 'all' | 'core' | 'e23' | 'e5' = 'all') {
     await p.shot(join(out, 'desktop-04-links.png'))
     }
     if (part === 'all' || part === 'e5') await desktopFit(p)
-    if (part === 'all' || part === 'e23') { await desktopE2(p, h); await desktopE3(p, h) }
+    if (part === 'all' || part === 'e23' || part === 'e2') await desktopE2(p, h)
+    if (part === 'all' || part === 'e23' || part === 'e3') await desktopE3(p, h)
     if (part === 'all' || part === 'e5') await desktopE5(p, h)
     check('desktop: no uncaught errors or console errors', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
   } catch (e) {
@@ -291,12 +292,16 @@ try {
   else {
     if (want('desktop-core')) await desktop('core')
     if (want('desktop-e23')) await desktop('e23')
+    if (want('desktop-e2')) await desktop('e2')
+    if (want('desktop-e3')) await desktop('e3')
     if (want('desktop-e5')) await desktop('e5')
   }
   if (want('phone')) await phone('all')
   else {
     if (want('phone-core')) await phone('core')
     if (want('phone-ext')) await phone('ext')
+    if (want('phone-e35')) await phone('e35')
+    if (want('phone-e6')) await phone('e6')
   }
   if (want('landscape')) await landscape()
 } finally { server?.stop() }

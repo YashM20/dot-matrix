@@ -29,110 +29,119 @@ export type Probe = {
 
 /** Partition `items` into `n` interleaved slices (1-based `i`). */
 const sliceOf = <T>(items: readonly T[], i: number, n: number): T[] => items.filter((_, k) => k % n === i - 1)
-const MOBILE_BOARD_SLICES = 6
+/** Boards other than `gpu` (500K DOTS on SwiftShader runs ~60 s on its own, so it gets its own mobile-boards slice). */
+const NON_GPU_BOARDS = boardIds.filter(b => b !== 'gpu')
+const MOBILE_BOARD_SLICES = 5
 const CSP_SLICES = 5
+const CSP_SECS = [49, 25, 26, 59, 27]
 
 const HAS_CARD_BOARDS = Boolean((process.env.CARD_BOARDS ?? '').trim())
 const CARD_TAP_S = await cardTapSecs()
 const CARD_TAP_SLICES = 3
 
 export const PROBES: Probe[] = [
-  // editor (split into 3 desktop + 3 phone/landscape slices, ~45-60 s each)
-  { name: 'editor-core', group: 'editor', secs: 52, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-core'] },
-  { name: 'editor-e23', group: 'editor', secs: 52, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e23'] },
-  { name: 'editor-e5', group: 'editor', secs: 50, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e5'] },
-  { name: 'editor-phone-core', group: 'editor-phone', secs: 60, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-core'] },
-  { name: 'editor-phone-ext', group: 'editor-phone', secs: 60, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-ext'] },
-  { name: 'editor-landscape', group: 'editor-phone', secs: 20, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'landscape'] },
+  // editor (split into 4 desktop + 4 phone/landscape slices, ~10-56 s each)
+  { name: 'editor-core', group: 'editor', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-core'] },
+  { name: 'editor-e2', group: 'editor', secs: 42, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e2'] },
+  { name: 'editor-e3', group: 'editor', secs: 42, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e3'] },
+  { name: 'editor-e5', group: 'editor', secs: 43, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e5'] },
+  { name: 'editor-phone-core', group: 'editor-phone', secs: 52, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-core'] },
+  { name: 'editor-phone-e35', group: 'editor-phone', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e35'] },
+  { name: 'editor-phone-e6', group: 'editor-phone', secs: 48, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e6'] },
+  { name: 'editor-landscape', group: 'editor-phone', secs: 10, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'landscape'] },
 
   // c10 (split into 2 independent halves)
-  { name: 'c10-xray', group: 'c10', secs: 45, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'xray,card,time,holdt,share' } },
-  { name: 'c10-pal', group: 'c10', secs: 40, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'palette,help,shell,remix,flagsoff,konami' } },
+  { name: 'c10-xray', group: 'c10', secs: 38, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'xray,card,time,holdt,share' } },
+  { name: 'c10-pal', group: 'c10', secs: 59, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'palette,help,shell,remix,flagsoff,konami' } },
 
-  // layout (split per width: ~30-65 s each)
-  { name: 'layout-1920', group: 'layout', secs: 48, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1920'] },
-  { name: 'layout-1440', group: 'layout', secs: 65, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1440'] },
-  { name: 'layout-1280', group: 'layout', secs: 58, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1280'] },
-  { name: 'layout-1024', group: 'layout-narrow', secs: 48, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1024'] },
-  { name: 'layout-768', group: 'layout-narrow', secs: 52, args: ['scripts/site/layout.ts', '$BASE', '--widths', '768'] },
-  { name: 'layout-390', group: 'layout-narrow', secs: 45, args: ['scripts/site/layout.ts', '$BASE', '--widths', '390'] },
-  { name: 'layout-320', group: 'layout-narrow', secs: 30, args: ['scripts/site/layout.ts', '$BASE', '--widths', '320'] },
+  // layout (split per width: 31-77 s each)
+  { name: 'layout-1920', group: 'layout', secs: 61, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1920'] },
+  { name: 'layout-1440', group: 'layout', secs: 77, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1440'] },
+  { name: 'layout-1280', group: 'layout', secs: 62, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1280'] },
+  { name: 'layout-1024', group: 'layout-narrow', secs: 57, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1024'] },
+  { name: 'layout-768', group: 'layout-narrow', secs: 63, args: ['scripts/site/layout.ts', '$BASE', '--widths', '768'] },
+  { name: 'layout-390', group: 'layout-narrow', secs: 43, args: ['scripts/site/layout.ts', '$BASE', '--widths', '390'] },
+  { name: 'layout-320', group: 'layout-narrow', secs: 31, args: ['scripts/site/layout.ts', '$BASE', '--widths', '320'] },
 
   // chunks + browse (multi-Chrome internal concurrency, so weight 2)
-  { name: 'chunks', secs: 30, weight: 2, args: ['scripts/site/chunks-browser.ts'] },
-  { name: 'browse', secs: 55, weight: 2, args: ['scripts/site/browse-browser.ts'] },
+  { name: 'chunks', secs: 33, weight: 2, args: ['scripts/site/chunks-browser.ts'] },
+  { name: 'browse', secs: 64, weight: 2, args: ['scripts/site/browse-browser.ts'] },
 
-  // mobile (2 non-board slices + 6 interleaved board slices, ~35-38 s each)
-  { name: 'mobile-core', group: 'mobile', secs: 38, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps,chrome'] },
-  { name: 'mobile-tabs', group: 'mobile', secs: 38, args: ['scripts/site/mobile.ts', '$BASE', 'tab:make=tune,tab:make=compose,tab:make=code,tab:make=draw,tab:about'] },
+  // mobile (3 non-board slices + gpu isolated + 5 interleaved board slices, ~21-60 s each)
+  { name: 'mobile-core', group: 'mobile', secs: 30, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps'] },
+  { name: 'mobile-chrome', group: 'mobile', secs: 30, args: ['scripts/site/mobile.ts', '$BASE', 'chrome'] },
+  { name: 'mobile-tabs', group: 'mobile', secs: 21, args: ['scripts/site/mobile.ts', '$BASE', 'tab:make=tune,tab:make=compose,tab:make=code,tab:make=draw,tab:about'] },
+  { name: 'mobile-boards-gpu', group: 'mobile-boards', secs: 60, args: ['scripts/site/mobile.ts', '$BASE', 'gpu'] },
   ...Array.from({ length: MOBILE_BOARD_SLICES }, (_, k): Probe => ({
-    name: `mobile-boards-${k + 1}`, group: 'mobile-boards', secs: 35,
-    args: ['scripts/site/mobile.ts', '$BASE', sliceOf(boardIds, k + 1, MOBILE_BOARD_SLICES).join(',')],
+    name: `mobile-boards-${k + 1}`, group: 'mobile-boards', secs: 33,
+    args: ['scripts/site/mobile.ts', '$BASE', sliceOf(NON_GPU_BOARDS, k + 1, MOBILE_BOARD_SLICES).join(',')],
   })),
 
-  // CSP (5 interleaved slices across all pages, ~38 s each)
+  // CSP (5 interleaved slices across all pages)
   ...Array.from({ length: CSP_SLICES }, (_, k): Probe => ({
-    name: `csp-${k + 1}`, group: 'csp', secs: 38,
+    name: `csp-${k + 1}`, group: 'csp', secs: CSP_SECS[k],
     args: ['scripts/site/csp-browser.ts', '--slice', `${k + 1}/${CSP_SLICES}`],
   })),
 
-  // nav (4 slices: 2 route halves + desktop tab walk + history/sheets/phone)
-  { name: 'nav-routes-1', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '1/2'] },
-  { name: 'nav-routes-2', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '2/2'] },
-  { name: 'nav-tabs-desk', group: 'nav', secs: 65, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-desktop'] },
-  { name: 'nav-flow', group: 'nav', secs: 55, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets,tabs-phone'] },
+  // nav (5 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk)
+  { name: 'nav-routes-1', group: 'nav', secs: 43, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '1/2'] },
+  { name: 'nav-routes-2', group: 'nav', secs: 46, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '2/2'] },
+  { name: 'nav-tabs-desk', group: 'nav', secs: 57, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-desktop'] },
+  { name: 'nav-hs', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets'] },
+  { name: 'nav-tabs-phone', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-phone'] },
 
   // essay (3 slices)
-  { name: 'essay-desktop', group: 'essay', secs: 55, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },
-  { name: 'essay-keys', group: 'essay', secs: 35, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'keys,reduced' } },
+  { name: 'essay-desktop', group: 'essay', secs: 51, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },
+  { name: 'essay-keys', group: 'essay', secs: 46, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'keys,reduced' } },
   { name: 'essay-phone', group: 'essay', secs: 30, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'phone' } },
 
-  // a11y (split by colour mode / accent group / page subset, ~25-58 s each, sharing $BASE)
-  { name: 'a11y-dark', group: 'a11y', secs: 28, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'dark'] },
-  { name: 'a11y-light', group: 'a11y', secs: 28, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'light'] },
-  { name: 'a11y-phone-dark', group: 'a11y-phone', secs: 28, args: ['scripts/site/a11y.ts', '$BASE', '--width', '390', '--modes', 'dark'] },
-  { name: 'a11y-phone-light', group: 'a11y-phone', secs: 28, args: ['scripts/site/a11y.ts', '$BASE', '--width', '390', '--modes', 'light'] },
-  { name: 'a11y-contrast-more', group: 'a11y-contrast', secs: 58, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'more-dark,more-light'] },
-  { name: 'a11y-contrast-switch', group: 'a11y-contrast', secs: 58, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'switch-dark,switch-light'] },
-  { name: 'a11y-accents-1', group: 'a11y-accents', secs: 48, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['amber', 'phosphor', 'cyan'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
-  { name: 'a11y-accents-2', group: 'a11y-accents', secs: 48, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['cobalt', 'vite', 'magenta'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
-  { name: 'a11y-keys-dark', group: 'a11y-keys', secs: 55, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop'] },
-  { name: 'a11y-keys-light', group: 'a11y-keys', secs: 25, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'light', '--only', 'desktop-extra'] },
-  { name: 'a11y-keys-phone', group: 'a11y-keys', secs: 45, args: ['scripts/site/a11y-keys.ts', '$BASE', '--only', 'phone'] },
-  { name: 'a11y-zoom-1', group: 'a11y-zoom', secs: 58, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'home,mosaic,widget'] },
-  { name: 'a11y-zoom-2', group: 'a11y-zoom', secs: 58, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'make,about,post,privacy'] },
+  // a11y (split by colour mode / accent group / page subset, 19-69 s each, sharing $BASE)
+  { name: 'a11y-dark', group: 'a11y', secs: 37, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'dark'] },
+  { name: 'a11y-light', group: 'a11y', secs: 31, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'light'] },
+  { name: 'a11y-phone-dark', group: 'a11y-phone', secs: 33, args: ['scripts/site/a11y.ts', '$BASE', '--width', '390', '--modes', 'dark'] },
+  { name: 'a11y-phone-light', group: 'a11y-phone', secs: 34, args: ['scripts/site/a11y.ts', '$BASE', '--width', '390', '--modes', 'light'] },
+  { name: 'a11y-contrast-more', group: 'a11y-contrast', secs: 68, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'more-dark,more-light'] },
+  { name: 'a11y-contrast-switch', group: 'a11y-contrast', secs: 69, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'switch-dark,switch-light'] },
+  { name: 'a11y-accents-1', group: 'a11y-accents', secs: 69, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['amber', 'phosphor', 'cyan'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
+  { name: 'a11y-accents-2', group: 'a11y-accents', secs: 57, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['cobalt', 'vite', 'magenta'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
+  { name: 'a11y-keys-once', group: 'a11y-keys', secs: 55, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-once'] },
+  { name: 'a11y-keys-dark', group: 'a11y-keys', secs: 35, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-extra'] },
+  { name: 'a11y-keys-light', group: 'a11y-keys', secs: 20, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'light', '--only', 'desktop-extra'] },
+  { name: 'a11y-keys-phone', group: 'a11y-keys', secs: 29, args: ['scripts/site/a11y-keys.ts', '$BASE', '--only', 'phone'] },
+  { name: 'a11y-zoom-1', group: 'a11y-zoom', secs: 69, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'home,mosaic,widget'] },
+  { name: 'a11y-zoom-2', group: 'a11y-zoom', secs: 60, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'make,about,post,privacy'] },
 
-  // break-ui (2 halves)
-  { name: 'break-ui-1', group: 'break-ui', secs: 45, args: ['scripts/site/break-ui.ts', '$BASE', '--only', 'rows,widget,palette'], timeoutMin: 8 },
-  { name: 'break-ui-2', group: 'break-ui', secs: 45, args: ['scripts/site/break-ui.ts', '$BASE', '--only', 'toast,theme,boards,editor'], timeoutMin: 8 },
+  // break-ui (2 balanced halves)
+  { name: 'break-ui-1', group: 'break-ui', secs: 55, args: ['scripts/site/break-ui.ts', '$BASE', '--only', 'rows,widget'], timeoutMin: 8 },
+  { name: 'break-ui-2', group: 'break-ui', secs: 52, args: ['scripts/site/break-ui.ts', '$BASE', '--only', 'palette,toast,theme,boards,editor'], timeoutMin: 8 },
 
   // smaller UI / feature probes
   { name: 'audio', secs: 28, args: ['scripts/audio-chrome.ts'], env: { URL: '$BASE' } },
-  { name: 'theme-boot', secs: 12, args: ['scripts/site/theme-boot.ts'] },
-  { name: 'light', secs: 25, weight: 2, args: ['scripts/light-browser.ts'] },
-  { name: 'ir-worker', secs: 25, args: ['scripts/ir-worker-browser.ts', '$BASE'] },
-  { name: 'game', secs: 19, args: ['scripts/game-browser.ts', '$BASE'] },
-  { name: 'wallpaper', secs: 21, args: ['scripts/site/wallpaper-browser.ts'] },
-  { name: 'c6', secs: 28, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
-  { name: 'analytics', secs: 55, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
-  { name: 'likes', secs: 15, args: ['scripts/likes-browser.ts'] },
-  { name: 'theme-picker', secs: 55, args: ['scripts/site/theme-picker.ts'] },
-  { name: 'input', secs: 6, args: ['scripts/input-browser.ts', '$BASE'] },
-  { name: 'arcade', secs: 11, args: ['scripts/arcade-browser.ts', '$BASE'] },
+  { name: 'theme-boot', secs: 15, args: ['scripts/site/theme-boot.ts'] },
+  { name: 'light', secs: 28, weight: 2, args: ['scripts/light-browser.ts'] },
+  { name: 'game', secs: 23, args: ['scripts/game-browser.ts', '$BASE'] },
+  { name: 'wallpaper', secs: 22, args: ['scripts/site/wallpaper-browser.ts'] },
+  { name: 'c6', secs: 31, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
+  { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
+  { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
+  { name: 'theme-picker', secs: 80, args: ['scripts/site/theme-picker.ts'] },
+  { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
+  { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
 
   // timing-sensitive / GPU probes: exclusive = true so no concurrent probe contends for CPU
-  { name: 'workshop', secs: 18, exclusive: true, args: ['scripts/workshop-browser.ts'] },
+  { name: 'ir-worker', secs: 24, exclusive: true, args: ['scripts/ir-worker-browser.ts', '$BASE'] },
+  { name: 'workshop', secs: 16, exclusive: true, args: ['scripts/workshop-browser.ts'] },
   { name: 'gates', secs: 6, exclusive: true, args: ['scripts/gates.ts', '--runs', '10'] },
-  { name: 'webgl', secs: 22, exclusive: true, args: ['scripts/webgl.ts', '--no-perf', '--swiftshader'] },
-  { name: 'squares', secs: 16, exclusive: true, args: ['scripts/squares-browser.ts'] },
-  { name: 'skins', secs: 2, exclusive: true, args: ['scripts/skins-browser.ts', '--fidelity'] },
-  { name: 'life-desktop', group: 'life', secs: 65, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
-  { name: 'life-x1', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'touch,x1'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
-  { name: 'life-phone', group: 'life', secs: 62, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,phone390,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
-  { name: 'viewport-frames-sq-1280', group: 'viewport-frames', secs: 50, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '1280'], timeoutMin: 6 },
-  { name: 'viewport-frames-sq-390-w', group: 'viewport-frames', secs: 56, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'worker'], timeoutMin: 6 },
-  { name: 'viewport-frames-sq-390-m', group: 'viewport-frames', secs: 57, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'main'], timeoutMin: 6 },
-  { name: 'viewport-frames-sc', group: 'viewport-frames', secs: 61, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'scenes'], timeoutMin: 6 },
+  { name: 'webgl', secs: 24, exclusive: true, args: ['scripts/webgl.ts', '--no-perf', '--swiftshader'] },
+  { name: 'squares', secs: 14, exclusive: true, args: ['scripts/squares-browser.ts'] },
+  { name: 'skins', secs: 3, exclusive: true, args: ['scripts/skins-browser.ts', '--fidelity'] },
+  { name: 'life-desktop', group: 'life', secs: 41, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'life-x1', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'touch,x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'viewport-frames-sq-1280', group: 'viewport-frames', secs: 46, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '1280'], timeoutMin: 6 },
+  { name: 'viewport-frames-sq-390-w', group: 'viewport-frames', secs: 58, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'worker'], timeoutMin: 6 },
+  { name: 'viewport-frames-sq-390-m', group: 'viewport-frames', secs: 58, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'main'], timeoutMin: 6 },
+  { name: 'viewport-frames-sc', group: 'viewport-frames', secs: 62, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'scenes'], timeoutMin: 6 },
   // card-tap (#522): on a card PR (CARD_BOARDS set) runs those boards per-card; on a full run splits all boards into 3 slices
   ...(HAS_CARD_BOARDS
     ? [{ name: 'card-tap', secs: CARD_TAP_S, exclusive: true, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: Math.max(8, Math.ceil(CARD_TAP_S * 2 / 60)) }]

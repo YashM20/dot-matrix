@@ -180,13 +180,16 @@ jobs:
           echo "shards=$shards" | tee -a "$GITHUB_OUTPUT"
 
       # Skip rendering all 318 OG PNGs here (ci.yml and seo-audit.yml test them); render only dist/og/cinema.png which
-      # mobile.ts (`first-load`) checks. Keeps dist/ small (~3 MB) and saves ~10 s on every build.
+      # mobile.ts (`first-load`) checks, in parallel with vite build. Keeps dist/ small (~3 MB) and saves ~10 s.
       - name: Build
         run: |
+          ./node_modules/.bin/tsx scripts/og.ts cinema-signal --out /tmp/cinema.png &
+          og_pid=$!
           SITE_POSTBUILD=0 ./node_modules/.bin/vite build
           ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
           ./node_modules/.bin/tsx scripts/site/seo.ts
-          ./node_modules/.bin/tsx scripts/og.ts cinema-signal --out dist/og/cinema.png
+          wait "$og_pid"
+          mkdir -p dist/og && cp /tmp/cinema.png dist/og/cinema.png
 
       - name: Upload dist
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

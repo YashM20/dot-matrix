@@ -34,8 +34,7 @@ async function attempt(chrome: string, args: string[], prefix: string, limitMs: 
   const extra = process.platform === 'linux' ? LINUX_CI_FLAGS.filter(f => !args.includes(f)) : []
   const base = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', ...extra]
   const dedup = [...base, ...args.filter(a => !base.includes(a))]
-  const env = process.platform === 'linux' && !process.env.DBUS_SESSION_BUS_ADDRESS ? { ...process.env, DBUS_SESSION_BUS_ADDRESS: '/dev/null' } : process.env
-  const proc = spawn(chrome, dedup, { stdio: ['ignore', 'ignore', 'pipe'], env })
+  const proc = spawn(chrome, dedup, { stdio: ['ignore', 'ignore', 'pipe'] })
   let tail = '', exited: string | null = null
   // keep reading stderr for Chrome's whole life (a full pipe would block it); keep only the end
   proc.stderr!.on('data', (b: Buffer) => { tail = (tail + b.toString()).slice(-TAIL) })
@@ -49,10 +48,11 @@ async function attempt(chrome: string, args: string[], prefix: string, limitMs: 
     } catch { /* not written yet */ }
     await sleep(50)
   }
+  const quit = exited
   proc.kill('SIGKILL')
   await sleep(200)
   try { rmSync(profile, { recursive: true, force: true }) } catch { /* Chrome may still hold files */ }
-  const why = exited ? `Chrome quit before opening its DevTools port (${exited})` : `no DevTools port in ${limitMs / 1000} s`
+  const why = quit ? `Chrome quit before opening its DevTools port (${quit})` : `no DevTools port in ${limitMs / 1000} s`
   throw new Error(`${why}${tail.trim() ? `; Chrome's stderr ends:\n${tail.trim()}` : ''}`)
 }
 

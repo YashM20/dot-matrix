@@ -224,6 +224,24 @@ async function pressSink(mode: string) {
   }
 }
 
+async function desktopOnce() {
+  const mode = MODES[0]
+  const p = await launch(1280, 800)
+  try {
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+    await p.cdp('Accessibility.enable')
+    await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] })
+    for (const [name, path, ready] of PAGES) {
+      if (!(await load(p, base + path, ready))) { check(`ready:${name}:${mode}`, false, 'not ready in 30 s'); continue }
+      await ringWalk(p, name, mode)
+    }
+    await aboutAnchors(p, mode)
+  } finally {
+    await p.close()
+  }
+  await pressSink(mode)
+}
+
 async function desktop(withOnce = true) {
   const p = await launch(1280, 800)
   try {
@@ -412,6 +430,7 @@ async function phone() {
 
 try {
   if (ONLY.includes('desktop')) { await desktop(true); await pressSink(MODES[0]) }
+  if (ONLY.includes('desktop-once')) await desktopOnce()
   if (ONLY.includes('desktop-extra')) await desktop(false)
   if (ONLY.includes('phone')) await phone()
 } finally {

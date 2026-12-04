@@ -219,8 +219,11 @@ const todo = [...(parsed as Item[])].sort((a, b) => Number(pressing(a.opts)) - N
 const workers = Math.max(1, Math.min(todo.length, Number(process.env.SHOTS_CONCURRENCY) || (availableParallelism() >= 4 || process.env.GITHUB_ACTIONS ? 3 : 1)))
 let next = 0, failed = 0
 try {
-  await Promise.all(Array.from({ length: workers }, async () => {
-    let page: Page | undefined, mouse = false
+  // open the first Chrome before launching sibling workers so cold runners load the binary into OS page cache once
+  const firstMouse = pressing(todo[0].opts)
+  const firstPage = await openPage(firstMouse)
+  await Promise.all(Array.from({ length: workers }, async (_, wi) => {
+    let page: Page | undefined = wi === 0 ? firstPage : undefined, mouse = wi === 0 ? firstMouse : false
     try {
       while (next < todo.length) {
         const it = todo[next++]
