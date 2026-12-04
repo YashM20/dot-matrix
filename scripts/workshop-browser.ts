@@ -9,8 +9,8 @@
  *
  * Every step runs under a deadline (`step`, 20 s, 45 s for the first page): a stalled page or Chrome fails that step
  * with its name instead of holding the CI shard. `WORKSHOP_STALL=<step name>` hangs that step on purpose, to check the
- * deadline (#523). Read the kintsugi break by polling: a slow runner draws the card a few frames a second, and a tap
- * stays down until the card drew it (src/hooks/useControlInput.ts, `TAP_FRAMES`, up to 500 ms).
+ * deadline (#523): in the page once it is open, in Node before (`launch Chrome`). Read the kintsugi break by polling: a
+ * tap stays down until the card drew it (`holdTap`, src/engine/interaction/gesture.ts, up to 500 ms).
  *   npx tsx scripts/workshop-browser.ts
  *   WORKSHOP_STALL='kintsugi: tap' npx tsx scripts/workshop-browser.ts   fails in 20 s, naming the step
  */
@@ -29,12 +29,12 @@ let page: Page | null = null
 /** A step's deadline (ms): a stall fails the step by name, well inside the probe runner's 5 minutes. */
 const STEP_MS = 20_000
 class Stall extends Error {}
-/** Runs `fn` as the named step; rejects with a `Stall` naming it after `ms`. `WORKSHOP_STALL` hangs one step in the page. */
+/** Runs `fn` as the named step; rejects with a `Stall` naming it after `ms`. `WORKSHOP_STALL` hangs one step (in the page, in Node before it opens). */
 async function step<T>(name: string, fn: () => Promise<T>, ms = STEP_MS): Promise<T> {
   const t0 = Date.now()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Stall(`step "${name}" stalled: no answer in ${ms / 1000} s`)), ms) })
-  const run = process.env.WORKSHOP_STALL === name ? async () => { await page?.js('new Promise(() => {})'); return fn() } : fn
+  const run = process.env.WORKSHOP_STALL === name ? async () => { await (page ? page.js('new Promise(() => {})') : new Promise(() => {})); return fn() } : fn
   try { return await Promise.race([run(), deadline]) } finally { clearTimeout(timer); if (Date.now() - t0 > ms / 2) console.log(`  slow step "${name}": ${Date.now() - t0} ms`) }
 }
 
@@ -120,14 +120,15 @@ try {
       })
       const tapped = await step('kintsugi: tap', async () => {
         await center(q, 'mat-kintsugi')
-        const [tx, ty] = await at(q, 'mat-kintsugi', 90, 60)
+        const [tx, ty] = await at(q, 'mat-kintsugi', 90, 60), f0 = await q.js<number>('__kintsugi.frames()')
         await q.tap(tx, ty)
-        // the break shows on the card's next drawn frame: poll for it (the #494 flake read once, 400 ms after the tap)
+        // the press stays down until the card drew it (holdTap); poll for the break rather than read once
         await q.waitFor('__kintsugi.taps() >= 1', 4000)
-        return q.js<[number, string]>('[__kintsugi.taps(), __kintsugi.mode()]')
+        return [...await q.js<[number, string, number]>('[__kintsugi.taps(), __kintsugi.mode(), __kintsugi.frames()]'), f0] as const
       })
       const ok = swiped[0] === 0 && tapped[0] >= 1
-      check('mat-kintsugi: a vertical swipe leaves the plate unbroken; a tap breaks it (a live break)', ok, `after the swipe ${swiped[0]} taps (${swiped[1]}), after the tap ${tapped[0]} (${tapped[1]})${ok ? '' : `; ${await step('kintsugi: event log', () => evlog(q))}`}`)
+      // on a miss: the card's own frames from the tap to the read (none: the card was paused), and the page's events
+      check('mat-kintsugi: a vertical swipe leaves the plate unbroken; a tap breaks it (a live break)', ok, `after the swipe ${swiped[0]} taps (${swiped[1]}), after the tap ${tapped[0]} (${tapped[1]})${ok ? '' : `; the card drew ${tapped[2] - tapped[3]} frames since the tap; ${await step('kintsugi: event log', () => evlog(q))}`}`)
     }
     check('workshop touch: no console errors', q.logs.length === 0, q.logs.slice(0, 3).join(' | '))
     await q.close(); page = null
