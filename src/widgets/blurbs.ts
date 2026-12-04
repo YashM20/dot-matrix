@@ -38,7 +38,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   oldschool: 'Demo effects from the late 1990s: a brick tunnel, a flower, a floor to the horizon, drifting clouds, a screen filming itself and a three-armed star.',
   scenes: 'Small 3D scenes traced onto big dots: a turned vase, a twisted column, a walk through a field of posts and a swinging chain.',
   dash: 'A car dashboard that drives itself in a loop. Touch any control and the car is yours: gears, signals, speed, charge.',
-  kinetic: 'One word in big dots, moved seven ways: flipped, melted, scrambled, waved, typed, pulled and blown apart. Tap a flap to change the word.',
+  kinetic: 'One word in big dots, moved eight ways: flipped, melted, scrambled, waved, typed, pulled, blown apart and held up in cards by a stadium crowd. Tap a flap to change the word.',
   faces: 'Four dot faces that watch your cursor, blink, react when you tap them and get sleepy at night.',
   charts: 'Seven charts in dots that grow in and swap between two data sets. Hover or tap a chart to read the nearest point.',
   motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh and chat. Tap a card to replay it.',

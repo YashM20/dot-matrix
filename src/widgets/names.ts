@@ -227,6 +227,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "kt-type": ["Typewriter", "kinetic type typewriter caret animated"],
   "kt-magnet": ["Magnet", "kinetic type magnet pointer interactive animated"],
   "kt-shatter": ["Shatter", "kinetic type explode reform animated"],
+  "kt-crowd": ["Card Stunt", "kinetic type card stunt crowd stadium stand wave fans interactive animated"],
   "face-calm": ["Calm", "face character eyes control animated"],
   "face-curious": ["Curious", "face character eyes control animated"],
   "face-sleepy": ["Sleepy", "face character sleep control animated"],
