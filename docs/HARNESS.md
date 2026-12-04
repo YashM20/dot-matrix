@@ -1,9 +1,9 @@
 # Visual-Equivalence Harness — Minimal
 
 ## Today's harness (updated 2026-11-06)
-- **Quick tier, while building:** `pnpm exec tsc -b`, `pnpm exec oxlint <changed files>`, the area's own script (`scripts/<area>.ts`), and `pnpm golden --check` when card pixels could move. Wall-clock checks only warn unless `DOT_TIMING=strict` (`scripts/lib/check.ts`). The tiers are in `docs/CHECKPOINTS.md`.
+- **Quick tier, while building:** `pnpm exec tsc -b`, `pnpm exec oxlint <changed files>`, the area's own script (`scripts/<area>.ts`), and `pnpm golden --check` when card pixels could move. Wall-clock checks only warn unless `DOT_TIMING=strict` (`scripts/lib/check.ts`); the live-card frame budget is gated in CI by its own job (below). The tiers are in `docs/CHECKPOINTS.md`.
 - **`pnpm check`** is `pnpm check:static` (tsc, oxlint, file size, credits, favicon, headers, URLs, prose lint, analytics) and then `pnpm verify`.
-- **CI** (`.github/workflows/ci.yml`, #199) runs once per push as four parallel jobs: typecheck + lint, verify, build + site checks (`vite build`, size, theme, headers, SEO, `golden --check`) and mcp. The `check + build` job passes only when all four pass, and the `main` ruleset requires it by that name. Push to green takes about 2.5 minutes. The perf report (on `main` only) and React Doctor (#210) run beside the gate as reports. Details: `docs/DEPLOY.md` › CI.
+- **CI** (`.github/workflows/ci.yml`, #199) runs once per push as five parallel jobs: typecheck + lint, verify, frame budget (#522), build + site checks (`vite build`, size, theme, headers, SEO, `golden --check`) and mcp. The `check + build` job passes only when all five pass, and the `main` ruleset requires it by that name. Push to green takes about 3 minutes. The perf report and React Doctor (#210) run beside the gate as reports. Details: `docs/DEPLOY.md` › CI.
 - **Browser probes** run in the `probes` workflow (below) or locally, one at a time: `scripts/*-browser.ts` and `scripts/site/*-browser.ts`. The site's own are `browse-browser.ts` (the `/browse/` page, #205), `chunks-browser.ts` (a missing board chunk after a deploy, #211), `csp-browser.ts` (CSP and Trusted Types on every page), `analytics-browser.ts`, `layout.ts`, `mobile.ts`, `theme-boot.ts`, `theme-picker.ts` and `a11y.ts` (`pnpm a11y`, axe-core). `launch(w, h, { flags })` in `scripts/lib/cdp.ts` seeds release flags through `localStorage`; the URL never sets them.
 - **Pixels:** `pnpm golden --check` against `goldens/<board>.json`, `pnpm snap` for PNGs, `pnpm fidelity` for the reference gates.
 
@@ -34,6 +34,23 @@ gh workflow run goldens -f branch=<branch>
 The `goldens` workflow runs `pnpm golden` on that branch and commits the changed files back as `Regenerate goldens`, only when one changed. It refuses `main` and does nothing in a fork. A push made by the workflow starts no pull_request run, so the workflow dispatches CI on the branch to give the new head its `check + build` result. Merge the new commit before you push again: `git pull` on the branch.
 
 ## Frame budgets in CI
+### The gate (#522)
+The `frame budget` job in `ci.yml` runs `scripts/frame-gate.ts` on every push and PR, and `check + build` needs it. It times every animated CPU card in Node (layers + sample into a `DotBuffer`, as the bench does below): the card mounts at t = 0, runs 6 s of frames at its own fps, then the median of 12 s of frames. Every third timed frame also times a reference loop (`spin` in `scripts/lib/load.ts`, 1.2 ms on the machine the budget was set on). The gate reads each median in reference ms: raw ms / load, where load is the reference loop's time here over 1.2 ms (never below 1). A busy or slow runner slows both, so the ratio holds where a raw time would drift.
+
+Each card's budget is 4 ms, or its written exception in `scripts/lib/frame-budget.ts` (`LIVE_EXCEPTIONS`, owner-approved only; the bench reads the same table). The verdicts:
+- **✓** under the budget.
+- **⚠** over the budget, under budget × 1.25 (`GATE_MARGIN`): a warning annotation on the run, never a failure.
+- **✗** past budget × 1.25 on its first run and on two re-runs (the best of three counts): the job fails with an error annotation naming the card.
+- **◦** a card on `WARN_ONLY` (over budget on `main` when the gate landed, each with its issue): reported, never fails. Delete it there once the gate reads it under budget; the log lists the ones that pass now.
+
+The last line is a self-test: the lightest card plus enough reference loops to read three times its fail line must come out ✗, so a green run also shows the gate can fail on that runner. The gate fails only with `CI=true` (GitHub sets it) or `DOT_TIMING=strict`; on a laptop it prints the same verdicts and exits 0.
+
+Reading a failure: open the `frame budget` job. The error annotation names the card, its reference ms and its line. The log lists every card slowest first with `raw ms × load`, and all three runs of a card that went over. Run `pnpm exec tsx scripts/frame-gate.ts --only <id>` locally for the same read (`--secs 4` for a quick one). A card slows when its layers or sample cost grows: profile it with `pnpm bench --cards all` and its area script. Don't raise the margin or add a card to `WARN_ONLY` to get a PR green; a new exception is the owner's call.
+
+### Card PRs in a browser
+`card-tap` (`scripts/site/card-tap.ts`) opens a board, clicks a card and reads what the page spends per frame, with the `worker` flag off so the card samples and draws inside the clock's animation frame. Every file under `src/widgets/boards/` (and `src/game/mini/`, `src/game/pinball/`) picks it in `affected.ts`, and the build job passes the boards the PR's files reach as `CARD_BOARDS` (`affected.ts --boards`, through the imports from each board's entry in the manifest). For those boards it also opens each animated card on its own page, clicks it and times it alone. A full run opens every board and clicks its first animated card. It fails on a page error, a board that draws no card, or a live card that asks for no frames; the times are a report in the job summary (a runner draws in software). `affected.ts --check` (in the typecheck job) fails when a board file reaches no board or doesn't pick `card-tap`. To run it for chosen boards, dispatch the `probes` workflow with `-f probes=card-tap -f boards=kinetic,desk`.
+
+### The bench
 `pnpm bench` reads each board's mount and frame time against the budgets in `docs/MASTER-PLAN.md` §6 (8 ms per board frame, 4 ms per live card). Its frame runs sample into a `DotBuffer` (`sampleLayersInto`), the path the site draws live cards with (#339). `BENCH_PATH=object pnpm bench` times the old path, one `DotInstance` per dot, for a comparison. Mount runs build `DotInstance[]` on both paths, as a static card's first draw does. Frame runs follow the clock: 6 s of warm-up frames at the card's fps, then the median of 12 s of frames (#340), so a loop's cache is warm and a hold or a sweep can't fill the window.
 
 The board frame counts the cards a viewport keeps live (#416): DotCanvas sleeps a card more than 64 px off screen, and the clock stops in a hidden tab. `scripts/lib/viewport.ts` models the grid at 1280 × 800 and on a 390 × 844 phone (columns per density, the rows the live band touches), and a board's frame is its worst run of rows on either. `BENCH_FRAME=window pnpm bench` budgets the read before #416, the worst 20 consecutive live cards; the table prints both.
@@ -42,7 +59,7 @@ The bench times sampling in Node. Two probes read the rest in Chrome, as reports
 - `viewport-frames` opens SQUARES and SCENES at both viewports, scrolls each row to the top, and reads what the page spends per frame, with the sample worker on (the site as shipped: the main thread's frame and the frames each card gets back) and off (every card sampled and drawn on the main thread). It fails when a card off screen asks for frames, or when the bench's viewport model no longer matches the page.
 - `card-time` times each card's sample and its Canvas draw apart, at the site's backing scale. A card whose draw costs more than its sample shows only here. It also times `sq-ammann`'s draw with the split fill of #434 (off on the site; `--split` picks the cards), and `--sweep` adds a sweep of split sizes for `--parts` cards (slow, not in CI). The last line reads `chrome://gpu`: on a runner the canvas is software only.
 
-The `perf report` job in `ci.yml` runs it on every push to `main` and on a dispatch. It is a report: runner timings are noisy. To read a branch, dispatch CI there, more than once, and compare the runs:
+The `perf report` job in `ci.yml` runs it on every push, PRs included, and on a dispatch. It is a report: the board frame and mount reads are noisy on a runner, and the live-card budget is the gate's job. To read a branch, dispatch CI there, more than once, and compare the runs:
 ```bash
 gh workflow run ci --ref <branch>
 gh run list --workflow ci --branch <branch> --limit 3

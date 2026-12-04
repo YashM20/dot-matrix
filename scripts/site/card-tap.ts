@@ -1,0 +1,115 @@
+/**
+ * A board's cards in a real page (#522): opens each board, taps a card, and times what the page spends per frame.
+ * On a PR push CARD_BOARDS names the boards the PR's files reach (scripts/ci/affected.ts --boards); then each of their
+ * animated cards also opens on its own page (`/widget/<id>/`), is tapped, and gets its frame timed alone. Without
+ * CARD_BOARDS (a full run) it opens every board and taps its first animated card.
+ * The `worker` flag is off, so a card samples and draws on the main thread inside the clock's animation frame: a
+ * frame's cost is the time spent in `requestAnimationFrame` callbacks for it (scripts/site/viewport-frames.ts reads the
+ * same way). Timings are a report, never a failure: the Node frame gate (scripts/frame-gate.ts) holds the budget.
+ *
+ * Checks (ids `<check>:<board or card>`, scripts/lib/check.ts `knownChecker`; exit 1 on a new failure):
+ *  - `draws:<board>` the board shows its cards (a canvas or an SVG in each of the first row);
+ *  - `tap:<board>`, `tap:<card>` no page error from loading or tapping it;
+ *  - `live:<card>` an animated card on its own page asks for frames (≥ 10 in the timed window).
+ *
+ *   npx tsx scripts/site/card-tap.ts <base> [--boards kinetic,desk] [--secs 1.5]
+ * Report → `.snapshots/card-tap/report.json`, PNGs of failures there, and a table in the job summary.
+ */
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { boards } from '../../src/widgets'
+import { boardIds } from '../../src/widgets/manifest'
+import { findChrome, launch, sleep, type Page } from '../lib/cdp'
+import { knownChecker } from '../lib/check'
+
+if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
+const argv = process.argv.slice(2)
+const opt = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined }
+const BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
+const asked = (opt('boards') ?? process.env.CARD_BOARDS ?? '').split(',').map(s => s.trim()).filter(Boolean)
+const ids = asked.length ? asked.filter(id => boardIds.includes(id)) : boardIds
+const SECS = +(opt('secs') ?? 1.5)
+const OUT = '.snapshots/card-tap'
+mkdirSync(OUT, { recursive: true })
+/** Failures we already know about (print as known, don't fail the run). */
+const KNOWN: readonly string[] = []
+
+/** Installed before any page script: the time spent in rAF callbacks per display frame, while `on`. */
+const INSTRUMENT = `(() => {
+  const ct = globalThis.__ct = { on: false, cost: new Map() }
+  const raf = window.requestAnimationFrame.bind(window)
+  window.requestAnimationFrame = cb => raf(ts => {
+    if (!ct.on) return cb(ts)
+    const a = performance.now()
+    try { return cb(ts) } finally { ct.cost.set(ts, (ct.cost.get(ts) || 0) + performance.now() - a) }
+  })
+  ct.start = () => { ct.cost = new Map(); ct.on = true }
+  ct.stop = () => {
+    ct.on = false
+    const xs = [...ct.cost.values()].sort((a, b) => a - b), q = p => xs.length ? +xs[Math.min(xs.length - 1, Math.floor(p * (xs.length - 1)))].toFixed(2) : 0
+    return { frames: xs.length, p50: q(.5), p95: q(.95), max: xs.length ? +xs[xs.length - 1].toFixed(2) : 0 }
+  }
+})()`
+
+interface Read { frames: number; p50: number; p95: number; max: number }
+interface Row extends Read { kind: 'board' | 'card'; id: string; board: string; tapped: string }
+const rows: Row[] = []
+const { check, done } = knownChecker(KNOWN, 'card-tap')
+const errorsSince = (p: Page, from: number) => p.logs.slice(from).filter(l => l.startsWith('exception:'))
+
+/** Scrolls card `id` to the middle, clicks the middle of its body, and times SECS of frames. */
+async function tapAndTime(p: Page, id: string): Promise<Read | undefined> {
+  const sel = JSON.stringify(`[data-card-id="${id}"] .dot-card-body`)
+  const box = await p.js<{ x: number; y: number } | null>(`(() => {
+    const e = document.querySelector(${sel}); if (!e) return null
+    e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  })()`)
+  if (!box) return undefined
+  await sleep(500)
+  await p.mouse('mouseMoved', box.x, box.y, 0); await p.mouse('mousePressed', box.x, box.y); await sleep(60); await p.mouse('mouseReleased', box.x, box.y)
+  await sleep(400)
+  await p.js('__ct.start(), 1')
+  await sleep(SECS * 1000)
+  return p.js<Read>('__ct.stop()')
+}
+
+const p = await launch(1280, 800, { flags: { worker: false }, mouse: true })
+try {
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT })
+  for (const id of ids) {
+    const b = boards.find(x => x.id === id)
+    if (!b) continue
+    const live = b.items.filter(c => c.animated), first = live[0] ?? b.items[0]
+    const from = p.logs.length
+    await p.cdp('Page.navigate', { url: `${BASE}${id}/` })
+    const drew = await p.waitFor(`(() => { const cs = [...document.querySelectorAll('[data-card-id]')].slice(0, 2); return cs.length > 0 && cs.every(c => c.querySelector('canvas, svg')) })()`, 30000)
+    check(`draws:${id}`, drew, drew ? '' : 'no card drew in 30 s')
+    if (!drew) { await p.shot(join(OUT, `${id}.png`)); continue }
+    const r = await tapAndTime(p, first.id)
+    if (r) rows.push({ kind: 'board', id, board: id, tapped: first.id, ...r })
+    const errs = errorsSince(p, from)
+    check(`tap:${id}`, !!r && !errs.length, !r ? `card ${first.id} not found` : errs.slice(0, 2).join(' | '))
+    console.log(`  ${id}: tapped ${first.id}; page frame ${r?.p50 ?? '-'} / ${r?.p95 ?? '-'} ms (median / p95 of ${r?.frames ?? 0})`)
+    if (!asked.length) continue
+    // a named board: each animated card alone on its own page
+    for (const c of live) {
+      const at = p.logs.length
+      await p.cdp('Page.navigate', { url: `${BASE}widget/${c.id}/` })
+      const ok = await p.waitFor(`!!document.querySelector(${JSON.stringify(`[data-card-id="${c.id}"] canvas`)})`, 30000)
+      const cr = ok ? await tapAndTime(p, c.id) : undefined
+      if (cr) rows.push({ kind: 'card', id: c.id, board: id, tapped: c.id, ...cr })
+      const errs = errorsSince(p, at)
+      check(`tap:${c.id}`, !!cr && !errs.length, !cr ? 'the card did not draw on its page' : errs.slice(0, 2).join(' | '))
+      check(`live:${c.id}`, (cr?.frames ?? 0) >= 10, `${cr?.frames ?? 0} frames in ${SECS} s`)
+      if (!cr || errs.length) await p.shot(join(OUT, `${c.id}.png`))
+      console.log(`    ${c.id}: frame ${cr?.p50 ?? '-'} / ${cr?.p95 ?? '-'} ms (median / p95 of ${cr?.frames ?? 0})`)
+    }
+  }
+} finally { await p.close() }
+
+writeFileSync(join(OUT, 'report.json'), JSON.stringify({ base: BASE, boards: ids, secs: SECS, rows }, null, 1))
+const md = ['| board | what | tapped | frames | median (ms) | p95 (ms) | max (ms) |', '| --- | --- | --- | ---: | ---: | ---: | ---: |',
+  ...rows.map(r => `| ${r.board} | ${r.kind === 'board' ? 'board page' : `\`${r.id}\` alone`} | \`${r.tapped}\` | ${r.frames} | ${r.p50} | ${r.p95} | ${r.max} |`)]
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card tap and page frame time (#522)\n\n${asked.length ? `Boards: ${ids.join(', ')}` : 'Every board, its first animated card'}. Worker off; frame = rAF time per display frame, software canvas on a runner (a report).\n\n${md.join('\n')}\n`)
+done()
