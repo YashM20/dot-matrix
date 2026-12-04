@@ -1,0 +1,74 @@
+/**
+ * The aurora card's live source (#532): the planetary K-index from NOAA's Space Weather Prediction Center.
+ *
+ * The feed (`KP_URL`, open data, no key, open CORS) lists the last week of 3-hour Kp values, oldest first. The card
+ * keeps the last `KP_SLOTS` (three days): `kp0` is the oldest slot and `kp23` the latest, with `kpEnd` the latest
+ * slot's start in hours since 1970 (UTC). It polls every 30 minutes while the card is near the viewport and the tab is
+ * visible, backs off on failure, keeps the last good value (CACHED) and falls back to a fixed fixture (SAMPLE).
+ *
+ * Every response is hostile until `parseKp` passes it (on the fetch, and again in `map`, which pushed payloads take
+ * too): a list of at most `KP_MAX_ROWS` rows, each a `YYYY-MM-DDTHH:MM:SS` time and a Kp from 0 to 9. The feed has sent
+ * rows as objects (`{ time_tag, Kp }`) and, before that, as arrays under a header row; both shapes pass.
+ */
+import { createSource, fetchJson, type Data, type Source, type SourceEnv } from './source'
+import { bad, list, num, obj, str } from './parse'
+import { broadcast, poll } from './transports'
+import { inViewEnv } from './view'
+
+export const KP_URL = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'
+/** Three days of 3-hour slots. */
+export const KP_SLOTS = 24
+/** The feed holds about a week (56 rows); far more is not this feed. */
+export const KP_MAX_ROWS = 400
+export interface KpRow { at: number; kp: number }
+const TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/
+/** A feed time (UTC, no zone) → hours since 1970. */
+function hoursOf(tag: string): number {
+  const m = TIME.exec(tag)
+  if (!m) bad('Kp time')
+  const [, y, mo, d, h, mi] = m!.map(Number)
+  const ms = Date.UTC(y, mo - 1, d, h, mi)
+  if (!Number.isFinite(ms) || y < 1990 || y > 2200) bad('Kp time')
+  return ms / 3_600_000
+}
+/** The feed's rows, oldest first; the header row of the array shape is skipped. */
+export function parseKp(raw: unknown): KpRow[] {
+  const rows: KpRow[] = []
+  for (const r of list(raw, 'Kp rows', KP_MAX_ROWS)) {
+    if (Array.isArray(r)) {
+      if (r[0] === 'time_tag') continue
+      const kp = typeof r[1] === 'string' ? Number(r[1]) : r[1]
+      rows.push({ at: hoursOf(str(r[0], 'Kp time', 32)), kp: num(kp, 'Kp', 0, 9) })
+    } else {
+      const o = obj(r, 'Kp row')
+      rows.push({ at: hoursOf(str(o.time_tag, 'Kp time', 32)), kp: num(o.Kp, 'Kp', 0, 9) })
+    }
+  }
+  if (!rows.length) bad('Kp rows (empty)')
+  return rows.sort((a, b) => a.at - b.at)
+}
+/** Rows → data: the last three days, a missing older slot taking the oldest value there is. */
+export function mapKp(raw: unknown): Data {
+  const rows = parseKp(raw), last = rows[rows.length - 1], out: Data = { kpEnd: last.at }
+  for (let i = 0; i < KP_SLOTS; i++) out[`kp${i}`] = rows[Math.max(0, rows.length - KP_SLOTS + i)].kp
+  return out
+}
+/**
+ * Fixture: three days up to the slot from 09:00 UTC on 1 Jan 2026 (the golden clock). A quiet start, a storm a day
+ * and a half ago that peaks at 7 (the red fringe shows there), and an active night now at 5.
+ */
+export const KP_FIXTURE_END = Date.UTC(2026, 0, 1, 9) / 1000
+const FIXTURE_KP = [1.33, 1, .67, 1.33, 2, 1.67, 2.33, 3, 3.67, 4.33, 5.67, 6.67, 7, 6.33, 5, 4.33, 3.67, 3.33, 4, 4.67, 4.33, 5, 5.33, 5]
+export const KP_FIXTURE = FIXTURE_KP.map((Kp, i) => ({
+  time_tag: new Date((KP_FIXTURE_END - (KP_SLOTS - 1 - i) * 3 * 3600) * 1000).toISOString().slice(0, 19), Kp, a_running: 0, station_count: 8,
+}))
+export const kpKeys = Array.from({ length: KP_SLOTS }, (_, i) => `kp${i}`)
+
+export function kpSource(intervalMs = 30 * 60_000, env: SourceEnv | (() => SourceEnv) = inViewEnv('[data-card-id="live-aurora"]')): Source<unknown> {
+  return createSource<unknown>({
+    id: 'kp', statusKey: 'kpStatus', staleMs: 3 * intervalMs,
+    fixture: mapKp(KP_FIXTURE),
+    map: mapKp,
+    transports: [poll(async e => { const raw = await fetchJson<unknown>(e, KP_URL, undefined, 64_000); parseKp(raw); return raw }, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
+  }, env)
+}
