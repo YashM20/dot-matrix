@@ -7,14 +7,14 @@
  * - reduced motion holds the rest frame; the loop wraps on its period;
  * - a wave pressed on a still asks for the clock (`playing`), runs on it and gives it back once it has crossed;
  * - people, not seats (#513): every stunt fan has a head over their card, the roof band holds floodlights across the
- *   card, and the near tier puts its arms up as the wave passes;
+ *   card, and the near tier's fans put their arms up as the crest passes them (a quarter or more at once);
  * - the control boxes sit inside the card, and the late fan's box covers the late fan.
  * Also runnable alone: `npx tsx scripts/kinetic-crowd.ts`.
  */
 import { GW, bitsOf, wordData } from '../src/engine/kinetic/word'
 import { dot480 } from '../src/engine/theme/tokens'
-import { sampleLayers } from '../src/engine/sampler/gridSampler'
-import { CONTROLS, LATE, PERIOD, crowdLayers, crowdPlaying, ktCrowd, resetCrowd } from '../src/widgets/boards/kinetic-crowd'
+import { CONTROLS, LATE, PERIOD, crowdLayers, crowdPlaying, ktCrowd, resetCrowd, tierRaised } from '../src/widgets/boards/kinetic-crowd'
+import { TIER_COUNT, tierX } from '../src/widgets/boards/kinetic-crowd-tier'
 import { COLS, INK, ROWS, ROWS_OF, codeAt, seatX, wordLines, wordRaster } from '../src/widgets/boards/kinetic-crowd-stand'
 import { sampleCard, type CtxExtra } from './lib/cards'
 
@@ -104,15 +104,24 @@ export function crowdChecks(assert: Assert): void {
     const rest = at(0, { reducedMotion: true })
     const band = rows(rest, 11, 24), xs = band.map(d => d.x / pitch)
     const fills = band.length >= 100 && Math.min(...xs) < 20 && Math.max(...xs) > 124
-    // the near tier alone (its lattice strip starts at card row 106): more lit at a wave crest than at rest
-    const tier = (t: number, extra: CtxExtra = {}) => {
-      resetCrowd()
-      const ls = crowdLayers({ t, ...extra, data: { ...ktCrowd.defaults } } as never).filter(l => l.lattice && l.origin?.[1] === 106)
-      return sampleLayers(ls, ktCrowd.grid, ktCrowd.style, dot480).length
+    assert('crowd: the roof band over the stand is filled (floodlights across)', fills,
+      `${band.length} roof dots over cols ${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))}`)
+    // the near tier in the wave that brings in COUNT 3 (the scene starts 3.75 s into the clock): none up at rest; while
+    // the crest is over the stand at least a quarter of the fans have their arms up, the ones in front of it; and
+    // every fan has had them up once the wave has crossed
+    const up = (t: number, extra: CtxExtra = {}) => { at(t, extra); return tierRaised() }
+    const bits = (r: number) => Array.from({ length: TIER_COUNT }, (_, n) => (r >> n) & 1)
+    const still = up(0, { reducedMotion: true })
+    let fewest = TIER_COUNT, ever = 0, far = 0
+    for (let t = 3.75; t < 5.4; t += .05) {
+      const r = up(t), crest = (t - 3.75) * 34 - 3.2, x = seatX(ROWS - 1, 0) + crest * ROWS_OF[ROWS - 1].p
+      ever |= r
+      if (crest > 4 && crest < COLS - 4) fewest = Math.min(fewest, bits(r).reduce((a, b) => a + b, 0))
+      bits(r).forEach((b, n) => { if (b && Math.abs(tierX(n) - x) > 30) far++ })
     }
-    const still = tier(0, { reducedMotion: true }), crest = tier(4.35)
-    assert('crowd: the roof band over the stand is filled (floodlights across), and the near tier puts its arms up in the wave', fills && crest > still,
-      `${band.length} roof dots over cols ${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))}, tier ${still} → ${crest} dots`)
+    const all = bits(ever).every(Boolean)
+    assert('crowd: the near tier puts its arms up as the wave passes (a quarter or more of the fans at the crest, every fan once, none at rest)',
+      still === 0 && fewest * 4 >= TIER_COUNT && all && far === 0, `${fewest} of ${TIER_COUNT} up at the crest at least, all ${all}, ${far} up far from it, ${bits(still).filter(Boolean).length} at rest`)
   }
   // ── controls ───────────────────────────────────────────────────────────────────────────────────────
   {
