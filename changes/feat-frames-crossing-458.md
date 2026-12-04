@@ -1,2 +1,0 @@
-visitor: FRAMES has a third scene, SUMMER CROSSING: a country railway crossing under a towering cloud. Tap to call a train and drag sideways to watch the light turn to dusk.
-engineering: frames-crossing card on a 24 s loop that wraps bit-equal, a thunderhead height field lit by the light module in three looks (noon, golden, rim-lit dusk), a phone crop, and its checks in scripts/frames-crossing.ts (#458).

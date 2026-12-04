@@ -1,2 +1,0 @@
-visitor: KINETIC has a new card: a stadium crowd holds up cards that spell your word, then count down, show the time and smile. Tap a section to start a wave, and wake the late fan with the red card.
-engineering: KINETIC's CROWD card stunt (kinetic-crowd*.ts): a perspective stand of seat sites that shows the board's word, a countdown, the clock and a face, with section waves, a late fan and a typed word on its page, and Node checks in scripts/kinetic-crowd.ts (#460).
