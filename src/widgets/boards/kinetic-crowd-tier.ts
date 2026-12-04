@@ -3,10 +3,11 @@
  * read as people at any card size: hand-set busts on a 2-cell lattice (head, shoulders, a head turned, an arm up, a
  * cap, a scarf held high). They join the stadium wave: as the crest passes a fan, both arms go up.
  */
-import type { Field, Layer } from '../../engine/types'
+import type { Layer } from '../../engine/types'
+import { strip } from './kinetic-crowd-ground'
 
-/** Lattice (card cells per dot), the tier's top lattice row, its fans' lattice x and their pitch. */
-const K = 2, TOP = 53, X0 = 1, PITCH = 7, COUNT = 10
+/** Lattice (card cells per dot), the tier's top card row, its fans' lattice x and their pitch. */
+const K = 2, TOP = 106, X0 = 1, PITCH = 7, COUNT = 10
 /**
  * Bust rows, top down; `#` the fan, `s` a scarf (a step brighter). Every pose is 6 dots wide and 8 rows tall: a head,
  * a gap for the neck, then the shoulders, so a fan reads as a person even at a glance.
@@ -48,12 +49,8 @@ function mask(raised: number): Uint8Array {
   masks.set(raised, m)
   return m
 }
-const at = (m: Uint8Array, code: number, value: number): Field => (u, v) => {
-  const c = Math.round(u * (COLS - 1)), r = Math.round(v * (COLS - 1)) - TOP
-  return r >= 0 && r < ROWS && c >= 0 && c < COLS && m[r * COLS + c] === code ? value : 0
-}
 /** The tier's layers: the fans in the near tone, scarves a step brighter. */
 export function tierLayers(raised: number): Layer[] {
-  const m = mask(raised), lat = { lattice: K, origin: [0, 0] as [number, number] }
-  return [{ field: at(m, 1, 1), ...lat, tone: 'mid' }, { field: at(m, 2, 1), ...lat, tone: 'idle' }]
+  const m = mask(raised), at = (code: number) => strip(TOP, ROWS, (c, r) => (r < ROWS && m[r * COLS + c] === code ? 1 : 0))
+  return [{ ...at(1), tone: 'mid' }, { ...at(2), tone: 'idle' }]
 }

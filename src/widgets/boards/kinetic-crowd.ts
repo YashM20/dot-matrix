@@ -134,6 +134,11 @@ const STAIRS: Layer[] = [...new Set(ROWS_OF.map(r => r.head))].map(size => ({
 const cardSize = (j: number, tone: number) => ROWS_OF[j].card + (tone === 2 ? .25 : 0)
 /** Positions in eighths of a cell, so a frame one loop later lands on the same dots. */
 const eighth = (v: number) => Math.round(v * 8) / 8
+/**
+ * Heads and hands sit on quarter cells: a whole number of hundredths, so the sampler's site merge never meets a
+ * rounding tie (an odd eighth is one, and takes its slow path).
+ */
+const quarter = (v: number) => Math.round(v * 4) / 4
 /** A head's bob: eight beats a loop, each fan on its own phase. */
 const bob = (p: number, t: number, ph: number) => eighth(.1 * p * dsin(t * TAU * 8 / PERIOD + ph))
 /** How tall a site of size `s` draws at value `v` (card cells), from the tile style's dot sizes. */
@@ -166,12 +171,12 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   /** The fan behind a card: a head over its top edge (turned, or higher when standing) and, with arms up, two hands. */
   const fan = (j: number, n: number, x: number, top: number, up: number, b: number) => {
     const row = ROWS_OF[j], f = FANS[j][n], rise = f.stand ? row.p * .22 : 0
-    const hy = eighth(top - drawn(row.head, row.depth) * .3 - rise - up * row.p * .2 + b)
-    ;(heads[Math.round(row.head * 4) * 6 + Math.round(row.depth * 5)] ??= []).push([eighth(x + f.turn * row.p * .14), hy])
+    const hy = quarter(top - drawn(row.head, row.depth) * .3 - rise - up * row.p * .2 + b)
+    ;(heads[Math.round(row.head * 4) * 6 + Math.round(row.depth * 5)] ??= []).push([quarter(x + f.turn * row.p * .14), hy])
     // hands only where they draw big enough to be hands, not specks
-    if (row.hand < .75 || !(f.stand || f.arms || up > .3)) return
-    const half = drawn(row.card, row.depth) / 2, ay = eighth(top - rise * .5 - up * row.p * .25)
-    ;(hands[Math.round(row.hand * 4)] ??= []).push([eighth(x - half), ay], [eighth(x + half), ay])
+    if (row.p < 2.5 || !(f.stand || f.arms || up > .3)) return
+    const half = drawn(row.card, row.depth) / 2, ay = quarter(top - rise * .5 - up * row.p * .25)
+    ;(hands[Math.round(row.hand * 4)] ??= []).push([quarter(x - half), ay], [quarter(x + half), ay])
   }
   let red = false
   const lifts = new Float32Array(COLS)
