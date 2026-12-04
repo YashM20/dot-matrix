@@ -153,7 +153,10 @@ export const liveAurora: WidgetPreset = {
   // a halftone photo: sizes unquantized, opacity constant, so tone carries the light and size its spread (like the night city)
   style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 0, opacityMode: 'constant' },
   inset: 'dark', animated: true,
-  credit: { by: ['NOAA SWPC'], title: 'Planetary K-index from the NOAA Space Weather Prediction Center', source: 'https://www.swpc.noaa.gov/products/planetary-k-index', note: 'data; no endorsement implied' },
+  credit: [
+    { by: ['NOAA SWPC'], title: 'Planetary K-index from the NOAA Space Weather Prediction Center', source: 'https://www.swpc.noaa.gov/products/planetary-k-index', note: 'data, no endorsement implied' },
+    { by: ['US Air Force'], title: 'Aurora above Bear Lake, Alaska (public domain photo)', source: 'https://commons.wikimedia.org/wiki/File:Polarlicht_2.jpg', note: 'mood only' },
+  ],
   defaults: { ...auroraSource.fixture, back: 0 }, controls,
   layers: frame,
 }

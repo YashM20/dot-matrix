@@ -235,6 +235,14 @@ The live board's weather card shows data from [Open-Meteo](https://open-meteo.co
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The card's footer reads OPEN-METEO, and its page carries
 the credit line "Weather data by Open-Meteo.com (CC BY 4.0)".
 
+## The aurora card
+
+The live board's aurora card draws from the [planetary K-index](https://www.swpc.noaa.gov/products/planetary-k-index)
+of the NOAA Space Weather Prediction Center, NOAA open data. NOAA does not endorse this site. The card's footer reads
+NOAA SWPC, and its page carries the credit line. The scene's mood comes from a public-domain US Air Force photo of an
+aurora above Bear Lake, Alaska ([Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Polarlicht_2.jpg)); the card
+copies nothing from it.
+
 ## The world board
 
 The world board's map and globe use the land polygons of [Natural Earth](https://www.naturalearthdata.com/)

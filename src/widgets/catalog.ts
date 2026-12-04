@@ -127,6 +127,7 @@ export const catalog: readonly CatalogRow[] = [
   ['live-weather', 'yr8e04v4', 'live'],
   ['live-now-playing', 'p904225g', 'live'],
   ['live-contribs', 'x4e3451z', 'live'],
+  ['live-aurora', 'd2yqy7tg', 'live'],
   ['mirror-camera', 'aeny90x5', 'mirror'],
   ['mirror-shadow', 'vv8t98rj', 'mirror'],
   ['mirror-conduct', '2vy0ftvv', 'mirror'],
