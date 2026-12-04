@@ -1146,6 +1146,7 @@ var catalog = [
   ["kt-type", "746wdwjd", "kinetic"],
   ["kt-magnet", "26tsf8pt", "kinetic"],
   ["kt-shatter", "qbv3dr6e", "kinetic"],
+  ["kt-crowd", "x5ff3nqt", "kinetic"],
   ["face-calm", "f0zd234n", "faces"],
   ["face-curious", "7vy41c10", "faces"],
   ["face-sleepy", "653xvzq2", "faces"],
