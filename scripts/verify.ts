@@ -409,6 +409,12 @@ shareChecks(assert)
   arcadeChecks(assert)
 }
 
+// arcade pinball (#463): swept collisions never tunnel, flipper feel, plunger and gate, replays, the card's input and reduced motion (scripts/pinball.ts)
+{
+  const { pinballChecks } = await import('./pinball')
+  pinballChecks(assert)
+}
+
 // blog syntax colouring (#84): code blocks round-trip, regex vs division, kinds (scripts/site/highlight.ts)
 {
   const { highlightChecks } = await import('./site/highlight')

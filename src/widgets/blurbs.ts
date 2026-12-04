@@ -45,7 +45,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   watch: 'Eight smartwatch faces in dots: hands, big digits, moon, tide, sun, world time and steps. The last card wears them all.',
   world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
   tree: 'A world tree in dots where every branch is a timeline. Tap a branch to split a new one and watch the old ones fall away.',
-  arcade: 'Three small games made for the dot grid: knock a rhythm back, hop between two rails, keep a beam level. Tap a card to play. Your best score stays on this device.',
+  arcade: 'Four small games made for the dot grid: knock a rhythm back, hop between two rails, keep a beam level, play a pinball table. Tap a card to play. Your best score stays on this device.',
   optics: 'A film camera’s viewfinder in dots. Drag to rack the focus until the two halves of the split circle line up, then tap to fire the shutter and move on down the street.',
   frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, and a country railway crossing under a summer cloud: wipe the fog, pan the skyline, call a train.',
 }

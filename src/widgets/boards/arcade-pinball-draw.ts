@@ -58,6 +58,7 @@ const gate = cells(GATE_SEG).filter((_, i) => i % 2 === 0)
 const bankBacks = LEFT_BANK.flatMap(([x, y0, y1]) => cells([[LEFT_X, y0 - 1], [x, y0], [x, y1], [LEFT_X, y1 + 1]]))
 const slingEdges = SLINGS.flatMap(([a, b, c]) => cells([a, b, c]))
 const rubbers = SLINGS.map(([a, , c]) => cells([a, c]))
+const SLING_FRAME = slingEdges.filter(p => !rubbers.some(r => r.some(q => q[0] === p[0] && q[1] === p[1])))
 const slingFill = SLINGS.map(t => fill2(14, 90, 120, 122, (x, y) => inTri(t, x, y, .55)))
 /** The apron: a dim fill under the inlane guides, round the flippers, clear of the outlanes and the drain. */
 const guideY = (x: number) => { const [, [x1, y1], [x2, y2]] = INLANES[0]; return y1 + ((y2 - y1) * (x - x1)) / (x2 - x1) }
@@ -70,7 +71,8 @@ const wood = fill2(0, 12, 143, 60, (x, y) => y < archY(x) - 2.5 && x > -1 && x <
 /** Bumper bitmap, 7 × 7 on the 2-cell lattice: `#` skirt, `o` cap, `*` star. */
 const BUMP = ['..###..', '.#ooo#.', '#oo*oo#', '#o***o#', '#oo*oo#', '.#ooo#.', '..###..']
 const bumpSites = (c: Pt, ch: string): Pt[] => BUMP.flatMap((row, j) => [...row].flatMap((p, i): Pt[] => (p === ch ? [[c[0] + (i - 3) * 2, c[1] + (j - 3) * 2]] : [])))
-const halo = (c: Pt, r: number, n: number): Pt[] => Array.from({ length: n }, (_, i): Pt => [Math.round(c[0] + r * Math.cos((i / n) * Math.PI * 2)), Math.round(c[1] + r * Math.sin((i / n) * Math.PI * 2))])
+const ring = (c: Pt, r: number, n: number): Pt[] => Array.from({ length: n }, (_, i): Pt => [Math.round(c[0] + r * Math.cos((i / n) * Math.PI * 2)), Math.round(c[1] + r * Math.sin((i / n) * Math.PI * 2))])
+const BUMP_SITES = BUMPERS.map(c => ({ skirt: bumpSites(c, '#'), cap: bumpSites(c, 'o'), star: bumpSites(c, '*'), base: ring(c, 9, 22), halo: ring(c, 10.5, 26) }))
 /** An up arrow (chevron) on the 2-cell lattice, its tip at (x, y). */
 const chevron = (x: number, y: number): Pt[] => [[x, y], [x - 2, y + 2], [x + 2, y + 2], [x - 4, y + 4], [x + 4, y + 4]]
 const ARROWS = [0, 1, 2].map(i => chevron(MID, 98.5 + i * 6))
@@ -126,55 +128,67 @@ function flipper(side: number, a: number): [Pt[], Pt[]] {
 
 export interface PinHud { lampPhase: number; still: boolean }
 
+/** Every frame's dots grouped by look (tone, size, value): a few dozen layers, not one per part. */
+class Pack {
+  private m = new Map<string, Layer>()
+  add(pts: Pt[], size: number, tone: Tone, v = 1) {
+    if (!pts.length) return
+    const k = `${tone}|${size}|${v}`, l = this.m.get(k)
+    if (l) (l.sites as Pt[]).push(...pts); else this.m.set(k, layer(sites([...pts], size, v), tone))
+  }
+  layers(): Layer[] { return [...this.m.values()] }
+}
+const checker = (pts: Pt[]) => pts.filter(([x, y]) => (Math.round(x / 2) + Math.round(y / 2)) % 2 === 0)
+/** The parts that never change, built once. */
+const STATIC: Layer[] = [
+  layer(sites(checker(wood), 2, .55), 'faint'),
+  layer(sites(checker(apron), 2, .55), 'faint'),
+  layer(sites(FELT, 1.4, .8), 'faint'),
+  layer(sites(railIn.filter(([x, y]) => (x + y) % 2 === 0), 1, .75), 'mid'),
+  layer(sites([...rail, ...laneWall], 1.15), 'value'),
+  layer(sites([...guides, ...inlanes, ...deflector, ...bankBacks, ...SLING_FRAME], 1.05), 'idle'),
+  layer(sites(gate, .9), 'mid'),
+  layer(sites(posts, 2.4), 'value'),
+  layer(sites([...laneSideLamps], 1.4), 'mid'),
+]
+
 export function pinLayers(s: Pin, hud: PinHud): Layer[] {
-  const out: Layer[] = [
-    layer(sites(wood, 2, .5), 'faint'),
-    layer(sites(apron, 2, .5), 'faint'),
-    layer(sites(FELT, 1.4, .8), 'faint'),
-    layer(sites(railIn, 1, .7), 'mid'),
-    layer(sites([...rail, ...laneWall], 1.15), 'value'),
-    layer(sites([...guides, ...inlanes, ...deflector, ...bankBacks], 1.05), 'idle'),
-    layer(sites(gate, .9), 'mid'),
-    layer(sites(posts, 2.4), 'value'),
-  ]
-  // slingshots: hatched body, frame, bright rubber; a kick lights the body
+  const P = new Pack()
+  // slingshots: filled body and a bright rubber; a kick lights the body
   SLINGS.forEach((_, i) => {
     const lit = s.sling[i] > 0
-    out.push(layer(sites(slingFill[i], 1.7), lit ? 'idle' : 'mid'))
-    out.push(layer(sites(rubbers[i], lit ? 1.5 : 1.25), 'value'))
+    P.add(slingFill[i], 1.7, lit ? 'idle' : 'mid')
+    P.add(rubbers[i], lit ? 1.5 : 1.25, 'value')
   })
-  out.push(layer(sites(slingEdges.filter(p => !rubbers.some(r => r.some(q => q[0] === p[0] && q[1] === p[1]))), 1), 'idle'))
   // bumpers: skirt, cap and star; a hit flashes the skirt and throws a halo of light
-  BUMPERS.forEach((c, i) => {
+  BUMP_SITES.forEach((b, i) => {
     const hit = s.bump[i] > 0
-    out.push(layer(sites(halo(c, hit ? 10.5 : 9, hit ? 26 : 22), 1.1), hit ? 'idle' : 'faint'))
-    out.push(layer(sites(bumpSites(c, '#'), 1.8), hit ? 'value' : 'idle'), layer(sites(bumpSites(c, 'o'), 1.35), hit ? 'idle' : 'mid'), layer(sites(bumpSites(c, '*'), 1.7), 'value'))
+    P.add(hit ? b.halo : b.base, 1.1, hit ? 'idle' : 'faint')
+    P.add(b.skirt, 1.8, hit ? 'value' : 'idle'); P.add(b.cap, 1.35, hit ? 'idle' : 'mid'); P.add(b.star, 1.7, 'value')
   })
-  // lamp inserts: lit lanes, the arrows chasing up the middle, target and lane lamps
-  const flashOn = s.laneFlash > 0 && Math.floor(s.laneFlash / 6) % 2 === 0
-  LANES.forEach((x, i) => out.push(layer(sites(laneLamp(x), 1.6), s.lanes[i] || flashOn ? 'value' : 'mid')))
-  ARROWS.forEach((a, i) => out.push(layer(sites(a, 1.55), hud.lampPhase % 4 === 2 - i ? 'value' : i === 0 && s.lanes.some(Boolean) ? 'idle' : 'mid')))
+  // lamp inserts: lit lanes, the arrows chasing up the middle and round the orbit, target lamps
+  const flashOn = s.laneFlash > 0 && Math.floor(s.laneFlash / 6) % 2 === 0, ph = hud.lampPhase
+  LANES.forEach((x, i) => P.add(laneLamp(x), 1.6, s.lanes[i] || flashOn ? 'value' : 'mid'))
+  ARROWS.forEach((a, i) => P.add(a, 1.6, ph % 4 === 2 - i ? 'value' : i === 0 && s.lanes.some(Boolean) ? 'idle' : 'mid'))
   bankLamps.forEach((p, i) => {
     const bank = i < 3 ? 0 : 1, on = s.targets[i] || (s.bankFlash[bank] > 0 && Math.floor(s.bankFlash[bank] / 5) % 2 === 0)
-    out.push(layer(sites([p], 1.7), on ? 'value' : 'mid'))
+    P.add([p], 1.7, on ? 'value' : 'mid')
   })
-  TARGET_FACES.forEach((f, i) => out.push(layer(sites(f, 1.75), s.targets[i] ? 'value' : 'idle')))
-  out.push(layer(sites(laneSideLamps, 1.4), 'mid'), layer(sites(shootAgain, 1.6), hud.lampPhase % 2 ? 'idle' : 'mid'))
-  laneArrows.forEach((a, i) => out.push(layer(sites(a, 1.55), s.charge > (2 - i) / 3 ? 'value' : 'mid')))
-  orbitLamps.forEach((a, i) => out.push(layer(sites(a, 1.6), (hud.lampPhase >> 1) % 4 === i ? 'idle' : 'mid')))
-  orbitArrows.forEach((a, i) => out.push(layer(sites(a, 1.55), hud.lampPhase % 3 === i ? 'idle' : 'mid')))
-  // the plunger: its tip under the ball, pulled down by the charge, and the spring under it
-  const pull = Math.round(s.charge * 8), tipY = PLUNGER_Y + 1 + pull
-  const tip: Pt[] = [[132.5, L2(tipY)], [134.5, L2(tipY)], [136.5, L2(tipY)]], rod: Pt[] = [], spring: Pt[] = []
-  for (let y = L2(tipY) + 2; y < 144; y += 2) { rod.push([134.5, y]); spring.push([132, y], [137, y]) }
-  out.push(layer(sites(spring, 1, .8), 'mid'), layer(sites(rod, 1.6), 'idle'), layer(sites(tip, 1.9), 'value'))
+  TARGET_FACES.forEach((f, i) => P.add(f, 1.75, s.targets[i] ? 'value' : 'idle'))
+  P.add(shootAgain, 1.6, ph % 2 ? 'idle' : 'mid')
+  laneArrows.forEach((a, i) => P.add(a, 1.6, s.charge > (2 - i) / 3 ? 'value' : 'mid'))
+  orbitLamps.forEach((a, i) => P.add(a, 1.6, (ph >> 1) % 4 === i ? 'idle' : 'mid'))
+  orbitArrows.forEach((a, i) => P.add(a, 1.6, ph % 3 === i ? 'idle' : 'mid'))
+  // the plunger: its tip under the ball, pulled down by the charge, the rod and spring under it
+  const tipY = L2(PLUNGER_Y + 1 + Math.round(s.charge * 8)), rod: Pt[] = [], spring: Pt[] = []
+  for (let y = tipY + 2; y < 144; y += 2) { rod.push([134.5, y]); spring.push([132, y], [137, y]) }
+  P.add(spring, 1, 'mid', .8); P.add(rod, 1.6, 'idle'); P.add([[132.5, tipY], [134.5, tipY], [136.5, tipY]], 1.9, 'value')
   // flippers
   for (let side = 0; side < 2; side++) {
     const [body, edge] = flipper(side, s.fa[side])
-    out.push(layer(sites(edge, 1.45), 'idle'), layer(sites(body, 1.8), 'value'), layer(sites([[L2(PIVOTS[side][0]), L2(PIVOTS[side][1])]], 1.2), 'mid'))
+    P.add(edge, 1.45, 'idle'); P.add(body, 1.8, 'value'); P.add([[L2(PIVOTS[side][0]), L2(PIVOTS[side][1])]], 1.2, 'mid')
   }
-  out.push(...ball(s))
-  return out
+  return [...STATIC, ...P.layers(), ...ball(s)]
 }
 
 /** The ball: one red dot, and two dimmer ones where it was two and four frames ago (when it has moved off them). */

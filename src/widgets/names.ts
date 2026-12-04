@@ -268,5 +268,6 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "arc-knock": ["Knock", "game rhythm memory beat tap keyboard control animated"],
   "arc-hopline": ["Hopline", "game runner one button reflex rails keyboard control animated"],
   "arc-poise": ["Poise", "game puzzle balance turn based keyboard control animated"],
+  "arc-pinball": ["Pinball", "game pinball flipper bumper plunger ball physics keyboard control animated"],
   "optics-finder": ["Viewfinder", "camera viewfinder focus split prism lens halftone street photo animated control"],
 }

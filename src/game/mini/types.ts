@@ -1,5 +1,5 @@
 /**
- * Mini games (#131): three small original games that live on cards (the `arcade` board). Each one is a
+ * Mini games (#131): small original games that live on cards (the `arcade` board). Each one is a
  * deterministic sim stepped at a fixed 60 Hz. Its whole state is plain data with the PRNG state inside (`rng`,
  * src/game/rng.ts), so a seed plus the list of per-step inputs replays a game exactly (scripts/arcade.ts).
  * No DOM, no clock, no framework: the card runtime (src/widgets/boards/arcade-kit.ts) feeds them.

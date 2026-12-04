@@ -17,10 +17,16 @@ export const saveBestPin = (score: number) => saveBest(PIN_ID, score)
 const BAND: Box = [28, 80, 105, 93], END: Box = [16, 62, 117, 112]
 type Box = [number, number, number, number]
 const inBox = ([x0, y0, x1, y1]: Box, [x, y]: [number, number]) => x > x0 && x < x1 && y > y0 && y < y1
+/** Cleared copies of the layers that are the same object every frame (the static table), per box. */
+const kept = new WeakMap<Layer, Layer>()
 /** Site layers with nothing in `box`; the ball's red stays. */
 const clearing = (layers: Layer[], box: Box, dim: boolean): Layer[] => layers.map(l => {
   if (!l.sites || l.tone === 'active' || l.tone === 'activeDim') return l
-  return { ...l, sites: l.sites.filter(p => !inBox(box, p)), tone: dim ? 'faint' : l.tone }
+  const memo = box === BAND && !dim, hit = memo ? kept.get(l) : undefined
+  if (hit) return hit
+  const out: Layer = { ...l, sites: l.sites.filter(p => !inBox(box, p)), tone: dim ? 'faint' : l.tone }
+  if (memo) kept.set(l, out)
+  return out
 })
 
 export function pinOverlay(table: Layer[], s: Pin, mode: 'attract' | 'play' | 'over', best: number, record: boolean, lamp: number): Layer[] {
@@ -35,7 +41,8 @@ export function pinOverlay(table: Layer[], s: Pin, mode: 'attract' | 'play' | 'o
       ...(lamp % 6 < 4 ? [layer(T.text('TAP TO PLAY AGAIN', 67, END[1] + 41, { align: 'center' }), 'mid')] : []),
     ]
   }
-  const word = mode === 'attract' ? 'TAP TO PLAY' : s.drain >= 0 && s.drain > 8 ? (s.ball >= BALLS ? 'GAME OVER' : `BALL ${s.ball + 1}`) : ''
+  // the attract line steps aside while the ball rolls through it
+  const word = mode === 'attract' ? (s.drain < 0 && inBox([BAND[0] - 3, BAND[1] - 3, BAND[2] + 3, BAND[3] + 3], [s.x, s.y]) ? '' : 'TAP TO PLAY') : s.drain > 8 ? (s.ball >= BALLS ? 'GAME OVER' : `BALL ${s.ball + 1}`) : ''
   if (!word) return [...table, top]
   return [...clearing(table, BAND, false), top, layer(T.big(word, 67, BAND[1] + 3, { lattice: 1, align: 'center' }), 'value')]
 }

@@ -102,8 +102,15 @@ function kick(s: Pin, nx: number, ny: number, k: number) {
   if (vn < k) { s.vx += (k - vn) * nx; s.vy += (k - vn) * ny }
 }
 
-function collide(s: Pin) {
-  for (const g of SEGS) {
+/** Each surface's box grown by the ball's radius: a ball outside it can't touch the surface. */
+const BOXES = SEGS.map(({ a, b }) => [Math.min(a[0], b[0]) - BALL_R, Math.min(a[1], b[1]) - BALL_R, Math.max(a[0], b[0]) + BALL_R, Math.max(a[1], b[1]) + BALL_R])
+
+/** Resolve every contact; true when there was one. */
+function collide(s: Pin): boolean {
+  let any = false
+  for (let i = 0; i < SEGS.length; i++) {
+    const g = SEGS[i], box = BOXES[i]
+    if (s.x < box[0] || s.y < box[1] || s.x > box[2] || s.y > box[3]) continue
     const [ax, ay] = g.a, [bx, by] = g.b
     closest(ax, ay, bx, by, s.x, s.y)
     if (g.kind === GATE) {
@@ -113,6 +120,7 @@ function collide(s: Pin) {
     }
     const hit = contact(s, BALL_R, g.e)
     if (!hit) continue
+    any = true
     const [nx, ny, vin] = hit
     if (g.kind === SLING && vin > 20) {
       kick(s, nx, ny, KICK_SLING); s.sling[g.id] = 9; s.score += SCORE.sling
@@ -127,16 +135,20 @@ function collide(s: Pin) {
     near[0] = cx; near[1] = cy
     const hit = contact(s, BALL_R + BUMPER_R, .5)
     if (!hit) return
+    any = true
     kick(s, hit[0], hit[1], KICK_BUMPER); s.bump[i] = 8; s.score += SCORE.bumper
   })
   for (let side = 0; side < 2; side++) {
-    const [px, py] = PIVOTS[side], [tx, ty] = tipOf(side, s.fa[side])
+    const [px, py] = PIVOTS[side]
+    if (Math.abs(s.x - px) > FLIP.len + 6 || Math.abs(s.y - py) > FLIP.len + 6) continue
+    const [tx, ty] = tipOf(side, s.fa[side])
     const f = closest(px, py, tx, ty, s.x, s.y), r = FLIP.r0 + (FLIP.r1 - FLIP.r0) * f
     // the bat's own speed at the contact point (y down: + turns the left tip down, the right tip mirrored)
     const w = s.fw[side], rx = near[0] - px, ry = near[1] - py
     const sx = side ? w * ry : -w * ry, sy = side ? -w * rx : w * rx
-    contact(s, BALL_R + r, .28, sx, sy)
+    if (contact(s, BALL_R + r, .28, sx, sy)) any = true
   }
+  return any
 }
 
 // ── one step ───────────────────────────────────────────────────────────────────────────────────────────
@@ -171,7 +183,7 @@ export function step(s: Pin, buttons: number): void {
     flippers(s, buttons, h)
     s.vy += G * h
     s.x += s.vx * h; s.y += s.vy * h
-    collide(s); collide(s)
+    if (collide(s)) collide(s)
   }
   const sp = Math.hypot(s.vx, s.vy)
   if (sp > MAX_V) { s.vx *= MAX_V / sp; s.vy *= MAX_V / sp }

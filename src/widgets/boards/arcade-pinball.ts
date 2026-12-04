@@ -24,17 +24,26 @@ import { PIN_ID, pinFocus, pinOverlay, saveBestPin } from './arcade-pinball-hud'
 
 export const ATTRACT_SEED = 5
 /** Attract loop length and the reduced-motion still (s). */
-export const LOOP = 15, STILL_T = 4.4
+export const LOOP = 15, STILL_T = 3.983
 /** Shortest flip a tap gives (s); seconds after game over before a press restarts; seconds idle before the attract loop. */
 const TAP_S = .12, RETRY_S = .8, IDLE_S = 20, MAX_GAP = .4, MAX_STEPS = 24
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 
 // ── attract: the autopilot at loop time t, stepped on from a cached game (rewound only when t goes back) ─────
 let demo: Pin = newPin(ATTRACT_SEED)
+/** The demo game every second, kept as it passes, so a rewind (the loop wrapping) restarts from the nearest one. */
+const KEY_EVERY = 60, keyframes: Pin[] = []
 export function attractAt(t: number): Pin {
   const target = Math.floor((((t % LOOP) + LOOP) % LOOP) / DT + 1e-6)
-  if (demo.frame > target) demo = newPin(ATTRACT_SEED)
-  while (demo.frame < target) step(demo, pinBot(demo))
+  if (demo.frame > target) {
+    let k = Math.floor(target / KEY_EVERY)
+    while (k > 0 && !keyframes[k]) k--
+    demo = keyframes[k] ? structuredClone(keyframes[k]) : newPin(ATTRACT_SEED)
+  }
+  while (demo.frame < target) {
+    step(demo, pinBot(demo))
+    if (demo.frame % KEY_EVERY === 0 && !keyframes[demo.frame / KEY_EVERY]) keyframes[demo.frame / KEY_EVERY] = structuredClone(demo)
+  }
   return demo
 }
 
