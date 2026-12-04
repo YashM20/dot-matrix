@@ -17,7 +17,7 @@ const ROOF = new Float32Array(WS * WS)
 const KIND = new Uint8Array(WS * WS)
 ;(() => {
   for (let by = 0; by < WS / BLOCK; by++) for (let bx = 0; bx < WS / BLOCK; bx++) {
-    const park = hash01(bx, by, 7) < .1
+    const park = hash01(bx, by, 7) < .04
     // split the block's lot into 2×2 or 3×2 buildings with their own heights
     const nx = hash01(bx, by, 1) < .5 ? 2 : 3, ny = 2, lot = BLOCK - STREET
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -28,7 +28,7 @@ const KIND = new Uint8Array(WS * WS)
       const y0 = by * BLOCK + STREET + Math.round((j * lot) / ny), y1 = by * BLOCK + STREET + Math.round(((j + 1) * lot) / ny) - 1
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         const k = y * WS + x
-        HEIGHT[k] = h; ROOF[k] = tone; KIND[k] = park ? 3 : 1
+        HEIGHT[k] = h; ROOF[k] = tone * (.86 + .2 * hash01(x >> 1, y >> 1, 11)); KIND[k] = park ? 3 : 1
         // a roof edge rim and a plant box on the bigger roofs
         if (!park && (x === x0 || y === y0 || x === x1 - 1 || y === y1 - 1)) ROOF[k] = tone * .7
         if (!park && x > x0 + 2 && x < x0 + 6 && y > y0 + 2 && y < y0 + 5) { HEIGHT[k] = h + 2; ROOF[k] = .95 }
@@ -80,8 +80,9 @@ function cast(v: View) {
       if (sy >= top) continue
       const y0 = Math.max(0, Math.ceil(sy)), roofEnd = Math.min(top, hor + ((v.h - h) * v.f) / pz)
       const kind = KIND[k]
-      // the wall's face: the step from the last depth crossed an x edge (sunlit) or a y edge (shade)
+      // the wall's face: the step from the last depth crossed an x edge (east or west face) or a y edge; sun from the west
       const pmx = v.x + sin * pz + (cos * pz / v.f) * o, xFace = HEIGHT[idx(pmx, my)] < h
+      const wall = xFace ? (pmx < mx ? .58 : .2) : .36
       for (let y = y0; y < top; y++) {
         let val: number
         if (kind !== 1) val = kind === 2 ? .3 : kind === 3 ? .18 + .1 * hash01(Math.floor(mx / 2), Math.floor(my / 2), 2) : .05
@@ -90,7 +91,7 @@ function cast(v: View) {
           // the wall below the roof's front edge: a band of windows on every floor, the odd one dark
           const wy = v.h - ((y - hor) * z) / v.f, floor = Math.floor(wy / 3), along = Math.floor((mx + my) / 2.5)
           const win = wy - floor * 3 > 1.1 && hash01(along, floor, k & 255) > .25
-          val = (xFace ? .5 : .26) * (win ? 1.25 : .55)
+          val = wall * (win ? 1.3 : .55)
         }
         buf[y * BUF + i] = val + (HAZE - val) * fog
       }
