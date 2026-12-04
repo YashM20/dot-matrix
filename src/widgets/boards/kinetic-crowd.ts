@@ -146,6 +146,13 @@ const quarter = (v: number) => Math.round(v * 4) / 4
 const bob = (p: number, t: number, ph: number) => eighth(.1 * p * dsin(t * TAU * 8 / PERIOD + ph))
 /** How tall a site of size `s` draws at value `v` (card cells), from the tile style's dot sizes. */
 const drawn = (s: number, v: number) => s * (tileStyle.sizeMin + (tileStyle.sizeMax - tileStyle.sizeMin) * v)
+/**
+ * Each fan's head, the parts that never move, built once: its x (turned a little for some), how far over its card's
+ * top edge it sits (higher for a standing fan), and its row's head group.
+ */
+const HEAD_X = ROWS_OF.map((row, j) => FANS[j].map((f, n) => quarter((n < COLS ? SEAT_XS[j][n] : SIDE_XS[j][n - COLS]) + f.turn * row.p * .14)))
+const HEAD_UP = ROWS_OF.map((row, j) => FANS[j].map(f => drawn(row.head, row.depth) * .3 + (f.stand ? row.p * .22 : 0)))
+const HEAD_KEY = ROWS_OF.map(row => Math.round(row.head * 4) * 6 + Math.round(row.depth * 5))
 
 function word(ctx: WidgetContext): string {
   const typed = parseWord(textOf(ctx.data.cheer))
@@ -171,17 +178,12 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
     const k = (Math.round(cardSize(j, tone) * 4) * CARD_TONES.length + tone) * 6 + Math.round(v * 5)
     ;(cards[k] ??= []).push([x, y])
   }
-  /** The fan behind a card: a head over its top edge, turned, or higher when standing or lifted by the wave. */
-  const fan = (j: number, n: number, x: number, top: number, up: number, b: number) => {
-    const row = ROWS_OF[j], f = FANS[j][n], rise = f.stand ? row.p * .22 : 0
-    const hy = quarter(top - drawn(row.head, row.depth) * .3 - rise - up * row.p * .2 + b)
-    ;(heads[Math.round(row.head * 4) * 6 + Math.round(row.depth * 5)] ??= []).push([quarter(x + f.turn * row.p * .14), hy])
-  }
   let red = false
   const lifts = new Float32Array(COLS)
   const wordScene = SCENES[i].pic.kind === 'word' && t - S.wordAt < LIFE, wave = SCENES[i].wave && !rm
   for (let j = 0; j < ROWS; j++) {
-    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j]
+    // each fan's head sits over their card's top edge, higher when they stand or the wave lifts them
+    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs = (heads[HEAD_KEY[j]] ??= []), hx = HEAD_X[j], hu = HEAD_UP[j]
     for (let c = 0; c < COLS; c++) {
       // the picture: which side of this scene's flip the column is on, and the dip
       const u = rm ? 1 : (since - delay(i, c)) * (SCENES[i].wave ? SPEED / (2 * HALF) : 4)
@@ -207,14 +209,13 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
       lifts[c] = lift
       const y = row.y - eighth(lift * row.p * .7)
       card(j, tone, v, xs[c], y)
-      fan(j, c, xs[c], y - drawn(cardSize(j, tone), v) / 2, lift, lift ? 0 : bob(row.p, bobT, ph[c]))
+      hs.push([hx[c], quarter(y - drawn(cardSize(j, tone), v) / 2 - hu[c] - lift * row.p * .2 + (lift ? 0 : bob(row.p, bobT, ph[c])))])
     }
     // the next sections hold no card: a fan there is a head over a pair of shoulders
-    const side = SIDE_XS[j], sv = row.depth
+    const side = SIDE_XS[j], y = row.y + eighth(row.p * .15), top = y - drawn(row.card, row.depth) / 2
     for (let n = 0; n < side.length; n++) {
-      const y = row.y + eighth(row.p * .15)
-      card(j, 0, sv, side[n], y)
-      fan(j, COLS + n, side[n], y - drawn(row.card, sv) / 2, 0, bob(row.p, bobT, ph[COLS + n]))
+      card(j, 0, row.depth, side[n], y)
+      hs.push([hx[COLS + n], quarter(top - hu[COLS + n] + bob(row.p, bobT, ph[COLS + n]))])
     }
   }
   // a near-tier fan's arms go up while the wave is over any column in front of them
