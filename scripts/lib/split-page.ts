@@ -4,6 +4,7 @@
  */
 import { sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { renderCanvasBuffer } from '../../src/engine/renderer/canvasBuffer'
+import { SPLIT_CHUNK } from '../../src/engine/renderer/canvasSplit'
 import { dot480 as theme } from '../../src/engine/theme/tokens'
 import { widgetById, withChrome } from '../../src/widgets'
 
@@ -23,7 +24,7 @@ export function split(id: string, ts: number[], scale: number) {
   for (const t of ts) {
     const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, theme)
     for (const S of [A, B]) { S.ctx.setTransform(1, 0, 0, 1, 0, 0); S.ctx.fillStyle = theme.surface; S.ctx.fillRect(0, 0, W, H); S.ctx.setTransform(scale, 0, 0, scale, 0, 0) }
-    one += renderCanvasBuffer(A.ctx, buf, undefined, 0); cut += renderCanvasBuffer(B.ctx, buf)
+    one += renderCanvasBuffer(A.ctx, buf, undefined, 0); cut += renderCanvasBuffer(B.ctx, buf, undefined, SPLIT_CHUNK)
     const a = A.ctx.getImageData(0, 0, W, H).data, b = B.ctx.getImageData(0, 0, W, H).data
     for (let i = 0; i < a.length; i += 4) {
       const m = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]), Math.abs(a[i + 3] - b[i + 3]))
@@ -38,7 +39,7 @@ export function split(id: string, ts: number[], scale: number) {
  * alpha 1 on a clear canvas (coverage only). Per group: pixels two split paths both reach (as Chrome draws them), and
  * the coverage steps between the one path and the split paths, at pixels one split path reaches and at shared ones.
  */
-export function why(id: string, t: number, scale: number, chunk = 256) {
+export function why(id: string, t: number, scale: number, chunk = SPLIT_CHUNK) {
   const { p, w, h } = size(id), W = Math.round(w * scale), H = Math.round(h * scale), S = canvas(W, H)
   const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, theme)
   type Fill = { key: string; path: Path2D }

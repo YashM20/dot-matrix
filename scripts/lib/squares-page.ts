@@ -13,7 +13,8 @@ import { insideForm, insideJoined, insideRect, installSquares, MOTIFS } from '..
 import { shapeExt } from '../../src/engine/renderer/ext'
 shapeExt.glLoad = () => import('../../src/engine/squares/gl').then(m => { shapeExt.gl = m.glJoin })
 import { dot480 } from '../../src/engine/theme/tokens'
-import { createDotBuffer } from '../../src/engine/buffer/dotBuffer'
+import { createDotBuffer, toDots } from '../../src/engine/buffer/dotBuffer'
+import { SPLIT_CHUNK } from '../../src/engine/renderer/canvasSplit'
 import { samplerExt } from '../../src/engine/sampler/ext'
 import type { DotInstance, GridConfig, Layer } from '../../src/engine/types'
 import { widgetById, withChrome } from '../../src/widgets'
@@ -270,6 +271,16 @@ function parts(id: string, t: number, css: number, dpr: number, reps = 15) {
   return out
 }
 
+/** The one fill and the split fill (#434) of card `id` at t against the CPU reference (exact coverage), at `scale`. */
+function splitRef(id: string, t: number, scale: number) {
+  const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx, w = grid.cols * pitch, h = grid.rows * pitch
+  const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), grid, p.style, theme)
+  const A = surface(w, h, scale), B = surface(w, h, scale)
+  renderCanvasBuffer(A.ctx, buf, undefined, 0); renderCanvasBuffer(B.ctx, buf, undefined, SPLIT_CHUNK)
+  const R = reference(toDots(buf), w, h, scale, squircleExponent(p.style.cornerRoundness ?? 0))
+  return { id, t, scale, one: compare(grab(A), R), split: compare(grab(B), R) }
+}
+
 function info() {
   const gl = sharedDotGL()
   if (!gl?.gl) return { webgl2: false }
@@ -277,4 +288,4 @@ function info() {
   return { webgl2: true, renderer: ext ? gl.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.gl.getParameter(gl.gl.RENDERER) }
 }
 
-;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, why, ids: () => squaresBoard.map(p => p.id) }
+;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, why, splitRef, ids: () => squaresBoard.map(p => p.id) }

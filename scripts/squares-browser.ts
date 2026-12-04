@@ -12,7 +12,8 @@
  *          [1, 3] with sizeAxis y, one level and stepping levels: no crack, no double blend on any renderer);
  *          diamond and motif parity (Q3: every exponent × rotation 0, π/4 × motif none, bead, stud, stitch, against
  *          Canvas on WebGL, SVG and the CPU reference `insideForm`), and the Q3 cards in the pixel gates;
- *          split fill (#434): every squares card drawn with its big fills split and with one fill per group, 0 px differ
+ *          split fill (#434, off by default): no pixel gets coverage from two of a split's fills (its pixels against one
+ *          fill and the CPU reference are reported)
  *
  *   npx tsx scripts/squares-browser.ts                 # default GPU path
  *   npx tsx scripts/squares-browser.ts --swiftshader   # software rasterizer
@@ -89,15 +90,23 @@ try {
   }
   report.pixels = rows
 
-  // #434: the split fill draws the pixels of one fill per tone and opacity step, on every squares card
+  // #434: the split fill (off by default). Gate: no pixel gets coverage from two of a split's fills, as Chrome draws
+  // them. Report: its pixels against one fill, and both against the CPU reference (exact coverage), for the owner call.
   const splits: { id: string; scale: number; changed: number; max: number; one: number; cut: number }[] = []
   for (const id of await run('SQ.ids()') as string[]) for (const scale of [1.25, 2, 3]) splits.push(await run(`SQ.split(${JSON.stringify(id)}, [0, 1.3, 4.2], ${scale})`))
+  const cutCards = new Set(splits.filter(s => s.cut > s.one).map(s => s.id)), shared: string[] = []
+  for (const s of splits.filter(s => s.cut > s.one)) {
+    const w = await run(`SQ.why(${JSON.stringify(s.id)}, 1.3, ${s.scale})`) as { groups: { key: string; paths: number; shared: number; diffOne: number; max: number }[] }
+    for (const g of w.groups) if (g.shared) shared.push(`${s.id} ×${s.scale} ${g.key}: ${g.shared} px`)
+    console.log(`  split ${s.id} ×${s.scale}: ${s.changed} px differ from one fill (max ${s.max}), ${s.one} → ${s.cut} fills; t 1.3 by group: ${w.groups.map(g => `${g.key} ${g.paths} fills, ${g.diffOne} px (max ${g.max})`).join(', ')}`)
+  }
   report.split = splits
-  const moved = splits.filter(s => s.changed), cutCards = new Set(splits.filter(s => s.cut > s.one).map(s => s.id))
-  check('squares-browser: split fill (#434) draws the same pixels as one fill per group (every squares card, t 0 / 1.3 / 4.2, ×1.25 / 2 / 3)',
-    !moved.length && cutCards.has('sq-ammann'), moved.length ? moved.map(s => `${s.id} ×${s.scale}: ${s.changed} px, max ${s.max}`).join('; ') : `0 px differ; split on ${[...cutCards].join(', ')}`)
-  // where a split moved pixels: shared pixels between its fills, and coverage steps (diagnostics)
-  for (const s of moved.filter(s => s.id === 'sq-ammann' || s.max > 4)) for (const t of [0, 1.3, 4.2]) for (const chunk of [256]) console.log(`  why ${JSON.stringify(await run(`SQ.why(${JSON.stringify(s.id)}, ${t}, ${s.scale}, ${chunk})`))}`)
+  check('squares-browser: split fill (#434): no pixel gets coverage from two fills of one split (every squares card that splits, t 1.3, ×1.25 / 2 / 3)',
+    !shared.length && cutCards.has('sq-ammann'), shared.length ? shared.slice(0, 6).join('; ') : `0 shared px; splits on ${[...cutCards].join(', ')}`)
+  for (const id of ['sq-ammann', 'sq-hat', 'sq-teletext']) for (const scale of [1.25, 2, 3]) {
+    const r = await run(`SQ.splitRef(${JSON.stringify(id)}, 1.3, ${scale})`), f = (c: { mean: number; over16: number; psnr: number; max: number }) => `mean ${c.mean}/255, ${c.over16}% px > 16, PSNR ${c.psnr} dB, max ${c.max}`
+    console.log(`  split vs CPU reference ${id} ×${scale}: one fill ${f(r.one)}; split ${f(r.split)}`)
+  }
 
   const cracks = await run('SQ.cracks(2)') as { k: number; opacity: number; gl: boolean; canvas: { crack: number; blend: number }; webgl: { crack: number; blend: number }; svg: { crack: number; blend: number } }[]
   report.cracks = cracks

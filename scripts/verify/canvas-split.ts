@@ -9,7 +9,7 @@
  */
 import { sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { renderCanvasBuffer } from '../../src/engine/renderer/canvasBuffer'
-import { axisTransform, splitFill, SPLIT_MIN } from '../../src/engine/renderer/canvasSplit'
+import { axisTransform, splitFill, SPLIT_DEFAULT, SPLIT_MIN } from '../../src/engine/renderer/canvasSplit'
 import { addDotShape, type PathSink } from '../../src/engine/renderer/canvasRenderer'
 import { shapeExt } from '../../src/engine/renderer/ext'
 import { installSquares } from '../../src/engine/squares'
@@ -91,7 +91,7 @@ export function canvasSplitChecks(assert: Assert) {
   installSquares()
   const SCALES = [[1.25, 1.25, 0, 0], [3, 3, 0, 0], [1.5, 1.5, 7.5, -4.5]]
   const bad: string[] = []
-  let ammann = Infinity, same = true
+  let ammann = Infinity, same = true, off = true
   for (const p of squaresBoard) for (const t of [0, 4.2]) {
     const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, theme)
     for (const m of SCALES) {
@@ -102,11 +102,13 @@ export function canvasSplitChecks(assert: Assert) {
       const cmds = (split: number) => { const out: string[] = []; const n = renderCanvasBuffer(ctxAt(m), buf, () => { const r = new Rec(); r.cmds = out; return r as never }, split); return { n, key: out.slice().sort().join(';') } }
       const a = cmds(0), b = cmds(256)
       same &&= a.key === b.key && b.n >= a.n && (s.dots > 0 || a.n === b.n)
+      off &&= renderCanvasBuffer(ctxAt(m), buf, () => new Rec() as never) === a.n
     }
   }
   assert('canvas split: no device pixel reached from two fills of one split, every dot drawn once (squares board, t 0 / 4.2, ×1.25 / 3 / 1.5 with an offset)', !bad.length, bad.slice(0, 4).join('; '))
   assert('canvas split: the renderer draws the same sub-paths with and without the split', same)
   assert('canvas split: sq-ammann\'s big fills split (at least 8 fills at every time and scale)', ammann >= 8, `${ammann} fills`)
+  assert('canvas split: off by default (the site draws one fill per group until the owner accepts the split, #434)', off && SPLIT_DEFAULT === 0)
   assert('canvas split: needs an axis-aligned transform (none, rotated or flipped = one fill)', !axisTransform({}) && !axisTransform({ getTransform: () => ({ a: 1, b: .5, c: 0, d: 1 }) }) && !axisTransform({ getTransform: () => ({ a: -1, b: 0, c: 0, d: 1 }) }) && !!axisTransform({ getTransform: () => ({ a: 2, b: 0, c: 0, d: 2 }) }))
 }
 

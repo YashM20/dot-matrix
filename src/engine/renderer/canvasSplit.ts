@@ -6,14 +6,20 @@ import type { PathSink } from './canvasRenderer'
  * (`sq-ammann`'s turned squares). Cutting anywhere would draw a pixel twice where two dots share it (an anti-aliased
  * edge, or the tips of two diamonds), and twice at opacity .75 is a brighter pixel. So the dots are joined into
  * clusters: two dots whose device-pixel boxes (each grown by `MARGIN` px) overlap sit in one cluster, and a cluster is
- * never cut. Every pixel then gets its coverage from one fill, from the same edges as before: the same pixels as the
- * one fill (the `squares` probe compares them in Chrome). Clusters go to fills in dot order, `chunk` dots a fill.
+ * never cut, and no pixel gets coverage from two fills (the `squares` probe checks that in Chrome). Clusters go to
+ * fills in dot order, `chunk` dots a fill.
+ *
+ * Off by default: Chrome's rasterizer rounds a pixel's coverage by the other edges in its path, so a split fill moves
+ * some edge pixels by a few levels (the turned squares of `sq-ammann` by more) against the one fill. Whether that is
+ * acceptable is an owner call on #434; `SPLIT_DEFAULT = SPLIT_CHUNK` turns it on.
  */
 
 /** Device px a dot's box grows by on every side before two boxes count as touching (anti-aliasing reach and rounding). */
 export const MARGIN = 1
 /** A fill splits from this many dots up, about `SPLIT_CHUNK` dots a fill (measured in Chrome by the `card-time` probe). */
 export const SPLIT_MIN = 1024, SPLIT_CHUNK = 256
+/** Dots a split fill holds when `renderCanvasBuffer` is not told: 0 = one fill per group (see the header). */
+export const SPLIT_DEFAULT: number = 0
 
 /** The canvas's scale and offset when it has no rotation or skew (a, d > 0); undefined otherwise or when unknown. */
 export function axisTransform(ctx: { getTransform?: () => DOMMatrix2DInit }): [number, number, number, number] | undefined {
