@@ -75,14 +75,17 @@ export const deskControls: Control[] = [
   { key: 'print', kind: 'button', box: [PRINT_BTN.x - 2, PRINT_BTN.y - 2, PRINT_BTN.w + 4, PRINT_BTN.h + 4], label: 'Print a receipt' },
   { key: 'tear', kind: 'button', box: [TEAR_BTN.x - 2, TEAR_BTN.y - 2, TEAR_BTN.w + 4, TEAR_BTN.h + 4], label: 'Tear off the receipt' },
 ]
+/** Start form k at board time t0; a typed line waiting goes on it. */
+function begin(k: number, t0: number) {
+  S.own = true; S.k0 = k; S.t0 = t0; S.queue = false
+  if (S.typed && S.typedSeen) { S.typedOn.set(k, S.typed); S.typedSeen = 0 }
+}
 /** Print another: now if the head is resting, else as soon as this receipt is out. */
 function printNext(t: number, clocked: boolean) {
   if (!clocked) { S.wait = true; return }
-  const { k, u } = where(t, false), end = planOf(formAt(k)).end
-  if (!S.own && u < end) { S.queue = true; return }
-  if (u < end) { S.queue = true; return }
-  S.own = true; S.k0 = k + 1; S.t0 = t; S.queue = false
-  if (S.typed && S.typedSeen) { S.typedOn.set(S.k0, S.typed); S.typedSeen = 0 }
+  const { k, u } = where(t, false)
+  if (u < planOf(formAt(k)).end) S.queue = true
+  else begin(k + 1, t)
 }
 /** Tear along the perforation nearest above the tear bar; a finished receipt then makes way for the next. */
 function tear(t: number, still: boolean) {
@@ -99,7 +102,7 @@ function input(ctx: WidgetContext) {
   if (clocked) {
     if (t === 0 && S.lastT > .5) return
     if (!rm && t < S.lastT - .5) resetDesk()
-    if (S.wait) { S.wait = false; S.own = true; S.k0 = where(t, true).k + 1; S.t0 = t; if (S.typed && S.typedSeen) { S.typedOn.set(S.k0, S.typed); S.typedSeen = 0 } }
+    if (S.wait) { S.wait = false; begin(where(t, true).k + 1, t) }
     S.lastT = t
   }
   // typed words: a new line prints on the next receipt
@@ -155,7 +158,7 @@ export function deskLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing, t = ctx.t
   let { k, u } = where(t, still)
   // a queued receipt starts as soon as this one is out
-  if (!still && S.queue && u >= planOf(formAt(k)).end) { const end = planOf(formAt(k)).end; S.own = true; S.queue = false; S.t0 = t - (u - end); S.k0 = k + 1; ({ k, u } = where(t, false)) }
+  if (!still && S.queue && u >= planOf(formAt(k)).end) { begin(k + 1, t - (u - planOf(formAt(k)).end)); ({ k, u } = where(t, false)) }
   const r = formAt(k), st = printAt(r, u), hx = st.head
   const tearing = Math.max(0, ...[...S.drags.values()].map(d => Math.min(1, d.dy / TEAR_DY)))
   const fade = still || !Number.isFinite(S.cutAt) ? 1 : Math.min(1, (t - S.cutAt) / GONE)
@@ -188,6 +191,10 @@ export const deskPrinter: WidgetPreset = {
   controls: deskControls,
   typing: { key: 'words', label: 'Print a line', placeholder: 'Type to print', max: 16 },
   playing: deskPlaying,
+  credit: [
+    { by: ['LithiumFlash'], title: 'Continuous form paper, one sheet (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Continuous_form_paper_%2814p875_x_11%29.jpg', note: 'mechanics: the tractor holes and the perforations' },
+    { by: ['Rbrightxii'], title: 'A passbook dot-matrix printer (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Tally_5040_Passbook_dot_matrix_printer.jpg', note: 'mechanics: the print head over the paper' },
+  ],
   layers: deskLayers,
 }
 export const deskBoard: WidgetPreset[] = [deskPrinter]

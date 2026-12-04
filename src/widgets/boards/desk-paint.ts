@@ -19,8 +19,9 @@ export const HEAD = { top: BAIL + 2, bottom: 128, half: 13 } as const, CART = { 
 /** The paper's edges, the tractor holes' columns, the margin perforations' columns (card cells). */
 export const PL = 5, PR = 138, HOLES = [10, 133] as const, PERF = [16, 127] as const
 /** Paper rows between tractor holes; the hole ring's radius; the tractor units' columns; the bail rollers' columns. */
-export const HOLE = 8, HOLE_R = 2.4, TRACTORS = [[0, 20], [123, 143]] as const, ROLLERS = [44, 72, 100] as const
-export const enum Tn { None, Faint, Mid, Value, Active, Idle }
+export const HOLE = 8, HOLE_R = 2.4, TRACTORS: readonly (readonly [number, number])[] = [[0, 20], [123, 143]], ROLLERS = [44, 72, 100] as const
+export const Tn = { None: 0, Faint: 1, Mid: 2, Value: 3, Active: 4, Idle: 5 } as const
+export type Tn = typeof Tn[keyof typeof Tn]
 export const ROWS = 144, NY2 = 72
 
 export interface Frame {
@@ -58,7 +59,7 @@ export function paint(f: Frame, hx: number) {
       if (x === PL || x === PR) { set(x, y, .8, Tn.Mid); continue }
       if (x === PERF[0] || x === PERF[1]) { if (mod(s, 2) === 0) set(x, y, .7, Tn.Mid); continue }
       if (x < PERF[0] || x > PERF[1]) {
-        const d = Math.hypot(x - (x < PERF[0] ? HOLES[0] : HOLES[1]), mod(s - HOLE / 2 + HOLE / 2, HOLE) - HOLE / 2)
+        const dx = x - (x < PERF[0] ? HOLES[0] : HOLES[1]), dy = mod(s, HOLE) - HOLE / 2, d = Math.sqrt(dx * dx + dy * dy)
         if (d < HOLE_R - .45) continue
         if (Math.abs(d - HOLE_R) < .55) set(x, y, .8, Tn.Mid)
         else if (mod(x + s, 2) === 0) set(x, y, 1, Tn.Faint)
@@ -108,7 +109,7 @@ function mechanism(f: Frame, hx: number, abs: number) {
   }
   // tractors: a lid over each margin with the belt in a slot, its pins in the paper's holes
   for (const [a, b] of TRACTORS) {
-    const hx0 = a < 60 ? HOLES[0] : HOLES[1]
+    const hx0: number = a < 60 ? HOLES[0] : HOLES[1]
     for (let y = BAIL + 1; y <= CART.bottom; y++) for (let x = a; x <= b; x++) {
       const s = abs + y - PY, edge = y === BAIL + 1 || y === CART.bottom || x === a || x === b, slot = Math.abs(x - hx0) <= 3
       if (edge) { set(x, y, .9, Tn.Mid); continue }

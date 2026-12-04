@@ -7,6 +7,7 @@
  * stipple samples that card once (its still frame, default data) onto a 20 × 20 halftone. With no card seen yet, or
  * in Node (goldens, checks), the receipt prints a fixed visit and a drawn stipple of a printer.
  */
+import { dpow } from '../../engine/noise/dmath'
 import { sampleLayers } from '../../engine/sampler/gridSampler'
 import { dot480 } from '../../engine/theme/tokens'
 import { seen } from '../../site/visit'
@@ -54,7 +55,7 @@ export function stippleOf(p: WidgetPreset): Float32Array | null {
       if (i >= 0 && j >= 0) bins[j * STIP + i] += d.r * d.r * d.opacity * lum(d.color)
     }
     const sorted = [...bins].sort((a, b) => a - b), top = sorted[Math.floor(sorted.length * .94)] || sorted[sorted.length - 1]
-    if (top > 0) out = bins.map(v => { const x = Math.min(1, v / top); return x < .12 ? 0 : x ** .8 })
+    if (top > 0) out = bins.map(v => { const x = Math.min(1, v / top); return x < .12 ? 0 : dpow(x, .8) })
   } catch { out = null }
   stipples.set(p.id, out)
   return out

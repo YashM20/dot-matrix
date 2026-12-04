@@ -44,6 +44,12 @@ By Clifford A. Reiter.
 
 - Frost (`mat-frost`), board `/workshop/`: the automaton
 
+### [A passbook dot-matrix printer (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Tally_5040_Passbook_dot_matrix_printer.jpg)
+
+By Rbrightxii.
+
+- Printer (`desk-printer`), board `/desk/`: mechanics: the print head over the paper
+
 ### [A railway crossing with power lines (PAKUTASO)](https://www.pakutaso.com/20171105326post-14152.html)
 
 By YAT.
@@ -131,6 +137,12 @@ By John E. Pearson, Peter Gray, Stephen K. Scott.
 By Piet Mondrian.
 
 - Blocks (`sq-blocks`), board `/squares/`: the look the blocks are after
+
+### [Continuous form paper, one sheet (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Continuous_form_paper_%2814p875_x_11%29.jpg)
+
+By LithiumFlash.
+
+- Printer (`desk-printer`), board `/desk/`: mechanics: the tractor holes and the perforations
 
 ### [daoho.dev koi pond](https://www.daoho.dev/)
 
