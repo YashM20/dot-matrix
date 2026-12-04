@@ -3,6 +3,7 @@
  * - The attract loop is a pure function of t (any visit order, t and t + the loop bit-equal); it locks and fires on
  *   every 6 s cycle.
  * - The one red: lit only while a lock holds, and only on the brackets (at most one bracket's worth of dots).
+ * - The drones' clearings never touch over the loop, and the still frame shows one clean lock.
  * - The corner readouts stay clear of the eye's ring, the city stays inside the eye, the lock time stops at 9.9.
  * - The fast city bake (it marches only where a tower can lean) matches the full march.
  * - Play: hovering steers the reticle; holding on a drone locks it after three clicks, releasing fires (the drone goes,
@@ -21,7 +22,7 @@ import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { CYCLE, LOOP, STILL_T, attractFrame, lockMode, lockState, lvLock as card, resetLock, targetAt } from '../src/widgets/boards/levels-hud'
 import { bakeCity } from '../src/widgets/boards/levels-hud-city'
-import { EYE, energyCorner, eyeLayer, headingCorner, heldText, lockCorner, ringLayers, targetCorner } from '../src/widgets/boards/levels-hud-draw'
+import { AIR, EYE, energyCorner, eyeLayer, headingCorner, heldText, lockCorner, ringLayers, targetCorner } from '../src/widgets/boards/levels-hud-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -54,6 +55,18 @@ export function lockChecks(assert: Assert): void {
   }
   assert('lock: every attract cycle locks on a drone and fires', lockedCycles === LOOP / CYCLE && fired === LOOP / CYCLE, `${lockedCycles} locks, ${fired} bursts in ${LOOP / CYCLE} cycles`)
   assert('lock: red only while the lock holds, and only one set of brackets', redOff === 0 && most > 0 && most <= 28, `${redOff} red frames off lock, at most ${most} red dots`)
+
+  // the drones keep their clearings apart over the whole loop, so the plane never crosses a locking drone
+  let gap = Infinity, when = 0
+  for (let t = 0; t < LOOP; t += .05) for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+    const a = targetAt(i, t), b = targetAt(j, t), d = Math.hypot(a.x - b.x, a.y - b.y) - AIR[a.kind] - AIR[b.kind]
+    if (d < gap) { gap = d; when = t }
+  }
+  assert('lock: no two drone clearings ever touch over the loop', gap >= 0, `closest clearings ${gap.toFixed(1)} cells apart (t ${when.toFixed(2)})`)
+  // the still: one drone locked in the eye, every other drone clear of its clearing and its brackets
+  const st = attractFrame(STILL_T), lk = st.targets[st.sel]
+  const clean = !!lk && st.locked && Math.hypot(lk.x - EYE.x, lk.y - EYE.y) + 13 <= EYE.r && st.targets.every((o, i) => !o || i === st.sel || Math.hypot(o.x - lk.x, o.y - lk.y) >= AIR[lk.kind] + AIR[o.kind])
+  assert('lock: the still frame shows one clean lock (one drone in the brackets, the others apart)', clean, lk ? `${lk.kind} at ${lk.x.toFixed(0)}, ${lk.y.toFixed(0)}` : 'nothing selected')
 
   // ── layout: the corners stay off the ring, the city inside the eye ──
   const out = (ls: Layer[]) => sampleLayers(ls, card.grid, card.style, dot480).filter(d => d.r > 0 && d.opacity > 0)

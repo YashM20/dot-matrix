@@ -45,15 +45,21 @@ export function viewAt(t: number): CityView {
 }
 /** The heading the machine flies at t (degrees, 0 = north): along its circle. */
 export const headingAt = (t: number) => ((((-360 * t) / LOOP + 90) % 360) + 360) % 360
-/** The three drones' paths in card cells (all periods divide the loop). */
+/** One lap of the patrol (s): all three drones fly it, a third of a lap apart. */
+export const LAP = 24
+/**
+ * The three drones in card cells: one patrol, a third of a lap apart, so their clearings never touch (the nearest two
+ * stay about 49 cells apart; a quad's clearing and the plane's need 30). The quads bob in and out a little as they go.
+ */
 export function targetAt(i: number, t: number): Target {
-  if (i === 1) return { kind: 'wing', ...patrol(t / 12 + .3) }
-  if (i === 0) return { kind: 'quad', x: EYE.x + 22 * W(12, t, 0) - 6, y: EYE.y + 16 * W(8, t, 1) - 8, a: 0 }
-  return { kind: 'quad', x: EYE.x + 18 * W(24, t, 3) + 6, y: EYE.y + 14 * W(6, t, .5) + 8, a: 0 }
+  const p = patrol(t / LAP + i / 3 + .55)
+  if (i === 1) return { kind: 'wing', ...p }
+  const bob = 3 * W(6, t, i * 2), dx = p.x - EYE.x, dy = p.y - EYE.y, d = Math.hypot(dx, dy) || 1
+  return { kind: 'quad', x: p.x + (bob * dx) / d, y: p.y + (bob * dy) / d, a: 0 }
 }
 /**
- * The plane's patrol, `u` laps in: a square with round corners (half side `PATROL`, corner radius `TURN`), clockwise
- * at an even speed. It flies the straight legs north, east, south or west, where its bitmap sits square on the dots.
+ * The patrol, `u` laps in: a square with round corners (half side `PATROL`, corner radius `TURN`), clockwise at an
+ * even speed. The plane flies its straight legs north, east, south or west, where its bitmap sits square on the dots.
  */
 const PATROL = 26, TURN = 6
 function patrol(u: number): { x: number; y: number; a: number } {
