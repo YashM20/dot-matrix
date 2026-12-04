@@ -163,6 +163,7 @@ export const catalog: readonly CatalogRow[] = [
   ['phys-flag', '461qgtrt', 'physics'],
   ['phys-jelly', 'p9vdea8r', 'physics'],
   ['phys-pit', 'p09567t5', 'physics'],
+  ['phys-tunnel', 'bff97m2v', 'physics'],
   ['scope-wave', 'zs5xm2nz', 'scope'],
   ['scope-spectrum', 'j54q2bep', 'scope'],
   ['scope-mic', 'v8eec8fj', 'scope'],

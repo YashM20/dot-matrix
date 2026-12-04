@@ -20,9 +20,8 @@ import { hash01, smoothstep } from '../../engine/math'
 import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { caption } from '../captions'
 import { marching, rr } from '../dot-controls'
-import { minGap } from '../sites'
 import {
-  A_MAX, A_MIN, RAKE_X, SEEDS, SPEED, STEP, STALL_AT, along, bubbleAt, eddiesAt, fieldAt, lift, outline, stallOf, swirl, type Eddy,
+  A_MAX, A_MIN, DRIFT, RAKE_X, SEEDS, SPEED, STEP, STALL_AT, along, beads, bubbleAt, eddiesAt, fieldAt, lift, outline, stallOf, swirl, type Bubble, type Eddy,
 } from './physics-tunnel-flow'
 
 const T = layoutFor(TILE)
@@ -137,17 +136,20 @@ function stallAt(tb: number, still: boolean): number {
   return stallOf(h[lo][1])
 }
 
-// ── the wing on a 2-cell lattice ────────────────────────────────────────────────────────────────────────────────────
-const WL = 2, WC = TILE.cols / WL, WR = TILE.rows / WL
-const wingVal = new Float32Array(WC * WR), wingTone = new Uint8Array(WC * WR), inWing = new Uint8Array(TILE.cols * TILE.rows)
-/** Fills the wing at angle a: card cells inside (`inWing`), lattice dots lit by coverage, the rim brighter. */
-function wingRaster(a: number): void {
-  const poly = outline(a, 96)
-  inWing.fill(0); wingVal.fill(0); wingTone.fill(0)
-  let y0 = Infinity, y1 = -Infinity
-  for (const [, y] of poly) { y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
-  const xs: number[] = []
-  for (let r = Math.max(0, Math.floor(y0)); r <= Math.min(TILE.rows - 1, Math.ceil(y1)); r++) {
+// ── the wing as 2-cell dots ─────────────────────────────────────────────────────────────────────────────────────────
+const WL = 2, WC = TILE.cols / WL
+const inWing = new Uint8Array(TILE.cols * TILE.rows), wingOn = new Uint8Array(WC * WC)
+/**
+ * Fills the wing at angle a: the card cells inside (`inWing`, for keeping smoke off it) and its dots on a 2-cell
+ * lattice, a dot where half its cells are inside: the body in `mid`, the rim (a dot with a side open) in `value`.
+ */
+function wingDots(a: number): { body: Pt[]; rim: Pt[] } {
+  const poly = outline(a, 96), xs: number[] = [], body: Pt[] = [], rim: Pt[] = []
+  inWing.fill(0); wingOn.fill(0)
+  let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity
+  for (const [x, y] of poly) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x) }
+  const r0 = Math.max(0, Math.floor(y0)), r1 = Math.min(TILE.rows - 1, Math.ceil(y1))
+  for (let r = r0; r <= r1; r++) {
     xs.length = 0
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       const [xi, yi] = poly[i], [xj, yj] = poly[j]
@@ -156,15 +158,18 @@ function wingRaster(a: number): void {
     xs.sort((p, q) => p - q)
     for (let q = 0; q + 1 < xs.length; q += 2) for (let c = Math.max(0, Math.ceil(xs[q])); c <= Math.min(TILE.cols - 1, Math.floor(xs[q + 1])); c++) inWing[r * TILE.cols + c] = 1
   }
-  for (let r = 0; r < WR; r++) for (let c = 0; c < WC; c++) {
+  const lc0 = Math.max(1, Math.floor(x0 / WL)), lc1 = Math.min(WC - 2, Math.ceil(x1 / WL)), lr0 = Math.max(1, Math.floor(r0 / WL)), lr1 = Math.min(WC - 2, Math.ceil(r1 / WL))
+  for (let r = lr0; r <= lr1; r++) for (let c = lc0; c <= lc1; c++) {
     let n = 0
     for (let dy = 0; dy < WL; dy++) for (let dx = 0; dx < WL; dx++) n += inWing[(r * WL + dy) * TILE.cols + c * WL + dx]
-    if (n >= 2) wingVal[r * WC + c] = 1
+    if (n >= 2) wingOn[r * WC + c] = 1
   }
-  for (let r = 1; r < WR - 1; r++) for (let c = 1; c < WC - 1; c++) {
+  for (let r = lr0; r <= lr1; r++) for (let c = lc0; c <= lc1; c++) {
     const i = r * WC + c
-    if (wingVal[i] && (!wingVal[i - 1] || !wingVal[i + 1] || !wingVal[i - WC] || !wingVal[i + WC])) wingTone[i] = 1
+    if (!wingOn[i]) continue
+    ;(wingOn[i - 1] && wingOn[i + 1] && wingOn[i - WC] && wingOn[i + WC] ? body : rim).push([c * WL + .5, r * WL + .5])
   }
+  return { body, rim }
 }
 /** True when a dot of radius r at (x, y) would touch the wing. */
 function nearWing(x: number, y: number, r: number): boolean {
@@ -172,13 +177,10 @@ function nearWing(x: number, y: number, r: number): boolean {
   for (let row = r0; row <= r1; row++) for (let c = c0; c <= c1; c++) if (inWing[row * TILE.cols + c] && (c - x) ** 2 + (row - y) ** 2 <= r * r) return true
   return false
 }
-const wingField: Field = (u, v) => wingVal[Math.round(v * (WR - 1)) * WC + Math.round(u * (WC - 1))]
-const WING_TONES: Tone[] = ['mid', 'idle']
-const wingToneOf = (_: number, u: number, v: number): Tone => WING_TONES[wingTone[Math.round(v * (WR - 1)) * WC + Math.round(u * (WC - 1))]]
 
 // ── smoke ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** A smoke dot every `GAP` cells of free stream; sizes in card dots. */
-const GAP = 3.5, DT = GAP / SPEED, SIZE = 2.6, PUFF_SIZE = 3.2
+const GAP = 3, DT = GAP / SPEED, SIZE = 3, PUFF_SIZE = 3.4
 interface Dot { x: number; y: number; size: number; tone: Tone }
 const p0 = new Float64Array(2), p1 = new Float64Array(2), sw = new Float64Array(2)
 function inPuff(e: number, t: number, visitor: number[]): boolean {
@@ -187,8 +189,11 @@ function inPuff(e: number, t: number, visitor: number[]): boolean {
   for (const p of visitor) if (e >= p && e < p + PUFF && t - p < CROSS) return true
   return false
 }
-function smoke(a: number, t: number, still: boolean, es: Eddy[], out: Dot[]) {
-  const i0 = Math.floor(a / STEP), k = a / STEP - i0, F0 = fieldAt(i0), F1 = fieldAt(Math.min(i0 + 1, Math.round(A_MAX / STEP))), b = bubbleAt(a, F0.tail)
+/** True when a point sits in the dead air (between the shear layer and the top), where no line from the rake goes. */
+const dead = (b: Bubble, x: number, y: number) => b.depth(x) > 1.5 && y > b.shear(x) - 3 && y < b.top(x) + .5
+/** The rake's lines: a dot `age` s down each line, lifted over the dead air and waved by the eddies. */
+function smoke(a: number, t: number, still: boolean, b: Bubble, es: Eddy[], out: Dot[]) {
+  const i0 = Math.floor(a / STEP), k = a / STEP - i0, F0 = fieldAt(i0), F1 = fieldAt(Math.min(i0 + 1, Math.round(A_MAX / STEP)))
   const ph = mod(t, DT), n0 = Math.round((t - ph) / DT)
   SEEDS.forEach((_, li) => {
     const L0 = F0.lines[li], L1 = F1.lines[li]
@@ -203,43 +208,63 @@ function smoke(a: number, t: number, still: boolean, es: Eddy[], out: Dot[]) {
       else { x = p0[0] + (p1[0] - p0[0]) * k; y = p0[1] + (p1[1] - p0[1]) * k }
       if (x > 146) continue
       y = lift(b, x, y)
-      swirl(es, x, y, sw); x = sw[0]; y = sw[1]
-      if (x < RAKE_X - .5 || x > 146 || y < 11 || y > 131) continue
+      if (dead(b, x, y)) continue
+      swirl(es, x, y, sw, .05, 2); x = sw[0]; y = sw[1]
+      // the rolled lines own the eddies: no rake dot inside one
+      if (es.some(e => e.strength > .25 && (x - e.x) ** 2 + (y - e.y) ** 2 < (e.r * 1.2) ** 2)) continue
+      if (x < RAKE_X - .5 || x > 146 || y < 13 || y > 129) continue
       const n = n0 - j, puffed = inPuff(t - age, t, still ? [] : S.puffs)
       // smoke thins as it goes: a little smaller downstream, and grainy (each dot its own size)
-      const size = puffed ? PUFF_SIZE : SIZE + (hash01(n, li, 3) - .5) * .5 - .4 * smoothstep(60, 140, x)
+      const size = puffed ? PUFF_SIZE : SIZE + (hash01(n, li, 3) - .5) * .5 - .5 * smoothstep(70, 140, x)
       if (nearWing(x, y, size * .5 + 1)) continue
       out.push({ x, y, size, tone: puffed ? 'value' : 'idle' })
     }
   })
-  return b
 }
-/** An eddy's rolled-up smoke: a spiral of dots turning with the eddy. */
-function eddyDots(e: Eddy, out: Dot[]) {
-  const turns = 1.25 * Math.min(1, .4 + e.age), TH = turns * Math.PI * 2, spin = e.spin * e.age * 4.2
-  let th = .9, last: Pt | null = null
-  while (th < TH) {
-    const r = e.r * (.22 + .78 * (th / TH)), ang = spin + e.spin * th
-    const x = e.x + r * Math.cos(ang), y = e.y + r * Math.sin(ang)
-    if (!last || Math.hypot(x - last[0], y - last[1]) >= 3.3) {
-      if (x < 146 && y > 11 && y < 131 && !nearWing(x, y, 2.2)) out.push({ x, y, size: 2.6 * Math.min(1, .5 + e.strength), tone: th > TH * .55 ? 'idle' : 'value' })
-      last = [x, y]
-    }
-    th += .08
+/**
+ * The stall's two rolled lines: the shear layer from the separation point and the line off the tail, each wound into
+ * spirals by its own eddies. The torn-off smoke is the brightest thing on the card (the eye goes to the stall); its
+ * dots crawl downstream at the eddies' pace. A dot cut off from both neighbours (an arm clipped at the edge) is dropped.
+ */
+function rolled(b: Bubble, es: Eddy[], t: number, out: Dot[]) {
+  if (b.s < .2) return
+  const ups = es.filter(e => e.spin > 0), tails = es.filter(e => e.spin < 0), phase = mod(t * DRIFT, GAP), size = 2.8 * (.6 + .4 * b.s)
+  for (const [ys, own, x0] of [[b.shear, ups, b.x0], [b.top, tails, b.xTail + .5]] as const) {
+    const xs: number[] = [], yy: number[] = []
+    for (let x = x0; x <= 150; x += .3) { swirl(own, x, ys(x), sw, 1); xs.push(sw[0]); yy.push(sw[1]) }
+    const pts = beads(xs, yy, GAP, phase), keep = pts.map(([x, y]) => {
+      if (x > 146 || y < 13 || y > 129 || nearWing(x, y, 2.6)) return false
+      // the tail line shows only where its eddies roll it up (elsewhere the rake's lowest line over it is the wake's edge)
+      return own !== tails || own.some(e => (x - e.x) ** 2 + (y - e.y) ** 2 < (e.r * 2) ** 2)
+    })
+    pts.forEach(([x, y], i) => { if (keep[i] && (keep[i - 1] || keep[i + 1])) out.push({ x, y, size, tone: 'value' }) })
   }
 }
-/** Dots as site layers grouped by tone and snapped size; no two closer than 2.4 cells (earlier ones kept). */
+/** Thinning grid: buckets `THIN` cells wide, a few kept dots each. */
+const THIN = 2.4, BW = Math.ceil(150 / THIN) + 2, PER = 6, bucketN = new Uint8Array(BW * BW), bucketX = new Float32Array(BW * BW * PER), bucketY = new Float32Array(BW * BW * PER)
+/** Dots as site layers grouped by tone and snapped size; no two closer than `THIN` cells (earlier ones kept). */
 function dotLayers(dots: Dot[]): Layer[] {
-  const pts = dots.map((d): Pt => [d.x, d.y]), kept = new Set(minGap(pts, 2.4)), groups = new Map<string, { pts: Pt[]; size: number; tone: Tone }>()
-  dots.forEach((d, i) => {
-    if (!kept.has(pts[i])) return
+  bucketN.fill(0)
+  const groups = new Map<string, { pts: Pt[]; size: number; tone: Tone }>(), g2 = THIN * THIN
+  for (const d of dots) {
+    const bx = Math.floor(d.x / THIN) + 1, by = Math.floor(d.y / THIN) + 1
+    if (bx < 1 || by < 1 || bx >= BW - 1 || by >= BW - 1) continue
+    let near = false
+    for (let j = -1; j <= 1 && !near; j++) for (let k = -1; k <= 1 && !near; k++) {
+      const b = (by + j) * BW + bx + k
+      for (let q = 0; q < bucketN[b]; q++) if ((bucketX[b * PER + q] - d.x) ** 2 + (bucketY[b * PER + q] - d.y) ** 2 < g2) { near = true; break }
+    }
+    if (near) continue
+    const b = by * BW + bx
+    if (bucketN[b] < PER) { bucketX[b * PER + bucketN[b]] = d.x; bucketY[b * PER + bucketN[b]] = d.y; bucketN[b]++ }
     const size = Math.round(d.size / .2) * .2, key = `${d.tone}|${size}`
     let g = groups.get(key)
     if (!g) groups.set(key, (g = { pts: [], size, tone: d.tone }))
-    g.pts.push(pts[i])
-  })
-  return [...groups.values()].map(g => ({ field: () => 1, sites: g.pts, size: +g.size.toFixed(2), tone: g.tone }))
+    g.pts.push([d.x, d.y])
+  }
+  return [...groups.values()].map(g => ({ field: one, sites: g.pts, size: +g.size.toFixed(2), tone: g.tone }))
 }
+const one: Field = () => 1
 
 // ── the tunnel ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The walls (rows), the rake's nozzles and its manifold. */
@@ -251,17 +276,15 @@ const deg = (a: number) => `${Math.round(a)}°`
 
 export function tunnelLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing, a = input(ctx, still), t = still ? STILL_T : ctx.t
-  wingRaster(a)
-  const i0 = Math.floor(a / STEP), b0 = bubbleAt(a, fieldAt(i0).tail)
-  const es = eddiesAt(b0, t, tb => stallAt(tb, still))
-  const dots: Dot[] = []
-  for (const e of es) eddyDots(e, dots)
-  smoke(a, t, still, es, dots)
+  const wing = wingDots(a)
+  const b = bubbleAt(a, fieldAt(Math.floor(a / STEP)).tail), es = eddiesAt(b, t, tb => stallAt(tb, still)), dots: Dot[] = []
+  rolled(b, es, t, dots)
+  smoke(a, t, still, b, es, dots)
   const stalled = a >= STALL_AT, clock = ctx.reducedMotion ? 0 : ctx.t
   return [
     layer(T.dots(WALLS, 1.1), 'faint'),
     layer(T.dots(MANIFOLD, 1.2), 'mid'), layer(T.dots(NOZZLES, 2.2), 'idle'),
-    { field: wingField, lattice: WL, origin: [0, 0], toneOf: wingToneOf },
+    { field: one, sites: wing.body, size: WL, tone: 'mid' }, { field: one, sites: wing.rim, size: WL, tone: 'value' },
     ...dotLayers(dots),
     layer(T.text(`AOA ${deg(a)}`, 0, FOOT), stalled ? 'active' : 'idle'),
     ...(stalled ? [layer(T.text('STALL', 50, FOOT), 'active')] : []),

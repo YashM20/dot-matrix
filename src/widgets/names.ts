@@ -161,6 +161,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "phys-flag": ["Physics Flag", "physics cloth control"],
   "phys-jelly": ["Physics Jelly", "physics jelly control"],
   "phys-pit": ["Physics Pit", "physics particles control"],
+  "phys-tunnel": ["Wind Tunnel", "physics flow smoke wing stall control animated"],
   "scope-wave": ["Scope", "audio scope chart animated"],
   "scope-spectrum": ["Spectrum", "audio spectrum chart animated"],
   "scope-mic": ["Mic", "audio microphone live"],

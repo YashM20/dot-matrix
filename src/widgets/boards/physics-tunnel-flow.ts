@@ -99,7 +99,7 @@ export const tailAt = (deg: number): Pt => toCard(angle(deg), 2, 0)
 // ── streamlines ────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The smoke rake: where the lines start (card column) and their rows. */
 export const RAKE_X = 7
-export const SEEDS = Array.from({ length: 13 }, (_, k) => 16 + k * 9)
+export const SEEDS = Array.from({ length: 11 }, (_, k) => 17 + k * 10.5)
 /** A traced line: points and the time (s) the flow takes to reach each. */
 export interface Line { x: Float32Array; y: Float32Array; t: Float32Array; n: number }
 const MAX_T = 14, MAX_N = 420
@@ -120,7 +120,7 @@ function trace(A: Angle, x0: number, y0: number): Line {
     velocity(A, x + v2[0] * h, y + v2[1] * h, v3)
     x += (h / 6) * (v0[0] + 2 * v1[0] + 2 * v2[0] + v3[0]); y += (h / 6) * (v0[1] + 2 * v1[1] + 2 * v2[1] + v3[1]); t += h
   }
-  return { x: xs, y: ys, t: ts, n }
+  return { x: xs.slice(0, n), y: ys.slice(0, n), t: ts.slice(0, n), n }
 }
 /** Lines per half degree: the rake's lines and the line off the tail (the wake's lower edge). */
 export interface Field { lines: Line[]; tail: Line }
@@ -155,22 +155,23 @@ export function yAtX(l: Line, x: number): number {
 }
 
 // ── the stall ──────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Where the flow leaves the top, as a chord fraction: the tail below 9°, creeping forward, the nose once stalled. */
-export const separationOf = (a: number) => 1 - .22 * smoothstep(9, 13.5, a) - .7 * stallOf(a)
+/** Where the flow leaves the top, as a chord fraction: the tail as the stall starts, the nose once stalled. */
+export const separationOf = (a: number) => 1 - .92 * stallOf(a)
 /** Eddies: one is shed every `SHED` s from the shear layer, and one from the tail between them; they drift at `DRIFT`. */
-export const SHED = 1.15, DRIFT = SPEED * .42
+export const SHED = 2.2, DRIFT = SPEED * .42
 export interface Eddy { x: number; y: number; r: number; spin: 1 | -1; age: number; k: number; strength: number }
 /**
- * The dead air at angle a: the top's height over columns (the upper surface, then the tail line) and how far the
- * shear layer sits above it. Rebuilt per frame (cheap: a few dozen columns).
+ * The dead air at angle a: `top` is the attached flow's upper edge over columns (the upper surface, then the line off
+ * the tail), `shear` the line the flow leaves along from the separation point (x0, y0), and `depth` how far the
+ * smoke above is lifted (the dead air's height, growing in from the separation point). `s`: how separated (0 to 1).
  */
-export interface Bubble { x0: number; xTail: number; top: (x: number) => number; depth: (x: number) => number; s: number; a: number }
+export interface Bubble { x0: number; y0: number; xTail: number; top: (x: number) => number; shear: (x: number) => number; depth: (x: number) => number; s: number }
 export function bubbleAt(a: number, tail: Line): Bubble {
-  const s = Math.max(stallOf(a), .35 * smoothstep(9, 13.5, a)), f = separationOf(a), [x0, y0] = upperAt(a, f), [xt, yt] = tailAt(a)
+  const s = stallOf(a), f = separationOf(a), [x0, y0] = upperAt(a, f), [xt, yt] = tailAt(a)
   // the upper surface as y over x: a short table between the separation point and the tail
   const N = 24, ux: number[] = [], uy: number[] = []
   for (let i = 0; i <= N; i++) { const [x, y] = upperAt(a, f + ((1 - f) * i) / N); ux.push(x); uy.push(y) }
-  const top = (x: number): number => {
+  const topOf = (x: number): number => {
     if (x <= xt) {
       if (x <= ux[0]) return uy[0]
       for (let i = 1; i <= N; i++) if (ux[i] >= x) { const k = (x - ux[i - 1]) / (ux[i] - ux[i - 1] || 1); return uy[i - 1] + (uy[i] - uy[i - 1]) * k }
@@ -179,27 +180,35 @@ export function bubbleAt(a: number, tail: Line): Bubble {
     const y = yAtX(tail, x)
     return Number.isNaN(y) ? yt : y
   }
-  // the shear layer leaves the separation point near level and sags a little downstream; the dead air is what lies
-  // between it and the top, growing in from the separation point
-  const depth = (x: number): number => {
-    if (x <= x0 || s <= 0) return 0
-    const shear = y0 - 2.5 * Math.min(1, (x - x0) / 14) + .06 * Math.max(0, x - xt)
-    return s * Math.max(0, top(x) - shear) * smoothstep(0, 12, x - x0)
+  // the shear layer leaves the separation point a little upward and sags slowly downstream (the wake closing)
+  const shear = (x: number): number => y0 - 2.5 * Math.min(1, Math.max(0, x - x0) / 14) + .05 * Math.max(0, x - xt)
+  // a frame asks these per smoke dot: tabulate them per column, read them back interpolated (one bubble at a time)
+  for (let c = 0; c < COLS; c++) {
+    TOP[c] = topOf(c)
+    DEPTH[c] = c <= x0 || s <= 0 ? 0 : s * Math.max(0, TOP[c] - shear(c)) * smoothstep(0, 10, c - x0)
   }
-  return { x0, xTail: xt, top, depth, s, a }
+  return { x0, y0, xTail: xt, top: x => lerpCol(TOP, x), shear, depth: x => (x <= x0 ? 0 : lerpCol(DEPTH, x)), s }
 }
-/** Lift the smoke above the dead air: a point over the top moves up by the depth, less the higher it already is. */
+const COLS = 161, TOP = new Float32Array(COLS), DEPTH = new Float32Array(COLS)
+function lerpCol(tab: Float32Array, x: number): number {
+  if (!(x > 0)) return tab[0]
+  if (x >= COLS - 1) return tab[COLS - 1]
+  const i = Math.floor(x), k = x - i
+  return tab[i] + (tab[i + 1] - tab[i]) * k
+}
+/** The tunnel's top wall (card row): the smoke over the wing is squeezed between it and the dead air. */
+export const WALL = 12
+/** The smoke over the top, lifted over the dead air: the space between the wall and the top shrinks by the depth, evenly. */
 export function lift(b: Bubble, x: number, y: number): number {
   const d = b.depth(x)
   if (d <= 0) return y
-  const above = b.top(x) - y
-  if (above < -.5) return y
-  const L = Math.max(20, 1.4 * d)
-  return y - d * Math.exp(-Math.max(0, above) / L)
+  const top = b.top(x)
+  if (y > top + .5) return y
+  return WALL + ((y - WALL) * (top - d - WALL)) / (top - WALL)
 }
 /**
- * The eddies alive at t: the shear layer's turn clockwise (the fast flow above them), the tail's the other way.
- * `strength(tb)`: how stalled the wing was when eddy k was shed at tb (0 sheds none).
+ * The eddies alive at t: the shear layer's roll up on it and turn clockwise (the fast flow above them), the tail's sit
+ * on the line off the tail and turn the other way. `strength(tb)`: how stalled the wing was when eddy k was shed at tb.
  */
 export function eddiesAt(b: Bubble, t: number, strength: (tb: number) => number): Eddy[] {
   const out: Eddy[] = [], span = (160 - b.x0) / DRIFT
@@ -207,26 +216,39 @@ export function eddiesAt(b: Bubble, t: number, strength: (tb: number) => number)
     for (const tailOne of [false, true]) {
       const tb = (k + (tailOne ? .5 : 0)) * SHED, age = t - tb
       if (age < 0) continue
-      const st = strength(tb)
+      const st = strength(tb) * b.s
       if (st <= .05) continue
-      const xStart = tailOne ? b.xTail - 2 : b.x0 + .35 * (b.xTail - b.x0), x = xStart + DRIFT * age
-      if (x > 158) continue
-      const d = b.depth(x), top = b.top(x)
-      if (d < 3) continue
-      const r = Math.max(3, Math.min(tailOne ? 8 : 12, (tailOne ? .32 : .42) * d))
-      const y = tailOne ? top - r * .9 : top - d * .52
-      out.push({ x, y, r, spin: tailOne ? -1 : 1, age, k: k * 2 + (tailOne ? 1 : 0), strength: st * smoothstep(0, .5, age) })
+      const xStart = tailOne ? b.xTail + 3 : b.x0 + .3 * (b.xTail - b.x0) + 4, x = xStart + DRIFT * age
+      if (x > 160) continue
+      const d = Math.max(b.depth(x), b.depth(b.xTail))
+      // they grow as they drift, to about half the dead air's depth
+      const r = Math.min(tailOne ? 7 : 9, 3 + age * 3.5, Math.max(3, (tailOne ? .3 : .45) * d))
+      out.push({ x, y: tailOne ? b.top(x) - 1 : b.shear(x) + r * .25, r, spin: tailOne ? -1 : 1, age, k: k * 2 + (tailOne ? 1 : 0), strength: st * smoothstep(0, .4, age) })
     }
   }
   return out
 }
-/** Turn a smoke point about the eddies near it (the lines curl into the cores). */
-export function swirl(es: Eddy[], x: number, y: number, out: Float64Array) {
+/**
+ * Turn a point about the eddies near it. `wind` scales the turn: a line through an eddy's core (the shear layer, the
+ * tail line) winds into a spiral; the smoke further out only waves as the eddies pass.
+ */
+export function swirl(es: Eddy[], x: number, y: number, out: Float64Array, wind: number, reach = 1) {
   for (const e of es) {
-    const dx = x - e.x, dy = y - e.y, q = (dx * dx + dy * dy) / (e.r * e.r * 2.2)
-    if (q > 4) continue
-    const th = e.spin * e.strength * 1.5 * Math.exp(-q), c = Math.cos(th), s = Math.sin(th)
+    const dx = x - e.x, dy = y - e.y, R2 = e.r * e.r * reach * reach, q = (dx * dx + dy * dy) / R2
+    if (q > 6) continue
+    const turns = wind * e.strength * Math.min(2.2 * Math.PI, 1 + e.age * 4.5), th = e.spin * turns * Math.exp(-q), c = Math.cos(th), s = Math.sin(th)
     x = e.x + dx * c - dy * s; y = e.y + dx * s + dy * c
   }
   out[0] = x; out[1] = y
+}
+/** Dots `gap` apart by arc length along a polyline, the first `phase` in (a line whose dots crawl along it). */
+export function beads(xs: number[], ys: number[], gap: number, phase: number): Pt[] {
+  const out: Pt[] = []
+  let next = phase, s = 0
+  for (let i = 1; i < xs.length; i++) {
+    const seg = Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+    while (next <= s + seg) { const k = seg ? (next - s) / seg : 0; out.push([xs[i - 1] + (xs[i] - xs[i - 1]) * k, ys[i - 1] + (ys[i] - ys[i - 1]) * k]); next += gap }
+    s += seg
+  }
+  return out
 }
