@@ -6,7 +6,7 @@
 import type { Field, Layer } from '../../engine/types'
 
 /** Lattice (card cells per dot) and its width; the roof's first card row and the rail's. */
-const K = 2, N = 72, ROOF_TOP = 12, RAIL_TOP = 122
+const K = 2, N = 72, ROOF_TOP = 12, RAIL_TOP = 125
 /** Lattice rows from the roof's top: the floodlight banks, their masts, the fascia. */
 const LAMPS = [0, 1, 2], MAST = 3, FASCIA = 4
 /** Lattice rows from the rail's top: the rail and the pitch. */
@@ -30,8 +30,8 @@ export function groundLayers(): Layer[] {
   if (built) return built
   const roof = (f: (c: number, r: number) => number) => strip(ROOF_TOP, FASCIA + 1, f), front = (f: (c: number, r: number) => number) => strip(RAIL_TOP, PITCH + 1, f)
   built = [
-    // lamps: three rows of six per bank, lit
-    { ...roof((c, r) => (LAMPS.includes(r) && inBank(c) ? 1 : 0)), tone: 'idle' },
+    // lamps: three rows of six per bank, lit, in the near tone so the word stays the darkest thing in the light theme
+    { ...roof((c, r) => (LAMPS.includes(r) && inBank(c) ? 1 : 0)), tone: 'mid' },
     // the roof: masts under the banks, standing on the lit fascia
     { ...roof((c, r) => (r === MAST && BANKS.some(b => c === b + 1 || c === b + 4) ? 1 : 0)), tone: 'mid' },
     { ...roof((_c, r) => (r === FASCIA ? .8 : 0)), tone: 'mid' },

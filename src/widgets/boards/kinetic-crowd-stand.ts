@@ -21,9 +21,9 @@ const Y_FRONT = 105, Y_BACK = 26
 /** Card cells across the card. */
 const W = 144, MID = (W - 1) / 2
 
-export interface Row { y: number; p: number; card: number; head: number; hand: number; depth: number }
+export interface Row { y: number; p: number; card: number; head: number; depth: number }
 /**
- * The rows, back (0) to front. `card`, `head` and `hand` are site sizes, quantized to quarter steps; `depth` is the
+ * The rows, back (0) to front. `card` and `head` are site sizes, quantized to quarter steps; `depth` is the
  * ground's value on that row, so far rows draw smaller and dimmer than near ones.
  */
 export const ROWS_OF: Row[] = (() => {
@@ -32,7 +32,7 @@ export const ROWS_OF: Row[] = (() => {
   for (let k = 0, y = Y_FRONT; ; k++) {
     const p = FRONT / (1 + DEPTH * k)
     if (y < Y_BACK) break
-    out.push({ y, p, card: q(p * .9), head: q(p * .42), hand: q(p * .3), depth: 0 })
+    out.push({ y, p, card: q(p * .9), head: q(p * .42), depth: 0 })
     y -= STEP * (p + FRONT / (1 + DEPTH * (k + 1))) / 2
   }
   out.reverse()
@@ -43,14 +43,14 @@ export const ROWS_OF: Row[] = (() => {
 export const ROWS = ROWS_OF.length
 
 /**
- * A fan's own pose, fixed per seat: the head turned a little left or right, standing (head higher, both hands up on
- * the card's top corners), or just the hands up. Built from a small integer hash, so the stand never tiles.
+ * A fan's own pose, fixed per seat: the head turned a little left or right, or standing (the head higher over the
+ * card). Built from a small integer hash, so the stand never tiles.
  */
-export interface Fan { turn: number; stand: boolean; arms: boolean }
+export interface Fan { turn: number; stand: boolean }
 const hash = (j: number, c: number) => ((Math.imul(j + 11, 73856093) ^ Math.imul(c + 7, 19349663)) >>> 0)
 export function fanAt(j: number, c: number): Fan {
   const h = hash(j, c), a = h % 9, b = (h >>> 8) % 11
-  return { turn: a === 0 ? -1 : a === 1 ? 1 : 0, stand: b === 0, arms: b === 1 || b === 2 }
+  return { turn: a === 0 ? -1 : a === 1 ? 1 : 0, stand: b === 0 }
 }
 
 /** A seat's card centre: section column `c` (0 … COLS − 1; outside that range, the next sections) in row `j`. */

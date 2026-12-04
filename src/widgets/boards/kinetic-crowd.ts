@@ -59,13 +59,15 @@ export const CONTROLS: Control[] = [
 const S = {
   lastT: -Infinity, lastDown: -Infinity, held: {} as Record<string, boolean>,
   waves: [] as { at: number; from: number }[], wait: [] as number[], fixed: null as null | { t: number; still: boolean },
-  word: '', prev: '', wordAt: -Infinity,
+  word: '', prev: '', wordAt: -Infinity, raised: 0,
 }
 export function resetCrowd() {
-  Object.assign(S, { lastT: -Infinity, lastDown: -Infinity, held: {}, waves: [], wait: [], fixed: null, word: '', prev: '', wordAt: -Infinity })
+  Object.assign(S, { lastT: -Infinity, lastDown: -Infinity, held: {}, waves: [], wait: [], fixed: null, word: '', prev: '', wordAt: -Infinity, raised: 0 })
 }
 /** How long a visitor's wave lasts: from its section to the far end of the stand. */
 const LIFE = (COLS + 2 * HALF) / SPEED + .4
+/** Which near-tier fans have their arms up this frame (bit `n` for fan `n`). */
+export const tierRaised = () => S.raised
 export const crowdPlaying = () => S.wait.length > 0 || S.waves.some(w => S.lastT - w.at < LIFE)
 
 /** The presses this frame (control keys). In a still the clock stands, so there a press is a button's value going up. */
@@ -124,7 +126,8 @@ type Pt = [number, number]
 const SEAT_XS = ROWS_OF.map((_, j) => Array.from({ length: COLS }, (_, c) => seatX(j, c)))
 const SIDE_XS = ROWS_OF.map((_, j) => sideCols(j).map(c => seatX(j, c)))
 const PHASES = ROWS_OF.map((_, j) => Array.from({ length: COLS + SIDE_XS[j].length }, (_, c) => phase(j, c)))
-const FRONT_X0 = seatX(ROWS - 1, 0), FRONT_P = ROWS_OF[ROWS - 1].p
+/** Each near-tier fan's span of section columns (its 12 cells either side of its middle, on the front row, so a fan cheers a little before and after the crest). */
+const TIER_SPANS = Array.from({ length: TIER_COUNT }, (_, n) => [-12, 12].map(d => Math.max(0, Math.min(COLS - 1, Math.round((tierX(n) + d - seatX(ROWS - 1, 0)) / ROWS_OF[ROWS - 1].p)))))
 const FANS = ROWS_OF.map((_, j) => [...Array.from({ length: COLS }, (_, c) => fanAt(j, c)), ...sideCols(j).map(c => fanAt(j, c))])
 const STAIRS: Layer[] = [...new Set(ROWS_OF.map(r => r.head))].map(size => ({
   field: () => .5, size, tone: 'faint',
@@ -135,8 +138,8 @@ const cardSize = (j: number, tone: number) => ROWS_OF[j].card + (tone === 2 ? .2
 /** Positions in eighths of a cell, so a frame one loop later lands on the same dots. */
 const eighth = (v: number) => Math.round(v * 8) / 8
 /**
- * Heads and hands sit on quarter cells: a whole number of hundredths, so the sampler's site merge never meets a
- * rounding tie (an odd eighth is one, and takes its slow path).
+ * Heads sit on quarter cells: a whole number of hundredths, so the sampler's site merge never meets a rounding tie
+ * (an odd eighth is one, and takes its slow path).
  */
 const quarter = (v: number) => Math.round(v * 4) / 4
 /** A head's bob: eight beats a loop, each fan on its own phase. */
@@ -163,20 +166,16 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   const fresh = rasterOf({ kind: 'word' }, S.prev)
   const fixed = S.fixed && (S.fixed.still ? rm : !rm && sceneKey(S.fixed.t) === sceneKey(t)) ? S.fixed : null
   // sites by site size (quarter steps, so a handful of groups, back rows first), card tone and value level
-  const cards: Pt[][] = [], heads: Pt[][] = [], hands: Pt[][] = []
+  const cards: Pt[][] = [], heads: Pt[][] = []
   const card = (j: number, tone: number, v: number, x: number, y: number) => {
     const k = (Math.round(cardSize(j, tone) * 4) * CARD_TONES.length + tone) * 6 + Math.round(v * 5)
     ;(cards[k] ??= []).push([x, y])
   }
-  /** The fan behind a card: a head over its top edge (turned, or higher when standing) and, with arms up, two hands. */
+  /** The fan behind a card: a head over its top edge, turned, or higher when standing or lifted by the wave. */
   const fan = (j: number, n: number, x: number, top: number, up: number, b: number) => {
     const row = ROWS_OF[j], f = FANS[j][n], rise = f.stand ? row.p * .22 : 0
     const hy = quarter(top - drawn(row.head, row.depth) * .3 - rise - up * row.p * .2 + b)
     ;(heads[Math.round(row.head * 4) * 6 + Math.round(row.depth * 5)] ??= []).push([quarter(x + f.turn * row.p * .14), hy])
-    // hands only where they draw big enough to be hands, not specks
-    if (row.p < 2.5 || !(f.stand || f.arms || up > .3)) return
-    const half = drawn(row.card, row.depth) / 2, ay = quarter(top - rise * .5 - up * row.p * .25)
-    ;(hands[Math.round(row.hand * 4)] ??= []).push([quarter(x - half), ay], [quarter(x + half), ay])
   }
   let red = false
   const lifts = new Float32Array(COLS)
@@ -218,13 +217,13 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
       fan(j, COLS + n, side[n], y - drawn(row.card, sv) / 2, 0, bob(row.p, bobT, ph[COLS + n]))
     }
   }
-  // the near tier's arms go up with the wave over the column in front of them
+  // a near-tier fan's arms go up while the wave is over any column in front of them
   let raised = 0
-  for (let n = 0; n < TIER_COUNT; n++) if (lifts[Math.max(0, Math.min(COLS - 1, Math.round((tierX(n) - FRONT_X0) / FRONT_P)))] > .3) raised |= 1 << n
+  TIER_SPANS.forEach(([a, b], n) => { for (let c = a; c <= b; c++) if (lifts[c] > .1) { raised |= 1 << n; break } })
+  S.raised = raised
   const out: Layer[] = [...groundLayers(), ...tierLayers(raised)]
-  // heads and hands first, so a card held up covers the chin under it
+  // heads first, so a card held up covers the chin under it
   heads.forEach((sites, k) => { if (sites) out.push({ field: flat((k % 6) / 5), sites, size: Math.floor(k / 6) / 4, tone: 'mid' }) })
-  hands.forEach((sites, s4) => { if (sites) out.push({ field: flat(.8), sites, size: s4 / 4, tone: 'mid' }) })
   cards.forEach((sites, k) => {
     if (!sites) return
     const size = Math.floor(k / (CARD_TONES.length * 6)) / 4, tone = CARD_TONES[Math.floor(k / 6) % CARD_TONES.length]
