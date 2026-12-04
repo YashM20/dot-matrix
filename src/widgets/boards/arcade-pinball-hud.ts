@@ -55,8 +55,10 @@ function status(s: Pin, mode: PinMode, best: number, record: boolean, lamp: numb
 export function pinDmd(s: Pin, mode: PinMode, best: number, record: boolean, lamp: number, number: number): Layer[] {
   const [line, tone] = status(s, mode, best, record, lamp), lit = litPixels(String(s.score)), on = new Set(lit.map(String))
   return [
-    layer(T.text(`${pad2(number)}  PINBALL`, 0, 0), 'idle'),
+    // the status line first, so the card's accessible name opens with its news, then the name and the number
     layer(T.text(line, 0, 10), tone),
+    layer(T.text('PINBALL', 24, 0), 'idle'),
+    layer(T.text(pad2(number), 0, 0), 'idle'),
     layer(pts(UNLIT.filter(p => !on.has(String(p))), 1), 'faint'),
     layer(pts(lit, 1.75), 'value'),
   ]
