@@ -60,6 +60,18 @@
     "hash": "65da0b84",
     "dots": 204
    }
+  },
+  "phys-tunnel": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "4a4d55df",
+    "dots": 1203
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "b960e908",
+    "dots": 1224
+   }
   }
  }
 }
