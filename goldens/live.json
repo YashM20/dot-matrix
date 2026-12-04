@@ -26,6 +26,18 @@
     "hash": "4af3fa3d",
     "dots": 1665
    }
+  },
+  "live-aurora": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "a3243214",
+    "dots": 17073
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "036061b0",
+    "dots": 16890
+   }
   }
  }
 }

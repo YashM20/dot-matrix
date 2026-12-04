@@ -55,7 +55,7 @@ export const boardManifest = [
   { id: 'heartbeat', title: 'HEARTBEAT: AGENT PRESENCE', columns: 3, density: 'standard', load: () => import('./boards/heartbeat').then(m => ({ items: m.heartbeatBoard })) },
   { id: 'sim', title: 'SIM: LIVING FIELDS', columns: 3, density: 'hero', load: () => import('./boards/sim').then(m => ({ items: m.simBoard })) },
   { id: 'lock', title: 'LOCK: LOCK SCREEN EXPERIENCES', columns: 2, density: 'hero', load: () => import('./boards/glyph').then(m => ({ items: m.lockBoard })) },
-  { id: 'live', title: 'LIVE: WEATHER, NOW PLAYING, CONTRIBUTIONS', columns: 3, density: 'hero', load: () => import('./boards/live').then(m => ({ items: m.liveBoard, sources: m.liveSources })) },
+  { id: 'live', title: 'LIVE: WEATHER, NOW PLAYING, CONTRIBUTIONS, AURORA', columns: 3, density: 'hero', load: () => import('./boards/live').then(m => ({ items: m.liveBoard, sources: m.liveSources })) },
   { id: 'mirror', title: 'MIRROR: LIVE HALFTONE', columns: 3, density: 'hero', load: () => import('./boards/mirror').then(m => ({ items: m.mirrorBoard })) },
   { id: 'gpu', title: 'GPU: HALF A MILLION DOTS', columns: 2, density: 'pair', load: () => import('./boards/gpu').then(m => ({ items: m.gpuBoard })) },
   { id: 'surfaces', title: 'SURFACES: ONE FIELD, THREE SURFACES', columns: 3, density: 'standard', load: () => import('./boards/surfaces').then(m => ({ items: m.surfacesBoard, sources: m.surfacesSources })) },

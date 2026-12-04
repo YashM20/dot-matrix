@@ -1,6 +1,7 @@
 /**
- * Board — Live: three TILE cards bound to real sources (P4-E, `src/data`). Weather from Open-Meteo,
- * now playing from a push / websocket feed, GitHub contributions from the public API. Each card
+ * Board — Live: four TILE cards bound to real sources (P4-E, `src/data`). Weather from Open-Meteo,
+ * now playing from a push / websocket feed, GitHub contributions from the public API, and the aurora from NOAA's
+ * planetary K-index (`./live-aurora.ts`, #532). Each card
  * draws only from `data` (its defaults are the source's deterministic fixture, so snapshots and
  * goldens never touch the network); numbers glide on data springs, text and status changes
  * dissolve. The footer says where the frame came from: LIVE, CACHED (last good value) or SAMPLE
@@ -20,6 +21,7 @@ import { capSize } from '../sites'
 import { scrubber, transportGlyph, type ScrubSpec } from '../dot-controls'
 import { dotText } from './henry'
 import { liveFooter as footer } from './live-foot'
+import { auroraSource, liveAurora } from './live-aurora'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -33,7 +35,7 @@ const sources = {
   nowPlaying: nowPlayingSource({ mediaSession: true }),
   contribs: contribSource({ user: liveConfig.user }),
 }
-export const liveSources = [sources.weather, sources.nowPlaying, sources.contribs]
+export const liveSources = [sources.weather, sources.nowPlaying, sources.contribs, auroraSource]
 
 // ── 01 WEATHER ──────────────────────────────────────────────────────────────
 const condition = (code: number, day: boolean) =>
@@ -229,4 +231,4 @@ export const liveContribs: WidgetPreset = {
   },
 }
 
-export const liveBoard = [liveWeather, liveNowPlaying, liveContribs]
+export const liveBoard = [liveWeather, liveNowPlaying, liveContribs, liveAurora]

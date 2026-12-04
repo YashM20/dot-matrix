@@ -67,7 +67,7 @@ export async function liveChecks(assert: Assert) {
     JSON.stringify(wx) === JSON.stringify(mapWeather(WEATHER_FIXTURE, 'Tokyo')) && textOf(wx.wxPlace) === 'TOKYO' && wx.wxH11 === 14.6 && textOf(np.npTitle) === 'LOW TIDE SIGNAL' && Math.abs(np.npPos - 102 / 238) < 1e-9)
   assert('live text: ids are stable FNV hashes; unsupported glyphs and accents are folded', textId('Café ☃ Ñ') === textId('CAFE N') && textOf(textId('Café ☃ Ñ')) === 'CAFE N' && textId('') === 0)
   const frame = () => liveBoard.map(p => JSON.stringify(sampleLayers(withChrome(p)({ t: 0, data: p.defaults ?? {} }), p.grid, p.style, dot480))).join()
-  assert('live board: every card declares its source status key in its defaults (the board only passes declared keys)', liveBoard.every(p => ['wxStatus', 'npStatus', 'ghStatus'].some(k => p.defaults?.[k] === 0)))
+  assert('live board: every card declares its source status key in its defaults (the board only passes declared keys)', liveBoard.every(p => ['wxStatus', 'npStatus', 'ghStatus', 'kpStatus'].some(k => p.defaults?.[k] === 0)))
   assert('live board: fixture frames are identical across samples (goldens never see the network)', frame() === frame())
   // #226: the fixture reads as SAMPLE (not OFFLINE beside "PLAYING"), a screen reader hears what it means, no internal source words
   {

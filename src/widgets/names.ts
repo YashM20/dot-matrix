@@ -125,6 +125,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "live-weather": ["Weather", "weather live data"],
   "live-now-playing": ["Now Playing", "music live data"],
   "live-contribs": ["Contributions", "github live data"],
+  "live-aurora": ["Aurora", "aurora northern lights kp space weather noaa live data halftone night"],
   "mirror-camera": ["Mirror", "camera halftone live"],
   "mirror-shadow": ["Shadow", "camera shadow live"],
   "mirror-conduct": ["Conduct", "camera hand control"],

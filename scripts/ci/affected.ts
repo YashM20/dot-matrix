@@ -72,7 +72,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/lab/**', ['csp']], ['src/legal/**', ['essay', 'layout', 'csp', 'a11y-phone']],
   ['privacy.html', ['essay', 'layout', 'csp', 'a11y-phone']], ['terms.html', ['essay', 'layout', 'csp', 'a11y-phone']],
   ['src/site/bar/**', ['essay', 'layout', 'layout-narrow', 'csp', 'a11y', 'a11y-phone']], ['scripts/site/site-bar.ts', ['essay', 'layout', 'a11y-phone']],
-  ['src/site/SkipLink.tsx', ['nav', 'a11y-phone', 'a11y-keys']], ['src/site/skip-link.css', ['nav', 'a11y-phone', 'a11y-keys']], ['src/data/**', ['csp', 'mobile-boards']],
+  ['src/site/SkipLink.tsx', ['nav', 'a11y-phone', 'a11y-keys']], ['src/site/skip-link.css', ['nav', 'a11y-phone', 'a11y-keys']], ['src/data/**', ['csp', 'mobile-boards']], ['src/widgets/boards/live*', ['csp', 'mobile-boards']],
 
   // boards: every board's card at 375 px and under the CSP, the boards it reaches opened, a card tapped and its draw
   // timed (card-tap, #522; `--boards` names them), plus the board's own probe
