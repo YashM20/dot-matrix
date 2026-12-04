@@ -27,3 +27,25 @@ export async function cardTapSecs(plan = cardTapPlan()): Promise<number> {
   const cards = boards.filter(b => plan.boards.includes(b.id)).reduce((n, b) => n + b.items.filter(c => c.animated).length, 0)
   return Math.round(START_S + BOARD_S * plan.boards.length + CARD_S * cards)
 }
+
+/**
+ * The page waits. One tab is reused and `Page.navigate` returns before the old document goes, so a wait on the DOM alone
+ * can match the page being left (board to board, or a board that already holds the card about to open alone). Each
+ * wait also asks for the new path, so only the new document can pass it (`affected.ts --check` holds this).
+ */
+const ready = (path: string, cond: string) => `location.pathname === ${JSON.stringify(path)} && document.readyState !== 'loading' && ${cond}`
+/** `path` (e.g. `/kinetic/`) is open and its first cards drew. */
+export const boardReady = (path: string) => ready(path, `(() => { const cs = [...document.querySelectorAll('[data-card-id]')].slice(0, 2); return cs.length > 0 && cs.every(c => c.querySelector('canvas, svg')) })()`)
+/** `path` (e.g. `/widget/kt-crowd/`) is open and card `id` drew on a canvas. */
+export const cardReady = (path: string, id: string) => ready(path, `!!document.querySelector(${JSON.stringify(`[data-card-id="${id}"] canvas`)})`)
+
+/** The waits against a stale page: a page whose cards all drew passes only at its own path. Problems, or none. */
+export function readyChecks(): string[] {
+  const doc = { readyState: 'complete', querySelectorAll: () => [{ querySelector: () => ({}) }], querySelector: () => ({}) }
+  const run = (expr: string, pathname: string) => new Function('location', 'document', `return ${expr}`)({ pathname }, doc) as boolean
+  const out: string[] = []
+  if (run(boardReady('/kinetic/'), '/henry/')) out.push('boardReady passes on the board being left')
+  if (run(cardReady('/widget/kt-crowd/', 'kt-crowd'), '/kinetic/')) out.push('cardReady passes on the board that holds the card')
+  if (!run(boardReady('/kinetic/'), '/kinetic/') || !run(cardReady('/widget/kt-crowd/', 'kt-crowd'), '/widget/kt-crowd/')) out.push('a wait fails on its own drawn page')
+  return out
+}

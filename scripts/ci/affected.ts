@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
 import { boardIds } from '../../src/widgets/manifest'
 import { boardEntries, boardFiles, boardsOf } from './board-files'
+import { readyChecks } from './card-tap-plan'
 import { PROBES } from './probe-list'
 
 /** Fast probes that run on every PR push, whatever it changed: lazy chunks, axe, the no-flash theme boot. */
@@ -125,7 +126,8 @@ const base = opt('--base'), list = opt('--files')
 
 /**
  * `--check`: every board in the manifest has an entry file read from it (so a reformat can't drop a board from the map),
- * every file under src/widgets/boards/ reaches a board and picks card-tap, and KINETIC's CROWD opens KINETIC.
+ * every file under src/widgets/boards/ reaches a board and picks card-tap, KINETIC's CROWD opens KINETIC, and card-tap's
+ * page waits can't pass on the page being left (#527 review).
  */
 if (argv.includes('--check')) {
   const bad: string[] = [], files = boardFiles(), mapped = new Set([...boardEntries().values()].flat())
@@ -138,8 +140,9 @@ if (argv.includes('--check')) {
   }
   const crowd = 'src/widgets/boards/kinetic-crowd.ts', { probes } = affected([crowd]), b = boardsOf([crowd]).join(',')
   if (probes === ALL || !probes.includes('card-tap') || b !== 'kinetic') bad.push(`${crowd}: picks ${probes === ALL ? ALL : probes.join(',')} on ${b || 'no board'}, wants card-tap on kinetic only`)
+  for (const m of readyChecks()) bad.push(`scripts/ci/card-tap-plan.ts: ${m}`)
   for (const m of bad) console.error(`✗ ${m}`)
-  console.log(`${bad.length ? '✗' : '✓'} probe map: ${mapped.size} of ${boardIds.length} manifest boards have an entry file; ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}`)
+  console.log(`${bad.length ? '✗' : '✓'} probe map: ${mapped.size} of ${boardIds.length} manifest boards have an entry file; ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}; card-tap's page waits gate on the new path`)
   process.exit(bad.length ? 1 : 0)
 }
 

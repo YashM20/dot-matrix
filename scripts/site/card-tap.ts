@@ -22,7 +22,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boards } from '../../src/widgets'
-import { cardTapPlan } from '../ci/card-tap-plan'
+import { boardReady, cardReady, cardTapPlan } from '../ci/card-tap-plan'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
 
@@ -87,8 +87,10 @@ try {
     if (!b) continue
     const live = b.items.filter(c => c.animated), first = live[0] ?? b.items[0]
     const from = p.logs.length
-    await p.cdp('Page.navigate', { url: `${BASE}${id}/` })
-    const drew = await p.waitFor(`(() => { const cs = [...document.querySelectorAll('[data-card-id]')].slice(0, 2); return cs.length > 0 && cs.every(c => c.querySelector('canvas, svg')) })()`, 30000)
+    // each wait asks for the new path too: the tab is reused, and the page being left can match the DOM (card-tap-plan.ts)
+    const url = new URL(`${id}/`, BASE)
+    await p.cdp('Page.navigate', { url: url.href })
+    const drew = await p.waitFor(boardReady(url.pathname), 30000)
     check(`draws:${id}`, drew, drew ? '' : 'no card drew in 30 s')
     if (!drew) { await p.shot(join(OUT, `${id}.png`)); continue }
     const r = await tapAndTime(p, first.id)
@@ -100,14 +102,16 @@ try {
     // a named board: each animated card alone on its own page
     for (const c of live) {
       const at = p.logs.length
-      await p.cdp('Page.navigate', { url: `${BASE}widget/${c.id}/` })
-      const ok = await p.waitFor(`!!document.querySelector(${JSON.stringify(`[data-card-id="${c.id}"] canvas`)})`, 30000)
+      const cardUrl = new URL(`widget/${c.id}/`, BASE)
+      await p.cdp('Page.navigate', { url: cardUrl.href })
+      const ok = await p.waitFor(cardReady(cardUrl.pathname, c.id), 30000)
       const cr = ok ? await tapAndTime(p, c.id) : undefined
       if (cr) rows.push({ kind: 'card', id: c.id, board: id, tapped: c.id, ...cr })
       const errs = errorsSince(p, at)
       check(`tap:${c.id}`, !!cr && !errs.length, !cr ? 'the card did not draw on its page' : errs.slice(0, 2).join(' | '))
-      check(`live:${c.id}`, (cr?.draws ?? 0) >= 1, `${cr?.draws ?? 0} drawn of ${cr?.frames ?? 0} frames in ${SECS} s`)
-      if (!cr || errs.length) await p.shot(join(OUT, `${c.id}.png`))
+      const drawn = (cr?.draws ?? 0) >= 1
+      check(`live:${c.id}`, drawn, `${cr?.draws ?? 0} drawn of ${cr?.frames ?? 0} frames in ${SECS} s`)
+      if (!cr || errs.length || !drawn) await p.shot(join(OUT, `${c.id}.png`))
       console.log(`    ${c.id}: frame ${cr?.p50 ?? '-'} / ${cr?.p95 ?? '-'} ms (median / p95 of ${cr?.draws ?? 0} drawn of ${cr?.frames ?? 0})`)
     }
   }

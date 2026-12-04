@@ -35,10 +35,10 @@ export const GATE_MARGIN = 1.25
  */
 export const WARN_ONLY: Readonly<Record<string, { issue: string; ceiling: number }>> = {
   // SCENES: highest reads 5.24 and 4.25 reference ms (main's bench: 4.96 and 3.94 ms)
-  'sc-chain': { issue: 'over the 4 ms budget on main (#522 follow-up)', ceiling: 6.55 },
-  'sc-twist': { issue: 'over the 4 ms budget on main (#522 follow-up)', ceiling: 5.31 },
+  'sc-chain': { issue: 'over the 4 ms budget on main, #536', ceiling: 6.55 },
+  'sc-twist': { issue: 'over the 4 ms budget on main, #536', ceiling: 5.31 },
   // SQUARES' hat: highest read 4.52 reference ms (main's bench: 4.01 ms)
-  'sq-hat': { issue: 'over the 4 ms budget on main (#522 follow-up)', ceiling: 5.65 },
+  'sq-hat': { issue: 'over the 4 ms budget on main, #536', ceiling: 5.65 },
 }
 /** The read past which a card fails: its warn-only ceiling, or its budget × GATE_MARGIN. */
 export const failLine = (id: string) => WARN_ONLY[id]?.ceiling ?? liveBudget(id) * GATE_MARGIN

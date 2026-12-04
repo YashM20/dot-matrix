@@ -98,7 +98,7 @@ jobs:
           else probes=$(pnpm exec tsx scripts/ci/affected.ts --base HEAD^1); why="the probes this PR's changes reach (above)"
           fi
           # the boards card-tap times card by card (#522): the ones the PR's files reach; none on a full run (every board, one card)
-          [ "$EVENT" = pull_request ] && boards=$(pnpm exec tsx scripts/ci/affected.ts --base HEAD^1 --boards)
+          if [ "$EVENT" = pull_request ] && [ "$probes" != all ]; then boards=$(pnpm exec tsx scripts/ci/affected.ts --base HEAD^1 --boards); fi
           echo "probes: $probes ($why); card-tap boards: ${boards:-every board}"
           echo "**Probes:** $probes ($why). **card-tap boards:** ${boards:-every board}" >> "$GITHUB_STEP_SUMMARY"
           echo "probes=$probes" >> "$GITHUB_OUTPUT"
