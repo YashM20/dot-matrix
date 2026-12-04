@@ -97,7 +97,7 @@ try {
   check('squares-browser: split fill (#434) draws the same pixels as one fill per group (every squares card, t 0 / 1.3 / 4.2, ×1.25 / 2 / 3)',
     !moved.length && cutCards.has('sq-ammann'), moved.length ? moved.map(s => `${s.id} ×${s.scale}: ${s.changed} px, max ${s.max}`).join('; ') : `0 px differ; split on ${[...cutCards].join(', ')}`)
   // where a split moved pixels: shared pixels between its fills, and coverage steps (diagnostics)
-  for (const s of moved.slice(0, 12)) for (const t of [0, 1.3, 4.2]) for (const chunk of [64, 256, 1024]) console.log(`  why ${JSON.stringify(await run(`SQ.why(${JSON.stringify(s.id)}, ${t}, ${s.scale}, ${chunk})`))}`)
+  for (const s of moved.filter(s => s.id === 'sq-ammann' || s.max > 4)) for (const t of [0, 1.3, 4.2]) for (const chunk of [256]) console.log(`  why ${JSON.stringify(await run(`SQ.why(${JSON.stringify(s.id)}, ${t}, ${s.scale}, ${chunk})`))}`)
 
   const cracks = await run('SQ.cracks(2)') as { k: number; opacity: number; gl: boolean; canvas: { crack: number; blend: number }; webgl: { crack: number; blend: number }; svg: { crack: number; blend: number } }[]
   report.cracks = cracks

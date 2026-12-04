@@ -33,10 +33,6 @@ const rows: (Time & { board: string; viewport: string })[] = []
 try {
   await p.cdp('Page.navigate', { url: pathToFileURL(html).href })
   if (!await p.waitFor('!!window.SQ', 30000)) throw new Error('the timing page did not load')
-  // what draws the canvas here: Chrome's own feature status (a runner has no GPU: software, or SwiftShader for WebGL)
-  const sys = await p.cdp('SystemInfo.getInfo').catch(() => undefined) as { gpu?: { featureStatus?: Record<string, string>; devices?: { vendorString?: string; deviceString?: string }[] } } | undefined
-  const fs = sys?.gpu?.featureStatus ?? {}, dev = sys?.gpu?.devices?.[0]
-  console.log(`Chrome GPU: 2d_canvas ${fs['2d_canvas'] ?? '?'}, gpu_compositing ${fs.gpu_compositing ?? '?'}, rasterization ${fs.rasterization ?? '?'}, webgl2 ${fs.webgl2 ?? '?'}; device ${dev?.vendorString ?? '?'} ${dev?.deviceString ?? ''}`)
   for (const id of BOARDS) {
     const b = boards.find(x => x.id === id)
     if (!b) { console.log(`no board ${id}`); continue }
@@ -59,6 +55,12 @@ try {
     for (const split of [0, 64, 128, 256, 512, 1024, 2048]) { const r = await p.js<Time>(`SQ.time(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${split})`, 300_000); sweep.push(`${split || 'one'} ${r.draw} / ${r.draw95}`) }
     console.log(`${id} @${v.id} draw by split size (dots a fill: median / p95 ms): ${sweep.join(', ')}`)
   }
+  // what draws the canvas here: chrome://gpu's feature status (a runner has no GPU: software, or SwiftShader for WebGL)
+  await p.cdp('Page.navigate', { url: 'chrome://gpu' })
+  const text = `(document.querySelector('info-view')?.shadowRoot?.textContent ?? document.body?.innerText ?? '')`
+  await p.waitFor(`/Canvas/.test(${text})`, 15000)
+  const gpu = String(await p.js(`${text}.replace(/\\s+/g, ' ')`).catch(() => ''))
+  console.log(`\nchrome://gpu: ${['Canvas', 'Rasterization', 'WebGL2', 'GL_RENDERER'].map(k => gpu.match(new RegExp(`${k}:? ?[^:]{0,60}`))?.[0] ?? `${k} ?`).join(' | ')}`)
   if (p.logs.length) console.log(p.logs.slice(0, 6).join('\n'))
 } finally { await p.close() }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ frames: FRAMES, warm: WARM, rows }, null, 1))
