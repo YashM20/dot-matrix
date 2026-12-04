@@ -130,6 +130,11 @@ gameChecks(assert)
   const { lockChecks } = await import('./levels-hud')
   lockChecks(assert)
 }
+// #532) AURORA: the Kp feed's shapes and limits, readouts, the one red only from Kp 6-, the quiet arc, scrub keys, tap for now, reduced motion, frame budget (scripts/live-aurora.ts)
+{
+  const { auroraChecks } = await import('./live-aurora')
+  auroraChecks(assert)
+}
 // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board (scripts/nca/checks.ts)
 ncaChecks(assert)
 // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board (scripts/algorithms.ts)

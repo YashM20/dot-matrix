@@ -41,8 +41,8 @@ export function kpThirds(kp: number): [digit: string, sign: '' | '+' | '-'] {
 }
 /** NOAA's words for the level: G1 from Kp 5-, up to G5. */
 export function levelOf(kp: number): string {
-  const k = Math.round(kp * 3) / 3
-  return k >= 8.67 ? 'G5 EXTREME' : k >= 7.67 ? 'G4 SEVERE' : k >= 6.67 ? 'G3 STRONG' : k >= 5.67 ? 'G2 STORM' : k >= 4.67 ? 'G1 STORM' : k >= 4 ? 'ACTIVE' : k >= 3 ? 'UNSETTLED' : 'QUIET'
+  const n = Math.round(clamp(kp, 0, 9) * 3) // whole thirds, so 5- is exactly 14
+  return n >= 26 ? 'G5 EXTREME' : n >= 23 ? 'G4 SEVERE' : n >= 20 ? 'G3 STRONG' : n >= 17 ? 'G2 STORM' : n >= 14 ? 'G1 STORM' : n >= 12 ? 'ACTIVE' : n >= 9 ? 'UNSETTLED' : 'QUIET'
 }
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 /** When slot `back` began, in UTC ("THU 21:00 UTC"); the latest reads NOW. */
