@@ -186,9 +186,11 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   cards.forEach((sites, k) => {
     if (!sites) return
     const j = Math.floor(k / (CARD_TONES.length * 6)), tone = CARD_TONES[Math.floor(k / 6) % CARD_TONES.length]
-    out.push({ field: flat((k % 6) / 5), sites, size: ROWS_OF[j].card, tone })
+    // a white card is a quarter step bigger, so the strokes of the picture nearly join
+    out.push({ field: flat((k % 6) / 5), sites, size: ROWS_OF[j].card + (tone === 'value' ? .25 : 0), tone })
   })
-  heads.forEach((sites, j) => out.push({ field: flat(.8), sites, size: ROWS_OF[j].head, tone: 'mid' }))
+  // heads in the ground's tone: a fan is one silhouette, card over head, and only the picture stands out
+  heads.forEach((sites, j) => out.push({ field: flat(.8), sites, size: ROWS_OF[j].head, tone: 'faint' }))
   out.push(...STAIRS)
   const left = SCENES[i].pic.kind === 'word' ? w : SCENES[i].name
   return [...out, ...footer(lt / PERIOD, left.length > 14 ? `${left.slice(0, 13)}.` : left, red ? '1 LATE' : 'ALL IN')]
