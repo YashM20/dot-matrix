@@ -9,6 +9,7 @@
  * plunger; letting go fires. A tap shorter than a frame still flips for `TAP_S`. Enter or Space on a focused half
  * presses it. The card page adds held keys: Z / Left Shift the left flipper, M / Right Shift / slash the right,
  * Space / Down the plunger (Left and Right stay the page's: they walk the board).
+ * The score display across the top is the card's own header (its label is '', so it draws its number itself).
  * The sim steps at a fixed 60 Hz from the card clock, so the frame rate only sets how often it is drawn. Three balls;
  * the best score stays on the device. 20 s without input hands the card back to the attract loop.
  * The live game lives on the main thread with the input; the worker build resolves `./arcade.ts` to its stub.
@@ -16,15 +17,15 @@
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { pinBot } from '../../game/pinball/bot'
-import { BALLS, DT, LEFT, PLUNGE, RIGHT, newPin, step, type Pin } from '../../game/pinball/sim'
-import { TILE, layer, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
-import { T, bestOf } from './arcade-kit'
+import { DT, LEFT, PLUNGE, RIGHT, newPin, say, step, type Pin } from '../../game/pinball/sim'
+import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { bestOf } from './arcade-kit'
 import { pinLayers } from './arcade-pinball-draw'
-import { PIN_ID, pinFocus, pinOverlay, saveBestPin } from './arcade-pinball-hud'
+import { PIN_ID, dimmed, pinDmd, pinFocus, saveBestPin, type PinMode } from './arcade-pinball-hud'
 
 export const ATTRACT_SEED = 5
 /** Attract loop length and the reduced-motion still (s). */
-export const LOOP = 15, STILL_T = 3.983
+export const LOOP = 15, STILL_T = 7.84
 /** Shortest flip a tap gives (s); seconds after game over before a press restarts; seconds idle before the attract loop. */
 const TAP_S = .12, RETRY_S = .8, IDLE_S = 20, MAX_GAP = .4, MAX_STEPS = 24
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
@@ -48,10 +49,10 @@ export function attractAt(t: number): Pin {
 }
 
 // ── the live game ──────────────────────────────────────────────────────────────────────────────────────
-export type PinMode = 'attract' | 'play' | 'over'
-interface Live { mode: PinMode; s: Pin; lastT: number; acc: number; endT: number; inputT: number; held: number; games: number; wait: boolean; tapL: number; tapR: number; lastDown: number; record: boolean }
-const S: Live = { mode: 'attract', s: demo, lastT: 0, acc: 0, endT: 0, inputT: 0, held: 0, games: 0, wait: false, tapL: -1, tapR: -1, lastDown: 0, record: false }
-export function resetPinball() { Object.assign(S, { mode: 'attract', lastT: 0, acc: 0, endT: 0, inputT: 0, held: 0, games: 0, wait: false, tapL: -1, tapR: -1, lastDown: 0, record: false }); demo = newPin(ATTRACT_SEED) }
+export type { PinMode }
+interface Live { mode: PinMode; s: Pin; lastT: number; acc: number; endT: number; inputT: number; held: number; games: number; wait: boolean; tapL: number; tapR: number; lastDown: number; record: boolean; beat: boolean }
+const S: Live = { mode: 'attract', s: demo, lastT: 0, acc: 0, endT: 0, inputT: 0, held: 0, games: 0, wait: false, tapL: -1, tapR: -1, lastDown: 0, record: false, beat: false }
+export function resetPinball() { Object.assign(S, { mode: 'attract', lastT: 0, acc: 0, endT: 0, inputT: 0, held: 0, games: 0, wait: false, tapL: -1, tapR: -1, lastDown: 0, record: false, beat: false }); demo = newPin(ATTRACT_SEED) }
 export const pinMode = (): PinMode => S.mode
 export const pinGame = (): Pin => S.s
 export const pinPlaying = () => S.mode === 'play'
@@ -82,7 +83,7 @@ function buttonsOf(ctx: WidgetContext): number {
 const seedOf = (n: number) => (Math.imul(n + 1, 0x9e3779b1) ^ Math.floor(Math.random() * 2 ** 31)) >>> 0
 
 function start(t: number) {
-  S.s = newPin(seedOf(S.games++)); S.mode = 'play'; S.inputT = t; S.acc = 0; S.record = false
+  S.s = newPin(seedOf(S.games++)); S.mode = 'play'; S.inputT = t; S.acc = 0; S.record = false; S.beat = false
 }
 
 function frame(ctx: WidgetContext): Layer[] {
@@ -119,18 +120,18 @@ function frame(ctx: WidgetContext): Layer[] {
     S.acc = n === MAX_STEPS ? 0 : S.acc - n * DT
     for (let k = 0; k < n && !S.s.over; k++) step(S.s, b)
   }
+  // passing the best score says so, once a game
+  const best = bestOf(PIN_ID)
+  if (!S.beat && best > 0 && S.s.score > best) { S.beat = true; say(S.s, 'NEW BEST', 4) }
   if (S.s.over) { S.mode = 'over'; S.endT = t; S.record = saveBestPin(S.s.score) }
   return draw(ctx, S.s, S.mode, still ? 0 : Math.floor(t * 6))
 }
 
 function draw(ctx: WidgetContext, s: Pin, mode: PinMode, lamp: number): Layer[] {
   const table = pinLayers(s, { lampPhase: lamp, still: !!ctx.reducedMotion })
-  const best = bestOf(PIN_ID)
-  const left = mode === 'attract' ? 0 : Math.max(0, BALLS - s.ball + (s.drain >= 0 ? 0 : 1))
-  const balls = Array.from({ length: BALLS }, (_, i): [number, number] => [104 - i * 4, 3])
   return [
-    ...pinOverlay(table, s, mode, best, S.record, lamp),
-    ...(mode === 'attract' ? [] : [layer(T.dots(balls.slice(0, left), 2), 'idle'), layer(T.dots(balls.slice(left), 1.2), 'faint')]),
+    ...(mode === 'over' ? dimmed(table) : table),
+    ...pinDmd(s, mode, bestOf(PIN_ID), S.record, lamp, pinballCard.number ?? 0),
     ...pinFocus(ctx, controls),
   ]
 }
@@ -143,7 +144,7 @@ const controls: Control[] = [
 const KEYS: Record<string, string> = { KeyZ: 'kl', ShiftLeft: 'kl', KeyM: 'kr', ShiftRight: 'kr', Slash: 'kr', Space: 'kp', ArrowDown: 'kp' }
 
 export const pinballCard: WidgetPreset = {
-  id: 'arc-pinball', name: 'Pinball', label: 'PINBALL', group: 'composite', chrome: 'dots', numbered: true, grid: TILE, style: tileStyle,
+  id: 'arc-pinball', name: 'Pinball', label: '', group: 'composite', chrome: 'dots', numbered: true, grid: TILE, style: tileStyle,
   animated: true, fps: 60, controls, keys: KEYS, defaults: { fl: 0, fr: 0, plunge: 0 },
   layers: frame,
   playing: pinPlaying,

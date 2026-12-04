@@ -7,7 +7,7 @@
  * - The plunger: a full pull clears the gate into the playfield, a weak one falls back onto the plunger; the gate is
  *   one way.
  * - The game: a seed plus the buttons replays bit for bit, three drains end it, the autopilot finishes its games and
- *   never stalls.
+ *   never stalls; hits put their words on the score display and a drain pays the bonus lamps.
  * - The card: the attract loop is a pure function of t and its still shows the ball in play; under reduced motion a
  *   press starts a game that asks for the clock; two fingers hold both flippers; a tap between frames still flips;
  *   20 s idle hands back to the attract loop.
@@ -16,7 +16,7 @@
 import type { Pointer } from '../src/engine/context'
 import { rngFrom } from '../src/game/rng'
 import { pinBot } from '../src/game/pinball/bot'
-import { BALLS, DT, LEFT, PLUNGE, RIGHT, SWEEP, newPin, onPlunger, pinHash, step, type Pin } from '../src/game/pinball/sim'
+import { BALLS, BONUS_EACH, DT, LEFT, PLUNGE, RIGHT, SWEEP, newPin, onPlunger, pinHash, saying, step, type Pin } from '../src/game/pinball/sim'
 import { ARCH, BALL_R, BUMPERS, BUMPER_R, FLIP, LANE_TOP, LANE_X, LEFT_X, PIVOTS, RIGHT_X, SEGS, SLINGS, tipOf, type Pt } from '../src/game/pinball/table'
 import { LOOP, STILL_T, attractAt, pinGame, pinMode, pinPlaying, pinballCard, resetPinball } from '../src/widgets/boards/arcade-pinball'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
@@ -144,18 +144,25 @@ export function pinballChecks(assert: Assert): void {
     let f = 0
     for (; f < 60 * 180 && !d.over; f++) step(d, onPlunger(d) && d.charge < .9 ? PLUNGE : 0)
     assert('pinball: three drained balls end the game', d.over && d.ball === BALLS, `ball ${d.ball}, ${(f / 60).toFixed(0)} s`)
-    let worst = 0, longest = 0
+    let worst = 0, longest = 0, paid = 0, unpaid = 0
+    const words = new Set<string>()
     for (let seed = 1; seed <= 12; seed++) {
       const s = newPin(seed * 7919)
       let still = 0, n = 0
       for (; n < 60 * 600 && !s.over; n++) {
+        const score = s.score, bonus = s.bonus, rolling = s.drain < 0
         step(s, pinBot(s))
+        const w = saying(s)
+        if (w) words.add(w)
+        if (rolling && s.drain === 0) { if (s.score - score >= bonus * BONUS_EACH) paid += bonus; else unpaid++ }
         still = s.drain < 0 && !onPlunger(s) && Math.hypot(s.vx, s.vy) < 3 ? still + 1 : 0
         worst = Math.max(worst, still)
       }
       longest = Math.max(longest, s.over ? n : Infinity)
     }
     assert('pinball: the autopilot finishes its games and the ball never stalls on the table', Number.isFinite(longest) && worst < 360, `longest ${(longest / 60).toFixed(0)} s, longest stop ${(worst / 60).toFixed(1)} s`)
+    const want = ['BUMPER', 'LANE', 'TARGET', 'BALL 2', 'BALL 3']
+    assert('pinball: the score display gets its event words, and every drain pays the bonus lamps lit that ball', want.every(x => words.has(x)) && unpaid === 0 && paid > 0, `${[...words].join(', ')}; ${paid} bonus lamps paid`)
   }
 
   // ── the card ──

@@ -55,21 +55,36 @@ export interface Pin {
   roll: number
   /** The last positions, newest first (x, y pairs), for the trail. */
   trail: number[]
+  /** The display's word for the last event, the frame it came and its weight (a bigger event wins over a smaller). */
+  say: string
+  sayAt: number
+  sayW: number
+  /** Bonus lamps lit this ball (lanes and targets), paid at the drain. */
+  bonus: number
 }
 
 export function newPin(seed: number): Pin {
   const s: Pin = {
     frame: 0, score: 0, over: false, rng: seed >>> 0, x: SERVE[0], y: SERVE[1], vx: 0, vy: 0, ball: 1, drain: -1,
     charge: 0, pull: 1, held: 0, fa: [FLIP.rest, FLIP.rest], fw: [0, 0], lanes: [0, 0, 0], targets: new Array(TARGETS).fill(0),
-    bump: [0, 0, 0], sling: [0, 0], laneFlash: 0, bankFlash: [0, 0], roll: -1, trail: [],
+    bump: [0, 0, 0], sling: [0, 0], laneFlash: 0, bankFlash: [0, 0], roll: -1, trail: [], say: '', sayAt: -999, sayW: 0, bonus: 0,
   }
   serve(s)
   return s
 }
 function serve(s: Pin) {
+  s.bonus = 0
   s.x = SERVE[0]; s.y = SERVE[1]; s.vx = s.vy = 0; s.drain = -1; s.charge = 0; s.trail = []
   s.pull = .82 + .18 * nextRandom(s)
 }
+/** Frames an event word stays on the display; most bonus lamps. */
+export const SAY_FRAMES = 50, BONUS_MAX = 5, BONUS_EACH = 100
+/** Put an event word on the display, unless a bigger one is still showing. */
+export function say(s: Pin, word: string, w: number) {
+  if (w >= s.sayW || s.frame - s.sayAt > SAY_FRAMES) { s.say = word; s.sayAt = s.frame; s.sayW = w }
+}
+/** The event word showing now, or ''. */
+export const saying = (s: Pin) => (s.frame - s.sayAt <= SAY_FRAMES ? s.say : '')
 /** The ball waits on the plunger. */
 export const onPlunger = (s: Pin) => s.drain < 0 && s.x > LANE_X && s.y > PLUNGER_Y - 8
 
@@ -126,9 +141,11 @@ function collide(s: Pin): boolean {
       kick(s, nx, ny, KICK_SLING); s.sling[g.id] = 9; s.score += SCORE.sling
     } else if (g.kind === TARGET && vin > 15) {
       s.score += s.targets[g.id] ? SCORE.sling : SCORE.target
+      if (!s.targets[g.id]) s.bonus = Math.min(BONUS_MAX, s.bonus + 1)
       s.targets[g.id] = 1
+      say(s, 'TARGET', 2)
       const bank = g.id < 3 ? 0 : 1, ids = [0, 1, 2].map(i => i + bank * 3)
-      if (ids.every(i => s.targets[i])) { for (const i of ids) s.targets[i] = 0; s.score += SCORE.bank; s.bankFlash[bank] = 50 }
+      if (ids.every(i => s.targets[i])) { for (const i of ids) s.targets[i] = 0; s.score += SCORE.bank; s.bankFlash[bank] = 50; say(s, 'TARGETS', 3) }
     }
   }
   BUMPERS.forEach(([cx, cy], i) => {
@@ -136,7 +153,7 @@ function collide(s: Pin): boolean {
     const hit = contact(s, BALL_R + BUMPER_R, .5)
     if (!hit) return
     any = true
-    kick(s, hit[0], hit[1], KICK_BUMPER); s.bump[i] = 8; s.score += SCORE.bumper
+    kick(s, hit[0], hit[1], KICK_BUMPER); s.bump[i] = 8; s.score += SCORE.bumper; say(s, 'BUMPER', 1)
   })
   for (let side = 0; side < 2; side++) {
     const [px, py] = PIVOTS[side]
@@ -164,7 +181,7 @@ export function step(s: Pin, buttons: number): void {
   if (press & RIGHT) s.lanes.unshift(s.lanes.pop()!)
   s.held = buttons
   if (s.drain >= 0) {
-    if (++s.drain >= DRAIN_FRAMES) { if (s.ball >= BALLS) s.over = true; else { s.ball++; serve(s) } }
+    if (++s.drain >= DRAIN_FRAMES) { if (s.ball >= BALLS) s.over = true; else { s.ball++; serve(s); say(s, `BALL ${s.ball}`, 3) } }
     flippers(s, buttons, DT)
     return
   }
@@ -191,7 +208,7 @@ export function step(s: Pin, buttons: number): void {
   if (s.trail.length > 12) s.trail.length = 12
   rollovers(s)
   if (!Number.isFinite(s.x + s.y) || s.x < 0 || s.x > 144 || s.y < 4) serve(s)
-  else if (s.y > BOTTOM - 4) s.drain = 0
+  else if (s.y > BOTTOM - 4) { s.drain = 0; s.score += s.bonus * BONUS_EACH }
 }
 
 function flippers(s: Pin, buttons: number, h: number) {
@@ -207,8 +224,10 @@ function rollovers(s: Pin) {
   const lane = s.y > GUIDE_Y[0] && s.y < GUIDE_Y[1] ? LANES.findIndex(x => Math.abs(s.x - x) < 6) : -1
   if (lane >= 0 && lane !== s.roll) {
     s.score += SCORE.lane
+    if (!s.lanes[lane]) s.bonus = Math.min(BONUS_MAX, s.bonus + 1)
     s.lanes[lane] = 1
-    if (s.lanes.every(Boolean)) { s.lanes.fill(0); s.score += SCORE.lanes; s.laneFlash = 60 }
+    say(s, 'LANE', 2)
+    if (s.lanes.every(Boolean)) { s.lanes.fill(0); s.score += SCORE.lanes; s.laneFlash = 60; say(s, 'LANES 1000', 3) }
   }
   s.roll = lane
 }

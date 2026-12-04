@@ -1,5 +1,5 @@
 /**
- * The pinball table (#463), in card cells on the 144² TILE card (x right, y down). One fixed layout, mirrored about
+ * The pinball table (#463), in card cells on the 144² TILE card (x right, y down), under the score display (rows 0 to 17). One fixed layout, mirrored about
  * x = 66.5 (x' = 133 - x) wherever it can be, so whole cells stay whole cells and the 2-cell lattice's sites (2i + .5)
  * stay on it. The sim (`./sim.ts`) collides with it; the card (`src/widgets/boards/arcade-pinball-*.ts`) draws it.
  *
@@ -28,7 +28,7 @@ export interface Seg {
 
 // ── the outline ────────────────────────────────────────────────────────────────────────────────────────
 /** The arched top: half an ellipse from the left wall over to the outer right wall. */
-export const ARCH = { cx: 71.5, cy: 50, rx: 68.5, ry: 36 }
+export const ARCH = { cx: 71.5, cy: 54, rx: 68.5, ry: 32 }
 const ARCH_N = 30
 export const archPts: Pt[] = Array.from({ length: ARCH_N + 1 }, (_, i): Pt => {
   const a = Math.PI + (i / ARCH_N) * Math.PI
@@ -43,11 +43,11 @@ export const GATE_SEG: [Pt, Pt] = [[LANE_X, LANE_TOP], [RIGHT_X, LANE_TOP - 6]]
 
 // ── features ───────────────────────────────────────────────────────────────────────────────────────────
 /** Rollover lane guides (x) and their span; a lane is the gap between two guides. */
-export const GUIDES = [42, 58, 75, 91], GUIDE_Y: [number, number] = [25, 34]
+export const GUIDES = [42, 58, 75, 91], GUIDE_Y: [number, number] = [31, 38]
 export const LANES = [50, 66.5, 83]
 /** Pop bumpers: centres on the 2-cell lattice, radius. */
 export const BUMPER_R = 6.5
-export const BUMPERS: Pt[] = [[46.5, 54.5], [86.5, 54.5], [66.5, 72.5]]
+export const BUMPERS: Pt[] = [[46.5, 56.5], [86.5, 56.5], [66.5, 74.5]]
 /** Slingshots: top, bottom, inner corner (left; the right one is its mirror). The top → inner edge kicks. */
 const SLING_L: [Pt, Pt, Pt] = [[20, 95], [20, 110], [33, 117]]
 export const SLINGS: [Pt, Pt, Pt][] = [SLING_L, SLING_L.map(mirror) as [Pt, Pt, Pt]]
@@ -55,7 +55,7 @@ export const SLINGS: [Pt, Pt, Pt][] = [SLING_L, SLING_L.map(mirror) as [Pt, Pt, 
 const INLANE_L: Pt[] = [[12, 92], [12, 116], [42, 124]]
 export const INLANES: Pt[][] = [INLANE_L, INLANE_L.map(mirror)]
 /** Left standups: faces on the left wall (x, y0, y1). */
-export const LEFT_BANK: [number, number, number][] = [[6, 60, 66], [6, 69, 75], [6, 78, 84]]
+export const LEFT_BANK: [number, number, number][] = [[7, 62, 67], [7, 70, 75], [7, 78, 83]]
 /** The right deflector, from the lane wall down and in; its three standups share it. */
 export const DEFLECT: [Pt, Pt] = [[LANE_X, 72], [115, 86]]
 export const TARGETS = 6
