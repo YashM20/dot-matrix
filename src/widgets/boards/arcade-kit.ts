@@ -40,7 +40,7 @@ function loadBests(): Record<string, number> {
 }
 export const bestOf = (id: string) => loadBests()[id] ?? 0
 /** Keep `score` if it beats the stored best; true when it does. */
-function saveBest(id: string, score: number): boolean {
+export function saveBest(id: string, score: number): boolean {
   const b = loadBests()
   if (score <= (b[id] ?? 0)) return false
   b[id] = Math.min(MAX_SCORE, score)

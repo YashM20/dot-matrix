@@ -36,15 +36,15 @@ export const archPts: Pt[] = Array.from({ length: ARCH_N + 1 }, (_, i): Pt => {
 })
 export const LEFT_X = 3, RIGHT_X = 140, BOTTOM = 152
 /** The plunger lane: its inner wall, its floor (the plunger's tip at rest) and where the ball waits on it. */
-export const LANE_X = 130, LANE_TOP = 60, PLUNGER_Y = 140
+export const LANE_X = 130, LANE_TOP = 60, PLUNGER_Y = 128
 export const SERVE: Pt = [(LANE_X + RIGHT_X) / 2, PLUNGER_Y - BALL_R]
 /** The one-way gate across the lane's top: passes a ball going up, a ball coming down rolls off it to the left. */
 export const GATE_SEG: [Pt, Pt] = [[LANE_X, LANE_TOP], [RIGHT_X, LANE_TOP - 6]]
 
 // ── features ───────────────────────────────────────────────────────────────────────────────────────────
 /** Rollover lane guides (x) and their span; a lane is the gap between two guides. */
-export const GUIDES = [42.5, 58.5, 74.5, 90.5], GUIDE_Y: [number, number] = [25, 34]
-export const LANES = [50.5, 66.5, 82.5]
+export const GUIDES = [42, 58, 75, 91], GUIDE_Y: [number, number] = [25, 34]
+export const LANES = [50, 66.5, 83]
 /** Pop bumpers: centres on the 2-cell lattice, radius. */
 export const BUMPER_R = 6.5
 export const BUMPERS: Pt[] = [[46.5, 54.5], [86.5, 54.5], [66.5, 72.5]]
