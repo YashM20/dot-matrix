@@ -90,8 +90,10 @@ export interface ControlInput {
   value(key: string): number
   /** Apply a patch (keyboard / assistive tech); committed on the next animation frame. */
   set(patch: ControlPatch): void
-  /** Momentary keyboard press of a button: down now, released after a beat. */
-  press(control: Control): void
+  /** Keyboard press of a button: down now, released after a beat; `held` keeps it down until `unpress` (a held key). */
+  press(control: Control, held?: boolean): void
+  /** The held key came up (or focus left): the button goes up, once it has been down a beat. */
+  unpress(control: Control): void
   /** Keyboard focus moved to `key` (undefined = left); only `visible` focus shows in the context. */
   focus(key: string | undefined, visible: boolean): void
 }
@@ -429,20 +431,34 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     ...(LATENCY_PROBE ? { onKeyDownCapture(e: ReactKeyboardEvent<HTMLElement>) { note(e); schedule() } } : {}),
   }
 
-  const press = useCallback((c: Control) => {
-    const down = dragValue(c, beginDrag(c, 0, 0, dataRef.current), { x: 0, y: 0 }), up = releaseValue(c)
-    keyPress.current = c.key; live.current.pressed = c.key
-    pending.current = { ...pending.current, ...down }; schedule()
+  // a held key (#524): Space or Enter held on a button keeps it down, as a held pointer does, until the key comes up
+  const keyHeld = useRef<string | undefined>(undefined), keyDownAt = useRef(0)
+  const letGo = useCallback((c: Control, wait: number) => {
     window.clearTimeout(keyTimer.current)
     keyTimer.current = window.setTimeout(() => {
       keyPress.current = undefined
       let key: string | undefined
       for (const d of drags.current.values()) key = d.control.key
       live.current.pressed = key
+      const up = releaseValue(c)
       if (up) pending.current = { ...pending.current, ...up }
       schedule()
-    }, KEY_PRESS_MS)
+    }, wait)
   }, [schedule])
+  const press = useCallback((c: Control, held = false) => {
+    const down = dragValue(c, beginDrag(c, 0, 0, dataRef.current), { x: 0, y: 0 })
+    keyPress.current = c.key; live.current.pressed = c.key
+    pending.current = { ...pending.current, ...down }; schedule()
+    keyHeld.current = held ? c.key : undefined; keyDownAt.current = performance.now()
+    window.clearTimeout(keyTimer.current)
+    if (!held) letGo(c, KEY_PRESS_MS)
+  }, [schedule, letGo])
+  // a quick tap still stays down KEY_PRESS_MS, so a card that reads presses per frame sees it
+  const unpress = useCallback((c: Control) => {
+    if (keyHeld.current !== c.key) return
+    keyHeld.current = undefined
+    letGo(c, Math.max(0, KEY_PRESS_MS - (performance.now() - keyDownAt.current)))
+  }, [letGo])
 
   const focus = useCallback((key: string | undefined, visible: boolean) => {
     live.current.focus = visible ? key : undefined
@@ -465,5 +481,5 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
 
   const drawn = useCallback((d: Record<string, number>) => { draws.current++; if (LATENCY_PROBE) resolveMarks(marks.current, d) }, [])
 
-  return { ix, ixRef, inputAt, bindLive, handlers, engaged, disengage, value, set, press, focus, drawn }
+  return { ix, ixRef, inputAt, bindLive, handlers, engaged, disengage, value, set, press, unpress, focus, drawn }
 }
