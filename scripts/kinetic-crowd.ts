@@ -6,12 +6,15 @@
  * - one red: at rest only the late fan's card, and none once the visitor wakes them;
  * - reduced motion holds the rest frame; the loop wraps on its period;
  * - a wave pressed on a still asks for the clock (`playing`), runs on it and gives it back once it has crossed;
+ * - people, not seats (#513): every stunt fan has a head over their card, the roof band holds floodlights across the
+ *   card, and the near tier puts its arms up as the wave passes;
  * - the control boxes sit inside the card, and the late fan's box covers the late fan.
  * Also runnable alone: `npx tsx scripts/kinetic-crowd.ts`.
  */
 import { GW, bitsOf, wordData } from '../src/engine/kinetic/word'
 import { dot480 } from '../src/engine/theme/tokens'
-import { CONTROLS, LATE, PERIOD, crowdPlaying, ktCrowd, resetCrowd } from '../src/widgets/boards/kinetic-crowd'
+import { sampleLayers } from '../src/engine/sampler/gridSampler'
+import { CONTROLS, LATE, PERIOD, crowdLayers, crowdPlaying, ktCrowd, resetCrowd } from '../src/widgets/boards/kinetic-crowd'
 import { COLS, INK, ROWS, ROWS_OF, codeAt, seatX, wordLines, wordRaster } from '../src/widgets/boards/kinetic-crowd-stand'
 import { sampleCard, type CtxExtra } from './lib/cards'
 
@@ -85,6 +88,31 @@ export function crowdChecks(assert: Assert): void {
     const done = !crowdPlaying()
     resetCrowd()
     assert('crowd: a wave pressed on a still asks for the clock, runs on it and gives it back', asks && midPlaying && mid !== restKey && done, `asks ${asks}, running ${midPlaying}, moved ${mid !== restKey}, done ${done}`)
+  }
+  // ── people, not seats (#513) ───────────────────────────────────────────────────────────────────────
+  {
+    resetCrowd()
+    const layers = crowdLayers({ t: 0, reducedMotion: true, data: { ...ktCrowd.defaults } } as never)
+    const small = layers.filter(l => l.sites && l.tone === 'mid' && (l.size ?? 1) <= 1.25).flatMap(l => l.sites!)
+    let bare = 0
+    for (let j = 0; j < ROWS; j++) for (let c = 0; c < COLS; c++) {
+      const x = seatX(j, c), { y, p } = ROWS_OF[j]
+      if (!small.some(([hx, hy]) => Math.abs(hx - x) <= .3 * p && hy < y && hy > y - p)) bare++
+    }
+    assert('crowd: every fan in the stunt has a head over their card (people, not seats)', bare === 0, `${bare} of ${ROWS * COLS} seats without a head`)
+    const rows = (dots: { x: number; y: number }[], a: number, b: number) => dots.filter(d => d.y / pitch >= a && d.y / pitch < b)
+    const rest = at(0, { reducedMotion: true })
+    const band = rows(rest, 11, 24), xs = band.map(d => d.x / pitch)
+    const fills = band.length >= 100 && Math.min(...xs) < 20 && Math.max(...xs) > 124
+    // the near tier alone (its lattice strip starts at card row 106): more lit at a wave crest than at rest
+    const tier = (t: number, extra: CtxExtra = {}) => {
+      resetCrowd()
+      const ls = crowdLayers({ t, ...extra, data: { ...ktCrowd.defaults } } as never).filter(l => l.lattice && l.origin?.[1] === 106)
+      return sampleLayers(ls, ktCrowd.grid, ktCrowd.style, dot480).length
+    }
+    const still = tier(0, { reducedMotion: true }), crest = tier(4.35)
+    assert('crowd: the roof band over the stand is filled (floodlights across), and the near tier puts its arms up in the wave', fills && crest > still,
+      `${band.length} roof dots over cols ${Math.round(Math.min(...xs))}–${Math.round(Math.max(...xs))}, tier ${still} → ${crest} dots`)
   }
   // ── controls ───────────────────────────────────────────────────────────────────────────────────────
   {
