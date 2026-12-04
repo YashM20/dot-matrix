@@ -1,18 +1,23 @@
 /**
  * Checks for the DESK board's printer (#464, src/widgets/boards/desk*.ts):
  * - Determinism: the same t gives the same dots in any call order; the paper at t and t + one receipt is bit-equal.
- * - The receipt: every line sits inside its form and print bands; a receipt is printed and out well before the next
- *   one starts; at rest the whole receipt shows above the tear bar.
+ * - The receipt: every line sits inside its form and print bands; below the stipple every block (a line, the barcode,
+ *   TOTAL, a hero line) has a blank row round it and the last row before the perforation is blank; a receipt is
+ *   printed and out well before the next one starts; at rest the whole receipt shows above the tear bar.
  * - The one red: the TOTAL line only, at rest and while it prints.
  * - The head: it fires only while it sweeps a band, and the pins it lights are the band's ink under it.
  * - Input: a tap on the paper or PRINT prints another (no jump: it starts when this one is out); a drag down the paper
  *   or TEAR tears the receipt off along the perforation; typed words print as hero lines on the next receipt.
- * - Reduced motion: a still of a finished receipt; PRINT runs the clock (`playing`) until the receipt is out, then stops.
+ * - Reduced motion: a still of a finished receipt, read again when the visit moves on; PRINT runs the clock (`playing`)
+ *   until the receipt is out, then stops.
  * - The visit note (src/site/visit.ts): boards in the order last opened, once each; a card page is the last card.
+ * - The last card's stipple never runs a card that keeps state (a game): its layers are not called; the boards and
+ *   cards it skips are the ones the worker build stubs (vite.config.ts `mainThreadOnly`).
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`deskChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/desk.ts`.
  */
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
@@ -24,7 +29,9 @@ import { P, STILL, deskPlaying, deskPrinter as card, deskState, resetDesk } from
 import { BAND, BANDS, COLS, FIRST, FORM, L2, LR, ROW, receiptOf } from '../src/widgets/boards/desk-receipt'
 import { planOf, printAt } from '../src/widgets/boards/desk-print'
 import { PT, PY, TB, cells } from '../src/widgets/boards/desk-paint'
-import { DEMO } from '../src/widgets/boards/desk-visit'
+import { DEMO, MAIN_THREAD_BOARDS, MAIN_THREAD_CARDS, canSample, visitNow } from '../src/widgets/boards/desk-visit'
+import { registeredPreset } from '../src/widgets/registry'
+import type { WidgetPreset } from '../src/widgets/types'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -35,7 +42,7 @@ const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.t
 const redRows = (d: DotInstance[]) => d.filter(x => x.color === active && x.r > 0).map(x => x.y / pitch)
 const pointer = (x: number, y: number, down: boolean, t: number, tDown = t): Pointer => ({ id: 1, x, y, inside: true, down, tDown, tUp: down ? 0 : t, vx: 0, vy: 0, pressure: down ? .5 : 0, up: !down })
 
-export function deskChecks(assert: Assert): void {
+export async function deskChecks(assert: Assert): Promise<void> {
   // ── the receipt ──
   for (const typed of ['', 'HELLO', 'HELLO THERE']) {
     const r = receiptOf({ ...DEMO, typed }), name = typed ? `a typed (${typed.split(' ').length} line) receipt` : 'a receipt'
@@ -46,6 +53,12 @@ export function deskChecks(assert: Assert): void {
     const end = planOf(r).end
     assert(`desk: ${name} is printed and out in ${end.toFixed(1)} s, at least 2 s before the next`, end <= P - 2)
     assert(`desk: ${name} prints its words`, !typed || typed.split(' ').every(w => r.text.includes(w)), r.text)
+    // blocks below the stipple: runs of inked rows, each with a blank row round it
+    const inked = (y: number) => r.ink1.subarray(y * COLS, (y + 1) * COLS).some(Boolean) || r.ink2.subarray((y >> 1) * L2, ((y >> 1) + 1) * L2).some(v => v > .02)
+    let runs = 0
+    for (let y = ROW.site; y < FORM; y++) if (inked(y) && !inked(y - 1)) runs++
+    const want = typed ? (typed.includes(' ') ? 3 : 4) : 5
+    assert(`desk: ${name} keeps a blank row round each block, and off the perforation`, runs === want && !inked(ROW.site - 1) && !inked(FORM - 1), `${runs} blocks, want ${want}`)
   }
   assert('desk: at rest the whole form shows between the paper\'s top and the tear bar', TB - FORM + ROW.date >= PT && TB === PY - FIRST)
 
@@ -102,8 +115,9 @@ export function deskChecks(assert: Assert): void {
   s = deskState()
   assert('desk: a drag down the paper tears the receipt off at the perforation', s.cut === FORM, JSON.stringify(s))
   frame(15)
+  const rise = printAt(receiptOf(DEMO), 15 - 14.3).feed - FIRST
   let above = 0
-  for (let y = PT; y < TB; y++) for (let x = 0; x < COLS; x++) if (cells[y * COLS + x] > 0 && y < TB - 1) above++
+  for (let y = PT; y < TB - 1 - rise; y++) for (let x = 0; x < COLS; x++) if (cells[y * COLS + x] > 0) above++
   assert('desk: once torn off, no paper shows above the tear bar until the next receipt rises', above === 0, `${above} dots`)
   resetDesk(); frame(14)
   frame(14.05, { data: { tear: 1 }, focus: 'tear' })
@@ -141,6 +155,31 @@ export function deskChecks(assert: Assert): void {
   noteView('mosaic', undefined); noteView('levels', undefined); noteView('mosaic', undefined); noteView('mosaic', undefined); noteView(undefined, 'thermal-monitor')
   assert('desk: the visit note keeps boards once each, last opened last, and the last card page', seen.boards.join() === 'levels,mosaic' && seen.card === 'thermal-monitor', JSON.stringify(seen))
   seen.boards = []; seen.card = ''
+  await import('../src/widgets/index')
+  resetDesk()
+  const before = hash(frame(0, { reducedMotion: true }))
+  seen.boards = ['mosaic', 'levels']
+  const after = hash(frame(0, { reducedMotion: true })), rebuilt = visitNow('desk-printer', '').boards
+  seen.boards = []
+  assert('desk: a reduced-motion still is read again when the visit moves on', before !== after && rebuilt === 3 && hash(frame(0, { reducedMotion: true })) === before)
+
+  // ── the last card's stipple ──
+  const poise = registeredPreset('arc-poise')
+  if (poise) {
+    const layers = poise.layers
+    let calls = 0
+    poise.layers = ctx => { calls++; return layers(ctx) }
+    seen.card = 'arc-poise'
+    try { visitNow('desk-printer', '') } finally { poise.layers = layers; seen.card = '' }
+    assert('desk: the receipt never runs a game card to sample it (its state stays as it was)', calls === 0 && !canSample(poise), `${calls} calls`)
+  } else assert('desk: the game card for the stipple check is registered', false)
+  const vite = readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8')
+  const stubbed = [...(/mainThreadOnly\(\{([^}]*)\}\)/.exec(vite)?.[1] ?? '').matchAll(/'\/([^']+)':/g)].map(m => m[1].replace(/\/index$/, ''))
+  const boards = stubbed.filter(k => k.startsWith('boards/')).map(k => k.slice(7)).sort()
+  const cards = await Promise.all(stubbed.filter(k => !k.startsWith('boards/')).map(async k => Object.values(await import(`../src/widgets/boards/${k}.ts`) as Record<string, unknown>)
+    .filter((v): v is WidgetPreset => !!v && typeof v === 'object' && 'layers' in v && 'id' in v).map(p => p.id)))
+  const cardIds = cards.flat().sort()
+  assert('desk: the stipple skips the boards and cards the worker build stubs', boards.join() === [...MAIN_THREAD_BOARDS].sort().join() && cardIds.join() === [...MAIN_THREAD_CARDS].sort().join(), `${boards} / ${cardIds}`)
 
   // ── frame time ──
   resetDesk()
@@ -153,6 +192,6 @@ export function deskChecks(assert: Assert): void {
 const self = process.argv[1]?.replace(/\\/g, '/')
 if (self && import.meta.url.endsWith(self.split('/').slice(-2).join('/'))) {
   const { assert, done } = (await import('./lib/check')).checker('desk')
-  deskChecks(assert)
+  await deskChecks(assert)
   done()
 }

@@ -406,7 +406,7 @@ shareChecks(assert)
 // desk printer (#464): the receipt inside its form, determinism, the red only on TOTAL, the head's pins, print, tear and typed input, reduced motion (scripts/desk.ts)
 {
   const { deskChecks } = await import('./desk')
-  deskChecks(assert)
+  await deskChecks(assert)
 }
 
 // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion on the cards (scripts/arcade.ts)

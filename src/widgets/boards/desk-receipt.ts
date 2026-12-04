@@ -15,7 +15,7 @@ import { GLYPH_ADVANCE, glyph } from '../../engine/fields/bitmapFont'
 import { TILE } from '../types'
 
 /** Paper rows in a form; the first print band's row; rows a pass prints. */
-export const FORM = 96, FIRST = 8, BAND = 8, BANDS = (FORM - FIRST) / BAND | 0
+export const FORM = 88, FIRST = 8, BAND = 8, BANDS = (FORM - FIRST) / BAND | 0
 /** The print area's columns (card cells), inside the tractor strips. */
 export const X0 = 22, X1 = 121
 /** Card columns; lattice columns and form rows on the 2-cell lattice. */
@@ -23,7 +23,7 @@ export const COLS = TILE.cols, L2 = COLS / 2, LR = FORM / 2
 /** Ink values in `ink1`. */
 export const INK = 1, RED = 2
 /** The stipple: lattice sites a side, its top-left lattice site. */
-export const STIP = 20, STIP_C = X0 / 2, STIP_R = FIRST / 2
+export const STIP = 14, STIP_C = X0 / 2, STIP_R = FIRST / 2
 
 /** What a receipt prints: the visit as the site saw it on this device. */
 export interface Visit {
@@ -66,17 +66,17 @@ function line2(r: Receipt, s: string, c: number, rr: number, red = false) {
 /** Lattice sites across a hero line of `s`. */
 const width2 = (s: string) => Math.max(0, s.length * GLYPH_ADVANCE - 1)
 
-/** Bars per digit, thin (1) and wide (2) alternating bar, space, bar, space: an original two-of-five style code. */
+/** Per digit, bar, space, bar, space: thin (1) or wide (2). An original two-of-five style code. */
 const CODE = ['1122', '2111', '1211', '2211', '1121', '2121', '1221', '1112', '2112', '1212']
-/** The barcode's columns for `digits` (1 = bar), with guard bars at each end. */
+/** Card columns of a thin and a wide bar, and of a thin and a wide space: wide enough apart to read at 390. */
+const BAR = [1, 3], GAP = [2, 4]
+/** The barcode's columns for `digits` (1 = bar), with a guard pair at each end. */
 export function barcode(digits: string): number[] {
-  const out = [1, 0, 1, 0]
-  for (const d of digits) {
-    const w = CODE[+d] ?? CODE[0]
-    ;[...w].forEach((k, i) => { for (let j = 0; j < +k; j++) out.push(i % 2 ? 0 : 1) })
-    out.push(0)
-  }
-  out.push(1, 0, 1)
+  const out: number[] = []
+  const bar = (w: number) => { for (let j = 0; j < w; j++) out.push(1) }, gap = (w: number) => { for (let j = 0; j < w; j++) out.push(0) }
+  bar(1); gap(2); bar(1); gap(3)
+  for (const d of digits) [...(CODE[+d] ?? CODE[0])].forEach((k, i) => (i % 2 ? gap(GAP[+k - 1]) : bar(BAR[+k - 1])))
+  bar(1); gap(2); bar(1)
   return out
 }
 
@@ -102,10 +102,16 @@ export function heroLines(s: string): string[] {
 }
 const fit = (s: string, n: number) => (s.length <= n ? s : s.slice(0, n))
 
-/** Paper row where each line starts. */
-export const ROW = { date: 9, time: 17, last: 25, name: 33, board: 41, site: 49, seen: 57, code: 64, total: 74, close: 89 } as const
-/** A typed receipt's hero lines and its TOTAL. */
-const TYPED = { one: 50, two: 66, total: 82 } as const
+/**
+ * Paper row where each block starts, each in its own print band with blank rows round it: the stipple (rows 8 to 35)
+ * and four lines beside it, ON SITE, BOARDS SEEN, the barcode (6 rows), TOTAL (14 rows), the closing line. The last
+ * row before the next form's perforation stays blank.
+ */
+export const ROW = { date: 8, time: 16, last: 24, name: 32, site: 40, seen: 48, code: 57, total: 64, close: 80 } as const
+/** Barcode rows. */
+export const CODE_H = 6
+/** A typed receipt: one hero line takes ON SITE and BOARDS SEEN's place; with two, TOTAL moves down and the barcode and closing line go. */
+const TYPED = { one: 40, two: 56, total: 72 } as const
 
 export function receiptOf(v: Visit): Receipt {
   const r: Receipt = { ink1: new Uint8Array(COLS * FORM), ink2: new Float32Array(L2 * LR), red2: new Uint8Array(L2 * LR), bands: [], text: '' }
@@ -115,7 +121,7 @@ export function receiptOf(v: Visit): Receipt {
   for (let j = 0; j < STIP; j++) for (let i = 0; i < STIP; i++) r.ink2[(STIP_R + j) * L2 + STIP_C + i] = v.card.stipple[j * STIP + i]
   const RX = X0 + STIP * 2 + 4
   say1(v.date, RX, ROW.date); say1(v.time, RX, ROW.time); say1('LAST CARD', RX, ROW.last)
-  say1(fit(v.card.name, 9), RX, ROW.name); say1(fit(v.card.board, 9), RX, ROW.board)
+  say1(fit(v.card.name, 11), RX, ROW.name)
   const hero = heroLines(v.typed)
   const total = short(v.total), totalRow = hero.length > 1 ? TYPED.total : ROW.total
   if (hero.length) {
@@ -125,9 +131,8 @@ export function receiptOf(v: Visit): Receipt {
     say1('BOARDS SEEN', X0, ROW.seen); say1(String(v.boards), X1 + 1 - width1(String(v.boards)), ROW.seen)
   }
   if (hero.length < 2) {
-    const bars = barcode(`${v.boards}${v.total}`.slice(0, 9).padStart(6, '0')), unit = Math.max(1, Math.floor((X1 - X0 + 1) / bars.length))
-    const bx = ((X0 + X1 + 1) - bars.length * unit) / 2 | 0
-    bars.forEach((on, i) => { if (on) for (let y = 0; y < BAND; y++) for (let j = 0; j < unit; j++) if (j < unit - (unit > 1 ? 1 : 0) || bars[i + 1]) put1(r, bx + i * unit + j, ROW.code + y, INK) })
+    const bars = barcode(`${v.boards % 100}${v.total}`.slice(0, 6).padStart(6, '0')), bx = ((X0 + X1 + 1) - bars.length) / 2 | 0
+    bars.forEach((on, i) => { if (on) for (let y = 0; y < CODE_H; y++) put1(r, bx + i, ROW.code + y, INK) })
     say1('NOTHING WAS SENT', ((X0 + X1 + 1) - width1('NOTHING WAS SENT')) / 2 | 0, ROW.close)
   }
   // TOTAL: the label on the cells, bottom-aligned with the dots drawn on the lattice

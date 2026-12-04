@@ -24,8 +24,8 @@ import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPrese
 import { marching, rr, ui } from '../dot-controls'
 import { FORM, L2, receiptOf, type Receipt } from './desk-receipt'
 import { HOME, planOf, printAt } from './desk-print'
-import { BODY, NY2, PT, TB, cellTone, cells, lat, latOrigin, latTone, paint, pins } from './desk-paint'
-import { visitNow } from './desk-visit'
+import { BODY, NY2, PT, PY, TB, bankLit, bankRest, cellTone, cells, lat, latOrigin, latTone, paint, pins } from './desk-paint'
+import { visitKey, visitNow } from './desk-visit'
 
 const T = layoutFor(TILE)
 export const ID = 'desk-printer'
@@ -39,14 +39,15 @@ interface Drag { y0: number; dy: number; t0: number; key: string }
 /**
  * `k0`, `t0`: form k0 started at board time t0 (the loop: 0, 0); `live`: it started on a clocked frame. `queue`: print again once this one is out. `typed`:
  * the words for the next receipt and the form they went on. `cut`, `cutFrom`, `cutAt`: paper torn below row `cut`.
+ * `stillKey`: the visit the reduced-motion still was printed from (`visitKey`).
  */
 const S = {
   lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, typedOn: new Map<number, string>(),
   cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, drags: new Map<number | string, Drag>(), taps: new Set<string>(), held: { print: false, tear: false },
-  forms: new Map<number, Receipt>(),
+  forms: new Map<number, Receipt>(), stillKey: '',
 }
 export function resetDesk() {
-  Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false } })
+  Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false }, stillKey: '' })
   S.typedOn.clear(); S.drags.clear(); S.taps.clear(); S.forms.clear()
 }
 /** The receipt on form k, read from the device the first time it is needed. */
@@ -89,7 +90,7 @@ function printNext(t: number, clocked: boolean) {
 }
 /** Tear along the perforation nearest above the tear bar; a finished receipt then makes way for the next. */
 function tear(t: number, still: boolean) {
-  const { k, u } = where(t, still), r = formAt(k), st = printAt(r, u), s = Math.floor((k * FORM + st.feed + TB - 108) / FORM) * FORM
+  const { k, u } = where(t, still), r = formAt(k), st = printAt(r, u), s = Math.floor((k * FORM + st.feed + TB - PY) / FORM) * FORM
   if (s <= S.cut) return
   S.cutFrom = Number.isFinite(S.cut) ? S.cut : s - 2 * FORM; S.cut = s; S.cutAt = still ? -Infinity : t
   if (!still && u >= planOf(r).end) printNext(t, true)
@@ -158,6 +159,8 @@ const latLayer = (oy: number): Layer => {
 export function deskLayers(ctx: WidgetContext): Layer[] {
   input(ctx)
   const still = !!ctx.reducedMotion && !ctx.playing, t = ctx.t
+  // the still receipt is read again when the visit it printed has moved on (the card opened again, another board seen)
+  if (still && !S.own) { const key = visitKey(); if (key !== S.stillKey) { S.stillKey = key; S.forms.clear() } }
   let { k, u } = where(t, still)
   // a queued receipt starts as soon as this one is out
   if (!still && S.queue && u >= planOf(formAt(k)).end) { begin(k + 1, t - (u - planOf(formAt(k)).end)); ({ k, u } = where(t, false)) }
@@ -173,6 +176,9 @@ export function deskLayers(ctx: WidgetContext): Layer[] {
     { ...cellLayer, field: words },
     latLayer(oy),
     layer(T.dots(pins.slice(), 2.6), 'value'),
+    // the head's pin bank: a lamp per pin, lit while it strikes
+    layer(T.dots(bankRest.slice(), 1.8), 'faint'),
+    layer(T.dots(bankLit.slice(), 2.2), 'value'),
     // the front panel: the ON LINE lamp, PRINT and TEAR
     layer(T.dots([[4, 138]], 2.4), 'value'),
     layer(T.text('ON LINE', 9, 135), 'idle'),

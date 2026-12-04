@@ -4,8 +4,11 @@
  * and the dots drawn this visit (`src/site/stats.ts`). Nothing is stored or sent.
  *
  * The last card is the last card page opened, else the first card of the last board opened before this one. Its
- * stipple samples that card once (its still frame, default data) onto a 20 × 20 halftone. With no card seen yet, or
- * in Node (goldens, checks), the receipt prints a fixed visit and a drawn stipple of a printer.
+ * stipple samples that card once (its still frame, default data) onto a 14 × 14 halftone, but only a card whose frame
+ * is a pure function of its context (`canSample`): a card that keeps state on the main thread (a game, a world, a
+ * visitor's focus) is never run from here, so the printer can't move its state, and a huge grid is skipped for the
+ * frame time. Those print a drawn card instead. With no card seen yet the receipt prints a drawn printer; in Node
+ * (goldens, checks) the date, time, time on site and dots drawn are fixed.
  */
 import { dpow } from '../../engine/noise/dmath'
 import { sampleLayers } from '../../engine/sampler/gridSampler'
@@ -25,26 +28,46 @@ const p2 = (n: number) => String(Math.floor(n)).padStart(2, '0')
 /** Seconds as 12:05, or 1:02:05 past an hour. */
 export const clockOf = (sec: number) => { const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600); return h ? `${h}:${p2((s / 60) % 60)}:${p2(s % 60)}` : `${p2(s / 60)}:${p2(s % 60)}` }
 
-/** A halftone of a printer, for a receipt with no card seen: the body, the paper out of its top, lines on it. */
-export const PRINTER_STIPPLE = (() => {
+/** Hand-made 14 × 14 halftones: `#` full, `+` mid, `.` faint. */
+const bitmap = (rows: string[]) => {
   const a = new Float32Array(STIP * STIP)
-  for (let y = 0; y < STIP; y++) for (let x = 0; x < STIP; x++) {
-    const paper = x >= 5 && x <= 14 && y >= 1 && y <= 11, lines = paper && y % 2 === 1 && y < 10 && x >= 7 && x <= 12 - (y % 4 === 3 ? 2 : 0)
-    const body = x >= 1 && x <= 18 && y >= 12 && y <= 17, slot = body && y === 12 && x >= 4 && x <= 15, foot = y === 18 && (x === 3 || x === 16)
-    const v = lines ? .25 : paper ? .7 : slot ? .3 : body ? (y === 15 && x >= 13 && x <= 15 ? .3 : .95) : foot ? .8 : 0
-    a[y * STIP + x] = v
-  }
+  rows.forEach((r, y) => [...r].forEach((c, x) => { a[y * STIP + x] = c === '#' ? 1 : c === '+' ? .6 : c === '.' ? .3 : 0 }))
   return a
-})()
+}
+/** A printer, for a receipt with no card seen: the paper out of its top with lines on it, the body, its slot. */
+export const PRINTER_STIPPLE = bitmap([
+  '              ', '   ++++++++   ', '   +......+   ', '   +.####.+   ', '   +......+   ', '   +.###..+   ', '   +......+   ',
+  ' ############ ', ' #++++++++++# ', ' ############ ', ' ##########.# ', ' ############ ', '  #        #  ', '              ',
+])
+/** A card, for a last card the printer doesn't run: a frame, a label line and a field of dots. */
+export const CARD_STIPPLE = bitmap([
+  '              ', ' ++++++++++++ ', ' +##.  ...  + ', ' +          + ', ' + . . . . .+ ', ' +. # # # . + ', ' + # # # # .+ ',
+  ' +. # # # . + ', ' + . # # . .+ ', ' +. . . . . + ', ' +          + ', ' ++++++++++++ ', '              ', '              ',
+])
 const PRINTER = { name: 'PRINTER', board: 'DESK', stipple: PRINTER_STIPPLE }
 /** The receipt in Node and the first frame anywhere: a fixed visit. */
 export const DEMO: Visit = { date: '04 DEC 26', time: '14:32', onSite: '12:05', boards: 7, card: PRINTER, total: 48213, typed: '' }
 
 const lum = (hex: string) => { const m = /^#([0-9a-f]{6})/i.exec(hex); if (!m) return .5; const n = parseInt(m[1], 16); return ((n >> 16) * .3 + ((n >> 8) & 255) * .59 + (n & 255) * .11) / 255 }
+/**
+ * Boards whose cards keep state on the main thread, and cards that do on other boards: the worker build stubs their
+ * modules (vite.config.ts `mainThreadOnly`; scripts/desk.ts keeps the two lists equal).
+ */
+export const MAIN_THREAD_BOARDS: readonly string[] = ['pond', 'physics', 'tree', 'frames', 'arcade', 'optics', 'desk']
+export const MAIN_THREAD_CARDS: readonly string[] = ['mat-ice', 'mat-kintsugi']
+/** Cells above which a card is too big to sample in a frame. */
+const MAX_CELLS = 160 * 160
+/** Whether the printer may run this card's layers: a pure card (no game, typing, held keys, media, live feed or handover) of a modest size. */
+export function canSample(p: WidgetPreset, board = catalog.find(r => r[0] === p.id)?.[2] ?? ''): boolean {
+  if (p.playing || p.typing || p.keys || p.media || p.liveData || p.handover) return false
+  if (MAIN_THREAD_BOARDS.includes(board) || MAIN_THREAD_CARDS.includes(p.id)) return false
+  return p.grid.cols * p.grid.rows <= MAX_CELLS
+}
 const stipples = new Map<string, Float32Array | null>()
-/** A card's still frame as a STIP × STIP halftone (0 to 1), or null when it draws nothing on the CPU. */
+/** A card's still frame as a STIP × STIP halftone (0 to 1), or null when it draws nothing on the CPU or may not be run. */
 export function stippleOf(p: WidgetPreset): Float32Array | null {
   if (stipples.has(p.id)) return stipples.get(p.id)!
+  if (!canSample(p)) { stipples.set(p.id, null); return null }
   let out: Float32Array | null = null
   try {
     const pitch = p.grid.pitch ?? 2.25, w = p.grid.cols * pitch, h = p.grid.rows * pitch, side = Math.max(w, h)
@@ -77,15 +100,16 @@ function lastCard(self: string): Visit['card'] {
     id = board ? catalog.find(r => r[2] === board)?.[0] ?? '' : ''
   }
   const p = id ? registeredPreset(id) : undefined
-  const stipple = p && stippleOf(p)
-  if (!p || !stipple) return PRINTER
+  if (!p) return PRINTER
   const board = catalog.find(r => r[0] === p.id)?.[2] ?? ''
-  return { name: words(p.name, 9), board: board ? words(boardLabel(board), 9) : '', stipple }
+  return { name: words(p.name, 11), board: board ? words(boardLabel(board), 11) : '', stipple: stippleOf(p) ?? CARD_STIPPLE }
 }
+/** What a receipt reads from this tab, as a key: a still receipt is printed again when it changes. */
+export const visitKey = () => `${seen.boards.join()}|${seen.card}|${browser ? drawn.dots : 0}`
 
-/** The visit now, for a receipt starting now: the fixed one in Node. */
+/** The visit now, for a receipt starting now. In Node the clock and the dots are fixed; boards and the card are what this tab noted (none: the demo's). */
 export function visitNow(self: string, typed: string): Visit {
-  if (!browser) return { ...DEMO, typed }
+  if (!browser) return seen.boards.length || seen.card ? { ...DEMO, boards: new Set([...seen.boards, 'desk']).size, card: lastCard(self), typed } : { ...DEMO, typed }
   const d = new Date()
   return {
     date: `${p2(d.getDate())} ${MONTHS[d.getMonth()]} ${p2(d.getFullYear() % 100)}`, time: `${p2(d.getHours())}:${p2(d.getMinutes())}`,
