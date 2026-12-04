@@ -2,7 +2,8 @@
  * Card input edge cases in headless Chrome (docs/STATE-MACHINES.md B4), on the components board's first range control:
  *  - a plain mouse drag moves it, and a mouse moving with no button down afterwards does not;
  *  - B4-1: the window loses focus mid drag (another tab comes to the front) and the button comes up outside the page,
- *    so the page never sees the release. When the mouse comes back with no button down, the control must not follow it.
+ *    so the page never sees the release. When the mouse comes back with no button down, the control must not follow it;
+ *  - #524: a held Space on a card button (PILL's ACTION) keeps it down until the key comes up.
  * PNGs in `.snapshots/input/`.
  *
  *   npx vite build && npx vite preview --port 4173 & npx tsx scripts/input-browser.ts http://localhost:4173/
@@ -71,6 +72,31 @@ try {
   assert('B4-1: a drag whose release happened outside the page (window blurred mid drag) lets go: the control does not follow a mouse with no button down',
     v4 === v3, `${blurred}; ${v3} → ${v4}`)
   await p.mouse('mouseReleased', ...path(0)) // tidy up either way
+
+  // #524: a held Space on a card button keeps it down until the key comes up, as a held pointer does (LOCK-ON's hold to
+  // lock). PILL's ACTION drops while pressed; read as a hash of what the card draws, under reduced motion
+  await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  const pill = `document.querySelector('[data-card-id="ui-pill"]')`
+  const hasPill = await p.js<boolean>(`!!${pill}?.querySelector('button[data-dot-focus="action"]')`)
+  assert('the components board shows PILL with its ACTION button', hasPill)
+  if (hasPill) {
+    await p.js(`${pill}.scrollIntoView({ block: 'center' }), ${pill}.querySelector('button[data-dot-focus="action"]').focus(), 1`)
+    const space = (type: 'keyDown' | 'keyUp', autoRepeat = false) => p.cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32, autoRepeat })
+    const drawn = () => p.js<number>(`(() => { const s = ${pill}.querySelector('.dot-svg'), c = ${pill}.querySelector('canvas'), d = s ? s.innerHTML : c ? c.toDataURL() : ''; let h = 0; for (let i = 0; i < d.length; i += 3) h = (h * 31 + d.charCodeAt(i)) | 0; return h })()`)
+    // a key that does nothing first, so the focus ring is already on and only the press changes the drawing
+    await p.key('Shift', 'ShiftLeft', 16); await sleep(500)
+    const idle = await drawn()
+    await space('keyDown'); await sleep(700)
+    const down = await drawn()
+    await space('keyDown', true); await sleep(600) // the key's auto-repeat changes nothing
+    const still = await drawn()
+    await space('keyUp'); await sleep(600)
+    const up = await drawn()
+    await p.shot(join(OUT, 'held-key.png'))
+    assert('#524: a held Space presses a card button (PILL drops)', down !== idle)
+    assert('#524: the button stays down while Space is held (1.3 s, through an auto-repeat)', still === down)
+    assert('#524: the button comes up when Space comes up', up === idle)
+  }
   assert('no console errors or exceptions', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
 } finally { await p.close() }
 done('All input browser checks passed')

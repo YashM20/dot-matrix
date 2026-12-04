@@ -46,22 +46,12 @@ export function ControlOverlay({ controls: all, grid, data, input }: { controls:
     input.focus(key, visible)
   }
   const onBlur = () => input.focus(undefined, false)
-  /** Space or Enter with no modifier: a button's own keys. */
-  const activates = (e: KeyboardEvent<HTMLElement>) => (e.key === ' ' || e.key === 'Enter') && !e.ctrlKey && !e.metaKey && !e.altKey
   /**
    * A button's keys (#524): Space or Enter goes down on keydown and stays down until the key comes up (or focus leaves),
    * as a held pointer does, so a card's "hold" works from the keyboard. A click with no key down (a screen reader's)
    * stays a tap. Other keys rove.
    */
-  const buttonKeys = (c: Control) => ({
-    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      if (!activates(e)) { roveKeys(c.key)(e); return }
-      e.preventDefault(); input.focus(c.key, true)
-      if (!e.repeat) input.press(c, true)
-    },
-    onKeyUp: (e: KeyboardEvent<HTMLElement>) => { if (activates(e)) { e.preventDefault(); input.unpress(c) } },
-    onBlur: () => { input.unpress(c); onBlur() },
-  })
+  const own = (e: KeyboardEvent<HTMLElement>) => e.key === ' ' || e.key === 'Enter'
   /** Buttons / switches: arrows and Home / End move the roving tab stop (a switch flips on its native Space / Enter click). */
   const roveKeys = (key: string) => (e: KeyboardEvent<HTMLElement>) => {
     const i = taps.findIndex(c => c.key === key), n = taps.length
@@ -113,7 +103,9 @@ export function ControlOverlay({ controls: all, grid, data, input }: { controls:
     switch (c.kind) {
       case 'button':
         return <button key={c.key} type="button" className="dot-a11y-ctl" style={box} aria-label={c.label} data-dot-focus={c.key} tabIndex={c.key === stop ? 0 : -1}
-          onClick={() => input.press(c)} onFocus={onFocus(c.key)} {...buttonKeys(c)} />
+          onClick={() => input.press(c)} onFocus={onFocus(c.key)} onBlur={() => { input.press(c, 0); onBlur() }}
+          onKeyDown={e => { if (!own(e)) return roveKeys(c.key)(e); e.preventDefault(); if (!e.repeat) input.press(c, 1) }}
+          onKeyUp={e => { if (own(e)) { e.preventDefault(); input.press(c, 0) } }} />
       case 'toggle':
         return <button key={c.key} type="button" role="switch" className="dot-a11y-ctl" style={box} aria-label={c.label} aria-checked={on} data-dot-focus={c.key} tabIndex={c.key === stop ? 0 : -1}
           onClick={() => { const v = keyValue(c, val(c.key, c), 'Enter'); if (v !== null) input.set({ [c.key]: v }) }}

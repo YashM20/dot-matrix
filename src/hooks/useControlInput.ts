@@ -4,7 +4,7 @@ import { TOUCH, beginDrag, classifyMove, dragValue, isTap, pick, releaseValue, t
 import { quantizeTime, sharedClock } from '../engine/clock'
 import type { ClockSubscriber, Control, ControlPatch, DragStart, GridConfig, Pointer, TouchIntent } from '../engine'
 import type { InteractionContext } from './useDotField'
-import { LATENCY_PROBE, resolveMarks, type LatencyMark } from './latencyProbe'
+import { resolveMarks, type LatencyMark } from './latencyProbe'
 import { HAND_POINTER_ID } from '../vision/pointerId'
 import { reducedMotion } from '../site/motion'
 
@@ -90,10 +90,9 @@ export interface ControlInput {
   value(key: string): number
   /** Apply a patch (keyboard / assistive tech); committed on the next animation frame. */
   set(patch: ControlPatch): void
-  /** Keyboard press of a button: down now, released after a beat; `held` keeps it down until `unpress` (a held key). */
-  press(control: Control, held?: boolean): void
-  /** The held key came up (or focus left): the button goes up, once it has been down a beat. */
-  unpress(control: Control): void
+  /** Keyboard press of a button: down now, released after a beat. `key` 1: a key went down, held until `key` 0 (it
+   *  came up, or focus left), and the button goes up once it has been down that beat. */
+  press(control: Control, key?: 0 | 1): void
   /** Keyboard focus moved to `key` (undefined = left); only `visible` focus shows in the context. */
   focus(key: string | undefined, visible: boolean): void
 }
@@ -136,7 +135,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
   const stamped = useRef<number[]>([]), marks = useRef<LatencyMark[]>([])
   /** Canvas draws reported by the owner (`drawn`): tells `flush` whether its commit already redrew the card. */
   const draws = useRef(0)
-  const note = (e: { timeStamp: number }) => { if (LATENCY_PROBE) stamped.current.push(e.timeStamp) }
+  const note = (e: { timeStamp: number }) => { if (import.meta.env.DEV) stamped.current.push(e.timeStamp) }
   const unlinger = (id: number) => { const h = lingers.current.get(id); if (h !== undefined) { window.clearTimeout(h); lingers.current.delete(id) } }
   // reset the handles too: StrictMode re-runs effects, and a stale handle would block every later schedule()
   useEffect(() => () => {
@@ -160,7 +159,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     ixRef.current = snapshot(l, pointers.current)
     const changed = !!patch || l.hover !== c.hover || l.pressed !== c.pressed || l.focus !== c.focus || (!!l.pressed && moved.current) || lingerDirty.current
     moved.current = false; lingerDirty.current = false
-    if (LATENCY_PROBE && stamped.current.length) {
+    if (import.meta.env.DEV && stamped.current.length) {
       // only events that changed something wait for a frame; the rest had nothing to show
       if (changed) for (const stamp of stamped.current) marks.current.push({ stamp, patch: patch ?? undefined })
       stamped.current = []
@@ -428,37 +427,30 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     // a long press on a card is not a request for the page's context menu (or a "save image" sheet)
     onContextMenu(r) { if (performance.now() - touchAt.current < CONTEXT_MENU_MS) r.preventDefault() },
     // keydown reaches the root before the overlay control handles it; the flush drops it if nothing changed
-    ...(LATENCY_PROBE ? { onKeyDownCapture(e: ReactKeyboardEvent<HTMLElement>) { note(e); schedule() } } : {}),
+    ...(import.meta.env.DEV ? { onKeyDownCapture(e: ReactKeyboardEvent<HTMLElement>) { note(e); schedule() } } : {}),
   }
 
-  // a held key (#524): Space or Enter held on a button keeps it down, as a held pointer does, until the key comes up
-  const keyHeld = useRef<string | undefined>(undefined), keyDownAt = useRef(0)
-  const letGo = useCallback((c: Control, wait: number) => {
+  // a held key (#524): Space or Enter held on a button keeps it down, as a held pointer does, until the key comes up;
+  // a quick tap still stays down KEY_PRESS_MS, so a card that reads presses per frame sees it
+  const held = useRef(''), at = useRef(0)
+  const press = useCallback((c: Control, key?: 0 | 1) => {
+    if (key === 0) { if (held.current !== c.key) return; held.current = '' } else {
+      const down = dragValue(c, beginDrag(c, 0, 0, dataRef.current), { x: 0, y: 0 })
+      keyPress.current = c.key; live.current.pressed = c.key
+      pending.current = { ...pending.current, ...down }; schedule()
+      held.current = key ? c.key : ''; at.current = Date.now()
+    }
     window.clearTimeout(keyTimer.current)
-    keyTimer.current = window.setTimeout(() => {
+    if (!held.current) keyTimer.current = window.setTimeout(() => {
       keyPress.current = undefined
-      let key: string | undefined
-      for (const d of drags.current.values()) key = d.control.key
-      live.current.pressed = key
+      let k: string | undefined
+      for (const d of drags.current.values()) k = d.control.key
+      live.current.pressed = k
       const up = releaseValue(c)
       if (up) pending.current = { ...pending.current, ...up }
       schedule()
-    }, wait)
+    }, KEY_PRESS_MS + at.current - Date.now())
   }, [schedule])
-  const press = useCallback((c: Control, held = false) => {
-    const down = dragValue(c, beginDrag(c, 0, 0, dataRef.current), { x: 0, y: 0 })
-    keyPress.current = c.key; live.current.pressed = c.key
-    pending.current = { ...pending.current, ...down }; schedule()
-    keyHeld.current = held ? c.key : undefined; keyDownAt.current = performance.now()
-    window.clearTimeout(keyTimer.current)
-    if (!held) letGo(c, KEY_PRESS_MS)
-  }, [schedule, letGo])
-  // a quick tap still stays down KEY_PRESS_MS, so a card that reads presses per frame sees it
-  const unpress = useCallback((c: Control) => {
-    if (keyHeld.current !== c.key) return
-    keyHeld.current = undefined
-    letGo(c, Math.max(0, KEY_PRESS_MS - (performance.now() - keyDownAt.current)))
-  }, [letGo])
 
   const focus = useCallback((key: string | undefined, visible: boolean) => {
     live.current.focus = visible ? key : undefined
@@ -479,7 +471,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     return () => { if (liveSub.current === sub) liveSub.current = null }
   }, [])
 
-  const drawn = useCallback((d: Record<string, number>) => { draws.current++; if (LATENCY_PROBE) resolveMarks(marks.current, d) }, [])
+  const drawn = useCallback((d: Record<string, number>) => { draws.current++; if (import.meta.env.DEV) resolveMarks(marks.current, d) }, [])
 
-  return { ix, ixRef, inputAt, bindLive, handlers, engaged, disengage, value, set, press, unpress, focus, drawn }
+  return { ix, ixRef, inputAt, bindLive, handlers, engaged, disengage, value, set, press, focus, drawn }
 }
