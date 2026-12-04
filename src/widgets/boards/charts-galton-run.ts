@@ -54,7 +54,7 @@ export const FLASH = .8
 /** The run `r` at time `now` (the run's clock). */
 export function sceneAt(r: Run, now: number, total = RUN): Scene {
   const flying: Pt[] = [], stacked: Pt[] = [], counts: number[] = Array(BINS).fill(0)
-  let red: Drop | null = null, redAt: Pt | null = null, redRow = 0, flash: Scene['flash'] = null, landed = 0, dropped = 0
+  let red: Drop | null = null, redAt: Pt | null = null, redRow = 0, flash: Scene['flash'] = null, flashT0 = -Infinity, landed = 0, dropped = 0
   const tip = now - r.tipAt
   for (const d of r.drops) {
     const s = now - d.t0
@@ -67,12 +67,14 @@ export function sceneAt(r: Run, now: number, total = RUN): Scene {
     }
     counts[d.bin]++; landed++
     const [x, y] = slotAt(d.bin, d.slot)
-    if (d.red) { const u = (now - landsAt(d)) / FLASH; if (u < 1 && (!flash || u <= flash.u)) flash = { bin: d.bin, n: d.slot + 1, u } }
+    if (d.red) { const u = (now - landsAt(d)) / FLASH; if (u < 1 && (!flash || u <= flash.u)) { flash = { bin: d.bin, n: d.slot + 1, u }; flashT0 = d.t0 } }
     if (tip < 0) { stacked.push([x, y]); continue }
     // the bins tip out: each bin's floor opens a beat after the one to its left, and its balls fall clear
     const f = Math.max(0, tip - d.bin * .035), fy = y + .5 * G * .35 * f * f
     if (fy < 150) stacked.push([x, fy])
   }
+  // one red at a time: a newer red ball in flight takes over from an older one's count
+  if (red && flashT0 < red.t0) flash = null
   return {
     flying, stacked, counts, landed, waiting: Math.max(0, total - dropped), flash,
     red: red && redAt ? { at: redAt, pegs: pathPegs(red.bits, redRow) } : null,

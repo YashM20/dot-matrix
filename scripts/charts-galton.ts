@@ -20,7 +20,7 @@ import type { Pointer } from '../src/engine/context'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { BINS, CAP, COLS, EXIT_Y, PEGS, ROWS, RUN, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
-import { PERIOD, attractRun, landsAt, sceneAt } from '../src/widgets/boards/charts-galton-run'
+import { PERIOD, addDrop, attractRun, emptyRun, landsAt, sceneAt } from '../src/widgets/boards/charts-galton-run'
 import { SEEDS, attractAt, chartGalton as card, galtonMode, galtonState, resetGalton } from '../src/widgets/boards/charts-galton'
 import { drawGalton } from '../src/widgets/boards/charts-galton-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
@@ -79,6 +79,11 @@ export function galtonChecks(assert: Assert): void {
     if (rd.length && !s.red && !(s.flash && s.flash.u < .7)) strayRed++
   }
   assert('galton: at most one red ball in a frame, and red only for a red ball in flight or its count', twoReds === 0 && strayRed === 0 && redFrames > 20, `${twoReds} frames with two, ${strayRed} stray, red in ${redFrames} frames`)
+  // a count flashing while a newer red ball falls would be two reds: the newer one wins
+  const both = emptyRun()
+  addDrop(both, 0, 0, true); addDrop(both, flightOf(0) - .1, 0xfff, true)
+  const mid = sceneAt(both, flightOf(0) + .2)
+  assert('galton: a newer red ball in flight hides the count of an older red ball', !!mid.red && mid.flash === null)
 
   // ── the bell ──
   const sumShare = Array.from({ length: BINS }, (_, k) => share(k, .5)).reduce((x, y) => x + y, 0)
