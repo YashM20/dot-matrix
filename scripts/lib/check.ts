@@ -1,10 +1,13 @@
 /**
  * One check reporter for verify and the area scripts (#75, docs/CHECKPOINTS.md "Test tiers").
  * A timing check that misses prints a warning and doesn't fail, unless DOT_TIMING=strict: functionality gates
- * every run, frame budgets come back at a later checkpoint.
+ * every run. The live-card frame budget is gated on its own, in CI only (`gateTiming`, scripts/frame-gate.ts, #522):
+ * one script times every card with a reference workload beside it, so the area scripts' frame checks stay warnings.
  */
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
 export const strictTiming = env.DOT_TIMING === 'strict'
+/** The frame gate fails on CI (GitHub sets `CI=true`) or with DOT_TIMING=strict; anywhere else it only warns. */
+export const gateTiming = strictTiming || env.CI === 'true'
 /**
  * A wall-clock check: a `≤ N ms` limit, or a `budget` measured in time (ms, × load, fastest of N runs). A step,
  * flicker or size budget is a correctness check and always fails. Keep any correctness condition out of a timing
