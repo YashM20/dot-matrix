@@ -373,6 +373,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'chart-heatmap': ['Commits by weekday and hour, the square size showing the count. Drag or tap a cell to read it.', 'chart heatmap grid data readout control animated'],
   'chart-spark': ['Three server gauges as sparklines, read together at the minute you pick.', 'chart sparkline data readout control animated'],
   'chart-candle': ['Twenty trading days of a made-up stock as candles. Pick a day to see its close, high and low.', 'chart candlestick finance data readout control animated'],
+  'chart-galton': ['A Galton board: balls bounce left or right off twelve rows of pegs and stack into a bell. Tap to drop one, hold to pour, drag sideways to tilt the odds.', 'chart galton probability bell curve histogram physics readout control animated'],
   // motion: micro-interactions, one loop per card
   'mo-spinner': ['An arc that stretches as it spins, then closes into a ring with a check. Tap to replay.', 'motion loader spinner progress animated'],
   'mo-bounce': ['Three big dots hop in a wave on gravity arcs, their shadows shrinking as they rise. Tap to replay.', 'motion loader bounce dots animated'],
