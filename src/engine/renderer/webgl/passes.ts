@@ -11,7 +11,7 @@
 import { latticeGrid, sampleLayers, toneColor } from '../../sampler/gridSampler'
 import type { DotInstance, DotStyle, Field, GridConfig, Layer, ThemeTokens, Tone } from '../../types'
 import type { FrameContext } from '../../context'
-import { gpuTag, type GPUField } from './tag'
+import { gpuTag, type GPUField, type GPUTag } from './tag'
 
 // the tag and `hasGPULayers` live in ./tag.ts (first load asks it); re-exported here for the engine and the scripts
 export { gpuTag, hasGPULayers, type GPUField, type GPUTag } from './tag'
