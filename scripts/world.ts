@@ -10,7 +10,8 @@
  * - Loading: a feed with nothing cached reads LOADING (its pending key) from the start until its first answer.
  * - Cards: one red each in every state; no two words overlap (every quake picked, both ISS views, long places); the
  *   quake picker snaps a tap to the nearest quake, hovering the map previews it, and the arrows clamp to the day's
- *   quakes; the frame time (warn-only).
+ *   quakes; the frame time (warn-only); the Fuji tile and trail are sane, the hiker shows all the way up, the cone is
+ *   symmetric with a narrow top, and the snow cap sits two tones above the sunlit rock (#465).
  * Fake env, no network. Called from verify.ts (`worldChecks(assert)`); also alone: `pnpm exec tsx scripts/world.ts`.
  */
 import { ShapeError } from '../src/data/parse'
@@ -26,6 +27,9 @@ import { dot480 } from '../src/engine/theme/tokens'
 import { withChrome, type WidgetPreset } from '../src/widgets'
 import { isLand } from '../src/widgets/boards/world-land'
 import { worldBoard } from '../src/widgets/boards/world'
+import { worldTrail } from '../src/widgets/boards/world-trail'
+import { peakOf } from '../src/widgets/boards/world-trail-terrain'
+import { COLS, ROWS, sceneOf, silhouette, sunAt, terrainLayer } from '../src/widgets/boards/world-trail-scene'
 import { worldIss } from '../src/widgets/boards/world-iss'
 import { QMAP, worldQuakes } from '../src/widgets/boards/world-quakes'
 import { onMap } from '../src/widgets/boards/world-kit'
@@ -140,7 +144,7 @@ export async function worldChecks(assert: Assert) {
   try {
     const states = [{ issStatus: 2, qStatus: 2 }, { issStatus: 1, qStatus: 1 }, { issStatus: 0, qStatus: 0 }, { issStatus: 0, qStatus: 0, issWait: 1, qWait: 1 }]
     const reds = states.map(st => worldBoard.map(p => p.layers({ t: 0, data: { ...p.defaults, ...st } }).filter(l => l.tone === 'active').length).join())
-    assert('world: one red per card while live, cached, on sample data and loading', reds.every(r => r === '1,1,1'), reds.join(' / '))
+    assert('world: one red per card while live, cached, on sample data and loading', reds.every(r => r.split(',').every(n => n === '1')), reds.join(' / '))
 
     // words never overlap: every quake picked, both ISS views, a long place name and a long region
     // a lattice layer's bounds are lattice cells from its origin: map them back to card cells
@@ -179,6 +183,36 @@ export async function worldChecks(assert: Assert) {
       const r = medianLoaded(() => frame(p), 9)
       assert(`world: ${p.id} frame ≤ 4 ms (layers + sample, median warm × load)`, r.ms <= 4 * r.load, `${fmtLoaded(r)}, ${frame(p).n} dots`)
     }
+
+    // the mountain trail (#465): the baked tile and trail stay sane, and the hiker shows (the one red) all the way up
+    const fuji = peakOf('fuji'), walked = fuji.dist[fuji.dist.length - 1]
+    assert('world: the Fuji tile tops out near 3,776 m and the Yoshida Trail climbs from the 5th Station (2,305 m) to the rim over about 7 km',
+      Math.abs(fuji.top - 3776) < 100 && Math.abs(fuji.elev[0] - 2305) < 60 && fuji.elev[fuji.elev.length - 1] > 3650 && walked > 6500 && walked < 7500,
+      `top ${Math.round(fuji.top)}, start ${Math.round(fuji.elev[0])}, end ${Math.round(fuji.elev[fuji.elev.length - 1])}, ${Math.round(walked)} m`)
+    const hidden = Array.from({ length: 41 }, (_, i) => i / 40).filter(w => worldTrail.layers({ t: 0, data: { walk: w, sun: .3 } }).filter(l => l.tone === 'active').length !== 1)
+    assert('world: the hiker is on screen at every point of the trail', !hidden.length, hidden.join())
+    // it reads as Fuji's cone: the two flanks match in the silhouette, the flat top is narrow and centred
+    const sc = sceneOf(), sil = silhouette(sc), crest = Math.min(...sil), flat = sil.reduce((n, r) => n + (r === crest ? 1 : 0), 0)
+    // the cone's axis: the median middle of the silhouette at the heights below the crest (the crater rim is uneven)
+    const centres = Array.from({ length: 18 }, (_, j) => { const r = crest + 3 + j, l = sil.findIndex(v => v <= r); return (l + sil.findLastIndex(v => v <= r)) / 2 }).sort((a, b) => a - b)
+    const mid = centres[9], at = (x: number) => { const i = Math.floor(x), f = x - i; return sil[i] * (1 - f) + sil[Math.min(COLS - 1, i + 1)] * f }, gaps: number[] = []
+    for (let d = 2; d <= 22; d++) if (mid - d >= 0 && mid + d < COLS - 1) gaps.push(Math.abs(at(mid - d) - at(mid + d)))
+    const asym = gaps.reduce((a, b) => a + b, 0) / gaps.length
+    assert("world: the trail card's cone is near-symmetric (flank rows at matching offsets ≤ 1 apart on average, ≤ 3 at worst), its top narrow (≤ 15% of the width) and centred",
+      asym <= 1 && Math.max(...gaps) <= 3 && flat <= COLS * .15 && Math.abs(mid - (COLS - 1) / 2) <= 3, `mean ${asym.toFixed(2)}, worst ${Math.max(...gaps).toFixed(1)}, top ${flat}/${COLS}, axis column ${mid}`)
+    // the snow cap stands two tone steps above the sunlit rock below it, at every sun
+    const TONE = ['faint', 'mid', 'idle', 'value'], caps: string[] = []
+    for (const ph of [0, .25, .5, .75, 1]) {
+      const L = terrainLayer(sc, ph, 0, new Uint8Array(COLS * ROWS)), rows = L.field.cells!.rows, { dir } = sunAt(ph), sum = [0, 0], n = [0, 0]
+      sc.sites.forEach((k, i) => {
+        if (sc.nx[i] * dir[0] + sc.ny[i] * dir[1] + sc.nz[i] * dir[2] <= .06) return
+        const tone = L.toneOf!(0, (k % COLS) / (COLS - 1), Math.floor(k / COLS) / (rows - 1))
+        if (tone) { sum[sc.snow[i]] += TONE.indexOf(tone); n[sc.snow[i]]++ }
+      })
+      const rock = sum[0] / n[0], cap = sum[1] / n[1]
+      if (!(cap - rock >= 2)) caps.push(`sun ${ph}: cap ${cap.toFixed(2)}, rock ${rock.toFixed(2)}`)
+    }
+    assert("world: the trail card's snow cap beats the sunlit rock by two tone steps at every sun", !caps.length, caps.join('; '))
   } finally {
     globalThis.Date = Real
   }

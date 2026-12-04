@@ -262,6 +262,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "world-iss": ["ISS", "iss space station orbit globe live data"],
   "world-quakes": ["Earthquakes", "earthquakes usgs map magnitude live data"],
   "world-daynight": ["Day and Night", "day night terminator sun map clock"],
+  "world-trail": ["Mountain Trail", "mountain fuji trail hiking terrain relief elevation profile map animated control"],
   "tree-timelines": ["World Tree", "tree world tree timelines branches roots growth space colonisation l-system animated control"],
   "frames-rain": ["Rain Window", "rain window city night bokeh drops fog anime background animated control"],
   "frames-city": ["Night City", "city night skyline towers river train traffic beacon anime background animated control"],

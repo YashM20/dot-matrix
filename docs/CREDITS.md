@@ -407,6 +407,12 @@ By Solari di Udine.
 - Platform (`platform`), board `/departures/`: the flap boards this mimics
 - Split-Flap (`kt-flap`), board `/kinetic/`: the flap boards this mimics
 
+### [SRTM 1 arc-second elevation (public domain)](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-srtm-1)
+
+By NASA, USGS.
+
+- Mountain Trail (`world-trail`), board `/world/`: the terrain, from the Terrain Tiles open dataset on AWS
+
 ### [Stable fluids (1999)](https://doi.org/10.1145/311535.311548)
 
 By Jos Stam.
@@ -519,6 +525,12 @@ By Adrian Secord.
 By Mattes.
 
 - X-Ray Belt (`xray-belt`), board `/mosaic/`: mood: packed bags on a scanner screen
+
+### [© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright)
+
+By OpenStreetMap contributors.
+
+- Mountain Trail (`world-trail`), board `/world/`: the Yoshida Trail
 
 ## Code ports
 
