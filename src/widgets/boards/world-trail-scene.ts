@@ -61,7 +61,7 @@ export function sceneOf(): Scene {
 
 /** The sun for a phase of its 30 s crossing: from the viewer's left round behind the viewer to the right, low. */
 export function sunAt(phase: number): { dir: [number, number, number]; bright: number } {
-  const az = HOME.az + 1.45 - 2.9 * phase, el = .4 + .25 * Math.sin(Math.PI * phase)
+  const az = HOME.az + 1.2 - 2.4 * phase, el = .4 + .25 * Math.sin(Math.PI * phase)
   return { dir: [Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el)], bright: .78 + .22 * Math.sin(Math.PI * phase) }
 }
 
@@ -104,7 +104,8 @@ export function terrainLayer(s: Scene, phase: number, t: number, skip: Uint8Arra
       continue
     }
     const v = Math.max(0, Math.min(1, (.04 + 1.2 * light ** 1.15 + .55 * r * (.3 + light)) * s.fog[i]))
-    if (v < .07) continue
+    // below a fifth the dot would be a speck: the shadow side and the fogged foreground go dark instead
+    if (v < .2) continue
     val[k] = v; tone[k] = v >= .6 ? 2 : v >= .3 ? 1 : 0
   }
   const at = (u: number, v: number) => { const c = Math.round(u * (COLS - 1)), r = Math.round(v * (SUB.rows - 1)); return c >= 0 && r >= 0 && c < COLS && r < SUB.rows ? r * COLS + c : -1 }
