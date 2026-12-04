@@ -15,7 +15,7 @@ export const FLOORS = 10
 /** Car speed (floors/s) and acceleration (floors/s²); door travel, the shortest dwell, the reduced-motion hop (s). */
 const VMAX = 1.7, ACC = 2.4, DOOR = .55, DWELL = 1.3, HOP = .45
 /** Lobby x (card cells) where people wait, the car's door x, where a walker leaving the lobby vanishes, walking speed (cells/s). */
-export const WAIT_X = [22, 17], DOOR_X = 34, GONE_X = 8, WALK = 16
+export const WAIT_X = [20, 15], DOOR_X = 34, GONE_X = 8, WALK = 16
 const MAX_RIDERS = 3
 
 export const enum Phase { Idle, Move, Opening, Dwell, Closing }

@@ -75,6 +75,7 @@ export const catalog: readonly CatalogRow[] = [
   ['next-train', '68ra3pbs', 'departures'],
   ['line-map', 'gd32jmky', 'departures'],
   ['service', '287shwxy', 'departures'],
+  ['lift', 'n89b1t44', 'departures'],
   ['inst-cutoff', '0n5ej50v', 'instrument'],
   ['inst-resonance', '1j2grtj0', 'instrument'],
   ['inst-level', '9k01srer', 'instrument'],
