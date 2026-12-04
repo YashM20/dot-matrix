@@ -130,6 +130,11 @@ gameChecks(assert)
   const { lockChecks } = await import('./levels-hud')
   lockChecks(assert)
 }
+// #533) SECTOR LIGHT: attract purity, the one red and the red lamp, the flash characters, boat and lantern input, reduced motion, frame budget (scripts/light-sector.ts)
+{
+  const { sectorChecks } = await import('./light-sector')
+  sectorChecks(assert)
+}
 // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board (scripts/nca/checks.ts)
 ncaChecks(assert)
 // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board (scripts/algorithms.ts)

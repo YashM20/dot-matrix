@@ -87,7 +87,8 @@ function input(ctx: WidgetContext, still: boolean) {
 export function beamsAt(t: number, still: boolean): { beams: number[]; glare: number } {
   const p = PATTERNS[S.pattern], h = still ? STILL_H : headingAt(t), beams: number[] = []
   for (let k = 0; k < p.n; k++) beams.push((((h - k * p.gap) % TAU) + TAU) % TAU)
-  const glare = Math.min(1, beams.reduce((a, b) => a + Math.exp(-((angDiff(b, TO_VIEWER) / .2) ** 2)), 0))
+  // each beam is its own flash: the glare is the brightest one, so a group's flashes stay apart
+  const glare = beams.reduce((a, b) => Math.max(a, Math.exp(-((angDiff(b, TO_VIEWER) / .2) ** 2))), 0)
   return { beams, glare }
 }
 
@@ -95,6 +96,8 @@ export function beamsAt(t: number, still: boolean): { beams: number[]; glare: nu
 const LAMP_BOX: [number, number, number, number] = [2 * TX - 14, 14, 30, 26]
 const BAY_BOX: [number, number, number, number] = [2 * BAY.x0, 2 * BAY.y0, 2 * (BAY.x1 - BAY.x0), 2 * (BAY.y1 - BAY.y0)]
 
+/** The boat's waterline as last drawn (lattice cells), for the checks. */
+let drawn: [number, number] = [0, 0]
 export function sectorLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing
   input(ctx, still)
@@ -103,6 +106,7 @@ export function sectorLayers(ctx: WidgetContext): Layer[] {
   const { beams, glare } = beamsAt(t, still)
   const s = { t, beams, glare, boat: [bx, by + bob] as [number, number], pitch }
   paint(s)
+  drawn = s.boat
   const clock = still ? 0 : ctx.t
   return [
     layer(T.text(PATTERNS[S.pattern].text, 143, 0, { align: 'right' }), 'mid'),
@@ -130,4 +134,4 @@ export const lightSector: WidgetPreset = {
 /** The board's sector light cards (the worker stub has none). */
 export const sectorCards: WidgetPreset[] = [lightSector]
 /** The visitor's state, for the checks. */
-export const sectorState = () => ({ own: S.own, pos: [...S.pos] as [number, number], pattern: S.pattern })
+export const sectorState = () => ({ own: S.own, pos: [...S.pos] as [number, number], pattern: S.pattern, boat: [...drawn] as [number, number] })
