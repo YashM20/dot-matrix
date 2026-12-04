@@ -25,7 +25,7 @@ export interface View extends Scene { p: number; tilt: number; pick: number; foc
 
 const sites = (pts: Pt[], size: number, tone: Tone): Layer => ({ field: () => 1, sites: pts, size, tone })
 /** The funnel: two walls of dots that hold the waiting balls over the throat. */
-const WALL: Pt[] = [-1, 1].flatMap(s => along([[CX + s * 3.6, THROAT[1] + 1.6], [CX + s * 15, THROAT[1] - 7]], 2.6))
+const WALL: Pt[] = [-1, 1].flatMap(s => along([[CX + s * 3.6, THROAT[1] + 1.6], [CX + s * 13, THROAT[1] - 6.4]], 2.6))
 /** Where the waiting balls sit in the hopper, throat first. */
 const HOPPER: Pt[] = [[0, 0], [-1.4, -2.5], [1.4, -2.5], [-2.8, -5], [0, -5], [2.8, -5]].map(([x, y]) => [THROAT[0] + x * PITCH / 1.4, THROAT[1] + y])
 /** The floor: an even dotted rule under the bins, like the board's axes, so a lone ball in an outer bin reads as data. */

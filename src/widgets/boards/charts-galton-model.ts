@@ -13,7 +13,7 @@ export type Pt = [number, number]
 /** The board's centre column, the peg pitch across (a bin's width too) and down, the top peg's row, the peg rows, the bins. */
 export const CX = 72, D = 10, DY = 5, Y0 = 22, ROWS = 12, BINS = ROWS + 1
 /** Site sizes of a peg and a ball, the stack's pitch, balls across a bin, the bottom ball's row and the stack's rows. */
-export const PEG = 1.8, BALL = 2.4, PITCH = 2.8, COLS = 3, FLOOR = 139, LEVELS = 21
+export const PEG = 2, BALL = 2.7, PITCH = 2.8, COLS = 3, FLOOR = 139, LEVELS = 21
 /** Balls a bin holds. */
 export const CAP = COLS * LEVELS
 /** A ball touching a peg sits this far above the peg's centre. */
