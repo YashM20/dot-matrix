@@ -219,7 +219,11 @@ export function sampleLayersInto(layers: Layer[], grid: GridConfig, style: DotSt
   return buf
 }
 
-/** One coordinate of a site's merge key: the integer behind `x.toFixed(2)`, negatives (incl. "-0.00") mapped below 0. */
+/**
+ * One coordinate of a site's merge key: the integer behind `x.toFixed(2)`, negatives (incl. "-0.00") mapped below 0.
+ * A site on an odd eighth of a cell (0.125, 0.375, …) is an exact rounding tie here and takes the slow `toFixed` path,
+ * so a card with thousands of moving sites should put them on quarter cells (CROWD's heads, #513).
+ */
 function hundredths(x: number): number {
   const m = Math.abs(x) * 100
   let n = Math.round(m)
