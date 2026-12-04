@@ -3,7 +3,8 @@
  * the light doesn't change is worked out once: the ground point it shows, its normal, ridge or gully, snow and how far
  * the foreground fog darkens it. Each frame then lights the sites under the sun: the normal against the sun, cast
  * shadows (cached per step of the sun), drifting cloud shadows. Lit rock comes up to full size, the shadow side drops
- * near dark, and the snow cap stays the brightest tone with its shadow side a step down.
+ * near dark; rock keeps to the two lower tones, so the snow cap (white, its shadow side a step down) always stands
+ * two steps above it.
  */
 import type { Field, Layer, Tone } from '../../engine/types'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
@@ -13,11 +14,14 @@ import { fineAt, fitView, heightAt, normalAt, peakOf, project, reliefAt, shadowA
 export const LAT = 2, TOP = 16, ROWS = 42
 const SUB = latticeGrid({ cols: 144, rows: 144 }, LAT, [0, TOP])
 export const COLS = SUB.cols
-/** The camera: standing north-north-east of the summit, low, the cone filling the map. */
-const HOME: View = { az: .35, tilt: .15, cols: COLS, rows: ROWS, cx: 0, cy: 0, scale: 1, exag: 1.3, dist: 90 }
-const ZOOM = 2.7, HEAD = 6
+/**
+ * The camera: north-north-east of the summit (the Yoshida side faces it), low and far, with a long lens, so the two
+ * flanks match in the silhouette and the top stays narrow; heights × 1.7 give the cone its steep, concave flanks.
+ */
+const HOME: View = { az: .2, tilt: .08, cols: COLS, rows: ROWS, cx: 0, cy: 0, scale: 1, exag: 1.7, dist: 200 }
+const ZOOM = 1.6, HEAD = 9
 /** Snow lies above about 2,850 m, lower in the gullies and higher on the ridges, with a ragged edge. */
-const SNOW = 2850
+const SNOW = 2950
 
 export interface Scene {
   peak: Peak
@@ -39,9 +43,10 @@ function noise(x: number, y: number): number {
 }
 
 let scene: Scene | null = null
-export function sceneOf(): Scene {
-  if (scene) return scene
-  const peak = peakOf('fuji'), pr = project(peak, fitView(peak, HOME, 0, HEAD, ZOOM)), list: number[] = []
+export const sceneOf = (): Scene => (scene ??= buildScene(HOME, ZOOM, HEAD))
+/** The scene through camera `home`, zoomed so the summit sits `head` sites down (`sceneOf` is the card's). */
+export function buildScene(home: View, zoom: number, head: number): Scene {
+  const peak = peakOf('fuji'), pr = project(peak, fitView(peak, home, 0, head, zoom)), list: number[] = []
   for (let k = 0; k < COLS * ROWS; k++) if (pr.gx[k] === pr.gx[k]) list.push(k)
   const n = list.length, s: Scene = {
     peak, pr, sites: Int32Array.from(list),
@@ -49,14 +54,20 @@ export function sceneOf(): Scene {
     gx: new Float32Array(n), gy: new Float32Array(n),
   }
   list.forEach((k, i) => {
-    const x = pr.gx[k], y = pr.gy[k], [a, b, c] = normalAt(peak, x, y, HOME.exag), r = reliefAt(peak, x, y), row = Math.floor(k / COLS)
+    const x = pr.gx[k], y = pr.gy[k], [a, b, c] = normalAt(peak, x, y, home.exag), r = reliefAt(peak, x, y), row = Math.floor(k / COLS)
     s.nx[i] = a; s.ny[i] = b; s.nz[i] = c; s.relief[i] = Math.max(-1, Math.min(1, .5 * r + .8 * fineAt(peak, x, y))); s.gx[i] = x; s.gy[i] = y
     s.snow[i] = heightAt(peak, x, y) > SNOW + 520 * r + 160 * (noise(x / 2.2, y / 2.2) - .5) ? 1 : 0
     // the foreground falls off into the dark: the lower third of the map fades toward its bottom edge
     const u = Math.max(0, (row - ROWS * .68) / (ROWS * .32))
     s.fog[i] = 1 - .85 * u * u * (3 - 2 * u)
   })
-  return (scene = s)
+  return s
+}
+/** Per screen column, the first row with ground (ROWS where there is none): the mountain's silhouette. */
+export function silhouette(s: Scene): Int16Array {
+  const out = new Int16Array(COLS).fill(ROWS)
+  for (const k of s.sites) { const c = k % COLS, r = Math.floor(k / COLS); if (r < out[c]) out[c] = r }
+  return out
 }
 
 /** The sun for a phase of its 30 s crossing: from the viewer's left round behind the viewer to the right, low. */
@@ -98,15 +109,17 @@ export function terrainLayer(s: Scene, phase: number, t: number, skip: Uint8Arra
     const c = noise((s.gx[i] + ox) / 11, (s.gy[i] + oy) / 11), cloud = c < .58 ? 0 : Math.min(1, (c - .58) / .12)
     const light = lam * (1 - .92 * sh[i]) * (1 - .6 * cloud) * bright, r = s.relief[i]
     if (s.snow[i]) {
-      // snow keeps the gully streaks: ridges catch the light, gullies sit a step down
-      const v = Math.max(.34, Math.min(1, (.42 + .5 * light + .4 * r) * s.fog[i]))
+      // the cap: white where the sun reaches it, a step down where it doesn't, never small, so its edge stays crisp;
+      // ridges catch the light and gullies sit lower, so the streaks show
+      const v = Math.max(.6, Math.min(1, .62 + .4 * light + .3 * r))
       val[k] = v; tone[k] = lam > .06 && sh[i] < .5 ? 3 : 2
       continue
     }
+    // rock stays two tone steps under the cap at any sun: mid where lit, faint in shadow, the light in its size
     const v = Math.max(0, Math.min(1, (.04 + 1.2 * light ** 1.15 + .55 * r * (.3 + light)) * s.fog[i]))
     // below a fifth the dot would be a speck: the shadow side and the fogged foreground go dark instead
     if (v < .2) continue
-    val[k] = v; tone[k] = v >= .6 ? 2 : v >= .3 ? 1 : 0
+    val[k] = v; tone[k] = v >= .36 ? 1 : 0
   }
   const at = (u: number, v: number) => { const c = Math.round(u * (COLS - 1)), r = Math.round(v * (SUB.rows - 1)); return c >= 0 && r >= 0 && c < COLS && r < SUB.rows ? r * COLS + c : -1 }
   const field: Field = (u, v) => { const k = at(u, v); return k < 0 ? 0 : val[k] }

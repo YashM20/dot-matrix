@@ -17,7 +17,7 @@ import { layer, type WidgetPreset } from '../types'
 import { clock, marching, rr, ui } from '../dot-controls'
 import { T, grouped, tile, type Pt } from './world-kit'
 import { heightAt } from './world-trail-terrain'
-import { COLS, LAT, ROWS, TOP, sceneOf, terrainLayer, type Scene } from './world-trail-scene'
+import { COLS, LAT, ROWS, TOP, sceneOf, silhouette, terrainLayer, type Scene } from './world-trail-scene'
 
 const SUN_S = 30, WALK_S = 24, REST_S = 4
 /** The still under reduced motion: sun phase and the share of the trail walked. */
@@ -72,17 +72,30 @@ function clearAround(p: Pt, r: number) {
     if (i >= 0 && j >= 0 && i < COLS && j < ROWS && Math.hypot(i * LAT - p[0], TOP + j * LAT - p[1]) < r) skip[j * COLS + i] = 1
 }
 
-/** The sun's track across the sky and the sun on it, where no ground stands in front. */
-function sky(s: Scene, phase: number): Layer[] {
-  const cx = 72, cy = TOP + 60, rx = 64, ry = 50, a = (u: number) => -1.25 + 2.5 * u, ground = (q: Pt) => {
-    const k = Math.round((q[1] - TOP) / LAT) * COLS + Math.round(q[0] / LAT)
-    return k >= 0 && k < COLS * ROWS && s.pr.gx[k] === s.pr.gx[k]
+/** Clear sky the sun keeps between its ring and the mountain, in cells. */
+const SKY_GAP = 11
+let skyline: Float32Array | null = null
+/** Per card column, the highest ground within the sun's reach on either side (card row). */
+function skylineOf(s: Scene): Float32Array {
+  if (skyline) return skyline
+  const sil = silhouette(s), out = new Float32Array(144)
+  for (let x = 0; x < 144; x++) {
+    let y = TOP + ROWS * LAT
+    for (let c = Math.max(0, Math.floor((x - 6) / LAT)); c <= Math.min(COLS - 1, Math.ceil((x + 6) / LAT)); c++) y = Math.min(y, TOP + sil[c] * LAT)
+    out[x] = y
   }
-  const sun: Pt = [cx + rx * Math.sin(a(phase)), cy - ry * Math.cos(a(phase))], track: Pt[] = []
-  for (let u = 0; u <= 1.0001; u += .025) { const q: Pt = [cx + rx * Math.sin(a(u)), cy - ry * Math.cos(a(u))]; if (!ground(q) && Math.hypot(q[0] - sun[0], q[1] - sun[1]) > 6) track.push(q) }
-  const out = [layer(T.dots(track, .7), 'faint')]
-  if (!ground(sun)) out.push(layer(T.dots([sun], 4.2), 'value'), layer(T.dotRing(sun[0], sun[1], 4.8, { spacing: 2.2, size: .7 }), 'idle'))
-  return out
+  return (skyline = out)
+}
+/** Where the sun is at `u` (0 … 1 across): on an arc over the peak, lifted wherever the mountain comes within SKY_GAP. */
+export function sunPoint(s: Scene, u: number): Pt {
+  const x = 10 + 124 * u, arc = TOP + 64 - 50 * Math.sqrt(Math.max(0, 1 - ((x - 72) / 66) ** 2))
+  return [x, Math.max(TOP + 3, Math.min(arc, skylineOf(s)[Math.round(x)] - SKY_GAP))]
+}
+/** The sun's track across the sky and the sun on it, always in open sky. */
+function sky(s: Scene, phase: number): Layer[] {
+  const sun = sunPoint(s, phase), track: Pt[] = []
+  for (let u = 0; u <= 1.0001; u += .025) { const q = sunPoint(s, u); if (Math.hypot(q[0] - sun[0], q[1] - sun[1]) > 6) track.push(q) }
+  return [layer(T.dots(track, .7), 'faint'), layer(T.dots([sun], 4.2), 'value'), layer(T.dotRing(sun[0], sun[1], 4.8, { spacing: 2.2, size: .7 }), 'idle')]
 }
 
 /** The elevation profile under the map, its readout row, and the cursor at the hiker. */
@@ -130,10 +143,7 @@ export const worldTrail: WidgetPreset = {
     const out: Layer[] = [terrainLayer(s, sun, t, skip), ...sky(s, sun)]
     out.push(layer(T.dots(dots.filter(q => q.d > walk * total).map(q => q.at), 1.1), 'idle'), layer(T.dots(dots.filter(q => q.d <= walk * total).map(q => q.at), 1.2), 'value'))
     if (hiker) out.push(layer(T.dots([hiker], 3.6), 'active'))
-    // the summit: a tick and its height in 5 × 7 type
-    // the summit's height on the name row, a tick over the summit pointing at it
-    const [sx, sy] = (() => { const [x, y] = s.pr.project(p.summit[0], p.summit[1], p.top); return [x * LAT, TOP + y * LAT] })()
-    out.push(layer(T.dots([[sx, sy - 3], [sx, sy - 5.2]], .9), 'value'))
+    // the summit's height sits on the name row (the sun crosses the sky right over the summit, so no tick there)
     out.push(layer(T.text(p.data.name, 1, 10), 'value'), layer(T.text(`${grouped(p.data.summitM)} M`, 143, 10, { align: 'right' }), 'idle'))
     out.push(...profile(s, walk))
     out.push(layer(T.text(p.data.trail, 1, 135), 'idle'), layer(T.text(`${km(walk * total)}/${km(total)} KM`, 143, 135, { align: 'right' }), 'mid'))

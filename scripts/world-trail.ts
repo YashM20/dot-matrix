@@ -31,7 +31,7 @@ interface PeakSpec {
   lead?: { file: string; ids: number[] }
 }
 const PEAKS: PeakSpec[] = [
-  { id: 'fuji', name: 'MOUNT FUJI', summit: 'KENGAMINE', summitM: 3776, trail: 'YOSHIDA TRAIL', place: 'JAPAN', lat: 35.372, lon: 138.731, km: 15, tile: 'N35E138.hgt.gz', osm: 'fuji.json', route: 'relation', lead: { file: 'fuji5.json', ids: [110252407, 110253559] } },
+  { id: 'fuji', name: 'MOUNT FUJI', summit: 'KENGAMINE', summitM: 3776, trail: 'YOSHIDA TRAIL', place: 'JAPAN', lat: 35.3606, lon: 138.7274, km: 15, tile: 'N35E138.hgt.gz', osm: 'fuji.json', route: 'relation', lead: { file: 'fuji5.json', ids: [110252407, 110253559] } },
 ]
 
 // ── the elevation tile ───────────────────────────────────────────────────────

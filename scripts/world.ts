@@ -10,7 +10,8 @@
  * - Loading: a feed with nothing cached reads LOADING (its pending key) from the start until its first answer.
  * - Cards: one red each in every state; no two words overlap (every quake picked, both ISS views, long places); the
  *   quake picker snaps a tap to the nearest quake, hovering the map previews it, and the arrows clamp to the day's
- *   quakes; the frame time (warn-only); the Fuji tile and trail are sane and the hiker shows all the way up (#465).
+ *   quakes; the frame time (warn-only); the Fuji tile and trail are sane, the hiker shows all the way up, the cone is
+ *   symmetric with a narrow top, and the snow cap sits two tones above the sunlit rock (#465).
  * Fake env, no network. Called from verify.ts (`worldChecks(assert)`); also alone: `pnpm exec tsx scripts/world.ts`.
  */
 import { ShapeError } from '../src/data/parse'
@@ -28,6 +29,7 @@ import { isLand } from '../src/widgets/boards/world-land'
 import { worldBoard } from '../src/widgets/boards/world'
 import { worldTrail } from '../src/widgets/boards/world-trail'
 import { peakOf } from '../src/widgets/boards/world-trail-terrain'
+import { COLS, ROWS, sceneOf, silhouette, sunAt, terrainLayer } from '../src/widgets/boards/world-trail-scene'
 import { worldIss } from '../src/widgets/boards/world-iss'
 import { QMAP, worldQuakes } from '../src/widgets/boards/world-quakes'
 import { onMap } from '../src/widgets/boards/world-kit'
@@ -189,6 +191,28 @@ export async function worldChecks(assert: Assert) {
       `top ${Math.round(fuji.top)}, start ${Math.round(fuji.elev[0])}, end ${Math.round(fuji.elev[fuji.elev.length - 1])}, ${Math.round(walked)} m`)
     const hidden = Array.from({ length: 41 }, (_, i) => i / 40).filter(w => worldTrail.layers({ t: 0, data: { walk: w, sun: .3 } }).filter(l => l.tone === 'active').length !== 1)
     assert('world: the hiker is on screen at every point of the trail', !hidden.length, hidden.join())
+    // it reads as Fuji's cone: the two flanks match in the silhouette, the flat top is narrow and centred
+    const sc = sceneOf(), sil = silhouette(sc), crest = Math.min(...sil), flat = sil.reduce((n, r) => n + (r === crest ? 1 : 0), 0)
+    // the cone's axis: the median middle of the silhouette at the heights below the crest (the crater rim is uneven)
+    const centres = Array.from({ length: 18 }, (_, j) => { const r = crest + 3 + j, l = sil.findIndex(v => v <= r); return (l + sil.findLastIndex(v => v <= r)) / 2 }).sort((a, b) => a - b)
+    const mid = centres[9], at = (x: number) => { const i = Math.floor(x), f = x - i; return sil[i] * (1 - f) + sil[Math.min(COLS - 1, i + 1)] * f }, gaps: number[] = []
+    for (let d = 2; d <= 22; d++) if (mid - d >= 0 && mid + d < COLS - 1) gaps.push(Math.abs(at(mid - d) - at(mid + d)))
+    const asym = gaps.reduce((a, b) => a + b, 0) / gaps.length
+    assert("world: the trail card's cone is near-symmetric (flank rows at matching offsets ≤ 1 apart on average, ≤ 3 at worst), its top narrow (≤ 15% of the width) and centred",
+      asym <= 1 && Math.max(...gaps) <= 3 && flat <= COLS * .15 && Math.abs(mid - (COLS - 1) / 2) <= 3, `mean ${asym.toFixed(2)}, worst ${Math.max(...gaps).toFixed(1)}, top ${flat}/${COLS}, axis column ${mid}`)
+    // the snow cap stands two tone steps above the sunlit rock below it, at every sun
+    const TONE = ['faint', 'mid', 'idle', 'value'], caps: string[] = []
+    for (const ph of [0, .25, .5, .75, 1]) {
+      const L = terrainLayer(sc, ph, 0, new Uint8Array(COLS * ROWS)), rows = L.field.cells!.rows, { dir } = sunAt(ph), sum = [0, 0], n = [0, 0]
+      sc.sites.forEach((k, i) => {
+        if (sc.nx[i] * dir[0] + sc.ny[i] * dir[1] + sc.nz[i] * dir[2] <= .06) return
+        const tone = L.toneOf!(0, (k % COLS) / (COLS - 1), Math.floor(k / COLS) / (rows - 1))
+        if (tone) { sum[sc.snow[i]] += TONE.indexOf(tone); n[sc.snow[i]]++ }
+      })
+      const rock = sum[0] / n[0], cap = sum[1] / n[1]
+      if (!(cap - rock >= 2)) caps.push(`sun ${ph}: cap ${cap.toFixed(2)}, rock ${rock.toFixed(2)}`)
+    }
+    assert("world: the trail card's snow cap beats the sunlit rock by two tone steps at every sun", !caps.length, caps.join('; '))
   } finally {
     globalThis.Date = Real
   }
