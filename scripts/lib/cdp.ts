@@ -66,6 +66,10 @@ export interface Page {
 
 /** Release flag overrides by id (src/site/flags.ts): `true` on, `false` off, `null` drops a saved one. */
 export type Flags = Record<string, boolean | null>
+/** What `launch` seeds on every page: the probe defaults `{ make: true, lab: true }` with `flags` over them (`null`
+ *  leaves a flag out of the seed, so the page gets the visitor's value). */
+export const seedFlags = (flags?: Flags): Record<string, boolean> =>
+  Object.fromEntries(Object.entries({ make: true, lab: true, ...flags }).filter((e): e is [string, boolean] => e[1] !== null))
 
 export interface LaunchOptions {
   /** Show real scrollbars (Chrome runs with `--hide-scrollbars` otherwise), so a `100vw` width that ignores the
@@ -156,7 +160,7 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   // the app's test-only globals (src/lib/testHooks.ts) exist in a production build only when a probe asks for them
   // MAKE and the lab are behind flags that are off by default (src/site/flags.ts); the probes test them, so each page
   // starts with both on. Seeds fill only flags the page hasn't saved, so the probe's own choice (`setFlag`) wins.
-  const seed = JSON.stringify(Object.fromEntries(Object.entries({ make: true, lab: true, ...opts.flags }).filter(([, v]) => v !== null)))
+  const seed = JSON.stringify(seedFlags(opts.flags))
   const flagsOn = `try{var k='dot480:flags',o=JSON.parse(localStorage.getItem(k)||'{}'),s=${seed};for(var f in s)if(!(f in o))o[f]=s[f];localStorage.setItem(k,JSON.stringify(o))}catch(e){}`
   // `testHooks: false` opens the page as a visitor's: no probe flag (the seeded flags still apply)
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${opts.testHooks !== false ? 'globalThis.__DOT_PROBE__ = true;' : ''}${flagsOn}` })

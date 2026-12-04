@@ -7,7 +7,8 @@
  * Each item is `route@width[@theme][@option...]`; the route's leading slash is optional (`browse/@1280`, `@390` for home). Widths up to 600 are a phone (844 px tall, touch), wider ones a desktop
  * (900 px tall). Theme is `dark`, `light` or a full `<scheme>_<accent>` name (src/site/theme/names.ts); default
  * `dark_signal`. Options, from a fixed list (no script comes from the input): `2x` (device scale 2), `xray` (the
- * xray flag on), `make` (the make flag on: MAKE and its blog guide, #77), `more` (click the widget page's MORE), `card-more` (click the first card row's MORE; the shot is the
+ * xray flag on), `make` (the make flag on: MAKE and its blog guide, #77), `lab` (the lab flag on); every other flag keeps the visitor's
+ * value (scripts/ci/shot-flags.ts, #524), `more` (click the widget page's MORE), `card-more` (click the first card row's MORE; the shot is the
  * viewport, the row in its middle), `other-tab` (another tab saves the editor's document, so the two-tab note shows),
  * `display` (the header's DISPLAY ▾ menu), `theme` (the header's THEME popover), `bar-theme` (the site bar's THEME popover on
  * the blog, a post or a legal page, #34), `tools` (the phone TOOLS sheet,
@@ -43,6 +44,7 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
+import { SHOT_SEED, shotFlags } from './shot-flags'
 import { ACCENTS, SCHEMES } from '../../src/site/theme/names'
 
 const argv = process.argv.slice(2)
@@ -50,7 +52,7 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
 const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
@@ -211,7 +213,7 @@ const server = await serveDist(4318)
 /** One Chrome at a time; `press` needs one with a mouse (the runner's has no fine pointer), so it reopens for it. */
 let page: Page, mouse = false
 const open = async (m: boolean) => {
-  page = await launch(1280, 900, { mouse: m }); mouse = m
+  page = await launch(1280, 900, { mouse: m, flags: SHOT_SEED }); mouse = m
   // `load-failed`: while Fetch is on, every paused request (a board chunk) is answered 404, as after a new deploy
   page.on('Fetch.requestPaused', e => { void page.cdp('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {}) })
 }
@@ -227,7 +229,7 @@ try {
     // the stored theme, set on the site's origin before the page loads
     await page.cdp('Page.navigate', { url: `${server.url}favicon.svg` }); await sleep(150)
     await page.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme: it.scheme, accent: it.accent }))})`).catch(() => {})
-    await page.setFlags({ xray: it.opts.includes('xray') || it.opts.includes('xray-dot') ? true : null, make: it.opts.includes('make') ? true : null }).catch(() => {})
+    await page.setFlags(shotFlags(it.opts)).catch(() => {})
     await page.js(it.opts.includes('pro') ? `localStorage.setItem('dot480:pro', 'on')` : `localStorage.removeItem('dot480:pro')`).catch(() => {})
     await page.js('window.__shotOld = 1').catch(() => {})
     if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })

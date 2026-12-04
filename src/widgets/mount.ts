@@ -190,6 +190,17 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     apply(releaseValue(c)); refresh()
   }
   const onLeave = () => { if (!drag && hover) { hover = undefined; refresh() } }
+  // a held key (#524): Space or Enter keeps a button down until the key comes up or focus leaves, as a held pointer
+  // does; a quick tap still stays down 120 ms, so a card that reads presses per frame sees it
+  // the pending release is kept, so a key that goes down again inside a tap's 120 ms cancels it (else it would let go of
+  // the new hold early)
+  let held: { c: Control; at: number } | null = null, release = 0
+  const letGo = () => {
+    if (!held) return
+    const { c, at } = held
+    held = null
+    release = win.setTimeout(() => apply(releaseValue(c)), Math.max(0, 120 - (Date.now() - at))) as unknown as number
+  }
   const onKey = (e: KeyboardEvent) => {
     const cs = controls()
     if (!cs.length) return
@@ -202,11 +213,15 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     if (!c) return
     const v = keyValue(c, Number(baseData()[c.key] ?? c.min ?? 0), e.key)
     if (v === null) return
-    e.preventDefault(); apply({ [c.key]: v })
-    if (c.kind === 'button') win.setTimeout(() => apply(releaseValue(c)), 120)
+    e.preventDefault()
+    if (c.kind !== 'button') { apply({ [c.key]: v }); return }
+    if (e.repeat || held) return
+    clearTimeout(release)
+    held = { c, at: Date.now() }; apply({ [c.key]: v })
   }
+  const onKeyUp = (e: KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') letGo() }
   const onFocus = () => { if (!focus && controls().length) { focus = controls()[0].key; refresh() } }
-  const onBlur = () => { if (focus) { focus = undefined; refresh() } }
+  const onBlur = () => { letGo(); if (focus) { focus = undefined; refresh() } }
   function wireInput() {
     const interactive = controls().length > 0
     host.setAttribute('role', interactive ? 'group' : 'img')
@@ -218,6 +233,7 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
   host.addEventListener('pointercancel', onUp)
   host.addEventListener('pointerleave', onLeave)
   host.addEventListener('keydown', onKey)
+  host.addEventListener('keyup', onKeyUp)
   host.addEventListener('focus', onFocus)
   host.addEventListener('blur', onBlur)
 
@@ -247,11 +263,12 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     get data() { return baseData() },
     get mode() { return mode },
     destroy() {
-      unsub?.(); clearTimeout(minute); if (raf) win.cancelAnimationFrame(raf)
+      unsub?.(); clearTimeout(minute); clearTimeout(release); if (raf) win.cancelAnimationFrame(raf)
       io?.disconnect(); ro?.disconnect(); rmq?.removeEventListener?.('change', onRmq)
       host.removeEventListener('pointermove', onMove); host.removeEventListener('pointerdown', onDown)
       host.removeEventListener('pointerup', onUp); host.removeEventListener('pointercancel', onUp)
       host.removeEventListener('pointerleave', onLeave); host.removeEventListener('keydown', onKey)
+      host.removeEventListener('keyup', onKeyUp)
       host.removeEventListener('focus', onFocus); host.removeEventListener('blur', onBlur)
       svgBox.remove(); canvas.remove()
     },

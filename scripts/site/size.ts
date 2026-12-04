@@ -129,6 +129,11 @@ if (!board) for (const [mark, what] of [[/uniform vec4 uPalette/, 'the WebGL dot
   const hits = m.files.filter(({ f }) => mark.test(readFileSync(join(dist, 'assets', f), 'utf8'))).map(x => x.f)
   if (hits.length) { console.error(`${what} is in first load (${hits.join(', ')})`); if (check) failed = true }
 }
+// dev-only code (#524): the input latency probe (src/hooks/latencyProbe.ts) by its window global or by `resolveMarks` as
+// minified (`m.length=0,m.push(...k.slice(-64))`). Read in the shipped chunks: the module report above lists modules by
+// their code before minification, so it still names this one after the minifier dropped all of it
+const devIn = board ? [] : m.files.filter(({ f }) => /__dotLatency|\.length=0,[\w$]+\.push\(\.\.\.[\w$]+\.slice\(-64\)\)/.test(readFileSync(join(dist, 'assets', f), 'utf8'))).map(x => x.f)
+if (devIn.length) { console.error(`the dev-only input latency probe (src/hooks/latencyProbe.ts) is in first load (${devIn.join(', ')})`); if (check) failed = true }
 // code that never ships in any worker chunk: the squares GL join program (Q1.7: the worker rasterizes on Canvas only)
 // and the pond's glyph alphabet (L1: pond cards are main-thread only, the worker build stubs the board)
 if (showWorker && m.worker) for (const [mark, what] of [['uJointO', 'the squares GL join program'], ['EDGE3', 'the pond glyph alphabet']]) {

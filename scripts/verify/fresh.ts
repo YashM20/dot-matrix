@@ -5,14 +5,15 @@
  *  - a tag shows for the current release, the one before it and anything newer, never older; NEW wins over UPDATED;
  *  - at the build floor a card listed only under an older release has no tag; the current release lists its new
  *    cards under ADDED, and each is NEW;
- *  - ALL lists NEW and UPDATED first in its TAG menu and takes `?tag=new` from the address.
+ *  - ALL lists NEW and UPDATED first in its TAG menu and takes `?tag=new` from the address; UPDATED is listed exactly
+ *    while a card at the floor is UPDATED (#524).
  * Run alone: `pnpm exec tsx scripts/verify/fresh.ts`.
  */
 import { readFileSync } from 'node:fs'
 import { releases } from '../../src/changelog'
 import { catalog } from '../../src/widgets/catalog'
 import { addedIn, cardTag, compareVersions, taggedSlugs, tagSince, updatedIn } from '../../src/widgets/fresh'
-import { ROWS, TAG_OPTIONS, readFilters } from '../../src/components/browse/data'
+import { ROWS, TAG_OPTIONS, readFilters, rowsAt, tagMenu } from '../../src/components/browse/data'
 import { checker, type Assert } from '../lib/check'
 
 const VERSION = /^\d+\.\d+$/
@@ -56,6 +57,16 @@ export function freshChecks(assert: Assert) {
   assert('fresh: ALL carries a NEW card under the tag new', !!crest?.tags.includes('new'))
   assert('fresh: ALL lists NEW then UPDATED first in its TAG menu', TAG_OPTIONS[0]?.[0] === 'new' && TAG_OPTIONS[1]?.[0] === 'updated', TAG_OPTIONS.slice(0, 3).map(([t]) => t).join(', '))
   assert('fresh: ALL reads ?tag=new from the address', readFilters('?tag=new').tag === 'new' && readFilters('?tag=updated').tag === 'updated')
+
+  // UPDATED in ALL's TAG menu (#524): listed exactly while a card at the floor is UPDATED, so it leaves with the last
+  // rework in the window and comes back with the next one
+  const lists = (f: string) => tagMenu(rowsAt(f)).some(([t]) => t === 'updated')
+  const off = ['0', '0.19', '0.20', '0.21', '0.22', since, '99'].filter(f => lists(f) !== rowsAt(f).some(r => r.tags.includes('updated')))
+  assert('fresh: ALL lists UPDATED exactly while a card at the floor is UPDATED', !off.length, off.length ? `wrong at floor ${off.join(', ')}` : undefined)
+  assert('fresh: ALL lists UPDATED with a rework in the window (floor 0.19) and drops it with none (a floor past every release)', lists('0.19') && !lists('99'))
+  // 0.22's reworks were added in 0.20 and 0.21, so at today's build floor they show NEW (NEW wins); once 0.22 is the
+  // current release (floor 0.21), CREST shows UPDATED and the menu lists it again
+  assert('fresh: a 0.22 rework of a card added before the next floor brings UPDATED back (CREST at floor 0.21)', cardTag('lv-crest', '0.21') === 'updated' && lists('0.21'))
 }
 
 if (/verify[\\/]fresh\.ts$/.test(process.argv[1] ?? '')) {

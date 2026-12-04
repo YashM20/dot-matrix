@@ -16,6 +16,8 @@ import { paletteItems } from '../../src/components/palette/api'
 import { splitChunk, splitFrom } from '../../src/site/split'
 import { SPLIT_CHUNK, SPLIT_DEFAULT } from '../../src/engine/renderer/canvasSplit'
 import { checker, type Assert } from '../lib/check'
+import { seedFlags, type Flags } from '../lib/cdp'
+import { SHOT_SEED, shotFlags } from '../ci/shot-flags'
 
 export async function flagChecks(assert: Assert) {
   const deploy = readFileSync('docs/DEPLOY.md', 'utf8')
@@ -26,6 +28,7 @@ export async function flagChecks(assert: Assert) {
   await urlCheck(assert)
   await clackCheck(assert)
   splitCheck(assert)
+  shotCheck(assert)
 
   const xrayRow = (rows: readonly { keys: string; does: string }[]) => rows.some(r => /x-ray/i.test(r.does))
   const shellHasXray = () => shellHelp().some(([c]) => c.startsWith('xray'))
@@ -42,6 +45,30 @@ export async function flagChecks(assert: Assert) {
 }
 
 /** The `split` flag (#434): off by default, the number both draw paths pass to the renderer, and its palette rows. */
+/**
+ * CI shots show what a visitor sees (#524): the probes' launch seed turns MAKE and the lab on, and a shot that only
+ * dropped its overrides got both back from the seed on the next page. Replays the seed and the item's overrides on an
+ * empty store, the way the page does, and reads each flag as `src/site/flags.ts` would with no build value.
+ */
+function shotCheck(assert: Assert) {
+  const page = (seed: Flags | undefined, opts: readonly string[]) => {
+    const o: Record<string, boolean> = {}
+    for (const [f, v] of Object.entries(shotFlags(opts))) if (v !== null) o[f] = v
+    for (const [f, v] of Object.entries(seedFlags(seed))) if (!(f in o)) o[f] = v // the seed runs on every page, after the overrides
+    return Object.fromEntries(FLAGS.map(f => [f.id, o[f.id] ?? f.default]))
+  }
+  const visitor = Object.fromEntries(FLAGS.map(f => [f.id, f.default])), plain = page(SHOT_SEED, [])
+  const differ = FLAGS.filter(f => plain[f.id] !== visitor[f.id]).map(f => f.id)
+  assert('flags: a CI shot with no flag option has every flag at its visitor default (no MAKE or LAB)', !differ.length, differ.join(', '))
+  assert('flags: the shot options make, lab and xray-dot turn on just their flag', page(SHOT_SEED, ['make']).make && !page(SHOT_SEED, ['make']).lab
+    && page(SHOT_SEED, ['lab']).lab && !page(SHOT_SEED, ['lab']).make && page(SHOT_SEED, ['xray-dot']).xray)
+  assert('flags: the shot option other-tab turns MAKE on (its two-tab note is in MAKE)', page(SHOT_SEED, ['other-tab']).make)
+  assert('flags: the probes still start with MAKE and the lab on', page(undefined, []).make && page(undefined, []).lab)
+  const shots = readFileSync('scripts/ci/shots.ts', 'utf8')
+  assert('flags: scripts/ci/shots.ts launches with the shot seed and saves shotFlags per item',
+    /launch\([^)]*flags: SHOT_SEED/.test(shots) && shots.includes('setFlags(shotFlags(it.opts))'))
+}
+
 function splitCheck(assert: Assert) {
   const def = FLAGS.find(f => f.id === 'split'), row = () => paletteItems().map(i => i.id).filter(id => id.startsWith('a:split-'))
   const off = def?.default === false && !flag('split') && splitChunk() === 0 && SPLIT_DEFAULT === 0 && row().join() === 'a:split-on'
