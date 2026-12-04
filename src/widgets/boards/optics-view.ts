@@ -10,8 +10,9 @@
  * - the split circle: the sharp scene, its top half moved right by `split(d)` dots and its bottom half left, so the
  *   lamp post breaks at the split line and lines up when `d` reaches 0. The split line is a dark row across the circle;
  * - the microprism collar: a band of coarse sites round the circle (two rings of big dots, `collarSites`), each
- *   looking a little to one side when unsharp, so the band shimmers out of focus and turns smooth at focus. It is
- *   always a ring of bigger dots, so the reticle reads in every state; a fine ring outlines the split circle.
+ *   looking a little to one side when unsharp, so the band shimmers out of focus. At focus every site is the same
+ *   size (`EVEN`), so the collar reads as one even ring whatever the scene behind it, the split line its only break
+ *   (#514). It is always a ring of bigger dots, so the reticle reads in every state; a fine ring outlines the split circle.
  * Whole dots only: every move is a whole number of lattice dots, so the halftone stays on its grid.
  */
 import { clamp, hash01 } from '../../engine/math'
@@ -101,6 +102,8 @@ const FULL = .55
 export const split = (d: number) => Math.max(-5, Math.min(5, Math.round(d * 13)))
 /** Under this focus error the halves line up and the frame counts as sharp. */
 export const SHARP = .03
+/** The collar's sites at focus: one even ring, a step under the brightest sky. */
+export const EVEN = .66
 /** What a frame shows: the scene, its focus error (ring minus the scene's sharp point), the collar's shimmer phase. */
 export interface View { scene: number; d: number; shimmer: number }
 /** The lattice luma nearest card cell (x, y). */
@@ -108,7 +111,7 @@ const near = (a: Float32Array, x: number, y: number) =>
   a[Math.min(NY - 1, Math.max(0, Math.round((y - ORIGIN[1] + .5) / K - .5))) * NX + Math.min(NX - 1, Math.max(0, Math.round((x - ORIGIN[0] + .5) / K - .5)))]
 /**
  * The window's dots for view `v` into `out` (linear luma before `tone`; -1 dark), and the collar's sites into `ring`
- * (luma, never below a third, so the band always shows).
+ * (luma, never below a third, so the band always shows; `EVEN` all round at focus).
  */
 export function compose(v: View, out: Float32Array, ring: Float32Array): void {
   const L = levelsOf(v.scene), d = Math.abs(v.d) < SHARP ? 0 : v.d, a = Math.min(1, Math.abs(d) / FULL) * (BLUR.length - 1)
@@ -123,6 +126,6 @@ export function compose(v: View, out: Float32Array, ring: Float32Array): void {
   // the collar: each site a tiny prism looking a little to one side, alternating round the ring, when unsharp
   for (let j = 0; j < collarSites.length; j++) {
     const [x, y] = collarSites[j], side = ((j + v.shimmer) & 1) ? 1 : -1
-    ring[j] = Math.max(.34, m ? near(L[1], x + side * m * K, y + (m > 1 ? side * K : 0)) : near(sharp, x, y))
+    ring[j] = m ? Math.max(.34, near(L[1], x + side * m * K, y + (m > 1 ? side * K : 0))) : EVEN
   }
 }

@@ -99,6 +99,10 @@ export const clothes = (x0: number, y0: number, w: number, h: number, r: number,
   const folds = noise(x, y, 7, seed) * .6 + noise(x, y, 3, seed + 1) * .4, crease = Math.abs(Math.sin((x * .35 + y * .9 + 9 * noise(x, y, 11, seed + 2)) * .5))
   return (.09 + .1 * folds + (crease < .12 ? .05 : 0)) * clamp(-d / 2.5)
 }
+/** Densities of a `sprite`'s characters, over the bag's thin skin: cloth ('.' ':'), a body ('o'), a step up ('O'), metal ('#'). */
+const INK: Readonly<Record<string, number>> = { '.': .1, ':': .2, o: .4, O: .7, '#': .9 }
+/** A hand-made bitmap on the coarse lattice: one character per 2 × 2 cells, from (0, 0). */
+export const sprite = (rows: string[]): Dense => (x, y) => (x < 0 || y < 0 ? 0 : INK[rows[Math.floor(y / 2)]?.[Math.floor(x / 2)] ?? ' '] ?? 0)
 export const sum = (parts: Dense[]): Dense => (x, y) => { let s = 0; for (const p of parts) s += p(x, y); return s }
 /** `parts` moved by (dx, dy). */
 export const at = (dx: number, dy: number, part: Dense): Dense => (x, y) => part(x - dx, y - dy)

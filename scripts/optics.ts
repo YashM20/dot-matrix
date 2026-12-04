@@ -78,6 +78,9 @@ export function opticsChecks(assert: Assert): void {
   let faint = 0
   for (const d of [-.5, -.1, 0, .2, .5]) { compose({ scene: 1, d, shimmer: 1 }, out, ring); for (const v of ring) if (v < .33) faint++ }
   assert('optics: the microprism collar shows in every focus state, by day and at night', faint === 0, `${faint} faint sites`)
+  // #514: at focus the collar is one even ring, as bright below the split line as above it, whatever the scene
+  const uneven = scenes.map((_, k) => { compose({ scene: k, d: 0, shimmer: k & 1 }, out, ring); return Math.max(...ring) - Math.min(...ring) })
+  assert('optics: at focus the collar is one even ring, top and bottom alike, in every scene', uneven.every(u => u === 0), uneven.join(' '))
 
   // ── input ──
   // the keys: the ring moves on from where the loop had it, by the key's step
