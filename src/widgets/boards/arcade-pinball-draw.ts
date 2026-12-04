@@ -14,7 +14,9 @@ import type { Pin } from '../../game/pinball/sim'
 import { layer, type LatticeField } from '../types'
 
 const one = () => 1
-const sites = (pts: Pt[], size: number, v = 1): LatticeField => ({ field: v === 1 ? one : () => v, sites: pts, size })
+/** A site layer; points off the card (the walls run on below it, the ball drains past it) are dropped. */
+const onCard = ([x, y]: Pt) => x >= 0 && y >= 0 && x <= 143 && y <= 143
+const sites = (pts: Pt[], size: number, v = 1): LatticeField => ({ field: v === 1 ? one : () => v, sites: pts.every(onCard) ? pts : pts.filter(onCard), size })
 const L2 = (n: number) => Math.round((n - .5) / 2) * 2 + .5
 const key = (p: Pt) => `${p[0]},${p[1]}`
 
@@ -134,7 +136,7 @@ class Pack {
   add(pts: Pt[], size: number, tone: Tone, v = 1) {
     if (!pts.length) return
     const k = `${tone}|${size}|${v}`, l = this.m.get(k)
-    if (l) (l.sites as Pt[]).push(...pts); else this.m.set(k, layer(sites([...pts], size, v), tone))
+    if (l) (l.sites as Pt[]).push(...pts.filter(onCard)); else this.m.set(k, layer(sites([...pts], size, v), tone))
   }
   layers(): Layer[] { return [...this.m.values()] }
 }

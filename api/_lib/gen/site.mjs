@@ -1187,6 +1187,7 @@ var catalog = [
   ["arc-knock", "8jfa64zk", "arcade"],
   ["arc-hopline", "r46mf9z5", "arcade"],
   ["arc-poise", "43y6802r", "arcade"],
+  ["arc-pinball", "vdkqn5d4", "arcade"],
   ["optics-finder", "3fvkdnj9", "optics"]
 ];
 
