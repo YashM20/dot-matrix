@@ -4,18 +4,21 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-02)
+## Live run state: resume here (updated 2026-12-04)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per line of the checkpoint's tracking issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, the tracking issue, issue comments) is the source of truth.
 
-**Now: CP8 · 0.20 · Play, live data and guides is published (2026-12-02), and the breather is on.** Nothing new starts until the owner picks the next checkpoint. 0.20 is in `CHANGELOG.md` and the LOG tab. It shipped the chrome round (#38, #40, #34, #39, #41, #44, #405, #410, #411), the help sheet (#35), then ARCADE (#131), CREST on LEVELS (#311), reduced motion for games (#495), WORLD (#130), WORLD TREE (#454, #456), FRAMES (#457, #467, #468), the wallpaper maker (#133) and the three guides on the blog (#77).
+**Now: 0.21 is published (2026-12-04), and the breather is on.** Apart from the three lanes already running (below), nothing new starts until the owner picks what comes next. 0.21 is a release between checkpoints, with no milestone: six card ideas from Backlog, PINBALL on ARCADE (#463), the OPTICS board (#459), X-RAY BELT on MOSAIC (#461, with its fidelity pass #506), SUMMER CROSSING on FRAMES (#458), CROWD on KINETIC (#460) and MOUNTAIN TRAIL on WORLD (#465), plus card tags (#498), the FRAMES phone export and X-ray tip fix (#502) and the wallpaper probe fix (#501). It is in `CHANGELOG.md` and the LOG tab, and its six cards carry NEW tags.
+
+**Before that:** CP8 · 0.20 · Play, live data and guides was published on 2026-12-02 (`CHANGELOG.md` 0.20).
 
 **What's next:**
-- **The owner picks the next checkpoint** at this breather, from Backlog and the parked milestones. No CP9 is planned yet.
-- **Backlog**, by priority. It now holds seven card ideas from CP8 (#458 to #464). Plan and exit criteria: `docs/CHECKPOINTS.md`.
+- **The owner picks what comes next** at this breather, from Backlog and the parked milestones. No CP9 is planned yet.
+- **In flight for 0.22, outside the release:** the last two card ideas, the dot-matrix printer (#464) and the mecha HUD lock-on (#462), and the SQUARES AMMANN frame budget (#434). Their cards go under `'0.22'` in `src/widgets/fresh.ts`.
+- **Backlog**, by priority. Plan and exit criteria: `docs/CHECKPOINTS.md`.
 
-**Closed milestones:** CP1 to CP7. "Tixy gallery" and "Next phases" were reopened on Nov 16 as parked theme milestones (`docs/CHECKPOINTS.md`). CP1 to CP8 shipped as 0.13 to 0.20 (`CHANGELOG.md`); CP8 closes with its milestone after the breather.
+**Closed milestones:** CP1 to CP7. "Tixy gallery" and "Next phases" were reopened on Nov 16 as parked theme milestones (`docs/CHECKPOINTS.md`). CP1 to CP8 shipped as 0.13 to 0.20 (`CHANGELOG.md`), and 0.21 shipped between checkpoints; CP8 closes with its milestone after the breather.
 
 **Defaults on main:** MAKE, LAB and X-ray are off; likes (#169, #176) and opt-in PostHog analytics (#171) are on. The like button stays hidden while the likes API answers 404, and analytics needs `VITE_POSTHOG_PROJECT_TOKEN`. Trusted Types stays Report-Only, because the BotID challenge script writes a plain string to `srcdoc`. CI runs four parallel jobs behind the required `check + build` gate; PR pushes also run the affected browser probes (`docs/HARNESS.md`).
 
@@ -24,7 +27,7 @@
 **Waiting on the owner:**
 - #12: keep, slim or remove the device and hardware export.
 - #52: the permission request to the tixy maintainer (it blocks the ports).
-- The next checkpoint.
+- What comes after 0.21.
 
 The worktree rules (junction-safe cleanup) are in `docs/CHECKPOINTS.md`.
 
@@ -63,7 +66,7 @@ How the CP3 cards and the #36 additions were built. The release summary is `CHAN
 
 
 ## Status board (updated 2026-11-09)
-- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; CP8 (0.20, play, live data and guides) is published and closes after its breather; the owner picks what comes next. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
+- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; CP8 (0.20, play, live data and guides) is published and closes after its breather; 0.21 (six card ideas and card tags) shipped between checkpoints; the owner picks what comes next. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
 - Everything below is the round-1 and round-2 log, kept as written. Its "not merged" and "queued" notes predate PR #10 (round 2) and PR #78 (round 3), which merged that work.
 - [x] **E3 editor: editing on canvas** (on an agent worktree branch, based on `feat/round2` 0741d3b; `docs/EDITOR-PLAN.md` §4.2, §8.3). Not merged.
   - Sites handles: a ring's radius and sweep (the sweep snaps to the ring's own sites, so an arc ends on a dot of its track), a disc's radius, a line's ends; whole cells.

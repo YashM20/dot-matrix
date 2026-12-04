@@ -346,6 +346,9 @@ shareChecks(assert)
 {
   const { squaresChecks } = await import('./squares')
   squaresChecks(assert)
+  // the split fill (#434): every dot once, no device pixel from two fills (scripts/verify/canvas-split.ts)
+  const { canvasSplitChecks } = await import('./verify/canvas-split')
+  canvasSplitChecks(assert)
 }
 
 // aperiodic floors (XQ #20): hex and kite grid, hat substitution over 3 levels, Ammann–Beenker multigrid, the two cards (scripts/aperiodic.ts)

@@ -1,2 +1,0 @@
-visitor: A new OPTICS board in PLAY looks through a film camera's viewfinder: drag to focus until the two halves of the split circle line up, then tap to fire the shutter.
-engineering: Lazy /optics/ board with one main-thread card (optics-finder): two ray-cast street scenes baked onto CINEMA's halftone lattice with pre-baked disc blur levels, a split-image circle, a microprism collar, an attract loop, reduced-motion shutter via `playing`, and scripts/optics.ts in verify (#459).
