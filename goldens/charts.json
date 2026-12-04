@@ -84,6 +84,18 @@
     "hash": "61a223d8",
     "dots": 1084
    }
+  },
+  "chart-galton": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "6d9417be",
+    "dots": 1030
+   },
+   "t=1.3": {
+    "style": "squircle:2.00",
+    "hash": "4402d0f2",
+    "dots": 988
+   }
   }
  }
 }
