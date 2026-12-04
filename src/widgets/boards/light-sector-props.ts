@@ -112,25 +112,22 @@ export const BOAT_MOAT: [number, number][] = (() => {
   return out
 })()
 const one = () => 1
-const BODY = PARTS.slice(0, -1), LIGHT = PARTS.length - 1
-/** Per body site (in OFFSETS order across the body parts): its value and tone. */
-const BODY_V = BODY.flatMap(([, v], k) => OFFSETS[k].map(() => v)), BODY_T = BODY.flatMap(([, , tn], k) => OFFSETS[k].map(() => tn))
-const BODY_PTS = BODY.flatMap((_, k) => OFFSETS[k])
+/** The body's parts grouped by tone, one site layer each at the group's top value, then the masthead light. */
+const TONED = (['faint', 'mid', 'idle', 'value'] as const).map(tn => {
+  const ks = PARTS.flatMap(([, , t, size], k) => (t === tn && size === 2 ? [k] : []))
+  const v = Math.max(0, ...ks.map(k => PARTS[k][1]))
+  return { tn, pts: ks.flatMap(k => OFFSETS[k]), field: () => v }
+}).filter(g => g.pts.length)
+const LIGHT = PARTS.length - 1
 /**
- * The boat as two site layers, the body (one multi-tone layer: a site's value and tone are looked up by its card
- * cell) and the masthead light: waterline centre at (x, y) in lattice cells (fractions allowed), pitched by `pitch`
- * radians round the waterline. Lattice cell c sits at card cell 2c + .5.
+ * The boat as site layers, one per tone, and the masthead light: waterline centre at (x, y) in lattice cells
+ * (fractions allowed), pitched by `pitch` radians round the waterline. Lattice cell c sits at card cell 2c + .5.
  */
 export function boatLayers(x: number, y: number, pitch: number): Layer[] {
-  const cs = Math.cos(pitch), sn = Math.sin(pitch), index = new Map<number, number>()
+  const cs = Math.cos(pitch), sn = Math.sin(pitch)
   const site = ([dx, dy]: [number, number]): [number, number] => [2 * (x + dx * cs - dy * sn) + .5, 2 * (y + dx * sn + dy * cs) + .5]
-  const sites = BODY_PTS.map(site)
-  // the sampler reads a site's field at its card u/v: key the sites by position to a tenth of a cell
-  const key = (cx: number, cy: number) => Math.round(cx * 10) * 1e5 + Math.round(cy * 10)
-  sites.forEach(([cx, cy], j) => index.set(key(cx, cy), j))
-  const of = (u: number, v: number) => index.get(key(u * 143, v * 143)) ?? -1
   return [
-    { field: (u, v) => BODY_V[of(u, v)] ?? 0, toneOf: (_, u, v) => BODY_T[of(u, v)], sites, size: 2 },
+    ...TONED.map(({ tn, pts, field }): Layer => ({ field, sites: pts.map(site), size: 2, tone: tn })),
     { field: one, sites: OFFSETS[LIGHT].map(site), size: PARTS[LIGHT][3], tone: 'value' },
   ]
 }
