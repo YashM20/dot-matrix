@@ -1,21 +1,26 @@
 /**
- * Kinetic board, 01 FLAP (#129, #535): twelve split-flap modules that hold the board's word, and the way to change it.
+ * Kinetic board, 01 FLAP (#129, #535): a split-flap departures board of three rows, whose middle row holds the
+ * board's word and is the way to change it.
  *
- * The loop: every module flips forward round the drum (blank, A to Z, 0 to 9, ! ? - .) to blank, rests, and flips
- * on round to its letter, the modules 50 ms apart. A module is a tall tile on lattice 2: a plate of faint dots
- * with an empty row across the middle, the split between its two leaves. The 5 × 7 letter is set tall on it (each
- * half's inner rows doubled, so the bars stay one dot) and the split cuts it in two like a real flap. During a flip
- * the falling leaf is drawn as its own plate, a step brighter, folding about the split with its letter in red.
+ * Every module is a tall tile on lattice 2: a plate of faint dots with an empty row across the middle, the split
+ * between its two leaves. The 5 × 7 letter is set tall on it (each half's inner rows doubled, so the bars stay one
+ * dot) and the split runs through it like a real flap. During a flip the falling leaf is drawn as its own plate, a
+ * step brighter, folding about the split with its letter in red: the board's one red.
  *
- * Each module is a vertical stepper: tap its top half for the next character, the bottom half for the one before
+ * The rows, twelve modules each, on the one lattice: a departure line on top, the word in the middle, a status line
+ * below. The word row flips forward round the drum (blank, A to Z, 0 to 9, ! ? - .) to blank, rests, and flips on
+ * round to its letter, the modules 50 ms apart; the other two each swap to their next line and back at their own
+ * time, so the board flips in sequence. Every row is back at rest before the loop ends.
+ *
+ * Each word module is a vertical stepper: tap its top half for the next character, the bottom half for the one before
  * (Up and Down on a focused module, Left and Right to the next one, one tab stop for the row; Home blanks it). The modules are board-shared data, so every card on the
  * board takes the new word at once, and this card writes it to `?word=` (`keepWord`). While a module is hovered
- * or focused the loop rests on the word, and an edited module flips to its new character on its own.
+ * or focused the loop rests, and an edited module flips to its new character on its own.
  */
 import { SPLIT_FLAP } from '../creditSources'
 import type { Control } from '../../engine/context'
 import type { Tone } from '../../engine/types'
-import { ADV, DRUM, GW, SLOTS, bitsOf, fromSlots, slotKey, slotText, slotsOf, type Cell } from '../../engine/kinetic/word'
+import { ADV, DRUM, GW, SLOTS, bitsOf, fromSlots, slotKey, slotText, slotsOf, toSlots, type Cell } from '../../engine/kinetic/word'
 import { FLAP, flapAt, flapLoop, flapSteps, type FlapState } from '../../engine/kinetic/glyphs'
 import { dsin } from '../../engine/noise/trig'
 import { layer, type WidgetContext, type WidgetPreset } from '../types'
@@ -32,11 +37,30 @@ const SPLIT = MARGIN + TOP.length, ROWS = SPLIT + 1 + BOTTOM.length + MARGIN
 /** The font row on tile row `y` (-1 = plate only). */
 const FONT_ROW = Array.from({ length: ROWS }, (_, y) => (y === SPLIT ? MIDDLE : y < SPLIT ? TOP[y - MARGIN] : BOTTOM[y - SPLIT - 1]) ?? -1)
 
-/** The modules sit on lattice 2: twelve tiles six dots apart fill the card. */
-const K = 2, WIDTH = SLOTS * ADV - 1, CAP = Math.round(SCREEN.middle - (ROWS * K) / 2)
+/**
+ * The other rows: each shows `a`, swaps to `b` at `swap` s and back to `a` at `back` s (module `m` 50 ms later),
+ * its letters a step dimmer than the word. Every swap lands well inside the loop (scripts/kinetic.ts checks it).
+ */
+interface Line { a: number[]; b: number[]; swap: number; back: number }
+const line = (a: string, b: string, swap: number, back: number): Line => ({ a: toSlots(a), b: toSlots(b), swap, back })
+export const FLAP_LINES = { depart: line('08.42 PLAT 3', '09.05 PLAT 7', .5, 4.9), status: line('ON TIME', 'BOARDING', 2.3, 5.7) }
+const lineState = (l: Line, m: number, t: number): FlapState => {
+  const d = m * FLAP.stagger
+  if (t < l.swap + d) return { at: l.a[m] }
+  if (t < l.back + d) return flapAt(l.a[m], flapSteps(l.a[m], l.b[m]), t - l.swap - d)
+  return flapAt(l.b[m], flapSteps(l.b[m], l.a[m]), t - l.back - d)
+}
+
+/** The board on lattice 2: three rows of twelve tiles six dots apart (the card's full width), `GAP` rows apart. */
+const K = 2, WIDTH = SLOTS * ADV - 1, GAP = 4, BOARD = 3 * ROWS + 2 * GAP
+const CAP = Math.round(SCREEN.middle - (BOARD * K) / 2)
 export const FLAP_STAGE = stage(WIDTH, K, CAP)
+/** First lattice row of each board row (word coordinates), and the word row's first card row. */
+const ROW_Y = { depart: 0, word: ROWS + GAP, status: 2 * (ROWS + GAP) }
+const WORD_TOP = CAP + ROW_Y.word * K
 const colOf = (m: number) => FLAP_STAGE.origin[0] + (FLAP_STAGE.c0 + m * ADV) * K
-const BOX = { top: CAP - 18, h: ROWS * K + 36 }
+/** A word module's press box: its tile and the gaps above and below it, where the + and - cues show. */
+const BOX = { top: WORD_TOP - GAP * K, h: (ROWS + 2 * GAP) * K }
 /** Plate brightness: the module at rest, and the hovered or focused one. */
 const PLATE = 1, PLATE_HOT = .7
 /** An edit flips faster than the loop. */
@@ -49,31 +73,31 @@ const controls: Control[] = Array.from({ length: SLOTS }, (_, m): Control => ({
 }))
 
 /**
- * One module at word column `x0`. At rest: the plate, the split and the letter. Mid-flip the new top half and the
- * old bottom half stand behind the leaf; the leaf (the old top half falling, then the new bottom half landing)
- * folds about the split, its rows squeezed toward it by |cos πφ| and rounded to whole rows, and hides what it covers.
+ * One module at word column `x0`, tile top `y0`. At rest: the plate, the split and the letter in `ink`. Mid-flip the
+ * new top half and the old bottom half stand behind the leaf; the leaf (the old top half falling, then the new
+ * bottom half landing) folds about the split, its rows squeezed toward it by |cos πφ| and rounded to whole rows,
+ * and hides what it covers. Edge-on, the whole leaf lies on the split row.
  */
-function moduleCells(out: Cell[], s: FlapState, x0: number, hot: boolean) {
-  const plate: Cell['tone'] = hot ? 'idle' : 'faint', pv = hot ? PLATE_HOT : PLATE
+function moduleCells(out: Cell[], s: FlapState, x0: number, y0: number, ink: Tone, hot = false) {
+  const plate: Tone = hot ? 'idle' : 'faint', pv = hot ? PLATE_HOT : PLATE
   const at = 'at' in s, a = bitsOf(DRUM[at ? s.at : s.a]), b = at ? a : bitsOf(DRUM[s.b]), phase = at ? 0 : s.phase
   const fold = at ? 1 : Math.abs(dsin(Math.PI * phase + Math.PI / 2)), falling = phase < .5
   const lit = (bits: boolean[][], y: number, c: number) => FONT_ROW[y] >= 0 && bits[FONT_ROW[y]][c]
+  for (let c = 0; c < GW; c++) if (lit(falling ? a : b, SPLIT, c)) out.push({ x: x0 + c, y: y0 + SPLIT, tone: ink, v: 1 })
   // the leaf in motion covers the rows between the split and its folded edge
   const reach = at ? 0 : Math.round((falling ? SPLIT : ROWS - 1 - SPLIT) * fold)
-  for (let c = 0; c < GW; c++) if (lit(falling ? a : b, SPLIT, c)) out.push({ x: x0 + c, y: SPLIT, tone: 'value', v: 1 })
   for (let y = 0; y < ROWS; y++) {
     if (y === SPLIT) continue
     const top = y < SPLIT, covered = !at && (falling ? top && y >= SPLIT - reach : !top && y <= SPLIT + reach)
     if (covered) continue
-    for (let c = 0; c < GW; c++) out.push(lit(top ? b : a, y, c) ? { x: x0 + c, y, tone: 'value', v: 1 } : { x: x0 + c, y, tone: plate, v: pv })
+    for (let c = 0; c < GW; c++) out.push(lit(top ? b : a, y, c) ? { x: x0 + c, y: y0 + y, tone: ink, v: 1 } : { x: x0 + c, y: y0 + y, tone: plate, v: pv })
   }
   if (at) return
-  // the leaf: its own plate a step brighter, its letter red while it turns, rows folded toward the split (edge-on,
-  // the whole leaf lies on the split row)
-  const leaf: Tone = fold > .8 ? 'value' : 'active'
+  // the leaf: its own plate a step brighter, its letter red while it turns, rows folded toward the split
+  const leaf: Tone = fold > .8 ? ink : 'active'
   for (let y = 0; y < ROWS; y++) {
     if (y === SPLIT || (falling ? y > SPLIT : y < SPLIT)) continue
-    const fy = Math.round(SPLIT + (y - SPLIT) * fold)
+    const fy = y0 + Math.round(SPLIT + (y - SPLIT) * fold)
     for (let c = 0; c < GW; c++) out.push(lit(falling ? a : b, y, c) ? { x: x0 + c, y: fy, tone: leaf, v: 1 } : { x: x0 + c, y: fy, tone: 'mid', v: PLATE })
   }
 }
@@ -104,24 +128,26 @@ export const ktFlap: WidgetPreset = {
     keepWord(ctx.data)
     const slots = slotsOf(ctx.data), word = fromSlots(slots), hot = moduleOf(ctx.focus ?? ctx.pressed ?? ctx.hover)
     const engaged = ctx.hover !== undefined || ctx.focus !== undefined || ctx.pressed !== undefined
-    const t = engaged ? 0 : loopTime(ctx), text = slotText(slots), edit = editStates(slots, ctx)
+    const t = engaged ? 0 : loopTime(ctx), lt = t % FLAP.period, text = slotText(slots), edit = editStates(slots, ctx)
     const cells: Cell[] = []
     let flipping = false
     for (let m = 0; m < SLOTS; m++) {
       const s = edit(m) ?? flapLoop(Math.max(0, DRUM.indexOf(text[m])), m, t)
       if (!('at' in s)) flipping = true
-      moduleCells(cells, s, m * ADV, m === hot)
+      moduleCells(cells, s, m * ADV, ROW_Y.word, 'value', m === hot)
+      moduleCells(cells, lineState(FLAP_LINES.depart, m, lt), m * ADV, ROW_Y.depart, 'idle')
+      moduleCells(cells, lineState(FLAP_LINES.status, m, lt), m * ADV, ROW_Y.status, 'idle')
     }
-    // the caption asks for a tap until the first edit, then names what the row is doing
+    // the caption asks for a tap until the first edit, then names what the word row is doing
     const idle = !tapped ? 'TAP A FLAP' : flipping ? 'FLIPPING' : 'SET'
     const cues = hot < 0 ? [] : [
-      layer(T.text('+', colOf(hot) + 5, CAP - 11, { align: 'center' }), 'idle'),
-      layer(T.text('-', colOf(hot) + 5, CAP + ROWS * K + 4, { align: 'center' }), 'idle'),
+      layer(T.text('+', colOf(hot) + 5, WORD_TOP - GAP * K, { align: 'center' }), 'idle'),
+      layer(T.text('-', colOf(hot) + 5, WORD_TOP + ROWS * K + 1, { align: 'center' }), 'idle'),
     ]
     return [
       ...paint(FLAP_STAGE, { cells, marks: [] }, { screen: false }),
       ...cues,
-      ...footer((t % FLAP.period) / FLAP.period, hot >= 0 ? `FLAP ${hot + 1}  ${DRUM[slots[hot]] === ' ' ? 'BLANK' : DRUM[slots[hot]]}` : idle, `${word.length}/${SLOTS}`),
+      ...footer(lt / FLAP.period, hot >= 0 ? `FLAP ${hot + 1}  ${DRUM[slots[hot]] === ' ' ? 'BLANK' : DRUM[slots[hot]]}` : idle, `${word.length}/${SLOTS}`),
     ]
   },
 }
