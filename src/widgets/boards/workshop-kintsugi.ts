@@ -170,10 +170,14 @@ export function liveAt(s: Float32Array): { b: Break; beat: Beat } {
   for (let j = 0; j < s[1]; j++) b = breakOf(b, [s[4 + 2 * j], s[5 + 2 * j]], hash32(KIN.seed, 977, j))
   return { b: b!, beat: beatAt(b!, s[0]) }
 }
-/** On the frame a tap forks the world: note which pristine plate it broke (the breaks struck by then). */
+/**
+ * On the frame of the first tap: note which pristine plate it broke (the breaks struck by then). Not on the frame the
+ * world went live: a hover or a swipe's stray moves fork it too, and a plate noted then would lose the breaks struck
+ * between that and the tap (#523).
+ */
 function noteFork(w: World, t: number): void {
   const s = w.live
-  if (s[2] >= 0) return
+  if (s[2] >= 0 || s[1] < 1) return
   const u = t + KIN.offset, p = mod(u, CYCLE), k = Math.floor(p / KIN.slot)
   s[2] = Math.floor(u / CYCLE)
   s[3] = p >= KIN.breaks * KIN.slot ? 0 : k + (p - k * KIN.slot >= KIN.strike ? 1 : 0)
