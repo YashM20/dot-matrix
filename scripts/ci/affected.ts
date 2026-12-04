@@ -4,6 +4,8 @@
  *
  *   npx tsx scripts/ci/affected.ts --base <ref>       probes for `git diff --name-only <ref>...HEAD`
  *   npx tsx scripts/ci/affected.ts --files a.ts,b.ts  probes for these paths (to try a table change)
+ *   npx tsx scripts/ci/affected.ts --base <ref> --boards   the boards those files reach instead (card-tap's CARD_BOARDS)
+ *   npx tsx scripts/ci/affected.ts --check            every board file reaches a board and picks card-tap (CI, #522)
  *
  * Prints `all` or a comma list on stdout, and each file's reason on stderr (and in $GITHUB_STEP_SUMMARY when set).
  * A file runs every probe when a row says `all` for it or when no row and no probe's own script matches it: an
@@ -12,6 +14,9 @@
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
+import { boardIds } from '../../src/widgets/manifest'
+import { boardEntries, boardFiles, boardsOf } from './board-files'
+import { readyChecks } from './card-tap-plan'
 import { PROBES } from './probe-list'
 
 /** Fast probes that run on every PR push, whatever it changed: lazy chunks, axe, the no-flash theme boot. */
@@ -69,12 +74,13 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/bar/**', ['essay', 'layout', 'layout-narrow', 'csp', 'a11y', 'a11y-phone']], ['scripts/site/site-bar.ts', ['essay', 'layout', 'a11y-phone']],
   ['src/site/SkipLink.tsx', ['nav', 'a11y-phone', 'a11y-keys']], ['src/site/skip-link.css', ['nav', 'a11y-phone', 'a11y-keys']], ['src/data/**', ['csp', 'mobile-boards']],
 
-  // boards: every board's card at 375 px and under the CSP, plus the board's own probe
-  ['src/widgets/boards/**', ['mobile-boards', 'csp']],
+  // boards: every board's card at 375 px and under the CSP, the boards it reaches opened, a card tapped and its draw
+  // timed (card-tap, #522; `--boards` names them), plus the board's own probe
+  ['src/widgets/boards/**', ['mobile-boards', 'csp', 'card-tap']],
   ['src/widgets/boards/materials-shared.ts', ['workshop']], ['src/widgets/boards/workshop*', ['workshop']],
   ['src/widgets/boards/pond/**', ['life']], ['src/widgets/boards/physics*', ['light']],
   ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']],
-  ['src/widgets/boards/arcade*', ['arcade']], ['src/game/mini/**', ['arcade']], ['src/game/pinball/**', ['arcade']],
+  ['src/widgets/boards/arcade*', ['arcade']], ['src/game/mini/**', ['arcade', 'card-tap']], ['src/game/pinball/**', ['arcade', 'card-tap']],
   ['src/widgets/boards/levels.ts', ['game', 'c10']], ['src/widgets/boards/levels-hud*', ['game']], ['src/widgets/boards/instrument.ts', ['audio']],
   ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']],
   ['src/widgets/boards/mosaic.ts', ['skins']], ['src/widgets/boards/components*', ['skins', 'layout', 'layout-narrow']],
@@ -117,10 +123,35 @@ function affected(files: string[]): { probes: string[] | typeof ALL; why: string
 const argv = process.argv.slice(2)
 const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
 const base = opt('--base'), list = opt('--files')
-if (!base && list === undefined) { console.error('usage: affected.ts --base <ref> | --files a,b'); process.exit(2) }
+
+/**
+ * `--check`: every board in the manifest has an entry file read from it (so a reformat can't drop a board from the map),
+ * every file under src/widgets/boards/ reaches a board and picks card-tap, KINETIC's CROWD opens KINETIC, and card-tap's
+ * page waits can't pass on the page being left (#527 review).
+ */
+if (argv.includes('--check')) {
+  const bad: string[] = [], files = boardFiles(), mapped = new Set([...boardEntries().values()].flat())
+  const lost = boardIds.filter(id => !mapped.has(id))
+  if (lost.length) bad.push(`src/widgets/manifest.ts: no \`import('./boards/…')\` read for ${lost.join(', ')} (scripts/ci/board-files.ts reads the id and its import on one line)`)
+  for (const f of files) {
+    const { probes } = affected([f])
+    if (!boardsOf([f]).length) bad.push(`${f}: reaches no board in src/widgets/manifest.ts`)
+    if (probes !== ALL && !probes.includes('card-tap')) bad.push(`${f}: doesn't pick card-tap`)
+  }
+  const crowd = 'src/widgets/boards/kinetic-crowd.ts', { probes } = affected([crowd]), b = boardsOf([crowd]).join(',')
+  if (probes === ALL || !probes.includes('card-tap') || b !== 'kinetic') bad.push(`${crowd}: picks ${probes === ALL ? ALL : probes.join(',')} on ${b || 'no board'}, wants card-tap on kinetic only`)
+  for (const m of readyChecks()) bad.push(`scripts/ci/card-tap-plan.ts: ${m}`)
+  for (const m of bad) console.error(`✗ ${m}`)
+  console.log(`${bad.length ? '✗' : '✓'} probe map: ${mapped.size} of ${boardIds.length} manifest boards have an entry file; ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}; card-tap's page waits gate on the new path`)
+  process.exit(bad.length ? 1 : 0)
+}
+
+if (!base && list === undefined) { console.error('usage: affected.ts --base <ref> | --files a,b [--boards] | --check'); process.exit(2) }
 const files = base
   ? execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { encoding: 'utf8' }).split('\n').filter(Boolean)
   : list!.split(',').map(s => s.trim()).filter(Boolean)
+// `--boards`: the boards the changed files reach, for card-tap (none: card-tap opens every board)
+if (argv.includes('--boards')) { const b = boardsOf(files).join(','); console.error(`boards reached: ${b || 'none'}`); console.log(b); process.exit(0) }
 const { probes, why } = affected(files)
 const out = probes === ALL ? ALL : probes.join(',')
 const report = [`${files.length} changed file(s); probes: ${out}`, ...why]
