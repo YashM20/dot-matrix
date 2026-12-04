@@ -30,6 +30,7 @@ export const FLAGS = [
   { id: 'analytics', default: true, description: 'PostHog analytics, opt-in (src/site/analytics.ts): the consent banner and the TOOLS and palette switches. Needs VITE_POSTHOG_PROJECT_TOKEN' },
   { id: 'likes', default: true, description: 'Likes (#169): the like button on widget pages and gallery programs; it also hides while the likes API answers 404' },
   { id: 'make', default: false, description: 'MAKE, the editor: the view tab and phone tab, the palette and shell places, REMIX and studio actions, About and essay links. Off, a MAKE URL opens the home board' },
+  { id: 'split', default: false, description: 'Draw big SQUARES fills in chunks (#434, #519); off draws one fill' },
   { id: 'lab', default: false, description: 'The lab page (/lab/): the header, footer, TOOLS, About, blog nav and sitemap links. Off, /lab/ goes home' },
 ] as const satisfies readonly FlagDef[]
 
