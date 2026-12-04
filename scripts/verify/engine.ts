@@ -14,7 +14,7 @@ import { irCostChecks } from '../ir-cost'
 import { irFuzzChecks } from '../ir-fuzz'
 import { irSandboxChecks } from '../ir-sandbox'
 import { irWorkerChecks } from '../ir-worker'
-import { TOUCH, beginDrag, classifyMove, dragValue, isTap, keyValue, needsHold, pick, releaseValue, settle, toLocal, touchIntent, type Control } from '../../src/engine/interaction'
+import { TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, keyValue, needsHold, pick, releaseValue, settle, toLocal, touchIntent, type Control } from '../../src/engine/interaction'
 import { blur as rBlur, createRaster, cut as rCut, dilate as rDilate, distanceRaster, erode as rErode, moat as rMoat, outline as rOutline, rasterSum, rasterize, sample as rSample } from '../../src/engine/raster'
 import { bloom, heightRaster, illuminate, lambert, lightDir, normalRaster, phong, sdfBox, sdfCircle, stackHeights, torch, type HeightRaster } from '../../src/engine/light'
 import { bayer4, emissive as mEmissive, fabric as mFabric, glass as mGlass, gloss as mGloss, hourOf, matte as mMatte, metal as mMetal, sunAt } from '../../src/engine/light'
@@ -93,6 +93,11 @@ export async function engineChecks(assert: Assert) {
       classifyMove('drag', 6, 6) === 'pending' && classifyMove('drag', 10, 1) === 'claim' && classifyMove('drag', 3, 40) === 'scroll' && classifyMove('drag', 30, 8) === 'claim' && classifyMove('drag', 20, 19) === 'scroll'
       && classifyMove('tap', 30, 0) === 'scroll' && classifyMove('none', 30, 0) === 'scroll')
     assert('touch tap: still and quick (buttons may be held)', isTap(tog, 4, 200) && !isTap(tog, 14, 100) && !isTap(tog, 2, TOUCH.tapMs + 1) && isTap(btn, 2, 3000) && isTap(undefined, 0, 100))
+    // #523: a paused card has no live clock until the press commits; letting go before that loses the press
+    assert('touch tap: a lifted tap stays pressed until it commits, then until a live card drew it, never past tapWait',
+      holdTap({ committed: false, live: false, draws: 0, ms: TOUCH.tapPress }) && !holdTap({ committed: true, live: false, draws: 0, ms: TOUCH.tapPress })
+      && holdTap({ committed: true, live: true, draws: TOUCH.tapFrames - 1, ms: 200 }) && !holdTap({ committed: true, live: true, draws: TOUCH.tapFrames, ms: 200 })
+      && !holdTap({ committed: false, live: true, draws: 0, ms: TOUCH.tapWait }))
     assert('settle: quantize from min, then clamp; no float noise', settle({ ...slider, min: .1, max: .9, step: .2 }, .62) === .7 && settle(slider, 3) === 1 && settle({ ...slider, step: .1 }, .3) === .3)
 
     // every declared control (all boards) has a usable box and a label, and its key is unique per card
