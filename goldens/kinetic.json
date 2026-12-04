@@ -84,6 +84,18 @@
     "hash": "ac0ff9a5",
     "dots": 2101
    }
+  },
+  "kt-crowd": {
+   "t=0": {
+    "style": "squircle:4.70",
+    "hash": "d99776df",
+    "dots": 4162
+   },
+   "t=1.3": {
+    "style": "squircle:4.70",
+    "hash": "ef5c4bcb",
+    "dots": 4162
+   }
   }
  }
 }
