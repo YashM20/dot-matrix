@@ -120,6 +120,18 @@
     "hash": "a25c8125",
     "dots": 1109
    }
+  },
+  "lv-lock": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "96c1cd91",
+    "dots": 1715
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "2e5a8d5e",
+    "dots": 1732
+   }
   }
  }
 }
