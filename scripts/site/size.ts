@@ -131,7 +131,7 @@ if (!board) for (const [mark, what] of [[/uniform vec4 uPalette/, 'the WebGL dot
 }
 // modules that load with the card or tool that needs them (#539), named from the module report (it lists only modules
 // with code left after tree-shaking): one of them in first load means a value import crept back
-const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts']
+const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts']
 if (!board && report) for (const mod of LAZY_ONLY) {
   const hits = m.files.filter(({ f }) => report[f]?.[mod]).map(x => x.f)
   if (hits.length) { console.error(`${mod} is in first load (${hits.join(', ')})`); if (check) failed = true }
