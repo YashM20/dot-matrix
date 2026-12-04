@@ -305,7 +305,7 @@ export const physicsFlag: WidgetPreset = {
       // the print keeps its size on every fold and a fold away from the light only dims it a step, so a letter
       // bends with the cloth and never breaks; the cloth's dots stay well under it
       if (PRINT[p]) sites.push({ x, y, size: 4 * k * (.92 + .12 * shade), tone: shade > .25 ? 'value' : 'idle' })
-      else sites.push({ x, y, size: 1.5 * k * (.6 + .5 * shade), tone: shade > .75 ? 'mid' : 'faint' })
+      else sites.push({ x, y, size: 2 * k * (.65 + .45 * shade), tone: shade > .3 ? 'mid' : 'faint' })
     }
     return [
       layer(T.knockout(T.dotLine(POLE_X, RAIL_Y, RAIL_X1, RAIL_Y, RAIL), behind, CLEAR), 'faint'),
