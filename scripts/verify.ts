@@ -380,6 +380,11 @@ shareChecks(assert)
   const { chartsChecks } = await import('./charts')
   chartsChecks(assert)
 }
+// #531) GALTON: attract purity, swept paths clear of the pegs, the one red, the bell, tap, pour, tilt, keys, hover, reduced motion, frame budget (scripts/charts-galton.ts)
+{
+  const { galtonChecks } = await import('./charts-galton')
+  galtonChecks(assert)
+}
 
 // watch faces (#126): moon phase on known new and full moons, sunrise before sunset all year, summer time, the tide model, the analog hands, one red per face (scripts/watch.ts)
 {
