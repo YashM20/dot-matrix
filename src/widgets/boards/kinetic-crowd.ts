@@ -123,7 +123,12 @@ type Pt = [number, number]
 const SEAT_XS = ROWS_OF.map((_, j) => Array.from({ length: COLS }, (_, c) => seatX(j, c)))
 const SIDE_XS = ROWS_OF.map((_, j) => sideCols(j).map(c => seatX(j, c)))
 const PHASES = ROWS_OF.map((_, j) => Array.from({ length: COLS + SIDE_XS[j].length }, (_, c) => phase(j, c)))
-const STAIRS: Layer[] = ROWS_OF.map((row, j) => ({ field: () => .5, sites: aisleX(j).map((x): Pt => [x, row.y + row.p * .7]), size: row.head, tone: 'faint' }))
+const STAIRS: Layer[] = [...new Set(ROWS_OF.map(r => r.head))].map(size => ({
+  field: () => .5, size, tone: 'faint',
+  sites: ROWS_OF.flatMap((row, j) => (row.head === size ? aisleX(j).map((x): Pt => [x, row.y + row.p * .7]) : [])),
+}))
+/** A card's site size: its row's, and a quarter step bigger for a white card, so the strokes of the picture nearly join. */
+const cardSize = (j: number, tone: number) => ROWS_OF[j].card + (tone === 2 ? .25 : 0)
 /** Positions in eighths of a cell, so a frame one loop later lands on the same dots. */
 const eighth = (v: number) => Math.round(v * 8) / 8
 /** A head's bob: eight beats a loop, each fan on its own phase. */
@@ -147,13 +152,16 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   const now = rasterOf(SCENES[i].pic, w), before = rasterOf(SCENES[prevI].pic, w)
   const fresh = rasterOf({ kind: 'word' }, S.prev)
   const fixed = S.fixed && (S.fixed.still ? rm : !rm && sceneKey(S.fixed.t) === sceneKey(t)) ? S.fixed : null
-  // sites by row, card tone and size level (cards), and by row (heads, aisle steps)
+  // sites by site size (quarter steps, so a handful of groups, back rows first), card tone and value level
   const cards: Pt[][] = [], heads: Pt[][] = []
-  const card = (j: number, tone: number, v: number, x: number, y: number) => { const k = (j * CARD_TONES.length + tone) * 6 + Math.round(v * 5); (cards[k] ??= []).push([x, y]) }
+  const card = (j: number, tone: number, v: number, x: number, y: number) => {
+    const k = (Math.round(cardSize(j, tone) * 4) * CARD_TONES.length + tone) * 6 + Math.round(v * 5)
+    ;(cards[k] ??= []).push([x, y])
+  }
   let red = false
   const wordScene = SCENES[i].pic.kind === 'word' && t - S.wordAt < LIFE, wave = SCENES[i].wave && !rm
   for (let j = 0; j < ROWS; j++) {
-    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs: Pt[] = (heads[j] = [])
+    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs: Pt[] = (heads[Math.round(row.head * 4)] ??= [])
     for (let c = 0; c < COLS; c++) {
       // the picture: which side of this scene's flip the column is on, and the dip
       const u = rm ? 1 : (since - delay(i, c)) * (SCENES[i].wave ? SPEED / (2 * HALF) : 4)
@@ -185,12 +193,11 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   const out: Layer[] = [...groundLayers()]
   cards.forEach((sites, k) => {
     if (!sites) return
-    const j = Math.floor(k / (CARD_TONES.length * 6)), tone = CARD_TONES[Math.floor(k / 6) % CARD_TONES.length]
-    // a white card is a quarter step bigger, so the strokes of the picture nearly join
-    out.push({ field: flat((k % 6) / 5), sites, size: ROWS_OF[j].card + (tone === 'value' ? .25 : 0), tone })
+    const size = Math.floor(k / (CARD_TONES.length * 6)) / 4, tone = CARD_TONES[Math.floor(k / 6) % CARD_TONES.length]
+    out.push({ field: flat((k % 6) / 5), sites, size, tone })
   })
   // heads in the ground's tone: a fan is one silhouette, card over head, and only the picture stands out
-  heads.forEach((sites, j) => out.push({ field: flat(.8), sites, size: ROWS_OF[j].head, tone: 'faint' }))
+  heads.forEach((sites, s4) => out.push({ field: flat(.8), sites, size: s4 / 4, tone: 'faint' }))
   out.push(...STAIRS)
   const left = SCENES[i].pic.kind === 'word' ? w : SCENES[i].name
   return [...out, ...footer(lt / PERIOD, left.length > 14 ? `${left.slice(0, 13)}.` : left, red ? '1 LATE' : 'ALL IN')]
