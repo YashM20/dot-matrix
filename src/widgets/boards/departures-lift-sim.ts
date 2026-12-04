@@ -18,7 +18,8 @@ const VMAX = 1.7, ACC = 2.4, DOOR = .55, DWELL = 1.3, HOP = .45
 export const WAIT_X = [20, 15], DOOR_X = 34, GONE_X = 8, WALK = 16
 const MAX_RIDERS = 3
 
-export const enum Phase { Idle, Move, Opening, Dwell, Closing }
+export const Phase = { Idle: 0, Move: 1, Opening: 2, Dwell: 3, Closing: 4 } as const
+export type Phase = (typeof Phase)[keyof typeof Phase]
 /** A figure walking between the lobby and the car on floor `f`; `dest` is its floor once aboard (-1 when leaving). */
 export interface Walker { f: number; x: number; dest: number }
 export interface Lift {

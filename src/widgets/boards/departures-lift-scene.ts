@@ -14,7 +14,8 @@ import { DOOR_X, FLOORS, WAIT_X, type Lift } from './departures-lift-sim'
 
 const W = TILE.cols, H = TILE.rows, N = W - 1
 const TONES: (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'active']
-const enum Ink { None = 0, Faint = 1, Mid = 2, Idle = 3, Value = 4, Red = 5 }
+const Ink = { None: 0, Faint: 1, Mid: 2, Idle: 3, Value: 4, Red: 5 } as const
+type Ink = (typeof Ink)[keyof typeof Ink]
 
 /** A value + tone per card cell; later paints win. */
 class Paint {
