@@ -51,7 +51,7 @@ export const boardManifest = [
   { id: 'ir', title: 'FIELD IR: DOT PROGRAMS', columns: 2, density: 'pair', load: () => import('./boards/ir').then(m => ({ items: m.irBoard })) },
   { id: 'cinema', title: 'CINEMA: THE AFTERLIGHT CYCLE', columns: 3, density: 'standard', load: () => import('./boards/cinema').then(m => ({ items: m.cinemaBoard })) },
   { id: 'light', title: 'LIGHT: RASTER LIGHT STACK', columns: 3, density: 'standard', load: () => import('./boards/light').then(m => ({ items: m.lightBoard })) },
-  { id: 'levels', title: 'LEVELS: HIVE AND CREST', columns: 3, density: 'standard', load: () => import('./boards/levels').then(m => ({ items: m.levelsBoard })) },
+  { id: 'levels', title: 'LEVELS: HIVE, CREST AND LOCK-ON', columns: 3, density: 'standard', load: () => import('./boards/levels').then(m => ({ items: m.levelsBoard })) },
   { id: 'heartbeat', title: 'HEARTBEAT: AGENT PRESENCE', columns: 3, density: 'standard', load: () => import('./boards/heartbeat').then(m => ({ items: m.heartbeatBoard })) },
   { id: 'sim', title: 'SIM: LIVING FIELDS', columns: 3, density: 'hero', load: () => import('./boards/sim').then(m => ({ items: m.simBoard })) },
   { id: 'lock', title: 'LOCK: LOCK SCREEN EXPERIENCES', columns: 2, density: 'hero', load: () => import('./boards/glyph').then(m => ({ items: m.lockBoard })) },

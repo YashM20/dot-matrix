@@ -125,6 +125,11 @@ gameChecks(assert)
   const { crestChecks } = await import('./crest')
   crestChecks(assert)
 }
+// #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys, reduced motion, frame budget (scripts/levels-hud.ts)
+{
+  const { lockChecks } = await import('./levels-hud')
+  lockChecks(assert)
+}
 // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board (scripts/nca/checks.ts)
 ncaChecks(assert)
 // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board (scripts/algorithms.ts)
