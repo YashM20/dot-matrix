@@ -21,8 +21,9 @@ import { loopT, parseWord, wordData, wordOf } from '../../engine/kinetic/word'
 import { textOf } from '../../data/text'
 import { tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { WORD, footer, keepWord, tile } from './kinetic-kit'
-import { BG, COLS, INK, ROWS, ROWS_OF, SHADE, TRIM, aisleX, clockRaster, codeAt, digitRaster, faceRaster, seatX, sideCols, wordRaster, type Raster } from './kinetic-crowd-stand'
+import { BG, COLS, INK, ROWS, ROWS_OF, SHADE, TRIM, aisleX, clockRaster, codeAt, digitRaster, faceRaster, fanAt, seatX, sideCols, wordRaster, type Raster } from './kinetic-crowd-stand'
 import { groundLayers } from './kinetic-crowd-ground'
+import { TIER_COUNT, tierLayers, tierX } from './kinetic-crowd-tier'
 
 // ── the loop ──────────────────────────────────────────────────────────────────
 export const PERIOD = 20
@@ -123,6 +124,8 @@ type Pt = [number, number]
 const SEAT_XS = ROWS_OF.map((_, j) => Array.from({ length: COLS }, (_, c) => seatX(j, c)))
 const SIDE_XS = ROWS_OF.map((_, j) => sideCols(j).map(c => seatX(j, c)))
 const PHASES = ROWS_OF.map((_, j) => Array.from({ length: COLS + SIDE_XS[j].length }, (_, c) => phase(j, c)))
+const FRONT_X0 = seatX(ROWS - 1, 0), FRONT_P = ROWS_OF[ROWS - 1].p
+const FANS = ROWS_OF.map((_, j) => [...Array.from({ length: COLS }, (_, c) => fanAt(j, c)), ...sideCols(j).map(c => fanAt(j, c))])
 const STAIRS: Layer[] = [...new Set(ROWS_OF.map(r => r.head))].map(size => ({
   field: () => .5, size, tone: 'faint',
   sites: ROWS_OF.flatMap((row, j) => (row.head === size ? aisleX(j).map((x): Pt => [x, row.y + row.p * .7]) : [])),
@@ -132,7 +135,9 @@ const cardSize = (j: number, tone: number) => ROWS_OF[j].card + (tone === 2 ? .2
 /** Positions in eighths of a cell, so a frame one loop later lands on the same dots. */
 const eighth = (v: number) => Math.round(v * 8) / 8
 /** A head's bob: eight beats a loop, each fan on its own phase. */
-const bob = (p: number, t: number, ph: number) => eighth(.22 * p * dsin(t * TAU * 8 / PERIOD + ph))
+const bob = (p: number, t: number, ph: number) => eighth(.1 * p * dsin(t * TAU * 8 / PERIOD + ph))
+/** How tall a site of size `s` draws at value `v` (card cells), from the tile style's dot sizes. */
+const drawn = (s: number, v: number) => s * (tileStyle.sizeMin + (tileStyle.sizeMax - tileStyle.sizeMin) * v)
 
 function word(ctx: WidgetContext): string {
   const typed = parseWord(textOf(ctx.data.cheer))
@@ -153,15 +158,26 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   const fresh = rasterOf({ kind: 'word' }, S.prev)
   const fixed = S.fixed && (S.fixed.still ? rm : !rm && sceneKey(S.fixed.t) === sceneKey(t)) ? S.fixed : null
   // sites by site size (quarter steps, so a handful of groups, back rows first), card tone and value level
-  const cards: Pt[][] = [], heads: Pt[][] = []
+  const cards: Pt[][] = [], heads: Pt[][] = [], hands: Pt[][] = []
   const card = (j: number, tone: number, v: number, x: number, y: number) => {
     const k = (Math.round(cardSize(j, tone) * 4) * CARD_TONES.length + tone) * 6 + Math.round(v * 5)
     ;(cards[k] ??= []).push([x, y])
   }
+  /** The fan behind a card: a head over its top edge (turned, or higher when standing) and, with arms up, two hands. */
+  const fan = (j: number, n: number, x: number, top: number, up: number, b: number) => {
+    const row = ROWS_OF[j], f = FANS[j][n], rise = f.stand ? row.p * .22 : 0
+    const hy = eighth(top - drawn(row.head, row.depth) * .3 - rise - up * row.p * .2 + b)
+    ;(heads[Math.round(row.head * 4) * 6 + Math.round(row.depth * 5)] ??= []).push([eighth(x + f.turn * row.p * .14), hy])
+    // hands only where they draw big enough to be hands, not specks
+    if (row.hand < .75 || !(f.stand || f.arms || up > .3)) return
+    const half = drawn(row.card, row.depth) / 2, ay = eighth(top - rise * .5 - up * row.p * .25)
+    ;(hands[Math.round(row.hand * 4)] ??= []).push([eighth(x - half), ay], [eighth(x + half), ay])
+  }
   let red = false
+  const lifts = new Float32Array(COLS)
   const wordScene = SCENES[i].pic.kind === 'word' && t - S.wordAt < LIFE, wave = SCENES[i].wave && !rm
   for (let j = 0; j < ROWS; j++) {
-    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs: Pt[] = (heads[Math.round(row.head * 4)] ??= [])
+    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j]
     for (let c = 0; c < COLS; c++) {
       // the picture: which side of this scene's flip the column is on, and the dip
       const u = rm ? 1 : (since - delay(i, c)) * (SCENES[i].wave ? SPEED / (2 * HALF) : 4)
@@ -182,22 +198,33 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
         if (fixed && fix < 1) v = Math.min(v, dip(fix))
         if (!fixed && (rm || since < delay(i, c) + LATE.by)) { tone = RED; v = 1; red = true }
       }
+      // the ground's cards fade with depth; the picture's cards stay full, so it reads on every row
+      if (tone === 0) v = Math.min(v, row.depth)
+      lifts[c] = lift
       const y = row.y - eighth(lift * row.p * .7)
       card(j, tone, v, xs[c], y)
-      hs.push([xs[c], y + row.p * .62 + (lift ? 0 : bob(row.p, bobT, ph[c]))])
+      fan(j, c, xs[c], y - drawn(cardSize(j, tone), v) / 2, lift, lift ? 0 : bob(row.p, bobT, ph[c]))
     }
-    // the next sections hold their cards up too, all ground
-    const side = SIDE_XS[j]
-    for (let n = 0; n < side.length; n++) { card(j, 0, 1, side[n], row.y); hs.push([side[n], row.y + row.p * .62 + bob(row.p, bobT, ph[COLS + n])]) }
+    // the next sections hold no card: a fan there is a head over a pair of shoulders
+    const side = SIDE_XS[j], sv = row.depth
+    for (let n = 0; n < side.length; n++) {
+      const y = row.y + eighth(row.p * .15)
+      card(j, 0, sv, side[n], y)
+      fan(j, COLS + n, side[n], y - drawn(row.card, sv) / 2, 0, bob(row.p, bobT, ph[COLS + n]))
+    }
   }
-  const out: Layer[] = [...groundLayers()]
+  // the near tier's arms go up with the wave over the column in front of them
+  let raised = 0
+  for (let n = 0; n < TIER_COUNT; n++) if (lifts[Math.max(0, Math.min(COLS - 1, Math.round((tierX(n) - FRONT_X0) / FRONT_P)))] > .3) raised |= 1 << n
+  const out: Layer[] = [...groundLayers(), ...tierLayers(raised)]
+  // heads and hands first, so a card held up covers the chin under it
+  heads.forEach((sites, k) => { if (sites) out.push({ field: flat((k % 6) / 5), sites, size: Math.floor(k / 6) / 4, tone: 'mid' }) })
+  hands.forEach((sites, s4) => { if (sites) out.push({ field: flat(.8), sites, size: s4 / 4, tone: 'mid' }) })
   cards.forEach((sites, k) => {
     if (!sites) return
     const size = Math.floor(k / (CARD_TONES.length * 6)) / 4, tone = CARD_TONES[Math.floor(k / 6) % CARD_TONES.length]
     out.push({ field: flat((k % 6) / 5), sites, size, tone })
   })
-  // heads in the ground's tone: a fan is one silhouette, card over head, and only the picture stands out
-  heads.forEach((sites, s4) => out.push({ field: flat(.8), sites, size: s4 / 4, tone: 'faint' }))
   out.push(...STAIRS)
   const left = SCENES[i].pic.kind === 'word' ? w : SCENES[i].name
   return [...out, ...footer(lt / PERIOD, left.length > 14 ? `${left.slice(0, 13)}.` : left, red ? '1 LATE' : 'ALL IN')]
