@@ -2,7 +2,7 @@
  * 500K DOTS (#241) card checks for `pnpm verify`: one per bug fixed on the board.
  * Run alone: `pnpm exec tsx scripts/verify/gpu.ts`.
  */
-import { gpuStill } from '../../src/components/gpuStill'
+import { gpuStill } from '../../src/engine/renderer/webgl/passes'
 import { passDots, passToDots, splitGPULayers } from '../../src/engine/renderer/webgl/passes'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import { dot480 } from '../../src/engine/theme/tokens'

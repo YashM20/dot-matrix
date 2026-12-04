@@ -8,18 +8,13 @@
  * sampler, goldens, SVG export and the canvas fallback never see a difference; the GPU path samples
  * the same u/v mapping `density`× finer.
  */
-import type { IREnv } from '../../ir'
-import { latticeGrid, toneColor } from '../../sampler/gridSampler'
+import { latticeGrid, sampleLayers, toneColor } from '../../sampler/gridSampler'
 import type { DotInstance, DotStyle, Field, GridConfig, Layer, ThemeTokens, Tone } from '../../types'
+import type { FrameContext } from '../../context'
+import { gpuTag, type GPUField } from './tag'
 
-export interface GPUTag {
-  /** Fine dots per lattice cell along each axis (1 = the CPU sampler's own lattice). */
-  density: number
-  /** IR: GLSL ES 3.0 source of `float field(vec2 uv, float t, vec3 pointer, float data_…)` and its data keys. */
-  ir?: { glsl: string; data: string[]; env: IREnv }
-}
-export type GPUField = Field & { gpu?: GPUTag }
-export const gpuTag = (f: Field): GPUTag | undefined => (f as GPUField).gpu
+// the tag and `hasGPULayers` live in ./tag.ts (first load asks it); re-exported here for the engine and the scripts
+export { gpuTag, hasGPULayers, type GPUField, type GPUTag } from './tag'
 
 // `gpuIR` (an IR program as a pass) lives in ./gpuIR.ts so the renderer has no static import of the IR core
 /** A JS field sampled on the CPU straight into the value texture at `density`× (100k+ dots without dot objects). */
@@ -88,8 +83,17 @@ export function splitGPULayers(layers: Layer[], grid: GridConfig, style: DotStyl
   }
   return { cpu, passes }
 }
-/** True when any layer is tagged for the GPU (the renderer picks WebGL2 for such cards when it can). */
-export const hasGPULayers = (layers: Layer[]) => layers.some(l => !!gpuTag(l.field))
+/**
+ * A GPU card's still frame (reduced motion, paused, off screen): its GPU passes plus the CPU dots of the other layers,
+ * sampled with the static frame's context, so WebGL2 draws the card at its own density instead of the CPU fallback
+ * (#241). Null when the frame has no pass or throws (the caller draws its CPU frame).
+ */
+export function gpuStill<C extends FrameContext>(layers: (ctx: C) => Layer[], ctx: C, grid: GridConfig, style: DotStyle, theme: ThemeTokens): { dots: DotInstance[]; passes: GPUPass[] } | null {
+  try {
+    const { cpu, passes } = splitGPULayers(layers(ctx), grid, style, grid.pitch ?? theme.gridPx)
+    return passes.length ? { dots: sampleLayers(cpu, grid, style, theme), passes } : null
+  } catch { return null }
+}
 /** Total dots the passes draw (instances, incl. empty cells). */
 export const passDots = (passes: GPUPass[]) => passes.reduce((n, p) => n + p.cols * p.rows, 0)
 
