@@ -1,5 +1,7 @@
 /**
  * Checks for MOSAIC's X-ray belt (#461, src/widgets/boards/mosaic-xray*.ts), run by `./mosaic.ts`:
+ * - The clutter (#514): a coiled cable, coins, a pen and a shirt, each big enough to name on its coarse sites, and
+ *   drawn there as big dots with no fine dots under them.
  * - Density steps: cloth faint, a plastic or liquid body mid, a body over cloth with its rim a step up, metal the top
  *   step; every bag uses all four, so overlaps stay apart instead of melting into one blob.
  * - The loop: the same t gives the same dots in any call order; above the readout t, t + 18 s and t + 3600 s are
@@ -21,7 +23,7 @@ import { withChrome, type WidgetContext } from '../../src/widgets/types'
 import { xrayBelt } from '../../src/widgets/boards/mosaic'
 import { P, SLIT, flagsAt, placed, resetXray, xrayInput, xrayPlaying } from '../../src/widgets/boards/mosaic-xray'
 import { BAGS, MATERIALS, band, bagDensity, inside } from '../../src/widgets/boards/mosaic-xray-bags'
-import { camera, earbuds, headphones, keys, laptop, phone, thermos, umbrella } from '../../src/widgets/boards/mosaic-xray-objects'
+import { camera, coil, coins, earbuds, headphones, keys, laptop, pen, phone, shirt, thermos, umbrella } from '../../src/widgets/boards/mosaic-xray-objects'
 import { checker, type Assert } from '../lib/check'
 
 const p = xrayBelt, pitch = p.grid.pitch ?? 2.25
@@ -47,7 +49,7 @@ export function xrayChecks(assert: Assert): void {
   // #506: a bag is packed (clothes under everything, clutter in the gaps), not a few objects in empty space
   const packed = BAGS.map(b => {
     let n = 0, k = 0
-    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (inside(b, x, y, 3)) { n++; if (b.density(x, y) >= .06) k++ }
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (inside(b, x, y, 3)) { n++; if (b.density(x, y) + b.clutter(x, y) >= .06) k++ }
     return k / n
   })
   assert('xray: every bag is packed: two thirds of its inside or more holds something', packed.every(f => f >= 2 / 3), packed.map(f => f.toFixed(2)).join(' '))
@@ -61,6 +63,18 @@ export function xrayChecks(assert: Assert): void {
     return false
   }).map(([n]) => n)
   assert('xray: every packed object stays within its own size', leaks.length === 0, leaks.join(' '))
+
+  // #514: the clutter was one-cell strokes too faint to see; now each piece is a bitmap on coarse sites (one big dot per
+  // 2 × 2 cells), at least 18 cells on its long side and 20 sites, and the scan draws it as big dots over empty cells
+  const pieces: [string, (x: number, y: number) => number, number, number][] = [['coil', coil, 36, 26], ['coins', coins, 14, 18], ['pen', pen, 8, 46], ['shirt', shirt, 34, 18]]
+  const small = pieces.filter(([, f, w, h]) => {
+    let n = 0
+    for (let y = .5; y < h; y += 2) for (let x = .5; x < w; x += 2) if (f(x, y) >= .04) n++
+    return n < 20 || Math.max(w, h) < 18
+  }).map(([n]) => n)
+  assert('xray: the clutter (coiled cable, coins, pen, shirt) is big enough to name on its coarse sites', small.length === 0, small.join(' '))
+  const f0 = frame(0), big = f0.filter(x => x.r > 1.5 && x.y / pitch > 12), under = big.filter(b => f0.some(x => x.r > 0 && x.r < 1.5 && Math.abs(x.x - b.x) < pitch * .9 && Math.abs(x.y - b.y) < pitch * .9))
+  assert('xray: the coiled cable in the suitcase shows as big dots, with no fine dots under them', big.length >= 30 && under.length === 0, `${big.length} big, ${under.length} over fine dots`)
 
   // the loop
   resetXray()
