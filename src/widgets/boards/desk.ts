@@ -37,16 +37,16 @@ const TEAR_DY = 10
 // ── state ─────────────────────────────────────────────────────────────────────
 interface Drag { y0: number; dy: number; t0: number; key: string }
 /**
- * `k0`, `t0`: form k0 started at board time t0 (the loop: 0, 0). `queue`: print again once this one is out. `typed`:
+ * `k0`, `t0`: form k0 started at board time t0 (the loop: 0, 0); `live`: it started on a clocked frame. `queue`: print again once this one is out. `typed`:
  * the words for the next receipt and the form they went on. `cut`, `cutFrom`, `cutAt`: paper torn below row `cut`.
  */
 const S = {
-  lastT: -Infinity, k0: 0, t0: 0, own: false, queue: false, wait: false, typed: '', typedSeen: 0, typedOn: new Map<number, string>(),
+  lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, typedOn: new Map<number, string>(),
   cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, drags: new Map<number | string, Drag>(), taps: new Set<string>(), held: { print: false, tear: false },
   forms: new Map<number, Receipt>(),
 }
 export function resetDesk() {
-  Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false } })
+  Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false } })
   S.typedOn.clear(); S.drags.clear(); S.taps.clear(); S.forms.clear()
 }
 /** The receipt on form k, read from the device the first time it is needed. */
@@ -76,8 +76,8 @@ export const deskControls: Control[] = [
   { key: 'tear', kind: 'button', box: [TEAR_BTN.x - 2, TEAR_BTN.y - 2, TEAR_BTN.w + 4, TEAR_BTN.h + 4], label: 'Tear off the receipt' },
 ]
 /** Start form k at board time t0; a typed line waiting goes on it. */
-function begin(k: number, t0: number) {
-  S.own = true; S.k0 = k; S.t0 = t0; S.queue = false
+function begin(k: number, t0: number, clocked = true) {
+  S.own = true; S.k0 = k; S.t0 = t0; S.queue = false; S.live = clocked
   if (S.typed && S.typedSeen) { S.typedOn.set(k, S.typed); S.typedSeen = 0 }
 }
 /** Print another: now if the head is resting, else as soon as this receipt is out. */
@@ -105,9 +105,10 @@ function input(ctx: WidgetContext) {
     if (S.wait) { S.wait = false; begin(where(t, true).k + 1, t) }
     S.lastT = t
   }
-  // typed words: a new line prints on the next receipt
+  // typed words: a new line prints on the next receipt. Typing is not a press on the card, so a still gets no clock
+  // for it: there the receipt comes out at once
   const typed = textOf(ctx.data.words)
-  if (typed !== S.typed) { S.typed = typed; if (typed) { S.typedSeen = 1; printNext(t, clocked) } }
+  if (typed !== S.typed) { S.typed = typed; if (typed) { S.typedSeen = 1; if (clocked) printNext(t, true); else begin(where(t, true).k + 1, t, false) } }
   // pointers: a tap prints, a drag down the paper tears
   const seenIds = new Set<number | string>()
   for (const p of ctx.pointers ?? []) {
@@ -141,7 +142,7 @@ function release(d: Drag, x: number, y: number, t: number, clocked: boolean, rm:
   else if (d.dy < 2 && t - d.t0 < .5 && x >= 0) press(pick(deskControls, x, y), t, clocked, rm)
 }
 /** Under reduced motion the host runs the clock while a receipt the visitor asked for prints (#495). */
-export const deskPlaying = () => S.wait || (S.own && S.lastT - S.t0 < planOf(formAt(S.k0)).end + .2)
+export const deskPlaying = () => S.wait || (S.live && S.lastT - S.t0 < planOf(formAt(S.k0)).end + .2)
 
 // ── a frame ───────────────────────────────────────────────────────────────────
 const TONES: Tone[] = ['faint', 'faint', 'mid', 'value', 'active', 'idle']

@@ -123,6 +123,12 @@ export function deskChecks(assert: Assert): void {
   let t = 30, n = 0
   while (deskPlaying() && n++ < 400) { frame(t, { reducedMotion: true, playing: true }); t += .1 }
   assert('desk: the clock runs until the receipt is out, then the card is a still again', !deskPlaying() && n < 400 && deskState().k0 === 1, `${n} frames`)
+  resetDesk(); frame(0, { reducedMotion: true })
+  frame(0, { reducedMotion: true, data: { words } })
+  assert('desk: under reduced motion a typed line comes out at once, finished', !deskPlaying() && deskState().typedOn.get(1) === 'HELLO THERE' && hash(frame(0, { reducedMotion: true, data: { words } })) === hash(frame(5, { reducedMotion: true, data: { words } })))
+  resetDesk(); frame(0, { reducedMotion: true }); frame(0, { reducedMotion: true, data: { print: 1 }, focus: 'print' })
+  t = 30; n = 0
+  while (deskPlaying() && n++ < 400) { frame(t, { reducedMotion: true, playing: true }); t += .1 }
   assert('desk: that still is the new receipt, finished', hash(frame(0, { reducedMotion: true })) === hash(frame(9, { reducedMotion: true })))
 
   // ── the visit note ──
