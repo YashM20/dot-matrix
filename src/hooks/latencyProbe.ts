@@ -3,11 +3,9 @@
  * canvas draw that reflects it. Samples land in a ring buffer; read them from the console with
  * `window.__dotLatency()` → `{ n, p50, p95, max }` in ms (`window.__dotLatency(true)` also clears).
  * The draw end is measured synchronously after `renderCanvas`, so browser paint / compositing is
- * not included. Compiled out of production builds: every guard reads `import.meta.env.DEV` written out in full, which
- * Vite replaces with a constant (the optional `import.meta.env?.DEV` is not replaced, so the probe used to ship, #524).
- * Browser only: Node has no `import.meta.env`, so that guard throws there. Node checks never import this module or
- * `useControlInput.ts` (a type import of it is fine).
+ * not included. Compiled out of production builds (`import.meta.env.DEV`).
  */
+export const LATENCY_PROBE: boolean = !!import.meta.env?.DEV
 
 export interface LatencyStats { n: number; p50: number; p95: number; max: number }
 const SIZE = 512
@@ -28,7 +26,7 @@ export function latencyStats(clear = false): LatencyStats {
 }
 
 declare global { interface Window { __dotLatency?: (clear?: boolean) => LatencyStats } }
-if (import.meta.env.DEV && typeof window !== 'undefined') window.__dotLatency = latencyStats
+if (LATENCY_PROBE && typeof window !== 'undefined') window.__dotLatency = latencyStats
 
 /** One input event waiting for its frame: `patch` must be visible in the drawn data (undefined = ix-only change). */
 export interface LatencyMark { stamp: number; patch?: Record<string, number> }

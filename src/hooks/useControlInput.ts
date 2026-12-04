@@ -4,8 +4,7 @@ import { TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, pick, releas
 import { quantizeTime, sharedClock } from '../engine/clock'
 import type { ClockSubscriber, Control, ControlPatch, DragStart, GridConfig, Pointer, TouchIntent } from '../engine'
 import type { InteractionContext } from './useDotField'
-import { resolveMarks, type LatencyMark } from './latencyProbe'
-// the latency probe's guards read `import.meta.env.DEV` in full so Vite folds them away; browser only (see latencyProbe.ts)
+import { LATENCY_PROBE, resolveMarks, type LatencyMark } from './latencyProbe'
 import { HAND_POINTER_ID } from '../vision/pointerId'
 import { reducedMotion } from '../site/motion'
 
@@ -129,7 +128,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
   const stamped = useRef<number[]>([]), marks = useRef<LatencyMark[]>([])
   /** Canvas draws reported by the owner (`drawn`): tells `flush` whether its commit already redrew the card. */
   const draws = useRef(0)
-  const note = (e: { timeStamp: number }) => { if (import.meta.env.DEV) stamped.current.push(e.timeStamp) }
+  const note = (e: { timeStamp: number }) => { if (LATENCY_PROBE) stamped.current.push(e.timeStamp) }
   const unlinger = (id: number) => { const h = lingers.current.get(id); if (h !== undefined) { window.clearTimeout(h); lingers.current.delete(id) } }
   // reset the handles too: StrictMode re-runs effects, and a stale handle would block every later schedule()
   useEffect(() => () => {
@@ -153,7 +152,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     ixRef.current = snapshot(l, pointers.current)
     const changed = !!patch || l.hover !== c.hover || l.pressed !== c.pressed || l.focus !== c.focus || (!!l.pressed && moved.current) || lingerDirty.current
     moved.current = false; lingerDirty.current = false
-    if (import.meta.env.DEV && stamped.current.length) {
+    if (LATENCY_PROBE && stamped.current.length) {
       // only events that changed something wait for a frame; the rest had nothing to show
       if (changed) for (const stamp of stamped.current) marks.current.push({ stamp, patch: patch ?? undefined })
       stamped.current = []
@@ -426,7 +425,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     // a long press on a card is not a request for the page's context menu (or a "save image" sheet)
     onContextMenu(r) { if (performance.now() - touchAt.current < CONTEXT_MENU_MS) r.preventDefault() },
     // keydown reaches the root before the overlay control handles it; the flush drops it if nothing changed
-    ...(import.meta.env.DEV ? { onKeyDownCapture(e: ReactKeyboardEvent<HTMLElement>) { note(e); schedule() } } : {}),
+    ...(LATENCY_PROBE ? { onKeyDownCapture(e: ReactKeyboardEvent<HTMLElement>) { note(e); schedule() } } : {}),
   }
 
   // a held key (#524): Space or Enter held on a button keeps it down, as a held pointer does, until the key comes up;
@@ -470,7 +469,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     return () => { if (liveSub.current === sub) liveSub.current = null }
   }, [])
 
-  const drawn = useCallback((d: Record<string, number>) => { draws.current++; if (import.meta.env.DEV) resolveMarks(marks.current, d) }, [])
+  const drawn = useCallback((d: Record<string, number>) => { draws.current++; if (LATENCY_PROBE) resolveMarks(marks.current, d) }, [])
 
   return { ix, ixRef, inputAt, bindLive, handlers, engaged, disengage, value, set, press, focus, drawn }
 }
