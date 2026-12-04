@@ -1,8 +1,8 @@
 /**
  * LEVELS · LOCK-ON (#462): a pilot's eye looking straight down on a halftone city, with a targeting HUD.
  *
- * The machine hovers and looks down through its round camera eye. The city drifts and turns under it (the compass on
- * the ring turns with it, the radar beam sweeps the rim) and drones cross the view. The corners hold the readouts:
+ * The machine hovers and looks down through its round camera eye. The city drifts under it, north up (the radar beam
+ * sweeps the rim), and drones cross the view, each in a disk of clear air so its body reads on its own. The corners hold the readouts:
  * the heading (top left), the selected target's type, range and bitmap (top right), the energy steps (bottom left),
  * and the lock word, its three clicks and how long the lock has held (bottom right). The one red: the locked
  * target's brackets, only while the lock holds.
@@ -24,33 +24,48 @@ import { smoothstep } from '../../engine/math'
 import { TILE, layer, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { reducedMotion } from '../../site/motion'
 import type { CityView } from './levels-hud-city'
-import { EYE, SHADOW, brackets, burst, energyCorner, eyeLayer, headingCorner, lockCorner, reticle, ringLayers, targetCorner, targetLayers, type Target } from './levels-hud-draw'
+import { AIR, EYE, type Air, brackets, burst, energyCorner, eyeLayer, headingCorner, lockCorner, reticle, ringLayers, targetCorner, targetLayers, type Target } from './levels-hud-draw'
 
 /** The attract loop (s), one target's cycle in it, and the reduced-motion still (mid-lock in the first cycle). */
 export const LOOP = 24, CYCLE = 6, STILL_T = 3.8
 /** Attract timing inside a cycle (s): the reticle swings in, three clicks, LOCK, fire, burst. */
 const SWING = 1.4, CLICK0 = 1.6, AT_CLICK = .5, FIRE = 4.6, BURST = .6
 /** Play timing (s): one click, the lock after three, how long a marked lock waits, and when a shot drone returns. */
-const CLICK = .3, LOCK_AT = 4 * CLICK, MARK_WAIT = 5, RESPAWN = 2.5, IDLE_S = 15, TAP_S = .3
+const CLICK = .3, LOCK_AT = 4 * CLICK, MARK_WAIT = 5, RESPAWN = 2.5, IDLE_S = 15, TAP_S = .3, HANDBACK = 1
 /** Bracket half-sizes per click (0 = acquired, 3 = locked). */
 const HALF = [24, 20, 16, 13]
 const W = (TAU: number, t: number, p: number) => Math.sin((Math.PI * 2 * t) / TAU + p)
 
-/** The eye's height and texels per card cell. North stays up, so the blocks sit square on the lattice. */
-const SCALE = 1, ALT = 150
-/** Where the eye is at t: a slow circle over the map (seamless over the loop), stepped to whole lattice sites. */
+/** Map sites per card cell (a map site spans 2 cells) and the eye's height in sites. North stays up, so the blocks sit square. */
+const SCALE = .5, ALT = 40
+/** Where the eye is at t: a slow circle over the map (seamless over the loop), stepped to whole sites. */
 export function viewAt(t: number): CityView {
-  const a = (Math.PI * 2 * t) / LOOP, step = 2 * SCALE
-  const x = 100 + 36 * Math.sin(a), y = 140 + 36 * Math.cos(a)
-  return { x: Math.round(x / step) * step, y: Math.round(y / step) * step, yaw: 0, scale: SCALE, alt: ALT }
+  const a = (Math.PI * 2 * t) / LOOP
+  return { x: Math.round(50 + 18 * Math.sin(a)), y: Math.round(70 + 18 * Math.cos(a)), scale: SCALE, alt: ALT }
 }
 /** The heading the machine flies at t (degrees, 0 = north): along its circle. */
 export const headingAt = (t: number) => ((((-360 * t) / LOOP + 90) % 360) + 360) % 360
 /** The three drones' paths in card cells (all periods divide the loop). */
 export function targetAt(i: number, t: number): Target {
-  if (i === 1) { const a = (Math.PI * 2 * t) / 12 + 2; return { kind: 'wing', x: EYE.x + 30 * Math.sin(a), y: EYE.y - 30 * Math.cos(a), a: a + Math.PI / 2 } }
+  if (i === 1) return { kind: 'wing', ...patrol(t / 12 + .3) }
   if (i === 0) return { kind: 'quad', x: EYE.x + 22 * W(12, t, 0) - 6, y: EYE.y + 16 * W(8, t, 1) - 8, a: 0 }
   return { kind: 'quad', x: EYE.x + 18 * W(24, t, 3) + 6, y: EYE.y + 14 * W(6, t, .5) + 8, a: 0 }
+}
+/**
+ * The plane's patrol, `u` laps in: a square with round corners (half side `PATROL`, corner radius `TURN`), clockwise
+ * at an even speed. It flies the straight legs north, east, south or west, where its bitmap sits square on the dots.
+ */
+const PATROL = 26, TURN = 6
+function patrol(u: number): { x: number; y: number; a: number } {
+  const leg = 2 * (PATROL - TURN), arc = (Math.PI * TURN) / 2, side = leg + arc
+  let s = (((u * 4 * side) % (4 * side)) + 4 * side) % (4 * side)
+  const q = Math.floor(s / side)
+  s -= q * side
+  // the top leg flying east, then the turn south; the other three sides are this one turned by quarter turns
+  const th = Math.max(0, s - leg) / TURN
+  const lx = s < leg ? s - leg / 2 : leg / 2 + TURN * Math.sin(th), ly = s < leg ? -PATROL : TURN - PATROL - TURN * Math.cos(th)
+  const r = (q * Math.PI) / 2, c = Math.cos(r), sn = Math.sin(r)
+  return { x: EYE.x + lx * c - ly * sn, y: EYE.y + lx * sn + ly * c, a: Math.PI / 2 + th + r }
 }
 const ORDER = [0, 1, 2, 1]
 /** The radar beam's angle at t: one turn every 3 s. */
@@ -80,11 +95,12 @@ type Mode = 'attract' | 'play'
 const S = {
   mode: 'attract' as Mode, lastT: 0, inputT: 0, wait: false, rx: EYE.x as number, ry: EYE.y as number, vx: 0, vy: 0, ax: EYE.x as number, ay: EYE.y as number,
   sel: -1, prog: 0, marked: false, lockT: -1, holding: false, holdT: 0, dead: [-1, -1, -1], bu: null as null | { x: number; y: number; t: number },
+  hx: NaN, hy: NaN, back: null as null | { t: number; x: number; y: number },
   energy: 5, charge: 0, low: 0, lastAim: [NaN, NaN] as [number, number], pressedStill: false,
 }
 /** Back to the attract loop (tests, a restarted clock). */
 export function resetLock() {
-  Object.assign(S, { mode: 'attract', lastT: 0, inputT: 0, wait: false, vx: 0, vy: 0, sel: -1, prog: 0, marked: false, lockT: -1, holding: false, holdT: 0, dead: [-1, -1, -1], bu: null, energy: 5, charge: 0, low: 0, lastAim: [NaN, NaN], pressedStill: false })
+  Object.assign(S, { mode: 'attract', lastT: 0, inputT: 0, wait: false, vx: 0, vy: 0, sel: -1, prog: 0, marked: false, lockT: -1, holding: false, holdT: 0, dead: [-1, -1, -1], bu: null, energy: 5, charge: 0, low: 0, lastAim: [NaN, NaN], pressedStill: false, hx: NaN, hy: NaN, back: null })
 }
 export const lockMode = (): Mode => S.mode
 export const lockPlaying = () => S.mode === 'play'
@@ -110,12 +126,15 @@ function read(ctx: WidgetContext, dt: number) {
   const kx = (on(d, 'kright') ? 1 : 0) - (on(d, 'kleft') ? 1 : 0), ky = (on(d, 'kdown') ? 1 : 0) - (on(d, 'kup') ? 1 : 0)
   const hold = !!down || ctx.pressed === 'aim' || on(d, 'lock') || on(d, 'klock')
   const acted = hold || kx !== 0 || ky !== 0 || (moved && !first)
-  return { down, hover, aim, moved: moved && !first, kx, ky, hold, acted, dt }
+  // a hovering pointer that moved steers: it counts as input for the idle timer, though it never starts play
+  const stir = !!hover && Math.hypot(hover.x - S.hx, hover.y - S.hy) > .5
+  if (hover) { S.hx = hover.x; S.hy = hover.y }
+  return { down, hover, aim, moved: moved && !first, kx, ky, hold, acted, stir, dt }
 }
 
 function step(ctx: WidgetContext, t: number, dt: number) {
   const r = read(ctx, dt)
-  if (r.acted) S.inputT = t
+  if (r.acted || r.stir) S.inputT = t
   // the aim point: a pointer (pressed or hovering), the pad's value from the board's arrows, or the held keys
   if (r.down || r.hover) { const p = r.down ?? r.hover!; S.ax = p.x; S.ay = p.y }
   else if (r.moved) { S.ax = PAD[0] + r.aim[0] * PAD[2]; S.ay = PAD[1] + (1 - r.aim[1]) * PAD[3] }
@@ -167,6 +186,15 @@ function playFrame(t: number): Frame {
   const word = locked ? 'LOCK' : bu ? 'FIRE' : t - S.low < 1.2 ? 'LOW' : S.sel >= 0 && (S.holding || S.marked) ? 'AIM' : 'SCAN'
   return { view: viewAt(t), heading: headingAt(t), sweep: sweepAt(t), targets: live(t), rx: S.rx, ry: S.ry, sel: S.sel, clicks, locked, held: locked ? S.prog - LOCK_AT : null, word, energy: S.energy, burst: bu }
 }
+/** The attract frame with the reticle eased from where play left it, for a second after the idle hand-back. */
+function handBack(f: Frame, t: number): Frame {
+  const b = S.back
+  if (!b) return f
+  const u = (t - b.t) / HANDBACK
+  if (u >= 1 || u < 0) { S.back = null; return f }
+  const k = smoothstep(0, 1, u)
+  return { ...f, rx: b.x + (f.rx - b.x) * k, ry: b.y + (f.ry - b.y) * k }
+}
 function start(t: number, from: Frame) {
   resetLock()
   Object.assign(S, { mode: 'play', lastT: t, inputT: t, rx: from.rx, ry: from.ry, ax: from.rx, ay: from.ry, energy: from.energy })
@@ -189,7 +217,7 @@ function frame(ctx: WidgetContext): Layer[] {
   if (t === 0 && S.lastT > .5) return draw(S.mode === 'play' ? playFrame(S.lastT) : attractFrame(0), rm)
   if (t < S.lastT - .5) resetLock()
   if (S.mode === 'attract') {
-    const a = attractFrame(t), r = read(ctx, 0)
+    const a = handBack(attractFrame(t), t), r = read(ctx, 0)
     S.lastT = t
     if (!r.acted) return draw(a, rm)
     start(t, a)
@@ -197,22 +225,27 @@ function frame(ctx: WidgetContext): Layer[] {
   const dt = Math.min(.1, Math.max(0, t - S.lastT))
   S.lastT = t
   step(ctx, t, dt)
-  if (t - S.inputT > IDLE_S) { resetLock(); S.lastT = t; return draw(attractFrame(t), rm) }
+  if (t - S.inputT > IDLE_S) {
+    // back to the attract loop: the reticle eases from where the visitor left it onto the autopilot's path
+    const from = { t, x: S.rx, y: S.ry }
+    resetLock(); S.lastT = t; S.back = from
+    return draw(attractFrame(t), rm)
+  }
   return draw(playFrame(t), rm)
 }
 
 function draw(f: Frame, still: boolean): Layer[] {
   const deg = f.heading, sweep = still ? 1.1 : f.sweep
-  const shadows = f.targets.filter((g): g is Target => !!g).map(g => [g.x + SHADOW.dx, g.y + SHADOW.dy] as const)
-  // each drone flies in clear air (the city dims under it) and drops a shadow down-sun
-  const air = f.targets.filter((g): g is Target => !!g).map(g => [g.x, g.y] as const)
-  const shade = (x: number, y: number) => (air.some(([ax, ay]) => (x - ax) ** 2 + (y - ay) ** 2 < 50) ? .4 : shadows.some(([sx, sy]) => (x - sx) ** 2 + (y - sy) ** 2 < SHADOW.r ** 2) ? .5 : 1)
+  // each drone flies in clear air: the city stays dark within AIR cells of it, so its body reads on its own
+  const air = f.targets.filter((g): g is Target => !!g).map((g): Air => [g.x, g.y, AIR[g.kind]])
   const g = f.sel >= 0 ? f.targets[f.sel] : null
-  const out: Layer[] = [eyeLayer(f.view, shade), ...ringLayers(sweep)]
+  const out: Layer[] = [eyeLayer(f.view, air), ...ringLayers(sweep)]
   for (const t of f.targets) if (t) out.push(...targetLayers(t))
   if (f.burst) out.push(...burst(f.burst.x, f.burst.y, f.burst.u))
-  if (g) out.push(layer(brackets(g.x, g.y, HALF[f.locked ? 3 : f.clicks], 6), f.locked ? 'active' : f.clicks ? 'value' : 'idle'))
-  out.push(...reticle(f.rx, f.ry))
+  // the plane's wings are wider than a quad, so its brackets close on a wider box
+  if (g) out.push(layer(brackets(g.x, g.y, HALF[f.locked ? 3 : f.clicks] + (g.kind === 'wing' ? 4 : 0), 6), f.locked ? 'active' : f.clicks ? 'value' : 'idle'))
+  // the reticle steps aside while the brackets hold its drone, so the drone's body stays clean
+  if (!(g && (f.clicks > 0 || f.locked) && Math.hypot(f.rx - g.x, f.ry - g.y) < 9)) out.push(...reticle(f.rx, f.ry))
   out.push(
     ...headingCorner(deg),
     ...targetCorner(g ? g.kind : null, g ? 140 + 9 * Math.hypot(g.x - EYE.x, g.y - EYE.y) : 0),

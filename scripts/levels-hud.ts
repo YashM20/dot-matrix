@@ -3,10 +3,12 @@
  * - The attract loop is a pure function of t (any visit order, t and t + the loop bit-equal); it locks and fires on
  *   every 6 s cycle.
  * - The one red: lit only while a lock holds, and only on the brackets (at most one bracket's worth of dots).
- * - The corner readouts stay clear of the eye's ring, and the city stays inside the eye.
+ * - The corner readouts stay clear of the eye's ring, the city stays inside the eye, the lock time stops at 9.9.
+ * - The fast city bake (it marches only where a tower can lean) matches the full march.
  * - Play: hovering steers the reticle; holding on a drone locks it after three clicks, releasing fires (the drone goes,
  *   two energy steps go), holding off target never locks, a quick tap marks the nearest drone and the lock runs by
- *   itself, the held keys steer, 15 s idle hands back to the attract loop, a t = 0 probe changes nothing.
+ *   itself, the held keys steer, 15 s idle hands back to the attract loop (a moving hover counts as input), a t = 0
+ *   probe changes nothing.
  * - Reduced motion: one locked still; a press starts play and the card declares `playing`.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`lockChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/levels-hud.ts`.
@@ -18,7 +20,8 @@ import type { Pointer } from '../src/engine/context'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { CYCLE, LOOP, STILL_T, attractFrame, lockMode, lockState, lvLock as card, resetLock, targetAt } from '../src/widgets/boards/levels-hud'
-import { EYE, energyCorner, eyeLayer, headingCorner, lockCorner, ringLayers, targetCorner } from '../src/widgets/boards/levels-hud-draw'
+import { bakeCity } from '../src/widgets/boards/levels-hud-city'
+import { EYE, energyCorner, eyeLayer, headingCorner, heldText, lockCorner, ringLayers, targetCorner } from '../src/widgets/boards/levels-hud-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -62,6 +65,16 @@ export function lockChecks(assert: Assert): void {
   const city = out([eyeLayer(attractFrame(5).view)])
   const far = Math.max(...city.map(d => Math.hypot(d.x / pitch - .5 - EYE.x, d.y / pitch - .5 - EYE.y)))
   assert('lock: the city stays inside the bezel', far <= EYE.inner - 1, `farthest city dot ${far.toFixed(1)} cells out`)
+  // the bake marches only near the towers: it must match a march at every site
+  let same = 0
+  const views = [0, 3.1, 7.7, 12.2, 17.9, 21.4].map(s => attractFrame(s).view), fast = new Float32Array(144 * 144), full = new Float32Array(144 * 144)
+  for (const v of views) {
+    bakeCity(v, 1, 144, EYE.x, EYE.y, EYE.r, fast); bakeCity(v, 1, 144, EYE.x, EYE.y, EYE.r, full, true)
+    if (fast.every((x, i) => x === full[i])) same++
+  }
+  assert('lock: the city bake (marching only near towers) matches a march at every site', same === views.length, `${same} of ${views.length} views`)
+  const lockAt = (s: number) => hash(out(lockCorner('LOCK', 3, s)))
+  assert('lock: the lock time shows at most 9.9 (at ten seconds and past)', heldText(10) === '9.9' && heldText(12.34) === '9.9' && heldText(3.21) === '3.2' && lockAt(12.3) === lockAt(9.9) && lockAt(9.9) !== lockAt(9.8), `10 → ${heldText(10)}, 12.34 → ${heldText(12.34)}`)
 
   // ── play: hover steers, hold locks, release fires ──
   resetLock()
@@ -101,6 +114,13 @@ export function lockChecks(assert: Assert): void {
   assert('lock: a t = 0 probe while the clock runs leaves the game alone', lockMode() === 'play')
   frame(41); frame(57)
   assert('lock: 15 s without input hands the card back to the attract loop', lockMode() === 'attract')
+  // a hover that moves is input: it keeps the game going; a hover that stays still lets it go back
+  resetLock(); frame(60); frame(60.03, { data: { kright: 1 } })
+  const hover = (s: number, x: number) => frame(60 + s, { pointers: [ptr(EYE.x + x, EYE.y, false, 0)] })
+  for (let s = 1; s <= 20; s++) hover(s, s % 2 ? 6 : -6)
+  const awake = lockMode() === 'play'
+  for (let s = 21; s <= 37; s++) hover(s, -6)
+  assert('lock: a moving hover resets the 15 s idle timer, a still one does not', awake && lockMode() === 'attract', `after 20 s of hover: ${awake ? 'play' : 'attract'}, after 17 s still: ${lockMode()}`)
 
   // ── reduced motion ──
   resetLock()
