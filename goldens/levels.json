@@ -124,13 +124,13 @@
   "lv-lock": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "eb5381e2",
-    "dots": 5350
+    "hash": "3c148c67",
+    "dots": 5228
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "7c578d58",
-    "dots": 5560
+    "hash": "0b066897",
+    "dots": 5269
    }
   }
  }
