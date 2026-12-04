@@ -1,9 +1,10 @@
 /**
  * The browser probes as CI shards (.github/workflows/probes.yml); the table of probes is scripts/ci/probe-list.ts.
  * A full run uses each probe's own `shard`; a partial run (`--only` a list) packs the picked probes into as few
- * shards as their usual times allow (`packShards`), so `--matrix` and `--shard` must get the same `--only`.
- * Each probe runs on its own, one after another (several serve `dist/` on the same fixed port). Probes that
- * take a base URL get a `vite preview` of `dist/` on port 4317, started here for the run and stopped at the end.
+ * shards as their usual times allow (`packShards`), so `--matrix` and `--shard` must get the same `--only` and repeat.
+ * `--repeat N` (`$PROBE_REPEAT`, the dispatch's `repeat`) runs each picked probe N times, packed by `secs × N`; a probe
+ * whose N runs would pass 40 minutes is refused (exit 2) before any shard starts. Each probe runs on its own, one
+ * after another (several serve `dist/` on the same fixed port). Probes that take a base URL get a `vite preview` of `dist/` on port 4317, started here for the run and stopped at the end.
  *
  *   npx tsx scripts/ci/probes.ts --shard 2 [--only browse,a11y|all]   run shard 2 (only the named probes in it)
  *   npx tsx scripts/ci/probes.ts --only browse,a11y                   run the named probes, any shard
@@ -35,8 +36,13 @@ if (unknown.length) { console.error(`unknown probe(s): ${unknown.join(', ')} (kn
 const shard = opt('--shard') ? Number(opt('--shard')) : undefined
 /** Runs of each picked probe (`--repeat`, or `$PROBE_REPEAT` from the dispatch's `repeat` input): a flake shows as failed runs. */
 const repeat = Math.max(1, Math.min(50, Math.floor(Number(opt('--repeat') ?? process.env.PROBE_REPEAT) || 1)))
+/** A repeated probe's usual time may fill at most this much of a shard (the dispatch job allows 45 minutes). */
+const REPEAT_MAX_MIN = 40
 const chosen = PROBES.filter(p => !only || only.includes(p.name))
-const packed = only ? packShards(chosen) : undefined
+const tooLong = chosen.filter(p => p.secs * repeat > REPEAT_MAX_MIN * 60)
+if (tooLong.length) { console.error(`--repeat ${repeat} is too long: ${tooLong.map(p => `${p.name} (${Math.round(p.secs * repeat / 60)} min)`).join(', ')} past ${REPEAT_MAX_MIN} min a shard. Repeat fewer probes, or fewer times.`); process.exit(2) }
+// a repeat packs even a full run, so each shard holds its probes' repeats
+const packed = only || repeat > 1 ? packShards(chosen, repeat) : undefined
 const shardOf = (p: (typeof PROBES)[number]) => packed?.get(p.name) ?? p.shard
 const picked = chosen.filter(p => shard === undefined || shardOf(p) === shard)
 

@@ -43,16 +43,18 @@ on:
         description: 'Lighthouse runs per route and form; the median-TBT run is reported'
         default: '1'
       repeat:
-        description: 'Run each picked probe this many times (1 to 50), to show a flaky probe is stable'
+        description: 'Run each picked probe this many times (1 to 50, at most 40 minutes of runs a probe), to show a flaky probe is stable'
         default: '1'
 
 permissions:
   contents: read
 
-# a new push to a PR cancels its stale run; dispatched runs and main queue, so every ask finishes.
+# A new push to a PR cancels its stale run. Every dispatch gets its own group (the run id), so each ask finishes even when
+# several lanes dispatch on one branch at once: in a shared group a newer pending run cancels an older pending one.
+# Pushes to main share a group, so a newer push may replace a run still waiting; it tests a later main.
 # A label event gets its own group, so labelling a PR never cancels the run of its last push.
 concurrency:
-  group: probes-${{ github.event_name }}-${{ github.ref }}${{ github.event.action == 'labeled' && format('-label-{0}', github.event.label.name) || '' }}
+  group: probes-${{ github.event_name }}-${{ github.ref }}${{ github.event.action == 'labeled' && format('-label-{0}', github.event.label.name) || '' }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -98,7 +100,11 @@ jobs:
         id: matrix
         env:
           PROBES: ${{ steps.pick.outputs.probes }}
-        run: echo "shards=$(pnpm exec tsx scripts/ci/probes.ts --matrix --only "$PROBES")" | tee -a "$GITHUB_OUTPUT"
+          PROBE_REPEAT: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat || '1' }}
+        # a plain assignment, so a refusal (a bad name, a repeat past 40 minutes) fails this step with its message
+        run: |
+          shards=$(pnpm exec tsx scripts/ci/probes.ts --matrix --only "$PROBES")
+          echo "shards=$shards" | tee -a "$GITHUB_OUTPUT"
 
       # the same OG cache as ci.yml, so the postbuild re-renders only changed cards
       - name: Restore OG image cache
@@ -123,7 +129,8 @@ jobs:
     needs: build
     if: needs.build.outputs.shards != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # a dispatch may repeat a probe (`repeat`, up to 40 minutes a shard): it gets room for that
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 45 }}
     strategy:
       fail-fast: false
       matrix:
