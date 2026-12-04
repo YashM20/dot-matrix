@@ -24,7 +24,7 @@ import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 type Pt = [number, number]
-const draw = withChrome(card), red = dot480.dotActive
+const draw = withChrome(card), red = dot480.dotActive, W = card.grid.cols * (card.grid.pitch ?? dot480.gridPx)
 const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...card.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(draw(ctxOf(t, extra)), card.grid, card.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
@@ -70,13 +70,14 @@ export function tunnelChecks(assert: Assert): void {
   const a = h(3.3), mixed = [h(12), h(20.5), h(3.3), h(3.3 + LOOP)]
   resetTunnel()
   assert('tunnel: an attract frame depends on t only (any visit order, and t + the loop)', mixed[2] === a && mixed[3] === a && h(3.3) === a && mixed[0] !== a)
-  let stalled = 0, attached = 0, redWrong = 0, redOff = 0, eddyStall = 0, onWing = 0, alone = 0, frames = 0
+  let stalled = 0, attached = 0, redWrong = 0, redOff = 0, eddyStall = 0, onWing = 0, alone = 0, offCard = 0, frames = 0
   for (let t = 0; t < LOOP; t += .4) {
     const deg = loopAngle(t), ls = tunnelLayers(ctxOf(t)), d = sampleLayers(withChrome(card)(ctxOf(t)), card.grid, card.style, dot480), r = reds(d)
     frames++
     if (deg >= STALL_AT) stalled++; else attached++
     if (deg >= STALL_AT ? !r.length : r.length) redOff++
     if (r.some(x => x.y < 134)) redWrong++
+    offCard += d.filter(x => !(x.x >= 0 && x.y >= 0 && x.x <= W && x.y <= W)).length
     // bright dots behind the wing's nose, away from the rake: the rolled shear layer and tail eddies (puffs are bright too,
     // but a puff never lasts longer than PUFF in one place: count the dots in the dead air's box only)
     const poly = outline(deg, 96), nose = Math.min(...poly.map(p => p[0]))
@@ -89,6 +90,7 @@ export function tunnelChecks(assert: Assert): void {
   assert('tunnel: the loop stalls and reattaches', stalled > frames / 4 && attached > frames / 4, `${stalled} stalled, ${attached} attached of ${frames}`)
   assert('tunnel: red only while stalled, and only on the footer readout', redOff === 0 && redWrong === 0, `${redOff} frames with the red wrong, ${redWrong} with red off the footer`)
   assert('tunnel: stalled, the flow rolls into eddies over and behind the wing', eddyStall >= 40, `${eddyStall} rolled dots at the deepest stall`)
+  assert('tunnel: smoke leaving the card is dropped, so every dot stays on it (the preset render check)', offCard === 0, `${offCard} dots off the card`)
   assert('tunnel: no smoke dot on the wing, and none stranded alone', onWing === 0 && alone === 0, `${onWing} on the wing, ${alone} alone`)
 
   // ── play ──

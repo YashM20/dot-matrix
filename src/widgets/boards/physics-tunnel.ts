@@ -280,12 +280,13 @@ function rolled(b: Bubble, es: Eddy[], t: number, out: Dot[]) {
   }
 }
 /** Thinning grid: buckets `THIN` cells wide, a few kept dots each. */
-const THIN = 2.4, BW = Math.ceil(150 / THIN) + 2, PER = 6, bucketN = new Uint8Array(BW * BW), bucketX = new Float32Array(BW * BW * PER), bucketY = new Float32Array(BW * BW * PER)
+const EDGE = 143.5, THIN = 2.4, BW = Math.ceil(150 / THIN) + 2, PER = 6, bucketN = new Uint8Array(BW * BW), bucketX = new Float32Array(BW * BW * PER), bucketY = new Float32Array(BW * BW * PER)
 /** Dots as site layers grouped by tone and snapped size; no two closer than `THIN` cells (earlier ones kept). */
 function dotLayers(dots: Dot[]): Layer[] {
   bucketN.fill(0)
   const groups = new Map<string, { pts: Pt[]; size: number; tone: Tone }>(), g2 = THIN * THIN
   for (const d of dots) {
+    if (!(d.x >= 0 && d.x <= EDGE && d.y >= 0 && d.y <= EDGE)) continue // smoke runs off the card; the sampler wants every dot on it
     const bx = Math.floor(d.x / THIN) + 1, by = Math.floor(d.y / THIN) + 1
     if (bx < 1 || by < 1 || bx >= BW - 1 || by >= BW - 1) continue
     let near = false
