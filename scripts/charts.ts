@@ -32,6 +32,8 @@ import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
+/** The kit's cards (two data sets on the shared demo loop). GALTON (#531) draws its own run and has its own checks (scripts/charts-galton.ts). */
+const kit = chartsBoard.filter(p => p.id !== 'chart-galton')
 const OFFSET: Record<string, number> = { 'chart-bar': 0, 'chart-line': .4, 'chart-area': .8, 'chart-candle': 1.2, 'chart-donut': 1.6, 'chart-heatmap': 2, 'chart-spark': 2.4 }
 
 export function chartsChecks(assert: Assert): void {
@@ -101,11 +103,11 @@ export function chartsChecks(assert: Assert): void {
 
     // #232: a screen reader hears the picked point the way the card prints it, not "point 4 of 12"
     const say = (p: WidgetPreset, data: Record<string, number>) => p.controls![1].valueText!(3, data, 'pick')
-    const said = chartsBoard.map(p => [p.id, say(p, { demo: 0, set: 0 }), say(p, { demo: 0, set: 1 })])
+    const said = kit.map(p => [p.id, say(p, { demo: 0, set: 0 }), say(p, { demo: 0, set: 1 })])
     const mute = said.filter(([, a, b]) => /^point /.test(a) || !/\d/.test(a) || a === b && !/ago|now/.test(a))
     assert('charts: every readout says its point in words ("APR, 52 orders"), per data set', mute.length === 0, mute.map(s => s.join(' / ')).join('; '))
     // while the demo loop runs the card may draw either set: the readout names the point and leaves the value out
-    const demo = chartsBoard.filter(p => say(p, { demo: 1, set: 0 }) !== say(p, { demo: 1, set: 1 }) || say(p, { demo: 1, set: 0 }) === say(p, { demo: 0, set: 0 }) && p.id !== 'chart-spark')
+    const demo = kit.filter(p => say(p, { demo: 1, set: 0 }) !== say(p, { demo: 1, set: 1 }) || say(p, { demo: 1, set: 0 }) === say(p, { demo: 0, set: 0 }) && p.id !== 'chart-spark')
     assert('charts: during the demo a readout names only the point', demo.length === 0, demo.map(p => p.id).join(', '))
 
     // #232: the candle axis fits the prices (both months), so the candles fill the plot instead of its top half
@@ -153,7 +155,7 @@ export function chartsChecks(assert: Assert): void {
     assert('charts: a transition ends exactly on its target data (and starts exactly on its source); the loop holds each set exactly', ends && mids && holds)
 
     const off: string[] = []
-    for (const p of chartsBoard) {
+    for (const p of kit) {
       const key = (t: number, e: CtxExtra = {}) => JSON.stringify(sampleCard(p, t, p.style, undefined, e)), o = OFFSET[p.id] ?? 0
       if (key(0) !== key(1.3) || key(7.3, { reducedMotion: true }) !== key(0)) off.push(`${p.id} settle`)
       // the visitor's set B, settled, is the loop's set B hold

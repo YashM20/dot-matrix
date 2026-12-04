@@ -8,6 +8,7 @@
  * row it falls into its bin and lands on its slot: bins fill three balls across, centre column first.
  */
 import { hash01 } from '../../engine/math'
+import { dexp } from '../../engine/noise/dmath'
 
 export type Pt = [number, number]
 /** The board's centre column, the peg pitch across (a bin's width too) and down, the top peg's row, the peg rows, the bins. */
@@ -79,11 +80,12 @@ export const RUN = 260, DRIP = .15, HOLD = 2.6, TIP = 1.1
 /** Balls the bell should hold in bin position `k` (any real k) after `n` balls at odds `p`: the normal curve of the binomial. */
 export function expected(k: number, p: number, n = RUN): number {
   const mu = ROWS * p, sd = Math.sqrt(ROWS * p * (1 - p))
-  return (n / (sd * Math.sqrt(2 * Math.PI))) * Math.exp(-((k - mu) ** 2) / (2 * sd * sd))
+  return (n / (sd * Math.sqrt(2 * Math.PI))) * dexp(-((k - mu) * (k - mu)) / (2 * sd * sd))
 }
 /** The exact binomial share of bin `k`. */
 export function share(k: number, p: number): number {
   let c = 1
   for (let i = 0; i < k; i++) c = (c * (ROWS - i)) / (i + 1)
-  return c * p ** k * (1 - p) ** (ROWS - k)
+  for (let i = 0; i < ROWS; i++) c *= i < k ? p : 1 - p
+  return c
 }
