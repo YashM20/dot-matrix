@@ -172,16 +172,39 @@ jobs:
         run: pnpm bench
 
   # The required status check. Don't rename it: the main ruleset requires "check + build" by name.
+  # It starts with the other jobs instead of after them (`needs`), so it never waits at the back of the runner queue
+  # when every other job is done (that wait was 1 to 4 minutes with the probe shards running, #544). It reads this
+  # run's jobs from the API: it fails as soon as one of REQUIRED fails, is cancelled or skipped, or is missing from
+  # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED. After a red run use
+  # "Re-run failed jobs" (it re-runs this job too); re-running one job alone leaves this check red.
   gate:
     name: check + build
-    if: always()
-    needs: [static, verify, build, mcp]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # long enough for the other jobs to queue behind a full probe run and then run to their own limits
+    timeout-minutes: 40
+    permissions:
+      actions: read
     steps:
       - name: Every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED: typecheck + lint|verify|build + site checks|mcp + react doctor
         run: |
-          echo "results: $RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          IFS='|' read -ra want <<< "$REQUIRED"
+          # every attempt's jobs, then each name's newest run: a "re-run failed jobs" attempt keeps the jobs that passed
+          url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100"
+          # every 10 s: a run asks about 10 times, well inside GITHUB_TOKEN's 1000 requests an hour per repository
+          for (( ; ; )); do
+            jobs=$(gh api "$url") || { sleep 10; continue; }
+            left=0
+            for name in "${want[@]}"; do
+              state=$(jq -r --arg n "$name" '[.jobs[] | select(.name == $n)] | if length == 0 then "missing" else (sort_by(.run_attempt, .started_at // "") | last | if .status == "completed" then .conclusion else "running" end) end' <<< "$jobs")
+              case "$state" in
+                success) ;;
+                running) left=$((left + 1)) ;;
+                *) echo "✗ $name: $state"; exit 1 ;;
+              esac
+            done
+            [ "$left" = 0 ] && { echo "✓ every gated job passed: ${REQUIRED//|/, }"; exit 0; }
+            sleep 10
+          done
