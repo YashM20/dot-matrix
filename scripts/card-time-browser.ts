@@ -4,8 +4,11 @@
  * ratio). `pnpm bench` times the sample only, in Node; the site also draws every frame (on the main thread, or in the
  * sample worker on an `OffscreenCanvas`), and a card whose draw costs more than its sample shows only here.
  * Runs `SQ.time` of scripts/lib/squares-page.ts (bundled by esbuild). A report, never fails on a timing.
+ * `--split` cards (default `sq-ammann`) are also timed with the split fill of #434 (off on the site:
+ * src/engine/renderer/canvasSplit.ts), and with `--sweep` each `--parts` card gets a sweep of split sizes (dots a fill;
+ * slow, so CI leaves it out).
  *
- *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--parts sq-ammann]
+ *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--parts sq-ammann] [--split sq-ammann] [--sweep]
  * Report → `.snapshots/card-time/report.json`, and a table in the job summary.
  */
 import { execFileSync } from 'node:child_process'
@@ -15,17 +18,19 @@ import { pathToFileURL } from 'node:url'
 import { launch } from './lib/cdp'
 import { VIEWPORTS, boardGrid } from './lib/viewport'
 import { boards } from '../src/widgets'
+import { SPLIT_CHUNK } from '../src/engine/renderer/canvasSplit'
 
 const argv = process.argv.slice(2)
 const opt = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def }
 const BOARDS = opt('boards', 'squares,scenes').split(','), FRAMES = +opt('frames', '48'), WARM = +opt('warm', '6')
+const SPLIT = new Set(opt('split', 'sq-ammann').split(',').filter(Boolean)), SWEEP = argv.includes('--sweep')
 const OUT = '.snapshots/card-time'
 mkdirSync(OUT, { recursive: true })
 execFileSync('pnpm', ['exec', 'esbuild', 'scripts/lib/squares-page.ts', '--bundle', '--format=iife', '--platform=browser', '--target=es2022', `--outfile=${OUT}/page.js`, '--log-level=warning'], { stdio: 'inherit', shell: true })
 const html = resolve(OUT, 'page.html')
 writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><script>${readFileSync(join(OUT, 'page.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script></body></html>`)
 
-interface Time { id: string; scale: number; dots: number; sample: number; sample95: number; draw: number; draw95: number }
+interface Time { id: string; scale: number; dots: number; sample: number; sample95: number; draw: number; draw95: number; split?: number; split95?: number }
 const p = await launch(900, 900, { testHooks: false })
 const rows: (Time & { board: string; viewport: string })[] = []
 try {
@@ -36,11 +41,12 @@ try {
     if (!b) { console.log(`no board ${id}`); continue }
     for (const v of VIEWPORTS) {
       const css = Math.round(boardGrid(b.density ?? 'standard', v).card)
-      console.log(`\n${id} @${v.id}: card ${css} px at ${v.dpr}×, ${FRAMES} frames after ${WARM} s (ms: sample median / p95, draw median / p95)`)
+      console.log(`\n${id} @${v.id}: card ${css} px at ${v.dpr}×, ${FRAMES} frames after ${WARM} s (ms: sample median / p95, draw median / p95${[...SPLIT].some(s => b.items.some(c => c.id === s)) ? ', split fill median / p95' : ''})`)
       for (const c of b.items.filter(c => c.animated)) {
         const r = await p.js<Time>(`SQ.time(${JSON.stringify(c.id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr})`, 300_000)
-        rows.push({ ...r, board: id, viewport: v.id })
-        console.log(`  ${r.id.padEnd(14)} ×${String(r.scale).padEnd(4)} ${String(r.dots).padStart(6)} dots  sample ${r.sample.toFixed(2).padStart(6)} / ${r.sample95.toFixed(2).padStart(6)}  draw ${r.draw.toFixed(2).padStart(7)} / ${r.draw95.toFixed(2).padStart(7)}`)
+        const o = SPLIT.has(c.id) ? await p.js<Time>(`SQ.time(${JSON.stringify(c.id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${SPLIT_CHUNK})`, 300_000) : undefined
+        rows.push({ ...r, split: o?.draw, split95: o?.draw95, board: id, viewport: v.id })
+        console.log(`  ${r.id.padEnd(14)} ×${String(r.scale).padEnd(4)} ${String(r.dots).padStart(6)} dots  sample ${r.sample.toFixed(2).padStart(6)} / ${r.sample95.toFixed(2).padStart(6)}  draw ${r.draw.toFixed(2).padStart(7)} / ${r.draw95.toFixed(2).padStart(7)}${o ? `  split ${o.draw.toFixed(2).padStart(7)} / ${o.draw95.toFixed(2).padStart(7)}` : ''}`)
       }
     }
   }
@@ -48,9 +54,19 @@ try {
   for (const id of opt('parts', '').split(',').filter(Boolean)) for (const v of VIEWPORTS) {
     const b = boards.find(x => x.items.some(c => c.id === id)), css = Math.round(boardGrid(b?.density ?? 'standard', v).card)
     console.log(`\n${id} @${v.id} draw by dot kind: ${JSON.stringify(await p.js(`SQ.parts(${JSON.stringify(id)}, 10, ${css}, ${v.dpr})`, 300_000))}`)
+    if (!SWEEP) continue
+    const sweep: string[] = []
+    for (const split of [0, 64, 128, 256, 512, 1024, 2048]) { const r = await p.js<Time>(`SQ.time(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${split})`, 300_000); sweep.push(`${split || 'one'} ${r.draw} / ${r.draw95}`) }
+    console.log(`${id} @${v.id} draw by split size (dots a fill: median / p95 ms): ${sweep.join(', ')}`)
   }
+  // what draws the canvas here: chrome://gpu's feature status (a runner has no GPU: software, or SwiftShader for WebGL)
+  await p.cdp('Page.navigate', { url: 'chrome://gpu' })
+  const text = `(document.querySelector('info-view')?.shadowRoot?.textContent ?? document.body?.innerText ?? '')`
+  await p.waitFor(`/Canvas/.test(${text})`, 15000)
+  const gpu = String(await p.js(`${text}.replace(/\\s+/g, ' ')`).catch(() => ''))
+  console.log(`\nchrome://gpu: ${['Canvas', 'Rasterization', 'WebGL2', 'GL_RENDERER'].map(k => gpu.match(new RegExp(`${k}:? ?[^:]{0,60}`))?.[0] ?? `${k} ?`).join(' | ')}`)
   if (p.logs.length) console.log(p.logs.slice(0, 6).join('\n'))
 } finally { await p.close() }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ frames: FRAMES, warm: WARM, rows }, null, 1))
-const md = ['| board | viewport | card | scale | sample (ms) | draw (ms) | draw p95 (ms) |', '| --- | --- | --- | --- | --- | --- | --- |', ...rows.map(r => `| ${r.board} | ${r.viewport} | \`${r.id}\` | ${r.scale} | ${r.sample} | ${r.draw} | ${r.draw95} |`)]
+const md = ['| board | viewport | card | scale | sample (ms) | draw (ms) | draw p95 (ms) | split fill (ms) | split fill p95 (ms) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows.map(r => `| ${r.board} | ${r.viewport} | \`${r.id}\` | ${r.scale} | ${r.sample} | ${r.draw} | ${r.draw95} | ${r.split ?? ''} | ${r.split95 ?? ''} |`)]
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card frame cost in Chrome (#416)\n\n${md.join('\n')}\n`)

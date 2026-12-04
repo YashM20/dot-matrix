@@ -29,7 +29,7 @@ const UPDATED: Readonly<Record<string, readonly string[]>> = {
     'pond-murmur', 'pond-marble', 'fr-julia', 'fr-trap', 'fr-flame', 'sc-twist', 'sc-posts', 'sc-chain', 'kt-flap',
     'kt-melt', 'kt-scramble', 'kt-wave', 'kt-magnet', 'kt-shatter', 'face-calm', 'face-curious', 'face-sleepy', 'mo-pull', 'mo-send',
   ],
-  '0.22': ['xray-belt'],
+  '0.22': ['lv-crest', 'xray-belt'],
 }
 
 export type CardTag = 'new' | 'updated'

@@ -13,11 +13,13 @@ import { insideForm, insideJoined, insideRect, installSquares, MOTIFS } from '..
 import { shapeExt } from '../../src/engine/renderer/ext'
 shapeExt.glLoad = () => import('../../src/engine/squares/gl').then(m => { shapeExt.gl = m.glJoin })
 import { dot480 } from '../../src/engine/theme/tokens'
-import { createDotBuffer } from '../../src/engine/buffer/dotBuffer'
+import { createDotBuffer, toDots } from '../../src/engine/buffer/dotBuffer'
+import { SPLIT_CHUNK } from '../../src/engine/renderer/canvasSplit'
 import { samplerExt } from '../../src/engine/sampler/ext'
 import type { DotInstance, GridConfig, Layer } from '../../src/engine/types'
 import { widgetById, withChrome } from '../../src/widgets'
-import { squareStyle } from '../../src/widgets/boards/squares'
+import { squareStyle, squaresBoard } from '../../src/widgets/boards/squares'
+import { split, why } from './split-page'
 
 installSquares()
 const theme = dot480
@@ -211,9 +213,10 @@ async function forms(set: 'diamond' | 'motif', scale: number) {
  * Per-card frame cost in this browser (#416): `frames` consecutive frames at the card's fps after `warm` seconds of
  * warm-up, each sampled into one reused `DotBuffer` (the live path) and drawn with `renderCanvasBuffer` on a canvas at
  * the site's backing scale for a card `css` px wide at `dpr` (DotCanvas `useBackingScale`). The draw is timed through a
- * 1 px read, which makes Chrome raster what the fills recorded. Medians and p95 in ms.
+ * 1 px read, which makes Chrome raster what the fills recorded. Medians and p95 in ms. `split`: dots a split fill holds
+ * (#434; 0 = one fill per tone and opacity step, the fill before the split), else the renderer's default.
  */
-function time(id: string, frames: number, warm: number, css: number, dpr: number) {
+function time(id: string, frames: number, warm: number, css: number, dpr: number, split?: number) {
   const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx, w = grid.cols * pitch, h = grid.rows * pitch
   const scale = Math.min(3, Math.max(1, Math.round(css / w * dpr * 4) / 4)), S = surface(w, h, scale), lf = withChrome(p), fps = p.fps ?? 12
   const buf = createDotBuffer(grid.cols * grid.rows), sample: number[] = [], draw: number[] = []
@@ -222,7 +225,7 @@ function time(id: string, frames: number, warm: number, css: number, dpr: number
     sampleLayersInto(lf({ t, data: { ...p.defaults } }), grid, p.style, theme, buf)
     const b = performance.now()
     S.ctx.setTransform(1, 0, 0, 1, 0, 0); S.ctx.clearRect(0, 0, S.c.width, S.c.height); S.ctx.setTransform(scale, 0, 0, scale, 0, 0)
-    renderCanvasBuffer(S.ctx, buf); S.ctx.getImageData(0, 0, 1, 1)
+    renderCanvasBuffer(S.ctx, buf, undefined, split); S.ctx.getImageData(0, 0, 1, 1)
     if (keep) { sample.push(b - a); draw.push(performance.now() - b) }
   }
   const n0 = Math.round(warm * fps)
@@ -268,6 +271,16 @@ function parts(id: string, t: number, css: number, dpr: number, reps = 15) {
   return out
 }
 
+/** The one fill and the split fill (#434) of card `id` at t against the CPU reference (exact coverage), at `scale`. */
+function splitRef(id: string, t: number, scale: number) {
+  const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx, w = grid.cols * pitch, h = grid.rows * pitch
+  const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), grid, p.style, theme)
+  const A = surface(w, h, scale), B = surface(w, h, scale)
+  renderCanvasBuffer(A.ctx, buf, undefined, 0); renderCanvasBuffer(B.ctx, buf, undefined, SPLIT_CHUNK)
+  const R = reference(toDots(buf), w, h, scale, squircleExponent(p.style.cornerRoundness ?? 0))
+  return { id, t, scale, one: compare(grab(A), R), split: compare(grab(B), R) }
+}
+
 function info() {
   const gl = sharedDotGL()
   if (!gl?.gl) return { webgl2: false }
@@ -275,4 +288,4 @@ function info() {
   return { webgl2: true, renderer: ext ? gl.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.gl.getParameter(gl.gl.RENDERER) }
 }
 
-;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts }
+;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, why, splitRef, ids: () => squaresBoard.map(p => p.id) }
