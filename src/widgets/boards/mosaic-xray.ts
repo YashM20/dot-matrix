@@ -150,22 +150,25 @@ function xray(bags: Placed[], flags: Shown[]): Layer[] {
   const field: Field = (u, v) => { const i = at(u, v); return i < 0 ? 0 : sizes[i] }
   field.bounds = [0, y0, N, RAIL1 - 1]
   field.cells = { data: sizes, cols: COLS, rows: COLS, mask: steps }
-  return [{ field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }, clutter(bags, cut)]
+  return [{ field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }, ...clutter(bags, cut)]
 }
-/** The bags' clutter on its coarse sites, by the same rules as the cells: a preview before the slit, the sweep past it. */
-function clutter(bags: Placed[], cut: Uint8Array): Layer {
-  const sites: [number, number][] = [], look = new Map<number, [number, Tone]>()
+/**
+ * The bags' clutter on its coarse sites, by the same rules as the cells: a preview before the slit, the sweep past it.
+ * One sites layer per step (a `toneOf` sites layer would emit its dots in another order than its split form).
+ */
+function clutter(bags: Placed[], cut: Uint8Array): Layer[] {
+  const sites: [number, number][][] = TONES.map(() => []), sizes = new Map<number, number>()
   for (const { bag, x } of bags) for (const q of lookOf(bag).sites) {
     const c = x + q.x, r = bag.y + q.y, i = r * COLS + c
     if (c < 0 || c + 1 > N || r <= RAIL0 || r + 1 >= RAIL1 || cut[i] || cut[i + 1] || cut[i + COLS] || cut[i + COLS + 1]) continue
     const pre = c < SLIT, swept = !pre && c - SLIT < SWEEP, st = pre ? q.pre : q.scan
     if (st < 0) continue
     // a preview site is drawn smaller, so the coarse sites stay as dim as the cells round them before the slit
-    const size = pre ? q.preSize * .6 : swept ? Math.min(1, q.scanSize * 1.15) : q.scanSize
-    sites.push([c + .5, r + .5]); look.set((c * 2 + 1) * 1000 + r * 2 + 1, [size, TONES[swept ? Math.min(3, st + 1) : st]])
+    sites[swept ? Math.min(3, st + 1) : st].push([c + .5, r + .5])
+    sizes.set((c * 2 + 1) * 1000 + r * 2 + 1, pre ? q.preSize * .6 : swept ? Math.min(1, q.scanSize * 1.15) : q.scanSize)
   }
-  const get = (u: number, v: number) => look.get(Math.round(u * N * 2) * 1000 + Math.round(v * N * 2))
-  return { field: (u, v) => get(u, v)?.[0] ?? 0, sites, size: COARSE, toneOf: (_, u, v) => get(u, v)?.[1] }
+  const field: Field = (u, v) => sizes.get(Math.round(u * N * 2) * 1000 + Math.round(v * N * 2)) ?? 0
+  return TONES.map((tone, k) => ({ field, sites: sites[k], size: COARSE, tone }))
 }
 /** The caption tag shows once the box has snapped on, while the whole tag fits on the card. */
 const tagOn = (f: Shown) => f.snap >= 1 && f.tag[2] <= N
