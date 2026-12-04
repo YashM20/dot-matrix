@@ -1,34 +1,43 @@
 /**
- * Kinetic board, 08 CROWD (#460), part 3: what frames the stand. The roof's edge over the back rows with its
- * floodlights, the wall in front of the first row, and the pitch below with its mowing stripes. Fixed, so built once.
+ * Kinetic board, 08 CROWD (#460, #513), part 3: what frames the stand. Over the back rows, the roof: a lit fascia with
+ * floodlight banks on masts. Under the near tier (./kinetic-crowd-tier.ts), the front rail and a
+ * strip of pitch. All on a 2-cell lattice, so every piece is big enough to read; fixed, so built once.
  */
 import type { Field, Layer } from '../../engine/types'
 
-/** Card rows: the roof's fascia, the front wall, the pitch. */
-export const ROOF = { top: 14, bottom: 20 }, WALL = { top: 110, bottom: 112 }, PITCH = { top: 116, bottom: 126 }
+/** Lattice (card cells per dot) and its width; the roof's first card row and the rail's. */
+const K = 2, N = 72, ROOF_TOP = 12, RAIL_TOP = 125
+/** Lattice rows from the roof's top: the floodlight banks, their masts, the fascia. */
+const LAMPS = [0, 1, 2], MAST = 3, FASCIA = 4
+/** Lattice rows from the rail's top: the rail and the pitch. */
+const RAIL = 0, PITCH = 1
+/** Floodlight banks: the left lattice column of each, six lamps wide. */
+const BANKS = [5, 24, 42, 61]
 
-const band = (top: number, bottom: number, value: (col: number, row: number) => number): Field => (u, v) => {
-  const col = Math.round(u * 143), row = Math.round(v * 143)
-  return row < top || row > bottom ? 0 : value(col, row)
+/**
+ * A field over a strip of lattice rows that starts at card row `top`: `f` gets the lattice column and the row within
+ * the strip. Each strip is its own lattice group with `bounds`, so the sampler visits only its rows.
+ */
+export function strip(top: number, rows: number, f: (c: number, r: number) => number): Pick<Layer, 'field' | 'lattice' | 'origin'> {
+  const last = Math.floor((144 - top) / K) - 1
+  const field: Field = (u, v) => f(Math.round(u * (N - 1)), Math.round(v * last))
+  field.bounds = [0, 0, N - 1, rows - 1]
+  return { field, lattice: K, origin: [0, top] }
 }
+const inBank = (c: number) => BANKS.some(b => c >= b && c < b + 6)
 let built: Layer[] | undefined
 export function groundLayers(): Layer[] {
   if (built) return built
-  // the roof: a lit fascia line under a dark underside
-  const roof = band(ROOF.top, ROOF.bottom, (_c, r) => (r >= ROOF.bottom - 1 ? .7 : .35))
-  // floodlights hung from the fascia
-  const lights: [number, number][] = []
-  for (let x = 12; x < 140; x += 24) lights.push([x, ROOF.bottom - 3])
-  // the wall in front of the first row: a solid band
-  const wall = band(WALL.top, WALL.bottom, () => .6)
-  // mowing bands along the touchline, wider toward the front
-  const pitch = band(PITCH.top, PITCH.bottom, (_c, r) => (r < 118 || (r >= 122 && r < 126) ? .35 : .7))
-  const coarse = { lattice: 2, origin: [0, 0] as [number, number] }
+  const roof = (f: (c: number, r: number) => number) => strip(ROOF_TOP, FASCIA + 1, f), front = (f: (c: number, r: number) => number) => strip(RAIL_TOP, PITCH + 1, f)
   built = [
-    { field: roof, ...coarse, tone: 'faint' },
-    { field: () => 1, sites: lights, size: 2.25, tone: 'idle' },
-    { field: wall, ...coarse, tone: 'mid' },
-    { field: pitch, ...coarse, tone: 'faint' },
+    // lamps: three rows of six per bank, lit, in the near tone so the word stays the darkest thing in the light theme
+    { ...roof((c, r) => (LAMPS.includes(r) && inBank(c) ? 1 : 0)), tone: 'mid' },
+    // the roof: masts under the banks, standing on the lit fascia
+    { ...roof((c, r) => (r === MAST && BANKS.some(b => c === b + 1 || c === b + 4) ? 1 : 0)), tone: 'mid' },
+    { ...roof((_c, r) => (r === FASCIA ? .8 : 0)), tone: 'mid' },
+    // the front rail, and the pitch's mowing stripes under it
+    { ...front((_c, r) => (r === RAIL ? 1 : 0)), tone: 'mid' },
+    { ...front((c, r) => (r === PITCH ? (Math.floor(c / 6) % 2 ? .4 : .6) : 0)), tone: 'faint' },
   ]
   return built
 }
