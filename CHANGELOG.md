@@ -3,6 +3,29 @@
 All notable engineering changes to Dot/480 are recorded here, newest first.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dot/480 is a personal website (https://matrix.reactopia.me, deployed from `main`), not a published package: there are no tagged or npm releases. From 0.14 on, an entry is one checkpoint (a GitHub milestone, see `docs/CHECKPOINTS.md`) and names its PRs; older entries are grouped by date, commit and PR. The visitor-facing notes live in the LOG tab (`src/changelog.ts`).
 
+## 0.21 · 2026-12-03 to 2026-12-04 · six card ideas and card tags (PRs #499 to #510)
+A release between checkpoints, with no milestone of its own, published 2026-12-04. It ships six card ideas from Backlog (#458 to #461, #463, #465) with the X-RAY BELT fidelity pass (#506), card tags (#498), the FRAMES phone export and X-ray tip fix (#502) and a probe fix. Each card PR changed only its own board's goldens file and added keys without moving existing ones, and OPTICS loads lazily.
+### For visitors
+- **PINBALL** (#463, #510): a pinball table on ARCADE with flippers, slingshots, bumpers and a plunger, played with taps, a mouse or the keyboard. A dot score display calls out the hits and lamps light as you play.
+- **OPTICS** (#459, #505): a new board in PLAY that looks through a film camera's viewfinder. Drag to focus until the two halves of the split circle line up, then tap to fire the shutter.
+- **X-RAY BELT** (#461, #504, #506, #507): a tenth MOSAIC card. Packed bags ride through an airport scanner and every object shows its insides as it crosses the slit. Hold to stop the belt, drag to move it, and tap the flagged item to clear it.
+- **SUMMER CROSSING** (#458, #500): a third FRAMES scene, a country railway crossing under a towering cloud. Tap to call a train and drag sideways to turn the light to dusk.
+- **CROWD** (#460, #508): a stadium on KINETIC holds up cards that spell your word, then count down, show the time and smile. Tap a section to start a wave, and wake the late fan with the red card.
+- **MOUNTAIN TRAIL** (#465, #509): Mount Fuji on WORLD in dot relief, with the Yoshida Trail up it and a hiker you walk to the top.
+- **Card tags** (#498, #499): cards from the last two releases say NEW or UPDATED under the card, on their page and in search, and ALL can show only the new ones.
+- **Phone exports** (#502, #503): on a phone, a FRAMES card's saved PNG and wallpaper show the whole scene.
+### For contributors
+- **PINBALL** (#510): a fixed-step sim with swept collisions, and checks that the ball never tunnels.
+- **OPTICS** (#505): lazy `/optics/` with one main-thread card, `optics-finder`. Two ray-cast street scenes are baked onto CINEMA's halftone lattice with pre-baked disc blur levels, under a split-image circle and a microprism collar. It has an attract loop and a shutter under reduced motion through `playing`, and `scripts/optics.ts` runs in verify.
+- **X-RAY BELT** (#504, #507): `xray-belt` on an 18 s loop with additive density in four steps, a red tag box per bag and main-thread input. The fidelity pass draws objects as projected thickness (tubes and shells bright at their walls, lenses thick in the middle) on a halftone, packs the bags with hardware and clutter, and previews each bag before the slit. Checks in `scripts/verify/mosaic-xray.ts`, packing checks included.
+- **SUMMER CROSSING** (#500): `frames-crossing` on a 24 s loop that wraps bit-equal, with a thunderhead height field lit by the light module in three looks (noon, golden, rim-lit dusk), a phone crop, and checks in `scripts/frames-crossing.ts`.
+- **CROWD** (#508): KINETIC's card stunt in `kinetic-crowd*.ts`, a perspective stand of seat sites that shows the board's word, a countdown, the clock and a face, with section waves, a late fan and a typed word on its page. Node checks in `scripts/kinetic-crowd.ts`.
+- **MOUNTAIN TRAIL** (#509): `world-trail` with SRTM terrain baked by `scripts/world-trail.ts`.
+- **Card tags** (#499): tags come from `src/widgets/fresh.ts`, with a floor the build takes from the release list, and show in the card row, ALL's TAG filter, the card page and the palette. This release lists its six new cards under `ADDED` `'0.21'`, so the 0.19 `UPDATED` tags expire and the 0.20 and 0.21 tags show. `scripts/verify/fresh.ts` checks that no tag older than the floor shows.
+- **Exports and X-ray** (#503): card actions export the wide preset of a card with a phone form, and the X-ray tip is placed by the room it has inside the viewport.
+- **Probes** (#501): the wallpaper probe clicks the widget page's MORE again until its menu shows, so a click before hydration no longer fails the full run on main.
+- **Docs** (this PR): the fragments fold into this entry and the LOG tab, and `docs/PROGRESS.md` moves the run state to the 0.21 breather.
+
 ## 0.20 · 2026-11-24 to 2026-12-02 · CP8, play, live data and guides (PRs #449 to #497)
 Milestone `CP8 · 0.20 · Play, live data and guides`, published 2026-12-02. It adds four boards (ARCADE, WORLD, WORLD TREE and FRAMES), the CREST driving game on LEVELS, a wallpaper maker and three guides on the blog. A round of chrome work on the site came first. The queue is #402. WORLD TREE (#454, #456), FRAMES (#457, #467, #468), #405, #410, #411 and reduced motion for games (#495) joined during the checkpoint, and the help sheet (#35) came in from Backlog. Every new board and view loads lazily, and goldens changed only where a board or card was added or changed on purpose.
 ### For visitors

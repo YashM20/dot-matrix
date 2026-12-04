@@ -3,6 +3,7 @@
  *  - every tagged slug is a real card, and every release in the data reads as a version;
  *  - the floor is the release before the current one in src/changelog.ts, and the build defines it from there;
  *  - a tag shows for the current release, the one before it and anything newer, never older; NEW wins over UPDATED;
+ *  - at the build floor no tag from an older release shows, and every card the current release added is NEW;
  *  - ALL lists NEW and UPDATED first in its TAG menu and takes `?tag=new` from the address.
  * Run alone: `pnpm exec tsx scripts/verify/fresh.ts`.
  */
@@ -35,6 +36,11 @@ export function freshChecks(assert: Assert) {
   assert('fresh: a card with no release line has no tag', cardTag('home-clock', '0') === undefined)
   assert('fresh: a card newer than the current release keeps its tag', cardTag('lv-crest', '0.18') === 'new')
   assert('fresh: tags are only NEW and UPDATED', tagged.every(s => [undefined, 'new', 'updated'].includes(cardTag(s, '0'))))
+  // at the build's own floor, every tag comes from that release or newer: a publish expires the older tags on its own
+  const stale = tagged.filter(s => { const t = cardTag(s, since); const v = t === 'new' ? addedIn(s) : t === 'updated' ? updatedIn(s) : undefined; return v && compareVersions(v, since) < 0 })
+  assert('fresh: at the current floor no tag from an older release shows', !stale.length, stale.join(', '))
+  const current = versions[0] ?? '0', fresh = tagged.filter(s => addedIn(s) === current)
+  assert('fresh: every card the current release added is NEW', fresh.every(s => cardTag(s, since) === 'new'), `${current}: ${fresh.join(', ')}`)
   // any card whose add is inside the window is NEW, whatever its rework says
   const lost = ['0', '0.19', '0.20'].flatMap(f => tagged.filter(s => { const a = addedIn(s); return a && compareVersions(a, f) >= 0 && cardTag(s, f) !== 'new' }))
   assert('fresh: NEW wins over UPDATED', !lost.length, lost.join(', '))
