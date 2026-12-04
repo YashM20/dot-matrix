@@ -15,7 +15,7 @@ import { driver } from '../src/game/crest/bot'
 import { loadBest, saveBest } from '../src/game/crest/best'
 import { DT, GAS, advance, newRun, runHash, step } from '../src/game/crest/sim'
 import { roverFrame } from '../src/game/crest/draw'
-import { REST_D, TYRE, hullDots, roverLayers, wheelHubs } from '../src/game/crest/rover'
+import { REST_D, STEP, TYRE, hullAtAngle, roverDots, roverLayers, type Crest } from '../src/game/crest/rover'
 import { ATTRACT_SEED, LOOP, crestMode, crestRun, lvCrest, resetCrest } from '../src/widgets/boards/levels-crest'
 import { TILE } from '../src/widgets/types'
 import type { WidgetContext } from '../src/widgets/types'
@@ -132,36 +132,7 @@ export function crestChecks(assert: Assert): void {
   g.localStorage = had
   assert('crest: the best distance is kept on the device and never lowered; bad stored values are safe', kept === 312 && nan === 0 && big === 99999 && neg === 0, `${kept} ${nan} ${big} ${neg}`)
 
-  // the rover (#515): the hull at every 5° tilt, turned back level, lies within one rover pixel of the level drawing
-  // (both ways: no dot strays, no part goes missing), so it never turns into a stair-step blob
-  const level = hullDots(0), gap = (p: number[], set: number[][]) => Math.min(...set.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])))
-  let stray = 0
-  for (let d = 5; d < 360; d += 5) {
-    const a = (d * Math.PI) / 180, back = hullDots(a).map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)])
-    stray = Math.max(stray, ...back.map(p => gap(p, level)), ...level.map(p => gap(p, back)))
-  }
-  assert('crest: the rover keeps its shape at every tilt (each dot within a rover pixel of the level drawing)', stray <= 2.3, `worst ${stray.toFixed(2)} cells`)
-  // its wheels rest on the drawn crest: a tyre dot never overlaps a crest dot, and a wheel on the ground sits on it;
-  // no two rover dots crowd into one (attract, a full-gas run to its flip, another autopilot run)
-  let overlap = 99, lift = 0, crowd = 99
-  for (const seed of [ATTRACT_SEED, 3, 7]) {
-    const run = newRun(seed)
-    for (let i = 0; i < 60 * 40 && !run.over; i++) {
-      step(run, seed === 3 ? GAS : driver(run))
-      const { at, crest } = roverFrame(run)
-      wheelHubs(run, at, crest).forEach(([hx, hy], w) => {
-        let d = 99
-        for (const [tx, ty] of TYRE) for (let c = 0; c < crest.rows.length; c++) d = Math.min(d, Math.hypot(c * crest.k + 1 - hx - tx, crest.rows[c] - hy - ty))
-        overlap = Math.min(overlap, d)
-        if (run.wheels[w].down) lift = Math.max(lift, d)
-      })
-      if (i % 15) continue
-      const dots = roverLayers(run, at, crest).flatMap(l => l.sites ?? [])
-      for (let p = 0; p < dots.length; p++) for (let q = p + 1; q < dots.length; q++) crowd = Math.min(crowd, Math.hypot(dots[p][0] - dots[q][0], dots[p][1] - dots[q][1]))
-    }
-  }
-  assert('crest: a wheel never sinks into the crest line and a wheel on the ground rests on it (no gap)', overlap >= REST_D && lift <= REST_D + 1, `closest ${overlap.toFixed(2)}, grounded furthest ${lift.toFixed(2)} cells`)
-  assert('crest: the rover never crowds two dots together', crowd >= 1.8, `closest pair ${crowd.toFixed(2)} cells`)
+  roverChecks(assert)
 
   // frame time: layers + sampling for live frames across a run (warm), the main-thread cost of the card
   resetCrest()
@@ -172,6 +143,83 @@ export function crestChecks(assert: Assert): void {
   const med = ms[ms.length >> 1], p95 = ms[Math.floor(ms.length * .95)]
   assert('crest: median card frame ≤ 4 ms (live-card budget)', med <= 4, `median ${med.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms, ${buf.n} dots`)
   resetCrest()
+}
+
+type P = readonly [number, number]
+/** How many groups `pts` fall into when dots up to `reach` cells apart touch (1 = all one piece). */
+function groups(pts: readonly P[], reach: number): number {
+  const seen = new Set<number>()
+  let n = 0
+  for (let i = 0; i < pts.length; i++) {
+    if (seen.has(i)) continue
+    n++; seen.add(i)
+    const todo = [i]
+    while (todo.length) {
+      const [x, y] = pts[todo.pop()!]
+      pts.forEach(([u, v], j) => { if (!seen.has(j) && Math.hypot(u - x, v - y) <= reach + 1e-9) { seen.add(j); todo.push(j) } })
+    }
+  }
+  return n
+}
+const NEXT = 2.01, DIAG = 2.84 // side by side and diagonal neighbours on the rover's 2-cell pitch
+
+/**
+ * The rover (#515). At every tilt step the hull is one piece (no floating dashes), its rail has no gaps, and turned
+ * back level it lies within one rover pixel of the level drawing (no part strays or goes missing). On the card (the
+ * attract run, a full-gas run to its flip, another autopilot run, a rover straddling a sharp hilltop) the hull is drawn
+ * whole and in one piece, no two dots crowd, and the wheels rest on the drawn crest with no gap and no overlap.
+ */
+function roverChecks(assert: Assert): void {
+  const flat = (h: { px: P[][] }) => h.px.flat(), level = flat(hullAtAngle(0))
+  const gap = (p: P, set: readonly P[]) => Math.min(...set.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])))
+  let pieces = 1, railBreaks = 0, stray = 0
+  for (let d = 0; d < 360; d += STEP) {
+    const a = (d * Math.PI) / 180, h = hullAtAngle(a)
+    pieces = Math.max(pieces, groups(flat(h), DIAG)); railBreaks = Math.max(railBreaks, groups(h.rail, NEXT) - 1)
+    const back = flat(h).map(([x, y]): P => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)])
+    stray = Math.max(stray, ...back.map(p => gap(p, level)), ...level.map(p => gap(p, back)))
+  }
+  assert('crest: at every tilt step the rover hull is one piece and its rail has no gaps', pieces === 1 && railBreaks === 0, `${pieces} piece(s), ${railBreaks} rail break(s)`)
+  assert('crest: the rover keeps its shape at every tilt (each dot within a rover pixel of the level drawing)', stray <= 2.3, `worst ${stray.toFixed(2)} cells`)
+
+  let overlap = 99, lift = 0, crowd = 99, cut = 0, split = 0
+  const frame = (run: ReturnType<typeof newRun>, at: (x: number, y: number) => [number, number], crest: Crest, full = false) => {
+    const d = roverDots(run, at, crest), h = hullAtAngle(run.a)
+    cut = Math.max(cut, flat(h).length - d.hull.flat().length, h.rail.length - d.rail.length)
+    split = Math.max(split, groups(d.hull.flat(), DIAG) - 1)
+    d.hubs.forEach(([hx, hy], w) => {
+      let near = 99
+      for (const [tx, ty] of TYRE) for (let c = 0; c < crest.rows.length; c++) near = Math.min(near, Math.hypot(c * crest.k + 1 - hx - tx, crest.rows[c] - hy - ty))
+      overlap = Math.min(overlap, near)
+      if (run.wheels[w].down) lift = Math.max(lift, near)
+    })
+    for (const [x, y] of d.hull.flat()) for (let c = 0; c < crest.rows.length; c++) overlap = Math.min(overlap, Math.hypot(c * crest.k + 1 - x, crest.rows[c] - y))
+    if (!full) return
+    const dots = roverLayers(run, at, crest).flatMap(l => l.sites ?? [])
+    for (let p = 0; p < dots.length; p++) for (let q = p + 1; q < dots.length; q++) crowd = Math.min(crowd, Math.hypot(dots[p][0] - dots[q][0], dots[p][1] - dots[q][1]))
+  }
+  for (const seed of [ATTRACT_SEED, 3, 7]) {
+    const run = newRun(seed)
+    for (let i = 0; i < 60 * 40 && !run.over; i++) {
+      step(run, seed === 3 ? GAS : driver(run))
+      const { at, crest } = roverFrame(run)
+      frame(run, at, crest, i % 15 === 0)
+    }
+  }
+  // the straddle: level on a sharp hilltop whose peak rises between the wheels, up into the rail
+  const top = newRun(1), { at } = roverFrame(top), [cx, cy] = at(top.x, top.y)
+  const peak: Crest = { k: 3, rows: Float64Array.from({ length: 48 }, (_, c) => cy - 7 + Math.abs(c * 3 + 1 - cx) * 1.5) }
+  for (const w of top.wheels) w.down = true
+  const before = cut, near = (pts: readonly P[]) => Math.min(...pts.flatMap(([x, y]) => [...peak.rows].map((r, c) => Math.hypot(c * 3 + 1 - x, r - y))))
+  const unlifted = flat(hullAtAngle(0)).map(([x, y]): P => [Math.round(cx) + x, Math.round(cy) + y])
+  frame(top, at, peak, true)
+  const straddle = roverDots(top, at, peak), clear = near(straddle.hull.flat())
+  assert('crest: on a sharp hilltop the hull rises clear and is drawn whole (the rail never breaks)',
+    near(unlifted) < REST_D && clear >= REST_D && cut === before && groups(straddle.rail, NEXT) === 1,
+    `the peak ${near(unlifted).toFixed(1)} cells from the hull where the sim has it, ${clear.toFixed(1)} as drawn`)
+  assert('crest: on the card the hull is drawn whole and in one piece', cut === 0 && split === 0, `${cut} dot(s) cut, ${split} extra piece(s)`)
+  assert('crest: no rover dot sinks into the crest line and a wheel on the ground rests on it (no gap)', overlap >= REST_D && lift <= REST_D + 1, `closest ${overlap.toFixed(2)}, grounded furthest ${lift.toFixed(2)} cells`)
+  assert('crest: the rover never crowds two dots together', crowd >= 1.8, `closest pair ${crowd.toFixed(2)} cells`)
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('scripts/crest.ts')) {

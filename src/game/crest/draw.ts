@@ -1,8 +1,8 @@
 /**
  * CREST in dots: a run state → layers on the 144² TILE card. The hills are one field on a coarse 3-cell lattice that
  * scrolls in whole lattice steps (a bright crest line over speckled soil), a far ridge drifts behind on a 4-cell
- * lattice at a third of the speed, and the rover is a line drawing in 2-cell dots that keeps its shape when it tilts,
- * its wheels resting on the drawn crest (`rover.ts`). The fuel can is the card's one red element. HUD: name and fuel
+ * lattice at a third of the speed, and the rover is built from solid shapes in 2-cell dots that keep their shape when
+ * it tilts, its wheels resting on the drawn crest (`rover.ts`). The fuel can is the card's one red element. HUD: name and fuel
  * gauge top left, metres top right.
  */
 import { hash01 } from '../../engine/math'
