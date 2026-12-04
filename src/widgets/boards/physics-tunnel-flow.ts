@@ -109,6 +109,25 @@ export function upperAt(deg: number, f: number): Pt {
   return toCard(A, x + x / d, y - y / d)
 }
 export const tailAt = (deg: number): Pt => toCard(angle(deg), 2, 0)
+/** A point in the wing's own frame on the card: u cells from the nose along the chord, v cells off it (+ the top side). */
+export const wingPt = (A: Angle, u: number, v: number): Pt => toCard(A, Z_LE + u / S, v / S)
+/** The wing's half thickness (cells) u cells from the nose: a table over the chord, read back interpolated. */
+const HALF = new Float32Array(WING.chord + 1)
+{
+  const n = 1440, us: number[] = [], hs: number[] = []
+  // θ from the tail (0) over the top to the nose (π): u falls as θ grows
+  for (let i = 0; i <= n; i++) { const th = (i / n) * Math.PI, x = MU + R * Math.cos(th), y = R * Math.sin(th), d = x * x + y * y; us.push((x + x / d - Z_LE) * S); hs.push((y - y / d) * S) }
+  for (let c = 0, i = n; c <= WING.chord; c++) {
+    while (i > 1 && us[i - 1] < c) i--
+    const k = (c - us[i]) / (us[i - 1] - us[i] || 1)
+    HALF[c] = Math.max(0, hs[i] + (hs[i - 1] - hs[i]) * Math.min(1, Math.max(0, k)))
+  }
+}
+export function halfThickness(u: number): number {
+  if (!(u > 0) || u >= WING.chord) return 0
+  const i = Math.floor(u), k = u - i
+  return HALF[i] + (HALF[i + 1] - HALF[i]) * k
+}
 
 // ── streamlines ────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
@@ -252,10 +271,10 @@ export function eddiesAt(b: Bubble, t: number, strength: (tb: number) => number)
       if (st <= .05) continue
       const xStart = tailOne ? b.xTail + 3 : b.x0 + .3 * (b.xTail - b.x0) + 4, x = xStart + DRIFT * age
       if (x > 160) continue
-      const d = Math.max(b.depth(x), b.depth(b.xTail))
-      // they grow as they drift, to about half the dead air's depth
-      const r = Math.min(tailOne ? 7 : 9, 3 + age * 3.5, Math.max(3, (tailOne ? .3 : .45) * d))
-      out.push({ x, y: tailOne ? b.top(x) - 1 : b.shear(x) + r * .25, r, spin: tailOne ? -1 : 1, age, k: k * 2 + (tailOne ? 1 : 0), strength: st * smoothstep(0, .4, age) })
+      const d = Math.max(b.depth(x), b.depth(b.xTail)), gap = Math.max(0, b.top(x) - b.shear(x))
+      // they grow as they drift, to fill about the dead air under the shear layer
+      const r = Math.min(tailOne ? 8 : 11, 3 + age * 4, Math.max(3, tailOne ? .3 * d : .5 * Math.max(d, gap)))
+      out.push({ x, y: tailOne ? b.top(x) - r * .5 : b.shear(x) + Math.min(r, gap / 2), r, spin: tailOne ? -1 : 1, age, k: k * 2 + (tailOne ? 1 : 0), strength: st * smoothstep(0, .4, age) })
     }
   }
   return out

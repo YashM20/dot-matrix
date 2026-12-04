@@ -4,8 +4,8 @@
  *   inside the wing; streamlines never cross the wing.
  * - The attract loop is a pure function of t (any visit order, and t + the loop); it stalls and reattaches.
  * - The one red: only while the wing is stalled, and only on the footer readout (the angle and STALL).
- * - The stall reads: eddies roll up above and behind the wing while stalled, none while attached; no smoke dot on
- *   the wing; no smoke dot stranded alone.
+ * - The stall reads: filled eddies roll up above and behind the wing while stalled, none while attached; no smoke dot on
+ *   the wing; no smoke dot stranded alone; every dot on the card. The wing: its rim on the outline, a sharp tail.
  * - Play: a drag up raises the nose and a drag down lowers it, a tap puffs, the keys tilt by their step, Space on the
  *   rake puffs, 12 s idle hands the wing back to the loop, a t = 0 probe changes nothing.
  * - Reduced motion: one stalled still; a drag tilts it, a puff runs the clock (`playing`) until its front has crossed.
@@ -18,8 +18,8 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { LOOP, STILL_T, loopAngle, physicsTunnel as card, resetTunnel, tunnelLayers, tunnelState } from '../src/widgets/boards/physics-tunnel'
-import { RAKE_X, SPEED, STALL_AT, STEP, WING, angle, fieldAt, outline, velocity } from '../src/widgets/boards/physics-tunnel-flow'
+import { LOOP, STILL_T, loopAngle, physicsTunnel as card, resetTunnel, tunnelLayers, tunnelState, wingDots } from '../src/widgets/boards/physics-tunnel'
+import { RAKE_X, SPEED, STALL_AT, STEP, WING, angle, fieldAt, outline, velocity, wingPt } from '../src/widgets/boards/physics-tunnel-flow'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -70,7 +70,7 @@ export function tunnelChecks(assert: Assert): void {
   const a = h(3.3), mixed = [h(12), h(20.5), h(3.3), h(3.3 + LOOP)]
   resetTunnel()
   assert('tunnel: an attract frame depends on t only (any visit order, and t + the loop)', mixed[2] === a && mixed[3] === a && h(3.3) === a && mixed[0] !== a)
-  let stalled = 0, attached = 0, redWrong = 0, redOff = 0, eddyStall = 0, onWing = 0, alone = 0, offCard = 0, frames = 0
+  let stalled = 0, attached = 0, redWrong = 0, redOff = 0, eddyStall = 0, onWing = 0, alone = 0, offCard = 0, eddyCalm = 0, frames = 0
   for (let t = 0; t < LOOP; t += .4) {
     const deg = loopAngle(t), ls = tunnelLayers(ctxOf(t)), d = sampleLayers(withChrome(card)(ctxOf(t)), card.grid, card.style, dot480), r = reds(d)
     frames++
@@ -78,19 +78,29 @@ export function tunnelChecks(assert: Assert): void {
     if (deg >= STALL_AT ? !r.length : r.length) redOff++
     if (r.some(x => x.y < 134)) redWrong++
     offCard += d.filter(x => !(x.x >= 0 && x.y >= 0 && x.x <= W && x.y <= W)).length
-    // bright dots behind the wing's nose, away from the rake: the rolled shear layer and tail eddies (puffs are bright too,
-    // but a puff never lasts longer than PUFF in one place: count the dots in the dead air's box only)
-    const poly = outline(deg, 96), nose = Math.min(...poly.map(p => p[0]))
-    const rolled = brightOf(ls).filter(([x, y]) => x > nose + 20 && y > WING.py - 30 && y < WING.py + 34).length
-    if (deg >= 16.5) eddyStall = Math.max(eddyStall, rolled)
+    // the eddies' smoke (dots the card drew in them this frame): none while attached, a wake of them at the deepest stall
+    const poly = outline(deg, 96), eddies = tunnelState().eddies
+    if (deg >= 16.5) eddyStall = Math.max(eddyStall, eddies)
+    if (deg < STALL_AT - 2) eddyCalm += eddies
     const smoke = smokeOf(ls)
     onWing += smoke.filter(([x, y]) => inside(poly, x, y)).length
     alone += smoke.filter(([x, y]) => !smoke.some(([u, w]) => (u !== x || w !== y) && (u - x) ** 2 + (w - y) ** 2 < 5.5 ** 2)).length
   }
   assert('tunnel: the loop stalls and reattaches', stalled > frames / 4 && attached > frames / 4, `${stalled} stalled, ${attached} attached of ${frames}`)
   assert('tunnel: red only while stalled, and only on the footer readout', redOff === 0 && redWrong === 0, `${redOff} frames with the red wrong, ${redWrong} with red off the footer`)
-  assert('tunnel: stalled, the flow rolls into eddies over and behind the wing', eddyStall >= 40, `${eddyStall} rolled dots at the deepest stall`)
+  assert('tunnel: stalled, the flow rolls into filled eddies over and behind the wing; attached, none', eddyStall >= 150 && eddyCalm === 0, `${eddyStall} eddy dots at the deepest stall, ${eddyCalm} while attached`)
   assert('tunnel: smoke leaving the card is dropped, so every dot stays on it (the preset render check)', offCard === 0, `${offCard} dots off the card`)
+  // the wing reads as an airfoil: its rim on the true outline, one row closing to the sharp tail, nothing past it
+  let offRim = 0, pastTail = 0, tipShort = 0
+  for (const deg of [0, 6, 13, 20]) {
+    const w = wingDots(deg), poly = outline(deg, 360), A = angle(deg), [nx, ny] = wingPt(A, 0, 0), [tx, ty] = wingPt(A, WING.chord, 0)
+    const len = Math.hypot(tx - nx, ty - ny), u = ([x, y]: Pt) => ((x - nx) * (tx - nx) + (y - ny) * (ty - ny)) / len
+    offRim += [...w.lit, ...w.shade].filter(p => Math.min(...poly.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))) > .35).length
+    pastTail += [...w.lit, ...w.shade, ...w.body, ...w.tip.flat()].filter(p => u(p) < -.3 || u(p) > WING.chord + .3).length
+    const tip = w.tip.flat()
+    if (!tip.length || Math.max(...tip.map(u)) < WING.chord - 1.5) tipShort++
+  }
+  assert('tunnel: the wing is drawn on its outline and closes to a sharp tail, with nothing past it', offRim === 0 && pastTail === 0 && tipShort === 0, `${offRim} rim dots off the outline, ${pastTail} past the ends, ${tipShort} tails short`)
   assert('tunnel: no smoke dot on the wing, and none stranded alone', onWing === 0 && alone === 0, `${onWing} on the wing, ${alone} alone`)
 
   // ── play ──
