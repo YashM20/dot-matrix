@@ -68,12 +68,12 @@ function moduleCells(out: Cell[], s: FlapState, x0: number, hot: boolean) {
     for (let c = 0; c < GW; c++) out.push(lit(top ? b : a, y, c) ? { x: x0 + c, y, tone: 'value', v: 1 } : { x: x0 + c, y, tone: plate, v: pv })
   }
   if (at) return
-  // the leaf: its own plate a step brighter, its letter red while it is edge-on, rows folded toward the split
+  // the leaf: its own plate a step brighter, its letter red while it turns, rows folded toward the split (edge-on,
+  // the whole leaf lies on the split row)
   const leaf: Tone = fold > .8 ? 'value' : 'active'
   for (let y = 0; y < ROWS; y++) {
     if (y === SPLIT || (falling ? y > SPLIT : y < SPLIT)) continue
     const fy = Math.round(SPLIT + (y - SPLIT) * fold)
-    if (fy === SPLIT) continue
     for (let c = 0; c < GW; c++) out.push(lit(falling ? a : b, y, c) ? { x: x0 + c, y: fy, tone: leaf, v: 1 } : { x: x0 + c, y: fy, tone: 'mid', v: PLATE })
   }
 }

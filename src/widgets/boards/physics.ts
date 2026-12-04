@@ -249,19 +249,16 @@ export const physicsInk: WidgetPreset = {
 
 // ── 03 FLAG ─────────────────────────────────────────────────────────────────
 // A 22×15 banner hung from six rings on a rail; the wind gusts toward the viewer with a travelling wave, so
-// the sheet billows and folds. Perspective scales dots with depth; tone is the fold's light (|n·L|). The wave is
-// kept calm enough (#535) that the print (./physics-flag-print) folds without a letter turning edge-on.
+// the sheet billows and folds, calm enough that the print bends without a letter going edge-on (#535).
 const FC = 22, FR = 15, FSP = 108 / (FC - 1), FX0 = 72 - ((FC - 1) * FSP) / 2, FY0 = 26
 const RINGS = new Set(Array.from({ length: 6 }, (_, r) => Math.round((r * (FC - 1)) / 5)))
 const cloth = createCloth({ cols: FC, rows: FR, spacing: FSP, origin: [FX0, FY0, 0], pin: (i, j) => j === 0 && RINGS.has(i), iterations: 6, g: 150, lift: 6, drag: .99, shear: .7, bend: .2 })
-const C_GRAB = clothSize(cloth), F_DT = 1 / 30, F_PERIOD = 10
-const PRINT = flagPrint('480', FC, FR)
+const C_GRAB = clothSize(cloth), F_DT = 1 / 30, F_PERIOD = 10, PRINT = flagPrint('480', FC, FR)
 let windT = 0
 const W = (2 * Math.PI) / F_PERIOD
-const WAVE = 15, GUST = 8
 const wind = (_p: number, x: number, y: number, _z: number, out: Float32Array) => {
   out[0] = 7 * Math.sin(W * windT); out[1] = 0
-  out[2] = 16 + GUST * Math.sin(2 * W * windT) + WAVE * Math.sin(.11 * x - 4 * W * windT + .08 * y)
+  out[2] = 16 + 8 * Math.sin(2 * W * windT) + 15 * Math.sin(.11 * x - 4 * W * windT + .08 * y)
 }
 const grabTarget = { p: 0, x: 0, y: 0, z: 0 }
 function flagStep(s: Float32Array, n: number, inp: StepInput) {
