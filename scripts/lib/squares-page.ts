@@ -18,6 +18,7 @@ import { samplerExt } from '../../src/engine/sampler/ext'
 import type { DotInstance, GridConfig, Layer } from '../../src/engine/types'
 import { widgetById, withChrome } from '../../src/widgets'
 import { squareStyle, squaresBoard } from '../../src/widgets/boards/squares'
+import { split, why } from './split-page'
 
 installSquares()
 const theme = dot480
@@ -269,27 +270,6 @@ function parts(id: string, t: number, css: number, dpr: number, reps = 15) {
   return out
 }
 
-/**
- * The split fill against one fill per group (#434), in this browser: card `id` at each time in `ts`, at canvas `scale`,
- * drawn both ways on the same canvas; pixels that differ (any channel) and the largest step, and the fills each way.
- */
-function split(id: string, ts: number[], scale: number) {
-  const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx, w = grid.cols * pitch, h = grid.rows * pitch
-  const A = surface(w, h, scale), B = surface(w, h, scale)
-  let changed = 0, max = 0, one = 0, cut = 0
-  for (const t of ts) {
-    const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), grid, p.style, theme)
-    for (const S of [A, B]) { S.ctx.setTransform(1, 0, 0, 1, 0, 0); S.ctx.fillStyle = theme.surface; S.ctx.fillRect(0, 0, S.c.width, S.c.height); S.ctx.setTransform(scale, 0, 0, scale, 0, 0) }
-    one += renderCanvasBuffer(A.ctx, buf, undefined, 0); cut += renderCanvasBuffer(B.ctx, buf)
-    const a = grab(A).data, b = grab(B).data
-    for (let i = 0; i < a.length; i += 4) {
-      const m = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]), Math.abs(a[i + 3] - b[i + 3]))
-      if (m) { changed++; if (m > max) max = m }
-    }
-  }
-  return { id, scale, changed, max, one, cut }
-}
-
 function info() {
   const gl = sharedDotGL()
   if (!gl?.gl) return { webgl2: false }
@@ -297,4 +277,4 @@ function info() {
   return { webgl2: true, renderer: ext ? gl.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.gl.getParameter(gl.gl.RENDERER) }
 }
 
-;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, ids: () => squaresBoard.map(p => p.id) }
+;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, why, ids: () => squaresBoard.map(p => p.id) }
