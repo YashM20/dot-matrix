@@ -100,8 +100,8 @@ function curtains(kp: number): Curtain[] {
   const q = clamp((kp - 1) / 7), red = kp >= RED_KP ? .6 + .4 * clamp((kp - RED_KP) / 3) : 0
   const out: Curtain[] = []
   const back = smoothstep(.2, .55, q)
-  if (back > 0) out.push({ base: 15 - 8 * q, bow: 3, h: 2.5 + 4.5 * q, a: .38 * back, fold: 1.5 + 3 * q, s0: .02, s1: .98, seed: 11.3, rays: 17, speed: .6, red: red * .8 })
-  out.push({ base: 21 - 9 * q, bow: 4.5 - 1.5 * q, h: 3 + 7 * q, a: .75 + .9 * q, fold: 1 + 2.4 * q, s0: .16 - .3 * q, s1: .84 + .3 * q, seed: 23.7, rays: 22, speed: 1, red })
+  if (back > 0) out.push({ base: 12 - 6 * q, bow: 3, h: 2.5 + 4.5 * q, a: .38 * back, fold: 1.5 + 3 * q, s0: .02, s1: .98, seed: 11.3, rays: 17, speed: .6, red: red * .8 })
+  out.push({ base: 16.5 - 7.5 * q, bow: 4.5 - 1.5 * q, h: 3 + 7 * q, a: .75 + .9 * q, fold: 1 + 2.4 * q, s0: .16 - .3 * q, s1: .84 + .3 * q, seed: 23.7, rays: 22, speed: 1, red })
   return out
 }
 /** Paint one curtain at time t into G and R. */
@@ -163,16 +163,17 @@ export function paintSky(t: number, look: Look, quiet: readonly Box[] = []) {
   G.fill(0); R.fill(0); OUT.fill(0); TONE.fill(0)
   const kp = clamp(look.kp, 0, 9), q = clamp((kp - 1) / 7)
   for (const c of curtains(kp)) curtain(c, t, q)
-  const lit = .8 + .4 * q
+  const lit = .5 + .7 * q
   for (let j = 0; j < SHORE; j++) for (let i = 0; i < LC; i++) {
     const k = j * LC + i
     if (j >= TREE[i]) { G[k] = 0; R[k] = 0 } // the dark shore
     else if (j >= RANGE[i]) { G[k] = SNOW[k] * lit; R[k] = 0 } // snow caps, lit by the sky
-    else G[k] = 1 - dexp(-1.3 * G[k]) // the sky: the curtains, tone mapped
+    // the sky: the curtains tone mapped, the faintest spill dropped so the gaps between rays stay dark, dimmer toward the top
+    else G[k] = 1 - dexp(-1.3 * Math.max(0, G[k] * (.5 + .5 * smoothstep(0, 9, j)) - .05))
   }
   // the lake first, from the sky without stars or readouts: mirrored about the shore, squeezed, dimmer, rippled
   for (let j = SHORE; j < SR; j++) {
-    const z = j - SHORE + .5, sj = Math.floor(SHORE - z * 2.4)
+    const z = j - SHORE + .5, sj = Math.floor(SHORE - z * 3)
     if (sj < 0) continue
     for (let i = 0; i < LC; i++) {
       const shift = Math.round(.8 * dsin(TAU * (t * .15 + j * .37)) + .6 * dsin(TAU * (t * .09 + i * .045 + j * .21)))
@@ -197,7 +198,7 @@ export function paintSky(t: number, look: Look, quiet: readonly Box[] = []) {
 /** A site's value and tone from its light: the red wins where it outshines the white. */
 function settle(i: number, j: number, g: number, r: number) {
   const k = j * LC + i
-  if (r > .16 && r > 1.1 * g) { OUT[k] = .35 + .65 * clamp(r * 1.3); TONE[k] = r > .5 ? RED : DIM; return }
+  if (r > .16 && r > 1.1 * g) { OUT[k] = .3 + .7 * clamp(r * 1.1); TONE[k] = r > .5 ? RED : DIM; return }
   // the faintest light thins out on a blue-noise mask instead of a carpet of specks
   if (g < .1 || (g < .24 && stbn(i, j, 7) > (g - .1) / .14)) return
   OUT[k] = .3 + .7 * clamp(g)
