@@ -1,7 +1,8 @@
 /**
- * MOSAIC · X-RAY BELT (#461): a baggage scanner's belt. Three bags (`./mosaic-xray-bags.ts`) ride left to right
- * through a scan slit on an 18 s loop. Left of the slit a bag is a closed dotted shell; as it crosses the slit its
- * X-ray shows, brightest just past the slit (the sweep). Once a bag's flagged object is through, MOSAIC's dashed tag
+ * MOSAIC · X-RAY BELT (#461, #506): a baggage scanner's belt. Three packed bags (`./mosaic-xray-bags.ts`) ride left
+ * to right through a scan slit on an 18 s loop. Left of the slit a bag is a dim preview of what is packed in it; as it
+ * crosses the slit its scan shows as a halftone (the dot grows with the density, the tone steps up with it), brightest
+ * just past the slit (the sweep). Once a bag's flagged object is through, MOSAIC's dashed tag
  * box snaps onto it in red with the object's name beside it: the board's one red.
  *
  * Input: hold the belt to stop it, drag to move it under the finger, tap the flagged object to clear it (its box goes
@@ -17,22 +18,23 @@ import type { Control } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, type WidgetContext } from '../types'
 import { marching, rr, ui } from '../dot-controls'
-import { BAGS, band, bagDensity, inside, type Bag, type Box } from './mosaic-xray-bags'
+import { clamp, hash01 } from '../../engine/math'
+import { BAGS, bagDensity, stepAt, type Bag, type Box } from './mosaic-xray-bags'
 
 const T = layoutFor(TILE)
 const N = TILE.cols - 1, COLS = TILE.cols
 /** The loop (s), the distance between bags (cells), the belt's length round the loop and its speed. */
 export const P = 18
-const D = 76, L = 3 * D, V = L / P
+const D = 100, L = 3 * D, V = L / P
 /** Time steps per second: belt time runs on a 1/120 s grid, so a position is an exact count of steps. */
 const Q = 120
 /** Card columns left of `SLIT` are inside the tunnel; from it on the X-ray shows. */
-export const SLIT = 34
+export const SLIT = 30
 /** The belt's rails (rows) and the box input reads. */
 const RAIL0 = 13, RAIL1 = 109
 const BELT: [number, number, number, number] = [0, RAIL0 - 1, COLS, RAIL1 - RAIL0 + 3]
 /** Where bag 0's left edge sits at belt time 0, and how far left of the card a bag waits off screen. */
-const X0 = 74, OFF = 84
+const X0 = 56, OFF = 100
 /** Belt time a reduced-motion still shows, and how far one advance from it runs (one bag) and how long that takes. */
 const STILL = 0, STEP = D / V, STEP_S = 2
 
@@ -70,19 +72,52 @@ export function flagsAt(s: number, cleared: ReadonlySet<number>): Shown[] {
   })
 }
 
-/** Tone and dot size of the four density steps. */
+/** Tone of the four density steps. */
 const TONES: readonly Tone[] = ['faint', 'mid', 'idle', 'value']
-const SIZE = [.42, .62, .8, 1]
+/** Dot size for a density: a halftone, small for a thin skin of cloth, full for metal. */
+const sizeOf = (d: number) => .4 + .6 * clamp(d / .95) ** .6
 /** Columns past the slit that the sweep lifts a step. */
 const SWEEP = 4
-/** The X-ray of the bags at their places: one layer, its tone per cell. Cells under a flag's box and caption stay empty. */
+/** Before the slit: a dim preview, cloth and bodies faint, dense parts a step up, all on smaller dots. */
+const previewOf = (d: number, x: number, y: number): [number, number] =>
+  d < .12 ? [-1, 0] : [d > .7 || (d > .55 && hash01(x * 151 + y, 5) < .5) ? 1 : 0, .26 + .4 * clamp(d / 1.05) ** .75]
+/**
+ * The X-ray of the bags at their places: one layer, its tone per cell. Cells under a flag's box line and caption stay
+ * empty. Each bag's steps and sizes come from its density table and a hash in bag cells, so the texture rides with it.
+ */
+/** A bag's look, worked out once: step and dot size per bag cell, for its scan and for its preview before the slit. */
+interface Look { scan: Int8Array; scanSize: Float32Array; pre: Int8Array; preSize: Float32Array }
+const looks = new Map<Bag, Look>()
+function lookOf(bag: Bag): Look {
+  let l = looks.get(bag)
+  if (l) return l
+  const a = bagDensity(bag), n = a.length
+  l = { scan: new Int8Array(n).fill(-1), scanSize: new Float32Array(n), pre: new Int8Array(n).fill(-1), preSize: new Float32Array(n) }
+  for (let i = 0; i < n; i++) {
+    const d = a[i], bx = i % bag.w, r = (i - bx) / bag.w, st = stepAt(d, bx, r);
+    [l.pre[i], l.preSize[i]] = previewOf(d, bx, r)
+    if (st < 0) continue
+    // cloth: the thicker the pile, the more of its dots show a step up, so a soft mass reads as a speckled halftone
+    l.scan[i] = st + (st === 0 && hash01(bx * 73 + r * 197, 9) < clamp((d - .13) / .3) * .75 ? 1 : 0); l.scanSize[i] = sizeOf(d)
+  }
+  looks.set(bag, l)
+  return l
+}
 function xray(bags: Placed[], flags: Shown[]): Layer {
-  const y0 = RAIL0 + 1, rows = RAIL1 - RAIL0 - 1, steps = new Int8Array(COLS * rows).fill(-1)
+  // whole-card arrays (row r of the card at r * COLS), so the sampler reads them straight (`Field.cells`)
+  const y0 = RAIL0 + 1, steps = new Int8Array(COLS * COLS).fill(-1), sizes = new Float32Array(COLS * COLS)
   for (const { bag, x } of bags) {
-    const a = bagDensity(bag)
-    for (let r = 0; r < bag.h; r++) for (let c = Math.max(SLIT, x); c < Math.min(COLS, x + bag.w); c++) {
-      const st = band(a[r * bag.w + (c - x)])
-      if (st >= 0) steps[(bag.y + r - y0) * COLS + c] = Math.min(3, st + (c - SLIT < SWEEP ? 1 : 0))
+    const l = lookOf(bag), c0 = Math.max(0, x), c1 = Math.min(COLS, x + bag.w)
+    for (let r = 0; r < bag.h; r++) {
+      const row = (bag.y + r) * COLS, src = r * bag.w - x
+      for (let c = c0; c < c1; c++) {
+        const j = src + c, i = row + c
+        if (c < SLIT) { steps[i] = l.pre[j]; sizes[i] = l.preSize[j]; continue }
+        if (l.scan[j] < 0) continue
+        // the sweep: just past the slit every dot is a step brighter and a little bigger
+        const swept = c - SLIT < SWEEP
+        steps[i] = swept ? Math.min(3, l.scan[j] + 1) : l.scan[j]; sizes[i] = swept ? Math.min(1, l.scanSize[j] * 1.15) : l.scanSize[j]
+      }
     }
   }
   // clear the tag's caption box and the line the dashed box runs on
@@ -90,19 +125,21 @@ function xray(bags: Placed[], flags: Shown[]): Layer {
     const pad = pads(f), [a, b, c, d] = f.box
     for (let r = Math.max(y0, b - pad); r <= Math.min(RAIL1 - 1, d + pad); r++) for (let col = Math.max(0, a - pad); col <= Math.min(N, c + pad); col++) {
       const edge = r === b - pad || r === d + pad || col === a - pad || col === c + pad
-      if (edge) steps[(r - y0) * COLS + col] = -1
+      if (edge) steps[r * COLS + col] = -1
     }
     if (!tagOn(f)) continue
     const [ta, tb, tc, td] = f.tag
-    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[(r - y0) * COLS + col] = -1
+    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[r * COLS + col] = -1
   }
+  for (let i = 0; i < sizes.length; i++) if (steps[i] < 0) sizes[i] = 0
   const at = (u: number, v: number) => {
-    const c = Math.round(u * N), r = Math.round(v * N) - y0
-    return c < 0 || c > N || r < 0 || r >= rows ? -1 : steps[r * COLS + c]
+    const c = Math.round(u * N), r = Math.round(v * N)
+    return c < 0 || c > N || r < y0 || r >= RAIL1 ? -1 : r * COLS + c
   }
-  const field: Field = (u, v) => { const s = at(u, v); return s < 0 ? 0 : SIZE[s] }
+  const field: Field = (u, v) => { const i = at(u, v); return i < 0 ? 0 : sizes[i] }
   field.bounds = [0, y0, N, RAIL1 - 1]
-  return { field, toneOf: (_, u, v) => TONES[at(u, v)] }
+  field.cells = { data: sizes, cols: COLS, rows: COLS, mask: steps }
+  return { field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }
 }
 /** The caption tag shows once the box has snapped on, while the whole tag fits on the card. */
 const tagOn = (f: Shown) => f.snap >= 1 && f.tag[2] <= N
@@ -122,10 +159,6 @@ export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boo
     layer(T.dots(slit.filter(([x, y]) => !inBag(x + 1, y)), 1), 'mid'), layer(T.dots(slit.filter(([x, y]) => inBag(x + 1, y)), 1), 'value'),
     layer(T.dots([[SLIT - 1, RAIL0 - 3], [SLIT - 1, RAIL1 + 3]], 1.6), 'value'),
     xray(bags, flags),
-    // a bag still in the tunnel is a closed shell: its cover as a coarse faint weave
-    ...bags.map(({ bag, x }) => layer(T.dots(cover(bag).flatMap(([cx, cy]): [number, number][] => (x + cx < SLIT - 1 && x + cx >= 0 ? [[x + cx, bag.y + cy]] : [])), 1, undefined, 0), 'faint')),
-    // each bag's shell, before the slit and after it
-    ...bags.map(({ bag, x }) => { const o = T.rrect(x, bag.y, bag.w - 1, bag.h - 1, bag.r, { spacing: 2.2, size: 1.05 }); return layer({ ...o, sites: o.sites!.filter(([sx]) => sx > -.5 && sx < N + .5) }, 'mid') }),
     ...flags.flatMap(f => {
       const pad = pads(f), [a, b, c, d] = f.box, [ta, tb] = f.tag
       return [
@@ -139,18 +172,6 @@ export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boo
     ]),
     layer(T.vrule(41, 119, 22), 'faint'), layer(T.vrule(87, 119, 22), 'faint'),
   ]
-}
-
-const covers = new Map<Bag, [number, number][]>()
-/** A bag's cover weave: sites 3 cells apart, kept 3 cells inside its shell. */
-function cover(b: Bag): [number, number][] {
-  let c = covers.get(b)
-  if (!c) {
-    c = []
-    for (let y = 4; y < b.h - 4; y += 3) for (let x = 4; x < b.w - 4; x += 3) if (inside(b, x, y, 3)) c.push([x, y])
-    covers.set(b, c)
-  }
-  return c
 }
 
 // ── input ───────────────────────────────────────────────────────────────────────────────────────────────────────

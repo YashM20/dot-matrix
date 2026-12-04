@@ -20,7 +20,8 @@ import type { DotInstance } from '../../src/engine/types'
 import { withChrome, type WidgetContext } from '../../src/widgets/types'
 import { xrayBelt } from '../../src/widgets/boards/mosaic'
 import { P, SLIT, flagsAt, placed, resetXray, xrayInput, xrayPlaying } from '../../src/widgets/boards/mosaic-xray'
-import { BAGS, MATERIALS, band, bagDensity } from '../../src/widgets/boards/mosaic-xray-bags'
+import { BAGS, MATERIALS, band, bagDensity, inside } from '../../src/widgets/boards/mosaic-xray-bags'
+import { camera, earbuds, headphones, keys, laptop, phone, thermos, umbrella } from '../../src/widgets/boards/mosaic-xray-objects'
 import { checker, type Assert } from '../lib/check'
 
 const p = xrayBelt, pitch = p.grid.pitch ?? 2.25
@@ -43,6 +44,23 @@ export function xrayChecks(assert: Assert): void {
   assert('xray: cloth faint, a body mid (on cloth too), a body\'s rim over cloth a step up, metal on top', steps.join() === '0,1,1,2,3,3', steps.join())
   const used = BAGS.map(b => new Set(Array.from(bagDensity(b), band).filter(s => s >= 0)).size)
   assert('xray: every bag shows all four density steps', used.every(n => n === 4), used.join())
+  // #506: a bag is packed (clothes under everything, clutter in the gaps), not a few objects in empty space
+  const packed = BAGS.map(b => {
+    let n = 0, k = 0
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) if (inside(b, x, y, 3)) { n++; if (b.density(x, y) >= .06) k++ }
+    return k / n
+  })
+  assert('xray: every bag is packed: two thirds of its inside or more holds something', packed.every(f => f >= 2 / 3), packed.map(f => f.toFixed(2)).join(' '))
+  // each object stays in its own cells: no density leaks past its size into the rest of the bag (the thermos base once ran across the backpack)
+  const sized: [string, (x: number, y: number) => number, number, number][] = [
+    ['camera', camera, 44, 31], ['headphones', headphones, 52, 38], ['umbrella', umbrella, 16, 76], ['thermos', thermos, 24, 64],
+    ['laptop', laptop, 68, 46], ['keys', keys, 30, 34], ['phone', phone, 19, 36], ['earbuds', earbuds, 18, 13],
+  ]
+  const leaks = sized.filter(([, f, w, h]) => {
+    for (let y = -8; y <= h + 8; y++) for (let x = -8; x <= w + 8; x++) if ((x < -1 || x > w + 1 || y < -1 || y > h + 1) && f(x, y) > 0) return true
+    return false
+  }).map(([n]) => n)
+  assert('xray: every packed object stays within its own size', leaks.length === 0, leaks.join(' '))
 
   // the loop
   resetXray()
@@ -69,6 +87,9 @@ export function xrayChecks(assert: Assert): void {
   assert('xray: above the readout t, t + 18 s and t + 3600 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
   assert('xray: red only on the dashed box of a flag that shows, and a red box whenever one shows', red === 0, `${red} frames: ${bad.join(' ')}`)
   assert('xray: every dot of every frame lies on the card', out === 0, `${out} frames`)
+  // #506: before the slit a bag is a dim preview of what is in it, not an empty box (it had about 260 weave dots)
+  const preview = frame(0).filter(x => x.x / pitch < SLIT - 1 && x.y / pitch > 14 && x.y / pitch < BELT_ROWS - 4).length
+  assert('xray: the bag before the slit shows a preview of what is packed in it', preview > 1000, `${preview} dots`)
   assert('xray: the belt moves', new Set(first.values()).size > P * 4 * .8, `${new Set(first.values()).size} distinct of ${P * 4}`)
   assert('xray: a flag shows only once its object is through the slit', times.every(t => flagsAt(t, new Set()).every(f => f.box[0] >= SLIT)))
 
