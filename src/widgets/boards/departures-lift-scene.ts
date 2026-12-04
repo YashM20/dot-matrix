@@ -232,9 +232,10 @@ function paintCar(p: Paint, s: LiftState) {
   for (let x = x0; x <= x1; x++) { p.set(x, y0, 1, Ink.Value); p.set(x, y1, 1, Ink.Value) }
   for (let y = y0; y <= y1; y++) { p.set(x0, y, 1, Ink.Value); p.set(x1, y, 1, Ink.Value) }
   // inside: a lit cab, people in it
-  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) p.set(x, y, .45 + .35 * pool(x, y, (x0 + x1) / 2, y0, 10), Ink.Idle)
+  for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) p.set(x, y, .6 + .35 * pool(x, y, (x0 + x1) / 2, y0, 10), Ink.Value)
   const riders = s.people.filter(q => q.inCar)
-  riders.forEach((q, i) => p.bitmap(PERSON[0], x0 + 2 + i * 5, y0 + 1, 1, Ink.Value))
+  // riders stand against the lit cab as silhouettes
+  riders.forEach((_, i) => PERSON[0].forEach((row, r) => [...row].forEach((ch, c) => { if (ch === '#') p.clear(x0 + 3 + i * 5 + c, y0 + 1 + r) })))
   // the doors: two leaves meeting at the centre line, sliding apart
   const half = (CAR.w - 2) / 2, open = Math.round(s.doors * (half - 1))
   for (let y = y0 + 1; y < y1; y++) for (let k = 0; k < half - open; k++) {
@@ -282,7 +283,8 @@ function paintPeople(p: Paint, s: LiftState, t: number) {
 function paintLamps(p: Paint, s: LiftState) {
   for (let f = 0; f < FLOORS; f++) {
     const y = floorY(f) - 5, mine = s.hall === f
-    p.rect(LAMP_X, y, LAMP_X + 1, y + 1, mine ? 1 : .55, mine ? Ink.Red : Ink.Mid)
+    if (mine) p.rect(LAMP_X - 1, y - 1, LAMP_X + 1, y + 1, 1, Ink.Red)
+    else p.rect(LAMP_X, y, LAMP_X + 1, y + 1, .55, Ink.Mid)
   }
 }
 
@@ -355,7 +357,14 @@ export function panelLayers(s: LiftState, look: LiftLook = {}): Layer[] {
       if (y >= wy0 && y <= wy1) arrowSites.push([ax + c * AK, y])
     }))
   }
-  if (arrowSites.length) out.push(layer(T.dots(arrowSites, 2.5, s.dir > 0 ? 'up' : 'down'), 'value'))
+  if (s.dir === 0) {
+    // standing: both arrows, dim, side by side
+    const k = 2, w = (ARROW[0].length - 1) * k
+    for (const [dx, up] of [[-w - 3, true], [3, false]] as const) ARROW.forEach((row, r) => [...row].forEach((bit, c) => {
+      if (bit === '#') arrowSites.push([cx + dx + c * k, wy0 + 4 + (up ? r : ARROW.length - 1 - r) * k])
+    }))
+    out.push(layer(T.dots(arrowSites, 1.7), 'mid'))
+  } else if (arrowSites.length) out.push(layer(T.dots(arrowSites, 2.5, s.dir > 0 ? 'up' : 'down'), 'value'))
   // the big floor number
   const g = condensed('8'), nw = (g[0].length - 1) * DIGIT, ny = wy1 + (look.lead ? 5 : 7)
   const sites = numeralSites(s.prev, s.shown, s.scroll, s.dir, Math.round(cx - nw / 2), ny, DIGIT)
