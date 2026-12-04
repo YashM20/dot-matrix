@@ -110,6 +110,7 @@ export const catalog: readonly CatalogRow[] = [
   ['lv-over', 'vvhg2qd8', 'levels'],
   ['lv-scores', 'f2s8azzx', 'levels'],
   ['lv-crest', 'a9ed4say', 'levels'],
+  ['lv-lock', '78a79t1b', 'levels'],
   ['hb-thinking', 'ftgrp47h', 'heartbeat'],
   ['hb-tool-running', '4wm57gw8', 'heartbeat'],
   ['hb-awaiting-approval', 'rrr4w1wr', 'heartbeat'],
@@ -274,4 +275,5 @@ export const catalog: readonly CatalogRow[] = [
   ['arc-poise', '43y6802r', 'arcade'],
   ['arc-pinball', 'vdkqn5d4', 'arcade'],
   ['optics-finder', '3fvkdnj9', 'optics'],
+  ['desk-printer', '3ccm07tg', 'desk'],
 ]

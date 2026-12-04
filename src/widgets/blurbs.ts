@@ -17,7 +17,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   ir: 'Cards written as Field IR programs. The same code runs in MAKE · CODE.',
   cinema: 'Seven animated scenes from the Afterlight cycle: light, motion and silhouettes.',
   light: 'Lit dots: drag the torch across gloss, metal and fabric.',
-  levels: 'HIVE, a dot-matrix game. Level 03 sits on the AUDIO board, where the game began. Press start and play with keys, a gamepad or touch. CREST, the last card, is a driving game you play right on the card.',
+  levels: 'HIVE, a dot-matrix game. Level 03 sits on the AUDIO board, where the game began. Press start and play with keys, a gamepad or touch. CREST is a driving game you play right on the card, and LOCK-ON looks down on a city through a machine’s round eye: hold on a drone to lock, let go to fire.',
   heartbeat: 'How an AI agent could show its state: thinking, running a tool, waiting, done.',
   sim: 'Fields that live: reaction-diffusion, falling sand and the Game of Life.',
   lock: 'Lock-screen moments: an hourglass, a long-press unlock, a notification, idle.',
@@ -46,6 +46,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
   tree: 'A world tree in dots where every branch is a timeline. Tap a branch to split a new one and watch the old ones fall away.',
   arcade: 'Four small games made for the dot grid: knock a rhythm back, hop between two rails, keep a beam level, play a pinball table. Tap a card to play. Your best score stays on this device.',
+  desk: 'A 9-pin dot-matrix printer in dots. It prints a receipt of your visit, read on this device: the boards you opened, the last card you saw and the dots drawn. Tap to print another, drag down to tear it off.',
   optics: 'A film camera’s viewfinder in dots. Drag to rack the focus until the two halves of the split circle line up, then tap to fire the shutter and move on down the street.',
   frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, and a country railway crossing under a summer cloud: wipe the fog, pan the skyline, call a train.',
 }

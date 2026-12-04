@@ -63,7 +63,8 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 | CP6 | `CP6 · 0.18 · Stabilise` | bugs, flaky gates, accessibility, the design system audit (#361), card cuts and the first board refines | **published** 2026-11-16 (PR #417, `CHANGELOG.md` 0.18); closed 2026-11-16 |
 | CP7 | `CP7 · 0.19 · Board refinement` | the remaining #221 cuts, then twenty boards brought up to the bar | **published** 2026-11-24 (PR #448, `CHANGELOG.md` 0.19); closed 2026-11-24 |
 | CP8 | `CP8 · 0.20 · Play, live data and guides` | games, a live world board, WORLD TREE, FRAMES, a wallpaper maker, the guides on the blog, and the chrome they need | **published** 2026-12-02 (`CHANGELOG.md` 0.20); the milestone closes after the breather |
-| next | not picked | the owner picks the next checkpoint at the CP8 breather, from Backlog and the parked milestones | waiting |
+| 0.21 | none (between checkpoints) | six card ideas from Backlog (#458 to #461, #463, #465), the X-RAY BELT fidelity pass, card tags (#498) and two fixes | **published** 2026-12-04 (`CHANGELOG.md` 0.21) |
+| next | not picked | the owner picks the next checkpoint at the 0.21 breather, from Backlog and the parked milestones | waiting |
 | later | Backlog | picked at a breather, highest priority first | waiting |
 
 ### CP6 · 0.18 · Stabilise (published 2026-11-16, PR #417)
@@ -91,4 +92,4 @@ Two milestones hold future bodies of work that no checkpoint has picked yet. The
 A parked milestone stays open even when it looks empty or blocked. A checkpoint takes issues from it when the owner chooses, and they move to that checkpoint's milestone. Close a parked milestone only when its work is done or the owner drops it.
 
 ### Backlog
-Ordered by priority. Medium: the polish tracker #72 and the decisions tracker #12. Low: MAKE's return as one batch (#186, #18, #19, #31, #33; MAKE is off by default), the tixy gallery (#51 to #58, #60, blocked on the permission request in #52), pond senses (#22), WebGPU (#24, ideation), sessions with people (#47), the card ideas #458 to #464, Speculation Rules (#347) and the IQ ideation list (#70).
+Ordered by priority. Medium: the polish tracker #72 and the decisions tracker #12. Low: MAKE's return as one batch (#186, #18, #19, #31, #33; MAKE is off by default), the tixy gallery (#51 to #58, #60, blocked on the permission request in #52), pond senses (#22), WebGPU (#24, ideation), sessions with people (#47), the card ideas #462 and #464 (in flight for 0.22), Speculation Rules (#347) and the IQ ideation list (#70).

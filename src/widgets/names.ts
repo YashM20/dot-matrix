@@ -108,6 +108,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "lv-over": ["Game Over", "game animated"],
   "lv-scores": ["High Scores", "game scores animated"],
   "lv-crest": ["Crest", "game driving physics animated"],
+  "lv-lock": ["Lock-On", "game hud targeting drone city halftone keyboard control animated"],
   "hb-thinking": ["THINKING", "ai agent status animated"],
   "hb-tool-running": ["TOOL RUNNING", "ai agent status animated"],
   "hb-awaiting-approval": ["AWAITING APPROVAL", "ai agent status animated"],
@@ -272,4 +273,5 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "arc-poise": ["Poise", "game puzzle balance turn based keyboard control animated"],
   "arc-pinball": ["Pinball", "game pinball flipper bumper plunger ball physics keyboard control animated"],
   "optics-finder": ["Viewfinder", "camera viewfinder focus split prism lens halftone street photo animated control"],
+  "desk-printer": ["Printer", "printer dot matrix receipt paper 9-pin tractor feed visit keyboard control animated"],
 }

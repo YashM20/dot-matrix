@@ -19,7 +19,7 @@ import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, type WidgetContext } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { clamp, hash01 } from '../../engine/math'
-import { BAGS, bagDensity, stepAt, type Bag, type Box } from './mosaic-xray-bags'
+import { BAGS, bagDensity, coarseOf, stepAt, type Bag, type Box } from './mosaic-xray-bags'
 
 const T = layoutFor(TILE)
 const N = TILE.cols - 1, COLS = TILE.cols
@@ -85,14 +85,18 @@ const previewOf = (d: number, x: number, y: number): [number, number] =>
  * The X-ray of the bags at their places: one layer, its tone per cell. Cells under a flag's box line and caption stay
  * empty. Each bag's steps and sizes come from its density table and a hash in bag cells, so the texture rides with it.
  */
-/** A bag's look, worked out once: step and dot size per bag cell, for its scan and for its preview before the slit. */
-interface Look { scan: Int8Array; scanSize: Float32Array; pre: Int8Array; preSize: Float32Array }
+/**
+ * A bag's look, worked out once: step and dot size per bag cell, for its scan and for its preview before the slit. The
+ * clutter's cells are left empty there: it draws on its coarse sites instead (`sites`: bag cell of each site's top-left
+ * cell, then its scan step and size and its preview step and size).
+ */
+interface Look { scan: Int8Array; scanSize: Float32Array; pre: Int8Array; preSize: Float32Array; sites: { x: number; y: number; scan: number; scanSize: number; pre: number; preSize: number }[] }
 const looks = new Map<Bag, Look>()
 function lookOf(bag: Bag): Look {
   let l = looks.get(bag)
   if (l) return l
   const a = bagDensity(bag), n = a.length
-  l = { scan: new Int8Array(n).fill(-1), scanSize: new Float32Array(n), pre: new Int8Array(n).fill(-1), preSize: new Float32Array(n) }
+  l = { scan: new Int8Array(n).fill(-1), scanSize: new Float32Array(n), pre: new Int8Array(n).fill(-1), preSize: new Float32Array(n), sites: [] }
   for (let i = 0; i < n; i++) {
     const d = a[i], bx = i % bag.w, r = (i - bx) / bag.w, st = stepAt(d, bx, r);
     [l.pre[i], l.preSize[i]] = previewOf(d, bx, r)
@@ -100,12 +104,19 @@ function lookOf(bag: Bag): Look {
     // cloth: the thicker the pile, the more of its dots show a step up, so a soft mass reads as a speckled halftone
     l.scan[i] = st + (st === 0 && hash01(bx * 73 + r * 197, 9) < clamp((d - .13) / .3) * .75 ? 1 : 0); l.scanSize[i] = sizeOf(d)
   }
+  for (const { x, y, d } of coarseOf(bag)) {
+    for (const i of [y * bag.w + x, y * bag.w + x + 1, (y + 1) * bag.w + x, (y + 1) * bag.w + x + 1]) l.scan[i] = l.pre[i] = -1
+    const [pre, preSize] = previewOf(d, x, y)
+    l.sites.push({ x, y, scan: stepAt(d, x, y), scanSize: sizeOf(d), pre, preSize })
+  }
   looks.set(bag, l)
   return l
 }
-function xray(bags: Placed[], flags: Shown[]): Layer {
+/** Dot size of a coarse site, in card dots: two cells apart, so a full one nearly meets its neighbours. */
+const COARSE = 1.9
+function xray(bags: Placed[], flags: Shown[]): Layer[] {
   // whole-card arrays (row r of the card at r * COLS), so the sampler reads them straight (`Field.cells`)
-  const y0 = RAIL0 + 1, steps = new Int8Array(COLS * COLS).fill(-1), sizes = new Float32Array(COLS * COLS)
+  const y0 = RAIL0 + 1, steps = new Int8Array(COLS * COLS).fill(-1), sizes = new Float32Array(COLS * COLS), cut = new Uint8Array(COLS * COLS)
   for (const { bag, x } of bags) {
     const l = lookOf(bag), c0 = Math.max(0, x), c1 = Math.min(COLS, x + bag.w)
     for (let r = 0; r < bag.h; r++) {
@@ -125,11 +136,11 @@ function xray(bags: Placed[], flags: Shown[]): Layer {
     const pad = pads(f), [a, b, c, d] = f.box
     for (let r = Math.max(y0, b - pad); r <= Math.min(RAIL1 - 1, d + pad); r++) for (let col = Math.max(0, a - pad); col <= Math.min(N, c + pad); col++) {
       const edge = r === b - pad || r === d + pad || col === a - pad || col === c + pad
-      if (edge) steps[r * COLS + col] = -1
+      if (edge) { steps[r * COLS + col] = -1; cut[r * COLS + col] = 1 }
     }
     if (!tagOn(f)) continue
     const [ta, tb, tc, td] = f.tag
-    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) steps[r * COLS + col] = -1
+    for (let r = Math.max(y0, tb); r <= Math.min(RAIL1 - 1, td); r++) for (let col = Math.max(0, ta); col <= Math.min(N, tc); col++) { steps[r * COLS + col] = -1; cut[r * COLS + col] = 1 }
   }
   for (let i = 0; i < sizes.length; i++) if (steps[i] < 0) sizes[i] = 0
   const at = (u: number, v: number) => {
@@ -139,7 +150,25 @@ function xray(bags: Placed[], flags: Shown[]): Layer {
   const field: Field = (u, v) => { const i = at(u, v); return i < 0 ? 0 : sizes[i] }
   field.bounds = [0, y0, N, RAIL1 - 1]
   field.cells = { data: sizes, cols: COLS, rows: COLS, mask: steps }
-  return { field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }
+  return [{ field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }, ...clutter(bags, cut)]
+}
+/**
+ * The bags' clutter on its coarse sites, by the same rules as the cells: a preview before the slit, the sweep past it.
+ * One sites layer per step (a `toneOf` sites layer would emit its dots in another order than its split form).
+ */
+function clutter(bags: Placed[], cut: Uint8Array): Layer[] {
+  const sites: [number, number][][] = TONES.map(() => []), sizes = new Map<number, number>()
+  for (const { bag, x } of bags) for (const q of lookOf(bag).sites) {
+    const c = x + q.x, r = bag.y + q.y, i = r * COLS + c
+    if (c < 0 || c + 1 > N || r <= RAIL0 || r + 1 >= RAIL1 || cut[i] || cut[i + 1] || cut[i + COLS] || cut[i + COLS + 1]) continue
+    const pre = c < SLIT, swept = !pre && c - SLIT < SWEEP, st = pre ? q.pre : q.scan
+    if (st < 0) continue
+    // a preview site is drawn smaller, so the coarse sites stay as dim as the cells round them before the slit
+    sites[swept ? Math.min(3, st + 1) : st].push([c + .5, r + .5])
+    sizes.set((c * 2 + 1) * 1000 + r * 2 + 1, pre ? q.preSize * .6 : swept ? Math.min(1, q.scanSize * 1.15) : q.scanSize)
+  }
+  const field: Field = (u, v) => sizes.get(Math.round(u * N * 2) * 1000 + Math.round(v * N * 2)) ?? 0
+  return TONES.map((tone, k) => ({ field, sites: sites[k], size: COARSE, tone }))
 }
 /** The caption tag shows once the box has snapped on, while the whole tag fits on the card. */
 const tagOn = (f: Shown) => f.snap >= 1 && f.tag[2] <= N
@@ -158,7 +187,7 @@ export function beltLayers(s: number, cleared: ReadonlySet<number>, running: boo
     // the slit: lit where a bag is passing through it
     layer(T.dots(slit.filter(([x, y]) => !inBag(x + 1, y)), 1), 'mid'), layer(T.dots(slit.filter(([x, y]) => inBag(x + 1, y)), 1), 'value'),
     layer(T.dots([[SLIT - 1, RAIL0 - 3], [SLIT - 1, RAIL1 + 3]], 1.6), 'value'),
-    xray(bags, flags),
+    ...xray(bags, flags),
     ...flags.flatMap(f => {
       const pad = pads(f), [a, b, c, d] = f.box, [ta, tb] = f.tag
       return [

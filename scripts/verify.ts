@@ -125,6 +125,11 @@ gameChecks(assert)
   const { crestChecks } = await import('./crest')
   crestChecks(assert)
 }
+// #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys, reduced motion, frame budget (scripts/levels-hud.ts)
+{
+  const { lockChecks } = await import('./levels-hud')
+  lockChecks(assert)
+}
 // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board (scripts/nca/checks.ts)
 ncaChecks(assert)
 // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board (scripts/algorithms.ts)
@@ -341,6 +346,9 @@ shareChecks(assert)
 {
   const { squaresChecks } = await import('./squares')
   squaresChecks(assert)
+  // the split fill (#434): every dot once, no device pixel from two fills (scripts/verify/canvas-split.ts)
+  const { canvasSplitChecks } = await import('./verify/canvas-split')
+  canvasSplitChecks(assert)
 }
 
 // aperiodic floors (XQ #20): hex and kite grid, hat substitution over 3 levels, Ammann–Beenker multigrid, the two cards (scripts/aperiodic.ts)
@@ -401,6 +409,12 @@ shareChecks(assert)
 {
   const { opticsChecks } = await import('./optics')
   opticsChecks(assert)
+}
+
+// desk printer (#464): the receipt inside its form, determinism, the red only on TOTAL, the head's pins, print, tear and typed input, reduced motion (scripts/desk.ts)
+{
+  const { deskChecks } = await import('./desk')
+  await deskChecks(assert)
 }
 
 // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion on the cards (scripts/arcade.ts)

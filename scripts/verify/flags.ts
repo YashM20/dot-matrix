@@ -13,6 +13,8 @@ import { FLAGS, flag, setFlag } from '../../src/site/flags'
 import { SHORTCUTS, URL_PARAMS } from '../../src/site/shortcuts'
 import { shellHelp, shellKnows } from '../../src/components/palette/shellHelp'
 import { paletteItems } from '../../src/components/palette/api'
+import { splitChunk, splitFrom } from '../../src/site/split'
+import { SPLIT_CHUNK, SPLIT_DEFAULT } from '../../src/engine/renderer/canvasSplit'
 import { checker, type Assert } from '../lib/check'
 
 export async function flagChecks(assert: Assert) {
@@ -23,6 +25,7 @@ export async function flagChecks(assert: Assert) {
     && !URL_PARAMS.some(p => /\?(flags|worker|clack)=/.test(p.keys)))
   await urlCheck(assert)
   await clackCheck(assert)
+  splitCheck(assert)
 
   const xrayRow = (rows: readonly { keys: string; does: string }[]) => rows.some(r => /x-ray/i.test(r.does))
   const shellHasXray = () => shellHelp().some(([c]) => c.startsWith('xray'))
@@ -38,18 +41,35 @@ export async function flagChecks(assert: Assert) {
   assert('flags: setFlag(xray) brings the palette action and the shell command back; null drops the override', on && !flag('xray') && !paletteHasXray())
 }
 
+/** The `split` flag (#434): off by default, the number both draw paths pass to the renderer, and its palette rows. */
+function splitCheck(assert: Assert) {
+  const def = FLAGS.find(f => f.id === 'split'), row = () => paletteItems().map(i => i.id).filter(id => id.startsWith('a:split-'))
+  const off = def?.default === false && !flag('split') && splitChunk() === 0 && SPLIT_DEFAULT === 0 && row().join() === 'a:split-on'
+  setFlag('split', true)
+  const on = splitChunk() === SPLIT_CHUNK && SPLIT_CHUNK > 0 && row().join() === 'a:split-off'
+  setFlag('split', null)
+  assert('flags: split is off by default (split 0, one fill); on gives SPLIT_CHUNK; the palette offers the other state', off && on && splitChunk() === 0 && splitChunk(true) === SPLIT_CHUNK && splitChunk(false) === 0)
+  assert('flags: splitFrom reads a whole number of dots from a message, anything else is 0', splitFrom(256) === 256 && [undefined, '256', -1, 0, 1.5, NaN, Infinity, 1e9, null].every(v => splitFrom(v) === 0))
+  // both call sites: DotCanvas's own draw and its worker request pass the flag, the worker passes what the request carries
+  const canvas = readFileSync('src/components/DotCanvas.tsx', 'utf8'), worker = readFileSync('src/workers/sampleWorker.ts', 'utf8')
+  const calls = (src: string) => src.match(/renderCanvasBuffer\([^\n]*/g) ?? []
+  assert('flags: split reaches both draw paths (DotCanvas passes splitChunk() to renderCanvasBuffer and in px.split; the worker passes splitFrom(req.px.split))',
+    calls(canvas).length === 1 && calls(canvas).every(c => c.includes('splitChunk()')) && /remote\.request\([^\n]*split: splitChunk\(\) \}\)/.test(canvas)
+    && calls(worker).length === 1 && calls(worker)[0].includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${calls(worker).join(' | ')}`)
+}
+
 /** A fresh copy of the flags module in a fake browser: the address asks for flags, localStorage holds one override. */
 async function urlCheck(assert: Assert) {
   const g = globalThis as Record<string, unknown>, keep = { window: g.window, location: g.location, localStorage: g.localStorage }
   const store = new Map<string, string>([['dot480:flags', JSON.stringify({ make: true })]])
   g.window = { addEventListener() {}, removeEventListener() {} }
-  g.location = { search: '?flags=xray,likes,-analytics,lab&worker=0&clack=1', href: 'https://example.test/?flags=xray' }
+  g.location = { search: '?flags=xray,likes,-analytics,lab,split&split=1&worker=0&clack=1', href: 'https://example.test/?flags=xray,split' }
   g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) }
   try {
     const fresh = await import(`../../src/site/flags.ts?url-check=${Date.now()}`) as typeof import('../../src/site/flags')
     const want = Object.fromEntries(FLAGS.map(f => [f.id, f.id === 'make' ? true : f.default]))
     const got = Object.fromEntries(FLAGS.map(f => [f.id, fresh.flag(f.id)]))
-    assert('flags: URL params (?flags=, ?worker=0, ?clack=1) change no flag; the saved localStorage override still does', JSON.stringify(got) === JSON.stringify(want)
+    assert('flags: URL params (?flags=, ?split=1, ?worker=0, ?clack=1) change no flag; the saved localStorage override still does', JSON.stringify(got) === JSON.stringify(want)
       && store.get('dot480:flags') === JSON.stringify({ make: true }), JSON.stringify(got))
     const likes = FLAGS.find(f => f.id === 'likes')
     assert('flags: likes is on by default', likes?.default === true)

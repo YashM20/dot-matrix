@@ -51,7 +51,7 @@ export const boardManifest = [
   { id: 'ir', title: 'FIELD IR: DOT PROGRAMS', columns: 2, density: 'pair', load: () => import('./boards/ir').then(m => ({ items: m.irBoard })) },
   { id: 'cinema', title: 'CINEMA: THE AFTERLIGHT CYCLE', columns: 3, density: 'standard', load: () => import('./boards/cinema').then(m => ({ items: m.cinemaBoard })) },
   { id: 'light', title: 'LIGHT: RASTER LIGHT STACK', columns: 3, density: 'standard', load: () => import('./boards/light').then(m => ({ items: m.lightBoard })) },
-  { id: 'levels', title: 'LEVELS: HIVE AND CREST', columns: 3, density: 'standard', load: () => import('./boards/levels').then(m => ({ items: m.levelsBoard })) },
+  { id: 'levels', title: 'LEVELS: HIVE, CREST AND LOCK-ON', columns: 3, density: 'standard', load: () => import('./boards/levels').then(m => ({ items: m.levelsBoard })) },
   { id: 'heartbeat', title: 'HEARTBEAT: AGENT PRESENCE', columns: 3, density: 'standard', load: () => import('./boards/heartbeat').then(m => ({ items: m.heartbeatBoard })) },
   { id: 'sim', title: 'SIM: LIVING FIELDS', columns: 3, density: 'hero', load: () => import('./boards/sim').then(m => ({ items: m.simBoard })) },
   { id: 'lock', title: 'LOCK: LOCK SCREEN EXPERIENCES', columns: 2, density: 'hero', load: () => import('./boards/glyph').then(m => ({ items: m.lockBoard })) },
@@ -82,6 +82,7 @@ export const boardManifest = [
   { id: 'frames', title: 'FRAMES: BACKGROUND SHOTS IN DOTS', columns: 1, density: 'wide', load: () => import('./boards/frames').then(m => ({ items: m.framesBoard })) },
   { id: 'arcade', title: 'ARCADE: FOUR SMALL GAMES IN DOTS', columns: 3, density: 'standard', load: () => import('./boards/arcade').then(m => ({ items: m.arcadeBoard })) },
   { id: 'optics', title: 'OPTICS: A FILM CAMERA VIEWFINDER', columns: 2, density: 'hero', load: () => import('./boards/optics').then(m => ({ items: m.opticsBoard })) },
+  { id: 'desk', title: 'DESK: A DOT-MATRIX PRINTER', columns: 2, density: 'hero', load: () => import('./boards/desk').then(m => ({ items: m.deskBoard })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
 export type BoardId = typeof boardManifest[number]['id']
@@ -135,7 +136,7 @@ export const boardGroups = [
   { id: 'start', label: 'START HERE', boards: ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema'] },
   { id: 'ui', label: 'INTERFACES', boards: ['henry', 'deerflow12', 'mosaic', 'henry3', 'metro', 'ride', 'audio', 'lock', 'components', 'surfaces', 'dash', 'motion', 'watch'] },
   { id: 'data', label: 'DATA', boards: ['live', 'world', 'departures', 'heartbeat', 'charts'] },
-  { id: 'play', label: 'PLAY', boards: ['levels', 'arcade', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree', 'frames', 'optics'] },
+  { id: 'play', label: 'PLAY', boards: ['levels', 'arcade', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree', 'frames', 'optics', 'desk'] },
   { id: 'engine', label: 'ENGINE', boards: ['ir', 'sim', 'algorithms', 'squares', 'light', 'gpu', 'type', 'cinema', 'fractals', 'oldschool', 'scenes'] },
 ] as const satisfies readonly { id: string; label: string; boards: readonly BoardId[] }[]
 export type BoardGroupId = typeof boardGroups[number]['id']

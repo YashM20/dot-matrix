@@ -14,7 +14,7 @@ import { dropUrlParams, switchTheme } from '../../site/theme/moment'
 import { setPondMemory } from '../../site/pondMemory'
 import { CARD_SIZE_LABELS, CARD_SIZE_LINES, CARD_SIZES, setCardSize } from '../../site/cards'
 import { POSTS, postPath } from '../../blog/posts'
-import { flag } from '../../site/flags'
+import { flag, setFlag } from '../../site/flags'
 import { assign } from '../../site/safe-url'
 import { analyticsState, setAnalytics } from '../../site/analytics/consent'
 import { toast } from '../xray/store'
@@ -105,6 +105,9 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
   for (const r of ['auto', 'svg', 'canvas', 'webgl'] as const) act(`r-${r}`, `Renderer: ${r}`, a => a.setRenderer(r), '', 'renderer svg canvas webgl')
   act('worker-off', 'Renderer: main-thread sampling (no worker, reloads)', a => a.setWorker(false), '', 'worker thread')
   act('worker-on', 'Renderer: worker sampling (reloads)', a => a.setWorker(true), '', 'worker thread')
+  // the `split` release flag (#434): saved in this browser, drawn from the next frame on
+  if (flag('split')) act('split-off', 'Renderer: one fill per group (split off)', () => { setFlag('split', false); toast('split fill off') }, '', 'split fill squares chunks renderer')
+  else act('split-on', 'Renderer: split big SQUARES fills (#434)', () => { setFlag('split', true); toast('split fill on') }, '', 'split fill squares chunks renderer')
   for (const item of items.slice(diag)) item.pro = true
   for (const s of SKINS) act(`skin-${s}`, `Display skin — ${SKIN_INFO[s].title}`, a => a.setSkin(s), '', `display skin theme ${s}`)
   // the site theme (scheme × accent, src/site/theme): the THEME popover's choices as commands, with its wipe

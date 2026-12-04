@@ -15,6 +15,20 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.21', date: '2026-12-04', title: 'Six new cards, tagged',
+    summary: 'Six new cards to play with and watch, among them a pinball table and a new OPTICS board, and tags under each card that say what is new.',
+    changes: [
+      { kind: 'new', text: 'ARCADE has a pinball table with flippers, slingshots, bumpers and a plunger. A dot score display across the top calls out the hits, and lamps light up as you play.' },
+      { kind: 'new', text: 'OPTICS is a new board in PLAY that looks through a film camera’s viewfinder: drag to focus until the two halves of the split circle line up, then tap to fire the shutter.' },
+      { kind: 'new', text: 'X-RAY BELT on MOSAIC runs packed bags through an airport scanner, and every object shows its insides as it crosses the slit. Hold to stop the belt, drag to move it, and tap the flagged item to clear it.' },
+      { kind: 'new', text: 'FRAMES has SUMMER CROSSING, a country railway crossing under a towering cloud. Tap to call a train and drag sideways to turn the light to dusk.' },
+      { kind: 'new', text: 'CROWD on KINETIC is a stadium that holds up cards to spell your word, then counts down, shows the time and smiles. Tap a section to start a wave, and wake the late fan with the red card.' },
+      { kind: 'new', text: 'MOUNTAIN TRAIL on WORLD shows Mount Fuji in dot relief with the Yoshida Trail up it, and a hiker you can walk to the top.' },
+      { kind: 'new', text: 'Cards from the last two releases say NEW or UPDATED under the card, on their page and in search, and ALL can show only the new ones.' },
+      { kind: 'fixed', text: 'On a phone, a saved PNG or wallpaper of a FRAMES card shows the whole scene.' },
+    ],
+  },
+  {
     version: '0.20', date: '2026-12-02', title: 'Games, a live world and guides',
     summary: 'Four new boards and a driving game to play with and watch, a wallpaper maker for any card, three guides on the blog, and a site that is easier to find your way around.',
     changes: [
