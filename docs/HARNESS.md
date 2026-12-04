@@ -40,7 +40,7 @@ The board frame counts the cards a viewport keeps live (#416): DotCanvas sleeps 
 
 The bench times sampling in Node. Two probes read the rest in Chrome, as reports:
 - `viewport-frames` opens SQUARES and SCENES at both viewports, scrolls each row to the top, and reads what the page spends per frame, with the sample worker on (the site as shipped: the main thread's frame and the frames each card gets back) and off (every card sampled and drawn on the main thread). It fails when a card off screen asks for frames, or when the bench's viewport model no longer matches the page.
-- `card-time` times each card's sample and its Canvas draw apart, at the site's backing scale. A card whose draw costs more than its sample shows only here. It also times the draw with the split fill of #434 (off on the site), and `--parts` cards with a sweep of split sizes. The last line reads `chrome://gpu`: on a runner the canvas is software only.
+- `card-time` times each card's sample and its Canvas draw apart, at the site's backing scale. A card whose draw costs more than its sample shows only here. It also times `sq-ammann`'s draw with the split fill of #434 (off on the site; `--split` picks the cards), and `--sweep` adds a sweep of split sizes for `--parts` cards (slow, not in CI). The last line reads `chrome://gpu`: on a runner the canvas is software only.
 
 The `perf report` job in `ci.yml` runs it on every push to `main` and on a dispatch. It is a report: runner timings are noisy. To read a branch, dispatch CI there, more than once, and compare the runs:
 ```bash

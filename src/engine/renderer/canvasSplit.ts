@@ -10,8 +10,10 @@ import type { PathSink } from './canvasRenderer'
  * fills in dot order, `chunk` dots a fill.
  *
  * Off by default: Chrome's rasterizer rounds a pixel's coverage by the other edges in its path, so a split fill moves
- * some edge pixels by a few levels (the turned squares of `sq-ammann` by more) against the one fill. Whether that is
- * acceptable is an owner call on #434; `SPLIT_DEFAULT = SPLIT_CHUNK` turns it on.
+ * some edge pixels against the one fill. On the dark `sq-ammann` card the worst move measured is 3 levels at 1.25×,
+ * 41 at 2× and 34 at 3× (most other squares cards 1 to 3; the light theme is unmeasured). Whether that is acceptable
+ * is an owner call on #434. Turning it on takes two edits: `SPLIT_DEFAULT = SPLIT_CHUNK` here, and the off-by-default
+ * assert (`SPLIT_DEFAULT === 0`) in scripts/verify/canvas-split.ts.
  */
 
 /** Device px a dot's box grows by on every side before two boxes count as touching (anti-aliasing reach and rounding). */

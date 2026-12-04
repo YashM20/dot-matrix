@@ -108,6 +108,14 @@ export function canvasSplitChecks(assert: Assert) {
   assert('canvas split: no device pixel reached from two fills of one split, every dot drawn once (squares board, t 0 / 4.2, ×1.25 / 3 / 1.5 with an offset)', !bad.length, bad.slice(0, 4).join('; '))
   assert('canvas split: the renderer draws the same sub-paths with and without the split', same)
   assert('canvas split: sq-ammann\'s big fills split (at least 8 fills at every time and scale)', ammann >= 8, `${ammann} fills`)
+  // the outline hook without its box hook: one fill (a box from the radius alone could miss a joined seam)
+  const am = squaresBoard.find(p => p.id === 'sq-ammann')!, abuf = sampleLayersInto(withChrome(am)({ t: 0, data: { ...am.defaults } }), am.grid, am.style, theme)
+  const box = shapeExt.bufferHalf
+  delete shapeExt.bufferHalf
+  const fills = (split: number) => renderCanvasBuffer(ctxAt(SCALES[0]), abuf, () => new Rec() as never, split), noBox = fills(256) === fills(0)
+  shapeExt.bufferHalf = box
+  assert('canvas split: no split when bufferDot is installed without bufferHalf (sq-ammann draws one fill per group)', noBox && fills(256) > fills(0))
+  // turning the split on (an owner call, #434) changes this assert with SPLIT_DEFAULT in src/engine/renderer/canvasSplit.ts
   assert('canvas split: off by default (the site draws one fill per group until the owner accepts the split, #434)', off && SPLIT_DEFAULT === 0)
   assert('canvas split: needs an axis-aligned transform (none, rotated or flipped = one fill)', !axisTransform({}) && !axisTransform({ getTransform: () => ({ a: 1, b: .5, c: 0, d: 1 }) }) && !axisTransform({ getTransform: () => ({ a: -1, b: 0, c: 0, d: 1 }) }) && !!axisTransform({ getTransform: () => ({ a: 2, b: 0, c: 0, d: 2 }) }))
 }

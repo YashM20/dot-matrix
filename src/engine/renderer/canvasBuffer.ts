@@ -18,7 +18,8 @@ type MakePath = () => PathSink & Path2D
  * canvas's transform (`getTransform`, no rotation), else one fill. `makePath` is injectable for headless counting.
  */
 export function renderCanvasBuffer(ctx: Ctx, buf: DotBuffer, makePath: MakePath = () => new Path2D(), split = SPLIT_DEFAULT): number {
-  const m = split > 0 && buf.join ? axisTransform(ctx) : undefined
+  // (a squares frame whose outline hook came without its box hook draws one fill: a box from the radius alone could miss a joined seam)
+  const m = split > 0 && buf.join && (!shapeExt.bufferDot || shapeExt.bufferHalf) ? axisTransform(ctx) : undefined
   if (m) return renderSplit(ctx, buf, makePath, split, m)
   const groups = new Map<number, PathSink & Path2D>(), { x, y, r, opacity, tone, shape } = buf, ext = buf.join && shapeExt.bufferDot
   const n = shape === 'squircle' ? squircleExponent(buf.roundness ?? 0) : 2, pitch = shape === 'squircle' && buf.roundness ? buf.pitch ?? Infinity : Infinity
