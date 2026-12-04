@@ -5,7 +5,7 @@
  * CARD_BOARDS (a full run) it opens every board and taps its first animated card.
  * The `worker` flag is off, so a card samples and draws on the main thread inside the clock's animation frame: a
  * frame's cost is the time spent in `requestAnimationFrame` callbacks for it (scripts/site/viewport-frames.ts reads the
- * same way). Timings are a report, never a failure: the Node frame gate (scripts/frame-gate.ts) holds the budget.
+ * same way); the median and p95 are over the frames that drew (≥ 0.1 ms), since a card draws at its own fps. Timings are a report, never a failure: the Node frame gate (scripts/frame-gate.ts) holds the budget.
  *
  * Checks (ids `<check>:<board or card>`, scripts/lib/check.ts `knownChecker`; exit 1 on a new failure):
  *  - `draws:<board>` the board shows its cards (a canvas or an SVG in each of the first row);
@@ -46,12 +46,14 @@ const INSTRUMENT = `(() => {
   ct.start = () => { ct.cost = new Map(); ct.on = true }
   ct.stop = () => {
     ct.on = false
-    const xs = [...ct.cost.values()].sort((a, b) => a - b), q = p => xs.length ? +xs[Math.min(xs.length - 1, Math.floor(p * (xs.length - 1)))].toFixed(2) : 0
-    return { frames: xs.length, p50: q(.5), p95: q(.95), max: xs.length ? +xs[xs.length - 1].toFixed(2) : 0 }
+    // a card draws at its own fps (12 to 30), so most display frames are an idle clock tick: time the ones that drew
+    const all = [...ct.cost.values()], xs = all.filter(x => x >= .1).sort((a, b) => a - b)
+    const q = p => xs.length ? +xs[Math.min(xs.length - 1, Math.floor(p * (xs.length - 1)))].toFixed(2) : 0
+    return { frames: all.length, draws: xs.length, p50: q(.5), p95: q(.95), max: xs.length ? +xs[xs.length - 1].toFixed(2) : 0 }
   }
 })()`
 
-interface Read { frames: number; p50: number; p95: number; max: number }
+interface Read { frames: number; draws: number; p50: number; p95: number; max: number }
 interface Row extends Read { kind: 'board' | 'card'; id: string; board: string; tapped: string }
 const rows: Row[] = []
 const { check, done } = knownChecker(KNOWN, 'card-tap')
@@ -90,7 +92,7 @@ try {
     if (r) rows.push({ kind: 'board', id, board: id, tapped: first.id, ...r })
     const errs = errorsSince(p, from)
     check(`tap:${id}`, !!r && !errs.length, !r ? `card ${first.id} not found` : errs.slice(0, 2).join(' | '))
-    console.log(`  ${id}: tapped ${first.id}; page frame ${r?.p50 ?? '-'} / ${r?.p95 ?? '-'} ms (median / p95 of ${r?.frames ?? 0})`)
+    console.log(`  ${id}: tapped ${first.id}; page frame ${r?.p50 ?? '-'} / ${r?.p95 ?? '-'} ms (median / p95 of ${r?.draws ?? 0} drawn of ${r?.frames ?? 0})`)
     if (!asked.length) continue
     // a named board: each animated card alone on its own page
     for (const c of live) {
@@ -103,13 +105,13 @@ try {
       check(`tap:${c.id}`, !!cr && !errs.length, !cr ? 'the card did not draw on its page' : errs.slice(0, 2).join(' | '))
       check(`live:${c.id}`, (cr?.frames ?? 0) >= 10, `${cr?.frames ?? 0} frames in ${SECS} s`)
       if (!cr || errs.length) await p.shot(join(OUT, `${c.id}.png`))
-      console.log(`    ${c.id}: frame ${cr?.p50 ?? '-'} / ${cr?.p95 ?? '-'} ms (median / p95 of ${cr?.frames ?? 0})`)
+      console.log(`    ${c.id}: frame ${cr?.p50 ?? '-'} / ${cr?.p95 ?? '-'} ms (median / p95 of ${cr?.draws ?? 0} drawn of ${cr?.frames ?? 0})`)
     }
   }
 } finally { await p.close() }
 
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ base: BASE, boards: ids, secs: SECS, rows }, null, 1))
-const md = ['| board | what | tapped | frames | median (ms) | p95 (ms) | max (ms) |', '| --- | --- | --- | ---: | ---: | ---: | ---: |',
-  ...rows.map(r => `| ${r.board} | ${r.kind === 'board' ? 'board page' : `\`${r.id}\` alone`} | \`${r.tapped}\` | ${r.frames} | ${r.p50} | ${r.p95} | ${r.max} |`)]
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card tap and page frame time (#522)\n\n${asked.length ? `Boards: ${ids.join(', ')}` : 'Every board, its first animated card'}. Worker off; frame = rAF time per display frame, software canvas on a runner (a report).\n\n${md.join('\n')}\n`)
+const md = ['| board | what | tapped | frames | drawn | median (ms) | p95 (ms) | max (ms) |', '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
+  ...rows.map(r => `| ${r.board} | ${r.kind === 'board' ? 'board page' : `\`${r.id}\` alone`} | \`${r.tapped}\` | ${r.frames} | ${r.draws} | ${r.p50} | ${r.p95} | ${r.max} |`)]
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card tap and page frame time (#522)\n\n${asked.length ? `Boards: ${ids.join(', ')}` : 'Every board, its first animated card'}. Worker off; frame = rAF time per display frame that drew (≥ 0.1 ms), software canvas on a runner (a report).\n\n${md.join('\n')}\n`)
 done()
