@@ -75,7 +75,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/widgets/boards/pond/**', ['life']], ['src/widgets/boards/physics*', ['light']],
   ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']],
   ['src/widgets/boards/arcade*', ['arcade']], ['src/game/mini/**', ['arcade']], ['src/game/pinball/**', ['arcade']],
-  ['src/widgets/boards/levels.ts', ['game', 'c10']], ['src/widgets/boards/instrument.ts', ['audio']],
+  ['src/widgets/boards/levels.ts', ['game', 'c10']], ['src/widgets/boards/levels-hud*', ['game']], ['src/widgets/boards/instrument.ts', ['audio']],
   ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']],
   ['src/widgets/boards/mosaic.ts', ['skins']], ['src/widgets/boards/components*', ['skins', 'layout', 'layout-narrow']],
   ['src/widgets/boards/deerflow12.ts', ['layout', 'layout-narrow']],
