@@ -7,7 +7,7 @@
  * - the cards: every dot on the screen sits on the card's one lattice, red only on the screen, the settled frame
  *   has no red but the caret, each posed card rests on its own pose (not the plain word) and reduced motion holds
  *   it, each card loops, a flap edit flips and lands, control boxes inside the grid, the determinism lint, and
- *   the frame time (warn-only).
+ *   the frame time (warn-only); the CROWD card's own checks (./kinetic-crowd.ts).
  * Called from verify.ts (`kineticChecks(assert)`); also runnable alone: `npx tsx scripts/kinetic.ts`.
  */
 import { DEFAULT_WORD, DRUM, WORD_MAX, parseWord, slotText, toSlots, wordData, wordOf, wordParam, wordPixels, wordWidth, type Frame } from '../src/engine/kinetic/word'
@@ -22,6 +22,7 @@ import { REST, latticeFor } from '../src/widgets/boards/kinetic-kit'
 import { sampleCard, type CtxExtra } from './lib/cards'
 import { detLint } from './lib/detLint'
 import { fmtLoaded, medianLoaded } from './lib/load'
+import { crowdChecks } from './kinetic-crowd'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const WORDS = ['KINETIC', 'A', 'HELLO WORLD', 'ABCDEFGHIJKL', 'GO 42!']
@@ -83,7 +84,8 @@ export function kineticChecks(assert: Assert): void {
     const offGrid: string[] = [], strayRed: string[] = [], settledRed: string[] = [], reduced: string[] = [], loops: string[] = [], boxes: string[] = [], unposed: string[] = []
     // each card's rest pose (kinetic-kit REST); the loop's own start, the settled word, is one period minus it
     const rest: Record<string, number> = { 'kt-melt': REST.melt, 'kt-scramble': REST.scramble, 'kt-wave': REST.wave, 'kt-magnet': REST.magnet, 'kt-shatter': REST.shatter }
-    for (const p of kineticBoard) {
+    // CROWD (#460) is a stand of seats in perspective, not a word on one lattice: ./kinetic-crowd.ts checks it
+    for (const p of kineticBoard.filter(q => q.id !== 'kt-crowd')) {
       const k = p.id === 'kt-flap' ? 2 : latticeFor(wordWidth(DEFAULT_WORD))
       const settledAt = rest[p.id] ? PERIOD[p.id] - rest[p.id] : 0
       for (const t of [0, 1.25, 2.5, 3.75, settledAt]) {
@@ -109,6 +111,7 @@ export function kineticChecks(assert: Assert): void {
     const pool = MELT.pool - .1, all = wordPixels(DEFAULT_WORD).length
     assert('kinetic: melt counts its drops (none on the settled word, every pixel in the pool)', meltDrops(DEFAULT_WORD, 0) === 0 && meltDrops(DEFAULT_WORD, pool) === all && meltDrops(DEFAULT_WORD, REST.melt) > 0, `${meltDrops(DEFAULT_WORD, 0)} / ${meltDrops(DEFAULT_WORD, REST.melt)} / ${meltDrops(DEFAULT_WORD, pool)} of ${all}`)
     assert('kinetic: control boxes are [col, row, width, height] inside the card grid', boxes.length === 0, boxes.join(', '))
+    crowdChecks(assert)
 
     // a flap edit: on an interaction frame module 5 goes K → L, flips (a leaf in red) and lands on L
     const flap = kineticBoard[0], data = { ...wordData(DEFAULT_WORD) }, ix: CtxExtra = { hover: 'w5' }

@@ -1,8 +1,8 @@
 /**
- * Board: Kinetic (#129). One word in big dot lettering, seven ways of moving it, one effect per card. The word is
+ * Board: Kinetic (#129). One word in big dot lettering, eight ways of moving it, one effect per card. The word is
  * board-shared (set it on the FLAP card, or with `?word=` in the link) and every effect loops seamlessly from the
  * settled word back to the settled word. Each card starts, and holds under reduced motion, on its rest pose
- * (`REST`): a still from its own loop that shows its move, so seven cards at rest don't show one plain word.
+ * (`REST`): a still from its own loop that shows its move, so eight cards at rest don't show one plain word.
  *
  *   01 FLAP      twelve split-flap modules, also the editor (./kinetic-flap.ts)
  *   02 MELT      the columns drip into a pool and set back into letters; the hot letter is red
@@ -11,6 +11,7 @@
  *   05 TYPE      backspaced and typed again; the caret is red
  *   06 MAGNET    a red magnet pulls the pixels near it; hover or drag to hold it (./kinetic-pull.ts)
  *   07 SHATTER   blown to dust and flown home letter by letter; the letters in flight are red (./kinetic-pull.ts)
+ *   08 CROWD     a card stunt: a stand of fans spells the word with cards; the late fan's card is red (./kinetic-crowd.ts)
  *
  * The effects are src/engine/kinetic (pure functions of word and t); this file only stages and paints them.
  */
@@ -22,6 +23,7 @@ import { numberBoard } from '../numbered'
 import { REST, SCREEN, WORD, WORD_KEYS, centred, footer, letters, loopTime, paint, tile, wordStage } from './kinetic-kit'
 import { ktFlap } from './kinetic-flap'
 import { ktMagnet, ktShatter } from './kinetic-pull'
+import { ktCrowd } from './kinetic-crowd'
 
 
 // ── 02 MELT ─────────────────────────────────────────────────────────────────
@@ -74,6 +76,6 @@ export const ktType: WidgetPreset = {
   },
 }
 
-export const kineticBoard: WidgetPreset[] = numberBoard([ktFlap, ktMelt, ktScramble, ktWave, ktType, ktMagnet, ktShatter])
+export const kineticBoard: WidgetPreset[] = numberBoard([ktFlap, ktMelt, ktScramble, ktWave, ktType, ktMagnet, ktShatter, ktCrowd])
 /** Board-shared data: the twelve flap modules, so the FLAP card's edits reach every card. */
 export const kineticShared = WORD_KEYS

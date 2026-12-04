@@ -25,7 +25,8 @@
  * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
  * `help` opens the `?` help sheet from the dock's help button (the viewport) and `pro` turns Pro mode on before the page
  * loads (`localStorage['dot480:pro']`, src/site/pro.ts; off otherwise), e.g. `/@390@light@help@pro` (#35).
- * `q=<word>` (letters and digits) types the word into the open palette, e.g. `/@1280@dark@palette@q=new` (#498).
+ * `q=<word>` (letters and digits) types the word into the open palette, e.g. `/@1280@dark@palette@q=new` (#498), or
+ * with no palette into the card page's word field, e.g. `/widget/kt-crowd/@390@dark@q=GOAL` (#460).
  * `log` follows ABOUT's CHANGELOG jump link and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
@@ -236,8 +237,9 @@ try {
     const state = (await act(it.opts, phone)) && (!it.target || (await reach(it.target, phone)))
     if (it.key) { await page.key(it.key, it.key, KEYS[it.key]); await page.js(`(document.activeElement?.blur?.(), 1)`).catch(() => {}); await sleep(800) }
     if (it.wait) await sleep(it.wait * 1000)
-    // q=<word>: typed into the open palette (a phone opens it on the list, so the field takes focus first)
-    if (it.query) { await page.js(`document.querySelector('.pal-input')?.focus(), 1`).catch(() => {}); await page.cdp('Input.insertText', { text: it.query }); await sleep(800) }
+    // q=<word>: typed into the open palette (a phone opens it on the list, so the field takes focus first), else into
+    // the card page's word field (a card with `typing`, #460)
+    if (it.query) { await page.js(`(document.querySelector('.pal-input') ?? document.querySelector('.wp-type input'))?.focus(), 1`).catch(() => {}); await page.cdp('Input.insertText', { text: it.query }); await sleep(800) }
     // a full page (capped), except the viewport-only options
     if (!it.target && !it.opts.some(o => VIEWPORT.includes(o))) {
       const h = Math.min(4000, Math.max(H, Math.ceil(await page.js<number>('document.documentElement.scrollHeight').catch(() => H))))
