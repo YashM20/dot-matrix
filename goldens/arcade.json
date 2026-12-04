@@ -40,13 +40,13 @@
   "arc-pinball": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "8b478ee5",
-    "dots": 2516
+    "hash": "0397fd67",
+    "dots": 2488
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "af942d5c",
-    "dots": 2517
+    "hash": "47e9e5bc",
+    "dots": 2489
    }
   }
  }
