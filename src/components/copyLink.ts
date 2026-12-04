@@ -9,7 +9,7 @@
  */
 import { copyText, type Copied } from '../lib/copyText'
 import { track } from '../site/analytics'
-import { withPondDay } from '../site/pondMemory'
+import { withPondDay } from '../site/pondDay'
 import { withTheme } from '../site/theme/share'
 import { toast } from './xray/store'
 
