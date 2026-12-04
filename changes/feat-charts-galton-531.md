@@ -1,0 +1,2 @@
+visitor: CHARTS has a new card, GALTON: balls bounce through twelve rows of pegs and stack into a bell under the curve they should reach. Tap to drop one, hold to pour, drag sideways to tilt the odds.
+engineering: GALTON on CHARTS, a Galton board whose balls hop peg to peg on analytic ballistic arcs (a Node check sweeps every arc clear of the pegs), with an attract loop, play, keys, reduced motion and a frame budget check (#531, PR pending).

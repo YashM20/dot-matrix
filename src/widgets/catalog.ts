@@ -242,6 +242,7 @@ export const catalog: readonly CatalogRow[] = [
   ['chart-heatmap', '5cqsh33e', 'charts'],
   ['chart-spark', 'k0a5t3zf', 'charts'],
   ['chart-candle', '01r8sjjh', 'charts'],
+  ['chart-galton', 'h4ch6m34', 'charts'],
   ['mo-spinner', 'ybtq29dt', 'motion'],
   ['mo-bounce', 'fhqc4dg3', 'motion'],
   ['mo-scan', 'b140qw1d', 'motion'],

@@ -357,6 +357,12 @@ By Michael Fogleman.
 
 - Quads (`sq-quads`), board `/squares/`: split the worst quad, again and again
 
+### [Quincunx diagram (1889)](https://commons.wikimedia.org/wiki/File:Quincunx_(Galton_Box)_-_Galton_1889_diagram.png)
+
+By Francis Galton.
+
+- Galton Board (`chart-galton`), board `/charts/`: the mechanics: a funnel, rows of pins and bins that build a bell
+
 ### [Raindrops on a window with bokeh lights (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Raindrops_on_a_window_with_vibrant_bokeh_lights_creating_an_artistic,_abstract_effect.jpg)
 
 By DP Singh Bhullar.
