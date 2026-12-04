@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { TOUCH, beginDrag, classifyMove, dragValue, isTap, pick, releaseValue, toLocal, touchIntent } from '../engine/interaction'
+import { TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, pick, releaseValue, toLocal, touchIntent } from '../engine/interaction'
 import { quantizeTime, sharedClock } from '../engine/clock'
 import type { ClockSubscriber, Control, ControlPatch, DragStart, GridConfig, Pointer, TouchIntent } from '../engine'
 import type { InteractionContext } from './useDotField'
@@ -24,13 +24,6 @@ const copy = (e: ReactPointerEvent<HTMLElement>): Ev => ({ pointerId: e.pointerI
 /** A touch that has not shown yet that it is meant for the card (`engine/interaction/gesture.ts`): no value, no pointer, no capture. */
 interface Candidate { down: Ev; last: Ev; key: string | null; intent: TouchIntent | 'none'; tClock: number; shown: boolean; timer: number }
 
-/**
- * A live card reads a press from its frames: a tap stays down until the card has drawn this many frames since it,
- * so a world that steps per frame sees it even when frames come slower than `TOUCH.tapPress` (a busy phone)...
- */
-const TAP_FRAMES = 3
-/** ...but never longer than this (ms): a card that stopped drawing still lets go. */
-const TAP_WAIT_MS = 500
 /** A touch that lands this soon (ms) after the page scrolled is stopping a fling, not touching the card. */
 const FLING_MS = 120
 /** `performance.now()` of the page's last scroll (any scroller), from one passive capture listener for every card. */
@@ -335,11 +328,16 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
   }
   /** Held still: grab the control (any direction from here on) and engage the card. */
   const seize = (cand: Candidate, c: Control) => { drop(cand); grab(cand.last, c, true, cand.tClock); engage(); haptic() }
-  /** Let go of a replayed press after `TOUCH.tapPress`, and on a live card not before it drew `TAP_FRAMES` frames since. */
+  /**
+   * Let go of a replayed press after `TOUCH.tapPress`, once it committed and, on a live card, not before it drew
+   * `TOUCH.tapFrames` frames since (`holdTap`). A live card reads a press from its frames, so a world that steps per
+   * frame sees it even when frames come slower than `tapPress` (a busy phone).
+   */
   const release = (e: Ev) => {
     const n = draws.current, t0 = performance.now()
     const done = () => {
-      if (liveSub.current && draws.current < n + TAP_FRAMES && performance.now() - t0 < TAP_WAIT_MS) { taps.current.set(e.pointerId, window.setTimeout(done, 16)); return }
+      // `raf` is set while a flush is pending: the press has not reached a commit (nor a paused card gone live) yet
+      if (holdTap({ committed: !raf.current, live: !!liveSub.current, draws: draws.current - n, ms: performance.now() - t0 })) { taps.current.set(e.pointerId, window.setTimeout(done, 16)); return }
       taps.current.delete(e.pointerId); finish(e, false)
     }
     taps.current.set(e.pointerId, window.setTimeout(done, TOUCH.tapPress))
