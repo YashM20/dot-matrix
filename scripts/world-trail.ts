@@ -24,16 +24,16 @@ import { PACK } from '../src/widgets/boards/world-land'
 const dir = process.argv[2]
 if (!dir) { console.error('usage: pnpm exec tsx scripts/world-trail.ts <dir>'); process.exit(1) }
 
-const N = 96, Q = 4
+const N = 128, Q = 4
 interface PeakSpec {
-  id: string; name: string; trail: string; summit: string; lat: number; lon: number; km: number
+  id: string; name: string; trail: string; summit: string; summitM: number; lat: number; lon: number; km: number
   tile: string; osm: string; route: 'relation' | 'ways'; place: string
   /** Ways (in `lead.file`, climb order) that walk from the trailhead to the route, which then joins at its nearest point. */
   lead?: { file: string; ids: number[] }
 }
 const PEAKS: PeakSpec[] = [
-  { id: 'fuji', name: 'MOUNT FUJI', summit: 'KENGAMINE', trail: 'YOSHIDA TRAIL', place: 'JAPAN', lat: 35.377, lon: 138.735, km: 8.4, tile: 'N35E138.hgt.gz', osm: 'fuji.json', route: 'relation', lead: { file: 'fuji5.json', ids: [110252407, 110253559] } },
-  { id: 'helens', name: 'MOUNT ST. HELENS', summit: 'CRATER RIM', trail: 'MONITOR RIDGE', place: 'WASHINGTON', lat: 46.169, lon: -122.19, km: 7, tile: 'N46W123.hgt.gz', osm: 'helens.json', route: 'ways' },
+  { id: 'fuji', name: 'MOUNT FUJI', summit: 'KENGAMINE', summitM: 3776, trail: 'YOSHIDA TRAIL', place: 'JAPAN', lat: 35.372, lon: 138.731, km: 15, tile: 'N35E138.hgt.gz', osm: 'fuji.json', route: 'relation', lead: { file: 'fuji5.json', ids: [110252407, 110253559] } },
+  { id: 'helens', name: 'MOUNT ST. HELENS', summit: 'CRATER RIM', summitM: 2549, trail: 'MONITOR RIDGE', place: 'USA', lat: 46.18, lon: -122.19, km: 9, tile: 'N46W123.hgt.gz', osm: 'helens.json', route: 'ways' },
 ]
 
 // ── the elevation tile ───────────────────────────────────────────────────────
@@ -137,7 +137,7 @@ for (const p of PEAKS) {
   const f = frame(p), [tl, to] = [tr.length / 2, (() => { let d = 0; for (let i = 2; i < tr.length; i += 2) d += Math.hypot(tr[i] - tr[i - 2], tr[i + 1] - tr[i - 1]) / 10; return d * f.cell })()]
   console.log(`${p.id}: top ${Math.round(top)} m, trail ${tl} points, ${to.toFixed(2)} km in the window`)
   blocks.push(`  {
-    id: '${p.id}', name: '${p.name}', summit: '${p.summit}', trail: '${p.trail}', place: '${p.place}', lat: ${p.lat}, lon: ${p.lon}, km: ${p.km},
+    id: '${p.id}', name: '${p.name}', summit: '${p.summit}', summitM: ${p.summitM}, trail: '${p.trail}', place: '${p.place}', lat: ${p.lat}, lon: ${p.lon}, km: ${p.km},
     heights: '${pack(hs)}',
     path: [${tr.join(',')}],
   },`)
@@ -148,7 +148,7 @@ const file = `/**
  * in the script's header. Lazy: only the WORLD board's chunk imports it.
  */
 export const TRAIL_N = ${N}, TRAIL_Q = ${Q}
-export interface PeakData { id: string; name: string; summit: string; trail: string; place: string; lat: number; lon: number; km: number; heights: string; path: number[] }
+export interface PeakData { id: string; name: string; summit: string; summitM: number; trail: string; place: string; lat: number; lon: number; km: number; heights: string; path: number[] }
 export const PEAK_DATA: PeakData[] = [
 ${blocks.join('\n')}
 ]
