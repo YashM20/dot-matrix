@@ -10,7 +10,7 @@
  * - Loading: a feed with nothing cached reads LOADING (its pending key) from the start until its first answer.
  * - Cards: one red each in every state; no two words overlap (every quake picked, both ISS views, long places); the
  *   quake picker snaps a tap to the nearest quake, hovering the map previews it, and the arrows clamp to the day's
- *   quakes; the frame time (warn-only).
+ *   quakes; the frame time (warn-only); the Fuji tile and trail are sane and the hiker shows all the way up (#465).
  * Fake env, no network. Called from verify.ts (`worldChecks(assert)`); also alone: `pnpm exec tsx scripts/world.ts`.
  */
 import { ShapeError } from '../src/data/parse'
@@ -26,6 +26,8 @@ import { dot480 } from '../src/engine/theme/tokens'
 import { withChrome, type WidgetPreset } from '../src/widgets'
 import { isLand } from '../src/widgets/boards/world-land'
 import { worldBoard } from '../src/widgets/boards/world'
+import { worldTrail } from '../src/widgets/boards/world-trail'
+import { peakOf } from '../src/widgets/boards/world-trail-terrain'
 import { worldIss } from '../src/widgets/boards/world-iss'
 import { QMAP, worldQuakes } from '../src/widgets/boards/world-quakes'
 import { onMap } from '../src/widgets/boards/world-kit'
@@ -140,7 +142,7 @@ export async function worldChecks(assert: Assert) {
   try {
     const states = [{ issStatus: 2, qStatus: 2 }, { issStatus: 1, qStatus: 1 }, { issStatus: 0, qStatus: 0 }, { issStatus: 0, qStatus: 0, issWait: 1, qWait: 1 }]
     const reds = states.map(st => worldBoard.map(p => p.layers({ t: 0, data: { ...p.defaults, ...st } }).filter(l => l.tone === 'active').length).join())
-    assert('world: one red per card while live, cached, on sample data and loading', reds.every(r => r === '1,1,1'), reds.join(' / '))
+    assert('world: one red per card while live, cached, on sample data and loading', reds.every(r => r.split(',').every(n => n === '1')), reds.join(' / '))
 
     // words never overlap: every quake picked, both ISS views, a long place name and a long region
     // a lattice layer's bounds are lattice cells from its origin: map them back to card cells
@@ -179,6 +181,14 @@ export async function worldChecks(assert: Assert) {
       const r = medianLoaded(() => frame(p), 9)
       assert(`world: ${p.id} frame ≤ 4 ms (layers + sample, median warm × load)`, r.ms <= 4 * r.load, `${fmtLoaded(r)}, ${frame(p).n} dots`)
     }
+
+    // the mountain trail (#465): the baked tile and trail stay sane, and the hiker shows (the one red) all the way up
+    const fuji = peakOf('fuji'), walked = fuji.dist[fuji.dist.length - 1]
+    assert('world: the Fuji tile tops out near 3,776 m and the Yoshida Trail climbs from the 5th Station (2,305 m) to the rim over about 7 km',
+      Math.abs(fuji.top - 3776) < 100 && Math.abs(fuji.elev[0] - 2305) < 60 && fuji.elev[fuji.elev.length - 1] > 3650 && walked > 6500 && walked < 7500,
+      `top ${Math.round(fuji.top)}, start ${Math.round(fuji.elev[0])}, end ${Math.round(fuji.elev[fuji.elev.length - 1])}, ${Math.round(walked)} m`)
+    const hidden = Array.from({ length: 41 }, (_, i) => i / 40).filter(w => worldTrail.layers({ t: 0, data: { walk: w, sun: .3 } }).filter(l => l.tone === 'active').length !== 1)
+    assert('world: the hiker is on screen at every point of the trail', !hidden.length, hidden.join())
   } finally {
     globalThis.Date = Real
   }
