@@ -4,6 +4,8 @@
  * ratio). `pnpm bench` times the sample only, in Node; the site also draws every frame (on the main thread, or in the
  * sample worker on an `OffscreenCanvas`), and a card whose draw costs more than its sample shows only here.
  * Runs `SQ.time` of scripts/lib/squares-page.ts (bundled by esbuild). A report, never fails on a timing.
+ * Each card's draw is timed twice: as the site draws it, and with one fill per tone and opacity step (`old`, the fill
+ * before the split fill of #434). `--parts` cards also get a sweep of split sizes (dots a fill).
  *
  *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--parts sq-ammann]
  * Report → `.snapshots/card-time/report.json`, and a table in the job summary.
@@ -25,7 +27,7 @@ execFileSync('pnpm', ['exec', 'esbuild', 'scripts/lib/squares-page.ts', '--bundl
 const html = resolve(OUT, 'page.html')
 writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><script>${readFileSync(join(OUT, 'page.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script></body></html>`)
 
-interface Time { id: string; scale: number; dots: number; sample: number; sample95: number; draw: number; draw95: number }
+interface Time { id: string; scale: number; dots: number; sample: number; sample95: number; draw: number; draw95: number; old?: number; old95?: number }
 const p = await launch(900, 900, { testHooks: false })
 const rows: (Time & { board: string; viewport: string })[] = []
 try {
@@ -36,11 +38,12 @@ try {
     if (!b) { console.log(`no board ${id}`); continue }
     for (const v of VIEWPORTS) {
       const css = Math.round(boardGrid(b.density ?? 'standard', v).card)
-      console.log(`\n${id} @${v.id}: card ${css} px at ${v.dpr}×, ${FRAMES} frames after ${WARM} s (ms: sample median / p95, draw median / p95)`)
+      console.log(`\n${id} @${v.id}: card ${css} px at ${v.dpr}×, ${FRAMES} frames after ${WARM} s (ms: sample median / p95, draw median / p95, old fill median / p95)`)
       for (const c of b.items.filter(c => c.animated)) {
         const r = await p.js<Time>(`SQ.time(${JSON.stringify(c.id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr})`, 300_000)
-        rows.push({ ...r, board: id, viewport: v.id })
-        console.log(`  ${r.id.padEnd(14)} ×${String(r.scale).padEnd(4)} ${String(r.dots).padStart(6)} dots  sample ${r.sample.toFixed(2).padStart(6)} / ${r.sample95.toFixed(2).padStart(6)}  draw ${r.draw.toFixed(2).padStart(7)} / ${r.draw95.toFixed(2).padStart(7)}`)
+        const o = await p.js<Time>(`SQ.time(${JSON.stringify(c.id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, 0)`, 300_000)
+        rows.push({ ...r, old: o.draw, old95: o.draw95, board: id, viewport: v.id })
+        console.log(`  ${r.id.padEnd(14)} ×${String(r.scale).padEnd(4)} ${String(r.dots).padStart(6)} dots  sample ${r.sample.toFixed(2).padStart(6)} / ${r.sample95.toFixed(2).padStart(6)}  draw ${r.draw.toFixed(2).padStart(7)} / ${r.draw95.toFixed(2).padStart(7)}  old ${o.draw.toFixed(2).padStart(7)} / ${o.draw95.toFixed(2).padStart(7)}`)
       }
     }
   }
@@ -48,9 +51,12 @@ try {
   for (const id of opt('parts', '').split(',').filter(Boolean)) for (const v of VIEWPORTS) {
     const b = boards.find(x => x.items.some(c => c.id === id)), css = Math.round(boardGrid(b?.density ?? 'standard', v).card)
     console.log(`\n${id} @${v.id} draw by dot kind: ${JSON.stringify(await p.js(`SQ.parts(${JSON.stringify(id)}, 10, ${css}, ${v.dpr})`, 300_000))}`)
+    const sweep: string[] = []
+    for (const split of [0, 64, 128, 256, 512, 1024, 2048]) { const r = await p.js<Time>(`SQ.time(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${split})`, 300_000); sweep.push(`${split || 'one'} ${r.draw} / ${r.draw95}`) }
+    console.log(`${id} @${v.id} draw by split size (dots a fill: median / p95 ms): ${sweep.join(', ')}`)
   }
   if (p.logs.length) console.log(p.logs.slice(0, 6).join('\n'))
 } finally { await p.close() }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ frames: FRAMES, warm: WARM, rows }, null, 1))
-const md = ['| board | viewport | card | scale | sample (ms) | draw (ms) | draw p95 (ms) |', '| --- | --- | --- | --- | --- | --- | --- |', ...rows.map(r => `| ${r.board} | ${r.viewport} | \`${r.id}\` | ${r.scale} | ${r.sample} | ${r.draw} | ${r.draw95} |`)]
+const md = ['| board | viewport | card | scale | sample (ms) | draw (ms) | draw p95 (ms) | old fill (ms) | old fill p95 (ms) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows.map(r => `| ${r.board} | ${r.viewport} | \`${r.id}\` | ${r.scale} | ${r.sample} | ${r.draw} | ${r.draw95} | ${r.old} | ${r.old95} |`)]
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card frame cost in Chrome (#416)\n\n${md.join('\n')}\n`)

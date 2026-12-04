@@ -35,3 +35,14 @@ export function bufferDot(p: PathSink, buf: DotBuffer, i: number): boolean {
   if (f !== 15) { addDotShape(p, buf.x[i], buf.y[i], r, 'squircle', n, false); return true }
   return false
 }
+/**
+ * `shapeExt.bufferHalf`: half width and half height (out[0], out[1]) of a box about buffer dot `i`'s centre that holds
+ * what `bufferDot` draws for it (the split fill's clusters, #434; scripts/verify/canvas-split.ts checks it against the traced outlines).
+ */
+export function bufferHalf(buf: DotBuffer, i: number, out: Float64Array): void {
+  const j = buf.join![i], a = buf.aspect![i], r = buf.r[i], hs = a ? r * a : r
+  if (j !== 0xFFFF) { const g = buf.joints![j >> 12]; out[0] = Math.max(r, g.hx - g.seam / 2); out[1] = Math.max(hs, g.hy - g.seam / 2); return }
+  // a turned form dot reaches √2 of its half side; a motif sits inside its dot
+  const turn = !a && buf.form![i] > 15 && (buf.form![i] & ROT45) !== 0 ? Math.SQRT2 : 1
+  out[0] = r * turn; out[1] = hs * turn
+}

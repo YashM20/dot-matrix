@@ -21,6 +21,8 @@ export const shapeExt: {
   canvas?: (p: PathSink, d: DotInstance) => boolean
   /** Draw buffer dot `i` when its squares channels say so (joined, or a per-dot roundness); false = a plain dot. */
   bufferDot?: (p: PathSink, buf: DotBuffer, i: number) => boolean
+  /** Half width and height (out[0], out[1]) of a box about buffer dot `i`'s centre holding what `bufferDot` draws (the split fill, #434). */
+  bufferHalf?: (buf: DotBuffer, i: number, out: Float64Array) => void
   /** The SVG of a dot list holding joined cells (defs per mask, seam bleed, group opacity). */
   svg?: (dots: DotInstance[], width: number, height: number) => string
   /** Draw a frame's join dots after the classic dots; false = not possible (the frame falls back to Canvas). */

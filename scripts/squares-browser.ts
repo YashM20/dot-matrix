@@ -11,7 +11,8 @@
  *          rect parity (Q2: the teletext and line cards in the pixel gates) and line continuity (joined rect lines on
  *          [1, 3] with sizeAxis y, one level and stepping levels: no crack, no double blend on any renderer);
  *          diamond and motif parity (Q3: every exponent × rotation 0, π/4 × motif none, bead, stud, stitch, against
- *          Canvas on WebGL, SVG and the CPU reference `insideForm`), and the Q3 cards in the pixel gates
+ *          Canvas on WebGL, SVG and the CPU reference `insideForm`), and the Q3 cards in the pixel gates;
+ *          split fill (#434): every squares card drawn with its big fills split and with one fill per group, 0 px differ
  *
  *   npx tsx scripts/squares-browser.ts                 # default GPU path
  *   npx tsx scripts/squares-browser.ts --swiftshader   # software rasterizer
@@ -87,6 +88,14 @@ try {
     rows.push(row)
   }
   report.pixels = rows
+
+  // #434: the split fill draws the pixels of one fill per tone and opacity step, on every squares card
+  const splits: { id: string; scale: number; changed: number; max: number; one: number; cut: number }[] = []
+  for (const id of await run('SQ.ids()') as string[]) for (const scale of [1.25, 2, 3]) splits.push(await run(`SQ.split(${JSON.stringify(id)}, [0, 1.3, 4.2], ${scale})`))
+  report.split = splits
+  const moved = splits.filter(s => s.changed), cutCards = new Set(splits.filter(s => s.cut > s.one).map(s => s.id))
+  check('squares-browser: split fill (#434) draws the same pixels as one fill per group (every squares card, t 0 / 1.3 / 4.2, ×1.25 / 2 / 3)',
+    !moved.length && cutCards.has('sq-ammann'), moved.length ? moved.slice(0, 4).map(s => `${s.id} ×${s.scale}: ${s.changed} px, max ${s.max}`).join('; ') : `0 px differ; split on ${[...cutCards].join(', ')}`)
 
   const cracks = await run('SQ.cracks(2)') as { k: number; opacity: number; gl: boolean; canvas: { crack: number; blend: number }; webgl: { crack: number; blend: number }; svg: { crack: number; blend: number } }[]
   report.cracks = cracks
