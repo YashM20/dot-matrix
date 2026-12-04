@@ -1,8 +1,9 @@
 /**
  * CREST in dots: a run state → layers on the 144² TILE card. The hills are one field on a coarse 3-cell lattice that
  * scrolls in whole lattice steps (a bright crest line over speckled soil), a far ridge drifts behind on a 4-cell
- * lattice at a third of the speed, and the rover is a hand-made bitmap on a 2-cell lattice (`rover.ts`). The fuel
- * can is the card's one red element. HUD: name and fuel gauge top left, metres top right.
+ * lattice at a third of the speed, and the rover is a line drawing in 2-cell dots that keeps its shape when it tilts,
+ * its wheels resting on the drawn crest (`rover.ts`). The fuel can is the card's one red element. HUD: name and fuel
+ * gauge top left, metres top right.
  */
 import { hash01 } from '../../engine/math'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
@@ -10,7 +11,7 @@ import type { Field, Layer } from '../../engine/types'
 import { TILE, layer, layoutFor, type LatticeField } from '../../widgets/types'
 import { ground } from './terrain'
 import { canX, type Run } from './sim'
-import { roverLayers } from './rover'
+import { roverLayers, type Crest, type ToCell } from './rover'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -79,6 +80,14 @@ export interface Hud {
   lowBlink: boolean
 }
 
+/** The crest dot's centre row in each terrain column (where `land` lights it), which the wheels rest on. */
+const crestOf = (hr: Float64Array): Crest => ({ k: K, rows: hr.map(h => Math.ceil((h - 1.45) / K) * K + 1) })
+/** The rover's frame on the card for a run state: run metres → card cells, and the drawn crest under it (checks). */
+export function roverFrame(s: Run): { at: ToCell; crest: Crest } {
+  const v = viewOf(s)
+  return { at: (x, y) => [colOf(v, x), rowOf(v, y)], crest: crestOf(surface(s, v, new Float64Array(LAND.cols))) }
+}
+
 /** The whole card for a run state. */
 export function crestLayers(s: Run, hud: Hud): Layer[] {
   const v = viewOf(s), hr = surface(s, v, new Float64Array(LAND.cols))
@@ -87,7 +96,7 @@ export function crestLayers(s: Run, hud: Hud): Layer[] {
   const out: Layer[] = [
     layer(ridge(s, hr), 'faint'),
     layer(land(hr, v)),
-    ...roverLayers(s, (x, y) => [colOf(v, x), rowOf(v, y)]),
+    ...roverLayers(s, (x, y) => [colOf(v, x), rowOf(v, y)], crestOf(hr)),
     ...(cans.length ? [layer(T.dots(cans, 1.6, undefined, 0), 'active')] : []),
     // HUD: name, fuel gauge, metres
     layer(T.big('CREST', 5, 5, { lattice: .92 }), 'idle'),

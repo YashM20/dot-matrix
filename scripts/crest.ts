@@ -4,7 +4,8 @@
  * loop survives its whole length and is a pure function of t, reduced motion holds still until a press (which runs the
  * host's clock for the run, #495), a press
  * starts a run and idling hands back, the best distance survives hostile storage, and a card frame (layers +
- * sampling) stays inside the 4 ms live-card budget.
+ * sampling) stays inside the 4 ms live-card budget. The rover (#515) keeps its shape at every tilt, never crowds two dots
+ * together, and its wheels rest on the drawn crest with no gap and no overlap.
  * Called from verify.ts (`crestChecks(assert)`); runnable alone: `npx tsx scripts/crest.ts`.
  */
 import { sampleLayersInto } from '../src/engine/sampler/gridSampler'
@@ -13,6 +14,8 @@ import { dot480 } from '../src/engine/theme/tokens'
 import { driver } from '../src/game/crest/bot'
 import { loadBest, saveBest } from '../src/game/crest/best'
 import { DT, GAS, advance, newRun, runHash, step } from '../src/game/crest/sim'
+import { roverFrame } from '../src/game/crest/draw'
+import { REST_D, TYRE, hullDots, roverLayers, wheelHubs } from '../src/game/crest/rover'
 import { ATTRACT_SEED, LOOP, crestMode, crestRun, lvCrest, resetCrest } from '../src/widgets/boards/levels-crest'
 import { TILE } from '../src/widgets/types'
 import type { WidgetContext } from '../src/widgets/types'
@@ -128,6 +131,37 @@ export function crestChecks(assert: Assert): void {
   store.set('dot480.crest.best.v1', '-40'); const neg = loadBest()
   g.localStorage = had
   assert('crest: the best distance is kept on the device and never lowered; bad stored values are safe', kept === 312 && nan === 0 && big === 99999 && neg === 0, `${kept} ${nan} ${big} ${neg}`)
+
+  // the rover (#515): the hull at every 5° tilt, turned back level, lies within one rover pixel of the level drawing
+  // (both ways: no dot strays, no part goes missing), so it never turns into a stair-step blob
+  const level = hullDots(0), gap = (p: number[], set: number[][]) => Math.min(...set.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])))
+  let stray = 0
+  for (let d = 5; d < 360; d += 5) {
+    const a = (d * Math.PI) / 180, back = hullDots(a).map(([x, y]) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)])
+    stray = Math.max(stray, ...back.map(p => gap(p, level)), ...level.map(p => gap(p, back)))
+  }
+  assert('crest: the rover keeps its shape at every tilt (each dot within a rover pixel of the level drawing)', stray <= 2.3, `worst ${stray.toFixed(2)} cells`)
+  // its wheels rest on the drawn crest: a tyre dot never overlaps a crest dot, and a wheel on the ground sits on it;
+  // no two rover dots crowd into one (attract, a full-gas run to its flip, another autopilot run)
+  let overlap = 99, lift = 0, crowd = 99
+  for (const seed of [ATTRACT_SEED, 3, 7]) {
+    const run = newRun(seed)
+    for (let i = 0; i < 60 * 40 && !run.over; i++) {
+      step(run, seed === 3 ? GAS : driver(run))
+      const { at, crest } = roverFrame(run)
+      wheelHubs(run, at, crest).forEach(([hx, hy], w) => {
+        let d = 99
+        for (const [tx, ty] of TYRE) for (let c = 0; c < crest.rows.length; c++) d = Math.min(d, Math.hypot(c * crest.k + 1 - hx - tx, crest.rows[c] - hy - ty))
+        overlap = Math.min(overlap, d)
+        if (run.wheels[w].down) lift = Math.max(lift, d)
+      })
+      if (i % 15) continue
+      const dots = roverLayers(run, at, crest).flatMap(l => l.sites ?? [])
+      for (let p = 0; p < dots.length; p++) for (let q = p + 1; q < dots.length; q++) crowd = Math.min(crowd, Math.hypot(dots[p][0] - dots[q][0], dots[p][1] - dots[q][1]))
+    }
+  }
+  assert('crest: a wheel never sinks into the crest line and a wheel on the ground rests on it (no gap)', overlap >= REST_D && lift <= REST_D + 1, `closest ${overlap.toFixed(2)}, grounded furthest ${lift.toFixed(2)} cells`)
+  assert('crest: the rover never crowds two dots together', crowd >= 1.8, `closest pair ${crowd.toFixed(2)} cells`)
 
   // frame time: layers + sampling for live frames across a run (warm), the main-thread cost of the card
   resetCrest()
