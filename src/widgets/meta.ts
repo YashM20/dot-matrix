@@ -409,6 +409,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   // arcade: small games (#131), an attract loop until the first press, best scores on the device
   'arc-knock': ['A rhythm memory game. Listen to the knocks round the ring, then knock the same beats back. Tap, click, Space or Enter.', 'game rhythm memory beat tap keyboard control animated'],
   'arc-hopline': ['A one-button runner on two rails. Tap, click, Space or Enter to hop rails past gaps and posts. Sparks score five.', 'game runner one button reflex rails keyboard control animated'],
+  // desk: a dot-matrix printer (#464), a receipt of the visit every 15 s, read on the device
+  'desk-printer': ['A 9-pin printer prints a receipt of your visit. Tap or press PRINT for another; drag down or press TEAR to tear it off.', 'printer dot matrix receipt paper 9-pin tractor feed visit keyboard control animated'],
   // optics: a film camera viewfinder (#459), the focus drifts in until the first touch
   'optics-finder': ['A camera viewfinder. Drag or use the arrow keys until the split circle lines up; tap or Space fires the shutter.', 'camera viewfinder focus split prism lens halftone street photo animated control'],
   'arc-pinball': ['A pinball table. Hold the bottom right corner to pull the plunger, then tap either half of the card to flip.', 'game pinball flipper bumper plunger ball physics keyboard control animated'],

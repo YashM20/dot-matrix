@@ -17,6 +17,7 @@ import { keepScroll, push } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
+import { noteView } from './site/visit'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
@@ -236,6 +237,8 @@ export default function App() {
     if (moved && view !== lastView.current) window.scrollTo(0, 0)
     first.current = false; lastView.current = view
   }, [view, mode, board, all, widget])
+  // what this tab has opened, in memory, for DESK's printer receipt (#464)
+  useEffect(() => noteView(view === 'EXPLORE' && !all ? board : undefined, widget?.key), [view, board, all, widget])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)
   const shownWidget = useRef(widget)
   useEffect(() => { shownWidget.current = widget })
