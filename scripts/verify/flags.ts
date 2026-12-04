@@ -62,6 +62,7 @@ function shotCheck(assert: Assert) {
   assert('flags: a CI shot with no flag option has every flag at its visitor default (no MAKE or LAB)', !differ.length, differ.join(', '))
   assert('flags: the shot options make, lab and xray-dot turn on just their flag', page(SHOT_SEED, ['make']).make && !page(SHOT_SEED, ['make']).lab
     && page(SHOT_SEED, ['lab']).lab && !page(SHOT_SEED, ['lab']).make && page(SHOT_SEED, ['xray-dot']).xray)
+  assert('flags: the shot option other-tab turns MAKE on (its two-tab note is in MAKE)', page(SHOT_SEED, ['other-tab']).make)
   assert('flags: the probes still start with MAKE and the lab on', page(undefined, []).make && page(undefined, []).lab)
   const shots = readFileSync('scripts/ci/shots.ts', 'utf8')
   assert('flags: scripts/ci/shots.ts launches with the shot seed and saves shotFlags per item',

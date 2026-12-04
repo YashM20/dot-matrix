@@ -12,6 +12,7 @@ export const SHOT_SEED: Flags = { make: null, lab: null }
 /** The overrides one item saves before its page loads: on when an option asks, else dropped (`null`). */
 export const shotFlags = (opts: readonly string[]): Flags => ({
   xray: opts.includes('xray') || opts.includes('xray-dot') ? true : null,
-  make: opts.includes('make') ? true : null,
+  // `other-tab` shows MAKE's two-tab note, so it needs MAKE too
+  make: opts.includes('make') || opts.includes('other-tab') ? true : null,
   lab: opts.includes('lab') ? true : null,
 })

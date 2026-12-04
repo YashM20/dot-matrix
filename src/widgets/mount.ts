@@ -192,12 +192,14 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
   const onLeave = () => { if (!drag && hover) { hover = undefined; refresh() } }
   // a held key (#524): Space or Enter keeps a button down until the key comes up or focus leaves, as a held pointer
   // does; a quick tap still stays down 120 ms, so a card that reads presses per frame sees it
-  let held: { c: Control; at: number } | null = null
+  // the pending release is kept, so a key that goes down again inside a tap's 120 ms cancels it (else it would let go of
+  // the new hold early)
+  let held: { c: Control; at: number } | null = null, release = 0
   const letGo = () => {
     if (!held) return
     const { c, at } = held
     held = null
-    win.setTimeout(() => apply(releaseValue(c)), Math.max(0, 120 - (Date.now() - at)))
+    release = win.setTimeout(() => apply(releaseValue(c)), Math.max(0, 120 - (Date.now() - at))) as unknown as number
   }
   const onKey = (e: KeyboardEvent) => {
     const cs = controls()
@@ -214,6 +216,7 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     e.preventDefault()
     if (c.kind !== 'button') { apply({ [c.key]: v }); return }
     if (e.repeat || held) return
+    clearTimeout(release)
     held = { c, at: Date.now() }; apply({ [c.key]: v })
   }
   const onKeyUp = (e: KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') letGo() }
@@ -260,7 +263,7 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     get data() { return baseData() },
     get mode() { return mode },
     destroy() {
-      unsub?.(); clearTimeout(minute); if (raf) win.cancelAnimationFrame(raf)
+      unsub?.(); clearTimeout(minute); clearTimeout(release); if (raf) win.cancelAnimationFrame(raf)
       io?.disconnect(); ro?.disconnect(); rmq?.removeEventListener?.('change', onRmq)
       host.removeEventListener('pointermove', onMove); host.removeEventListener('pointerdown', onDown)
       host.removeEventListener('pointerup', onUp); host.removeEventListener('pointercancel', onUp)

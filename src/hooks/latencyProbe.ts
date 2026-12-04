@@ -5,6 +5,8 @@
  * The draw end is measured synchronously after `renderCanvas`, so browser paint / compositing is
  * not included. Compiled out of production builds: every guard reads `import.meta.env.DEV` written out in full, which
  * Vite replaces with a constant (the optional `import.meta.env?.DEV` is not replaced, so the probe used to ship, #524).
+ * Browser only: Node has no `import.meta.env`, so that guard throws there. Node checks never import this module or
+ * `useControlInput.ts` (a type import of it is fine).
  */
 
 export interface LatencyStats { n: number; p50: number; p95: number; max: number }

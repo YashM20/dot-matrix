@@ -5,6 +5,7 @@ import { quantizeTime, sharedClock } from '../engine/clock'
 import type { ClockSubscriber, Control, ControlPatch, DragStart, GridConfig, Pointer, TouchIntent } from '../engine'
 import type { InteractionContext } from './useDotField'
 import { resolveMarks, type LatencyMark } from './latencyProbe'
+// the latency probe's guards read `import.meta.env.DEV` in full so Vite folds them away; browser only (see latencyProbe.ts)
 import { HAND_POINTER_ID } from '../vision/pointerId'
 import { reducedMotion } from '../site/motion'
 
