@@ -122,12 +122,16 @@ function noApi(): Plugin {
 // privacy.html + terms.html: static legal pages, no JS (vercel.json rewrites /privacy and /terms to them)
 const pages = ['blog.html', 'lab.html', 'privacy.html', 'terms.html'].filter(f => existsSync(f))
 
+const compiler = reactCompilerPreset(), compilerPlugin = fileURLToPath(import.meta.resolve('babel-plugin-react-compiler'))
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     tailwindcss(),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    // the React Compiler in up to 4 worker threads (#544: one thread spent 18 s of a 20 s build in it). A worker gets
+    // its options by structured clone, so the preset names its plugin by path instead of the factory reactCompilerPreset() returns.
+    babel({ parallel: true, presets: [{ ...compiler, preset: { plugins: [[compilerPlugin, {}]] } }] }),
     blogMeta(),
     blogRoutes(),
     noApi(),
