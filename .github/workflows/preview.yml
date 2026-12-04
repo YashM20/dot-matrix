@@ -17,6 +17,9 @@ concurrency:
   group: preview-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  VERCEL_CLI_VERSION: '65.12.1'
+
 jobs:
   deploy:
     name: vercel preview
@@ -47,14 +50,27 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
-      - name: Setup pnpm (version from packageManager)
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Cache Vercel CLI
+        id: vercel
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dot480-vercel-${{ env.VERCEL_CLI_VERSION }}
+          key: vercel-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.VERCEL_CLI_VERSION }}
+
+      - name: Install Vercel CLI
+        if: steps.vercel.outputs.cache-hit != 'true'
+        run: npm install --prefix "$HOME/.cache/dot480-vercel-$VERCEL_CLI_VERSION" --no-audit --no-fund --no-save "vercel@$VERCEL_CLI_VERSION"
 
       # the CLI reads VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID from the env; the target is preview
       - name: Deploy
         id: deploy
         run: |
-          url=$(pnpm dlx vercel@65.12.1 deploy --yes)
+          url=$("$HOME/.cache/dot480-vercel-$VERCEL_CLI_VERSION/node_modules/.bin/vercel" deploy --yes)
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
 

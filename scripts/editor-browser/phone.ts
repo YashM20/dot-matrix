@@ -47,8 +47,8 @@ export async function landscape() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
-export async function phone() {
-  console.log('\n── phone 390×844, touch')
+export async function phone(part: 'all' | 'core' | 'ext' = 'all') {
+  console.log(`\n── phone 390×844, touch${part === 'all' ? '' : ` (${part})`}`)
   const W = 390, H = 844
   const p = await launch(W, H), h = helpers(p)
   const tapEl = async (s: string) => { const r = await h.rect(s); if (!r) throw new Error(`no ${s}`); await p.tap(...mid(r)); await sleep(350) }
@@ -58,6 +58,7 @@ export async function phone() {
     await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: E6_STUBS })
     await p.allowDownloads(out)
+    if (part !== 'ext') {
     const opened = await h.fresh(`${base}?make`)
     check('phone: ?make opens the full-screen editor', opened && await p.js(`!!document.querySelector('.ed-root.is-phone')`), opened ? '' : p.logs.join(' | '))
     if (!opened) { await p.shot(join(out, 'phone-00-failed.png')); return }
@@ -190,7 +191,9 @@ export async function phone() {
     check('phone: ?tab=draw opens on the Draw tool (dock, no sheet)', (await h.tool()).startsWith('Draw') && !(await p.js(`!!document.querySelector('.ed-sheet')`)) && await p.js(`location.search === '?make=draw'`))
     await h.go(`${base}?tab=studio`)
     check('phone: ?tab=studio opens on Move', (await h.tool()).startsWith('Move') && await p.js(`location.search === '?make=compose'`))
+    }
 
+    if (part !== 'core') {
     await phoneE3(p, h, tapEl) // after the old links: it replaces the document with its own
     await phoneE5(p, h, tapEl)
     await phoneE6(p, h, tapEl)
@@ -200,6 +203,7 @@ export async function phone() {
     const back = await p.js<boolean>(`!document.querySelector('.ed-root') && getComputedStyle(document.querySelector('.tabbar')).display !== 'none'`)
     check('phone: leaving the editor brings back the site tab bar, uncovered', back && await h.uncovered('.tabbar button'), await p.js('location.href'))
     await p.shot(join(out, 'phone-03-left.png'))
+    }
     check('phone: no uncaught errors or console errors', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
   } catch (e) {
     check('phone run', false, String(e)); await p.shot(join(out, 'phone-99-error.png')).catch(() => null)

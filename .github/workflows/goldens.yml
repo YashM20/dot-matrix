@@ -1,7 +1,8 @@
 # Regenerates goldens/<board>.json on a runner and commits them to a branch, so nobody runs `pnpm golden` on a laptop
 # (docs/HARNESS.md › Goldens in CI):  gh workflow run goldens -f branch=<branch>
 # Commits only when a golden changed. Refuses main and anything that is not a branch of this repo.
-# A push made with the workflow token starts no pull_request run, so it dispatches CI on the branch for the gate.
+# Commits with `[skip ci]` so bot pushes to an open PR do not create `action_required` pull_request runs, then
+# dispatches CI directly on the branch so the new head gets its required `check + build` result.
 name: goldens
 
 on:
@@ -42,10 +43,23 @@ jobs:
       - name: Check the branch
         run: git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null || { echo "::error::no branch '$BRANCH' in $GITHUB_REPOSITORY"; exit 1; }
 
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+
       - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
 
       - name: Regenerate
-        run: pnpm golden
+        run: ./node_modules/.bin/tsx scripts/golden.ts
 
       - name: Commit the changed goldens
         id: commit
@@ -59,12 +73,13 @@ jobs:
           git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m 'Regenerate goldens'
+          git commit -q -m 'Regenerate goldens [skip ci]'
           git push origin "HEAD:refs/heads/$BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
-      # the push above starts no workflow (a workflow token's pushes never do); a dispatch does, so the new head gets
-      # its `check + build` result. The probes need no rerun: a golden file changes no page.
+      # `[skip ci]` above suppresses the pull_request runs that github-actions[bot] pushes would leave as
+      # `action_required`; workflow_dispatch ignores `[skip ci]`, so CI runs here and posts `check + build`.
+      # The probes need no rerun: a golden file changes no page.
       - name: Run CI on the new head
         if: steps.commit.outputs.pushed == 'true'
         env:

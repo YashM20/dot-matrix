@@ -4,6 +4,7 @@
  *
  *   npx tsx scripts/ci/affected.ts --base <ref>       probes for `git diff --name-only <ref>...HEAD`
  *   npx tsx scripts/ci/affected.ts --files a.ts,b.ts  probes for these paths (to try a table change)
+ *   npx tsx scripts/ci/affected.ts --base <ref> --lighthouse  `true` if changed files can move Lighthouse scores, else `false`
  *
  * Prints `all` or a comma list on stdout, and each file's reason on stderr (and in $GITHUB_STEP_SUMMARY when set).
  * A file runs every probe when a row says `all` for it or when no row and no probe's own script matches it: an
@@ -12,7 +13,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { PROBES } from './probe-list'
+import { PROBE_TARGETS, PROBES } from './probe-list'
 
 /** Fast probes that run on every PR push, whatever it changed: lazy chunks, axe, the no-flash theme boot. */
 const SMOKE = ['chunks', 'a11y', 'theme-boot']
@@ -92,9 +93,21 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
 
 const rx = (glob: string) => new RegExp('^' + glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/|\*\*|\*/g, m => (m === '*' ? '[^/]*' : m === '**' ? '.*' : '(?:.*/)?')) + '$')
 const ROWS = AREAS.map(([glob, probes]) => ({ glob, re: rx(glob), probes }))
-const OWN = PROBES.map(p => ({ name: p.name, script: p.args[0] }))
-const known = new Set(PROBES.map(p => p.name))
-for (const n of [...SMOKE, ...AREAS.flatMap(([, ps]) => (ps === ALL ? [] : ps))]) if (!known.has(n)) throw new Error(`affected.ts: unknown probe ${n}`)
+const OWN = PROBES.map(p => ({ name: p.group ?? p.name, script: p.args[0] }))
+const ORDER = [...new Set(PROBES.map(p => p.group ?? p.name))]
+for (const n of [...SMOKE, ...AREAS.flatMap(([, ps]) => (ps === ALL ? [] : ps))]) if (!PROBE_TARGETS.has(n)) throw new Error(`affected.ts: unknown probe ${n}`)
+
+/** Files that can move first-load performance, Core Web Vitals, SEO or Lighthouse scores on a PR push. */
+const LIGHTHOUSE_GLOBS = [
+  'index.html', 'blog.html', 'lab.html', 'privacy.html', 'terms.html', 'vercel.json', 'vite.config.ts',
+  'package.json', 'pnpm-lock.yaml', 'src/main.tsx', 'src/App.tsx', 'src/tokens.css', 'src/index.css',
+  'src/site/**', 'src/blog/**', 'src/essay/**', 'src/legal/**', 'src/engine/**', 'src/workers/**',
+  'src/components/hero/**', 'src/components/browse/**', 'src/components/DotCanvas*', 'src/components/DotWidget*',
+  'src/components/firstDraw*', 'src/widgets/manifest*',
+  'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/chunk-graph.ts',
+  'scripts/ci/lighthouse.ts',
+]
+const LIGHTHOUSE_RE = LIGHTHOUSE_GLOBS.map(rx)
 
 /** The probes for a list of changed paths, with one reason line per path that adds probes. */
 function affected(files: string[]): { probes: string[] | typeof ALL; why: string[] } {
@@ -110,17 +123,23 @@ function affected(files: string[]): { probes: string[] | typeof ALL; why: string
     for (const n of add) picked.add(n)
     if (add.length) why.push(`${f}: ${add.join(', ')}`)
   }
-  if (all || picked.size === known.size) return { probes: ALL, why }
-  return { probes: PROBES.map(p => p.name).filter(n => picked.has(n)), why }
+  if (all || picked.size === ORDER.length) return { probes: ALL, why }
+  return { probes: ORDER.filter(n => picked.has(n)), why }
 }
 
 const argv = process.argv.slice(2)
 const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
 const base = opt('--base'), list = opt('--files')
-if (!base && list === undefined) { console.error('usage: affected.ts --base <ref> | --files a,b'); process.exit(2) }
+if (!base && list === undefined) { console.error('usage: affected.ts --base <ref> | --files a,b [--lighthouse]'); process.exit(2) }
 const files = base
   ? execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...HEAD`], { encoding: 'utf8' }).split('\n').filter(Boolean)
   : list!.split(',').map(s => s.trim()).filter(Boolean)
+if (argv.includes('--lighthouse')) {
+  const hits = files.filter(f => LIGHTHOUSE_RE.some(re => re.test(f)))
+  console.error(hits.length ? `lighthouse: true (${hits.slice(0, 6).join(', ')}${hits.length > 6 ? ', …' : ''})` : 'lighthouse: false (no site/perf/SEO files changed)')
+  console.log(hits.length ? 'true' : 'false')
+  process.exit(0)
+}
 const { probes, why } = affected(files)
 const out = probes === ALL ? ALL : probes.join(',')
 const report = [`${files.length} changed file(s); probes: ${out}`, ...why]

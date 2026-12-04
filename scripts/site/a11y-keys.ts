@@ -224,7 +224,7 @@ async function pressSink(mode: string) {
   }
 }
 
-async function desktop() {
+async function desktop(withOnce = true) {
   const p = await launch(1280, 800)
   try {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
@@ -233,11 +233,11 @@ async function desktop() {
       console.log(`\ndesktop, ${mode}`)
       await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: mode }] })
       // the walk once (the ring is the accent in every theme; axe checks its contrast per mode)
-      if (mode === MODES[0]) for (const [name, path, ready] of PAGES) {
+      if (withOnce && mode === MODES[0]) for (const [name, path, ready] of PAGES) {
         if (!(await load(p, base + path, ready))) { check(`ready:${name}:${mode}`, false, 'not ready in 30 s'); continue }
         await ringWalk(p, name, mode)
       }
-      if (mode === MODES[0]) await aboutAnchors(p, mode)
+      if (withOnce && mode === MODES[0]) await aboutAnchors(p, mode)
 
       await load(p, base, ALL_READY)
       const marks = await p.js<string[]>(`[...document.querySelectorAll('header, main, footer')].filter(e => !e.closest('main') || e.tagName === 'MAIN').map(e => e.tagName.toLowerCase() + (e.className ? '.' + String(e.className).split(' ')[0] : ''))`)
@@ -411,7 +411,8 @@ async function phone() {
 }
 
 try {
-  if (ONLY.includes('desktop')) { await desktop(); await pressSink(MODES[0]) }
+  if (ONLY.includes('desktop')) { await desktop(true); await pressSink(MODES[0]) }
+  if (ONLY.includes('desktop-extra')) await desktop(false)
   if (ONLY.includes('phone')) await phone()
 } finally {
   server?.stop()

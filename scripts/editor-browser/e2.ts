@@ -8,7 +8,7 @@ import { ALT, base, check, CTRL, mid, near, out, SHIFT, type Helpers, type Rect 
 export async function desktopE2(p: Page, h: Helpers) {
   console.log('  · E2')
   await p.cdp('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => null)
-  await p.js(`localStorage.removeItem('dot480.editor.clip')`)
+  await p.js(`try { localStorage.removeItem('dot480.editor.clip') } catch {}`)
   const opened = await h.fresh(`${base}?make=compose&pro=1`)
   await sleep(1200)
   const picks = () => p.js<string[]>(`window.__editor?.picks ?? []`)

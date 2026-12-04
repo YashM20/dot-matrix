@@ -50,19 +50,20 @@ import { desktopE3 } from './editor-browser/e3'
 import { desktopE5 } from './editor-browser/e5'
 import { desktopFit } from './editor-browser/fit'
 import { landscape, phone } from './editor-browser/phone'
-import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase } from './editor-browser/shared'
+import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase, setOut } from './editor-browser/shared'
 
 const args = process.argv.slice(2), onlyAt = args.indexOf('--only'), only = onlyAt >= 0 ? args[onlyAt + 1] : undefined
 const want = (pass: string) => !only || only.split(',').includes(pass)
 const urlArg = args.find((a, i) => /^https?:/.test(a) && !(onlyAt >= 0 && i === onlyAt + 1)) // a base URL anywhere but after --only
+if (only) setOut(join('.snapshots', 'editor', only.replace(/[^\w-]+/g, '-')))
 rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true })
 if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
 const server = urlArg ? undefined : await serveDist(4319)
 setBase((urlArg ?? server!.url).replace(/\/?$/, '/'))
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
-async function desktop() {
-  console.log('\n── desktop 1440×900')
+async function desktop(part: 'all' | 'core' | 'e23' | 'e5' = 'all') {
+  console.log(`\n── desktop 1440×900${part === 'all' ? '' : ` (${part})`}`)
   const p = await launch(1440, 900), h = helpers(p)
   try {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
@@ -70,6 +71,7 @@ async function desktop() {
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__notes = []; new MutationObserver(() => { const n = document.querySelector('.ed-note')?.textContent; if (n && window.__notes.at(-1) !== n) window.__notes.push(n) }).observe(document, { subtree: true, childList: true, characterData: true })` })
     await p.allowDownloads(out)
     await p.cdp('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: new URL(base).origin }).catch(() => null)
+    if (part === 'all' || part === 'core') {
     const opened = await h.fresh(`${base}?make&pro=1`)
     check('?make opens the editor (desktop layout, seed frames)', opened && !(await p.js(`!!document.querySelector('.ed-root.is-phone')`)) && (await h.frameIds()).length === 3, opened ? '' : p.logs.join(' | '))
     if (!opened) { await p.shot(join(out, 'desktop-00-failed.png')); return }
@@ -274,10 +276,10 @@ async function desktop() {
     await h.keep(`${base}?tab=dots&p=${bad}`, `!!document.querySelector('.dw-error')`); await sleep(600)
     check('an invalid shared program shows its IR error and is not run', /^1:\d+/.test(await h.text('.dw-error')) && (await h.lit()).n === 0, await h.text('.dw-error'))
     await p.shot(join(out, 'desktop-04-links.png'))
-    await desktopFit(p)
-    await desktopE2(p, h)
-    await desktopE3(p, h)
-    await desktopE5(p, h)
+    }
+    if (part === 'all' || part === 'e5') await desktopFit(p)
+    if (part === 'all' || part === 'e23') { await desktopE2(p, h); await desktopE3(p, h) }
+    if (part === 'all' || part === 'e5') await desktopE5(p, h)
     check('desktop: no uncaught errors or console errors', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
   } catch (e) {
     check('desktop run', false, String(e)); await p.shot(join(out, 'desktop-99-error.png')).catch(() => null)
@@ -285,8 +287,17 @@ async function desktop() {
 }
 
 try {
-  if (want('desktop')) await desktop()
-  if (want('phone')) await phone()
+  if (want('desktop')) await desktop('all')
+  else {
+    if (want('desktop-core')) await desktop('core')
+    if (want('desktop-e23')) await desktop('e23')
+    if (want('desktop-e5')) await desktop('e5')
+  }
+  if (want('phone')) await phone('all')
+  else {
+    if (want('phone-core')) await phone('core')
+    if (want('phone-ext')) await phone('ext')
+  }
   if (want('landscape')) await landscape()
 } finally { server?.stop() }
 console.log(failures ? `\n${failures} editor browser check(s) failed, ${passes} passed` : `\nAll ${passes} editor browser checks passed`)
