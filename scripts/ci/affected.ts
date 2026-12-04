@@ -14,7 +14,8 @@
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync } from 'node:fs'
-import { boardFiles, boardsOf } from './board-files'
+import { boardIds } from '../../src/widgets/manifest'
+import { boardEntries, boardFiles, boardsOf } from './board-files'
 import { PROBES } from './probe-list'
 
 /** Fast probes that run on every PR push, whatever it changed: lazy chunks, axe, the no-flash theme boot. */
@@ -122,9 +123,14 @@ const argv = process.argv.slice(2)
 const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
 const base = opt('--base'), list = opt('--files')
 
-/** `--check`: every file under src/widgets/boards/ reaches a board and picks card-tap; KINETIC's CROWD opens KINETIC. */
+/**
+ * `--check`: every board in the manifest has an entry file read from it (so a reformat can't drop a board from the map),
+ * every file under src/widgets/boards/ reaches a board and picks card-tap, and KINETIC's CROWD opens KINETIC.
+ */
 if (argv.includes('--check')) {
-  const bad: string[] = [], files = boardFiles()
+  const bad: string[] = [], files = boardFiles(), mapped = new Set([...boardEntries().values()].flat())
+  const lost = boardIds.filter(id => !mapped.has(id))
+  if (lost.length) bad.push(`src/widgets/manifest.ts: no \`import('./boards/…')\` read for ${lost.join(', ')} (scripts/ci/board-files.ts reads the id and its import on one line)`)
   for (const f of files) {
     const { probes } = affected([f])
     if (!boardsOf([f]).length) bad.push(`${f}: reaches no board in src/widgets/manifest.ts`)
@@ -133,7 +139,7 @@ if (argv.includes('--check')) {
   const crowd = 'src/widgets/boards/kinetic-crowd.ts', { probes } = affected([crowd]), b = boardsOf([crowd]).join(',')
   if (probes === ALL || !probes.includes('card-tap') || b !== 'kinetic') bad.push(`${crowd}: picks ${probes === ALL ? ALL : probes.join(',')} on ${b || 'no board'}, wants card-tap on kinetic only`)
   for (const m of bad) console.error(`✗ ${m}`)
-  console.log(`${bad.length ? '✗' : '✓'} probe map: ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}`)
+  console.log(`${bad.length ? '✗' : '✓'} probe map: ${mapped.size} of ${boardIds.length} manifest boards have an entry file; ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}`)
   process.exit(bad.length ? 1 : 0)
 }
 

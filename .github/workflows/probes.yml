@@ -104,6 +104,7 @@ jobs:
         id: matrix
         env:
           PROBES: ${{ steps.pick.outputs.probes }}
+          CARD_BOARDS: ${{ steps.pick.outputs.boards }}
         run: echo "shards=$(pnpm exec tsx scripts/ci/probes.ts --matrix --only "$PROBES")" | tee -a "$GITHUB_OUTPUT"
 
       # the same OG cache as ci.yml, so the postbuild re-renders only changed cards

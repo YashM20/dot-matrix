@@ -1,16 +1,20 @@
 /**
  * A board's cards in a real page (#522): opens each board, taps a card, and times what the page spends per frame.
- * On a PR push CARD_BOARDS names the boards the PR's files reach (scripts/ci/affected.ts --boards); then each of their
- * animated cards also opens on its own page (`/widget/<id>/`), is tapped, and gets its frame timed alone. Without
- * CARD_BOARDS (a full run) it opens every board and taps its first animated card.
+ * On a PR push CARD_BOARDS names the boards the PR's files reach (scripts/ci/affected.ts --boards). Up to six of them,
+ * each of their animated cards also opens on its own page (`/widget/<id>/`), is tapped, and gets its frame timed
+ * alone; past six (a bulk PR) each board gets one card, as on a full run, which opens every board and taps its first
+ * animated card (scripts/ci/card-tap-plan.ts). A name in CARD_BOARDS that is no board fails the run.
  * The `worker` flag is off, so a card samples and draws on the main thread inside the clock's animation frame: a
  * frame's cost is the time spent in `requestAnimationFrame` callbacks for it (scripts/site/viewport-frames.ts reads the
- * same way); the median and p95 are over the frames that drew (≥ 0.1 ms), since a card draws at its own fps. Timings are a report, never a failure: the Node frame gate (scripts/frame-gate.ts) holds the budget.
+ * same way); the median and p95 are over the frames that drew (≥ 0.1 ms), since a card draws at its own fps. The
+ * window starts just before the tap, so the tap's answer counts. Timings are a report, never a failure: the Node frame
+ * gate (scripts/frame-gate.ts) holds the budget.
  *
  * Checks (ids `<check>:<board or card>`, scripts/lib/check.ts `knownChecker`; exit 1 on a new failure):
  *  - `draws:<board>` the board shows its cards (a canvas or an SVG in each of the first row);
  *  - `tap:<board>`, `tap:<card>` no page error from loading or tapping it;
- *  - `live:<card>` an animated card on its own page asks for frames (≥ 10 in the timed window).
+ *  - `boards:named` every name in CARD_BOARDS is a board;
+ *  - `live:<card>` an animated card on its own page draws (at least one frame of ≥ 0.1 ms from the tap on).
  *
  *   npx tsx scripts/site/card-tap.ts <base> [--boards kinetic,desk] [--secs 1.5]
  * Report → `.snapshots/card-tap/report.json`, PNGs of failures there, and a table in the job summary.
@@ -18,7 +22,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boards } from '../../src/widgets'
-import { boardIds } from '../../src/widgets/manifest'
+import { cardTapPlan } from '../ci/card-tap-plan'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
 
@@ -26,8 +30,7 @@ if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); proc
 const argv = process.argv.slice(2)
 const opt = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined }
 const BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
-const asked = (opt('boards') ?? process.env.CARD_BOARDS ?? '').split(',').map(s => s.trim()).filter(Boolean)
-const ids = asked.length ? asked.filter(id => boardIds.includes(id)) : boardIds
+const plan = cardTapPlan(opt('boards') ?? process.env.CARD_BOARDS ?? ''), ids = plan.boards
 const SECS = +(opt('secs') ?? 1.5)
 const OUT = '.snapshots/card-tap'
 mkdirSync(OUT, { recursive: true })
@@ -57,6 +60,7 @@ interface Read { frames: number; draws: number; p50: number; p95: number; max: n
 interface Row extends Read { kind: 'board' | 'card'; id: string; board: string; tapped: string }
 const rows: Row[] = []
 const { check, done } = knownChecker(KNOWN, 'card-tap')
+check('boards:named', !plan.unknown.length, plan.unknown.length ? `no such board: ${plan.unknown.join(', ')}` : `${ids.length} board(s)${plan.perCard ? ', every animated card' : ', one card each'}`)
 const errorsSince = (p: Page, from: number) => p.logs.slice(from).filter(l => l.startsWith('exception:'))
 
 /** Scrolls card `id` to the middle, clicks the middle of its body, and times SECS of frames. */
@@ -69,9 +73,8 @@ async function tapAndTime(p: Page, id: string): Promise<Read | undefined> {
   })()`)
   if (!box) return undefined
   await sleep(500)
-  await p.mouse('mouseMoved', box.x, box.y, 0); await p.mouse('mousePressed', box.x, box.y); await sleep(60); await p.mouse('mouseReleased', box.x, box.y)
-  await sleep(400)
   await p.js('__ct.start(), 1')
+  await p.mouse('mouseMoved', box.x, box.y, 0); await p.mouse('mousePressed', box.x, box.y); await sleep(60); await p.mouse('mouseReleased', box.x, box.y)
   await sleep(SECS * 1000)
   return p.js<Read>('__ct.stop()')
 }
@@ -93,7 +96,7 @@ try {
     const errs = errorsSince(p, from)
     check(`tap:${id}`, !!r && !errs.length, !r ? `card ${first.id} not found` : errs.slice(0, 2).join(' | '))
     console.log(`  ${id}: tapped ${first.id}; page frame ${r?.p50 ?? '-'} / ${r?.p95 ?? '-'} ms (median / p95 of ${r?.draws ?? 0} drawn of ${r?.frames ?? 0})`)
-    if (!asked.length) continue
+    if (!plan.perCard) continue
     // a named board: each animated card alone on its own page
     for (const c of live) {
       const at = p.logs.length
@@ -103,7 +106,7 @@ try {
       if (cr) rows.push({ kind: 'card', id: c.id, board: id, tapped: c.id, ...cr })
       const errs = errorsSince(p, at)
       check(`tap:${c.id}`, !!cr && !errs.length, !cr ? 'the card did not draw on its page' : errs.slice(0, 2).join(' | '))
-      check(`live:${c.id}`, (cr?.frames ?? 0) >= 10, `${cr?.frames ?? 0} frames in ${SECS} s`)
+      check(`live:${c.id}`, (cr?.draws ?? 0) >= 1, `${cr?.draws ?? 0} drawn of ${cr?.frames ?? 0} frames in ${SECS} s`)
       if (!cr || errs.length) await p.shot(join(OUT, `${c.id}.png`))
       console.log(`    ${c.id}: frame ${cr?.p50 ?? '-'} / ${cr?.p95 ?? '-'} ms (median / p95 of ${cr?.draws ?? 0} drawn of ${cr?.frames ?? 0})`)
     }
@@ -113,5 +116,5 @@ try {
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ base: BASE, boards: ids, secs: SECS, rows }, null, 1))
 const md = ['| board | what | tapped | frames | drawn | median (ms) | p95 (ms) | max (ms) |', '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
   ...rows.map(r => `| ${r.board} | ${r.kind === 'board' ? 'board page' : `\`${r.id}\` alone`} | \`${r.tapped}\` | ${r.frames} | ${r.draws} | ${r.p50} | ${r.p95} | ${r.max} |`)]
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card tap and page frame time (#522)\n\n${asked.length ? `Boards: ${ids.join(', ')}` : 'Every board, its first animated card'}. Worker off; frame = rAF time per display frame that drew (≥ 0.1 ms), software canvas on a runner (a report).\n\n${md.join('\n')}\n`)
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card tap and page frame time (#522)\n\n${plan.perCard ? `Boards: ${ids.join(', ')}, every animated card` : `${ids.length} board(s), the first animated card of each`}. Worker off; frame = rAF time per display frame that drew (≥ 0.1 ms), software canvas on a runner (a report).\n\n${md.join('\n')}\n`)
 done()
