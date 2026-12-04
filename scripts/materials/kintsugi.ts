@@ -132,6 +132,17 @@ export async function kintsugiChecks(assert: Assert, opts: MaterialsOptions): Pr
     `${mine.f.count} shards, ${settled} by 4 s, pristine again at t ${healed.toFixed(1)}`)
   worldReset(w)
 
+  // a hovering finger forks the world before any tap (#523): the tap 4 s later must keep the break struck in between.
+  // At t 26 the loop's plate has 1 break; by t 30 it has 2 (cycle 1). The tap breaks that plate, not the one at t 26
+  frame(card, 26, [POINTER(100, 50)]); frame(card, 26.05, [POINTER(102, 52)])
+  const hoverMode = w.mode
+  frame(card, 30, [POINTER(100, 50)])
+  for (let k = 0; k < 3; k++) frame(card, 30.02 + k / 30, [POINTER(100, 50, true)])
+  const [cycle, breaks] = [w.live[2], w.live[3]], before = K.pristineAt(30).b.pieces, after = K.liveAt(w.live).b.f.count
+  assert('kintsugi: a tap after a hover breaks the plate as it was at the tap (the breaks struck since the hover stay)', hoverMode === 'live' && w.live[1] === 1 && cycle === 1 && breaks === 2,
+    `hover ${hoverMode}, ${w.live[1]} tap, plate of cycle ${cycle} with ${breaks} breaks (pristine at the tap: ${before} pieces; the tap's piece split in ${after})`)
+  worldReset(w)
+
   const bake = onceLoaded(() => fracture({ ...o, seed: 77 }).count)
   assert('kintsugi: a break bakes in ≤ 20 ms (× load)', bake.ms <= 20 * bake.load, `${fmtLoaded(bake)}, ${bake.value} shards`)
   if (!opts.quick) {

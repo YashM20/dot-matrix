@@ -18,6 +18,10 @@ export const TOUCH = {
   tapMs: 700,
   /** How long a lifted tap keeps its control pressed (ms), so the press reads. */
   tapPress: 90,
+  /** A live card keeps a lifted tap pressed until it drew this many frames since, so a world that steps per frame sees it... */
+  tapFrames: 3,
+  /** ...but never longer than this (ms): a card that stopped drawing still lets go. */
+  tapWait: 500,
   /** An engaged card lets go after this long without a touch (ms). */
   idle: 8000,
   /** Horizontal motion must beat vertical by this ratio to claim a drag (else it is a scroll). */
@@ -51,6 +55,16 @@ export function classifyMove(intent: TouchIntent | 'none', dx: number, dy: numbe
   if (Math.hypot(ax, ay) <= TOUCH.slop) return 'pending'
   if (intent === 'drag' && ax >= ay * TOUCH.axisRatio) return 'claim'
   return 'scroll'
+}
+
+/**
+ * Keep a lifted tap pressed (checked from `tapPress` ms after the lift)? Yes until the press reached a commit, and on a
+ * card that runs live then, until it drew `tapFrames` frames since the lift; never past `tapWait` ms. A paused card
+ * (scrolled out and back) goes live only when the press commits: let go before that and it never draws it (#523).
+ */
+export function holdTap(o: { committed: boolean; live: boolean; draws: number; ms: number }): boolean {
+  if (o.ms >= TOUCH.tapWait) return false
+  return !o.committed || (o.live && o.draws < TOUCH.tapFrames)
 }
 
 /** A candidate touch lifted after `ms` with a total travel of `dist` CSS px: is it a real tap? */
