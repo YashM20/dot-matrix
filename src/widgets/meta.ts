@@ -187,6 +187,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'next-train': ['Minutes until the next train to Harbour, counting down.', 'transit train time live'],
   'line-map': ['A line map with the train moving between stations.', 'transit map live'],
   'service': ['Service status for four lines: on time or delayed.', 'transit status live'],
+  'lift': ['A ten-floor building in section and its floor indicator. Tap a floor to call the lift, tap the car to send it.', 'lift elevator building floor indicator transit animated control'],
   // instrument: a playable synth
   'inst-cutoff': ['A filter cutoff knob for the synth. Turn it and hear the sound change.', 'synth knob music control'],
   'inst-resonance': ['A resonance knob for the synth filter.', 'synth knob music control'],
