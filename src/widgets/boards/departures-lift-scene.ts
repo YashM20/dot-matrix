@@ -58,14 +58,28 @@ class Paint {
 export const FLOORS = 10, FH = 11, GROUND = 136
 /** Floor level (top of the slab) of floor `f`, 0 = ground. */
 export const floorY = (f: number) => GROUND - f * FH
-const SLAB = 2, D = 4 // slab thickness; cabinet depth of rooms
+const SLAB = 2, D = 3, FD = 3, LD = 4 // slab thickness; back wall shift; floor plane rows; left wall width
 const BX0 = 3, BX1 = 92 // outer walls (2 cells each)
 export const SHAFT = { x0: 52, x1: 79 } // shaft walls at x0..x0+1 and x1-1..x1
 const LOBBY_SPLIT = 26 // partition between the office and the lift lobby
 const STAIR_X0 = 81
-export const CAR = { x0: 55, w: 12, h: 8, d: 3 }
-const CW = { x0: 71, w: 4, h: 10, d: 2 }
-export const SHEAVE = { cx: 66, cy: 17, r: 5 }
+const RAILS = [57, 71]
+/** What stands in the office and the lobby on each floor: [furniture, x]. */
+const PROPS: [string, number][][] = [
+  [['bench', 11], ['plant', 31]],
+  [['desk', 10], ['chair', 17], ['plant', 30]],
+  [['shelf', 10], ['sofa', 15]],
+  [['desk', 18], ['chair', 15], ['lamp', 10], ['bench', 31]],
+  [['table', 11], ['chair', 17], ['plant', 31]],
+  [['sofa', 11], ['lamp', 20]],
+  [['desk', 11], ['chair', 18], ['shelf', 21], ['plant', 30]],
+  [['shelf', 10], ['table', 15], ['bench', 31]],
+  [['desk', 17], ['chair', 14], ['plant', 10]],
+  [['sofa', 15], ['plant', 10], ['plant', 31]],
+]
+export const CAR = { x0: 55, w: 14, h: 10, d: 3 }
+const CW = { x0: 73, w: 4, h: 11, d: 1 }
+export const SHEAVE = { cx: 68, cy: 17, r: 6 }
 const ROOF = floorY(FLOORS) // top of the roof slab
 export const LAMP_X = 49 // hall call lamps, on the lobby back wall beside the landing door
 export const PANEL = { x0: 99, x1: 141, y0: 10, y1: 139 }
@@ -75,23 +89,33 @@ const pool = (x: number, y: number, lx: number, ly: number, reach: number) => Ma
 
 /** One cut room in cabinet projection: front opening x0..x1 × y0..y1 (y1 = floor level - 1). */
 function room(p: Paint, x0: number, x1: number, y0: number, y1: number, lit: number, lampX: number) {
-  const ly = y0 - 1
+  const ly = y0
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const up = y1 - y // rows above the floor's front edge
-    const floor = up < D && x - x0 >= up // the floor plane recedes up-right
-    const left = !floor && x - x0 < D && up >= x - x0 // the left wall's face, its back edge D in
-    const light = pool(x, y, lampX, ly, 26) * lit
-    if (floor) { p.set(x, y, .45 + .5 * light * (1 - up / D * .4), light > .35 ? Ink.Idle : Ink.Mid); continue }
-    if (left) { p.set(x, y, .35 + .25 * light, Ink.Faint); continue }
-    // back wall: a lamp pool, a skirting line where it meets the floor
-    const skirting = up === D
-    p.set(x, y, skirting ? .5 : .25 + .55 * light, skirting ? Ink.Mid : light > .45 ? Ink.Mid : Ink.Faint)
+    const floor = up < FD && x - x0 >= up // the floor plane recedes up-right
+    const left = !floor && x - x0 < LD && up >= x - x0 - (LD - FD) // the left wall's face
+    const light = pool(x, y, lampX, ly, 22) * lit
+    if (floor) { p.set(x, y, .5 + .5 * light, light > .3 ? Ink.Idle : Ink.Mid); continue }
+    if (left) { p.set(x, y, .4 + .3 * light, Ink.Mid); continue }
+    const skirting = up === FD
+    p.set(x, y, skirting ? .45 + .3 * light : .4 + .55 * light * light, skirting ? Ink.Mid : light > .62 ? Ink.Idle : Ink.Mid)
   }
 }
 
-/** A window or door on a back wall (in the wall's own plane, so shifted by D up-right). */
-function backRect(p: Paint, x0: number, y0: number, x1: number, y1: number, value: number, ink: Ink) {
-  p.rect(x0 + D, y0 - D, x1 + D, y1 - D, value, ink)
+/** Furniture silhouettes standing on a room's floor, bottom row at the floor's back third. */
+const FURNITURE: Record<string, readonly string[]> = {
+  desk: ['######', '#....#', '#....#'],
+  chair: ['#..', '#..', '###', '#.#'],
+  plant: ['#.#.#', '.###.', '..#..', '.###.', '.###.'],
+  sofa: ['#.....#', '#######', '#######', '#.....#'],
+  shelf: ['####', '#..#', '####', '#..#', '####', '#..#'],
+  bench: ['######', '#....#'],
+  lamp: ['###', '.#.', '.#.', '.#.', '###'],
+  table: ['#####', '..#..', '.###.'],
+}
+function furnish(p: Paint, name: string, x: number, floorLevel: number) {
+  const b = FURNITURE[name]
+  p.bitmap(b, x, floorLevel - 2 - b.length, .75, Ink.Idle)
 }
 
 /** Static building: slabs, walls, rooms, shaft, stairs, roof, machine room, side facade. */
@@ -105,16 +129,20 @@ function paintBuilding(p: Paint) {
   for (let r = 1; r <= D; r++) for (let x = BX0 + r; x <= BX1 + r; x++) p.set(x, ROOF - 2 - r, r === D ? .55 : .4, r === D ? Ink.Mid : Ink.Faint)
   for (let f = 0; f < FLOORS; f++) {
     const y1 = floorY(f) - 1, y0 = floorY(f + 1) + SLAB
-    const lit = [1, .9, .55, 1, .75, .4, .95, .7, 1, .6][f]
-    room(p, BX0 + 2, LOBBY_SPLIT - 1, y0, y1, lit, 14)
-    room(p, LOBBY_SPLIT + 2, SHAFT.x0 - 1, y0, y1, 1, 40)
+    const lit = [1, .85, 0, 1, .9, .15, 1, .8, 0, .95][f]
+    room(p, BX0 + 2, LOBBY_SPLIT - 1, y0, y1, lit, 15)
+    room(p, LOBBY_SPLIT + 2, SHAFT.x0 - 1, y0, y1, 1, 41)
     room(p, SHAFT.x1 + 1, BX1 - 2, y0, y1, .65, 86)
-    // office: a window on its back wall; lobby: the landing door frame beside the shaft
-    backRect(p, 9, y0 + 1, 16, y0 + 4 + 0, .75, Ink.Mid)
-    p.rect(LOBBY_SPLIT, y0, LOBBY_SPLIT + 1, y1, .6, Ink.Mid) // partition, cut
-    p.rect(LOBBY_SPLIT, y0, LOBBY_SPLIT + 1, y0 + 1, .6, Ink.Mid)
-    for (let y = y1 - 6; y <= y1; y++) p.set(SHAFT.x0 - 2, y, .5, Ink.Mid) // landing door jamb
-    p.set(SHAFT.x0 - 2, y1 - 7, .5, Ink.Mid); p.set(SHAFT.x0 - 3, y1 - 7, .5, Ink.Mid)
+    // the office's back window: night outside, a frame and a mullion
+    const wx = [17, 12, 15, 18, 12, 16, 13, 18, 14, 16][f]
+    for (let y = y0 + 1; y <= y0 + 3; y++) for (let x = wx; x <= wx + 6; x++) {
+      const frame = y === y0 + 1 || y === y0 + 3 || x === wx || x === wx + 6 || x === wx + 3
+      if (frame) p.set(x, y, .55, Ink.Mid); else p.clear(x, y)
+    }
+    for (const [name, x] of PROPS[f]) furnish(p, name, x, floorY(f))
+    p.rect(LOBBY_SPLIT, y0, LOBBY_SPLIT + 1, y1, .7, Ink.Mid) // partition, cut
+    for (let y = y1 - 6; y <= y1; y++) p.set(SHAFT.x0 - 2, y, .55, Ink.Mid) // landing door jamb
+    p.set(SHAFT.x0 - 2, y1 - 7, .55, Ink.Mid); p.set(SHAFT.x0 - 3, y1 - 7, .55, Ink.Mid)
     // the stair flight in the right wing: treads stepping up to the right
     for (let s = 0; s < 4; s++) {
       const tx = STAIR_X0 + s * 2 + 1, ty = y1 - s * 2
@@ -127,7 +155,7 @@ function paintBuilding(p: Paint) {
     const y = floorY(f)
     for (let x = BX0; x <= BX1; x++) {
       if (f > 0 && f < FLOORS && x > SHAFT.x0 + 1 && x < SHAFT.x1 - 1) continue
-      for (let k = 0; k < SLAB; k++) p.set(x, y + k, k === 0 ? 1 : .8, Ink.Idle)
+      for (let k = 0; k < SLAB; k++) p.set(x, y + k, k === 0 ? 1 : .8, k === 0 ? Ink.Idle : Ink.Mid)
     }
   }
   // outer and shaft walls, cut
@@ -135,23 +163,13 @@ function paintBuilding(p: Paint) {
     // landing openings: the lobby side of the shaft is open where the doors are
     const f = Math.floor((GROUND - y) / FH), fy = (GROUND - y) - f * FH
     const opening = (x === SHAFT.x0 || x === SHAFT.x0 + 1) && fy >= 1 && fy <= 7 && f < FLOORS
-    if (!opening) p.set(x, y, .8, Ink.Idle)
+    if (!opening) p.set(x, y, .7, Ink.Mid)
   }
   // outer wall windows: a gap in the cut wall on every floor
   for (let f = 0; f < FLOORS; f++) for (let y = floorY(f + 1) + 4; y <= floorY(f) - 3; y++) {
     p.set(BX0, y, .35, Ink.Faint); p.set(BX0 + 1, y, .35, Ink.Faint)
     p.set(BX1, y, .35, Ink.Faint); p.set(BX1 - 1, y, .35, Ink.Faint)
   }
-  // the shaft: lit back wall, its left wall in shade, guide rails, a bracket at each floor
-  for (let y = ROOF + SLAB; y <= GROUND - 1; y++) for (let x = SHAFT.x0 + 2; x <= SHAFT.x1 - 2; x++) {
-    const left = x - (SHAFT.x0 + 2) < D
-    const glow = .5 + .3 * Math.max(0, 1 - Math.abs(x - (SHAFT.x0 + SHAFT.x1) / 2) / 14)
-    p.set(x, y, left ? .3 : glow, left ? Ink.Faint : Ink.Mid)
-  }
-  for (let y = ROOF + SLAB; y <= GROUND - 1; y++) {
-    for (const x of [CAR.x0 + D - 1, CAR.x0 + CAR.w + 1, CW.x0 + CW.w + 1]) p.set(x, y, .8, Ink.Idle)
-  }
-  for (let f = 0; f <= FLOORS; f++) p.rect(SHAFT.x0 + 2 + D, floorY(f) - 1, SHAFT.x1 - 2, floorY(f) - 1, .6, Ink.Mid)
   // the pit floor
   p.rect(SHAFT.x0, GROUND, SHAFT.x1, GROUND + 1, 1, Ink.Idle)
   // roof slab and parapet; the machine room over the shaft
@@ -216,7 +234,7 @@ function paintCar(p: Paint, s: LiftState) {
   // inside: a lit cab, people in it
   for (let y = y0 + 1; y < y1; y++) for (let x = x0 + 1; x < x1; x++) p.set(x, y, .45 + .35 * pool(x, y, (x0 + x1) / 2, y0, 10), Ink.Idle)
   const riders = s.people.filter(q => q.inCar)
-  riders.forEach((q, i) => p.bitmap(PERSON[0], x0 + 2 + i * 4, y1 - 8 + 1, 1, Ink.Value))
+  riders.forEach((q, i) => p.bitmap(PERSON[0], x0 + 2 + i * 5, y0 + 1, 1, Ink.Value))
   // the doors: two leaves meeting at the centre line, sliding apart
   const half = (CAR.w - 2) / 2, open = Math.round(s.doors * (half - 1))
   for (let y = y0 + 1; y < y1; y++) for (let k = 0; k < half - open; k++) {
@@ -224,14 +242,17 @@ function paintCar(p: Paint, s: LiftState) {
     p.set(x1 - 1 - k, y, k === half - open - 1 ? .9 : .7, Ink.Value)
   }
   if (open === 0) for (let y = y0 + 1; y < y1; y++) p.clear(x0 + half, y) // the centre line
-  // ropes, from the car's crosshead to the sheave
+  // the sling: a crosshead over the roof on two stiles, where the ropes hitch
+  const ch = y0 - CAR.d - 2
+  for (let x = x0 + 2; x <= x1 + 1; x++) { p.set(x, ch, 1, Ink.Value); p.set(x, ch + 1, .8, Ink.Idle) }
+  for (let y = ch; y < y0; y++) { p.set(x0 + 2, y, 1, Ink.Value); p.set(x1 + 1, y, 1, Ink.Value) }
+  // ropes, from the crosshead to the sheave
   const rx = SHEAVE.cx - SHEAVE.r
-  for (let y = SHEAVE.cy; y < y0 - CAR.d; y++) { p.set(rx, y, .9, Ink.Value); p.set(rx - 1, y, .7, Ink.Idle) }
-  return y0
+  for (let y = SHEAVE.cy; y < ch; y++) { p.set(rx, y, .9, Ink.Value); p.set(rx - 1, y, .7, Ink.Idle) }
 }
 
-function paintCounterweight(p: Paint, carTop: number) {
-  const top = Math.round(floorY(FLOORS - 1) + floorY(0) - carTop - 6), x0 = CW.x0, x1 = x0 + CW.w - 1
+function paintCounterweight(p: Paint, car: number) {
+  const hi = ROOF + 4, lo = GROUND - 1 - CW.h, top = Math.round(hi + (car / (FLOORS - 1)) * (lo - hi)), x0 = CW.x0, x1 = x0 + CW.w - 1
   for (let y = top; y < top + CW.h; y++) for (let x = x0; x <= x1; x++) p.set(x, y, (y - top) % 3 === 2 ? .5 : .95, (y - top) % 3 === 2 ? Ink.Mid : Ink.Value)
   for (let r = 1; r <= CW.d; r++) for (let y = top - r; y < top + CW.h - r; y++) p.set(x1 + r, y, .6, Ink.Mid)
   const rx = SHEAVE.cx + SHEAVE.r
@@ -265,23 +286,41 @@ function paintLamps(p: Paint, s: LiftState) {
   }
 }
 
+/** The shaft: its back wall lit by the lamp on the car's roof, the left wall in shade, the guide rails. */
+function paintShaft(p: Paint, car: number) {
+  const cy = GROUND - car * FH - CAR.h - CAR.d, cx = CAR.x0 + CAR.w / 2 + D
+  for (let y = ROOF + SLAB; y <= GROUND - 1; y++) for (let x = SHAFT.x0 + 2; x <= SHAFT.x1 - 2; x++) {
+    const left = x - (SHAFT.x0 + 2) < D, light = Math.max(0, 1 - Math.hypot((x - cx) * 1.6, y - cy) / 34)
+    p.set(x, y, left ? .35 + .3 * light : .38 + .6 * light, light > .55 ? Ink.Idle : Ink.Mid)
+  }
+  for (let y = ROOF + SLAB; y <= GROUND - 1; y++) for (const x of RAILS) p.set(x, y, .55, Ink.Mid)
+}
+
 /** The building and its moving parts, as one field layer. */
-export function buildingLayer(s: LiftState, t: number): Layer {
+export function buildingLayer(s: LiftState, t: number, look: LiftLook = {}): Layer {
   if (!base) { base = new Paint(); paintBuilding(base) }
   const p = frameBuf
   p.copyFrom(base)
+  paintShaft(p, s.car)
   paintLamps(p, s)
   paintSheave(p, s.car * 1.9)
-  const top = paintCar(p, s)
-  paintCounterweight(p, top)
+  paintCar(p, s)
+  paintCounterweight(p, s.car)
   paintPeople(p, s, t)
+  if (look.lead) {
+    // the panel leads: the office wing is cropped off, the lobby, shaft and stairs slide left
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const src = x + LEAD_SHIFT, i = y * W + x, ok = src < W && x < LEAD_PANEL.x0 - 3 && y > 8
+      p.v[i] = ok ? p.v[i + LEAD_SHIFT] : 0; p.t[i] = ok ? p.t[i + LEAD_SHIFT] : 0
+    }
+    for (let y = floorY(FLOORS) - 2; y <= GROUND + 1; y++) { p.set(3, y, .7, Ink.Mid); p.set(4, y, .7, Ink.Mid) }
+  }
   return p.layer()
 }
 
 // ── the indicator panel ──────────────────────────────────────────────────────
-const DIGIT = 4
 const condensed = (ch: string) => heroRows('condensed', ch)
-const ARROW = ['....#....', '...###...', '..#####..', '.###.###.', '###...###', '##.....##']
+const ARROW = ['....#....', '...###...', '..#####..', '.#######.', '#########', '...###...', '...###...']
 /** Rows of the big numeral for floor `n`, scrolled by `k` glyph rows (positive = moving up). */
 function numeralSites(prev: number, next: number, scroll: number, dir: number, x: number, y: number, px: number): [number, number][] {
   const a = condensed(String(prev)), b = condensed(String(next)), rows = b.length, gap = 3
@@ -298,12 +337,14 @@ function numeralSites(prev: number, next: number, scroll: number, dir: number, x
   return sites
 }
 
-export function panelLayers(s: LiftState): Layer[] {
-  const { x0, x1, y0, y1 } = PANEL, cx = (x0 + x1) / 2
+export interface LiftLook { lead?: boolean }
+const LEAD_SHIFT = 22, LEAD_PANEL = { x0: 76, x1: 141, y0: 10, y1: 141 }
+export function panelLayers(s: LiftState, look: LiftLook = {}): Layer[] {
+  const { x0, x1, y0, y1 } = look.lead ? LEAD_PANEL : PANEL, cx = (x0 + x1) / 2, DIGIT = look.lead ? 5 : 4
   const out: Layer[] = []
   out.push(layer(T.rrect(x0, y0, x1 - x0, y1 - y0, 6, { spacing: 3, size: 1.4 }), 'mid'))
   // arrow window: the chevrons scroll in the travel direction
-  const AK = 2, aw = (ARROW[0].length - 1) * AK, ax = cx - aw / 2, wy0 = y0 + 6, wy1 = wy0 + 22
+  const AK = 3, aw = (ARROW[0].length - 1) * AK, ax = cx - aw / 2, wy0 = y0 + 7, wy1 = wy0 + 21
   const arrowSites: [number, number][] = []
   if (s.dir !== 0) {
     const period = (ARROW.length + 3) * AK, off = ((s.arrow % period) + period) % period
@@ -314,21 +355,21 @@ export function panelLayers(s: LiftState): Layer[] {
       if (y >= wy0 && y <= wy1) arrowSites.push([ax + c * AK, y])
     }))
   }
-  if (arrowSites.length) out.push(layer(T.dots(arrowSites, 1.6, s.dir > 0 ? 'up' : 'down'), 'value'))
+  if (arrowSites.length) out.push(layer(T.dots(arrowSites, 2.5, s.dir > 0 ? 'up' : 'down'), 'value'))
   // the big floor number
-  const g = condensed('8'), nw = (g[0].length - 1) * DIGIT, ny = wy1 + 8
+  const g = condensed('8'), nw = (g[0].length - 1) * DIGIT, ny = wy1 + (look.lead ? 5 : 7)
   const sites = numeralSites(s.prev, s.shown, s.scroll, s.dir, Math.round(cx - nw / 2), ny, DIGIT)
-  out.push(layer(T.dots(sites, 3.4, String(s.shown), 0), 'value'))
+  out.push(layer(T.dots(sites, DIGIT * .85, String(s.shown), 0), 'value'))
   // floor strip: 0..9 in two rows; the car's floor bright, chosen floors white, your hall call red
-  const sy = ny + (g.length - 1) * DIGIT + 12
+  const sy = ny + (g.length - 1) * DIGIT + (look.lead ? 9 : 12)
   for (let f = 0; f < FLOORS; f++) {
-    const col = f % 5, row = Math.floor(f / 5), x = x0 + 6 + col * 7.4, y = sy + row * 11
+    const step = look.lead ? 11 : 7.4, col = f % 5, row = Math.floor(f / 5), x = cx - 2 * step - 2 + col * step, y = sy + row * 11
     const tone: Tone = s.hall === f ? 'active' : Math.round(s.car) === f ? 'value' : s.calls.includes(f) ? 'value' : 'faint'
     out.push(layer(dotText(String(f), x, y, { px: 1, size: 1, gap: 1 }), tone))
   }
   return out
 }
 
-export const liftLayers = (s: LiftState, t: number): Layer[] => [buildingLayer(s, t), ...panelLayers(s)]
+export const liftLayers = (s: LiftState, t: number, look: LiftLook = {}): Layer[] => [buildingLayer(s, t, look), ...panelLayers(s, look)]
 export const cellCentre = (c: number) => cellU(c, W)
 export type { LatticeField }
