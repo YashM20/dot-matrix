@@ -1,7 +1,7 @@
 /**
  * The live-card frame budget as a CI gate (#522, scripts/lib/frame-budget.ts). Times every animated CPU card in Node,
- * layers + sample, the way `pnpm bench` does, and reads each median in reference units (ms / load, the load taken
- * from a reference workload timed beside the frames). Then, per card:
+ * layers + sample, the way `pnpm bench` does, and reads each median in reference units (ms / speed, the speed taken
+ * from a reference workload timed beside the frames, no floor: scripts/lib/frame-budget.ts). Then, per card:
  *  - ✓ under its budget (4 ms, or the card's written exception);
  *  - ⚠ over the budget, under budget × GATE_MARGIN (1.25): a warning, never a failure;
  *  - ✗ past budget × GATE_MARGIN on its first run and on two re-runs (the best of three counts): a failure;
@@ -19,7 +19,7 @@ import { uniquePresets } from './lib/cards'
 import { gateTiming } from './lib/check'
 import { freezeWallClock } from './lib/freeze'
 import { GATE_MARGIN, WARN_ONLY, isGpuCard, liveBudget, timeCardFrame, type CardFrame } from './lib/frame-budget'
-import { spin } from './lib/load'
+import { SPIN_MS, spin } from './lib/load'
 
 freezeWallClock()
 const argv = process.argv.slice(2)
@@ -51,16 +51,16 @@ const cards = uniquePresets().filter(p => p.animated && (!only || only.includes(
 const rows = cards.map(judge)
 const f = (x: number) => x.toFixed(2)
 const mark: Record<Verdict, string> = { pass: '✓', warn: '⚠', fail: '✗', known: '◦' }
-const line = (r: Row) => `${mark[r.verdict]} ${r.id.padEnd(20)} ${f(r.norm).padStart(6)} ms of ${r.budget} (fails past ${f(r.budget * GATE_MARGIN)})   raw ${f(r.ms)} ms × load ${f(r.load)}, ${r.frames} frames at ${r.fps} fps${r.runs.length > 1 ? `, runs ${r.runs.map(f).join(' / ')}` : ''}${r.id in WARN_ONLY ? `, warn-only: ${WARN_ONLY[r.id]}` : ''}`
+const line = (r: Row) => `${mark[r.verdict]} ${r.id.padEnd(20)} ${f(r.norm).padStart(6)} ms of ${r.budget} (fails past ${f(r.budget * GATE_MARGIN)})   raw ${f(r.ms)} ms ÷ speed ${f(r.speed)}, ${r.frames} frames at ${r.fps} fps${r.runs.length > 1 ? `, runs ${r.runs.map(f).join(' / ')}` : ''}${r.id in WARN_ONLY ? `, warn-only: ${WARN_ONLY[r.id]}` : ''}`
 const sorted = [...rows].sort((a, b) => b.norm / b.budget - a.norm / a.budget)
-console.log(`Frame gate (#522): ${rows.length} animated CPU cards, layers + sample, median of ${FRAME_S} s of frames after ${WARM_S} s, in reference ms (ms / load)`)
+console.log(`Frame gate (#522): ${rows.length} animated CPU cards, layers + sample, median of ${FRAME_S} s of frames after ${WARM_S} s, in reference ms (raw ms ÷ the reference loop's speed here)`)
 for (const r of sorted) console.log(line(r))
 
 // the self-test: the lightest card plus spins worth three times the fail line, in reference units, must fail
 const light = sorted.at(-1)
 let caught = true, selfDetail = 'no card timed'
 if (light) {
-  const p = cards.find(c => c.id === light.id)!, n = Math.ceil((3 * liveBudget(p.id) * GATE_MARGIN) / 1.2)
+  const p = cards.find(c => c.id === light.id)!, n = Math.ceil((3 * liveBudget(p.id) * GATE_MARGIN) / SPIN_MS)
   const slow: WidgetPreset = { ...p, id: `${p.id}+slow`, chrome: undefined, layers: ctx => { for (let i = 0; i < n; i++) spin(); return withChrome(p)(ctx) } }
   const r = judge(slow)
   caught = r.verdict === 'fail'
@@ -80,9 +80,9 @@ if (gh) {
 }
 if (process.env.GITHUB_STEP_SUMMARY) {
   const top = sorted.filter((r, i) => i < 15 || r.verdict !== 'pass')
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### Frame gate (#522)`, '', `${fails.length} over the line, ${warns.length} warning(s), ${known.length} warn-only; self-test ${caught ? 'caught' : 'NOT caught'}. Reference ms = ms / load; fails past budget × ${GATE_MARGIN}.`, '',
-    '| | card | ref ms | budget | raw ms | load | fps |', '| --- | --- | ---: | ---: | ---: | ---: | ---: |',
-    ...top.map(r => `| ${mark[r.verdict]} | \`${r.id}\` | ${f(r.norm)} | ${r.budget} | ${f(r.ms)} | ${f(r.load)} | ${r.fps} |`), '', ''].join('\n'))
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, [`### Frame gate (#522)`, '', `${fails.length} over the line, ${warns.length} warning(s), ${known.length} warn-only; self-test ${caught ? 'caught' : 'NOT caught'}. Reference ms = raw ms ÷ speed; fails past budget × ${GATE_MARGIN}.`, '',
+    '| | card | ref ms | budget | raw ms | speed | fps |', '| --- | --- | ---: | ---: | ---: | ---: | ---: |',
+    ...top.map(r => `| ${mark[r.verdict]} | \`${r.id}\` | ${f(r.norm)} | ${r.budget} | ${f(r.ms)} | ${f(r.speed)} | ${r.fps} |`), '', ''].join('\n'))
 }
 mkdirSync('.snapshots', { recursive: true })
 writeFileSync('.snapshots/frame-gate.json', JSON.stringify({ warmS: WARM_S, frameS: FRAME_S, margin: GATE_MARGIN, caught, rows: sorted }, null, 1))

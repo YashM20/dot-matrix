@@ -4,14 +4,16 @@
  *
  * A frame is timed the way the bench times it (#340): the card mounts at t = 0, runs `warmS` seconds of frames at its
  * own fps, then the median of `frameS` seconds of frames. Every third timed frame also times the reference workload
- * (`spin`, scripts/lib/load.ts) in the same process, so the median can be read in reference units: `norm` = ms / load,
- * the time on the machine the budget was set on. A slow or busy runner raises both and the ratio holds.
+ * (`spin`, scripts/lib/load.ts) in the same process, so the median can be read in reference units: `norm` = ms / speed,
+ * where speed is spin's time here over its time on the machine the budget was set on. Unlike the area scripts' load
+ * factor it has no floor at 1: a runner faster than that machine reads its cards slower by the same ratio, so a card
+ * reads the same on a fast runner, a slow one or a busy one.
  */
 import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { forgetFrames } from '../../src/engine/sampler/repeat'
 import { hasGPULayers, splitGPULayers } from '../../src/engine/renderer/webgl/passes'
 import { withChrome, type WidgetPreset } from '../../src/widgets'
-import { spinMs, loadOf } from './load'
+import { SPIN_MS, spinMs } from './load'
 import { median, theme } from './stats'
 
 /** Each animated CPU card, per frame (layers + sample), in ms on the budget machine. */
@@ -24,15 +26,18 @@ export const LIVE_EXCEPTIONS: Readonly<Record<string, number>> = { 'sq-ammann': 
 export const liveBudget = (id: string) => LIVE_EXCEPTIONS[id] ?? LIVE_MS
 /**
  * How far past its budget a card must read before the gate fails it. Under the budget is a pass, between the budget and
- * budget × GATE_MARGIN is a warning, past that is a failure. 1.25 is the runner's spread on one card's median between
- * runs (the three main runs of #522 moved no card by more than ~12 %), doubled.
+ * budget × GATE_MARGIN is a warning, past that is a failure. The margin covers the spread of one card's read between
+ * runners: a card that sits near its budget warns for a while before it can fail a PR it didn't change.
  */
 export const GATE_MARGIN = 1.25
 /**
  * Cards over the budget on main when the gate landed (#522): warn-only until their own fix lands. Each names its issue.
  * Delete a card here once the gate reads it under budget; the gate lists the ones that pass now.
  */
-export const WARN_ONLY: Readonly<Record<string, string>> = {}
+export const WARN_ONLY: Readonly<Record<string, string>> = {
+  // SCENES' chain: ~4.5 reference ms on a runner, and 4.96 ms raw in main's bench
+  'sc-chain': 'over the 4 ms budget on main (#522 follow-up)',
+}
 
 /** A GPU card: every animated layer GPU-tagged (WebGL2 draws it) and its CPU rest static. It leaves the CPU budgets. */
 export function isGpuCard(p: WidgetPreset): boolean {
@@ -43,7 +48,7 @@ export function isGpuCard(p: WidgetPreset): boolean {
   return cpuKey(1 / 12) === cpuKey(1.3)
 }
 
-export interface CardFrame { id: string; fps: number; frames: number; ms: number; load: number; norm: number }
+export interface CardFrame { id: string; fps: number; frames: number; ms: number; speed: number; norm: number }
 /** One card's frame time: mount at 0, `warmS` of frames at its fps, then the median of `frameS` of frames (header). */
 export function timeCardFrame(p: WidgetPreset, warmS = 6, frameS = 12): CardFrame {
   const lf = withChrome(p), data = { ...p.defaults }, fps = p.fps ?? 12
@@ -56,6 +61,6 @@ export function timeCardFrame(p: WidgetPreset, warmS = 6, frameS = 12): CardFram
     if (i % 3 === 0) ref.push(spinMs())
     const a = performance.now(); frame((warm + i + 1) / fps); ms.push(performance.now() - a)
   }
-  const m = median(ms), load = loadOf(ref)
-  return { id: p.id, fps, frames: n, ms: m, load, norm: m / load }
+  const m = median(ms), speed = median(ref) / SPIN_MS
+  return { id: p.id, fps, frames: n, ms: m, speed, norm: m / speed }
 }
