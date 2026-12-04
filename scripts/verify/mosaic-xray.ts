@@ -1,6 +1,6 @@
 /**
  * Checks for MOSAIC's X-ray belt (#461, src/widgets/boards/mosaic-xray*.ts), run by `./mosaic.ts`:
- * - The clutter (#514): a coiled cable, coins, a pen and a folded shirt, each big enough to name on its coarse sites, and
+ * - The clutter (#514): a coiled cable, coins, a pen and a shirt, each big enough to name on its coarse sites, and
  *   drawn there as big dots with no fine dots under them.
  * - Density steps: cloth faint, a plastic or liquid body mid, a body over cloth with its rim a step up, metal the top
  *   step; every bag uses all four, so overlaps stay apart instead of melting into one blob.
@@ -66,13 +66,13 @@ export function xrayChecks(assert: Assert): void {
 
   // #514: the clutter was one-cell strokes too faint to see; now each piece is a bitmap on coarse sites (one big dot per
   // 2 × 2 cells), at least 18 cells on its long side and 20 sites, and the scan draws it as big dots over empty cells
-  const pieces: [string, (x: number, y: number) => number, number, number][] = [['coil', coil, 24, 22], ['coins', coins, 14, 22], ['pen', pen, 8, 46], ['shirt', shirt, 34, 18]]
+  const pieces: [string, (x: number, y: number) => number, number, number][] = [['coil', coil, 36, 26], ['coins', coins, 14, 18], ['pen', pen, 8, 46], ['shirt', shirt, 34, 18]]
   const small = pieces.filter(([, f, w, h]) => {
     let n = 0
     for (let y = .5; y < h; y += 2) for (let x = .5; x < w; x += 2) if (f(x, y) >= .04) n++
     return n < 20 || Math.max(w, h) < 18
   }).map(([n]) => n)
-  assert('xray: the clutter (coiled cable, coins, pen, folded shirt) is big enough to name on its coarse sites', small.length === 0, small.join(' '))
+  assert('xray: the clutter (coiled cable, coins, pen, shirt) is big enough to name on its coarse sites', small.length === 0, small.join(' '))
   const f0 = frame(0), big = f0.filter(x => x.r > 1.5 && x.y / pitch > 12), under = big.filter(b => f0.some(x => x.r > 0 && x.r < 1.5 && Math.abs(x.x - b.x) < pitch * .9 && Math.abs(x.y - b.y) < pitch * .9))
   assert('xray: the coiled cable in the suitcase shows as big dots, with no fine dots under them', big.length >= 30 && under.length === 0, `${big.length} big, ${under.length} over fine dots`)
 

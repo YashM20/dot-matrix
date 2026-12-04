@@ -1,2 +1,2 @@
-visitor: In X-RAY BELT you can now pick out the small stuff in each bag: a coiled cable, a pen, a folded shirt and a few coins. In VIEWFINDER the ring round the split circle is even all the way round once it's in focus.
+visitor: In X-RAY BELT you can now pick out the small stuff in each bag: a coiled cable, a pen, a shirt and a few coins. In VIEWFINDER the ring round the split circle is even all the way round once it's in focus.
 engineering: xray-belt clutter drawn as hand-made bitmaps on coarse sites (one big dot per 2 x 2 cells) and the optics-finder collar one even ring at focus, with a check for each (#514, #518).

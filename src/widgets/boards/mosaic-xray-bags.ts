@@ -5,14 +5,13 @@
  * denser than either. The card splits the sum into four clear steps (`band`): cloth faint, plastic and liquid mid,
  * overlaps a step up, metal bright; inside a step the dot grows with the density, like a halftone. Every bag has its
  * own hardware (zips with teeth, frame rods, wheel hubs with bearings, straps and buckles) and is packed full: clothes
- * as a soft low mass under everything, and the clutter in the gaps (a coiled cable, a stack of coins, a pen, a folded
- * shirt). The clutter is drawn on coarse sites, one big dot per 2 × 2 cells (`coarseOf`), so it reads at card size (#514).
+ * as a soft low mass under everything, and the clutter in the gaps (a coiled cable, coins, a pen, a shirt). The clutter is drawn on coarse sites, one big dot per 2 × 2 cells (`coarseOf`), so it reads at card size (#514).
  *
  * A bag is a fixed picture: its density is worked out once per bag (`bagDensity`), and the card shifts it along.
  */
 import { hash01 } from '../../engine/math'
 import { BODY, CLOTH, METAL, RIM, around, at, beads, box, clothes, disc, loop, plate, ring, sdRect, spots, sum, tube, turn, type Dense, type Pt } from './mosaic-xray-draw'
-import { camera, charger, coil, coins, earbuds, headphones, keys, laptop, pen, phone, shirt, thermos, umbrella } from './mosaic-xray-objects'
+import { camera, charger, coil, coin, coins, earbuds, headphones, keys, laptop, pen, phone, shirt, thermos, umbrella } from './mosaic-xray-objects'
 
 export type Box = [number, number, number, number]
 /** The densities, for the checks. */
@@ -36,7 +35,7 @@ const zip = (path: Pt[], slider: Pt): Dense => sum([beads(path, 1.6, .5, .72), a
 /** A spinner wheel seen from above: rubber tyre, metal hub, six bearing balls, the axle. */
 const wheel = (cx: number, cy: number): Dense => sum([ring(cx, cy, 4.4, 2, .3), ring(cx, cy, 2.6, .9, .75), spots(around(cx, cy, 1.7, 6), .42, .95), disc(cx, cy, .6, .95)])
 
-// ── A · a trolley suitcase: handle tubes, two wheels, the lid zip; headphones, a camera, a coiled cable, coins ───
+// ── A · a trolley suitcase: handle tubes, two wheels, the lid zip; headphones, a camera, a coiled cable, a coin ──
 const suitcase: Bag = {
   w: 84, h: 90, r: 8, y: 16,
   flag: { name: 'CAMERA', box: [30, 53, 76, 86], tag: 'above' },
@@ -47,7 +46,7 @@ const suitcase: Bag = {
     wheel(11, 82), wheel(77, 82),
     at(27, 0, headphones), at(31, 54, camera),
   ]),
-  clutter: at(42, 20, coil),
+  clutter: sum([at(42, 18, coil), at(24, 6, coin)]),
 }
 
 // ── B · a backpack: the top zip and a pocket zip, straps with buckles; a thermos, an umbrella, a phone, earbuds, a pen

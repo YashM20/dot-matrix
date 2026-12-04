@@ -118,40 +118,46 @@ export const keys: Dense = sum([
 // ── clutter ─────────────────────────────────────────────────────────────────────────────────────────────────────
 // The small stuff in the gaps (#514): hand-made bitmaps on the coarse lattice (`sprite`, one character per 2 × 2
 // cells), so each piece reads as itself at card size. Place them at even bag cells, so their sites sit on the lattice.
-/** A cable coiled up (24 × 22): two turns, the inner end crossing the outer turn (a step up there) down to its USB plug. */
+/**
+ * A cable coiled up (36 × 26): two round turns, the inner end crossing the outer turn (a step up there), then running
+ * down and right to its USB plug: the plastic grip and the metal shell.
+ */
 export const coil: Dense = sprite([
-  '  OOOOO     ',
-  ' O     O    ',
-  'O  OOO  O   ',
-  'O O   O O   ',
-  'O O   O O   ',
-  'O O   O O   ',
-  'O  O    O   ',
-  ' O  OOO#O   ',
-  '  OOOOO  O  ',
-  '          oo',
-  '          ##',
+  '   OOOOO          ',
+  '  OO   OO         ',
+  ' O  OOO  O        ',
+  ' O OO OO O        ',
+  'O  O   O  O       ',
+  'O  O   O  O       ',
+  ' O O   O O        ',
+  ' O  OOOO O        ',
+  '  O     #         ',
+  '   OOOOO O        ',
+  '          O  OO## ',
+  '           OOOO#. ',
+  '             OO## ',
 ])
-/** A stack of coins tipped over (14 × 22): three coins spilled down the bag, bright rims, a step up where two lie on each other. */
-const coin = sprite([' OOO ', 'O...O', 'O...O', 'O...O', ' OOO '])
-export const coins: Dense = sum([coin, at(4, 6, coin), at(0, 12, coin)])
-/** A ballpoint pen, tip down (8 × 46): the cap and its metal clip, the barrel round the refill, the grip, the metal tip. */
+/** One coin (10 × 10): a bright rim round a thin face. */
+export const coin: Dense = sprite([' OOO ', 'O...O', 'O...O', 'O...O', ' OOO '])
+/** Two coins (14 × 18), one slid half off the other: a step up where they lie on each other. */
+export const coins: Dense = sum([coin, at(4, 8, coin)])
+/** A ballpoint pen, tip down (8 × 46): the cap and its metal clip, the cap's rim, the barrel, the grip, the metal tip. */
 export const pen: Dense = sprite([
-  ' OO ', 'OOO#', 'OoO#', 'OoO#', 'OoO#', 'OOO ',
-  ...Array.from({ length: 12 }, () => 'OoO '),
+  ' OO ', 'OOO#', 'OOO#', 'OOO#', 'OOO#', '### ',
+  ...Array.from({ length: 12 }, () => 'OOO '),
   'O#O ', 'OOO ', 'O#O ', ' O  ', ' #  ',
 ])
-/** A folded shirt, front up (34 × 18): its shoulders, the folds where the sleeves turn back, the collar's V, the placket and its buttons. */
+/** A shirt laid flat (34 × 18): its outline round the shoulders and sleeves, the cloth, the collar and two buttons. */
 export const shirt: Dense = sprite([
-  'oooooOO:::OOooooo',
-  'o..o..OO:OO..o..o',
-  'o..o...OOO...o..o',
-  'o..o....o....o..o',
-  'o..o....#....o..o',
-  'o..o....o....o..o',
-  'o..o....#....o..o',
-  'o..o....o....o..o',
-  'ooooooooooooooooo',
+  '  OOOOO#.#OOOOO  ',
+  ' OoooooO#OoooooO ',
+  'OoooooooOoooooooO',
+  'OoooOoooooooOoooO',
+  ' OOOOoooooooOOOO ',
+  '    Oooo#oooO    ',
+  '    OoooooooO    ',
+  '    Oooo#oooO    ',
+  '    OOOOOOOOO    ',
 ])
 /** A charger brick (16 × 11): case, transformer core, the two pins. */
 export const charger: Dense = sum([box(0, 0, 16, 11, 2, .5, .3), plate(4, 2.5, 6, 6, 1, .35), plate(15, 2.5, 3, 1.4, 0, .9), plate(15, 7, 3, 1.4, 0, .9)])
