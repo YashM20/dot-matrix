@@ -32,8 +32,9 @@ export const stallOf = (a: number) => smoothstep(STALL_AT - 1.5, STALL_AT + 1.5,
 export const A_MIN = 0, A_MAX = 20
 
 // ── the mapped flow ────────────────────────────────────────────────────────────────────────────────────────────────
-interface Angle { a: number; ca: number; sa: number; g: number }
-const angle = (deg: number): Angle => { const a = (deg * Math.PI) / 180; return { a, ca: Math.cos(a), sa: Math.sin(a), g: 4 * Math.PI * U * R * Math.sin(a) } }
+export interface Angle { a: number; ca: number; sa: number; g: number }
+/** The mapped flow at angle deg (degrees): its turn and the Kutta circulation. */
+export const angle = (deg: number): Angle => { const a = (deg * Math.PI) / 180; return { a, ca: Math.cos(a), sa: Math.sin(a), g: 4 * Math.PI * U * R * Math.sin(a) } }
 /** Card cell → the wing's own frame (mapped units, y up, chord on the real axis). */
 function toWing(A: Angle, px: number, py: number, out: Float64Array) {
   const X = (px - WING.px) / S, Y = (WING.py - py) / S
@@ -44,19 +45,32 @@ function toCard(A: Angle, zx: number, zy: number): Pt {
   const X = zx - XQ, Y = zy
   return [WING.px + (X * A.ca + Y * A.sa) * S, WING.py - (-X * A.sa + Y * A.ca) * S]
 }
-const zw = new Float64Array(2)
-/** The flow's velocity at a card cell (cells per second), into `out`. Inside the wing it is 0. */
-export function velocity(A: Angle, px: number, py: number, out: Float64Array) {
+const zw = new Float64Array(2), zq = new Float64Array(2)
+/** The circle plane's ζ for card cell (px, py) into `zq`: ζ = (z ± √(z² − 4)) / 2, the root outside the circle. */
+function circleOf(A: Angle, px: number, py: number) {
   toWing(A, px, py, zw)
   const zx = zw[0], zy = zw[1]
-  // ζ = (z ± √(z² − 4)) / 2, the root outside the circle
   const wx = zx * zx - zy * zy - 4, wy = 2 * zx * zy, m = Math.hypot(wx, wy)
   let sx = Math.sqrt((m + wx) / 2), sy = Math.sqrt(Math.max(0, (m - wx) / 2))
   if (wy < 0) sy = -sy
   let qx = (zx + sx) / 2, qy = (zy + sy) / 2
   const rx = (zx - sx) / 2, ry = (zy - sy) / 2
   if ((rx - MU) ** 2 + ry * ry > (qx - MU) ** 2 + qy * qy) { qx = rx; qy = ry }
-  const cx = qx - MU, cy = qy, c2 = cx * cx + cy * cy
+  zq[0] = qx; zq[1] = qy
+}
+/**
+ * The stream function at a card cell (mapped units): constant along a streamline. On the wing it is Γ ln R / 2π, so
+ * the line that splits at the nose is the one with that value.
+ */
+export function streamAt(A: Angle, px: number, py: number): number {
+  circleOf(A, px, py)
+  const cx = zq[0] - MU, cy = zq[1], c2 = cx * cx + cy * cy
+  return U * (cy * A.ca - cx * A.sa) + (U * R * R * (A.sa * cx - A.ca * cy)) / c2 + (A.g / (2 * Math.PI)) * Math.log(Math.sqrt(c2))
+}
+/** The flow's velocity at a card cell (cells per second), into `out`. Inside the wing it is 0. */
+export function velocity(A: Angle, px: number, py: number, out: Float64Array) {
+  circleOf(A, px, py)
+  const qx = zq[0], qy = zq[1], cx = qx - MU, cy = qy, c2 = cx * cx + cy * cy
   if (c2 < R * R * .999) { out[0] = out[1] = 0; return }
   // W'(ζ) = U (e^{-iα} − R² e^{iα} / ζ'²) + iΓ / (2π ζ')
   const p2x = cx * cx - cy * cy, p2y = 2 * cx * cy, p2 = p2x * p2x + p2y * p2y
@@ -97,9 +111,24 @@ export function upperAt(deg: number, f: number): Pt {
 export const tailAt = (deg: number): Pt => toCard(angle(deg), 2, 0)
 
 // ── streamlines ────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The smoke rake: where the lines start (card column) and their rows. */
-export const RAKE_X = 7
-export const SEEDS = Array.from({ length: 11 }, (_, k) => 17 + k * 10.5)
+/**
+ * The smoke rake: where the lines start (card column), how far apart, and the rows it covers. The rows slide with the
+ * angle so the streamline that splits at the nose always falls midway between two lines: no line rides on the wing.
+ * Line m starts at split + (m + ½) pitch, so a line slides smoothly as the angle turns and keeps its m.
+ */
+export const RAKE_X = 7, PITCH = 10.5, RAKE_TOP = 14, RAKE_BOT = 128
+/** The rake row whose line splits at the nose at angle deg. */
+export function splitAt(deg: number): number {
+  const A = angle(deg), body = (A.g / (2 * Math.PI)) * Math.log(R)
+  // ψ falls down the rake (y grows downward): bisect for the row where it crosses the wing's value
+  let lo = 30, hi = 125
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (streamAt(A, RAKE_X, m) > body) lo = m; else hi = m }
+  return (lo + hi) / 2
+}
+/** The m of the lines a rake with its split at `split` lets out (the rows inside the walls). */
+export function linesOf(split: number): [number, number] {
+  return [Math.ceil((RAKE_TOP - split) / PITCH - .5), Math.floor((RAKE_BOT - split) / PITCH - .5)]
+}
 /** A traced line: points and the time (s) the flow takes to reach each. */
 export interface Line { x: Float32Array; y: Float32Array; t: Float32Array; n: number }
 const MAX_T = 14, MAX_N = 420
@@ -122,15 +151,18 @@ function trace(A: Angle, x0: number, y0: number): Line {
   }
   return { x: xs.slice(0, n), y: ys.slice(0, n), t: ts.slice(0, n), n }
 }
-/** Lines per half degree: the rake's lines and the line off the tail (the wake's lower edge). */
-export interface Field { lines: Line[]; tail: Line }
+/** Lines per half degree: the split row, line m (from `m0`, `lines[m - m0]`) and the line off the tail (the wake's lower edge). */
+export interface Field { split: number; m0: number; lines: Line[]; tail: Line }
 const cache = new Map<number, Field>()
 export const STEP = .5
 export function fieldAt(i: number): Field {
   let f = cache.get(i)
   if (!f) {
     const A = angle(i * STEP), [tx, ty] = toCard(A, 2.02, 0)
-    f = { lines: SEEDS.map(y => trace(A, RAKE_X, y)), tail: trace(A, tx, ty) }
+    // one more row each side than the rake shows, so a blend with the next angle always finds its line
+    const split = splitAt(i * STEP), [a, b] = linesOf(split), lines: Line[] = []
+    for (let m = a - 1; m <= b + 1; m++) lines.push(trace(A, RAKE_X, split + (m + .5) * PITCH))
+    f = { split, m0: a - 1, lines, tail: trace(A, tx, ty) }
     cache.set(i, f)
   }
   return f
@@ -157,8 +189,8 @@ export function yAtX(l: Line, x: number): number {
 // ── the stall ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Where the flow leaves the top, as a chord fraction: the tail as the stall starts, the nose once stalled. */
 export const separationOf = (a: number) => 1 - .92 * stallOf(a)
-/** Eddies: one is shed every `SHED` s from the shear layer, and one from the tail between them; they drift at `DRIFT`. */
-export const SHED = 2.2, DRIFT = SPEED * .42
+/** Eddies: one is shed every `SHED` s from the shear layer, and one from the tail between them; they drift at `DRIFT` (about .42 of the stream; both divide the 24 s loop, so its frames repeat). */
+export const SHED = 2.4, DRIFT = 9.25
 export interface Eddy { x: number; y: number; r: number; spin: 1 | -1; age: number; k: number; strength: number }
 /**
  * The dead air at angle a: `top` is the attached flow's upper edge over columns (the upper surface, then the line off

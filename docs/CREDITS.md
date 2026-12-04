@@ -393,6 +393,12 @@ By Per Bak, Chao Tang, Kurt Wiesenfeld.
 
 - Sandpile (`sq-sandpile`), board `/squares/`: technique
 
+### [Smoke lines over a symmetric airfoil in a smoke tunnel, about 1938 (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Anim_ProfilSym,_smokes.gif)
+
+By NACA.
+
+- Wind Tunnel (`phys-tunnel`), board `/physics/`: mechanics: a rake of smoke lines parting at the nose
+
 ### [Smooth iteration count for generalized Mandelbrot sets](https://iquilezles.org/articles/msetsmooth/)
 
 By Inigo Quilez.
@@ -512,6 +518,12 @@ By Yukino Ohmura.
 By Vera Molnár.
 
 - Schotter (`sq-schotter`), board `/squares/`: the nested square rings beside it
+
+### [Wake vortex study with coloured smoke, Wallops Island, 1990 (Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Airplane_vortex_edit.jpg)
+
+By NASA Langley Research Center.
+
+- Wind Tunnel (`phys-tunnel`), board `/physics/`: mood: smoke rolling up into vortices
 
 ### [WaveFunctionCollapse (2016)](https://github.com/mxgmn/WaveFunctionCollapse)
 

@@ -117,6 +117,11 @@ studioChecks(assert)
 c10Checks(assert)
 // C2) physics: worlds, stable fluids, PBD cloth / jelly, particles + spatial hash, the physics board (scripts/physics.ts)
 physicsChecks(assert)
+// #530) WIND TUNNEL: the mapped flow, attract purity, the one red, the stall's eddies, clean smoke, drag / tap / keys, reduced motion, frame budget (scripts/physics-tunnel.ts)
+{
+  const { tunnelChecks } = await import('./physics-tunnel')
+  tunnelChecks(assert)
+}
 
 // C4) HIVE game: autopilot reaches the boss, input replay is bit-identical, frame budget (scripts/game.ts)
 gameChecks(assert)

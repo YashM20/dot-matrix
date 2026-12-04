@@ -21,7 +21,7 @@ import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPrese
 import { caption } from '../captions'
 import { marching, rr } from '../dot-controls'
 import {
-  A_MAX, A_MIN, DRIFT, RAKE_X, SEEDS, SPEED, STEP, STALL_AT, along, beads, bubbleAt, eddiesAt, fieldAt, lift, outline, stallOf, swirl, type Bubble, type Eddy,
+  A_MAX, A_MIN, DRIFT, PITCH, RAKE_BOT, RAKE_TOP, RAKE_X, SPEED, STEP, STALL_AT, along, beads, bubbleAt, eddiesAt, fieldAt, lift, linesOf, outline, stallOf, swirl, type Bubble, type Eddy,
 } from './physics-tunnel-flow'
 
 const T = layoutFor(TILE)
@@ -53,11 +53,11 @@ interface Touch { y0: number; t0: number; moved: number; ly: number; base: numbe
  * `hist`: the angles drawn lately (board time, degrees), so an eddy keeps the stall it was shed in. `back`: the hand-back.
  */
 const S = {
-  lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [] as number[], wait: false, held: false, lastKeys: NaN,
+  lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [] as number[], wait: false, held: false, lastKeys: NaN, a: 0,
   touches: new Map<number | string, Touch>(), taps: new Set<string>(), hist: [] as [number, number][], back: null as null | { t: number; a: number },
 }
 export function resetTunnel() {
-  Object.assign(S, { lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [], wait: false, held: false, lastKeys: NaN, hist: [], back: null })
+  Object.assign(S, { lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [], wait: false, held: false, lastKeys: NaN, a: 0, hist: [], back: null })
   S.touches.clear(); S.taps.clear()
 }
 const IDLE_S = 12, HAND_BACK = 2
@@ -75,13 +75,12 @@ const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerG
 function input(ctx: WidgetContext, still: boolean): number {
   if (IN_WORKER) throw new Error('the wind tunnel keeps its wing on the main thread')
   const rm = !!ctx.reducedMotion, clocked = !still, t = ctx.t, keys = keysOf(ctx)
+  // t = 0 while the clock runs is a probe (a form switch): draw the wing where it is, change nothing
+  if (clocked && t === 0 && S.lastT > .5) return S.a
   if (clocked) {
-    // t = 0 while the clock runs is a probe (a form switch): leave the visitor's state alone
-    if (!(t === 0 && S.lastT > .5)) {
-      if (!rm && t < S.lastT - .5) resetTunnel()
-      if (S.wait) { S.wait = false; puff(t, true) }
-      S.lastT = t
-    }
+    if (!rm && t < S.lastT - .5) resetTunnel()
+    if (S.wait) { S.wait = false; puff(t, true) }
+    S.lastT = t
   }
   const lt = still ? STILL_T : t
   const auto = () => { const a = loopAngle(lt), b = S.back; if (!b || still) return a; const k = smoothstep(0, HAND_BACK, t - b.t); if (k >= 1) S.back = null; return b.a + (a - b.a) * k }
@@ -98,7 +97,7 @@ function input(ctx: WidgetContext, still: boolean): number {
       s.moved += Math.abs(p.y - s.ly)
       if (s.moved > 2) {
         own(t, a, keys)
-        if (s.base === null) s.base = S.drag + (p.y - s.y0) * PER_CELL
+        if (s.base === null) s.base = S.drag
         // past an end the drag rebases, so turning back tilts at once
         const want = s.base - (p.y - s.y0) * PER_CELL, lo = A_MIN - keys, hi = A_MAX - keys
         S.drag = clamp(want, lo, hi); s.base += S.drag - want
@@ -123,6 +122,7 @@ function input(ctx: WidgetContext, still: boolean): number {
     S.hist.push([t, a])
     while (S.hist.length > 2 && S.hist[0][0] < t - 20) S.hist.shift()
   }
+  S.a = a
   return a
 }
 /** Under reduced motion the host runs the clock while a visitor's puff crosses (#495). */
@@ -139,13 +139,15 @@ function stallAt(tb: number, still: boolean): number {
 // ── the wing as 2-cell dots ─────────────────────────────────────────────────────────────────────────────────────────
 const WL = 2, WC = TILE.cols / WL
 const inWing = new Uint8Array(TILE.cols * TILE.rows), wingOn = new Uint8Array(WC * WC)
+/** This frame's wing outline (card cells). */
+let edge: Pt[] = []
 /**
  * Fills the wing at angle a: the card cells inside (`inWing`, for keeping smoke off it) and its dots on a 2-cell
  * lattice, a dot where half its cells are inside: the body in `mid`, the rim (a dot with a side open) in `value`.
  */
 function wingDots(a: number): { body: Pt[]; rim: Pt[] } {
   const poly = outline(a, 96), xs: number[] = [], body: Pt[] = [], rim: Pt[] = []
-  inWing.fill(0); wingOn.fill(0)
+  inWing.fill(0); wingOn.fill(0); edge = poly
   let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity
   for (const [x, y] of poly) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); x0 = Math.min(x0, x); x1 = Math.max(x1, x) }
   const r0 = Math.max(0, Math.floor(y0)), r1 = Math.min(TILE.rows - 1, Math.ceil(y1))
@@ -182,7 +184,25 @@ function nearWing(x: number, y: number, r: number): boolean {
 /** A smoke dot every `GAP` cells of free stream; sizes in card dots. */
 const GAP = 3, DT = GAP / SPEED, SIZE = 3, PUFF_SIZE = 3.4
 interface Dot { x: number; y: number; size: number; tone: Tone }
-const p0 = new Float64Array(2), p1 = new Float64Array(2), sw = new Float64Array(2)
+const p0 = new Float64Array(2), p1 = new Float64Array(2), sw = new Float64Array(2), pt = new Float64Array(2)
+/** Smoke dots per loop (the loop is a whole number of them, so a dot's grain repeats with the loop). */
+const PER_LOOP = Math.round(LOOP / DT)
+/**
+ * Adds a smoke dot. One that would touch the wing (a line hugging it) moves out from the nearest point of the outline
+ * to clear it, so the line stays whole along the surface instead of breaking into dashes.
+ */
+function push(out: Dot[], x: number, y: number, size: number, puffed: boolean) {
+  const clear = size * .5 + 1
+  if (nearWing(x, y, clear)) {
+    let bx = 0, by = 0, bd = Infinity
+    for (const [px, py] of edge) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < bd) { bd = d; bx = px; by = py } }
+    const d = Math.sqrt(bd)
+    if (!(d > .3)) return
+    x = bx + ((x - bx) / d) * (clear + 1); y = by + ((y - by) / d) * (clear + 1)
+    if (nearWing(x, y, clear)) return
+  }
+  out.push({ x, y, size, tone: puffed ? 'value' : 'idle' })
+}
 function inPuff(e: number, t: number, visitor: number[]): boolean {
   const le = mod(e, LOOP)
   for (const p of PUFFS) if (le >= p && le < p + PUFF) return true
@@ -192,34 +212,51 @@ function inPuff(e: number, t: number, visitor: number[]): boolean {
 /** True when a point sits in the dead air (between the shear layer and the top), where no line from the rake goes. */
 const dead = (b: Bubble, x: number, y: number) => b.depth(x) > 1.5 && y > b.shear(x) - 3 && y < b.top(x) + .5
 /** The rake's lines: a dot `age` s down each line, lifted over the dead air and waved by the eddies. */
-function smoke(a: number, t: number, still: boolean, b: Bubble, es: Eddy[], out: Dot[]) {
+function smoke(a: number, t: number, still: boolean, b: Bubble, es: Eddy[], out: Dot[]): Pt[] {
   const i0 = Math.floor(a / STEP), k = a / STEP - i0, F0 = fieldAt(i0), F1 = fieldAt(Math.min(i0 + 1, Math.round(A_MAX / STEP)))
   const ph = mod(t, DT), n0 = Math.round((t - ph) / DT)
-  SEEDS.forEach((_, li) => {
-    const L0 = F0.lines[li], L1 = F1.lines[li]
+  const split = F0.split + (F1.split - F0.split) * k, [ma, mb] = linesOf(split), nozzles: Pt[] = []
+  for (let li = ma; li <= mb; li++) {
+    nozzles.push([RAKE_X - 3, split + (li + .5) * PITCH])
+    const L0 = F0.lines[li - F0.m0] ?? F1.lines[li - F1.m0], L1 = F1.lines[li - F1.m0] ?? L0, end = Math.max(L0.t[L0.n - 1], L1.t[L1.n - 1])
     let h0 = 0, h1 = 0
-    for (let j = 0; ; j++) {
-      const age = ph + j * DT
-      if (age > L0.t[L0.n - 1] && age > L1.t[L1.n - 1]) break
+    /** Where the line's smoke `age` s old is drawn (false: off the card, in the dead air or in an eddy). */
+    const place = (age: number): boolean => {
       h0 = along(L0, age, p0, h0); h1 = along(L1, age, p1, h1)
       let x: number, y: number
-      if (Number.isNaN(p0[0])) { if (Number.isNaN(p1[0])) continue; x = p1[0]; y = p1[1] }
+      if (Number.isNaN(p0[0])) { if (Number.isNaN(p1[0])) return false; x = p1[0]; y = p1[1] }
       else if (Number.isNaN(p1[0])) { x = p0[0]; y = p0[1] }
+      // a line that parts the other way round the nose at the next angle is not blended (the blend would cut the wing)
+      else if ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2 > 16) { x = k < .5 ? p0[0] : p1[0]; y = k < .5 ? p0[1] : p1[1] }
       else { x = p0[0] + (p1[0] - p0[0]) * k; y = p0[1] + (p1[1] - p0[1]) * k }
-      if (x > 146) continue
+      if (x > 146) return false
       y = lift(b, x, y)
-      if (dead(b, x, y)) continue
+      if (dead(b, x, y)) return false
       swirl(es, x, y, sw, .05, 2); x = sw[0]; y = sw[1]
       // the rolled lines own the eddies: no rake dot inside one
-      if (es.some(e => e.strength > .25 && (x - e.x) ** 2 + (y - e.y) ** 2 < (e.r * 1.2) ** 2)) continue
-      if (x < RAKE_X - .5 || x > 146 || y < 13 || y > 129) continue
-      const n = n0 - j, puffed = inPuff(t - age, t, still ? [] : S.puffs)
+      if (es.some(e => e.strength > .25 && (x - e.x) ** 2 + (y - e.y) ** 2 < (e.r * 1.2) ** 2)) return false
+      if (x < RAKE_X - .5 || x > 146) return false
+      // a line pushed onto a wall runs along it
+      y = clamp(y, 14, 128)
+      pt[0] = x; pt[1] = y
+      return true
+    }
+    let lx = NaN, ly = NaN
+    for (let j = 0; ; j++) {
+      const age = ph + j * DT
+      if (age > end) break
+      if (!place(age)) { lx = NaN; continue }
+      const x = pt[0], y = pt[1], n = mod(n0 - j, PER_LOOP), puffed = inPuff(t - age, t, still ? [] : S.puffs)
       // smoke thins as it goes: a little smaller downstream, and grainy (each dot its own size)
       const size = puffed ? PUFF_SIZE : SIZE + (hash01(n, li, 3) - .5) * .5 - .5 * smoothstep(70, 140, x)
-      if (nearWing(x, y, size * .5 + 1)) continue
-      out.push({ x, y, size, tone: puffed ? 'value' : 'idle' })
+      // where the flow speeds up (over the nose) the dots spread: fill the gap from the line itself, so it stays a stream
+      const gap = Math.hypot(x - lx, y - ly), m = gap > GAP * 1.45 ? Math.min(4, Math.round(gap / GAP)) : 1
+      for (let q = 1; q < m; q++) if (place(age - (DT * q) / m)) push(out, pt[0], pt[1], size, puffed)
+      push(out, x, y, size, puffed)
+      lx = x; ly = y
     }
-  })
+  }
+  return nozzles
 }
 /**
  * The stall's two rolled lines: the shear layer from the separation point and the line off the tail, each wound into
@@ -229,13 +266,15 @@ function smoke(a: number, t: number, still: boolean, b: Bubble, es: Eddy[], out:
 function rolled(b: Bubble, es: Eddy[], t: number, out: Dot[]) {
   if (b.s < .2) return
   const ups = es.filter(e => e.spin > 0), tails = es.filter(e => e.spin < 0), phase = mod(t * DRIFT, GAP), size = 2.8 * (.6 + .4 * b.s)
+  const reach = Math.max(b.x0 + 16, ...ups.map(e => e.x + e.r * 1.6))
   for (const [ys, own, x0] of [[b.shear, ups, b.x0], [b.top, tails, b.xTail + .5]] as const) {
     const xs: number[] = [], yy: number[] = []
     for (let x = x0; x <= 150; x += .3) { swirl(own, x, ys(x), sw, 1); xs.push(sw[0]); yy.push(sw[1]) }
     const pts = beads(xs, yy, GAP, phase), keep = pts.map(([x, y]) => {
       if (x > 146 || y < 13 || y > 129 || nearWing(x, y, 2.6)) return false
-      // the tail line shows only where its eddies roll it up (elsewhere the rake's lowest line over it is the wake's edge)
-      return own !== tails || own.some(e => (x - e.x) ** 2 + (y - e.y) ** 2 < (e.r * 2) ** 2)
+      // the tail line shows only where its eddies roll it up (elsewhere the rake's lowest line over it is the wake's edge);
+      // the shear layer reaches no further than its leading eddy, so at the stall's start it grows downstream with it
+      return own !== tails ? x < reach : own.some(e => (x - e.x) ** 2 + (y - e.y) ** 2 < (e.r * 2) ** 2)
     })
     pts.forEach(([x, y], i) => { if (keep[i] && (keep[i - 1] || keep[i + 1])) out.push({ x, y, size, tone: 'value' }) })
   }
@@ -269,9 +308,9 @@ const one: Field = () => 1
 // ── the tunnel ──────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The walls (rows), the rake's nozzles and its manifold. */
 const WALL_TOP = 11, WALL_BOT = 131, FOOT = 136
-const WALLS: Pt[] = [], NOZZLES: Pt[] = SEEDS.map((y): Pt => [RAKE_X - 3, y]), MANIFOLD: Pt[] = []
+const WALLS: Pt[] = [], MANIFOLD: Pt[] = []
 for (let x = 1; x <= 143; x += 3) WALLS.push([x, WALL_TOP], [x, WALL_BOT])
-for (let y = SEEDS[0]; y <= SEEDS[SEEDS.length - 1]; y += 3) MANIFOLD.push([1, y])
+for (let y = RAKE_TOP; y <= RAKE_BOT; y += 3) MANIFOLD.push([1, y])
 const deg = (a: number) => `${Math.round(a)}°`
 
 export function tunnelLayers(ctx: WidgetContext): Layer[] {
@@ -279,11 +318,11 @@ export function tunnelLayers(ctx: WidgetContext): Layer[] {
   const wing = wingDots(a)
   const b = bubbleAt(a, fieldAt(Math.floor(a / STEP)).tail), es = eddiesAt(b, t, tb => stallAt(tb, still)), dots: Dot[] = []
   rolled(b, es, t, dots)
-  smoke(a, t, still, b, es, dots)
+  const nozzles = smoke(a, t, still, b, es, dots)
   const stalled = a >= STALL_AT, clock = ctx.reducedMotion ? 0 : ctx.t
   return [
     layer(T.dots(WALLS, 1.1), 'faint'),
-    layer(T.dots(MANIFOLD, 1.2), 'mid'), layer(T.dots(NOZZLES, 2.2), 'idle'),
+    layer(T.dots(MANIFOLD, 1.2), 'mid'), layer(T.dots(nozzles, 2.2), 'idle'),
     { field: one, sites: wing.body, size: WL, tone: 'mid' }, { field: one, sites: wing.rim, size: WL, tone: 'value' },
     ...dotLayers(dots),
     layer(T.text(`AOA ${deg(a)}`, 0, FOOT), stalled ? 'active' : 'idle'),
@@ -291,7 +330,7 @@ export function tunnelLayers(ctx: WidgetContext): Layer[] {
     ...(S.own ? [] : [caption('TILT', TILE.cols - 1, FOOT)]),
     // focus: the angle's ring round its readout, the rake's round the nozzles
     ...(ctx.focus === 'aoa' ? [marching(rr(-1, FOOT - 2, 44, 11, 4), clock, 0)] : []),
-    ...(ctx.focus === 'puff' ? [marching(rr(-1, SEEDS[0] - 4, 8, SEEDS[SEEDS.length - 1] - SEEDS[0] + 8, 3), clock, 0)] : []),
+    ...(ctx.focus === 'puff' ? [marching(rr(-1, RAKE_TOP - 4, 8, RAKE_BOT - RAKE_TOP + 8, 3), clock, 0)] : []),
   ]
 }
 
@@ -301,9 +340,13 @@ export const tunnelControls: Control[] = [
   { key: 'puff', kind: 'button', gesture: 'surface', box: BOX, label: 'Wind tunnel: drag up or down to tilt the wing, tap or press Space to puff smoke' },
 ]
 /** The visitor's state, for the checks. */
-export const tunnelState = () => ({ own: S.own, drag: S.drag, puffs: [...S.puffs], wait: S.wait })
+export const tunnelState = () => ({ own: S.own, drag: S.drag, puffs: [...S.puffs], wait: S.wait, angle: S.a })
 
 export const physicsTunnel: WidgetPreset = {
   id: 'phys-tunnel', name: 'Wind Tunnel', label: 'WIND TUNNEL', numbered: true, group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true, fps: 30,
   controls: tunnelControls, defaults: { aoa: 8, puff: 0 }, playing: tunnelPlaying, layers: tunnelLayers,
+  credit: [
+    { by: ['NACA'], title: 'Smoke lines over a symmetric airfoil in a smoke tunnel, about 1938 (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Anim_ProfilSym,_smokes.gif', note: 'mechanics: a rake of smoke lines parting at the nose' },
+    { by: ['NASA Langley Research Center'], title: 'Wake vortex study with coloured smoke, Wallops Island, 1990 (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Airplane_vortex_edit.jpg', note: 'mood: smoke rolling up into vortices' },
+  ],
 }
