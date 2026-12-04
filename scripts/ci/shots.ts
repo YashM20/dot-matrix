@@ -30,7 +30,8 @@
  * `log` follows ABOUT's CHANGELOG jump link and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
- * clicks it once (held 120 ms; a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495). All three capture
+ * clicks it once (held 120 ms; a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495); `hold=<key>`
+ * does the same with a 0.9 s press, e.g. PINBALL's plunger pulled all the way (#463). All of them capture
  * the viewport with the control's card in the middle, e.g. `/widget/inst-cutoff/@1280@light@focus=cutoff`. After one of them,
  * `key=<key>` (End, Home, PageUp, PageDown, ArrowLeft or ArrowRight) presses that key on the focused control, then moves the
  * focus off so no ring shows, e.g. a slider at its end (`/widget/frames-crossing/@1280@dark@focus=dusk@key=End`), and
@@ -77,7 +78,7 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   wallpaper: { press: '.dot-card-menu [data-act="wallpaper"]', open: `!!document.querySelector('dialog.wall-scrim .wall-preview canvas[data-ready="1"]')`, then: `document.activeElement?.blur?.()` },
 }
 /** A card control to hover, focus or tap, by its data key. */
-type Target = { how: 'hover' | 'focus' | 'tap'; key: string }
+type Target = { how: 'hover' | 'focus' | 'tap' | 'hold'; key: string }
 /** The keys `key=<key>` may press, with their key codes. */
 const KEYS: Record<string, number> = { End: 35, Home: 36, PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowRight: 39 }
 type Item = { route: string; width: number; scheme: string; accent: string; opts: Option[]; target?: Target; query?: string; key?: string; wait?: number; file: string }
@@ -95,10 +96,10 @@ const parse = (s: string): Item | string => {
   if (!Number.isInteger(width) || width < 240 || width > 3840) return `bad width in "${s}" (240 to 3840)`
   const [scheme, accent = 'signal'] = theme.split('_')
   if (!(SCHEMES as readonly string[]).includes(scheme) || !(ACCENTS as readonly string[]).includes(accent)) return `bad theme in "${s}" (dark, light or <scheme>_<accent>)`
-  const targets = rest.map(o => /^(hover|focus|tap)=([A-Za-z0-9]{1,24})$/.exec(o)).filter(m => m !== null).map(m => ({ how: m[1] as Target['how'], key: m[2] }))
+  const targets = rest.map(o => /^(hover|focus|tap|hold)=([A-Za-z0-9]{1,24})$/.exec(o)).filter(m => m !== null).map(m => ({ how: m[1] as Target['how'], key: m[2] }))
   const opts = rest.filter((o): o is Option => (OPTIONS as readonly string[]).includes(o))
-  if (key && !targets.length) return `key=<key> in "${s}" needs a hover=, focus= or tap= target`
-  if (opts.length + targets.length !== rest.length || targets.length > 1) return `bad option in "${s}" (${OPTIONS.join(', ')}, hover=<key>, focus=<key> or tap=<key>)`
+  if (key && !targets.length) return `key=<key> in "${s}" needs a hover=, focus=, tap= or hold= target`
+  if (opts.length + targets.length !== rest.length || targets.length > 1) return `bad option in "${s}" (${OPTIONS.join(', ')}, hover=<key>, focus=<key>, tap=<key> or hold=<key>)`
   const slug = route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home', target = targets[0]
   const tail = `${opts.map(o => `-${o}`).join('')}${target ? `-${target.how}-${target.key}` : ''}${key ? `-key-${key}` : ''}${wait ? `-wait-${wait}` : ''}${query ? `-q-${query}` : ''}`
   return { route, width, scheme, accent, opts, target, query, key, wait, file: `${slug}-${width}-${scheme}_${accent}${tail}.png` }
@@ -189,10 +190,10 @@ async function reach(t: Target, phone: boolean): Promise<boolean> {
   const c = await page.js<{ x: number; y: number }>(`(() => { const b = document.querySelector(${sel}); b.closest('canvas, svg, .dot-a11y-group')?.parentElement?.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
   await sleep(600)
   if (t.how === 'hover') { await page.mouse('mouseMoved', c.x, c.y, 0); await sleep(800); return true }
-  if (t.how === 'tap') {
-    if (phone) await page.tap(c.x, c.y)
+  if (t.how === 'tap' || t.how === 'hold') {
+    if (phone && t.how === 'tap') await page.tap(c.x, c.y)
     // held like a real click: a press and release inside one frame merge, and a still card never sees the button go down
-    else { await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y); await sleep(120); await page.mouse('mouseReleased', c.x, c.y); await page.mouse('mouseMoved', 4, 4, 0) }
+    else { await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y); await sleep(t.how === 'hold' ? 900 : 120); await page.mouse('mouseReleased', c.x, c.y); await page.mouse('mouseMoved', 4, 4, 0) }
     await page.js(`(document.activeElement?.blur?.(), 1)`)
     await sleep(1500)
     return true

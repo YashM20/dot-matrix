@@ -80,7 +80,7 @@ export const boardManifest = [
   { id: 'world', title: 'WORLD: ISS, EARTHQUAKES, DAY AND NIGHT', columns: 3, density: 'hero', load: () => import('./boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources })) },
   { id: 'tree', title: 'WORLD TREE: TIMELINES THAT BRANCH', columns: 2, density: 'hero', load: () => import('./boards/tree').then(m => ({ items: m.treeBoard })) },
   { id: 'frames', title: 'FRAMES: BACKGROUND SHOTS IN DOTS', columns: 1, density: 'wide', load: () => import('./boards/frames').then(m => ({ items: m.framesBoard })) },
-  { id: 'arcade', title: 'ARCADE: THREE SMALL GAMES IN DOTS', columns: 3, density: 'standard', load: () => import('./boards/arcade').then(m => ({ items: m.arcadeBoard })) },
+  { id: 'arcade', title: 'ARCADE: FOUR SMALL GAMES IN DOTS', columns: 3, density: 'standard', load: () => import('./boards/arcade').then(m => ({ items: m.arcadeBoard })) },
   { id: 'optics', title: 'OPTICS: A FILM CAMERA VIEWFINDER', columns: 2, density: 'hero', load: () => import('./boards/optics').then(m => ({ items: m.opticsBoard })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
