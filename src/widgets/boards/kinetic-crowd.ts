@@ -21,8 +21,9 @@ import { loopT, parseWord, wordData, wordOf } from '../../engine/kinetic/word'
 import { textOf } from '../../data/text'
 import { tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { WORD, footer, keepWord, tile } from './kinetic-kit'
-import { BG, COLS, INK, ROWS, ROWS_OF, SHADE, TRIM, aisleX, clockRaster, codeAt, digitRaster, faceRaster, seatX, sideCols, wordRaster, type Raster } from './kinetic-crowd-stand'
+import { BG, COLS, INK, ROWS, ROWS_OF, SHADE, TRIM, aisleX, clockRaster, codeAt, digitRaster, faceRaster, fanAt, seatX, sideCols, wordRaster, type Raster } from './kinetic-crowd-stand'
 import { groundLayers } from './kinetic-crowd-ground'
+import { TIER_COUNT, tierLayers, tierX } from './kinetic-crowd-tier'
 
 // ── the loop ──────────────────────────────────────────────────────────────────
 export const PERIOD = 20
@@ -58,13 +59,15 @@ export const CONTROLS: Control[] = [
 const S = {
   lastT: -Infinity, lastDown: -Infinity, held: {} as Record<string, boolean>,
   waves: [] as { at: number; from: number }[], wait: [] as number[], fixed: null as null | { t: number; still: boolean },
-  word: '', prev: '', wordAt: -Infinity,
+  word: '', prev: '', wordAt: -Infinity, raised: 0,
 }
 export function resetCrowd() {
-  Object.assign(S, { lastT: -Infinity, lastDown: -Infinity, held: {}, waves: [], wait: [], fixed: null, word: '', prev: '', wordAt: -Infinity })
+  Object.assign(S, { lastT: -Infinity, lastDown: -Infinity, held: {}, waves: [], wait: [], fixed: null, word: '', prev: '', wordAt: -Infinity, raised: 0 })
 }
 /** How long a visitor's wave lasts: from its section to the far end of the stand. */
 const LIFE = (COLS + 2 * HALF) / SPEED + .4
+/** Which near-tier fans have their arms up this frame (bit `n` for fan `n`). */
+export const tierRaised = () => S.raised
 export const crowdPlaying = () => S.wait.length > 0 || S.waves.some(w => S.lastT - w.at < LIFE)
 
 /** The presses this frame (control keys). In a still the clock stands, so there a press is a button's value going up. */
@@ -123,6 +126,9 @@ type Pt = [number, number]
 const SEAT_XS = ROWS_OF.map((_, j) => Array.from({ length: COLS }, (_, c) => seatX(j, c)))
 const SIDE_XS = ROWS_OF.map((_, j) => sideCols(j).map(c => seatX(j, c)))
 const PHASES = ROWS_OF.map((_, j) => Array.from({ length: COLS + SIDE_XS[j].length }, (_, c) => phase(j, c)))
+/** Each near-tier fan's span of section columns (its 12 cells either side of its middle, on the front row, so a fan cheers a little before and after the crest). */
+const TIER_SPANS = Array.from({ length: TIER_COUNT }, (_, n) => [-12, 12].map(d => Math.max(0, Math.min(COLS - 1, Math.round((tierX(n) + d - seatX(ROWS - 1, 0)) / ROWS_OF[ROWS - 1].p)))))
+const FANS = ROWS_OF.map((_, j) => [...Array.from({ length: COLS }, (_, c) => fanAt(j, c)), ...sideCols(j).map(c => fanAt(j, c))])
 const STAIRS: Layer[] = [...new Set(ROWS_OF.map(r => r.head))].map(size => ({
   field: () => .5, size, tone: 'faint',
   sites: ROWS_OF.flatMap((row, j) => (row.head === size ? aisleX(j).map((x): Pt => [x, row.y + row.p * .7]) : [])),
@@ -131,8 +137,22 @@ const STAIRS: Layer[] = [...new Set(ROWS_OF.map(r => r.head))].map(size => ({
 const cardSize = (j: number, tone: number) => ROWS_OF[j].card + (tone === 2 ? .25 : 0)
 /** Positions in eighths of a cell, so a frame one loop later lands on the same dots. */
 const eighth = (v: number) => Math.round(v * 8) / 8
+/**
+ * Heads sit on quarter cells: a whole number of hundredths, so the sampler's site merge never meets a rounding tie
+ * (an odd eighth is one, and takes its slow path).
+ */
+const quarter = (v: number) => Math.round(v * 4) / 4
 /** A head's bob: eight beats a loop, each fan on its own phase. */
-const bob = (p: number, t: number, ph: number) => eighth(.22 * p * dsin(t * TAU * 8 / PERIOD + ph))
+const bob = (p: number, t: number, ph: number) => eighth(.1 * p * dsin(t * TAU * 8 / PERIOD + ph))
+/** How tall a site of size `s` draws at value `v` (card cells), from the tile style's dot sizes. */
+const drawn = (s: number, v: number) => s * (tileStyle.sizeMin + (tileStyle.sizeMax - tileStyle.sizeMin) * v)
+/**
+ * Each fan's head, the parts that never move, built once: its x (turned a little for some), how far over its card's
+ * top edge it sits (higher for a standing fan), and its row's head group.
+ */
+const HEAD_X = ROWS_OF.map((row, j) => FANS[j].map((f, n) => quarter((n < COLS ? SEAT_XS[j][n] : SIDE_XS[j][n - COLS]) + f.turn * row.p * .14)))
+const HEAD_UP = ROWS_OF.map((row, j) => FANS[j].map(f => drawn(row.head, row.depth) * .3 + (f.stand ? row.p * .22 : 0)))
+const HEAD_KEY = ROWS_OF.map(row => Math.round(row.head * 4) * 6 + Math.round(row.depth * 5))
 
 function word(ctx: WidgetContext): string {
   const typed = parseWord(textOf(ctx.data.cheer))
@@ -159,9 +179,11 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
     ;(cards[k] ??= []).push([x, y])
   }
   let red = false
+  const lifts = new Float32Array(COLS)
   const wordScene = SCENES[i].pic.kind === 'word' && t - S.wordAt < LIFE, wave = SCENES[i].wave && !rm
   for (let j = 0; j < ROWS; j++) {
-    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs: Pt[] = (heads[Math.round(row.head * 4)] ??= [])
+    // each fan's head sits over their card's top edge, higher when they stand or the wave lifts them
+    const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs = (heads[HEAD_KEY[j]] ??= []), hx = HEAD_X[j], hu = HEAD_UP[j]
     for (let c = 0; c < COLS; c++) {
       // the picture: which side of this scene's flip the column is on, and the dip
       const u = rm ? 1 : (since - delay(i, c)) * (SCENES[i].wave ? SPEED / (2 * HALF) : 4)
@@ -182,22 +204,32 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
         if (fixed && fix < 1) v = Math.min(v, dip(fix))
         if (!fixed && (rm || since < delay(i, c) + LATE.by)) { tone = RED; v = 1; red = true }
       }
+      // the ground's cards fade with depth; the picture's cards stay full, so it reads on every row
+      if (tone === 0) v = Math.min(v, row.depth)
+      lifts[c] = lift
       const y = row.y - eighth(lift * row.p * .7)
       card(j, tone, v, xs[c], y)
-      hs.push([xs[c], y + row.p * .62 + (lift ? 0 : bob(row.p, bobT, ph[c]))])
+      hs.push([hx[c], quarter(y - drawn(cardSize(j, tone), v) / 2 - hu[c] - lift * row.p * .2 + (lift ? 0 : bob(row.p, bobT, ph[c])))])
     }
-    // the next sections hold their cards up too, all ground
-    const side = SIDE_XS[j]
-    for (let n = 0; n < side.length; n++) { card(j, 0, 1, side[n], row.y); hs.push([side[n], row.y + row.p * .62 + bob(row.p, bobT, ph[COLS + n])]) }
+    // the next sections hold no card: a fan there is a head over a pair of shoulders
+    const side = SIDE_XS[j], y = row.y + eighth(row.p * .15), top = y - drawn(row.card, row.depth) / 2
+    for (let n = 0; n < side.length; n++) {
+      card(j, 0, row.depth, side[n], y)
+      hs.push([hx[COLS + n], quarter(top - hu[COLS + n] + bob(row.p, bobT, ph[COLS + n]))])
+    }
   }
-  const out: Layer[] = [...groundLayers()]
+  // a near-tier fan's arms go up while the wave is over any column in front of them
+  let raised = 0
+  TIER_SPANS.forEach(([a, b], n) => { for (let c = a; c <= b; c++) if (lifts[c] > .1) { raised |= 1 << n; break } })
+  S.raised = raised
+  const out: Layer[] = [...groundLayers(), ...tierLayers(raised)]
+  // heads first, so a card held up covers the chin under it
+  heads.forEach((sites, k) => { if (sites) out.push({ field: flat((k % 6) / 5), sites, size: Math.floor(k / 6) / 4, tone: 'mid' }) })
   cards.forEach((sites, k) => {
     if (!sites) return
     const size = Math.floor(k / (CARD_TONES.length * 6)) / 4, tone = CARD_TONES[Math.floor(k / 6) % CARD_TONES.length]
     out.push({ field: flat((k % 6) / 5), sites, size, tone })
   })
-  // heads in the ground's tone: a fan is one silhouette, card over head, and only the picture stands out
-  heads.forEach((sites, s4) => out.push({ field: flat(.8), sites, size: s4 / 4, tone: 'faint' }))
   out.push(...STAIRS)
   const left = SCENES[i].pic.kind === 'word' ? w : SCENES[i].name
   return [...out, ...footer(lt / PERIOD, left.length > 14 ? `${left.slice(0, 13)}.` : left, red ? '1 LATE' : 'ALL IN')]
