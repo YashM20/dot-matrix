@@ -80,10 +80,11 @@ try {
   const hasPill = await p.js<boolean>(`!!${pill}?.querySelector('button[data-dot-focus="action"]')`)
   assert('the components board shows PILL with its ACTION button', hasPill)
   if (hasPill) {
-    // focus with no ring (its dashes follow the frame time), so only the press changes the drawing
+    // focus with no ring (its dashes follow the frame time), so only the press changes the drawing; the hash drops the
+    // SVG renderer's per-render id prefix (`d<n>-`)
     await p.js(`${pill}.scrollIntoView({ block: 'center' }), ${pill}.querySelector('button[data-dot-focus="action"]').focus({ focusVisible: false }), 1`)
     const space = (type: 'keyDown' | 'keyUp', autoRepeat = false) => p.cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32, autoRepeat })
-    const drawn = () => p.js<number>(`(() => { const s = ${pill}.querySelector('.dot-svg'), c = ${pill}.querySelector('canvas'), d = s ? s.innerHTML : c ? c.toDataURL() : ''; let h = 0; for (let i = 0; i < d.length; i += 3) h = (h * 31 + d.charCodeAt(i)) | 0; return h })()`)
+    const drawn = () => p.js<number>(`(() => { const s = ${pill}.querySelector('.dot-svg'), c = ${pill}.querySelector('canvas'), d = s ? s.innerHTML.replace(/(id="|#)d[0-9a-z]+-/g, '$1') : c ? c.toDataURL() : ''; let h = 0; for (let i = 0; i < d.length; i += 3) h = (h * 31 + d.charCodeAt(i)) | 0; return h })()`)
     await sleep(500)
     const idle = await drawn()
     await space('keyDown'); await sleep(700)
