@@ -74,7 +74,7 @@ function drop(t: number, red: boolean, rm: boolean) {
 const inside = (b: number[], x: number, y: number) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]
 
 /** Pointers and keys this frame: drops, pours and the drag's tilt. Returns whether the visitor did anything. */
-function input(ctx: WidgetContext, t: number, rm: boolean, clocked: boolean): { acted: boolean; drops: number; pour: boolean } {
+function input(ctx: WidgetContext, t: number, clocked: boolean): { acted: boolean; drops: number; pour: boolean } {
   let drops = 0, acted = false, pour = false
   const seen = new Set<number | string>(), keyTilt = ctx.data.tilt ?? 0
   for (const p of ctx.pointers ?? []) {
@@ -136,7 +136,7 @@ function frame(ctx: WidgetContext): Layer[] {
   const tilt = clampTilt((ctx.data.tilt ?? 0) + S.drag), p = p2(tilt)
   if (!clocked) {
     // a still: no clock. A drop waits for the host's clock, which `playing` starts
-    const r = input(ctx, t, rm, false)
+    const r = input(ctx, t, false)
     if (r.drops > 0) {
       if (S.mode !== 'play') start(S.lastT, attractAt(STILL, S.p, 0))
       S.wait += r.drops; S.inputT = S.lastT
@@ -156,18 +156,19 @@ function frame(ctx: WidgetContext): Layer[] {
     for (let i = 0; i < n; i++) drop(t, true, rm)
   }
   if (S.mode === 'attract') {
-    const at = attractAt(t, S.p, S.base), r = input(ctx, t, rm, true)
+    const at = attractAt(t, S.p, S.base), r = input(ctx, t, true)
     if (!r.acted) { S.lastT = t; S.p = p; return paint(ctx, sceneOf(at), t, rm) }
     start(t, at)
     S.p = p
     step(t, r, rm)
     return paint(ctx, sceneAt(S.run, t), t, rm)
   }
-  const r = input(ctx, t, rm, true)
+  const r = input(ctx, t, true)
   S.lastT = t; S.p = p
   if (r.acted || r.pour) S.inputT = t
   step(t, r, rm)
-  if (S.mode === 'attract') return paint(ctx, sceneOf(attractAt(t, S.p, S.base)), t, rm)
+  // step() may have handed the board back to the attract loop
+  if (galtonMode() === 'attract') return paint(ctx, sceneOf(attractAt(t, S.p, S.base)), t, rm)
   return paint(ctx, sceneAt(S.run, t), t, rm)
 }
 const sceneOf = (a: { run: Run; now: number }) => sceneAt(a.run, a.now)
