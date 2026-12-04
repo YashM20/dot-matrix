@@ -32,7 +32,7 @@ import { freezeWallClock } from './lib/freeze'
 import { GATE_MARGIN, WARN_ONLY, isGpuCard, liveBudget, timeCardFrame, type CardFrame } from './lib/frame-budget'
 import { median } from './lib/stats'
 
-/** k over the float loop's speed: 0.92 to 1.23 on the runners of #522. Past this every card ran slower: the engine. */
+/** k over the float loop's speed: 0.88 to 1.24 on the runners of #522. Past this every card ran slower: the engine. */
 const ENGINE_DRIFT = 1.6
 const BASELINE = 'scripts/lib/frame-baseline.json'
 
