@@ -28,16 +28,20 @@ export const liveBudget = (id: string) => LIVE_EXCEPTIONS[id] ?? LIVE_MS
  */
 export const GATE_MARGIN = 1.25
 /**
- * Cards over the budget on main when the gate landed (#522): warn-only until their own fix lands. Each names its issue.
- * Delete a card here once the gate reads it under budget; the gate lists the ones that pass now.
+ * Cards over the budget on main when the gate landed (#522): over the budget they print as known instead of warning, and
+ * fail only past their own `ceiling`, their highest read on the gate's runs × GATE_MARGIN, so a warn-only card can't
+ * get slower unseen. Each names its issue. Delete a card here once the gate reads it under budget; the gate lists the
+ * ones that pass now.
  */
-export const WARN_ONLY: Readonly<Record<string, string>> = {
-  // SCENES: 4.90 and 4.09 reference ms in scripts/lib/frame-baseline.json (main's bench: 4.96 and 3.94 ms)
-  'sc-chain': 'over the 4 ms budget on main (#522 follow-up)',
-  'sc-twist': 'over the 4 ms budget on main (#522 follow-up)',
-  // SQUARES' hat: 3.95 in the baseline, but 4.08 to 4.52 reference ms on the gate's runs (main's bench: 4.01 ms)
-  'sq-hat': 'over the 4 ms budget on main (#522 follow-up)',
+export const WARN_ONLY: Readonly<Record<string, { issue: string; ceiling: number }>> = {
+  // SCENES: highest reads 5.24 and 4.25 reference ms (main's bench: 4.96 and 3.94 ms)
+  'sc-chain': { issue: 'over the 4 ms budget on main (#522 follow-up)', ceiling: 6.55 },
+  'sc-twist': { issue: 'over the 4 ms budget on main (#522 follow-up)', ceiling: 5.31 },
+  // SQUARES' hat: highest read 4.52 reference ms (main's bench: 4.01 ms)
+  'sq-hat': { issue: 'over the 4 ms budget on main (#522 follow-up)', ceiling: 5.65 },
 }
+/** The read past which a card fails: its warn-only ceiling, or its budget × GATE_MARGIN. */
+export const failLine = (id: string) => WARN_ONLY[id]?.ceiling ?? liveBudget(id) * GATE_MARGIN
 
 /** A GPU card: every animated layer GPU-tagged (WebGL2 draws it) and its CPU rest static. It leaves the CPU budgets. */
 export function isGpuCard(p: WidgetPreset): boolean {
