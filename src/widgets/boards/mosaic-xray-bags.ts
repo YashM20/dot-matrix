@@ -5,13 +5,14 @@
  * denser than either. The card splits the sum into four clear steps (`band`): cloth faint, plastic and liquid mid,
  * overlaps a step up, metal bright; inside a step the dot grows with the density, like a halftone. Every bag has its
  * own hardware (zips with teeth, frame rods, wheel hubs with bearings, straps and buckles) and is packed full: clothes
- * as a soft low mass under everything, and cables, coins and pens in the gaps.
+ * as a soft low mass under everything, and the clutter in the gaps (a coiled cable, a stack of coins, a pen, a folded
+ * shirt). The clutter is drawn on coarse sites, one big dot per 2 × 2 cells (`coarseOf`), so it reads at card size (#514).
  *
  * A bag is a fixed picture: its density is worked out once per bag (`bagDensity`), and the card shifts it along.
  */
 import { hash01 } from '../../engine/math'
 import { BODY, CLOTH, METAL, RIM, around, at, beads, box, clothes, disc, loop, plate, ring, sdRect, spots, sum, tube, turn, type Dense, type Pt } from './mosaic-xray-draw'
-import { cable, camera, charger, coin, earbuds, headphones, keys, laptop, paperclip, pen, phone, thermos, umbrella } from './mosaic-xray-objects'
+import { camera, charger, coil, coins, earbuds, headphones, keys, laptop, pen, phone, shirt, thermos, umbrella } from './mosaic-xray-objects'
 
 export type Box = [number, number, number, number]
 /** The densities, for the checks. */
@@ -26,6 +27,8 @@ export interface Bag {
   /** The object the operator flags in this bag. */
   flag: Flag
   density: Dense
+  /** The small stuff in the gaps, drawn on coarse sites (`coarseOf`). */
+  clutter: Dense
 }
 
 /** A zip along `path`: two rows of interlocking teeth, and its slider. */
@@ -33,7 +36,7 @@ const zip = (path: Pt[], slider: Pt): Dense => sum([beads(path, 1.6, .5, .72), a
 /** A spinner wheel seen from above: rubber tyre, metal hub, six bearing balls, the axle. */
 const wheel = (cx: number, cy: number): Dense => sum([ring(cx, cy, 4.4, 2, .3), ring(cx, cy, 2.6, .9, .75), spots(around(cx, cy, 1.7, 6), .42, .95), disc(cx, cy, .6, .95)])
 
-// ── A · a trolley suitcase: handle tubes, two wheels, the lid zip; headphones, a camera, coins and a cable ───────
+// ── A · a trolley suitcase: handle tubes, two wheels, the lid zip; headphones, a camera, a coiled cable, coins ───
 const suitcase: Bag = {
   w: 84, h: 90, r: 8, y: 16,
   flag: { name: 'CAMERA', box: [30, 53, 76, 86], tag: 'above' },
@@ -43,12 +46,11 @@ const suitcase: Bag = {
     tube([[9, 6], [9, 74]], 2.4, .7, .85), tube([[19, 6], [19, 74]], 2.4, .7, .85), box(5, 3, 18, 5, 2, .6, .3), plate(5, 72, 18, 3, 1, .35),
     wheel(11, 82), wheel(77, 82),
     at(27, 0, headphones), at(31, 54, camera),
-    coin(26, 46, 2.6), coin(29.5, 49, 3), coin(77, 44, 2.4),
-    cable([[24, 40], [23, 30], [26, 22], [24, 14]]),
   ]),
+  clutter: at(42, 20, coil),
 }
 
-// ── B · a backpack: the top zip and a pocket zip, straps with buckles; a thermos, an umbrella, a phone, earbuds ──
+// ── B · a backpack: the top zip and a pocket zip, straps with buckles; a thermos, an umbrella, a phone, earbuds, a pen
 const topZip: Pt[] = Array.from({ length: 17 }, (_, i) => { const a = Math.PI + (i / 16) * Math.PI; return [38 + 32 * Math.cos(a), 28 + 22 * Math.sin(a)] as Pt })
 const backpack: Bag = {
   w: 76, h: 90, r: 20, y: 16,
@@ -61,24 +63,22 @@ const backpack: Bag = {
     at(8, 22, thermos),
     turn(56, 46, -.32, at(48, 8, umbrella)),
     at(36, 34, phone), at(46, 74, earbuds),
-    coin(38, 26, 2.4),
   ]),
+  clutter: at(64, 18, pen),
 }
 
-// ── C · a briefcase: its wire frame, handle and two latches; a laptop, keys over its corner, the charger, a pen ──
+// ── C · a briefcase: its wire frame, handle, two latches; a laptop, keys over its corner, a shirt, coins, a charger
 const briefcase: Bag = {
   w: 92, h: 78, r: 5, y: 22,
   flag: { name: 'KEYS', box: [58, 42, 88, 74], tag: 'above' },
   density: sum([
-    clothes(4, 52, 50, 22, 3, 3),
     tube(loop(2.5, 2.5, 87, 73, 4), .9, .4, .6),
     tube([[34, 5], [37, 2], [55, 2], [58, 5]], 1.6, .6, .55), plate(32, 3, 4, 4, 1, .8), plate(56, 3, 4, 4, 1, .8),
     box(17, 2, 9, 5, 1, .95, .6), box(66, 2, 9, 5, 1, .95, .6),
     at(5, 8, laptop), at(58, 42, keys),
-    at(8, 58, charger), cable([[24, 64], [32, 61], [40, 66], [48, 60], [54, 63]]),
-    pen([8, 73], [52, 72]), plate(36, 52, 18, 16, 1, .06), paperclip(40, 54),
-    coin(84, 34, 2.6),
+    at(41, 58, charger), clothes(40, 54, 16, 18, 3, 3),
   ]),
+  clutter: sum([at(4, 56, shirt), at(74, 4, coins)]),
 }
 
 /** The bags in belt order: the first one reaches the scanner first. */
@@ -99,11 +99,29 @@ export function bagDensity(b: Bag): Float32Array {
     a = new Float32Array(b.w * b.h)
     for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
       const f = fabric(b, x, y)
-      if (f > 0) a[y * b.w + x] = f + b.density(x, y)
+      if (f > 0) a[y * b.w + x] = f + b.density(x, y) + b.clutter(x, y)
     }
     tables.set(b, a)
   }
   return a
+}
+
+/** One coarse site: the 2 × 2 cells from bag cell (x, y), and its density. */
+export interface Coarse { x: number; y: number; d: number }
+const coarse = new Map<Bag, Coarse[]>()
+/** The coarse sites of a bag's clutter: every 2 × 2 block whose centre the clutter covers, worked out once. */
+export function coarseOf(b: Bag): Coarse[] {
+  let list = coarse.get(b)
+  if (!list) {
+    list = []
+    for (let y = 0; y + 1 < b.h; y += 2) for (let x = 0; x + 1 < b.w; x += 2) {
+      const cx = x + .5, cy = y + .5, f = fabric(b, cx, cy)
+      // the clutter lies on top: its site shows the clutter over the bag's skin, whatever is packed under it
+      if (f > 0 && b.clutter(cx, cy) >= .04) list.push({ x, y, d: f + b.clutter(cx, cy) })
+    }
+    coarse.set(b, list)
+  }
+  return list
 }
 
 /** The four density steps: cloth, a solid body, two solids or a body and its rim, metal. */

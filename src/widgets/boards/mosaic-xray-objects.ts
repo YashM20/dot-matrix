@@ -4,7 +4,7 @@
  * at their walls and faint inside, cloth and paper faint.
  */
 import { clamp, len } from '../../engine/math'
-import { METAL, around, beads, box, disc, dome, plate, ring, rod, spots, stroke, sum, tube, type Dense, type Pt } from './mosaic-xray-draw'
+import { METAL, around, at, box, disc, dome, plate, ring, rod, spots, sprite, stroke, sum, tube, type Dense, type Pt } from './mosaic-xray-draw'
 
 /** A camera seen from above, lens up (44 × 31): body shell, grip, battery, board, sensor, and the lens's elements. */
 export const camera: Dense = sum([
@@ -116,20 +116,45 @@ export const keys: Dense = sum([
 ])
 
 // ── clutter ─────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Coins: bright discs with a milled rim, of three sizes. */
-export const coin = (cx: number, cy: number, r: number): Dense => sum([disc(cx, cy, r, .72), ring(cx, cy, r - .3, .7, .25)])
-/** A ballpoint pen from a to b: plastic barrel, the refill down its middle, the spring and the metal tip. */
-export const pen = (a: Pt, b: Pt): Dense => {
-  const l = len(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, p = (s: number): Pt => [a[0] + ux * s, a[1] + uy * s]
-  return sum([tube([a, b], 1.7, .55, .55), rod([p(3), p(l - 2)], .6, .35), beads([p(l - 8), p(l - 4)], 1, .45, .5), rod([p(l - 2), b], .7, .9), stroke([p(1), p(12)], .7, .5)])
-}
-/** A cable: copper cores bright inside a faint sheath. */
-export const cable = (pts: Pt[]): Dense => sum([stroke(pts, 1.6, .16), stroke(pts, .6, .4)])
+// The small stuff in the gaps (#514): hand-made bitmaps on the coarse lattice (`sprite`, one character per 2 × 2
+// cells), so each piece reads as itself at card size. Place them at even bag cells, so their sites sit on the lattice.
+/** A cable coiled up (24 × 22): two turns, the inner end crossing the outer turn (a step up there) down to its USB plug. */
+export const coil: Dense = sprite([
+  '  OOOOO     ',
+  ' O     O    ',
+  'O  OOO  O   ',
+  'O O   O O   ',
+  'O O   O O   ',
+  'O O   O O   ',
+  'O  O    O   ',
+  ' O  OOO#O   ',
+  '  OOOOO  O  ',
+  '          oo',
+  '          ##',
+])
+/** A stack of coins tipped over (14 × 22): three coins spilled down the bag, bright rims, a step up where two lie on each other. */
+const coin = sprite([' OOO ', 'O...O', 'O...O', 'O...O', ' OOO '])
+export const coins: Dense = sum([coin, at(4, 6, coin), at(0, 12, coin)])
+/** A ballpoint pen, tip down (8 × 46): the cap and its metal clip, the barrel round the refill, the grip, the metal tip. */
+export const pen: Dense = sprite([
+  ' OO ', 'OOO#', 'OoO#', 'OoO#', 'OoO#', 'OOO ',
+  ...Array.from({ length: 12 }, () => 'OoO '),
+  'O#O ', 'OOO ', 'O#O ', ' O  ', ' #  ',
+])
+/** A folded shirt, front up (34 × 18): its shoulders, the folds where the sleeves turn back, the collar's V, the placket and its buttons. */
+export const shirt: Dense = sprite([
+  'oooooOO:::OOooooo',
+  'o..o..OO:OO..o..o',
+  'o..o...OOO...o..o',
+  'o..o....o....o..o',
+  'o..o....#....o..o',
+  'o..o....o....o..o',
+  'o..o....#....o..o',
+  'o..o....o....o..o',
+  'ooooooooooooooooo',
+])
 /** A charger brick (16 × 11): case, transformer core, the two pins. */
 export const charger: Dense = sum([box(0, 0, 16, 11, 2, .5, .3), plate(4, 2.5, 6, 6, 1, .35), plate(15, 2.5, 3, 1.4, 0, .9), plate(15, 7, 3, 1.4, 0, .9)])
-/** A paperclip, its wire looped three times (5 × 14). */
-export const paperclip = (x: number, y: number): Dense =>
-  stroke([[x + 1, y + 10], [x + 1, y + 2], [x + 2.5, y], [x + 4, y + 2], [x + 4, y + 13], [x + 2.5, y + 14.5], [x, y + 13], [x, y + 4]], .75, .85)
 /** A phone (19 × 36): case, battery, board, the camera's lens rings. */
 export const phone: Dense = sum([
   box(0, 0, 19, 36, 3.5, .52, .12), box(2.5, 11, 14, 20, 1, .5, .34), plate(2.5, 3, 14, 7, 1, .16),
