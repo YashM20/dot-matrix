@@ -80,22 +80,25 @@ try {
   const hasPill = await p.js<boolean>(`!!${pill}?.querySelector('button[data-dot-focus="action"]')`)
   assert('the components board shows PILL with its ACTION button', hasPill)
   if (hasPill) {
-    await p.js(`${pill}.scrollIntoView({ block: 'center' }), ${pill}.querySelector('button[data-dot-focus="action"]').focus(), 1`)
+    // focus with no ring (its dashes follow the frame time), so only the press changes the drawing
+    await p.js(`${pill}.scrollIntoView({ block: 'center' }), ${pill}.querySelector('button[data-dot-focus="action"]').focus({ focusVisible: false }), 1`)
     const space = (type: 'keyDown' | 'keyUp', autoRepeat = false) => p.cdp('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32, autoRepeat })
     const drawn = () => p.js<number>(`(() => { const s = ${pill}.querySelector('.dot-svg'), c = ${pill}.querySelector('canvas'), d = s ? s.innerHTML : c ? c.toDataURL() : ''; let h = 0; for (let i = 0; i < d.length; i += 3) h = (h * 31 + d.charCodeAt(i)) | 0; return h })()`)
-    // a key that does nothing first, so the focus ring is already on and only the press changes the drawing
-    await p.key('Shift', 'ShiftLeft', 16); await sleep(500)
+    await sleep(500)
     const idle = await drawn()
     await space('keyDown'); await sleep(700)
     const down = await drawn()
     await space('keyDown', true); await sleep(600) // the key's auto-repeat changes nothing
     const still = await drawn()
+    await p.shot(join(OUT, 'held-key-down.png'))
     await space('keyUp'); await sleep(600)
     const up = await drawn()
-    await p.shot(join(OUT, 'held-key.png'))
+    await sleep(600)
+    const after = await drawn()
+    await p.shot(join(OUT, 'held-key-up.png'))
     assert('#524: a held Space presses a card button (PILL drops)', down !== idle)
     assert('#524: the button stays down while Space is held (1.3 s, through an auto-repeat)', still === down)
-    assert('#524: the button comes up when Space comes up', up === idle)
+    assert('#524: the button comes up when Space comes up, and stays up (no click follows the key)', up === idle && after === idle)
   }
   assert('no console errors or exceptions', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
 } finally { await p.close() }
