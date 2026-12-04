@@ -3,7 +3,8 @@
  * move the pointer) to move board time for every animated card at once; Space resumes from there.
  */
 import { useEffect, useState } from 'react'
-import { boardTime, resume, scrub, useXR } from './store'
+import { useXR } from './store'
+import { boardTime, resume, scrub } from './actions'
 import { BackIcon, ChevronRightIcon } from '../icons'
 
 export function TimeMachine() {

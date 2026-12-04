@@ -1,15 +1,16 @@
 /**
- * The one hook `DotWidget` calls for X-ray. While X-ray is off and nothing is soloed / muted it hands the
- * card's own `layers` function back untouched (same identity: same worker path, same frames) and no
- * renderer override, so an un-X-rayed card renders exactly as before.
+ * X-ray's per-card state, behind the `xray` flag (#539). `DotWidget` owns what every card needs (its key, the renderer
+ * override the palette and shell set for everyone, the mode the canvas reports) and mounts `XRayBridge` from a lazy
+ * chunk only while the flag is on: it reports whether this card is X-rayed and which layers solo / mute hides. With
+ * the flag off (the default) first load carries none of it, and an un-X-rayed card renders exactly as before: same
+ * `layers` identity, same worker path, same frames.
  */
-import { useCallback, useId, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo } from 'react'
 import type { Layer } from '../../engine'
 import type { WidgetContext } from '../../widgets/types'
 import { isXRay, useXR } from './store'
 
-const NONE: readonly number[] = []
-
+/** What `DotWidget` hands its canvas and the X-ray overlay. */
 export interface XRayHook {
   key: string
   on: boolean
@@ -20,20 +21,17 @@ export interface XRayHook {
   onMode: (mode: string) => void
   mode: () => string
 }
+/** What the bridge reports: X-rayed or not, and the layers solo / mute hides (undefined: none). */
+export interface XRayView { on: boolean; skip?: (i: number) => boolean }
 
-export function useXRay(layers: ((ctx: WidgetContext) => Layer[]) | undefined): XRayHook {
-  const key = useId()
-  const on = useXR(s => isXRay(s, key))
-  const solo = useXR(s => s.solo[key])
-  const muted = useXR(s => s.muted[key] ?? NONE)
-  const override = useXR(s => s.renderer)
-  const modeRef = useRef('svg')
-  const onMode = useCallback((m: string) => { modeRef.current = m }, [])
-  const mode = useCallback(() => modeRef.current, [])
-  const skip = useMemo(() => (solo !== undefined ? (i: number) => i !== solo : muted.length ? (i: number) => muted.includes(i) : () => false), [solo, muted])
-  const filtered = useMemo(() => {
-    if (!layers || (solo === undefined && !muted.length)) return layers
-    return (ctx: WidgetContext) => layers(ctx).filter((_, i) => !skip(i))
-  }, [layers, solo, muted, skip])
-  return { key, on, layers: filtered, skip, renderer: override === 'auto' ? undefined : override, onMode, mode }
+const NONE: readonly number[] = []
+
+export function XRayBridge({ xkey, onView }: { xkey: string; onView: (v: XRayView | null) => void }) {
+  const on = useXR(s => isXRay(s, xkey))
+  const solo = useXR(s => s.solo[xkey])
+  const muted = useXR(s => s.muted[xkey] ?? NONE)
+  const skip = useMemo(() => (solo !== undefined ? (i: number) => i !== solo : muted.length ? (i: number) => muted.includes(i) : undefined), [solo, muted])
+  useLayoutEffect(() => { onView({ on, skip }) }, [on, skip, onView])
+  useLayoutEffect(() => () => onView(null), [onView])
+  return null
 }

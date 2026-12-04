@@ -50,7 +50,7 @@ In the browser, the app rewrites these tags as you move between boards and widge
   - `seo-check.ts` plays `vercel.json` against `dist/` for every shape above and checks the app opens the right view on the ones that fall back.
 
 ## Feature flags
-Release flags live in `src/site/flags.ts`, one registry entry each (`id`, `default`, `description`). Pro (`?pro=1`, `src/site/pro.ts`) is a visitor preference and stays out of it. A flag's value, each step overriding the one before:
+Release flags live in `src/site/flags.ts`, one registry entry each (`id`, `default`, and its description as the line comment above it). Pro (`?pro=1`, `src/site/pro.ts`) is a visitor preference and stays out of it. A flag's value, each step overriding the one before:
 1. the registry default;
 2. the build value, `VITE_FLAG_<ID>`: `on` or `off` (`1` / `0` work too);
 3. the browser's saved overrides, `localStorage['dot480:flags']`.
