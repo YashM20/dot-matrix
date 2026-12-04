@@ -112,13 +112,13 @@
   "lv-crest": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "4613ae2a",
-    "dots": 1072
+    "hash": "688ef739",
+    "dots": 1095
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "d90fdf71",
-    "dots": 1108
+    "hash": "1aa71d88",
+    "dots": 1131
    }
   }
  }
