@@ -21,6 +21,18 @@
     "hash": "88f122f8",
     "dots": 2541
    }
+  },
+  "world-trail": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "e79cf422",
+    "dots": 1931
+   },
+   "t=1.3": {
+    "style": "squircle:2.00",
+    "hash": "6472514a",
+    "dots": 2003
+   }
   }
  }
 }
