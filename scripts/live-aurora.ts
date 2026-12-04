@@ -6,7 +6,7 @@
  * - Readouts: Kp in thirds (5-, 5, 5+), NOAA's level words, the slot time in UTC (the latest reads NOW).
  * - The one red: none below Kp 6-, some at Kp 7; a quiet night (Kp 1) still lights a faint arc over the peaks.
  * - Input: the slider maps the strip's columns to slots (left is three days back); the arrows step toward now on the
- *   right and Home is now; a tap goes back to now and a drag does not; a t = 0 probe changes nothing.
+ *   right and End is now (the value counts slots from three days back, so the schema's positive step holds); a tap goes back to now and a drag does not; a t = 0 probe changes nothing.
  * - Reduced motion: one still frame, the same whatever t says.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`auroraChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/live-aurora.ts`.
@@ -69,12 +69,13 @@ export function auroraChecks(assert: Assert): void {
   resetAurora()
   assert('aurora fixture: the same frame on every sample', hash(frame(0)) === hash(frame(0)))
   const c = card.controls![0]
-  assert('aurora keys: Home is now, End three days back, the right arrow steps toward now, the left back',
-    keyValue(c, 10, 'Home') === 0 && keyValue(c, 10, 'End') === 23 && keyValue(c, 10, 'ArrowRight') === 9 && keyValue(c, 10, 'ArrowLeft') === 11 && keyValue(c, 0, 'ArrowRight') === 0)
-  assert('aurora drag: the strip maps left to three days back and right to now', c.map!(3, 120, 0) === 23 && c.map!(141, 120, 0) === 0 && c.map!(72, 60, 0) === 12)
+  assert('aurora keys: End is now, Home three days back, the right arrow steps toward now, the left back; a positive step',
+    (c.step ?? 0) > 0 && card.defaults.slot === 23
+    && keyValue(c, 10, 'End') === 23 && keyValue(c, 10, 'Home') === 0 && keyValue(c, 10, 'ArrowRight') === 11 && keyValue(c, 10, 'ArrowLeft') === 9 && keyValue(c, 23, 'ArrowRight') === 23)
+  assert('aurora drag: the strip maps left to three days back and right to now', c.map!(3, 120, 0) === 0 && c.map!(141, 120, 0) === 23 && c.map!(72, 60, 0) === 11)
   // a tap: the slider jumped to slot 9 on the press; the release with no move shows now
   resetAurora()
-  const scene = (t: number, back: number, p: Pointer[]) => draw(ctxOf(t, { data: { back }, pointers: p })).map(l => l.field.text ?? '').join('|')
+  const scene = (t: number, slot: number, p: Pointer[]) => draw(ctxOf(t, { data: { slot }, pointers: p })).map(l => l.field.text ?? '').join('|')
   scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 9, [ptr({ down: false, tDown: 1, tUp: 1.1 })])
   const afterTap = scene(1.2, 9, [ptr({ down: false, tDown: 1, tUp: 1.1 })])
   // a drag: the slider moved during the press, so the release keeps the slot

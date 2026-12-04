@@ -7,8 +7,9 @@
  * one dot column per 3-hour slot, the slot on show in white; dotted guides mark midnight UTC.
  *
  * Input: drag across the card to scrub the three days and the curtain follows (it eases to each new Kp); a tap goes
- * back to now. Hovering the strip previews a slot's Kp and time. Keys: the arrows scrub a slot at a time, Home goes
- * to now, End to three days back. Reduced motion: a still curtain at the slot on show; scrubbing redraws it.
+ * back to now. Hovering the strip previews a slot's Kp and time. Keys: the arrows scrub a slot at a time (left is back
+ * in time), End goes to now, Home to three days back. The slider's value is the slot counted from three days back
+ * (23 = now), so the keys follow the strip. Reduced motion: a still curtain at the slot on show; scrubbing redraws it.
  * The tap and the easing are card state on the main thread (like the night city's switches), so the worker never
  * samples this card.
  */
@@ -59,12 +60,12 @@ export function resetAurora() { S.lastT = -Infinity; S.kp = NaN; S.nowFor = null
 const inBox = (x: number, y: number) => x >= BOX[0] && x <= BOX[0] + BOX[2] && y >= BOX[1] && y <= BOX[1] + BOX[3]
 /** The slot on show: the slider's, unless a tap since its last change asked for now. */
 const shownBack = (data: Record<string, number>) => {
-  const v = Math.round(data.back ?? 0)
-  return S.nowFor !== null && S.nowFor === v ? 0 : clamp(v, 0, LAST)
+  const v = Math.round(data.slot ?? LAST)
+  return S.nowFor !== null && S.nowFor === v ? 0 : LAST - clamp(v, 0, LAST)
 }
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext) {
-  const v = Math.round(ctx.data.back ?? 0)
+  const v = Math.round(ctx.data.slot ?? LAST)
   if (S.nowFor !== null && S.nowFor !== v) S.nowFor = null
   for (const p of ctx.pointers ?? []) {
     const key = `${p.id}:${p.tDown}`
@@ -113,7 +114,7 @@ function frame(ctx: WidgetContext): Layer[] {
     layer(T.text(slotTime(data.kpEnd ?? 0, read), 143, 0, { align: 'right' }), read === 0 ? 'idle' : 'value'),
   )
   out.push(...strip(data, back, peek))
-  const s = ui(ctx, 'back')
+  const s = ui(ctx, 'slot')
   if (s.focus) out.push(marching(rr(1, STRIP_TOP - 1, 142, BAR_BASE - STRIP_TOP + 3, 3), clock(s, ctx.t), 0))
   out.push(...liveFooter(data.kpStatus, 'NOAA SWPC'))
   return out
@@ -141,11 +142,10 @@ function strip(data: Record<string, number>, back: number, peek: number): Layer[
 }
 
 const controls: Control[] = [{
-  key: 'back', kind: 'slider', min: 0, max: LAST,
-  // a negative step, so the arrows read left as back in time and right toward now, and Home (the minimum) is now
-  step: -1, box: BOX, map: x => backAt(x),
-  label: 'Aurora, the last three days of Kp: drag or use the arrow keys to scrub, Home for now',
-  valueText: (v, data) => { const b = S.nowFor === Math.round(v) ? 0 : clamp(Math.round(v), 0, LAST), kp = kpOf(data, b), [d, s] = kpThirds(kp); return `${slotTime(data.kpEnd ?? 0, b).toLowerCase()}, Kp ${d}${s}, ${levelOf(kp).toLowerCase()}` },
+  // the value is the slot from three days back (23 = now), so the right arrow and End move toward now, like the strip
+  key: 'slot', kind: 'slider', min: 0, max: LAST, step: 1, box: BOX, map: x => LAST - backAt(x),
+  label: 'Aurora, the last three days of Kp: drag or use the arrow keys to scrub, End for now',
+  valueText: (v, data) => { const b = S.nowFor === Math.round(v) ? 0 : LAST - clamp(Math.round(v), 0, LAST), kp = kpOf(data, b), [d, s] = kpThirds(kp); return `${slotTime(data.kpEnd ?? 0, b).toLowerCase()}, Kp ${d}${s}, ${levelOf(kp).toLowerCase()}` },
 }]
 
 export const liveAurora: WidgetPreset = {
@@ -157,7 +157,7 @@ export const liveAurora: WidgetPreset = {
     { by: ['NOAA SWPC'], title: 'Planetary K-index from the NOAA Space Weather Prediction Center', source: 'https://www.swpc.noaa.gov/products/planetary-k-index', note: 'data, no endorsement implied' },
     { by: ['US Air Force'], title: 'Aurora above Bear Lake, Alaska (public domain photo)', source: 'https://commons.wikimedia.org/wiki/File:Polarlicht_2.jpg', note: 'mood only' },
   ],
-  defaults: { ...auroraSource.fixture, back: 0 }, controls,
+  defaults: { ...auroraSource.fixture, slot: LAST }, controls,
   layers: frame,
 }
 /** The scene's lattice rows, for checks. */
