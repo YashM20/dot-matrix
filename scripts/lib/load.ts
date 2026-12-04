@@ -13,7 +13,8 @@ const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); retu
 let sink = 0
 /** The reference loop: 1e6 steps, ~1.2 ms on the budget machine. */
 export const spin = () => { let s = 0; for (let i = 0; i < 1e6; i++) s += (i & 7) * .5; sink += s; return s }
-const SPIN_MS = 1.2
+/** `spin`'s time on the budget machine, in ms. */
+export const SPIN_MS = 1.2
 const timeSpin = () => { const a = performance.now(); spin(); return performance.now() - a }
 spin(); spin()
 /** One load sample in ms (a timed `spin`), for loops that interleave their own; `loadOf` turns samples into a factor. */

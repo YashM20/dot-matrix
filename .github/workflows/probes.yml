@@ -35,6 +35,9 @@ on:
       shots:
         description: 'Comma list of route@width[@theme] screenshots, e.g. /browse/@1280,/@390@light'
         default: ''
+      boards:
+        description: 'Boards the card-tap probe opens with every live card timed, e.g. kinetic,desk (empty = every board, one card each)'
+        default: ''
       lighthouse:
         description: 'Lighthouse on the SEO routes (scripts/ci/lighthouse.ts): build, live, both or none (a dispatch skips it unless asked)'
         default: none
@@ -71,6 +74,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       probes: ${{ steps.pick.outputs.probes }}
+      boards: ${{ steps.pick.outputs.boards }}
       shards: ${{ steps.matrix.outputs.shards }}
       lh_matrix: ${{ steps.pick.outputs.lh_matrix }}
     steps:
@@ -109,17 +113,21 @@ jobs:
           ACTION: ${{ github.event.action }}
           LABEL: ${{ github.event.label.name }}
           ASKED: ${{ inputs.probes }}
+          ASKED_BOARDS: ${{ inputs.boards }}
           ASKED_LH: ${{ inputs.lighthouse }}
           LH_ROUTES: ${{ inputs.lighthouse_routes }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-probes') }}
           LH_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'lighthouse') }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then probes="$ASKED"; why="asked for: $ASKED"
+          boards=""
+          if [ "$EVENT" = workflow_dispatch ]; then probes="$ASKED"; why="asked for: $ASKED"; boards="$ASKED_BOARDS"
           elif [ "$EVENT" = push ]; then probes=all; why="push to main: every probe"
           elif [ "$ACTION" = labeled ] && [ "$LABEL" = lighthouse ]; then probes=none; why="lighthouse label: Lighthouse only"
           elif [ "$FULL_LABEL" = true ]; then probes=all; why="the PR has the full-probes label: every probe"
           else probes=$(./node_modules/.bin/tsx scripts/ci/affected.ts --base HEAD^1); why="the probes this PR's changes reach (above)"
           fi
+          # the boards card-tap times card by card (#522): the ones the PR's files reach; none on a full run (every board, one card)
+          if [ "$EVENT" = pull_request ] && [ "$probes" != all ] && [ "$probes" != none ]; then boards=$(./node_modules/.bin/tsx scripts/ci/affected.ts --base HEAD^1 --boards); fi
 
           # Lighthouse: main pushes run the full SEO set across 4 shards; PRs run the 3-route mobile check only when
           # site/perf/SEO files change or the PR has the `lighthouse` label; dispatches run when asked.
@@ -151,11 +159,12 @@ jobs:
             lh_why='PR touches site/perf/SEO files (3 mobile routes)'
           fi
 
-          echo "probes: $probes ($why)"
+          echo "probes: $probes ($why); card-tap boards: ${boards:-every board}"
           echo "lighthouse: $lh_why"
-          echo "**Probes:** $probes ($why)" >> "$GITHUB_STEP_SUMMARY"
+          echo "**Probes:** $probes ($why). **card-tap boards:** ${boards:-every board}" >> "$GITHUB_STEP_SUMMARY"
           echo "**Lighthouse:** $lh_why" >> "$GITHUB_STEP_SUMMARY"
           echo "probes=$probes" >> "$GITHUB_OUTPUT"
+          echo "boards=$boards" >> "$GITHUB_OUTPUT"
           echo "lh_matrix=$lh_matrix" >> "$GITHUB_OUTPUT"
 
       # which shards have work (a bad name fails here, before any shard starts)
@@ -163,6 +172,7 @@ jobs:
         id: matrix
         env:
           PROBES: ${{ steps.pick.outputs.probes }}
+          CARD_BOARDS: ${{ steps.pick.outputs.boards }}
           PROBE_REPEAT: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat || '1' }}
         # a plain assignment, so a refusal (a bad name, a repeat past 40 minutes) fails this step with its message
         run: |
@@ -218,6 +228,7 @@ jobs:
       - name: Probes
         env:
           PROBES: ${{ needs.build.outputs.probes }}
+          CARD_BOARDS: ${{ needs.build.outputs.boards }}
           PROBE_REPEAT: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat || '1' }}
         run: ./node_modules/.bin/tsx scripts/ci/probes.ts --shard ${{ matrix.shard }} --only "$PROBES"
 

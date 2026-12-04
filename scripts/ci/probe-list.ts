@@ -10,6 +10,7 @@
  * `$BASE` in an argument becomes the preview's URL; `$HOST` the same without the trailing slash.
  */
 import { boardIds } from '../../src/widgets/manifest'
+import { cardTapSecs } from './card-tap-plan'
 
 export type Probe = {
   name: string
@@ -30,6 +31,10 @@ export type Probe = {
 const sliceOf = <T>(items: readonly T[], i: number, n: number): T[] => items.filter((_, k) => k % n === i - 1)
 const MOBILE_BOARD_SLICES = 6
 const CSP_SLICES = 5
+
+const HAS_CARD_BOARDS = Boolean((process.env.CARD_BOARDS ?? '').trim())
+const CARD_TAP_S = await cardTapSecs()
+const CARD_TAP_SLICES = 3
 
 export const PROBES: Probe[] = [
   // editor (split into 3 desktop + 3 phone/landscape slices, ~45-60 s each)
@@ -128,6 +133,13 @@ export const PROBES: Probe[] = [
   { name: 'viewport-frames-sq-390-w', group: 'viewport-frames', secs: 56, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'worker'], timeoutMin: 6 },
   { name: 'viewport-frames-sq-390-m', group: 'viewport-frames', secs: 57, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'main'], timeoutMin: 6 },
   { name: 'viewport-frames-sc', group: 'viewport-frames', secs: 61, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'scenes'], timeoutMin: 6 },
+  // card-tap (#522): on a card PR (CARD_BOARDS set) runs those boards per-card; on a full run splits all boards into 3 slices
+  ...(HAS_CARD_BOARDS
+    ? [{ name: 'card-tap', secs: CARD_TAP_S, exclusive: true, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: Math.max(8, Math.ceil(CARD_TAP_S * 2 / 60)) }]
+    : Array.from({ length: CARD_TAP_SLICES }, (_, k): Probe => ({
+        name: `card-tap-${k + 1}`, group: 'card-tap', secs: Math.ceil(CARD_TAP_S / CARD_TAP_SLICES) + 6, exclusive: true,
+        args: ['scripts/site/card-tap.ts', '$BASE', '--slice', `${k + 1}/${CARD_TAP_SLICES}`], timeoutMin: 8,
+      }))),
   { name: 'card-time', secs: 48, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
 ]
 
