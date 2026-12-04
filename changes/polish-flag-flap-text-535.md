@@ -1,0 +1,2 @@
+visitor: The FLAG card's 480 is set in big bold letters that bend with the cloth, and the FLAP card's split-flap tiles now show their plates, the split and the falling leaf.
+engineering: PHYSICS FLAG gets a 6 × 11 two-stroke print on a 22-column cloth, fold shading that dims the print instead of shrinking it and a calmer wave; KINETIC FLAP draws each module as a tall tile on lattice 2 with a plate, a split row and a leaf that folds over it (#535).
