@@ -7,6 +7,7 @@
  *
  *   npx tsx scripts/ci/probes.ts --shard 2 [--only browse,a11y|all]   run shard 2 (only the named probes in it)
  *   npx tsx scripts/ci/probes.ts --only browse,a11y                   run the named probes, any shard
+ *   npx tsx scripts/ci/probes.ts --only workshop --repeat 20          run each picked probe 20 times (a flake hunt, #523)
  *   npx tsx scripts/ci/probes.ts --matrix [--only browse,a11y|all]    print the shards with work, as JSON: [1,3]
  *   npx tsx scripts/ci/probes.ts --list                               print the table
  *
@@ -32,6 +33,8 @@ const only = onlyArg === '' || onlyArg === 'all' ? undefined : onlyArg === 'none
 const unknown = only?.filter(n => !PROBES.some(p => p.name === n)) ?? []
 if (unknown.length) { console.error(`unknown probe(s): ${unknown.join(', ')} (known: ${PROBES.map(p => p.name).join(', ')})`); process.exit(2) }
 const shard = opt('--shard') ? Number(opt('--shard')) : undefined
+/** Runs of each picked probe (`--repeat`, or `$PROBE_REPEAT` from the dispatch's `repeat` input): a flake shows as failed runs. */
+const repeat = Math.max(1, Math.min(50, Math.floor(Number(opt('--repeat') ?? process.env.PROBE_REPEAT) || 1)))
 const chosen = PROBES.filter(p => !only || only.includes(p.name))
 const packed = only ? packShards(chosen) : undefined
 const shardOf = (p: (typeof PROBES)[number]) => packed?.get(p.name) ?? p.shard
@@ -58,7 +61,7 @@ const run = (p: (typeof PROBES)[number]) => new Promise<number | null>(resolve =
 })
 
 try {
-  for (const p of picked) {
+  for (const p of picked.flatMap(p => Array<typeof p>(repeat).fill(p))) {
     console.log(gh ? `::group::${p.name}` : `\n── ${p.name} ──`)
     const t = Date.now()
     const code = await run(p)
@@ -73,6 +76,7 @@ try {
   server?.stop()
 }
 
+if (repeat > 1) for (const p of picked) { const mine = rows.filter(r => r.name === p.name); console.log(`${p.name}: ${mine.filter(r => r.ok).length} of ${mine.length} runs passed`) }
 const table = ['| probe | result | seconds |', '| --- | --- | ---: |', ...rows.map(r => `| ${r.name} | ${r.ok ? 'pass' : '**FAIL**'} | ${r.secs} |`)].join('\n')
 console.log(`\n${table}`)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Probes${shard ? `, shard ${shard}` : ''}\n\n${table}\n\n`)

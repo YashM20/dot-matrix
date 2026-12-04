@@ -42,6 +42,9 @@ on:
       lighthouse_runs:
         description: 'Lighthouse runs per route and form; the median-TBT run is reported'
         default: '1'
+      repeat:
+        description: 'Run each picked probe this many times (1 to 50), to show a flaky probe is stable'
+        default: '1'
 
 permissions:
   contents: read
@@ -140,6 +143,7 @@ jobs:
       - name: Probes
         env:
           PROBES: ${{ needs.build.outputs.probes }}
+          PROBE_REPEAT: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat || '1' }}
         run: pnpm exec tsx scripts/ci/probes.ts --shard ${{ matrix.shard }} --only "$PROBES"
 
       # the probes' own captures, to look at when one fails

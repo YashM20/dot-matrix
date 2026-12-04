@@ -6,7 +6,13 @@
  *    and a tap breaks it.
  * Skips with a notice when no Chrome is found; exits non-zero on any ✗. Closes Chrome and the preview server.
  * (It was the materials board's probe until that board was removed, #378.)
+ *
+ * Every step runs under a deadline (`step`, 20 s, 45 s for the first page): a stalled page or Chrome fails that step
+ * with its name instead of holding the CI shard. `WORKSHOP_STALL=<step name>` hangs that step on purpose, to check the
+ * deadline (#523). Read the kintsugi break by polling: a slow runner draws the card a few frames a second, and a tap
+ * stays down until the card drew it (src/hooks/useControlInput.ts, `TAP_FRAMES`, up to 500 ms).
  *   npx tsx scripts/workshop-browser.ts
+ *   WORKSHOP_STALL='kintsugi: tap' npx tsx scripts/workshop-browser.ts   fails in 20 s, naming the step
  */
 import { findChrome, launch, serveDist, sleep, type Page } from './lib/cdp'
 import { flakeHash } from '../src/widgets/boards/workshop-frost'
@@ -19,6 +25,18 @@ let failures = 0
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} workshop-browser: ${name}${detail ? ` — ${detail}` : ''}`); if (!ok) failures++ }
 const server = await serveDist(PORT)
 let page: Page | null = null
+
+/** A step's deadline (ms): a stall fails the step by name, well inside the probe runner's 5 minutes. */
+const STEP_MS = 20_000
+class Stall extends Error {}
+/** Runs `fn` as the named step; rejects with a `Stall` naming it after `ms`. `WORKSHOP_STALL` hangs one step in the page. */
+async function step<T>(name: string, fn: () => Promise<T>, ms = STEP_MS): Promise<T> {
+  const t0 = Date.now()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Stall(`step "${name}" stalled: no answer in ${ms / 1000} s`)), ms) })
+  const run = process.env.WORKSHOP_STALL === name ? async () => { await page?.js('new Promise(() => {})'); return fn() } : fn
+  try { return await Promise.race([run(), deadline]) } finally { clearTimeout(timer); if (Date.now() - t0 > ms / 2) console.log(`  slow step "${name}": ${Date.now() - t0} ms`) }
+}
 
 const card = (id: string) => `document.querySelector('[data-card-id="${id}"]')`
 /** Client point of card cell (cx, cy) on the card's dot surface. */
@@ -56,53 +74,68 @@ const fps = async (p: Page, where: string) => console.log(`  ${where}: ${(await 
 try {
   // ── workshop: a swipe on every card; the frost and kintsugi runs through their probe globals (`?probe=1`) ──
   const workshop = async () => {
-    page = await launch(W, H)
-    const q = page
-    await q.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true })
-    await q.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    await q.cdp('Page.navigate', { url: `${server.url}workshop/?probe=1` })
-    check('touch: /workshop/ opens with the frost', await q.waitFor(`!!${card('mat-frost')}?.querySelector('canvas, svg')`, 30000))
+    const q = page = await step('launch Chrome', () => launch(W, H), 45_000)
+    const opened = await step('open /workshop/', async () => {
+      await q.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: true })
+      await q.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+      await q.cdp('Page.navigate', { url: `${server.url}workshop/?probe=1` })
+      return q.waitFor(`!!${card('mat-frost')}?.querySelector('canvas, svg')`, 30000)
+    }, 45_000)
+    check('touch: /workshop/ opens with the frost', opened)
     await sleep(1500)
-    await center(q, 'mat-frost'); await fps(q, 'workshop (touch, the frost in view)')
+    await step('frost: frame rate', async () => { await center(q, 'mat-frost'); await fps(q, 'workshop (touch, the frost in view)') })
     {
       let same = true, detail = ''
-      for (const id of ['mat-frost', 'mat-ice', 'mat-kintsugi', 'mat-fold']) {
+      for (const id of ['mat-frost', 'mat-ice', 'mat-kintsugi', 'mat-fold']) await step(`${id}: swipe`, async () => {
         await center(q, id)
         const d0 = await dataOf(q), [x, y] = await at(q, id, 72, 100)
         await q.touch(Array.from({ length: 14 }, (_, i) => [[x, y - i * 14]] as [number, number][]))
         await sleep(500)
         if (await dataOf(q) !== d0) { same = false; detail = id }
-      }
+      })
       check('every workshop card (touch): a vertical swipe never changes data', same, detail)
     }
     // ── the frost window: two pristine flakes, bit for bit across engines ──
     {
-      const ready = await q.waitFor('!!globalThis.__frost', 15000)
+      const ready = await step('frost: probe hooks', () => q.waitFor('!!globalThis.__frost', 15000))
       const node = [flakeHash(2), flakeHash(9)]
-      const chrome = ready ? await q.js<number[]>('[__frost.hash(2), __frost.hash(9)]') : []
+      const chrome = ready ? await step('frost: hashes', () => q.js<number[]>('[__frost.hash(2), __frost.hash(9)]')) : []
       check('frost: two snowflakes hash the same in Chrome and Node (pristine runs, bit for bit)', ready && chrome.join() === node.join(), `node ${node.map(h => h.toString(16)).join(' ')}, chrome ${chrome.map(h => h.toString(16)).join(' ')}`)
     }
     // ── the kintsugi plate: pristine breaks bit for bit; the plate's tap ──
     {
-      const ready = await q.waitFor('!!globalThis.__kintsugi', 15000)
+      const ready = await step('kintsugi: probe hooks', () => q.waitFor('!!globalThis.__kintsugi', 15000))
       const node = [breakHash(0, 0), breakHash(0, 2), breakHash(5, 1)]
-      const chrome = ready ? await q.js<number[]>('[__kintsugi.hash(0, 0), __kintsugi.hash(0, 2), __kintsugi.hash(5, 1)]') : []
+      const chrome = ready ? await step('kintsugi: hashes', () => q.js<number[]>('[__kintsugi.hash(0, 0), __kintsugi.hash(0, 2), __kintsugi.hash(5, 1)]')) : []
       check('kintsugi: three pristine breaks hash the same in Chrome and Node (bit for bit)', ready && chrome.join() === node.join(), `node ${node.map(h => h.toString(16)).join(' ')}, chrome ${chrome.map(h => h.toString(16)).join(' ')}`)
-      await center(q, 'mat-kintsugi')
-      const [x, y] = await at(q, 'mat-kintsugi', 72, 30)
-      await q.touch(Array.from({ length: 14 }, (_, i) => [[x, y + i * 14]] as [number, number][]))
-      await sleep(500)
-      const swiped = await q.js<string>('__kintsugi.mode()')
-      await center(q, 'mat-kintsugi')
-      const [tx, ty] = await at(q, 'mat-kintsugi', 90, 60)
-      await q.tap(tx, ty); await sleep(400)
-      const taps = await q.js<number>('__kintsugi.taps()')
-      check('mat-kintsugi: a vertical swipe leaves the plate pristine; a tap breaks it (a live break)', swiped === 'pristine' && taps >= 1, `after the swipe ${swiped}, taps ${taps}${taps >= 1 ? '' : `; ${await evlog(q)}`}`)
+      // the swipe must not break the plate. Its world may still go live: the moves a touch makes after it turned into a
+      // scroll, and before the browser cancels it, track a finger that is not down, and a moving pointer forks the
+      // world (the #500 flake). A live world with no tap draws the pristine plate, so count breaks, not the mode
+      const swiped = await step('kintsugi: swipe', async () => {
+        await center(q, 'mat-kintsugi')
+        const [x, y] = await at(q, 'mat-kintsugi', 72, 30)
+        await q.touch(Array.from({ length: 14 }, (_, i) => [[x, y + i * 14]] as [number, number][]))
+        await sleep(500)
+        return q.js<[number, string]>('[__kintsugi.taps(), __kintsugi.mode()]')
+      })
+      const tapped = await step('kintsugi: tap', async () => {
+        await center(q, 'mat-kintsugi')
+        const [tx, ty] = await at(q, 'mat-kintsugi', 90, 60)
+        await q.tap(tx, ty)
+        // the break shows on the card's next drawn frame: poll for it (the #494 flake read once, 400 ms after the tap)
+        await q.waitFor('__kintsugi.taps() >= 1', 4000)
+        return q.js<[number, string]>('[__kintsugi.taps(), __kintsugi.mode()]')
+      })
+      const ok = swiped[0] === 0 && tapped[0] >= 1
+      check('mat-kintsugi: a vertical swipe leaves the plate unbroken; a tap breaks it (a live break)', ok, `after the swipe ${swiped[0]} taps (${swiped[1]}), after the tap ${tapped[0]} (${tapped[1]})${ok ? '' : `; ${await step('kintsugi: event log', () => evlog(q))}`}`)
     }
     check('workshop touch: no console errors', q.logs.length === 0, q.logs.slice(0, 3).join(' | '))
     await q.close(); page = null
   }
   await workshop()
+} catch (e) {
+  if (!(e instanceof Stall)) throw e
+  check('every step answers in time', false, e.message)
 } finally {
   if (page) await page.close()
   server.stop()
