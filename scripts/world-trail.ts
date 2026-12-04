@@ -1,20 +1,19 @@
 /**
- * Bakes the mountain trail card's terrain (#465): one small elevation tile per peak and its trail, packed into
+ * Bakes the mountain trail card's terrain (#465): one small elevation tile per peak (Mount Fuji) and its trail, packed into
  * `src/widgets/boards/world-trail-data.ts`. Run once by hand; the card never fetches anything.
  *
  * Elevation: SRTM 1 arc-second (NASA / USGS, public domain), as the Skadi tiles of the Terrain Tiles open dataset on AWS.
  * Trails: OpenStreetMap (© OpenStreetMap contributors, ODbL), one route or a few ways per peak, fetched from Overpass.
  *
  *   curl -sSO https://s3.amazonaws.com/elevation-tiles-prod/skadi/N35/N35E138.hgt.gz
- *   curl -sSO https://s3.amazonaws.com/elevation-tiles-prod/skadi/N46/N46W123.hgt.gz
  *   curl -sS -A terrain-bake --data-urlencode 'data=[out:json];relation(19354640);out geom;' https://overpass-api.de/api/interpreter -o fuji.json
  *   curl -sS -A terrain-bake --data-urlencode 'data=[out:json];way(id:110252407,110253559);out geom;' https://overpass-api.de/api/interpreter -o fuji5.json
- *   curl -sS -A terrain-bake --data-urlencode 'data=[out:json];way(id:30096614,147104091,491976960);out geom;' https://overpass-api.de/api/interpreter -o helens.json
- *   pnpm exec tsx scripts/world-trail.ts <dir with those four files>
+ *   pnpm exec tsx scripts/world-trail.ts <dir with those three files>
  *
  * Heights: an N × N grid, north up, metres. Packed one character a sample (the `PACK` alphabet): the zigzag step
  * from the sample on the left (the row above, for a row's first sample), in 4 m units, at most ±31; each step is
- * taken from the value decoded so far, so rounding never adds up. Trails: grid x, y pairs in tenths of a cell.
+ * taken from the value decoded so far, so rounding never adds up. Trails: grid x, y in tenths of a cell and the
+ * distance walked to that point in metres, measured along the full OSM line (its switchbacks are finer than the grid).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -33,7 +32,6 @@ interface PeakSpec {
 }
 const PEAKS: PeakSpec[] = [
   { id: 'fuji', name: 'MOUNT FUJI', summit: 'KENGAMINE', summitM: 3776, trail: 'YOSHIDA TRAIL', place: 'JAPAN', lat: 35.372, lon: 138.731, km: 15, tile: 'N35E138.hgt.gz', osm: 'fuji.json', route: 'relation', lead: { file: 'fuji5.json', ids: [110252407, 110253559] } },
-  { id: 'helens', name: 'MOUNT ST. HELENS', summit: 'CRATER RIM', summitM: 2549, trail: 'MONITOR RIDGE', place: 'USA', lat: 46.18, lon: -122.19, km: 9, tile: 'N46W123.hgt.gz', osm: 'helens.json', route: 'ways' },
 ]
 
 // ── the elevation tile ───────────────────────────────────────────────────────
@@ -105,6 +103,12 @@ function chain(ways: LL[][], h: Hgt): LL[] {
   }
   return path
 }
+/** Great-circle metres between two points (haversine). */
+function metres(a: LL, b: LL): number {
+  const r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r
+  const s = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2
+  return 2 * 6371008 * Math.asin(Math.sqrt(s))
+}
 function ends2(ways: LL[][], p: LL) { let n = 0; for (const w of ways) { if (near(w[0], p)) n++; if (near(w[w.length - 1], p)) n++ } return n }
 
 function trail(p: PeakSpec, h: Hgt): number[] {
@@ -119,13 +123,15 @@ function trail(p: PeakSpec, h: Hgt): number[] {
     path = lead.concat(path.slice(k))
   }
   const f = frame(p), out: number[] = []
-  let last: [number, number] | null = null
-  for (const q of path) {
+  let last: [number, number] | null = null, walked = 0, started = false
+  path.forEach((q, i) => {
+    if (i && started) walked += metres(path[i - 1], q)
     const g = f.toGrid(q.lat, q.lon)
-    if (g[0] < 0 || g[1] < 0 || g[0] > N - 1 || g[1] > N - 1) continue
-    if (last && Math.hypot(g[0] - last[0], g[1] - last[1]) < .6) continue
-    out.push(Math.round(g[0] * 10), Math.round(g[1] * 10)); last = g
-  }
+    if (g[0] < 0 || g[1] < 0 || g[0] > N - 1 || g[1] > N - 1) return
+    started = true
+    if (last && Math.hypot(g[0] - last[0], g[1] - last[1]) < .6 && i < path.length - 1) return
+    out.push(Math.round(g[0] * 10), Math.round(g[1] * 10), Math.round(walked)); last = g
+  })
   return out
 }
 
@@ -134,8 +140,7 @@ const blocks: string[] = []
 for (const p of PEAKS) {
   const h = readHgt(join(dir, p.tile)), hs = heights(p, h), tr = trail(p, h)
   let top = 0; for (const v of hs) top = Math.max(top, v)
-  const f = frame(p), [tl, to] = [tr.length / 2, (() => { let d = 0; for (let i = 2; i < tr.length; i += 2) d += Math.hypot(tr[i] - tr[i - 2], tr[i + 1] - tr[i - 1]) / 10; return d * f.cell })()]
-  console.log(`${p.id}: top ${Math.round(top)} m, trail ${tl} points, ${to.toFixed(2)} km in the window`)
+  console.log(`${p.id}: top ${Math.round(top)} m, trail ${tr.length / 3} points, ${(tr[tr.length - 1] / 1000).toFixed(2)} km walked`)
   blocks.push(`  {
     id: '${p.id}', name: '${p.name}', summit: '${p.summit}', summitM: ${p.summitM}, trail: '${p.trail}', place: '${p.place}', lat: ${p.lat}, lon: ${p.lon}, km: ${p.km},
     heights: '${pack(hs)}',
@@ -144,7 +149,7 @@ for (const p of PEAKS) {
 }
 const file = `/**
  * Terrain for the mountain trail card (#465), baked by \`scripts/world-trail.ts\`; don't edit by hand. Heights are SRTM
- * 1 arc-second (NASA / USGS, public domain), trails from OpenStreetMap (© OpenStreetMap contributors, ODbL). Format
+ * 1 arc-second (NASA / USGS, public domain), the trail from OpenStreetMap (© OpenStreetMap contributors, ODbL). Format
  * in the script's header. Lazy: only the WORLD board's chunk imports it.
  */
 export const TRAIL_N = ${N}, TRAIL_Q = ${Q}

@@ -17,10 +17,12 @@ export interface Peak {
   top: number; low: number
   /** The highest grid cell. */
   summit: Pt
-  /** The trail in grid cells, its distance (m) and height (m) at each point. */
+  /** The trail in grid cells, the distance walked (m, along the real trail) and the height (m) at each point. */
   path: Pt[]; dist: number[]; elev: number[]
   /** Per grid cell, how much it stands above (ridge, > 0) or sinks below (gully, < 0) the ground around it, -1…1. */
   relief: Float32Array
+  /** The same at the scale of one cell's neighbours: the erosion lines of the cone. */
+  fine: Float32Array
 }
 
 const peaks = new Map<string, Peak>()
@@ -36,16 +38,19 @@ export function peakOf(id: string): Peak {
   let top = -1e9, low = 1e9, summit: Pt = [0, 0]
   for (let i = 0; i < h.length; i++) { if (h[i] > top) { top = h[i]; summit = [i % N, Math.floor(i / N)] } low = Math.min(low, h[i]) }
   const cell = (data.km * 1000) / N, path: Pt[] = [], dist: number[] = [], elev: number[] = []
-  for (let i = 0; i < data.path.length; i += 2) path.push([data.path[i] / 10, data.path[i + 1] / 10])
-  let d = 0
-  path.forEach((q, i) => { if (i) d += Math.hypot(q[0] - path[i - 1][0], q[1] - path[i - 1][1]) * cell; dist.push(d) })
+  for (let i = 0; i < data.path.length; i += 3) { path.push([data.path[i] / 10, data.path[i + 1] / 10]); dist.push(data.path[i + 2]) }
   const relief = new Float32Array(N * N)
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     let sum = 0, n = 0
     for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const u = x + i, w = y + j; if ((i || j) && u >= 0 && w >= 0 && u < N && w < N) { sum += h[w * N + u]; n++ } }
     relief[y * N + x] = Math.max(-1, Math.min(1, (h[y * N + x] - sum / n) / (cell * .35)))
   }
-  p = { data, h, cell, top, low, summit, path, dist, elev, relief }
+  const fine = new Float32Array(N * N)
+  for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+    const i = y * N + x, m = (h[i - 1] + h[i + 1] + h[i - N] + h[i + N]) / 4
+    fine[i] = Math.max(-1, Math.min(1, (h[i] - m) / (cell * .06)))
+  }
+  p = { data, h, cell, top, low, summit, path, dist, elev, relief, fine }
   for (const q of path) elev.push(heightAt(p, q[0], q[1]))
   peaks.set(id, p)
   return p
@@ -59,22 +64,25 @@ export function heightAt(p: Peak, x: number, y: number): number {
 }
 /** Relief (ridge > 0, gully < 0) at grid point (x, y), nearest cell. */
 export const reliefAt = (p: Peak, x: number, y: number) => p.relief[Math.max(0, Math.min(N - 1, Math.round(y))) * N + Math.max(0, Math.min(N - 1, Math.round(x)))]
+/** Fine relief at (x, y), bilinear: gullies one or two cells wide. */
+export function fineAt(p: Peak, x: number, y: number): number {
+  const cx = Math.max(0, Math.min(N - 1.001, x)), cy = Math.max(0, Math.min(N - 1.001, y)), i = Math.floor(cx), j = Math.floor(cy), fx = cx - i, fy = cy - j, f = p.fine
+  return (f[j * N + i] * (1 - fx) + f[j * N + i + 1] * fx) * (1 - fy) + (f[(j + 1) * N + i] * (1 - fx) + f[(j + 1) * N + i + 1] * fx) * fy
+}
 /**
- * Is (x, y) in the shadow of the terrain under a sun `sun` (unit vector: east, north, up)? Marches toward the sun a
- * grid cell a step and reports how deep under the ray the ground rises, 0 (lit) … 1 (deep shadow).
+ * How deep (x, y) sits in the terrain's shadow under a sun `sun` (unit vector: east, north, up), 0 (lit) … 1: marches
+ * toward the sun 1.5 grid cells a step until the ray clears the summit or leaves the tile.
  */
-export function shadowAt(p: Peak, x: number, y: number, sun: [number, number, number], exag: number): number {
-  const l = Math.hypot(sun[0], sun[1]) || 1, dx = sun[0] / l, dy = -sun[1] / l, rise = (sun[2] / l) * p.cell / exag
-  let z = heightAt(p, x, y) + 2, deep = 0
-  for (let s = 1; s < N; s++) {
-    const u = x + dx * s, w = y + dy * s
-    if (u < 0 || w < 0 || u > N - 1 || w > N - 1) break
-    z += rise
-    if (z > p.top) break
+export function shadowAt(p: Peak, x: number, y: number, sun: readonly number[], exag: number): number {
+  const l = Math.hypot(sun[0], sun[1]) || 1, st = 1.5, dx = (sun[0] / l) * st, dy = (-sun[1] / l) * st, rise = ((sun[2] / l) * p.cell * st) / exag
+  let z = heightAt(p, x, y) + 3, deep = 0, u = x, w = y
+  for (let s = 0; s < 90; s++) {
+    u += dx; w += dy; z += rise
+    if (z > p.top || u < 0 || w < 0 || u > N - 1 || w > N - 1) break
     const over = heightAt(p, u, w) - z
-    if (over > 0) { deep = Math.max(deep, Math.min(1, over / 60)); if (deep >= 1) break }
+    if (over > deep) { deep = over; if (deep >= 40) return 1 }
   }
-  return deep
+  return deep / 40
 }
 /** Unit normal at (x, y), heights times `exag`: x east, y north, z up. */
 export function normalAt(p: Peak, x: number, y: number, exag = 1): [number, number, number] {

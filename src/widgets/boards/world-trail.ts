@@ -1,128 +1,145 @@
 /**
- * World board, card 04 (#465): MOUNTAIN TRAIL. One real peak in tilted relief and the trail up it. The terrain is
- * baked from SRTM (`./world-trail-data.ts`), drawn on a coarse lattice and hillshaded under a low sun; the trail is a
- * bright dotted line and the hiker on it is the card's one red. Under the map, the trail's elevation profile.
+ * World board, card 04 (#465): MOUNTAIN TRAIL. Mount Fuji from the north-north-east in dot relief, and the Yoshida
+ * Trail from the Subaru Line 5th Station to the crater rim. The terrain is SRTM, baked by `scripts/world-trail.ts`
+ * (`./world-trail-data.ts`); `./world-trail-scene.ts` lights it. Under the map, the trail's elevation profile.
+ *
+ * Nobody touching it: the sun crosses in 30 s (the shading and cast shadows move with it), cloud shadows drift over
+ * the cone, and a hiker walks the trail to the top in 24 s, rests, and starts again. The hiker is the card's one red;
+ * the profile cursor is white. Input: drag the profile (or the arrow keys on it) to move the hiker; drag the map (or
+ * the arrow keys on it) to move the sun. The first touch of either hands it to the visitor. Under reduced motion the
+ * card is a still at mid-morning with the hiker past the 7th station, and input moves that still.
+ *
+ * A frame is a pure function of `t` and `data` (no card state), so the sampling worker can draw it too.
  */
-import type { Field, Layer, Tone } from '../../engine/types'
-import { latticeGrid } from '../../engine/sampler/gridSampler'
+import type { Control } from '../../engine/context'
+import type { Layer } from '../../engine/types'
 import { layer, type WidgetPreset } from '../types'
+import { clock, marching, rr, ui } from '../dot-controls'
 import { T, grouped, tile, type Pt } from './world-kit'
-import { fitView, heightAt, normalAt, peakOf, project, reliefAt, shadowAt, type Peak, type Projected, type View } from './world-trail-terrain'
+import { heightAt } from './world-trail-terrain'
+import { COLS, LAT, ROWS, TOP, sceneOf, terrainLayer, type Scene } from './world-trail-scene'
 
-/** Terrain lattice: sites 2 cells apart from row TOP down. */
-const LAT = 2, TOP = 16
-const SUB = latticeGrid({ cols: 144, rows: 144 }, LAT, [0, TOP])
+const SUN_S = 30, WALK_S = 24, REST_S = 4
+/** The still under reduced motion: sun phase and the share of the trail walked. */
+const STILL = { sun: .3, walk: .62 }
+const MAP: [number, number, number, number] = [0, TOP, 144, ROWS * LAT]
+/** The profile's box: the hiker's height and the climb so far on its top row, the ground under the trail below. */
+const PY = TOP + ROWS * LAT + 3, PB = 130, PROFILE: [number, number, number, number] = [0, PY - 1, 144, PB - PY + 2]
 
-export interface TrailLook { peak: string; view: 'oblique' | 'plan'; az: number; tilt: number; exag: number; contours: number; rows: number; dist?: number; zoom?: number; sunEl?: number }
-
-/** A lattice layer from per-site values and tones (index into `tones`, -1 = none). */
-function siteLayer(cols: number, rows: number, val: Float32Array, tone: Int8Array, tones: Tone[], origin: [number, number]): Layer {
-  const sub = latticeGrid({ cols: 144, rows: 144 }, LAT, origin)
-  const at = (u: number, v: number) => { const c = Math.round(u * (sub.cols - 1)), r = Math.round(v * (sub.rows - 1)); return c >= 0 && r >= 0 && c < cols && r < rows ? r * cols + c : -1 }
-  const field: Field = (u, v) => { const k = at(u, v); return k < 0 || tone[k] < 0 ? 0 : val[k] }
-  return { field, lattice: LAT, origin, toneOf: (_, u, v) => { const k = at(u, v); return k < 0 || tone[k] < 0 ? undefined : tones[tone[k]] } }
+const ease = (u: number) => u * u * (3 - 2 * u)
+/** The sun's phase and the share walked this frame: the visitor's values, else the attract loop (or the still). */
+function now(t: number, data: Record<string, number>, still: boolean) {
+  const loop = t % (WALK_S + REST_S)
+  const sun = (data.sun ?? -1) >= 0 ? data.sun : still ? STILL.sun : (t / SUN_S) % 1
+  const walk = (data.walk ?? -1) >= 0 ? data.walk : still ? STILL.walk : Math.min(1, ease(Math.min(1, loop / WALK_S)) * 1.0001)
+  return { sun, walk }
 }
 
-const TONES: Tone[] = ['faint', 'mid', 'idle', 'value']
-/** The hillshaded terrain: tone and size from the light, minor contours every 100 m as mid lines, every 500 m brighter. */
-function terrain(p: Peak, pr: Projected, look: TrailLook, sun: [number, number, number], knock: (k: number) => boolean): Layer {
-  const { cols, rows } = pr.view, n = cols * rows, val = new Float32Array(n), tone = new Int8Array(n).fill(-1)
-  const I = look.contours || 1e9, hs = new Float32Array(n).fill(NaN)
-  for (let k = 0; k < n; k++) if (pr.gx[k] === pr.gx[k]) hs[k] = heightAt(p, pr.gx[k], pr.gy[k])
-  let dmin = Infinity, dmax = -Infinity
-  for (let k = 0; k < n; k++) if (hs[k] === hs[k]) { dmin = Math.min(dmin, pr.depth[k]); dmax = Math.max(dmax, pr.depth[k]) }
-  for (let k = 0; k < n; k++) {
-    if (hs[k] !== hs[k] || knock(k)) continue
-    const x = pr.gx[k], y = pr.gy[k], [nx, ny, nz] = normalAt(p, x, y, look.exag)
-    const lam = Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]) * (1 - .75 * shadowAt(p, x, y, sun, look.exag))
-    const far = look.view === 'plan' ? 0 : (pr.depth[k] - dmin) / Math.max(1e-6, dmax - dmin)
-    let v = Math.max(0, Math.min(1, (.1 + .95 * lam ** 1.3 + .22 * reliefAt(p, x, y)) * (1 - .25 * far)))
-    let t = v >= .5 ? 2 : v >= .26 ? 1 : 0
-    if (look.contours > 0) {
-      const band = Math.floor(hs[k] / I), r = k + 1, d = k + cols
-      const edge = (q: number) => q < n && hs[q] === hs[q] && Math.floor(hs[q] / I) !== band
-      const er = k % cols < cols - 1 && edge(r), ed = edge(d)
-      if (er || ed) {
-        const major = Math.floor(Math.max(hs[k], hs[er ? r : d]) / I) % 5 === 0
-        if (major) { t = 2; v = .72 } else { t = 1; v = .46 }
-      }
-    }
-    val[k] = Math.max(.12, v); tone[k] = t
-  }
-  return siteLayer(cols, rows, val, tone, TONES, [0, TOP])
+/** The point on the trail `d` metres along it (grid cells) and its height. */
+function along(s: Scene, d: number): { x: number; y: number; z: number } {
+  const p = s.peak, n = p.dist.length
+  let i = 1
+  while (i < n - 1 && p.dist[i] < d) i++
+  const f = Math.max(0, Math.min(1, (d - p.dist[i - 1]) / Math.max(1e-6, p.dist[i] - p.dist[i - 1])))
+  const x = p.path[i - 1][0] + (p.path[i][0] - p.path[i - 1][0]) * f, y = p.path[i - 1][1] + (p.path[i][1] - p.path[i - 1][1]) * f
+  return { x, y, z: heightAt(p, x, y) }
+}
+/** A grid point on screen (card cells), or null where the ground in front hides it. */
+function onScreen(s: Scene, x: number, y: number, z: number): Pt | null {
+  const [sx, sy, d] = s.pr.project(x, y, z), ix = Math.round(sx), iy = Math.round(sy)
+  if (ix < 0 || iy < 0 || ix >= COLS || iy >= ROWS || d > s.pr.depth[iy * COLS + ix] + 4) return null
+  return [sx * LAT, TOP + sy * LAT]
 }
 
-const km = (m: number) => `${(m / 1000).toFixed(1)} KM`
-export function trailCard(id: string, look: TrailLook): WidgetPreset {
-  return {
-    id, name: 'Mountain Trail', label: 'MOUNTAIN TRAIL', group: 'composite', ...tile,
-    layers: ctx => {
-      const p = peakOf(look.peak), t = ctx.t, plan = look.view === 'plan'
-      const home: View = plan
-        ? { az: Math.PI, tilt: Math.PI / 2 - 1e-3, cols: SUB.cols, rows: look.rows, cx: 0, cy: 0, scale: 1, exag: 1, dist: 1e5 }
-        : { az: look.az, tilt: look.tilt, cols: SUB.cols, rows: look.rows, cx: 0, cy: 0, scale: 1, exag: look.exag, dist: look.dist ?? 150 }
-      const pr = project(p, fitView(p, home, 0, plan ? 0 : 7, plan ? 0 : look.zoom ?? 1.6))
-      // the sun: low, from the viewer's left round behind the viewer to the right, every 30 s (east is on the left
-      // of a camera standing north), so the faces in view are lit from the side the sun shows on
-      const phase = plan ? .3 : ((t / 30) % 1), sAz = look.az + Math.PI / 2 + .3 - (Math.PI + .6) * phase, sEl = (look.sunEl ?? .42) + .2 * Math.sin(Math.PI * phase)
-      const sun: [number, number, number] = [Math.sin(sAz) * Math.cos(sEl), Math.cos(sAz) * Math.cos(sEl), Math.sin(sEl)]
-
-      // the trail on screen (card cells), kept where the ground in front doesn't hide it
-      const cols = pr.view.cols, trail: Pt[] = [], along: number[] = []
-      let last: Pt | null = null
-      p.path.forEach((q, i) => {
-        const [sx, sy, d] = pr.project(q[0], q[1], p.elev[i]), ix = Math.round(sx), iy = Math.round(sy)
-        if (ix < 0 || iy < 0 || ix >= cols || iy >= pr.view.rows || d > pr.depth[iy * cols + ix] + 4) { last = null; return }
-        const c: Pt = [sx * LAT, TOP + sy * LAT]
-        if (!last || Math.hypot(c[0] - last[0], c[1] - last[1]) >= 2.6) { trail.push(c); along.push(p.dist[i]); last = c }
-      })
-      const total = p.dist[p.dist.length - 1], walk = .62, hk = along.findIndex(d => d >= walk * total), hiker = trail[Math.max(0, hk)]
-      // terrain sites under the trail and the hiker step aside, so the line reads on any slope
-      const near = (k: number) => {
-        const x = (k % cols) * LAT, y = TOP + Math.floor(k / cols) * LAT
-        if (hiker && Math.hypot(x - hiker[0], y - hiker[1]) < 3.4) return true
-        for (const q of trail) if (Math.abs(x - q[0]) < 1.6 && Math.abs(y - q[1]) < 1.6) return true
-        return false
-      }
-      const out: Layer[] = [terrain(p, pr, look, sun, near)]
-
-      if (!plan) {
-        // the sun's track over the peak and the sun on it
-        const arc: Pt[] = [], cx = 72, cy = TOP + 62, rx = 66, ry = 54
-        for (let a = -1.3; a <= 1.3 + 1e-9; a += .065) arc.push([cx + rx * Math.sin(a), cy - ry * Math.cos(a)])
-        const sa = -1.3 + 2.6 * phase, sp: Pt = [cx + rx * Math.sin(sa), cy - ry * Math.cos(sa)]
-        const sky = arc.filter(q => { const k = Math.round((q[1] - TOP) / LAT) * cols + Math.round(q[0] / LAT); return !(pr.gx[k] === pr.gx[k]) && Math.hypot(q[0] - sp[0], q[1] - sp[1]) > 5 })
-        out.push(layer(T.dots(sky, .7), 'faint'))
-        const sk = Math.round((sp[1] - TOP) / LAT) * cols + Math.round(sp[0] / LAT)
-        if (!(pr.gx[sk] === pr.gx[sk])) out.push(layer(T.dots([sp], 4.2), 'value'), layer(T.dotRing(sp[0], sp[1], 4.6, { spacing: 2.2, size: .7 }), 'idle'))
-      }
-      out.push(layer(T.dots(trail, 1.2), 'value'))
-      if (hiker) out.push(layer(T.dots([hiker], 3.6), 'active'))
-      // the summit: a tick and its height in 5 × 7 type
-      const [ssx, ssy] = pr.project(p.summit[0], p.summit[1], p.top), sx = ssx * LAT, sy = TOP + ssy * LAT
-      const label = grouped(p.data.summitM)
-      const lx = sx + 5 + T.size(label)[0] > 143 ? sx - 5 - T.size(label)[0] : sx + 5
-      out.push(layer(T.dots([[sx, sy - 3], [sx, sy - 5.2], [sx, sy - 7.4]], .9), 'value'), layer(T.text(label, lx, sy - 11), 'value'))
-
-      // header
-      out.push(layer(T.text(p.data.name, 1, 10), 'value'), layer(T.text(p.data.place, 143, 10, { align: 'right' }), 'mid'))
-      // the elevation profile: the ground under the trail, the walked part brighter, a white cursor at the hiker
-      const py = TOP + look.rows * LAT + 3, ph = 130 - py, e0 = Math.min(...p.elev), e1 = Math.max(...p.elev)
-      const fill: Pt[] = [], walked: Pt[] = [], ahead: Pt[] = []
-      const elevAt = (d: number) => { let i = 1; while (i < p.dist.length - 1 && p.dist[i] < d) i++; const f = (d - p.dist[i - 1]) / Math.max(1e-6, p.dist[i] - p.dist[i - 1]); return p.elev[i - 1] + (p.elev[i] - p.elev[i - 1]) * Math.max(0, Math.min(1, f)) }
-      const cur = 1 + Math.round(walk * 71) * 2
-      for (let x = 1; x <= 143; x += 2) {
-        const top = Math.round((py + ph - 1 - ((elevAt(((x - 1) / 142) * total) - e0) / Math.max(1, e1 - e0)) * (ph - 3)) / 2) * 2
-        ;(x <= cur ? walked : ahead).push([x, top])
-        for (let y = top + 2; y <= py + ph; y += 2) if (x !== cur) fill.push([x, y])
-      }
-      const curTop = walked[walked.length - 1][1]
-      out.push(layer(T.dots(fill, .8), 'faint'), layer(T.dots(ahead, 1.3), 'mid'), layer(T.dots(walked.filter(q => q[0] !== cur), 1.3), 'idle'))
-      out.push(layer(T.dots(Array.from({ length: Math.floor((py + ph - curTop) / 2) + 1 }, (_, j): Pt => [cur, curTop + j * 2]), 1.1), 'value'))
-      const here = elevAt(walk * total)
-      out.push(layer(T.text(`${grouped(here)} M`, 1, py), 'value'))
-      out.push(layer(T.text(p.data.trail, 1, 135), 'idle'), layer(T.text(`${(walk * total / 1000).toFixed(1)}/${km(total)}`, 143, 135, { align: 'right' }), 'mid'))
-      return out
-    },
+/** The trail as dots 2.6 cells apart on screen, each with the distance walked to it (cached: the camera never moves). */
+let trailDots: { at: Pt; d: number }[] | null = null
+function trailOf(s: Scene) {
+  if (trailDots) return trailDots
+  const out: { at: Pt; d: number }[] = [], total = s.peak.dist[s.peak.dist.length - 1]
+  let last: Pt | null = null
+  for (let d = 0; d <= total; d += 15) {
+    const q = along(s, d), c = onScreen(s, q.x, q.y, q.z)
+    if (!c) { last = null; continue }
+    if (!last || Math.hypot(c[0] - last[0], c[1] - last[1]) >= 2.6) { out.push({ at: c, d }); last = c }
   }
+  return (trailDots = out)
+}
+
+const skip = new Uint8Array(COLS * ROWS)
+/** Lattice sites within `r` cells of a card point. */
+function clearAround(p: Pt, r: number) {
+  for (let j = Math.floor((p[1] - r - TOP) / LAT); j <= Math.ceil((p[1] + r - TOP) / LAT); j++) for (let i = Math.floor((p[0] - r) / LAT); i <= Math.ceil((p[0] + r) / LAT); i++)
+    if (i >= 0 && j >= 0 && i < COLS && j < ROWS && Math.hypot(i * LAT - p[0], TOP + j * LAT - p[1]) < r) skip[j * COLS + i] = 1
+}
+
+/** The sun's track across the sky and the sun on it, where no ground stands in front. */
+function sky(s: Scene, phase: number): Layer[] {
+  const cx = 72, cy = TOP + 60, rx = 64, ry = 50, a = (u: number) => -1.25 + 2.5 * u, ground = (q: Pt) => {
+    const k = Math.round((q[1] - TOP) / LAT) * COLS + Math.round(q[0] / LAT)
+    return k >= 0 && k < COLS * ROWS && s.pr.gx[k] === s.pr.gx[k]
+  }
+  const sun: Pt = [cx + rx * Math.sin(a(phase)), cy - ry * Math.cos(a(phase))], track: Pt[] = []
+  for (let u = 0; u <= 1.0001; u += .025) { const q: Pt = [cx + rx * Math.sin(a(u)), cy - ry * Math.cos(a(u))]; if (!ground(q) && Math.hypot(q[0] - sun[0], q[1] - sun[1]) > 6) track.push(q) }
+  const out = [layer(T.dots(track, .7), 'faint')]
+  if (!ground(sun)) out.push(layer(T.dots([sun], 4.2), 'value'), layer(T.dotRing(sun[0], sun[1], 4.8, { spacing: 2.2, size: .7 }), 'idle'))
+  return out
+}
+
+/** The elevation profile under the map, its readout row, and the cursor at the hiker. */
+function profile(s: Scene, walk: number): Layer[] {
+  const p = s.peak, total = p.dist[p.dist.length - 1], e0 = p.elev[0], e1 = Math.max(...p.elev), top = PY + 9
+  const ground: Pt[] = [], walked: Pt[] = [], ahead: Pt[] = [], cur = 1 + Math.round(walk * 71) * 2
+  let curTop = PB
+  for (let x = 1; x <= 143; x += 2) {
+    const e = along(s, ((x - 1) / 142) * total).z, y = Math.round((PB - ((e - e0) / Math.max(1, e1 - e0)) * (PB - top)) / 2) * 2
+    if (x === cur) { curTop = y; continue }
+    ;(x < cur ? walked : ahead).push([x, y])
+    for (let yy = y + 2; yy <= PB; yy += 2) ground.push([x, yy])
+  }
+  const here = along(s, walk * total).z
+  return [
+    layer(T.dots(ground, .8), 'faint'), layer(T.dots(ahead, 1.3), 'mid'), layer(T.dots(walked, 1.3), 'idle'),
+    layer(T.dots(Array.from({ length: Math.floor((PB - curTop) / 2) + 1 }, (_, j): Pt => [cur, curTop + j * 2]), 1.3), 'value'),
+    layer(T.dots(Array.from({ length: Math.floor((curTop - top) / 2) }, (_, j): Pt => [cur, top + j * 2]), .7), 'value'),
+    layer(T.text(`${grouped(here)} M`, 1, PY), 'value'),
+    layer(T.text(`+${grouped(Math.max(0, here - e0))} M`, 143, PY, { align: 'right' }), 'mid'),
+  ]
+}
+
+const km = (m: number) => (m / 1000).toFixed(1)
+const walkText = (v: number) => { const s = sceneOf(), total = s.peak.dist[s.peak.dist.length - 1]; return `${km(v * total)} of ${km(total)} km, ${grouped(along(s, v * total).z)} m up` }
+const sunText = (v: number) => (v < .2 ? 'early morning, sun in the east' : v < .4 ? 'morning sun' : v < .6 ? 'midday sun' : v < .8 ? 'afternoon sun' : 'evening, sun in the west')
+const controls: Control[] = [
+  { key: 'walk', kind: 'slider', min: 0, max: 1, step: .01, box: PROFILE, label: 'Hiker on the Yoshida Trail', map: x => (x - 1) / 142, valueText: walkText },
+  { key: 'sun', kind: 'slider', min: 0, max: 1, step: .02, box: MAP, label: 'Sun', map: x => x / 143, valueText: sunText },
+]
+
+export const worldTrail: WidgetPreset = {
+  id: 'world-trail', name: 'Mountain Trail', label: 'MOUNTAIN TRAIL', group: 'composite', ...tile, animated: true, controls,
+  defaults: { walk: -1, sun: -1 },
+  credit: [
+    { by: ['NASA', 'USGS'], title: 'SRTM 1 arc-second elevation (public domain)', source: 'https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-srtm-1', note: 'the terrain, from the Terrain Tiles open dataset on AWS' },
+    { by: ['OpenStreetMap contributors'], title: '© OpenStreetMap contributors (ODbL)', source: 'https://www.openstreetmap.org/copyright', note: 'the Yoshida Trail' },
+  ],
+  layers: ctx => {
+    const s = sceneOf(), still = !!ctx.reducedMotion, t = still ? 0 : ctx.t, { sun, walk } = now(t, ctx.data, still)
+    const p = s.peak, total = p.dist[p.dist.length - 1], dots = trailOf(s), h = along(s, walk * total), hiker = onScreen(s, h.x, h.y, h.z)
+    skip.fill(0)
+    for (const q of dots) clearAround(q.at, 1.6)
+    if (hiker) clearAround(hiker, 3.6)
+    const out: Layer[] = [terrainLayer(s, sun, t, skip), ...sky(s, sun)]
+    out.push(layer(T.dots(dots.filter(q => q.d > walk * total).map(q => q.at), 1.1), 'idle'), layer(T.dots(dots.filter(q => q.d <= walk * total).map(q => q.at), 1.2), 'value'))
+    if (hiker) out.push(layer(T.dots([hiker], 3.6), 'active'))
+    // the summit: a tick and its height in 5 × 7 type
+    // the summit's height on the name row, a tick over the summit pointing at it
+    const [sx, sy] = (() => { const [x, y] = s.pr.project(p.summit[0], p.summit[1], p.top); return [x * LAT, TOP + y * LAT] })()
+    out.push(layer(T.dots([[sx, sy - 3], [sx, sy - 5.2]], .9), 'value'))
+    out.push(layer(T.text(p.data.name, 1, 10), 'value'), layer(T.text(`${grouped(p.data.summitM)} M`, 143, 10, { align: 'right' }), 'idle'))
+    out.push(...profile(s, walk))
+    out.push(layer(T.text(p.data.trail, 1, 135), 'idle'), layer(T.text(`${km(walk * total)}/${km(total)} KM`, 143, 135, { align: 'right' }), 'mid'))
+    const w = ui(ctx, 'walk'), u = ui(ctx, 'sun')
+    if (w.focus) out.push(marching(rr(1, PB + 2, 141, 0, 0), clock(w, ctx.t), 0))
+    if (u.focus) out.push(marching(rr(1, TOP + ROWS * LAT, 141, 0, 0), clock(u, ctx.t), 0))
+    return out
+  },
 }
