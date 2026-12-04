@@ -1,2 +1,2 @@
 visitor: The CROWD card's fans now look like people: heads over their cards, a near row of fans who throw their arms up in the wave, and floodlights on the roof.
-engineering: KINETIC CROWD gets a head over every card, hands on near standing fans, depth by row, a near tier of busts on a 2-cell lattice that joins the wave, floodlight banks on the roof, and checks for each in scripts/kinetic-crowd.ts (#513, #520).
+engineering: KINETIC CROWD gets a head over every card, depth by row, a near tier of busts on a 2-cell lattice that cheers as the wave passes, floodlight banks on the roof, checks for each in scripts/kinetic-crowd.ts, and a sampler note on odd-eighth site coordinates (#513, #520).
