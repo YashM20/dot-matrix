@@ -78,7 +78,7 @@ export function attractFrame(t: number): Frame {
 // ── the live game ───────────────────────────────────────────────────────────────────────────────────────────────────
 type Mode = 'attract' | 'play'
 const S = {
-  mode: 'attract' as Mode, lastT: 0, inputT: 0, wait: false, rx: EYE.x, ry: EYE.y, vx: 0, vy: 0, ax: EYE.x, ay: EYE.y,
+  mode: 'attract' as Mode, lastT: 0, inputT: 0, wait: false, rx: EYE.x as number, ry: EYE.y as number, vx: 0, vy: 0, ax: EYE.x as number, ay: EYE.y as number,
   sel: -1, prog: 0, marked: false, lockT: -1, holding: false, holdT: 0, dead: [-1, -1, -1], bu: null as null | { x: number; y: number; t: number },
   energy: 5, charge: 0, low: 0, lastAim: [NaN, NaN] as [number, number], pressedStill: false,
 }
