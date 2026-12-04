@@ -122,14 +122,15 @@ function input(ctx: WidgetContext) {
     }
     const d = S.drags.get(p.id)
     if (d) { release(d, p.x, p.y, t, clocked, rm); S.drags.delete(p.id); S.taps.add(key) }
-    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key)) { press(pick(deskControls, p.x, p.y), t, clocked, rm); S.taps.add(key) }
+    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key)) { if (clocked) press(pick(deskControls, p.x, p.y), t, clocked, rm); S.taps.add(key) }
   }
   for (const [id, d] of S.drags) if (!seenIds.has(id)) { release(d, -1, -1, t, clocked, rm); S.drags.delete(id); S.taps.add(d.key) }
   if (S.taps.size > 32) S.taps.clear()
-  // Space / Enter on PRINT or TEAR (a key press: a pointer press already counted)
+  // Space / Enter on PRINT or TEAR (a key press: a pointer press already counted). In a still the clock stands, so
+  // there a press is only the button's value going up, which a pointer press sets too (like OPTICS)
   for (const key of ['print', 'tear'] as const) {
     const on = (ctx.data[key] ?? 0) >= .5, mine = ctx.focus === key || ctx.pressed === key
-    if (on && !S.held[key] && mine && ctx.focus === key && !(ctx.pointers ?? []).some(p => p.down || t - p.tDown < .35)) press(key, t, clocked, rm)
+    if (on && !S.held[key] && mine && (!clocked || !(ctx.pointers ?? []).some(p => p.down || t - p.tDown < .35))) press(key, t, clocked, rm)
     S.held[key] = on
   }
 }
@@ -139,7 +140,7 @@ function press(key: string | null | undefined, t: number, clocked: boolean, rm: 
 }
 function release(d: Drag, x: number, y: number, t: number, clocked: boolean, rm: boolean) {
   if (d.dy >= TEAR_DY) tear(t, !clocked && rm)
-  else if (d.dy < 2 && t - d.t0 < .5 && x >= 0) press(pick(deskControls, x, y), t, clocked, rm)
+  else if (clocked && d.dy < 2 && t - d.t0 < .5 && x >= 0) press(pick(deskControls, x, y), t, clocked, rm)
 }
 /** Under reduced motion the host runs the clock while a receipt the visitor asked for prints (#495). */
 export const deskPlaying = () => S.wait || (S.live && S.lastT - S.t0 < planOf(formAt(S.k0)).end + .2)

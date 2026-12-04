@@ -120,6 +120,11 @@ export function deskChecks(assert: Assert): void {
   assert('desk: reduced motion holds a still of a finished receipt', still === hash(frame(7, { reducedMotion: true })) && !deskPlaying())
   frame(0, { reducedMotion: true, data: { print: 1 }, focus: 'print' })
   assert('desk: under reduced motion PRINT asks for the clock', deskPlaying())
+  resetDesk(); frame(0, { reducedMotion: true })
+  frame(0, { reducedMotion: true, data: { print: 1 }, pressed: 'print', pointers: [pointer(70, 137, true, 0)] })
+  frame(0, { reducedMotion: true, pointers: [pointer(70, 137, false, 0, 0)] })
+  assert('desk: under reduced motion a click on PRINT asks for the clock too, once', deskPlaying() && deskState().wait)
+  resetDesk(); frame(0, { reducedMotion: true }); frame(0, { reducedMotion: true, data: { print: 1 }, focus: 'print' })
   let t = 30, n = 0
   while (deskPlaying() && n++ < 400) { frame(t, { reducedMotion: true, playing: true }); t += .1 }
   assert('desk: the clock runs until the receipt is out, then the card is a still again', !deskPlaying() && n < 400 && deskState().k0 === 1, `${n} frames`)
