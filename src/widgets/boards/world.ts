@@ -1,7 +1,8 @@
 /**
  * Board — World (#130): live world data on the Earth in dots. The ISS on a dot globe or map with its ground track
  * (wheretheiss.at, `./world-iss.ts`), the past day's M2.5+ earthquakes on a dot map (USGS, `./world-quakes.ts`), and
- * day and night worked out on the device from the clock (below). The day and night line is shading on every globe and
+ * day and night worked out on the device from the clock (below), and Mount Fuji's Yoshida Trail in dot relief
+ * (`./world-trail.ts`, #465). The day and night line is shading on every globe and
  * map: land and sea dots step down in tone and size from day through twilight to night. Each card spends the board's
  * one red on the thing it is about: the ISS, the newest quake, the Sun.
  *
@@ -15,6 +16,7 @@ import { layer, type WidgetPreset } from '../types'
 import { liveFooter } from './live-foot'
 import { worldIss } from './world-iss'
 import { worldQuakes } from './world-quakes'
+import { worldTrail } from './world-trail'
 import { LAND_CREDIT, T, earth, feeds, landInDaylight, latText, lonText, mapSites, onMap, target, tile, utcNow, type FlatMap } from './world-kit'
 
 export const worldSources = [feeds.iss, feeds.quakes]
@@ -44,5 +46,5 @@ export const worldDayNight: WidgetPreset = {
   },
 }
 
-export { worldIss, worldQuakes }
-export const worldBoard = [worldIss, worldQuakes, worldDayNight]
+export { worldIss, worldQuakes, worldTrail }
+export const worldBoard = [worldIss, worldQuakes, worldDayNight, worldTrail]

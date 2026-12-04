@@ -263,6 +263,7 @@ export const catalog: readonly CatalogRow[] = [
   ['world-iss', '14p4fx7m', 'world'],
   ['world-quakes', '5wje9xbw', 'world'],
   ['world-daynight', 'z7ybwwt8', 'world'],
+  ['world-trail', 'p9mkab8s', 'world'],
   ['tree-timelines', 'mj9wjw68', 'tree'],
   ['frames-rain', '2zm3qaqb', 'frames'],
   ['frames-city', '4pj395sn', 'frames'],
