@@ -170,10 +170,14 @@ export function liveAt(s: Float32Array): { b: Break; beat: Beat } {
   for (let j = 0; j < s[1]; j++) b = breakOf(b, [s[4 + 2 * j], s[5 + 2 * j]], hash32(KIN.seed, 977, j))
   return { b: b!, beat: beatAt(b!, s[0]) }
 }
-/** On the frame a tap forks the world: note which pristine plate it broke (the breaks struck by then). */
+/**
+ * On the frame of the first tap: note which pristine plate it broke (the breaks struck by then). Not on the frame the
+ * world went live: a hover or a swipe's stray moves fork it too, and a plate noted then would lose the breaks struck
+ * between that and the tap (#523).
+ */
 function noteFork(w: World, t: number): void {
   const s = w.live
-  if (s[2] >= 0) return
+  if (s[2] >= 0 || s[1] < 1) return
   const u = t + KIN.offset, p = mod(u, CYCLE), k = Math.floor(p / KIN.slot)
   s[2] = Math.floor(u / CYCLE)
   s[3] = p >= KIN.breaks * KIN.slot ? 0 : k + (p - k * KIN.slot >= KIN.strike ? 1 : 0)
@@ -186,6 +190,8 @@ export function shadeBreak(b: Break, beat: Beat, close: number, L: Light): Shade
   return shadePlate({ b, beat, close, L, before, cracked, mended, plain, box: BOX, seed: KIN.seed, drift: KIN.drift, front: KIN.front })
 }
 
+/** Frames the card sampled (the browser probe logs it when a tap does not break the plate). */
+let sampled = 0
 export const matKintsugi: WidgetPreset = {
   ...tile, id: 'mat-kintsugi', name: 'Kintsugi',
   credit: { by: ['Matthias Müller', 'Nuttapong Chentanez', 'Tae-Yong Kim'], title: 'Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions', source: 'https://doi.org/10.1145/2461912.2461934', note: 'the impact-aligned shard pattern' },
@@ -193,6 +199,7 @@ export const matKintsugi: WidgetPreset = {
   controls: [{ key: 'k', kind: 'button', box: [KIN.cx - KIN.R, KIN.cy - KIN.R, 2 * KIN.R, 2 * KIN.R], label: 'Strike the plate here' }],
   layers: ctx => {
     if (IN_WORKER) throw new Error('mat-kintsugi keeps its live state on the main thread')
+    sampled++
     const w = kintsugiWorld(), s = worldAt(w, ctx.t, tapInput(ctx)), live = w.mode !== 'pristine'
     if (live) noteFork(w, ctx.t)
     const t = ctx.reducedMotion ? 0 : ctx.t
@@ -216,7 +223,7 @@ export function breakHash(c: number, b: number): number {
   return fnvBytes(f.shard, fnvBytes(f.order))
 }
 if (typeof location !== 'undefined' && /[?&]probe=1(&|$)/.test(location.search)) {
-  (globalThis as { __kintsugi?: unknown }).__kintsugi = { mode: () => kintsugiWorld().mode, taps: () => kintsugiWorld().mode === 'pristine' ? 0 : kintsugiWorld().live[1], hash: breakHash }
+  (globalThis as { __kintsugi?: unknown }).__kintsugi = { mode: () => kintsugiWorld().mode, taps: () => kintsugiWorld().mode === 'pristine' ? 0 : kintsugiWorld().live[1], frames: () => sampled, hash: breakHash }
 }
 
 export const kintsugiHooks = { KIN, CYCLE, plateMask, breakOf, pristineBreak, beatAt, pristineAt, liveAt, kintsugiWorld, breakHash, shadeBreak, BAND, seamTone }

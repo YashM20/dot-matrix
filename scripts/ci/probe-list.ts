@@ -68,15 +68,17 @@ export const PROBES: Probe[] = [
 
 /** A partial run's shards: the picked probes, longest first, each into the first shard with room (first-fit
  *  decreasing). A shard holds `max(MIN_SHARD_SECS, the longest pick)`, so the run lasts about as long as its longest
- *  probe on as few runners as fit. A full run keeps the hand-balanced `shard` column. */
+ *  probe on as few runners as fit. A full run keeps the hand-balanced `shard` column. `repeat` runs each probe that
+ *  many times in its shard, so a probe costs `secs × repeat`. */
 const MIN_SHARD_SECS = 150
-export function packShards(picked: Probe[]): Map<string, number> {
-  const cap = Math.max(MIN_SHARD_SECS, ...picked.map(p => p.secs))
+export function packShards(picked: Probe[], repeat = 1): Map<string, number> {
+  const cost = (p: Probe) => p.secs * repeat
+  const cap = Math.max(MIN_SHARD_SECS, ...picked.map(cost))
   const bins: number[] = [], out = new Map<string, number>()
   for (const p of [...picked].sort((a, b) => b.secs - a.secs || a.name.localeCompare(b.name))) {
-    let i = bins.findIndex(used => used + p.secs <= cap)
+    let i = bins.findIndex(used => used + cost(p) <= cap)
     if (i < 0) i = bins.push(0) - 1
-    bins[i] += p.secs
+    bins[i] += cost(p)
     out.set(p.name, i + 1)
   }
   return out
