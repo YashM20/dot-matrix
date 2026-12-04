@@ -77,10 +77,15 @@ export function panelLayers(s: Lift, v: PanelView): Layer[] {
   const u = v.motion ? Math.min(1, s.roll / .28) : 1
   out.push(layer(T.dots(numeral(s.prev, s.shown, u, s.dir), DIGIT * .85, `floor ${s.shown}`, 0), 'value'))
   // the strip: chosen floors white, your call red, the rest dim (lit while the visitor picks)
+  // one layer per tone (the sampler pays per layer)
+  const byTone = new Map<Tone, { sites: [number, number][]; words: string[] }>()
   for (let f = 0; f < FLOORS; f++) {
     const [x, y] = stripAt(f), chosen = s.riders.includes(f) || s.calls.includes(f)
     const tone: Tone = s.you === f ? 'active' : chosen ? 'value' : v.picking ? (v.blink ? 'idle' : 'mid') : 'faint'
-    out.push(layer(dotText(String(f), x, y, { px: 1, size: 1, gap: 1 }), tone))
+    const g = byTone.get(tone) ?? { sites: [], words: [] }
+    g.sites.push(...(dotText(String(f), x, y, { px: 1, size: 1, gap: 1 }).sites ?? [])); g.words.push(String(f))
+    byTone.set(tone, g)
   }
+  for (const [tone, g] of byTone) out.push(layer(T.dots(g.sites, 1, tone === 'faint' ? undefined : g.words.join(' '), 0), tone))
   return out
 }

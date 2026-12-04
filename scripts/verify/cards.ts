@@ -10,6 +10,7 @@ import { theme, visible } from '../lib/stats'
 import type { Assert } from '../lib/check'
 import { STILL_LEAD } from '../../src/components/browse/data'
 import { describe } from '../../src/engine/describe'
+import { liftChecks } from './departures-lift'
 
 /** Cards with no touching dots anywhere, at three times (moving parts included). */
 const CLEAR = ['line-map', 'service', 'departures', 'ir-ripple', 'chart-bar', 'chart-line', 'chart-area', 'chart-candle', 'hb-done', 'sim-sand', 'live-contribs',
@@ -102,6 +103,7 @@ export function cardChecks(assert: Assert) {
   }
   textOverlapChecks(assert)
   departuresChecks(assert)
+  liftChecks(assert)
 }
 
 /** DEPARTURES (#228): the clock names its time, every line reads its own status, no text in `mid`, line-map labels off the edge. */
