@@ -25,13 +25,13 @@
   "world-trail": {
    "t=0": {
     "style": "squircle:2.00",
-    "hash": "8e238837",
-    "dots": 2456
+    "hash": "e79cf422",
+    "dots": 1931
    },
    "t=1.3": {
     "style": "squircle:2.00",
-    "hash": "579e8bc6",
-    "dots": 2561
+    "hash": "6472514a",
+    "dots": 2003
    }
   }
  }
