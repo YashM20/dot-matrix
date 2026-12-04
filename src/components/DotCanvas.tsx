@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
+import { splitChunk } from '../site/split'
 import { acquireDotBuffer, releaseDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { remoteSampler } from '../workers/client'
 import { quantizeTime, sharedClock } from '../engine/clock'
@@ -393,7 +394,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     if (!context) { bitmap?.close(); return }
     context.clearRect(0, 0, width, height)
     if (bitmap && bitmap.width === canvas.width && bitmap.height === canvas.height) { context.setTransform(1, 0, 0, 1, 0, 0); context.drawImage(bitmap, 0, 0) }
-    else renderCanvasBuffer(context, buf)
+    else renderCanvasBuffer(context, buf, undefined, splitChunk())
     drawnStat.dots += buf.n
     bitmap?.close()
     input.drawn(drawn)
@@ -489,7 +490,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
         const { cpu, passes } = splitGPULayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, gridPitch ?? theme.gridPx)
         draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes)
       } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
-      else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale })
+      else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })
       else drawBuffer(canvas, sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme, local), frameData)
     }
     const sub = {

@@ -20,8 +20,11 @@ export interface SampleRequest {
   bytes?: ArrayBuffer; capacity?: number
   /** Its squares channels (`DotBuffer.ext`), transferred with `bytes` when the frame had them. */
   ext?: ArrayBuffer
-  /** Also rasterize the frame (worker `OffscreenCanvas`) at this backing size / scale, so the main thread only blits it. */
-  px?: { w: number; h: number; scale: number }
+  /**
+   * Also rasterize the frame (worker `OffscreenCanvas`) at this backing size / scale, so the main thread only blits it;
+   * `split`: dots a split fill holds (the `split` flag, src/site/split.ts; 0 or absent = one fill).
+   */
+  px?: { w: number; h: number; scale: number; split?: number }
 }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
