@@ -172,6 +172,12 @@ By USGS.
 
 - Earthquakes (`world-quakes`), board `/world/`: data
 
+### [Elevator patent drawing, 1861 (US National Archives, Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Elisha_Otis%27s_Elevator_Patent_Drawing_-_NARA_-_305889.jpg)
+
+By Elisha Otis.
+
+- Lift (`lift`), board `/departures/`: mood and mechanics: the car on its ropes over the sheave
+
 ### [ESP-Mosaico concept screens](https://x.com/henry19840301/status/2090273665669874050)
 
 By Henry Li.
