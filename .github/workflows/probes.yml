@@ -50,6 +50,9 @@ on:
       repeat:
         description: 'Run each picked probe this many times (1 to 50, at most 40 minutes of runs a probe), to show a flaky probe is stable'
         default: '1'
+      files:
+        description: 'Simulate a PR changing these comma-separated paths through affected.ts (picks probes, boards and PR Lighthouse)'
+        default: ''
 
 permissions:
   contents: read
@@ -115,12 +118,17 @@ jobs:
           ASKED: ${{ inputs.probes }}
           ASKED_BOARDS: ${{ inputs.boards }}
           ASKED_LH: ${{ inputs.lighthouse }}
+          ASKED_FILES: ${{ inputs.files }}
           LH_ROUTES: ${{ inputs.lighthouse_routes }}
           FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-probes') }}
           LH_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'lighthouse') }}
         run: |
           boards=""
-          if [ "$EVENT" = workflow_dispatch ]; then probes="$ASKED"; why="asked for: $ASKED"; boards="$ASKED_BOARDS"
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$ASKED_FILES" ]; then
+            probes=$(./node_modules/.bin/tsx scripts/ci/affected.ts --files "$ASKED_FILES")
+            why="simulated PR files: $ASKED_FILES"
+            if [ "$probes" != all ] && [ "$probes" != none ]; then boards=$(./node_modules/.bin/tsx scripts/ci/affected.ts --files "$ASKED_FILES" --boards); fi
+          elif [ "$EVENT" = workflow_dispatch ]; then probes="$ASKED"; why="asked for: $ASKED"; boards="$ASKED_BOARDS"
           elif [ "$EVENT" = push ]; then probes=all; why="push to main: every probe"
           elif [ "$ACTION" = labeled ] && [ "$LABEL" = lighthouse ]; then probes=none; why="lighthouse label: Lighthouse only"
           elif [ "$FULL_LABEL" = true ]; then probes=all; why="the PR has the full-probes label: every probe"
@@ -130,10 +138,15 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$probes" != all ] && [ "$probes" != none ]; then boards=$(./node_modules/.bin/tsx scripts/ci/affected.ts --base HEAD^1 --boards); fi
 
           # Lighthouse: main pushes run the full SEO set across 4 shards; PRs run the 3-route mobile check only when
-          # site/perf/SEO files change or the PR has the `lighthouse` label; dispatches run when asked.
+          # site/perf/SEO files change or the PR has the `lighthouse` label; dispatches run when asked (or via `files`).
           lh_matrix='[]'
           lh_why='skipped (no site/perf/SEO files changed; add the `lighthouse` label or dispatch `-f lighthouse=build` to run)'
-          if [ "$EVENT" = workflow_dispatch ]; then
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$ASKED_FILES" ]; then
+            if [ "$(./node_modules/.bin/tsx scripts/ci/affected.ts --files "$ASKED_FILES" --lighthouse)" = true ]; then
+              lh_matrix='[{"target":"build","slice":"","id":"pr"}]'
+              lh_why="simulated PR files touch measured routes or first-load UI (3 mobile routes: /, /henry/, /mosaic/)"
+            fi
+          elif [ "$EVENT" = workflow_dispatch ]; then
             if [ "$ASKED_LH" != none ]; then
               lh_why="asked for: $ASKED_LH"
               if [ -n "$LH_ROUTES" ]; then
@@ -188,6 +201,7 @@ jobs:
           SITE_POSTBUILD=0 ./node_modules/.bin/vite build
           ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
           ./node_modules/.bin/tsx scripts/site/seo.ts
+          ./node_modules/.bin/tsx scripts/ci/affected.ts --check
           wait "$og_pid"
           mkdir -p dist/og && cp /tmp/cinema.png dist/og/cinema.png
 
@@ -321,27 +335,36 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/dot480-lighthouse-${{ env.LH_VERSION }}
-          key: lh-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+          key: lh-pnpm-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+
+      - name: Setup pnpm
+        if: steps.lh.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Lighthouse CLI
         if: steps.lh.outputs.cache-hit != 'true'
-        run: npm install --prefix "$HOME/.cache/dot480-lighthouse-$LH_VERSION" --no-audit --no-fund --no-save "lighthouse@$LH_VERSION"
+        run: |
+          dir="$HOME/.cache/dot480-lighthouse-$LH_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
 
       - name: Lighthouse
         timeout-minutes: ${{ github.event_name == 'pull_request' && 8 || 15 }}
         env:
           TARGET: ${{ matrix.job.target }}
           SLICE: ${{ matrix.job.slice }}
+          JOB_ID: ${{ matrix.job.id }}
           EVENT: ${{ github.event_name }}
           LH_ROUTES: ${{ github.event_name == 'workflow_dispatch' && inputs.lighthouse_routes || '' }}
           LH_RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.lighthouse_runs || '1' }}
         run: |
-          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
+          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
           set -- --out lh --runs "$LH_RUNS" --bin "$LH_BIN"
           [ "$TARGET" = live ] && set -- "$@" --base https://matrix.reactopia.me/
           [ -n "$SLICE" ] && set -- "$@" --slice "$SLICE"
           [ -n "$LH_ROUTES" ] && set -- "$@" --routes "$LH_ROUTES" --trace
-          [ "$EVENT" = pull_request ] && set -- "$@" --routes /,/henry/,/mosaic/ --forms mobile --timeout 90
+          if [ "$EVENT" = pull_request ] || [ "$JOB_ID" = pr ]; then set -- "$@" --routes /,/henry/,/mosaic/ --forms mobile --timeout 90; fi
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts "$@"
 
       - name: Upload reports

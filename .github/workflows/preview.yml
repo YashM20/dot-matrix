@@ -60,11 +60,19 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/dot480-vercel-${{ env.VERCEL_CLI_VERSION }}
-          key: vercel-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.VERCEL_CLI_VERSION }}
+          key: vercel-pnpm-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.VERCEL_CLI_VERSION }}
+
+      - name: Setup pnpm
+        if: steps.vercel.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Vercel CLI
         if: steps.vercel.outputs.cache-hit != 'true'
-        run: npm install --prefix "$HOME/.cache/dot480-vercel-$VERCEL_CLI_VERSION" --no-audit --no-fund --no-save "vercel@$VERCEL_CLI_VERSION"
+        run: |
+          dir="$HOME/.cache/dot480-vercel-$VERCEL_CLI_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "vercel@$VERCEL_CLI_VERSION"
 
       # the CLI reads VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID from the env; the target is preview
       - name: Deploy

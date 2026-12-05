@@ -105,7 +105,9 @@ const exec = (cmd: string, args: string[]) => new Promise<number | null>(done =>
   child.on('error', () => { clearTimeout(timer); done(null) })
   child.on('close', code => { clearTimeout(timer); done(code) })
 })
-const invoke = (lhArgs: string[]) => (lhBin ? exec(process.execPath, [lhBin, ...lhArgs]) : exec('pnpm', ['dlx', LIGHTHOUSE, ...lhArgs]))
+const invoke = (lhArgs: string[]) => (lhBin
+  ? (/\.[cm]?js$/i.test(lhBin) ? exec(process.execPath, [lhBin, ...lhArgs]) : exec(lhBin, lhArgs))
+  : exec('pnpm', ['dlx', LIGHTHOUSE, ...lhArgs]))
 const ms = (a?: Audit) => (a?.numericValue === undefined ? '-' : `${(a.numericValue / 1000).toFixed(2)} s`)
 const pct = (s: number | null | undefined) => (s === null || s === undefined ? '-' : String(Math.round(s * 100)))
 

@@ -14,8 +14,11 @@
  * Rows add up: a file gets the probes of every row it matches. `*` stays within a folder, `**` crosses folders.
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { dirname, posix } from 'node:path'
 import { boardIds } from '../../src/widgets/manifest'
+import { boardModules, BROWSE_MODULE, CHUNK_GRAPH, closure, entryOf, leadBoards, pageHints, readGraph } from '../site/preload'
+import { SIZE_MODULES, type ModuleReport } from '../site/size-modules'
 import { boardEntries, boardFiles, boardsOf } from './board-files'
 import { readyChecks } from './card-tap-plan'
 import { PROBE_TARGETS, PROBES } from './probe-list'
@@ -103,17 +106,75 @@ const OWN = PROBES.map(p => ({ name: p.group ?? p.name, script: p.args[0] }))
 const ORDER = [...new Set(PROBES.map(p => p.group ?? p.name))]
 for (const n of [...SMOKE, ...AREAS.flatMap(([, ps]) => (ps === ALL ? [] : ps))]) if (!PROBE_TARGETS.has(n)) throw new Error(`affected.ts: unknown probe ${n}`)
 
-/** Files that can move first-load performance, Core Web Vitals, SEO or Lighthouse scores on a PR push. */
+/**
+ * Files that can move first-load performance, Core Web Vitals, SEO or Lighthouse scores on the 3 PR routes
+ * (`/`, `/henry/`, `/mosaic/`). Includes all shared UI (`src/components/**`), hooks, CSS, fonts and every first-load
+ * import while keeping lazy per-card files under `src/widgets/boards/*` excluded unless loaded on a measured route.
+ * `--check` verifies every module in the first-load graph (and in `chunks.json` / `modules.json` when built) matches.
+ */
 const LIGHTHOUSE_GLOBS = [
   'index.html', 'blog.html', 'lab.html', 'privacy.html', 'terms.html', 'vercel.json', 'vite.config.ts',
-  'package.json', 'pnpm-lock.yaml', 'src/main.tsx', 'src/App.tsx', 'src/tokens.css', 'src/index.css',
-  'src/site/**', 'src/blog/**', 'src/essay/**', 'src/legal/**', 'src/engine/**', 'src/workers/**',
-  'src/components/hero/**', 'src/components/browse/**', 'src/components/DotCanvas*', 'src/components/DotWidget*',
-  'src/components/firstDraw*', 'src/widgets/manifest*', 'src/widgets/boards/henry*', 'src/widgets/boards/mosaic.ts',
+  'package.json', 'pnpm-lock.yaml', 'public/fonts/**', 'public/manifest.webmanifest',
+  'src/main.tsx', 'src/App.tsx', 'src/**/*.css',
+  'src/site/**', 'src/blog/**', 'src/essay/**', 'src/legal/**', 'src/engine/**', 'src/hooks/**', 'src/workers/**',
+  'src/components/**', 'src/lib/*.ts', 'src/data/useLiveData.ts', 'src/media/useCamera.ts', 'src/media/useHand.ts',
+  'src/vision/pointerId.ts',
+  'src/widgets/*',
+  'src/widgets/boards/henry*', 'src/widgets/boards/mosaic*', 'src/widgets/boards/components-kit.ts',
   'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/chunk-graph.ts',
   'scripts/ci/lighthouse.ts',
 ]
 const LIGHTHOUSE_RE = LIGHTHOUSE_GLOBS.map(rx)
+const hitsLighthouse = (f: string) => LIGHTHOUSE_RE.some(re => re.test(f))
+
+const isFile = (p: string) => { try { return statSync(p).isFile() } catch { return false } }
+const resolveSrc = (p: string) => [p, `${p}.ts`, `${p}.tsx`, `${p}/index.ts`, `${p}/index.tsx`, `${p}.css`, `${p}.json`].find(isFile)
+
+/** Every `src/` file loaded on the 3 PR Lighthouse routes (`/`, `/henry/`, `/mosaic/`): static import closure of the
+ *  entry, Browse, measured boards and sample worker, plus the built `chunks.json` / `modules.json` graph when present. */
+function firstLoadFiles(): { files: string[]; built: boolean } {
+  const modMap = boardModules()
+  const measuredMods = [...new Set([...leadBoards(), 'henry', 'mosaic'])].map(id => modMap.get(id)).filter((m): m is string => Boolean(m))
+  const roots = ['src/main.tsx', BROWSE_MODULE, ...measuredMods, 'src/workers/sampleWorker.ts']
+    .map(resolveSrc).filter((f): f is string => Boolean(f))
+  const seen = new Set<string>(), q = [...roots]
+  while (q.length) {
+    const f = q.pop()!
+    if (seen.has(f)) continue
+    seen.add(f)
+    if (!/\.(tsx?|css)$/.test(f)) continue
+    const src = readFileSync(f, 'utf8')
+    const re = /\.css$/.test(f)
+      ? /@import\s+['"]([^'"]+)['"]/g
+      : /(?:^|\n)\s*(?:import|export)\s+(?!type\s)(?:[\s\S]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g
+    for (const m of src.matchAll(re)) {
+      const target = resolveSrc(posix.normalize(posix.join(dirname(f).replace(/\\/g, '/'), m[1])))
+      if (target) q.push(target)
+    }
+  }
+  let built = false
+  if (existsSync(CHUNK_GRAPH) && existsSync('dist/index.html')) {
+    const g = readGraph(CHUNK_GRAPH), entry = entryOf(readFileSync('dist/index.html', 'utf8'))
+    if (entry) {
+      built = true
+      const imports = (f: string) => g.chunks[f]?.imports ?? []
+      const chunks = new Set([
+        ...closure(imports, [entry]),
+        ...pageHints(g, entry, [BROWSE_MODULE, ...measuredMods]).js,
+      ])
+      for (const [mod, chunk] of Object.entries(g.modules)) {
+        if (chunks.has(chunk)) { const f = resolveSrc(mod); if (f) seen.add(f) }
+      }
+      if (existsSync(SIZE_MODULES)) {
+        const rep = JSON.parse(readFileSync(SIZE_MODULES, 'utf8')) as ModuleReport
+        for (const chunk of chunks) for (const mod of Object.keys(rep[chunk] ?? {})) {
+          if (mod.startsWith('src/')) { const f = resolveSrc(mod); if (f) seen.add(f) }
+        }
+      }
+    }
+  }
+  return { files: [...seen].sort(), built }
+}
 
 /** The probes for a list of changed paths, with one reason line per path that adds probes. */
 function affected(files: string[]): { probes: string[] | typeof ALL; why: string[] } {
@@ -153,8 +214,16 @@ if (argv.includes('--check')) {
   const crowd = 'src/widgets/boards/kinetic-crowd.ts', { probes } = affected([crowd]), b = boardsOf([crowd]).join(',')
   if (probes === ALL || !probes.includes('card-tap') || b !== 'kinetic') bad.push(`${crowd}: picks ${probes === ALL ? ALL : probes.join(',')} on ${b || 'no board'}, wants card-tap on kinetic only`)
   for (const m of readyChecks()) bad.push(`scripts/ci/card-tap-plan.ts: ${m}`)
+  const fl = firstLoadFiles()
+  for (const f of fl.files) if (!hitsLighthouse(f)) bad.push(`${f}: in first-load graph for /, /henry/, /mosaic/ but does not match LIGHTHOUSE_GLOBS`)
+  for (const f of ['src/components/CardRow.tsx', 'src/hooks/useDotField.ts', 'src/site/app/views.css', 'public/fonts/oxanium.woff2']) {
+    if (!hitsLighthouse(f)) bad.push(`${f}: shared UI/CSS/font must match LIGHTHOUSE_GLOBS`)
+  }
+  for (const f of ['src/widgets/boards/kinetic-crowd.ts', 'src/widgets/boards/departures.ts']) {
+    if (hitsLighthouse(f)) bad.push(`${f}: lazy non-measured board must stay out of LIGHTHOUSE_GLOBS`)
+  }
   for (const m of bad) console.error(`✗ ${m}`)
-  console.log(`${bad.length ? '✗' : '✓'} probe map: ${mapped.size} of ${boardIds.length} manifest boards have an entry file; ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}; card-tap's page waits gate on the new path`)
+  console.log(`${bad.length ? '✗' : '✓'} probe map: ${mapped.size} of ${boardIds.length} manifest boards have an entry file; ${files.length} board files each reach a board and pick card-tap; ${crowd} → card-tap on ${b}; card-tap's page waits gate on the new path; ${fl.files.length} first-load files${fl.built ? ' (+ chunks.json)' : ''} match LIGHTHOUSE_GLOBS`)
   process.exit(bad.length ? 1 : 0)
 }
 
@@ -165,8 +234,8 @@ const files = base
 // `--boards`: the boards the changed files reach, for card-tap (none: card-tap opens every board)
 if (argv.includes('--boards')) { const b = boardsOf(files).join(','); console.error(`boards reached: ${b || 'none'}`); console.log(b); process.exit(0) }
 if (argv.includes('--lighthouse')) {
-  const hits = files.filter(f => LIGHTHOUSE_RE.some(re => re.test(f)))
-  console.error(hits.length ? `lighthouse: true (${hits.slice(0, 6).join(', ')}${hits.length > 6 ? ', …' : ''})` : 'lighthouse: false (no site/perf/SEO files changed)')
+  const hits = files.filter(hitsLighthouse)
+  console.error(hits.length ? `lighthouse: true (${hits.slice(0, 6).join(', ')}${hits.length > 6 ? ', …' : ''})` : 'lighthouse: false (no measured route or first-load files changed)')
   console.log(hits.length ? 'true' : 'false')
   process.exit(0)
 }

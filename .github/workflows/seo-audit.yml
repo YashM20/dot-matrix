@@ -23,6 +23,9 @@ env:
   ORIGIN: https://matrix.reactopia.me
   LOCAL: http://localhost:4321
   LH_VERSION: '13.6.0'
+  VNU: '26.11.28'
+  # sha256 of the immutable vnu-jar tarball published by validator/validator: a new VNU needs its new hash
+  VNU_SHA256: 1f686452591219dbe41e81c9ae66143f347036b6cf3890e0bd6a2c8201d9c3bb
   LYCHEE: v0.24.2
   # the release's own digest for lychee-x86_64-unknown-linux-gnu.tar.gz: a new LYCHEE needs its new hash
   LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
@@ -121,17 +124,24 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/dot480-lighthouse-${{ env.LH_VERSION }}
-          key: lh-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+          key: lh-pnpm-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+      - name: Setup pnpm
+        if: steps.lh.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Install Lighthouse CLI
         if: steps.lh.outputs.cache-hit != 'true'
-        run: npm install --prefix "$HOME/.cache/dot480-lighthouse-$LH_VERSION" --no-audit --no-fund --no-save "lighthouse@$LH_VERSION"
+        run: |
+          dir="$HOME/.cache/dot480-lighthouse-$LH_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
 
       - name: Lighthouse
         env:
           TARGET: ${{ matrix.job.target }}
           SLICE: ${{ matrix.job.slice }}
         run: |
-          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
+          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
           set -- --out "lh-$TARGET" --slice "$SLICE" --bin "$LH_BIN"
           [ "$TARGET" = live ] && set -- "$@" --base "$ORIGIN/"
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts "$@" || echo "lighthouse: $TARGET $SLICE failed"
@@ -174,13 +184,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/dot480-seo-tools
-          key: seo-tools-${{ runner.os }}-${{ env.LYCHEE }}
+          key: seo-tools-${{ runner.os }}-${{ env.VNU }}-${{ env.LYCHEE }}
 
       - name: Fetch W3C Nu and lychee
         if: steps.tools.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$HOME/.cache/dot480-seo-tools"
-          curl -sSL -o "$HOME/.cache/dot480-seo-tools/vnu.jar" https://github.com/validator/validator/releases/download/latest/vnu.jar
+          curl -sSL -o vnu.tgz "https://registry.npmjs.org/vnu-jar/-/vnu-jar-$VNU.tgz"
+          echo "$VNU_SHA256  vnu.tgz" | sha256sum -c -
+          tar xzf vnu.tgz -O package/build/dist/vnu.jar > "$HOME/.cache/dot480-seo-tools/vnu.jar"
           curl -sSL -o lychee.tar.gz "https://github.com/lycheeverse/lychee/releases/download/lychee-$LYCHEE/lychee-x86_64-unknown-linux-gnu.tar.gz"
           echo "$LYCHEE_SHA256  lychee.tar.gz" | sha256sum -c -
           mkdir -p lychee-bin && tar xzf lychee.tar.gz -C lychee-bin
