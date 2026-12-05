@@ -43,10 +43,16 @@ jobs:
       - name: Check (static) + CSS token lint + probe map check
         run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check"
 
-  # the headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`. Its groups
-  # (scripts/verify/groups.ts) run on 4 workers; the log ends with the slowest ones.
+  # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in two parts on two runners.
+  # `--shard k/2` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
+  # each part runs its groups on 4 workers; the log ends with the slowest ones. One runner with 4 workers took 67 to
+  # 102 s, as the runners differ (#544). The gate below takes every job named "verify (...)".
   verify:
-    name: verify
+    name: verify (${{ matrix.part }}/2)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -54,7 +60,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Verify
-        run: pnpm verify
+        run: pnpm verify --shard ${{ matrix.part }}/2
 
   # the live-card frame budget (#522, scripts/frame-gate.ts): every animated CPU card, median of 12 s of frames read in
   # reference ms (raw ÷ the runner factor from the heavy cards' baselines). Fails past the budget × 1.25 after two
@@ -205,7 +211,8 @@ jobs:
   # It starts with the other jobs instead of after them (`needs`), so it never waits at the back of the runner queue
   # when every other job is done (that wait was 1 to 4 minutes with the probe shards running, #544). It reads this
   # run's jobs from the API: it fails as soon as one of REQUIRED fails, is cancelled or skipped, or is missing from
-  # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED. After a red run use
+  # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED; a name ending in * takes
+  # every job whose name starts with the rest (the verify parts), and at least one must exist. After a red run use
   # "Re-run failed jobs" (it re-runs this job too); re-running one job alone leaves this check red.
   gate:
     name: check + build
@@ -218,7 +225,7 @@ jobs:
       - name: Every job passed
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUIRED: typecheck + lint|verify|frame budget|build + site checks|mcp + react doctor
+          REQUIRED: typecheck + lint|verify (*|frame budget|build + site checks|mcp + react doctor
         run: |
           IFS='|' read -ra want <<< "$REQUIRED"
           # every attempt's jobs, then each name's newest run: a "re-run failed jobs" attempt keeps the jobs that passed
@@ -228,11 +235,19 @@ jobs:
             jobs=$(gh api "$url") || { sleep 10; continue; }
             left=0
             for name in "${want[@]}"; do
-              state=$(jq -r --arg n "$name" '[.jobs[] | select(.name == $n)] | if length == 0 then "missing" else (sort_by(.run_attempt, .started_at // "") | last | if .status == "completed" then .conclusion else "running" end) end' <<< "$jobs")
+              # the matching jobs' newest attempts: the first that ended red, else the first still running, else success
+              read -r state job <<< "$(jq -r --arg n "$name" '
+                ($n | endswith("*")) as $p | ($n | rtrimstr("*")) as $s
+                | [.jobs[] | select(if $p then (.name | startswith($s)) else .name == $n end)]
+                | if length == 0 then "missing \($n)" else
+                    (group_by(.name) | map(sort_by(.run_attempt, .started_at // "") | last | { name, st: (if .status == "completed" then .conclusion else "running" end) })) as $j
+                    | (($j | map(select(.st != "success" and .st != "running")) | first) // ($j | map(select(.st == "running")) | first) // { name: $n, st: "success" })
+                    | "\(.st) \(.name)"
+                  end' <<< "$jobs")"
               case "$state" in
                 success) ;;
                 running) left=$((left + 1)) ;;
-                *) echo "✗ $name: $state"; exit 1 ;;
+                *) echo "✗ $job: $state"; exit 1 ;;
               esac
             done
             [ "$left" = 0 ] && { echo "✓ every gated job passed: ${REQUIRED//|/, }"; exit 0; }

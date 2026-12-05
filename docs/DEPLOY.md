@@ -120,13 +120,13 @@ Reload. The object can hold several flags, `{ xray: true, worker: false }`, and 
 ## CI (`.github/workflows/ci.yml`)
 CI runs once per push: on `pull_request` for PRs (a new push cancels the old run) and on `push` for `main`. These jobs run in parallel:
 1. **typecheck + lint:** the parts of `pnpm check:static` (tsc, oxlint, file size, credits, headers, URLs, prose lint, analytics) and the CSS token lint, all at once through `scripts/ci/parallel.ts`;
-2. **verify:** `pnpm verify`, its groups (`scripts/verify/groups.ts`) spread over 4 worker processes. With the job above, that is all of `pnpm check`;
+2. **verify (1/2), verify (2/2):** `pnpm verify --shard k/2`, its groups (`scripts/verify/groups.ts`) split by cost over two runners, each part on 4 worker processes. With the job above, that is all of `pnpm check`;
 3. **build + site checks:** `vite build` (the widget OG images come from a cache keyed by their renderer and the goldens), the bundle budget (`scripts/site/size.ts --check --modules 80`: first-load JS ≤ 150 kB gz, then its 80 biggest source modules from the build's module report, `scripts/site/size-modules.ts`), the registry, theme, header, SEO and page-speed checks on `dist/` (`scripts/site/perf-check.ts`: one render-blocking stylesheet per page, fonts, cache headers, image sizes, the blog hero preload, the lazy view placeholder), and `golden --check`, all at once after the build, then the `site` artifact upload;
 4. **frame budget:** `scripts/frame-gate.ts`, the live-card frame budget (#522, `docs/HARNESS.md` › Frame budgets in CI);
 5. **mcp + react doctor:** `pnpm typecheck` and `pnpm test` in `mcp/`, then `pnpm react-doctor` (settings in `doctor.config.ts`, #210) as a report step that can't fail the job;
 6. **perf report:** `pnpm bench` (frames on the buffer path the site draws, #339), on every push and PR, report-only.
 
-The `check + build` job passes when jobs 1 to 5 pass. The `main` ruleset requires it by that name, so don't rename it. It starts with the other jobs and reads their results from the API (#544), so it never queues for a runner after they finish, and it fails as soon as one of them fails. A new gated job adds its name to the job's `REQUIRED` list. After a red run, use "Re-run failed jobs", which re-runs the gate too.
+The `check + build` job passes when jobs 1 to 5 pass. The `main` ruleset requires it by that name, so don't rename it. It starts with the other jobs and reads their results from the API (#544), so it never queues for a runner after they finish, and it fails as soon as one of them fails. A new gated job adds its name to the job's `REQUIRED` list (`verify (*` takes every verify part). After a red run, use "Re-run failed jobs", which re-runs the gate too.
 
 ## Vercel project settings
 - **Framework:** Vite.

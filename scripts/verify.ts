@@ -9,6 +9,8 @@
  *   --jobs 1        everything in this process, in list order (the old serial run)
  *   --jobs <n>      n workers (also VERIFY_JOBS)
  *   --only <a,b>    only the named groups (names in scripts/verify/groups.ts)
+ *   --shard <k/n>   part k of n: the groups split by their `ms` cost, dearest first onto the lightest part, so every
+ *                   group lands in exactly one part (CI runs two parts on two runners)
  */
 import { fork, type ChildProcess } from 'node:child_process'
 import { availableParallelism } from 'node:os'
@@ -68,6 +70,16 @@ async function worker() {
   process.exit(0)
 }
 
+/** Each group's part (0..n-1): dearest first, each onto the part with the least cost so far. The same on every runner. */
+function shardOf(picked: number[], n: number): Map<number, number> {
+  const cost = (i: number) => groups[i].ms ?? 1000, load = Array<number>(n).fill(0), of = new Map<number, number>()
+  for (const i of [...picked].sort((a, b) => cost(b) - cost(a) || a - b)) {
+    const p = load.indexOf(Math.min(...load))
+    of.set(i, p); load[p] += cost(i)
+  }
+  return of
+}
+
 /** The serial run: every picked group in this process, in list order. */
 async function serial(picked: number[]) {
   const { assert, done } = checker()
@@ -123,7 +135,15 @@ else {
   const only = arg('--only')?.split(',').map(s => s.trim()).filter(Boolean)
   const unknown = only?.filter(n => !groups.some(g => g.name === n)) ?? []
   if (unknown.length) { console.error(`verify: no group named ${unknown.join(', ')}`); process.exit(1) }
-  const picked = groups.flatMap((g, i) => (!only || only.includes(g.name) ? [i] : []))
+  let picked = groups.flatMap((g, i) => (!only || only.includes(g.name) ? [i] : []))
+  const shard = arg('--shard')
+  if (shard !== undefined) {
+    const [k, n] = shard.split('/').map(Number)
+    if (!(Number.isInteger(k) && Number.isInteger(n) && k >= 1 && k <= n)) { console.error('verify: --shard takes k/n with 1 ≤ k ≤ n'); process.exit(1) }
+    const of = shardOf(picked, n)
+    console.log(`verify: part ${k}/${n}, ${picked.filter(i => of.get(i) === k - 1).length} of ${picked.length} groups`)
+    picked = picked.filter(i => of.get(i) === k - 1)
+  }
   const jobs = Number(arg('--jobs') ?? process.env.VERIFY_JOBS ?? Math.min(4, availableParallelism()))
   if (!(jobs >= 1)) { console.error('verify: --jobs takes a number ≥ 1'); process.exit(1) }
   if (jobs === 1) await serial(picked)
