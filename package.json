@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && pnpm registry:build",
+    "build": "tsrs -b --fast && vite build && pnpm registry:build",
     "registry:build": "tsx scripts/registry/generate.ts && shadcn build registry.json -o dist/r",
     "registry:check": "tsx scripts/registry/check.ts",
     "registry:test": "tsx scripts/registry/install-test.ts",
@@ -26,7 +26,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "check": "pnpm check:static && pnpm verify",
-    "check:static": "tsc -b && oxlint && tsx scripts/site/file-size.ts && tsx scripts/site/credits.ts --check && tsx scripts/site/favicon.ts --check && tsx scripts/site/headers.ts && tsx scripts/site/site-bar.ts && tsx scripts/site/urls.ts && tsx scripts/site/prose-lint.ts && tsx scripts/site/changes.ts && tsx scripts/site/analytics.ts"
+    "check:static": "pnpm typecheck && oxlint && tsx scripts/site/file-size.ts && tsx scripts/site/credits.ts --check && tsx scripts/site/favicon.ts --check && tsx scripts/site/headers.ts && tsx scripts/site/site-bar.ts && tsx scripts/site/urls.ts && tsx scripts/site/prose-lint.ts && tsx scripts/site/changes.ts && tsx scripts/site/analytics.ts",
+    "typecheck": "tsrs -b --fast && tsx scripts/site/typecheck-guard.ts"
   },
   "dependencies": {
     "@fontsource-variable/oxanium": "^5.3.0",
@@ -50,8 +51,10 @@
     "oxlint": "^1.91.0",
     "shadcn": "4.23.0",
     "tailwindcss": "^4.3.4",
+    "tsrs": "7.1.0-beta.tsrs9",
     "tsx": "^4.20.0",
-    "typescript": "~6.0.2",
+    "typescript": "7.0.2",
+    "typescript6": "npm:typescript@6.0.3",
     "vite": "^8.2.4"
   }
 }
