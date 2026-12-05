@@ -12,7 +12,7 @@
  *   --jobs <n>      n workers (also VERIFY_JOBS)
  *   --only <a,b>    only the named groups (names in scripts/verify/groups.ts)
  *   --shard <k/n>   part k of n: the groups split by their `ms` cost, dearest first onto the lightest part, so every
- *                   group lands in exactly one part (CI runs two parts on two runners)
+ *                   group lands in exactly one part (CI runs three parts on three runners)
  */
 import { fork, type ChildProcess } from 'node:child_process'
 import { availableParallelism } from 'node:os'
@@ -73,8 +73,8 @@ async function worker() {
   process.exit(0)
 }
 
-/** A group's cost for `--shard`: a timing group runs alone, the others share the 4 workers (about 2× the throughput). */
-const costOf = (i: number) => (groups[i].ms ?? 1000) / (groups[i].timing ? 1 : 2)
+/** A group's cost for `--shard`: a timing group runs alone, the others run 4 at a time (their `ms` is with 4 busy). */
+const costOf = (i: number) => (groups[i].ms ?? 1000) / (groups[i].timing ? 1 : 4)
 
 /** Each group's part (0..n-1): dearest first, each onto the part with the least cost so far. The same on every runner. */
 function shardOf(picked: number[], n: number): Map<number, number> {
