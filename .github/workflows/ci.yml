@@ -212,8 +212,9 @@ jobs:
   # when every other job is done (that wait was 1 to 4 minutes with the probe shards running, #544). It reads this
   # run's jobs from the API: it fails as soon as one of REQUIRED fails, is cancelled or skipped, or is missing from
   # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED; a name ending in * takes
-  # every job whose name starts with the rest (the verify parts), and at least one must exist. After a red run use
-  # "Re-run failed jobs" (it re-runs this job too); re-running one job alone leaves this check red.
+  # every job whose name starts with the rest (the verify parts), and at least one must exist. It reads only its own
+  # attempt's jobs: the API can list a new attempt's jobs a few seconds late, and an older attempt's green jobs must
+  # never stand in for them. A job missing after 90 s fails the gate. After a red run use "Re-run all jobs".
   gate:
     name: check + build
     runs-on: ubuntu-latest
@@ -228,22 +229,23 @@ jobs:
           REQUIRED: typecheck + lint|verify (*|frame budget|build + site checks|mcp + react doctor
         run: |
           IFS='|' read -ra want <<< "$REQUIRED"
-          # every attempt's jobs, then each name's newest run: a "re-run failed jobs" attempt keeps the jobs that passed
-          url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100"
+          url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
           # every 10 s: a run asks about 10 times, well inside GITHUB_TOKEN's 1000 requests an hour per repository
           for (( ; ; )); do
             jobs=$(gh api "$url") || { sleep 10; continue; }
             left=0
             for name in "${want[@]}"; do
-              # the matching jobs' newest attempts: the first that ended red, else the first still running, else success
+              # the matching jobs (newest of each name): the first that ended red, else the first still running, else success
               read -r state job <<< "$(jq -r --arg n "$name" '
                 ($n | endswith("*")) as $p | ($n | rtrimstr("*")) as $s
                 | [.jobs[] | select(if $p then (.name | startswith($s)) else .name == $n end)]
                 | if length == 0 then "missing \($n)" else
-                    (group_by(.name) | map(sort_by(.run_attempt, .started_at // "") | last | { name, st: (if .status == "completed" then .conclusion else "running" end) })) as $j
+                    (group_by(.name) | map(sort_by(.started_at // "") | last | { name, st: (if .status == "completed" then .conclusion else "running" end) })) as $j
                     | (($j | map(select(.st != "success" and .st != "running")) | first) // ($j | map(select(.st == "running")) | first) // { name: $n, st: "success" })
                     | "\(.st) \(.name)"
                   end' <<< "$jobs")"
+              # not listed yet: wait, up to 90 s after this job started
+              [ "$state" = missing ] && [ "$SECONDS" -lt 90 ] && state=running
               case "$state" in
                 success) ;;
                 running) left=$((left + 1)) ;;

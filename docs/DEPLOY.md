@@ -126,7 +126,7 @@ CI runs once per push: on `pull_request` for PRs (a new push cancels the old run
 5. **mcp + react doctor:** `pnpm typecheck` and `pnpm test` in `mcp/`, then `pnpm react-doctor` (settings in `doctor.config.ts`, #210) as a report step that can't fail the job;
 6. **perf report:** `pnpm bench` (frames on the buffer path the site draws, #339), on every push and PR, report-only.
 
-The `check + build` job passes when jobs 1 to 5 pass. The `main` ruleset requires it by that name, so don't rename it. It starts with the other jobs and reads their results from the API (#544), so it never queues for a runner after they finish, and it fails as soon as one of them fails. A new gated job adds its name to the job's `REQUIRED` list (`verify (*` takes every verify part). After a red run, use "Re-run failed jobs", which re-runs the gate too.
+The `check + build` job passes when jobs 1 to 5 pass. The `main` ruleset requires it by that name, so don't rename it. It starts with the other jobs and reads their results from the API (#544), so it never queues for a runner after they finish, and it fails as soon as one of them fails. A new gated job adds its name to the job's `REQUIRED` list (`verify (*` takes every verify part). It reads only its own attempt's jobs, so after a red run use "Re-run all jobs".
 
 ## Vercel project settings
 - **Framework:** Vite.
