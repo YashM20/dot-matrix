@@ -109,7 +109,7 @@ const LIGHTHOUSE_GLOBS = [
   'package.json', 'pnpm-lock.yaml', 'src/main.tsx', 'src/App.tsx', 'src/tokens.css', 'src/index.css',
   'src/site/**', 'src/blog/**', 'src/essay/**', 'src/legal/**', 'src/engine/**', 'src/workers/**',
   'src/components/hero/**', 'src/components/browse/**', 'src/components/DotCanvas*', 'src/components/DotWidget*',
-  'src/components/firstDraw*', 'src/widgets/manifest*',
+  'src/components/firstDraw*', 'src/widgets/manifest*', 'src/widgets/boards/henry*', 'src/widgets/boards/mosaic.ts',
   'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/chunk-graph.ts',
   'scripts/ci/lighthouse.ts',
 ]

@@ -68,8 +68,8 @@ export const PROBES: Probe[] = [
   { name: 'browse', secs: 64, weight: 2, args: ['scripts/site/browse-browser.ts'] },
 
   // mobile (3 non-board slices + gpu isolated + 5 interleaved board slices, ~21-60 s each)
-  { name: 'mobile-core', group: 'mobile', secs: 30, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps'] },
-  { name: 'mobile-chrome', group: 'mobile', secs: 30, args: ['scripts/site/mobile.ts', '$BASE', 'chrome'] },
+  { name: 'mobile-core', group: 'mobile', secs: 10, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps'] },
+  { name: 'mobile-chrome', group: 'mobile', secs: 53, args: ['scripts/site/mobile.ts', '$BASE', 'chrome'] },
   { name: 'mobile-tabs', group: 'mobile', secs: 21, args: ['scripts/site/mobile.ts', '$BASE', 'tab:make=tune,tab:make=compose,tab:make=code,tab:make=draw,tab:about'] },
   { name: 'mobile-boards-gpu', group: 'mobile-boards', secs: 60, args: ['scripts/site/mobile.ts', '$BASE', 'gpu'] },
   ...Array.from({ length: MOBILE_BOARD_SLICES }, (_, k): Probe => ({
@@ -104,8 +104,8 @@ export const PROBES: Probe[] = [
   { name: 'a11y-contrast-switch', group: 'a11y-contrast', secs: 69, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'switch-dark,switch-light'] },
   { name: 'a11y-accents-1', group: 'a11y-accents', secs: 69, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['amber', 'phosphor', 'cyan'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
   { name: 'a11y-accents-2', group: 'a11y-accents', secs: 57, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['cobalt', 'vite', 'magenta'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
-  { name: 'a11y-keys-once', group: 'a11y-keys', secs: 55, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-once'] },
-  { name: 'a11y-keys-dark', group: 'a11y-keys', secs: 35, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-extra'] },
+  { name: 'a11y-keys-once', group: 'a11y-keys', secs: 74, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-once'] },
+  { name: 'a11y-keys-dark', group: 'a11y-keys', secs: 20, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-extra'] },
   { name: 'a11y-keys-light', group: 'a11y-keys', secs: 20, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'light', '--only', 'desktop-extra'] },
   { name: 'a11y-keys-phone', group: 'a11y-keys', secs: 29, args: ['scripts/site/a11y-keys.ts', '$BASE', '--only', 'phone'] },
   { name: 'a11y-zoom-1', group: 'a11y-zoom', secs: 69, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'home,mosaic,widget'] },
@@ -124,7 +124,7 @@ export const PROBES: Probe[] = [
   { name: 'c6', secs: 31, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
   { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
   { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
-  { name: 'theme-picker', secs: 80, args: ['scripts/site/theme-picker.ts'] },
+  { name: 'theme-picker', secs: 95, args: ['scripts/site/theme-picker.ts'] },
   { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
   { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
 
@@ -146,7 +146,7 @@ export const PROBES: Probe[] = [
   ...(HAS_CARD_BOARDS
     ? [{ name: 'card-tap', secs: CARD_TAP_S, exclusive: true, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: Math.max(8, Math.ceil(CARD_TAP_S * 2 / 60)) }]
     : Array.from({ length: CARD_TAP_SLICES }, (_, k): Probe => ({
-        name: `card-tap-${k + 1}`, group: 'card-tap', secs: Math.ceil(CARD_TAP_S / CARD_TAP_SLICES) + 6, exclusive: true,
+        name: `card-tap-${k + 1}`, group: 'card-tap', secs: [82, 43, 43][k] ?? Math.ceil(CARD_TAP_S / CARD_TAP_SLICES) + 6, exclusive: true,
         args: ['scripts/site/card-tap.ts', '$BASE', '--slice', `${k + 1}/${CARD_TAP_SLICES}`], timeoutMin: 8,
       }))),
   { name: 'card-time', secs: 48, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
