@@ -129,9 +129,11 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     react(),
-    // the React Compiler in up to 4 worker threads (#544: one thread spent 18 s of a 20 s build in it). A worker gets
+    // The React Compiler, in up to 4 worker threads (#544: one thread spent 18 s of a 20 s build in it). A worker gets
     // its options by structured clone, so the preset names its plugin by path instead of the factory reactCompilerPreset() returns.
-    babel({ parallel: true, presets: [{ ...compiler, preset: { plugins: [[compilerPlugin, {}]] } }] }),
+    // src/engine and src/widgets hold no components or hooks (the engine stays framework-free), so babel skips them:
+    // they were two thirds of its input and it only reprinted them.
+    babel({ parallel: true, exclude: [/[\\/]node_modules[\\/]/, /[\\/]src[\\/](engine|widgets)[\\/]/], presets: [{ ...compiler, preset: { plugins: [[compilerPlugin, {}]] } }] }),
     blogMeta(),
     blogRoutes(),
     noApi(),
