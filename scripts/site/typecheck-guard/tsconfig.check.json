@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "tsBuildInfoFile": "../../../node_modules/.tmp/typecheck-guard.tsbuildinfo",
     "target": "es2023",
     "module": "nodenext",
     "strict": true,
