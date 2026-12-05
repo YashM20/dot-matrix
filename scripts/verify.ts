@@ -113,6 +113,8 @@ async function pool(picked: number[], jobs: number) {
       if (current >= 0 || code !== 0) lost.push(`worker ${w + 1} exited with ${code}${current >= 0 ? ` while running ${groups[current].name}` : ''}`)
       resolve()
     })
+    // a worker that can't start (a process limit) may never exit: record it, and its groups end up with no result
+    child.on('error', e => { lost.push(`worker ${w + 1}: ${e.message}`); resolve() })
   })))
   const missing = picked.filter(i => !results.has(i)).map(i => groups[i].name)
   const all = [...results.values()]
@@ -125,7 +127,8 @@ async function pool(picked: number[], jobs: number) {
   const failedGroups = all.filter(r => r.failures).map(r => groups[r.i].name)
   if (failures || lost.length || missing.length) {
     console.error(`\n${failures} check(s) failed${failedGroups.length ? ` in ${failedGroups.join(', ')}` : ''}`)
-    process.exit(1)
+    process.exitCode = 1 // not exit(): a piped stdout may still hold the failed groups' output
+    return
   }
   console.log('\nAll acceptance checks passed')
 }
@@ -133,6 +136,7 @@ async function pool(picked: number[], jobs: number) {
 if (process.argv.includes('--worker')) await worker()
 else {
   const only = arg('--only')?.split(',').map(s => s.trim()).filter(Boolean)
+  if (process.argv.includes('--only') && !only?.length) { console.error('verify: --only takes group names'); process.exit(1) }
   const unknown = only?.filter(n => !groups.some(g => g.name === n)) ?? []
   if (unknown.length) { console.error(`verify: no group named ${unknown.join(', ')}`); process.exit(1) }
   let picked = groups.flatMap((g, i) => (!only || only.includes(g.name) ? [i] : []))
