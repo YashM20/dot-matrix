@@ -31,7 +31,10 @@ import { planktonSnapshot } from './life-plankton'
 import { turingSnapshot } from './life-turing'
 import { cardFps } from '../src/widgets/fps'
 
-const out = process.argv[2] ?? join('.snapshots', 'l1')
+const argv = process.argv.slice(2), onlyAt = argv.indexOf('--only')
+const only = onlyAt >= 0 ? new Set(argv[onlyAt + 1].split(',').map(s => s.trim()).filter(Boolean)) : undefined
+const runs = (part: string) => !only || only.has(part)
+const out = argv.find((a, i) => !a.startsWith('-') && !(onlyAt >= 0 && i === onlyAt + 1)) ?? join('.snapshots', 'l1')
 mkdirSync(out, { recursive: true })
 if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
 let failures = 0
@@ -65,7 +68,7 @@ const showCard = async (p: Page, id: string, ms = 5000) => {
 const rectOf = `(() => { const r = ${card}.querySelector('canvas,svg').getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })()`
 try {
   // ── desktop ──
-  {
+  if (runs('desktop')) {
     at('desktop: load')
     const page = await open(1280, 900)
     await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'globalThis.__POND_PROBE__ = true' })
@@ -128,7 +131,7 @@ try {
     await page.close(); pages.delete(page)
   }
   // ── touch ──
-  {
+  if (runs('touch')) {
     at('touch: load')
     const page = await open(375, 812)
     await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'globalThis.__POND_PROBE__ = true' })
@@ -188,7 +191,7 @@ try {
     await page.close(); pages.delete(page)
   }
   // ── X1: ?day=, the opt-in pond memory, view transitions ──
-  {
+  if (runs('x1')) {
     at('X1: ?day= and storage')
     const page = await open(1280, 900)
     await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'globalThis.__POND_PROBE__ = true' })
@@ -310,7 +313,7 @@ try {
     })()`)
     return { page, ok }
   }
-  for (const width of [375, 390]) {
+  for (const width of [375, 390].filter(w => runs(`phone${w}`))) {
     at(`phone ${width}: load`)
     const { page, ok } = await phone(width)
     const coarse = await page.js<boolean>(`matchMedia('(pointer: coarse)').matches`)
@@ -365,7 +368,7 @@ try {
     await page.close(); pages.delete(page)
   }
   // ── L3.5 reduced motion: nothing moves, a tap reaches no world ──
-  {
+  if (runs('reduced')) {
     at('reduced motion')
     const { page, ok } = await phone(390, true)
     const pixels = (id: string) => page.js<string>(`(() => {

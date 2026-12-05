@@ -189,9 +189,10 @@ try {
   // so seed it the way scripts/lib/cdp.ts `launch()` does
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{var k='dot480:flags',o=JSON.parse(localStorage.getItem(k)||'{}');if(!('make' in o))o.make=true;localStorage.setItem(k,JSON.stringify(o))}catch(e){}` })
 
-  const only = process.env.ESSAY_ONLY ?? ''
+  const only = process.env.ESSAY_ONLY ? new Set(process.env.ESSAY_ONLY.split(',').map(s => s.trim()).filter(Boolean)) : undefined
+  const runs = (k: string) => !only || only.has(k)
   const ids = ['resolution', 'pipeline', 'quantize', 'lattice', 'accent', 'masks', 'departures', 'instrument', 'light', 'sim', 'flicker', 'mirror', 'ir', 'surfaces', 'agents']
-  if (!only || only === 'desktop') {
+  if (runs('desktop')) {
   // ── desktop, 1280 ─────────────────────────────────────────────────────────
   const opened = await open(1280, 900, false)
   check('1280: essay.html loads and the dot title draws', opened && await js(`!!document.querySelector('.hero canvas, .hero .dot-svg')`))
@@ -268,7 +269,7 @@ try {
   check('1280: /privacy, the THEME popover loads on use, switches and stores the scheme, and closes on Escape with focus back', legal.ok, legal.detail)
   check('1280: /privacy, no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
-  if (!only || only === 'keys') {
+  if (runs('keys')) {
   // ── keyboard, 1440: a fresh load, figures reached with Tab before any scroll (#405) ─────
   await open(1440, 900, false)
   const before = (await mounted()).length, keys = await figureKeys()
@@ -279,7 +280,7 @@ try {
   await shot('1440-keys-lattice')
   check('1440 keys: no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
-  if (!only || only === 'phone') {
+  if (runs('phone')) {
 
   // ── phone, 375 ────────────────────────────────────────────────────────────
   await open(375, 812, true)
@@ -298,7 +299,7 @@ try {
   check('375: no horizontal overflow', overflow <= 0, `${overflow}px`)
   check('375: no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
   }
-  if (!only || only === 'reduced') {
+  if (runs('reduced')) {
 
   // ── reduced motion: figures show stills ───────────────────────────────────
   await open(1280, 900, false, true)
