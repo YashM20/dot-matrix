@@ -26,7 +26,7 @@ const BOARDS = opt('boards', 'squares,scenes').split(','), FRAMES = +opt('frames
 const SPLIT = new Set(opt('split', 'sq-ammann').split(',').filter(Boolean)), SWEEP = argv.includes('--sweep')
 const OUT = '.snapshots/card-time'
 mkdirSync(OUT, { recursive: true })
-execFileSync('pnpm', ['exec', 'esbuild', 'scripts/lib/squares-page.ts', '--bundle', '--format=iife', '--platform=browser', '--target=es2022', `--outfile=${OUT}/page.js`, '--log-level=warning'], { stdio: 'inherit', shell: true })
+execFileSync('npx', ['esbuild', 'scripts/lib/squares-page.ts', '--bundle', '--format=iife', '--platform=browser', '--target=es2022', `--outfile=${OUT}/page.js`, '--log-level=warning'], { stdio: 'inherit', shell: true })
 const html = resolve(OUT, 'page.html')
 writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><script>${readFileSync(join(OUT, 'page.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script></body></html>`)
 

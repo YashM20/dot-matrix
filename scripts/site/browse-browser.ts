@@ -80,9 +80,6 @@ async function rowStates(p: Page, name: string, slot: string) {
   await p.key('Escape', 'Escape', 27); await sleep(150)
   return copied
 }
-/** Chrome flags for a browser with a mouse: headless Chrome on the runner reports no hover and no fine pointer, so the
- * site shows its touch row; these Blink settings give the desktop row. */
-const MOUSE = '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'
 /** A real click on the slot's Copy link (the clipboard allowed): what its tooltip, its icon and the site's polite toast say. */
 async function copyLink(p: Page, slot: string) {
   await p.cdp('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: new URL(base).origin }).catch(() => null)
@@ -212,68 +209,70 @@ try {
   const onAll = await rowSize(p, '.browse-item')
   assert('browse: an ALL card row adds ≤ 24 px (32 on touch) and its actions are ≥ 24 × 24', onAll.added <= onAll.max && !onAll.small.length, JSON.stringify(onAll))
 
-  // with a mouse (a second Chrome, MOUSE): the desktop row's height, the copy confirmation, and the 3× close-ups
-  const flags0 = process.env.CHROME_FLAGS
-  process.env.CHROME_FLAGS = [flags0, MOUSE].filter(Boolean).join(' ')
-  const m = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
-  if (flags0 === undefined) delete process.env.CHROME_FLAGS; else process.env.CHROME_FLAGS = flags0
-  try {
-    await quiet(m, base)
-    await m.cdp('Page.navigate', { url: new URL(boardPath, base).href })
-    await m.waitFor(`!!document.querySelector('.board-grid > .dot-slot > .dot-card canvas, .board-grid > .dot-slot > .dot-card svg')`, 20000); await sleep(1200)
-    const mouse = await m.js<boolean>(`matchMedia('(hover: hover) and (pointer: fine)').matches`)
-    const desk = await rowSize(m, '.board-grid > .dot-slot')
-    assert('browse: with a mouse the row adds ≤ 24 px under a card and its actions are ≥ 24 × 24', mouse && desk.added <= 24 && !desk.small.length, JSON.stringify({ mouse, ...desk }))
-    console.log(`card row: adds ${desk.added} px under a card with a mouse`)
-    const copied = await rowStates(m, 'row-board', '.board-grid > .dot-slot')
-    assert('browse: Copy link says Copied (tooltip shown, check icon) and the polite toast says link copied',
-      copied.tip === 'Copied' && copied.check && copied.shown && /link copied/.test(copied.toast) && copied.live === 'polite', JSON.stringify(copied))
-    // the narrowest grid (CARD SIZE compact): the bubble still clears the cards round it
-    await m.js(`localStorage.setItem('dot480:cards', 's'), 1`)
-    await m.cdp('Page.navigate', { url: new URL(boardPath, base).href })
-    await m.waitFor(`!!document.querySelector('.board-grid > .dot-slot > .dot-card canvas, .board-grid > .dot-slot > .dot-card svg')`, 20000); await sleep(1200)
-    const compact = await copyLink(m, '.board-grid > .dot-slot'); await rowShot(m, 'row-compact-copied', '.board-grid > .dot-slot')
-    await m.js(`localStorage.removeItem('dot480:cards'), 1`)
-    assert('browse: "Copied" overlaps no card, at LARGE and at the compact grid', copied.hits === 0 && compact.shown && compact.hits === 0, JSON.stringify({ large: copied.box, compact: compact.box, hits: [copied.hits, compact.hits] }))
-    for (const theme of ['dark_signal', 'light_signal']) {
-      await open(m, `${base}?theme=${theme}`); await m.waitFor(`!!document.querySelector('.browse-item > .dot-card:not(.browse-ghost)')`, 15000); await sleep(1200)
-      await rowStates(m, `row-all-${theme.split('_')[0]}`, '.browse-item')
+  // with a mouse (a second Chrome) in parallel with the phone + width/theme sweep on `p`
+  const mouseTask = (async () => {
+    const m = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false, mouse: true })
+    try {
+      await quiet(m, base)
+      await m.cdp('Page.navigate', { url: new URL(boardPath, base).href })
+      await m.waitFor(`!!document.querySelector('.board-grid > .dot-slot > .dot-card canvas, .board-grid > .dot-slot > .dot-card svg')`, 20000); await sleep(1200)
+      const mouse = await m.js<boolean>(`matchMedia('(hover: hover) and (pointer: fine)').matches`)
+      const desk = await rowSize(m, '.board-grid > .dot-slot')
+      assert('browse: with a mouse the row adds ≤ 24 px under a card and its actions are ≥ 24 × 24', mouse && desk.added <= 24 && !desk.small.length, JSON.stringify({ mouse, ...desk }))
+      console.log(`card row: adds ${desk.added} px under a card with a mouse`)
+      const copied = await rowStates(m, 'row-board', '.board-grid > .dot-slot')
+      assert('browse: Copy link says Copied (tooltip shown, check icon) and the polite toast says link copied',
+        copied.tip === 'Copied' && copied.check && copied.shown && /link copied/.test(copied.toast) && copied.live === 'polite', JSON.stringify(copied))
+      // the narrowest grid (CARD SIZE compact): the bubble still clears the cards round it
+      await m.js(`localStorage.setItem('dot480:cards', 's'), 1`)
+      await m.cdp('Page.navigate', { url: new URL(boardPath, base).href })
+      await m.waitFor(`!!document.querySelector('.board-grid > .dot-slot > .dot-card canvas, .board-grid > .dot-slot > .dot-card svg')`, 20000); await sleep(1200)
+      const compact = await copyLink(m, '.board-grid > .dot-slot'); await rowShot(m, 'row-compact-copied', '.board-grid > .dot-slot')
+      await m.js(`localStorage.removeItem('dot480:cards'), 1`)
+      assert('browse: "Copied" overlaps no card, at LARGE and at the compact grid', copied.hits === 0 && compact.shown && compact.hits === 0, JSON.stringify({ large: copied.box, compact: compact.box, hits: [copied.hits, compact.hits] }))
+      for (const theme of ['dark_signal', 'light_signal']) {
+        await open(m, `${base}?theme=${theme}`); await m.waitFor(`!!document.querySelector('.browse-item > .dot-card:not(.browse-ghost)')`, 15000); await sleep(1200)
+        await rowStates(m, `row-all-${theme.split('_')[0]}`, '.browse-item')
+      }
+      assert('browse: no page errors with a mouse', !m.logs.length, m.logs.slice(0, 3).join(' | '))
+    } finally {
+      await m.close()
     }
-    assert('browse: no page errors with a mouse', !m.logs.length, m.logs.slice(0, 3).join(' | '))
-  } finally {
-    await m.close()
-  }
+  })()
 
-  // a phone at the compact grid (two cards a row, touch): "Copied" stays in the row
-  await p.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
-  await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-  await p.js(`localStorage.setItem('dot480:cards', 's'), 1`)
-  await p.cdp('Page.navigate', { url: new URL(boardPath, base).href })
-  await p.waitFor(`!!document.querySelector('.board-grid > .dot-slot > .dot-card canvas, .board-grid > .dot-slot > .dot-card svg')`, 20000); await sleep(1200)
-  const phone = await copyLink(p, '.board-grid > .dot-slot'); await rowShot(p, 'row-phone-copied', '.board-grid > .dot-slot')
-  assert('browse: on a phone at the compact grid "Copied" shows and overlaps no card', phone.shown && phone.hits === 0, JSON.stringify(phone))
-  await p.js(`localStorage.removeItem('dot480:cards'), 1`)
-  await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
+  const sweepTask = (async () => {
+    // a phone at the compact grid (two cards a row, touch): "Copied" stays in the row
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
+    await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await p.js(`localStorage.setItem('dot480:cards', 's'), 1`)
+    await p.cdp('Page.navigate', { url: new URL(boardPath, base).href })
+    await p.waitFor(`!!document.querySelector('.board-grid > .dot-slot > .dot-card canvas, .board-grid > .dot-slot > .dot-card svg')`, 20000); await sleep(1200)
+    const phone = await copyLink(p, '.board-grid > .dot-slot'); await rowShot(p, 'row-phone-copied', '.board-grid > .dot-slot')
+    assert('browse: on a phone at the compact grid "Copied" shows and overlaps no card', phone.shown && phone.hits === 0, JSON.stringify(phone))
+    await p.js(`localStorage.removeItem('dot480:cards'), 1`)
+    await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
 
-  // every width, two schemes and a second accent: nothing overflows sideways
-  const over: string[] = []
-  for (const theme of ['dark_signal', 'light_signal', 'dark_amber']) for (const [w, h] of [[390, 844], [768, 1024], [1280, 900], [1920, 1080]]) {
-    await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 })
-    await open(p, `${base}?theme=${theme}&tag=ring`); await sleep(900)
-    if (await p.js<boolean>('document.documentElement.scrollWidth > innerWidth + 1')) over.push(`${theme}@${w}`)
-    if (theme === 'dark_signal') {
-      const widths = await p.js<number[]>(`[...document.querySelectorAll('.browse-field input, .browse-field select')].map(e => Math.round(e.getBoundingClientRect().width))`)
-      assert(`browse: search and tag fields are usable at ${w} (≥ 100 px wide)`, widths.length === 2 && widths.every(x => x >= 100), widths.join(', '))
+    // every width, two schemes and a second accent: nothing overflows sideways
+    const over: string[] = []
+    for (const theme of ['dark_signal', 'light_signal', 'dark_amber']) for (const [w, h] of [[390, 844], [768, 1024], [1280, 900], [1920, 1080]]) {
+      await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 })
+      await open(p, `${base}?theme=${theme}&tag=ring`); await sleep(900)
+      if (await p.js<boolean>('document.documentElement.scrollWidth > innerWidth + 1')) over.push(`${theme}@${w}`)
+      if (theme === 'dark_signal') {
+        const widths = await p.js<number[]>(`[...document.querySelectorAll('.browse-field input, .browse-field select')].map(e => Math.round(e.getBoundingClientRect().width))`)
+        assert(`browse: search and tag fields are usable at ${w} (≥ 100 px wide)`, widths.length === 2 && widths.every(x => x >= 100), widths.join(', '))
+      }
+      if (theme === 'dark_signal' && w === 390) {
+        const bar = await p.js<string[]>(`[...document.querySelectorAll('.tabbar button')].map(b => b.textContent.trim())`)
+        assert('browse: the phone tab bar offers EXPLORE and no BROWSE or MAKE', bar.includes('EXPLORE') && !bar.includes('BROWSE') && !bar.includes('MAKE'), bar.join(' '))
+        await p.js('window.scrollTo(0, 0), 1'); await sleep(600); await shot(p, 'browse-390')
+      }
+      if (theme === 'light_signal' && w === 1280) await shot(p, 'browse-light-1280')
     }
-    if (theme === 'dark_signal' && w === 390) {
-      const bar = await p.js<string[]>(`[...document.querySelectorAll('.tabbar button')].map(b => b.textContent.trim())`)
-      assert('browse: the phone tab bar offers EXPLORE and no BROWSE or MAKE', bar.includes('EXPLORE') && !bar.includes('BROWSE') && !bar.includes('MAKE'), bar.join(' '))
-      await p.js('window.scrollTo(0, 0), 1'); await sleep(600); await shot(p, 'browse-390')
-    }
-    if (theme === 'light_signal' && w === 1280) await shot(p, 'browse-light-1280')
-  }
-  assert('browse: no horizontal overflow at 390, 768, 1280 and 1920 in dark, light and a second accent', !over.length, over.join(', '))
-  assert('browse: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
+    assert('browse: no horizontal overflow at 390, 768, 1280 and 1920 in dark, light and a second accent', !over.length, over.join(', '))
+    assert('browse: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
+  })()
+  await Promise.all([mouseTask, sweepTask])
 } finally {
   await p.close(); stop()
 }

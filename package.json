@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsrs -b --fast && vite build && pnpm registry:build",
+    "build": "tsc -b && vite build && pnpm registry:build",
     "registry:build": "tsx scripts/registry/generate.ts && shadcn build registry.json -o dist/r",
     "registry:check": "tsx scripts/registry/check.ts",
     "registry:test": "tsx scripts/registry/install-test.ts",

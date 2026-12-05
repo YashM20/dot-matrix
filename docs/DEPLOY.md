@@ -119,14 +119,14 @@ Reload. The object can hold several flags, `{ xray: true, worker: false }`, and 
 
 ## CI (`.github/workflows/ci.yml`)
 CI runs once per push: on `pull_request` for PRs (a new push cancels the old run) and on `push` for `main`. These jobs run in parallel:
-1. **typecheck + lint:** `pnpm check:static` (tsc, oxlint, file size, credits, headers, URLs, prose lint, analytics) and the CSS token lint;
-2. **verify:** `pnpm verify`. With the job above, that is all of `pnpm check`;
-3. **build + site checks:** `vite build` (the widget OG images come from a cache keyed by their renderer and the goldens), the bundle budget (`scripts/site/size.ts --check --modules 80`: first-load JS ≤ 150 kB gz, then its 80 biggest source modules from the build's module report, `scripts/site/size-modules.ts`), the theme, header, SEO and page-speed checks on `dist/` (`scripts/site/perf-check.ts`: one render-blocking stylesheet per page, fonts, cache headers, image sizes, the blog hero preload, the lazy view placeholder), the `site` artifact upload and `golden --check`;
-4. **mcp:** `pnpm typecheck` and `pnpm test` in `mcp/`;
-5. **perf report:** `pnpm bench` (frames on the buffer path the site draws, #339), on `main` and on a dispatch, report-only;
-6. **react doctor (report):** `pnpm react-doctor` (settings in `doctor.config.ts`, #210), report-only and outside the gate.
+1. **typecheck + lint:** the parts of `pnpm check:static` (tsc, oxlint, file size, credits, headers, URLs, prose lint, analytics) and the CSS token lint, all at once through `scripts/ci/parallel.ts`;
+2. **verify (1/3) to verify (3/3):** `pnpm verify --shard k/3`, its groups (`scripts/verify/groups.ts`) split by cost over three runners, each part on 4 worker processes, then its groups with wall-clock checks one at a time with nothing else running, so their times read as on an idle runner. With the job above, that is all of `pnpm check`;
+3. **build + site checks:** `vite build` (the widget OG images come from a cache keyed by their renderer and the goldens), the bundle budget (`scripts/site/size.ts --check --modules 80`: first-load JS ≤ 150 kB gz, then its 80 biggest source modules from the build's module report, `scripts/site/size-modules.ts`), the registry, theme, header, SEO and page-speed checks on `dist/` (`scripts/site/perf-check.ts`: one render-blocking stylesheet per page, fonts, cache headers, image sizes, the blog hero preload, the lazy view placeholder), and `golden --check`, all at once after the build, then the `site` artifact upload;
+4. **frame budget:** `scripts/frame-gate.ts`, the live-card frame budget (#522, `docs/HARNESS.md` › Frame budgets in CI);
+5. **mcp + react doctor:** `pnpm typecheck` and `pnpm test` in `mcp/`, then `pnpm react-doctor` (settings in `doctor.config.ts`, #210) as a report step that can't fail the job;
+6. **perf report:** `pnpm bench` (frames on the buffer path the site draws, #339), on every push and PR, report-only.
 
-The `check + build` job passes when jobs 1 to 4 pass. The `main` ruleset requires it by that name, so don't rename it.
+The `check + build` job passes when jobs 1 to 5 pass. The `main` ruleset requires it by that name, so don't rename it. It starts with the other jobs and reads their results from the API (#544), so it never queues for a runner after they finish, and it fails as soon as one of them fails. A new gated job adds its name to the job's `REQUIRED` list (`verify (*` takes every verify part). It reads only its own attempt's jobs. After a red run, "Re-run failed jobs" or "Re-run all jobs" both work: a re-run of the failed jobs re-runs the gate too, and GitHub lists the jobs that passed before in the new attempt as passed. Re-running one job alone leaves the gate red.
 
 ## Vercel project settings
 - **Framework:** Vite.
