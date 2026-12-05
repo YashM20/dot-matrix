@@ -1,8 +1,8 @@
 # Regenerates goldens/<board>.json on a runner and commits them to a branch, so nobody runs `pnpm golden` on a laptop
 # (docs/HARNESS.md › Goldens in CI):  gh workflow run goldens -f branch=<branch>
 # Commits only when a golden changed. Refuses main and anything that is not a branch of this repo.
-# Commits with `[skip ci]` so bot pushes to an open PR do not create `action_required` pull_request runs, then
-# dispatches CI directly on the branch so the new head gets its required `check + build` result.
+# Uses GITHUB_TOKEN, so a push to an open PR leaves `action_required` pull_request runs unless pushed with a repo PAT
+# or GitHub App; also dispatches CI on the branch so commits without an open PR still get a CI run.
 name: goldens
 
 on:
@@ -80,12 +80,11 @@ jobs:
           git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m 'Regenerate goldens [skip ci]'
+          git commit -q -m 'Regenerate goldens'
           git push origin "HEAD:refs/heads/$BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
-      # `[skip ci]` above suppresses the pull_request runs that github-actions[bot] pushes would leave as
-      # `action_required`; workflow_dispatch ignores `[skip ci]`, so CI runs here and posts `check + build`.
+      # A push made with GITHUB_TOKEN does not run workflows automatically on its own; dispatch CI for the new head.
       # The probes need no rerun: a golden file changes no page.
       - name: Run CI on the new head
         if: steps.commit.outputs.pushed == 'true'

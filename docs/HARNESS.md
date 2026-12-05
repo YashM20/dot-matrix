@@ -31,7 +31,7 @@ Regenerate `goldens/<board>.json` on a runner instead of a laptop, after an inte
 ```bash
 gh workflow run goldens -f branch=<branch>
 ```
-The `goldens` workflow runs `scripts/golden.ts` on that branch (restoring the cached `node_modules`) and commits the changed files back as `Regenerate goldens [skip ci]`, only when one changed. It refuses `main` and does nothing in a fork. The `[skip ci]` trailer stops bot pushes from leaving `action_required` pull_request runs behind, and the workflow dispatches `ci.yml` on the branch (which ignores `[skip ci]`) to give the new head its `check + build` result. Merge the new commit before you push again: `git pull` on the branch.
+The `goldens` workflow runs `scripts/golden.ts` on that branch (restoring the cached `node_modules`) and commits the changed files back as `Regenerate goldens`, only when one changed. It refuses `main` and does nothing in a fork. Because the workflow pushes with `GITHUB_TOKEN`, it dispatches CI on the branch (and on an open PR, any `action_required` pull_request run still needs approval unless the workflow pushes with a repo PAT or GitHub App). Merge the new commit before you push again: `git pull` on the branch.
 
 ## Frame budgets in CI
 ### The gate (#522)
