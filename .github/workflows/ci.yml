@@ -45,7 +45,8 @@ jobs:
 
   # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in two parts on two runners.
   # `--shard k/2` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
-  # each part runs its groups on 4 workers; the log ends with the slowest ones. One runner with 4 workers took 67 to
+  # each part runs its groups on 4 workers, then the groups with timing checks one at a time with nothing else running
+  # (4 busy workers tripled some frame times); the log ends with the slowest ones. One runner with 4 workers took 67 to
   # 102 s, as the runners differ (#544). The gate below takes every job named "verify (...)".
   verify:
     name: verify (${{ matrix.part }}/2)
@@ -216,7 +217,9 @@ jobs:
   # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED; a name ending in * takes
   # every job whose name starts with the rest (the verify parts), and at least one must exist. It reads only its own
   # attempt's jobs: the API can list a new attempt's jobs a few seconds late, and an older attempt's green jobs must
-  # never stand in for them. A job missing after 90 s fails the gate. After a red run use "Re-run all jobs".
+  # never stand in for them. A job missing after 90 s fails the gate. After a red run, "Re-run failed jobs" works (it
+  # re-runs this job too, and the new attempt lists the jobs that passed before as passed: run 47531239723), and so
+  # does "Re-run all jobs". Re-running one job alone leaves this check red.
   gate:
     name: check + build
     runs-on: ubuntu-latest

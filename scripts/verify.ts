@@ -4,8 +4,10 @@
  *
  * The checks are named groups (scripts/verify/groups.ts). By default they run in a pool of worker processes, one per
  * core up to 4 (#544): each worker takes the next group, buffers its output and hands it back, so the log reads one
- * group at a time. The run fails on any failed check, on a group that throws and on a worker that dies, and it counts
- * the groups at the end, so a lost group fails the run too.
+ * group at a time. The groups with a wall-clock check (`timing` in groups.ts) run after the others, one at a time with
+ * nothing else running, so their times are an idle runner's. The run fails on any failed check, on a group that
+ * throws, on a worker that dies, and on a timing check in a group without the mark; it counts the groups at the end,
+ * so a lost group fails the run too.
  *   --jobs 1        everything in this process, in list order (the old serial run)
  *   --jobs <n>      n workers (also VERIFY_JOBS)
  *   --only <a,b>    only the named groups (names in scripts/verify/groups.ts)
@@ -18,16 +20,17 @@ import { fileURLToPath } from 'node:url'
 import { checker, isTiming, strictTiming, type Assert } from './lib/check'
 import { groups, type Group } from './verify/groups'
 
-type Result = { i: number; ms: number; out: string; failures: number; misses: number }
+type Result = { i: number; ms: number; out: string; failures: number; misses: number; timed: number }
 type FromWorker = { ready: true } | Result
 
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i < 0 ? undefined : process.argv[i + 1] }
 
-/** An assert that prints like checker()'s and counts this group's failures and timing misses. */
+/** An assert that prints like checker()'s and counts this group's failures, timing misses and timing checks. */
 function counting() {
   const base = checker().assert
-  const tally = { failures: 0, misses: 0 }
+  const tally = { failures: 0, misses: 0, timed: 0 }
   const assert: Assert = (name, cond, detail) => {
+    if (isTiming(name)) tally.timed++
     if (!cond) { if (!strictTiming && isTiming(name)) tally.misses++; else tally.failures++ }
     base(name, cond, detail)
   }
@@ -63,19 +66,22 @@ async function worker() {
     const { assert, tally } = counting()
     const t0 = performance.now()
     await runGroup(groups[i], assert)
-    const r: Result = { i, ms: performance.now() - t0, out: buf, failures: tally.failures, misses: tally.misses }
+    const r: Result = { i, ms: performance.now() - t0, out: buf, failures: tally.failures, misses: tally.misses, timed: tally.timed }
     await new Promise<void>(res => process.send!(r, () => res()))
   }
   process.stdout.write = out; process.stderr.write = err
   process.exit(0)
 }
 
+/** A group's cost for `--shard`: a timing group runs alone, the others share the 4 workers (about 2× the throughput). */
+const costOf = (i: number) => (groups[i].ms ?? 1000) / (groups[i].timing ? 1 : 2)
+
 /** Each group's part (0..n-1): dearest first, each onto the part with the least cost so far. The same on every runner. */
 function shardOf(picked: number[], n: number): Map<number, number> {
-  const cost = (i: number) => groups[i].ms ?? 1000, load = Array<number>(n).fill(0), of = new Map<number, number>()
-  for (const i of [...picked].sort((a, b) => cost(b) - cost(a) || a - b)) {
+  const load = Array<number>(n).fill(0), of = new Map<number, number>()
+  for (const i of [...picked].sort((a, b) => costOf(b) - costOf(a) || a - b)) {
     const p = load.indexOf(Math.min(...load))
-    of.set(i, p); load[p] += cost(i)
+    of.set(i, p); load[p] += costOf(i)
   }
   return of
 }
@@ -87,46 +93,58 @@ async function serial(picked: number[]) {
   done('All acceptance checks passed')
 }
 
-async function pool(picked: number[], jobs: number) {
-  const t0 = performance.now()
-  // dearest groups first, then list order: a long group never starts last
-  const todo = [...picked].sort((a, b) => (groups[b].ms ?? 0) - (groups[a].ms ?? 0) || a - b)
-  const results = new Map<number, Result>(), lost: string[] = [], perWorker: number[] = []
-  const self = fileURLToPath(import.meta.url)
-  await Promise.all(Array.from({ length: Math.min(jobs, todo.length) }, (_, w) => new Promise<void>(resolve => {
-    const child: ChildProcess = fork(self, ['--worker'], { execArgv: process.execArgv })
+type Pool = { results: Map<number, Result>; lost: string[]; busy: number[] }
+
+/** Runs `todo` in order on `jobs` new workers, numbered after the pool's earlier ones; each group's output prints whole. */
+function workers(todo: number[], jobs: number, s: Pool) {
+  const self = fileURLToPath(import.meta.url), queue = [...todo], first = s.busy.length
+  return Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, (_, k) => new Promise<void>(resolve => {
+    const w = first + k, child: ChildProcess = fork(self, ['--worker'], { execArgv: process.execArgv })
     let current = -1
-    perWorker[w] = 0
+    s.busy[w] = 0
     const next = () => {
-      const i = todo.shift()
+      const i = queue.shift()
       if (i === undefined) { current = -1; child.send({ stop: true }); return }
       current = i; child.send({ i })
     }
     child.on('message', (m: FromWorker) => {
       if ('ready' in m) { next(); return }
-      results.set(m.i, m); perWorker[w] += m.ms
-      const g = groups[m.i]
-      process.stdout.write(`\n── ${g.name} (${(m.ms / 1000).toFixed(1)} s, worker ${w + 1})\n${m.out}`)
+      s.results.set(m.i, m); s.busy[w] += m.ms
+      process.stdout.write(`\n── ${groups[m.i].name} (${(m.ms / 1000).toFixed(1)} s, worker ${w + 1})\n${m.out}`)
       next()
     })
     child.on('exit', code => {
-      if (current >= 0 || code !== 0) lost.push(`worker ${w + 1} exited with ${code}${current >= 0 ? ` while running ${groups[current].name}` : ''}`)
+      if (current >= 0 || code !== 0) s.lost.push(`worker ${w + 1} exited with ${code}${current >= 0 ? ` while running ${groups[current].name}` : ''}`)
       resolve()
     })
     // a worker that can't start (a process limit) may never exit: record it, and its groups end up with no result
-    child.on('error', e => { lost.push(`worker ${w + 1}: ${e.message}`); resolve() })
+    child.on('error', e => { s.lost.push(`worker ${w + 1}: ${e.message}`); resolve() })
   })))
-  const missing = picked.filter(i => !results.has(i)).map(i => groups[i].name)
-  const all = [...results.values()]
-  const failures = all.reduce((s, r) => s + r.failures, 0), misses = all.reduce((s, r) => s + r.misses, 0)
-  const slow = all.sort((a, b) => b.ms - a.ms).slice(0, 8).map(r => `${groups[r.i].name} ${(r.ms / 1000).toFixed(1)} s`)
-  console.log(`\nverify: ${results.size}/${picked.length} groups on ${perWorker.length} workers in ${((performance.now() - t0) / 1000).toFixed(1)} s (busy ${perWorker.map(ms => (ms / 1000).toFixed(0)).join(' / ')} s); slowest: ${slow.join(', ')}`)
+}
+
+async function pool(picked: number[], jobs: number) {
+  const t0 = performance.now(), s: Pool = { results: new Map(), lost: [], busy: [] }
+  // dearest groups first, then list order: a long group never starts last
+  const dear = (a: number, b: number) => (groups[b].ms ?? 0) - (groups[a].ms ?? 0) || a - b
+  const shared = picked.filter(i => !groups[i].timing).sort(dear), alone = picked.filter(i => groups[i].timing).sort(dear)
+  await workers(shared, jobs, s)
+  const t1 = performance.now()
+  // then the groups with wall-clock checks, one at a time with nothing else running (#544)
+  await workers(alone, 1, s)
+  const sec = (ms: number) => (ms / 1000).toFixed(1)
+  const missing = picked.filter(i => !s.results.has(i)).map(i => groups[i].name)
+  const all = [...s.results.values()]
+  const failures = all.reduce((n, r) => n + r.failures, 0), misses = all.reduce((n, r) => n + r.misses, 0)
+  const unmarked = all.filter(r => r.timed && !groups[r.i].timing).map(r => groups[r.i].name)
+  const slow = all.sort((a, b) => b.ms - a.ms).slice(0, 8).map(r => `${groups[r.i].name} ${sec(r.ms)} s`)
+  console.log(`\nverify: ${s.results.size}/${picked.length} groups: ${shared.length} on ${Math.min(jobs, shared.length)} workers in ${sec(t1 - t0)} s, then ${alone.length} with timing checks alone in ${sec(performance.now() - t1)} s (busy ${s.busy.map(ms => (ms / 1000).toFixed(0)).join(' / ')} s); slowest: ${slow.join(', ')}`)
   if (misses) console.warn(`${misses} timing budget(s) over (not enforced; DOT_TIMING=strict enforces them)`)
-  for (const l of lost) console.error(`✗ ${l}`)
+  for (const l of s.lost) console.error(`✗ ${l}`)
   if (missing.length) console.error(`✗ groups with no result: ${missing.join(', ')}`)
+  if (unmarked.length) console.error(`✗ timing checks in a group that shares the runner: ${unmarked.join(', ')} (mark it timing: true in scripts/verify/groups.ts)`)
   const failedGroups = all.filter(r => r.failures).map(r => groups[r.i].name)
-  if (failures || lost.length || missing.length) {
-    console.error(`\n${failures} check(s) failed${failedGroups.length ? ` in ${failedGroups.join(', ')}` : ''}`)
+  if (failures || s.lost.length || missing.length || unmarked.length) {
+    console.error(failures ? `\n${failures} check(s) failed in ${failedGroups.join(', ')}` : '\nverify failed (the ✗ lines above)')
     process.exitCode = 1 // not exit(): a piped stdout may still hold the failed groups' output
     return
   }

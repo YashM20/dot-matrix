@@ -4,27 +4,33 @@
  * line here. `ms` is a rough cost on a CI runner (seconds of worker time with 4 workers busy): `--shard` splits the
  * groups by it and the pool starts the dearest first, so a stale value only makes the run a little less even, never
  * skips a check. A group without one counts as 1 s.
+ *
+ * `timing` marks a group with a wall-clock check (`isTiming`, scripts/lib/check.ts). The pool runs those after the
+ * others, one at a time with nothing else running, so a frame time reads as it would on an idle runner: four workers
+ * on four cores tripled some frame times while the load factor still read 1.00 (#544). A group that times something
+ * without the mark fails the run.
  */
 import type { Assert } from '../lib/check'
 
-export type Group = { name: string; run: (assert: Assert) => unknown; ms?: number }
+export type Group = { name: string; run: (assert: Assert) => unknown; ms?: number; timing?: true }
 
-/** The pond suites' cost, as `ms` below. */
+/** The pond suites' cost, as `ms` below, and the ones with a wall-clock check. */
 const LIFE_MS = { l2: 42000, l3: 7100, x1: 4300, heal: 1400, plankton: 9900, turing: 2300, dots: 1800 }
+const LIFE_TIMED = new Set(['l2', 'l3', 'x1', 'plankton', 'turing'])
 
 export const groups: Group[] = [
   // 1) to 14b) core: sampler, geometry, text, fields, presets, motion, bounds, multi-tone (scripts/verify/core.ts)
   { name: 'core', ms: 28600, run: async a => (await import('./core')).coreChecks(a) },
   // 15) to P4-D) input, IR, raster + light, materials, sims, describe, migration (scripts/verify/engine.ts)
-  { name: 'engine', ms: 23500, run: async a => (await import('./engine')).engineChecks(a) },
+  { name: 'engine', timing: true, ms: 23500, run: async a => (await import('./engine')).engineChecks(a) },
   // 13) live data (P4-E): fixtures, backoff, caching, pause, transports, with a fake env and no network
   { name: 'live', run: async a => (await import('../live')).liveChecks(a) },
   // live board inputs (#147): URL config, malformed and oversized API payloads, bad socket URLs, the cache
   { name: 'live-inputs', run: async a => (await import('../live-inputs')).liveInputChecks(a) },
   // P4-F) halftone ladder + STBN temporal stability + live camera card timing
-  { name: 'halftone', ms: 4100, run: async a => (await import('../halftone')).halftoneChecks(a) },
+  { name: 'halftone', timing: true, ms: 4100, run: async a => (await import('../halftone')).halftoneChecks(a) },
   // C6) hand tracker on the synthetic camera: pointer error, pinch, cost, no ghost from a still face
-  { name: 'vision', run: async a => (await import('../vision')).visionChecks(a) },
+  { name: 'vision', timing: true, run: async a => (await import('../vision')).visionChecks(a) },
   // media: the shared camera stream and a camera card when the device goes away
   { name: 'media', run: async a => (await import('../media')).mediaChecks(a) },
   // P5-C) device profiles, toDevice, display simulators, cross-tab clock sync
@@ -47,29 +53,29 @@ export const groups: Group[] = [
   { name: 'buffer', ms: 23900, run: async a => (await import('../buffer')).bufferChecks(a) },
   { name: 'display', run: async a => (await import('../display')).displayChecks(a) },
   // C8) dot type: stroke font, axes, kerning, SDF morph, marquee, CJK skip, the type board
-  { name: 'type', run: async a => (await import('../type')).typeChecks(a) },
+  { name: 'type', timing: true, run: async a => (await import('../type')).typeChecks(a) },
   // P5-A) WebGL2 renderer, CPU half (scripts/verify/webgl-cpu.ts)
   { name: 'webgl', run: async a => (await import('./webgl-cpu')).webglCpuChecks(a) },
   // P6-D) Dot Studio: document model, undo/redo, reference stacks, spec v1 / DOTS import, timeline
-  { name: 'studio', run: async a => (await import('../studio')).studioChecks(a) },
+  { name: 'studio', timing: true, run: async a => (await import('../studio')).studioChecks(a) },
   // C10) X-ray probe ≡ sampler, time-machine seek, remix → Field IR, palette fuzzy rank
   { name: 'c10', ms: 9500, run: async a => (await import('../c10')).c10Checks(a) },
   // C2) physics: worlds, stable fluids, PBD cloth / jelly, particles + spatial hash, the physics board
-  { name: 'physics', ms: 5500, run: async a => (await import('../physics')).physicsChecks(a) },
+  { name: 'physics', timing: true, ms: 5500, run: async a => (await import('../physics')).physicsChecks(a) },
   // C4) HIVE game: autopilot reaches the boss, input replay is bit-identical, frame budget
-  { name: 'game', ms: 2900, run: async a => (await import('../game')).gameChecks(a) },
+  { name: 'game', timing: true, ms: 2900, run: async a => (await import('../game')).gameChecks(a) },
   // #311) CREST: deterministic fixed step, flip = crash, dry tank, attract purity, reduced motion, best score, frame budget
-  { name: 'crest', ms: 8600, run: async a => (await import('../crest')).crestChecks(a) },
+  { name: 'crest', timing: true, ms: 8600, run: async a => (await import('../crest')).crestChecks(a) },
   // #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys
-  { name: 'levels-hud', ms: 2500, run: async a => (await import('../levels-hud')).lockChecks(a) },
+  { name: 'levels-hud', timing: true, ms: 2500, run: async a => (await import('../levels-hud')).lockChecks(a) },
   // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board
-  { name: 'nca', ms: 2100, run: async a => (await import('../nca/checks')).ncaChecks(a) },
+  { name: 'nca', timing: true, ms: 2100, run: async a => (await import('../nca/checks')).ncaChecks(a) },
   // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board
-  { name: 'algorithms', ms: 2000, run: async a => (await import('../algorithms')).algorithmsChecks(a) },
+  { name: 'algorithms', timing: true, ms: 2000, run: async a => (await import('../algorithms')).algorithmsChecks(a) },
   // F0 noise slot) dmath, gradient noise, Voronoi, curl, the IR noise pack, the determinism lint
-  { name: 'noise', ms: 13500, run: async a => (await import('../noise')).noiseChecks(a) },
+  { name: 'noise', timing: true, ms: 13500, run: async a => (await import('../noise')).noiseChecks(a) },
   // IQ5 noise (#66): analytic derivatives, the cell border, smooth Voronoi, Voronoise, fBm by H, nested warp
-  { name: 'noise-iq', ms: 3600, run: async a => (await import('../noise-iq')).noiseIqChecks(a) },
+  { name: 'noise-iq', timing: true, ms: 3600, run: async a => (await import('../noise-iq')).noiseIqChecks(a) },
   // editor E1 document, paint, hit tests, gestures, history; E2 selection, guides, groups, clipboard; E3 handles, carets
   { name: 'editor', run: async a => { const m = await import('../editor'); m.editorChecks(a); m.editorE3Checks(a) } },
   // editor E5: frame / document links, ?make&d=, remix parents and graph, devices, scorecard
@@ -85,12 +91,12 @@ export const groups: Group[] = [
   // light (F0.7, F0.8): the light / tilt hub, buckets, sceneLight precedence, the permission flow, worker safety
   { name: 'light', run: async a => (await import('../light')).lightChecks(a) },
   // MATERIALS) M1: relief + AO, sheen, matcaps, weave / stitch, stone, glass, caustics, and the workshop board
-  { name: 'materials', ms: 5300, run: async a => (await import('../materials')).materialsChecks(a) },
+  { name: 'materials', timing: true, ms: 5300, run: async a => (await import('../materials')).materialsChecks(a) },
   // life (L1): ripple, glyph tiles, chain, body, steering, the koi pond world, the pond-koi card and its interaction
-  { name: 'life', ms: 9700, run: async a => (await import('../life')).lifeChecks(a, { parts: false }) },
+  { name: 'life', timing: true, ms: 9700, run: async a => (await import('../life')).lifeChecks(a, { parts: false }) },
   // the pond's later suites (scripts/life-*.ts), each a group of its own so the pool can spread them
   ...(['l2', 'l3', 'x1', 'heal', 'plankton', 'turing', 'dots'] as const).map((part): Group => ({
-    name: `life-${part}`, ms: LIFE_MS[part], run: async a => { const life = await import('../life'); await life.lifeParts[part](a, life.pond) },
+    name: `life-${part}`, ms: LIFE_MS[part], ...(LIFE_TIMED.has(part) && { timing: true as const }), run: async a => { const life = await import('../life'); await life.lifeParts[part](a, life.pond) },
   })),
   // theme (T4a): scheme × accent table, gamut / contrast / colour-blind rules, boot script ≡ store, CSP hash, generated files
   { name: 'theme', ms: 2400, run: async a => (await import('../site/theme')).themeChecks(a) },
@@ -119,7 +125,7 @@ export const groups: Group[] = [
   // card tags (#498): the data names real cards, the floor follows the release list, NEW wins
   { name: 'fresh', run: async a => (await import('./fresh')).freshChecks(a) },
   // MOSAIC refine fixes (#253): POWER label, codex caption, stars clear of invaders, tag gaps
-  { name: 'mosaic', ms: 5600, run: async a => (await import('./mosaic')).mosaicChecks(a) },
+  { name: 'mosaic', timing: true, ms: 5600, run: async a => (await import('./mosaic')).mosaicChecks(a) },
   // FACES (#255) refine fixes: one dot size per feature stroke, CURIOUS's open mouth, SLEEPY's Z's on the grid
   { name: 'faces', run: async a => (await import('./faces')).facesChecks(a) },
   // RIDE (#258) refine fixes: one-number speed, the tenths' baseline, henry's still header, text on uniform lattices
@@ -145,7 +151,7 @@ export const groups: Group[] = [
   // COPY LINK (#353) one path for every copy-link action: the shared link, the timeout, the outcome
   { name: 'copy-link', run: async a => (await import('./copy-link')).copyLinkChecks(a) },
   // WALLPAPER (#133) sizes, the card on its new grid, the 4K budget, whole loops, the site's tokens, lazy
-  { name: 'wallpaper', ms: 21500, run: async a => (await import('./wallpaper')).wallpaperChecks(a) },
+  { name: 'wallpaper', timing: true, ms: 21500, run: async a => (await import('./wallpaper')).wallpaperChecks(a) },
   // HISTORY (#38) Back closes an open sheet and leaves no entry behind; Back and Forward put each entry's scroll back
   { name: 'history', ms: 2100, run: async a => (await import('./history')).historyChecks(a) },
   // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus
@@ -161,35 +167,35 @@ export const groups: Group[] = [
   // SHARE S0) widget uids, metadata and URLs (docs/SHARE-PLAN.md §3)
   { name: 'share', ms: 2100, run: async a => (await import('../widgets/checks')).shareChecks(a) },
   // squares (Q1): join masks, joined-cell geometry, the join pass, DotBuffer channels, Canvas / SVG joins, the squares board
-  { name: 'squares', ms: 20700, run: async a => (await import('../squares')).squaresChecks(a) },
+  { name: 'squares', timing: true, ms: 20700, run: async a => (await import('../squares')).squaresChecks(a) },
   // the split fill (#434): every dot once, no device pixel from two fills
   { name: 'canvas-split', ms: 10300, run: async a => (await import('./canvas-split')).canvasSplitChecks(a) },
   // aperiodic floors (XQ #20): hex and kite grid, hat substitution over 3 levels, Ammann–Beenker multigrid, the two cards
-  { name: 'aperiodic', ms: 2600, run: async a => (await import('../aperiodic')).aperiodicChecks(a) },
+  { name: 'aperiodic', timing: true, ms: 2600, run: async a => (await import('../aperiodic')).aperiodicChecks(a) },
   // arctic circle and sandpile (#36): domino shuffling, the circle, the sandpile identity, abelian toppling, the two cards
-  { name: 'arctic', run: async a => (await import('../arctic')).arcticChecks(a) },
+  { name: 'arctic', timing: true, run: async a => (await import('../arctic')).arcticChecks(a) },
   // ASCII glyph tiles (#36, Q3.10): the ramp, tiles hold ramp glyphs, the cursor writes one tile per step, the card
-  { name: 'ascii', run: async a => (await import('../ascii')).asciiChecks(a) },
+  { name: 'ascii', timing: true, run: async a => (await import('../ascii')).asciiChecks(a) },
   // kinetic type (#129): the word validator and ?word=, each effect's loop wraps and ends on the word, the lattice
-  { name: 'kinetic', ms: 2200, run: async a => (await import('../kinetic')).kineticChecks(a) },
+  { name: 'kinetic', timing: true, ms: 2200, run: async a => (await import('../kinetic')).kineticChecks(a) },
   // dot charts kit (#132): scales land on exact cells, the readout, empty and single-point data, transitions
-  { name: 'charts', run: async a => (await import('../charts')).chartsChecks(a) },
+  { name: 'charts', timing: true, run: async a => (await import('../charts')).chartsChecks(a) },
   // watch faces (#126): moon phase, sunrise before sunset all year, summer time, the tide model, the hands, one red per face
-  { name: 'watch', run: async a => (await import('../watch')).watchChecks(a) },
+  { name: 'watch', timing: true, run: async a => (await import('../watch')).watchChecks(a) },
   // world board (#130): hostile ISS and USGS payloads, polling and pausing, the Sun's point, the globe, the ground track
-  { name: 'world', run: async a => (await import('../world')).worldChecks(a) },
+  { name: 'world', timing: true, run: async a => (await import('../world')).worldChecks(a) },
   // world tree board (#454): determinism, the seamless loop wrap, one red per frame, splits by tap and keyboard
   { name: 'tree', ms: 5900, run: async a => (await import('../tree')).treeChecks(a) },
   // frames board (#457): the rain window's determinism, the seamless wrap, one red, wipe and heal, knocks and keys
-  { name: 'frames', ms: 51700, run: async a => (await import('../frames')).framesChecks(a) },
+  { name: 'frames', timing: true, ms: 51700, run: async a => (await import('../frames')).framesChecks(a) },
   // optics viewfinder (#459): determinism, the wrap, the split halves, the red only at focus, focus and shutter input
-  { name: 'optics', ms: 2500, run: async a => (await import('../optics')).opticsChecks(a) },
+  { name: 'optics', timing: true, ms: 2500, run: async a => (await import('../optics')).opticsChecks(a) },
   // desk printer (#464): the receipt inside its form, determinism, the red only on TOTAL, the head's pins, input
-  { name: 'desk', ms: 2000, run: async a => (await import('../desk')).deskChecks(a) },
+  { name: 'desk', timing: true, ms: 2000, run: async a => (await import('../desk')).deskChecks(a) },
   // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion
-  { name: 'arcade', run: async a => (await import('../arcade')).arcadeChecks(a) },
+  { name: 'arcade', timing: true, run: async a => (await import('../arcade')).arcadeChecks(a) },
   // arcade pinball (#463): swept collisions never tunnel, flipper feel, plunger and gate, replays, input, reduced motion
-  { name: 'pinball', ms: 3200, run: async a => (await import('../pinball')).pinballChecks(a) },
+  { name: 'pinball', timing: true, ms: 3200, run: async a => (await import('../pinball')).pinballChecks(a) },
   // blog syntax colouring (#84): code blocks round-trip, regex vs division, kinds
   { name: 'highlight', run: async a => (await import('../site/highlight')).highlightChecks(a) },
   // blog posts (#77): every card and program figure a markdown post asks for loads, flag-gated posts stay out
@@ -201,11 +207,11 @@ export const groups: Group[] = [
   // filtered fields (IQ4 #65): the sampler's footprint, the shimmer gate, each filter against brute force
   { name: 'filter', run: async a => (await import('../filter')).filterChecks(a) },
   // fractal pack and board (IQ7, #68): smooth count, orbit traps, density bakes pinned, Lyapunov, one red per card
-  { name: 'fractal', run: async a => (await import('../fractal')).fractalChecks(a) },
+  { name: 'fractal', timing: true, run: async a => (await import('../fractal')).fractalChecks(a) },
   // oldschool effects (IQ6 #67): deformations, dynamic clouds, feedback replay and the board
-  { name: 'oldschool', run: async a => (await import('../oldschool')).oldschoolChecks(a) },
+  { name: 'oldschool', timing: true, run: async a => (await import('../oldschool')).oldschoolChecks(a) },
   // 3D SDF scenes (IQ8 #69): primitives, operators, tracer, normals, soft shadows, fog, the light rig and the board
-  { name: 'sdf3d', run: async a => (await import('../sdf3d')).sdf3dChecks(a) },
+  { name: 'sdf3d', timing: true, run: async a => (await import('../sdf3d')).sdf3dChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure
   { name: 'touching', run: async () => (await import('../touching')).touchingReport() },
 ]
