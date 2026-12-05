@@ -135,8 +135,8 @@ export const PROBES: Probe[] = [
   { name: 'webgl', secs: 24, exclusive: true, args: ['scripts/webgl.ts', '--no-perf', '--swiftshader'] },
   { name: 'squares', secs: 14, exclusive: true, args: ['scripts/squares-browser.ts'] },
   { name: 'skins', secs: 3, exclusive: true, args: ['scripts/skins-browser.ts', '--fidelity'] },
-  { name: 'life-desktop', group: 'life', secs: 41, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
-  { name: 'life-x1', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'touch,x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'life-desktop', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop,touch'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'life-x1', group: 'life', secs: 58, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'viewport-frames-sq-1280', group: 'viewport-frames', secs: 46, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '1280'], timeoutMin: 6 },
   { name: 'viewport-frames-sq-390-w', group: 'viewport-frames', secs: 58, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'worker'], timeoutMin: 6 },
@@ -162,8 +162,8 @@ export function resolveProbes(names: readonly string[]): { probes: Probe[]; unkn
   return { probes: PROBES.filter(p => want.has(p.name) || (p.group !== undefined && want.has(p.group))), unknown }
 }
 
-/** Default concurrent probe slots on a 4-vCPU runner (non-exclusive shards only). */
-export const DEFAULT_CONCURRENCY = 3
+/** Default concurrent probe slots on a 4-vCPU runner (non-exclusive shards only: 2 vCPUs per Chrome). */
+export const DEFAULT_CONCURRENCY = 2
 /** Cap shard count so a full run + CI stay inside GitHub's 20-job free concurrency cap without queuing. */
 export const MAX_SHARDS = 15
 /** Minimum target wall time per shard (s), so small PRs finish near 40 s without fanning out tiny jobs. */

@@ -6,7 +6,7 @@
  * `--repeat N` (`$PROBE_REPEAT`, the dispatch's `repeat`) runs each picked probe N times, packed by `secs × N`; a probe
  * whose N runs would pass 40 minutes is refused (exit 2) before any shard starts.
  *
- * Non-exclusive shards run up to `PROBE_CONCURRENCY` (default 3 on ≥ 4-core machines) probes concurrently with
+ * Non-exclusive shards run up to `PROBE_CONCURRENCY` (default 2 on ≥ 4-core machines) probes concurrently with
  * weight-aware slot scheduling and ephemeral ports (`DOT_EPHEMERAL_PORT=1`), buffering output per probe so logs stay
  * grouped and readable. Timing-sensitive (`exclusive`) shards always run one probe at a time. Probes that take a base
  * URL share one fast in-process static server of `dist/` on port 4317.
