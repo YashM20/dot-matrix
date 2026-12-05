@@ -1,0 +1,203 @@
+/**
+ * LIGHT · SECTOR LIGHT (#533): one frame of the night coast as dot layers.
+ *
+ * A pinhole camera looks out to sea from a low deck: world X right, Y up, Z away, sea level Y = 0. The scene is
+ * painted on a 2-cell lattice (72 × 72 dots). Each beam of the light is a cone of lit mist: a 3D ray whose screen
+ * image is a segment. A dot finds its nearest point on that segment, maps it back to a distance s along the beam
+ * (perspective-correct: 1/Z is linear on screen), and takes the mist's glow there: forward scatter toward the camera,
+ * falling off with s, a Gaussian across a radius that grows with s. So the cone is wide and dim at the far end and
+ * bright at the lamp, and turns short, wide and bright as the beam swings toward the viewer.
+ *
+ * The sea is rows of swell: per lattice row, broken crests whose world length is fixed, so they lengthen toward the
+ * viewer. The one red is the sector: the crests whose bearing from the light falls in the red arc, at their own size,
+ * over a shoal of broken white water. The lighthouse and the boat are hand-made bitmaps (`./light-sector-props.ts`).
+ */
+import type { Field, Layer, Tone } from '../../engine/types'
+import { clamp, hash01, smoothstep } from '../../engine/math'
+import { BOAT_MOAT, DIM, HEAD_MOAT, FAINT, IDLE, LAMP_AT, MID, RED, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
+
+export const K = 2, COLS = 72, ROWS = 72
+/** Camera: horizon row, centre column, focal length (lattice cells), eye height above the sea. */
+export const HOR = 46, CX = 36, F = 60, EYE = 2
+/** Lattice rows above this stay clear for the label row. */
+const TOP = 5
+/** The lamp in world units: on screen at LAMP_AT, its foot on the sea 80 units out. */
+const LZ = 80
+export const LAMP = { X: ((LAMP_AT[0] - CX) * LZ) / F, Y: EYE + ((HOR - LAMP_AT[1]) * LZ) / F, Z: LZ }
+/** The red sector: bearings from the light (radians, 0 = away from the camera, π = toward it). */
+export const SECTOR: [number, number] = [150 * Math.PI / 180, 158 * Math.PI / 180]
+/** The heading from the light toward the camera: a beam pointing here is a flash. */
+export const TO_VIEWER = Math.atan2(-LAMP.X, -LAMP.Z)
+/** The signed difference a − b of two headings, in (−π, π]. */
+export const angDiff = (a: number, b: number) => { const d = (((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; return d === -Math.PI ? Math.PI : d }
+export const proj = (X: number, Y: number, Z: number): [number, number] => [CX + (F * X) / Z, HOR + (F * (EYE - Y)) / Z]
+/** World point on the sea under lattice cell (x, y) (y below the horizon). */
+export const seaAt = (x: number, y: number): [number, number] => { const Z = (F * EYE) / Math.max(.25, y - HOR); return [((x - CX) * Z) / F, Z] }
+const bearing = (X: number, Z: number) => { const b = Math.atan2(X - LAMP.X, Z - LAMP.Z); return b < 0 ? b + 2 * Math.PI : b }
+/** 0..1: how far inside the red arc the sea point (X, Z) sits (soft at the edges). */
+export const sectorOf = (X: number, Z: number) => { const a = bearing(X, Z); return smoothstep(SECTOR[0], SECTOR[0] + .015, a) * (1 - smoothstep(SECTOR[1] - .015, SECTOR[1], a)) }
+/** Whether the boat whose waterline centre is at lattice (x, y) lies in the red sector. */
+export const boatInSector = (x: number, y: number) => { const [X, Z] = seaAt(x, y); return sectorOf(X, Z) > .5 }
+
+const NONE = 0
+const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'activeDim', 'active']
+const val = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS), sky = new Float32Array(COLS * ROWS), mist = new Float32Array(COLS * ROWS)
+const put = (x: number, y: number, v: number, t: number) => { if (x >= 0 && y >= 0 && x < COLS && y < ROWS) { const i = y * COLS + x; val[i] = v; tone[i] = v > 0 ? t : NONE } }
+/** Mist tone by brightness: the cone's halftone ladder. */
+const ladder = (v: number) => (v < .1 ? NONE : v < .28 ? FAINT : v < .5 ? MID : v < .8 ? IDLE : VALUE)
+/** Mist density: between the plain sea mist and fog (the owner's pick), enough to light the mid-sky a little. */
+const FOG = 1.35
+
+/**
+ * Value noise over a 256-periodic table of fixed random values: the frame's fields read it about 10k times, and a
+ * table lookup is far cheaper than hashing each lattice corner. `k` picks an independent field (a row offset).
+ */
+const NT = new Float32Array(256 * 256)
+for (let i = 0; i < NT.length; i++) NT[i] = hash01(i & 255, i >> 8, 0x5ec7)
+function noise(x: number, y: number, k: number): number {
+  y += k * 37
+  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy)
+  const x0 = xi & 255, x1 = (xi + 1) & 255, y0 = (yi & 255) << 8, y1 = ((yi + 1) & 255) << 8
+  const a = NT[y0 + x0], b = NT[y0 + x1], c = NT[y1 + x0], d = NT[y1 + x1]
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy
+}
+
+// ── static tables: per sky cell its distance to the lamp, the far glow and the bank's height; per sea cell its world
+// point, its row's nearness and whether it lies in the red arc ─
+const DIST = new Float32Array(COLS * ROWS), FAR = new Float32Array(COLS * ROWS), BANK_Y = new Float32Array(ROWS)
+const SEA_X = new Float32Array(COLS * ROWS), IN_ARC = new Uint8Array(COLS * ROWS)
+for (let y = 0; y < ROWS; y++) {
+  BANK_Y[y] = FOG * (.4 * smoothstep(HOR - 18, HOR, y) + .3 * smoothstep(TOP + 4, HOR - 12, y))
+  for (let x = 0; x < COLS; x++) {
+    const i = y * COLS + x
+    if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .45 - .3) * Math.exp(-DIST[i] / 16); continue }
+    const [X, Z] = seaAt(x + .5, y + .5)
+    SEA_X[i] = X; IN_ARC[i] = sectorOf(X, Z) > .5 ? 1 : 0
+  }
+}
+
+// ── the beams ───────────────────────────────────────────────────────────────────────────────────────
+const TAN = .26, R0 = 2, G = .45
+/** Henyey-Greenstein phase for scatter angle cos c, scaled so side-on is about 1. */
+const phase = (c: number) => ((1 - G * G) / (1 + G * G - 2 * G * c) ** 1.5) / .6
+/** Lit mist of one beam at heading `th` (0 = away from the camera), kept as the brighter of it and what `sky` holds. */
+function beamInto(th: number, gain: number) {
+  const dx = Math.sin(th), dz = Math.cos(th), Z0 = LAMP.Z
+  const S = dz < 0 ? Math.min(170, (Z0 - 9) / -dz) : 170, Z1 = Z0 + S * dz
+  const [x0, y0] = proj(LAMP.X, LAMP.Y, Z0), [x1, y1] = proj(LAMP.X + S * dx, LAMP.Y, Z1)
+  const ex = x1 - x0, ey = y1 - y0, L2 = ex * ex + ey * ey
+  for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
+    const px = x - x0, py = y - y0
+    const t = L2 < 1e-6 ? 0 : clamp((px * ex + py * ey) / L2)
+    const s = (t * S / Z1) / ((1 - t) / Z0 + t / Z1), Z = Z0 + s * dz
+    const r = (F * (R0 + s * TAN)) / Z, d = Math.hypot(px - t * ex, py - t * ey)
+    if (d > 2.6 * r) continue
+    // scatter angle: the beam's direction against the way back to the camera
+    const wx = -(LAMP.X + s * dx), wy = EYE - LAMP.Y, wz = -Z, c = (dx * wx + dz * wz) / Math.hypot(wx, wy, wz)
+    const fall = (Math.exp(-s / 260) / (1 + s / 70)) * (1 + 1.6 * Math.exp(-s / 14))
+    const i = y * COLS + x, v = gain * Math.min(2.2, phase(c)) * fall * Math.exp(-2 * (d / r) ** 2) * mist[i]
+    if (v > sky[i]) sky[i] = v
+  }
+}
+
+export interface SceneState {
+  t: number
+  /** Beam headings (radians) and the glare toward the viewer (0..1). */
+  beams: number[]
+  glare: number
+  /** The boat's waterline centre (lattice cells, fractions allowed) and its pitch (radians). */
+  boat: [number, number]
+  pitch: number
+}
+
+/** Paint one frame into the lattice tables. Returns whether the boat sits in the red sector (the lamp shows red). */
+export function paint(s: SceneState): boolean {
+  val.fill(0); tone.fill(0); sky.fill(0)
+  const drift = s.t * .35, g = s.glare
+  for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
+    mist[y * COLS + x] = Math.max(.3, .85 + FOG * .55 * (noise(x * .09 + drift, y * .16, 1) - .5) + .3 * (noise(x * .22 - drift * 1.6, y * .33, 2) - .5))
+  }
+  // a beam pointing straight at the viewer gives way to the glare, so the flash is one round bloom
+  for (const th of s.beams) beamInto(th, 1.1 * (1 - Math.exp(-((angDiff(th, TO_VIEWER) / .4) ** 2))))
+  // the lamp's glare (a halo that steps down the ladder), the wide glow of lit mist round it, the bank on the horizon
+  const core = 1.8 + 5 * g, halo = 3.5 + 5 * g, reach = 4 * halo
+  for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
+    const i = y * COLS + x, d = DIST[i]
+    const bank = BANK_Y[y] * Math.max(0, .5 + 1.4 * (noise(x * .06 + drift * .4, y * .2, 3) - .5))
+    const near = d > reach ? 0 : (1.4 + 1.5 * g) * Math.exp(-((d / core) ** 2)) + (.45 + .5 * g) * Math.exp(-d / halo) * mist[i]
+    sky[i] += near + FAR[i] * mist[i] + bank
+  }
+  for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) { const v = (1 - Math.exp(-1.5 * sky[y * COLS + x])) * (.35 + .65 * smoothstep(TOP, TOP + 6, y)); put(x, y, v, ladder(v)) }
+  sea(s)
+  land(s)
+  const red = boatInSector(s.boat[0], s.boat[1])
+  // the head keeps a one-cell dark edge where the glare would wash it out, so the roof and gallery read against it
+  for (const [x, y] of HEAD_MOAT) put(x, y, 0, NONE)
+  for (const [x, y, v, tn] of red ? TOWER_RED : TOWER) put(x, y, v, tn)
+  // a flash blooms over the head too: the glare washes the roof and the gallery, one round bloom, the lamp itself kept
+  if (g > .05) {
+    const r = core * 2.2
+    for (let y = Math.max(TOP, Math.floor(LAMP_AT[1] - r)); y <= Math.min(HOR, LAMP_AT[1] + r); y++) for (let x = Math.max(0, Math.floor(LAMP_AT[0] - r)); x <= Math.min(COLS - 1, LAMP_AT[0] + r); x++) {
+      const i = y * COLS + x, v = (1 - Math.exp(-1.5 * sky[i])) * Math.min(1, 1.3 * g)
+      if (v > val[i] && tone[i] !== RED) put(x, y, v, ladder(v))
+    }
+  }
+  // the sea round the hull is cleared on the lattice cells under it, so the boat keeps a dark edge
+  const bx = Math.round(s.boat[0]), by = Math.round(s.boat[1])
+  for (const [i, j] of BOAT_MOAT) if (by + j > HOR) put(bx + i, by + j, 0, NONE)
+  return red
+}
+
+const TOWER = lighthouse(false), TOWER_RED = lighthouse(true)
+function sea(s: SceneState) {
+  const t = s.t
+  for (let y = HOR + 1; y < ROWS; y++) {
+    const near = (y - HOR) / (ROWS - HOR), seed = y * 7.13
+    for (let x = 0; x < COLS; x++) {
+      const i = y * COLS + x
+      // a swell crest: broken dashes of a fixed world length, drifting slowly along the row
+      const n = noise(SEA_X[i] * .5 + t * .25 + seed, y * 3.1, 5), crest = smoothstep(.42, .62, n)
+      if (crest <= 0) continue
+      // light on the water: the mist above, mirrored and smeared, plus the lamp's path under the light
+      const my = Math.max(TOP, Math.min(HOR, Math.round(HOR - (y - HOR) * 1.2))), above = sky[my * COLS + x]
+      const path = Math.exp(-(((x - TX) / (1.5 + near * 8)) ** 2)) * (.3 + .6 * s.glare) * (1 - near * .4)
+      const v = crest * Math.min(1, .38 + .2 * near + .45 * above + path)
+      // in the red arc the same crest, at its own size, takes the accent: dim, the brightest crests full
+      if (IN_ARC[i]) put(x, y, Math.min(1, v + .12), crest > .75 ? RED : DIM)
+      else put(x, y, v, v < .45 ? FAINT : v < .62 ? MID : IDLE)
+    }
+  }
+  // the shoal: broken white water in the red arc, the reason for the sector
+  const [sx, sy] = proj(1.3, 0, 20)
+  for (let y = Math.round(sy) - 1; y <= Math.round(sy) + 2; y++) for (let x = Math.round(sx) - 7; x <= Math.round(sx) + 7; x++) {
+    const e = ((x - sx) / 7.5) ** 2 + ((y - sy - .5) / 2.2) ** 2, n = noise(x * .6 + t * .9, y * .9, 6)
+    if (e < 1 && n > .4 + e * .3) put(x, y, .55 + .35 * n, n > .7 ? VALUE : IDLE)
+  }
+}
+
+/** Headland: the top row per column. A rounded hill on the left, the tower's shelf, a long slope into the sea. */
+const LAND = Array.from({ length: COLS }, (_, x) => {
+  if (x > 39) return ROWS
+  const top = x < 8 ? 37 + x * .3 : x < 25 ? 40.5 + .4 * Math.sin((x - 8) * .4) : 41 + (x - 25) * .38
+  return Math.min(Math.round(top), HOR + 1)
+})
+function land(s: SceneState) {
+  // a solid landform: every cell lit, shaded by a slow rock texture; the lamp lights the crest near the tower and the
+  // slope's face toward the sea, the far side and the foot fall into shadow
+  for (let x = 0; x < COLS; x++) {
+    const top = LAND[x]
+    for (let y = top; y <= HOR + 1 && y < ROWS; y++) {
+      const depth = y - top, n = noise(x * .35, y * .5, 7), near = Math.exp(-Math.abs(x - TX) / 12) * (.7 + .3 * s.glare)
+      const slope = x > 25 ? .25 : 0, lit = clamp(near * (1 - depth / 6) + slope * (1 - depth / 4) + (n - .5) * .3)
+      put(x, y, .62 + .25 * n, depth === 0 ? (lit > .35 ? IDLE : MID) : lit > .3 ? MID : FAINT)
+    }
+  }
+}
+
+const at = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + Math.round(u * (COLS - 1))
+const field: Field = (u, v) => val[at(u, v)]
+const toneOf = (_: number, u: number, v: number) => TONES[tone[at(u, v)]]
+/** The painted frame: the scene lattice, then the boat on its own sites. */
+export const sceneLayers = (s: SceneState): Layer[] => [{ field, lattice: K, origin: [0, 0], toneOf }, ...boatLayers(s.boat[0], s.boat[1], s.pitch)]
+/** For the checks: the tone code at lattice cell (x, y) of the last painted frame (5, 6 = the accent). */
+export const toneAt = (x: number, y: number) => tone[y * COLS + x]
