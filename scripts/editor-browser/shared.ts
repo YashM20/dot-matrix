@@ -5,7 +5,8 @@
 import { resolve } from 'node:path'
 import { sleep, type Page } from '../lib/cdp'
 
-export const out = resolve('.snapshots', 'editor')
+export let out = resolve('.snapshots', 'editor')
+export const setOut = (dir: string) => { out = resolve(dir) }
 /** The site under test. The entry sets it once, before any pass runs. */
 export let base = ''
 export const setBase = (url: string) => { base = url }

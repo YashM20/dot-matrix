@@ -49,90 +49,96 @@ const quiet = async (p: Page, base: string) => {
 }
 
 const { url: base, stop } = await serveDist(4331)
+/** Run up to `limit` async tasks concurrently. */
+async function pool(tasks: (() => Promise<void>)[], limit: number) {
+  let i = 0
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, async () => { while (i < tasks.length) await tasks[i++]() }))
+}
 try {
-  // ── a chunk gone with an old deploy ──
-  for (const [where, path, failed] of [
-    // ALL (#315): searched down to the motion board's cards, so their slots need the broken chunk
-    ['browse', `?q=${encodeURIComponent(motionCard.replace(/-/g, ' '))}`, `document.querySelectorAll('.browse-item > .load-failed').length > 0`],
-    ['board', 'motion/', `!!document.querySelector('.board-view .load-failed')`],
-    // the card page loads only its own board (#214), so its own error state shows, never the RootBoundary
-    ['card page', `widget/${motionCard}/`, `!!document.querySelector('.wp .load-failed')`],
-  ] as const) {
-    const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
-    try {
-      await quiet(p, base)
-      const hits = await breakChunk(p)
-      await p.cdp('Page.navigate', { url: base + path })
-      const shown = await p.waitFor(failed, 20000)
-      await sleep(6000) // a loop would keep fetching here
-      const reloaded = await p.js<boolean>(`!!sessionStorage.getItem('dot480:stale-reload')`)
-      assert(`missing chunk, ${where}: the error state shows`, shown)
-      assert(`missing chunk, ${where}: at most ${MAX_TRIES} requests for it`, hits.n > 0 && hits.n <= MAX_TRIES, `${hits.n} requests`)
-      assert(`missing chunk, ${where}: the page reloaded once for the new deploy`, reloaded)
-      if (where === 'browse') {
-        await p.js(`document.querySelector('.browse-item')?.scrollIntoView({ block: 'center' }), 1`); await sleep(400)
-        await shot(p, 'browse-missing-chunk')
-      }
-    } finally { await p.close() }
-  }
-
-  // ── a view's own chunk fails where the page can't reload (docs/STATE-MACHINES.md A2): the reload gap is used up, or
-  // the browser is offline. The view shows its error state; the page around it (header, footer) stays, no crash screen ──
   const browseChunk = readdirSync('dist/assets').find(f => /^Browse-[\w-]+\.js$/.test(f))
   assert('missing view chunk: ALL (was BROWSE) has its own chunk', !!browseChunk)
-  if (browseChunk) for (const how of ['gap used', 'offline'] as const) {
-    const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
-    try {
-      await quiet(p, base)
-      const viewFailed = `!!document.querySelector('main .load-failed') && !document.querySelector('.root-crash') && !!document.querySelector('.topbar')`
-      if (how === 'gap used') {
-        await p.js(`(sessionStorage.setItem('dot480:stale-reload', String(Date.now())), 1)`)
-        const hits = { n: 0 }
-        p.on('Fetch.requestPaused', e => { hits.n++; void p.cdp('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {}) })
-        await p.cdp('Fetch.enable', { patterns: [{ urlPattern: `*/assets/${browseChunk}*` }] })
-        await p.cdp('Page.navigate', { url: base })
-      } else {
-        // a board first (ALL's chunk is not fetched there), then ALL while offline
-        await p.cdp('Page.navigate', { url: `${base}motion/` })
-        await p.waitFor(`!!document.querySelector('.board-grid canvas')`, 20000)
-        await sleep(2500) // the idle parts (hero, live band, command layer) load while online
-        await p.cdp('Network.enable')
-        await p.cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
-        await p.js(`(document.querySelector('.board-tabs [data-board="all"]').click(), 1)`)
-      }
-      const shown = await p.waitFor(viewFailed, 20000)
-      assert(`missing view chunk, ${how}: ALL shows its error state inside the page (header kept, no crash screen)`, shown)
-      if (how === 'offline') assert('missing view chunk, offline: the page did not reload, and the reload stamp is unused', await p.js<boolean>(`!sessionStorage.getItem('dot480:stale-reload')`))
-      if (how === 'gap used') await shot(p, 'browse-view-chunk-failed')
-    } finally { await p.close() }
-  }
+  const tasks: (() => Promise<void>)[] = [
+    // ── a chunk gone with an old deploy ──
+    ...([
+      // ALL (#315): searched down to the motion board's cards, so their slots need the broken chunk
+      ['browse', `?q=${encodeURIComponent(motionCard.replace(/-/g, ' '))}`, `document.querySelectorAll('.browse-item > .load-failed').length > 0`],
+      ['board', 'motion/', `!!document.querySelector('.board-view .load-failed')`],
+      // the card page loads only its own board (#214), so its own error state shows, never the RootBoundary
+      ['card page', `widget/${motionCard}/`, `!!document.querySelector('.wp .load-failed')`],
+    ] as const).map(([where, path, failed]) => async () => {
+      const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
+      try {
+        await quiet(p, base)
+        const hits = await breakChunk(p)
+        await p.cdp('Page.navigate', { url: base + path })
+        const shown = await p.waitFor(failed, 20000)
+        await sleep(6000) // a loop would keep fetching here
+        const reloaded = await p.js<boolean>(`!!sessionStorage.getItem('dot480:stale-reload')`)
+        assert(`missing chunk, ${where}: the error state shows`, shown)
+        assert(`missing chunk, ${where}: at most ${MAX_TRIES} requests for it`, hits.n > 0 && hits.n <= MAX_TRIES, `${hits.n} requests`)
+        assert(`missing chunk, ${where}: the page reloaded once for the new deploy`, reloaded)
+        if (where === 'browse') {
+          await p.js(`document.querySelector('.browse-item')?.scrollIntoView({ block: 'center' }), 1`); await sleep(400)
+          await shot(p, 'browse-missing-chunk')
+        }
+      } finally { await p.close() }
+    }),
+    // ── a view's own chunk fails where the page can't reload (docs/STATE-MACHINES.md A2): the reload gap is used up, or
+    // the browser is offline. The view shows its error state; the page around it (header, footer) stays, no crash screen ──
+    ...(browseChunk ? (['gap used', 'offline'] as const).map(how => async () => {
+      const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
+      try {
+        await quiet(p, base)
+        const viewFailed = `!!document.querySelector('main .load-failed') && !document.querySelector('.root-crash') && !!document.querySelector('.topbar')`
+        if (how === 'gap used') {
+          await p.js(`(sessionStorage.setItem('dot480:stale-reload', String(Date.now())), 1)`)
+          const hits = { n: 0 }
+          p.on('Fetch.requestPaused', e => { hits.n++; void p.cdp('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {}) })
+          await p.cdp('Fetch.enable', { patterns: [{ urlPattern: `*/assets/${browseChunk}*` }] })
+          await p.cdp('Page.navigate', { url: base })
+        } else {
+          // a board first (ALL's chunk is not fetched there), then ALL while offline
+          await p.cdp('Page.navigate', { url: `${base}motion/` })
+          await p.waitFor(`!!document.querySelector('.board-grid canvas')`, 20000)
+          await sleep(2500) // the idle parts (hero, live band, command layer) load while online
+          await p.cdp('Network.enable')
+          await p.cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+          await p.js(`(document.querySelector('.board-tabs [data-board="all"]').click(), 1)`)
+        }
+        const shown = await p.waitFor(viewFailed, 20000)
+        assert(`missing view chunk, ${how}: ALL shows its error state inside the page (header kept, no crash screen)`, shown)
+        if (how === 'offline') assert('missing view chunk, offline: the page did not reload, and the reload stamp is unused', await p.js<boolean>(`!sessionStorage.getItem('dot480:stale-reload')`))
+        if (how === 'gap used') await shot(p, 'browse-view-chunk-failed')
+      } finally { await p.close() }
+    }) : []),
+    // ── a card page fetches its own board chunk and no other (#214) ──
+    async () => {
+      const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
+      const out = mkdtempSync(join(tmpdir(), 'chunks-'))
+      try {
+        await quiet(p, base)
+        await p.allowDownloads(out)
+        await p.cdp('Page.navigate', { url: `${base}widget/${motionCard}/` })
+        assert('card page: the card mounts', await p.waitFor(`!!document.querySelector('.wp-stage canvas')`, 20000))
+        await sleep(1500)
+        const fetched = () => p.js<string[]>(`performance.getEntriesByType('resource').map(e => e.name.split('/').pop())`)
+        const boards = (await fetched()).filter(f => boardChunks.has(f))
+        assert('card page: one board chunk, its own', boards.length === 1 && boards[0] === chunk, boards.join(' '))
+        // Download SVG (MORE menu): the export code loads on use and the file arrives
+        await p.js(`document.querySelector('.wp-more-btn').click(), 1`)
+        await p.waitFor(`!!document.querySelector('.wp-more [role="menuitem"]')`, 5000)
+        await p.js(`[...document.querySelectorAll('.wp-more [role="menuitem"]')].find(b => b.textContent.startsWith('Download SVG')).click(), 1`)
+        const t0 = Date.now()
+        while (!p.downloads.length && Date.now() - t0 < 10000) await sleep(200)
+        assert('card page: Download SVG saves the card', p.downloads.some(d => d.name.endsWith('.svg') && d.bytes > 500), JSON.stringify(p.downloads))
+        assert('card page: still one board chunk after the export', (await fetched()).filter(f => boardChunks.has(f)).length === 1)
+        assert('card page: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
+      } finally { await p.close(); rmSync(out, { recursive: true, force: true }) }
+    },
+  ]
+  await pool(tasks, 3)
 
-  // ── a card page fetches its own board chunk and no other (#214) ──
-  {
-    const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
-    const out = mkdtempSync(join(tmpdir(), 'chunks-'))
-    try {
-      await quiet(p, base)
-      await p.allowDownloads(out)
-      await p.cdp('Page.navigate', { url: `${base}widget/${motionCard}/` })
-      assert('card page: the card mounts', await p.waitFor(`!!document.querySelector('.wp-stage canvas')`, 20000))
-      await sleep(1500)
-      const fetched = () => p.js<string[]>(`performance.getEntriesByType('resource').map(e => e.name.split('/').pop())`)
-      const boards = (await fetched()).filter(f => boardChunks.has(f))
-      assert('card page: one board chunk, its own', boards.length === 1 && boards[0] === chunk, boards.join(' '))
-      // Download SVG (MORE menu): the export code loads on use and the file arrives
-      await p.js(`document.querySelector('.wp-more-btn').click(), 1`)
-      await p.waitFor(`!!document.querySelector('.wp-more [role="menuitem"]')`, 5000)
-      await p.js(`[...document.querySelectorAll('.wp-more [role="menuitem"]')].find(b => b.textContent.startsWith('Download SVG')).click(), 1`)
-      const t0 = Date.now()
-      while (!p.downloads.length && Date.now() - t0 < 10000) await sleep(200)
-      assert('card page: Download SVG saves the card', p.downloads.some(d => d.name.endsWith('.svg') && d.bytes > 500), JSON.stringify(p.downloads))
-      assert('card page: still one board chunk after the export', (await fetched()).filter(f => boardChunks.has(f)).length === 1)
-      assert('card page: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
-    } finally { await p.close(); rmSync(out, { recursive: true, force: true }) }
-  }
-
-  // ── SURFACES and LOCK draw dots and keep the page responsive ──
+  // ── SURFACES and LOCK draw dots and keep the page responsive (sequential so CPU load doesn't skew frame gaps) ──
   for (const board of ['surfaces', 'lock']) {
     const p = await launch(1280, 900, { flags: { make: false, lab: false }, testHooks: false })
     try {

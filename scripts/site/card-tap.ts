@@ -30,7 +30,10 @@ if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); proc
 const argv = process.argv.slice(2)
 const opt = (name: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined }
 const BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
-const plan = cardTapPlan(opt('boards') ?? process.env.CARD_BOARDS ?? ''), ids = plan.boards
+const plan = cardTapPlan(opt('boards') ?? process.env.CARD_BOARDS ?? '')
+const sliceRaw = opt('slice')
+const SLICE = sliceRaw ? (() => { const m = /^(\d+)\/(\d+)$/.exec(sliceRaw); const i = Number(m?.[1]), n = Number(m?.[2]); if (!m || i < 1 || i > n) { console.error(`bad --slice ${sliceRaw}`); process.exit(2) } return { i, n } })() : undefined
+const ids = SLICE && !plan.perCard ? plan.boards.filter((_, k) => k % SLICE.n === SLICE.i - 1) : plan.boards
 const SECS = +(opt('secs') ?? 1.5)
 const OUT = '.snapshots/card-tap'
 mkdirSync(OUT, { recursive: true })
@@ -117,7 +120,7 @@ try {
   }
 } finally { await p.close() }
 
-writeFileSync(join(OUT, 'report.json'), JSON.stringify({ base: BASE, boards: ids, secs: SECS, rows }, null, 1))
+writeFileSync(join(OUT, SLICE ? `report-${SLICE.i}.json` : 'report.json'), JSON.stringify({ base: BASE, boards: ids, secs: SECS, rows }, null, 1))
 const md = ['| board | what | tapped | frames | drawn | median (ms) | p95 (ms) | max (ms) |', '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |',
   ...rows.map(r => `| ${r.board} | ${r.kind === 'board' ? 'board page' : `\`${r.id}\` alone`} | \`${r.tapped}\` | ${r.frames} | ${r.draws} | ${r.p50} | ${r.p95} | ${r.max} |`)]
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card tap and page frame time (#522)\n\n${plan.perCard ? `Boards: ${ids.join(', ')}, every animated card` : `${ids.length} board(s), the first animated card of each`}. Worker off; frame = rAF time per display frame that drew (≥ 0.1 ms), software canvas on a runner (a report).\n\n${md.join('\n')}\n`)

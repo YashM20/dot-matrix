@@ -25,11 +25,14 @@ let server: { close(): Promise<void> } | null = null
 let base = process.argv[2]
 if (!base) {
   const { createServer } = await import('vite')
-  const cacheDir = join(tmpdir(), 'dot-light-vite')
-  const s = await createServer({ configFile: 'vite.config.ts', cacheDir, logLevel: 'warn', server: { port: PORT, strictPort: true, hmr: false } })
+  const ephem = process.env.DOT_EPHEMERAL_PORT === '1'
+  const cacheDir = join(tmpdir(), `dot-light-vite-${process.pid}`)
+  const s = await createServer({ configFile: 'vite.config.ts', cacheDir, logLevel: 'warn', server: { port: ephem ? 0 : PORT, strictPort: !ephem, hmr: false } })
   await s.listen()
   server = s
-  base = `http://localhost:${PORT}/`
+  const addr = s.httpServer?.address()
+  const actualPort = typeof addr === 'object' && addr ? addr.port : PORT
+  base = `http://localhost:${actualPort}/`
 }
 base = base.replace(/\/?$/, '/')
 
