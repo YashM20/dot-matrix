@@ -6,8 +6,11 @@
  * `$BASE` in an argument becomes the preview's URL; `$HOST` the same without the trailing slash.
  */
 import { boardIds } from '../../src/widgets/manifest'
+import { cardTapSecs } from './card-tap-plan'
 
 export type Probe = { name: string; shard: number; secs: number; args: string[]; env?: Record<string, string>; timeoutMin?: number }
+
+const CARD_TAP_S = await cardTapSecs()
 
 export const PROBES: Probe[] = [
   { name: 'editor', shard: 1, secs: 150, args: ['scripts/editor-browser.ts', '--only', 'desktop'] },
@@ -63,6 +66,10 @@ export const PROBES: Probe[] = [
   // what a visitor's browser spends per frame on SQUARES and SCENES (#416), and the bench's viewport model against the page
   { name: 'viewport-frames', shard: 15, secs: 300, args: ['scripts/site/viewport-frames.ts', '$BASE'], timeoutMin: 9 },
   // per-card sample and Canvas draw time in Chrome for the same boards (#416): a report, Node only builds the page
+  // every board (or CARD_BOARDS, the ones a PR's files reach: affected.ts --boards) opened, a card tapped, the board's
+  // frame and each named board's live cards timed in the page (#522): a report, fails on a page error or a dead card.
+  // Its seconds come from CARD_BOARDS (scripts/ci/card-tap-plan.ts), so a partial run packs it by what it will do
+  { name: 'card-tap', shard: 16, secs: CARD_TAP_S, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: Math.max(8, Math.ceil(CARD_TAP_S * 2 / 60)) },
   { name: 'card-time', shard: 15, secs: 50, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
 ]
 

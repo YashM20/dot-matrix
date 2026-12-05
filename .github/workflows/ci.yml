@@ -1,5 +1,5 @@
 # Dot/480 CI. Independent jobs run in parallel; the "check + build" job is the gate the main ruleset requires,
-# so keep its name. It passes only when every job it needs passed. Together they run what one serial job ran
+# so keep its name. It passes only when every job it gates passed (its REQUIRED list). Together they run what one serial job ran
 # before (#197): `pnpm check`, the CSS token lint, the build and its site checks, the goldens, plus the MCP package (#193).
 # Inside a job, independent checks share the runner's 4 cores (#544): scripts/ci/parallel.ts runs the parts of a step
 # at once and prints each one's output whole, and `pnpm verify` spreads its groups over 4 worker processes.
@@ -11,6 +11,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      frame_baseline:
+        description: 'Write scripts/lib/frame-baseline.json from this run (raw medians; refused off the slower runner class) and upload it as an artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,8 +39,9 @@ jobs:
       # the prose lint, the changelog fragment warning and the analytics checks: `pnpm check` minus `pnpm verify`,
       # read from package.json so the two can't drift apart. Beside them the CSS token lint: every stylesheet under
       # src/ uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
-      - name: Check (static) + CSS token lint
-        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts"
+      # Last the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
+      - name: Check (static) + CSS token lint + probe map check
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check"
 
   # the headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`. Its groups
   # (scripts/verify/groups.ts) run on 4 workers; the log ends with the slowest ones.
@@ -49,6 +55,31 @@ jobs:
 
       - name: Verify
         run: pnpm verify
+
+  # the live-card frame budget (#522, scripts/frame-gate.ts): every animated CPU card, median of 12 s of frames read in
+  # reference ms (raw ÷ the runner factor from the heavy cards' baselines). Fails past the budget × 1.25 after two
+  # re-runs; over the budget but inside the margin is a warning. How to read a failure: docs/HARNESS.md › Frame budgets in CI.
+  frames:
+    name: frame budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+
+      - name: Frame gate
+        env:
+          WRITE: ${{ inputs.frame_baseline && '--write-baseline' || '' }}
+        run: pnpm exec tsx scripts/frame-gate.ts $WRITE
+
+      # a dispatch with frame_baseline=true: the new baseline, to commit by hand (docs/HARNESS.md › Frame budgets in CI)
+      - name: Upload frame baseline
+        if: inputs.frame_baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frame-baseline
+          path: scripts/lib/frame-baseline.json
+          retention-days: 7
 
   build:
     name: build + site checks
@@ -156,11 +187,10 @@ jobs:
         timeout-minutes: 6
         run: pnpm run react-doctor --verbose --blocking none --max-duration 300
 
-  # Report-only: shared CI runners are too noisy to gate on timings yet (MASTER-PLAN §6), so it runs on main only
-  # and isn't part of the gate. Switch to `pnpm bench --strict` once budgets are met on a stable runner.
+  # Report-only: the board tables (mount, viewport frame, SVG bytes) beside the frame gate above, which gates the
+  # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
   bench:
     name: perf report
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -188,7 +218,7 @@ jobs:
       - name: Every job passed
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUIRED: typecheck + lint|verify|build + site checks|mcp + react doctor
+          REQUIRED: typecheck + lint|verify|frame budget|build + site checks|mcp + react doctor
         run: |
           IFS='|' read -ra want <<< "$REQUIRED"
           # every attempt's jobs, then each name's newest run: a "re-run failed jobs" attempt keeps the jobs that passed

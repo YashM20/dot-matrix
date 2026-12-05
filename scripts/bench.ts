@@ -62,6 +62,7 @@ import { hasGPULayers, splitGPULayers } from '../src/engine/renderer/webgl/passe
 import { simBoard, simBoardSims } from '../src/widgets/boards/sim'
 import { cardFps } from '../src/widgets/fps'
 import { VIEWPORTS, boardGrid, viewportWindows, type Viewport } from './lib/viewport'
+import { LIVE_EXCEPTIONS, LIVE_MS, liveBudget } from './lib/frame-budget'
 import type { BoardDensity } from '../src/widgets/manifest'
 
 freezeWallClock()
@@ -69,13 +70,8 @@ const args = process.argv.slice(2), strict = args.includes('--strict')
 const ci = args.indexOf('--cards'), showCards = ci >= 0 ? (args[ci + 1] === 'all' ? Infinity : +args[ci + 1]) : 15
 const RUNS = +(process.env.RUNS ?? 15), CANVAS_THRESHOLD = 2000, INTO = process.env.BENCH_PATH !== 'object'
 const WARM_S = +(process.env.WARM_S ?? 6), FRAME_S = +(process.env.FRAME_S ?? 12), BY_VIEWPORT = process.env.BENCH_FRAME !== 'window'
-const BUDGET = { mountMs: 30, frameMs: 8, liveMs: 4, svgBytes: 0.5 * 1024 * 1024 }
-/**
- * The written exceptions to the 4 ms live-card budget: showcase cards that may take up to 8 ms a frame. Speeding them up
- * needs pixel-changing work, left for a later per-card pass. No card is added without the owner.
- */
-const LIVE_EXCEPTIONS: Readonly<Record<string, number>> = { 'sq-ammann': 8, 'lv-corridor': 8, 'sc-posts': 8 }
-const liveBudget = (id: string) => LIVE_EXCEPTIONS[id] ?? BUDGET.liveMs
+// the live-card budget and its written exceptions are shared with the CI frame gate (scripts/lib/frame-budget.ts, #522)
+const BUDGET = { mountMs: 30, frameMs: 8, liveMs: LIVE_MS, svgBytes: 0.5 * 1024 * 1024 }
 /** Cards a 1280 × 800 viewport holds on the busiest board layout (header): the board frame window. */
 const VIEWPORT_CARDS = 20
 
