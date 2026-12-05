@@ -31,30 +31,30 @@
   },
   "dependencies": {
     "@fontsource-variable/oxanium": "^5.3.0",
-    "botid": "1.5.12",
-    "posthog-js": "^1.445.3",
+    "botid": "1.5.14",
+    "posthog-js": "^1.456.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zustand": "^5.0.16"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
-    "@rolldown/plugin-babel": "^0.3.0",
-    "@tailwindcss/vite": "^4.3.4",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^24.13.3",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.2.1",
-    "axe-core": "^4.14.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
     "babel-plugin-react-compiler": "^1.0.0",
-    "oxlint": "^1.91.0",
-    "shadcn": "4.23.0",
-    "tailwindcss": "^4.3.4",
+    "oxlint": "^1.96.0",
+    "shadcn": "4.23.1",
+    "tailwindcss": "^4.3.5",
     "tsrs": "7.1.0-beta.tsrs9",
     "tsx": "^4.20.0",
     "typescript": "7.0.2",
     "typescript6": "npm:typescript@6.0.3",
-    "vite": "^8.2.4"
+    "vite": "^8.4.1"
   }
 }
