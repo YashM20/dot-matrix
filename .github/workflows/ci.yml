@@ -96,13 +96,15 @@ jobs:
       - uses: ./.github/actions/setup
 
       # Widget OG images take ~0.7 s each to render (~50 s for all of them). postbuild.ts names each cached file by
-      # the OG renderer's source and the card's golden hashes, so a stale file never matches: restoring an older
-      # cache is safe and only the changed cards re-render. A board's image is a copy of its hero card's.
+      # the OG renderer's source, the card's golden hashes and the text it draws, so a stale file never matches:
+      # restoring an older cache is safe and only the changed cards re-render. A board's image is a copy of its hero
+      # card's. The key below takes everything that names a file (postbuild.ts, the boards' titles and card names in
+      # src/widgets), so a run that rendered new images saves them.
       - name: Restore OG image cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
-          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts') }}
+          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
           restore-keys: og-
 
       # `pnpm build` is `tsc -b && vite build && pnpm registry:build`; the typecheck job already ran tsc -b, the registry step is below.
