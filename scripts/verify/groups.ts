@@ -90,7 +90,7 @@ export const groups: Group[] = [
   { name: 'life', ms: 9700, run: async a => (await import('../life')).lifeChecks(a, { parts: false }) },
   // the pond's later suites (scripts/life-*.ts), each a group of its own so the pool can spread them
   ...(['l2', 'l3', 'x1', 'heal', 'plankton', 'turing', 'dots'] as const).map((part): Group => ({
-    name: `life-${part}`, run: async a => { const life = await import('../life'); await life.lifeParts[part](a, life.pond) },
+    name: `life-${part}`, ms: LIFE_MS[part], run: async a => { const life = await import('../life'); await life.lifeParts[part](a, life.pond) },
   })),
   // theme (T4a): scheme × accent table, gamut / contrast / colour-blind rules, boot script ≡ store, CSP hash, generated files
   { name: 'theme', ms: 2400, run: async a => (await import('../site/theme')).themeChecks(a) },
