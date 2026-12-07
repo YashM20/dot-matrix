@@ -181,6 +181,8 @@ export const groups: Group[] = [
   { name: 'kinetic', timing: true, run: async a => (await import('../kinetic')).kineticChecks(a) },
   // dot charts kit (#132): scales land on exact cells, the readout, empty and single-point data, transitions
   { name: 'charts', timing: true, run: async a => (await import('../charts')).chartsChecks(a) },
+  // #531) GALTON: attract purity, swept paths clear of the pegs, the one red, the bell, tap, pour, tilt, keys, hover, reduced motion, frame budget
+  { name: 'galton', timing: true, run: async a => (await import('../charts-galton')).galtonChecks(a) },
   // watch faces (#126): moon phase, sunrise before sunset all year, summer time, the tide model, the hands, one red per face
   { name: 'watch', timing: true, run: async a => (await import('../watch')).watchChecks(a) },
   // world board (#130): hostile ISS and USGS payloads, polling and pausing, the Sun's point, the globe, the ground track
