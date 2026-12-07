@@ -19,6 +19,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'public/**'
       - '.github/workflows/probes.yml'
+      - '.github/actions/check-tree-pass/**'
   pull_request:
     # labeled: adding `full-probes` runs every probe, adding `lighthouse` runs Lighthouse; any other label skips
     types: [opened, synchronize, reopened, labeled]
@@ -31,6 +32,10 @@ on:
       - 'pnpm-lock.yaml'
       - 'public/**'
       - '.github/workflows/probes.yml'
+      - '.github/actions/check-tree-pass/**'
+  # Nightly full probes + 4-shard Lighthouse with no result-cache skip on main as a backstop (#562), offset 15 min after CI's cron
+  schedule:
+    - cron: '30 3 * * *'
   workflow_dispatch:
     inputs:
       probes:
@@ -74,9 +79,40 @@ env:
   LH_VERSION: '13.6.0'
 
 jobs:
+  # Resolves HEAD^{tree} and, on pushes to main, skips probes (and 4-shard Lighthouse) when a verified same-repo PR run
+  # of this workflow already passed every probe (`probes == all`) for the exact same tree and merge second parent (#562).
+  # Partial PR probe runs never upload `probes-pass-<tree>`, so main still runs the full suite. Nightly schedules always
+  # run with no result-cache skip.
+  preflight:
+    name: check tree
+    if: (github.event_name != 'schedule' || !github.event.repository.fork) && (github.event.action != 'labeled' || github.event.label.name == 'full-probes' || github.event.label.name == 'lighthouse')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.lookup.outputs.tree }}
+      skip: ${{ steps.lookup.outputs.skip }}
+      matched_run: ${{ steps.lookup.outputs.matched_run }}
+      reason: ${{ steps.lookup.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/check-tree-pass
+          sparse-checkout-cone-mode: false
+      - name: Check PR pass artifact
+        id: lookup
+        timeout-minutes: 1
+        uses: ./.github/actions/check-tree-pass
+        with:
+          prefix: probes-pass
+          token: ${{ github.token }}
+
   build:
     name: build
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-probes' || github.event.label.name == 'lighthouse'
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     outputs:
@@ -134,7 +170,7 @@ jobs:
             why="simulated PR files: $ASKED_FILES"
             if [ "$probes" != all ] && [ "$probes" != none ]; then boards=$(./node_modules/.bin/tsx scripts/ci/affected.ts --files "$ASKED_FILES" --boards); fi
           elif [ "$EVENT" = workflow_dispatch ]; then probes="$ASKED"; why="asked for: $ASKED"; boards="$ASKED_BOARDS"
-          elif [ "$EVENT" = push ]; then probes=all; why="push to main: every probe"
+          elif [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; then probes=all; why="${EVENT} on main: every probe"
           elif [ "$ACTION" = labeled ] && [ "$LABEL" = lighthouse ]; then probes=none; why="lighthouse label: Lighthouse only"
           elif [ "$FULL_LABEL" = true ]; then probes=all; why="the PR has the full-probes label: every probe"
           else probes=$(./node_modules/.bin/tsx scripts/ci/affected.ts --base HEAD^1); why="the probes this PR's changes reach (above)"
@@ -166,9 +202,9 @@ jobs:
               fi
             else lh_why='skipped on dispatch by default'
             fi
-          elif [ "$EVENT" = push ]; then
+          elif [ "$EVENT" = push ] || [ "$EVENT" = schedule ]; then
             lh_matrix='[{"target":"build","slice":"1/4","id":"build-1"},{"target":"build","slice":"2/4","id":"build-2"},{"target":"build","slice":"3/4","id":"build-3"},{"target":"build","slice":"4/4","id":"build-4"}]'
-            lh_why='push to main: full SEO routes (4 shards)'
+            lh_why="${EVENT} on main: full SEO routes (4 shards)"
           elif [ "$LH_LABEL" = true ]; then
             lh_matrix='[{"target":"build","slice":"","id":"pr"}]'
             lh_why='PR has the lighthouse label (3 mobile routes)'
@@ -315,7 +351,7 @@ jobs:
     needs: build
     if: needs.build.outputs.lh_matrix != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || (github.event_name == 'push' && 8 || 15) }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || ((github.event_name == 'push' || github.event_name == 'schedule') && 8 || 15) }}
     strategy:
       fail-fast: false
       matrix:
@@ -363,7 +399,7 @@ jobs:
           pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
 
       - name: Lighthouse
-        timeout-minutes: ${{ github.event_name == 'pull_request' && 4 || (github.event_name == 'push' && 6 || 12) }}
+        timeout-minutes: ${{ github.event_name == 'pull_request' && 4 || ((github.event_name == 'push' || github.event_name == 'schedule') && 6 || 12) }}
         env:
           TARGET: ${{ matrix.job.target }}
           SLICE: ${{ matrix.job.slice }}
@@ -388,3 +424,39 @@ jobs:
           path: lh
           retention-days: 7
           if-no-files-found: ignore
+
+  # Record `probes-pass-<tree>` ONLY when a same-repo PR run executed every probe (`probes == all`, no board filter)
+  # and every shard (plus screenshots / PR Lighthouse when run) passed (#562). Partial PR probe runs never record it.
+  record-pass:
+    name: record tree pass
+    needs: [preflight, build, probes, shots, lighthouse]
+    if: >-
+      always() &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.preflight.result == 'success' &&
+      needs.preflight.outputs.tree != '' &&
+      needs.build.result == 'success' &&
+      needs.build.outputs.probes == 'all' &&
+      needs.build.outputs.boards == '' &&
+      needs.probes.result == 'success' &&
+      (needs.shots.result == 'success' || needs.shots.result == 'skipped') &&
+      (needs.lighthouse.result == 'success' || needs.lighthouse.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Prepare tree pass record
+        env:
+          TREE: ${{ needs.preflight.outputs.tree }}
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p .probes-pass
+          jq -n --arg tree "$TREE" --arg sha "$GITHUB_SHA" --arg pr "$PR_NUM" --arg run_id "$GITHUB_RUN_ID" \
+            '{tree: $tree, sha: $sha, pr: $pr, run_id: $run_id, probes: "all"}' > .probes-pass/tree.json
+
+      - name: Upload tree pass artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probes-pass-${{ needs.preflight.outputs.tree }}
+          path: .probes-pass/tree.json
+          retention-days: 7
