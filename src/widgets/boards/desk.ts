@@ -50,10 +50,16 @@ export function resetDesk() {
   Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false }, stillKey: '' })
   S.typedOn.clear(); S.drags.clear(); S.taps.clear(); S.forms.clear()
 }
-/** The receipt on form k, read from the device the first time it is needed. `keep` false (a pure draw) reads it and keeps nothing. */
+/** Receipts a pure draw read (an export draws many frames): kept apart, so the live paper's receipts never change. */
+const peeked = new Map<string, Receipt>()
+/** The receipt on form k, read from the device the first time it is needed. `keep` false (a pure draw) keeps nothing in the live state. */
 const formAt = (k: number, keep = true): Receipt => {
   let r = S.forms.get(k)
-  if (!r && !keep) return receiptOf(visitNow(ID, S.typedOn.get(k) ?? ''))
+  if (!r && !keep) {
+    const typed = S.typedOn.get(k) ?? '', key = `${k}|${typed}`
+    if (!peeked.has(key)) { if (peeked.size > 8) peeked.clear(); peeked.set(key, receiptOf(visitNow(ID, typed))) }
+    return peeked.get(key)!
+  }
   if (!r) {
     r = receiptOf(visitNow(ID, S.typedOn.get(k) ?? ''))
     S.forms.set(k, r)
