@@ -8,7 +8,7 @@
  * `matchMedia`), without `document.startViewTransition`, or in a hidden tab. Not in first load: the picker, the
  * TOOLS sheet and the palette import it.
  */
-import { resolveScheme, getTheme, setTheme, type ThemePrefs } from './theme'
+import { resolveScheme, getTheme, holdTransitionsOff, setTheme, type ThemePrefs } from './theme'
 import { isAccentChoice, isSchemePref, themeName } from './names'
 import { replaceUrl } from '../safe-url'
 import { reducedMotion } from '../motion'
@@ -67,6 +67,10 @@ export function switchTheme(next: Partial<ThemePrefs>, from?: WipeOrigin): void 
     root.classList.add('theme-wipe')
     // a second switch during the first skips it (its `finished` settles): only the latest one cleans up
     const done = () => { if (id !== seq) return; root.classList.remove('theme-wipe'); for (const [k] of vars) root.style.removeProperty(k) }
-    try { doc.startViewTransition(() => apply(next)).finished.then(done, done) } catch { done(); apply(next) }
+    try {
+      // the page's CSS transitions stay off until the wipe ends: switching them back on restyles the whole page
+      const vt: VT = doc.startViewTransition(() => { holdTransitionsOff(vt.finished); apply(next) })
+      vt.finished.then(done, done)
+    } catch { done(); apply(next) }
   }))
 }
