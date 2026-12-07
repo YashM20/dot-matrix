@@ -24,31 +24,43 @@ export const UPPER: [number, number, number, number] = [0, 8, 144, 72], LOWER: [
 export interface View extends Scene { p: number; tilt: number; pick: number; focus: { drop: boolean; tilt: boolean; bin: boolean }; clock: number }
 
 const sites = (pts: Pt[], size: number, tone: Tone): Layer => ({ field: () => 1, sites: pts, size, tone })
-/** The hopper: the waiting balls packed in rows of 1, 2, 3, 4 over the throat (throat first, so it empties from the top). */
+/** The hopper: the waiting balls packed in rows of 1 to 5 over the throat (throat first, so it empties from the top). */
 const ROW_H = PITCH * .87
 /** Balls the hopper always holds. */
-const RESERVE = 6
-export const HOPPER: Pt[] = [0, 1, 2, 3].flatMap(r => Array.from({ length: r + 1 }, (_, i): Pt => [THROAT[0] + (i - r / 2) * PITCH, THROAT[1] - r * ROW_H]))
+const RESERVE = 10, HOPPER_ROWS = 5
+export const HOPPER: Pt[] = Array.from({ length: HOPPER_ROWS }, (_, r) => r).flatMap(r => Array.from({ length: r + 1 }, (_, i): Pt => [THROAT[0] + (i - r / 2) * PITCH, THROAT[1] - r * ROW_H]))
 /** The funnel's walls: two lines of dots along the pile's sides, a ball's width out, open at the throat. */
 const SIDE = Math.sqrt(PITCH * PITCH / 4 + ROW_H * ROW_H), OUT = 2.6
 export const WALL: Pt[] = [-1, 1].flatMap(s => {
   const nx = (s * ROW_H) / SIDE, ny = PITCH / 2 / SIDE, at = (k: number): Pt => [THROAT[0] + nx * OUT + (s * k * PITCH) / 2, THROAT[1] + ny * OUT - k * ROW_H]
-  return along([at(-.5), at(4)], 2.2)
+  return along([at(-.5), at(HOPPER_ROWS)], 2.2)
 })
 /** The floor (a dotted line on whole cells under every bin) and the dividers between bins (dim, on the card grid). */
 const EDGES = Array.from({ length: BINS + 1 }, (_, e) => binX(0) - D / 2 + e * D)
 const FLOOR_Y = FLOOR + 3
 const FLOOR_DOTS: Pt[] = Array.from({ length: (EDGES[BINS] - EDGES[0]) / 2 + 1 }, (_, i): Pt => [EDGES[0] + 2 * i, FLOOR_Y])
-const DIVIDERS: Pt[] = EDGES.flatMap(x => Array.from({ length: 19 }, (_, j): Pt => [x, FLOOR_Y - 3 - 3 * j]))
-/** The bell's dotted curve at odds `p`: from bin 0's left edge to bin 12's right, only where it stands clear of the floor. */
+/** Where the bell's curve stands over bin position `k` at odds `p`: just over the top of a stack of the expected count. */
+const ABOVE = BALL / 2 + 1.3
+function curveY(k: number, p: number): number {
+  const n = expected(k, p)
+  return FLOOR + BALL / 2 - (n / COLS) * PITCH - ABOVE * Math.min(1, n / COLS)
+}
+/** The bell's dotted curve at odds `p`, from bin 0's left edge to bin 12's right, down to the floor at the tails. */
 function curve(p: number): Pt[] {
   const pts: Pt[] = []
   for (let x = binX(0) - D / 2; x <= binX(BINS - 1) + D / 2 + 1e-9; x += .5) {
-    const k = (x - binX(0)) / D, n = expected(k, p)
-    if (n >= 2) pts.push([x, FLOOR + BALL / 2 - (n / COLS) * PITCH])
+    const k = (x - binX(0)) / D
+    if (expected(k, p) >= .3) pts.push([x, curveY(k, p)])
   }
   return along(pts, 2.6)
 }
+/** The dividers at odds `p`: each edge's dots stand from the floor up to the curve over it (two at least), so they
+ *  follow the bell rather than hatch the empty corners. */
+const dividers = (p: number): Pt[] => EDGES.flatMap((x, e) => {
+  const top = curveY(e - .5, p), pts: Pt[] = []
+  for (let j = 0; j < 19 && (j < 2 || FLOOR_Y - 3 - 3 * j >= top); j++) pts.push([x, FLOOR_Y - 3 - 3 * j])
+  return pts
+})
 
 /** The curve's sites above the stacks only: none inside a stack, or in the gap between two stacks below their tops. */
 function underStacks(pts: Pt[], stacked: Pt[]): Pt[] {
@@ -64,18 +76,18 @@ export function drawGalton(v: View): Layer[] {
   const tag = v.flash && v.flash.u < .7 ? { k: v.flash.bin, n: v.flash.n, tone: 'active' as Tone } : v.pick >= 0 ? { k: v.pick, n: v.counts[v.pick], tone: 'value' as Tone } : null
   const tagBox: [number, number, number, number][] = tag ? [[binX(tag.k) - 6, top(tag.k), binX(tag.k) + 6, top(tag.k) + 6]] : []
   const lit = new Set(v.red?.pegs.map(q => `${q[0]},${q[1]}`))
-  out.push(sites(PEGS.filter(q => !lit.has(`${q[0]},${q[1]}`)), PEG, 'idle'), sites(WALL, 1.8, 'idle'))
+  out.push(sites(PEGS.filter(q => !lit.has(`${q[0]},${q[1]}`)), PEG, 'idle'), sites(WALL, 2, 'idle'))
   if (v.red) out.push(sites(v.red.pegs, PEG, 'active'))
   // the hopper drains with the run but keeps a reserve, so there is always a next ball to drop and the funnel reads
   out.push(sites(HOPPER.slice(0, Math.min(HOPPER.length, v.waiting + RESERVE)), BALL, 'value'))
   // the curve gives way where the stacks reach it, so it reads as the target over them; the dividers give way to the curve
   const bell = knockBoxes(underStacks(curve(v.p), v.stacked), tagBox, 2)
-  out.push(sites(FLOOR_DOTS, 1.2, 'mid'), sites(knockSites(DIVIDERS, bell, 1.8), 1.2, 'faint'), sites(bell, 1.2, 'mid'))
+  out.push(sites(FLOOR_DOTS, 1.2, 'mid'), sites(knockSites(dividers(v.p), bell, 1.8), 1.2, 'faint'), sites(bell, 1.5, 'mid'))
   out.push(sites(v.stacked, BALL, 'value'), sites(v.flying, BALL, 'value'))
   if (v.red) out.push(sites([v.red.at], BALL, 'active'))
   if (tag) out.push(layer(T.text(String(tag.n), binX(tag.k), top(tag.k), { align: 'center' }), tag.tone))
   out.push(...readouts(v))
-  if (v.focus.drop) out.push(marching(rr(CX - 12, 4, 24, 17, 4), v.clock, 0))
+  if (v.focus.drop) out.push(marching(rr(CX - 14, 2, 28, 19, 4), v.clock, 0))
   if (v.focus.tilt) out.push(marching(rr(GAUGE.x0 - 3, GAUGE.y - 4, GAUGE.x1 - GAUGE.x0 + 6, 8, 4), v.clock, 0))
   if (v.focus.bin) out.push(marching(rr(3, 82, 138, 61, 4), v.clock, 0))
   return out
