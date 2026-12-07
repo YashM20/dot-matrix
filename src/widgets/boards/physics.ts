@@ -32,6 +32,7 @@ import { lightSource } from '../../site/light'
 import { minGap } from '../sites'
 import { caption } from '../captions'
 import { physicsTunnel } from './physics-tunnel'
+import { flagPrint } from './physics-flag-print'
 
 const T = layoutFor(TILE)
 const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true } as const
@@ -249,18 +250,17 @@ export const physicsInk: WidgetPreset = {
 }
 
 // ── 03 FLAG ─────────────────────────────────────────────────────────────────
-// A 21×15 banner hung from six rings on a rail; the wind gusts toward the viewer with a travelling wave, so
-// the sheet billows and folds. Perspective scales dots with depth; tone is the fold's light (|n·L|).
-const FC = 21, FR = 15, FSP = 5.4, FX0 = 72 - ((FC - 1) * FSP) / 2, FY0 = 26
-const cloth = createCloth({ cols: FC, rows: FR, spacing: FSP, origin: [FX0, FY0, 0], pin: (i, j) => j === 0 && i % 4 === 0, iterations: 6, g: 150, lift: 6, drag: .99, shear: .7, bend: .2 })
-const C_GRAB = clothSize(cloth), F_DT = 1 / 30, F_PERIOD = 10
-const PRINT = new Uint8Array(FC * FR)
-;[...'480'].forEach((ch, ci) => glyph(ch).forEach((row, gy) => row.forEach((on, gx) => { if (on) PRINT[(4 + gy) * FC + 2 + ci * 6 + gx] = 1 })))
+// A 22×15 banner hung from six rings on a rail; the wind gusts toward the viewer with a travelling wave, so
+// the sheet billows and folds, calm enough that the print bends without a letter going edge-on (#535).
+const FC = 22, FR = 15, FSP = 108 / (FC - 1), FX0 = 72 - ((FC - 1) * FSP) / 2, FY0 = 26
+const RINGS = new Set(Array.from({ length: 6 }, (_, r) => Math.round((r * (FC - 1)) / 5)))
+const cloth = createCloth({ cols: FC, rows: FR, spacing: FSP, origin: [FX0, FY0, 0], pin: (i, j) => j === 0 && RINGS.has(i), iterations: 6, g: 150, lift: 6, drag: .99, shear: .7, bend: .2 })
+const C_GRAB = clothSize(cloth), F_DT = 1 / 30, F_PERIOD = 10, PRINT = flagPrint('480', FC, FR)
 let windT = 0
 const W = (2 * Math.PI) / F_PERIOD
 const wind = (_p: number, x: number, y: number, _z: number, out: Float32Array) => {
-  out[0] = 9 * Math.sin(W * windT); out[1] = 0
-  out[2] = 16 + 12 * Math.sin(2 * W * windT) + 26 * Math.sin(.11 * x - 4 * W * windT + .08 * y)
+  out[0] = 7 * Math.sin(W * windT); out[1] = 0
+  out[2] = 16 + 8 * Math.sin(2 * W * windT) + 15 * Math.sin(.11 * x - 4 * W * windT + .08 * y)
 }
 const grabTarget = { p: 0, x: 0, y: 0, z: 0 }
 function flagStep(s: Float32Array, n: number, inp: StepInput) {
@@ -304,9 +304,10 @@ export const physicsFlag: WidgetPreset = {
       behind.push([x, y])
       if (!cloth.invMass[p]) { rings.push([x, y]); continue }
       const shade = Math.abs(cloth.nx[p] * LIGHT[0] + cloth.ny[p] * LIGHT[1] + cloth.nz[p] * LIGHT[2])
-      // the print reads by size as well as tone: its dots stay near full size on every fold, the cloth's above them
-      if (PRINT[p]) sites.push({ x, y, size: 3 * k * (.9 + .2 * shade), tone: shade > .15 ? 'value' : 'idle' })
-      else sites.push({ x, y, size: 2.1 * k * (.6 + .5 * shade), tone: shade > .55 ? 'mid' : 'faint' })
+      // the print keeps its size on every fold and a fold away from the light only dims it a step, so a letter
+      // bends with the cloth and never breaks; the cloth's dots stay well under it
+      if (PRINT[p]) sites.push({ x, y, size: 4 * k * (.92 + .12 * shade), tone: shade > .25 ? 'value' : 'idle' })
+      else sites.push({ x, y, size: 2 * k * (.65 + .45 * shade), tone: shade > .3 ? 'mid' : 'faint' })
     }
     return [
       layer(T.knockout(T.dotLine(POLE_X, RAIL_Y, RAIL_X1, RAIL_Y, RAIL), behind, CLEAR), 'faint'),

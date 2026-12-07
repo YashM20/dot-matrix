@@ -34,6 +34,8 @@ const args = process.argv.slice(2)
 const base = (args.find(a => /^https?:/.test(a)) ?? 'http://localhost:4319/').replace(/\/?$/, '/')
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : undefined
 const runs = (part: string) => !only || only.includes(part)
+const sliceRaw = args.includes('--slice') ? args[args.indexOf('--slice') + 1] : undefined
+const SLICE = sliceRaw ? (() => { const m = /^(\d+)\/(\d+)$/.exec(sliceRaw); const i = Number(m?.[1]), n = Number(m?.[2]); if (!m || i < 1 || i > n) { console.error(`bad --slice ${sliceRaw}`); process.exit(2) } return { i, n } })() : undefined
 const HOME = boardIds[0], ESSAY = '/blog/dot-matrix-essay/'
 const uid = (JSON.parse(readFileSync('src/widgets/ids.json', 'utf8')) as Record<string, string>).timer
 
@@ -100,7 +102,8 @@ const ROUTES: [string, string, string][] = [
 
 async function routes(p: Page) {
   console.log('\nroutes')
-  for (const [path, view, url] of ROUTES) {
+  const picked = SLICE ? ROUTES.filter((_, k) => k % SLICE.n === SLICE.i - 1) : ROUTES
+  for (const [path, view, url] of picked) {
     const name = `/${path}`
     await p.cdp('Page.navigate', { url: base + path })
     const v1 = await settle(p), u1 = await here(p)
@@ -223,22 +226,24 @@ async function heroOrder(p: Page, W: number) {
 if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
 const { check, done } = knownChecker(KNOWN, 'nav')
 // desktop first: touch emulation leaves `pointer: coarse` behind
-const desk = await launch(1440, 900)
-try {
-  await desk.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-  if (runs('routes')) await routes(desk)
-  if (runs('history')) await history(desk)
-  if (runs('tabs')) { console.log('\nTab order (1440)'); await tabs(desk, 1440, 900) }
-} finally {
-  await desk.close()
+if (runs('routes') || runs('history') || runs('tabs') || runs('tabs-desktop')) {
+  const desk = await launch(1440, 900)
+  try {
+    await desk.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    if (runs('routes')) await routes(desk)
+    if (runs('history')) await history(desk)
+    if (runs('tabs') || runs('tabs-desktop')) { console.log('\nTab order (1440)'); await tabs(desk, 1440, 900) }
+  } finally {
+    await desk.close()
+  }
 }
-if (runs('sheets') || runs('tabs')) {
+if (runs('sheets') || runs('tabs') || runs('tabs-phone')) {
   const phone = await launch(390, 844)
   try {
     await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
     await phone.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     if (runs('sheets')) await sheets(phone)
-    if (runs('tabs')) { console.log('\nTab order (390)'); await tabs(phone, 390, 844) }
+    if (runs('tabs') || runs('tabs-phone')) { console.log('\nTab order (390)'); await tabs(phone, 390, 844) }
   } finally {
     await phone.close()
   }

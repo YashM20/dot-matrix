@@ -28,13 +28,13 @@
   "phys-flag": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "45d201d1",
-    "dots": 575
+    "hash": "16c4e1bf",
+    "dots": 587
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "a68c32d1",
-    "dots": 569
+    "hash": "6ee59ccf",
+    "dots": 591
    }
   },
   "phys-jelly": {

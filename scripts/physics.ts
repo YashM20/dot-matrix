@@ -156,7 +156,7 @@ export function physicsChecks(assert: Assert): void {
   resetAll()
   const { cloth } = physicsProbe, w3 = worldOf(flag)
   frame(flag, 60)
-  const corner = (14) * cloth.cols + 20, cx = worldAt(w3, 60)[cloth.X + corner], cy = worldAt(w3, 60)[cloth.Y + corner]
+  const corner = (cloth.rows - 1) * cloth.cols + cloth.cols - 1, cx = worldAt(w3, 60)[cloth.X + corner], cy = worldAt(w3, 60)[cloth.Y + corner]
   run(flag, 60, .5, k => [ptr(cx - k * 40, cy + k * 10, true)])
   const fs3 = w3.live, grabbed = physicsProbe.flagGrab(fs3)
   assert('physics flag: press grabs the nearest cloth dot and drags it', grabbed >= 0 && Math.hypot(fs3[cloth.X + grabbed] - (cx - 20), fs3[cloth.Y + grabbed] - (cy + 5)) < 1, `grabbed ${grabbed}`)
