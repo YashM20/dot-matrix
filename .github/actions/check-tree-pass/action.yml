@@ -1,0 +1,141 @@
+# Checks whether the current git tree (`HEAD^{tree}`) already passed on a same-repo PR run of this exact workflow (#562).
+# Runs on `push` to `main` only. Requires a two-parent merge commit whose second parent matches the PR run's `head_sha`,
+# plus an exact-name non-expired artifact from a completed successful `pull_request` run of the same workflow on this repo.
+# Fails open toward running on any mismatch, missing artifact, non-merge push, or API error. Never skips on `schedule`
+# (nightly run with no result-cache skip), `pull_request`, or `workflow_dispatch`.
+name: Check tree pass
+description: Compute HEAD^{tree} and check for a matching same-workflow PR pass artifact on pushes to main
+inputs:
+  prefix:
+    description: Artifact name prefix (e.g. ci-pass or probes-pass)
+    required: true
+  token:
+    description: GITHUB_TOKEN with actions:read and contents:read
+    required: true
+outputs:
+  tree:
+    description: 40-hex git tree hash of HEAD^{tree}
+    value: ${{ steps.check.outputs.tree }}
+  skip:
+    description: "'true' if downstream jobs should be skipped on main, else 'false'"
+    value: ${{ steps.check.outputs.skip }}
+  matched_run:
+    description: Workflow run ID of the matching PR run, if any
+    value: ${{ steps.check.outputs.matched_run }}
+  reason:
+    description: Human-readable reason for the decision
+    value: ${{ steps.check.outputs.reason }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve tree and lookup PR pass artifact
+      id: check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PREFIX: ${{ inputs.prefix }}
+      run: |
+        set -euo pipefail
+        tree=$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)
+        if ! [[ "$tree" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "tree=" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "matched_run=" >> "$GITHUB_OUTPUT"
+          reason="could not resolve HEAD^{tree} (fail open: running full workflow)"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "$reason" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+        emit() {
+          local skip="$1" rid="$2" reason="$3"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "matched_run=$rid" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Tree pass check (\`${PREFIX}-${tree}\`)"
+            echo ""
+            echo "- **Event:** \`$GITHUB_EVENT_NAME\` on \`$GITHUB_REF\`"
+            echo "- **Tree:** \`$tree\`"
+            echo "- **Decision:** $reason"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+        }
+
+        case "$GITHUB_EVENT_NAME" in
+          schedule)
+            emit false "" "nightly scheduled run (no result-cache skip): running full workflow"
+            exit 0 ;;
+          pull_request)
+            emit false "" "pull_request run: running checks (will record ${PREFIX}-${tree} on pass)"
+            exit 0 ;;
+          workflow_dispatch)
+            emit false "" "manual dispatch: running full workflow"
+            exit 0 ;;
+          push)
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              emit false "" "push to $GITHUB_REF (not main): running full workflow"
+              exit 0
+            fi ;;
+          *)
+            emit false "" "event $GITHUB_EVENT_NAME: running full workflow"
+            exit 0 ;;
+        esac
+
+        # Hardening: only skip two-parent merge commits whose second parent matches the PR run's head_sha (#562).
+        commit_json=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" 2>/dev/null || true)
+        if [ -z "$commit_json" ]; then
+          emit false "" "could not read push commit parents (fail open: running full workflow)"
+          exit 0
+        fi
+        parent_count=$(jq -r '(.parents // []) | length' <<< "$commit_json" 2>/dev/null || echo 0)
+        pr_head_sha=$(jq -r 'if ((.parents // []) | length) == 2 then .parents[1].sha else "" end' <<< "$commit_json" 2>/dev/null || true)
+        if [ "$parent_count" != "2" ] || ! [[ "$pr_head_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          emit false "" "push commit ${GITHUB_SHA:0:7} has $parent_count parent(s), expected 2-parent merge (running full workflow)"
+          exit 0
+        fi
+
+        art_name="${PREFIX}-${tree}"
+        this_wf=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.workflow_id // empty' 2>/dev/null || true)
+        if [ -z "$this_wf" ]; then
+          emit false "" "could not read current workflow_id (fail open: running full workflow)"
+          exit 0
+        fi
+
+        artifacts=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$art_name&per_page=100" 2>/dev/null || true)
+        if [ -z "$artifacts" ]; then
+          emit false "" "artifact API lookup failed (fail open: running full workflow)"
+          exit 0
+        fi
+
+        run_ids=$(jq -r --arg name "$art_name" '
+          [(.artifacts // [])[] | select(.expired == false and .name == $name and .workflow_run.id != null) | .workflow_run.id]
+          | unique | reverse | .[:10][]' <<< "$artifacts" 2>/dev/null || true)
+
+        matched_id=""
+        matched_url=""
+        for rid in $run_ids; do
+          [ "$rid" = "$GITHUB_RUN_ID" ] && continue
+          run_json=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid" 2>/dev/null || true)
+          [ -n "$run_json" ] || continue
+          ok=$(jq -r --arg wf "$this_wf" --arg repo "$GITHUB_REPOSITORY" --arg pr_head "$pr_head_sha" '
+            if .status == "completed"
+               and .conclusion == "success"
+               and ((.workflow_id // "") | tostring) == $wf
+               and .event == "pull_request"
+               and .repository.full_name == $repo
+               and .head_repository.full_name == $repo
+               and .head_sha == $pr_head
+            then .html_url else "" end' <<< "$run_json" 2>/dev/null || true)
+          if [ -n "$ok" ]; then
+            matched_id="$rid"
+            matched_url="$ok"
+            break
+          fi
+        done
+
+        if [ -n "$matched_id" ]; then
+          emit true "$matched_id" "skipping: tree $tree (PR head ${pr_head_sha:0:7}) already passed in PR run [$matched_id]($matched_url)"
+        else
+          emit false "" "no matching PR pass artifact $art_name for PR head ${pr_head_sha:0:7} (running full workflow)"
+        fi
