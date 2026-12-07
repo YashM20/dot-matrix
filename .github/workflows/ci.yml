@@ -7,7 +7,7 @@ name: CI
 
 on:
   # PR branches run once, on pull_request; push runs only for main (it used to run twice per PR push).
-  # Nightly schedule runs the full CI suite uncached on main as a backstop (#562).
+  # Nightly schedule runs the full CI suite with no result-cache skip on main as a backstop (#562).
   push:
     branches: [main]
   pull_request:
@@ -19,22 +19,18 @@ on:
         description: 'Write scripts/lib/frame-baseline.json from this run (raw medians; refused off the slower runner class) and upload it as an artifact'
         type: boolean
         default: false
-      dry_run:
-        description: 'Only run the tree-pass skip lookup and print what a push to main would decide (#562)'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-# a new push to a PR cancels its stale run; runs on main queue instead, so every merge gets a full result
+# a new push to a PR cancels its stale run; main pushes and nightly schedules use separate groups so neither replaces the other
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Resolves HEAD^{tree} and, on pushes to main (or dry_run dispatches), skips CI when a verified same-repo PR run of
-  # this workflow already passed for the exact same tree (#562). Nightly schedules always run everything uncached.
+  # Resolves HEAD^{tree} and, on pushes to main, skips CI when a verified same-repo PR run of this workflow already
+  # passed for the exact same tree and merge second parent (#562). Nightly schedules always run with no result-cache skip.
   preflight:
     name: check tree
     if: ${{ github.event_name != 'schedule' || !github.event.repository.fork }}
@@ -46,7 +42,6 @@ jobs:
     outputs:
       tree: ${{ steps.lookup.outputs.tree }}
       skip: ${{ steps.lookup.outputs.skip }}
-      would_skip: ${{ steps.lookup.outputs.would_skip }}
       matched_run: ${{ steps.lookup.outputs.matched_run }}
       reason: ${{ steps.lookup.outputs.reason }}
     steps:
@@ -61,13 +56,12 @@ jobs:
         with:
           prefix: ci-pass
           token: ${{ github.token }}
-          dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
 
   # `pnpm check` is `pnpm check:static && pnpm verify`: the two halves run as parallel jobs
   static:
     name: typecheck + lint
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -92,7 +86,7 @@ jobs:
   verify:
     name: verify (${{ matrix.part }}/3)
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +109,7 @@ jobs:
   card-state:
     name: card state
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -133,7 +127,7 @@ jobs:
   frames:
     name: frame budget
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -157,7 +151,7 @@ jobs:
   build:
     name: build + site checks
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -243,7 +237,7 @@ jobs:
   mcp:
     name: mcp + react doctor
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -278,7 +272,7 @@ jobs:
   bench:
     name: perf report
     needs: preflight
-    if: needs.preflight.outputs.skip != 'true'
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
@@ -305,15 +299,23 @@ jobs:
   gate:
     name: check + build
     needs: preflight
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' }}
     runs-on: ubuntu-latest
     # long enough for the other jobs to queue behind a full probe run and then run to their own limits
     timeout-minutes: 40
     permissions:
       actions: read
     steps:
+      - name: Fail if preflight failed
+        if: ${{ needs.preflight.result != 'success' }}
+        env:
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+        run: |
+          echo "✗ check tree: $PREFLIGHT_RESULT (failing gate; check tree must succeed before passing or skipping)"
+          exit 1
+
       - name: Skip on tested tree
-        if: needs.preflight.outputs.skip == 'true'
+        if: ${{ needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true' }}
         env:
           REASON: ${{ needs.preflight.outputs.reason }}
         run: |
@@ -321,7 +323,7 @@ jobs:
           echo "✓ $REASON" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Every job passed
-        if: needs.preflight.outputs.skip != 'true'
+        if: ${{ needs.preflight.result == 'success' && needs.preflight.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           REQUIRED: typecheck + lint|verify (*|card state|frame budget|build + site checks|mcp + react doctor
@@ -356,7 +358,7 @@ jobs:
 
       # Record the tested PR merge tree so a push to main with the exact same tree can skip redundant CI (#562).
       - name: Prepare tree pass record
-        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.tree != ''
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' }}
         env:
           TREE: ${{ needs.preflight.outputs.tree }}
           PR_NUM: ${{ github.event.pull_request.number }}
@@ -366,7 +368,7 @@ jobs:
             '{tree: $tree, sha: $sha, pr: $pr, run_id: $run_id}' > .ci-pass/tree.json
 
       - name: Upload tree pass artifact
-        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.tree != ''
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-pass-${{ needs.preflight.outputs.tree }}
