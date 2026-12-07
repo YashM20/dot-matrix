@@ -14,24 +14,40 @@
  */
 import { flag, type FlagId } from '../site/flags'
 
-export interface PostInfo { slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string; guide?: boolean; flag?: FlagId }
+export interface PostInfo {
+  slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string; guide?: boolean; flag?: FlagId
+  /** The boards this post explains (#540): the one source for a board's or a card's "explained in" link. A board sits
+   * in one post at most (`scripts/verify/blog-posts.ts` checks). */
+  boards?: readonly string[]
+}
 
 export const ESSAY_SLUG = 'dot-matrix-essay'
 /** Every post, flagged ones too (the scripts that draw images for all of them read this). */
 export const ALL_POSTS: readonly PostInfo[] = [
-  { slug: ESSAY_SLUG, title: 'Ditherpunk for UI', dek: 'How the Dot/480 engine turns fields into dots, with every figure running live in the page.', thumb: 'level-03', kind: 'essay', date: '2026-10-24' },
-  { slug: 'build-your-own-dot-engine', title: 'Build your own dot engine', dek: 'Write a field, a sampler and a canvas renderer, then build a dot clock with them.', reader: 'Front-end developers', thumb: 'home-clock', kind: 'md', date: '2026-11-01' },
-  { slug: 'a-tiny-language-for-dots', title: 'A tiny language for dots', dek: 'Parse a safe formula language and share programs as links.', reader: 'Tool makers and creative coders', thumb: 'ir-ripple', kind: 'md', date: '2026-11-01' },
-  { slug: 'living-matter', title: 'Living matter', dek: 'Make ripples, swimming koi and lit materials that run for hours.', reader: 'Generative artists', thumb: 'pond-koi', kind: 'md', date: '2026-11-01' },
+  { slug: ESSAY_SLUG, title: 'Ditherpunk for UI', dek: 'How the Dot/480 engine turns fields into dots, with every figure running live in the page.', thumb: 'level-03', kind: 'essay', date: '2026-10-24', boards: ['levels', 'lock', 'departures', 'instrument', 'light', 'mirror', 'surfaces', 'heartbeat'] },
+  { slug: 'build-your-own-dot-engine', title: 'Build your own dot engine', dek: 'Write a field, a sampler and a canvas renderer, then build a dot clock with them.', reader: 'Front-end developers', thumb: 'home-clock', kind: 'md', date: '2026-11-01', boards: ['henry', 'components', 'type'] },
+  { slug: 'a-tiny-language-for-dots', title: 'A tiny language for dots', dek: 'Parse a safe formula language and share programs as links.', reader: 'Tool makers and creative coders', thumb: 'ir-ripple', kind: 'md', date: '2026-11-01', boards: ['ir'] },
+  { slug: 'living-matter', title: 'Living matter', dek: 'Make ripples, swimming koi and lit materials that run for hours.', reader: 'Generative artists', thumb: 'pond-koi', kind: 'md', date: '2026-11-01', boards: ['sim'] },
   { slug: 'make-your-first-card', title: 'Make your first card', dek: 'Build a card in the MAKE editor, type on it, and share it as a link from a desktop or a phone.', thumb: 'ir-dial', kind: 'md', date: '2026-12-02', guide: true, flag: 'make' },
   { slug: 'field-ir-cookbook', title: 'Field IR cookbook', dek: 'Nine short dot programs that run in the page, with the numbers worth changing.', thumb: 'gpu-plasma', kind: 'md', date: '2026-12-02', guide: true },
-  { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true },
+  { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true, boards: ['pond', 'squares', 'workshop', 'scenes'] },
 ]
 /** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
 export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))
 /** Posts behind a release flag: vercel.json sends their paths to `blog.html`, so a flag turned on in the browser still
  * opens them when the build left them out (#540; seo-check keeps the rule in step with this list). */
 export const FLAGGED_POSTS: readonly string[] = ALL_POSTS.filter(p => p.flag).map(p => p.slug)
+/** The reading order behind each post's "next read" link (#540): a post links to the next one shown in this build, and
+ * the last back to the first. */
+export const READ_NEXT: readonly string[] = [ESSAY_SLUG, 'build-your-own-dot-engine', 'a-tiny-language-for-dots', 'living-matter', 'field-ir-cookbook', 'make-your-first-card', 'behind-the-boards']
+/** The post to read after `slug`, from `READ_NEXT` and the posts this build shows; undefined when there is no other. */
+export function nextRead(slug: string, posts: readonly PostInfo[] = POSTS): PostInfo | undefined {
+  const order = READ_NEXT.map(s => posts.find(p => p.slug === s)).filter((p): p is PostInfo => !!p && p.slug !== slug)
+  const at = READ_NEXT.indexOf(slug)
+  return order.find(p => READ_NEXT.indexOf(p.slug) > at) ?? order[0]
+}
+/** The post that explains a board (its `boards` field), if one does. */
+export const postForBoard = (board: string, posts: readonly PostInfo[] = POSTS): PostInfo | undefined => posts.find(p => p.boards?.includes(board))
 /** The index page's own meta (title, description; its images are `public/og/blog/blog-*`). */
 export const BLOG = { slug: 'blog', title: 'Blog · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
 /** Images by convention (`scripts/og-blog.ts` draws them): the hero at the top of a post and on the index, the social card. */

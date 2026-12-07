@@ -418,3 +418,32 @@
 }
 
 /* motion: the shared chrome states in src/site/app/chrome.css (in at once, out over --dur-out; none under reduced motion) */
+
+/* the breadcrumb and the sideways links under the facts (#540): the facts table's rows, a trail above them */
+.wp-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  color: var(--mute);
+  font-size: var(--fs-label-12);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase
+}
+
+.wp-crumbs li + li::before {
+  content: "/";
+  margin-right: var(--space-2)
+}
+
+.wp-related-list {
+  margin: 0;
+  padding: 0;
+  list-style: none
+}
+
+.wp-related-board {
+  color: var(--mute)
+}
