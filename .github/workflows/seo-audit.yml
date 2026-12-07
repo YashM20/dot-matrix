@@ -1,9 +1,7 @@
-# The SEO audit with free tools, on demand (docs/HARNESS.md › SEO audit): builds this ref, serves dist/ with
-# vercel.json's routing (scripts/site/serve.ts, so unknown paths get a real 404), then runs Lighthouse through
-# scripts/ci/lighthouse.ts (the same script as the probes workflow's job: performance, accessibility, SEO, best
-# practices), the W3C Nu HTML checker on the built pages and lychee on every link in every sitemap page. `live=true`
-# also runs Lighthouse on the production site. Report only: the run summary has the tables (lighthouse.ts and
-# scripts/site/seo-audit.ts) and the raw reports are the `seo-audit` artifact. No keys, no paid services.
+# The SEO audit with free tools, on demand (docs/HARNESS.md › SEO audit): builds this ref once, then runs
+# sharded Lighthouse (scripts/ci/lighthouse.ts, 5 shards), the W3C Nu HTML checker and lychee in parallel, and merges
+# the results into one run summary and `seo-audit` artifact. `live=true` also runs Lighthouse on the production site.
+# Report only: no keys, no paid services.
 name: seo-audit
 
 on:
@@ -24,17 +22,41 @@ concurrency:
 env:
   ORIGIN: https://matrix.reactopia.me
   LOCAL: http://localhost:4321
+  LH_VERSION: '13.6.0'
+  VNU: '26.11.28'
+  # sha256 of the immutable vnu-jar tarball published by validator/validator: a new VNU needs its new hash
+  VNU_SHA256: 1f686452591219dbe41e81c9ae66143f347036b6cf3890e0bd6a2c8201d9c3bb
   LYCHEE: v0.24.2
   # the release's own digest for lychee-x86_64-unknown-linux-gnu.tar.gz: a new LYCHEE needs its new hash
   LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
 
 jobs:
-  audit:
+  build:
+    name: build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
+    outputs:
+      lh_matrix: ${{ steps.plan.outputs.lh_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
       - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+      - name: Save node_modules
+        if: steps.nm.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Restore OG image cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -45,49 +67,213 @@ jobs:
 
       # absolute canonicals and og:urls name production, as on Vercel; lychee maps them back to the local server
       - name: Build
-        run: pnpm exec vite build
+        run: ./node_modules/.bin/vite build
         env:
           SITE_URL: ${{ env.ORIGIN }}
 
+      - name: Plan Lighthouse shards
+        id: plan
+        env:
+          LIVE: ${{ inputs.live }}
+        run: |
+          if [ "$LIVE" = true ]; then
+            m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"},{"target":"live","slice":"1/5","id":"live-1"},{"target":"live","slice":"2/5","id":"live-2"},{"target":"live","slice":"3/5","id":"live-3"},{"target":"live","slice":"4/5","id":"live-4"},{"target":"live","slice":"5/5","id":"live-5"}]'
+          else
+            m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"}]'
+          fi
+          echo "lh_matrix=$m" >> "$GITHUB_OUTPUT"
+
+      - name: Upload dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seo-dist
+          path: dist
+          retention-days: 1
+
+  lighthouse:
+    name: lighthouse ${{ matrix.job.id }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.build.outputs.lh_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.job.target == 'build'
+        with:
+          name: seo-dist
+          path: dist
+
+      - name: Cache Lighthouse CLI
+        id: lh
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dot480-lighthouse-${{ env.LH_VERSION }}
+          key: lh-pnpm-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+      - name: Setup pnpm
+        if: steps.lh.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Lighthouse CLI
+        if: steps.lh.outputs.cache-hit != 'true'
+        run: |
+          dir="$HOME/.cache/dot480-lighthouse-$LH_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
+
+      - name: Lighthouse
+        env:
+          TARGET: ${{ matrix.job.target }}
+          SLICE: ${{ matrix.job.slice }}
+        run: |
+          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
+          set -- --out "lh-$TARGET" --slice "$SLICE" --bin "$LH_BIN"
+          [ "$TARGET" = live ] && set -- "$@" --base "$ORIGIN/"
+          ./node_modules/.bin/tsx scripts/ci/lighthouse.ts "$@" || echo "lighthouse: $TARGET $SLICE failed"
+
+      - name: Upload shard
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seo-lh-${{ matrix.job.id }}
+          path: lh-${{ matrix.job.target }}
+          retention-days: 1
+          if-no-files-found: ignore
+
+  html-and-links:
+    name: html + links
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: seo-dist
+          path: dist
+
+      - name: Cache SEO tools
+        id: tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dot480-seo-tools
+          key: seo-tools-${{ runner.os }}-${{ env.VNU }}-${{ env.LYCHEE }}
+
+      - name: Fetch W3C Nu and lychee
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/dot480-seo-tools"
+          curl -sSL -o vnu.tgz "https://registry.npmjs.org/vnu-jar/-/vnu-jar-$VNU.tgz"
+          echo "$VNU_SHA256  vnu.tgz" | sha256sum -c -
+          tar xzf vnu.tgz -O package/build/dist/vnu.jar > "$HOME/.cache/dot480-seo-tools/vnu.jar"
+          curl -sSL -o lychee.tar.gz "https://github.com/lycheeverse/lychee/releases/download/lychee-$LYCHEE/lychee-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$LYCHEE_SHA256  lychee.tar.gz" | sha256sum -c -
+          mkdir -p lychee-bin && tar xzf lychee.tar.gz -C lychee-bin
+          cp "$(find lychee-bin -type f -name lychee | head -1)" "$HOME/.cache/dot480-seo-tools/lychee"
+          chmod +x "$HOME/.cache/dot480-seo-tools/lychee"
+
       - name: Serve dist with vercel.json routing
         run: |
-          nohup pnpm exec tsx scripts/site/serve.ts 4321 > serve.log 2>&1 &
+          mkdir -p seo-audit
+          nohup ./node_modules/.bin/tsx scripts/site/serve.ts 4321 > serve.log 2>&1 &
           for i in $(seq 30); do curl -sf "$LOCAL/" > /dev/null && break; sleep 1; done
           curl -s -o /dev/null -w 'home %{http_code}\n' "$LOCAL/"
           curl -s -o /dev/null -w 'unknown %{http_code}\n' "$LOCAL/no-such-page"
 
-      # the one Lighthouse path (scripts/ci/lighthouse.ts, also the probes workflow's job): it serves dist/ like Vercel
-      # itself and appends its table to the run summary
-      - name: Lighthouse
-        env:
-          LIVE: ${{ inputs.live }}
-        run: |
-          pnpm exec tsx scripts/ci/lighthouse.ts --out seo-audit/lh-build || echo "lighthouse: build run failed"
-          if [ "$LIVE" = true ]; then pnpm exec tsx scripts/ci/lighthouse.ts --base "$ORIGIN/" --out seo-audit/lh-live || echo "lighthouse: live run failed"; fi
-
       - name: W3C Nu HTML checker
         run: |
-          curl -sSL -o vnu.jar https://github.com/validator/validator/releases/download/latest/vnu.jar
           files="dist/index.html dist/browse/index.html dist/henry/index.html dist/mosaic/index.html dist/widget/timer/index.html dist/widget/weather/index.html
             dist/blog/index.html dist/blog/dot-matrix-essay/index.html dist/blog/living-matter/index.html dist/about/index.html dist/lab/index.html dist/privacy.html dist/terms.html dist/404.html"
-          java -jar vnu.jar --format json --also-check-svg $files 2> seo-audit/vnu.json || true
+          java -jar "$HOME/.cache/dot480-seo-tools/vnu.jar" --format json --also-check-svg $files 2> seo-audit/vnu.json || true
 
       - name: lychee (links on every sitemap page)
         run: |
-          curl -sSL -o lychee.tar.gz "https://github.com/lycheeverse/lychee/releases/download/lychee-$LYCHEE/lychee-x86_64-unknown-linux-gnu.tar.gz"
-          echo "$LYCHEE_SHA256  lychee.tar.gz" | sha256sum -c -
-          mkdir -p lychee-bin && tar xzf lychee.tar.gz -C lychee-bin
-          LYCHEE_BIN=$(find lychee-bin -type f -name lychee | head -1)
           grep -o '<loc>[^<]*' dist/sitemap.xml | sed "s#<loc>$ORIGIN#$LOCAL#" > pages.txt
           printf '%s\n' "$LOCAL/404.html" >> pages.txt
-          "$LYCHEE_BIN" --no-progress --format json --output seo-audit/lychee.json --max-concurrency 16 --max-retries 2 --timeout 20 \
+          "$HOME/.cache/dot480-seo-tools/lychee" --no-progress --format json --output seo-audit/lychee.json --max-concurrency 16 --max-retries 2 --timeout 20 \
             --remap "^$ORIGIN $LOCAL" --accept '200..=299,429' \
             --exclude '^https?://(www\.)?(x|twitter|linkedin)\.com' --exclude "^$LOCAL/ingest" \
             $(cat pages.txt) || true
 
-      - name: Summary
+      - name: Upload checks
         if: always()
-        run: pnpm exec tsx scripts/site/seo-audit.ts seo-audit | tee seo-audit/summary.md >> "$GITHUB_STEP_SUMMARY"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seo-checks
+          path: |
+            seo-audit
+            serve.log
+          retention-days: 1
+
+  summary:
+    name: summary
+    if: always()
+    needs: [lighthouse, html-and-links]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: seo-checks
+          path: .
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: seo-lh-build-*
+          path: seo-audit/lh-build
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.live
+        with:
+          pattern: seo-lh-live-*
+          path: seo-audit/lh-live
+          merge-multiple: true
+
+      - name: Summary
+        run: |
+          ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge seo-audit/lh-build
+          if [ -d seo-audit/lh-live ]; then ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge seo-audit/lh-live; fi
+          ./node_modules/.bin/tsx scripts/site/seo-audit.ts seo-audit | tee seo-audit/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload reports
         if: always()

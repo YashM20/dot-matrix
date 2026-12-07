@@ -25,7 +25,7 @@ Run what your change touches while you work. The full suite is slow, so save it 
 
 While iterating:
 
-- `npx tsc -b` for types.
+- `pnpm typecheck` for types. It runs tsrs, a fast port of the TypeScript 7 compiler, and then checks that tsrs still catches a planted error.
 - `npx oxlint <changed files>` for lint.
 - The area's own script, `npx tsx scripts/<area>.ts`. Each script's header says what it checks.
 - `pnpm golden --check` if card pixels could move.
@@ -64,7 +64,7 @@ Most probes print a skip line and exit when they find no browser.
 
 - [ ] The PR says what changed, why, and how you tested it.
 - [ ] Visual changes include screenshots.
-- [ ] `npx tsc -b` and `npx oxlint` pass on the changed files.
+- [ ] `pnpm typecheck` and `pnpm exec oxlint` pass on the changed files.
 - [ ] `pnpm golden --check` shows 0 changed, or the changed cards are listed and intended.
 - [ ] `DESIGN.md` is updated in the same PR if you added or renamed a token.
 - [ ] No new dependency under `src/engine/`.

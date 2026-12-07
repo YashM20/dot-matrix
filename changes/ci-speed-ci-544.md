@@ -1,0 +1,2 @@
+visitor: none
+engineering: CI runs each job's independent checks at once on the runner's 4 cores: verify spreads its groups over 4 workers on three runners and then runs the groups with timing checks one at a time, so their times aren't skewed by the other workers, the static and site checks run side by side, the build compiles React in worker threads and copies board OG images, and setup fetches pnpm in one step (#544, #552).

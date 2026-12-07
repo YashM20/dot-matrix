@@ -1,6 +1,8 @@
 # Dot/480 CI. Independent jobs run in parallel; the "check + build" job is the gate the main ruleset requires,
-# so keep its name. It passes only when every job it needs passed. Together they run what one serial job ran
+# so keep its name. It passes only when every job it gates passed (its REQUIRED list). Together they run what one serial job ran
 # before (#197): `pnpm check`, the CSS token lint, the build and its site checks, the goldens, plus the MCP package (#193).
+# Inside a job, independent checks share the runner's 4 cores (#544): scripts/ci/parallel.ts runs the parts of a step
+# at once and prints each one's output whole, and `pnpm verify` spreads its groups over 4 worker processes.
 name: CI
 
 on:
@@ -9,6 +11,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      frame_baseline:
+        description: 'Write scripts/lib/frame-baseline.json from this run (raw medians; refused off the slower runner class) and upload it as an artifact'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,19 +35,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
 
-      # tsc -b, oxlint, file size (warn > 500 lines, fail > 800, #76), credits, headers and URLs on the source pages,
+      # pnpm typecheck (tsrs and its guard), oxlint, file size (warn > 500 lines, fail > 800, #76), credits, headers and URLs on the source pages,
       # the prose lint, the changelog fragment warning and the analytics checks: `pnpm check` minus `pnpm verify`,
-      # so the two can't drift apart
-      - name: Check (static)
-        run: pnpm check:static
+      # read from package.json so the two can't drift apart. Beside them the CSS token lint: every stylesheet under
+      # src/ uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
+      # Last the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
+      - name: Check (static) + CSS token lint + probe map check
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check"
 
-      # every stylesheet under src/ uses tokens from src/tokens.css; no raw colour/spacing/type/radius/duration literals
-      - name: CSS token lint
-        run: pnpm exec tsx scripts/site/css-tokens.ts
-
-  # the headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`
+  # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in three parts on three runners.
+  # `--shard k/3` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
+  # each part runs its groups on 4 workers, then the groups with timing checks one at a time with nothing else running
+  # (4 busy workers tripled some frame times); the log ends with the slowest ones. Those groups take about 125 s one
+  # after another, hence three parts (#544). The gate below takes every job named "verify (...)".
   verify:
-    name: verify
+    name: verify (${{ matrix.part }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,7 +61,32 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Verify
-        run: pnpm verify
+        run: pnpm verify --shard ${{ matrix.part }}/3
+
+  # the live-card frame budget (#522, scripts/frame-gate.ts): every animated CPU card, median of 12 s of frames read in
+  # reference ms (raw ÷ the runner factor from the heavy cards' baselines). Fails past the budget × 1.25 after two
+  # re-runs; over the budget but inside the margin is a warning. How to read a failure: docs/HARNESS.md › Frame budgets in CI.
+  frames:
+    name: frame budget
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+
+      - name: Frame gate
+        env:
+          WRITE: ${{ inputs.frame_baseline && '--write-baseline' || '' }}
+        run: pnpm exec tsx scripts/frame-gate.ts $WRITE
+
+      # a dispatch with frame_baseline=true: the new baseline, to commit by hand (docs/HARNESS.md › Frame budgets in CI)
+      - name: Upload frame baseline
+        if: inputs.frame_baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frame-baseline
+          path: scripts/lib/frame-baseline.json
+          retention-days: 7
 
   build:
     name: build + site checks
@@ -59,19 +97,22 @@ jobs:
       - uses: ./.github/actions/setup
 
       # Widget OG images take ~0.7 s each to render (~50 s for all of them). postbuild.ts names each cached file by
-      # the OG renderer's source and the card's golden hashes, so a stale file never matches: restoring an older
-      # cache is safe and only the changed cards re-render.
+      # the OG renderer's source, the card's golden hashes and the text it draws, so a stale file never matches:
+      # restoring an older cache is safe and only the changed cards re-render. A board's image is a copy of its hero
+      # card's. The key below takes everything that names a file (postbuild.ts, the boards' titles and card names in
+      # src/widgets), so a run that rendered new images saves them.
       - name: Restore OG image cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
-          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts') }}
+          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
           restore-keys: og-
 
-      # `pnpm build` is `tsc -b && vite build && pnpm registry:build`; the typecheck job already ran tsc -b, the registry step is below.
+      # `pnpm build` is `tsc -b && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta); the typecheck job already ran tsrs, the registry step is below.
       # Also writes dist/og/*.png and dist/<board>/index.html (vite.config.ts → scripts/site/postbuild.ts);
       # SITE_URL (repo variable, e.g. your Vercel production URL) makes og:image / og:url absolute
       # postbuild reads goldens/<board>.json directly, so the build leaves no goldens/hashes.json behind (#103)
+      # The React Compiler's babel pass runs in worker threads (vite.config.ts, #544).
       - name: Build
         run: |
           pnpm exec vite build
@@ -89,33 +130,34 @@ jobs:
             cmp -s "$f" "dist/og/widget/${b%-*}.png" || rm "$f"
           done
 
-      # the shadcn registry (docs/REGISTRY.md) into dist/r, as `pnpm build` does on Vercel, then its cheap checks:
-      # registry.json up to date, the shadcn schemas, matrix- prefixes. The install test stays local (pnpm registry:test).
+      # the shadcn registry (docs/REGISTRY.md) into dist/r, as `pnpm build` does on Vercel; the checks below read it
       - name: Registry
-        run: pnpm registry:build && pnpm registry:check --dir dist/r
+        run: pnpm registry:build
 
-      # first-load JS ≤ 150 kB gz (docs/WEB-PLAN.md §1)
-      - name: Bundle budget
-        run: pnpm exec tsx scripts/site/size.ts --check --modules 80
-
-      # verify → themeChecks ran without dist/, so it skipped the "dist/index.html kept the boot script byte for
-      # byte" check (the CSP hash in vercel.json). Run the theme checks on the build so that one is gated too.
-      - name: Theme checks on the build
-        run: pnpm exec tsx scripts/site/theme.ts --check
-
-      # each inline script's sha256 in the CSP, the CSP and hardening headers on every built path
-      - name: Header checks on the build
-        run: pnpm exec tsx scripts/site/headers.ts
-
-      # the SEO step's output (scripts/site/seo.ts): routing in vercel.json, sitemap and canonicals, crawlable roots, JSON-LD, 404
-      - name: SEO checks on the build
-        run: pnpm exec tsx scripts/site/seo-check.ts
+      # Every check on the build, and the goldens, at once (#544):
+      # - the registry's cheap checks: registry.json up to date, the shadcn schemas, matrix- prefixes (the install
+      #   test stays local, pnpm registry:test)
+      # - first-load JS ≤ 150 kB gz (docs/WEB-PLAN.md §1)
+      # - the theme checks: verify → themeChecks ran without dist/, so it skipped the "dist/index.html kept the boot
+      #   script byte for byte" check (the CSP hash in vercel.json); this run gates that one too
+      # - headers: each inline script's sha256 in the CSP, the CSP and hardening headers on every built path
+      # - SEO: the SEO step's output (scripts/site/seo.ts): routing in vercel.json, sitemap and canonicals, crawlable
+      #   roots, JSON-LD, 404
+      # - page speed without a browser (scripts/site/perf-check.ts): one stylesheet per page, fonts, cache headers, images
+      # - golden hashes: fails on any drift of a preset's quantized dot list. For an intended visual change the goldens
+      #   workflow regenerates and commits them (docs/HARNESS.md › Goldens in CI).
+      - name: Site checks on the build + golden hashes
+        run: >-
+          pnpm exec tsx scripts/ci/parallel.ts --
+          "tsx scripts/registry/check.ts --dir dist/r"
+          "tsx scripts/site/size.ts --check --modules 80"
+          "tsx scripts/site/theme.ts --check"
+          "tsx scripts/site/headers.ts"
+          "tsx scripts/site/seo-check.ts"
+          "tsx scripts/site/perf-check.ts"
+          "tsx scripts/golden.ts --check"
         env:
           SITE_URL: ${{ vars.SITE_URL }}
-
-      # page speed without a browser (scripts/site/perf-check.ts): one stylesheet per page, fonts, cache headers, images
-      - name: Page-speed checks on the build
-        run: pnpm exec tsx scripts/site/perf-check.ts
 
       - name: Upload site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -124,16 +166,12 @@ jobs:
           path: dist
           retention-days: 7
 
-      # Fails on any drift of a preset's quantized dot list. Intentional visual changes:
-      # `gh workflow run goldens -f branch=<branch>` regenerates and commits them (docs/HARNESS.md › Goldens in CI).
-      - name: Golden hashes
-        run: pnpm golden --check
-
-  # the MCP package has its own lockfile and imports site code (#193)
+  # The MCP package has its own lockfile and imports site code (#193). React Doctor rides along as a report: it had
+  # its own runner until #544, and a runner start plus setup cost more than the scan.
   mcp:
-    name: mcp
+    name: mcp + react doctor
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -149,11 +187,19 @@ jobs:
         working-directory: mcp
         run: pnpm test
 
-  # Report-only: shared CI runners are too noisy to gate on timings yet (MASTER-PLAN §6), so it runs on main only
-  # and isn't part of the gate. Switch to `pnpm bench --strict` once budgets are met on a stable runner.
+      # Report-only React Doctor scan (`pnpm react-doctor`, settings in doctor.config.ts), outside the gate:
+      # `--blocking none` keeps its exit code 0 and `continue-on-error` covers a tool failure. No install of the
+      # site: the pinned `pnpm dlx` fetches react-doctor and the scan only reads source and package.json.
+      - name: React Doctor (report)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: pnpm run react-doctor --verbose --blocking none --max-duration 300
+
+  # Report-only: the board tables (mount, viewport frame, SVG bytes) beside the frame gate above, which gates the
+  # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
   bench:
     name: perf report
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -164,37 +210,53 @@ jobs:
       - name: Perf report
         run: pnpm bench
 
-  # Report-only React Doctor scan (`pnpm react-doctor`, settings in doctor.config.ts). It runs beside the other jobs and
-  # isn't part of the gate: `--blocking none` keeps its exit code 0 and `continue-on-error` covers a tool failure.
-  # No install: the pinned `pnpm dlx` fetches react-doctor on its own and the scan only reads source and package.json.
-  doctor:
-    name: react doctor (report)
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup pnpm (version from packageManager)
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-
-      - name: React Doctor
-        run: pnpm run react-doctor --verbose --blocking none --max-duration 300
-
   # The required status check. Don't rename it: the main ruleset requires "check + build" by name.
+  # It starts with the other jobs instead of after them (`needs`), so it never waits at the back of the runner queue
+  # when every other job is done (that wait was 1 to 4 minutes with the probe shards running, #544). It reads this
+  # run's jobs from the API: it fails as soon as one of REQUIRED fails, is cancelled or skipped, or is missing from
+  # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED; a name ending in * takes
+  # every job whose name starts with the rest (the verify parts), and at least one must exist. It reads only its own
+  # attempt's jobs: the API can list a new attempt's jobs a few seconds late, and an older attempt's green jobs must
+  # never stand in for them. A job missing after 90 s fails the gate. After a red run, "Re-run failed jobs" works (it
+  # re-runs this job too, and the new attempt lists the jobs that passed before as passed: run 47531239723), and so
+  # does "Re-run all jobs". Re-running one job alone leaves this check red.
   gate:
     name: check + build
-    if: always()
-    needs: [static, verify, build, mcp]
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # long enough for the other jobs to queue behind a full probe run and then run to their own limits
+    timeout-minutes: 40
+    permissions:
+      actions: read
     steps:
       - name: Every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          GH_TOKEN: ${{ github.token }}
+          REQUIRED: typecheck + lint|verify (*|frame budget|build + site checks|mcp + react doctor
         run: |
-          echo "results: $RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+          IFS='|' read -ra want <<< "$REQUIRED"
+          url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          # every 10 s: a run asks about 10 times, well inside GITHUB_TOKEN's 1000 requests an hour per repository
+          for (( ; ; )); do
+            jobs=$(gh api "$url") || { sleep 10; continue; }
+            left=0
+            for name in "${want[@]}"; do
+              # the matching jobs (newest of each name): the first that ended red, else the first still running, else success
+              read -r state job <<< "$(jq -r --arg n "$name" '
+                ($n | endswith("*")) as $p | ($n | rtrimstr("*")) as $s
+                | [.jobs[] | select(if $p then (.name | startswith($s)) else .name == $n end)]
+                | if length == 0 then "missing \($n)" else
+                    (group_by(.name) | map(sort_by(.started_at // "") | last | { name, st: (if .status == "completed" then .conclusion else "running" end) })) as $j
+                    | (($j | map(select(.st != "success" and .st != "running")) | first) // ($j | map(select(.st == "running")) | first) // { name: $n, st: "success" })
+                    | "\(.st) \(.name)"
+                  end' <<< "$jobs")"
+              # not listed yet: wait, up to 90 s after this job started
+              [ "$state" = missing ] && [ "$SECONDS" -lt 90 ] && state=running
+              case "$state" in
+                success) ;;
+                running) left=$((left + 1)) ;;
+                *) echo "✗ $job: $state"; exit 1 ;;
+              esac
+            done
+            [ "$left" = 0 ] && { echo "✓ every gated job passed: ${REQUIRED//|/, }"; exit 0; }
+            sleep 10
+          done

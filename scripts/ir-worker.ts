@@ -53,6 +53,11 @@ function fakeRemote(modes: () => Mode, o: { watchdogMs?: number; startMs?: numbe
   const remote = irRemote({ ...o, spawn: () => { const w = new FakeWorker(modes(), clock); spawned.push(w); return w as unknown as Worker } })
   return { remote, spawned }
 }
+/**
+ * The parity remotes' watchdog: long, so a busy runner (verify runs 4 workers at once, #544) can't kill an in-process
+ * reply that came late and turn the next frames into the paused note. The watchdog itself is checked below with 30 ms.
+ */
+const PARITY = { watchdogMs: 60_000 }
 const tick = (ms = 0) => new Promise(r => setTimeout(r, ms))
 /** Draw until every remote field has its values (each pass asks for what was missing). */
 async function settled<T>(remote: IRRemote, draw: () => T, passes = 6): Promise<{ out: T; passes: number }> {
@@ -87,7 +92,7 @@ function mixedCard(): StudioCard {
 
 export async function irWorkerChecks(assert: Assert) {
   // ── parity: the same dots both ways ──
-  const { remote } = fakeRemote(() => 'ok'), mismatch: string[] = []
+  const { remote } = fakeRemote(() => 'ok', PARITY), mismatch: string[] = []
   let frames = 0
   const cards: [string, StudioCard][] = [...EXAMPLES.map(e => [e.name, importDots(e)] as [string, StudioCard]), ['mixed', mixedCard()]]
   for (const [name, card] of cards) {
@@ -187,7 +192,7 @@ export async function irWorkerChecks(assert: Assert) {
   // ── mid-edit: a source that no longer compiles keeps the last good program (docs/STATE-MACHINES.md B5) ──
   // the main thread draws the last good program; the worker must get that program's source, never the broken one
   // (it can't compile it, reports `error`, and the card showed PROGRAM PAUSED for a typo)
-  const typed = importDots(EXAMPLES[1]), goodL = new Map(), goodR = new Map(), lg = irGuard(1e9), rg = irGuard(1e9), { remote: er } = fakeRemote(() => 'ok')
+  const typed = importDots(EXAMPLES[1]), goodL = new Map(), goodR = new Map(), lg = irGuard(1e9), rg = irGuard(1e9), { remote: er } = fakeRemote(() => 'ok', PARITY)
   compileCard(typed, goodL, { guard: lg }); compileCard(typed, goodR, { guard: rg, remote: er })
   const broken: StudioCard = { ...typed, layers: typed.layers.map(l => (l.kind === 'ir' ? { ...l, src: `${l.src} +` } : l)) }
   const bl = compileCard(broken, goodL, { guard: lg }), br = compileCard(broken, goodR, { guard: rg, remote: er })
@@ -197,7 +202,7 @@ export async function irWorkerChecks(assert: Assert) {
     `errors ${bl.errors.size}, ${gotB.length} vs ${wantB.length} dots, state ${rg.state(brokenKey)}`)
 
   // ── frame time (informational): the main thread's share of one frame ──
-  const ex = importDots(EXAMPLES[1]), lcx = local(ex, irGuard(1e9)), { remote: fr } = fakeRemote(() => 'ok'), rcx = compileCard(ex, new Map(), { guard: irGuard(1e9), remote: fr })
+  const ex = importDots(EXAMPLES[1]), lcx = local(ex, irGuard(1e9)), { remote: fr } = fakeRemote(() => 'ok', PARITY), rcx = compileCard(ex, new Map(), { guard: irGuard(1e9), remote: fr })
   await settled(fr, () => draw(ex, rcx, ENVS[1]))
   const time = (f: () => void) => { const s = performance.now(); for (let i = 0; i < 40; i++) f(); return (performance.now() - s) / 40 }
   const mainMs = time(() => draw(ex, lcx, ENVS[1])), lookupMs = time(() => { fr.begin(); draw(ex, rcx, ENVS[1]); fr.flush() })

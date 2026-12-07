@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import ts from 'typescript6'
 import { boardById } from '../../src/widgets'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')

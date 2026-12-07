@@ -42,6 +42,7 @@
  * got ready (or an option's state never showed), 2 on a bad item.
  */
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { SHOT_SEED, shotFlags } from './shot-flags'
@@ -111,7 +112,7 @@ const bad = parsed.filter((p): p is string => typeof p === 'string')
 if (bad.length || !items.length) { console.error(bad.length ? bad.join('\n') : 'no --list given'); process.exit(2) }
 
 /** Puts the page in an option's state (a real click or tap on MORE, so no keyboard focus ring shows); false if it never showed. */
-async function act(opts: Option[], phone: boolean): Promise<boolean> {
+async function act(page: Page, opts: Option[], phone: boolean): Promise<boolean> {
   for (const [opt, btn, menu] of [['more', '.wp-more-btn', '.wp-more'], ['card-more', '.dot-card-row-more', '.dot-card-menu']] as const) {
     if (!opts.includes(opt) && !(opt === 'card-more' && opts.includes('wallpaper'))) continue
     if (opt === 'card-more' && !(await page.waitFor(`!!document.querySelector('${btn}')`, 15000))) return false
@@ -186,7 +187,7 @@ const PRESSES = [['press', '.pill-btn'], ['press-multi', '.pill > .pill-btn + .p
 const pressing = (opts: Option[]) => opts.includes('press') || opts.includes('press-multi')
 
 /** Hovers, keyboard-focuses or taps a card control (its overlay element, `data-dot-focus`); false if it never got there. */
-async function reach(t: Target, phone: boolean): Promise<boolean> {
+async function reach(page: Page, t: Target, phone: boolean): Promise<boolean> {
   const sel = JSON.stringify(`[data-dot-focus="${t.key}"]`)
   if (!(await page.waitFor(`!!document.querySelector(${sel})`, 15000))) return false
   const c = await page.js<{ x: number; y: number }>(`(() => { const b = document.querySelector(${sel}); b.closest('canvas, svg, .dot-a11y-group')?.parentElement?.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
@@ -210,55 +211,66 @@ async function reach(t: Target, phone: boolean): Promise<boolean> {
 
 mkdirSync(out, { recursive: true })
 const server = await serveDist(4318)
-/** One Chrome at a time; `press` needs one with a mouse (the runner's has no fine pointer), so it reopens for it. */
-let page: Page, mouse = false
-const open = async (m: boolean) => {
-  page = await launch(1280, 900, { mouse: m, flags: SHOT_SEED }); mouse = m
+const openPage = async (m: boolean): Promise<Page> => {
+  const p = await launch(1280, 900, { mouse: m, flags: SHOT_SEED })
   // `load-failed`: while Fetch is on, every paused request (a board chunk) is answered 404, as after a new deploy
-  page.on('Fetch.requestPaused', e => { void page.cdp('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {}) })
+  p.on('Fetch.requestPaused', e => { void p.cdp('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {}) })
+  return p
 }
-await open(false)
-let failed = 0
+const todo = [...(parsed as Item[])].sort((a, b) => Number(pressing(a.opts)) - Number(pressing(b.opts)))
+const workers = Math.max(1, Math.min(todo.length, Number(process.env.SHOTS_CONCURRENCY) || (availableParallelism() >= 4 || process.env.GITHUB_ACTIONS ? 3 : 1)))
+let next = 0, failed = 0
 try {
-  for (const it of parsed as Item[]) {
-    const phone = it.width <= 600, H = phone ? 844 : 900, t = Date.now(), dpr = it.opts.includes('2x') ? 2 : 1
-    if (pressing(it.opts) !== mouse) { await page.close(); await open(!mouse) }
-    await page.cdp('Emulation.setDeviceMetricsOverride', { width: it.width, height: H, deviceScaleFactor: dpr, mobile: phone })
-    await page.cdp('Emulation.setTouchEmulationEnabled', phone ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
-    await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: it.opts.includes('motion') ? 'no-preference' : 'reduce' }, { name: 'prefers-color-scheme', value: it.scheme }] })
-    // the stored theme, set on the site's origin before the page loads
-    await page.cdp('Page.navigate', { url: `${server.url}favicon.svg` }); await sleep(150)
-    await page.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme: it.scheme, accent: it.accent }))})`).catch(() => {})
-    await page.setFlags(shotFlags(it.opts)).catch(() => {})
-    await page.js(it.opts.includes('pro') ? `localStorage.setItem('dot480:pro', 'on')` : `localStorage.removeItem('dot480:pro')`).catch(() => {})
-    await page.js('window.__shotOld = 1').catch(() => {})
-    if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })
-    await page.cdp('Page.navigate', { url: new URL(it.route.slice(1), server.url).href })
-    const ok = await page.waitFor(`!window.__shotOld && document.readyState === 'complete' && !document.querySelector('.view-loading, [aria-busy="true"]')`, 30000)
-    await page.js(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`).catch(() => {})
-    await sleep(1500)
-    const state = (await act(it.opts, phone)) && (!it.target || (await reach(it.target, phone)))
-    if (it.key) { await page.key(it.key, it.key, KEYS[it.key]); await page.js(`(document.activeElement?.blur?.(), 1)`).catch(() => {}); await sleep(800) }
-    if (it.wait) await sleep(it.wait * 1000)
-    // q=<word>: typed into the open palette (a phone opens it on the list, so the field takes focus first), else into
-    // the card page's word field (a card with `typing`, #460)
-    if (it.query) { await page.js(`(document.querySelector('.pal-input') ?? document.querySelector('.wp-type input'))?.focus(), 1`).catch(() => {}); await page.cdp('Input.insertText', { text: it.query }); await sleep(800) }
-    // a full page (capped), except the viewport-only options
-    if (!it.target && !it.opts.some(o => VIEWPORT.includes(o))) {
-      const h = Math.min(4000, Math.max(H, Math.ceil(await page.js<number>('document.documentElement.scrollHeight').catch(() => H))))
-      await page.cdp('Emulation.setDeviceMetricsOverride', { width: it.width, height: h, deviceScaleFactor: dpr, mobile: phone })
-      await sleep(800)
+  // open the first Chrome before launching sibling workers so cold runners load the binary into OS page cache once
+  const firstMouse = pressing(todo[0].opts)
+  const firstPage = await openPage(firstMouse)
+  await Promise.all(Array.from({ length: workers }, async (_, wi) => {
+    let page: Page | undefined = wi === 0 ? firstPage : undefined, mouse = wi === 0 ? firstMouse : false
+    try {
+      while (next < todo.length) {
+        const it = todo[next++]
+        const phone = it.width <= 600, H = phone ? 844 : 900, t = Date.now(), dpr = it.opts.includes('2x') ? 2 : 1
+        const needMouse = pressing(it.opts)
+        if (!page || needMouse !== mouse) { await page?.close(); page = await openPage(needMouse); mouse = needMouse }
+        await page.cdp('Emulation.setDeviceMetricsOverride', { width: it.width, height: H, deviceScaleFactor: dpr, mobile: phone })
+        await page.cdp('Emulation.setTouchEmulationEnabled', phone ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
+        await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: it.opts.includes('motion') ? 'no-preference' : 'reduce' }, { name: 'prefers-color-scheme', value: it.scheme }] })
+        // the stored theme, set on the site's origin before the page loads
+        await page.cdp('Page.navigate', { url: `${server.url}favicon.svg` }); await sleep(150)
+        await page.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme: it.scheme, accent: it.accent }))})`).catch(() => {})
+        await page.setFlags(shotFlags(it.opts)).catch(() => {})
+        await page.js(it.opts.includes('pro') ? `localStorage.setItem('dot480:pro', 'on')` : `localStorage.removeItem('dot480:pro')`).catch(() => {})
+        await page.js('window.__shotOld = 1').catch(() => {})
+        if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })
+        await page.cdp('Page.navigate', { url: new URL(it.route.slice(1), server.url).href })
+        const ok = await page.waitFor(`!window.__shotOld && document.readyState === 'complete' && !document.querySelector('.view-loading, [aria-busy="true"]')`, 30000)
+        await page.js(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`).catch(() => {})
+        await sleep(1500)
+        const state = (await act(page, it.opts, phone)) && (!it.target || (await reach(page, it.target, phone)))
+        if (it.key) { await page.key(it.key, it.key, KEYS[it.key]); await page.js(`(document.activeElement?.blur?.(), 1)`).catch(() => {}); await sleep(800) }
+        if (it.wait) await sleep(it.wait * 1000)
+        // q=<word>: typed into the open palette (a phone opens it on the list, so the field takes focus first), else into
+        // the card page's word field (a card with `typing`, #460)
+        if (it.query) { await page.js(`(document.querySelector('.pal-input') ?? document.querySelector('.wp-type input'))?.focus(), 1`).catch(() => {}); await page.cdp('Input.insertText', { text: it.query }); await sleep(800) }
+        // a full page (capped), except the viewport-only options
+        if (!it.target && !it.opts.some(o => VIEWPORT.includes(o))) {
+          const h = Math.min(4000, Math.max(H, Math.ceil(await page.js<number>('document.documentElement.scrollHeight').catch(() => H))))
+          await page.cdp('Emulation.setDeviceMetricsOverride', { width: it.width, height: h, deviceScaleFactor: dpr, mobile: phone })
+          await sleep(800)
+        }
+        await page.shot(join(out, it.file))
+        // let go of a held press off the button, so it doesn't fire
+        if (needMouse) { await page.mouse('mouseMoved', 4, H - 4); await page.mouse('mouseReleased', 4, H - 4) }
+        if (!ok || !state) failed++
+        console.log(`${ok && state ? 'OK       ' : 'NOT READY'} ${it.file} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+        if (it.opts.includes('load-failed')) await page.cdp('Fetch.disable').catch(() => {})
+        if (it.opts.some(o => STATES[o])) await page.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`).catch(() => {})
+      }
+    } finally {
+      await page?.close()
     }
-    await page.shot(join(out, it.file))
-    // let go of a held press off the button, so it doesn't fire
-    if (pressing(it.opts)) { await page.mouse('mouseMoved', 4, H - 4); await page.mouse('mouseReleased', 4, H - 4) }
-    if (!ok || !state) failed++
-    console.log(`${ok && state ? 'OK       ' : 'NOT READY'} ${it.file} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
-    if (it.opts.includes('load-failed')) await page.cdp('Fetch.disable').catch(() => {})
-    if (it.opts.some(o => STATES[o])) await page.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`).catch(() => {})
-  }
+  }))
 } finally {
-  await page.close()
   server.stop()
 }
 process.exit(failed ? 1 : 0)
