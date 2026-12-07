@@ -16,8 +16,10 @@ import type { Scene } from './charts-galton-run'
 const T = layoutFor(TILE)
 /** The readouts' hero type: 1.5 cells a pixel, 21 rows tall, so it fits the corners the triangle leaves. */
 const HERO = { lattice: 1.5, smooth: true }
-/** The tilt gauge: a track of dots across the right corner, the marker on it. */
-export const GAUGE = { x0: 104, x1: 142, y: 48 }
+/** The tilt gauge: a track of dots across the right corner, the marker on it, and its focus box (clear of the pegs'
+ *  slope and of "% RIGHT" above). */
+export const GAUGE = { x0: 114, x1: 138, y: 50 }
+export const GAUGE_RING: [number, number, number, number] = [GAUGE.x0 - 4, GAUGE.y - 6, GAUGE.x1 - GAUGE.x0 + 8, 12]
 /** Hit boxes (card cells): the board above the bins, and the bins. */
 export const UPPER: [number, number, number, number] = [0, 8, 144, 72], LOWER: [number, number, number, number] = [0, 80, 144, 64]
 
@@ -54,11 +56,11 @@ function curve(p: number): Pt[] {
   }
   return along(pts, 2.6)
 }
-/** The dividers at odds `p`: each edge's dots stand from the floor up to the curve over it (two at least), so they
- *  follow the bell rather than hatch the empty corners. */
+/** The dividers at odds `p`: each edge's dots stand from the floor up to the curve over it (two at least under the
+ *  curve, none past its tails), so they follow the bell rather than hatch the empty corners. */
 const dividers = (p: number): Pt[] => EDGES.flatMap((x, e) => {
-  const top = curveY(e - .5, p), pts: Pt[] = []
-  for (let j = 0; j < 19 && (j < 2 || FLOOR_Y - 3 - 3 * j >= top); j++) pts.push([x, FLOOR_Y - 3 - 3 * j])
+  const top = curveY(e - .5, p), pts: Pt[] = [], least = expected(e - .5, p) >= .3 ? 2 : 0
+  for (let j = 0; j < 19 && (j < least || FLOOR_Y - 3 - 3 * j >= top); j++) pts.push([x, FLOOR_Y - 3 - 3 * j])
   return pts
 })
 
@@ -88,7 +90,7 @@ export function drawGalton(v: View): Layer[] {
   if (tag) out.push(layer(T.text(String(tag.n), binX(tag.k), top(tag.k), { align: 'center' }), tag.tone))
   out.push(...readouts(v))
   if (v.focus.drop) out.push(marching(rr(CX - 14, 2, 28, 19, 4), v.clock, 0))
-  if (v.focus.tilt) out.push(marching(rr(GAUGE.x0 - 3, GAUGE.y - 4, GAUGE.x1 - GAUGE.x0 + 6, 8, 4), v.clock, 0))
+  if (v.focus.tilt) out.push(marching(rr(...GAUGE_RING, 4), v.clock, 0))
   if (v.focus.bin) out.push(marching(rr(3, 82, 138, 61, 4), v.clock, 0))
   return out
 }
@@ -103,7 +105,7 @@ export function readouts(v: View): Layer[] {
     { text: '% RIGHT', col: 143, row: 35, tone: 'mid', align: 'right' },
   ]
   // the gauge: the board's lean, the marker sliding the way the balls will drift
-  const track: Pt[] = [], n = 13, mx = GAUGE.x0 + ((v.tilt + 1) / 2) * (GAUGE.x1 - GAUGE.x0)
+  const track: Pt[] = [], n = 9, mx = GAUGE.x0 + ((v.tilt + 1) / 2) * (GAUGE.x1 - GAUGE.x0)
   for (let i = 0; i < n; i++) track.push([GAUGE.x0 + (i * (GAUGE.x1 - GAUGE.x0)) / (n - 1), GAUGE.y])
   return [
     ...[...left, ...right].map(l => labelLayer(l, TILE)),
