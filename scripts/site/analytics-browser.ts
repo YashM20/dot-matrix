@@ -22,7 +22,7 @@ import { gunzipSync } from 'node:zlib'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 
-const DIR = '.snapshots/analytics-dist', SHOTS = '.snapshots/analytics', PORT = Number(process.env.PORT) || 4386
+const DIR = '.snapshots/analytics-dist', SHOTS = '.snapshots/analytics', PORT = process.env.DOT_EPHEMERAL_PORT === '1' ? 0 : (Number(process.env.PORT) || 4386)
 if (!findChrome()) { console.log('no Chrome found: skipped'); process.exit(0) }
 if (!process.argv.includes('--no-build') || !existsSync(join(DIR, 'index.html'))) {
   execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', DIR, '--emptyOutDir', '--logLevel', 'warn'], { stdio: 'inherit', env: { ...process.env, VITE_POSTHOG_PROJECT_TOKEN: 'phc_probe_not_a_real_token', SITE_POSTBUILD: '0' } })
@@ -60,7 +60,7 @@ const server = createServer((req, res) => {
   res.end(readFileSync(file))
 })
 await new Promise<void>(r => server.listen(PORT, r))
-const BASE = `http://localhost:${PORT}`
+const BASE = `http://localhost:${(server.address() as { port: number }).port}`
 
 const pageviews = () => hits.flatMap(h => h.events).filter(e => e.event === '$pageview').map(e => String(e.properties.$current_url).replace(BASE, ''))
 const eventNames = () => hits.flatMap(h => h.events).map(e => e.event)
