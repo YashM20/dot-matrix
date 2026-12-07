@@ -144,14 +144,14 @@ export const sqHat: WidgetPreset = {
     const f = hatFloor(), front = hatFront(ctx.t, f.reach), h = hatCells(front)
     // one layer per tone, each also a raster on the card grid (`Field.cells`), so the sampler reads arrays and asks no
     // callback for value or tone per cell. A cell is lit in one layer only: the dots are the ones a single layer gives
-    const floor = TONES.map((tone, k): Layer => {
-      const l = cardCells(ORIGIN, W, H, (c, r) => (h.tone[r * W + c] === k ? h.value[r * W + c] : 0), { group: (c, r) => h.group[r * W + c], join: { accent: true } })
-      l.field.cells = { cols: TILE.cols, rows: TILE.rows, data: h.card, mask: h.toneMask[k] }
-      return { ...l, tone }
-    })
+    // (scripts/verify/frame-cache.ts). Built inside `frame`, so a hold frame the memo hands back builds none
     const frame = () => [
       cite('SMITH 2023'),
-      ...floor,
+      ...TONES.map((tone, k): Layer => {
+        const l = cardCells(ORIGIN, W, H, (c, r) => (h.tone[r * W + c] === k ? h.value[r * W + c] : 0), { group: (c, r) => h.group[r * W + c], join: { accent: true } })
+        l.field.cells = { cols: TILE.cols, rows: TILE.rows, data: h.card, mask: h.toneMask[k] }
+        return { ...l, tone }
+      }),
       ...footer(Math.min(1, front / (f.reach + 1)), `HATS ${pad(f.shown, 3)}`, `MIRRORED ${pad(f.shownMirrored, 2)}`),
     ]
     return front === Infinity ? holdMemo('hold', frame) : frame()

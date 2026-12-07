@@ -59,12 +59,17 @@ const PAD = 1e-3, COL = 2 * .19 + .035 + PAD, RING = .64 + .06 + PAD, TUBE = .06
 const COLUMN: Box = [-COL, 1.05 - .985 - PAD, -COL, COL, 1.05 + .985 + PAD, COL]
 /** The twist rate and the ring's height at `t`. */
 const twistAt = (t: number) => ({ k: 2 * dsin(t * .4 + .3), ry: 1.05 + .62 * dsin(t * .7 + 1) })
-/** TWIST's scene at `t` for a picture `rows` dots tall (scripts/verify/frame-cache.ts checks its `bound`). */
-export function twistScene(t: number, rows: number): Scene {
+/** TWIST's two solids at `t`, and the ring's height and tilt (cos, sin). */
+export function twistParts(t: number) {
   const { k, ry } = twistAt(t), tilt = .22 * dsin(t * .5)
   const column = opTwist((x, y, z) => prism(x, z, y - 1.05), k)
   const ct = dcos(tilt), st = dsin(tilt)
   const ring = (x: number, y: number, z: number) => { const yy = y - ry; return sdTorus(ct * x + st * yy, -st * x + ct * yy, z, .64, .06) }
+  return { column, ring, ry, ct, st }
+}
+/** TWIST's scene at `t` for a picture `rows` dots tall (scripts/verify/frame-cache.ts checks its `bound` and `sd`). */
+export function twistScene(t: number, rows: number): Scene {
+  const { column, ring, ry, ct, st } = twistParts(t)
   // the ring is a few multiplies and two roots; the column two table sines and the star. Where the ring is nearer than
   // the column's box (the cylinder round y above, which the column never reads under), the column can't be the min:
   // the same value without reading it
