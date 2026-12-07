@@ -11,6 +11,7 @@ import { heroRows, heroWidth } from '../../engine/fields/heroFaces'
 import { decodeText, ease, splitFlapCells, splitFlapText, underdampedSpring } from '../../engine/motion'
 import { TAU, TILE, layer, layoutFor, tileStyle, type LatticeField, type WidgetPreset } from '../types'
 import { dotText, flapText } from './henry'
+import { lift } from './departures-lift'
 
 const T = layoutFor(TILE)
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -193,4 +194,5 @@ export const service: WidgetPreset = {
   },
 }
 
-export const departuresBoard: WidgetPreset[] = [departures, stationClock, platform, nextTrain, lineMap, service]
+// ── 07 LIFT (#534): ./departures-lift.ts ─────────────────────────────────────
+export const departuresBoard: WidgetPreset[] = [departures, stationClock, platform, nextTrain, lineMap, service, lift]
