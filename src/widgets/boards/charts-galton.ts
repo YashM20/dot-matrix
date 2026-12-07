@@ -11,6 +11,8 @@
  * the arrows on the bins pick one. The drip keeps going while you play; 15 s after the last input, the run in progress
  * finishes and the attract loop takes over from an empty board.
  * Reduced motion: the finished bell as a still. A drop runs the host's clock (`playing`, #495) until its ball lands.
+ * A frame with no `grid` is not the card on screen but a probe (`describe()` for the card's name, an export, a bench,
+ * the goldens): it draws the attract loop as a pure function of t and the data, and leaves the visitor's game alone.
  * The live game is card state on the main thread: in the sampling worker the card throws, so the host samples it on
  * the main thread (like LOCK-ON).
  */
@@ -25,9 +27,9 @@ import { FLASH, PERIOD, TIP_AT, addDrop, attractRun, emptyRun, landsAt, runFull,
 import { LOWER, UPPER, drawGalton } from './charts-galton-draw'
 
 /** Where the attract loop starts (s into a run), the reduced-motion still (the bell complete), and the seeds it cycles. */
-export const START = 26, STILL = TIP_AT - .4, SEEDS = [3, 11, 17, 29]
+export const START = 26, STILL = TIP_AT - .4, SEEDS = [74, 479, 529, 35]
 /** A press held this long pours (s), balls a second while pouring, cells of drag per full tilt, idle until hand-back (s). */
-const POUR_AFTER = .35, POUR = .075, DRAG = 60, IDLE_S = 15
+const POUR_AFTER = .35, POUR = .04, DRAG = 60, IDLE_S = 15
 const BIN_XS = Array.from({ length: BINS }, (_, k) => binX(k))
 const p2 = (tilt: number) => Math.round(oddsOf(tilt) * 100) / 100
 const clampTilt = (x: number) => Math.max(-1, Math.min(1, x))
@@ -39,7 +41,7 @@ export function attractAt(t: number, p: number, base = -START): { run: Run; now:
 }
 
 // ── the live game ───────────────────────────────────────────────────────────────────────────────────────────────────
-interface Touch { x0: number; t0: number; moved: number; lx: number; base: number; pour: boolean }
+interface Touch { x0: number; t0: number; tDown: number; seen: number; moved: number; lx: number; base: number; pour: boolean }
 type Mode = 'attract' | 'play'
 const S = {
   mode: 'attract' as Mode, base: -START, lastT: 0, inputT: 0, wait: 0, run: emptyRun(), seed: 100, n: 0, drip: 0, pourNext: 0, busy: -Infinity,
@@ -81,8 +83,9 @@ function input(ctx: WidgetContext, t: number, clocked: boolean): { acted: boolea
     seen.add(p.id)
     const s = S.touches.get(p.id)
     if (p.down && !p.up && (s || inside(UPPER, p.x, p.y))) {
-      const q = s ?? { x0: p.x, t0: t, moved: 0, lx: p.x, base: S.drag, pour: false }
+      const q = s ?? { x0: p.x, t0: t, tDown: p.tDown, seen: t, moved: 0, lx: p.x, base: S.drag, pour: false }
       if (!s) { S.touches.set(p.id, q); acted = true }
+      q.seen = t
       q.moved += Math.abs(p.x - q.lx); q.lx = p.x
       // a sideways drag tilts the board; past an end it rebases, so turning back tilts at once
       if (q.moved > 2) { const want = q.base + (p.x - q.x0) / DRAG; S.drag = clampTilt(keyTilt + want) - keyTilt; q.base += S.drag - want; acted = true }
@@ -94,8 +97,14 @@ function input(ctx: WidgetContext, t: number, clocked: boolean): { acted: boolea
     if (s) { if (s.moved <= 2 && !s.pour) drops++; S.touches.delete(p.id); S.taps.add(key); acted = true }
     else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key) && inside(UPPER, p.x, p.y)) { drops++; S.taps.add(key); acted = true }
   }
-  // a touch gone without a frame of its lift (a still samples only on a change) still counts as a tap
-  for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && !s.pour) drops++; S.touches.delete(id); acted = true }
+  // a touch gone without a frame of its lift (a still samples only on a change) still counts as a tap, once; one last
+  // seen over a second ago is left over (the card unmounted mid-press) and goes without a drop
+  for (const [id, s] of S.touches) {
+    if (seen.has(id)) continue
+    const fresh = t - s.seen <= 1 && t >= s.seen
+    if (fresh && s.moved <= 2 && !s.pour) drops++
+    S.touches.delete(id); S.taps.add(`${id}:${s.tDown}`); acted ||= fresh
+  }
   if (S.taps.size > 32) S.taps.clear()
   // Enter (a short press) drops, a held Space pours. A pointer's press sets the same value, so only a key counts here
   const on = (ctx.data.drop ?? 0) >= .5, byKey = !(ctx.pointers ?? []).some(p => p.down && !p.up)
@@ -123,7 +132,7 @@ function step(t: number, r: { drops: number; pour: boolean }, rm: boolean) {
   if (runFull(S.run) && S.run.tipAt === Infinity) S.run.tipAt = Math.max(t, settledAt(S.run)) + HOLD
   if (t >= S.run.tipAt + TIP + .4) {
     // the run is over: an idle board goes back to the attract loop from its start, else a fresh run
-    if (t - S.inputT > IDLE_S) { Object.assign(S, { mode: 'attract', base: t }); return }
+    if (t - S.inputT > IDLE_S) { Object.assign(S, { mode: 'attract', base: t, drag: 0 }); return }
     Object.assign(S, { run: emptyRun(), seed: S.seed + 1, n: 0, drip: t + .2 })
   }
 }
@@ -133,6 +142,8 @@ const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerG
 function frame(ctx: WidgetContext): Layer[] {
   if (IN_WORKER) throw new Error('the GALTON card keeps its live board on the main thread')
   const t = ctx.t, rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing
+  // a probe: the attract loop from its start at the data's tilt, nothing read from or written to the live game
+  if (!ctx.grid) { const p = p2(clampTilt(ctx.data.tilt ?? 0)); return paint(ctx, sceneOf(clocked ? attractAt(t, p) : attractAt(STILL, p, 0)), clocked ? t : 0, !clocked, true) }
   const tilt = clampTilt((ctx.data.tilt ?? 0) + S.drag), p = p2(tilt)
   if (!clocked) {
     // a still: no clock. A drop waits for the host's clock, which `playing` starts
@@ -174,17 +185,18 @@ function frame(ctx: WidgetContext): Layer[] {
 const sceneOf = (a: { run: Run; now: number }) => sceneAt(a.run, a.now)
 
 /** The picked bin: under a hovering pointer, or the bins control's own while it has focus or was just set. */
-function pick(ctx: WidgetContext, t: number): number {
+function pick(ctx: WidgetContext, t: number, probe: boolean): number {
   const h = (ctx.pointers ?? []).find(p => !p.up && p.inside && inside(LOWER, p.x, p.y))
   if (h) return nearestIndex(BIN_XS, h.x)
   const b = Math.max(0, Math.min(BINS - 1, Math.round(ctx.data.bin ?? 6)))
+  if (probe) return ctx.focus === 'bin' ? b : -1
   if (b !== S.bin) { S.bin = b; S.pickT = t }
   return ctx.focus === 'bin' || ctx.pressed === 'bin' || t - S.pickT < 4 ? b : -1
 }
-function paint(ctx: WidgetContext, s: Scene, t: number, still: boolean): Layer[] {
-  const tilt = clampTilt((ctx.data.tilt ?? 0) + S.drag)
+function paint(ctx: WidgetContext, s: Scene, t: number, still: boolean, probe = false): Layer[] {
+  const tilt = clampTilt((ctx.data.tilt ?? 0) + (probe ? 0 : S.drag))
   return drawGalton({
-    ...s, p: p2(tilt), tilt, pick: pick(ctx, t), clock: still ? 0 : t,
+    ...s, p: p2(tilt), tilt, pick: pick(ctx, t, probe), clock: still ? 0 : t,
     focus: { drop: ui(ctx, 'drop').focus, tilt: ui(ctx, 'tilt').focus, bin: ui(ctx, 'bin').focus },
   })
 }

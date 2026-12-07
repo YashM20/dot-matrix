@@ -33,7 +33,9 @@ export function attractRun(seed: number, p: number): Run {
   if (!r) {
     if (runs.size > 24) runs.clear()
     r = emptyRun()
-    for (let i = 0; i < RUN; i++) if (!addDrop(r, i * DRIP, pathOf(p, seed, i), i % 40 === 6)) break
+    // at a steep tilt the fullest bin can run out of room: that ball takes another path, so every run drops all 260 on
+    // the schedule the hold and the tip are timed for
+    for (let i = 0; i < RUN; i++) for (let k = 0; k < 64 && !addDrop(r, i * DRIP, pathOf(p, seed + 1000 * k, i), i % 40 === 6); k++);
     r.tipAt = TIP_AT
     runs.set(key, r)
   }

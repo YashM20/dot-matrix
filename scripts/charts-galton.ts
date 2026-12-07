@@ -1,7 +1,8 @@
 /**
  * GALTON checks (#531, src/widgets/boards/charts-galton*.ts):
  * - The attract loop is a pure function of t (any visit order; t and t + a full cycle of seeds bit-equal). Every seed's
- *   run drops all 260 balls without filling a bin, and each run has red balls.
+ *   run drops all 260 balls without filling a bin, and each run has red balls; at a full tilt either way (odds .3 and
+ *   .7) every run still drops all 260 and lands before the hold.
  * - Swept paths: every ball, sampled every 2 ms of its flight, stays a peg-and-ball apart from every peg (it touches a
  *   peg only from above), stays inside its bin's walls on the way down, and lands after the ball below it.
  * - The one red: at most one red ball in any frame, and red only while a red ball flies or its count flashes.
@@ -9,9 +10,13 @@
  * - The corner readouts stay clear of the pegs and the funnel, at their widest text.
  * - Play: a tap drops a red ball that lands and flashes its count; a hold pours; a sideways drag tilts; Enter drops and
  *   a held key pours; hovering a bin reads it; a t = 0 probe changes nothing; 15 s idle hands back after the run.
+ * - Probes (a frame with no grid: `describe()`, an export, the goldens): a press, then `describe()`, then the lift drops
+ *   exactly one red ball; a hold or a held Space through `describe()` still pours, with no red; a drag through it drops
+ *   nothing; a probe at t = 0 is the golden's t = 0 frame whatever the game, and a sweep of probes changes nothing. A
+ *   touch left over from an unmounted card drops nothing.
  * - Reduced motion: one still of the finished bell; a drop runs `playing` until its ball lands, then a still again.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
- * Called from verify.ts (`galtonChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/charts-galton.ts`.
+ * Runs as the `galton` group of `pnpm verify` (scripts/verify/groups.ts); also alone: `pnpm exec tsx scripts/charts-galton.ts`.
  */
 import { createHash } from 'node:crypto'
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
@@ -19,15 +24,18 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { BINS, CAP, COLS, EXIT_Y, PEG, PEGS, ROWS, RUN, THROAT, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
-import { PERIOD, addDrop, attractRun, emptyRun, landsAt, sceneAt } from '../src/widgets/boards/charts-galton-run'
+import { describe } from '../src/engine/describe'
+import { BINS, CAP, COLS, EXIT_Y, PEG, PEGS, ROWS, HOLD, RUN, THROAT, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
+import { PERIOD, TIP_AT, addDrop, attractRun, emptyRun, landsAt, sceneAt, settledAt } from '../src/widgets/boards/charts-galton-run'
 import { SEEDS, attractAt, chartGalton as card, galtonMode, galtonState, resetGalton } from '../src/widgets/boards/charts-galton'
 import { HOPPER, WALL, drawGalton, readouts } from '../src/widgets/boards/charts-galton-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const draw = withChrome(card), red = dot480.dotActive, pitch = card.grid.pitch ?? 2.25
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...card.defaults, ...extra.data } })
+/** A frame of the card on screen (the host always passes its grid); `probe` is a frame without one. */
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: card.grid, ...extra, data: { ...card.defaults, ...extra.data } })
+const probe = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(draw({ t, ...extra, data: { ...card.defaults, ...extra.data } }), card.grid, card.style, dot480)
 const layers = (t: number, extra: Partial<WidgetContext> = {}): Layer[] => draw(ctxOf(t, extra))
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(layers(t, extra), card.grid, card.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
@@ -47,6 +55,9 @@ export function galtonChecks(assert: Assert): void {
   const most = Math.max(...runs.map(r => Math.max(...r.taken)))
   assert('galton: every attract run drops all 260 balls and no bin fills', runs.every(r => r.drops.length === RUN) && most < CAP, `fullest bin ${most} of ${CAP}`)
   assert('galton: every attract run has red balls', runs.every(r => r.drops.filter(d => d.red).length >= 6))
+  const tilted = [.3, .7].flatMap(p => SEEDS.map(s => attractRun(s, p)))
+  const late = Math.max(...tilted.map(settledAt))
+  assert('galton: at a full tilt either way every attract run drops all 260 and lands before the hold', tilted.every(r => r.drops.length === RUN && Math.max(...r.taken) <= CAP) && late < TIP_AT - HOLD + .5, `last lands ${late.toFixed(2)} s, hold from ${(TIP_AT - HOLD).toFixed(2)} s`)
 
   // ── swept paths: never through a peg, inside the bin walls, landing in order ──
   const BY_ROW = Array.from({ length: ROWS }, (_, k) => PEGS.filter(q => Math.abs(q[1] - PEGS[0][1] - 5 * k) < .01))
@@ -126,8 +137,8 @@ export function galtonChecks(assert: Assert): void {
   const t0 = t
   for (let i = 0; i <= 15; i++) { t += 1 / 30; frame(t, { pointers: [ptr(50 + i * 4, 40, true, t0)] }) }
   t += 1 / 30; frame(t, { pointers: [ptr(110, 40, false, t0, true)] })
-  const tilted = galtonState()
-  assert('galton: a sideways drag tilts the board right (no ball dropped by it)', tilted.drag > .8 && tilted.p > .65 && tilted.red === r0 + 1, `drag ${tilted.drag.toFixed(2)}, p ${tilted.p}`)
+  const dragged = galtonState()
+  assert('galton: a sideways drag tilts the board right (no ball dropped by it)', dragged.drag > .8 && dragged.p > .65 && dragged.red === r0 + 1, `drag ${dragged.drag.toFixed(2)}, p ${dragged.p}`)
   // keys: Enter is a short press of the board button
   const r1 = galtonState().red
   t += 1 / 30; frame(t, { focus: 'drop', data: { drop: 1 } })
@@ -149,6 +160,41 @@ export function galtonChecks(assert: Assert): void {
   assert('galton: a t = 0 probe while the clock runs leaves the game alone', galtonMode() === 'play')
   for (let s = t; s < t + 70; s += .25) layers(s)
   assert('galton: without input the run finishes and the attract loop takes over', galtonMode() === 'attract')
+
+  // ── probes: describe(), exports and goldens never act as input ──
+  resetGalton()
+  const golden0 = hash(probe(0)), say = (drop: number) => describe(card, { data: { ...card.defaults, drop }, reducedMotion: true })
+  let pt = 1
+  frame(pt)
+  frame(pt += .03, { pointers: [ptr(72, 40, true, pt)] })
+  const p0 = galtonState().red
+  say(1)
+  frame(pt += .07, { pointers: [ptr(72, 40, false, 1.03, true)] })
+  frame(pt += .03)
+  assert('galton: a press, then describe(), then the lift drops exactly one red ball', galtonState().red === p0 + 1, `${galtonState().red - p0} red`)
+  const h0 = galtonState().drops, hr = galtonState().red, hold0 = pt
+  for (let i = 0; i <= 45; i++) { frame(pt += 1 / 30, { pointers: [ptr(72, 50, true, hold0)] }); if (i === 5) say(1) }
+  frame(pt += 1 / 30, { pointers: [ptr(72, 50, false, hold0, true)] })
+  assert('galton: a hold through describe() still pours, with no red ball', galtonState().drops - h0 >= 25 && galtonState().red === hr, `${galtonState().drops - h0} balls, ${galtonState().red - hr} red`)
+  const drag0 = pt
+  for (let i = 0; i <= 15; i++) { frame(pt += 1 / 30, { pointers: [ptr(50 + i * 4, 40, true, drag0)] }); if (i === 4) say(1) }
+  frame(pt += 1 / 30, { pointers: [ptr(110, 40, false, drag0, true)] })
+  assert('galton: a drag through describe() drops no red ball', galtonState().red === hr, `${galtonState().red - hr} red`)
+  const k0 = galtonState().drops
+  for (let i = 0; i < 40; i++) { frame(pt += 1 / 30, { focus: 'drop', data: { drop: 1 } }); if (i === 3) say(1) }
+  frame(pt += 1 / 30, { focus: 'drop', data: { drop: 0 } })
+  assert('galton: a held Space through describe() still pours, with no red ball', galtonState().drops - k0 >= 20 && galtonState().red === hr, `${galtonState().drops - k0} balls, ${galtonState().red - hr} red`)
+  const midGame = JSON.stringify(galtonState())
+  const swept = [0, .5, 1, 30, 0].map(s => hash(probe(s)))
+  assert('galton: a probe at t = 0 mid-game is the golden t = 0 frame, and a sweep of probes changes nothing', swept[0] === golden0 && swept[4] === golden0 && JSON.stringify(galtonState()) === midGame)
+  for (let s = pt; s < pt + 70; s += .25) layers(s)
+  assert('galton: after the hand-back the probe at t = 0 is still the golden one, and the drag is gone', galtonMode() === 'attract' && galtonState().drag === 0 && hash(probe(0)) === golden0)
+  resetGalton()
+  frame(1)
+  frame(1.03, { pointers: [ptr(72, 40, true, 1.03)] })
+  const u0 = galtonState().red
+  frame(6)
+  assert('galton: a touch left over from an unmounted card drops nothing', galtonState().red === u0, `${galtonState().red - u0} red`)
 
   // ── reduced motion ──
   resetGalton()
