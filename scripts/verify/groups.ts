@@ -63,12 +63,16 @@ export const groups: Group[] = [
   { name: 'c10', ms: 14900, run: async a => (await import('../c10')).c10Checks(a) },
   // C2) physics: worlds, stable fluids, PBD cloth / jelly, particles + spatial hash, the physics board
   { name: 'physics', timing: true, ms: 2700, run: async a => (await import('../physics')).physicsChecks(a) },
+  // #530) WIND TUNNEL: the mapped flow, attract purity, the one red, filled eddies, the wing, clean smoke, drag / tap / keys, reduced motion, frame budget
+  { name: 'physics-tunnel', timing: true, ms: 3000, run: async a => (await import('../physics-tunnel')).tunnelChecks(a) },
   // C4) HIVE game: autopilot reaches the boss, input replay is bit-identical, frame budget
   { name: 'game', timing: true, run: async a => (await import('../game')).gameChecks(a) },
   // #311) CREST: deterministic fixed step, flip = crash, dry tank, attract purity, reduced motion, best score, frame budget
   { name: 'crest', timing: true, ms: 4600, run: async a => (await import('../crest')).crestChecks(a) },
   // #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys
   { name: 'levels-hud', timing: true, run: async a => (await import('../levels-hud')).lockChecks(a) },
+  // #533) SECTOR LIGHT: attract purity, the one red and the red lamp, the flash characters, the still's cone, boat and lantern input, reduced motion, frame budget
+  { name: 'light-sector', timing: true, run: async a => (await import('../light-sector')).sectorChecks(a) },
   // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board
   { name: 'nca', timing: true, run: async a => (await import('../nca/checks')).ncaChecks(a) },
   // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board
@@ -145,8 +149,8 @@ export const groups: Group[] = [
   { name: 'og-key', run: async a => (await import('./og-key')).ogKeyChecks(a) },
   // SKINS (#345) four display skins in order; a saved or linked removed skin opens on OLED
   { name: 'skins', run: async a => (await import('./skins')).skinChecks(a) },
-  // KEYS (#411) the platform's modifier (⌘ on Apple, Ctrl elsewhere) and words for screen readers
-  { name: 'keys', run: async a => (await import('./keys')).keyChecks(a) },
+  // keyboard hints (#411) and a game card's held keys, which leave Space and Enter to a focused page link (#566)
+  { name: 'keys', run: async a => { (await import('./keys')).keyChecks(a); (await import('./held-keys')).heldKeyChecks(a) } },
   // CHROME GLYPHS (#410) the site's controls draw icons, not Unicode stand-ins
   { name: 'chrome-glyphs', run: async a => (await import('./chrome-glyphs')).chromeGlyphChecks(a) },
   // COPY LINK (#353) one path for every copy-link action: the shared link, the timeout, the outcome
@@ -181,6 +185,8 @@ export const groups: Group[] = [
   { name: 'kinetic', timing: true, run: async a => (await import('../kinetic')).kineticChecks(a) },
   // dot charts kit (#132): scales land on exact cells, the readout, empty and single-point data, transitions
   { name: 'charts', timing: true, run: async a => (await import('../charts')).chartsChecks(a) },
+  // #531) GALTON: attract purity, swept paths clear of the pegs, the one red, the bell, tap, pour, tilt, keys, hover, reduced motion, frame budget
+  { name: 'galton', timing: true, run: async a => (await import('../charts-galton')).galtonChecks(a) },
   // watch faces (#126): moon phase, sunrise before sunset all year, summer time, the tide model, the hands, one red per face
   { name: 'watch', timing: true, run: async a => (await import('../watch')).watchChecks(a) },
   // world board (#130): hostile ISS and USGS payloads, polling and pausing, the Sun's point, the globe, the ground track

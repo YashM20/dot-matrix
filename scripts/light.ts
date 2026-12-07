@@ -340,10 +340,12 @@ export async function lightChecks(assert: Assert): Promise<void> {
     const entry = boardManifest.find(b => b.id === 'physics')!
     const lazy = await entry.load() as { items: { id: string; defaults?: Record<string, number> }[]; sources?: readonly unknown[] }
     const eager = boardById('physics')!
-    const declared = lazy.items.filter(p => p.defaults?.gx === LIGHT_FIXTURE.gx && p.defaults?.gy === LIGHT_FIXTURE.gy).length
+    // the five sim cards feel the tilt; the wind tunnel's flow is fixed to the tunnel, so it declares none
+    const sims = lazy.items.filter(p => p.id !== 'phys-tunnel')
+    const declared = sims.filter(p => p.defaults?.gx === LIGHT_FIXTURE.gx && p.defaults?.gy === LIGHT_FIXTURE.gy).length
     assert('light: physics board lists lightSource in both the manifest load() and the eager registry',
-      !!lazy.sources?.includes(mod.lightSource) && !!eager.sources?.includes(mod.lightSource) && declared === lazy.items.length && lazy.items.length === 5,
-      `manifest ${!!lazy.sources?.includes(mod.lightSource)}, registry ${!!eager.sources?.includes(mod.lightSource)}, ${declared}/${lazy.items.length} cards declare gx 0, gy 1`)
+      !!lazy.sources?.includes(mod.lightSource) && !!eager.sources?.includes(mod.lightSource) && declared === sims.length && sims.length === 5,
+      `manifest ${!!lazy.sources?.includes(mod.lightSource)}, registry ${!!eager.sources?.includes(mod.lightSource)}, ${declared}/${sims.length} sim cards declare gx 0, gy 1`)
   }
 }
 

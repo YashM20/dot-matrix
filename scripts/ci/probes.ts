@@ -83,7 +83,7 @@ async function warmChrome() {
   if (!chrome) return
   const t0 = performance.now()
   try {
-    const { proc, profile } = await startChrome(chrome, [...(process.env.CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), 'about:blank'], 'dot-warm-')
+    const { proc, profile } = await startChrome(chrome, [...(process.env.CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), 'about:blank'], 'dot-warm-', { deadline: false })
     console.log(`chrome-warm: ${chrome} opened its DevTools port in ${((performance.now() - t0) / 1000).toFixed(1)} s`)
     proc.kill()
     await new Promise(r => setTimeout(r, 200))
@@ -101,12 +101,23 @@ const killGroup = (pid: number | undefined, child: ReturnType<typeof spawn>) => 
 
 /** One probe as a child; resolves with its exit code and buffered output (when concurrent). */
 const runProbe = (p: Probe, buffered: boolean) => new Promise<{ code: number | null; out: string; timedOut: boolean }>(resolve => {
+  const outerMin = p.timeoutMin ?? TIMEOUT_MIN
+  const outerMaxS = outerMin * 60 - 15
+  // Keep every probe's global deadline above its own clearer internal waits (60 s waits, 120 s wallpaper/light waits, LIFE_BROWSER_TIMEOUT_S)
+  const lifeFloorS = Number(p.env?.LIFE_BROWSER_TIMEOUT_S) ? Number(p.env!.LIFE_BROWSER_TIMEOUT_S) + 15 : 0
+  const defaultDeadlineS = Math.max(75, lifeFloorS, Math.min(outerMaxS, Math.ceil(p.secs * 3) + 30))
+  const overrideRaw = process.env.DOT_PROBE_DEADLINE_S ?? p.env?.DOT_PROBE_DEADLINE_S
+  const disabled = overrideRaw === '0'
+  const overrideS = overrideRaw !== undefined && overrideRaw !== '' ? Number(overrideRaw) : NaN
+  const deadlineS = disabled ? 0 : (Number.isFinite(overrideS) && overrideS > 0 ? overrideS : defaultDeadlineS)
   // pnpm keeps the bins of indirect deps (esbuild, which webgl.ts and squares-browser.ts call) in a hidden folder
   const env = {
     ...process.env,
     PATH: `${absolute('node_modules/.pnpm/node_modules/.bin')}${delimiter}${process.env.PATH}`,
     ...(buffered ? { DOT_EPHEMERAL_PORT: '1' } : {}),
     ...Object.fromEntries(Object.entries(p.env ?? {}).map(([k, v]) => [k, sub(v)])),
+    DOT_PROBE_CHILD: '1',
+    DOT_PROBE_DEADLINE_S: String(deadlineS),
   }
   const detached = process.platform !== 'win32'
   const child = spawn(tsx, p.args.map(sub), { stdio: buffered ? ['ignore', 'pipe', 'pipe'] : 'inherit', env, detached, shell: process.platform === 'win32' })
@@ -115,13 +126,14 @@ const runProbe = (p: Probe, buffered: boolean) => new Promise<{ code: number | n
     child.stdout?.on('data', (b: Buffer) => { out += b.toString() })
     child.stderr?.on('data', (b: Buffer) => { out += b.toString() })
   }
-  const min = p.timeoutMin ?? TIMEOUT_MIN
+  // hard backstop 15 s after the child's own in-process deadline (or outerMin when DOT_PROBE_DEADLINE_S=0)
+  const killAfterS = deadlineS > 0 ? deadlineS + 15 : outerMin * 60
   const timer = setTimeout(() => {
     timedOut = true
-    const msg = `${p.name}: timed out after ${min} min\n`
+    const msg = `${p.name}: killed by runner backstop after ${killAfterS} s${deadlineS > 0 ? ` (in-process deadline ${deadlineS} s)` : ''}\n`
     if (buffered) out += msg; else process.stdout.write(msg)
     killGroup(child.pid, child)
-  }, min * 60_000)
+  }, killAfterS * 1000)
   child.on('close', code => {
     clearTimeout(timer)
     // ensure no stray Chrome or preview process from this probe lingers after it exits

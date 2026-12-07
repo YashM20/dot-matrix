@@ -24,9 +24,12 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 /** Frame fingerprint: the golden key's per-dot `legacyKey`, sorted, FNV-1a 32 (compared only between frames here). */
 const hashDots = (ds: DotInstance[]) => { let h = 0x811c9dc5; for (const k of ds.map(legacyKey).sort()) h = fnv1a(k + ';', h); return h }
 const ptr = (x: number, y: number, down: boolean, id = 1): Pointer => ({ id, x, y, inside: x >= 0 && y >= 0 && x < 144 && y < 144, down, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: down ? .5 : 0 })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
 const frame = (p: WidgetPreset, t: number, pointers?: Pointer[], data: Record<string, number> = {}) =>
-  sampleLayers(withChrome(p)({ t, data, pointers }), p.grid, p.style, dot480)
+  sampleLayers(withChrome(p)({ t, grid: p.grid, data, pointers }), p.grid, p.style, dot480)
 const worldOf = (p: WidgetPreset) => physicsWorlds[physicsBoard.indexOf(p)]
+// the sim cards (the wind tunnel after them has no world; scripts/physics-tunnel.ts checks it)
+const simCards = physicsBoard.slice(0, physicsWorlds.length)
 const maxAbs = (a: Float32Array, b: Float32Array, n = a.length) => { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m }
 const finite = (a: Float32Array) => a.every(Number.isFinite)
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1] }
@@ -39,7 +42,7 @@ export function physicsChecks(assert: Assert): void {
   // ── determinism: pristine frames are a pure function of t, in any order and after a cold replay ──
   const ts = [0, 1.3, 7.7, 3600.2]
   let same = true
-  for (const p of physicsBoard) {
+  for (const p of simCards) {
     const fwd = ts.map(t => hashDots(frame(p, t))), back = [...ts].reverse().map(t => hashDots(frame(p, t))).reverse()
     simReset(worldOf(p).sim)
     const cold = ts.map(t => hashDots(frame(p, t)))
@@ -95,7 +98,7 @@ export function physicsChecks(assert: Assert): void {
   // ── stress: violent input, huge and tiny frame gaps, extreme tilt → never a NaN, never a bigger step ──
   resetAll()
   let bad = '', resets = 0, dropped = 0
-  for (const p of physicsBoard) {
+  for (const p of simCards) {
     const w = worldOf(p)
     let t = 20, seed = 1
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
@@ -119,7 +122,7 @@ export function physicsChecks(assert: Assert): void {
     return t
   }
   // the footer hint (#235) shows on the card's own loop and hides once a hand is on it; a button that is up says no value
-  const words = (p: WidgetPreset, t: number, pointers?: Pointer[]) => p.layers({ t, data: { ...p.defaults }, pointers }).map(l => l.field.text)
+  const words = (p: WidgetPreset, t: number, pointers?: Pointer[]) => p.layers({ t, grid: p.grid, data: { ...p.defaults }, pointers }).map(l => l.field.text)
   const hintBefore = words(splash, 19.2).includes('SPLASH'), said = describe(splash).summary
   // splash: a fast swipe across the word knocks dots loose; untouched for 3.5 s, they are all home again
   let t = run(splash, 19.3, .4, k => [ptr(-5 + k * 400, 64, false)])
@@ -171,7 +174,7 @@ export function physicsChecks(assert: Assert): void {
 
   // ── frame time at 144²: pristine playback (12 fps tier) and live with a moving pointer (60 fps) ──
   resetAll()
-  const timing = physicsBoard.map(p => {
+  const timing = simCards.map(p => {
     for (let i = 0; i < 6; i++) frame(p, 100 + i / 12)
     const calm = Array.from({ length: 24 }, (_, i) => { const a = performance.now(); frame(p, 100.5 + i / 12); return performance.now() - a })
     const live = Array.from({ length: 60 }, (_, i) => { const a = performance.now(); frame(p, 103 + i / 60, [ptr(20 + i * 2, 70 + 10 * Math.sin(i / 5), i > 20 && i < 40)]); return performance.now() - a })

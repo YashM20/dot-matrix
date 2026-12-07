@@ -11,7 +11,8 @@ import { presetToSpec } from '../../spec'
 import { useRoving } from '../../hooks/useRoving'
 import { GLOSSARY, GLOSSARY_TERMS, type GlossaryTerm } from '../glossary'
 import { fmt, layerKind, layerName, layerIR } from './probe'
-import { cardElement, muteLayer, probes, setXR, soloLayer, toggleCard, toggleGlobal, useXR, xrState, type CardProbe } from './store'
+import { setXR, useXR, xrState } from './store'
+import { cardElement, muteLayer, probes, soloLayer, toggleCard, toggleGlobal, type CardProbe } from './actions'
 import './inspector.css'
 import { scrollBehavior } from '../../site/motion'
 import { CloseIcon } from '../icons'
@@ -72,7 +73,7 @@ const plural = (n: number, w: string) => `${n.toLocaleString('en-US')} ${w}${n =
 /** SUMMARY: what the card is made of, how many dots, what the controls change; glossary words are buttons. */
 /** The probed card's layers at its last sampled time; none if its layers throw. Outside the component for the compiler's sake (try/catch). */
 function layersOf(probe: CardProbe): Layer[] {
-  try { return probe.layers({ t: probe.stats.t, frame: 0, data: probe.data, grid: probe.grid }) } catch { return [] }
+  try { return probe.layers({ t: probe.stats.t, frame: 0, data: probe.data, grid: probe.grid, pure: true }) } catch { return [] }
 }
 
 function specText(preset: CardProbe['preset']): string {

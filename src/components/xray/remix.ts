@@ -12,7 +12,7 @@ import { layerIR } from './probe'
 /** The card's own IR program, if it has one. */
 export function cardIR(preset: WidgetPreset, data?: Record<string, number>): string | undefined {
   let layers
-  try { layers = preset.layers({ t: 0, frame: 0, data: { ...preset.defaults, ...data }, grid: preset.grid }) } catch { return undefined }
+  try { layers = preset.layers({ t: 0, frame: 0, data: { ...preset.defaults, ...data }, grid: preset.grid, pure: true }) } catch { return undefined }
   let best: string | undefined
   for (const l of layers) { const src = layerIR(l); if (src && (!best || src.length > best.length)) best = src }
   return best

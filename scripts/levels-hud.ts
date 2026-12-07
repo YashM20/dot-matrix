@@ -27,7 +27,8 @@ import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const draw = withChrome(card), red = dot480.dotActive, pitch = card.grid.pitch ?? 2.25
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...card.defaults, ...extra.data } })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: card.grid, ...extra, data: { ...card.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(draw(ctxOf(t, extra)), card.grid, card.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const reds = (d: DotInstance[]) => d.filter(x => x.color === red && x.r > 0 && x.opacity > 0)

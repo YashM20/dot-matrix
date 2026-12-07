@@ -14,7 +14,8 @@ import './overlay.css'
 import { flag } from '../../site/flags'
 import { fmt, probeDot, type DotProbe } from './probe'
 import { placeTip, roomOf } from './tip'
-import { probes, setXR, xrState, type CardProbe } from './store'
+import { setXR, xrState } from './store'
+import { probes, type CardProbe } from './actions'
 import type { XRayHook } from './useXRay'
 import { reducedMotion } from '../../site/motion'
 
@@ -53,7 +54,7 @@ export function XRayOverlay({ xr, preset, layers, data, grid, style, theme, anim
 
   /** Board time the card is showing now (the static frame of a non-animated card is sampled at `tick`). */
   const nowT = () => { const c = live.current; return c.animated && c.cardFps ? quantizeTime(sharedClock().time(), c.cardFps).t : c.tick }
-  const frameLayers = (t: number) => { const c = live.current; try { return c.layers({ t, frame: 0, data: c.data, grid: { cols: c.grid.cols, rows: c.grid.rows, pitch: c.grid.pitch } }) } catch { return [] } }
+  const frameLayers = (t: number) => { const c = live.current; try { return c.layers({ t, frame: 0, data: c.data, grid: { cols: c.grid.cols, rows: c.grid.rows, pitch: c.grid.pitch }, pure: true }) } catch { return [] } }
 
   // follow the card's surface (canvas / svg / a11y root): the overlay box is the dot grid, exactly
   useLayoutEffect(() => {

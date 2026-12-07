@@ -13,7 +13,8 @@ import { sampleLayers } from '../../engine/sampler/gridSampler'
 import { findPreset } from '../../widgets/manifest'
 import { cardNames } from '../../widgets/names'
 import { withChrome, type WidgetPreset } from '../../widgets/types'
-import { boardTime, toast } from '../xray/store'
+import { toast } from '../xray/store'
+import { boardTime } from '../xray/actions'
 import { getTheme } from '../../site/theme/theme'
 import { cardScheme } from '../../site/theme/polarity'
 import { ACCENT_SPECS } from '../../site/theme/accents'
@@ -92,7 +93,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
     if (!picked || !animated || format !== 'video' || thisLoop) return
     let live = true
     const { card } = picked
-    void findLoop(t => sampleLayers(card.layers({ t, data: card.data }), card.grid, card.style, theme), { fps }).then(l => { if (live) setLoop({ key: loopKey, loop: l }) })
+    void findLoop(t => sampleLayers(card.layers({ t, data: card.data, pure: true }), card.grid, card.style, theme), { fps }).then(l => { if (live) setLoop({ key: loopKey, loop: l }) })
     return () => { live = false }
   }, [loopKey, format, animated]) // eslint-disable-line react-hooks/exhaustive-deps
   const videoOff = !animated || !!thisLoop?.still

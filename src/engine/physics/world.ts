@@ -182,10 +182,21 @@ function remember(w: World, f: FrameInput | undefined) {
 }
 
 /**
+ * The world as it stands at board time `t`, for a call that only draws (#565: a description, an export, X-ray): the
+ * pristine run there, or the live state as it is. It steps nothing and keeps nothing, so the live run goes on as if
+ * the call never came.
+ */
+export function worldPeek(w: World, t: number): Float32Array {
+  return w.mode === 'pristine' || !Number.isFinite(t) || t < w.liveT - .25 ? simView(w.sim, t) : w.live
+}
+
+/**
  * The world's state at board time `t` with this frame's input. The array is owned by the world: read it
  * this frame, do not keep it. With no input ever, this is `simView` of the pristine run (pure in t).
+ * `peek`: the call only draws (`worldPeek`).
  */
-export function worldAt(w: World, t: number, frame?: FrameInput): Float32Array {
+export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): Float32Array {
+  if (peek) return worldPeek(w, t)
   const touch = engaged(w, frame)
   if (w.mode === 'pristine') {
     if (!touch) { remember(w, frame); return simView(w.sim, t) }

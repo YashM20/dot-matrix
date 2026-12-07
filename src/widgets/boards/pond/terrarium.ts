@@ -8,7 +8,7 @@ import { antViews, createTerrarium, createTileRaster, creeperFor, crumbViews, dr
 import { sunAt } from '../../../engine/light/material'
 import { worldAt } from '../../../engine/physics/world'
 import type { Layer } from '../../../engine/types'
-import { layer, type WidgetPreset } from '../../types'
+import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, hourNow, mainThread, surfaceFocus, T, tile, timeOfDay, touch } from './shared'
 
 export const TERRA_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
@@ -32,7 +32,7 @@ export const pondTerrarium: WidgetPreset = {
   credit: { by: ['Adam Runions', 'Brendan Lane', 'Przemyslaw Prusinkiewicz'], title: 'Modeling trees with a space colonization algorithm (2007)', source: 'https://algorithmicbotany.org/papers/colonization.egwnp2007.html', note: 'how the creeper grows' },
   layers: ctx => {
     mainThread()
-    const s = worldAt(terrarium.world, ctx.t, frameOf(ctx, 'terra')), hour = hourNow()
+    const s = worldAt(terrarium.world, ctx.t, frameOf(ctx, 'terra'), pureDraw(ctx)), hour = hourNow()
     drawTerrarium(terrarium, s, creeperNow(hour), ctx.t, raster, terraLamp(terrarium, s), nightness(hour))
     const ants = antViews(terrarium, s), crumbs = crumbViews(terrarium, s).filter(c => c.bites >= 1)
     const out: Layer[] = [caption(timeOfDay(hour)), ...surfaceFocus(ctx, 'terra'), ...tileLayers(raster, { bigOnTile: true })]

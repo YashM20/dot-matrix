@@ -65,7 +65,8 @@ export function crestChecks(assert: Assert): void {
   for (let i = 0; i < LOOP * 60; i++) { const f = demo.fuel; step(demo, driver(demo)); if (demo.fuel > f) refills++ }
   assert('crest: the attract run survives the whole loop and refuels on the way', !demo.over && refills > 0, `${demo.dist.toFixed(0)} m, ${refills} can(s)`)
   const buf = createDotBuffer(TILE.cols * TILE.rows), style = lvCrest.style, grid = TILE
-  const hash = (ctx: WidgetContext) => { sampleLayersInto(lvCrest.layers(ctx), grid, style, dot480, buf); let h = 0; for (let i = 0; i < buf.n; i++) h = (Math.imul(h, 31) + Math.round(buf.x[i] * 8) * 7 + Math.round(buf.y[i] * 8) + buf.tone[i]) | 0; return `${h}:${buf.n}` }
+  // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+  const hash = (ctx: WidgetContext) => { sampleLayersInto(lvCrest.layers({ grid, ...ctx }), grid, style, dot480, buf); let h = 0; for (let i = 0; i < buf.n; i++) h = (Math.imul(h, 31) + Math.round(buf.x[i] * 8) * 7 + Math.round(buf.y[i] * 8) + buf.tone[i]) | 0; return `${h}:${buf.n}` }
   resetCrest()
   const at = (t: number) => hash({ t, data: { gas: 0, brake: 0 } })
   const h9 = at(9.3), mixed = [at(2), at(15.5), at(1), at(9.3)]

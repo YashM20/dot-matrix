@@ -154,7 +154,7 @@ export default defineConfig({
   // shipping every board; its chunks are `wk-*` so they never collide with the page's chunks (`size.ts --worker`)
   worker: {
     format: 'es',
-    plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts' })],
+    plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts', '/light-sector': './src/widgets/boards/light-sector-worker-stub.ts' })],
     rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js' } },
   },
   build: pages.length ? { rolldownOptions: { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } } : {},

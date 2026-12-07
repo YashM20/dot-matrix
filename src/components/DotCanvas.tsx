@@ -9,8 +9,8 @@ import { quantizeTime, sharedClock } from '../engine/clock'
 import { DataSprings, duration as motionDuration, ease, maskByName, revealDots, transitionDots, type MaskName } from '../engine/motion'
 import { renderSVG } from '../engine/renderer/svgRenderer'
 import { svgHtml } from '../lib/trusted'
-import { hasGPULayers, splitGPULayers, type GPUPass } from '../engine/renderer/webgl/passes'
-import { gpuStill } from './gpuStill'
+import { hasGPULayers } from '../engine/renderer/webgl/tag'
+import type { GPUPass } from '../engine/renderer/webgl/passes'
 import { dotGL, loadDotGL, subscribeDotGL } from './glLoader'
 import type { MigrateOptions, Migration } from '../engine/migrate'
 import type { Control, ControlPatch, DotInstance, DotStyle, Field, GridConfig, Layer, ThemeTokens } from '../engine'
@@ -20,7 +20,7 @@ import { dot480 } from '../engine/theme/tokens'
 import type { WidgetContext } from '../widgets/types'
 import { useDotField } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
-import { useControlInput } from '../hooks/useControlInput'
+import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -171,7 +171,7 @@ function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {
 
 /** Does the card's first frame carry GPU passes? (A throwing frame: no.) Whether this browser can draw them is asked once the renderer loaded. */
 function gpuLayers(layers: (ctx: WidgetContext) => Layer[], data: Record<string, number>, grid: WidgetContext['grid']): boolean {
-  try { return hasGPULayers(layers({ t: 0, frame: 0, data, grid })) } catch { return false }
+  try { return hasGPULayers(layers({ t: 0, frame: 0, data, grid, pure: true })) } catch { return false }
 }
 
 /** Short-lived animation drawn over the sampled frame: the entrance, a change dissolve from the previous frame, or the exit (held blank at the end). */
@@ -251,9 +251,9 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const dots = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, ready && !live, ix)
   const pitch = grid.pitch ?? theme.gridPx
   const width = grid.cols * pitch, height = grid.rows * pitch
-  // the still this card's own press just re-sampled started (or resumed) a game: hand it the clock
+  // the still this card's own press (or a held key on its page) just re-sampled started (or resumed) a game: hand it the clock
   useEffect(() => {
-    if (playable && !playRun && onScreen && !document.hidden && performance.now() - input.inputAt.current < INPUT_CUT_MS && playing!()) setPlayRun(true)
+    if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs
@@ -456,7 +456,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const canvas = canvasRef.current
     if (!canvas) return
     const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }
-    const still = gpuCard && layers ? gpuStill(layers, { t: animated ? 0 : tick, data: { ...data }, grid: g, ...ix }, g, style, theme) : null
+    const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...data }, grid: g, ...ix }, g, style, theme) : null
     if (still) draw(canvas, still.dots, data ?? {}, still.passes, dots); else draw(canvas, dots)
   }, [mode, live, transient, dots, width, height, scale, gpuCard]) // eslint-disable-line react-hooks/exhaustive-deps
   // the first frame is on screen (drawn by the effects above, in this same commit): the next grid card may go
@@ -487,7 +487,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       const d = springKey && springsRef.current ? { ...frameData, ...springsRef.current.at(t) } : frameData
       // P5-A: GPU passes leave the CPU sample and are drawn by WebGL2 under the rest, on this thread (all CPU when WebGL2 is unavailable or lost)
       if (webgl && gl && gl.webglReady()) {
-        const { cpu, passes } = splitGPULayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, gridPitch ?? theme.gridPx)
+        const { cpu, passes } = gl.splitGPULayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, gridPitch ?? theme.gridPx)
         draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes)
       } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
       else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })

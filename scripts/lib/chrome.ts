@@ -25,8 +25,65 @@ const LINUX_CI_FLAGS = [
 ]
 
 export interface Chrome { proc: ChildProcess; port: string; profile: string }
+export interface StartChromeOptions { /** Allow arming `$DOT_PROBE_DEADLINE_S` if set (default true; pass false from runners like probes.ts). */ deadline?: boolean }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+/** Live Chrome processes and cleanup hooks (e.g. local static servers) torn down when the global deadline fires. */
+const liveChromes = new Set<{ proc: ChildProcess; profile: string }>()
+const cleanups = new Set<() => void>()
+const activeWaits = new Map<number, string>()
+let waitSeq = 0
+let lastWait = ''
+let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+let deadlineArmed = false
+
+/** Mark an in-flight wait so a probe deadline names what it was stuck waiting for. Returns a release function. */
+export function beginWait(label: string): () => void {
+  const id = ++waitSeq
+  activeWaits.set(id, label)
+  lastWait = label
+  return () => { activeWaits.delete(id) }
+}
+
+/** Register a synchronous cleanup callback (e.g. closing an HTTP server) to run before the deadline exits. */
+export function onProbeCleanup(fn: () => void): () => void {
+  cleanups.add(fn)
+  return () => { cleanups.delete(fn) }
+}
+
+/**
+ * Arm a process-wide probe deadline (#564): if the script hasn't finished in `seconds` (or `$DOT_PROBE_DEADLINE_S`
+ * when set to a positive number), print what it was waiting for, stop registered servers, kill every tracked Chrome,
+ * remove temp profiles and exit 124. Unref'd so a finished probe never waits for the timer. Does nothing when neither
+ * `seconds` nor a positive `$DOT_PROBE_DEADLINE_S` is given (pass `0` or `DOT_PROBE_DEADLINE_S=0` to keep it off).
+ */
+export function armProbeDeadline(seconds?: number): void {
+  const envRaw = process.env.DOT_PROBE_DEADLINE_S
+  const raw = seconds ?? (envRaw !== undefined && envRaw !== '' ? Number(envRaw) : 0)
+  if (!Number.isFinite(raw) || raw <= 0) return
+  if (deadlineTimer) clearTimeout(deadlineTimer)
+  deadlineArmed = true
+  const t0 = performance.now()
+  deadlineTimer = setTimeout(() => {
+    const elapsed = ((performance.now() - t0) / 1000).toFixed(1)
+    const active = [...new Set(activeWaits.values())]
+    const waiting = active.length ? active.join('; ') : (lastWait ? `after ${lastWait}` : 'script body')
+    console.error(`✗ probe deadline exceeded (${raw} s limit, elapsed ${elapsed} s) while waiting for: ${waiting}`)
+    for (const fn of [...cleanups]) { try { fn() } catch { /* best-effort */ } }
+    for (const c of [...liveChromes]) {
+      try { c.proc.kill('SIGKILL') } catch { /* already dead */ }
+      try { rmSync(c.profile, { recursive: true, force: true }) } catch { /* Chrome may still hold files */ }
+    }
+    liveChromes.clear()
+    process.exit(124)
+  }, raw * 1000)
+  deadlineTimer.unref()
+}
+
+// Child probes spawned by scripts/ci/probes.ts carry DOT_PROBE_CHILD=1 so they arm immediately on import (catching
+// pre-Chrome hangs) without ever arming inside the probes.ts runner process itself.
+if (process.env.DOT_PROBE_CHILD === '1' && process.env.DOT_PROBE_DEADLINE_S) armProbeDeadline()
 
 /** One start: resolves with the port, or rejects when Chrome exits or `limitMs` passes without a port. */
 async function attempt(chrome: string, args: string[], prefix: string, limitMs: number): Promise<Chrome> {
@@ -35,11 +92,13 @@ async function attempt(chrome: string, args: string[], prefix: string, limitMs: 
   const base = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', ...extra]
   const dedup = [...base, ...args.filter(a => !base.includes(a))]
   const proc = spawn(chrome, dedup, { stdio: ['ignore', 'ignore', 'pipe'] })
+  const handle = { proc, profile }
+  liveChromes.add(handle)
   let tail = '', exited: string | null = null
   // keep reading stderr for Chrome's whole life (a full pipe would block it); keep only the end
   proc.stderr!.on('data', (b: Buffer) => { tail = (tail + b.toString()).slice(-TAIL) })
-  proc.on('exit', (code, signal) => { exited ??= `exit ${code ?? signal}` })
-  proc.on('error', e => { exited ??= e.message })
+  proc.on('exit', (code, signal) => { exited ??= `exit ${code ?? signal}`; liveChromes.delete(handle) })
+  proc.on('error', e => { exited ??= e.message; liveChromes.delete(handle) })
   const t0 = performance.now()
   while (performance.now() - t0 < limitMs && !exited) {
     try {
@@ -50,6 +109,7 @@ async function attempt(chrome: string, args: string[], prefix: string, limitMs: 
   }
   const quit = exited
   proc.kill('SIGKILL')
+  liveChromes.delete(handle)
   await sleep(200)
   try { rmSync(profile, { recursive: true, force: true }) } catch { /* Chrome may still hold files */ }
   const why = quit ? `Chrome quit before opening its DevTools port (${quit})` : `no DevTools port in ${limitMs / 1000} s`
@@ -60,10 +120,12 @@ async function attempt(chrome: string, args: string[], prefix: string, limitMs: 
  * Start Chrome with `--headless=new`, a DevTools port and a fresh profile (`prefix` names its temp folder), plus `args`
  * (window size, switches, the first URL). Retries on a slow or hung cold start; the caller owns `proc` and removes `profile` when done.
  */
-export async function startChrome(chrome: string, args: string[], prefix = 'dot-probe-'): Promise<Chrome> {
+export async function startChrome(chrome: string, args: string[], prefix = 'dot-probe-', opts: StartChromeOptions = {}): Promise<Chrome> {
+  if (opts.deadline !== false && !deadlineArmed && process.env.DOT_PROBE_DEADLINE_S) armProbeDeadline()
   let last: unknown
   for (let i = 0; i < ATTEMPT_MS.length; i++) {
     const t0 = performance.now()
+    const endWait = beginWait(`startChrome attempt ${i + 1}/${ATTEMPT_MS.length} (waiting for DevTools port)`)
     try {
       const c = await attempt(chrome, args, prefix, ATTEMPT_MS[i])
       if (i > 0 || performance.now() - t0 > 10_000) console.log(`  chrome: DevTools port open after ${((performance.now() - t0) / 1000).toFixed(1)} s (attempt ${i + 1})`)
@@ -71,6 +133,8 @@ export async function startChrome(chrome: string, args: string[], prefix = 'dot-
     } catch (e) {
       last = e
       console.log(`  chrome: start ${i + 1} of ${ATTEMPT_MS.length} failed: ${(e as Error).message}`)
+    } finally {
+      endWait()
     }
   }
   throw new Error(`Chrome did not open a DevTools port in ${ATTEMPT_MS.length} starts: ${(last as Error).message}`)
@@ -78,13 +142,18 @@ export async function startChrome(chrome: string, args: string[], prefix = 'dot-
 
 /** The first page target's WebSocket URL; waits up to 10 s for Chrome to list it. */
 export async function pageSocket(port: string): Promise<string> {
-  for (let i = 0; ; i++) {
-    try {
-      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as { type: string; webSocketDebuggerUrl: string }[]
-      const page = targets.find(t => t.type === 'page')
-      if (page) return page.webSocketDebuggerUrl
-    } catch (e) { if (i >= 100) throw e }
-    if (i >= 100) throw new Error(`Chrome on port ${port} lists no page target`)
-    await sleep(100)
+  const endWait = beginWait(`pageSocket (waiting for Chrome page target on port ${port})`)
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(3000) })).json() as { type: string; webSocketDebuggerUrl: string }[]
+        const page = targets.find(t => t.type === 'page')
+        if (page) return page.webSocketDebuggerUrl
+      } catch (e) { if (i >= 100) throw e }
+      if (i >= 100) throw new Error(`Chrome on port ${port} lists no page target`)
+      await sleep(100)
+    }
+  } finally {
+    endWait()
   }
 }

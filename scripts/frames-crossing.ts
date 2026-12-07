@@ -33,7 +33,8 @@ import { W, Y0 } from '../src/widgets/boards/frames-skyline'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const pitch = framesCrossing.grid.pitch ?? 2.25
-const ctxOf = (p: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...p.defaults, ...extra.data } })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+const ctxOf = (p: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: p.grid, ...extra, data: { ...p.defaults, ...extra.data } })
 const frameOf = (p: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(withChrome(p)(ctxOf(p, t, extra)), p.grid, p.style, dot480)
 const frame = (t: number, extra: Partial<WidgetContext> = {}) => frameOf(framesCrossing, t, extra)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')

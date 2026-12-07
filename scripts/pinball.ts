@@ -173,7 +173,8 @@ export function pinballChecks(assert: Assert): void {
     assert('pinball: the reduced-motion still shows the ball on the table', still.drain < 0 && !onPlunger(still) && still.y < 120, `(${still.x.toFixed(0)}, ${still.y.toFixed(0)})`)
     resetPinball()
     const L = pinballCard.layers
-    const ctx = (t: number, data: Record<string, number> = {}, more: Partial<WidgetContext> = {}): WidgetContext => ({ t, data: { fl: 0, fr: 0, plunge: 0, ...data }, ...more })
+    // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+    const ctx = (t: number, data: Record<string, number> = {}, more: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: pinballCard.grid, data: { fl: 0, fr: 0, plunge: 0, ...data }, ...more })
     L(ctx(0, {}, { reducedMotion: true }))
     const idle = pinMode()
     L(ctx(0, { fl: 1 }, { reducedMotion: true }))

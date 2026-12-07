@@ -19,7 +19,7 @@ import { pick } from '../../engine/interaction/controls'
 import { TAU, dsin } from '../../engine/noise/dmath'
 import { loopT, parseWord, wordData, wordOf } from '../../engine/kinetic/word'
 import { textOf } from '../../data/text'
-import { tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { WORD, footer, keepWord, tile } from './kinetic-kit'
 import { BG, COLS, INK, ROWS, ROWS_OF, SHADE, TRIM, aisleX, clockRaster, codeAt, digitRaster, faceRaster, fanAt, seatX, sideCols, wordRaster, type Raster } from './kinetic-crowd-stand'
 import { groundLayers } from './kinetic-crowd-ground'
@@ -161,16 +161,18 @@ function word(ctx: WidgetContext): string {
 }
 
 export function crowdLayers(ctx: WidgetContext): Layer[] {
-  const rm = !!ctx.reducedMotion, still = rm && !ctx.playing
-  input(ctx, still)
+  const rm = !!ctx.reducedMotion, still = rm && !ctx.playing, live = !pureDraw(ctx)
+  // a pure draw (#565) reads the visitor's waves and word as they stand and keeps nothing
+  if (live) input(ctx, still)
   const w = word(ctx), t = ctx.t
   // a changed word flips in on its own wave (the first frame just takes the word)
-  if (w !== S.word) { S.prev = S.word || w; S.wordAt = still || !S.word ? -Infinity : t; S.word = w }
+  let prev = S.prev, wordAt = S.wordAt
+  if (w !== S.word) { prev = S.word || w; wordAt = still || !S.word ? -Infinity : t; if (live) Object.assign(S, { prev, wordAt, word: w }) }
   // decoration (the loop, the bob) holds under reduced motion; the visitor's waves run on the host's clock
   const lt = rm ? REST : loopT(t + REST, PERIOD), bobT = rm ? 0 : t
   const i = sceneAt(lt), since = lt - SCENES[i].at, prevI = (i + SCENES.length - 1) % SCENES.length
   const now = rasterOf(SCENES[i].pic, w), before = rasterOf(SCENES[prevI].pic, w)
-  const fresh = rasterOf({ kind: 'word' }, S.prev)
+  const fresh = rasterOf({ kind: 'word' }, prev)
   const fixed = S.fixed && (S.fixed.still ? rm : !rm && sceneKey(S.fixed.t) === sceneKey(t)) ? S.fixed : null
   // sites by site size (quarter steps, so a handful of groups, back rows first), card tone and value level
   const cards: Pt[][] = [], heads: Pt[][] = []
@@ -180,7 +182,7 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   }
   let red = false
   const lifts = new Float32Array(COLS)
-  const wordScene = SCENES[i].pic.kind === 'word' && t - S.wordAt < LIFE, wave = SCENES[i].wave && !rm
+  const wordScene = SCENES[i].pic.kind === 'word' && t - wordAt < LIFE, wave = SCENES[i].wave && !rm
   for (let j = 0; j < ROWS; j++) {
     // each fan's head sits over their card's top edge, higher when they stand or the wave lifts them
     const row = ROWS_OF[j], xs = SEAT_XS[j], ph = PHASES[j], hs = (heads[HEAD_KEY[j]] ??= []), hx = HEAD_X[j], hu = HEAD_UP[j]
@@ -190,9 +192,9 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
       let code = codeAt(u >= .5 ? now : before, c, j), v = rm ? 1 : dip(u), lift = wave ? Math.max(0, 1 - Math.abs(since * SPEED - HALF - c) / HALF) : 0
       // a new word on the word scene flips in on its own wave
       if (wordScene) {
-        const k = ((t - S.wordAt) * SPEED - HALF - c) / (2 * HALF) + .5
+        const k = ((t - wordAt) * SPEED - HALF - c) / (2 * HALF) + .5
         if (k < .5) code = codeAt(fresh, c, j)
-        v = Math.min(v, dip(k)); lift = Math.max(lift, 1 - Math.abs((t - S.wordAt) * SPEED - HALF - c) / HALF)
+        v = Math.min(v, dip(k)); lift = Math.max(lift, 1 - Math.abs((t - wordAt) * SPEED - HALF - c) / HALF)
       }
       for (const wv of S.waves) {
         const d = Math.abs(Math.abs(c - wv.from) - (t - wv.at) * SPEED) / HALF
@@ -221,7 +223,7 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   // a near-tier fan's arms go up while the wave is over any column in front of them
   let raised = 0
   TIER_SPANS.forEach(([a, b], n) => { for (let c = a; c <= b; c++) if (lifts[c] > .1) { raised |= 1 << n; break } })
-  S.raised = raised
+  if (live) S.raised = raised
   const out: Layer[] = [...groundLayers(), ...tierLayers(raised)]
   // heads first, so a card held up covers the chin under it
   heads.forEach((sites, k) => { if (sites) out.push({ field: flat((k % 6) / 5), sites, size: Math.floor(k / 6) / 4, tone: 'mid' }) })

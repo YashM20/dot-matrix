@@ -3,7 +3,7 @@
  * Geometry is a signed distance → cached height + normal rasters; per frame only the light moves
  * (`lambert` / `phong`, one dot product per lattice dot). The lit surface sits on a 2× lattice so the
  * relief reads as big dots, and its tone is split into bands (faint → mid → idle, `value` for the
- * gloss), never one grey ramp. Red only on the ON AIR sign (emissive = live). Every card stays a dark inset on a light page (`inset: 'dark'`).
+ * gloss), never one grey ramp. Red only on the ON AIR sign (emissive = live) and SECTOR LIGHT's red sector (`./light-sector.ts`). Every card stays a dark inset on a light page (`inset: 'dark'`).
  */
 import { blur, createRaster, outline, rasterize, sample, type Raster } from '../../engine/raster'
 import { bloom, emissive, fabric, STUDIO, heightRaster, hourOf, illuminate, lambert, metal, normalRaster, phong, sdfBox, sdfCircle, sdfRing, sdfSubtract, sdfUnion, stackHeights, sunAt, torch, type Light, type Vec3 } from '../../engine/light'
@@ -11,7 +11,8 @@ import type { Control } from '../../engine/context'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { smoothstep } from '../../engine/math'
 import type { Field, Layer, Tone } from '../../engine/types'
-import { TILE, dim, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, dim, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { sectorCards } from './light-sector'
 
 const T = layoutFor(TILE)
 /** The lit surfaces' lattice: 2 card cells per dot, anchored at the card origin (72 × 72 dots). */
@@ -68,7 +69,8 @@ const HANDOFF = .5
  */
 const glide = { src: 'orbit', from: [0, 0] as [number, number], at: -Infinity, x: 0, y: 0, t: -Infinity }
 function torchLight(ctx: WidgetContext): Light {
-  const p = ctx.pointers?.find(q => q.inside && !q.up), t = ctx.t, g = glide
+  // a pure draw (#565: describe(), an export, X-ray) glides a copy, so the live light stays where it is
+  const p = ctx.pointers?.find(q => q.inside && !q.up), t = ctx.t, g = pureDraw(ctx) ? { ...glide } : glide
   const [src, x, y]: [string, number, number] = p ? ['pointer', toLat(p.x), toLat(p.y)]
     : ctx.focus === 'lx' ? ['key', ctx.data.lx * (LG.cols - 1), (1 - ctx.data.ly) * (LG.rows - 1)]
     : ['orbit', ...orbitAt(t)]
@@ -314,4 +316,4 @@ const METAL_STUDIO = { ...STUDIO, bend: .12 }
 export const lightMetal = materialCard('light-metal', 'Metal', 'ENVIRONMENT', ctx => metal(BALL_N, boardLight(ctx), { ...AT, studio: METAL_STUDIO }).layers)
 export const lightFabric = materialCard('light-fabric', 'Fabric', 'BAYER 4', ctx => velvet(boardLight(ctx)))
 
-export const lightBoard = [lightTorch, lightOrb, lightOnAir, lightGloss, lightEmissive, lightMetal, lightFabric]
+export const lightBoard = [lightTorch, lightOrb, lightOnAir, lightGloss, lightEmissive, lightMetal, lightFabric, ...sectorCards]
