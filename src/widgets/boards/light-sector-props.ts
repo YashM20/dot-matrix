@@ -41,6 +41,14 @@ export const HEAD_MOAT: [number, number][] = (() => {
   }
   return out
 })()
+/** The head's cells of one kind (a HEAD character), as lattice cells. */
+const headCells = (ch: string): [number, number][] => {
+  const out: [number, number][] = [], x0 = TX - (HEAD[0].length - 1) / 2
+  HEAD.forEach((row, j) => [...row].forEach((c, i) => { if (c === ch) out.push([x0 + i, TOP_ROW + j]) }))
+  return out
+}
+/** The lantern room's glass and its mullions: a flash lights the glass and blooms over the mullions. */
+export const GLASS = headCells('.'), MULLIONS = headCells('g')
 /**
  * The lantern room's sides on the glass rows: the glazing frame and the dark outline beyond it, both sides. A beam
  * leaving through them paints over them (the scene keeps the brighter), so the cone starts at the glass.

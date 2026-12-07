@@ -15,7 +15,7 @@
  */
 import type { Field, Layer, Tone } from '../../engine/types'
 import { clamp, hash01, smoothstep } from '../../engine/math'
-import { BOAT_MOAT, DIM, HEAD_MOAT, FAINT, IDLE, LAMP_AT, LANTERN_SIDES, MID, RED, TOWER_MOAT, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
+import { BOAT_MOAT, DIM, GLASS, HEAD_MOAT, FAINT, IDLE, LAMP_AT, LANTERN_SIDES, MID, MULLIONS, RED, TOWER_MOAT, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
 
 export const K = 2, COLS = 72, ROWS = 72
 /** Camera: horizon row, centre column, focal length (lattice cells), eye height above the sea. */
@@ -146,8 +146,10 @@ export function paint(s: SceneState): boolean {
   for (const [x, y] of HEAD_MOAT) if (!through(y * COLS + x)) put(x, y, 0, NONE)
   for (const [x, y] of TOWER_MOAT) put(x, y, 0, NONE)
   for (const [x, y, v, tn] of red ? TOWER_RED : TOWER) if (!through(y * COLS + x)) put(x, y, v, tn)
-  // a flash blooms round the head: the glare in the mist, stepped down the ladder and broken by it; the roof, the
-  // gallery and their dark edge still show inside it
+  // a flash: the glass lights white round the lamp, and the glare blooms out over the mist, the head's dark edge and
+  // the mullions, stepped down the ladder and broken by the mist, brightest at the lamp; the roof, the gallery and
+  // the tower keep their shapes inside it
+  if (g > .3) for (const [x, y] of GLASS) { const v = Math.min(1, .55 + .5 * g); put(x, y, v, v >= .8 ? VALUE : IDLE) }
   if (g > .05) {
     const r = core * 2.2
     for (let y = Math.max(TOP, Math.floor(LAMP_AT[1] - r)); y <= Math.min(HOR, LAMP_AT[1] + r); y++) for (let x = Math.max(0, Math.floor(LAMP_AT[0] - r)); x <= Math.min(COLS - 1, LAMP_AT[0] + r); x++) {
@@ -163,8 +165,9 @@ export function paint(s: SceneState): boolean {
 
 const TOWER = lighthouse(false), TOWER_RED = lighthouse(true)
 const SIDES = new Set(LANTERN_SIDES.map(([x, y]) => y * COLS + x))
-/** The lighthouse's cells and its dark edge: a flash's bloom paints round them. */
-const HEAD_KEEP = new Set([...TOWER, ...HEAD_MOAT].map(([x, y]) => y * COLS + x))
+/** The lighthouse's solid cells (roof, gallery, tower; not the mullions): a flash's bloom paints round them. */
+const HEAD_KEEP = new Set(TOWER.map(([x, y]) => y * COLS + x))
+for (const [x, y] of MULLIONS) HEAD_KEEP.delete(y * COLS + x)
 function sea(s: SceneState) {
   const t = s.t
   for (let y = HOR + 1; y < ROWS; y++) {
@@ -208,8 +211,8 @@ function land(s: SceneState) {
       const depth = y - top, n = noise(x * .35, y * .5, 7), near = Math.exp(-Math.abs(x - TX) / 12) * (.7 + .3 * s.glare)
       const slope = x > 25 ? .25 : 0, lit = clamp(near * (1 - depth / 6) + slope * (1 - depth / 4) + (n - .5) * .3)
       if (depth === 0) put(x, y, .8, lit > .5 ? IDLE : MID)
-      else if (n < .3) put(x, y, 0, NONE)
-      else put(x, y, .5 + .2 * n, lit > .6 ? MID : FAINT)
+      else if (n < .18) put(x, y, 0, NONE)
+      else put(x, y, .42 + .12 * n, lit > .65 ? MID : FAINT)
     }
   }
   // a dark waterline under the headland: land and sea stay apart
@@ -221,5 +224,6 @@ const field: Field = (u, v) => val[at(u, v)]
 const toneOf = (_: number, u: number, v: number) => TONES[tone[at(u, v)]]
 /** The painted frame: the scene lattice, then the boat on its own sites. */
 export const sceneLayers = (s: SceneState): Layer[] => [{ field, lattice: K, origin: [0, 0], toneOf }, ...boatLayers(s.boat[0], s.boat[1], s.pitch)]
-/** For the checks: the tone code at lattice cell (x, y) of the last painted frame (5, 6 = the accent). */
+/** For the checks: the tone code at lattice cell (x, y) of the last painted frame (5, 6 = the accent), and its value. */
 export const toneAt = (x: number, y: number) => tone[y * COLS + x]
+export const valAt = (x: number, y: number) => val[y * COLS + x]

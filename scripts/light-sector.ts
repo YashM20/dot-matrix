@@ -3,7 +3,8 @@
  * - The attract loop is a pure function of t (any visit order gives the same frame).
  * - The one red: accent dots only on the sea inside the red arc and on the lamp; the lamp is red exactly while the boat
  *   is in the arc; the red stays a light share of the card.
- * - The flash: FL(2) 10S shows two glare peaks per 10 s period; FL 5S one per 5 s; FL(3) 15S three per 15 s.
+ * - The flash: FL(2) 10S shows two glare peaks per 10 s period; FL 5S one per 5 s; FL(3) 15S three per 15 s. At a
+ *   peak the lamp and the glass are at least as bright as any cell of the bloom round them (no dark hood).
  * - The cone: in the still the beam lies across the sky as a cone of lit mist, with dark mist beside it (not a bar
  *   by the lantern in an even haze); the back panel's beams, cut off at the card's edge, stay dimmer than its base.
  * - Input: moving the pad hands the boat to the visitor, who glides it there from where the lap had it; a lantern press
@@ -11,7 +12,8 @@
  *   the defaults never counts as a press; the label shows the pattern; a t = 0 probe changes nothing.
  * - Reduced motion: a still (t doesn't move it), the beam at the picked heading; input moves the boat at once.
  * - A caller on its own clock (a video export from t = 0, no `ctx.grid`) draws the visitor's boat and pattern and
- *   leaves them alone, and the host's next frame carries on.
+ *   leaves them alone, and the host's next frame carries on. A stale host frame (X-ray redraws at a t up to a
+ *   second old) changes nothing either; only a fresh clock near t = 0 starts over.
  * - The bay keeps the whole boat on the card and below the horizon.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`sectorChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/light-sector.ts`.
@@ -22,8 +24,8 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { BAY, PATTERNS, STILL_H, beamsAt, lightSector as card, resetSector, sectorState } from '../src/widgets/boards/light-sector'
-import { HOR, LAMP, TO_VIEWER, angDiff, boatInSector, proj, toneAt } from '../src/widgets/boards/light-sector-scene'
-import { BOAT_H, BOAT_W, LAMP_AT, MID_COL, WATER } from '../src/widgets/boards/light-sector-props'
+import { HOR, LAMP, TO_VIEWER, angDiff, boatInSector, proj, toneAt, valAt } from '../src/widgets/boards/light-sector-scene'
+import { BOAT_H, BOAT_W, GLASS, LAMP_AT, MID_COL, MULLIONS, WATER, lighthouse } from '../src/widgets/boards/light-sector-props'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -82,6 +84,23 @@ export function sectorChecks(assert: Assert) {
     assert(`sector: ${P.text} flashes ${P.n} time(s) per ${P.turn} s period`, sectorState().pattern === p && peaks.length === P.n, `${peaks.length} peaks`)
   }
 
+  // the flash's brightest dots are the lamp and the glass: the bloom steps down from them
+  resetSector()
+  let peak = 4, best = 0
+  for (let t = 4; t < 7; t += .01) { const g = beamsAt(t, false).glare; if (g > best) { best = g; peak = t } }
+  frame(peak)
+  const core = [...GLASS, ...[-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy => [LAMP_AT[0] + dx, LAMP_AT[1] + dy] as [number, number]))]
+  const coreKey = new Set(core.map(([x, y]) => `${x},${y}`)), lampMin = Math.min(...core.map(([x, y]) => valAt(x, y)))
+  let bloomMax = 0
+  for (let y = 5; y <= LAMP_AT[1] + 12; y++) for (let x = 0; x <= LAMP_AT[0] + 12; x++) if (!coreKey.has(`${x},${y}`) && Math.hypot(x - LAMP_AT[0], y - LAMP_AT[1]) <= 12) bloomMax = Math.max(bloomMax, valAt(x, y))
+  // and no dark ring round the head: within 6 cells of the lamp only the lighthouse's own solid cells may stay dark
+  const solid = new Set(lighthouse(false).map(([x, y]) => `${x},${y}`))
+  for (const [x, y] of MULLIONS) solid.delete(`${x},${y}`)
+  let hood = 0
+  for (let y = LAMP_AT[1] - 6; y <= LAMP_AT[1] + 6; y++) for (let x = LAMP_AT[0] - 6; x <= LAMP_AT[0] + 6; x++) if (y >= 5 && !solid.has(`${x},${y}`) && Math.hypot(x - LAMP_AT[0], y - LAMP_AT[1]) <= 6 && valAt(x, y) < .2) hood++
+  assert('sector: at a flash the lamp and the glass are the brightest, with no dark ring round the head', best > .9 && lampMin >= bloomMax - 1e-6 && hood === 0,
+    `glare ${best.toFixed(2)}, lamp and glass ≥ ${lampMin.toFixed(2)}, bloom ≤ ${bloomMax.toFixed(2)}, ${hood} dark cells round the head`)
+
   // ── input ──
   resetSector()
   frame(1); frame(1.05)
@@ -119,6 +138,18 @@ export function sectorChecks(assert: Assert) {
   frame(32.15, { data: { bx: .9, by: .2 } })
   assert('sector: a video export from t = 0 shows the visitor pattern and leaves the boat and pattern alone', mine.own && mine.pattern === 1 && shown === 48 && after.own && after.pattern === 1 && Math.hypot(after.pos[0] - mine.pos[0], after.pos[1] - mine.pos[1]) < 1e-9 && sectorState().own,
     `own ${after.own}, pattern ${after.pattern}, shown ${shown}/48`)
+
+  // ── a stale host frame: X-ray redraws at a t up to a second old; the boat and pattern stay ──
+  resetSector()
+  frame(19.95)
+  for (let k = 0; k < 30; k++) frame(20 + k * .05, { data: { bx: .9, by: .2 } })
+  frame(21.5, { data: { bx: .9, by: .2, lamp: 1 }, pressed: 'lamp' }); frame(21.55, { data: { bx: .9, by: .2 }, pressed: 'lamp' })
+  const live = sectorState()
+  frame(21.55 - .8, { data: { bx: .9, by: .2 } })
+  frame(21.6, { data: { bx: .9, by: .2 } })
+  const later = sectorState()
+  assert('sector: a stale host frame (t 0.8 s back) leaves the boat and pattern alone', live.own && live.pattern === 1 && later.own && later.pattern === 1 && Math.hypot(later.pos[0] - live.pos[0], later.pos[1] - live.pos[1]) < .5,
+    `own ${later.own}, pattern ${later.pattern}`)
 
   // ── reduced motion ──
   resetSector()
