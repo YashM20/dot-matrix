@@ -61,13 +61,20 @@ function newest(after: number): string | undefined {
 const ihdr = (file: string) => { const b = readFileSync(file); return { png: b.readUInt32BE(12) === 0x49484452, w: b.readUInt32BE(16), h: b.readUInt32BE(20) } }
 /** Clicks DOWNLOAD and waits for the file; the time is the page's own (click to blob, `__wallLast`). */
 async function download(p: Page, before: number, ms = 60_000) {
-  const n = p.downloads.length, t0 = Date.now()
+  const n = p.downloads.length
   await p.js(`window.__wallLast = null, 1`)
   await click(p, '.wall-go')
   const got = await p.waitFor(`!!window.__wallLast`, ms)
-  while (got && p.downloads.length === n && Date.now() - t0 < 15_000) await sleep(100)
-  await sleep(300)
-  return { info: await last(p), file: newest(before) }
+  // Chrome's "completed" event, counted from when the page had the blob (a long video encode must not eat the wait)
+  const t1 = Date.now()
+  while (got && p.downloads.length === n && Date.now() - t1 < 15_000) await sleep(100)
+  // The file on disk can trail that event on a busy runner: wait until the newest file has the bytes Chrome reported,
+  // so the checks below never read a half-written or an older file (a probes flake on main, #544)
+  const want = p.downloads.length > n ? p.downloads[p.downloads.length - 1].bytes : -1
+  const size = (f?: string) => { try { return f ? statSync(f).size : -1 } catch { return -1 } }
+  let file = newest(before)
+  for (const t2 = Date.now(); want > 0 && size(file) !== want && Date.now() - t2 < 5_000; file = newest(before)) await sleep(100)
+  return { info: await last(p), file }
 }
 
 const server = await serveDist(4327)

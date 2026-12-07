@@ -15,7 +15,7 @@ import { skinV, spotCount, SPOT_V, turingSpots, type SpotMap } from '../../../en
 import { datan2, dcos, dpow, dsin } from '../../../engine/noise/dmath'
 import { worldAt, worldStep } from '../../../engine/physics/world'
 import type { Field, Layer, Tone } from '../../../engine/types'
-import { layer, type WidgetPreset } from '../../types'
+import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, surfaceFocus, T, tile, touch } from './shared'
 
 export const turing: Turing = createTuring({ seed: 480, period: 48, lifeAt: .14, units: 20000 })
@@ -88,7 +88,7 @@ export const pondTuring: WidgetPreset = {
   ],
   layers: ctx => {
     mainThread()
-    state = worldAt(turing.world, ctx.t, frameOf(ctx, 'turing', turingUnits))
+    state = worldAt(turing.world, ctx.t, frameOf(ctx, 'turing', turingUnits), pureDraw(ctx))
     const lam = lifeOf(turing, worldStep(turing.world, ctx.t)), [lx, ly] = growth(turing.spec, lam)
     pose = turingPose(turing, lam); spots = turingSpots(turing, state, lx, ly)
     const er = 1.3 + 1.5 * (pose.px / ADULT_PX)

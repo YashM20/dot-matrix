@@ -29,7 +29,7 @@ jobs:
       (github.event.action == 'labeled' && github.event.label.name == 'preview' ||
        github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'preview'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
@@ -64,10 +64,12 @@ jobs:
 
       - name: Setup pnpm
         if: steps.vercel.outputs.cache-hit != 'true'
+        timeout-minutes: 2
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Vercel CLI
         if: steps.vercel.outputs.cache-hit != 'true'
+        timeout-minutes: 3
         run: |
           dir="$HOME/.cache/dot480-vercel-$VERCEL_CLI_VERSION"
           mkdir -p "$dir"
@@ -77,6 +79,7 @@ jobs:
       # the CLI reads VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID from the env; the target is preview
       - name: Deploy
         id: deploy
+        timeout-minutes: 8
         run: |
           url=$("$HOME/.cache/dot480-vercel-$VERCEL_CLI_VERSION/node_modules/.bin/vercel" deploy --yes)
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -84,6 +87,7 @@ jobs:
 
       # one comment per PR, updated on each deploy
       - name: Comment the URL
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}

@@ -79,7 +79,8 @@ export function arcadeChecks(assert: Assert): void {
 
   // ── the card runtime ──
   {
-    const p = card('arc-knock'), ctx = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, data: { knock: 0 }, ...extra })
+    // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+    const p = card('arc-knock'), ctx = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: p.grid, data: { knock: 0 }, ...extra })
     knockSession.reset()
     const a = dotsKey(p, ctx(1.3)), b = dotsKey(p, ctx(0)), c = dotsKey(p, ctx(1.3))
     assert('arcade: the attract loop is a pure function of t', a === c && a !== b)
@@ -143,7 +144,7 @@ export function arcadeChecks(assert: Assert): void {
     knockSession.reset()
 
     poiseSession.reset()
-    const pc = (side: number): WidgetContext => ({ t: 0, reducedMotion: true, data: { side } })
+    const pc = (side: number): WidgetContext => ({ t: 0, grid: p.grid, reducedMotion: true, data: { side } })
     poiseSession.frame(pc(0))
     // views share the live state: read what each step shows right away
     const look = (side: number) => { const v = poiseSession.frame(pc(side)); return { mode: v.mode, side: v.s.moveSide, turns: v.s.turns } }

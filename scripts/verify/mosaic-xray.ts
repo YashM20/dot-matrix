@@ -27,7 +27,8 @@ import { camera, coil, coins, earbuds, headphones, keys, laptop, pen, phone, shi
 import { checker, type Assert } from '../lib/check'
 
 const p = xrayBelt, pitch = p.grid.pitch ?? 2.25
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...p.defaults, ...extra.data } })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: p.grid, ...extra, data: { ...p.defaults, ...extra.data } })
 const layersAt = (t: number, extra: Partial<WidgetContext> = {}) => withChrome(p)(ctxOf(t, extra))
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(layersAt(t, extra), p.grid, p.style, dot480)
 /** Dots above row `below` (card cells): the belt without the readout. */

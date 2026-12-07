@@ -6,7 +6,7 @@
  * grouped actions (export, share and remix, MORE), the like button and the facts; the panel scrolls on its own.
  * Phones stack it. X-RAY shows only while its flag is on. A missing widget is noindex.
  */
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { DotName } from '../DotName'
 import { dot480 } from '../../engine/theme/tokens'
 import { boardIds, boardLabel, loadBoard, resolveCardId } from '../../widgets/manifest'
@@ -31,6 +31,7 @@ import { TypeField } from './TypeField'
 import { CardTagMark } from '../CardTag'
 import { cardTag } from '../../widgets/fresh'
 import { useHeldKeys } from './heldKeys'
+import { noteHeldKey } from '../../hooks/useControlInput'
 import { CardActions } from './WidgetActions'
 import './WidgetPage.css'
 
@@ -88,6 +89,9 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
   const [typed, setTyped] = useState<Record<string, number>>()
   // a game card's held keys (`keys`), as card data
   const held = useHeldKeys(preset.keys)
+  // a held key going down is the visitor's press: a reduced-motion still it re-samples may start the card's game. A
+  // layout effect, so it lands before the card's own effect reads it (#534)
+  useLayoutEffect(() => { if (held && Object.values(held).some(v => v > 0)) noteHeldKey() }, [held])
   const stage = useRef<HTMLElement>(null)
   const xrayOn = useFlag('xray')
   const xray = useXR(s => s.global || s.on.size > 0)

@@ -6,7 +6,7 @@
  */
 import { createFireflies, createTileRaster, drawFireflies, flySync, tileLayers, type Fireflies, type TileGrid } from '../../../engine/life'
 import { worldAt } from '../../../engine/physics/world'
-import type { WidgetPreset } from '../../types'
+import { pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, hourNow, mainThread, surfaceFocus, tile, touch } from './shared'
 
 export const FLY_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
@@ -20,7 +20,7 @@ export const pondFireflies: WidgetPreset = {
   credit: { by: ['Renato E. Mirollo', 'Steven H. Strogatz'], title: 'Synchronization of pulse-coupled biological oscillators (1990)', source: 'https://doi.org/10.1137/0150098', note: 'the flash coupling' },
   layers: ctx => {
     mainThread()
-    const t = ctx.reducedMotion ? FLY_STILL_T : ctx.t, s = worldAt(fireflies.world, t, frameOf(ctx, 'flies'))
+    const t = ctx.reducedMotion ? FLY_STILL_T : ctx.t, s = worldAt(fireflies.world, t, frameOf(ctx, 'flies'), pureDraw(ctx))
     drawFireflies(fireflies, s, t, hourNow(), raster)
     return [caption(`SYNC ${Math.round(100 * flySync(fireflies, s))}%`), ...surfaceFocus(ctx, 'flies'), ...tileLayers(raster)]
   },

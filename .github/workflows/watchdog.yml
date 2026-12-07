@@ -1,0 +1,79 @@
+# Backstop for hung runs (#564): runs every 30 minutes with only GITHUB_TOKEN (`actions: write`, no checkout).
+# Cancels any non-dispatch run whose jobs have been running past 75 minutes, measured from its current attempt's first
+# job `started_at` so runner queue time never counts toward the cutoff. Skips `workflow_dispatch` runs (repeat dispatches
+# are allowed up to 45 minutes a job).
+name: watchdog
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      max_minutes:
+        description: 'Cancel runs active longer than this many minutes since their first job started'
+        default: '75'
+  pull_request:
+    paths:
+      - '.github/workflows/watchdog.yml'
+
+permissions:
+  actions: write
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    name: watchdog
+    if: ${{ !github.event.repository.fork && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Cancel hung runs
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAX_MINUTES: ${{ github.event_name == 'workflow_dispatch' && inputs.max_minutes || '75' }}
+        run: |
+          set -euo pipefail
+          case "$MAX_MINUTES" in
+            ''|*[!0-9]*) echo "::error::max_minutes must be a positive integer (got '$MAX_MINUTES')"; exit 2 ;;
+          esac
+          [ "$MAX_MINUTES" -ge 1 ] || { echo "::error::max_minutes must be >= 1"; exit 2; }
+          cutoff_s=$((MAX_MINUTES * 60))
+          now=$(date -u +%s)
+          scanned=0
+          rows=()
+
+          runs=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=in_progress&per_page=100" || echo '{"workflow_runs":[]}')
+          while IFS=$'\t' read -r id name branch attempt; do
+            [ -n "$id" ] || continue
+            [ "$id" = "$GITHUB_RUN_ID" ] && continue
+            scanned=$((scanned + 1))
+            jobs=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/attempts/$attempt/jobs?per_page=100" || echo '{"jobs":[]}')
+            first_start=$(jq -r '[.jobs[] | select(.started_at != null and .status != "queued") | .started_at] | sort | first // ""' <<< "$jobs")
+            [ -n "$first_start" ] || continue
+            start_s=$(date -u -d "$first_start" +%s 2>/dev/null || echo "$now")
+            age=$((now - start_s))
+            if [ "$age" -gt "$cutoff_s" ]; then
+              age_m=$((age / 60))
+              echo "Cancelling hung run $id ($name on $branch, running ${age_m}m since first job started)"
+              if timeout 15 gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" > /dev/null 2>&1 ||
+                 timeout 15 gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/force-cancel" > /dev/null 2>&1; then
+                rows+=("| [$id](https://github.com/$GITHUB_REPOSITORY/actions/runs/$id) | $name | \`$branch\` | ${age_m} min | running past ${MAX_MINUTES} min |")
+              fi
+            fi
+          done < <(jq -r '.workflow_runs[] | select(.status != "completed" and .event != "workflow_dispatch") | "\(.id)\t\(.name)\t\(.head_branch // "-")\t\(.run_attempt // 1)"' <<< "$runs")
+
+          {
+            echo "## Watchdog (cutoff ${MAX_MINUTES} min since first job started)"
+            echo ""
+            echo "Scanned $scanned in-progress run(s) (skipping \`workflow_dispatch\` and queued runs); cancelled ${#rows[@]}."
+            if [ "${#rows[@]}" -gt 0 ]; then
+              echo ""
+              echo "| Run | Workflow | Branch | Active | Reason |"
+              echo "|---|---|---|---|---|"
+              printf '%s\n' "${rows[@]}"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

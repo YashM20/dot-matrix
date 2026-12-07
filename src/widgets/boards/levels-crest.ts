@@ -11,7 +11,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
-import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { reducedMotion } from '../../site/motion'
 import { driver } from '../../game/crest/bot'
 import { loadBest, saveBest } from '../../game/crest/best'
@@ -58,8 +58,10 @@ function frame(ctx: WidgetContext): Layer[] {
   const t = ctx.t, still = !!ctx.reducedMotion || reducedMotion()
   if (S.best < 0) S.best = loadBest()
   const attract = (): Layer[] => crestLayers(attractAt(still ? STILL_T : t), { screen: 'attract', blink: still || t % 1 < .6, best: S.best, lowBlink: false })
+  // a pure draw (#565: describe(), an export, X-ray) shows the run as it stands: a held key starts nothing there
+  if (pureDraw(ctx)) return S.mode === 'attract' ? attract() : draw(t, still)
   if (ctx.reducedMotion && !ctx.playing) {
-    // a reduced-motion still (also every describe()): no clock, so nothing moves. A press starts a run (or the next one,
+    // a reduced-motion still: no clock, so nothing moves. A press starts a run (or the next one,
     // or resumes a held one), which waits for the host's clock
     const b = buttonsOf(ctx.data), press = b !== 0 && S.held === 0
     S.held = b

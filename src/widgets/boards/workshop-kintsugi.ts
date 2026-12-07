@@ -21,7 +21,7 @@ import { createWorld, framePointers, worldAt, type World } from '../../engine/ph
 import { hash32 } from '../../engine/math'
 import { createRaster, type Raster } from '../../engine/raster/raster'
 import type { CellBounds } from '../../engine/types'
-import { TILE, layer, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { fnvBytes, LIGHT_DEFAULTS, lightKey, lru, matLight, mod, once, snapTorch, T, tile, cite, type Pt } from './materials-shared'
 import { BAND, plateHeight, seamTone, shadePlate, type Shaded } from './workshop-kintsugi-shade'
 
@@ -199,9 +199,11 @@ export const matKintsugi: WidgetPreset = {
   controls: [{ key: 'k', kind: 'button', box: [KIN.cx - KIN.R, KIN.cy - KIN.R, 2 * KIN.R, 2 * KIN.R], label: 'Strike the plate here' }],
   layers: ctx => {
     if (IN_WORKER) throw new Error('mat-kintsugi keeps its live state on the main thread')
-    sampled++
-    const w = kintsugiWorld(), s = worldAt(w, ctx.t, tapInput(ctx)), live = w.mode !== 'pristine'
-    if (live) noteFork(w, ctx.t)
+    // a pure draw (#565: describe(), an export, X-ray) reads the plate as it stands and writes nothing back
+    const pure = pureDraw(ctx)
+    if (!pure) sampled++
+    const w = kintsugiWorld(), s = worldAt(w, ctx.t, tapInput(ctx), pure), live = w.mode !== 'pristine'
+    if (live && !pure) noteFork(w, ctx.t)
     const t = ctx.reducedMotion ? 0 : ctx.t
     const { b, beat, close } = live && s[1] > 0 ? { ...liveAt(s), close: 0 } : pristineAt(t)
     const L = snapTorch(matLight(ctx, { torch: { height: 44, falloff: 180 } }), 6)

@@ -54,7 +54,7 @@ const lum = (hex: string) => { const m = /^#([0-9a-f]{6})/i.exec(hex); if (!m) r
  * modules (vite.config.ts `mainThreadOnly`; scripts/desk.ts keeps the two lists equal).
  */
 export const MAIN_THREAD_BOARDS: readonly string[] = ['pond', 'physics', 'tree', 'frames', 'arcade', 'optics', 'desk']
-export const MAIN_THREAD_CARDS: readonly string[] = ['mat-ice', 'mat-kintsugi']
+export const MAIN_THREAD_CARDS: readonly string[] = ['mat-ice', 'mat-kintsugi', 'light-sector']
 /** Cells above which a card is too big to sample in a frame. */
 const MAX_CELLS = 160 * 160
 /** Whether the printer may run this card's layers: a pure card (no game, typing, held keys, media, live feed or handover) of a modest size. */

@@ -19,7 +19,7 @@ import { type Assert, same, DEG, POINTER, atClock, type MaterialsOptions } from 
 
 // ── workshop (M3, M §5) ───────────────────────────────────────────────────────────────────────────────
 const wsFrame = (p: WidgetPreset, t: number, pointers?: Pointer[], data?: Record<string, number>) =>
-  sampleLayers(withChrome(p)({ t, data: { ...p.defaults, ...data }, pointers }), p.grid, p.style, dot480)
+  sampleLayers(withChrome(p)({ t, grid: p.grid, data: { ...p.defaults, ...data }, pointers }), p.grid, p.style, dot480)
 
 export async function workshopChecks(assert: Assert, opts: MaterialsOptions): Promise<void> {
   const H = workshopHooks, board = workshopBoard, byId = (id: string) => board.find(p => p.id === id)!

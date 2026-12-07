@@ -20,6 +20,7 @@ export type Probe = {
   secs: number
   args: string[]
   env?: Record<string, string>
+  /** Upper bound (minutes, default 5) for this probe's runner backstop and `DOT_PROBE_DEADLINE_S` cap (`timeoutMin * 60 - 15`). */
   timeoutMin?: number
   /** Timing-sensitive probe: runs one at a time on its shard so CPU contention cannot skew timings. */
   exclusive?: boolean
@@ -118,15 +119,16 @@ export const PROBES: Probe[] = [
   // smaller UI / feature probes
   { name: 'audio', secs: 28, args: ['scripts/audio-chrome.ts'], env: { URL: '$BASE' } },
   { name: 'theme-boot', secs: 15, args: ['scripts/site/theme-boot.ts'] },
-  { name: 'light', secs: 28, weight: 2, args: ['scripts/light-browser.ts'] },
+  { name: 'light', secs: 28, weight: 2, args: ['scripts/light-browser.ts'], env: { DOT_PROBE_DEADLINE_S: '135' } },
   { name: 'game', secs: 23, args: ['scripts/game-browser.ts', '$BASE'] },
-  { name: 'wallpaper', secs: 22, args: ['scripts/site/wallpaper-browser.ts'] },
+  { name: 'wallpaper', secs: 22, args: ['scripts/site/wallpaper-browser.ts'], env: { DOT_PROBE_DEADLINE_S: '150' } },
   { name: 'c6', secs: 31, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
   { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
   { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
   { name: 'theme-picker', secs: 95, args: ['scripts/site/theme-picker.ts'] },
   { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
   { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
+  { name: 'lift', secs: 40, args: ['scripts/lift-browser.ts', '$BASE'] },
 
   // timing-sensitive / GPU probes: exclusive = true so no concurrent probe contends for CPU
   { name: 'ir-worker', secs: 24, exclusive: true, args: ['scripts/ir-worker-browser.ts', '$BASE'] },

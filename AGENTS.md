@@ -13,6 +13,7 @@ This file only holds things that would break the project if an agent guessed wro
 - Quantize UI dot sizes (`{grid.quantizeSteps}`); only photos skip quantization.
 - `src/engine/` stays framework-free — no React, no UI library, no new npm dependency, ever. It's plain TypeScript + browser Canvas/SVG/WebGL2 APIs only. New deps (if truly needed) only go in the app-level `package.json` for playground UI code (`src/components/playground/`), never for anything under `src/engine/`.
 - Dot roundness = squircle exponent (`cornerRoundness` → `n = 2 + 30r²`), not a radius enum. Don't reintroduce shape presets.
+- A card with state of its own changes it only on live frames. When `pureDraw(ctx)` is true (`describe()`, exports, X-ray, goldens), it draws that state as it stands and changes nothing; `scripts/verify/card-state.ts` checks every card (#565).
 - Renderer choice (`svg` / `canvas` / `webgl`) is decided by dot count, animation and GPU-tagged layers, not by convenience — check the rules in `DESIGN.md` before hardcoding one.
 
 ## The site
@@ -25,7 +26,7 @@ This file only holds things that would break the project if an agent guessed wro
 - File size, for hand-written code and CSS: aim for ≤ 300 lines, review anything over 500, and never exceed 800. Split by concern, not by line count. Generated data (goldens, `ids.json`, lockfiles) is exempt. Enforced by `scripts/site/file-size.ts` in `pnpm check`; its allowlist holds the current overages (issue #76).
 
 ## Testing: run what the change touches
-- While iterating, test the module, not the world: `npx tsc -b`, `npx oxlint <changed files>`, the area's own script (`npx tsx scripts/<area>.ts`, see its header), `pnpm golden --check` only if card pixels could move, `scripts/site/size.ts --check` (after `vite build`) only if first-load imports changed, and only the browser probe for the area you touched.
+- While iterating, test the module, not the world: `pnpm typecheck`, `pnpm exec oxlint <changed files>`, the area's own script (`pnpm exec tsx scripts/<area>.ts`, see its header), `pnpm golden --check` only if card pixels could move, `scripts/site/size.ts --check` (after `vite build`) only if first-load imports changed, and only the browser probe for the area you touched.
 - Run the full suite (`pnpm check`, `pnpm golden --check`, size, the browser probes) only before a push or merge of bulk/cross-cutting work, or after a core change (sampler, renderers, layout, fields, `widgets/types`, manifest). It is slow; don't rerun it per edit.
 - What to add: one check per bug you fix, so it can't come back. No tests-per-line target. Use a Node check (`scripts/verify/`, the area's script) whenever the browser isn't needed; add a browser probe only for real input, layout or rendering behaviour, and map it in `scripts/ci/affected.ts`.
 - CI does the heavy work: PR pushes run only the affected probes (label a PR `full-probes` for all), and `gh workflow run goldens -f branch=<branch>` regenerates goldens on a runner (`docs/HARNESS.md`).

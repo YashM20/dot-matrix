@@ -15,7 +15,7 @@
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { pageSocket, startChrome } from './lib/chrome'
+import { beginWait, pageSocket, startChrome } from './lib/chrome'
 import { SHELL_KEYS, SHORTCUTS, URL_PARAMS } from '../src/site/shortcuts'
 
 const base = process.argv[2] ?? 'http://localhost:5201/'
@@ -26,18 +26,36 @@ if (!chrome) { console.log('no Chrome found (set $CHROME): skipped'); process.ex
 const { proc, port, profile } = await startChrome(chrome, ['--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--window-size=1440,1100', 'about:blank'], 'dot-c10-')
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const ws = new WebSocket(await pageSocket(port))
-await new Promise(r => ws.addEventListener('open', r, { once: true }))
+{
+  const endOpen = beginWait('CDP WebSocket open')
+  await new Promise(r => ws.addEventListener('open', r, { once: true }))
+  endOpen()
+}
 let seq = 0
-const calls = new Map<number, (m: any) => void>(), logs: string[] = []
+const calls = new Map<number, { done: (m: any) => void; fail: (e: Error) => void }>(), logs: string[] = []
+let closed: Error | null = null
+const drop = (why: string) => { closed ??= new Error(why); for (const c of calls.values()) c.fail(closed); calls.clear() }
+ws.addEventListener('close', () => drop('CDP socket closed (Chrome exited or crashed)'))
+ws.addEventListener('error', () => drop('CDP socket error'))
+proc.on('exit', () => drop('Chrome exited'))
 ws.addEventListener('message', e => {
   const m = JSON.parse(String(e.data))
-  if (m.id && calls.has(m.id)) { calls.get(m.id)!(m); calls.delete(m.id) }
+  if (m.id && calls.has(m.id)) { calls.get(m.id)!.done(m); calls.delete(m.id) }
   if (m.method === 'Runtime.exceptionThrown') logs.push(`exception: ${m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text}`)
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') logs.push(`console.error: ${m.params.args.map((a: any) => a.value ?? a.description).join(' ')}`)
 })
-const cdp = (method: string, params: Record<string, unknown> = {}) => new Promise<any>(r => { const id = ++seq; calls.set(id, r); ws.send(JSON.stringify({ id, method, params })) })
-const js = async (expression: string) => {
-  const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+const brief = (s: string, max = 90) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t }
+const cdp = (method: string, params: Record<string, unknown> = {}, timeoutMs = 60_000) => new Promise<any>((resolve, reject) => {
+  if (closed) { reject(closed); return }
+  const id = ++seq
+  const label = method === 'Runtime.evaluate' && typeof params.expression === 'string' ? `js(${brief(params.expression)})` : `CDP ${method}`
+  const endWait = beginWait(label)
+  const timer = setTimeout(() => { calls.delete(id); endWait(); reject(new Error(`CDP ${method} timed out after ${timeoutMs} ms`)) }, timeoutMs)
+  calls.set(id, { done: m => { clearTimeout(timer); endWait(); resolve(m) }, fail: e => { clearTimeout(timer); endWait(); reject(e) } })
+  ws.send(JSON.stringify({ id, method, params }))
+})
+const js = async (expression: string, timeoutMs = 60_000) => {
+  const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs)
   if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'eval failed')
   return r.result?.result?.value
 }
@@ -47,7 +65,19 @@ const only = process.env.C10_ONLY?.split(',')
 const run = (name: string) => !only || only.includes(name)
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); if (!ok) failures++ }
 const shot = async (name: string) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, `${name}.png`), Buffer.from(r.result.data, 'base64')) }
-const waitFor = async (expr: string, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (await js(expr).catch(() => false)) return true; await sleep(100) } return false }
+const waitFor = async (expr: string, ms = 8000) => {
+  const endWait = beginWait(`waitFor(${brief(expr)})`)
+  try {
+    const end = performance.now() + ms
+    for (;;) {
+      if (await js(expr, Math.max(1000, end - performance.now())).catch(() => false)) return true
+      if (closed || performance.now() >= end) return false
+      await sleep(100)
+    }
+  } finally {
+    endWait()
+  }
+}
 const count = (sel: string) => js(`document.querySelectorAll(${JSON.stringify(sel)}).length`) as Promise<number>
 const text = (sel: string) => js(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ''`) as Promise<string>
 const KEYS: Record<string, { code: string; vk: number }> = { ' ': { code: 'Space', vk: 32 }, Enter: { code: 'Enter', vk: 13 }, Escape: { code: 'Escape', vk: 27 }, '`': { code: 'Backquote', vk: 192 }, ArrowUp: { code: 'ArrowUp', vk: 38 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, Tab: { code: 'Tab', vk: 9 }, PageUp: { code: 'PageUp', vk: 33 }, Home: { code: 'Home', vk: 36 }, '?': { code: 'Slash', vk: 191 } }
@@ -271,9 +301,10 @@ try {
   const opened = await waitFor(`document.querySelector('.board-tabs .selected')?.textContent === 'LEVELS'`, 4000)
   check('palette search + Enter opens a board', opened && (await count('.pal')) === 0, pick)
   await key('k', 2); await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 4000); await typeText('xray every')
-  await key('Enter'); await sleep(600)
-  check('palette action toggles x-ray', (await count('.xr-overlay')) > 0)
-  await key('x', 8); await sleep(300)
+  await waitFor(`/x-ray/i.test(document.querySelector('.pal-item--sel')?.textContent ?? '')`, 4000)
+  await key('Enter')
+  check('palette action toggles x-ray', await waitFor(`document.querySelectorAll('.xr-overlay').length > 0`, 5000))
+  await key('x', 8); await waitFor(`document.querySelectorAll('.xr-overlay').length === 0`, 4000)
 
   }
   // ── the ? help sheet and the Pro switch (#35)
@@ -318,11 +349,11 @@ try {
   await shot('06-shell')
   const live = await text('.pal-shell [aria-live]')
   check('shell prints ls output', /\d+ boards|lv-|LEVEL/i.test(live), live.slice(0, 100))
-  await typeText('xray'); await key('Enter'); await sleep(500)
-  check('shell xray turns x-ray on', (await count('.xr-overlay')) > 0)
-  await typeText('xray off'); await key('Enter')
-  await typeText('t 3'); await key('Enter'); await sleep(400)
-  check('shell t 3 freezes at t = 3', /T = 3\.00s/.test(await text('.xr-time-t')), await text('.xr-time-t'))
+  await typeText('xray'); await key('Enter')
+  check('shell xray turns x-ray on', await waitFor(`document.querySelectorAll('.xr-overlay').length > 0`, 5000))
+  await typeText('xray off'); await key('Enter'); await waitFor(`document.querySelectorAll('.xr-overlay').length === 0`, 4000)
+  await typeText('t 3'); await key('Enter')
+  check('shell t 3 freezes at t = 3', await waitFor(`/T = 3\\.00s/.test(document.querySelector('.xr-time-t')?.textContent ?? '')`, 4000), await text('.xr-time-t'))
   await typeText('fps'); await key('Enter'); await sleep(1200)
   check('shell fps measures', /page \d+ fps/.test(await text('.pal-shell [aria-live]')), await text('.pal-shell [aria-live]'))
   await typeText('open metro'); await key('Enter')
@@ -376,21 +407,27 @@ try {
   if (run('remix')) {
   // MAKE asks before it adds a frame from a link (#143): press KEEP, as a visitor would
   const keepLink = async () => { if (await waitFor(`!!document.querySelector('.ed-confirm .ed-confirm-keep')`, 15000)) { await js(`document.querySelector('.ed-confirm .ed-confirm-keep').click()`); await sleep(300) } }
+  // Turn X-ray on, hover `cardSel`, wait for the lazy inspector panel button to mount, then click it (no fixed sleep)
+  const clickXrayPanelButton = async (cardSel: string, label: string) => {
+    await key('x', 8)
+    await waitFor(`document.querySelectorAll('.xr-overlay').length > 0`, 5000)
+    const hasBtn = `[...document.querySelectorAll('.xr-panel button')].some(b => b.textContent === ${JSON.stringify(label)})`
+    for (let tries = 0; tries < 3; tries++) {
+      const pt = await cardPoint(cardSel)
+      await move(pt.x, pt.y)
+      if (await waitFor(hasBtn, 4000)) break
+    }
+    await js(`(() => { const b = [...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('X-ray panel button missing: ' + ${JSON.stringify(label)}); b.click() })()`)
+  }
   await open('?board=ir'); await sleep(1500)
-  await key('x', 8); await sleep(300)
-  const ip = await cardPoint('.board-view [data-xr-key]')
-  await move(ip.x, ip.y); await sleep(400)
-  await js(`[...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === 'OPEN IN CODE').click()`)
+  await clickXrayPanelButton('.board-view [data-xr-key]', 'OPEN IN CODE')
   await keepLink()
   const dots = await waitFor(`!!document.querySelector('.dw-code textarea') && document.querySelector('.dw-code textarea').value.length > 10`, 15000)
   const src = await js(`document.querySelector('.dw-code textarea')?.value ?? ''`) as string
   check('remix an IR card opens DOTS with its program', dots && !/remix of/.test(src), src.slice(0, 60).replace(/\n/g, ' '))
   await shot('07-remix-ir')
   await open('?board=henry'); await sleep(1500)
-  await key('x', 8); await sleep(300)
-  const hp = await cardPoint('.board-view [data-xr-key]')
-  await move(hp.x, hp.y); await sleep(400)
-  await js(`[...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === 'OPEN IN CODE').click()`)
+  await clickXrayPanelButton('.board-view [data-xr-key]', 'OPEN IN CODE')
   await keepLink()
   await waitFor(`(document.querySelector('.dw-code textarea')?.value ?? '').includes('remix of')`, 8000)
   const stub = await js(`document.querySelector('.dw-code textarea')?.value ?? ''`) as string
@@ -398,10 +435,7 @@ try {
   check('remix a non-IR card opens a describe() stub that runs', /remix of/.test(stub) && !/error/i.test(stubErr), stubErr.slice(0, 80))
   await shot('07b-remix-stub')
   await open('?board=levels'); await sleep(1500)
-  await key('x', 8); await sleep(300)
-  const sp = await cardPoint('.board-view [data-card-id="lv-queen"]')
-  await move(sp.x, sp.y); await sleep(400)
-  await js(`[...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === 'OPEN IN COMPOSE').click()`)
+  await clickXrayPanelButton('.board-view [data-card-id="lv-queen"]', 'OPEN IN COMPOSE')
   const studio = await waitFor(`!!document.querySelector('.ed-root') && [...document.querySelectorAll('.ed-tree-frame.within .ed-row-name')].some(b => b.textContent.includes('lv-queen'))`, 15000)
   check('Open in compose adds the card to the editor as a frame (a layer stack)', studio)
   await sleep(800)

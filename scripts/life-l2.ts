@@ -32,7 +32,8 @@ const tileOfCell = (cx: number, cy: number) => Math.floor((cy - 11) / 4) * 36 + 
 export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof import('../src/widgets/boards/pond/index')>): Promise<void> {
   const { pondBoard, pondWorlds, pondProbe } = await pond()
   const card = (id: string) => pondBoard.find(p => p.id === id) as WidgetPreset
-  const frame = (p: WidgetPreset, t: number, extra: object = {}) => sampleLayers(withChrome(p)({ t, data: {}, ...extra }), p.grid, p.style, dot480)
+  // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+  const frame = (p: WidgetPreset, t: number, extra: object = {}) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, ...extra }), p.grid, p.style, dot480)
   const key = (p: WidgetPreset, t: number) => JSON.stringify(frame(p, t))
   const reds = (dots: ReturnType<typeof frame>) => dots.filter(d => d.color === dot480.dotActive)
   const tapAt = (w: World, t0: number, x: number, y: number) => {

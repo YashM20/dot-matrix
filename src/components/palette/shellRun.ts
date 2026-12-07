@@ -5,7 +5,8 @@
  */
 import { describe } from '../../engine/describe'
 import { boardManifest, loadBoard } from '../../widgets/manifest'
-import { boardTime, probes, xrState } from '../xray/store'
+import { xrState } from '../xray/store'
+import { boardTime, probes } from '../xray/actions'
 import { fuzzy } from './fuzzy'
 import { MODES, PLACES, VIEWS, placeFromName, placeOpen } from '../../site/views'
 import { allBoards, paletteItems, type CommandApi } from './api'

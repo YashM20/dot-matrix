@@ -9,7 +9,7 @@ import type { Control } from '../../engine/context'
 import type { Field, Tone } from '../../engine/types'
 import { createRaster, type Raster } from '../../engine/raster'
 import { halftone, halftoneStream, type HalftoneStream } from '../../engine/halftone'
-import { LIVE_DOT, TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { LIVE_DOT, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import type { Layer } from '../../engine/types'
 import { splitFlapText } from '../../engine/motion/text'
 import { handAt, handPath } from '../../vision/synthetic'
@@ -299,7 +299,8 @@ const FLAP = { flip: .045, stagger: .06 }
 const ringR = (down: boolean) => (down ? 4 : 7)
 
 function conduct(ctx: WidgetContext) {
-  const { t } = ctx, c = conductor, p = livePointer(ctx)
+  // a pure draw (#565: describe(), an export, X-ray) works on a copy, so the live wave state stays as it is
+  const { t } = ctx, c = pureDraw(ctx) ? { ...conductor } : conductor, p = livePointer(ctx)
   if (t < c.lastT - .5) Object.assign(c, { word: 0, prev: 0, at: -99, dir: 0, seen: -99 }) // another clock (snapshot): start over
   c.lastT = t
   if (p) {
