@@ -143,18 +143,24 @@ html {
 }
 
 /* BLOG: a link to its own page, set like the view tabs beside it */
-.topbar-blog {
+/* LAB, BLOG and the view tabs (links since #540: each view's URL is in the page) share one look */
+.topbar-blog,
+.topbar .view-tabs a {
   color: var(--mute);
   letter-spacing: var(--track-caps);
   text-decoration: none
 }
 
 .topbar-blog:hover,
-.topbar-blog:focus-visible {
+.topbar-blog:focus-visible,
+.topbar .view-tabs a:hover,
+.topbar .view-tabs a:focus-visible {
   color: var(--label)
 }
 
-.topbar-blog:active {
+.topbar-blog:active,
+.topbar .view-tabs a:active,
+.topbar .view-tabs a.selected {
   color: var(--value)
 }
 

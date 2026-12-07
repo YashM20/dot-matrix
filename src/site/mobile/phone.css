@@ -126,7 +126,7 @@
     backdrop-filter: var(--glass-blur)
   }
 
-  .tabbar button {
+  .tabbar :is(a, button) {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -140,16 +140,17 @@
     color: var(--mute);
     font: 600 var(--fs-label-12)/1 var(--mono);
     letter-spacing: var(--track-caps);
+    text-decoration: none;
     cursor: pointer
   }
 
   /* a label never runs into its neighbour: it stays inside its own column (enlarged text, five tabs at 320 px) and
      ends in an ellipsis if it still doesn't fit; the button's name is the whole word */
-  .tabbar button {
+  .tabbar :is(a, button) {
     min-width: 0
   }
 
-  .tabbar button span {
+  .tabbar :is(a, button) span {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -157,7 +158,7 @@
   }
 
   /* five tabs (MAKE on): tighter tracking, so the words fit their narrower columns at the default size */
-  .tabbar:has(> button:nth-child(5)) button {
+  .tabbar:has(> :nth-child(5)) :is(a, button) {
     letter-spacing: var(--track-label)
   }
 
@@ -176,9 +177,9 @@
     left: calc(50% + 11px)
   }
 
-  .tabbar button:focus-visible,
+  .tabbar :is(a, button):focus-visible,
   .topbar button:focus-visible,
-  .board-picker button:focus-visible,
+  .board-picker :is(a, button):focus-visible,
   .next-board a:focus-visible {
     outline-offset: var(--focus-in)
   }
@@ -228,7 +229,7 @@
   }
 
   .board-picker .board-groups button,
-  .board-picker .board-tabs button {
+  .board-picker .board-tabs a {
     flex: none;
     scroll-snap-align: start;
     white-space: nowrap
@@ -253,7 +254,7 @@
 
   /* pills are 36 px to the eye and 44 px to the finger: the border is the transparent hit pad */
   .board-picker .board-groups .board-all,
-  .board-picker .board-tabs button {
+  .board-picker .board-tabs a {
     display: inline-flex;
     align-items: center;
     min-height: var(--tap);
@@ -291,7 +292,7 @@
   }
 
   /* the open board: accent ring and wash (no halo: the strip clips it) */
-  .board-picker .board-tabs button.selected {
+  .board-picker .board-tabs a.selected {
     box-shadow: inset 0 0 0 1px var(--red);
     background-color: var(--glow-wash);
     color: var(--red-text)

@@ -156,7 +156,7 @@ async function history(p: Page) {
 /** Taps the centre of the first visible element matching `selector` (or the tab bar button with that label). */
 async function tap(p: Page, selector: string) {
   const c = await p.js<[number, number] | null>(`(() => {
-    const els = ${selector.startsWith('tabbar:') ? `[...document.querySelectorAll('.tabbar button')].filter(b => b.textContent.trim() === ${JSON.stringify(selector.slice(7))})` : `[...document.querySelectorAll(${JSON.stringify(selector)})]`}
+    const els = ${selector.startsWith('tabbar:') ? `[...document.querySelectorAll('.tabbar :is(a, button)')].filter(b => b.textContent.trim() === ${JSON.stringify(selector.slice(7))})` : `[...document.querySelectorAll(${JSON.stringify(selector)})]`}
     const el = els.find(e => e.getBoundingClientRect().height > 0)
     if (!el) return null
     const r = el.getBoundingClientRect()

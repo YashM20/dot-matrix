@@ -100,7 +100,7 @@ const LIB = `(() => {
     if (Math.abs(r.height - want) > 1) out.push('row is ' + Math.round(r.height) + ' px tall, not ' + want)
     for (const b of row.querySelectorAll(':scope > a, :scope > button')) { const q = b.getBoundingClientRect(); if (q.right > slot.right + 1 || q.width < 16) out.push(label(b) + ' ends at ' + Math.round(q.right - slot.left) + ' of ' + Math.round(slot.width) + ' px, ' + Math.round(q.width) + ' wide') }
     const open = row.querySelector('.dot-card-row-open')?.getBoundingClientRect()
-    const texts = [row.querySelector('.dot-card-row-name')?.firstChild, row.querySelector('.dot-card-row-meta a')?.lastChild].filter(Boolean)
+    const texts = [row.querySelector('.dot-card-row-name')?.firstChild, row.querySelector('.dot-card-row-meta a:not(.dot-card-row-name)')?.lastChild].filter(Boolean)
     for (const t of texts) {
       if (!open || !shown(t.parentElement)) continue
       let right = textRect(t).right

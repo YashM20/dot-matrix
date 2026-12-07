@@ -54,10 +54,12 @@
 .post-tile { position: relative; display: grid; grid-template-columns: 200px 1fr; gap: var(--space-5); align-items: center; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface) }
 .post-tile:hover, .post-tile:focus-within { border-color: var(--line-hover) }
 .post-tile:active { border-color: var(--line-strong) }
-.post-thumb { min-width: 0; pointer-events: none }
-.post-thumb .stage--card { max-width: none }
-.post-thumb .dot-card { background: var(--bg) }
-.post-thumb-wait { aspect-ratio: 1; border: 1px dashed var(--line); border-radius: var(--radius-card) }
+/* the thumbnail (a PNG, scripts/blog-thumbs.ts) rounds at its card's own corner (14 px of 400), so it clips clean in every theme */
+.post-thumbs { min-width: 0 }
+.post-thumb { display: block; width: 100%; height: auto; border-radius: 3.5% }
+/* one set per scheme: the hidden one is lazy and not rendered, so it never downloads */
+.post-thumb--light, [data-scheme="light"] .post-thumb--dark { display: none }
+[data-scheme="light"] .post-thumb--light { display: block }
 .post-meta { min-width: 0 }
 .post-num { font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute) }
 .post-meta h2 { font: 600 var(--fs-title-24)/var(--lh-snug) var(--sans); margin: var(--space-2) 0 var(--space-2) }
