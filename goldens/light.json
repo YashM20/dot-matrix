@@ -59,6 +59,18 @@
     "hash": "a078a669",
     "dots": 1727
    }
+  },
+  "light-sector": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "e2857235",
+    "dots": 2945
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "d44d98b3",
+    "dots": 3118
+   }
   }
  }
 }

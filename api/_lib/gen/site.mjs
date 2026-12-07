@@ -1018,6 +1018,7 @@ var catalog = [
   ["light-emissive", "t042zv0f", "light"],
   ["light-metal", "y50awc28", "light"],
   ["light-fabric", "5n0fe18t", "light"],
+  ["light-sector", "mkxa8vr5", "light"],
   ["lv-title", "ns93z0xb", "levels"],
   ["lv-corridor", "b156jjes", "levels"],
   ["lv-vault", "w6yygy85", "levels"],

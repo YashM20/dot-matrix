@@ -217,6 +217,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'light-emissive': ['A surface that gives off its own light, with bloom.', 'light material'],
   'light-metal': ['Metal reflecting its surroundings.', 'light material clock'],
   'light-fabric': ['Fabric shaded with an ordered dither.', 'light material clock'],
+  'light-sector': ['A lighthouse beam sweeps sea mist over a red sector. Steer the boat into the red, tap the lamp to change the flash.', 'light lighthouse beam mist sea boat night keyboard control animated'],
   // levels: HIVE
   'lv-title': ['HIVE’s title screen: push start.', 'game title animated'],
   'lv-corridor': ['HIVE level 01: a corridor of enemies.', 'game level animated'],

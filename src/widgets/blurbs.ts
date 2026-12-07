@@ -16,7 +16,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   instrument: 'A playable synth: turn the knobs, program the sixteen steps and press play. Sound on.',
   ir: 'Cards written as Field IR programs. The same code runs in MAKE · CODE.',
   cinema: 'Seven animated scenes from the Afterlight cycle: light, motion and silhouettes.',
-  light: 'Lit dots: drag the torch across gloss, metal and fabric.',
+  light: 'Lit dots: drag the torch across gloss, metal and fabric, or steer a boat into a lighthouse’s red sector.',
   levels: 'HIVE, a dot-matrix game. Level 03 sits on the AUDIO board, where the game began. Press start and play with keys, a gamepad or touch. CREST is a driving game you play right on the card, and LOCK-ON looks down on a city through a machine’s round eye: hold on a drone to lock, let go to fire.',
   heartbeat: 'How an AI agent could show its state: thinking, running a tool, waiting, done.',
   sim: 'Fields that live: reaction-diffusion, falling sand and the Game of Life.',

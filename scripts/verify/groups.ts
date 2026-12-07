@@ -71,6 +71,8 @@ export const groups: Group[] = [
   { name: 'crest', timing: true, ms: 4600, run: async a => (await import('../crest')).crestChecks(a) },
   // #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys
   { name: 'levels-hud', timing: true, run: async a => (await import('../levels-hud')).lockChecks(a) },
+  // #533) SECTOR LIGHT: attract purity, the one red and the red lamp, the flash characters, the still's cone, boat and lantern input, reduced motion, frame budget
+  { name: 'light-sector', timing: true, run: async a => (await import('../light-sector')).sectorChecks(a) },
   // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board
   { name: 'nca', timing: true, run: async a => (await import('../nca/checks')).ncaChecks(a) },
   // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board

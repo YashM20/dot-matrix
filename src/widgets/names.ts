@@ -99,6 +99,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "light-emissive": ["Emissive", "light material"],
   "light-metal": ["Metal", "light material clock"],
   "light-fabric": ["Fabric", "light material clock"],
+  "light-sector": ["Sector Light", "light lighthouse beam mist sea boat night keyboard control animated"],
   "lv-title": ["Hive", "game title animated"],
   "lv-corridor": ["Level 01", "game level animated"],
   "lv-vault": ["Level 02", "game level animated"],
