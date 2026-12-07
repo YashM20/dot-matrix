@@ -127,6 +127,23 @@
         {
           "key": "Permissions-Policy",
           "value": "camera=(self), microphone=(self), accelerometer=(self), gyroscope=(self), geolocation=(), payment=(), bluetooth=(), usb=(), serial=(), hid=(), display-capture=()"
+        },
+        {
+          "key": "Speculation-Rules",
+          "value": "\"/speculation-rules.json\""
+        }
+      ]
+    },
+    {
+      "source": "/speculation-rules.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/speculationrules+json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, must-revalidate"
         }
       ]
     },

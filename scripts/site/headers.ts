@@ -10,7 +10,8 @@
  *    creates, and those policies (src/lib/trusted.ts) pass the SVG renderer's output and same-origin script URLs only;
  *  - Permissions-Policy turns off the features the site doesn't use;
  *  - every inline script in the HTML pages has its sha256 in `script-src` (the boot script's hash still matches), and
- *    every hash in `script-src` belongs to one of them (no stale grant).
+ *    every hash in `script-src` belongs to one of them (no stale grant);
+ *  - the Speculation-Rules header and its rules file in `public/` (#347, ./speculation.ts; perf-check.ts checks the built copy).
  *
  *   npx tsx scripts/site/headers.ts   → exit 1 on a failure (in `pnpm check`, and again in CI after the build)
  */
@@ -19,6 +20,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { checker } from '../lib/check'
 import { sourceRegex } from '../lib/vercel-source'
+import { checkSpeculation } from './speculation'
 
 interface Block { source: string; headers: { key: string; value: string }[] }
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: Block[] }
@@ -133,5 +135,7 @@ const unhashed = [...sourcePages, ...distPages].filter(f => inline(f).some(h => 
 assert(`headers: every inline script in the ${sourcePages.length} source pages${distPages.length ? ` and ${distPages.length} built pages` : ''} has its sha256 in script-src (the boot script's hash still matches)`, !unhashed.length, unhashed.join(', '))
 const used = new Set(sourcePages.flatMap(inline)), stale = [...hashes].filter(h => !used.has(h))
 assert('headers: every sha256 in script-src belongs to an inline script in a source page (no stale grant)', !stale.length, stale.join(' '))
+
+checkSpeculation(assert, 'public')
 
 done('all header checks passed')
