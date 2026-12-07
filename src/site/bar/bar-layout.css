@@ -3,8 +3,8 @@
    load it: src/index.css and ./site-bar.css import it.
    Both bars run edge to edge with their content on the frame's edge (--frame-inset from each side, src/tokens.css),
    so the brand starts at the same x on every page. From 1024 px they split into three columns: the start (the brand,
-   and a post's section or the legal pair), the nav in the middle of the bar, and the end (the controls). The nav's
-   place depends on nothing at either end, so the links and the end sit at the same x on every page too. Narrower
+   and a post's section, the legal pair or LIVE DATA), the nav in the middle of the bar, and the end (the controls).
+   The nav's place depends on nothing at either end, so the links and the end sit at the same x on every page. Narrower
    screens keep each bar's own row (the app's wraps; phones: src/site/mobile/phone.css, ./site-bar.css), where the
    start and end groups are `display: contents`. The `header` in each selector outranks each bar's own class rules,
    whichever file loads first. */
@@ -32,11 +32,6 @@ header.site-bar {
 
   header:is(.topbar, .site-bar) > :is(.topbar-nav, .site-bar-nav) {
     margin-inline: 0
-  }
-
-  /* the home link keeps its own width (a grid item would stretch across the column) */
-  header.topbar > .brand {
-    justify-self: start
   }
 
   .bar-start,

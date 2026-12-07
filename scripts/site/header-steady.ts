@@ -2,11 +2,11 @@
  * The header stays put (#576, #577), in a Chrome with real scrollbars (the desktop case: a scrollbar that comes and
  * goes moves a centred page by its width).
  *  - `layers` (1280 × 800, a mouse, on a board): each menu, sheet and dialog opens and closes (DISPLAY, THEME, the ⌘K
- *    palette, the help sheet, the dot shell, a card's MORE menu and the wallpaper maker), and the page scroll lock is
- *    taken and let go as the phone editor and the HIVE game take it. Open and closed again, the root's width, the
- *    brand, every header link and the first card keep their x. The help sheet holds the shared lock while it is open.
+ *    palette, the help sheet, the dot shell, a card's MORE menu and the wallpaper maker). Open and closed again, the
+ *    page's width, the brand, every header link, the bar's end and the first card keep their x. The help sheet holds
+ *    the shared scroll lock (src/site/scroll-lock.ts, the one the phone editor and the HIVE game take) while open.
  *  - `pages` (1280 and 1440; the brand alone at 390, where each bar keeps its phone layout): `/`, a board, a live
- *    board (LIVE DATA joins the bar's end), `/about/`, `/blog/` and a blog post put the brand, each header link and the
+ *    board (LIVE DATA joins the bar's start), `/about/`, `/blog/` and a blog post put the brand, each header link and the
  *    bar's end at the same x as on `/` (and the brand at the same height on desktop). A card's page has no top bar: its
  *    top row starts where the brand does.
  * Flags are a visitor's defaults (MAKE and LAB off), as the header shows them.
@@ -34,7 +34,7 @@ const READY = {
   widget: `!!document.querySelector('.wp-stage canvas, .wp-stage svg')`,
 }
 
-/** What must not move: the root's width, the brand, each header link by its text, the bar's end, the first card. */
+/** What must not move: the page's width, the brand, each header link by its text, the bar's end, the first card. */
 interface Spot { cw: number; brand: number | null; brandY: number | null; end: number | null; links: Record<string, number>; card: number | null; top: number | null; lock: boolean }
 const SPOT = `(async () => {
   await document.fonts.ready
@@ -46,7 +46,8 @@ const SPOT = `(async () => {
   if (bar) for (const a of bar.querySelectorAll('.topbar-nav a, .topbar-nav button, .site-bar-nav a')) if (vis(a)) links[a.textContent.trim()] = x(a)
   const b = vis(brand) ? brand.getBoundingClientRect() : null
   return {
-    cw: document.documentElement.clientWidth,
+    // the page's width: the root's clientWidth leaves a scrollbar gutter out by definition, so the body's box says it
+    cw: Math.round(document.body.getBoundingClientRect().width * 10) / 10,
     brand: x(brand), brandY: b ? Math.round((b.top + b.bottom) / 2 * 10) / 10 : null,
     end: vis(end) ? Math.round(end.getBoundingClientRect().right * 10) / 10 : null,
     links,
@@ -108,17 +109,11 @@ async function layers() {
       await sleep(300)
       const after = await spot(p)
       assert(`layers: ${l.name} opens and Escape closes it`, shown && gone)
-      const keys = ['cw', 'brand', 'card'] as const
+      const keys = ['cw', 'brand', 'end', 'card'] as const
       assert(`layers: nothing moves sideways while ${l.name} is open`, !moved(was, during, keys).length, moved(was, during, keys).join(', '))
       assert(`layers: nothing moves sideways after ${l.name} closes`, !moved(was, after, keys).length, moved(was, after, keys).join(', '))
       if (l.lock) assert(`layers: ${l.name} holds the shared scroll lock while open, and lets go`, during.lock && !after.lock)
     }
-    // the lock as the phone editor and the HIVE game take it (src/site/scroll-lock.ts sets this attribute)
-    await p.js(`(document.documentElement.setAttribute('data-scroll-lock', ''), 1)`); await sleep(200)
-    const locked = await spot(p)
-    await p.js(`(document.documentElement.removeAttribute('data-scroll-lock'), 1)`); await sleep(200)
-    const keys = ['cw', 'brand', 'card'] as const
-    assert('layers: the scroll lock leaves the root its scrollbar room (nothing moves sideways)', !moved(was, locked, keys).length, moved(was, locked, keys).join(', '))
     assert('layers: no page error', !p.logs.some(l => l.startsWith('exception')), p.logs.join(' | '))
   } finally {
     await p.close()
