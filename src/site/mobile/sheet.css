@@ -4,7 +4,8 @@
    panel's end (open). Dragging the panel or its list down past the top is the browser's own scroll; settling
    on the closed stop closes it. The scrim follows that scroll (a scroll timeline). The panel is the raised
    glass (src/site/app/raised.css); the dialog itself never blurs, so there is one blur. The page under it stops
-   scrolling through the shared lock (src/site/scroll-lock.ts, src/site/scroll.css). */
+   scrolling through the shared lock (src/site/scroll-lock.ts, src/site/scroll.css), which also dims the scrollbar's
+   room beside the page with the scrim (a layer can't paint there). */
 
 .sheet {
   position: fixed;
@@ -30,14 +31,8 @@
   display: none
 }
 
-/* the root keeps its scrollbar's room under the lock (src/site/scroll.css): the sheet runs on over it, so its scrim
-   reaches the window's edge, and pads it back, so the panel stays centred on the page. --lock-gutter is that room
-   (src/site/scroll-lock.ts; 0 with overlay scrollbars, as on phones) */
 .sheet[open] {
-  right: calc(-1 * var(--lock-gutter, 0px));
-  display: block;
-  width: auto;
-  padding-right: var(--lock-gutter, 0px)
+  display: block
 }
 
 .sheet::backdrop {

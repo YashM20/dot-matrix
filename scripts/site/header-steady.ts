@@ -121,7 +121,11 @@ async function layers() {
       const during = await spot(p)
       // a locking layer's scrim (it fades in as the sheet scrolls up): the page just inside its edge, and the gutter
       let scrim: { page: number[]; gutter: number[] } | null = null
-      if (l.lock) { await sleep(900); scrim = { page: await pixel(p, Math.round(during.cw) - 12, 600), gutter: await pixel(p, 1276, 600) } }
+      if (l.lock) {
+        await p.waitFor(`(() => { const d = document.querySelector('dialog.sheet[open]'); return !!d && d.scrollTop >= d.scrollHeight - d.clientHeight - 2 })()`, 4000)
+        await sleep(400)
+        scrim = { page: await pixel(p, Math.round(during.cw) - 12, 600), gutter: await pixel(p, 1276, 600) }
+      }
       await p.key('Escape', 'Escape', 27)
       const gone = await p.waitFor(l.closed, 4000)
       await sleep(300)

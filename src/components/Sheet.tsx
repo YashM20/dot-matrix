@@ -18,7 +18,8 @@ export function Sheet({ label, onClose, children, className = '' }: { label: str
   const ref = useModal(onClose), close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => sheetEntry(() => close.current()), [])
-  useLayoutEffect(lockScroll, [])
+  // the shared lock; `scrim`: the scrollbar's room beside the page dims with it
+  useLayoutEffect(() => lockScroll({ scrim: true }), [])
   useEffect(() => {
     const d = ref.current
     if (!d) return
