@@ -26,6 +26,8 @@ export interface View extends Scene { p: number; tilt: number; pick: number; foc
 const sites = (pts: Pt[], size: number, tone: Tone): Layer => ({ field: () => 1, sites: pts, size, tone })
 /** The hopper: the waiting balls packed in rows of 1, 2, 3, 4 over the throat (throat first, so it empties from the top). */
 const ROW_H = PITCH * .87
+/** Balls the hopper always holds. */
+const RESERVE = 6
 export const HOPPER: Pt[] = [0, 1, 2, 3].flatMap(r => Array.from({ length: r + 1 }, (_, i): Pt => [THROAT[0] + (i - r / 2) * PITCH, THROAT[1] - r * ROW_H]))
 /** The funnel's walls: two lines of dots along the pile's sides, a ball's width out, open at the throat. */
 const SIDE = Math.sqrt(PITCH * PITCH / 4 + ROW_H * ROW_H), OUT = 2.6
@@ -64,7 +66,8 @@ export function drawGalton(v: View): Layer[] {
   const lit = new Set(v.red?.pegs.map(q => `${q[0]},${q[1]}`))
   out.push(sites(PEGS.filter(q => !lit.has(`${q[0]},${q[1]}`)), PEG, 'idle'), sites(WALL, 1.8, 'idle'))
   if (v.red) out.push(sites(v.red.pegs, PEG, 'active'))
-  out.push(sites(HOPPER.slice(0, Math.min(HOPPER.length, v.waiting)), BALL, 'value'))
+  // the hopper drains with the run but keeps a reserve, so there is always a next ball to drop and the funnel reads
+  out.push(sites(HOPPER.slice(0, Math.min(HOPPER.length, v.waiting + RESERVE)), BALL, 'value'))
   // the curve gives way where the stacks reach it, so it reads as the target over them; the dividers give way to the curve
   const bell = knockBoxes(underStacks(curve(v.p), v.stacked), tagBox, 2)
   out.push(sites(FLOOR_DOTS, 1.2, 'mid'), sites(knockSites(DIVIDERS, bell, 1.8), 1.2, 'faint'), sites(bell, 1.2, 'mid'))

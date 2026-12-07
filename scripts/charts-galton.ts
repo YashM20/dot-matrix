@@ -19,10 +19,10 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { BINS, CAP, COLS, EXIT_Y, PEG, PEGS, ROWS, RUN, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
+import { BINS, CAP, COLS, EXIT_Y, PEG, PEGS, ROWS, RUN, THROAT, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
 import { PERIOD, addDrop, attractRun, emptyRun, landsAt, sceneAt } from '../src/widgets/boards/charts-galton-run'
 import { SEEDS, attractAt, chartGalton as card, galtonMode, galtonState, resetGalton } from '../src/widgets/boards/charts-galton'
-import { HOPPER, WALL, readouts } from '../src/widgets/boards/charts-galton-draw'
+import { HOPPER, WALL, drawGalton, readouts } from '../src/widgets/boards/charts-galton-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -99,6 +99,11 @@ export function galtonChecks(assert: Assert): void {
   let air = Infinity
   for (const c of corners) for (const q of board) air = Math.min(air, Math.hypot(c.x - q.x, c.y - q.y) / pitch)
   assert('galton: the corner readouts stay clear of the pegs and the funnel (3 cells of air)', air >= 3, `nearest ${air.toFixed(1)} cells`)
+
+  // the finished board (the golden and the reduced-motion still) keeps balls in the funnel, so it reads as a hopper
+  const finished = lit(sampleLayers(drawGalton({ ...base, waiting: 0, pick: -1 }), card.grid, card.style, dot480))
+  const held = finished.filter(d => d.r >= pitch * 1.05 && Math.abs(d.x / pitch - THROAT[0]) < 8 && d.y / pitch < THROAT[1] + 2).length
+  assert('galton: with every ball dropped the funnel still holds a reserve of balls', held >= 6, `${held} balls in the funnel`)
 
   // ── play ──
   resetGalton()
