@@ -13,7 +13,8 @@
  * - Reduced motion: a still (t doesn't move it), the beam at the picked heading; input moves the boat at once.
  * - A caller on its own clock (a video export from t = 0, no `ctx.grid`) draws the visitor's boat and pattern and
  *   leaves them alone, and the host's next frame carries on. A stale host frame (X-ray redraws at a t up to a
- *   second old) changes nothing either; only a fresh clock near t = 0 starts over.
+ *   second old) changes nothing either; a fresh clock near t = 0 or a scrub back starts over, and a drag after a
+ *   scrub moves the boat at once.
  * - The bay keeps the whole boat on the card and below the horizon.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`sectorChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/light-sector.ts`.
@@ -150,6 +151,17 @@ export function sectorChecks(assert: Assert) {
   const later = sectorState()
   assert('sector: a stale host frame (t 0.8 s back) leaves the boat and pattern alone', live.own && live.pattern === 1 && later.own && later.pattern === 1 && Math.hypot(later.pos[0] - live.pos[0], later.pos[1] - live.pos[1]) < .5,
     `own ${later.own}, pattern ${later.pattern}`)
+
+  // ── a scrub back: live to t = 120, then the time machine goes to t = 5; the visitor can steer again at once ──
+  resetSector()
+  for (let k = 0; k <= 20; k++) frame(119 + k * .05)
+  frame(5)
+  frame(5.04)
+  const scrubbed = sectorState().boat
+  for (let k = 0; k < 30; k++) frame(5.08 + k * .04, { data: { bx: .9, by: .2 } })
+  const steered = sectorState()
+  assert('sector: after a scrub back from t = 120 to 5 a drag moves the boat at once', steered.own && Math.hypot(steered.boat[0] - scrubbed[0], steered.boat[1] - scrubbed[1]) > 2,
+    `own ${steered.own}, ${scrubbed.map(v => v.toFixed(1))} → ${steered.boat.map(v => v.toFixed(1))}`)
 
   // ── reduced motion ──
   resetSector()

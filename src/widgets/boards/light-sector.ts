@@ -72,9 +72,9 @@ function input(ctx: WidgetContext, still: boolean) {
   if (!still) {
     // a t = 0 call while the clock runs is a probe (a new form's first frame): it leaves the visitor's state alone
     if (t === 0 && S.lastT > .5) return
-    // time going back: a fresh board clock (it starts near 0) starts over; any other backward frame is a stale one
-    // (the X-ray inspector redraws at a t up to a second old) and changes nothing
-    if (t < S.lastT - .5) { if (t < 1) resetSector(); else return }
+    // time going back: a fresh board clock (it starts near 0) or a real scrub (more than 1.5 s back) starts over; a
+    // frame a little behind is a stale one (the X-ray inspector redraws at a t up to a second old) and changes nothing
+    if (t < S.lastT - .5) { if (t < 1 || t < S.lastT - 1.5) resetSector(); else return }
   }
   // the pad moved (a drag or the arrow keys): the visitor takes the boat from where it is now
   const pad = `${d.bx},${d.by}`
