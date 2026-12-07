@@ -161,7 +161,7 @@ const controls: Control[] = [{
 export const liveAurora: WidgetPreset = {
   id: 'live-aurora', name: 'Aurora', label: 'AURORA', group: 'photo', liveData: true, chrome: 'dots', grid: TILE,
   // tone carries the light and size its spread, in quantized steps; opacity stays constant
-  style: { ...tileStyle, sizeMin: .25, sizeMax: 1.05, quantizeSteps: 5, opacityMode: 'constant' },
+  style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 5, opacityMode: 'constant' },
   inset: 'dark', animated: true,
   credit: [
     { by: ['NOAA SWPC'], title: 'Planetary K-index from the NOAA Space Weather Prediction Center', source: 'https://www.swpc.noaa.gov/products/planetary-k-index', note: 'data, no endorsement implied' },
