@@ -6,14 +6,21 @@
 name: CI
 
 on:
-  # PR branches run once, on pull_request; push runs only for main (it used to run twice per PR push)
+  # PR branches run once, on pull_request; push runs only for main (it used to run twice per PR push).
+  # Nightly schedule runs the full CI suite uncached on main as a backstop (#562).
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '15 3 * * *'
   workflow_dispatch:
     inputs:
       frame_baseline:
         description: 'Write scripts/lib/frame-baseline.json from this run (raw medians; refused off the slower runner class) and upload it as an artifact'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Only run the tree-pass skip lookup and print what a push to main would decide (#562)'
         type: boolean
         default: false
 
@@ -26,9 +33,41 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Resolves HEAD^{tree} and, on pushes to main (or dry_run dispatches), skips CI when a verified same-repo PR run of
+  # this workflow already passed for the exact same tree (#562). Nightly schedules always run everything uncached.
+  preflight:
+    name: check tree
+    if: ${{ github.event_name != 'schedule' || !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tree: ${{ steps.lookup.outputs.tree }}
+      skip: ${{ steps.lookup.outputs.skip }}
+      would_skip: ${{ steps.lookup.outputs.would_skip }}
+      matched_run: ${{ steps.lookup.outputs.matched_run }}
+      reason: ${{ steps.lookup.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions/check-tree-pass
+          sparse-checkout-cone-mode: false
+      - name: Check PR pass artifact
+        id: lookup
+        timeout-minutes: 1
+        uses: ./.github/actions/check-tree-pass
+        with:
+          prefix: ci-pass
+          token: ${{ github.token }}
+          dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+
   # `pnpm check` is `pnpm check:static && pnpm verify`: the two halves run as parallel jobs
   static:
     name: typecheck + lint
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -52,6 +91,8 @@ jobs:
   # after another, hence three parts (#544). The gate below takes every job named "verify (...)".
   verify:
     name: verify (${{ matrix.part }}/3)
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -73,6 +114,8 @@ jobs:
   # about 3x that.
   card-state:
     name: card state
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -89,6 +132,8 @@ jobs:
   # re-runs; over the budget but inside the margin is a warning. How to read a failure: docs/HARNESS.md › Frame budgets in CI.
   frames:
     name: frame budget
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -111,6 +156,8 @@ jobs:
 
   build:
     name: build + site checks
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -195,6 +242,8 @@ jobs:
   # its own runner until #544, and a runner start plus setup cost more than the scan.
   mcp:
     name: mcp + react doctor
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -228,6 +277,8 @@ jobs:
   # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
   bench:
     name: perf report
+    needs: preflight
+    if: needs.preflight.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
@@ -253,13 +304,24 @@ jobs:
   # jobs that passed before as passed), and so does "Re-run all jobs". Re-running one job alone leaves this check red.
   gate:
     name: check + build
+    needs: preflight
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     # long enough for the other jobs to queue behind a full probe run and then run to their own limits
     timeout-minutes: 40
     permissions:
       actions: read
     steps:
+      - name: Skip on tested tree
+        if: needs.preflight.outputs.skip == 'true'
+        env:
+          REASON: ${{ needs.preflight.outputs.reason }}
+        run: |
+          echo "✓ $REASON"
+          echo "✓ $REASON" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Every job passed
+        if: needs.preflight.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REQUIRED: typecheck + lint|verify (*|card state|frame budget|build + site checks|mcp + react doctor
@@ -291,6 +353,25 @@ jobs:
             [ "$left" = 0 ] && { echo "✓ every gated job passed: ${REQUIRED//|/, }"; exit 0; }
             sleep 10
           done
+
+      # Record the tested PR merge tree so a push to main with the exact same tree can skip redundant CI (#562).
+      - name: Prepare tree pass record
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.tree != ''
+        env:
+          TREE: ${{ needs.preflight.outputs.tree }}
+          PR_NUM: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p .ci-pass
+          jq -n --arg tree "$TREE" --arg sha "$GITHUB_SHA" --arg pr "$PR_NUM" --arg run_id "$GITHUB_RUN_ID" \
+            '{tree: $tree, sha: $sha, pr: $pr, run_id: $run_id}' > .ci-pass/tree.json
+
+      - name: Upload tree pass artifact
+        if: success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.tree != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-pass-${{ needs.preflight.outputs.tree }}
+          path: .ci-pass/tree.json
+          retention-days: 7
 
   # Cancels the rest of this run as soon as the gate fails, freeing runners while keeping `check + build` red (#564).
   # Skipped when the gate passes (including after "Re-run failed jobs") and on fork PRs where GITHUB_TOKEN is read-only.
