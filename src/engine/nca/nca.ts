@@ -280,6 +280,13 @@ export function ncaRunAt(run: NcaRun, t: number): NcaGrid {
   return ncaRunAtStep(run, folded)
 }
 /**
+ * The state at time t for a call that only draws (#565: a description, an export, X-ray): a scratched run as it
+ * stands, else the timeline at t. It never steps a live run nor drops it, so the live card goes on as before.
+ */
+export function ncaRunPeek(run: NcaRun, t: number): NcaGrid {
+  return run.live ? run.grid : ncaRunAtStep(run, ncaStepAt(run, t))
+}
+/**
  * Pointer damage at time t: erase a disc of radius r (grid cells) at (x, y), stamped along the segment
  * from this pointer's previous position so fast strokes leave no gaps. Takes the run off the timeline.
  * `id` = pointer id; pass `up: true` (or call `ncaLift`) when the pointer lifts.

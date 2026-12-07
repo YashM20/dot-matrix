@@ -24,8 +24,9 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 /** Frame fingerprint: the golden key's per-dot `legacyKey`, sorted, FNV-1a 32 (compared only between frames here). */
 const hashDots = (ds: DotInstance[]) => { let h = 0x811c9dc5; for (const k of ds.map(legacyKey).sort()) h = fnv1a(k + ';', h); return h }
 const ptr = (x: number, y: number, down: boolean, id = 1): Pointer => ({ id, x, y, inside: x >= 0 && y >= 0 && x < 144 && y < 144, down, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: down ? .5 : 0 })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
 const frame = (p: WidgetPreset, t: number, pointers?: Pointer[], data: Record<string, number> = {}) =>
-  sampleLayers(withChrome(p)({ t, data, pointers }), p.grid, p.style, dot480)
+  sampleLayers(withChrome(p)({ t, grid: p.grid, data, pointers }), p.grid, p.style, dot480)
 const worldOf = (p: WidgetPreset) => physicsWorlds[physicsBoard.indexOf(p)]
 // the sim cards (the wind tunnel after them has no world; scripts/physics-tunnel.ts checks it)
 const simCards = physicsBoard.slice(0, physicsWorlds.length)
@@ -121,7 +122,7 @@ export function physicsChecks(assert: Assert): void {
     return t
   }
   // the footer hint (#235) shows on the card's own loop and hides once a hand is on it; a button that is up says no value
-  const words = (p: WidgetPreset, t: number, pointers?: Pointer[]) => p.layers({ t, data: { ...p.defaults }, pointers }).map(l => l.field.text)
+  const words = (p: WidgetPreset, t: number, pointers?: Pointer[]) => p.layers({ t, grid: p.grid, data: { ...p.defaults }, pointers }).map(l => l.field.text)
   const hintBefore = words(splash, 19.2).includes('SPLASH'), said = describe(splash).summary
   // splash: a fast swipe across the word knocks dots loose; untouched for 3.5 s, they are all home again
   let t = run(splash, 19.3, .4, k => [ptr(-5 + k * 400, 64, false)])

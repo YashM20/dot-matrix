@@ -86,7 +86,8 @@ export function describe(preset: Describable, ctx: Partial<FrameContext> = {}): 
   const merged = { ...preset.defaults, ...ctx.data }
   const data: Record<string, number> = {}
   for (const k of Object.keys(merged).sort()) data[k] = merged[k]
-  const frame: FrameContext = { ...ctx, t: ctx.t ?? 0, data }
+  // a description only draws: a card with state of its own changes nothing for it (#565)
+  const frame: FrameContext = { ...ctx, t: ctx.t ?? 0, data, pure: true }
   const controls: ControlDescription[] = (preset.controls ?? []).map(c => ({
     key: c.key, kind: c.kind, label: c.label,
     value: Number.isFinite(data[c.key]) ? data[c.key] : (c.min ?? 0),

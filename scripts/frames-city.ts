@@ -22,7 +22,8 @@ import { Y0 } from '../src/widgets/boards/frames-skyline'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const card = withChrome(framesCity), pitch = framesCity.grid.pitch ?? 2.25
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...framesCity.defaults, ...extra.data } })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: framesCity.grid, ...extra, data: { ...framesCity.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(card(ctxOf(t, extra)), framesCity.grid, framesCity.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const litOf = (t: number, extra: Partial<WidgetContext> = {}) => +(card(ctxOf(t, extra)).map(l => l.field.text ?? '').find(s => s.startsWith('LIT'))?.match(/\d+/)?.[0] ?? NaN)

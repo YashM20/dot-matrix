@@ -42,7 +42,9 @@ export function crowdChecks(assert: Assert): void {
     }
     assert('crowd: every word fits the section whole, a seat of ground round it, its ink seats ≥ 2 cells apart', bad.length === 0, bad.join('; ') || `${WORDS.length} words, ${COLS} × ${ROWS} seats`)
   }
-  const at = (t: number, extra: CtxExtra = {}) => { resetCrowd(); return sampleCard(ktCrowd, t, ktCrowd.style, undefined, extra) }
+  // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+  const live = (t: number, extra: CtxExtra = {}) => sampleCard(ktCrowd, t, ktCrowd.style, undefined, { grid: ktCrowd.grid, ...extra })
+  const at = (t: number, extra: CtxExtra = {}) => { resetCrowd(); return live(t, extra) }
   const red = (d: { color: string }) => d.color === dot480.dotActive
   {
     const wrong: string[] = []
@@ -61,8 +63,8 @@ export function crowdChecks(assert: Assert): void {
     const onFan = rest.length === 1 && Math.abs(rest[0].x / pitch - .5 - lx) < .6 && Math.abs(rest[0].y / pitch - .5 - ly) < .6
     resetCrowd()
     const still = { reducedMotion: true, focus: 'late', pressed: 'late' }
-    sampleCard(ktCrowd, 0, ktCrowd.style, undefined, still)
-    const woken = sampleCard(ktCrowd, 0, ktCrowd.style, undefined, { ...still, data: { late: 1 } }).filter(red).length
+    live(0, still)
+    const woken = live(0, { ...still, data: { late: 1 } }).filter(red).length
     let loopRed = 0
     for (let t = 0; t < PERIOD; t += .5) loopRed = Math.max(loopRed, at(t).filter(red).length)
     assert('crowd: one red (the late fan\'s card at rest, none once woken, never more than one card in the loop)', onFan && woken === 0 && loopRed === 1, `${rest.length} red at rest, ${woken} woken, ${loopRed} max in the loop`)
@@ -77,14 +79,14 @@ export function crowdChecks(assert: Assert): void {
 
     resetCrowd()
     const s = { reducedMotion: true, focus: 'sec1', pressed: 'sec1' }
-    const restKey = JSON.stringify(sampleCard(ktCrowd, 0, ktCrowd.style, undefined, s))
-    sampleCard(ktCrowd, 0, ktCrowd.style, undefined, { ...s, data: { sec1: 1 } })
+    const restKey = JSON.stringify(live(0, s))
+    live(0, { ...s, data: { sec1: 1 } })
     const asks = crowdPlaying()
     const run = { reducedMotion: true, playing: true }
-    sampleCard(ktCrowd, 10, ktCrowd.style, undefined, run)
-    const mid = JSON.stringify(sampleCard(ktCrowd, 10.4, ktCrowd.style, undefined, run))
+    live(10, run)
+    const mid = JSON.stringify(live(10.4, run))
     const midPlaying = crowdPlaying()
-    sampleCard(ktCrowd, 13, ktCrowd.style, undefined, run)
+    live(13, run)
     const done = !crowdPlaying()
     resetCrowd()
     assert('crowd: a wave pressed on a still asks for the clock, runs on it and gives it back', asks && midPlaying && mid !== restKey && done, `asks ${asks}, running ${midPlaying}, moved ${mid !== restKey}, done ${done}`)

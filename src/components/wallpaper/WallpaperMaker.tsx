@@ -93,7 +93,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
     if (!picked || !animated || format !== 'video' || thisLoop) return
     let live = true
     const { card } = picked
-    void findLoop(t => sampleLayers(card.layers({ t, data: card.data }), card.grid, card.style, theme), { fps }).then(l => { if (live) setLoop({ key: loopKey, loop: l }) })
+    void findLoop(t => sampleLayers(card.layers({ t, data: card.data, pure: true }), card.grid, card.style, theme), { fps }).then(l => { if (live) setLoop({ key: loopKey, loop: l }) })
     return () => { live = false }
   }, [loopKey, format, animated]) // eslint-disable-line react-hooks/exhaustive-deps
   const videoOff = !animated || !!thisLoop?.still

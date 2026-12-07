@@ -20,7 +20,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Field, Layer } from '../../engine/types'
-import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { pad2 } from '../numbered'
 import { circle, marching, rr, ui, type Shape } from '../dot-controls'
 import { smoothstep } from '../../engine/math'
@@ -190,7 +190,8 @@ const READ = 132
 
 export function opticsLayers(ctx: WidgetContext): Layer[] {
   const rm = !!ctx.reducedMotion, lt = rm && !ctx.playing ? STILL : loopTime(ctx.t)
-  input(ctx, lt)
+  // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
+  if (!pureDraw(ctx)) input(ctx, lt)
   const shot = shotAt(ctx, rm && !ctx.playing && !S.own ? STILL : lt), sc = scenes[shot.scene]
   const d = shot.ring - sc.sharp, sharp = !shot.wipe && Math.abs(d) < SHARP, shimmer = rm ? 0 : Math.floor(ctx.t * 6) & 1
   compose({ scene: shot.scene, d, shimmer }, buf, ring)

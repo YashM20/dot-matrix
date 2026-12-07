@@ -20,7 +20,7 @@ import type { Layer } from '../../../engine/types'
 import { simAtStep } from '../../../engine/sim/sim'
 import { sampleLayers } from '../../../engine/sampler/gridSampler'
 import { dot480 } from '../../../engine/theme/tokens'
-import { layer, type WidgetContext, type WidgetPreset } from '../../types'
+import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../../types'
 import { OUTLINE, at, clock, labelSwitch, marching, ui } from '../../dot-controls'
 import { caption, frameOf, hourNow, labelLine, mainThread, surfaceFocus, T, tile, touch } from './shared'
 
@@ -145,7 +145,7 @@ export const pondKoi: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const pond = koiFor(ctx.data.day ?? 0, ctx.data.age ?? 0)
-    const s = worldAt(pond.world, ctx.t, frameOf(ctx, 'koi', undefined, true)), hour = hourNow(), sel = ctx.data.glyphs === 1 ? 1 : 0
+    const s = worldAt(pond.world, ctx.t, frameOf(ctx, 'koi', undefined, true), pureDraw(ctx)), hour = hourNow(), sel = ctx.data.glyphs === 1 ? 1 : 0
     const tx = ctx.data.tx ?? 0, ty = ctx.data.ty ?? 0, r = sel ? typeRaster : raster
     drawKoiPond(pond, s, ctx.t, hour, r, { light: koiLight(ctx, hour), tilt: tx || ty ? [tx, ty] : undefined })
     return [...labelRow(ctx, sel), ...tileLayers(r)]

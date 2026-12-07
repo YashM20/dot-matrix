@@ -6,7 +6,7 @@
  */
 import { createMurmur, createTileRaster, drawMurmur, tileLayers, type Murmur, type TileGrid } from '../../../engine/life'
 import { worldAt } from '../../../engine/physics/world'
-import type { WidgetPreset } from '../../types'
+import { pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, surfaceFocus, tile, touch } from './shared'
 
 export const MURMUR_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
@@ -21,7 +21,7 @@ export const pondMurmur: WidgetPreset = {
   ],
   layers: ctx => {
     mainThread()
-    const s = worldAt(murmur.world, ctx.t, frameOf(ctx, 'murmur'))
+    const s = worldAt(murmur.world, ctx.t, frameOf(ctx, 'murmur'), pureDraw(ctx))
     drawMurmur(murmur, s, raster)
     return [caption('400 BIRDS'), ...surfaceFocus(ctx, 'murmur'), ...tileLayers(raster)]
   },

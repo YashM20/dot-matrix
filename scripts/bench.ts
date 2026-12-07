@@ -78,8 +78,9 @@ const VIEWPORT_CARDS = 20
 interface Row { id: string; animated: boolean; gpu: boolean; fps: number; layers: number; dots: number; visible: number; renderer: 'svg' | 'canvas'; mountMs: number; buildMs: number; sampleMs: number; frameMs: number; svgBytes: number }
 function benchCard(p: WidgetPreset): Row {
   const lf = withChrome(p), data = { ...p.defaults }
-  const run = (t: number) => { const a = performance.now(); const L = lf({ t, data }); const b = performance.now(); const d = sampleLayers(L, p.grid, p.style, theme); return { build: b - a, sample: performance.now() - b, L, d } }
-  const runInto = (t: number) => { const a = performance.now(); const L = lf({ t, data }); const b = performance.now(); sampleLayersInto(L, p.grid, p.style, theme); return { build: b - a, sample: performance.now() - b } }
+  // live frames, as DotCanvas sends them (with the card's grid): a call without one only draws (#565)
+  const run = (t: number) => { const a = performance.now(); const L = lf({ t, data, grid: p.grid }); const b = performance.now(); const d = sampleLayers(L, p.grid, p.style, theme); return { build: b - a, sample: performance.now() - b, L, d } }
+  const runInto = (t: number) => { const a = performance.now(); const L = lf({ t, data, grid: p.grid }); const b = performance.now(); sampleLayersInto(L, p.grid, p.style, theme); return { build: b - a, sample: performance.now() - b } }
   for (let i = 0; i < 3; i++) run(i / 12) // warm-up
   // a mount is a first frame: no repeated frame kept from the run before (src/engine/sampler/repeat.ts)
   const mount = Array.from({ length: RUNS }, () => { forgetFrames(); return run(0) })

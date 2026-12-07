@@ -73,7 +73,7 @@ const plural = (n: number, w: string) => `${n.toLocaleString('en-US')} ${w}${n =
 /** SUMMARY: what the card is made of, how many dots, what the controls change; glossary words are buttons. */
 /** The probed card's layers at its last sampled time; none if its layers throw. Outside the component for the compiler's sake (try/catch). */
 function layersOf(probe: CardProbe): Layer[] {
-  try { return probe.layers({ t: probe.stats.t, frame: 0, data: probe.data, grid: probe.grid }) } catch { return [] }
+  try { return probe.layers({ t: probe.stats.t, frame: 0, data: probe.data, grid: probe.grid, pure: true }) } catch { return [] }
 }
 
 function specText(preset: CardProbe['preset']): string {

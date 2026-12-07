@@ -5,7 +5,7 @@
  */
 import { createJelly, createTileRaster, drawJelly, tileLayers, type Jelly, type TileGrid } from '../../../engine/life'
 import { worldAt } from '../../../engine/physics/world'
-import type { WidgetPreset } from '../../types'
+import { pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, surfaceFocus, tile, touch } from './shared'
 
 export const JELLY_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
@@ -21,7 +21,7 @@ export const pondJelly: WidgetPreset = {
   credit: { by: ['Yoshiki Kuramoto'], title: 'Kuramoto model', source: 'https://en.wikipedia.org/wiki/Kuramoto_model', note: 'how the pulses drift into step' },
   layers: ctx => {
     mainThread()
-    const s = worldAt(jelly.world, ctx.t, frameOf(ctx, 'jelly'))
+    const s = worldAt(jelly.world, ctx.t, frameOf(ctx, 'jelly'), pureDraw(ctx))
     drawJelly(jelly, s, ctx.t, raster)
     return [caption('AURELIA'), ...surfaceFocus(ctx, 'jelly'), ...tileLayers(raster)]
   },

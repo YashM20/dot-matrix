@@ -18,7 +18,7 @@
 import type { Control, Pointer } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { hash01, smoothstep } from '../../engine/math'
-import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { caption } from '../captions'
 import { clear, marching, rr } from '../dot-controls'
 import {
@@ -111,9 +111,9 @@ const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerG
 function input(ctx: WidgetContext, still: boolean): number {
   if (IN_WORKER) throw new Error('the wind tunnel keeps its wing on the main thread')
   const rm = !!ctx.reducedMotion, clocked = !still, t = ctx.t, keys = keysOf(ctx)
-  // a call with no grid is not the live card (the label's describe() in an idle callback, the wallpaper export): it
+  // a pure draw is not the live card (the label's describe() in an idle callback, the wallpaper export, X-ray): it
   // draws the wing as it is and leaves the input alone, so it never lifts a held press, puffs or moves the wing
-  if (!ctx.grid) return S.own || S.back ? S.a : loopAngle(still ? STILL_T : t)
+  if (pureDraw(ctx)) return S.own || S.back ? S.a : loopAngle(still ? STILL_T : t)
   // t = 0 while the clock runs is a probe (a form switch): change nothing; a visitor's wing stays where it is, else the loop's
   if (clocked && t === 0 && S.lastT > .5) return S.own || S.back ? S.a : loopAngle(0)
   if (clocked) {

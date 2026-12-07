@@ -16,7 +16,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
-import { TILE, layer, layoutFor, type WidgetContext } from '../types'
+import { TILE, layer, layoutFor, pureDraw, type WidgetContext } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { clamp, hash01 } from '../../engine/math'
 import { BAGS, bagDensity, coarseOf, stepAt, type Bag, type Box } from './mosaic-xray-bags'
@@ -307,7 +307,9 @@ export const xrayControls: Control[] = [
 
 /** The card below its label row: input, the belt, focus rings. */
 export function xrayLayers(ctx: WidgetContext): Layer[] {
-  const { s, running } = xrayInput(ctx), clock = ctx.reducedMotion ? 0 : ctx.t
+  // a pure draw (#565: describe(), an export, X-ray) reads the belt as it stands and takes no input
+  const rm = !!ctx.reducedMotion, { s, running } = pureDraw(ctx) ? { s: beltTime(ctx, rm), running: rm ? S.run !== null || S.wait : !S.paused } : xrayInput(ctx)
+  const clock = rm ? 0 : ctx.t
   const up = ui(ctx, 'clear').focus ? newestUp(s) : undefined
   return [
     ...beltLayers(s, S.cleared, running),
