@@ -165,7 +165,7 @@ export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise
   // ── L1.3 glyph tiles ────────────────────────────────────────────────────────────────────────────
   {
     const alphabets: Alphabet[] = [EDGE3, RAMP3, SHAPE3, QUAD4, RAMP4, FONT57]
-    const selfMatch = alphabets.every(a => a.glyphs.every((g, k) => {
+    const selfMatch = alphabets.every(a => a.glyphs.every((_g, k) => {
       const m = matchTile(a, a.desc.subarray(k * 16, k * 16 + 16))
       return m.index <= k && a.desc.subarray(m.index * 16, m.index * 16 + 16).every((v, i) => v === a.desc[k * 16 + i])
     }))

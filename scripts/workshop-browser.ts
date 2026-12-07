@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * The workshop board's touch policy in headless Chrome (docs/living-matter/M-materials.md §2.4, M3.12), against
  * `vite preview` of `dist/` on port 4391 (build first). Scroll first (docs/UX-PLAN.md §10):

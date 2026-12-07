@@ -6,6 +6,7 @@ import { likesConfig } from '../../api/_lib/config'
 import { release, type Deps } from '../../api/_lib/likes'
 import { MemoryStore } from '../../api/_lib/memory'
 import { handle, type Route } from '../../api/_lib/routes'
+export type { Route }
 import { SEED_KEYS, WIDGET_UIDS, programKey } from '../../api/_lib/gen/site.mjs'
 
 export const ORIGIN = 'https://matrix.test'
@@ -48,7 +49,9 @@ export const freshKey = () => `k${String(++keySeq).padStart(8, '0')}`
 /** A browser: its IP, its voter cookie (after `remember`), and like / unlike / counts helpers. */
 export class Browser {
   cookie = ''
-  constructor(public w: World, public ip = '203.0.113.7') {}
+  w: World
+  ip: string
+  constructor(w: World, ip = '203.0.113.7') { this.w = w; this.ip = ip }
   private keep(res: Response) {
     const c = res.headers.get('set-cookie')
     if (c) this.cookie = /Max-Age=0/.test(c) ? '' : c.split(';')[0]

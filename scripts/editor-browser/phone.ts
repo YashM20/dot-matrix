@@ -24,7 +24,7 @@ export async function landscape() {
     const dock = (await h.rect('.ed-dock'))!, bar = (await h.rect('.ed-selbar'))!, top = (await h.rect('.ed-top'))!
     const small = await p.js<string[]>(`[...document.querySelectorAll('.ed-dock button, .ed-top button, .ed-selbar button')].filter(b => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 }).map(b => b.getAttribute('aria-label'))`)
     check('landscape: the dock (left) and the selection bar (right) share the bottom row without overlapping; every target ≥ 44 px and uncovered', near(dock.b, bar.b, 2) && dock.r <= bar.x && dock.x >= 0 && bar.r <= W && dock.y > top.b && !small.length && await h.uncovered('.ed-dock button') && await h.uncovered('.ed-selbar button') && await h.uncovered('.ed-top button'), JSON.stringify({ dock, bar, small }))
-    check('landscape: no horizontal overflow; the site bar steps aside', await p.js(`document.documentElement.scrollWidth <= ${W}`) && await p.js<boolean>(`[...document.querySelectorAll('.tabbar, .topbar')].every(e => getComputedStyle(e).display === 'none')`))
+    check('landscape: no horizontal overflow; the site bar steps aside', await p.js<boolean>(`document.documentElement.scrollWidth <= ${W}`) && await p.js<boolean>(`[...document.querySelectorAll('.tabbar, .topbar')].every(e => getComputedStyle(e).display === 'none')`))
     await p.shot(join(out, 'landscape-01-open.png'))
     const [f0] = await h.frameIds(), a = (await h.frameRect(f0))!
     await p.tap(...mid(a)); await sleep(300)

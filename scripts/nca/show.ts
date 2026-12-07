@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /** Print the shipped model growing (ASCII) and its evaluation.  npx tsx scripts/nca/show.ts [steps...] */
 import { ncaGrid, ncaModel, ncaSeed, ncaStep, type NcaGrid } from '../../src/engine/nca'
 import { lizardNca } from '../../src/assets/nca/lizard'

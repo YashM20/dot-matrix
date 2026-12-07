@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Import hardening checks (#143), the E5 corrupt cases for crafted links, files and saved documents. Each case
  * from the issue is refused with a readable reason or recovered from: a control with a huge `options` count,

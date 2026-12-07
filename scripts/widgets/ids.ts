@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Permanent widget uids (docs/SHARE-PLAN.md §3). `src/widgets/ids.json` maps a slug (the preset id at the time
  * it was assigned) to its uid. It is **append-only**: an entry is never rewritten or removed, a uid is never

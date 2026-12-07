@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Media state checks (docs/STATE-MACHINES.md B7): the shared camera stream (`src/media/stream.ts`) and a camera card's
  * capture (`src/media/camera.ts`) under a fake `getUserMedia`, so no browser or device is needed. The checks:

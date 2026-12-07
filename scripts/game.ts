@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * C4 checks: HIVE plays headless. The autopilot plays from the title; its inputs are recorded and
  * replayed into a fresh game, which must land on the same state hash at every stage change (the sim

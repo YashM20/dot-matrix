@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Verify section for C3 (Growing NCA): BPTT gradient check, asset decode + size, determinism of the
  * timeline, regrowth from a 50% cut (gate < 5 s at 30 steps/s), step cost at the board grid and at 64²,

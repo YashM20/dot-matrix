@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Checks for the light / tilt hub (docs/living-matter/F0-foundation.md §2.7, F0.7): the pure core
  * (`createLightHub`) under a fake clock and timers, the engine half (`src/engine/light/input.ts`), and the

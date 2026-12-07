@@ -61,7 +61,7 @@ export async function liveInputChecks(assert: Assert) {
     const good = src.snapshot().data.wxTemp
     await f.advance(60_000)
     const after = src.snapshot()
-    src.push({ hourly: 'nope' })
+    src.push({ hourly: 'nope' } as never)
     assert('live inputs: weather source fed a malformed response stays offline on the fixture; an oversized one after a good one keeps the good value (cached)',
       first.status === 'offline' && first.data.wxTemp === src.fixture.wxTemp && good === cur.temperature_2m && after.status === 'cached' && after.data.wxTemp === good && src.snapshot().data.wxTemp === good, `${first.status} → ${after.status}`)
     off()
@@ -87,7 +87,7 @@ export async function liveInputChecks(assert: Assert) {
     const f = fakeEnv([() => ok({ contributions: [{ ...day, count: 'many' }] }), () => ok('nope')])
     const src = contribSource({ user: 'someone' }, f.env)
     const off = src.subscribe(() => {}); await f.advance(0)
-    src.push({ user: 'someone', days: big(GH_MAX_DAYS + 1, day) })
+    src.push({ user: 'someone', days: big(GH_MAX_DAYS + 1, day) as never })
     assert('live inputs: a malformed proxy falls back to events; both malformed → the fetch rejects and the card stays offline on the fixture',
       viaEvents.days.length === 1 && viaEvents.days[0].count === 2 && err instanceof ShapeError && src.snapshot().status === 'offline' && src.snapshot().data.ghGrid === src.fixture.ghGrid)
     off()

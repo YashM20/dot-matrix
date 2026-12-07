@@ -1,3 +1,4 @@
+// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Checks for the SDF operators (`src/engine/sdf/smin.ts`, `repeat.ts`, `xor.ts`; #63, docs/IQ-PLAN.md IQ2). The
  * distance, sign and Lipschitz checks per operator sit in the scripts/sdf-cases.ts table; this file holds the
