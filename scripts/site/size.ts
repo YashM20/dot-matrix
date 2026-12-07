@@ -9,6 +9,8 @@
  *                                                  its static imports) and, per board, the chunks a card's first
  *                                                  request adds (the worker loads one board chunk at a time)
  *   npx tsx scripts/site/size.ts --check         → exit 1 over budget (the 150 kB backstop)
+ *   npx tsx scripts/site/size.ts --page widget/timer  → the hints of that built page (`dist/<page>/index.html`), e.g. a
+ *                                                  widget page's card-page and board chunks (#540)
  *   npx tsx scripts/site/size.ts --modules 40    → also the 40 biggest first-load source modules (default 30), from the
  *                                                  build's module report (size-modules.ts); CI prints them every build
  *
@@ -36,7 +38,7 @@ const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? ar
 const num = (name: string) => { const v = opt(name); if (v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n)) throw new Error(`${name} wants a number in kB, got "${v}"`); return n }
 
 /** First-load closure (and the worker's initial load) of one build. */
-function measure(dist: string, board?: string) {
+function measure(dist: string, board?: string, page?: string) {
   const html = readFileSync(join(dist, 'index.html'), 'utf8'), assets = join(dist, 'assets')
   const entry = /<script type="module"[^>]*src="\/assets\/([^"]+\.js)"/.exec(html)?.[1]
   if (!entry) throw new Error(`no entry script in ${dist}/index.html (run pnpm build first)`)
@@ -57,8 +59,10 @@ function measure(dist: string, board?: string) {
     if (chunk) roots.push(chunk); else console.log(`(no separate chunk for ${board}: it ships in the entry)`)
   }
   const files = [...closure(roots)].sort().map(f => ({ f, kb: gz(f) / 1024 }))
-  // the page's cold-load hints beyond that closure (the board page's own HTML for --board)
-  const pageHtml = board && existsSync(join(dist, board, 'index.html')) ? readFileSync(join(dist, board, 'index.html'), 'utf8') : html
+  // the page's cold-load hints beyond that closure (the board page's own HTML for --board, any built page for --page)
+  const pageFile = page ? join(dist, page, 'index.html') : board ? join(dist, board, 'index.html') : ''
+  if (page && !existsSync(pageFile)) throw new Error(`--page ${page}: no ${pageFile}`)
+  const pageHtml = pageFile && existsSync(pageFile) ? readFileSync(pageFile, 'utf8') : html
   const inClosure = new Set(files.map(x => x.f))
   const hints = [...pageHtml.slice(0, pageHtml.indexOf('</head>')).matchAll(/<link rel="modulepreload"[^>]*href="\/assets\/([^"]+\.js)"/g)].map(m => m[1]).filter(f => !inClosure.has(f))
   // the sample worker: what loads before it answers, then per board what one card's first request adds
@@ -86,13 +90,13 @@ function boardModules() {
     .map(m => ({ id: m[1], name: stubs.get(m[2]) ?? m[2].split('/').pop()! }))
 }
 
-const dist = opt('--dist') ?? 'dist', board = opt('--board'), showWorker = args.includes('--worker'), check = args.includes('--check')
-const m = measure(dist, board)
+const dist = opt('--dist') ?? 'dist', board = opt('--board'), page = opt('--page'), showWorker = args.includes('--worker'), check = args.includes('--check')
+const m = measure(dist, board, page)
 for (const { f, kb } of m.files) console.log(`  ${f.padEnd(40)} ${kb.toFixed(2)} kB gz`)
 console.log(`first-load JS${board ? ` (${board})` : ''}: ${m.total.toFixed(2)} kB gz in ${m.files.length} file(s), budget ${BUDGET_KB}; CSS ${m.cssKb.toFixed(2)} kB gz`)
 if (m.hints.length) {
   for (const f of m.hints) console.log(`  + ${f.padEnd(38)} ${(gzipSync(m.read(f), { level: 9 }).length / 1024).toFixed(2)} kB gz`)
-  console.log(`cold-load hints (#348): +${m.hintsKb.toFixed(2)} kB gz in ${m.hints.length} file(s), fetched beside first load (${(m.total + m.hintsKb).toFixed(2)} kB gz together); not in the budget, they loaded one round trip later before`)
+  console.log(`cold-load hints (#348)${page ? ` on /${page}/` : ''}: +${m.hintsKb.toFixed(2)} kB gz in ${m.hints.length} file(s), fetched beside first load (${(m.total + m.hintsKb).toFixed(2)} kB gz together); not in the budget, they loaded one round trip later before`)
 }
 // which source modules make up first load: each module's own gzip size, scaled so a chunk's modules add up to its real
 // gzip size. Needs this build's module report (absent for a `--dist` build made elsewhere: then nothing prints).

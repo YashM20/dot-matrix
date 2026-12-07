@@ -2,7 +2,7 @@
 
 <!-- VISUAL: kind=card · what=pond-koi · notice=six koi swim across a pond of glyph tiles, turning as they steer -->
 
-For the foundation of fields, samplers and dot rendering, see [build-your-own-dot-engine.md](build-your-own-dot-engine.md).
+For the foundation of fields, samplers and dot rendering, see the tutorial [Build your own dot engine](build-your-own-dot-engine.md).
 
 Digital generative art often looks cold and detached from the physical world. Polygons clip without resistance, and random numbers change on every refresh. A physical surface behaves differently. Water holds momentum, living organisms navigate around boundaries, fabric catches light along woven threads, and touched surfaces slowly settle back to rest.
 

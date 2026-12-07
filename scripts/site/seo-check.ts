@@ -42,16 +42,19 @@ const CASES: [path: string, want: string, view?: (v: ReturnType<typeof viewFromU
   ['/', 'index.html', v => v.view === 'EXPLORE' && v.all], ['/index.html', 'index.html'], ['/browse', '→ /'], ['/browse/', '→ /'], ['/about', 'about/index.html', v => v.view === 'ABOUT'], ['/about/', 'about/index.html', v => v.view === 'ABOUT'], ['/About/', 'about/index.html', v => v.view === 'ABOUT'], ['/ABOUT', 'about/index.html', v => v.view === 'ABOUT'], ['/?about', '→ /about/'], ['/index.html?about', '→ /about/'], ['/?skin=crt', 'index.html'],
   ...boardIds.flatMap(id => [[`/${id}/`, `${id}/index.html`], [`/${id}`, `${id}/index.html`]] as [string, string][]),
   ...Object.entries(boardAliases).flatMap(([a, to]) => [[`/${a}`, `→ /${to}/`], [`/${a}/`, `→ /${to}/`]] as [string, string][]),
-  ...widgets.flatMap(w => [[w.url, `widget/${w.slug}/index.html`], [`/widget/${w.uid}/`, `widget/${w.uid}/index.html`], [`/${w.uid}/`, `${w.uid}/index.html`]] as [string, string][]),
-  [`/widget/${sample.slug}`, 'index.html', v => v.widget?.key === sample.slug], [`/${sample.uid}`, 'index.html', v => v.widget?.key === sample.uid],
+  // every card's page, by slug and uid, with and without the trailing slash: each serves its own built page (#540)
+  ...widgets.flatMap(w => [w.slug, w.uid].flatMap(k => [[`/widget/${k}/`, `widget/${k}/index.html`], [`/widget/${k}`, `widget/${k}/index.html`]]).concat([[`/${w.uid}/`, `${w.uid}/index.html`]]) as [string, string][]),
+  [`/widget/${sample.slug}`, `widget/${sample.slug}/index.html`, v => v.widget?.key === sample.slug], [`/${sample.uid}`, 'index.html', v => v.widget?.key === sample.uid],
   // the glyph board became lock: its old card links redirect in one hop to the card's canonical page
   ...(lock ? [`/widget/glyph-${lock.slug.slice(5)}/`, `/widget/glyph-${lock.slug.slice(5)}`].map(p => [p, `→ /widget/${lock.slug}/`]) as typeof CASES : []),
   // a renamed card (cardAliases, e.g. sq-tetris → sq-stack, #188): its old link redirects in one hop to the new page
   ...Object.entries(cardAliases).flatMap(([old, to]) => [[`/widget/${old}/`, `→ /widget/${to}/`], [`/widget/${old}`, `→ /widget/${to}/`]] as typeof CASES),
   // retired cards (#364): their slug and uid links redirect in one hop to the board they lived on
   ...Object.entries(removedCards).flatMap(([slug, [uid, board]]) => [`/widget/${slug}/`, `/widget/${uid}`, `/${uid}`].map(p => [p, `→ /${board}/`]) as typeof CASES),
-  ['/ab12cd34', 'index.html', v => v.widget?.key === 'ab12cd34'], ['/@acme/widget/timer/', 'index.html', v => v.widget?.scope === 'acme'],
-  ['/blog', 'blog/index.html'], ['/blog/', 'blog/index.html'], ...POSTS.map(p => [postPath(p.slug), `blog/${p.slug}/index.html`] as [string, string]),
+  ['/ab12cd34', 'index.html', v => v.widget?.key === 'ab12cd34'],
+  ['/blog', 'blog/index.html'], ['/blog/', 'blog/index.html'], ...POSTS.flatMap(p => [[postPath(p.slug), `blog/${p.slug}/index.html`], [`/blog/${p.slug}`, `blog/${p.slug}/index.html`]] as [string, string][]),
+  // no soft 404s (#540): a card or post that does not exist gets the 404 page, not the app's shell with a 200
+  ...['/widget/nope/', '/widget/nope', '/widget/ab12cd34/', '/@acme/widget/timer/', '/blog/nope/', '/blog/nope', '/blog/nope/x'].map(p => [p, '404'] as [string, string]),
   ['/essay', '→ /blog/dot-matrix-essay/'], ['/essay/', '→ /blog/dot-matrix-essay/'], ['/essay.html', '→ /blog/dot-matrix-essay/'],
   ['/lab', 'lab/index.html'], ['/lab/', 'lab/index.html'], ['/lab/motion-lab.html', 'lab/motion-lab.html'],
   ['/privacy', 'privacy.html'], ['/privacy/', 'privacy.html'], ['/terms', 'terms.html'], ['/terms/', 'terms.html'],

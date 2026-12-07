@@ -1,0 +1,2 @@
+visitor: Two guides, Field IR cookbook and Behind the boards, now have their own header images, and a link to a card or post that doesn't exist shows the 404 page.
+engineering: SEO phase A technical items (#540): unknown /widget/ and /blog/ paths return a real 404 (seo-check covers both), the two guides get engine-drawn hero and social images, widget pages modulepreload the card page and board chunks, the probes build sets SITE_URL for Lighthouse, and seo-audit drops the removed browse page.

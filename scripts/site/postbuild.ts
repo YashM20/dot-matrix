@@ -18,8 +18,8 @@
  *    (`og:image:alt`, `twitter:image:alt`) comes from `public/og/blog/alt.json`.
  * 5. The lab page (`src/lab/experiments.ts`): `dist/lab/index.html` from `dist/lab.html`, with its meta and JSON-LD.
  * 6. ABOUT (#318): `dist/about/index.html`, a copy of `dist/index.html` with its own title, description and canonical.
- * 7. Cold-load hints (#348, scripts/site/preload.ts): `/` and each board page name the lazy chunks they are sure to
- *    need as `<link rel="modulepreload">`, so those start with the main bundle.
+ * 7. Cold-load hints (#348, scripts/site/preload.ts): `/`, each board page and each widget page (#540) name the lazy
+ *    chunks they are sure to need as `<link rel="modulepreload">`, so those start with the main bundle.
  *
  * Widget OG images are cached in `node_modules/.cache/dot480-og` (or `OG_CACHE`), keyed by the OG renderer's source and
  * the card's golden hashes: a cold run renders all of them (~2 min), a warm one copies.
@@ -44,7 +44,7 @@ import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardLabel } from '../../src/widgets/manifest'
 import type { WidgetMeta } from '../../src/widgets/meta'
 import { widgetIndex } from '../widgets/meta'
-import { BROWSE_MODULE, CHUNK_GRAPH, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
+import { BROWSE_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
 
 const DIST = 'dist'
 const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -109,7 +109,7 @@ export function blogPages() {
     '@context': 'https://schema.org', '@type': 'CollectionPage', name: BLOG.title, description: BLOG.dek, url: origin + index.path, image: origin + index.image,
     hasPart: POSTS.map(p => ({ '@type': 'BlogPosting', headline: p.title, url: origin + postPath(p.slug), datePublished: p.date })),
   })
-  // blog.html is the fallback for any /blog/ path (vercel.json), so only the index's own page preloads the index's hero
+  // blog.html is the bare entry (its own URL, and the dev server's fallback), so only the index's own page preloads the index's hero
   writeFileSync(file, withMeta(html, index, [listLd])); page('blog', withMeta(html, index, [...preload(BLOG.slug), listLd]))
   for (const p of POSTS) {
     const m: PageMeta = { title: `${p.title} · Matrix blog`, description: p.dek, path: postPath(p.slug), image: social(p.slug), imageAlt: imageAlt(p.slug) }
@@ -139,14 +139,17 @@ export function labPage() {
  * Step 7: the hint tags for `/` (ALL's chunk and the boards of its first row) and for one board's page, from the build's
  * chunk graph. Without the graph (postbuild run on a build made elsewhere) no page gets hints; perf-check.ts fails then.
  */
-export function coldHints(html: string): { home: string[]; board: (id: string) => string[] } {
+export function coldHints(html: string): { home: string[]; board: (id: string) => string[]; widget: (board: string) => string[] } {
   const entry = entryOf(html)
-  if (!existsSync(CHUNK_GRAPH) || !entry) { console.warn(`site: no ${CHUNK_GRAPH}, so no cold-load hints`); return { home: [], board: () => [] } }
+  if (!existsSync(CHUNK_GRAPH) || !entry) { console.warn(`site: no ${CHUNK_GRAPH}, so no cold-load hints`); return { home: [], board: () => [], widget: () => [] } }
   const g = readGraph(), mods = boardModules(), mod = (id: string) => mods.get(id) ?? (() => { throw new Error(`preload: no loader for board ${id}`) })()
   const lead = leadBoards()
   const home = hintTags(pageHints(g, entry, [BROWSE_MODULE, ...lead.map(mod)]))
   console.log(`site: cold-load hints, / has ${home.length} (ALL + ${lead.join(', ')})`)
-  return { home, board: id => hintTags(pageHints(g, entry, [mod(id)])) }
+  // a card's page: the card page's chunk and the card's board (one list per board, shared by its cards)
+  const byBoard = new Map<string, string[]>()
+  const widget = (id: string) => byBoard.get(id) ?? byBoard.set(id, hintTags(pageHints(g, entry, [WIDGET_PAGE_MODULE, mod(id)]))).get(id)!
+  return { home, board: id => hintTags(pageHints(g, entry, [mod(id)])), widget }
 }
 
 export function postbuild({ og = true } = {}) {
@@ -159,7 +162,7 @@ export function postbuild({ og = true } = {}) {
   console.log(`site: ${boards.length} board pages${origin ? ` (${origin})` : ' (relative URLs: set SITE_URL for absolute og:image)'}`)
   const t0 = performance.now(), widgets = widgetIndex()
   for (const w of widgets) {
-    const m = widgetPageMeta(w), html = withMeta(index, m, widgetHead(w, m))
+    const m = widgetPageMeta(w), html = withHints(withMeta(index, m, widgetHead(w, m)), hints.widget(w.board))
     page(join('widget', w.slug), html); page(join('widget', w.uid), html); page(w.uid, html)
   }
   writeFileSync(join(DIST, 'widgets.json'), JSON.stringify({ version: 1, origin: origin || undefined, widgets }))

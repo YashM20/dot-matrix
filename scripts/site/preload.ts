@@ -4,7 +4,8 @@
  * the main bundle instead of one round trip after it runs:
  *  - `/` (ALL) needs the grid's chunk and the chunks of the boards its first row draws (`STILL_LEAD`,
  *    src/components/browse/data.ts): those cards mount at load on every screen size;
- *  - `/<board>/` needs that board's chunk.
+ *  - `/<board>/` needs that board's chunk;
+ *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540).
  * Each root brings the chunks it imports statically, minus what the entry already loads (Vite preloads those itself).
  * Nothing speculative: a board the visitor might open next is the runtime prefetch's job (#346).
  *
@@ -36,6 +37,10 @@ export function boardModules(manifest = readFileSync('src/widgets/manifest.ts', 
 
 /** ALL's own chunk: the root of the `/` page's hints, with the boards of its first row. */
 export const BROWSE_MODULE = 'src/components/browse/Browse'
+/** The card page's own chunk (App.tsx's lazy WidgetPage): a widget page's hints are it and the card's board (#540). */
+export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
+/** The board a prebuilt widget page shows, from its `<meta name="dot480:widget" data-board>` (postbuild.ts). */
+export const widgetBoardOf = (html: string) => /<meta name="dot480:widget"[^>]*data-board="([\w-]+)"/.exec(html)?.[1]
 /** The boards ALL's first row draws (`STILL_LEAD`), in order. */
 export const leadBoards = (): string[] => [...new Set(STILL_LEAD.map(slug => catalog.find(r => r[0] === slug)?.[2] ?? ''))].filter(Boolean)
 
