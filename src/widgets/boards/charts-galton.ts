@@ -46,11 +46,11 @@ type Mode = 'attract' | 'play'
 const S = {
   mode: 'attract' as Mode, base: -START, lastT: 0, inputT: 0, wait: 0, run: emptyRun(), seed: 100, n: 0, drip: 0, pourNext: 0, busy: -Infinity,
   drag: 0, touches: new Map<number | string, Touch>(), taps: new Set<string>(), key: null as null | { t0: number; pour: boolean }, held: false,
-  p: .5, tilt: 0, bin: 6, pickT: -Infinity,
+  p: .5, tilt: 0, bin: 6, pickT: -Infinity, behind: false,
 }
 /** Back to the attract loop (tests, a restarted clock). */
 export function resetGalton() {
-  Object.assign(S, { mode: 'attract', base: -START, lastT: 0, inputT: 0, wait: 0, run: emptyRun(), seed: 100, n: 0, drip: 0, pourNext: 0, busy: -Infinity, drag: 0, key: null, held: false, p: .5, tilt: 0, bin: 6, pickT: -Infinity })
+  Object.assign(S, { mode: 'attract', base: -START, lastT: 0, inputT: 0, wait: 0, run: emptyRun(), seed: 100, n: 0, drip: 0, pourNext: 0, busy: -Infinity, drag: 0, key: null, held: false, p: .5, tilt: 0, bin: 6, pickT: -Infinity, behind: false })
   S.touches.clear(); S.taps.clear()
 }
 export const galtonMode = (): Mode => S.mode
@@ -97,13 +97,15 @@ function input(ctx: WidgetContext, t: number, clocked: boolean): { acted: boolea
     if (s) { if (s.moved <= 2 && !s.pour) drops++; S.touches.delete(p.id); S.taps.add(key); acted = true }
     else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key) && inside(UPPER, p.x, p.y)) { drops++; S.taps.add(key); acted = true }
   }
-  // a touch gone without a frame of its lift (a still samples only on a change) still counts as a tap, once; one last
-  // seen over a second ago is left over (the card unmounted mid-press) and goes without a drop
+  // A touch missing from a frame. On a clocked frame it is no lift (a real lift arrives as `up`); a frame drawn without
+  // pointers (the X-ray overlay) leaves it, and only one unseen for a second (the card unmounted mid-press) goes,
+  // without a drop. On a still, which samples only on a change, a touch gone without a frame of its lift is a tap, once
   for (const [id, s] of S.touches) {
     if (seen.has(id)) continue
     const fresh = t - s.seen <= 1 && t >= s.seen
-    if (fresh && s.moved <= 2 && !s.pour) drops++
-    S.touches.delete(id); S.taps.add(`${id}:${s.tDown}`); acted ||= fresh
+    if (clocked && fresh) continue
+    if (!clocked && fresh && s.moved <= 2 && !s.pour) { drops++; acted = true }
+    S.touches.delete(id); S.taps.add(`${id}:${s.tDown}`)
   }
   if (S.taps.size > 32) S.taps.clear()
   // Enter (a short press) drops, a held Space pours. A pointer's press sets the same value, so only a key counts here
@@ -157,7 +159,13 @@ function frame(ctx: WidgetContext): Layer[] {
   }
   // t = 0 while the clock runs is a probe (a form switch): draw, change nothing
   if (t === 0 && S.lastT > .5) return paint(ctx, S.mode === 'play' ? sceneAt(S.run, S.lastT) : sceneOf(attractAt(0, S.p, S.base)), 0, rm)
-  if (t < S.lastT - .5) resetGalton()
+  // a frame behind the board's clock (the X-ray inspector draws at a time it refreshes once a second) only draws; two in a
+  // row well behind mean the clock went back (a scrub, a restart), and the board starts over
+  if (t < S.lastT) {
+    if (!S.behind || t >= S.lastT - .5) { S.behind = true; return S.mode === 'play' ? paint(ctx, sceneAt(S.run, S.lastT), S.lastT, rm) : paint(ctx, sceneOf(attractAt(t, S.p, S.base)), t, rm) }
+    resetGalton()
+  }
+  S.behind = false
   if (S.wait > 0) {
     // the first clocked frame after a drop from a still: the run's clock moves to the host's, and the balls fall now
     const off = t - S.lastT

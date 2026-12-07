@@ -13,7 +13,10 @@
  * - Probes (a frame with no grid: `describe()`, an export, the goldens): a press, then `describe()`, then the lift drops
  *   exactly one red ball; a hold or a held Space through `describe()` still pours, with no red; a drag through it drops
  *   nothing; a probe at t = 0 is the golden's t = 0 frame whatever the game, and a sweep of probes changes nothing. A
- *   touch left over from an unmounted card drops nothing.
+ *   touch left over from an unmounted card drops nothing, and a lift that lingers as `up` is one tap.
+ * - X-ray frames (a grid, no pointers, or a time a second stale): a hold through them still pours with no red ball and
+ *   the game stays; two frames well behind (the clock went back) start the board over. The tilt ring clears its
+ *   neighbours.
  * - Reduced motion: one still of the finished bell; a drop runs `playing` until its ball lands, then a still again.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Runs as the `galton` group of `pnpm verify` (scripts/verify/groups.ts); also alone: `pnpm exec tsx scripts/charts-galton.ts`.
@@ -110,6 +113,12 @@ export function galtonChecks(assert: Assert): void {
   let air = Infinity
   for (const c of corners) for (const q of board) air = Math.min(air, Math.hypot(c.x - q.x, c.y - q.y) / pitch)
   assert('galton: the corner readouts stay clear of the pegs and the funnel (3 cells of air)', air >= 3, `nearest ${air.toFixed(1)} cells`)
+  // the tilt control's focus ring: a box in the right corner, clear of the pegs and of "% RIGHT", inside the card
+  const ringLayer = drawGalton({ ...base, pick: -1, focus: { drop: false, tilt: true, bin: false } }).at(-1)!
+  const ring = lit(sampleLayers([ringLayer], card.grid, card.style, dot480)), text = lit(sampleLayers(readouts({ ...base, pick: -1 }).slice(0, -2), card.grid, card.style, dot480))
+  const gap = (a: DotInstance[], b: DotInstance[]) => { let m = Infinity; for (const c of a) for (const q of b) m = Math.min(m, Math.hypot(c.x - q.x, c.y - q.y) / pitch); return m }
+  const inCard = ring.every(d => d.x / pitch <= card.grid.cols - .5)
+  assert('galton: the tilt focus ring is a box clear of the pegs and the readouts, inside the card', gap(ring, board) >= 2 && gap(ring, text) >= 2 && inCard, `pegs ${gap(ring, board).toFixed(1)}, text ${gap(ring, text).toFixed(1)} cells`)
 
   // the finished board (the golden and the reduced-motion still) keeps balls in the funnel, so it reads as a hopper
   const finished = lit(sampleLayers(drawGalton({ ...base, waiting: 0, pick: -1 }), card.grid, card.style, dot480))
@@ -195,6 +204,33 @@ export function galtonChecks(assert: Assert): void {
   const u0 = galtonState().red
   frame(6)
   assert('galton: a touch left over from an unmounted card drops nothing', galtonState().red === u0, `${galtonState().red - u0} red`)
+  // a lift whose pointer lingers as `up` for several frames is one tap
+  resetGalton()
+  let lt = 1
+  frame(lt)
+  frame(lt += .03, { pointers: [ptr(72, 40, true, 1.03)] })
+  const l0 = galtonState().red
+  for (let i = 0; i < 4; i++) frame(lt += 1 / 30, { pointers: [ptr(72, 40, false, 1.03, true)] })
+  assert('galton: a lift that lingers as `up` for four frames drops one red ball', galtonState().red === l0 + 1, `${galtonState().red - l0} red`)
+
+  // ── frames from the X-ray overlay and inspector: a grid, no pointers, or a time a second stale ──
+  resetGalton()
+  let xt = 1
+  frame(xt)
+  const held0 = xt += .03
+  frame(xt, { pointers: [ptr(72, 50, true, held0)] })
+  const xr0 = galtonState().red, xd0 = galtonState().drops
+  for (let i = 0; i <= 45; i++) { xt += 1 / 30; frame(xt, i % 5 === 4 ? {} : { pointers: [ptr(72, 50, true, held0)] }) }
+  frame(xt += 1 / 30, { pointers: [ptr(72, 50, false, held0, true)] })
+  assert('galton: a hold through frames drawn without pointers still pours, with no red ball', galtonState().drops - xd0 >= 25 && galtonState().red === xr0, `${galtonState().drops - xd0} balls, ${galtonState().red - xr0} red`)
+  const sd0 = galtonState().drops, sr0 = galtonState().red, held1 = xt + .03
+  for (let i = 0; i <= 45; i++) { xt += 1 / 30; frame(xt, { pointers: [ptr(72, 50, true, held1)] }); if (i % 15 === 7) frame(xt - .8) }
+  frame(xt += 1 / 30, { pointers: [ptr(72, 50, false, held1, true)] })
+  assert('galton: a frame 0.8 s stale between live ones keeps the game, and a held touch still pours', galtonMode() === 'play' && galtonState().drops - sd0 >= 25 && galtonState().red === sr0, `${galtonState().mode}, ${galtonState().drops - sd0} balls, ${galtonState().red - sr0} red`)
+  const back = xt - 3
+  frame(back); frame(back + 1 / 30)
+  const scrubbed = galtonMode(), b1 = hash(frame(back + 1))
+  assert('galton: the clock going back (two frames well behind) starts the board over, and it runs on', scrubbed === 'attract' && b1 !== hash(frame(back + 2)))
 
   // ── reduced motion ──
   resetGalton()
