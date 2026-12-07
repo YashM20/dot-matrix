@@ -62,11 +62,12 @@ export function mapKp(raw: unknown): Data {
   return out
 }
 /**
- * Fixture: three days up to the slot from 09:00 UTC on 1 Jan 2026 (the golden clock). A quiet start, a storm a day
- * and a half ago that peaks at 7 (the red fringe shows there), and an active night now at 5.
+ * Fixture: three days up to the slot from 09:00 UTC on 1 Jan 2026 (the golden clock). A quiet start at 0.67, an
+ * unsettled night a day and a half ago, a lull at 2, then a sudden storm: 7 three hours ago (the red fringe shows
+ * there) and 5 now. Shots reach each with one slider key: Home (0.67), PageDown (2) and the left arrow (7).
  */
 export const KP_FIXTURE_END = Date.UTC(2026, 0, 1, 9) / 1000
-const FIXTURE_KP = [2, 1, .67, 1.33, 2, 1.67, 2.33, 3, 3.67, 4.33, 5.67, 6.67, 7, 6.33, 5, 4.33, 3.67, 3.33, 4, 4.67, 4.33, 5, 5.33, 5]
+const FIXTURE_KP = [.67, 1, 1.33, 1, 1.67, 2, 2.33, 3, 3.67, 4.33, 4.67, 4, 3.33, 3, 2.67, 3, 3.67, 3.33, 2.67, 2.33, 2, 2, 7, 5]
 export const KP_FIXTURE = FIXTURE_KP.map((Kp, i) => ({
   time_tag: new Date((KP_FIXTURE_END - (KP_SLOTS - 1 - i) * 3 * 3600) * 1000).toISOString().slice(0, 19), Kp, a_running: 0, station_count: 8,
 }))
