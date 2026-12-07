@@ -2,7 +2,7 @@
 
 <!-- VISUAL: kind=card · what=ir-ripple · notice=concentric wave rings radiate from the center from a single formula -->
 
-For the foundation of fields, samplers and dot rendering, see [build-your-own-dot-engine.md](build-your-own-dot-engine.md).
+For the foundation of fields, samplers and dot rendering, see the tutorial [Build your own dot engine](build-your-own-dot-engine.md).
 
 A formula playground lets someone change a line and see what it does. When that code runs in an open browser tab, running user input safely is essential.
 

@@ -9,7 +9,8 @@
  *  - LCP and CLS: each blog page preloads its hero (the LCP image, drawn by React), and a lazy view's placeholder
  *    holds a full screen (and so does a widget page while its card loads), so the footer never paints in the first
  *    screen and then jumps;
- *  - cold load (#348): `/` and each board page preload the lazy chunks they are sure to need, and nothing more.
+ *  - cold load (#348): `/`, each board page and each widget page (#540) preload the lazy chunks they are sure to need,
+ *    and nothing more.
  *
  *   npx tsx scripts/site/perf-check.ts [--dist <dir>]   → exit 1 on a failure (CI runs it after the build)
  */
@@ -17,7 +18,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { checker } from '../lib/check'
 import { sourceRegex } from '../lib/vercel-source'
-import { BROWSE_MODULE, CHUNK_GRAPH, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph } from './preload'
+import { boardChunks } from '../lib/board-chunks'
+import { BROWSE_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 
 const argv = process.argv.slice(2)
 const DIST = argv.includes('--dist') ? argv[argv.indexOf('--dist') + 1] : 'dist'
@@ -75,7 +77,7 @@ const noPreload = blogPages.filter(p => {
   return heroes.includes(hero) && !new RegExp(`<link rel="preload" as="image" href="/og/blog/${hero}" fetchpriority="high"`).test(head(readFileSync(p, 'utf8')))
 })
 assert('perf: every blog page preloads its hero image (the LCP image)', blogPages.length > 0 && !noPreload.length, noPreload.map(rel).join(', ') || `${blogPages.length} pages`)
-// blog.html answers any other /blog/ path (vercel.json): a hero preload there would fetch an image the page never shows
+// blog.html is the bare blog entry (and the dev server's fallback): a hero preload there would fetch an image it may never show
 assert('perf: the blog fallback page (blog.html) preloads no image', !/<link rel="preload" as="image"/.test(readFileSync(join(DIST, 'blog.html'), 'utf8')))
 // a lazy view's placeholder holds a full screen, so the footer first paints below the fold (CLS on /browse/, /about
 // and the widget pages came from a 60vh placeholder)
@@ -91,8 +93,8 @@ assert('perf: a loading widget page is at least a screen tall (no footer jump on
 // come from the build's chunk graph.
 if (!existsSync(CHUNK_GRAPH)) assert(`perf: the build left its chunk graph (${CHUNK_GRAPH})`, false)
 else {
-  const graph = readGraph(), mods = boardModules(), assets = join(DIST, 'assets')
-  const imports = (f: string) => existsSync(join(assets, f)) ? [...readFileSync(join(assets, f), 'utf8').matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)].map(m => m[1]) : []
+  const graph = readGraph(), mods = boardModules(), assets = join(DIST, 'assets'), importsOf = new Map<string, string[]>()
+  const imports = (f: string) => importsOf.get(f) ?? importsOf.set(f, existsSync(join(assets, f)) ? [...readFileSync(join(assets, f), 'utf8').matchAll(/(?:from|import)\s*"\.\/([^"]+\.js)"/g)].map(m => m[1]) : []).get(f)!
   const loadedBy = (html: string) => { const e = entryOf(html); return new Set(e ? closure(imports, [e]) : []) }
   /** A page's module preloads beyond its entry's static closure (which Vite preloads itself). */
   const extra = (html: string) => { const loaded = loadedBy(html); return modulePreloads(html).filter(f => !loaded.has(f)) }
@@ -108,7 +110,15 @@ else {
   assert(`perf: / preloads ALL's chunk and its first row's boards (${lead.join(', ')}), and nothing more`, lead.length > 0 && !homeDiff, homeDiff)
   const badBoards = [...mods].map(([id, mod]) => [id, diff(readFileSync(join(DIST, id, 'index.html'), 'utf8'), [mod])]).filter(([, d]) => d)
   assert('perf: each board page preloads its own chunk, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
-  const hinted = new Set(['index.html', ...[...mods.keys()].map(id => `${id}/index.html`)])
+  // a widget page (#540): the card page's chunk and its board's closure; the board chunk the graph names must be one the
+  // manifest's loader fetches (found by content, scripts/lib/board-chunks.ts), so the graph can't point at the wrong file
+  const boardFiles = new Set(boardChunks(assets)), widgetPages = pages.filter(p => /^(widget\/[^/]+|[^/]+)\/index\.html$/.test(rel(p)) && widgetBoardOf(readFileSync(p, 'utf8')))
+  const badWidgets = widgetPages.flatMap(p => {
+    const html = readFileSync(p, 'utf8'), id = widgetBoardOf(html)!, mod = mods.get(id), d = mod ? diff(html, [WIDGET_PAGE_MODULE, mod]) : `no loader for board ${id}`
+    return d ? [`${rel(p)}: ${d}`] : !boardFiles.has(graph.modules[mod!]) ? [`${rel(p)}: ${graph.modules[mod!]} is not a board chunk`] : []
+  })
+  assert('perf: each widget page preloads the card page and its board, and nothing more', widgetPages.length > 0 && !badWidgets.length, badWidgets.slice(0, 3).join('; ') || `${widgetPages.length} pages`)
+  const hinted = new Set(['index.html', ...[...mods.keys()].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
   const others = pages.filter(p => !hinted.has(rel(p)) && extra(readFileSync(p, 'utf8')).length)
   assert('perf: no other page preloads a lazy chunk', !others.length, others.slice(0, 3).map(rel).join(', '))
   const missing = pages.flatMap(p => modulePreloads(readFileSync(p, 'utf8'))).filter(f => !existsSync(join(assets, f)))

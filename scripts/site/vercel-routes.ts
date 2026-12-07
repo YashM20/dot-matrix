@@ -4,7 +4,8 @@
  * `scripts/site/serve.ts` serves `dist/` with it for the SEO audit (.github/workflows/seo-audit.yml).
  *
  * A `source` reads two ways: `exact` is Vercel's own reading (case-sensitive, no optional trailing slash); the loose
- * reading (any case, optional slash) catches a rule that only works by accident.
+ * reading (literal text in any case, optional slash) catches a rule that only works by accident. A param's own pattern
+ * keeps its case in both, so a rule may pick keys with a capital letter on purpose (`/widget/:key([^/]*[A-Z][^/]*)`).
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -33,9 +34,10 @@ export function compile(source: string, exact: boolean): { re: RegExp; keys: str
       re += `(${pat})`; continue
     }
     if (c === '(') { keys.push(String(keys.length)); re += group(); continue }
-    re += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'); i++
+    // loose: a literal letter matches either case; a param's own pattern keeps its case (`[A-Z]` there is deliberate)
+    re += !exact && /[a-z]/i.test(c) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'); i++
   }
-  return { re: new RegExp(`^${re}${exact ? '' : '\\/?'}$`, exact ? '' : 'i'), keys }
+  return { re: new RegExp(`^${re}${exact ? '' : '\\/?'}$`), keys }
 }
 
 /** A built file at `path` (a directory path means its index.html), relative to `dist`, or undefined; exact case only. */
