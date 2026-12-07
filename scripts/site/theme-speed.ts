@@ -53,7 +53,7 @@ interface Frame { t: number; sel: boolean; busy: boolean; look: boolean; phase: 
 interface Loaf { start: number; dur: number; render: number; style: number; block: number; scripts: { inv: string; src: string; dur: number; forced: number }[] }
 interface Vt { called: number; cb?: number; cbSync?: number; cbReact?: number; ready?: number; finished?: number; skipped?: boolean }
 interface Trace { t0: number; selAtClick: boolean; frames: Frame[]; ev: { name: string; start: number; ps: number; pe: number; dur: number }[]; loaf: Loaf[]; vt: Vt[] }
-interface Row { board: string; pick: string; feedback: number | null; paint: number | null; look: number | null; settled: number; script: number; render: number; style: number; longest: number; vt?: { cb: number; react: number; ready: number | null }; top: string }
+interface Row { board: string; pick: string; rest: number; feedback: number | null; paint: number | null; look: number | null; settled: number; script: number; render: number; style: number; longest: number; vt?: { cb: number; react: number; ready: number | null }; top: string }
 
 const p = await launch(1280, 800, { mouse: true })
 const rows: Row[] = []
@@ -79,6 +79,8 @@ try {
     await click(open)
     if (!await p.waitFor(ready, 8000)) throw new Error(`${name}: ${ready} did not open`)
     await sleep(400); await idle()
+    // the page at rest just before the pick: the longest gap between frames over 500 ms (a running skin stage or a live card keeps it busy)
+    const rest = await p.js<number>(`new Promise(r => { const ts = []; const f = t => { ts.push(t); if (t - ts[0] < 500) requestAnimationFrame(f); else r(Math.round(Math.max(...ts.slice(1).map((x, i) => x - ts[i])))) }; requestAnimationFrame(f) })`, 10000)
     await p.js(`(() => { const P = window.__ts; P.sel = () => ${sel}; P.look = () => ${look}; P.arm(); return 1 })()`)
     await click(pick)
     await sleep(WINDOW_MS + 400)
@@ -95,7 +97,7 @@ try {
     const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${Math.round(v)} ms ${k}`).join('; ')
     const vt = tr.vt[0]
     const row: Row = {
-      board, pick: name, feedback: fb ? r1(fb.t) : null, paint: click0.length ? Math.max(...click0.map(e => e.dur)) : null, look: lk ? r1(lk.t) : null,
+      board, pick: name, rest, feedback: fb ? r1(fb.t) : null, paint: click0.length ? Math.max(...click0.map(e => e.dur)) : null, look: lk ? r1(lk.t) : null,
       settled: r1(Math.max(0, ...inWin.map(l => l.start + l.dur - tr.t0))), script: Math.round(script), render: Math.round(render), style: Math.round(style),
       longest: Math.round(Math.max(0, ...inWin.map(l => l.dur))), top,
       ...(vt ? { vt: { cb: r1((vt.cbSync ?? 0) - (vt.cb ?? 0)), react: r1((vt.cbReact ?? 0) - (vt.cb ?? 0)), ready: vt.ready ? r1(vt.ready - tr.t0) : null } } : {}),
@@ -103,7 +105,7 @@ try {
     rows.push(row)
     const ok = row.feedback !== null && row.feedback <= FEEDBACK_MS
     if (!ok) failures++
-    console.log(`${ok ? '✓' : '✗'} ${board} ${name}: feedback ${row.feedback ?? 'never'} ms (≤ ${FEEDBACK_MS}), paint ${row.paint ?? '-'} ms, look ${row.look ?? 'never'} ms, settled ${row.settled} ms; script ${row.script} ms, render ${row.render} ms (style+layout+paint ${row.style} ms), longest frame ${row.longest} ms${row.vt ? `; wipe: update ${row.vt.cb} ms (+React ${row.vt.react} ms), ready ${row.vt.ready} ms` : ''}`)
+    console.log(`${ok ? '✓' : '✗'} ${board} ${name}: feedback ${row.feedback ?? 'never'} ms (≤ ${FEEDBACK_MS}), paint ${row.paint ?? '-'} ms, look ${row.look ?? 'never'} ms, settled ${row.settled} ms; longest frame gap at rest before ${row.rest} ms; script ${row.script} ms, render ${row.render} ms (style+layout+paint ${row.style} ms), longest frame ${row.longest} ms${row.vt ? `; wipe: update ${row.vt.cb} ms (+React ${row.vt.react} ms), ready ${row.vt.ready} ms` : ''}`)
     if (top) console.log(`    script: ${top}`)
     // a slow answer: the long frames around the click, to see what held the first frame
     if ((row.feedback ?? Infinity) > FEEDBACK_MS / 2) for (const l of tr.loaf.filter(l => l.start + l.dur > tr.t0 - 100 && l.start < tr.t0 + (row.feedback ?? 300) + 50)) {
