@@ -11,7 +11,7 @@
  *   right and End is now (the value counts slots from three days back, so the schema's positive step holds); a tap
  *   goes back to now and a drag does not; a t = 0 probe changes nothing; Space and Enter do nothing on the slider
  *   (the card has no button, so a held key can't repeat an action).
- * - Card state: only host frames (with `ctx.grid`) move it. A describe() call in the middle of a press adds or loses
+ * - Card state: only live host frames (`grid` without `pure`, see `pureDraw`) move it. A describe() call in the middle of a press adds or loses
  *   no action; a stale host frame (0.8 s back, as X-ray and the Inspector redraw) keeps the visitor's state.
  * - Reduced motion: one still frame, the same whatever t says.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
@@ -168,6 +168,12 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   const h0 = hash(frame(5))
   frame(0)
   assert('aurora probe: a t = 0 call while the clock runs changes nothing', hash(frame(5)) === h0)
+  // X-ray and the Inspector send `pure` with the grid; even far behind the clock (a scrub back) they change nothing
+  resetAurora()
+  for (let t = 20; t <= 21; t += .1) frame(t, { data: { slot: 6 } })
+  const beforePure = JSON.stringify(auroraState())
+  frame(2, { pure: true, data: { slot: 20 } }); frame(25, { pure: true })
+  assert('aurora pure: a pure frame with the grid (X-ray, the Inspector) keeps the state, even 19 s back', JSON.stringify(auroraState()) === beforePure, `${beforePure} → ${JSON.stringify(auroraState())}`)
 
   // ── reduced motion ──
   resetAurora()

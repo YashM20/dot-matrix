@@ -17,7 +17,7 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { clamp } from '../../engine/math'
 import { KP_SLOTS, kpKeys, kpSource } from '../../data/aurora'
-import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { clock, marching, rr, ui } from '../dot-controls'
 import { liveFooter } from './live-foot'
 import { SR, Y0, K, paintSky, skyLayers } from './live-aurora-sky'
@@ -87,7 +87,7 @@ function input(ctx: WidgetContext) {
 }
 
 /**
- * The host's own frames (they carry `ctx.grid`, as DotCanvas sends them) move the card state: the tap, the press and
+ * The host's live frames (DotCanvas sends `grid` without `pure`; see `pureDraw`) move the card state: the tap, the press and
  * the eased Kp. Time going back starts over only for a fresh board clock (t under 1) or a real scrub (more than 1.5 s
  * back); any other frame behind the clock is a stale one (X-ray and the Inspector redraw at a t up to 1.5 s old) and
  * changes nothing, and so does a t = 0 probe while the clock runs. The clock only moves forward.
@@ -108,8 +108,8 @@ function step(ctx: WidgetContext, still: boolean) {
 
 function frame(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion, t = still ? 0 : ctx.t, data = ctx.data
-  // describe(), an export or a bench (no grid) draws the card as it stands and changes nothing
-  if (ctx.grid) step(ctx, still)
+  // describe(), an export, X-ray, the Inspector or a bench (a pure draw) shows the card as it stands and changes nothing
+  if (!pureDraw(ctx)) step(ctx, still)
   const back = shownBack(data), kp = Number.isFinite(S.kp) ? S.kp : kpOf(data, back)
   // hovering the strip previews a slot
   const hp = (ctx.pointers ?? []).find(p => !p.up && !p.down && p.inside && p.y >= STRIP_TOP && p.y <= BAR_BASE + 3)
