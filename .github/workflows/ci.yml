@@ -132,7 +132,7 @@ jobs:
 
       # `pnpm build` is `tsc -b && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta); the typecheck job already ran tsrs, the registry step is below.
       # Also writes dist/og/*.png and dist/<board>/index.html (vite.config.ts → scripts/site/postbuild.ts);
-      # SITE_URL (repo variable, e.g. your Vercel production URL) makes og:image / og:url absolute
+      # SITE_URL (the repo variable, else the production origin) makes canonicals, og:image and og:url absolute, as on Vercel
       # postbuild reads goldens/<board>.json directly, so the build leaves no goldens/hashes.json behind (#103)
       # The React Compiler's babel pass runs in worker threads (vite.config.ts, #544).
       - name: Build
@@ -141,7 +141,7 @@ jobs:
           pnpm exec vite build
           test ! -e goldens/hashes.json
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
 
       # keep only the images this build used, so the saved cache doesn't grow with every renderer change
       - name: Prune OG image cache
@@ -182,7 +182,7 @@ jobs:
           "tsx scripts/site/perf-check.ts"
           "tsx scripts/golden.ts --check"
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
 
       - name: Upload site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -21,7 +21,7 @@ import { boardAliases, boardIds, boardManifest, cardAliases, removedCards } from
 import { ABOUT_PATH, titleCase } from '../../src/site/meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { viewFromUrl } from '../../src/site/views'
-import { POSTS, postPath } from '../../src/blog/posts'
+import { FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
@@ -55,6 +55,12 @@ const CASES: [path: string, want: string, view?: (v: ReturnType<typeof viewFromU
   ['/blog', 'blog/index.html'], ['/blog/', 'blog/index.html'], ...POSTS.flatMap(p => [[postPath(p.slug), `blog/${p.slug}/index.html`], [`/blog/${p.slug}`, `blog/${p.slug}/index.html`]] as [string, string][]),
   // no soft 404s (#540): a card or post that does not exist gets the 404 page, not the app's shell with a 200
   ...['/widget/nope/', '/widget/nope', '/widget/ab12cd34/', '/@acme/widget/timer/', '/blog/nope/', '/blog/nope', '/blog/nope/x'].map(p => [p, '404'] as [string, string]),
+  // a card link typed with capitals reaches the app, which lowercases the key (no built page has capitals); an unknown
+  // one there gets the app's missing page, marked noindex
+  [`/widget/${sample.slug.toUpperCase()}/`, 'index.html', v => v.widget?.key === sample.slug], [`/widget/${sample.uid.toUpperCase()}`, 'index.html', v => v.widget?.key === sample.uid],
+  ['/widget/NOPE/', 'index.html', v => v.widget?.key === 'nope'],
+  // a post behind a release flag the build left out: blog.html, so the flag turned on in the browser still opens it
+  ...FLAGGED_POSTS.filter(s => !POSTS.some(p => p.slug === s)).flatMap(s => [[postPath(s), 'blog.html'], [`/blog/${s}`, 'blog.html']] as [string, string][]),
   ['/essay', '→ /blog/dot-matrix-essay/'], ['/essay/', '→ /blog/dot-matrix-essay/'], ['/essay.html', '→ /blog/dot-matrix-essay/'],
   ['/lab', 'lab/index.html'], ['/lab/', 'lab/index.html'], ['/lab/motion-lab.html', 'lab/motion-lab.html'],
   ['/privacy', 'privacy.html'], ['/privacy/', 'privacy.html'], ['/terms', 'terms.html'], ['/terms/', 'terms.html'],
@@ -76,6 +82,8 @@ for (const exact of [true, false]) {
 }
 const boardRule = vercel.rewrites.find(r => r.source.startsWith('/:board('))?.source ?? ''
 assert('seo: the board rewrite in vercel.json lists every board id (add a new board there)', boardRule === `/:board(${boardIds.join('|')})`, boardRule)
+const flagged = vercel.rewrites.filter(r => r.destination === '/blog.html').map(r => r.source)
+assert('seo: vercel.json sends exactly the flagged posts (FLAGGED_POSTS) to blog.html, both slash forms', flagged.join(' ') === [`/blog/:slug(${FLAGGED_POSTS.join('|')})`, `/blog/:slug(${FLAGGED_POSTS.join('|')})/`].join(' '), flagged.join(' '))
 
 // ── sitemap + robots ──
 const xml = readFileSync(join(DIST, 'sitemap.xml'), 'utf8'), locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].replace(/&amp;/g, '&'))

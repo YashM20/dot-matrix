@@ -24,7 +24,7 @@ The post-build step runs from the `site-postbuild` plugin in `vite.config.ts`, a
 **Absolute OG URLs.** `og:url` and `og:image` are made absolute from an origin. Most link unfurlers (Slack, X, iMessage) need absolute image URLs. The origin is chosen in this order:
 1. `SITE_URL`, if set. Use this for a custom domain: set it in Vercel → Project → Settings → Environment Variables.
 2. Otherwise `https://$VERCEL_PROJECT_PRODUCTION_URL`, which Vercel provides during its builds.
-3. Otherwise, as in local and CI builds, the tags stay root-relative.
+3. Otherwise, as in local builds, the tags stay root-relative. The CI builds (`ci.yml`, `probes.yml`, `seo-audit.yml`) set `SITE_URL` to the repo variable or the production origin.
 
 In the browser, the app rewrites these tags as you move between boards and widgets. There the origin is always the production domain (`SITE_URL` in `src/site/meta.ts`), never the address the page was opened on, so a preview or another alias never names itself as the canonical page. A build with a different home sets `VITE_SITE_URL=https://<host>` next to `SITE_URL`.
 
@@ -40,11 +40,11 @@ In the browser, the app rewrites these tags as you move between boards and widge
 - Links to the blog must be root-absolute (`/blog/`, `/blog/dot-matrix-essay/`): a relative link breaks under `/<board>/` paths.
 - Routing (`vercel.json`): redirects first, then real files, then rewrites, else `404.html` with status 404. Vercel reads a `source` exactly (case-sensitive, no optional trailing slash), so routes list both slash forms. Only the app's own route shapes fall back:
   - `/<board>` (no slash) rewrites to `/<board>/index.html`; the board ids are listed in the rule, so **a new board adds its id there** (`seo-check.ts` fails until it does). `/<board>/` is a real file.
-  - `/widget/<key>` (no slash) rewrites to `/widget/<key>/index.html`, the card's built page. Every card has one by slug and by uid, so a key with no page 404s (#540). Old slugs redirect before that (`cardAliases`, retired cards, `glyph-*`). There is no `/@<scope>/` route until a scope exists.
+  - `/widget/<key>` (no slash) rewrites to `/widget/<key>/index.html`, the card's built page. Every card has one by slug and by uid, so a key with no page 404s (#540). Old slugs redirect before that (`cardAliases`, retired cards, `glyph-*`). A key with a capital letter (`/widget/Timer/`, with or without the slash) rewrites to `/index.html` instead, since the app lowercases keys; no built page has capitals. There is no `/@<scope>/` route until a scope exists.
   - A uid-shaped `/<uid>` (with or without the slash) rewrites to `/index.html`, so a short link typed in capitals still reaches the app's own resolver.
   - `/about/` is a real file (About's own page). `/about` and any-case forms (`/About/`) rewrite to it; a redirect there would loop, since a source can match the slashed form too. The old `/?about` (and `/index.html?about`) redirects to `/about/` in one hop, keeping its query (`/about/?about`; the canonical is `/about/` and the app tidies the address bar). Old `/widget/glyph-<x>/` card links redirect to `/widget/lock-<x>/`.
   - `/browse` and `/browse/` redirect to `/` (the home page is ALL, #315); no browse page is built.
-  - `/blog/<slug>` (no slash) rewrites to the post's built page, `/blog/<slug>/index.html`; an unknown post 404s. `/lab`, `/privacy`, `/terms` rewrite to their pages.
+  - `/blog/<slug>` (no slash) rewrites to the post's built page, `/blog/<slug>/index.html`; an unknown post 404s. A post behind a release flag (`FLAGGED_POSTS`, `src/blog/posts.ts`) that the build left out rewrites to `blog.html`, both slash forms, so turning the flag on in the browser still opens it; `seo-check.ts` keeps that rule in step with the list. `/lab`, `/privacy`, `/terms` rewrite to their pages.
   - Board aliases redirect (`/glyph/` → `/lock/`, permanent). A new alias in `boardAliases` adds its redirect.
   - Anything else 404s: `/nope/`, `/light/extra`, a missing asset, the reserved segments with no route yet (`/w/`, `/embed/`, `/r/`, `/oembed/`). Give a new route its rewrite when it lands.
   - `seo-check.ts` plays `vercel.json` against `dist/` for every shape above and checks the app opens the right view on the ones that fall back.
