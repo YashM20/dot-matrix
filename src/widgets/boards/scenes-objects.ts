@@ -10,7 +10,7 @@ import { sminQuad } from '../../engine/sdf/smin'
 import type { V3 } from '../../engine/sdf3d/march'
 import { onion, opExtrusion, opRevolution, opRound, opTwist } from '../../engine/sdf3d/ops'
 import { sdTorus } from '../../engine/sdf3d/prims'
-import type { Scene } from '../../engine/sdf3d/render'
+import type { Box, Scene } from '../../engine/sdf3d/render'
 import type { WidgetPreset } from '../types'
 import { ACCENT, CREDIT_SDF, FLOOR, GROUND, STONE, albedo, camera, caption, footer, pad, scenePlate, tile } from './scenes-kit'
 
@@ -52,20 +52,39 @@ export const scLathe: WidgetPreset = {
 // stands higher and nearer the eye than a side light, so most faces are lit and the column reads as one solid (#254).
 const star = (a: number, b: number) => sdHexagram(a, b, .19)
 const prism = opRound(opExtrusion(star, .95), .035)
+// `Scene.bound`: the prism reads its exact distance, and the twist only turns each height round y, so the column
+// never reads under its distance to the box round the prism's cylinder (the star reaches 2 × .19, plus the .035
+// rounding; 1.05 ± (.95 + .035) high). The ring is a turned torus: its box is built per frame. PAD keeps rounding inside
+const PAD = 1e-3, COL = 2 * .19 + .035 + PAD, RING = .64 + .06 + PAD, TUBE = .06 + PAD
+const COLUMN: Box = [-COL, 1.05 - .985 - PAD, -COL, COL, 1.05 + .985 + PAD, COL]
+/** The twist rate and the ring's height at `t`. */
+const twistAt = (t: number) => ({ k: 2 * dsin(t * .4 + .3), ry: 1.05 + .62 * dsin(t * .7 + 1) })
+/** TWIST's scene at `t` for a picture `rows` dots tall (scripts/verify/frame-cache.ts checks its `bound`). */
+export function twistScene(t: number, rows: number): Scene {
+  const { k, ry } = twistAt(t), tilt = .22 * dsin(t * .5)
+  const column = opTwist((x, y, z) => prism(x, z, y - 1.05), k)
+  const ct = dcos(tilt), st = dsin(tilt)
+  const ring = (x: number, y: number, z: number) => { const yy = y - ry; return sdTorus(ct * x + st * yy, -st * x + ct * yy, z, .64, .06) }
+  // the ring is a few multiplies and two roots; the column two table sines and the star. Where the ring is nearer than
+  // the column's box (the cylinder round y above, which the column never reads under), the column can't be the min:
+  // the same value without reading it
+  const sd = (x: number, y: number, z: number) => {
+    const r = ring(x, y, z), out = Math.max(Math.sqrt(x * x + z * z) - COL, COLUMN[1] - y, y - COLUMN[4])
+    return out > r + 1e-7 ? r : Math.min(column(x, y, z), r)
+  }
+  // the ring's box: |X| ≤ RING, |Y| ≤ TUBE in the tilted frame, turned back (x = ct·X − st·Y, y − ry = st·X + ct·Y)
+  const bx = Math.abs(ct) * RING + Math.abs(st) * TUBE, by = Math.abs(st) * RING + Math.abs(ct) * TUBE
+  return {
+    ...room, sd, bound: [COLUMN, [-bx, ry - by, -RING, bx, ry + by, RING]], box: [-.8, 0, -.8, .8, 2.1, .8], stepScale: .55, steps: 140,
+    cam: camera([2, 3, -3], [0, .95, 0], 2.45, rows), sun: sunAt(-1.7, .95),
+    material: (x, y, z, plane) => (plane >= 0 ? FLOOR : ring(x, y, z) < column(x, y, z) ? ACCENT : STONE),
+    shadow: { w: .06, maxt: 6 },
+  }
+}
 export const scTwist: WidgetPreset = {
   id: 'sc-twist', name: 'Twist', label: 'TWIST', ...tile, credit: CREDIT_SDF,
   layers: ctx => {
-    const k = 2 * dsin(ctx.t * .4 + .3), ry = 1.05 + .62 * dsin(ctx.t * .7 + 1), tilt = .22 * dsin(ctx.t * .5)
-    const column = opTwist((x, y, z) => prism(x, z, y - 1.05), k)
-    const ct = dcos(tilt), st = dsin(tilt)
-    const ring = (x: number, y: number, z: number) => { const yy = y - ry; return sdTorus(ct * x + st * yy, -st * x + ct * yy, z, .64, .06) }
-    const sd = (x: number, y: number, z: number) => Math.min(column(x, y, z), ring(x, y, z))
-    const plate = scenePlate(K, (rows): Scene => ({
-      ...room, sd, box: [-.8, 0, -.8, .8, 2.1, .8], stepScale: .55, steps: 140,
-      cam: camera([2, 3, -3], [0, .95, 0], 2.45, rows), sun: sunAt(-1.7, .95),
-      material: (x, y, z, plane) => (plane >= 0 ? FLOOR : ring(x, y, z) < column(x, y, z) ? ACCENT : STONE),
-      shadow: { w: .06, maxt: 6 },
-    }))
+    const { k, ry } = twistAt(ctx.t), plate = scenePlate(K, rows => twistScene(ctx.t, rows))
     return [
       caption('Q=ROT(K*P.Y)*P.XZ'),
       plate.layer,

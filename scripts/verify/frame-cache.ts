@@ -7,12 +7,15 @@ import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSam
 import { forgetFrames, stableLayers } from '../../src/engine/sampler/repeat'
 import { createDotBuffer, toDots, type DotBuffer } from '../../src/engine/buffer/dotBuffer'
 import { installSquares } from '../../src/engine/squares'
-import { forgetRays, renderScene, type Frame, type Scene } from '../../src/engine/sdf3d/render'
+import { forgetRays, renderScene, type Box, type Frame, type Scene } from '../../src/engine/sdf3d/render'
 import { lookAt, normalize, type V3 } from '../../src/engine/sdf3d/march'
 import { sdSphere } from '../../src/engine/sdf3d/prims'
 import type { DotInstance } from '../../src/engine/types'
 import { widgetById, withChrome, type WidgetPreset } from '../../src/widgets'
 import { lift, surfaceSky } from '../../src/widgets/boards/levels'
+import { plateGeom } from '../../src/widgets/boards/scenes-kit'
+import { chainScene } from '../../src/widgets/boards/scenes-rooms'
+import { twistScene } from '../../src/widgets/boards/scenes-objects'
 import { theme } from '../lib/stats'
 import type { Assert } from '../lib/check'
 
@@ -37,6 +40,11 @@ const ballScene = (k: number): Scene => {
     shadow: { w: .05, maxt: 8 }, occ: .2, fog: { b: .06, base: [.01, .012, .015], sun: [.2, .15, .1], height: [.02, 1] },
   }
 }
+/** The ball scene with `bound` (a box round the ball): the render skips reads and keeps plane dots' light across frames. */
+const boundBall = (k: number): Scene => { const s = ballScene(k), z = k * .37; return { ...s, bound: [[-.501, -.001, z + 3.499, .501, 1.001, z + 4.501]] } }
+const unbound = (s: Scene): Scene => ({ ...s, bound: undefined })
+/** A point's distance to the nearest box (0 inside one). */
+const boxDist = (bs: Box[], x: number, y: number, z: number) => Math.min(...bs.map(b => Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]))))
 const sameFrame = (a: Frame, b: Frame) => ['lum', 'mat', 't'].every(k => (a[k as 'lum'] as ArrayLike<number>).length === (b[k as 'lum'] as ArrayLike<number>).length && Array.from(a[k as 'lum']).every((v, i) => Object.is(v, b[k as 'lum'][i])))
 
 export function frameCacheChecks(assert: Assert) {
@@ -48,9 +56,37 @@ export function frameCacheChecks(assert: Assert) {
     const bad = ks.filter((_, i) => !sameFrame(warm[i], cold[i]))
     assert('frame cache: marched frames drawn in a row match cold frames (eye sliding and rising, sun turning)', !bad.length, `frames ${bad.join(', ')}`)
   }
+  // `Scene.bound` (#536) is speed only: a scene drawn with it, frame after frame (its lit plane dots kept), matches the
+  // same scene drawn cold without it. The ball moves with the eye; CHAIN and TWIST build their bounds per frame
+  {
+    const ks = [0, 1, 2, 1, 5, 0, 3]
+    const warm = ks.map(k => renderScene(boundBall(k), 32, 24))
+    const cold = ks.map(k => { forgetRays(); return renderScene(unbound(boundBall(k)), 32, 24) })
+    const bad = ks.filter((_, i) => !sameFrame(warm[i], cold[i]))
+    assert('frame cache: a bound scene drawn in a row matches it drawn cold without the bound', !bad.length, `frames ${bad.join(', ')}`)
+  }
+  for (const [id, scene] of [['sc-chain', chainScene], ['sc-twist', twistScene]] as const) {
+    const { cols, rows } = plateGeom(2), ts = [0, 1 / 12, .5, 1.3, 2.75, 4.2, 7.9, 1.3, 30.5]
+    forgetRays()
+    const warm = ts.map(t => renderScene(scene(t, rows), cols, rows))
+    const cold = ts.map(t => { forgetRays(); return renderScene(unbound(scene(t, rows)), cols, rows) })
+    const bad = ts.filter((_, i) => !sameFrame(warm[i], cold[i]))
+    assert(`frame cache: ${id} drawn with its bound in a row matches it drawn cold without`, !bad.length, `t = ${bad.join(', ')}`)
+    // the promise itself, where the frames may not look: outside the bound's boxes sd never reads under the distance to them
+    let seed = 7, under = ''
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (const t of [0, .9, 2.75, 7.9]) {
+      const s = scene(t, rows), bs = s.bound!
+      for (let i = 0; i < 4000 && !under; i++) {
+        const x = rnd() * 4 - 2, y = rnd() * 4.4 - .4, z = rnd() * 3 - 1.5, d = s.sd(x, y, z), m = boxDist(bs, x, y, z)
+        if (m > 0 && d < m - 1e-9) under = `t ${t} (${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}): sd ${d} under ${m}`
+      }
+    }
+    assert(`frame cache: ${id} sd never reads under its distance to its bound outside it`, !under, under)
+  }
   // scenes: the ray and glow tables (src/engine/sdf3d/render.ts) are kept across frames. POSTS walks (the camera slides
   // along the floor, its rays and plane hits stay), LATHE's sun circles (its glow changes, its rays stay)
-  for (const id of ['sc-posts', 'sc-lathe', 'sc-chain']) {
+  for (const id of ['sc-posts', 'sc-lathe', 'sc-chain', 'sc-twist']) {
     const p = widgetById(id)
     if (!p) { assert(`frame cache: ${id} exists`, false); continue }
     const ts = [0, .5, 1, 1 / 12, 2.75, .5]
