@@ -3,7 +3,9 @@
  * - The attract loop is a pure function of t (any visit order gives the same frame).
  * - The one red: accent dots only on the sea inside the red arc and on the lamp; the lamp is red exactly while the boat
  *   is in the arc; the red stays a light share of the card.
- * - The flash: FL(2) 10S shows two glare peaks per 10 s turn; FL 5S one per 5 s; FL(3) 15S three per 15 s.
+ * - The flash: FL(2) 10S shows two glare peaks per 10 s period; FL 5S one per 5 s; FL(3) 15S three per 15 s.
+ * - The cone: in the still the beam lies across the sky as a cone of lit mist, with dark mist beside it (not a bar
+ *   by the lantern in an even haze).
  * - Input: moving the pad hands the boat to the visitor, who glides it there from where the lap had it; a lantern press
  *   (its rising edge, with the press or focus) steps the pattern once, a held press doesn't repeat, a caller drawing
  *   the defaults never counts as a press; the label shows the pattern; a t = 0 probe changes nothing.
@@ -18,7 +20,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { BAY, PATTERNS, STILL_H, beamsAt, lightSector as card, resetSector, sectorState } from '../src/widgets/boards/light-sector'
-import { HOR, TO_VIEWER, angDiff, boatInSector } from '../src/widgets/boards/light-sector-scene'
+import { HOR, LAMP, TO_VIEWER, angDiff, boatInSector, proj, toneAt } from '../src/widgets/boards/light-sector-scene'
 import { BOAT_H, BOAT_W, LAMP_AT, MID_COL, WATER } from '../src/widgets/boards/light-sector-props'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
@@ -67,14 +69,14 @@ export function sectorChecks(assert: Assert) {
     for (let k = 0; k < p; k++) { draw(ctxOf(.01 * k, { data: { lamp: 1 }, pressed: 'lamp' })); draw(ctxOf(.01 * k + .005, { data: { lamp: 0 }, pressed: 'lamp' })) }
     const P = PATTERNS[p], t0 = 2, peaks: number[] = []
     let prev = 0, rising = false
-    // three turns; the middle one's peaks (a peak that straddles a window's edge never counts twice)
+    // three periods; the middle one's peaks (a peak that straddles a window's edge never counts twice)
     for (let k = 0; k < 300 * P.turn; k++) {
       const t = t0 + k / 100, g = beamsAt(t, false).glare
       if (g > prev) rising = true
       else if (rising && prev > .5) { if (t >= t0 + P.turn && t < t0 + 2 * P.turn) peaks.push(t); rising = false }
       prev = g
     }
-    assert(`sector: ${P.text} flashes ${P.n} time(s) per ${P.turn} s turn`, sectorState().pattern === p && peaks.length === P.n, `${peaks.length} peaks`)
+    assert(`sector: ${P.text} flashes ${P.n} time(s) per ${P.turn} s period`, sectorState().pattern === p && peaks.length === P.n, `${peaks.length} peaks`)
   }
 
   // ── input ──
@@ -108,6 +110,10 @@ export function sectorChecks(assert: Assert) {
   const s0 = hash(frame(0, rm)), s1 = hash(frame(3.7, rm))
   const still = beamsAt(0, true).beams[0]
   assert('sector: reduced motion holds one still, the beam at the picked heading', s0 === s1 && Math.abs(angDiff(still, STILL_H)) < 1e-9 && Math.abs(angDiff(STILL_H, TO_VIEWER)) > .4)
+  // the cone: along the still's beam the mist is lit (mid or brighter); eight rows above it, it stays dark (faint or off)
+  const cone = [20, 40, 60, 80, 100].map(d => proj(LAMP.X + d * Math.sin(STILL_H), LAMP.Y, LAMP.Z + d * Math.cos(STILL_H)).map(Math.round))
+  const axis = cone.filter(([x, y]) => toneAt(x, y) >= 2 && toneAt(x, y) <= 4).length, beside = cone.filter(([x, y]) => toneAt(x, y - 8) <= 1).length
+  assert('sector: the still shows the cone across the sky, lit on its axis and dark beside it', axis === cone.length && beside === cone.length, `${axis}/${beside} of ${cone.length}`)
   frame(0, { ...rm, data: { bx: .1, by: .9 } })
   const snap = sectorState().pos
   assert('sector: under reduced motion input moves the boat at once', Math.abs(snap[0] - (BAY.x0 + .1 * (BAY.x1 - BAY.x0))) < 1e-6)

@@ -5,8 +5,9 @@
  * painted on a 2-cell lattice (72 × 72 dots). Each beam of the light is a cone of lit mist: a 3D ray whose screen
  * image is a segment. A dot finds its nearest point on that segment, maps it back to a distance s along the beam
  * (perspective-correct: 1/Z is linear on screen), and takes the mist's glow there: forward scatter toward the camera,
- * falling off with s, a Gaussian across a radius that grows with s. So the cone is wide and dim at the far end and
- * bright at the lamp, and turns short, wide and bright as the beam swings toward the viewer.
+ * falling off slowly with s, a soft-edged profile across a radius that grows with s. So the cone is narrow and
+ * brightest at the lamp and wider and dimmer at the far end. The unlit mist stays a step or two darker than the cone,
+ * so the beam reads against it. A beam swinging toward the viewer fades into the lamp's bloom: the flash.
  *
  * The sea is rows of swell: per lattice row, broken crests whose world length is fixed, so they lengthen toward the
  * viewer. The one red is the sector: the crests whose bearing from the light falls in the red arc, at their own size,
@@ -14,7 +15,7 @@
  */
 import type { Field, Layer, Tone } from '../../engine/types'
 import { clamp, hash01, smoothstep } from '../../engine/math'
-import { BOAT_MOAT, DIM, HEAD_MOAT, FAINT, IDLE, LAMP_AT, MID, RED, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
+import { BOAT_MOAT, DIM, HEAD_MOAT, FAINT, IDLE, LAMP_AT, MID, RED, TOWER_MOAT, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
 
 export const K = 2, COLS = 72, ROWS = 72
 /** Camera: horizon row, centre column, focal length (lattice cells), eye height above the sea. */
@@ -67,35 +68,40 @@ function noise(x: number, y: number, k: number): number {
 const DIST = new Float32Array(COLS * ROWS), FAR = new Float32Array(COLS * ROWS), BANK_Y = new Float32Array(ROWS)
 const SEA_X = new Float32Array(COLS * ROWS), IN_ARC = new Uint8Array(COLS * ROWS)
 for (let y = 0; y < ROWS; y++) {
-  BANK_Y[y] = FOG * (.4 * smoothstep(HOR - 18, HOR, y) + .3 * smoothstep(TOP + 4, HOR - 12, y))
+  BANK_Y[y] = FOG * (.3 * smoothstep(HOR - 14, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
   for (let x = 0; x < COLS; x++) {
     const i = y * COLS + x
-    if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .45 - .3) * Math.exp(-DIST[i] / 16); continue }
+    if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .3 - .3) * Math.exp(-DIST[i] / 12); continue }
     const [X, Z] = seaAt(x + .5, y + .5)
     SEA_X[i] = X; IN_ARC[i] = sectorOf(X, Z) > .5 ? 1 : 0
   }
 }
 
 // ── the beams ───────────────────────────────────────────────────────────────────────────────────────
-const TAN = .26, R0 = 2, G = .45
-/** Henyey-Greenstein phase for scatter angle cos c, scaled so side-on is about 1. */
-const phase = (c: number) => ((1 - G * G) / (1 + G * G - 2 * G * c) ** 1.5) / .6
+const TAN = .13, R0 = 1.2, G = .3
+/** Henyey-Greenstein phase for scatter angle cos c, scaled so side-on is 1. */
+const phase = (c: number) => ((1 + G * G) / (1 + G * G - 2 * G * c)) ** 1.5
 /** Lit mist of one beam at heading `th` (0 = away from the camera), kept as the brighter of it and what `sky` holds. */
 function beamInto(th: number, gain: number) {
+  if (gain < .02) return
   const dx = Math.sin(th), dz = Math.cos(th), Z0 = LAMP.Z
-  const S = dz < 0 ? Math.min(170, (Z0 - 9) / -dz) : 170, Z1 = Z0 + S * dz
+  const S = dz < 0 ? Math.min(170, (Z0 - 20) / -dz) : 170, Z1 = Z0 + S * dz
   const [x0, y0] = proj(LAMP.X, LAMP.Y, Z0), [x1, y1] = proj(LAMP.X + S * dx, LAMP.Y, Z1)
   const ex = x1 - x0, ey = y1 - y0, L2 = ex * ex + ey * ey
-  for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
+  // the cone's screen box: the segment grown by its widest radius (r is monotonic in s, so an end's)
+  const m = 1.5 * Math.max((F * R0) / Z0, (F * (R0 + S * TAN)) / Z1)
+  const xa = Math.max(0, Math.floor(Math.min(x0, x1) - m)), xb = Math.min(COLS - 1, Math.ceil(Math.max(x0, x1) + m))
+  const ya = Math.max(TOP, Math.floor(Math.min(y0, y1) - m)), yb = Math.min(HOR, Math.ceil(Math.max(y0, y1) + m))
+  for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
     const px = x - x0, py = y - y0
     const t = L2 < 1e-6 ? 0 : clamp((px * ex + py * ey) / L2)
     const s = (t * S / Z1) / ((1 - t) / Z0 + t / Z1), Z = Z0 + s * dz
     const r = (F * (R0 + s * TAN)) / Z, d = Math.hypot(px - t * ex, py - t * ey)
-    if (d > 2.6 * r) continue
+    if (d > 1.5 * r) continue
     // scatter angle: the beam's direction against the way back to the camera
     const wx = -(LAMP.X + s * dx), wy = EYE - LAMP.Y, wz = -Z, c = (dx * wx + dz * wz) / Math.hypot(wx, wy, wz)
-    const fall = (Math.exp(-s / 260) / (1 + s / 70)) * (1 + 1.6 * Math.exp(-s / 14))
-    const i = y * COLS + x, v = gain * Math.min(2.2, phase(c)) * fall * Math.exp(-2 * (d / r) ** 2) * mist[i]
+    const fall = Math.exp(-s / 220) * (1 + .3 * Math.exp(-s / 12))
+    const i = y * COLS + x, v = gain * Math.min(1.1, phase(c)) * fall * Math.exp(-2 * (d / r) ** 4) * mist[i]
     if (v > sky[i]) sky[i] = v
   }
 }
@@ -118,7 +124,7 @@ export function paint(s: SceneState): boolean {
     mist[y * COLS + x] = Math.max(.3, .85 + FOG * .55 * (noise(x * .09 + drift, y * .16, 1) - .5) + .3 * (noise(x * .22 - drift * 1.6, y * .33, 2) - .5))
   }
   // a beam pointing straight at the viewer gives way to the glare, so the flash is one round bloom
-  for (const th of s.beams) beamInto(th, 1.1 * (1 - Math.exp(-((angDiff(th, TO_VIEWER) / .4) ** 2))))
+  for (const th of s.beams) beamInto(th, 1.6 * (1 - Math.exp(-((angDiff(th, TO_VIEWER) / .9) ** 2))))
   // the lamp's glare (a halo that steps down the ladder), the wide glow of lit mist round it, the bank on the horizon
   const core = 1.8 + 5 * g, halo = 3.5 + 5 * g, reach = 4 * halo
   for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
@@ -131,8 +137,9 @@ export function paint(s: SceneState): boolean {
   sea(s)
   land(s)
   const red = boatInSector(s.boat[0], s.boat[1])
-  // the head keeps a one-cell dark edge where the glare would wash it out, so the roof and gallery read against it
+  // the head and the tower keep a one-cell dark edge, so the lighthouse reads against the mist and the headland
   for (const [x, y] of HEAD_MOAT) put(x, y, 0, NONE)
+  for (const [x, y] of TOWER_MOAT) put(x, y, 0, NONE)
   for (const [x, y, v, tn] of red ? TOWER_RED : TOWER) put(x, y, v, tn)
   // a flash blooms over the head too: the glare washes the roof and the gallery, one round bloom, the lamp itself kept
   if (g > .05) {
@@ -186,10 +193,12 @@ function land(s: SceneState) {
   // slope's face toward the sea, the far side and the foot fall into shadow
   for (let x = 0; x < COLS; x++) {
     const top = LAND[x]
+    // a dark rim above the land: its outline against the mist
+    if (top <= HOR) put(x, top - 1, 0, NONE)
     for (let y = top; y <= HOR + 1 && y < ROWS; y++) {
       const depth = y - top, n = noise(x * .35, y * .5, 7), near = Math.exp(-Math.abs(x - TX) / 12) * (.7 + .3 * s.glare)
       const slope = x > 25 ? .25 : 0, lit = clamp(near * (1 - depth / 6) + slope * (1 - depth / 4) + (n - .5) * .3)
-      put(x, y, .62 + .25 * n, depth === 0 ? (lit > .35 ? IDLE : MID) : lit > .3 ? MID : FAINT)
+      put(x, y, depth === 0 ? .8 : .62 + .2 * n, depth === 0 ? (lit > .5 ? IDLE : MID) : lit > .55 ? MID : FAINT)
     }
   }
 }

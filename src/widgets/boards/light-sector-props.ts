@@ -46,6 +46,11 @@ const TOWER_FROM = TOP_ROW + HEAD.length, TOWER_TO = 40
 /** One lit cell of a prop: lattice cell, value, and its tone code (the scene's ladder). */
 export type Cell = [x: number, y: number, v: number, tone: number]
 export const FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, DIM = 5, RED = 6
+/** The tower's half width at a row below the head. */
+const halfWidth = (y: number) => 2.6 + 2.2 * ((y - TOWER_FROM) / (TOWER_TO - TOWER_FROM))
+/** One clear cell either side of the tower: its outline stays dark against the mist and the headland. */
+export const TOWER_MOAT: [number, number][] = []
+for (let y = TOWER_FROM; y <= TOWER_TO; y++) TOWER_MOAT.push([Math.round(TX - halfWidth(y)) - 1, y], [Math.round(TX + halfWidth(y)) + 1, y])
 
 /** The lighthouse's cells; `red` lights the lamp in the accent. Glass cells are left out: the glow shows there. */
 export function lighthouse(red: boolean): Cell[] {
@@ -61,12 +66,12 @@ export function lighthouse(red: boolean): Cell[] {
     else if (c === 'c') out.push([x, y, .8, MID])
   }))
   for (let y = TOWER_FROM; y <= TOWER_TO; y++) {
-    const k = (y - TOWER_FROM) / (TOWER_TO - TOWER_FROM), hw = 2.6 + 2.2 * k, band = y >= TOWER_TO - 1 ? 2 : Math.floor((y - TOWER_FROM) / 4) % 2
+    const hw = halfWidth(y), band = y >= TOWER_TO - 1 ? 2 : Math.floor((y - TOWER_FROM) / 4) % 2
     for (let x = Math.round(TX - hw); x <= Math.round(TX + hw); x++) {
       // round: the lit side faces the light on the right, the far side falls a step
       const side = (x - (TX - hw)) / (2 * hw)
       if (band === 2) out.push([x, y, .8, MID])
-      else if (band === 1) out.push([x, y, .78, side > .78 ? MID : FAINT])
+      else if (band === 1) out.push([x, y, .82, side > .7 ? IDLE : MID])
       else out.push([x, y, .92, side > .72 ? VALUE : side < .2 ? MID : IDLE])
     }
   }

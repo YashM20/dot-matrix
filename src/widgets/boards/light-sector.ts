@@ -3,9 +3,11 @@
  * sector over a shoal and a small boat in the bay. The scene is `./light-sector-scene.ts`, the bitmaps
  * `./light-sector-props.ts`.
  *
- * The light turns and flashes a real character: a group of beams a few degrees apart, one turn per period, so an
- * observer sees the group's flashes once a period (FL(2) 10S: two flashes every 10 s). The flash shows when a beam
- * swings toward the viewer: the cone turns short, wide and bright and the lamp blooms. The one red is the sector:
+ * The light turns and flashes a real character: the lens has two panels back to back, each sending a group of beams
+ * a few degrees apart, and turns once every two periods, so an observer sees a group's flashes once a period
+ * (FL(2) 10S: two flashes every 10 s). Most of the turn one group or the other lies across the sky as a long cone of
+ * lit mist; the flash is the short moment a beam swings toward the viewer: the cone turns short, wide and bright and
+ * the lamp blooms. The one red is the sector:
  * the swell crests whose bearing from the light falls in the red arc. When the boat is inside it, the lamp glows red
  * too, since that is what the boat would see.
  *
@@ -26,14 +28,19 @@ import { TO_VIEWER, angDiff, paint, sceneLayers } from './light-sector-scene'
 import { TX } from './light-sector-props'
 
 const T = layoutFor(TILE), DEG = Math.PI / 180, TAU = 2 * Math.PI
-/** Flash characters: the chart text, beams in the group, the angle between them, one turn (s). */
+/** Flash characters: the chart text, beams in a group, the angle between them, the period (s): a group passes once. */
 export const PATTERNS = [
   { text: 'FL(2) 10S', n: 2, gap: 24 * DEG, turn: 10 },
   { text: 'FL 5S', n: 1, gap: 0, turn: 5 },
   { text: 'FL(3) 15S', n: 3, gap: 18 * DEG, turn: 15 },
 ] as const
-/** The attract loop (s): two turns of FL(2) 10S and one lap of the boat. The heading at t = 0, and the still's. */
-export const LOOP = 20, H0 = 120 * DEG, STILL_H = 128 * DEG
+/** Lens panels, back to back: the lens turns once every PANELS periods. */
+export const PANELS = 2
+/**
+ * The attract loop (s): one turn of FL(2) 10S and one lap of the boat. The heading at t = 0, and the still's: both
+ * side-on, so the cone lies across the sky (the goldens and the reduced-motion still catch it there).
+ */
+export const LOOP = 20, H0 = 62 * DEG, STILL_H = 62 * DEG
 /** The boat's waterline range (lattice cells): the bay between the headland's foot and the card's edges. */
 export const BAY = { x0: 13, x1: 59, y0: 56, y1: 70 }
 /** The boat's default spot (the xy pad's defaults) and its attract lap round the bay. */
@@ -53,7 +60,7 @@ const S = { own: false, pos: [0, 0] as [number, number], pattern: 0, h0: H0, t0:
 /** Forget the visitor (a fresh board clock, and the checks). */
 export function resetSector() { Object.assign(S, { own: false, pos: [0, 0], pattern: 0, h0: H0, t0: 0, held: false, lastT: -Infinity, seen: '' }) }
 /** The heading of the group's first beam at board time t. */
-const headingAt = (t: number) => S.h0 + (TAU * (t - S.t0)) / PATTERNS[S.pattern].turn
+const headingAt = (t: number) => S.h0 + (TAU * (t - S.t0)) / (PANELS * PATTERNS[S.pattern].turn)
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, still: boolean) {
@@ -86,7 +93,7 @@ function input(ctx: WidgetContext, still: boolean) {
 /** The beams' headings at board time t (the still holds STILL_H), and the glare toward the viewer. */
 export function beamsAt(t: number, still: boolean): { beams: number[]; glare: number } {
   const p = PATTERNS[S.pattern], h = still ? STILL_H : headingAt(t), beams: number[] = []
-  for (let k = 0; k < p.n; k++) beams.push((((h - k * p.gap) % TAU) + TAU) % TAU)
+  for (let q = 0; q < PANELS; q++) for (let k = 0; k < p.n; k++) beams.push((((h + (q * TAU) / PANELS - k * p.gap) % TAU) + TAU) % TAU)
   // each beam is its own flash: the glare is the brightest one, so a group's flashes stay apart
   const glare = beams.reduce((a, b) => Math.max(a, Math.exp(-((angDiff(b, TO_VIEWER) / .2) ** 2))), 0)
   return { beams, glare }
