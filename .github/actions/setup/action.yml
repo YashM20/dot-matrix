@@ -9,10 +9,24 @@ inputs:
 runs:
   using: composite
   steps:
-    # pnpm comes from "packageManager" in package.json (the same pnpm 12 as local machines and Vercel).
-    # Don't add `version:` here: action-setup fails when it disagrees with "packageManager".
+    # pnpm from "packageManager" in package.json (the same pnpm 12 as local machines and Vercel), as the one-file
+    # @pnpm/exe build, checked against the registry's sha512. pnpm/action-setup took 5 to 8 s per job here: it installs
+    # an older pnpm with npm, then downloads this same file to switch to the pinned version (#544).
     - name: Setup pnpm
-      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      shell: bash
+      run: |
+        [ "$RUNNER_OS-$RUNNER_ARCH" = Linux-X64 ] || { echo "setup: the pnpm step knows linux-x64 only (got $RUNNER_OS-$RUNNER_ARCH)"; exit 1; }
+        v=$(sed -n 's/.*"packageManager": *"pnpm@\([0-9][^"]*\)".*/\1/p' package.json)
+        [ -n "$v" ] || { echo 'setup: package.json has no "packageManager": "pnpm@<version>"'; exit 1; }
+        want=$(curl -fsSL --retry 3 "https://registry.npmjs.org/@pnpm/exe.linux-x64/$v" | jq -r .dist.integrity)
+        curl -fsSL --retry 3 "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-$v.tgz" -o "$RUNNER_TEMP/pnpm.tgz"
+        got="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pnpm.tgz" | base64 -w0)"
+        [ "$got" = "$want" ] || { echo "setup: pnpm $v does not match the registry's sha512"; exit 1; }
+        mkdir -p "$RUNNER_TEMP/pnpm"
+        tar -xzf "$RUNNER_TEMP/pnpm.tgz" -C "$RUNNER_TEMP/pnpm" --strip-components=1 package/pnpm
+        echo "PNPM_HOME=$RUNNER_TEMP/pnpm" >> "$GITHUB_ENV"
+        echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/pnpm/pnpm" --version
 
     - name: Setup Node
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
