@@ -22,7 +22,7 @@ export const statusName = (code: number | undefined): SourceStatus => (code === 
 
 /** Everything a source touches in the outside world. `browserEnv()` in the app, a fake in tests. */
 export interface SourceEnv {
-  fetch: (url: string, init?: { headers?: Record<string, string> }) => Promise<FetchResponse>
+  fetch: (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<FetchResponse>
   now: () => number
   setTimeout: (fn: () => void, ms: number) => unknown
   clearTimeout: (handle: unknown) => void
@@ -70,8 +70,8 @@ export class HttpError extends Error {
  * GET `url` as JSON; non-2xx throws an `HttpError` carrying any rate-limit wait. With `maxBytes`, a response whose
  * Content-Length says it is bigger is refused before its body is read (a chunked one is capped by its parser instead).
  */
-export async function fetchJson<T>(env: SourceEnv, url: string, headers?: Record<string, string>, maxBytes?: number): Promise<T> {
-  const res = await env.fetch(url, headers ? { headers } : undefined)
+export async function fetchJson<T>(env: SourceEnv, url: string, headers?: Record<string, string>, maxBytes?: number, signal?: AbortSignal): Promise<T> {
+  const res = await env.fetch(url, headers || signal ? { ...(headers && { headers }), ...(signal && { signal }) } : undefined)
   if (maxBytes !== undefined && Number(res.headers.get('content-length')) > maxBytes) throw new Error(`response over ${maxBytes} bytes`)
   if (!res.ok) {
     const after = Number(res.headers.get('retry-after')), reset = Number(res.headers.get('x-ratelimit-reset'))

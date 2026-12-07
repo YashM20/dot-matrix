@@ -89,21 +89,21 @@ function input(ctx: WidgetContext) {
 /**
  * The host's own frames (they carry `ctx.grid`, as DotCanvas sends them) move the card state: the tap, the press and
  * the eased Kp. Time going back starts over only for a fresh board clock (t under 1) or a real scrub (more than 1.5 s
- * back); a frame a little behind is a stale one (X-ray and the Inspector redraw at a t up to 1.5 s old) and changes
- * nothing, and so does a t = 0 probe while the clock runs.
+ * back); any other frame behind the clock is a stale one (X-ray and the Inspector redraw at a t up to 1.5 s old) and
+ * changes nothing, and so does a t = 0 probe while the clock runs. The clock only moves forward.
  */
 function step(ctx: WidgetContext, still: boolean) {
   if (IN_WORKER) throw new Error('the aurora card keeps its scrub state on the main thread')
   const t = ctx.t
   if (!still) {
     if (t === 0 && S.lastT > .5) return
-    if (t < S.lastT - .5) { if (t < 1 || t < S.lastT - 1.5) resetAurora(); else return }
+    if (t < S.lastT) { if (t < 1 || t < S.lastT - 1.5) resetAurora(); else return }
   }
   input(ctx)
   // the curtain eases to a new Kp over about half a second
   const target = kpOf(ctx.data, shownBack(ctx.data)), dt = Math.max(0, Math.min(.2, t - S.lastT))
   S.kp = still || !Number.isFinite(S.kp) ? target : S.kp + (target - S.kp) * (1 - Math.exp(-dt * 7))
-  if (!still) S.lastT = t
+  if (!still) S.lastT = Math.max(S.lastT, t)
 }
 
 function frame(ctx: WidgetContext): Layer[] {

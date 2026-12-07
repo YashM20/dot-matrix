@@ -54,12 +54,16 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   const short = mapKp([{ time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T06:00:00', Kp: 4 }])
   assert('aurora feed: the map keeps 24 slots, newest last, a short feed padded with its oldest value',
     short.kp23 === 4 && short.kp22 === 2 && short.kp0 === 2 && short.kpEnd === Date.UTC(2026, 11, 4, 6) / 3_600_000)
+  // a dropped row (06:00 missing): the slots go by time, so 06:00 carries 03:00's value and 03:00 keeps its own
+  const gap = mapKp([{ time_tag: '2026-12-04T00:00:00', Kp: 1 }, { time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T09:00:00', Kp: 4 }])
+  assert('aurora feed: slots map by time, so a dropped row does not shift the slots before it',
+    gap.kp23 === 4 && gap.kp22 === 2 && gap.kp21 === 2 && gap.kp20 === 1 && gap.kp0 === 1, [gap.kp20, gap.kp21, gap.kp22, gap.kp23].join())
   // ── the feed fails soft: offline, a bad payload, a slow reply; then a good one goes live ──
   {
     const f = fakeEnv([() => new Error('offline'), () => ok({ Kp: 'storm' })])
-    let slow = 0
+    let slow = 0, signal: AbortSignal | undefined
     const fetch = f.env.fetch
-    f.env.fetch = (url, init) => (f.calls.length === 2 ? (f.calls.push({ url, at: 0 }), slow++, new Promise(() => {})) : fetch(url, init))
+    f.env.fetch = (url, init) => (f.calls.length === 2 ? (f.calls.push({ url, at: 0 }), slow++, signal = init?.signal, new Promise(() => {})) : fetch(url, init))
     const src = kpSource(60_000, f.env), off = src.subscribe(() => {})
     const seen: string[] = []
     const fixture = JSON.stringify(mapKp(KP_FIXTURE))
@@ -73,6 +77,7 @@ export async function auroraChecks(assert: Assert): Promise<void> {
     off()
     assert('aurora feed: offline, a bad payload and a slow reply each leave the fixture on show and retry; a good reply goes live',
       seen.every(x => x === 'offline:true') && slow === 1 && live.status === 'live' && live.data.kp23 === 3.33 && f.pending() === 0, `${seen.join(' ')} slow ${slow} then ${live.status}`)
+    assert('aurora feed: a reply slower than 15 s is aborted, so hung requests cannot pile up', signal?.aborted === true, `aborted ${signal?.aborted}`)
   }
   {
     const f = fakeEnv([() => ok([{ time_tag: '2026-12-04T06:00:00', Kp: 3.33 }])])
@@ -149,11 +154,14 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   const live = auroraState()
   scene(21.1 - .8, 6, [ptr({ tDown: 21.05, tUp: 21.1 })])
   const stale = auroraState()
+  // a frame just behind the clock (t − 0.3) changes nothing either, and never moves the clock back
+  scene(21.1 - .3, 6, [ptr({ tDown: 21.05, tUp: 21.1 })])
+  const near = auroraState()
   const after = scene(21.2, 6, [ptr({ tDown: 21.05, tUp: 21.1 })]), later = auroraState()
   scene(.2, 6, [])
   const fresh = auroraState()
-  assert('aurora stale: a host frame 0.8 s back keeps the tap, the eased Kp and the clock; t under 1 starts over',
-    live.nowFor === 6 && JSON.stringify(stale) === JSON.stringify(live) && after.includes('NOW') && later.nowFor === 6 && later.lastT === 21.2 && fresh.nowFor === null && fresh.lastT === .2,
+  assert('aurora stale: a host frame 0.8 s or 0.3 s back keeps the tap, the eased Kp and the clock; t under 1 starts over',
+    live.nowFor === 6 && JSON.stringify(stale) === JSON.stringify(live) && JSON.stringify(near) === JSON.stringify(live) && after.includes('NOW') && later.nowFor === 6 && later.lastT === 21.2 && fresh.nowFor === null && fresh.lastT === .2,
     JSON.stringify({ live, stale, later, fresh }))
 
   resetAurora()

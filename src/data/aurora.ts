@@ -47,10 +47,18 @@ export function parseKp(raw: unknown): KpRow[] {
   if (!rows.length) bad('Kp rows (empty)')
   return rows.sort((a, b) => a.at - b.at)
 }
-/** Rows → data: the last three days, a missing older slot taking the oldest value there is. */
+/**
+ * Rows → data: the last three days, each slot by its time (3 hours apart, back from the latest row), so a dropped row
+ * can't shift the slots after it. A slot with no row takes the latest row before it, or the oldest row when none is.
+ */
 export function mapKp(raw: unknown): Data {
   const rows = parseKp(raw), last = rows[rows.length - 1], out: Data = { kpEnd: last.at }
-  for (let i = 0; i < KP_SLOTS; i++) out[`kp${i}`] = rows[Math.max(0, rows.length - KP_SLOTS + i)].kp
+  let r = 0
+  for (let i = 0; i < KP_SLOTS; i++) {
+    const at = last.at - 3 * (KP_SLOTS - 1 - i)
+    while (r + 1 < rows.length && rows[r + 1].at <= at + .5) r++
+    out[`kp${i}`] = rows[r].kp
+  }
   return out
 }
 /**
@@ -64,13 +72,20 @@ export const KP_FIXTURE = FIXTURE_KP.map((Kp, i) => ({
 }))
 export const kpKeys = Array.from({ length: KP_SLOTS }, (_, i) => `kp${i}`)
 
-/** A reply slower than this counts as a failure: the source keeps what it shows (the cache or the fixture) and backs off. */
+/**
+ * A reply slower than this counts as a failure: the request is aborted (so a hung connection can't pile up behind the
+ * next poll), and the source keeps what it shows (the cache or the fixture) and backs off.
+ */
 export const KP_TIMEOUT_MS = 15_000
-function within<T>(e: SourceEnv, p: Promise<T>, ms: number): Promise<T> {
-  return new Promise((ok, no) => {
-    const id = e.setTimeout(() => no(new Error(`no reply in ${ms / 1000} s`)), ms)
-    p.then(v => { e.clearTimeout(id); ok(v) }, err => { e.clearTimeout(id); no(err) })
-  })
+async function fetchKp(e: SourceEnv): Promise<unknown> {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null
+  let timer: unknown
+  const late = new Promise<never>((_, no) => { timer = e.setTimeout(() => { ctl?.abort(); no(new Error(`no reply in ${KP_TIMEOUT_MS / 1000} s`)) }, KP_TIMEOUT_MS) })
+  try {
+    const raw = await Promise.race([fetchJson<unknown>(e, KP_URL, undefined, 64_000, ctl?.signal), late])
+    parseKp(raw)
+    return raw
+  } finally { e.clearTimeout(timer) }
 }
 
 /** A browser probe (`launch` in scripts/lib/cdp.ts sets `__DOT_PROBE__`) keeps the fixture: probes and their shots never wait on NOAA. */
@@ -81,6 +96,6 @@ export function kpSource(intervalMs = 30 * 60_000, env: SourceEnv | (() => Sourc
     id: 'kp', statusKey: 'kpStatus', staleMs: 3 * intervalMs,
     fixture: mapKp(KP_FIXTURE),
     map: mapKp,
-    transports: probe ? [] : [poll(async e => { const raw = await within(e, fetchJson<unknown>(e, KP_URL, undefined, 64_000), KP_TIMEOUT_MS); parseKp(raw); return raw }, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
+    transports: probe ? [] : [poll(fetchKp, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
   }, env)
 }
