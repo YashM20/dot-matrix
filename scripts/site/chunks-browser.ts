@@ -9,12 +9,13 @@
  *
  * Needs a build: `npx vite build`, then `npx tsx scripts/site/chunks-browser.ts [--shots <dir>]` (it serves dist/).
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 import { catalog } from '../../src/widgets/catalog'
+import { boardChunks as findBoardChunks } from '../lib/board-chunks'
 
 const { assert, done } = checker('chunks')
 const args = process.argv.slice(2), shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : undefined
@@ -23,10 +24,8 @@ const shot = async (p: Page, name: string) => { if (shots) await p.shot(join(sho
 /** More fetches than this for one missing chunk is a retry loop (3 tries before the reload, 3 after, some slack). */
 const MAX_TRIES = 8
 
-/** Every board chunk: the ones the manifest chunk loads with `import()`. */
-const manifestChunk = readdirSync('dist/assets').find(f => /^manifest-[\w-]+\.js$/.test(f))
-if (!manifestChunk) throw new Error('no manifest chunk in dist/assets: run `npx vite build` first')
-const boardChunks = new Set([...readFileSync(join('dist/assets', manifestChunk), 'utf8').matchAll(/import\([`"']\.\/([^`"']+\.js)[`"']\)/g)].map(m => m[1]))
+/** Every board chunk: the ones the board manifest loads with `import()`, wherever the bundler put that code. */
+const boardChunks = new Set(findBoardChunks())
 // the motion board's chunk is the `motion-` one the manifest loads: other chunks can share the prefix
 // (src/site/motion.ts, the reduced-motion helper, #351)
 const chunk = [...boardChunks].find(f => /^motion-[\w-]+\.js$/.test(f))
