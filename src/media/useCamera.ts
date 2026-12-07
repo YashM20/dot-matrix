@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { CellBounds, GridConfig, Layer } from '../engine/types'
-import type { FrameContext } from '../engine/context'
+import type { CellBounds, GridConfig } from '../engine/types'
 import type { Raster } from '../engine/raster'
 import type { CameraStatus } from './camera'
 
@@ -76,7 +75,3 @@ export function useCamera(enabled: boolean, on: boolean, grid: GridConfig | unde
   return { status, data, read }
 }
 
-/** A layer source with the host's media merged into every frame's context (the card itself stays pure in ctx). */
-export function withMedia<C extends FrameContext>(layers: (ctx: C) => Layer[], read: CameraFeed['read']): (ctx: C) => Layer[] {
-  return ctx => { const media = read(); return layers(media ? { ...ctx, media } : ctx) }
-}

@@ -19,7 +19,10 @@ import { checker, type Assert } from '../lib/check'
 
 export async function flagChecks(assert: Assert) {
   const deploy = readFileSync('docs/DEPLOY.md', 'utf8')
-  const undocumented = FLAGS.filter(f => !/^[a-z][a-z0-9]*$/.test(f.id) || f.description.length < 10 || !deploy.includes(`VITE_FLAG_${f.id.toUpperCase()}`)).map(f => f.id)
+  // a flag's description is the line comment right above its registry entry (src/site/flags.ts)
+  const src = readFileSync('src/site/flags.ts', 'utf8')
+  const described = (id: string) => new RegExp(`^ {2}// .{10,}\\r?\\n {2}\\{ id: '${id}'`, 'm').test(src)
+  const undocumented = FLAGS.filter(f => !/^[a-z][a-z0-9]*$/.test(f.id) || !described(f.id) || !deploy.includes(`VITE_FLAG_${f.id.toUpperCase()}`)).map(f => f.id)
   assert('flags: every flag has a lower-case id, a description and its VITE_FLAG_<ID> row in docs/DEPLOY.md', !undocumented.length, undocumented.join(', '))
   assert('flags: ids are unique, and the URL params list names no flag param (?flags=, ?worker=, ?clack=)', new Set(FLAGS.map(f => f.id)).size === FLAGS.length
     && !URL_PARAMS.some(p => /\?(flags|worker|clack)=/.test(p.keys)))

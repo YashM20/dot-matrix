@@ -5,6 +5,10 @@
  * and the record itself is the opt-in (there is no separate flag). Read only by the pond board's day source after
  * idle, and by the toggle; never on first load. Nothing leaves the device.
  */
+import { localDay } from './pondDay'
+
+// the day helpers live in ./pondDay.ts (a copied link reads them in first load); re-exported for the pond board
+export { localDay, withPondDay } from './pondDay'
 export const POND_MEMORY_KEY = 'dot480:pond'
 export interface PondMemory { v: 1; born: string; last: string; visits: number }
 
@@ -12,11 +16,6 @@ type Store = { getItem(k: string): string | null; setItem(k: string, v: string):
 const store = (): Store | null => { try { return globalThis.localStorage ?? null } catch { return null } }
 const listeners = new Set<() => void>()
 
-/** The local calendar date as YYYY-MM-DD. */
-export function localDay(d = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
 /** The stored record, or null (memory off, storage blocked, or a corrupt record). */
 export function readPondMemory(): PondMemory | null {
   try {
@@ -42,16 +41,6 @@ export function recordPondVisit(today = localDay()): PondMemory | null {
   const next: PondMemory = { v: 1, born: m.born, last: today, visits: m.visits + 1 }
   try { store()?.setItem(POND_MEMORY_KEY, JSON.stringify(next)) } catch { return m }
   return next
-}
-/**
- * A pond link carries its day (owner decision: `/pond/` links carry `?day=`), so a shared pond is the one the sender
- * saw: the page's own `?day=` when it has one, else today's local date. Other links pass through.
- */
-export function withPondDay(url: string, pond: boolean): string {
-  if (!pond) return url
-  const u = new URL(url, location.href), q = new URLSearchParams(location.search).get('day')
-  u.searchParams.set('day', q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : localDay())
-  return u.toString()
 }
 /** Called after every on / off switch. Returns the unsubscribe. */
 export function onPondMemory(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb) } }

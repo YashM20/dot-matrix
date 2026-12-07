@@ -1,16 +1,15 @@
-import type { Control, ControlPatch, DotStyle, ThemeTokens } from '../engine'
+import type { Control, ControlPatch, DotStyle, Layer, ThemeTokens } from '../engine'
 import { needsHold } from '../engine/interaction'
 import { describe } from '../engine/describe'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { narrowForm, withChrome, type WidgetPreset } from '../widgets/types'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { narrowForm, withChrome, type WidgetContext, type WidgetPreset } from '../widgets/types'
 import { registeredPreset } from '../widgets/registry'
 import { findPreset } from '../widgets/manifest'
 import { cardFps, fpsTier } from '../widgets/fps'
 import { DotCanvas, type DotCanvasProps } from './DotCanvas'
-import { useCamera, withMedia } from '../media/useCamera'
-import { HAND_KEY, useHandMode } from '../media/useHand'
-import { useXRay } from './xray/useXRay'
-import { cardAction, type CardAction } from './xray/store'
+import type { MediaState } from '../media/MediaBridge'
+import type { XRayHook, XRayView } from './xray/useXRay'
+import { cardAction, useXR, type CardAction } from './xray/store'
 import { exportArgs } from './cardExport'
 import { DotWidgetBar } from './DotWidgetBar'
 import { useFlag } from '../site/useFlag'
@@ -32,6 +31,25 @@ const touchVerb = (verb: string, cs: Control[]) => (verb === 'DRAG' && cs.some(n
 // X-ray's overlay and its probe are a lazy chunk behind the `xray` flag (src/site/flags.ts), off first load; a build
 // with VITE_FLAG_XRAY=kill leaves the chunk out (the test stays inline so the bundler sees a constant)
 const XRayOverlay = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : lazy(() => import('./xray/XRayOverlay').then(m => ({ default: m.XRayOverlay })))
+// and the card's X-ray state (X-rayed or not, solo / mute), mounted only while the flag is on (#539)
+const XRayBridge = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : lazy(() => import('./xray/useXRay').then(m => ({ default: m.XRayBridge })))
+// camera and HAND cards get their media hooks from a lazy chunk too (#539), so every other card leaves them out of first load
+const MediaBridge = lazy(() => import('../media/MediaBridge').then(m => ({ default: m.MediaBridge })))
+/** A HAND card's toggle (the key src/media/useHand.ts reads). */
+const HAND_KEY = 'hand'
+const NONE: Record<string, number> = {}
+/** Until the media bridge reports: an idle camera and HAND mode off, as the hooks themselves start. */
+const IDLE_CAM = { camState: 0 }, IDLE_HAND = { hand: 0, handState: 0, handSeen: 0 }
+const keepPatch = (p: ControlPatch) => p, noSkip = () => false
+/** The renderer the canvas last reported, read by X-ray's inspector (a ref: reporting it never re-renders the card). */
+function useRendererMode() {
+  const ref = useRef('svg')
+  const onMode = useCallback((m: string) => { ref.current = m }, []), mode = useCallback(() => ref.current, [])
+  return { onMode, mode }
+}
+/** A layer source with the camera's frame merged into every frame's context (the card itself stays pure in ctx). */
+const withMedia = (layers: (ctx: WidgetContext) => Layer[], read: NonNullable<MediaState['read']>) =>
+  (ctx: WidgetContext) => { const media = read(); return layers(media ? { ...ctx, media } : ctx) }
 
 export interface DotWidgetProps {
   /** Preset id from `widgetPresets` (ignored when `preset` is given). */
@@ -183,17 +201,22 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   // touch engagement (a hold grabbed the card): the way out, shown as DONE in the bar
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
   const onEngage = useCallback((exit: (() => void) | null) => setLetGo(() => exit), [])
-  // HAND mode (C6): a card with a `hand` toggle drives the page-wide hand pointer
-  const hand = useHandMode(!!preset?.controls?.some(c => c.key === HAND_KEY))
-  const { merged, onInput } = useCardData(preset, data, shared, sharedKeys, onShared, hand.intercept)
-  // live media (P4): a camera card's feed starts only once its own control turned `cam` on
-  const camera = useCamera(preset?.media === 'camera', !!merged.cam, preset?.grid)
+  // HAND mode (C6): a card with a `hand` toggle drives the page-wide hand pointer; live media (P4): a camera card's feed
+  // starts only once its own control turned `cam` on. Both from the media bridge (above), for those cards only
+  const usesHand = !!preset?.controls?.some(c => c.key === HAND_KEY), usesCamera = preset?.media === 'camera'
+  const [media, setMedia] = useState<MediaState | null>(null)
+  const { merged, onInput } = useCardData(preset, data, shared, sharedKeys, onShared, media?.intercept ?? keepPatch)
+  const camData = media?.cam ?? (usesCamera ? IDLE_CAM : NONE), handData = media?.hand ?? (usesHand ? IDLE_HAND : NONE), read = media?.read
   const spoken = useCardLabel(preset, merged)
-  const layers = useMemo(() => preset && (preset.media ? withMedia(withChrome(preset), camera.read) : withChrome(preset)), [preset, camera.read])
+  const layers = useMemo(() => preset && (preset.media && read ? withMedia(withChrome(preset), read) : withChrome(preset)), [preset, read])
   // C10 X-ray slot: identity (same layers, no override) unless this card is X-rayed with a layer soloed / muted
-  const xr = useXRay(layers), xray = useFlag('xray') && !!XRayOverlay, make = useFlag('make')
+  const xray = useFlag('xray') && !!XRayOverlay, make = useFlag('make')
+  const [xview, setXView] = useState<XRayView | null>(null), skip = xview?.skip
+  const override = useXR(s => s.renderer), { onMode, mode } = useRendererMode()
+  const shown = useMemo(() => (layers && skip ? (ctx: WidgetContext) => layers(ctx).filter((_, i) => !skip(i)) : layers), [layers, skip])
+  const xr: XRayHook = { key: useId(), on: !!xview?.on, layers: shown, skip: skip ?? noSkip, renderer: override === 'auto' ? undefined : override, onMode, mode }
   if (!preset || !layers) return null
-  const { scheme, inset, theme, style, grid, controls, hint, touchHint, fps } = cardLook(preset, { theme: themeProp, page: site.resolved, accent: site.accent, skin, density, dotShape, roundness, size, cameraLive: camera.status === 'live' })
+  const { scheme, inset, theme, style, grid, controls, hint, touchHint, fps } = cardLook(preset, { theme: themeProp, page: site.resolved, accent: site.accent, skin, density, dotShape, roundness, size, cameraLive: media?.status === 'live' })
   const interactive = !!controls, name = preset.liveData ? `${preset.name} (live)` : preset.name
   // a still card's picture carries the words on it; an interactive card has no picture role, so its group does
   const label = spoken ?? name
@@ -208,10 +231,12 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
       {/* the hint on a dots-only card and DONE; the card's actions are in the row under it (CardRow) */}
       <DotWidgetBar name={preset.name} cardKey={xr.key} hint={preset.chrome === 'dots' ? hint : undefined} touchHint={touchHint} letGo={letGo} xrOn={xr.on} xray={xray} make={make} onAct={onAct} />
       <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label}>
-        <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camera.data, ...hand.data } : { ...merged, ...hand.data }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys}
+        <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys}
           playing={preset.playing} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
-        {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camera.data } : merged} grid={grid} style={style} theme={theme}
+        {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}
+        {xray && XRayBridge && <Suspense fallback={null}><XRayBridge xkey={xr.key} onView={setXView} /></Suspense>}
+        {(usesCamera || usesHand) && <Suspense fallback={null}><MediaBridge camera={usesCamera} hand={usesHand} on={!!merged.cam} grid={preset.grid} onMedia={setMedia} /></Suspense>}
       </div>
     </div>
   )

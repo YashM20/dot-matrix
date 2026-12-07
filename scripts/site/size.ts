@@ -96,8 +96,8 @@ if (m.hints.length) {
 }
 // which source modules make up first load: each module's own gzip size, scaled so a chunk's modules add up to its real
 // gzip size. Needs this build's module report (absent for a `--dist` build made elsewhere: then nothing prints).
-if (args.includes('--modules') && existsSync(SIZE_MODULES)) {
-  const report = JSON.parse(readFileSync(SIZE_MODULES, 'utf8')) as ModuleReport
+const report = existsSync(SIZE_MODULES) ? JSON.parse(readFileSync(SIZE_MODULES, 'utf8')) as ModuleReport : undefined
+if (args.includes('--modules') && report) {
   const rows = m.files.flatMap(({ f, kb }) => {
     const mods = Object.entries(report[f] ?? {}), sum = mods.reduce((s, [, x]) => s + x.gz, 0)
     return mods.map(([name, x]) => ({ name, f, kb: sum ? kb * x.gz / sum : 0 }))
@@ -128,6 +128,13 @@ if (irIn.length) { console.error(`Field IR core is in first load (${irIn.join(',
 if (!board) for (const [mark, what] of [[/uniform vec4 uPalette/, 'the WebGL dot renderer (src/components/glLoader.ts)'], [/facingMode/, 'the camera capture (src/media/cameraCore.ts)'], [/PLAY HIVE/, "HIVE's start button (src/components/Board.tsx)"]] as const) {
   const hits = m.files.filter(({ f }) => mark.test(readFileSync(join(dist, 'assets', f), 'utf8'))).map(x => x.f)
   if (hits.length) { console.error(`${what} is in first load (${hits.join(', ')})`); if (check) failed = true }
+}
+// modules that load with the card or tool that needs them (#539), named from the module report (it lists only modules
+// with code left after tree-shaking): one of them in first load means a value import crept back
+const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts']
+if (!board && report) for (const mod of LAZY_ONLY) {
+  const hits = m.files.filter(({ f }) => report[f]?.[mod]).map(x => x.f)
+  if (hits.length) { console.error(`${mod} is in first load (${hits.join(', ')})`); if (check) failed = true }
 }
 // code that never ships in any worker chunk: the squares GL join program (Q1.7: the worker rasterizes on Canvas only)
 // and the pond's glyph alphabet (L1: pond cards are main-thread only, the worker build stubs the board)
