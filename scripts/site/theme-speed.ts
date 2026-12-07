@@ -105,6 +105,11 @@ try {
     if (!ok) failures++
     console.log(`${ok ? '✓' : '✗'} ${board} ${name}: feedback ${row.feedback ?? 'never'} ms (≤ ${FEEDBACK_MS}), paint ${row.paint ?? '-'} ms, look ${row.look ?? 'never'} ms, settled ${row.settled} ms; script ${row.script} ms, render ${row.render} ms (style+layout+paint ${row.style} ms), longest frame ${row.longest} ms${row.vt ? `; wipe: update ${row.vt.cb} ms (+React ${row.vt.react} ms), ready ${row.vt.ready} ms` : ''}`)
     if (top) console.log(`    script: ${top}`)
+    // a slow answer: the long frames around the click, to see what held the first frame
+    if ((row.feedback ?? Infinity) > FEEDBACK_MS / 2) for (const l of tr.loaf.filter(l => l.start + l.dur > tr.t0 - 100 && l.start < tr.t0 + (row.feedback ?? 300) + 50)) {
+      const at = (n: number) => Math.round(n - tr.t0)
+      console.log(`    frame at ${at(l.start)} ms, ${Math.round(l.dur)} ms (render from ${at(l.render)}, style from ${l.style ? at(l.style) : '-'}): ${l.scripts.map(x => `${x.inv} ${x.src} ${Math.round(x.dur)} ms${x.forced ? ` (forced style ${Math.round(x.forced)})` : ''}`).join('; ') || 'no long script'}`)
+    }
     await p.key('Escape', 'Escape', 27); await sleep(300)
   }
 
