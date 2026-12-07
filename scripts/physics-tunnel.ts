@@ -11,7 +11,8 @@
  * - Reduced motion: one stalled still; a drag tilts it, a puff runs the clock (`playing`) until its front has crossed.
  * - Review fixes (#537), one check each: reverse-order purity with t = 0, focus rings on the card, the keys' full range
  *   with no dead press (and the spoken angle), a reduced-motion puff long after load, Space with the mouse resting, a
- *   click inside one frame, 300 violent frames, no eddy pop at the end of the hand-back.
+ *   click inside one frame, 300 violent frames, no eddy pop at the end of the hand-back. Re-review: no puff from a mouse
+ *   that comes back, Home and End again after a drag or the loop, the smoke clear of the rake's focus ring.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`tunnelChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/physics-tunnel.ts`.
  */
@@ -19,6 +20,7 @@ import { createHash } from 'node:crypto'
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
+import { keyValue } from '../src/engine/interaction/controls'
 import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { LOOP, STILL_T, loopAngle, physicsTunnel as card, resetTunnel, tunnelLayers, tunnelState, wingDots } from '../src/widgets/boards/physics-tunnel'
@@ -173,23 +175,45 @@ export function tunnelChecks(assert: Assert): void {
     ringDots += d.length - plain.length; ringOff += offCardOf(d)
   }
   assert('tunnel: both focus rings draw inside the card', ringOff === 0 && ringDots > 0, `${ringOff} ring dots off the card, ${ringDots} ring dots`)
+  // the rake's ring runs down x = 7, where the smoke starts: focused, the smoke leaves it a clear lane
+  let lane = 0, laneBare = 0
+  for (const t of [0, 4.2, 12]) {
+    resetTunnel()
+    lane += smokeOf(tunnelLayers(ctxOf(t, { focus: 'puff' }))).filter(([x]) => x < 8.5).length
+    resetTunnel()
+    laneBare += smokeOf(tunnelLayers(ctxOf(t))).filter(([x]) => x < 8.5).length
+  }
+  assert('tunnel: the focus ring round the rake has a clear lane (no smoke within 1.5 cells right of it)', lane === 0 && laneBare > 0, `${lane} smoke dots in the lane focused, ${laneBare} unfocused`)
 
-  // the keys reach the whole range from anywhere, no press is dead, and the screen reader hears the drawn angle
+  // the keys reach the whole range from anywhere and no press is dead: each key goes through the host's keyValue on the
+  // slider as the card left it, so End, a drag down, then End again reaches 20° (the slider no longer sticks at an end)
   resetTunnel()
-  const key = (t: number, aoa: number) => { frame(t, { data: { aoa }, focus: 'aoa' }); return tunnelState().angle }
   const slider = card.controls!.find(c => c.key === 'aoa')!, spoken = (v: number) => slider.valueText!(v, { aoa: v }, 'aoa')
-  key(4, 8)
-  const home = key(4.1, 0), end = key(4.2, 20), stepDown = key(4.3, 19)
-  frame(4.4, { data: { aoa: 19 }, pointers: [ptr(72, 60, true, 4.4)] })
-  frame(4.5, { data: { aoa: 19 }, pointers: [ptr(72, 100, true, 4.4)] })
-  frame(4.6, { data: { aoa: 19 }, pointers: [ptr(72, 100, false, 4.4, { up: true, tUp: 4.6 })] })
-  const dragged = tunnelState().angle, saidDragged = spoken(19), end2 = key(4.7, 20)
-  let dead = 0, prev = end2
-  for (let v = 19; v >= 1; v--) { const x = key(5 + (19 - v) * .05, v); if (Math.abs(prev - x - 1) > 1e-6) dead++; prev = x }
-  const home2 = key(6.5, 0)
-  assert('tunnel: the keys reach the whole range from anywhere (Home 0°, End 20°, after the loop and after a drag), no press is dead, and the screen reader hears the drawn angle',
-    home === 0 && end === 20 && stepDown === 19 && dragged < 15 && saidDragged === `${Math.round(dragged)} degrees` && end2 === 20 && dead === 0 && home2 === 0 && spoken(1) === '1 degrees',
-    `Home ${home}°, End ${end}°, ↓ ${stepDown}°, drag ${dragged.toFixed(1)}° (heard "${saidDragged}") → End ${end2}°, ${dead} dead presses, Home ${home2}°`)
+  let kv = card.defaults!.aoa ?? 8, dead = 0, kt = 4
+  const atK = (t: number, extra: Partial<WidgetContext> = {}) => { frame(t, { ...extra, data: { aoa: kv } }); return tunnelState().angle }
+  const press = (k: string) => { const v = keyValue(slider, kv, k); if (v === null || v === kv) dead++; else kv = v; return atK(kt += .05, { focus: 'aoa' }) }
+  const drag = (dy: number) => {
+    const t0 = kt += .05
+    atK(t0, { pointers: [ptr(72, 60, true, t0)] }); atK(kt += .05, { pointers: [ptr(72, 60 + dy, true, t0)] })
+    return atK(kt += .05, { pointers: [ptr(72, 60 + dy, false, t0, { up: true, tUp: kt })] })
+  }
+  atK(kt)
+  const home = press('Home'), end = press('End'), stepDown = press('ArrowDown')
+  const dragged = drag(40), saidDragged = spoken(kv), end2 = press('End'), endAgain = press('End')
+  let steps = 0, prev = endAgain
+  for (let i = 0; i < 19; i++) { const x = press('ArrowDown'); if (Math.abs(prev - x - 1) < 1e-6) steps++; prev = x }
+  const low = prev, saidLow = spoken(kv)
+  drag(-40)
+  const home2 = press('Home'), paged = press('PageUp')
+  press('End')
+  // the loop takes the wing back after 12 s idle, the slider still where End left it: End again still lands
+  for (let t = kt + 1; t < kt + 16; t += .5) atK(t)
+  kt += 16
+  const looped = tunnelState().own, end3 = press('End')
+  assert('tunnel: every key changes the slider and moves the wing: Home 0°, End 20°, and again after a drag and after the loop; arrows 1°, Page 5°; the screen reader hears the drawn angle',
+    home === 0 && end === 20 && stepDown === 19 && dragged < 15 && saidDragged === `${Math.round(dragged)} degrees` && end2 === 20 && endAgain === 20 && steps === 19 && low === 1 && saidLow === '1 degrees' &&
+    home2 === 0 && paged === 5 && !looped && end3 === 20 && dead === 0,
+    `Home ${home}°, End ${end}°, ↓ ${stepDown}°, drag ${dragged.toFixed(1)}° (heard "${saidDragged}") → End ${end2}°, ${steps}/19 steps to ${low}°, Home after a drag ${home2}°, Page ↑ ${paged}°, End after the loop ${end3}° (owned ${looped}), ${dead} dead presses`)
 
   // reduced motion on a page open a long while (the still is drawn at t = 0, the clock reads 40 s): a puff keeps the wing
   resetTunnel()
@@ -224,6 +248,19 @@ export function tunnelChecks(assert: Assert): void {
   frame(9.1, { pointers: [ptr(60, 60, false, 9.02, { tUp: 9.03 })] })
   assert('tunnel: a click shorter than a frame puffs once; a mouse arriving brings no old click', arrived === 0 && clickedOnce === 1 && tunnelState().puffs.length === 1, `${arrived} → ${clickedOnce} → ${tunnelState().puffs.length} puffs`)
 
+  // a mouse that leaves and comes back is a new pointer (the host gives it tDown = tUp = 0): no phantom puff, whether a
+  // frame without it came in between or not
+  resetTunnel()
+  const mouse = (tDown: number, tUp: number) => ({ pointers: [ptr(60, 60, false, tDown, { tUp })] })
+  frame(9, mouse(0, 0))
+  frame(9.05, mouse(9.02, 9.03))
+  frame(9.5)
+  frame(10, mouse(0, 0))
+  const backAfterGap = tunnelState().puffs.length
+  frame(11.05, mouse(11.02, 11.03))
+  frame(11.6, mouse(0, 0))
+  assert('tunnel: a mouse coming back over the card after a click brings no puff', backAfterGap === 1 && tunnelState().puffs.length === 2, `${backAfterGap} puffs after the gap, ${tunnelState().puffs.length} after the quick return (want 1, 2)`)
+
   // violent input never throws, and every dot stays finite and on the card
   resetTunnel()
   let seed = 7, bad = 0, thrown = ''
@@ -242,10 +279,11 @@ export function tunnelChecks(assert: Assert): void {
   // while the loop is stalled, and the hand-back ends (about 20.5 s) back in the loop's stall
   resetTunnel()
   frame(6.4)
-  frame(6.5, { data: { aoa: 0 }, focus: 'aoa' })
+  const home0 = keyValue(slider, card.defaults!.aoa ?? 8, 'Home')!
+  frame(6.5, { data: { aoa: home0 }, focus: 'aoa' })
   let wasBack = false, pop = -1, lastE = 0
   for (let t = 6.55; t < 22; t += 1 / 15) {
-    frame(t, { data: { aoa: 0 } })
+    frame(t, { data: { aoa: home0 } })
     const s = tunnelState()
     if (wasBack && !s.back) pop = Math.abs(s.eddies - lastE)
     wasBack = s.back; lastE = s.eddies
