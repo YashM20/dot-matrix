@@ -99,8 +99,11 @@ function scanFile(root: string, rel: string, tops: Set<string>): Reach {
     if (!under.length) r.unknown.push(`${rel}: template import \`${tpl}\` reaches no file`)
     for (const f of under) r.files.add(f)
   }
-  for (const m of text.matchAll(COMPUTED)) r.unknown.push(`${rel}: computed import ${text.slice(m.index, m.index + 60).split('\n')[0]}`)
-  for (const m of text.matchAll(LITERAL)) {
+  // computed imports and data paths come from code only: drop comments that fill whole lines (doc blocks quote
+  // paths in `backticks`). A comment after code stays, which can only add paths or unknowns.
+  const code = text.replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/^\s*\/\/.*$/gm, '')
+  for (const m of code.matchAll(COMPUTED)) r.unknown.push(`${rel}: computed import ${code.slice(m.index, m.index + 60).split('\n')[0]}`)
+  for (const m of code.matchAll(LITERAL)) {
     const body = m[1] === '`' ? m[2].split('${')[0] : m[2]
     if (!body || /^[a-z]+:/i.test(body) || /\s/.test(body)) continue
     const first = body.split('/')[0]

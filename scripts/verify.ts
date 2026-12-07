@@ -13,6 +13,9 @@
  *   --only <a,b>    only the named groups (names in scripts/verify/groups.ts)
  *   --shard <k/n>   part k of n: the groups split by their `ms` cost, dearest first onto the lightest part, so every
  *                   group lands in exactly one part (CI runs three parts on three runners)
+ *   --base <ref>    skip the groups that none of `git diff <ref>...HEAD` can reach (scripts/verify/select.ts, #561);
+ *                   a PR's CI passes HEAD^1. Applied after --shard, so a group stays in the same part. If the diff
+ *                   can't be read, every group runs
  */
 import { fork, type ChildProcess } from 'node:child_process'
 import { availableParallelism } from 'node:os'
@@ -165,6 +168,20 @@ else {
     const of = shardOf(picked, n)
     console.log(`verify: part ${k}/${n}, ${picked.filter(i => of.get(i) === k - 1).length} of ${picked.length} groups`)
     picked = picked.filter(i => of.get(i) === k - 1)
+  }
+  const base = arg('--base')
+  if (process.argv.includes('--base') && !base) { console.error('verify: --base takes a git ref'); process.exit(1) }
+  if (base) {
+    const { changedSince, select } = await import('./verify/select')
+    const changed = changedSince(base)
+    if (!changed) console.log(`verify: can't read the diff against ${base}, so every group runs`)
+    else {
+      const picks = select(groups, changed)
+      const skipped = picked.filter(i => !picks[i].run)
+      for (const i of skipped) console.log(`○ ${groups[i].name}: skipped, ${picks[i].why}`)
+      console.log(`verify: ${changed.length} file(s) changed against ${base}: ${picked.length - skipped.length} group(s) run, ${skipped.length} skipped`)
+      picked = picked.filter(i => picks[i].run)
+    }
   }
   const jobs = Number(arg('--jobs') ?? process.env.VERIFY_JOBS ?? Math.min(4, availableParallelism()))
   if (!(jobs >= 1)) { console.error('verify: --jobs takes a number ≥ 1'); process.exit(1) }
