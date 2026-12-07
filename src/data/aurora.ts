@@ -64,11 +64,20 @@ export const KP_FIXTURE = FIXTURE_KP.map((Kp, i) => ({
 }))
 export const kpKeys = Array.from({ length: KP_SLOTS }, (_, i) => `kp${i}`)
 
+/** A reply slower than this counts as a failure: the source keeps what it shows (the cache or the fixture) and backs off. */
+export const KP_TIMEOUT_MS = 15_000
+function within<T>(e: SourceEnv, p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((ok, no) => {
+    const id = e.setTimeout(() => no(new Error(`no reply in ${ms / 1000} s`)), ms)
+    p.then(v => { e.clearTimeout(id); ok(v) }, err => { e.clearTimeout(id); no(err) })
+  })
+}
+
 export function kpSource(intervalMs = 30 * 60_000, env: SourceEnv | (() => SourceEnv) = inViewEnv('[data-card-id="live-aurora"]')): Source<unknown> {
   return createSource<unknown>({
     id: 'kp', statusKey: 'kpStatus', staleMs: 3 * intervalMs,
     fixture: mapKp(KP_FIXTURE),
     map: mapKp,
-    transports: [poll(async e => { const raw = await fetchJson<unknown>(e, KP_URL, undefined, 64_000); parseKp(raw); return raw }, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
+    transports: [poll(async e => { const raw = await within(e, fetchJson<unknown>(e, KP_URL, undefined, 64_000), KP_TIMEOUT_MS); parseKp(raw); return raw }, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
   }, env)
 }

@@ -187,6 +187,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'next-train': ['Minutes until the next train to Harbour, counting down.', 'transit train time live'],
   'line-map': ['A line map with the train moving between stations.', 'transit map live'],
   'service': ['Service status for four lines: on time or delayed.', 'transit status live'],
+  'lift': ['A ten-floor building in section and its floor indicator. Tap a floor to call the lift, tap the car to send it.', 'lift elevator building floor indicator transit animated control'],
   // instrument: a playable synth
   'inst-cutoff': ['A filter cutoff knob for the synth. Turn it and hear the sound change.', 'synth knob music control'],
   'inst-resonance': ['A resonance knob for the synth filter.', 'synth knob music control'],
@@ -216,6 +217,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'light-emissive': ['A surface that gives off its own light, with bloom.', 'light material'],
   'light-metal': ['Metal reflecting its surroundings.', 'light material clock'],
   'light-fabric': ['Fabric shaded with an ordered dither.', 'light material clock'],
+  'light-sector': ['A lighthouse beam sweeps sea mist over a red sector. Steer the boat into the red, tap the lamp to change the flash.', 'light lighthouse beam mist sea boat night keyboard control animated'],
   // levels: HIVE
   'lv-title': ['HIVE’s title screen: push start.', 'game title animated'],
   'lv-corridor': ['HIVE level 01: a corridor of enemies.', 'game level animated'],
@@ -291,6 +293,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'phys-flag': ['A cloth flag in the wind. Grab it.', 'physics cloth control'],
   'phys-jelly': ['A jelly that wobbles when you poke it.', 'physics jelly control'],
   'phys-pit': ['A pit of dots to throw around.', 'physics particles control'],
+  'phys-tunnel': ['Smoke lines flow past a wing. Tilt it past the stall and the top flow tears off into eddies.', 'physics flow smoke wing stall control animated'],
   // scope: the instrument as signal
   'scope-wave': ['An oscilloscope trace of the synth’s sound.', 'audio scope chart animated'],
   'scope-spectrum': ['A spectrum analyser from 40 Hz to 16 kHz.', 'audio spectrum chart animated'],
@@ -374,6 +377,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'chart-heatmap': ['Commits by weekday and hour, the square size showing the count. Drag or tap a cell to read it.', 'chart heatmap grid data readout control animated'],
   'chart-spark': ['Three server gauges as sparklines, read together at the minute you pick.', 'chart sparkline data readout control animated'],
   'chart-candle': ['Twenty trading days of a made-up stock as candles. Pick a day to see its close, high and low.', 'chart candlestick finance data readout control animated'],
+  'chart-galton': ['A Galton board: balls bounce through twelve rows of pegs into a bell. Tap to drop, hold to pour, drag to tilt.', 'chart galton probability bell curve histogram physics readout control animated'],
   // motion: micro-interactions, one loop per card
   'mo-spinner': ['An arc that stretches as it spins, then closes into a ring with a check. Tap to replay.', 'motion loader spinner progress animated'],
   'mo-bounce': ['Three big dots hop in a wave on gravity arcs, their shadows shrinking as they rise. Tap to replay.', 'motion loader bounce dots animated'],

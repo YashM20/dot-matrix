@@ -1,92 +1,244 @@
 /**
  * Every browser probe CI runs (scripts/ci/probes.ts runs them, scripts/ci/affected.ts picks them for a PR push).
- * `shard` places a probe in the full run (`probes=all`, every push to main); rebalance by the timing table each shard
- * writes to the job summary, so no shard outlasts mobile-boards, the longest probe, which runs alone. `secs` is its usual time on a runner
- * (from those tables): a partial run packs the picked probes into as few shards as that allows.
+ * Long probes are split into balanced slices sharing a `group` name, so `--only mobile-boards` or `affected.ts` can
+ * still ask for the logical group while CI runs every slice in parallel.
+ *
+ * `secs` is each probe's measured time on a GitHub runner; `packShards` balances both partial and full runs by those
+ * times so no shard outlasts the rest. `exclusive` marks timing-sensitive probes (frame budgets, CPU-throttled benches,
+ * WebGL/perf gates) that run alone on their runner with zero CPU contention; non-exclusive UI/a11y/CSP probes share a
+ * 4-vCPU runner (`SHARD_CONCURRENCY` concurrent slots; `weight: 2` for probes that open multiple Chromes or build).
  * `$BASE` in an argument becomes the preview's URL; `$HOST` the same without the trailing slash.
  */
 import { boardIds } from '../../src/widgets/manifest'
 import { cardTapSecs } from './card-tap-plan'
 
-export type Probe = { name: string; shard: number; secs: number; args: string[]; env?: Record<string, string>; timeoutMin?: number }
+export type Probe = {
+  name: string
+  /** Logical group name when a probe is split into parallel slices (e.g. `mobile-boards`, `csp`, `a11y`). */
+  group?: string
+  /** Measured seconds on a GitHub runner. */
+  secs: number
+  args: string[]
+  env?: Record<string, string>
+  timeoutMin?: number
+  /** Timing-sensitive probe: runs one at a time on its shard so CPU contention cannot skew timings. */
+  exclusive?: boolean
+  /** Concurrent slots consumed on a shared runner (default 1; 2 for multi-Chrome or build probes). */
+  weight?: number
+}
 
+/** Partition `items` into `n` interleaved slices (1-based `i`). */
+const sliceOf = <T>(items: readonly T[], i: number, n: number): T[] => items.filter((_, k) => k % n === i - 1)
+/** Boards other than `gpu` (500K DOTS on SwiftShader runs ~60 s on its own, so it gets its own mobile-boards slice). */
+const NON_GPU_BOARDS = boardIds.filter(b => b !== 'gpu')
+const MOBILE_BOARD_SLICES = 5
+const CSP_SLICES = 5
+const CSP_SECS = [49, 25, 26, 59, 27]
+
+const HAS_CARD_BOARDS = Boolean((process.env.CARD_BOARDS ?? '').trim())
 const CARD_TAP_S = await cardTapSecs()
+const CARD_TAP_SLICES = 3
 
 export const PROBES: Probe[] = [
-  { name: 'editor', shard: 1, secs: 150, args: ['scripts/editor-browser.ts', '--only', 'desktop'] },
-  { name: 'editor-phone', shard: 2, secs: 145, args: ['scripts/editor-browser.ts', '--only', 'phone,landscape'] },
-  { name: 'c10', shard: 2, secs: 70, args: ['scripts/c10-browser.ts', '$BASE'] },
-  { name: 'layout', shard: 3, secs: 160, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1920,1440,1280'] },
-  { name: 'chunks', shard: 3, secs: 55, args: ['scripts/site/chunks-browser.ts'] },
-  { name: 'layout-narrow', shard: 4, secs: 165, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1024,768,390,320'] },
-  { name: 'browse', shard: 4, secs: 55, args: ['scripts/site/browse-browser.ts'] },
-  // mobile.ts in two halves: its MAKE tabs take up to a minute each on a runner
-  { name: 'mobile', shard: 5, secs: 65, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps,chrome,tab:make=tune,tab:make=compose,tab:make=code,tab:make=draw,tab:about'] },
-  { name: 'mobile-boards', shard: 13, secs: 210, args: ['scripts/site/mobile.ts', '$BASE', boardIds.join(',')] },
-  { name: 'workshop', shard: 6, secs: 90, args: ['scripts/workshop-browser.ts'] },
-  { name: 'audio', shard: 7, secs: 35, args: ['scripts/audio-chrome.ts'], env: { URL: '$BASE' } },
-  { name: 'theme-boot', shard: 7, secs: 10, args: ['scripts/site/theme-boot.ts'] },
-  { name: 'light', shard: 7, secs: 25, args: ['scripts/light-browser.ts'] },
-  { name: 'ir-worker', shard: 8, secs: 30, args: ['scripts/ir-worker-browser.ts'] },
-  { name: 'game', shard: 8, secs: 20, args: ['scripts/game-browser.ts', '$BASE'] },
-  // the wallpaper maker (#133): open from a card and ⌘K, a phone PNG's size, the 4K budget, a video's loop, keys, touch
-  { name: 'wallpaper', shard: 8, secs: 60, args: ['scripts/site/wallpaper-browser.ts'] },
-  { name: 'nav', shard: 9, secs: 160, args: ['scripts/site/nav.ts', '$BASE'] },
-  { name: 'essay', shard: 9, secs: 140, args: ['scripts/essay-browser.ts', '$BASE'] },
-  // the #28 timing gates, 10 runs each plus 3 slowed 2× that must fail (Node only: no page, no Chrome)
-  { name: 'gates', shard: 9, secs: 10, args: ['scripts/gates.ts', '--runs', '10'] },
-  { name: 'csp', shard: 10, secs: 150, args: ['scripts/site/csp-browser.ts'] },
-  { name: 'a11y', shard: 10, secs: 45, args: ['scripts/site/a11y.ts'] },
-  // the same axe run at phone width (#187): touch emulation, so the 44 px targets apply
-  { name: 'a11y-phone', shard: 12, secs: 50, args: ['scripts/site/a11y.ts', '--width', '390'] },
-  // axe under more contrast (the OS setting and the header's CONTRAST: MORE switch), and on the six other accents
-  { name: 'a11y-contrast', shard: 5, secs: 110, args: ['scripts/site/a11y.ts', '--modes', 'more-dark,more-light,switch-dark,switch-light'] },
-  { name: 'a11y-accents', shard: 14, secs: 95, args: ['scripts/site/a11y.ts', '--routes', 'home,widget,about', '--modes',
-    ['amber', 'phosphor', 'cyan', 'cobalt', 'vite', 'magenta'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
-  // the keyboard walk (focus rings, names, menus, popovers, sheets), and zoom to 200% and 400% with reduced motion
-  { name: 'a11y-keys', shard: 7, secs: 110, args: ['scripts/site/a11y-keys.ts'] },
-  { name: 'a11y-zoom', shard: 14, secs: 115, args: ['scripts/site/a11y-zoom.ts'] },
-  // life finishes in about two minutes (the koi heal waits for their meal, up to ~40 s), or hangs
-  // its own watchdog fires first, so the log names the step it hung in
-  { name: 'life', shard: 11, secs: 205, args: ['scripts/life-browser.ts'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '270' } },
-  { name: 'c6', shard: 12, secs: 15, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
-  { name: 'analytics', shard: 12, secs: 60, args: ['scripts/site/analytics-browser.ts'] },
-  // a runner has no GPU and webgl.ts launches its own Chrome: its `--swiftshader` turns WebGL2 on (squares passes as is)
-  { name: 'webgl', shard: 12, secs: 25, args: ['scripts/webgl.ts', '--no-perf', '--swiftshader'] },
-  { name: 'squares', shard: 12, secs: 15, args: ['scripts/squares-browser.ts'] },
-  { name: 'skins', shard: 12, secs: 5, args: ['scripts/skins-browser.ts', '--fidelity'] },
-  { name: 'likes', shard: 12, secs: 12, args: ['scripts/likes-browser.ts'] },
-  { name: 'theme-picker', shard: 12, secs: 35, args: ['scripts/site/theme-picker.ts'] },
-  // card input edge cases (docs/STATE-MACHINES.md B4): a drag whose release happened outside the page
-  // worst-case data on the site's own UI (long, unbreakable, one-letter, Japanese, Arabic and emoji names, huge counts)
-  { name: 'break-ui', shard: 13, secs: 200, args: ['scripts/site/break-ui.ts', '$BASE'], timeoutMin: 8 },
-  { name: 'input', shard: 12, secs: 20, args: ['scripts/input-browser.ts', '$BASE'] },
-  // reduced motion on the ARCADE board (#495): a started game runs its clock, a turn-based card stays still
-  { name: 'arcade', shard: 12, secs: 20, args: ['scripts/arcade-browser.ts', '$BASE'] },
-  // what a visitor's browser spends per frame on SQUARES and SCENES (#416), and the bench's viewport model against the page
-  { name: 'viewport-frames', shard: 15, secs: 300, args: ['scripts/site/viewport-frames.ts', '$BASE'], timeoutMin: 9 },
-  // per-card sample and Canvas draw time in Chrome for the same boards (#416): a report, Node only builds the page
-  // every board (or CARD_BOARDS, the ones a PR's files reach: affected.ts --boards) opened, a card tapped, the board's
-  // frame and each named board's live cards timed in the page (#522): a report, fails on a page error or a dead card.
-  // Its seconds come from CARD_BOARDS (scripts/ci/card-tap-plan.ts), so a partial run packs it by what it will do
-  { name: 'card-tap', shard: 16, secs: CARD_TAP_S, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: Math.max(8, Math.ceil(CARD_TAP_S * 2 / 60)) },
-  { name: 'card-time', shard: 15, secs: 50, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
+  // editor (split into 4 desktop + 4 phone/landscape slices, ~10-56 s each)
+  { name: 'editor-core', group: 'editor', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-core'] },
+  { name: 'editor-e2', group: 'editor', secs: 42, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e2'] },
+  { name: 'editor-e3', group: 'editor', secs: 42, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e3'] },
+  { name: 'editor-e5', group: 'editor', secs: 43, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e5'] },
+  { name: 'editor-phone-core', group: 'editor-phone', secs: 52, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-core'] },
+  { name: 'editor-phone-e35', group: 'editor-phone', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e35'] },
+  { name: 'editor-phone-e6', group: 'editor-phone', secs: 48, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e6'] },
+  { name: 'editor-landscape', group: 'editor-phone', secs: 10, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'landscape'] },
+
+  // c10 (split into 2 independent halves)
+  { name: 'c10-xray', group: 'c10', secs: 38, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'xray,card,time,holdt,share' } },
+  { name: 'c10-pal', group: 'c10', secs: 59, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'palette,help,shell,remix,flagsoff,konami' } },
+
+  // layout (split per width: 31-77 s each)
+  { name: 'layout-1920', group: 'layout', secs: 61, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1920'] },
+  { name: 'layout-1440', group: 'layout', secs: 77, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1440'] },
+  { name: 'layout-1280', group: 'layout', secs: 62, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1280'] },
+  { name: 'layout-1024', group: 'layout-narrow', secs: 57, args: ['scripts/site/layout.ts', '$BASE', '--widths', '1024'] },
+  { name: 'layout-768', group: 'layout-narrow', secs: 63, args: ['scripts/site/layout.ts', '$BASE', '--widths', '768'] },
+  { name: 'layout-390', group: 'layout-narrow', secs: 43, args: ['scripts/site/layout.ts', '$BASE', '--widths', '390'] },
+  { name: 'layout-320', group: 'layout-narrow', secs: 31, args: ['scripts/site/layout.ts', '$BASE', '--widths', '320'] },
+
+  // chunks + browse (multi-Chrome internal concurrency, so weight 2)
+  { name: 'chunks', secs: 33, weight: 2, args: ['scripts/site/chunks-browser.ts'] },
+  { name: 'browse', secs: 64, weight: 2, args: ['scripts/site/browse-browser.ts'] },
+
+  // mobile (3 non-board slices + gpu isolated + 5 interleaved board slices, ~21-60 s each)
+  { name: 'mobile-core', group: 'mobile', secs: 10, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps'] },
+  { name: 'mobile-chrome', group: 'mobile', secs: 53, args: ['scripts/site/mobile.ts', '$BASE', 'chrome'] },
+  { name: 'mobile-tabs', group: 'mobile', secs: 21, args: ['scripts/site/mobile.ts', '$BASE', 'tab:make=tune,tab:make=compose,tab:make=code,tab:make=draw,tab:about'] },
+  { name: 'mobile-boards-gpu', group: 'mobile-boards', secs: 60, args: ['scripts/site/mobile.ts', '$BASE', 'gpu'] },
+  ...Array.from({ length: MOBILE_BOARD_SLICES }, (_, k): Probe => ({
+    name: `mobile-boards-${k + 1}`, group: 'mobile-boards', secs: 33,
+    args: ['scripts/site/mobile.ts', '$BASE', sliceOf(NON_GPU_BOARDS, k + 1, MOBILE_BOARD_SLICES).join(',')],
+  })),
+
+  // CSP (5 interleaved slices across all pages)
+  ...Array.from({ length: CSP_SLICES }, (_, k): Probe => ({
+    name: `csp-${k + 1}`, group: 'csp', secs: CSP_SECS[k],
+    args: ['scripts/site/csp-browser.ts', '--slice', `${k + 1}/${CSP_SLICES}`],
+  })),
+
+  // nav (5 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk)
+  { name: 'nav-routes-1', group: 'nav', secs: 43, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '1/2'] },
+  { name: 'nav-routes-2', group: 'nav', secs: 46, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '2/2'] },
+  { name: 'nav-tabs-desk', group: 'nav', secs: 57, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-desktop'] },
+  { name: 'nav-hs', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets'] },
+  { name: 'nav-tabs-phone', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-phone'] },
+
+  // essay (3 slices)
+  { name: 'essay-desktop', group: 'essay', secs: 51, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },
+  { name: 'essay-keys', group: 'essay', secs: 46, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'keys,reduced' } },
+  { name: 'essay-phone', group: 'essay', secs: 30, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'phone' } },
+
+  // a11y (split by colour mode / accent group / page subset, 19-69 s each, sharing $BASE)
+  { name: 'a11y-dark', group: 'a11y', secs: 37, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'dark'] },
+  { name: 'a11y-light', group: 'a11y', secs: 31, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'light'] },
+  { name: 'a11y-phone-dark', group: 'a11y-phone', secs: 33, args: ['scripts/site/a11y.ts', '$BASE', '--width', '390', '--modes', 'dark'] },
+  { name: 'a11y-phone-light', group: 'a11y-phone', secs: 34, args: ['scripts/site/a11y.ts', '$BASE', '--width', '390', '--modes', 'light'] },
+  { name: 'a11y-contrast-more', group: 'a11y-contrast', secs: 68, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'more-dark,more-light'] },
+  { name: 'a11y-contrast-switch', group: 'a11y-contrast', secs: 69, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'switch-dark,switch-light'] },
+  { name: 'a11y-accents-1', group: 'a11y-accents', secs: 69, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['amber', 'phosphor', 'cyan'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
+  { name: 'a11y-accents-2', group: 'a11y-accents', secs: 57, args: ['scripts/site/a11y.ts', '$BASE', '--routes', 'home,widget,about', '--modes', ['cobalt', 'vite', 'magenta'].flatMap(a => [`dark:${a}`, `light:${a}`]).join(',')] },
+  { name: 'a11y-keys-once', group: 'a11y-keys', secs: 74, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-once'] },
+  { name: 'a11y-keys-dark', group: 'a11y-keys', secs: 20, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'dark', '--only', 'desktop-extra'] },
+  { name: 'a11y-keys-light', group: 'a11y-keys', secs: 20, args: ['scripts/site/a11y-keys.ts', '$BASE', '--modes', 'light', '--only', 'desktop-extra'] },
+  { name: 'a11y-keys-phone', group: 'a11y-keys', secs: 29, args: ['scripts/site/a11y-keys.ts', '$BASE', '--only', 'phone'] },
+  { name: 'a11y-zoom-1', group: 'a11y-zoom', secs: 69, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'home,mosaic,widget'] },
+  { name: 'a11y-zoom-2', group: 'a11y-zoom', secs: 60, args: ['scripts/site/a11y-zoom.ts', '$BASE', '--pages', 'make,about,post,privacy'] },
+
+  // break-ui (2 balanced halves)
+  { name: 'break-ui-1', group: 'break-ui', secs: 55, args: ['scripts/site/break-ui.ts', '$BASE', '--only', 'rows,widget'], timeoutMin: 8 },
+  { name: 'break-ui-2', group: 'break-ui', secs: 52, args: ['scripts/site/break-ui.ts', '$BASE', '--only', 'palette,toast,theme,boards,editor'], timeoutMin: 8 },
+
+  // smaller UI / feature probes
+  { name: 'audio', secs: 28, args: ['scripts/audio-chrome.ts'], env: { URL: '$BASE' } },
+  { name: 'theme-boot', secs: 15, args: ['scripts/site/theme-boot.ts'] },
+  { name: 'light', secs: 28, weight: 2, args: ['scripts/light-browser.ts'] },
+  { name: 'game', secs: 23, args: ['scripts/game-browser.ts', '$BASE'] },
+  { name: 'wallpaper', secs: 22, args: ['scripts/site/wallpaper-browser.ts'] },
+  { name: 'c6', secs: 31, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
+  { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
+  { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
+  { name: 'theme-picker', secs: 95, args: ['scripts/site/theme-picker.ts'] },
+  { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
+  { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
+  { name: 'lift', secs: 40, args: ['scripts/lift-browser.ts', '$BASE'] },
+
+  // timing-sensitive / GPU probes: exclusive = true so no concurrent probe contends for CPU
+  { name: 'ir-worker', secs: 24, exclusive: true, args: ['scripts/ir-worker-browser.ts', '$BASE'] },
+  { name: 'workshop', secs: 16, exclusive: true, args: ['scripts/workshop-browser.ts'] },
+  { name: 'gates', secs: 6, exclusive: true, args: ['scripts/gates.ts', '--runs', '10'] },
+  { name: 'webgl', secs: 24, exclusive: true, args: ['scripts/webgl.ts', '--no-perf', '--swiftshader'] },
+  { name: 'squares', secs: 14, exclusive: true, args: ['scripts/squares-browser.ts'] },
+  { name: 'skins', secs: 3, exclusive: true, args: ['scripts/skins-browser.ts', '--fidelity'] },
+  { name: 'life-desktop', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop,touch'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'life-x1', group: 'life', secs: 58, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
+  { name: 'viewport-frames-sq-1280', group: 'viewport-frames', secs: 46, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '1280'], timeoutMin: 6 },
+  { name: 'viewport-frames-sq-390-w', group: 'viewport-frames', secs: 58, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'worker'], timeoutMin: 6 },
+  { name: 'viewport-frames-sq-390-m', group: 'viewport-frames', secs: 58, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'squares', '--viewports', '390', '--modes', 'main'], timeoutMin: 6 },
+  { name: 'viewport-frames-sc', group: 'viewport-frames', secs: 62, exclusive: true, args: ['scripts/site/viewport-frames.ts', '$BASE', '--boards', 'scenes'], timeoutMin: 6 },
+  // card-tap (#522): on a card PR (CARD_BOARDS set) runs those boards per-card; on a full run splits all boards into 3 slices
+  ...(HAS_CARD_BOARDS
+    ? [{ name: 'card-tap', secs: CARD_TAP_S, exclusive: true, args: ['scripts/site/card-tap.ts', '$BASE'], timeoutMin: Math.max(8, Math.ceil(CARD_TAP_S * 2 / 60)) }]
+    : Array.from({ length: CARD_TAP_SLICES }, (_, k): Probe => ({
+        name: `card-tap-${k + 1}`, group: 'card-tap', secs: [82, 43, 43][k] ?? Math.ceil(CARD_TAP_S / CARD_TAP_SLICES) + 6, exclusive: true,
+        args: ['scripts/site/card-tap.ts', '$BASE', '--slice', `${k + 1}/${CARD_TAP_SLICES}`], timeoutMin: 8,
+      }))),
+  { name: 'card-time', secs: 48, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
 ]
 
-/** A partial run's shards: the picked probes, longest first, each into the first shard with room (first-fit
- *  decreasing). A shard holds `max(MIN_SHARD_SECS, the longest pick)`, so the run lasts about as long as its longest
- *  probe on as few runners as fit. A full run keeps the hand-balanced `shard` column. `repeat` runs each probe that
- *  many times in its shard, so a probe costs `secs × repeat`. */
-const MIN_SHARD_SECS = 150
-export function packShards(picked: Probe[], repeat = 1): Map<string, number> {
-  const cost = (p: Probe) => p.secs * repeat
-  const cap = Math.max(MIN_SHARD_SECS, ...picked.map(cost))
-  const bins: number[] = [], out = new Map<string, number>()
-  for (const p of [...picked].sort((a, b) => b.secs - a.secs || a.name.localeCompare(b.name))) {
-    let i = bins.findIndex(used => used + cost(p) <= cap)
-    if (i < 0) i = bins.push(0) - 1
-    bins[i] += cost(p)
-    out.set(p.name, i + 1)
+/** All valid probe targets: individual probe names plus logical `group` aliases. */
+export const PROBE_TARGETS = new Set([...PROBES.map(p => p.name), ...PROBES.flatMap(p => (p.group ? [p.group] : []))])
+
+/** Expand a list of probe names and/or group aliases into concrete `Probe` rows, plus any unknown names. */
+export function resolveProbes(names: readonly string[]): { probes: Probe[]; unknown: string[] } {
+  const unknown = names.filter(n => !PROBE_TARGETS.has(n))
+  const want = new Set(names)
+  return { probes: PROBES.filter(p => want.has(p.name) || (p.group !== undefined && want.has(p.group))), unknown }
+}
+
+/** Default concurrent probe slots on a 4-vCPU runner (non-exclusive shards only: 2 vCPUs per Chrome). */
+export const DEFAULT_CONCURRENCY = 2
+/** Cap shard count so a full run + CI stay inside GitHub's 20-job free concurrency cap without queuing. */
+export const MAX_SHARDS = 15
+/** Minimum target wall time per shard (s), so small PRs finish near 40 s without fanning out tiny jobs. */
+const MIN_SHARD_WALL_S = 42
+
+/** Exact greedy slot-scheduled wall time for a list of concurrent probes (longest first, weight-aware). */
+export function shardWallSecs(probes: readonly Probe[], repeat = 1, concurrency = DEFAULT_CONCURRENCY): number {
+  if (!probes.length) return 0
+  if (concurrency <= 1 || probes.some(p => p.exclusive)) return probes.reduce((s, p) => s + p.secs * repeat, 0)
+  const slots = Array<number>(concurrency).fill(0)
+  const items = probes.flatMap(p => Array<Probe>(repeat).fill(p)).sort((a, b) => b.secs - a.secs || a.name.localeCompare(b.name))
+  for (const p of items) {
+    const w = Math.min(concurrency, p.weight ?? 1)
+    slots.sort((a, b) => a - b)
+    const start = slots[w - 1]
+    for (let i = 0; i < w; i++) slots[i] = start + p.secs
   }
+  return Math.max(...slots)
+}
+
+/** Pack `picked` into balanced shards (1-based) by measured seconds, keeping `exclusive` probes isolated from
+ *  concurrent shards. Uses binary search over simulated slot makespan + greedy load balancing so both partial and
+ *  full runs stay flat across shards and never exceed `maxShards`. */
+export function packShards(picked: Probe[], repeat = 1, concurrency = DEFAULT_CONCURRENCY, maxShards = MAX_SHARDS): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!picked.length) return out
+  const cost = (p: Probe) => p.secs * repeat
+  const excl = concurrency <= 1 ? [...picked] : picked.filter(p => p.exclusive)
+  const conc = concurrency <= 1 ? [] : picked.filter(p => !p.exclusive)
+  const byCost = (a: Probe, b: Probe) => cost(b) - cost(a) || a.name.localeCompare(b.name)
+  excl.sort(byCost)
+  conc.sort(byCost)
+
+  const countBins = (items: Probe[], cap: number, concSlots: number): number => {
+    const bins: Probe[][] = []
+    for (const p of items) {
+      let best = -1
+      for (let i = 0; i < bins.length; i++) {
+        if (shardWallSecs([...bins[i], p], repeat, concSlots) <= cap) { best = i; break }
+      }
+      if (best < 0) bins.push([p]); else bins[best].push(p)
+    }
+    return bins.length
+  }
+
+  let lo = Math.max(MIN_SHARD_WALL_S, ...picked.map(cost))
+  let hi = Math.max(lo, picked.reduce((s, p) => s + cost(p), 0))
+  const totalAt = (cap: number) => countBins(excl, cap, 1) + countBins(conc, cap, concurrency)
+  let cap = lo
+  if (totalAt(lo) > maxShards) {
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2)
+      if (totalAt(mid) <= maxShards) hi = mid; else lo = mid + 1
+    }
+    cap = lo
+  }
+
+  // Greedy makespan-minimizing assignment into the exact bin counts found above
+  const assign = (items: Probe[], k: number, concSlots: number, offset: number) => {
+    if (!k) return
+    const bins: Probe[][] = Array.from({ length: k }, () => [])
+    for (const p of items) {
+      let best = 0, bestWall = Infinity, bestLoad = Infinity
+      for (let i = 0; i < k; i++) {
+        const w = shardWallSecs([...bins[i], p], repeat, concSlots)
+        const load = bins[i].reduce((s, x) => s + cost(x) * (x.weight ?? 1), 0)
+        if (w < bestWall || (w === bestWall && load < bestLoad)) { best = i; bestWall = w; bestLoad = load }
+      }
+      bins[best].push(p)
+      out.set(p.name, offset + best + 1)
+    }
+  }
+  const kExcl = countBins(excl, cap, 1), kConc = countBins(conc, cap, concurrency)
+  assign(excl, kExcl, 1, 0)
+  assign(conc, kConc, concurrency, kExcl)
   return out
 }

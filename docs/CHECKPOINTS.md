@@ -42,7 +42,7 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 
 | Tier | When | What |
 |---|---|---|
-| Quick (agents, local) | while building | `pnpm exec tsc -b`, `pnpm exec oxlint <changed>`, small Node scripts (the area script where it is pure Node). **No** builds, goldens, browser probes or screenshots. |
+| Quick (agents, local) | while building | `pnpm typecheck`, `pnpm exec oxlint <changed>`, small Node scripts (the area script where it is pure Node). **No** builds, goldens, browser probes or screenshots. |
 | CI (every PR push) | on push | `check + build` (`pnpm check`, the build, size, header, SEO and theme checks, `pnpm golden --check`), plus the browser probes the change affects (`scripts/ci/affected.ts`). Goldens for an intended card change: `gh workflow run goldens -f branch=<branch>`. |
 | Gate (once per checkpoint) | the last PR | every probe (`full-probes`), screenshots for the owner, then publish. |
 

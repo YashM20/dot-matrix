@@ -17,7 +17,7 @@
 const ADDED: Readonly<Record<string, readonly string[]>> = {
   '0.20': ['arc-knock', 'arc-hopline', 'arc-poise', 'lv-crest', 'world-iss', 'world-quakes', 'world-daynight', 'tree-timelines', 'frames-rain', 'frames-city'],
   '0.21': ['frames-crossing', 'xray-belt', 'optics-finder', 'kt-crowd', 'world-trail', 'arc-pinball'],
-  '0.22': ['desk-printer', 'lv-lock', 'live-aurora'],
+  '0.22': ['desk-printer', 'lv-lock', 'lift', 'chart-galton', 'phys-tunnel', 'light-sector', 'live-aurora'],
 }
 /** Cards each release reworked on screen (their goldens moved in a board refinement PR). */
 const UPDATED: Readonly<Record<string, readonly string[]>> = {
@@ -30,7 +30,7 @@ const UPDATED: Readonly<Record<string, readonly string[]>> = {
     'pond-murmur', 'pond-marble', 'fr-julia', 'fr-trap', 'fr-flame', 'sc-twist', 'sc-posts', 'sc-chain', 'kt-flap',
     'kt-melt', 'kt-scramble', 'kt-wave', 'kt-magnet', 'kt-shatter', 'face-calm', 'face-curious', 'face-sleepy', 'mo-pull', 'mo-send',
   ],
-  '0.22': ['lv-crest', 'xray-belt', 'kt-crowd'],
+  '0.22': ['lv-crest', 'xray-belt', 'kt-crowd', 'phys-flag', 'kt-flap'],
 }
 
 export type CardTag = 'new' | 'updated'

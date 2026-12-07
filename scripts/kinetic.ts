@@ -12,13 +12,14 @@
  */
 import { DEFAULT_WORD, DRUM, WORD_MAX, parseWord, slotText, toSlots, wordData, wordOf, wordParam, wordPixels, wordWidth, type Frame } from '../src/engine/kinetic/word'
 import { MAGNET, MELT, SHATTER, WAVE, magnetFrame, meltFrame, shatterFrame, waveFrame } from '../src/engine/kinetic/drift'
-import { FLAP, SCRAMBLE, TYPE, flapFrame, scrambleFrame, typewriterFrame } from '../src/engine/kinetic/glyphs'
+import { FLAP, SCRAMBLE, TYPE, flapFrame, flapSteps, scrambleFrame, typewriterFrame } from '../src/engine/kinetic/glyphs'
 import { bitmapFont } from '../src/engine/fields/bitmapFont'
 import { sampleLayersInto } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import { withChrome, type WidgetPreset } from '../src/widgets'
 import { kineticBoard, meltDrops } from '../src/widgets/boards/kinetic'
 import { REST, latticeFor } from '../src/widgets/boards/kinetic-kit'
+import { FLAP_LINES } from '../src/widgets/boards/kinetic-flap'
 import { sampleCard, type CtxExtra } from './lib/cards'
 import { detLint } from './lib/detLint'
 import { fmtLoaded, medianLoaded } from './lib/load'
@@ -121,6 +122,12 @@ export function kineticChecks(assert: Assert): void {
     const settledNew = sampleCard(flap, 0, flap.style, undefined, { ...ix, data: edited })
     const same = (a: typeof end, b: typeof end) => JSON.stringify(a.filter(d => onScreen(d.y))) === JSON.stringify(b.filter(d => onScreen(d.y)))
     assert('kinetic: a flap edit flips the module on its own (red leaf) and lands on the new character', mid.some(d => d.color === dot480.dotActive) && same(end, settledNew) && wordOf(edited) !== DEFAULT_WORD, `${wordOf(edited)}`)
+    // #535: the board's other rows swap to their next line and back; every flip lands before the next swap and the loop's end
+    const lands = Object.entries(FLAP_LINES).map(([k, l]) => {
+      const last = (from: number[], to: number[], at: number) => Math.max(...from.map((a, m) => at + m * FLAP.stagger + flapSteps(a, to[m]) * FLAP.flip))
+      return { k, ok: last(l.a, l.b, l.swap) < l.back && last(l.b, l.a, l.back) < FLAP.period - .1, at: last(l.b, l.a, l.back) }
+    })
+    assert('kinetic: the flap board rows besides the word swap and come home inside the loop', lands.every(x => x.ok), lands.map(x => `${x.k} home ${x.at.toFixed(2)} s`).join(', '))
 
     const frame = (p: WidgetPreset, t: number) => sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, dot480)
     for (const p of kineticBoard) {

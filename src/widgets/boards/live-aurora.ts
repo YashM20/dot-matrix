@@ -11,7 +11,7 @@
  * in time), End goes to now, Home to three days back. The slider's value is the slot counted from three days back
  * (23 = now), so the keys follow the strip. Reduced motion: a still curtain at the slot on show; scrubbing redraws it.
  * The tap and the easing are card state on the main thread (like the night city's switches), so the worker never
- * samples this card.
+ * samples this card, and only the host's own frames move it (`step`).
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
@@ -57,6 +57,8 @@ const kpOf = (data: Record<string, number>, back: number) => clamp(data[kpKeys[L
 // ── card state: the tap back to now and the eased Kp ────────────────────────────────────────────────────────────────
 const S = { lastT: -Infinity, kp: NaN, nowFor: null as number | null, press: null as null | { key: string; v: number; moved: boolean }, done: new Set<string>() }
 export function resetAurora() { S.lastT = -Infinity; S.kp = NaN; S.nowFor = null; S.press = null; S.done.clear() }
+/** The card state as it stands, for checks. */
+export const auroraState = () => ({ lastT: S.lastT, kp: S.kp, nowFor: S.nowFor, pressing: S.press !== null })
 const inBox = (x: number, y: number) => x >= BOX[0] && x <= BOX[0] + BOX[2] && y >= BOX[1] && y <= BOX[1] + BOX[3]
 /** The slot on show: the slider's, unless a tap since its last change asked for now. */
 const shownBack = (data: Record<string, number>) => {
@@ -84,23 +86,31 @@ function input(ctx: WidgetContext) {
   if (S.done.size > 32) S.done.clear()
 }
 
-function frame(ctx: WidgetContext): Layer[] {
+/**
+ * The host's own frames (they carry `ctx.grid`, as DotCanvas sends them) move the card state: the tap, the press and
+ * the eased Kp. Time going back starts over only for a fresh board clock (t under 1) or a real scrub (more than 1.5 s
+ * back); a frame a little behind is a stale one (X-ray and the Inspector redraw at a t up to 1.5 s old) and changes
+ * nothing, and so does a t = 0 probe while the clock runs.
+ */
+function step(ctx: WidgetContext, still: boolean) {
   if (IN_WORKER) throw new Error('the aurora card keeps its scrub state on the main thread')
-  const still = !!ctx.reducedMotion, t = still ? 0 : ctx.t, data = ctx.data
-  // a call at t = 0 while the clock runs is a probe: draw, change nothing
-  const probe = ctx.t === 0 && S.lastT > .5
-  if (!probe) {
-    if (ctx.t < S.lastT - .5) resetAurora()
-    input(ctx)
+  const t = ctx.t
+  if (!still) {
+    if (t === 0 && S.lastT > .5) return
+    if (t < S.lastT - .5) { if (t < 1 || t < S.lastT - 1.5) resetAurora(); else return }
   }
-  const back = shownBack(data), target = kpOf(data, back)
+  input(ctx)
   // the curtain eases to a new Kp over about half a second
-  const dt = Math.max(0, Math.min(.2, ctx.t - S.lastT))
-  if (!probe) {
-    S.kp = still || !Number.isFinite(S.kp) ? target : S.kp + (target - S.kp) * (1 - Math.exp(-dt * 7))
-    S.lastT = ctx.t
-  }
-  const kp = probe || !Number.isFinite(S.kp) ? target : S.kp
+  const target = kpOf(ctx.data, shownBack(ctx.data)), dt = Math.max(0, Math.min(.2, t - S.lastT))
+  S.kp = still || !Number.isFinite(S.kp) ? target : S.kp + (target - S.kp) * (1 - Math.exp(-dt * 7))
+  if (!still) S.lastT = t
+}
+
+function frame(ctx: WidgetContext): Layer[] {
+  const still = !!ctx.reducedMotion, t = still ? 0 : ctx.t, data = ctx.data
+  // describe(), an export or a bench (no grid) draws the card as it stands and changes nothing
+  if (ctx.grid) step(ctx, still)
+  const back = shownBack(data), kp = Number.isFinite(S.kp) ? S.kp : kpOf(data, back)
   // hovering the strip previews a slot
   const hp = (ctx.pointers ?? []).find(p => !p.up && !p.down && p.inside && p.y >= STRIP_TOP && p.y <= BAR_BASE + 3)
   const peek = hp ? backAt(hp.x) : -1, read = peek >= 0 ? peek : back, readKp = kpOf(data, read)
