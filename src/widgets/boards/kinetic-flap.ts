@@ -23,7 +23,7 @@ import type { Tone } from '../../engine/types'
 import { ADV, DRUM, GW, SLOTS, bitsOf, fromSlots, slotKey, slotText, slotsOf, toSlots, type Cell } from '../../engine/kinetic/word'
 import { FLAP, flapAt, flapLoop, flapSteps, type FlapState } from '../../engine/kinetic/glyphs'
 import { dsin } from '../../engine/noise/trig'
-import { layer, type WidgetContext, type WidgetPreset } from '../types'
+import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { SCREEN, T, WORD, footer, keepWord, loopTime, paint, stage, tile } from './kinetic-kit'
 
 /** Font rows on each leaf, top to bottom: the inner rows doubled, so the letter stands tall and its bars stay one dot. */
@@ -103,19 +103,24 @@ function moduleCells(out: Cell[], s: FlapState, x0: number, y0: number, ink: Ton
 }
 
 // Edits in flight: when a module's value changes on an interaction frame, it flips from what it showed. Kept per
-// module, dropped when the flip lands. Frames without interaction (goldens, checks) never record one.
+// module, dropped when the flip lands. Frames without interaction (goldens, checks) never record one. A pure draw
+// (#565: describe(), an export, X-ray) reads them as they stand and records, drops and forgets nothing (#570).
 let seen: number[] | undefined, seenT = -Infinity, tapped = false
 const edits: ({ from: number; since: number } | undefined)[] = []
 const interacting = (ctx: WidgetContext) => !ctx.reducedMotion && (ctx.hover !== undefined || ctx.focus !== undefined || ctx.pressed !== undefined || !!ctx.pointers?.length)
 function editStates(slots: number[], ctx: WidgetContext): (m: number) => FlapState | undefined {
-  if (!seen || ctx.t < seenT) edits.length = 0
-  else if (interacting(ctx)) slots.forEach((v, m) => { if (v !== seen![m]) { edits[m] = { from: seen![m], since: ctx.t }; tapped = true } })
-  seen = slots.slice(); seenT = ctx.t
+  const pure = pureDraw(ctx)
+  if (!pure) {
+    if (!seen || ctx.t < seenT) edits.length = 0
+    else if (interacting(ctx)) slots.forEach((v, m) => { if (v !== seen![m]) { edits[m] = { from: seen![m], since: ctx.t }; tapped = true } })
+    seen = slots.slice(); seenT = ctx.t
+  }
   return m => {
     const e = edits[m]
     if (!e) return undefined
     const steps = flapSteps(e.from, slots[m]), tau = ctx.t - e.since
-    if (tau >= steps * EDIT_FLIP) { edits[m] = undefined; return undefined }
+    if (pure && tau < 0) return undefined
+    if (tau >= steps * EDIT_FLIP) { if (!pure) edits[m] = undefined; return undefined }
     return flapAt(e.from, steps, tau, EDIT_FLIP)
   }
 }
@@ -125,7 +130,8 @@ export const ktFlap: WidgetPreset = {
   id: 'kt-flap', name: 'Split-Flap', label: 'FLAP', numbered: true, ...tile, defaults: WORD, controls,
   credit: SPLIT_FLAP,
   layers: ctx => {
-    keepWord(ctx.data)
+    // the word goes to the board and the link from live frames only
+    if (!pureDraw(ctx)) keepWord(ctx.data)
     const slots = slotsOf(ctx.data), word = fromSlots(slots), hot = moduleOf(ctx.focus ?? ctx.pressed ?? ctx.hover)
     const engaged = ctx.hover !== undefined || ctx.focus !== undefined || ctx.pressed !== undefined
     const t = engaged ? 0 : loopTime(ctx), lt = t % FLAP.period, text = slotText(slots), edit = editStates(slots, ctx)

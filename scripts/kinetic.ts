@@ -114,10 +114,11 @@ export function kineticChecks(assert: Assert): void {
     assert('kinetic: control boxes are [col, row, width, height] inside the card grid', boxes.length === 0, boxes.join(', '))
     crowdChecks(assert)
 
-    // a flap edit: on an interaction frame module 5 goes K → L, flips (a leaf in red) and lands on L
-    const flap = kineticBoard[0], data = { ...wordData(DEFAULT_WORD) }, ix: CtxExtra = { hover: 'w5' }
+    // a flap edit: on a live interaction frame (with the grid, as the host sends) module 5 goes K → L, flips (a leaf in
+    // red) and lands on L
+    const flap = kineticBoard[0], data = { ...wordData(DEFAULT_WORD) }, ix: CtxExtra = { hover: 'w5' }, grid = flap.grid
     const edited = { ...data, w5: data.w5 + 1 }
-    flap.layers({ ...ix, t: 20, data }); flap.layers({ ...ix, t: 20.01, data: edited })
+    flap.layers({ ...ix, t: 20, data, grid }); flap.layers({ ...ix, t: 20.01, data: edited, grid })
     const mid = sampleCard(flap, 20.025, flap.style, undefined, { ...ix, data: edited }), end = sampleCard(flap, 20.2, flap.style, undefined, { ...ix, data: edited })
     const settledNew = sampleCard(flap, 0, flap.style, undefined, { ...ix, data: edited })
     const same = (a: typeof end, b: typeof end) => JSON.stringify(a.filter(d => onScreen(d.y))) === JSON.stringify(b.filter(d => onScreen(d.y)))
