@@ -1,0 +1,2 @@
+visitor: LIVE has a new card, AURORA: curtains over a snowy range and a still lake, drawn from NOAA's live Kp index. Drag or tap along it to pick a time in the last three days; the right edge is now.
+engineering: AURORA on LIVE, a NOAA SWPC planetary K-index source with its CSP entry, a ribbon model for the curtain (folds, rays, a red fringe from Kp 6-), a feed that fails soft (15 s timeout, fixture in probes) and believes no time past now + 6 h, DELAYED when the feed falls behind, card state moved only by live frames (pureDraw), and an aurora verify group (#532, #541).

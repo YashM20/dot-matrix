@@ -7,12 +7,17 @@ import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSam
 import { forgetFrames, stableLayers } from '../../src/engine/sampler/repeat'
 import { createDotBuffer, toDots, type DotBuffer } from '../../src/engine/buffer/dotBuffer'
 import { installSquares } from '../../src/engine/squares'
-import { forgetRays, renderScene, type Frame, type Scene } from '../../src/engine/sdf3d/render'
+import { forgetRays, renderScene, type Box, type Frame, type Scene } from '../../src/engine/sdf3d/render'
 import { lookAt, normalize, type V3 } from '../../src/engine/sdf3d/march'
 import { sdSphere } from '../../src/engine/sdf3d/prims'
-import type { DotInstance } from '../../src/engine/types'
+import type { DotInstance, Tone } from '../../src/engine/types'
 import { widgetById, withChrome, type WidgetPreset } from '../../src/widgets'
 import { lift, surfaceSky } from '../../src/widgets/boards/levels'
+import { plateGeom } from '../../src/widgets/boards/scenes-kit'
+import { chainScene } from '../../src/widgets/boards/scenes-rooms'
+import { twistParts, twistScene } from '../../src/widgets/boards/scenes-objects'
+import { HAT_CARD, hatCells, hatFloor, hatFront } from '../../src/widgets/boards/squaresHat'
+import { cardCells } from '../../src/widgets/boards/squaresKit'
 import { theme } from '../lib/stats'
 import type { Assert } from '../lib/check'
 
@@ -37,6 +42,11 @@ const ballScene = (k: number): Scene => {
     shadow: { w: .05, maxt: 8 }, occ: .2, fog: { b: .06, base: [.01, .012, .015], sun: [.2, .15, .1], height: [.02, 1] },
   }
 }
+/** The ball scene with `bound` (a box round the ball): the render skips reads and keeps plane dots' light across frames. */
+const boundBall = (k: number): Scene => { const s = ballScene(k), z = k * .37; return { ...s, bound: [[-.501, -.001, z + 3.499, .501, 1.001, z + 4.501]] } }
+const unbound = (s: Scene): Scene => ({ ...s, bound: undefined })
+/** A point's distance to the nearest box (0 inside one). */
+const boxDist = (bs: Box[], x: number, y: number, z: number) => Math.min(...bs.map(b => Math.hypot(Math.max(b[0] - x, 0, x - b[3]), Math.max(b[1] - y, 0, y - b[4]), Math.max(b[2] - z, 0, z - b[5]))))
 const sameFrame = (a: Frame, b: Frame) => ['lum', 'mat', 't'].every(k => (a[k as 'lum'] as ArrayLike<number>).length === (b[k as 'lum'] as ArrayLike<number>).length && Array.from(a[k as 'lum']).every((v, i) => Object.is(v, b[k as 'lum'][i])))
 
 export function frameCacheChecks(assert: Assert) {
@@ -48,9 +58,37 @@ export function frameCacheChecks(assert: Assert) {
     const bad = ks.filter((_, i) => !sameFrame(warm[i], cold[i]))
     assert('frame cache: marched frames drawn in a row match cold frames (eye sliding and rising, sun turning)', !bad.length, `frames ${bad.join(', ')}`)
   }
+  // `Scene.bound` (#536) is speed only: a scene drawn with it, frame after frame (its lit plane dots kept), matches the
+  // same scene drawn cold without it. The ball moves with the eye; CHAIN and TWIST build their bounds per frame
+  {
+    const ks = [0, 1, 2, 1, 5, 0, 3]
+    const warm = ks.map(k => renderScene(boundBall(k), 32, 24))
+    const cold = ks.map(k => { forgetRays(); return renderScene(unbound(boundBall(k)), 32, 24) })
+    const bad = ks.filter((_, i) => !sameFrame(warm[i], cold[i]))
+    assert('frame cache: a bound scene drawn in a row matches it drawn cold without the bound', !bad.length, `frames ${bad.join(', ')}`)
+  }
+  for (const [id, scene] of [['sc-chain', chainScene], ['sc-twist', twistScene]] as const) {
+    const { cols, rows } = plateGeom(2), ts = [0, 1 / 12, .5, 1.3, 2.75, 4.2, 7.9, 1.3, 30.5]
+    forgetRays()
+    const warm = ts.map(t => renderScene(scene(t, rows), cols, rows))
+    const cold = ts.map(t => { forgetRays(); return renderScene(unbound(scene(t, rows)), cols, rows) })
+    const bad = ts.filter((_, i) => !sameFrame(warm[i], cold[i]))
+    assert(`frame cache: ${id} drawn with its bound in a row matches it drawn cold without`, !bad.length, `t = ${bad.join(', ')}`)
+    // the promise itself, where the frames may not look: outside the bound's boxes sd never reads under the distance to them
+    let seed = 7, under = ''
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (const t of [0, .9, 2.75, 7.9]) {
+      const s = scene(t, rows), bs = s.bound!
+      for (let i = 0; i < 4000 && !under; i++) {
+        const x = rnd() * 4 - 2, y = rnd() * 4.4 - .4, z = rnd() * 3 - 1.5, d = s.sd(x, y, z), m = boxDist(bs, x, y, z)
+        if (m > 0 && d < m - 1e-9) under = `t ${t} (${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}): sd ${d} under ${m}`
+      }
+    }
+    assert(`frame cache: ${id} sd never reads under its distance to its bound outside it`, !under, under)
+  }
   // scenes: the ray and glow tables (src/engine/sdf3d/render.ts) are kept across frames. POSTS walks (the camera slides
   // along the floor, its rays and plane hits stay), LATHE's sun circles (its glow changes, its rays stay)
-  for (const id of ['sc-posts', 'sc-lathe', 'sc-chain']) {
+  for (const id of ['sc-posts', 'sc-lathe', 'sc-chain', 'sc-twist']) {
     const p = widgetById(id)
     if (!p) { assert(`frame cache: ${id} exists`, false); continue }
     const ts = [0, .5, 1, 1 / 12, 2.75, .5]
@@ -80,6 +118,43 @@ export function frameCacheChecks(assert: Assert) {
     const copied = toDots(sampleLayersInto(lie, p.grid, p.style, theme, createDotBuffer())).length === first.length
     assert('frame cache: sq-hat hold frames repeat on the buffer path with their squares channels (fresh, squares-stained and plain buffers)',
       repeats && copied && cold.some(d => d.join !== undefined) && warm.every(w => sameSquares(w, cold)), `same array ${repeats}, copied ${copied}; ${warm.map(w => sameSquares(w, cold)).join(', ')}`)
+  }
+  // #536 parity, where the frames above only sample: HAT's four tone layers give the dots of one layer with a tone per
+  // cell, over the whole 12 s loop (the hold too); TWIST's sd, which skips the column where the ring is nearer than its
+  // box, reads min(column, ring) exactly at a fixed set of seeded points
+  {
+    installSquares()
+    const p = widgetById('sq-hat')!, { origin, w, h: hh, loop } = HAT_CARD, TONE: Tone[] = ['faint', 'mid', 'idle', 'active']
+    // compared on the buffers (every channel the frame writes, and the joint table), which a 145-frame loop can afford
+    const a = createDotBuffer(), b = createDotBuffer()
+    const CH = ['x', 'y', 'r', 'opacity', 'tone', 'aspect', 'join', 'form'] as const
+    const sameBuf = () => a.n === b.n && CH.every(k => {
+      const u = a[k], v = b[k]
+      if (!u || !v) return !u === !v
+      for (let i = 0; i < a.n; i++) if (!Object.is(u[i], v[i])) return false
+      return true
+    }) && JSON.stringify(a.joints) === JSON.stringify(b.joints)
+    const bad: string[] = []
+    for (let i = 0; i <= loop * 12; i++) {
+      const t = i / 12, ls = p.layers({ t, data: {} }), h = hatCells(hatFront(t, hatFloor().reach))
+      const one = cardCells(origin, w, hh, (c, r) => h.value[r * w + c], { toneOf: (c, r) => TONE[h.tone[r * w + c]], group: (c, r) => h.group[r * w + c], join: { accent: true } })
+      sampleLayersInto([...ls], p.grid, p.style, theme, a)
+      sampleLayersInto([ls[0], one, ...ls.slice(5)], p.grid, p.style, theme, b)
+      if (ls.filter(l => l.field.cells).length !== 4 || !ls.slice(1, 5).every(l => l.field.cells) || !a.join || !sameBuf()) bad.push(`t ${t.toFixed(3)}`)
+    }
+    assert('frame cache: sq-hat four tone layers match one layer with a tone per cell, every frame of the loop', !bad.length, bad.slice(0, 5).join(', '))
+    let seed = 11, off = ''
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (const t of [0, .9, 2.75, 7.9, 30.5]) {
+      const { sd } = twistScene(t, plateGeom(2).rows), { column, ring } = twistParts(t)
+      // half the points round the column and ring, half anywhere the eye sees
+      for (let i = 0; i < 4000 && !off; i++) {
+        const near = i % 2 === 0, x = (rnd() * 2 - 1) * (near ? .8 : 2), y = near ? rnd() * 2.2 - .05 : rnd() * 4.4 - .4, z = (rnd() * 2 - 1) * (near ? .8 : 1.5)
+        const d = sd(x, y, z), e = Math.min(column(x, y, z), ring(x, y, z))
+        if (!Object.is(d, e)) off = `t ${t} (${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}): sd ${d}, min ${e}`
+      }
+    }
+    assert('frame cache: sc-twist sd reads min(column, ring) at seeded points', !off, off)
   }
   // lv-surface: the sky kept per (far, mid) shift is surfaceSky cell for cell
   {

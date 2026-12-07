@@ -73,6 +73,8 @@ export const groups: Group[] = [
   { name: 'levels-hud', timing: true, run: async a => (await import('../levels-hud')).lockChecks(a) },
   // #533) SECTOR LIGHT: attract purity, the one red and the red lamp, the flash characters, the still's cone, boat and lantern input, reduced motion, frame budget
   { name: 'light-sector', timing: true, run: async a => (await import('../light-sector')).sectorChecks(a) },
+  // #532) AURORA: the Kp feed's shapes and limits, readouts, the one red only from Kp 6-, the quiet arc, scrub keys, tap for now, describe and stale frames keep state, reduced motion, frame budget
+  { name: 'aurora', timing: true, run: async a => (await import('../live-aurora')).auroraChecks(a) },
   // C3) Growing NCA: BPTT grad check, Int8 asset, regrowth gate, step cost, timeline purity, heal board
   { name: 'nca', timing: true, run: async a => (await import('../nca/checks')).ncaChecks(a) },
   // ALGORITHMS) stippling, attractor density, WFC, DLA: determinism, invariants, timing, the algorithms board

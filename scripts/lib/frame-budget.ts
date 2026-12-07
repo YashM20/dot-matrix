@@ -19,7 +19,12 @@ export const LIVE_MS = 4
  * The written exceptions to the 4 ms live-card budget: showcase cards that may take up to 8 ms a frame. Speeding them up
  * needs pixel-changing work, left for a later per-card pass. No card is added without the owner.
  */
-export const LIVE_EXCEPTIONS: Readonly<Record<string, number>> = { 'sq-ammann': 8, 'lv-corridor': 8, 'sc-posts': 8 }
+export const LIVE_EXCEPTIONS: Readonly<Record<string, number>> = {
+  'sq-ammann': 8, 'lv-corridor': 8, 'sc-posts': 8,
+  // SCENES' chain: its shadow rays are most of what's left after #536 and keep their reads exact; it read 3.98 to 4.27
+  // reference ms on three gate runs, so 5 passes with room for runner noise (owner-approved 2026-12-07)
+  'sc-chain': 5,
+}
 export const liveBudget = (id: string) => LIVE_EXCEPTIONS[id] ?? LIVE_MS
 /**
  * How far past its budget a card must read before the gate fails it. Under the budget is a pass, between the budget and
@@ -33,13 +38,7 @@ export const GATE_MARGIN = 1.25
  * get slower unseen. Each names its issue. Delete a card here once the gate reads it under budget; the gate lists the
  * ones that pass now.
  */
-export const WARN_ONLY: Readonly<Record<string, { issue: string; ceiling: number }>> = {
-  // SCENES: highest reads 5.24 and 4.25 reference ms (main's bench: 4.96 and 3.94 ms)
-  'sc-chain': { issue: 'over the 4 ms budget on main, #536', ceiling: 6.55 },
-  'sc-twist': { issue: 'over the 4 ms budget on main, #536', ceiling: 5.31 },
-  // SQUARES' hat: highest read 4.52 reference ms (main's bench: 4.01 ms)
-  'sq-hat': { issue: 'over the 4 ms budget on main, #536', ceiling: 5.65 },
-}
+export const WARN_ONLY: Readonly<Record<string, { issue: string; ceiling: number }>> = {}
 /** The read past which a card fails: its warn-only ceiling, or its budget × GATE_MARGIN. */
 export const failLine = (id: string) => WARN_ONLY[id]?.ceiling ?? liveBudget(id) * GATE_MARGIN
 
