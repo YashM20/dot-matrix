@@ -16,7 +16,7 @@
 
 ## Checklist
 
-- [ ] `npx tsc -b` and `npx oxlint` pass on the changed files
+- [ ] `pnpm typecheck` and `pnpm exec oxlint` pass on the changed files
 - [ ] `pnpm golden --check` shows 0 changed, or the changed cards are listed above and intended
 - [ ] The area's own script passes (`npx tsx scripts/<area>.ts`)
 - [ ] First-load size checked if first-load imports changed (`npx tsx scripts/site/size.ts --check` after a build)

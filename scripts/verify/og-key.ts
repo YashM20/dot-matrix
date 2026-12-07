@@ -24,6 +24,11 @@ export function ogKeyChecks(assert: Assert) {
   assert(`og key: a changed golden for ${a} gives it a new key and leaves the other ${widgets.length - 1} keys the same`,
     moved.length === 1 && moved[0] === a && new Set(before).size === widgets.length, moved.join(', '))
 
+  // a renamed card or board draws new text, so its image (and the board image copied from it, #544) re-renders
+  const src = readFileSync('scripts/site/postbuild.ts', 'utf8')
+  assert('og key: postbuild keys each widget image on its board title and card name',
+    src.includes('ogKey(salt, w.slug, `${title}|${w.name}`, golden)') && ogKey(salt, a, 'Board|Old', golden) !== ogKey(salt, a, 'Board|New', golden))
+
   const named = ['scripts/site/postbuild.ts', 'vite.config.ts', '.gitignore'].filter(f => readFileSync(f, 'utf8').includes('goldens/hashes.json'))
   assert('og key: the build neither writes nor reads goldens/hashes.json', !named.length, named.join(', '))
 }

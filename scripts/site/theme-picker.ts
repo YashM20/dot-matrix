@@ -32,7 +32,7 @@ import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { pageSocket, startChrome } from '../lib/chrome'
 
-const DIST = 'dist', PORT = Number(process.env.PORT) || 4381
+const DIST = 'dist', PORT = process.env.DOT_EPHEMERAL_PORT === '1' ? 0 : (Number(process.env.PORT) || 4381)
 if (!existsSync(join(DIST, 'index.html'))) { console.log('no dist/index.html (run npx vite build first): skipped'); process.exit(0) }
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { headers: { key: string; value: string }[] }[]; rewrites?: { source: string; destination: string }[] }
 const CSP = vercel.headers.flatMap(h => h.headers).find(h => h.key === 'Content-Security-Policy')!.value
@@ -46,7 +46,7 @@ const server = createServer((req, res) => {
   res.end(readFileSync(file))
 })
 await new Promise<void>(r => server.listen(PORT, '127.0.0.1', r))
-const base = `http://127.0.0.1:${PORT}`
+const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
 
 const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p))
 if (!chrome) { console.log('no Chrome found (set $CHROME): skipped'); server.close(); process.exit(0) }

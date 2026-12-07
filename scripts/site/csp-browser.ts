@@ -28,6 +28,8 @@ const DIST = 'dist'
 if (!existsSync(join(DIST, 'index.html'))) { console.log('no dist/index.html (run npx vite build first): skipped'); process.exit(0) }
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { headers: { key: string; value: string }[] }[]; rewrites?: { source: string; destination: string }[] }
 const STRICT_STYLE = process.argv.includes('--strict-style')
+const sliceAt = process.argv.indexOf('--slice'), sliceRaw = sliceAt >= 0 ? process.argv[sliceAt + 1] : undefined
+const SLICE = sliceRaw ? (() => { const m = /^(\d+)\/(\d+)$/.exec(sliceRaw); const i = Number(m?.[1]), n = Number(m?.[2]); if (!m || i < 1 || i > n) { console.error(`bad --slice ${sliceRaw} (want i/n)`); process.exit(2) } return { i, n } })() : undefined
 const CSP0 = vercel.headers.flatMap(h => h.headers).find(h => h.key === 'Content-Security-Policy')!.value
 const CSP = STRICT_STYLE ? CSP0.replace(/(style-src[^;]*?) 'unsafe-inline'/, '$1') : CSP0
 /** Trusted Types ship report-only (#149; BotID's challenge still trips them, #198); the walk checks the same either way. */
@@ -48,8 +50,9 @@ const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
 let failures = 0
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); if (!ok) failures++ }
 
-const PAGES = ['/', '/about', ...boardIds.map(b => `/${b}/`), '/widget/clock/', '/?make=compose',
+const ALL_PAGES = ['/', '/about', ...boardIds.map(b => `/${b}/`), '/widget/clock/', '/?make=compose',
   '/blog/', '/blog/dot-matrix-essay/', '/lab/', '/lab/motion-lab.html', '/privacy', '/terms']
+const PAGES = SLICE ? ALL_PAGES.filter((_, k) => k % SLICE.n === SLICE.i - 1) : ALL_PAGES
 /** Test-only globals a visitor must never get (src/lib/testHooks.ts and the boards' `?probe=1` hooks). */
 const TEST_GLOBALS = ['dot480Live', 'dot480Audio', '__hive', '__editor', '__editorShared', '__editorLink', '__editorClip', '__editorDevices', '__skinPerf', '__dotLatency', '__dotTestCamera', '__dotHandLog',
   '__pond', '__pondBoard', '__kintsugi', '__frost']
@@ -95,7 +98,10 @@ try {
     check(`${page}: no test-only global on a normal visit${legal ? '' : '; window.dot480 is there'}`, !got.globals.length && (legal || got.api), got.globals.join(', '))
     if (page === '/blog/dot-matrix-essay/') check(`${page}: the essay's SVG figures drew through the dot480-svg policy (${got.svg})`, got.svg > 0)
   }
-  check(`the sample worker started through the default policy (${sampleWorker ? 'yes' : 'no'})`, sampleWorker)
+  if (PAGES.some(pg => pg === '/' || boardIds.some(b => pg === `/${b}/`))) {
+    check(`the sample worker started through the default policy (${sampleWorker ? 'yes' : 'no'})`, sampleWorker)
+  }
+  if (!SLICE || SLICE.i === 1) {
   // enforcement itself, on the app: a plain string is refused at the HTML and script-URL sinks; our own blob is fine
   await p.cdp('Page.navigate', { url: base + '/' })
   await p.waitFor('document.readyState === "complete"', 20000)
@@ -108,6 +114,7 @@ try {
       blob: await t(() => new Worker(URL.createObjectURL(new Blob(['close()'], { type: 'text/javascript' })))) } })()`)
   const caught = (r: string) => r === (ENFORCED ? 'refused' : 'reported') || r === 'refused'
   check(`Trusted Types ${ENFORCED ? 'enforced' : 'report-only'}: innerHTML with a plain string and a foreign worker URL are ${ENFORCED ? 'refused' : 'reported'}, a same-origin blob worker is allowed with no report`, tt.on && caught(tt.html) && caught(tt.foreign) && tt.blob === 'allowed', JSON.stringify(tt))
+  }
 } finally {
   await p.close(); server.close()
 }

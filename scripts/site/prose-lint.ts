@@ -20,7 +20,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import ts from 'typescript'
+import ts from 'typescript6'
 import { all, FILE_RULES, RULES, type Block, type Hit, type Kind, type Severity } from './prose-rules'
 
 const ROOT = join(import.meta.dirname, '../..')

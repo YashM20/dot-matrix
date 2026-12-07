@@ -15,24 +15,63 @@
  * `await page.setFlags({ likes: true })` on a page of the site's origin, then navigate. `null` drops an override,
  * but a flag in the launch seed comes back on the next page: turn a seeded flag off with `false`.
  */
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { extname, join, resolve, sep } from 'node:path'
 import { pageSocket, startChrome } from './chrome'
 
 export const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 export const findChrome = () => [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p))
 
-/** `vite preview` of `dist/` on `port` (build first); resolves once it answers. */
+const DIST_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.md': 'text/markdown; charset=utf-8',
+}
+const ASSET_EXT = /\.(?:js|mjs|css|png|jpg|jpeg|webp|svg|ico|woff2|wasm|json|map|txt|xml|webmanifest)$/i
+
+/** In-process static server for `dist/` matching `vite preview` (blogRoutes, noApi, SPA fallback). Uses port 0 when `port === 0` or `DOT_EPHEMERAL_PORT=1`. */
 export async function serveDist(port: number): Promise<{ url: string; stop: () => void }> {
-  if (!existsSync('dist/index.html')) throw new Error('no dist/: run `npx vite build` first')
-  const proc: ChildProcess = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore' })
-  const url = `http://localhost:${port}/`
-  for (let i = 0; i < 150; i++) {
-    try { if ((await fetch(url)).ok) return { url, stop: () => proc.kill() } } catch { /* not up yet */ }
-    await sleep(200)
+  const root = resolve('dist'), prefix = root + sep
+  if (!existsSync(join(root, 'index.html'))) throw new Error('no dist/: run `npx vite build` first')
+  const isFile = (p: string) => { try { return p.startsWith(prefix) && statSync(p).isFile() } catch { return false } }
+  const resolveDist = (raw: string): string | null => {
+    let path = raw.split('?')[0]
+    try { path = decodeURIComponent(path) } catch { /* keep raw */ }
+    path = '/' + path.replace(/^\/+/, '')
+    if (/^\/api(\/|$)/.test(path)) return null
+    if (/^\/blog(\/[^.]*)?$/.test(path)) {
+      const exact = resolve(root, path.slice(1), 'index.html')
+      return isFile(exact) ? exact : join(root, 'blog.html')
+    }
+    if (/^\/essay(\/|\.html)?$/.test(path)) return join(root, 'blog.html')
+    if (/^\/lab\/?$/.test(path)) return join(root, 'lab.html')
+    if (/^\/(privacy|terms)\/$/.test(path)) return join(root, `${path.slice(1, -1)}.html`)
+    const rel = path.slice(1).replace(/\/+$/, '')
+    const direct = rel ? resolve(root, rel) : join(root, 'index.html')
+    if (isFile(direct)) return direct
+    if (rel && isFile(resolve(root, `${rel}.html`))) return resolve(root, `${rel}.html`)
+    if (rel && isFile(resolve(root, rel, 'index.html'))) return resolve(root, rel, 'index.html')
+    if (path.startsWith('/assets/') || ASSET_EXT.test(path)) return null
+    return join(root, 'index.html')
   }
-  proc.kill()
-  throw new Error(`vite preview did not answer on ${url}`)
+  const server = createServer((req, res) => {
+    const file = resolveDist(req.url ?? '/')
+    if (!file) { res.writeHead(404); res.end(); return }
+    try {
+      const body = readFileSync(file)
+      res.writeHead(200, { 'Content-Type': DIST_TYPES[extname(file)] ?? 'application/octet-stream' })
+      res.end(req.method === 'HEAD' ? undefined : body)
+    } catch { res.writeHead(404); res.end() }
+  })
+  const listenPort = process.env.DOT_EPHEMERAL_PORT === '1' ? 0 : port
+  return new Promise((ok, rej) => {
+    server.once('error', rej)
+    server.listen(listenPort, '127.0.0.1', () => {
+      const actual = (server.address() as { port: number }).port
+      ok({ url: `http://localhost:${actual}/`, stop: () => { server.closeAllConnections(); server.close() } })
+    })
+  })
 }
 
 /** Default ms a CDP call may take before it rejects (`$CDP_TIMEOUT_MS` overrides). */
