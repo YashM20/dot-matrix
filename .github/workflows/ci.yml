@@ -30,10 +30,11 @@ jobs:
   static:
     name: typecheck + lint
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        timeout-minutes: 3
 
       # pnpm typecheck (tsrs and its guard), oxlint, file size (warn > 500 lines, fail > 800, #76), credits, headers and URLs on the source pages,
       # the prose lint, the changelog fragment warning and the analytics checks: `pnpm check` minus `pnpm verify`,
@@ -41,6 +42,7 @@ jobs:
       # src/ uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
       # Last the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
       - name: Check (static) + CSS token lint + probe map check
+        timeout-minutes: 2
         run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check"
 
   # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in three parts on three runners.
@@ -55,24 +57,28 @@ jobs:
       matrix:
         part: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        timeout-minutes: 3
 
       - name: Verify
+        timeout-minutes: 3
         run: pnpm verify --shard ${{ matrix.part }}/3
 
   # Card state (#565, scripts/verify/card-state.ts): every card that animates or takes input runs its live frames twice
   # in two child processes, once with describe(), an export, X-ray and the GPU probe in between, and the frames must
-  # match. About 60 s, so it runs beside the verify parts instead of inside one; the step stops at about 3x that.
+  # match. About 60 s (80 s with setup), so it runs beside the verify parts instead of inside one; the job stops at
+  # about 3x that.
   card-state:
     name: card state
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        timeout-minutes: 3
 
       - name: Card state
         timeout-minutes: 3
@@ -106,10 +112,11 @@ jobs:
   build:
     name: build + site checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        timeout-minutes: 3
 
       # Widget OG images take ~0.7 s each to render (~50 s for all of them). postbuild.ts names each cached file by
       # the OG renderer's source, the card's golden hashes and the text it draws, so a stale file never matches:
@@ -129,6 +136,7 @@ jobs:
       # postbuild reads goldens/<board>.json directly, so the build leaves no goldens/hashes.json behind (#103)
       # The React Compiler's babel pass runs in worker threads (vite.config.ts, #544).
       - name: Build
+        timeout-minutes: 3
         run: |
           pnpm exec vite build
           test ! -e goldens/hashes.json
@@ -147,6 +155,7 @@ jobs:
 
       # the shadcn registry (docs/REGISTRY.md) into dist/r, as `pnpm build` does on Vercel; the checks below read it
       - name: Registry
+        timeout-minutes: 2
         run: pnpm registry:build
 
       # Every check on the build, and the goldens, at once (#544):
@@ -162,6 +171,7 @@ jobs:
       # - golden hashes: fails on any drift of a preset's quantized dot list. For an intended visual change the goldens
       #   workflow regenerates and commits them (docs/HARNESS.md › Goldens in CI).
       - name: Site checks on the build + golden hashes
+        timeout-minutes: 3
         run: >-
           pnpm exec tsx scripts/ci/parallel.ts --
           "tsx scripts/registry/check.ts --dir dist/r"
@@ -186,19 +196,22 @@ jobs:
   mcp:
     name: mcp + react doctor
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        timeout-minutes: 3
         with:
           dir: mcp
 
       - name: Typecheck
+        timeout-minutes: 2
         working-directory: mcp
         run: pnpm typecheck
 
       # builds the card view, then the server, author and headless (Chrome) tests
       - name: Test
+        timeout-minutes: 3
         working-directory: mcp
         run: pnpm test
 
@@ -208,21 +221,23 @@ jobs:
       - name: React Doctor (report)
         if: ${{ !cancelled() }}
         continue-on-error: true
-        timeout-minutes: 6
-        run: pnpm run react-doctor --verbose --blocking none --max-duration 300
+        timeout-minutes: 4
+        run: pnpm run react-doctor --verbose --blocking none --max-duration 180
 
   # Report-only: the board tables (mount, viewport frame, SVG bytes) beside the frame gate above, which gates the
   # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
   bench:
     name: perf report
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+        timeout-minutes: 3
 
       - name: Perf report
+        timeout-minutes: 4
         run: pnpm bench
 
   # The required status check. Don't rename it: the main ruleset requires "check + build" by name.
@@ -232,9 +247,10 @@ jobs:
   # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED; a name ending in * takes
   # every job whose name starts with the rest (the verify parts), and at least one must exist. It reads only its own
   # attempt's jobs: the API can list a new attempt's jobs a few seconds late, and an older attempt's green jobs must
-  # never stand in for them. A job missing after 90 s fails the gate. After a red run, "Re-run failed jobs" works (it
-  # re-runs this job too, and the new attempt lists the jobs that passed before as passed: run 47531239723), and so
-  # does "Re-run all jobs". Re-running one job alone leaves this check red.
+  # never stand in for them. A job missing after 90 s fails the gate. When this job fails, `cancel-on-fail` cancels
+  # the remaining jobs in this run so runners are freed while `check + build` stays red (#564). After a red run,
+  # "Re-run failed jobs" works (it re-runs the failed and cancelled jobs and this gate, and the new attempt lists
+  # jobs that passed before as passed), and so does "Re-run all jobs". Re-running one job alone leaves this check red.
   gate:
     name: check + build
     runs-on: ubuntu-latest
@@ -252,7 +268,7 @@ jobs:
           url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
           # every 10 s: a run asks about 10 times, well inside GITHUB_TOKEN's 1000 requests an hour per repository
           for (( ; ; )); do
-            jobs=$(gh api "$url") || { sleep 10; continue; }
+            jobs=$(timeout 20 gh api "$url") || { sleep 10; continue; }
             left=0
             for name in "${want[@]}"; do
               # the matching jobs (newest of each name): the first that ended red, else the first still running, else success
@@ -275,3 +291,22 @@ jobs:
             [ "$left" = 0 ] && { echo "✓ every gated job passed: ${REQUIRED//|/, }"; exit 0; }
             sleep 10
           done
+
+  # Cancels the rest of this run as soon as the gate fails, freeing runners while keeping `check + build` red (#564).
+  # Skipped when the gate passes (including after "Re-run failed jobs") and on fork PRs where GITHUB_TOKEN is read-only.
+  cancel-on-fail:
+    name: cancel on fail
+    needs: gate
+    if: failure() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel remaining jobs
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Gate failed: cancelling remaining jobs in run $GITHUB_RUN_ID"
+          timeout 15 gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 || true

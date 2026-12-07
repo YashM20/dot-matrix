@@ -74,7 +74,7 @@ jobs:
     name: build
     if: github.event.action != 'labeled' || github.event.label.name == 'full-probes' || github.event.label.name == 'lighthouse'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 4
     outputs:
       probes: ${{ steps.pick.outputs.probes }}
       boards: ${{ steps.pick.outputs.boards }}
@@ -100,6 +100,7 @@ jobs:
 
       - uses: ./.github/actions/setup
         if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
 
       - name: Save node_modules
         if: steps.nm.outputs.cache-hit != 'true'
@@ -195,6 +196,7 @@ jobs:
       # Skip rendering all 318 OG PNGs here (ci.yml and seo-audit.yml test them); render only dist/og/cinema.png which
       # mobile.ts (`first-load`) checks, in parallel with vite build. Keeps dist/ small (~3 MB) and saves ~10 s.
       - name: Build
+        timeout-minutes: 3
         run: |
           ./node_modules/.bin/tsx scripts/og.ts cinema-signal --out /tmp/cinema.png &
           og_pid=$!
@@ -217,8 +219,8 @@ jobs:
     needs: build
     if: needs.build.outputs.shards != '[]'
     runs-on: ubuntu-latest
-    # a dispatch may repeat a probe (`repeat`, up to 40 minutes a shard): it gets room for that
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 15 || 45 }}
+    # a dispatch may repeat a probe (`repeat`, up to 40 minutes a shard): only those get 45 min
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat != '1' && 45 || 10 }}
     strategy:
       fail-fast: false
       matrix:
@@ -237,12 +239,14 @@ jobs:
           key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
       - uses: ./.github/actions/setup
         if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
 
       - name: Probes
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.repeat != '1' && 42 || 8 }}
         env:
           PROBES: ${{ needs.build.outputs.probes }}
           CARD_BOARDS: ${{ needs.build.outputs.boards }}
@@ -266,7 +270,7 @@ jobs:
     needs: build
     if: (github.event_name == 'pull_request' && github.event.action != 'labeled') || inputs.shots != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Node
@@ -281,12 +285,14 @@ jobs:
           key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
       - uses: ./.github/actions/setup
         if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist
 
       - name: Screenshots
+        timeout-minutes: 3
         run: ./node_modules/.bin/tsx scripts/ci/shots.ts --list "$SHOTS" --out shots
 
       - name: Upload screenshots
@@ -305,7 +311,7 @@ jobs:
     needs: build
     if: needs.build.outputs.lh_matrix != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 20 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 5 || (github.event_name == 'push' && 8 || 15) }}
     strategy:
       fail-fast: false
       matrix:
@@ -324,6 +330,7 @@ jobs:
           key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
       - uses: ./.github/actions/setup
         if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: matrix.job.target == 'build'
         with:
@@ -339,10 +346,12 @@ jobs:
 
       - name: Setup pnpm
         if: steps.lh.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        timeout-minutes: 2
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Install Lighthouse CLI
         if: steps.lh.outputs.cache-hit != 'true'
+        timeout-minutes: 3
         run: |
           dir="$HOME/.cache/dot480-lighthouse-$LH_VERSION"
           mkdir -p "$dir"
@@ -350,7 +359,7 @@ jobs:
           pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
 
       - name: Lighthouse
-        timeout-minutes: ${{ github.event_name == 'pull_request' && 8 || 15 }}
+        timeout-minutes: ${{ github.event_name == 'pull_request' && 4 || (github.event_name == 'push' && 6 || 12) }}
         env:
           TARGET: ${{ matrix.job.target }}
           SLICE: ${{ matrix.job.slice }}

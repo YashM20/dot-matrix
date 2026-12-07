@@ -2,7 +2,7 @@
  * Headless Chrome over CDP with Node's built-in WebSocket (no deps), for the browser probes: launch a
  * page, evaluate, wait, screenshot, mouse / touch / key input, and collect uncaught errors. `serveDist`
  * runs `vite preview` on `dist/` for the length of a probe, so no server outlives it. Every CDP call has a
- * timeout (`CDP_TIMEOUT_MS`, default 120 s) and fails when the socket closes, so a hung or dead Chrome makes
+ * timeout (`CDP_TIMEOUT_MS`, default 60 s) and fails when the socket closes, so a hung or dead Chrome makes
  * a probe fail instead of waiting forever. Every page sets `__DOT_PROBE__` before it loads, so a production build
  * (`serveDist`) exposes the test hooks the probes read (src/lib/testHooks.ts). Chrome comes from `$CHROME` or the
  * usual Windows, Linux and macOS paths; `$CHROME_FLAGS` (space-separated) adds switches, e.g.
@@ -18,7 +18,8 @@
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
-import { pageSocket, startChrome } from './chrome'
+import { armProbeDeadline, beginWait, onProbeCleanup, pageSocket, startChrome } from './chrome'
+export { armProbeDeadline, beginWait }
 
 export const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 export const findChrome = () => [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p))
@@ -69,13 +70,22 @@ export async function serveDist(port: number): Promise<{ url: string; stop: () =
     server.once('error', rej)
     server.listen(listenPort, '127.0.0.1', () => {
       const actual = (server.address() as { port: number }).port
-      ok({ url: `http://localhost:${actual}/`, stop: () => { server.closeAllConnections(); server.close() } })
+      const stop = () => { dropCleanup(); server.closeAllConnections(); server.close() }
+      const dropCleanup = onProbeCleanup(() => { server.closeAllConnections(); server.close() })
+      ok({ url: `http://localhost:${actual}/`, stop })
     })
   })
 }
 
 /** Default ms a CDP call may take before it rejects (`$CDP_TIMEOUT_MS` overrides). */
-export const CDP_TIMEOUT_MS = Number(process.env.CDP_TIMEOUT_MS) || 120_000
+export const CDP_TIMEOUT_MS = Number(process.env.CDP_TIMEOUT_MS) || 60_000
+
+const brief = (s: string, max = 90) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t }
+const cdpLabel = (method: string, params: Record<string, unknown>) => {
+  if (method === 'Page.navigate' && typeof params.url === 'string') return `Page.navigate(${params.url})`
+  if (method === 'Runtime.evaluate' && typeof params.expression === 'string') return `js(${brief(params.expression)})`
+  return `CDP ${method}`
+}
 
 export interface Page {
   /** One CDP call; rejects after `timeoutMs` (default `CDP_TIMEOUT_MS`) or when the socket closes. */
@@ -131,8 +141,10 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   const { proc, port, profile } = await startChrome(chrome, ['--no-first-run', '--no-default-browser-check', ...(opts.scrollbars ? [] : ['--hide-scrollbars']), ...(opts.mouse ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []), `--window-size=${width},${height}`, ...(process.env.CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), 'about:blank'])
   const ws = new WebSocket(await pageSocket(port))
   let openTimer: ReturnType<typeof setTimeout> | undefined
+  const endOpen = beginWait('CDP WebSocket open')
   const opened = await new Promise<boolean>(r => { openTimer = setTimeout(() => r(false), 20000); ws.addEventListener('open', () => r(true), { once: true }) })
   clearTimeout(openTimer)
+  endOpen()
   if (!opened) { ws.close(); proc.kill(); throw new Error('the CDP socket did not open in 20 s') }
   let seq = 0
   const calls = new Map<number, { done: (m: any) => void; fail: (e: Error) => void }>(), logs: string[] = []
@@ -156,8 +168,12 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   const cdp = (method: string, params: Record<string, unknown> = {}, timeoutMs = CDP_TIMEOUT_MS) => new Promise<any>((resolve, reject) => {
     if (closed) { reject(closed); return }
     const id = ++seq
-    const timer = setTimeout(() => { calls.delete(id); reject(new Error(`CDP ${method} timed out after ${timeoutMs} ms`)) }, timeoutMs)
-    calls.set(id, { done: m => { clearTimeout(timer); resolve(m) }, fail: e => { clearTimeout(timer); reject(e) } })
+    const endWait = beginWait(cdpLabel(method, params))
+    const timer = setTimeout(() => { calls.delete(id); endWait(); reject(new Error(`CDP ${method} timed out after ${timeoutMs} ms`)) }, timeoutMs)
+    calls.set(id, {
+      done: m => { clearTimeout(timer); endWait(); resolve(m) },
+      fail: e => { clearTimeout(timer); endWait(); reject(e) },
+    })
     ws.send(JSON.stringify({ id, method, params }))
   })
   const js = async <T = unknown>(expression: string, timeoutMs = CDP_TIMEOUT_MS): Promise<T> => {
@@ -168,11 +184,16 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   // wall-clock bound: each poll may take at most what is left (≥ 1 s), so a busy page can't stretch the wait. On
   // performance.now(): a probe that froze `Date` for its Node-side checks (freezeWallClock) would otherwise wait forever
   const waitFor = async (expr: string, ms = 8000) => {
-    const end = performance.now() + ms
-    for (;;) {
-      if (await js(expr, Math.max(1000, end - performance.now())).catch(() => false)) return true
-      if (closed || performance.now() >= end) return false
-      await sleep(100)
+    const endWait = beginWait(`waitFor(${brief(expr)})`)
+    try {
+      const end = performance.now() + ms
+      for (;;) {
+        if (await js(expr, Math.max(1000, end - performance.now())).catch(() => false)) return true
+        if (closed || performance.now() >= end) return false
+        await sleep(100)
+      }
+    } finally {
+      endWait()
     }
   }
   const mouse = async (type: string, x: number, y: number, buttons = 1) => { await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : buttons, clickCount: 1 }) }
