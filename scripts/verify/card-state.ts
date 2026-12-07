@@ -6,7 +6,8 @@
  * In the break: `describe()` as the label asks it, a 48-frame export from t = 0, an X-ray frame a second behind and
  * one scrubbed far back, and the host's t = 0 probe for GPU passes. Then live frames again. Every live frame must
  * equal the same run with no break. The two runs go in two fresh Node processes, so module state starts the same.
- * Also alone: `pnpm exec tsx scripts/verify/card-state.ts`.
+ * Not a `pnpm verify` group: it takes about 60 s, so CI runs it as its own job ("card state", .github/workflows/ci.yml).
+ * Run it with `pnpm exec tsx scripts/verify/card-state.ts`.
  */
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'

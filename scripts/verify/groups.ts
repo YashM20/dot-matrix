@@ -151,8 +151,6 @@ export const groups: Group[] = [
   { name: 'skins', run: async a => (await import('./skins')).skinChecks(a) },
   // keyboard hints (#411) and a game card's held keys, which leave Space and Enter to a focused page link (#566)
   { name: 'keys', run: async a => { (await import('./keys')).keyChecks(a); (await import('./held-keys')).heldKeyChecks(a) } },
-  // #565) describe(), exports, X-ray and the GPU probe change no card's live frames (two child runs of every card)
-  { name: 'card-state', ms: 60000, run: async a => (await import('./card-state')).cardStateChecks(a) },
   // CHROME GLYPHS (#410) the site's controls draw icons, not Unicode stand-ins
   { name: 'chrome-glyphs', run: async a => (await import('./chrome-glyphs')).chromeGlyphChecks(a) },
   // COPY LINK (#353) one path for every copy-link action: the shared link, the timeout, the outcome
