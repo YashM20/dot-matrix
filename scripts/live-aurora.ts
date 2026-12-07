@@ -28,7 +28,7 @@ import { keyValue } from '../src/engine/interaction/controls'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { KP_FIXTURE, KP_SLOTS, kpSource, mapKp, parseKp } from '../src/data/aurora'
+import { KP_FIXTURE, KP_FIXTURE_END, KP_SLOTS, kpSource, mapKp, parseKp } from '../src/data/aurora'
 import { fakeEnv, ok } from './live'
 import { describe } from '../src/engine/describe'
 import { auroraState, kpThirds, levelOf, liveAurora as card, resetAurora, slotTime } from '../src/widgets/boards/live-aurora'
@@ -47,19 +47,20 @@ const throws = (f: () => unknown) => { try { f(); return false } catch { return 
 const ptr = (o: Partial<Pointer>): Pointer => ({ id: 1, x: 70, y: 60, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0, ...o })
 
 export async function auroraChecks(assert: Assert): Promise<void> {
-  // ── the feed ──
-  const rows = parseKp([{ time_tag: '2026-12-04T06:00:00', Kp: 3.33 }, { time_tag: '2026-12-04T03:00:00', Kp: 2 }])
-  const old = parseKp([['time_tag', 'Kp', 'a_running', 'station_count'], ['2026-12-04 03:00:00.000', '2.00', '7', '8'], ['2026-12-04 06:00:00.000', '3.33', '18', '8']])
+  // ── the feed ── (each parse gets its `now`: verify pins the wall clock, and rows past now + 6 h are dropped)
+  const NOW = Date.UTC(2026, 11, 4, 8), FX_NOW = KP_FIXTURE_END * 1000
+  const rows = parseKp([{ time_tag: '2026-12-04T06:00:00', Kp: 3.33 }, { time_tag: '2026-12-04T03:00:00', Kp: 2 }], NOW)
+  const old = parseKp([['time_tag', 'Kp', 'a_running', 'station_count'], ['2026-12-04 03:00:00.000', '2.00', '7', '8'], ['2026-12-04 06:00:00.000', '3.33', '18', '8']], NOW)
   assert('aurora feed: object rows and header-row arrays parse the same, oldest first',
     rows.length === 2 && rows[0].kp === 2 && rows[1].kp === 3.33 && JSON.stringify(rows) === JSON.stringify(old), JSON.stringify(old))
   assert('aurora feed: a bad time, a Kp past 9, an empty or oversized list are refused',
-    throws(() => parseKp([{ time_tag: 'soon', Kp: 3 }])) && throws(() => parseKp([{ time_tag: '2026-12-04T06:00:00', Kp: 12 }])) && throws(() => parseKp([]))
-    && throws(() => parseKp(Array.from({ length: 401 }, () => ({ time_tag: '2026-12-04T06:00:00', Kp: 1 })))) && throws(() => parseKp({ Kp: 3 })))
-  const short = mapKp([{ time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T06:00:00', Kp: 4 }])
+    throws(() => parseKp([{ time_tag: 'soon', Kp: 3 }], NOW)) && throws(() => parseKp([{ time_tag: '2026-12-04T06:00:00', Kp: 12 }], NOW)) && throws(() => parseKp([], NOW))
+    && throws(() => parseKp(Array.from({ length: 401 }, () => ({ time_tag: '2026-12-04T06:00:00', Kp: 1 })), NOW)) && throws(() => parseKp({ Kp: 3 }, NOW)))
+  const short = mapKp([{ time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T06:00:00', Kp: 4 }], NOW)
   assert('aurora feed: the map keeps 24 slots, newest last, a short feed padded with its oldest value',
     short.kp23 === 4 && short.kp22 === 2 && short.kp0 === 2 && short.kpEnd === Date.UTC(2026, 11, 4, 6) / 3_600_000)
   // a dropped row (06:00 missing): the slots go by time, so 06:00 carries 03:00's value and 03:00 keeps its own
-  const gap = mapKp([{ time_tag: '2026-12-04T00:00:00', Kp: 1 }, { time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T09:00:00', Kp: 4 }])
+  const gap = mapKp([{ time_tag: '2026-12-04T00:00:00', Kp: 1 }, { time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T09:00:00', Kp: 4 }], NOW)
   assert('aurora feed: slots map by time, so a dropped row does not shift the slots before it',
     gap.kp23 === 4 && gap.kp22 === 2 && gap.kp21 === 2 && gap.kp20 === 1 && gap.kp0 === 1, [gap.kp20, gap.kp21, gap.kp22, gap.kp23].join())
   // rows from the future: a 2199 row and one 7 h ahead are dropped (one 5 h ahead is kept); a list of only those fails
@@ -81,7 +82,7 @@ export async function auroraChecks(assert: Assert): Promise<void> {
     f.env.fetch = (url, init) => (f.calls.length === 2 ? (f.calls.push({ url, at: 0 }), slow++, signal = init?.signal, new Promise(() => {})) : fetch(url, init))
     const src = kpSource(60_000, f.env), off = src.subscribe(() => {})
     const seen: string[] = []
-    const fixture = JSON.stringify(mapKp(KP_FIXTURE))
+    const fixture = JSON.stringify(mapKp(KP_FIXTURE, FX_NOW))
     const kept = () => JSON.stringify(Object.fromEntries(Object.entries(src.snapshot().data).filter(([k]) => k !== 'kpStatus'))) === fixture
     await f.advance(0); seen.push(`${src.snapshot().status}:${kept()}`)
     await f.advance(30_000); seen.push(`${src.snapshot().status}:${kept()}`)
@@ -102,9 +103,9 @@ export async function auroraChecks(assert: Assert): Promise<void> {
     off()
     assert('aurora feed: a browser probe never fetches and keeps the fixture (SAMPLE)', f.calls.length === 0 && snap.status === 'offline' && snap.data.kp23 === 5, `${f.calls.length} calls, ${snap.status}`)
   }
-  const fx = mapKp(KP_FIXTURE)
+  const fx = mapKp(KP_FIXTURE, FX_NOW)
   assert('aurora fixture: maps deterministically, now at Kp 5 with a storm of 7 in the history',
-    JSON.stringify(fx) === JSON.stringify(mapKp(KP_FIXTURE)) && fx.kp23 === 5 && Math.max(...Array.from({ length: KP_SLOTS }, (_, i) => fx[`kp${i}`])) === 7)
+    JSON.stringify(fx) === JSON.stringify(mapKp(KP_FIXTURE, FX_NOW)) && fx.kp23 === 5 && Math.max(...Array.from({ length: KP_SLOTS }, (_, i) => fx[`kp${i}`])) === 7)
 
   // ── readouts ──
   assert('aurora readout: Kp in thirds, NOAA level words, slot times in UTC',
