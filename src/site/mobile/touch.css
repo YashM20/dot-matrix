@@ -5,7 +5,7 @@
     padding-inline: max(var(--frame-pad), env(safe-area-inset-left)) max(var(--frame-pad), env(safe-area-inset-right))
   }
 
-  .tabbar button {
+  .tabbar :is(a, button) {
     flex-direction: row;
     gap: var(--space-2);
     min-height: var(--tap)
@@ -58,12 +58,12 @@
    only takes the press fill, since sinking it alone would open a band inside the frame (#341). Without :has() the
    group rule drops out and the fill stays */
 @media (hover: none) {
-  :is(.btn, .lk-btn, .dot-card-row a, .dot-card-row > button, .topbar-place, .topbar-search, .board-picker button, .sheet button, .bottom a, .intro-line button):active,
+  :is(.btn, .lk-btn, .dot-card-row a, .dot-card-row > button, .topbar-place, .topbar-search, .board-picker :is(a, button), .sheet button, .bottom a, .intro-line button):active,
   .pill:has(> .pill-btn:active):not(:has(> .pill-btn ~ .pill-btn)) {
     transform: scale(var(--press-sink))
   }
 
-  .tabbar button:active .glyph {
+  .tabbar :is(a, button):active .glyph {
     transform: scale(.94)
   }
 
@@ -84,7 +84,7 @@
    same on every device (#341); toolbar groups as on touch (above). Not from the keyboard: Space holds :active, and a
    held key must not leave a button small */
 @media (hover: hover) and (pointer: fine) {
-  :is(.btn, .lk-btn, .skin-menu-btn, .board-picker button, .intro-line button):active:not(:focus-visible),
+  :is(.btn, .lk-btn, .skin-menu-btn, .board-picker :is(a, button), .intro-line button):active:not(:focus-visible),
   .pill:has(> .pill-btn:active:not(:focus-visible)):not(:has(> .pill-btn ~ .pill-btn)) {
     transform: scale(var(--press-sink-fine))
   }
@@ -106,7 +106,7 @@
 }
 
 /* the press-sink list needs nothing here: --press-sink is 1 (tokens.css) and a11y.css zeroes the transitions */
-:where([data-motion="reduce"]) .tabbar button:active .glyph {
+:where([data-motion="reduce"]) .tabbar :is(a, button):active .glyph {
   transform: none
 }
 

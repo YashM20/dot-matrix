@@ -171,8 +171,9 @@
   flex-wrap: wrap
 }
 
-.board-tabs button {
+.board-tabs a {
   font: 500 var(--fs-label-12) var(--mono);
+  text-decoration: none;
   letter-spacing: var(--track-caps);
   padding: var(--space-2) var(--space-2);
   border: 1px solid var(--line);
@@ -183,19 +184,19 @@
   text-transform: uppercase
 }
 
-.board-tabs button:hover,
-.board-tabs button:focus-visible {
+.board-tabs a:hover,
+.board-tabs a:focus-visible {
   border-color: var(--line-hover);
   color: var(--value)
 }
 
-.board-tabs button:active {
+.board-tabs a:active {
   background-color: var(--wash-press);
   color: var(--value)
 }
 
 /* the open board: the accent at full strength, its wash and halo (the one glow) */
-.board-tabs button.selected {
+.board-tabs a.selected {
   border-color: var(--red);
   background-color: var(--glow-wash);
   color: var(--red-text);

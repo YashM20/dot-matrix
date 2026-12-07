@@ -5,6 +5,7 @@ import { useBlurbs } from './useBlurbs'
 import { intent } from '../site/prefetch'
 import { ChevronDownIcon, NextIcon, OpenIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
+import { inPlace } from '../site/inPlace'
 
 /** A group by id (every `BoardGroupId` names one; the fallback only satisfies the type). */
 const groupById = (g: BoardGroupId) => boardGroups.find(x => x.id === g) ?? boardGroups[0]
@@ -14,7 +15,8 @@ const homeGroup = (id: string): BoardGroupId => inGroup('start', id) ? 'start' :
 /**
  * Board picker (docs/UX-PLAN.md §4.2): group tabs, then ALL (every card, the home view, #315) and the open group's
  * boards. The groups are real tabs (#352: ← → Home End move and open a group, the open one is the tab stop) and the
- * boards row is their panel; a board is a pressed button. On phones both rows are thumb strips that scroll sideways (the open group and board slide into view), and
+ * boards row is their panel; a board is a real link to its page (`/<board>/`, #540: crawlable, and a modifier click
+ * opens a new tab), opened in place on a plain click, the open one `aria-current="page"`. On phones both rows are thumb strips that scroll sideways (the open group and board slide into view), and
  * BOARDS opens a sheet with every board. A board opened elsewhere (palette, shell, Back) opens its group.
  */
 export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board: string; all: boolean; onPick: (id: string) => void; onPickAll: () => void; onSheet?: () => void }) {
@@ -48,9 +50,9 @@ export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board:
       {b && <span className="board-group-blurb">{b.groupBlurbs[group]}</span>}
     </div>
     <div className="board-tabs" role="tabpanel" id={`${ids}-boards`} aria-labelledby={`${ids}-${group}`}>
-      <button type="button" data-board="all" className={all ? 'selected' : ''} aria-pressed={all} title="Every card from every board" onClick={onPickAll}>ALL</button>
-      {open.boards.map(id => <button key={id} type="button" data-board={id} className={!all && board === id ? 'selected' : ''} aria-pressed={!all && board === id} title={b?.boardBlurbs[id]}
-        onClick={() => onPick(id)} {...intent(() => prefetchBoard(id))}>{boardLabel(id)}</button>)}
+      <a href="/" data-board="all" className={all ? 'selected' : ''} aria-current={all ? 'page' : undefined} title="Every card from every board" onClick={inPlace(onPickAll)}>ALL</a>
+      {open.boards.map(id => <a key={id} href={`/${id}/`} data-board={id} className={!all && board === id ? 'selected' : ''} aria-current={!all && board === id ? 'page' : undefined} title={b?.boardBlurbs[id]}
+        onClick={inPlace(() => onPick(id))} {...intent(() => prefetchBoard(id))}>{boardLabel(id)}</a>)}
     </div>
   </div>
 }
@@ -68,7 +70,7 @@ export function NextBoard({ board, onPick }: { board: string; onPick: (id: strin
     <a className="pill-btn" href="/blog/dot-matrix-essay/">HOW IT WORKS<OpenIcon /></a>
   </div><div className="pill">
     <a className="pill-btn" href={`/${next}/`} {...intent(() => prefetchBoard(next))}
-      onClick={e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); window.scrollTo({ top: 0, behavior: scrollBehavior() }); onPick(next) }}>
+      onClick={inPlace(() => { window.scrollTo({ top: 0, behavior: scrollBehavior() }); onPick(next) })}>
       <span className="pill-label">NEXT BOARD</span><b>{boardLabel(next)}</b><NextIcon />
     </a>
   </div></div>

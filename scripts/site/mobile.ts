@@ -212,7 +212,7 @@ try {
     await cdp('Page.navigate', { url: `${base}?board=mosaic&worker=1` })
     await waitFor(boardReady)
     check('?board=mosaic moves the address bar to /mosaic/ and keeps other params', await js(`location.pathname === '/mosaic/' && location.search === '?worker=1'`), await js('location.href'))
-    await js(`[...document.querySelectorAll('.board-tabs button')].find(b => b.textContent === 'CINEMA').click()`)
+    await js(`[...document.querySelectorAll('.board-tabs a')].find(b => b.textContent === 'CINEMA').click()`)
     check('picking a board updates path, title and og:image', await waitFor(`location.pathname === '/cinema/' && document.title === ${title('cinema')} && !!${metaIs('og:image')}?.endsWith('/og/cinema.png')`), await js(`location.pathname + ' | ' + document.title`))
     const og = await fetch(`${base}og/cinema.png`)
     check('dist/og/cinema.png is served', og.ok && (og.headers.get('content-type') ?? '').includes('png'))
@@ -297,8 +297,8 @@ phone chrome: ${pg.name}`)
       }
       // #315: the bar has no BROWSE, and EXPLORE from a card's page opens ALL on `/`
       if (pg.tabbar) {
-        const tabs = await p.js(`[...document.querySelectorAll('.tabbar button')].map(b => b.textContent.trim())`) as string[]
-        await p.js(`[...document.querySelectorAll('.tabbar button')].find(b => b.textContent.trim() === 'EXPLORE')?.click()`)
+        const tabs = await p.js(`[...document.querySelectorAll('.tabbar :is(a, button)')].map(b => b.textContent.trim())`) as string[]
+        await p.js(`[...document.querySelectorAll('.tabbar :is(a, button)')].find(b => b.textContent.trim() === 'EXPLORE')?.click()`)
         check(`tabbar-explore:${pg.name}`, !tabs.includes('BROWSE') && await p.waitFor(`location.pathname === '/' && !!document.querySelector('.browse-grid')`, 15000), `${tabs.join(' ')} → ${await p.js('location.pathname')}`)
       }
     }

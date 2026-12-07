@@ -13,13 +13,15 @@
    src/site/mobile/ (the brand's :where() keeps its specificity under theirs). Checked by scripts/site/layout.ts `targets` */
 :where(.topbar) .brand,
 .topbar-blog,
+.topbar .view-tabs a,
 .topbar button:where(:not(.menu-row)),
 .board-groups button,
 .pal-dock button {
   min-height: var(--tap-min)
 }
 
-.topbar-blog {
+.topbar-blog,
+.topbar .view-tabs a {
   display: inline-flex;
   align-items: center
 }
@@ -30,7 +32,7 @@
 
 @media(max-width:760px) {
   /* the view tabs were 10 px tall: pad them to a 24 px target without moving the text */
-  .topbar .view-tabs button {
+  .topbar .view-tabs a {
     min-height: 24px;
     min-width: 24px;
     padding-block: var(--space-2)
@@ -51,8 +53,9 @@
    their type (phones get 44 px from src/site/mobile/) */
 @media (pointer: coarse) {
   .topbar button:where(:not(.menu-row)),
+  .topbar .view-tabs a,
   .board-groups button,
-  .board-tabs button,
+  .board-tabs a,
   .intro-line button,
   .pal-dock button,
   .xr-panel button,

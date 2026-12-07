@@ -107,7 +107,7 @@ const PAGES = ALL_PAGES.filter(p => !onlyPages || onlyPages.includes(p.name))
 /** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has no header: its own toolbar (#362). */
 const STICKY_PAGES = ['home', 'about', 'essay', 'privacy'], STICKY_WIDTHS = [1440, 768]
 /** `targets`: the chrome a mouse aims at (#44). Inline text links are exempt (WCAG 2.5.8), so only these. */
-const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-tabs button, .intro-line button'
+const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-tabs a, .intro-line button'
 const READY: Record<string, string> = {
   board: `!!document.querySelector('.board-grid canvas, .board-grid svg, .browse-grid canvas, .browse-grid svg') && !!document.querySelector('.live-band canvas, .live-band svg')`,
   about: `!!document.querySelector('.log-view') && !!document.querySelector('.live-band canvas, .live-band svg')`,
