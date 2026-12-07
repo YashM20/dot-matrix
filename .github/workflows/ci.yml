@@ -56,10 +56,6 @@ jobs:
         with:
           prefix: ci-pass
           token: ${{ github.token }}
-      - name: Temporary forced preflight failure proof
-        run: |
-          echo "deliberate preflight failure proof (#562)"
-          exit 1
 
   # `pnpm check` is `pnpm check:static && pnpm verify`: the two halves run as parallel jobs
   static:
