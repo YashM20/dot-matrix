@@ -12,7 +12,8 @@
  * - Review fixes (#537), one check each: reverse-order purity with t = 0, focus rings on the card, the keys' full range
  *   with no dead press (and the spoken angle), a reduced-motion puff long after load, Space with the mouse resting, a
  *   click inside one frame, 300 violent frames, no eddy pop at the end of the hand-back. Re-review: no puff from a mouse
- *   that comes back, Home and End again after a drag or the loop, the smoke clear of the rake's focus ring.
+ *   that comes back, Home and End again after a drag or the loop, the rake's focus ring open to the smoke. Third
+ *   review: the label's describe() call (no grid) during a held press or after a tap changes nothing.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`tunnelChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/physics-tunnel.ts`.
  */
@@ -22,6 +23,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import { keyValue } from '../src/engine/interaction/controls'
 import type { DotInstance, Layer } from '../src/engine/types'
+import { describe } from '../src/engine/describe'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { LOOP, STILL_T, loopAngle, physicsTunnel as card, resetTunnel, tunnelLayers, tunnelState, wingDots } from '../src/widgets/boards/physics-tunnel'
 import { RAKE_X, SPEED, STALL_AT, STEP, WING, angle, fieldAt, outline, velocity, wingPt } from '../src/widgets/boards/physics-tunnel-flow'
@@ -30,7 +32,8 @@ import { fmtLoaded, medianLoaded } from './lib/load'
 type Assert = (name: string, cond: boolean, detail?: string) => void
 type Pt = [number, number]
 const draw = withChrome(card), red = dot480.dotActive, W = card.grid.cols * (card.grid.pitch ?? dot480.gridPx)
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...card.defaults, ...extra.data } })
+// the live card has its grid (a call without one is a probe that leaves the input alone)
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: card.grid, ...extra, data: { ...card.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(draw(ctxOf(t, extra)), card.grid, card.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const reds = (d: DotInstance[]) => d.filter(x => x.color === red && x.r > 0 && x.opacity > 0)
@@ -263,6 +266,27 @@ export function tunnelChecks(assert: Assert): void {
   frame(11.05, mouse(11.02, 11.03))
   frame(11.6, mouse(0, 0))
   assert('tunnel: a mouse coming back over the card after a click brings no puff', backAfterGap === 1 && tunnelState().puffs.length === 2, `${backAfterGap} puffs after the gap, ${tunnelState().puffs.length} after the quick return (want 1, 2)`)
+
+  // the label's describe() (no grid, t = 0, reduced motion, no pointers) lands in an idle callback mid-press: it lifts
+  // nothing, puffs nothing and leaves the wing, and the drag carries on; after a tap it adds no second puff
+  resetTunnel()
+  const dataNow = { ...card.defaults }
+  frame(3)
+  frame(3.1, { pointers: [ptr(72, 60, true, 3.1)] })
+  frame(3.2, { pointers: [ptr(72, 75, true, 3.1)] })
+  const held = tunnelState().angle
+  describe(card, { data: dataNow, reducedMotion: true })
+  const afterDescribe = tunnelState().angle, puffsHeld = tunnelState().puffs.length
+  frame(3.3, { pointers: [ptr(72, 90, true, 3.1)] })
+  const dragOn = tunnelState().angle
+  frame(3.4, { pointers: [ptr(72, 90, false, 3.1, { up: true, tUp: 3.4 })] })
+  frame(5, { pointers: [ptr(60, 60, true, 5)] })
+  frame(5.1, { pointers: [ptr(60, 60, false, 5, { up: true, tUp: 5.1 })] })
+  describe(card, { data: dataNow, reducedMotion: true })
+  frame(5.6)
+  assert('tunnel: describe() for the card label, mid-press, changes nothing (no puff, the same angle, the drag carries on), and after a tap adds no second puff',
+    puffsHeld === 0 && afterDescribe === held && Math.abs(dragOn - (held - 3)) < 1e-6 && tunnelState().puffs.length === 1,
+    `held ${held.toFixed(1)}° → after describe ${afterDescribe.toFixed(1)}° (${puffsHeld} puffs) → drag ${dragOn.toFixed(1)}°, ${tunnelState().puffs.length} puffs after the tap`)
 
   // violent input never throws, and every dot stays finite and on the card
   resetTunnel()

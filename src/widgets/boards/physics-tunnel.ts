@@ -111,6 +111,9 @@ const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerG
 function input(ctx: WidgetContext, still: boolean): number {
   if (IN_WORKER) throw new Error('the wind tunnel keeps its wing on the main thread')
   const rm = !!ctx.reducedMotion, clocked = !still, t = ctx.t, keys = keysOf(ctx)
+  // a call with no grid is not the live card (the label's describe() in an idle callback, the wallpaper export): it
+  // draws the wing as it is and leaves the input alone, so it never lifts a held press, puffs or moves the wing
+  if (!ctx.grid) return S.own || S.back ? S.a : loopAngle(still ? STILL_T : t)
   // t = 0 while the clock runs is a probe (a form switch): change nothing; a visitor's wing stays where it is, else the loop's
   if (clocked && t === 0 && S.lastT > .5) return S.own || S.back ? S.a : loopAngle(0)
   if (clocked) {
@@ -412,8 +415,9 @@ const one: Field = () => 1
 const WALL_TOP = 11, WALL_BOT = 131, FOOT = 136
 /** The rake: a short tube at each line's row, its smoke leaving the tip (a manifold behind them read as a frame). */
 const rake = (nozzles: Pt[]): Pt[] => nozzles.flatMap(([, y]): Pt[] => [[2.2, y], [3.6, y], [5, y]])
-/** The rake's focus bracket reaches this far right (cells), past the nozzles' tips. */
-const RING_R = 7
+/** The rake's focus bracket: its arms above and below the rake reach RING_ARM; its side stops short of RING_R, the
+ *  nozzles' tips, so nothing runs down between them and the smoke. */
+const RING_R = 6.5, RING_ARM = 12
 const deg = (a: number) => `${Math.round(a)}°`
 const sitesOf = (sites: Pt[], size: number, tone: Tone): Layer => ({ field: one, sites, size, tone })
 /** Dots in this frame's eddies (for the checks). */
@@ -437,7 +441,7 @@ export function tunnelLayers(ctx: WidgetContext): Layer[] {
     // focus, inside the card: the angle's ring round the tunnel it tilts the wing in; the rake's a bracket round the
     // nozzles, open to the smoke (a right side would run down between the nozzles and the lines and read as a rule)
     ...(ctx.focus === 'aoa' ? [marching(rr(0, RAKE_TOP - 5, TILE.cols - 1, RAKE_BOT - RAKE_TOP + 10, 6), clock, 0)] : []),
-    ...(ctx.focus === 'puff' ? [marching(clear(rr(0, RAKE_TOP - 5, RING_R, RAKE_BOT - RAKE_TOP + 10, 3), ([x]) => x < RING_R - .5), clock, 0)] : []),
+    ...(ctx.focus === 'puff' ? [marching(clear(rr(0, RAKE_TOP - 5, RING_ARM, RAKE_BOT - RAKE_TOP + 10, 1), ([x, y]) => x < RING_R || y < RAKE_TOP - 3 || y > RAKE_BOT + 3), clock, 0)] : []),
   ]
 }
 
