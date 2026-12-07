@@ -46,7 +46,7 @@
   font-size: var(--fs-tag-9)
 }
 
-.skin-menu-btn[aria-expanded="true"] span {
+.skin-menu-btn[aria-expanded="true"] span:not(.switch-busy) {
   transform: rotate(180deg)
 }
 
