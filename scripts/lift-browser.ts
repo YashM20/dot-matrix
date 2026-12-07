@@ -36,9 +36,10 @@ async function enter() {
   await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
   await sleep(120)
 }
-/** Wait (up to `ms`) until the card holds a still again. */
-async function still(ms = 25000): Promise<boolean> {
-  for (const end = Date.now() + ms; Date.now() < end;) if ((await frames(3, 400)) === 1) return true
+/** Wait (up to `ms`) until the card holds a still again: 3 s unchanged, longer than a stop's dwell (1.3 s, the doors
+ *  open and nothing moving), so a car standing at a stop mid-run is not taken for the end of the run. */
+async function still(ms = 45000): Promise<boolean> {
+  for (const end = Date.now() + ms; Date.now() < end;) if ((await frames(7, 500)) === 1) return true
   return false
 }
 
@@ -68,7 +69,7 @@ try {
   const doors = await frames(6, 250)
   await p.shot(join(OUT, 'doors-enter.png'))
   assert('Enter on the focused doors button opens the doors (the clock runs)', doors >= 2, `${doors} distinct frames in 1.5 s`)
-  await still()
+  assert('after the doors, LIFT is a still again', await still())
 
   // Enter on the page's back link still follows it
   await p.js(`(document.querySelector('.wp-top a[href="/departures/"]').focus(), 1)`)

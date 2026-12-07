@@ -15,7 +15,8 @@
  * - Reduced motion: a still; a call runs the clock (`playing`), the car steps from floor to floor with no travel, then
  *   the card is a still again and nobody new arrives on their own; a call on the floor where the car stands with its
  *   doors open boards at once, with no walk.
- * - Frame time (a timing check: it warns unless DOT_TIMING=strict; the CI frame gate holds the budget).
+ * Frame time is not timed here: the CI frame gate (scripts/frame-gate.ts) holds LIFT to its 4 ms budget, and `cards`
+ * is no timing group (scripts/verify/groups.ts).
  * Also alone: `pnpm exec tsx scripts/verify/departures-lift.ts`.
  */
 import { createHash } from 'node:crypto'
@@ -209,14 +210,6 @@ export function liftChecks(assert: Assert): void {
     let walked = false
     for (let i = 0; i < 60 && !q.riders.includes(7); i++) { step(q, true); if (q.walkers.length) walked = true }
     assert('lift: under reduced motion a call where the car stands with its doors shut opens them and boards at once', q.riders.includes(7) && !walked)
-  }
-  // ── frame time ──
-  {
-    resetLift()
-    const ms: number[] = []
-    for (let i = 0; i < 40; i++) { const t0 = performance.now(); frame(5 + i / 24); ms.push(performance.now() - t0) }
-    ms.sort((x, y) => x - y)
-    assert('lift: a frame (layers + sample) ≤ 4 ms (median, warm)', ms[20] <= 4, `${ms[20].toFixed(2)} ms`)
   }
   resetLift()
 }
