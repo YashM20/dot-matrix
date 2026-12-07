@@ -187,7 +187,7 @@
   }
 
   .dot-card-row a.dot-card-row-name {
-    min-height: var(--tap-min) /* its 24 px line, centred in the 28 px row; the hit area (::before) stays 44 px */
+    min-height: var(--tap-min) /* its 24 px line, centred in the 28 px row; its overflow: hidden clips the ::before hit area to this 24 px box */
   }
 
   /* the hit area is ::before (::after is the tooltip) */

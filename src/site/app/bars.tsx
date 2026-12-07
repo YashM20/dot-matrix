@@ -11,22 +11,22 @@ import { useXR } from '../../components/xray/store'
 import { boardLabel, liveBoards } from '../../widgets/manifest'
 import { requestLayer } from '../layer'
 import { useFlag } from '../useFlag'
-import { VIEWS, type View } from '../views'
+import { urlForView, VIEWS, type Mode, type View } from '../views'
 import { scrollBehavior } from '../motion'
-import { ABOUT_PATH } from '../meta'
 import { inPlace } from '../inPlace'
 
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
 
 /**
- * A view's own URL (#540): EXPLORE is ALL (`/`) or the open board's page, MAKE `/?make`, ABOUT `/about/`. The view
- * links carry it, so the page has crawlable links and a modifier click opens the view in a new tab.
+ * A view's URL (#540), the one a plain click on it writes (`urlForView` from the site root), so the view links carry it:
+ * crawlable, and a modifier click opens the same page in a new tab. EXPLORE is ALL (`/`) or the open board's page, MAKE
+ * `?make` on its board's path, ABOUT `/about/`.
  */
-const viewHref = (v: View, board: string, all: boolean) => v === 'ABOUT' ? ABOUT_PATH : v === 'MAKE' ? '/?make' : all ? '/' : `/${board}/`
+const hrefOf = (view: View, mode: Mode, board: string, all: boolean) => urlForView({ view, mode, board, all }, '', '/')
 
 /**
- * The views as a row of real tabs that are also links (`viewHref`): ← → Home End move and pick, the selected one is the
+ * The views as a row of real tabs that are also links (`hrefOf`): ← → Home End move and pick, the selected one is the
  * only tab stop, and Space picks like Enter (a link alone answers Enter only). A plain click opens the view in place.
  */
 function Tabs({ label, items, value, onPick, className, href }: { label: string; items: readonly View[]; value: View; onPick: (t: View) => void; className: string; href: (t: View) => string }) {
@@ -63,8 +63,8 @@ const toTop = () => window.scrollTo({ top: 0, behavior: scrollBehavior() })
 /** The place's name in the top bar: MAKE, ALL, the board's label, or the view. */
 const placeTitle = (view: View, all: boolean, board: string) => view === 'MAKE' ? 'MAKE' : view === 'EXPLORE' ? (all ? 'ALL' : boardLabel(board)) : view
 
-interface TopBarProps { view: View; all: boolean; board: string; onView: (v: View) => void; onBoards: () => void }
-export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
+interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; onView: (v: View) => void; onBoards: () => void }
+export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps) {
   const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board)
   return <header className="topbar"><a className="brand" href="/" aria-label="MATRIX home"><i className="mark" aria-hidden="true" />MATRIX</a>
     {/* phones: the place's name (on EXPLORE it opens every board) and search; the tab bar holds the views */}
@@ -73,7 +73,7 @@ export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
       : <span className="topbar-place">{title}</span>}
     {/* one evenly spaced group: the views, then the lab and the blog (their own pages: lab.html, blog.html) */}
     <div className="topbar-nav">
-      <Tabs className="view-tabs" label="Views" items={views} value={view} onPick={onView} href={v => viewHref(v, board, all)} />
+      <Tabs className="view-tabs" label="Views" items={views} value={view} onPick={onView} href={v => hrefOf(v, mode, board, all)} />
       {lab && <a className="topbar-blog" href="/lab/">LAB</a>}
       <a className="topbar-blog" href="/blog/">BLOG</a>
     </div>
@@ -91,16 +91,16 @@ export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
  * palette). The current view is `aria-current="page"`; tapping it again goes back to the top, and on
  * EXPLORE at the top it opens every board. TOOLS carries a dot while X-ray or the time machine is on.
  * The widget page has the bar too, with no current view (`view` unset): each view leaves the card's page (EXPLORE for
- * ALL, so `all` defaults to true there). The views are links to their URLs (`viewHref`, #540), opened in place.
+ * ALL, so `all` defaults to true there). The views are links to their URLs (`hrefOf`, #540), opened in place.
  */
-export function TabBar({ view, board = '', all = true, onView, onBoards }: { view?: View; board?: string; all?: boolean; onView: (v: View) => void; onBoards?: () => void }) {
+export function TabBar({ view, mode, board, all = true, onView, onBoards }: { view?: View; mode: Mode; board: string; all?: boolean; onView: (v: View) => void; onBoards?: () => void }) {
   const busy = useXR(s => s.global || s.on.size > 0 || s.frozen), views = useViews()
   const pick = (v: View) => {
     if (v !== view) { window.scrollTo(0, 0); return onView(v) }
     if (v === 'EXPLORE' && window.scrollY < 8) onBoards?.(); else toTop()
   }
   return <nav className="tabbar" aria-label="Main">
-    {views.map(v => <a key={v} href={viewHref(v, board, all)} aria-current={view === v ? 'page' : undefined} onClick={inPlace(() => pick(v))}><Glyph rows={GLYPHS[v]} /><span>{v}</span></a>)}
+    {views.map(v => <a key={v} href={hrefOf(v, mode, board, all)} aria-current={view === v ? 'page' : undefined} onClick={inPlace(() => pick(v))}><Glyph rows={GLYPHS[v]} /><span>{v}</span></a>)}
     <button type="button" aria-haspopup="dialog" className={busy ? 'busy' : ''} onClick={() => requestLayer('tools')}><Glyph rows={GLYPHS.TOOLS} /><span>TOOLS</span>{busy && <i className="status-dot status-dot--live tabbar-busy" aria-hidden="true" />}</button>
   </nav>
 }

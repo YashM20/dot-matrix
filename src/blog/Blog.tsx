@@ -87,14 +87,24 @@ function PostPage({ post }: { post: PostInfo }) {
 
 /**
  * One tile per post: its card as a still picture and the post's line. The picture is a PNG drawn ahead of time
- * (`scripts/blog-thumbs.ts`, #540): six live cards here cost the page about 10 s of mobile main-thread time. The tiles
- * sit under the hero, so the pictures load lazily, in a box their size reserves.
+ * (`scripts/blog-thumbs.ts`, #540): six live cards here cost the page about 10 s of mobile main-thread time. It comes in
+ * both schemes, and CSS shows the one `data-scheme` names; a lazy image that isn't shown isn't fetched, so a reader gets
+ * one set. `srcset` gives a phone's 96 px slot the half-size file. The tiles sit under the hero, so the pictures load
+ * lazily, in a box their size reserves.
  */
+function Thumb({ card }: { card: string }) {
+  const t = THUMBS[card]
+  if (!t) return null
+  const half = Math.floor(t.w / 2), at = (scheme: string, w: number) => `/images/blog/${card}-${scheme}-${w}.png`
+  return <>{(['dark', 'light'] as const).map(scheme => (
+    <img key={scheme} className={`post-thumb post-thumb--${scheme}`} src={at(scheme, t.w)} srcSet={`${at(scheme, half)} ${half}w, ${at(scheme, t.w)} ${t.w}w`}
+      sizes="(max-width: 640px) 96px, 200px" alt={t.alt} width={t.w} height={t.h} loading="lazy" decoding="async" />
+  ))}</>
+}
 function tile(p: PostInfo) {
-  const t = THUMBS[p.thumb]
   return (
     <li key={p.slug} className="post-tile">
-      {t && <img className="post-thumb" src={`/images/blog/${p.thumb}.png`} alt={t.alt} width={t.w} height={t.h} loading="lazy" decoding="async" />}
+      <div className="post-thumbs"><Thumb card={p.thumb} /></div>
       <div className="post-meta">
         <span className="post-num">{pad(POSTS.indexOf(p) + 1)}{p.guide && <> · GUIDE</>}{p.reader && <> · FOR {p.reader.toUpperCase()}</>} · {minutes(p.slug)} MIN</span>
         <h2><a href={postPath(p.slug)}>{p.title}</a></h2>

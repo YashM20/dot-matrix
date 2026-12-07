@@ -214,6 +214,9 @@ try {
     return { ctrl, stayed, want: new URL(a.href).pathname } })()`)
   const inPlace = await p.waitFor(`location.pathname === ${JSON.stringify(chip.want)} && window.__sameDoc === 1 && !!document.querySelector('.board-grid .dot-card')`, 15000)
   assert('browse: a Ctrl click on a board chip is left to the browser; a plain click opens the board in place (no reload)', !chip.ctrl && chip.stayed && inPlace, `${JSON.stringify(chip)} | ${await p.js<string>('location.href')}`)
+  // the view tabs follow: EXPLORE links the board now open, so a new tab opens what a plain click shows (#540)
+  const explore = await p.js<string>(`new URL(document.querySelector('#tab-EXPLORE').href).pathname`)
+  assert('browse: after an in-place board switch, EXPLORE links that board', explore === chip.want, `${explore} | ${chip.want}`)
 
   // the row under each card: compact (≤ 24 px under the card), 24 px targets; close-ups on a board and on ALL
   await sleep(1200)

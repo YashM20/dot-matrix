@@ -1,24 +1,45 @@
 /**
  * The blog index's thumbnails (#540): each post's `thumb` card as a still PNG, so `/blog/` shows pictures instead of
- * mounting six live cards (they cost about 10 s of mobile main-thread time). Writes `public/images/blog/<card>.png`
- * (about 400 px wide: the tile shows it at 200 CSS px, 96 on a phone) and `src/blog/thumbs.ts` (each image's size and
- * alt text, so the page reserves the box before it loads). Same frame as the card's OG image (`scripts/og.ts`): the
- * headless raster at t = 1.3, GPU cards with their WebGL2 look. Run it again when a post's thumb card changes;
- * `scripts/verify/blog-posts.ts` fails while a listed post has no image.
+ * mounting six live cards (they cost about 10 s of mobile main-thread time). For each card and scheme (dark: dot480;
+ * light: the paper preset with the light signal tints, as the site's light scheme draws cards) it writes
+ * `public/images/blog/<card>-<scheme>-400.png` and a half-size `-200.png` (the tile is 200 CSS px wide, 96 on a phone),
+ * and `src/blog/thumbs.ts`: each image's size, alt text, board and the card's golden hashes when it was drawn. The red
+ * stays baked in, like the hero and OG images. Same frame as the card's OG image (`scripts/og.ts`): the headless raster
+ * at t = 1.3, GPU cards with their WebGL2 look, and a fixed clock, so a re-run gives the same bytes.
+ * `scripts/verify/blog-posts.ts` fails while a post has no picture or a card's golden moved since its picture was drawn:
+ * then run this again.
  *
  *   node_modules/.bin/tsx scripts/blog-thumbs.ts
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boards, widgetById } from '../src/widgets'
 import { boardLabel } from '../src/widgets/manifest'
 import { ALL_POSTS } from '../src/blog/posts'
-import { PAD, pitchOf, renderCard } from './lib/cards'
+import { DOT_TABLE, PAPER } from '../src/site/theme/dots'
+import type { ThemeTokens } from '../src/engine/types'
+import { PAD, pitchOf, renderCard, theme as dark } from './lib/cards'
+import { goldenOf } from './lib/golden-of'
+import { Raster } from './lib/raster'
 import { png } from './og-blog'
 
 export const THUMB_DIR = join('public', 'images', 'blog')
-export const THUMB_PATH = (card: string) => `/images/blog/${card}.png`
 const WIDTH = 400
+/** The two schemes: engine tokens and the card's 1 px edge (the site's --line over the card surface). */
+const SCHEMES: Record<'dark' | 'light', { theme: ThemeTokens; stroke: string }> = {
+  dark: { theme: dark, stroke: '#26292d' },
+  light: { theme: { ...PAPER, ...DOT_TABLE.light_signal }, stroke: '#E3E0DF' },
+}
+
+/** Half size, each pixel the mean of its 2 × 2 block (the corners keep the 400 px image's proportions). */
+function half(r: Raster): Raster {
+  const w = Math.floor(r.w / 2), h = Math.floor(r.h / 2), out = new Raster(w, h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+    const at = (dx: number, dy: number) => r.data[((2 * y + dy) * r.w + 2 * x + dx) * 3 + c]
+    out.data[(y * w + x) * 3 + c] = (at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4
+  }
+  return out
+}
 
 if (/[\\/]scripts[\\/]blog-thumbs\.ts$/.test(process.argv[1] ?? '')) {
   // a clock card draws the time it is: one fixed moment keeps the pictures the same on every run
@@ -28,20 +49,31 @@ if (/[\\/]scripts[\\/]blog-thumbs\.ts$/.test(process.argv[1] ?? '')) {
     static now() { return FIXED }
   } as DateConstructor
   mkdirSync(THUMB_DIR, { recursive: true })
-  const out: Record<string, { w: number; h: number; alt: string }> = {}
+  for (const f of readdirSync(THUMB_DIR)) if (f.endsWith('.png')) rmSync(join(THUMB_DIR, f))
+  const out: Record<string, { w: number; h: number; alt: string; board: string; golden: string }> = {}
   for (const id of [...new Set(ALL_POSTS.map(p => p.thumb))].sort()) {
     const p = widgetById(id)
     if (!p) throw new Error(`unknown card ${id}`)
     const board = boards.find(b => b.items.some(i => i.id === p.id))
-    const img = renderCard(p, { px: (WIDTH - 2 * PAD) / (p.grid.cols * pitchOf(p)), t: 1.3, gpu: true })
-    const buf = png(img)
-    writeFileSync(join(THUMB_DIR, `${id}.png`), buf)
-    out[id] = { w: img.w, h: img.h, alt: `The ${p.name} card${board ? ` from the ${boardLabel(board.id)} board` : ''}, drawn in dots.` }
-    console.log(`${THUMB_PATH(id)} ${img.w}×${img.h} ${(buf.length / 1024).toFixed(1)} kB`)
+    if (!board) throw new Error(`card ${id} is on no board`)
+    const golden = goldenOf(board.id, id)
+    if (!golden) throw new Error(`card ${id} has no golden in goldens/${board.id}.json`)
+    let size = [0, 0]
+    for (const [scheme, s] of Object.entries(SCHEMES)) {
+      const img = renderCard(p, { px: (WIDTH - 2 * PAD) / (p.grid.cols * pitchOf(p)), t: 1.3, gpu: true, theme: s.theme, stroke: s.stroke })
+      for (const r of [img, half(img)]) {
+        const buf = png(r), file = `${id}-${scheme}-${r.w}.png`
+        writeFileSync(join(THUMB_DIR, file), buf)
+        console.log(`/images/blog/${file} ${r.w}×${r.h} ${(buf.length / 1024).toFixed(1)} kB`)
+      }
+      size = [img.w, img.h]
+    }
+    out[id] = { w: size[0], h: size[1], alt: `The ${p.name} card from the ${boardLabel(board.id)} board, drawn in dots.`, board: board.id, golden }
   }
   writeFileSync(join('src', 'blog', 'thumbs.ts'), [
-    '// Generated by scripts/blog-thumbs.ts: the blog index thumbnails in public/images/blog/ (size and alt text). Do not edit.',
-    `export const THUMBS: Record<string, { w: number; h: number; alt: string }> = ${JSON.stringify(out, null, 2)}`,
+    '// Generated by scripts/blog-thumbs.ts: the blog index thumbnails in public/images/blog/ (<card>-<dark|light>-<w>.png at',
+    '// w and half of it), with alt text and the golden hashes each was drawn from. Do not edit.',
+    `export const THUMBS: Record<string, { w: number; h: number; alt: string; board: string; golden: string }> = ${JSON.stringify(out, null, 2)}`,
     '',
   ].join('\n'))
 }

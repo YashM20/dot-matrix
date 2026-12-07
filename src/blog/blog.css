@@ -55,7 +55,11 @@
 .post-tile:hover, .post-tile:focus-within { border-color: var(--line-hover) }
 .post-tile:active { border-color: var(--line-strong) }
 /* the thumbnail (a PNG, scripts/blog-thumbs.ts) rounds at its card's own corner (14 px of 400), so it clips clean in every theme */
-.post-thumb { display: block; width: 100%; height: auto; min-width: 0; border-radius: 3.5% }
+.post-thumbs { min-width: 0 }
+.post-thumb { display: block; width: 100%; height: auto; border-radius: 3.5% }
+/* one set per scheme: the hidden one is lazy and not rendered, so it never downloads */
+.post-thumb--light, [data-scheme="light"] .post-thumb--dark { display: none }
+[data-scheme="light"] .post-thumb--light { display: block }
 .post-meta { min-width: 0 }
 .post-num { font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute) }
 .post-meta h2 { font: 600 var(--fs-title-24)/var(--lh-snug) var(--sans); margin: var(--space-2) 0 var(--space-2) }
