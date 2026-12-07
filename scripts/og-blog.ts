@@ -135,10 +135,10 @@ export const ART: Record<string, Art> = {
       hero: 'Six sparks drawn in grey dots circle a center, each with a halo of smaller dots, and one spark is red. The title reads Field IR cookbook.',
       social: 'Field IR cookbook in white dot type, next to six sparks drawn in dots on a circle, one of them red.',
     },
-    // the post's orbiting sparks recipe, with the first spark as the accent
+    // the post's orbiting sparks recipe, lifted so the halos read at this size, with the first spark as the accent
     layers: c => {
-      const a = SPARK_T * .6
-      return [{ field: inBox(sparks({ t: SPARK_T, data: {} }), c), tone: 'auto' }, siteAt(c, .5 + .3 * Math.cos(a), .5 + .3 * Math.sin(a), 2)]
+      const a = SPARK_T * .6, glow = sparks({ t: SPARK_T, data: {} })
+      return [{ field: inBox((u, v) => Math.min(1, glow(u, v) * 1.8), c), tone: 'auto' }, siteAt(c, .5 + .3 * Math.cos(a), .5 + .3 * Math.sin(a), 2)]
     },
   },
   'behind-the-boards': {

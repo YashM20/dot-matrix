@@ -15,6 +15,14 @@
     "hero": "Rings of grey dots spread across water from three drops, with a red dot where the last drop fell. The title reads Living matter.",
     "social": "Living matter in white dot type, next to rings of grey dots spreading from drops and one red dot."
   },
+  "field-ir-cookbook": {
+    "hero": "Six sparks drawn in grey dots circle a center, each with a halo of smaller dots, and one spark is red. The title reads Field IR cookbook.",
+    "social": "Field IR cookbook in white dot type, next to six sparks drawn in dots on a circle, one of them red."
+  },
+  "behind-the-boards": {
+    "hero": "Square dots stacked into blocks in a well, with one full row in red and a T-shaped piece falling from above. The title reads Behind the boards.",
+    "social": "Behind the boards in white dot type, next to square dots stacked into blocks, with one full row in red."
+  },
   "blog": {
     "hero": "Patches of grey dots from a noise field on a dark board, with one red dot. The title reads Long reads in dots.",
     "social": "The Matrix blog. Long reads in dots in white dot type, over patches of grey dots and one red dot."
