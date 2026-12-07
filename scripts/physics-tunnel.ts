@@ -175,15 +175,18 @@ export function tunnelChecks(assert: Assert): void {
     ringDots += d.length - plain.length; ringOff += offCardOf(d)
   }
   assert('tunnel: both focus rings draw inside the card', ringOff === 0 && ringDots > 0, `${ringOff} ring dots off the card, ${ringDots} ring dots`)
-  // the rake's ring runs down x = 7, where the smoke starts: focused, the smoke leaves it a clear lane
-  let lane = 0, laneBare = 0
+  // the rake's ring is a bracket open to the smoke: none of its dots runs down between the nozzles' tips and the lines
+  let rule = 0, bracket = 0
+  const cellOf = (v: number) => v / (card.grid.pitch ?? dot480.gridPx), keyOf = (x: DotInstance) => `${x.x.toFixed(2)},${x.y.toFixed(2)}`
   for (const t of [0, 4.2, 12]) {
     resetTunnel()
-    lane += smokeOf(tunnelLayers(ctxOf(t, { focus: 'puff' }))).filter(([x]) => x < 8.5).length
+    const plain = new Set(frame(t).map(keyOf))
     resetTunnel()
-    laneBare += smokeOf(tunnelLayers(ctxOf(t))).filter(([x]) => x < 8.5).length
+    const ring = frame(t, { focus: 'puff' }).filter(x => !plain.has(keyOf(x)))
+    bracket += ring.length
+    rule += ring.filter(x => cellOf(x.x) > 6 && cellOf(x.y) > 14 && cellOf(x.y) < 128).length
   }
-  assert('tunnel: the focus ring round the rake has a clear lane (no smoke within 1.5 cells right of it)', lane === 0 && laneBare > 0, `${lane} smoke dots in the lane focused, ${laneBare} unfocused`)
+  assert('tunnel: the focus ring round the rake is open to the smoke (no dotted rule between the nozzles and the lines)', rule === 0 && bracket > 0, `${rule} ring dots between the nozzles and the smoke, ${bracket} ring dots`)
 
   // the keys reach the whole range from anywhere and no press is dead: each key goes through the host's keyValue on the
   // slider as the card left it, so End, a drag down, then End again reaches 20° (the slider no longer sticks at an end)

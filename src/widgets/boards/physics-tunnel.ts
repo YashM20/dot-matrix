@@ -20,7 +20,7 @@ import type { Field, Layer, Tone } from '../../engine/types'
 import { hash01, smoothstep } from '../../engine/math'
 import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { caption } from '../captions'
-import { marching, rr } from '../dot-controls'
+import { clear, marching, rr } from '../dot-controls'
 import {
   A_MAX, A_MIN, DRIFT, PITCH, RAKE_BOT, RAKE_TOP, RAKE_X, SHED, SPEED, STEP, STALL_AT, WING, along, angle, beads, bubbleAt, eddiesAt, fieldAt, halfThickness, lift, linesOf, outline, stallOf, swirl, wingPt,
   type Bubble, type Eddy,
@@ -412,7 +412,7 @@ const one: Field = () => 1
 const WALL_TOP = 11, WALL_BOT = 131, FOOT = 136
 /** The rake: a short tube at each line's row, its smoke leaving the tip (a manifold behind them read as a frame). */
 const rake = (nozzles: Pt[]): Pt[] => nozzles.flatMap(([, y]): Pt[] => [[2.2, y], [3.6, y], [5, y]])
-/** The right side of the rake's focus ring (cells). */
+/** The rake's focus bracket reaches this far right (cells), past the nozzles' tips. */
 const RING_R = 7
 const deg = (a: number) => `${Math.round(a)}°`
 const sitesOf = (sites: Pt[], size: number, tone: Tone): Layer => ({ field: one, sites, size, tone })
@@ -425,19 +425,19 @@ export function tunnelLayers(ctx: WidgetContext): Layer[] {
   const b = bubbleAt(a, fieldAt(Math.floor(a / STEP)).tail), es = eddiesAt(b, t, tb => stallAt(tb, still)), dots: Dot[] = []
   eddyDots = blobs(b, es, t, dots)
   const nozzles = rake(smoke(a, t, still, b, es, dots))
-  const stalled = a >= STALL_AT, clock = ctx.reducedMotion ? 0 : ctx.t, rakeFocus = ctx.focus === 'puff'
+  const stalled = a >= STALL_AT, clock = ctx.reducedMotion ? 0 : ctx.t
   return [
     sitesOf(nozzles, 1.6, 'mid'),
     sitesOf(wing.body, 2, 'mid'), sitesOf(wing.shade, 2, 'idle'), sitesOf(wing.lit, 2, 'value'),
     sitesOf(wing.tip[0], 1.8, 'idle'), sitesOf(wing.tip[1], 1.5, 'idle'), sitesOf(wing.tip[2], 1.2, 'idle'),
-    // the rake's ring runs down x = RING_R: its smoke starts a lane clear of it, so the ring doesn't read as a rule
-    ...dotLayers(rakeFocus ? dots.filter(d => d.x > RING_R + 1.5) : dots),
+    ...dotLayers(dots),
     layer(T.text(`AOA ${deg(a)}`, 0, FOOT), stalled ? 'active' : 'idle'),
     ...(stalled ? [layer(T.text('STALL', 50, FOOT), 'active')] : []),
     ...(S.own ? [] : [caption('TILT', TILE.cols - 1, FOOT)]),
-    // focus, inside the card: the angle's ring round the tunnel it tilts the wing in, the rake's round the nozzles
+    // focus, inside the card: the angle's ring round the tunnel it tilts the wing in; the rake's a bracket round the
+    // nozzles, open to the smoke (a right side would run down between the nozzles and the lines and read as a rule)
     ...(ctx.focus === 'aoa' ? [marching(rr(0, RAKE_TOP - 5, TILE.cols - 1, RAKE_BOT - RAKE_TOP + 10, 6), clock, 0)] : []),
-    ...(rakeFocus ? [marching(rr(0, RAKE_TOP - 5, RING_R, RAKE_BOT - RAKE_TOP + 10, 3), clock, 0)] : []),
+    ...(ctx.focus === 'puff' ? [marching(clear(rr(0, RAKE_TOP - 5, RING_R, RAKE_BOT - RAKE_TOP + 10, 3), ([x]) => x < RING_R - .5), clock, 0)] : []),
   ]
 }
 
