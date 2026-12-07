@@ -70,12 +70,16 @@ function nextDir(s: Lift): -1 | 0 | 1 {
   return 0
 }
 
-/** Your hall call on floor f (replaces an earlier one). `dest`: where you go once aboard. */
-export function callYou(s: Lift, f: number, dest: number) {
+/**
+ * Your hall call on floor f (replaces an earlier one). `dest`: where you go once aboard. With the car standing at f
+ * and its doors open you step in at once (`rm`: aboard with no walk); with them shut or closing they open for you.
+ */
+export function callYou(s: Lift, f: number, dest: number, rm = false) {
   if (f < 0 || f >= FLOORS) return
   const here = Math.round(s.car) === f && s.v === 0 && s.phase !== Phase.Move
-  if (here) { openDoors(s); if (s.phase === Phase.Dwell) board(s, f, [dest]); return }
+  if (here && s.phase === Phase.Dwell) { board(s, f, [dest], rm); return }
   s.you = f; s.youDest = dest
+  if (here) openDoors(s)
 }
 /** People arrive at floor f and press the call button. */
 export function arrive(s: Lift, f: number, dests: number[]) {
@@ -97,8 +101,9 @@ export function openDoors(s: Lift) {
   if (s.phase === Phase.Idle) { s.phase = Phase.Opening; s.ph = 0 }
 }
 
-/** People step in at floor f (walking from the lobby, or at once under reduced motion). */
-function board(s: Lift, f: number, dests: number[]) {
+/** People step in at floor f: they walk from the lobby, or under reduced motion (`rm`) they are aboard at once. */
+function board(s: Lift, f: number, dests: number[], rm: boolean) {
+  if (rm) { for (const d of dests) ride(s, d); return }
   dests.forEach((d, i) => s.walkers.push({ f, x: WAIT_X[i] ?? WAIT_X[WAIT_X.length - 1], dest: d }))
 }
 
@@ -147,11 +152,8 @@ export function step(s: Lift, rm: boolean) {
         s.riders = s.riders.filter(d => d !== f); s.calls = s.calls.filter(d => d !== f)
         const ins = s.waiting[f].splice(0)
         if (s.you === f) { ins.push(s.youDest >= 0 && s.youDest !== f ? s.youDest : (f + 5) % FLOORS); s.you = -1 }
-        if (rm) for (const d of ins) ride(s, d)
-        else {
-          for (let k = 0; k < out; k++) s.walkers.push({ f, x: DOOR_X + 2 + k * 4, dest: -1 })
-          board(s, f, ins)
-        }
+        if (!rm) for (let k = 0; k < out; k++) s.walkers.push({ f, x: DOOR_X + 2 + k * 4, dest: -1 })
+        board(s, f, ins, rm)
         s.phase = Phase.Dwell; s.ph = 0
       }
       break
@@ -166,8 +168,8 @@ export function step(s: Lift, rm: boolean) {
       }
       s.walkers = s.walkers.filter(w => w.f >= 0)
       // someone who arrived while the doors stood open steps in too
-      if (s.waiting[f].length) board(s, f, s.waiting[f].splice(0))
-      if (s.you === f) { board(s, f, [s.youDest >= 0 && s.youDest !== f ? s.youDest : (f + 5) % FLOORS]); s.you = -1 }
+      if (s.waiting[f].length) board(s, f, s.waiting[f].splice(0), rm)
+      if (s.you === f) { board(s, f, [s.youDest >= 0 && s.youDest !== f ? s.youDest : (f + 5) % FLOORS], rm); s.you = -1 }
       if (!busy && s.ph >= DWELL + s.hold) { s.phase = Phase.Closing; s.ph = 0; s.hold = 0 }
       break
     }
