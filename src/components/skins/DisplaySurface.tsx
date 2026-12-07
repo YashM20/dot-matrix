@@ -21,7 +21,9 @@ export function DisplaySurface({ children, ...props }: DisplaySurfaceProps) {
   return (
     <div ref={wrapRef} className="skin-surface" data-skin="oled">
       {children}
-      {used && <Suspense fallback={null}><SkinOverlay wrapRef={wrapRef} {...props} /></Suspense>}
+      {/* the boundary is always there, so a skin pick (a transition, #578) waits for the overlay's chunk and commits
+          with it: the busy dots end when the overlays show, not when an empty fallback does */}
+      <Suspense fallback={null}>{used && <SkinOverlay wrapRef={wrapRef} {...props} />}</Suspense>
     </div>
   )
 }
