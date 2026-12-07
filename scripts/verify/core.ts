@@ -245,8 +245,9 @@ export function coreChecks(assert: Assert) {
 
     const svgDots = sampleLayers([{ field: () => .75 }], { cols: 20, rows: 20, pitch: 2.25 }, { shape: 'squircle', sizeMin: .2, sizeMax: .95, cornerRoundness: .1, quantizeSteps: 5 }, dot480)
     const svg = renderSVG(svgDots, 45, 45)
-    assert('SVG defines each dot shape once and places dots with <use>', (svg.match(/<use /g) ?? []).length === 400 && (svg.match(/<path /g) ?? []).length === 1)
-    assert('SVG coordinates are rounded to 2 dp', !/\d\.\d{3,}/.test(svg) && svg.length / 400 < 60, `${(svg.length / 400).toFixed(1)} B/dot`)
+    // one element per colour, one subpath per dot: a theme change restyles a few elements per card, not one per dot (#578)
+    assert('SVG draws one <path> per colour with one subpath per dot', !svg.includes('<use') && (svg.match(/<path /g) ?? []).length === 1 && (svg.match(/ d="([^"]*)"/)?.[1].match(/[Mm]/g) ?? []).length === 400)
+    assert('SVG coordinates are rounded to 2 dp', !/\d\.\d{3,}/.test(svg) && svg.length / 400 < 90, `${(svg.length / 400).toFixed(1)} B/dot`)
   }
 
   // 12) determinism lint: the engine never reads ambient randomness or time, and never sin-hashes

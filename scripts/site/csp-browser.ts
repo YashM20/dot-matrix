@@ -88,7 +88,7 @@ try {
     await sleep(1500)
     const got = await p.js<{ v: string[]; w: string[]; globals: string[]; api: boolean; svg: number }>(`({ v: window.__violations, w: window.__workers,
       globals: ${JSON.stringify(TEST_GLOBALS)}.filter(k => k in window), api: typeof window.dot480?.setTheme === 'function' && typeof window.dot480?.themeTokens === 'function',
-      svg: [...document.querySelectorAll('.dot-svg svg')].filter(s => s.querySelector('use')).length })`)
+      svg: [...document.querySelectorAll('.dot-svg svg')].filter(s => s.querySelector('path')).length })`)
     const styled = (v: string) => STRICT_STYLE && /^style-src/.test(v)
     for (const v of got.v.filter(styled)) styleSeen.add(`${page}: ${v}`)
     const bad = got.v.filter(v => !styled(v)), tt = p.logs.filter(l => /trusted ?types|TrustedHTML|TrustedScript/i.test(l))

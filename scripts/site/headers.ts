@@ -98,8 +98,8 @@ const svgs = [renderSVG([dot('circle'), dot('square'), dot('squircle', { roundne
 assert('headers: the dot480-svg policy passes the SVG renderer\'s output as it is', svgs.every(s => checkSvg(s) === s))
 const svg0 = svgs[0], warn = console.warn
 console.warn = () => {}
-const badSvg = ['<img src=x onerror=alert(1)>', svg0.replace('<defs>', '<defs><script>alert(1)</script>'), svg0.replace('<defs>', '<foreignObject><div/></foreignObject><defs>'), svg0.replace('<g ', '<g onload="alert(1)" '),
-  svg0.replace(/href="#[^"]+"/, 'href="javascript:alert(1)"'), svg0.replace(/href="#[^"]+"/, 'href="https://x.example/a.svg#b"'), svg0.replace('<defs>', '<!-- x --><defs>'), '<p>' + svg0]
+const badSvg = ['<img src=x onerror=alert(1)>', svg0.replace('<path ', '<script>alert(1)</script><path '), svg0.replace('<path ', '<foreignObject><div/></foreignObject><path '), svg0.replace('<path ', '<path onload="alert(1)" '),
+  svg0.replace('<path ', '<use href="javascript:alert(1)"/><path '), svg0.replace('<path ', '<use href="https://x.example/a.svg#b"/><path '), svg0.replace('<path ', '<!-- x --><path '), '<p>' + svg0]
 const passedSvg = badSvg.filter(s => checkSvg(s) !== '')
 console.warn = warn
 assert(`headers: the dot480-svg policy refuses anything else (${badSvg.length} cases: other elements, handlers, script, foreignObject, outside links, comments)`, !passedSvg.length, passedSvg.map(s => s.slice(0, 50)).join(' | '))
