@@ -1,7 +1,8 @@
 /**
- * The quiet row under a card (owner feedback, 2026-11-10; it replaces the ⋯ of #181): on ALL the card's name and its
- * board on the left; three small icon buttons on the right: open (a real link to the card's page), copy link and more,
- * each with the site's tooltip. A board's row has no name (the card's header shows it), only the icons. The smallest
+ * The quiet row under a card (owner feedback, 2026-11-10; it replaces the ⋯ of #181): the card's name on the left (on ALL
+ * its board after it); three small icon buttons on the right: open (a real link to the card's page), copy link and more,
+ * each with the site's tooltip. The name is a link to the card's page too (#540), so a board's page carries every card's
+ * name as link text; OPEN, which says the name, stays the row's keyboard and screen reader way in. The smallest
  * mono and `--mute` at rest, so the card stays the focus. MORE opens the card's menu under the row, never over the
  * card. The row sits outside the card's tree (a sibling in its grid slot), so the card's own pointer and keys
  * stay the card's; its actions reach the mounted card through `cardActs`. Copy link needs no card: it takes the
@@ -31,7 +32,7 @@ export interface CardRowProps {
   /** Open the card's page in place (ALL); without it OPEN runs the card's own action (a view transition). */
   onOpen?: (id: string) => void
   /** The left side: the card's name, then this (ALL: the card's board, a link). Without it the row is only the
-   * actions (a board, where the card's header shows its name). */
+   * name and the actions (a board). */
   meta?: ReactNode
 }
 
@@ -39,8 +40,8 @@ export interface CardRowProps {
  * only while the card isn't mounted (the rest need it). Make wallpaper opens the lazy maker (#133). */
 const MORE: [CardAction, string][] = [['png', 'Download PNG'], ['wallpaper', 'Make wallpaper'], ['link', 'Copy link'], ['remix', 'Remix in MAKE'], ['how', 'X-ray: how it works']]
 const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
-/** The row's actions: OPEN, LINK, MORE and (ALL) the board link; not MORE's menu items. */
-const ACTS = ':scope > a, :scope > button, :scope > .dot-card-row-meta a'
+/** The row's actions: OPEN, LINK, MORE and (ALL) the board link; not MORE's menu items or the name (OPEN repeats it). */
+const ACTS = ':scope > a, :scope > button, :scope > .dot-card-row-meta a:not(.dot-card-row-name)'
 
 export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
   // the menu (`useMenuButton`, #352), with the card's actions as they were when it opened (null: not mounted)
@@ -77,9 +78,9 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
   const items = MORE.filter(([a]) => (a === 'link' ? !own : own) && (a !== 'how' || own?.xray) && (a !== 'remix' || own?.make))
   const pick = (a: CardAction) => () => { m.close(); run(a) }
   return <div ref={row} className={`dot-card-row${opened ? ' open' : ''}`} role="toolbar" aria-label={`${said}: actions`} onFocus={onFocus} onKeyDown={onKey}>
-    {meta
-      ? <p className="dot-card-row-meta"><span className="dot-card-row-name" aria-hidden="true">{name}</span>{meta}{tag && <CardTagMark tag={tag} />}</p>
-      : tag && <CardTagMark tag={tag} />}
+    {/* the name: a link for crawlers and the pointer, out of the Tab order and hidden from screen readers (OPEN says it); a
+        press never focuses it (a focused aria-hidden node would be read with no name) */}
+    <p className="dot-card-row-meta"><a className="dot-card-row-name" href={href} tabIndex={-1} aria-hidden="true" onMouseDown={e => e.preventDefault()} onClick={open}>{name}</a>{meta}{tag && <CardTagMark tag={tag} />}</p>
     <a className="dot-card-row-open" href={href} aria-label={`Open ${said}`} data-tip="Open" onClick={open}><OpenIcon /></a>
     <button type="button" className={`dot-card-row-link${copied ? ' copied' : ''}`} aria-label={`Copy link to ${name}`} data-tip={copied ? 'Copied' : 'Copy link'}
       onClick={() => run('link')}>{copied ? <CopiedIcon /> : <LinkIcon />}</button>

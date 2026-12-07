@@ -105,11 +105,18 @@ try {
   await p.waitFor(`document.querySelectorAll('.browse-item > .dot-card:not(.browse-ghost)').length > 2`, 20000); await sleep(1500)
   const head = await p.js<{ tabs: string[]; title: string; canonical: string; lab: boolean; chip: string | null; first: string[] }>(`({ tabs: [...document.querySelectorAll('.view-tabs [role=tab]')].map(t => t.textContent), title: document.title,
     canonical: document.querySelector('link[rel=canonical]')?.href ?? '', lab: !!document.querySelector('.topbar a[href="/lab/"]'),
-    chip: document.querySelector('.board-tabs [data-board="all"]')?.getAttribute('aria-pressed') ?? null, first: [...document.querySelectorAll('.browse-item')].slice(0, ${FEATURED.length}).map(li => li.dataset.slot) })`)
+    chip: document.querySelector('.board-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null, first: [...document.querySelectorAll('.browse-item')].slice(0, ${FEATURED.length}).map(li => li.dataset.slot) })`)
   assert('browse: the header has EXPLORE, selected here, and no BROWSE, MAKE or LAB', head.tabs.includes('EXPLORE') && !head.tabs.includes('BROWSE') && !head.tabs.includes('MAKE') && !head.lab
     && await p.js<boolean>(`document.querySelector('#tab-EXPLORE')?.getAttribute('aria-selected') === 'true'`), head.tabs.join(' '))
-  assert('browse: the ALL chip is pressed and ALL opens on the quality-bar cards', head.chip === 'true' && head.first.join() === FEATURED.join(), `${head.chip} | ${head.first.join()}`)
+  assert('browse: the ALL chip is the current page and ALL opens on the quality-bar cards', head.chip === 'page' && head.first.join() === FEATURED.join(), `${head.chip} | ${head.first.join()}`)
   assert('browse: / keeps the site title and its own canonical', /^Matrix/i.test(head.title) && new URL(head.canonical).pathname === '/', `${head.title} | ${head.canonical}`)
+  // board and view navigation are real links (#540): each chip and view tab carries its page's URL for crawlers and new tabs
+  const links = await p.js<{ chips: number; bad: string[]; tabs: string[] }>(`(() => {
+    const chips = [...document.querySelectorAll('.board-tabs a[data-board]')], path = a => new URL(a.href, location.href).pathname
+    return { chips: chips.length, bad: chips.filter(a => path(a) !== (a.dataset.board === 'all' ? '/' : '/' + a.dataset.board + '/')).map(a => a.dataset.board),
+      tabs: [...document.querySelectorAll('.view-tabs a[role=tab]')].map(a => a.textContent + ' ' + path(a)) } })()`)
+  assert('browse: every board chip is a link to its board page (ALL to /), and the view tabs link their views (#540)',
+    links.chips > 2 && !links.bad.length && links.tabs.includes('EXPLORE /') && links.tabs.includes('ABOUT /about/'), JSON.stringify(links))
   assert(`browse: lists all ${ALL} cards`, await p.js<number>(`document.querySelectorAll('.browse-item').length`) === ALL && (await count(p)) === `${ALL} cards`, await count(p))
   const near = await mountedCards(p)
   assert('browse: only the cards near the screen are mounted', near > 0 && near <= 24, `${near} mounted of ${ALL}`)
@@ -194,15 +201,32 @@ try {
   const boardPath = await p.js<string>(`new URL(document.querySelector('.browse-board').href).pathname`)
   await p.js(`document.querySelector('.browse-board').click(), 1`)
   assert('browse: a board link opens that board', await p.waitFor(`location.pathname === ${JSON.stringify(boardPath)} && !!document.querySelector('.board-grid .dot-card')`, 15000), await p.js<string>('location.href'))
+  // a board chip (#540): a Ctrl click is the browser's (the app leaves it alone: a new tab), a plain click opens the
+  // board in place, in the same document
+  const chip = await p.js<{ ctrl: boolean; stayed: boolean; want: string }>(`(() => {
+    window.__sameDoc = 1
+    const a = [...document.querySelectorAll('.board-tabs a[data-board]')].find(x => x.dataset.board !== 'all' && !x.classList.contains('selected'))
+    let ctrl = true
+    addEventListener('click', e => { ctrl = e.defaultPrevented; e.preventDefault() }, { once: true })
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))
+    const stayed = location.pathname === ${JSON.stringify(boardPath)}
+    a.click()
+    return { ctrl, stayed, want: new URL(a.href).pathname } })()`)
+  const inPlace = await p.waitFor(`location.pathname === ${JSON.stringify(chip.want)} && window.__sameDoc === 1 && !!document.querySelector('.board-grid .dot-card')`, 15000)
+  assert('browse: a Ctrl click on a board chip is left to the browser; a plain click opens the board in place (no reload)', !chip.ctrl && chip.stayed && inPlace, `${JSON.stringify(chip)} | ${await p.js<string>('location.href')}`)
+  // the view tabs follow: EXPLORE links the board now open, so a new tab opens what a plain click shows (#540)
+  const explore = await p.js<string>(`new URL(document.querySelector('#tab-EXPLORE').href).pathname`)
+  assert('browse: after an in-place board switch, EXPLORE links that board', explore === chip.want, `${explore} | ${chip.want}`)
 
   // the row under each card: compact (≤ 24 px under the card), 24 px targets; close-ups on a board and on ALL
   await sleep(1200)
   const onBoard = await rowSize(p, '.board-grid > .dot-slot')
-  const boardRow = await p.js<{ name: boolean; words: string; icons: number; open: string; right: boolean }>(`(r => ({ name: !!r.querySelector('.dot-card-row-name'), words: r.innerText.trim(),
-    icons: r.querySelectorAll(':scope > a > svg, :scope > button > svg').length, open: r.querySelector('.dot-card-row-open').getAttribute('aria-label'),
-    right: r.getBoundingClientRect().right - r.querySelector('.dot-card-row-more').getBoundingClientRect().right < 2 }))(document.querySelector('.board-grid > .dot-slot > .dot-card-row'))`)
-  assert('browse: a board card row has no name (its header shows it), only the three icons on the right, and Open still says whose',
-    !boardRow.name && boardRow.words === '' && boardRow.icons === 3 && /^Open \S/.test(boardRow.open) && boardRow.right, JSON.stringify(boardRow))
+  const boardRow = await p.js<{ name: string; href: string; quiet: boolean; icons: number; open: string; right: boolean }>(`(r => { const n = r.querySelector('a.dot-card-row-name'), o = r.querySelector('.dot-card-row-open')
+    return { name: n?.textContent ?? '', href: n && n.getAttribute('href') === o.getAttribute('href') ? n.getAttribute('href') : '', quiet: n?.getAttribute('aria-hidden') === 'true' && n.tabIndex === -1,
+      icons: r.querySelectorAll(':scope > a > svg, :scope > button > svg').length, open: o.getAttribute('aria-label'),
+      right: r.getBoundingClientRect().right - r.querySelector('.dot-card-row-more').getBoundingClientRect().right < 2 } })(document.querySelector('.board-grid > .dot-slot > .dot-card-row'))`)
+  assert('browse: a board card row shows the card name as a link to its page (#540), out of the Tab order and the a11y tree (Open says whose), then the three icons on the right',
+    !!boardRow.name && boardRow.href.startsWith('/widget/') && boardRow.quiet && boardRow.icons === 3 && boardRow.open.startsWith(`Open ${boardRow.name}`) && boardRow.right, JSON.stringify(boardRow))
   assert('browse: a board card row adds ≤ 24 px (32 on touch) and its actions are ≥ 24 × 24', onBoard.added <= onBoard.max && !onBoard.small.length, JSON.stringify(onBoard))
   console.log(`card row: adds ${onBoard.added} px under a board card`)
   await open(p, base); await p.waitFor(`!!document.querySelector('.browse-item > .dot-card:not(.browse-ghost)')`, 15000); await sleep(1200)
@@ -263,7 +287,7 @@ try {
         assert(`browse: search and tag fields are usable at ${w} (≥ 100 px wide)`, widths.length === 2 && widths.every(x => x >= 100), widths.join(', '))
       }
       if (theme === 'dark_signal' && w === 390) {
-        const bar = await p.js<string[]>(`[...document.querySelectorAll('.tabbar button')].map(b => b.textContent.trim())`)
+        const bar = await p.js<string[]>(`[...document.querySelectorAll('.tabbar :is(a, button)')].map(b => b.textContent.trim())`)
         assert('browse: the phone tab bar offers EXPLORE and no BROWSE or MAKE', bar.includes('EXPLORE') && !bar.includes('BROWSE') && !bar.includes('MAKE'), bar.join(' '))
         await p.js('window.scrollTo(0, 0), 1'); await sleep(600); await shot(p, 'browse-390')
       }
