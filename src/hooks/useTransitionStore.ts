@@ -6,7 +6,7 @@
  * So the pick paints first and the cards follow over the next frames; a reader may show the old value until then.
  * `afterReaders(cb)` calls back a frame after the readers have committed the latest change (the busy dots end there).
  */
-import { startTransition, useEffect, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 
 const queue = new Set<() => void>()
 const waiters = new Set<() => void>()
@@ -47,11 +47,12 @@ export function afterReaders(cb: () => void): void {
 }
 
 export function useTransitionStore<T>(subscribe: (cb: () => void) => () => void, get: () => T): T {
-  const [value, setValue] = useState(get)
+  const [value, setValue] = useState(get), first = useRef(value)
   useEffect(() => {
     const follow = () => afterPaint(() => setValue(get()))
-    // a change between the first render and the subscription (a no-op when there was none)
-    follow()
+    // only a real change between the first render and the subscription: a reader mounting in a pick's own commit (a
+    // skin overlay) must not queue an empty update, which would hold the busy dots to their cap
+    if (!Object.is(get(), first.current)) follow()
     return subscribe(follow)
   }, [subscribe, get])
   useEffect(committed, [value])

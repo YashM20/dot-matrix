@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { pickSkin, SKIN_NAMES } from '../../engine/display/names'
-import { setSkin, useDisplaySkin } from './store'
+import { setSkin, useDisplaySkinLater } from './store'
 import { SwitchStatus } from '../theme/SwitchBusy'
 
 /**
@@ -10,7 +10,8 @@ import { SwitchStatus } from '../theme/SwitchBusy'
  * live region that says a theme or DISPLAY pick is applying (#578).
  */
 export function DisplaySkinProvider({ children }: { children?: ReactNode }) {
-  const skin = useDisplaySkin()
+  // `<html data-skin>` follows with the cards (#578): changing it restyles the page, which the pick's first frame skips
+  const skin = useDisplaySkinLater()
   useEffect(() => {
     const root = document.documentElement
     root.dataset.skin = skin
