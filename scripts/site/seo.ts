@@ -20,7 +20,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { boardIds, boardManifest } from '../../src/widgets/manifest'
+import { boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { ABOUT_META, ABOUT_PATH, metaTags, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from '../../src/site/meta'
 import { POSTS, postPath } from '../../src/blog/posts'
@@ -75,6 +75,11 @@ export function boardLd(id: string, cards: readonly WidgetRow[]): object {
     hasPart: cards.map(w => ({ '@type': 'CreativeWork', name: widgetTitle(w.name), description: w.blurb, url: origin + w.url, image: `${origin}/og/widget/${w.uid}.png` })),
   }
 }
+/** schema.org BreadcrumbList (#540): the trail the page shows, MATRIX first; `[name, path]` per step. */
+export const crumbsLd = (...steps: [name: string, path: string][]): object => ({
+  '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+  itemListElement: [[SITE_NAME, '/'] as [string, string], ...steps].map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: origin + path })),
+})
 export const aboutLd = (): object => ({ '@context': 'https://schema.org', '@type': 'AboutPage', name: ABOUT_META.title, description: ABOUT_META.description, url: origin + ABOUT_PATH, isPartOf: site })
 export const homeLd = (): object => ({ '@context': 'https://schema.org', ...site, description: SITE_DESCRIPTION, inLanguage: 'en' })
 
@@ -108,14 +113,17 @@ export function seo() {
   const fill = (file: string, rootId: string, body: string, head?: string[]) => { if (edit(file, h => inject(h, rootId, body, head))) pages++ }
 
   fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd())])
-  for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards))]) }
+  for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards)), jsonLd(crumbsLd([boardLabel(id), `/${id}/`]))]) }
   fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
-  for (const w of widgets) for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', widgetBody(w))
+  for (const w of widgets) {
+    const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd([boardLabel(w.board), `/${w.board}/`], [widgetTitle(w.name), w.url]))
+    for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, [crumbs])
+  }
   // blog.html is what `/blog/<anything>` falls back to: it carries the index, like postbuild's copy
   for (const file of ['blog.html', join('blog', 'index.html')]) fill(file, 'blog', blogIndexBody())
   for (const p of POSTS) {
     const md = join('docs', 'blog', `${p.slug}.md`)
-    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs))
+    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)]))])
   }
   for (const file of ['lab.html', join('lab', 'index.html')]) fill(file, 'lab', labBody())
 

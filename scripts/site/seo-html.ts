@@ -8,7 +8,8 @@ import { boardGroups, boardLabel, boardManifest } from '../../src/widgets/manife
 import { boardBlurbs, conceptCredit, groupBlurbs } from '../../src/widgets/blurbs'
 import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from '../../src/site/meta'
 import { releases } from '../../src/changelog'
-import { BLOG, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
+import { BLOG, nextRead, postForBoard, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
+import { neighbours, relatedCards } from '../../src/widgets/related'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
 import { flag } from '../../src/site/flags'
@@ -29,7 +30,7 @@ export const staticStyles = (): string => `<style>${HIDE}</style><noscript><styl
 
 const boardTitle = (id: string) => boardManifest.find(b => b.id === id)?.title ?? id.toUpperCase()
 const boardLink = (id: string) => `<a href="/${id}/">${esc(boardLabel(id))}</a>`
-const siteNav = (...extra: string[]) => `<nav><a href="/">${SITE_NAME}</a>${extra.map(x => ` / ${x}`).join('')}</nav>`
+const siteNav = (...extra: string[]) => `<nav aria-label="Breadcrumb"><a href="/">${SITE_NAME}</a>${extra.map(x => ` / ${x}`).join('')}</nav>`
 const wrap = (body: string) => `<div class="${STATIC_CLASS}">${body}</div>`
 /** "A, B and C" */
 const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
@@ -53,12 +54,20 @@ export function boardBody(id: string, cards: readonly WidgetRow[]): string {
     + `<h2>${cards.length} card${cards.length === 1 ? '' : 's'}</h2><ul>${list}</ul><p><a href="/">All boards</a></p>`)
 }
 
-/** A widget page: the card's name and blurb, and the boards that show it. */
-export function widgetBody(w: WidgetRow): string {
+/** A widget page: the card's name and blurb, the boards that show it, then the card page's links (#540): previous and
+ * next on its board, up to three related cards and the post that explains the board. */
+export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): string {
   const on = w.boards.length ? w.boards : [w.board]
-  return wrap(`${siteNav(boardLink(w.board))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`
+  const card = (c: WidgetRow) => `<a href="${esc(c.url)}">${esc(widgetTitle(c.name))}</a>`
+  const near = neighbours(w.slug, widgets.filter(c => (c.boards.length ? c.boards : [c.board]).includes(w.board)))
+  const related = relatedCards(w, widgets, near ? [near.prev.slug, near.next.slug] : [])
+  const post = postForBoard(w.board)
+  const links = (near ? `<li>Previous: ${card(near.prev)}</li><li>Next: ${card(near.next)}</li>` : '')
+    + (related.length ? `<li>Related: ${related.map(c => card(c) + (c.board === w.board ? '' : ` (${esc(boardLabel(c.board))})`)).join(', ')}</li>` : '')
+    + (post ? `<li>Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a></li>` : '')
+  return wrap(`${siteNav(boardLink(w.board), esc(widgetTitle(w.name)))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`
     + `<p>A dot-matrix card on the ${andList(on.map(boardLink))} board${on.length === 1 ? '' : 's'}.</p>`
-    + (w.tags.length ? `<p>Tags: ${esc(w.tags.join(', '))}</p>` : '') + `<p><a href="/">All boards</a></p>`)
+    + (w.tags.length ? `<p>Tags: ${esc(w.tags.join(', '))}</p>` : '') + (links ? `<ul>${links}</ul>` : '') + `<p><a href="/">All boards</a></p>`)
 }
 
 /** The blog index: every post with its line and date. */
@@ -128,7 +137,8 @@ function block(b: Block, widgets: ReadonlySet<string>): string {
 
 /** A post's page: its title and line, then the whole text for a markdown post (the essay is a TSX page: title and line only). */
 export function postBody(p: PostInfo, md: string | undefined, widgets: ReadonlySet<string>): string {
-  const head = `${siteNav(`<a href="${postPath()}">Blog</a>`)}<article><h1>${esc(p.title)}</h1><p>${esc(p.dek)}</p><p><time datetime="${p.date}">${p.date}</time></p>`
+  const head = `${siteNav(`<a href="${postPath()}">Blog</a>`, esc(p.title))}<article><h1>${esc(p.title)}</h1><p>${esc(p.dek)}</p><p><time datetime="${p.date}">${p.date}</time></p>`
   const text = md === undefined ? '' : parse(md).map(b => block(b, widgets)).join('')
-  return wrap(`${head}${text}</article><p><a href="${postPath()}">All posts</a></p>`)
+  const next = nextRead(p.slug)
+  return wrap(`${head}${text}</article>${next ? `<p>Next read: <a href="${postPath(next.slug)}">${esc(next.title)}</a></p>` : ''}<p><a href="${postPath()}">All posts</a></p>`)
 }

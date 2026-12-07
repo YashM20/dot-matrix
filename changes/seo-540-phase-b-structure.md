@@ -1,0 +1,2 @@
+visitor: Card pages now name the cards before and after them, suggest up to three related cards and link the post that explains their board, and every post ends with a next read.
+engineering: Card page links (src/components/widget/CardLinks.tsx, picks from src/widgets/related.ts), a boards field and reading order on posts, visible breadcrumbs with BreadcrumbList JSON-LD on boards, cards and posts, all mirrored into the static block (#540).
