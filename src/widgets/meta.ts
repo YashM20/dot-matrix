@@ -292,6 +292,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'phys-flag': ['A cloth flag in the wind. Grab it.', 'physics cloth control'],
   'phys-jelly': ['A jelly that wobbles when you poke it.', 'physics jelly control'],
   'phys-pit': ['A pit of dots to throw around.', 'physics particles control'],
+  'phys-tunnel': ['Smoke lines flow past a wing. Tilt it past the stall and the top flow tears off into eddies.', 'physics flow smoke wing stall control animated'],
   // scope: the instrument as signal
   'scope-wave': ['An oscilloscope trace of the synth’s sound.', 'audio scope chart animated'],
   'scope-spectrum': ['A spectrum analyser from 40 Hz to 16 kHz.', 'audio spectrum chart animated'],

@@ -27,6 +27,8 @@ const ptr = (x: number, y: number, down: boolean, id = 1): Pointer => ({ id, x, 
 const frame = (p: WidgetPreset, t: number, pointers?: Pointer[], data: Record<string, number> = {}) =>
   sampleLayers(withChrome(p)({ t, data, pointers }), p.grid, p.style, dot480)
 const worldOf = (p: WidgetPreset) => physicsWorlds[physicsBoard.indexOf(p)]
+// the sim cards (the wind tunnel after them has no world; scripts/physics-tunnel.ts checks it)
+const simCards = physicsBoard.slice(0, physicsWorlds.length)
 const maxAbs = (a: Float32Array, b: Float32Array, n = a.length) => { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m }
 const finite = (a: Float32Array) => a.every(Number.isFinite)
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1] }
@@ -39,7 +41,7 @@ export function physicsChecks(assert: Assert): void {
   // ── determinism: pristine frames are a pure function of t, in any order and after a cold replay ──
   const ts = [0, 1.3, 7.7, 3600.2]
   let same = true
-  for (const p of physicsBoard) {
+  for (const p of simCards) {
     const fwd = ts.map(t => hashDots(frame(p, t))), back = [...ts].reverse().map(t => hashDots(frame(p, t))).reverse()
     simReset(worldOf(p).sim)
     const cold = ts.map(t => hashDots(frame(p, t)))
@@ -95,7 +97,7 @@ export function physicsChecks(assert: Assert): void {
   // ── stress: violent input, huge and tiny frame gaps, extreme tilt → never a NaN, never a bigger step ──
   resetAll()
   let bad = '', resets = 0, dropped = 0
-  for (const p of physicsBoard) {
+  for (const p of simCards) {
     const w = worldOf(p)
     let t = 20, seed = 1
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
@@ -171,7 +173,7 @@ export function physicsChecks(assert: Assert): void {
 
   // ── frame time at 144²: pristine playback (12 fps tier) and live with a moving pointer (60 fps) ──
   resetAll()
-  const timing = physicsBoard.map(p => {
+  const timing = simCards.map(p => {
     for (let i = 0; i < 6; i++) frame(p, 100 + i / 12)
     const calm = Array.from({ length: 24 }, (_, i) => { const a = performance.now(); frame(p, 100.5 + i / 12); return performance.now() - a })
     const live = Array.from({ length: 60 }, (_, i) => { const a = performance.now(); frame(p, 103 + i / 60, [ptr(20 + i * 2, 70 + 10 * Math.sin(i / 5), i > 20 && i < 40)]); return performance.now() - a })
