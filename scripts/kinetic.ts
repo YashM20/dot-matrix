@@ -19,7 +19,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import { withChrome, type WidgetPreset } from '../src/widgets'
 import { kineticBoard, meltDrops } from '../src/widgets/boards/kinetic'
 import { REST, latticeFor } from '../src/widgets/boards/kinetic-kit'
-import { FLAP_LINES } from '../src/widgets/boards/kinetic-flap'
+import { FLAP_LINES, resetFlap } from '../src/widgets/boards/kinetic-flap'
 import { sampleCard, type CtxExtra } from './lib/cards'
 import { detLint } from './lib/detLint'
 import { fmtLoaded, medianLoaded } from './lib/load'
@@ -114,14 +114,17 @@ export function kineticChecks(assert: Assert): void {
     assert('kinetic: control boxes are [col, row, width, height] inside the card grid', boxes.length === 0, boxes.join(', '))
     crowdChecks(assert)
 
-    // a flap edit: on an interaction frame module 5 goes K → L, flips (a leaf in red) and lands on L
-    const flap = kineticBoard[0], data = { ...wordData(DEFAULT_WORD) }, ix: CtxExtra = { hover: 'w5' }
+    // a flap edit: on a live interaction frame (with the grid, as the host sends) module 5 goes K → L, flips (a leaf in
+    // red) and lands on L
+    const flap = kineticBoard[0], data = { ...wordData(DEFAULT_WORD) }, ix: CtxExtra = { hover: 'w5' }, grid = flap.grid
     const edited = { ...data, w5: data.w5 + 1 }
-    flap.layers({ ...ix, t: 20, data }); flap.layers({ ...ix, t: 20.01, data: edited })
+    flap.layers({ ...ix, t: 20, data, grid }); flap.layers({ ...ix, t: 20.01, data: edited, grid })
     const mid = sampleCard(flap, 20.025, flap.style, undefined, { ...ix, data: edited }), end = sampleCard(flap, 20.2, flap.style, undefined, { ...ix, data: edited })
     const settledNew = sampleCard(flap, 0, flap.style, undefined, { ...ix, data: edited })
     const same = (a: typeof end, b: typeof end) => JSON.stringify(a.filter(d => onScreen(d.y))) === JSON.stringify(b.filter(d => onScreen(d.y)))
     assert('kinetic: a flap edit flips the module on its own (red leaf) and lands on the new character', mid.some(d => d.color === dot480.dotActive) && same(end, settledNew) && wordOf(edited) !== DEFAULT_WORD, `${wordOf(edited)}`)
+    // the edit and the first tap stay in FLAP's module state: later checks in this process start from a fresh card
+    resetFlap()
     // #535: the board's other rows swap to their next line and back; every flip lands before the next swap and the loop's end
     const lands = Object.entries(FLAP_LINES).map(([k, l]) => {
       const last = (from: number[], to: number[], at: number) => Math.max(...from.map((a, m) => at + m * FLAP.stagger + flapSteps(a, to[m]) * FLAP.flip))

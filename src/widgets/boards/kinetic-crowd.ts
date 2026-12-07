@@ -154,9 +154,10 @@ const HEAD_X = ROWS_OF.map((row, j) => FANS[j].map((f, n) => quarter((n < COLS ?
 const HEAD_UP = ROWS_OF.map((row, j) => FANS[j].map(f => drawn(row.head, row.depth) * .3 + (f.stand ? row.p * .22 : 0)))
 const HEAD_KEY = ROWS_OF.map(row => Math.round(row.head * 4) * 6 + Math.round(row.depth * 5))
 
-function word(ctx: WidgetContext): string {
+/** The word to show; a typed one goes to the board and the link from live frames only (#570). */
+function word(ctx: WidgetContext, live: boolean): string {
   const typed = parseWord(textOf(ctx.data.cheer))
-  if (typed) { keepWord({ ...ctx.data, ...wordData(typed) }); return typed }
+  if (typed) { if (live) keepWord({ ...ctx.data, ...wordData(typed) }); return typed }
   return wordOf(ctx.data)
 }
 
@@ -164,7 +165,7 @@ export function crowdLayers(ctx: WidgetContext): Layer[] {
   const rm = !!ctx.reducedMotion, still = rm && !ctx.playing, live = !pureDraw(ctx)
   // a pure draw (#565) reads the visitor's waves and word as they stand and keeps nothing
   if (live) input(ctx, still)
-  const w = word(ctx), t = ctx.t
+  const w = word(ctx, live), t = ctx.t
   // a changed word flips in on its own wave (the first frame just takes the word)
   let prev = S.prev, wordAt = S.wordAt
   if (w !== S.word) { prev = S.word || w; wordAt = still || !S.word ? -Infinity : t; if (live) Object.assign(S, { prev, wordAt, word: w }) }
