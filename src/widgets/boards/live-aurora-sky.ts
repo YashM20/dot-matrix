@@ -79,7 +79,10 @@ export interface Look {
   /** Kp, 0 to 9 (eased by the card while it scrubs). */
   kp: number
 }
-/** Red shows from Kp 6- (5.67). */
+/**
+ * Red shows from Kp 6-. NOAA writes 6- as 5.67 (and the feed may send 5.666...), so the bar sits a little under it: a
+ * tolerance for the rounding, with Kp 5+ (5.33) still clear of it.
+ */
 export const RED_KP = 5.6
 /** The ray spacing (sites) and how fast the rays drift along the curtain (sites a second). */
 const RAY = 2.3, DRIFT = .3

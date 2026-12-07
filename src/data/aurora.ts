@@ -8,7 +8,8 @@
  *
  * Every response is hostile until `parseKp` passes it (on the fetch, and again in `map`, which pushed payloads take
  * too): a list of at most `KP_MAX_ROWS` rows, each a `YYYY-MM-DDTHH:MM:SS` time and a Kp from 0 to 9. The feed has sent
- * rows as objects (`{ time_tag, Kp }`) and, before that, as arrays under a header row; both shapes pass.
+ * rows as objects (`{ time_tag, Kp }`) and, before that, as arrays under a header row; both shapes pass. A row dated
+ * more than `KP_FUTURE_H` hours past now is dropped (a feed can't know the future), and a list with no other row fails.
  */
 import { createSource, fetchJson, type Data, type Source, type SourceEnv } from './source'
 import { bad, list, num, obj, str } from './parse'
@@ -21,6 +22,10 @@ export const KP_SLOTS = 24
 /** The feed holds about a week (56 rows); far more is not this feed. */
 export const KP_MAX_ROWS = 400
 export interface KpRow { at: number; kp: number }
+/** Rows (and a cached latest slot) dated past now by more than this are not believed. */
+export const KP_FUTURE_H = 6
+/** The card stops saying NOW and LIVE once the latest slot ended more than this long ago (the feed has fallen behind). */
+export const KP_STALE_H = 6
 const TIME = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/
 /** A feed time (UTC, no zone) → hours since 1970. */
 function hoursOf(tag: string): number {
@@ -31,9 +36,9 @@ function hoursOf(tag: string): number {
   if (!Number.isFinite(ms) || y < 1990 || y > 2200) bad('Kp time')
   return ms / 3_600_000
 }
-/** The feed's rows, oldest first; the header row of the array shape is skipped. */
-export function parseKp(raw: unknown): KpRow[] {
-  const rows: KpRow[] = []
+/** The feed's rows, oldest first; the header row of the array shape is skipped, and rows dated past `now` + `KP_FUTURE_H` dropped. */
+export function parseKp(raw: unknown, now = Date.now()): KpRow[] {
+  const rows: KpRow[] = [], latest = now / 3_600_000 + KP_FUTURE_H
   for (const r of list(raw, 'Kp rows', KP_MAX_ROWS)) {
     if (Array.isArray(r)) {
       if (r[0] === 'time_tag') continue
@@ -44,15 +49,16 @@ export function parseKp(raw: unknown): KpRow[] {
       rows.push({ at: hoursOf(str(o.time_tag, 'Kp time', 32)), kp: num(o.Kp, 'Kp', 0, 9) })
     }
   }
-  if (!rows.length) bad('Kp rows (empty)')
-  return rows.sort((a, b) => a.at - b.at)
+  const kept = rows.filter(r => r.at <= latest)
+  if (!kept.length) bad(rows.length ? 'Kp rows (all in the future)' : 'Kp rows (empty)')
+  return kept.sort((a, b) => a.at - b.at)
 }
 /**
  * Rows → data: the last three days, each slot by its time (3 hours apart, back from the latest row), so a dropped row
  * can't shift the slots after it. A slot with no row takes the latest row before it, or the oldest row when none is.
  */
-export function mapKp(raw: unknown): Data {
-  const rows = parseKp(raw), last = rows[rows.length - 1], out: Data = { kpEnd: last.at }
+export function mapKp(raw: unknown, now = Date.now()): Data {
+  const rows = parseKp(raw, now), last = rows[rows.length - 1], out: Data = { kpEnd: last.at }
   let r = 0
   for (let i = 0; i < KP_SLOTS; i++) {
     const at = last.at - 3 * (KP_SLOTS - 1 - i)
@@ -84,7 +90,7 @@ async function fetchKp(e: SourceEnv): Promise<unknown> {
   const late = new Promise<never>((_, no) => { timer = e.setTimeout(() => { ctl?.abort(); no(new Error(`no reply in ${KP_TIMEOUT_MS / 1000} s`)) }, KP_TIMEOUT_MS) })
   try {
     const raw = await Promise.race([fetchJson<unknown>(e, KP_URL, undefined, 64_000, ctl?.signal), late])
-    parseKp(raw)
+    parseKp(raw, e.now())
     return raw
   } finally { e.clearTimeout(timer) }
 }
@@ -95,7 +101,7 @@ const PROBE = (globalThis as { __DOT_PROBE__?: unknown }).__DOT_PROBE__ === true
 export function kpSource(intervalMs = 30 * 60_000, env: SourceEnv | (() => SourceEnv) = inViewEnv('[data-card-id="live-aurora"]'), probe = PROBE): Source<unknown> {
   return createSource<unknown>({
     id: 'kp', statusKey: 'kpStatus', staleMs: 3 * intervalMs,
-    fixture: mapKp(KP_FIXTURE),
+    fixture: mapKp(KP_FIXTURE, KP_FIXTURE_END * 1000),
     map: mapKp,
     transports: probe ? [] : [poll(fetchKp, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
   }, env)

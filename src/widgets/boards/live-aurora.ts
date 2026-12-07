@@ -3,23 +3,26 @@
  * (NOAA SWPC, `src/data/aurora.ts`). The scene is `./live-aurora-sky.ts`.
  *
  * The readout (top left) is the Kp of the slot on show, in thirds as NOAA writes it (5-, 5, 5+), with its storm level;
- * the label row says when that slot began (NOW for the latest). The strip along the bottom is the last three days,
- * one dot column per 3-hour slot, the slot on show in white; dotted guides mark midnight UTC.
+ * the label row says when that slot began: NOW for the latest while the feed is current, else the day and hour in UTC.
+ * The strip along the bottom is the last three days, one dot column per 3-hour slot, the slot on show in white; dotted
+ * guides mark midnight UTC.
  *
- * Input: drag across the card to scrub the three days and the curtain follows (it eases to each new Kp); a tap goes
- * back to now. Hovering the strip previews a slot's Kp and time. Keys: the arrows scrub a slot at a time (left is back
- * in time), End goes to now, Home to three days back. The slider's value is the slot counted from three days back
+ * Input: a plain slider. A tap or a drag picks the slot under the finger and the curtain follows (it eases to each new
+ * Kp); the right edge is now. Hovering the strip previews a slot's Kp and time. Keys: the arrows step a slot at a time
+ * (left is back in time), End goes to now, Home to three days back. The value is the slot counted from three days back
  * (23 = now), so the keys follow the strip. Reduced motion: a still curtain at the slot on show; scrubbing redraws it.
- * The tap and the easing are card state on the main thread (like the night city's switches), so the worker never
- * samples this card, and only the host's own frames move it (`step`).
+ * The eased Kp is card state on the main thread, so the worker never samples this card, and only the host's live
+ * frames move it (`step`). The card reads no pointer into its state: a finished tap still listed under a resting mouse
+ * can't move anything.
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { clamp } from '../../engine/math'
-import { KP_SLOTS, kpKeys, kpSource } from '../../data/aurora'
+import { KP_FUTURE_H, KP_SLOTS, KP_STALE_H, kpKeys, kpSource } from '../../data/aurora'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { clock, marching, rr, ui } from '../dot-controls'
 import { liveFooter } from './live-foot'
+import { statusName } from '../../data/source'
 import { SR, Y0, K, paintSky, skyLayers } from './live-aurora-sky'
 
 const T = layoutFor(TILE)
@@ -40,57 +43,50 @@ export function kpThirds(kp: number): [digit: string, sign: '' | '+' | '-'] {
   const n = Math.round(clamp(kp, 0, 9) * 3), d = Math.round(n / 3), r = n - 3 * d
   return [String(d), r > 0 ? '+' : r < 0 ? '-' : '']
 }
+/** Kp 5- (4.67), where NOAA's storm levels start: the readout's level word turns bright and the strip's slots a step brighter. */
+const STORM_KP = 4.67
 /** NOAA's words for the level: G1 from Kp 5-, up to G5. */
 export function levelOf(kp: number): string {
   const n = Math.round(clamp(kp, 0, 9) * 3) // whole thirds, so 5- is exactly 14
   return n >= 26 ? 'G5 EXTREME' : n >= 23 ? 'G4 SEVERE' : n >= 20 ? 'G3 STRONG' : n >= 17 ? 'G2 STORM' : n >= 14 ? 'G1 STORM' : n >= 12 ? 'ACTIVE' : n >= 9 ? 'UNSETTLED' : 'QUIET'
 }
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
-/** When slot `back` began, in UTC ("THU 21:00 UTC"); the latest reads NOW. */
-export function slotTime(end: number, back: number): string {
-  if (back <= 0) return 'NOW'
-  const d = new Date((end - 3 * back) * 3_600_000)
+/**
+ * The latest slot's start (hours since 1970) when it can be trusted: a number not past `now` + `KP_FUTURE_H` (the
+ * feed refuses such rows, but a cache in localStorage holds data as it was written). Else null.
+ */
+export function feedEnd(end: unknown, nowH: number): number | null {
+  return typeof end === 'number' && Number.isFinite(end) && end > 0 && end <= nowH + KP_FUTURE_H ? end : null
+}
+/** The feed is current while its latest slot ended under `KP_STALE_H` hours ago. */
+export const feedCurrent = (end: number | null, nowH: number) => end !== null && nowH - (end + 3) <= KP_STALE_H
+/**
+ * When slot `back` began, in UTC ("THU 21:00 UTC"). The latest reads NOW only while the feed is current; with no
+ * trusted time the slots read as hours back from the latest ("LATEST", "27 H BACK").
+ */
+export function slotTime(end: unknown, back: number, nowH = Date.now() / 3_600_000): string {
+  const e = feedEnd(end, nowH)
+  if (e === null) return back <= 0 ? 'LATEST' : `${3 * back} H BACK`
+  if (back <= 0 && feedCurrent(e, nowH)) return 'NOW'
+  const d = new Date((e - 3 * back) * 3_600_000)
   return `${DAYS[d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, '0')}:00 UTC`
 }
 const kpOf = (data: Record<string, number>, back: number) => clamp(data[kpKeys[LAST - clamp(Math.round(back), 0, LAST)]] ?? 0, 0, 9)
 
-// ── card state: the tap back to now and the eased Kp ────────────────────────────────────────────────────────────────
-const S = { lastT: -Infinity, kp: NaN, nowFor: null as number | null, press: null as null | { key: string; v: number; moved: boolean }, done: new Set<string>() }
-export function resetAurora() { S.lastT = -Infinity; S.kp = NaN; S.nowFor = null; S.press = null; S.done.clear() }
+// ── card state: the eased Kp ────────────────────────────────────────────────────────────────────────────────────────
+const S = { lastT: -Infinity, kp: NaN }
+export function resetAurora() { S.lastT = -Infinity; S.kp = NaN }
 /** The card state as it stands, for checks. */
-export const auroraState = () => ({ lastT: S.lastT, kp: S.kp, nowFor: S.nowFor, pressing: S.press !== null })
-const inBox = (x: number, y: number) => x >= BOX[0] && x <= BOX[0] + BOX[2] && y >= BOX[1] && y <= BOX[1] + BOX[3]
-/** The slot on show: the slider's, unless a tap since its last change asked for now. */
-const shownBack = (data: Record<string, number>) => {
-  const v = Math.round(data.slot ?? LAST)
-  return S.nowFor !== null && S.nowFor === v ? 0 : LAST - clamp(v, 0, LAST)
-}
+export const auroraState = () => ({ lastT: S.lastT, kp: S.kp })
+/** The slot on show, as slots back from now: the slider's. */
+const shownBack = (data: Record<string, number>) => LAST - clamp(Math.round(data.slot ?? LAST), 0, LAST)
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
-function input(ctx: WidgetContext) {
-  const v = Math.round(ctx.data.slot ?? LAST)
-  if (S.nowFor !== null && S.nowFor !== v) S.nowFor = null
-  for (const p of ctx.pointers ?? []) {
-    const key = `${p.id}:${p.tDown}`
-    if (p.down && !p.up) {
-      if (S.press?.key !== key) S.press = { key, v, moved: false }
-      else if (v !== S.press.v) S.press.moved = true
-      continue
-    }
-    if (S.done.has(key) || !(p.tUp >= p.tDown)) continue
-    const seen = S.press?.key === key
-    // a press seen down that never moved the slider, or a quick one between frames, is a tap: back to now
-    if ((seen && !S.press!.moved) || (!seen && p.tUp > p.tDown && p.tUp - p.tDown < .35 && inBox(p.x, p.y))) S.nowFor = v
-    if (seen) S.press = null
-    S.done.add(key)
-  }
-  if (S.done.size > 32) S.done.clear()
-}
 
 /**
- * The host's live frames (DotCanvas sends `grid` without `pure`; see `pureDraw`) move the card state: the tap, the press and
- * the eased Kp. Time going back starts over only for a fresh board clock (t under 1) or a real scrub (more than 1.5 s
- * back); any other frame behind the clock is a stale one (X-ray and the Inspector redraw at a t up to 1.5 s old) and
- * changes nothing, and so does a t = 0 probe while the clock runs. The clock only moves forward.
+ * The host's live frames (DotCanvas sends `grid` without `pure`; see `pureDraw`) move the card state, the eased Kp.
+ * Time going back starts over only for a fresh board clock (t under 1) or a real scrub (more than 1.5 s back); any
+ * other frame behind the clock is a stale one and changes nothing, and so does a t = 0 probe while the clock runs. The
+ * clock only moves forward.
  */
 function step(ctx: WidgetContext, still: boolean) {
   if (IN_WORKER) throw new Error('the aurora card keeps its scrub state on the main thread')
@@ -99,7 +95,6 @@ function step(ctx: WidgetContext, still: boolean) {
     if (t === 0 && S.lastT > .5) return
     if (t < S.lastT) { if (t < 1 || t < S.lastT - 1.5) resetAurora(); else return }
   }
-  input(ctx)
   // the curtain eases to a new Kp over about half a second
   const target = kpOf(ctx.data, shownBack(ctx.data)), dt = Math.max(0, Math.min(.2, t - S.lastT))
   S.kp = still || !Number.isFinite(S.kp) ? target : S.kp + (target - S.kp) * (1 - Math.exp(-dt * 7))
@@ -114,32 +109,34 @@ function frame(ctx: WidgetContext): Layer[] {
   // hovering the strip previews a slot
   const hp = (ctx.pointers ?? []).find(p => !p.up && !p.down && p.inside && p.y >= STRIP_TOP && p.y <= BAR_BASE + 3)
   const peek = hp ? backAt(hp.x) : -1, read = peek >= 0 ? peek : back, readKp = kpOf(data, read)
-  const [digit, sign] = kpThirds(readKp)
+  const [digit, sign] = kpThirds(readKp), nowH = Date.now() / 3_600_000, end = feedEnd(data.kpEnd, nowH)
   paintSky(t, { kp })
   const out: Layer[] = [...skyLayers()]
   // the readout under the lake: Kp and its level; the label row says when
   out.push(
     layer(T.big(`KP ${digit}${sign}`, 1, READ_Y, { lattice: 1.45 })),
-    layer(T.big(levelOf(readKp), 143, READ_Y + 1.8, { lattice: 1.1, align: 'right' }), readKp >= 4.67 ? 'value' : 'idle'),
-    layer(T.text(slotTime(data.kpEnd ?? 0, read), 143, 0, { align: 'right' }), read === 0 ? 'idle' : 'value'),
+    layer(T.big(levelOf(readKp), 143, READ_Y + 1.8, { lattice: 1.1, align: 'right' }), readKp >= STORM_KP ? 'value' : 'idle'),
+    layer(T.text(slotTime(data.kpEnd, read, nowH), 143, 0, { align: 'right' }), read === 0 ? 'idle' : 'value'),
   )
-  out.push(...strip(data, back, peek))
+  out.push(...strip(data, back, peek, end))
   const s = ui(ctx, 'slot')
   if (s.focus) out.push(marching(rr(1, STRIP_TOP - 1, 142, BAR_BASE - STRIP_TOP + 3, 3), clock(s, ctx.t), 0))
-  out.push(...liveFooter(data.kpStatus, 'NOAA SWPC'))
+  // a feed that answers but has fallen behind (its latest slot ended over KP_STALE_H hours ago) doesn't say LIVE
+  const late = statusName(data.kpStatus) === 'live' && !feedCurrent(end, nowH)
+  out.push(...liveFooter(data.kpStatus, 'NOAA SWPC', late ? ['DELAYED', 'live feed, but its latest slot is hours old'] : undefined))
   return out
 }
 
 /** The three days: a dot column per slot; the slot on show white, a previewed one light grey, midnight guides faint. */
-function strip(data: Record<string, number>, back: number, peek: number): Layer[] {
+function strip(data: Record<string, number>, back: number, peek: number, end: number | null): Layer[] {
   const rest: Pt[] = [], storm: Pt[] = [], on: Pt[] = [], hover: Pt[] = [], guides: Pt[] = []
-  const end = data.kpEnd ?? 0
   for (let i = 0; i < KP_SLOTS; i++) {
     const b = LAST - i, kp = clamp(data[kpKeys[i]] ?? 0, 0, 9), n = Math.round((kp / 9) * BAR_H / BAR_PITCH), x = BAR_X0 + i * BAR_GAP
-    const into = b === back ? on : b === peek ? hover : kp >= 4.67 ? storm : rest
+    const into = b === back ? on : b === peek ? hover : kp >= STORM_KP ? storm : rest
     for (let j = 0; j <= n; j++) into.push([x, BAR_BASE - j * BAR_PITCH])
     // a slot that starts at midnight UTC gets a dotted guide on its left
-    const h = (((end - 3 * b) % 24) + 24) % 24
+    // (no guides without a trusted time)
+    const h = end === null ? -1 : (((end - 3 * b) % 24) + 24) % 24
     if (i > 0 && h === 0) for (let y = BAR_BASE; y >= STRIP_TOP + 2; y -= 3) guides.push([x - BAR_GAP / 2, y])
   }
   return [
@@ -155,7 +152,7 @@ const controls: Control[] = [{
   // the value is the slot from three days back (23 = now), so the right arrow and End move toward now, like the strip
   key: 'slot', kind: 'slider', min: 0, max: LAST, step: 1, box: BOX, map: x => LAST - backAt(x),
   label: 'Aurora, the last three days of Kp: drag or use the arrow keys to scrub, End for now',
-  valueText: (v, data) => { const b = S.nowFor === Math.round(v) ? 0 : LAST - clamp(Math.round(v), 0, LAST), kp = kpOf(data, b), [d, s] = kpThirds(kp); return `${slotTime(data.kpEnd ?? 0, b).toLowerCase()}, Kp ${d}${s}, ${levelOf(kp).toLowerCase()}` },
+  valueText: (v, data) => { const b = LAST - clamp(Math.round(v), 0, LAST), kp = kpOf(data, b), [d, s] = kpThirds(kp); return `${slotTime(data.kpEnd, b).toLowerCase()}, Kp ${d}${s}, ${levelOf(kp).toLowerCase()}` },
 }]
 
 export const liveAurora: WidgetPreset = {

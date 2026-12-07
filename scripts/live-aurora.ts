@@ -1,18 +1,22 @@
 /**
  * AURORA checks (#532, src/data/aurora.ts, src/widgets/boards/live-aurora*.ts):
  * - The Kp feed: both row shapes parse (objects, and arrays under a header row), oldest first; bad times, Kp out of
- *   0 to 9, an empty or oversized list are refused; the map keeps the last three days, padding a short feed.
+ *   0 to 9, an empty or oversized list are refused; rows dated past now + 6 h are dropped (a list of only those is
+ *   refused); the map keeps the last three days, padding a short feed.
  * - The feed fails soft: offline, a bad payload or a reply slower than 15 s leaves the fixture on show (SAMPLE) and
  *   retries later; a good reply goes live. A browser probe never fetches (probes and shots use the fixture).
  * - The fixture maps deterministically, and the fixture frame is the same on every sample (goldens never fetch).
- * - Readouts: Kp in thirds (5-, 5, 5+), NOAA's level words, the slot time in UTC (the latest reads NOW).
+ * - Readouts: Kp in thirds (5-, 5, 5+), NOAA's level words, the slot time in UTC. The latest reads NOW and the footer
+ *   LIVE only while the latest slot ended under 6 h ago (else the hour, and DELAYED); a cached time past now + 6 h or
+ *   not a number is not believed (the slots read as hours back, never NaN).
  * - The one red: none below Kp 6-, some at Kp 7; a quiet night (Kp 1) still lights a faint arc over the peaks.
  * - Input: the slider maps the strip's columns to slots (left is three days back); the arrows step toward now on the
  *   right and End is now (the value counts slots from three days back, so the schema's positive step holds); a tap
- *   goes back to now and a drag does not; a t = 0 probe changes nothing; Space and Enter do nothing on the slider
- *   (the card has no button, so a held key can't repeat an action).
- * - Card state: only live host frames (`grid` without `pure`, see `pureDraw`) move it. A describe() call in the middle of a press adds or loses
- *   no action; a stale host frame (0.8 s back, as X-ray and the Inspector redraw) keeps the visitor's state.
+ *   picks the slot under it like any slider (the value text agrees, and the right arrow steps on from there); a t = 0
+ *   probe changes nothing; Space and Enter do nothing on the slider (no button, so a held key can't repeat an action).
+ * - Card state: only live host frames (`grid` without `pure`, see `pureDraw`) move it. A describe() call in the middle
+ *   of a press changes nothing; a stale host frame (0.8 s back) keeps the eased Kp; a finished tap still listed under a
+ *   resting mouse moves nothing after the clock is scrubbed back.
  * - Reduced motion: one still frame, the same whatever t says.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`auroraChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/live-aurora.ts`.
@@ -58,11 +62,22 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   const gap = mapKp([{ time_tag: '2026-12-04T00:00:00', Kp: 1 }, { time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T09:00:00', Kp: 4 }])
   assert('aurora feed: slots map by time, so a dropped row does not shift the slots before it',
     gap.kp23 === 4 && gap.kp22 === 2 && gap.kp21 === 2 && gap.kp20 === 1 && gap.kp0 === 1, [gap.kp20, gap.kp21, gap.kp22, gap.kp23].join())
+  // rows from the future: a 2199 row and one 7 h ahead are dropped (one 5 h ahead is kept); a list of only those fails
+  {
+    const now = Date.UTC(2026, 11, 4, 7), h = (n: number) => new Date(now + n * 3_600_000).toISOString().slice(0, 19)
+    const m = mapKp([{ time_tag: '2026-12-04T03:00:00', Kp: 2 }, { time_tag: '2026-12-04T06:00:00', Kp: 4 }, { time_tag: h(7), Kp: 9 }, { time_tag: '2199-01-01T00:00:00', Kp: 9 }], now)
+    const soon = mapKp([{ time_tag: '2026-12-04T06:00:00', Kp: 4 }, { time_tag: h(5), Kp: 6 }], now)
+    assert('aurora feed: rows dated past now + 6 h (a 2199 row, one 7 h ahead) are dropped, one 5 h ahead is kept, and only-future rows fail',
+      m.kp23 === 4 && m.kpEnd === Date.UTC(2026, 11, 4, 6) / 3_600_000 && soon.kp23 === 6 && throws(() => mapKp([{ time_tag: '2199-01-01T00:00:00', Kp: 9 }], now)),
+      `kp23 ${m.kp23}, end ${m.kpEnd}, soon ${soon.kp23}`)
+  }
   // ── the feed fails soft: offline, a bad payload, a slow reply; then a good one goes live ──
   {
     const f = fakeEnv([() => new Error('offline'), () => ok({ Kp: 'storm' })])
     let slow = 0, signal: AbortSignal | undefined
-    const fetch = f.env.fetch
+    const fetch = f.env.fetch, clock = f.env.now
+    // the fake clock starts in 1970; the source checks row times against it, so move it to the reply's day
+    f.env.now = () => clock() + Date.UTC(2026, 11, 4, 8)
     f.env.fetch = (url, init) => (f.calls.length === 2 ? (f.calls.push({ url, at: 0 }), slow++, signal = init?.signal, new Promise(() => {})) : fetch(url, init))
     const src = kpSource(60_000, f.env), off = src.subscribe(() => {})
     const seen: string[] = []
@@ -95,7 +110,14 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   assert('aurora readout: Kp in thirds, NOAA level words, slot times in UTC',
     kpThirds(4.67).join('') === '5-' && kpThirds(5).join('') === '5' && kpThirds(5.33).join('') === '5+' && kpThirds(0).join('') === '0'
     && levelOf(1.33) === 'QUIET' && levelOf(4.67) === 'G1 STORM' && levelOf(5.67) === 'G2 STORM' && levelOf(9) === 'G5 EXTREME'
-    && slotTime(fx.kpEnd, 0) === 'NOW' && slotTime(fx.kpEnd, 4) === 'WED 21:00 UTC', slotTime(fx.kpEnd, 4))
+    && slotTime(fx.kpEnd, 0, fx.kpEnd + 1) === 'NOW' && slotTime(fx.kpEnd, 4, fx.kpEnd + 1) === 'WED 21:00 UTC', slotTime(fx.kpEnd, 4, fx.kpEnd + 1))
+  assert('aurora readout: a latest slot that ended over 6 h ago reads its hour, not NOW',
+    slotTime(fx.kpEnd, 0, fx.kpEnd + 9) === 'NOW' && slotTime(fx.kpEnd, 0, fx.kpEnd + 9.5) === 'THU 09:00 UTC', slotTime(fx.kpEnd, 0, fx.kpEnd + 9.5))
+  {
+    const nowH = fx.kpEnd + 1, said = [1e12, NaN, Infinity, fx.kpEnd + 7.5, undefined].flatMap(e => [slotTime(e, 0, nowH), slotTime(e, 9, nowH)])
+    assert('aurora readout: a cached time past now + 6 h, or not a number, is not believed: hours back, never NaN or undefined',
+      said.every((x, i) => x === (i % 2 ? '27 H BACK' : 'LATEST')), said.join(' / '))
+  }
 
   // ── the one red, the quiet arc ──
   resetAurora()
@@ -115,53 +137,61 @@ export async function auroraChecks(assert: Assert): Promise<void> {
     (c.step ?? 0) > 0 && card.defaults.slot === 23
     && keyValue(c, 10, 'End') === 23 && keyValue(c, 10, 'Home') === 0 && keyValue(c, 10, 'ArrowRight') === 11 && keyValue(c, 10, 'ArrowLeft') === 9 && keyValue(c, 23, 'ArrowRight') === 23)
   assert('aurora drag: the strip maps left to three days back and right to now', c.map!(3, 120, 0) === 0 && c.map!(141, 120, 0) === 23 && c.map!(72, 60, 0) === 11)
-  // a tap: the slider jumped to slot 9 on the press; the release with no move shows now
-  resetAurora()
-  const scene = (t: number, slot: number, p: Pointer[]) => draw(ctxOf(t, { data: { slot }, pointers: p })).map(l => l.field.text ?? '').join('|')
-  scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 9, [ptr({ down: false, tDown: 1, tUp: 1.1 })])
-  const afterTap = scene(1.2, 9, [ptr({ down: false, tDown: 1, tUp: 1.1 })])
-  // a drag: the slider moved during the press, so the release keeps the slot
-  resetAurora()
-  scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 12, [ptr({ down: true, tDown: 1, x: 50 })]); scene(1.2, 12, [ptr({ down: false, tDown: 1, tUp: 1.2, x: 50 })])
-  const afterDrag = scene(1.3, 12, [ptr({ down: false, tDown: 1, tUp: 1.2, x: 50 })])
-  // a key edit after the tap shows the slider's slot again
+  // the label row as drawn, with the fixture's latest slot an hour old (so the latest reads NOW)
+  const nowH = () => Date.now() / 3_600_000, end = Math.floor(nowH()) - 1
+  const labels = (ls: ReturnType<typeof draw>) => ls.map(l => l.field.text ?? '').join('|')
+  const scene = (t: number, slot: number, p: Pointer[], data: Record<string, number> = {}) => labels(draw(ctxOf(t, { data: { slot, kpEnd: end, ...data }, pointers: p })))
+  const when = (back: number) => slotTime(end, back)
+  // a tap on slot 9 (the host set the slider there on the press): the card shows slot 9, the value text says the
+  // same, and the right arrow steps on to 10 (it used to show NOW for 9 and jump two days back on the next key)
   resetAurora()
   scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 9, [ptr({ tDown: 1, tUp: 1.1 })])
-  const afterKey = scene(1.2, 10, [ptr({ tDown: 1, tUp: 1.1 })])
-  assert('aurora tap: a tap goes back to now, a drag keeps its slot, a key press after a tap moves again',
-    afterTap.includes('NOW') && !afterDrag.includes('NOW') && afterDrag.includes('UTC') && !afterKey.includes('NOW'), [afterTap, afterDrag, afterKey].map(s => s.split('|').filter(x => /NOW|UTC/.test(x)).join()).join(' / '))
+  const tapped = scene(1.2, 9, [ptr({ tDown: 1, tUp: 1.1 })]), text9 = c.valueText!(9, { ...card.defaults, kpEnd: end })
+  const next = keyValue(c, 9, 'ArrowRight'), stepped = scene(1.3, next ?? 9, [ptr({ tDown: 1, tUp: 1.1 })])
+  assert('aurora tap: a tap picks the slot under it; the value text agrees, and the right arrow steps to 10',
+    tapped.includes(when(14)) && !tapped.includes('NOW') && text9.startsWith(when(14).toLowerCase()) && next === 10 && stepped.includes(when(13)),
+    `${tapped.split('|').find(x => /UTC|NOW/.test(x))} / ${text9} / ${next}`)
+  const atNow = scene(1.4, 23, [])
+  assert('aurora slot: the label reads NOW only on the latest slot', atNow.includes('NOW') && c.valueText!(23, { ...card.defaults, kpEnd: end }).startsWith('now'))
+  // a finished tap stays listed while the mouse rests on the card; scrubbing the clock back (a reset) must not replay it
+  resetAurora()
+  const rest = [ptr({ tDown: 21.05, tUp: 21.1 })]
+  for (let t = 20; t <= 21; t += .1) scene(t, 9, [])
+  scene(21.05, 9, [ptr({ down: true, tDown: 21.05 })]); scene(21.1, 9, rest)
+  scene(21.2, 8, rest) // the left arrow
+  scene(15, 8, rest); const replay = scene(15.1, 8, rest), afterReset = auroraState()
+  assert('aurora replay: after a tap, a key and a scrub back, the resting pointer moves nothing; slot 8 stays on show',
+    replay.includes(when(15)) && !replay.includes('NOW') && afterReset.kp === card.defaults.kp8, `${replay.split('|').find(x => /UTC|NOW/.test(x))} kp ${afterReset.kp}`)
+  // the footer: LIVE while the latest slot is current, DELAYED once it ended over 6 h ago (SAMPLE stays SAMPLE)
+  const foot = (e: number, status: number) => scene(30, 23, [], { kpEnd: e, kpStatus: status })
+  assert('aurora feed: a live feed whose latest slot ended over 6 h ago says DELAYED and shows the hour, not NOW or LIVE',
+    foot(end, 2).includes('live data') && foot(end - 9, 2).includes('live feed, but') && !foot(end - 9, 2).includes('NOW') && foot(end - 9, 0).includes('offline'))
   assert('aurora keys: Space and Enter do nothing on the slider (no button to repeat)', keyValue(c, 10, ' ') === null && keyValue(c, 10, 'Enter') === null)
 
-  // ── describe() in the middle of a press: no extra or lost action ──
-  resetAurora()
-  const said = (slot: number, p: Pointer[]) => describe(card, { t: 0, data: { slot }, pointers: p }).text.join('|')
-  scene(1, 9, [ptr({ down: true, tDown: 1 })]); said(9, [ptr({ down: true, tDown: 1 })])
-  scene(1.1, 9, [ptr({ tDown: 1, tUp: 1.1 })]); said(9, [ptr({ tDown: 1, tUp: 1.1 })])
-  const tapNow = scene(1.2, 9, [ptr({ tDown: 1, tUp: 1.1 })]), tapState = auroraState()
-  resetAurora()
-  scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 12, [ptr({ down: true, tDown: 1, x: 50 })])
-  // describe() sees the release first; the host frame after it must still read the press as a drag
-  said(12, [ptr({ tDown: 1, tUp: 1.15, x: 50 })])
-  const dragShown = scene(1.2, 12, [ptr({ tDown: 1, tUp: 1.15, x: 50 })]), dragState = auroraState()
-  assert('aurora describe: a describe() call mid-press changes nothing; the tap still goes to now once, the drag keeps its slot',
-    tapNow.includes('NOW') && tapState.nowFor === 9 && tapState.lastT === 1.2 && !dragShown.includes('NOW') && dragState.nowFor === null && !dragState.pressing,
-    JSON.stringify({ tapState, dragState }))
+  // ── describe() in the middle of a press changes nothing ──
+  const run = (withDescribe: boolean) => {
+    resetAurora()
+    const said = (slot: number, p: Pointer[]) => { if (withDescribe) describe(card, { t: 0, data: { slot, kpEnd: end }, pointers: p }) }
+    scene(1, 9, [ptr({ down: true, tDown: 1 })]); said(9, [ptr({ down: true, tDown: 1 })])
+    scene(1.1, 12, [ptr({ down: true, tDown: 1, x: 50 })]); said(12, [ptr({ tDown: 1, tUp: 1.15, x: 50 })])
+    return scene(1.2, 12, [ptr({ tDown: 1, tUp: 1.15, x: 50 })]) + JSON.stringify(auroraState())
+  }
+  assert('aurora describe: a describe() call mid-press changes nothing', run(true) === run(false))
 
-  // ── a stale host frame (0.8 s back) keeps the visitor's state; a fresh board clock starts over ──
+  // ── a stale host frame (0.8 s or 0.3 s back) keeps the eased Kp and the clock; a fresh board clock starts over ──
   resetAurora()
-  for (let t = 20; t <= 21; t += .1) scene(t, 6, [])
-  scene(21.05, 6, [ptr({ down: true, tDown: 21.05 })]); scene(21.1, 6, [ptr({ tDown: 21.05, tUp: 21.1 })])
+  for (let t = 20; t <= 21; t += .1) scene(t, 23, [])
+  scene(21.1, 6, [])
   const live = auroraState()
-  scene(21.1 - .8, 6, [ptr({ tDown: 21.05, tUp: 21.1 })])
+  scene(21.1 - .8, 6, [])
   const stale = auroraState()
-  // a frame just behind the clock (t − 0.3) changes nothing either, and never moves the clock back
-  scene(21.1 - .3, 6, [ptr({ tDown: 21.05, tUp: 21.1 })])
+  scene(21.1 - .3, 6, [])
   const near = auroraState()
-  const after = scene(21.2, 6, [ptr({ tDown: 21.05, tUp: 21.1 })]), later = auroraState()
+  scene(21.2, 6, []); const later = auroraState()
   scene(.2, 6, [])
   const fresh = auroraState()
-  assert('aurora stale: a host frame 0.8 s or 0.3 s back keeps the tap, the eased Kp and the clock; t under 1 starts over',
-    live.nowFor === 6 && JSON.stringify(stale) === JSON.stringify(live) && JSON.stringify(near) === JSON.stringify(live) && after.includes('NOW') && later.nowFor === 6 && later.lastT === 21.2 && fresh.nowFor === null && fresh.lastT === .2,
+  assert('aurora stale: a host frame 0.8 s or 0.3 s back keeps the eased Kp and the clock; t under 1 starts over',
+    JSON.stringify(stale) === JSON.stringify(live) && JSON.stringify(near) === JSON.stringify(live) && later.lastT === 21.2 && later.kp !== live.kp && fresh.lastT === .2 && fresh.kp === card.defaults.kp6,
     JSON.stringify({ live, stale, later, fresh }))
 
   resetAurora()
