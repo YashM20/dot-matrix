@@ -58,7 +58,7 @@ export function mapKp(raw: unknown): Data {
  * and a half ago that peaks at 7 (the red fringe shows there), and an active night now at 5.
  */
 export const KP_FIXTURE_END = Date.UTC(2026, 0, 1, 9) / 1000
-const FIXTURE_KP = [1.33, 1, .67, 1.33, 2, 1.67, 2.33, 3, 3.67, 4.33, 5.67, 6.67, 7, 6.33, 5, 4.33, 3.67, 3.33, 4, 4.67, 4.33, 5, 5.33, 5]
+const FIXTURE_KP = [2, 1, .67, 1.33, 2, 1.67, 2.33, 3, 3.67, 4.33, 5.67, 6.67, 7, 6.33, 5, 4.33, 3.67, 3.33, 4, 4.67, 4.33, 5, 5.33, 5]
 export const KP_FIXTURE = FIXTURE_KP.map((Kp, i) => ({
   time_tag: new Date((KP_FIXTURE_END - (KP_SLOTS - 1 - i) * 3 * 3600) * 1000).toISOString().slice(0, 19), Kp, a_running: 0, station_count: 8,
 }))
@@ -73,11 +73,14 @@ function within<T>(e: SourceEnv, p: Promise<T>, ms: number): Promise<T> {
   })
 }
 
-export function kpSource(intervalMs = 30 * 60_000, env: SourceEnv | (() => SourceEnv) = inViewEnv('[data-card-id="live-aurora"]')): Source<unknown> {
+/** A browser probe (`launch` in scripts/lib/cdp.ts sets `__DOT_PROBE__`) keeps the fixture: probes and their shots never wait on NOAA. */
+const PROBE = (globalThis as { __DOT_PROBE__?: unknown }).__DOT_PROBE__ === true
+
+export function kpSource(intervalMs = 30 * 60_000, env: SourceEnv | (() => SourceEnv) = inViewEnv('[data-card-id="live-aurora"]'), probe = PROBE): Source<unknown> {
   return createSource<unknown>({
     id: 'kp', statusKey: 'kpStatus', staleMs: 3 * intervalMs,
     fixture: mapKp(KP_FIXTURE),
     map: mapKp,
-    transports: [poll(async e => { const raw = await within(e, fetchJson<unknown>(e, KP_URL, undefined, 64_000), KP_TIMEOUT_MS); parseKp(raw); return raw }, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
+    transports: probe ? [] : [poll(async e => { const raw = await within(e, fetchJson<unknown>(e, KP_URL, undefined, 64_000), KP_TIMEOUT_MS); parseKp(raw); return raw }, intervalMs, { baseMs: 30_000, maxMs: 60 * 60_000 }), broadcast('kp')],
   }, env)
 }

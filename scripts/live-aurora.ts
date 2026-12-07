@@ -3,7 +3,7 @@
  * - The Kp feed: both row shapes parse (objects, and arrays under a header row), oldest first; bad times, Kp out of
  *   0 to 9, an empty or oversized list are refused; the map keeps the last three days, padding a short feed.
  * - The feed fails soft: offline, a bad payload or a reply slower than 15 s leaves the fixture on show (SAMPLE) and
- *   retries later; a good reply goes live.
+ *   retries later; a good reply goes live. A browser probe never fetches (probes and shots use the fixture).
  * - The fixture maps deterministically, and the fixture frame is the same on every sample (goldens never fetch).
  * - Readouts: Kp in thirds (5-, 5, 5+), NOAA's level words, the slot time in UTC (the latest reads NOW).
  * - The one red: none below Kp 6-, some at Kp 7; a quiet night (Kp 1) still lights a faint arc over the peaks.
@@ -73,6 +73,14 @@ export async function auroraChecks(assert: Assert): Promise<void> {
     off()
     assert('aurora feed: offline, a bad payload and a slow reply each leave the fixture on show and retry; a good reply goes live',
       seen.every(x => x === 'offline:true') && slow === 1 && live.status === 'live' && live.data.kp23 === 3.33 && f.pending() === 0, `${seen.join(' ')} slow ${slow} then ${live.status}`)
+  }
+  {
+    const f = fakeEnv([() => ok([{ time_tag: '2026-12-04T06:00:00', Kp: 3.33 }])])
+    const src = kpSource(60_000, f.env, true), off = src.subscribe(() => {})
+    await f.advance(2 * 60 * 60_000)
+    const snap = src.snapshot()
+    off()
+    assert('aurora feed: a browser probe never fetches and keeps the fixture (SAMPLE)', f.calls.length === 0 && snap.status === 'offline' && snap.data.kp23 === 5, `${f.calls.length} calls, ${snap.status}`)
   }
   const fx = mapKp(KP_FIXTURE)
   assert('aurora fixture: maps deterministically, now at Kp 5 with a storm of 7 in the history',
