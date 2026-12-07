@@ -6,6 +6,13 @@
 import { useEffect, useState } from 'react'
 
 const editable = (el: HTMLElement | null) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+/** The keys a focused button or link activates on (#566). */
+const ACTIVATE = new Set(['Space', 'Enter', 'NumpadEnter'])
+/** Does the page keep this key press: typing, the palette open, or a focused button or link (outside a card) activating? */
+export function pageKeeps(code: string, el: HTMLElement | null, palette: () => boolean): boolean {
+  if (editable(el) || palette()) return true
+  return ACTIVATE.has(code) && !!el?.closest('button, a, [role="button"]') && !el.closest('.dot-card')
+}
 
 export function useHeldKeys(keys: Record<string, string> | undefined): Record<string, number> | undefined {
   const [held, setHeld] = useState<Record<string, number>>()
@@ -21,8 +28,7 @@ export function useHeldKeys(keys: Record<string, string> | undefined): Record<st
     const onDown = (e: KeyboardEvent) => {
       if (!Object.hasOwn(keys, e.code) || e.metaKey || e.ctrlKey || e.altKey) return
       const el = e.target as HTMLElement | null
-      if (editable(el) || document.querySelector('.pal-backdrop, .pal-shell')) return
-      if (e.code === 'Space' && el?.closest('button, a, [role="button"]') && !el.closest('.dot-card')) return
+      if (pageKeeps(e.code, el, () => !!document.querySelector('.pal-backdrop, .pal-shell'))) return
       e.preventDefault()
       if (down.has(e.code)) return
       down.add(e.code); publish()

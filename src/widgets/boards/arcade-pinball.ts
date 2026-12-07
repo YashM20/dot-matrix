@@ -18,7 +18,7 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { pinBot } from '../../game/pinball/bot'
 import { DT, LEFT, PLUNGE, RIGHT, newPin, say, step, type Pin } from '../../game/pinball/sim'
-import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { bestOf } from './arcade-kit'
 import { pinLayers } from './arcade-pinball-draw'
 import { PIN_ID, dimmed, pinDmd, pinFocus, saveBestPin, type PinMode } from './arcade-pinball-hud'
@@ -90,8 +90,10 @@ function frame(ctx: WidgetContext): Layer[] {
   if (IN_WORKER) throw new Error('the PINBALL card keeps its live game on the main thread')
   const t = ctx.t, still = !!ctx.reducedMotion
   const attract = () => draw(ctx, attractAt(still ? STILL_T : t), 'attract', still ? 0 : Math.floor(t * 6))
+  // a pure draw (#565: describe(), an export, X-ray) shows the table as it stands: a held flipper starts nothing there
+  if (pureDraw(ctx)) return S.mode === 'attract' ? attract() : draw(ctx, S.s, S.mode, still ? 0 : Math.floor(t * 6))
   if (still && !ctx.playing) {
-    // a reduced-motion still (every describe() too): nothing moves. A press starts a game, which waits for the clock
+    // a reduced-motion still: nothing moves. A press starts a game, which waits for the clock
     const b = buttonsOf(ctx), press = b !== 0 && S.held === 0
     S.held = b
     if (press && S.mode !== 'play') start(t)

@@ -11,15 +11,15 @@
  * the arrows on the bins pick one. The drip keeps going while you play; 15 s after the last input, the run in progress
  * finishes and the attract loop takes over from an empty board.
  * Reduced motion: the finished bell as a still. A drop runs the host's clock (`playing`, #495) until its ball lands.
- * A frame with no `grid` is not the card on screen but a probe (`describe()` for the card's name, an export, a bench,
- * the goldens): it draws the attract loop as a pure function of t and the data, and leaves the visitor's game alone.
+ * A pure draw (`pureDraw`: `describe()` for the card's name, an export, X-ray, a bench, the goldens) is not the card
+ * on screen: it draws the attract loop as a pure function of t and the data, and leaves the visitor's game alone.
  * The live game is card state on the main thread: in the sampling worker the card throws, so the host samples it on
  * the main thread (like LOCK-ON).
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { nearestIndex } from '../../engine/charts/readout'
-import { TILE, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { ui } from '../dot-controls'
 import { style } from './charts-kit'
 import { BINS, DRIP, HOLD, RUN, TIP, binX, oddsOf, pathOf } from './charts-galton-model'
@@ -145,7 +145,7 @@ function frame(ctx: WidgetContext): Layer[] {
   if (IN_WORKER) throw new Error('the GALTON card keeps its live board on the main thread')
   const t = ctx.t, rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing
   // a probe: the attract loop from its start at the data's tilt, nothing read from or written to the live game
-  if (!ctx.grid) { const p = p2(clampTilt(ctx.data.tilt ?? 0)); return paint(ctx, sceneOf(clocked ? attractAt(t, p) : attractAt(STILL, p, 0)), clocked ? t : 0, !clocked, true) }
+  if (pureDraw(ctx)) { const p = p2(clampTilt(ctx.data.tilt ?? 0)); return paint(ctx, sceneOf(clocked ? attractAt(t, p) : attractAt(STILL, p, 0)), clocked ? t : 0, !clocked, true) }
   const tilt = clampTilt((ctx.data.tilt ?? 0) + S.drag), p = p2(tilt)
   if (!clocked) {
     // a still: no clock. A drop waits for the host's clock, which `playing` starts

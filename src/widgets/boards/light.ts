@@ -11,7 +11,7 @@ import type { Control } from '../../engine/context'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { smoothstep } from '../../engine/math'
 import type { Field, Layer, Tone } from '../../engine/types'
-import { TILE, dim, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, dim, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { sectorCards } from './light-sector'
 
 const T = layoutFor(TILE)
@@ -69,7 +69,8 @@ const HANDOFF = .5
  */
 const glide = { src: 'orbit', from: [0, 0] as [number, number], at: -Infinity, x: 0, y: 0, t: -Infinity }
 function torchLight(ctx: WidgetContext): Light {
-  const p = ctx.pointers?.find(q => q.inside && !q.up), t = ctx.t, g = glide
+  // a pure draw (#565: describe(), an export, X-ray) glides a copy, so the live light stays where it is
+  const p = ctx.pointers?.find(q => q.inside && !q.up), t = ctx.t, g = pureDraw(ctx) ? { ...glide } : glide
   const [src, x, y]: [string, number, number] = p ? ['pointer', toLat(p.x), toLat(p.y)]
     : ctx.focus === 'lx' ? ['key', ctx.data.lx * (LG.cols - 1), (1 - ctx.data.ly) * (LG.rows - 1)]
     : ['orbit', ...orbitAt(t)]

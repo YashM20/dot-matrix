@@ -13,6 +13,12 @@ export { bounded, combine, dim, place, stack } from '../engine/layout'
 
 /** Frame context a preset's `layers()` receives — see `FrameContext` in the engine. */
 export type WidgetContext = FrameContext
+/**
+ * Does this call only draw (#565)? A card with state of its own draws it as it stands and changes nothing then. Only
+ * the host's own frames move that state: DotCanvas sends `grid` without `pure`. X-ray, the Inspector, `describe()` and
+ * exports send `pure`; a call with no `grid` (goldens, benches) counts as one too.
+ */
+export const pureDraw = (ctx: WidgetContext): boolean => !!ctx.pure || !ctx.grid
 /** Authors of the work a card is based on (a port, a remix). `source` is a URL; `note` a short line on what changed. */
 export interface WidgetCredit { by: string[]; title: string; source: string; note?: string }
 /** A preset's credits as a list (empty when it has none). */

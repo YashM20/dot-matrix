@@ -9,7 +9,7 @@
 import { createMarble, createTileRaster, drawMarble, marbleDrops, marbleStrokes, tileLayers, type Marble, type MarbleSpec, type TileGrid } from '../../../engine/life'
 import { ihash } from '../../../engine/noise/dmath'
 import { worldAt } from '../../../engine/physics/world'
-import type { WidgetPreset } from '../../types'
+import { pureDraw, type WidgetPreset } from '../../types'
 import { dayLabel } from './day'
 import { caption, frameOf, mainThread, surfaceFocus, tile, touch } from './shared'
 
@@ -45,7 +45,7 @@ export const pondMarble: WidgetPreset = {
     mainThread()
     const day = ctx.data.day ?? 0, m = marbleFor(day)
     marbleNow = m
-    const s = worldAt(m.world, ctx.t, frameOf(ctx, 'marble'))
+    const s = worldAt(m.world, ctx.t, frameOf(ctx, 'marble'), pureDraw(ctx))
     drawMarble(m, s, ctx.t, raster)
     return [caption(day ? dayLabel(day) : 'SUMINAGASHI'), ...surfaceFocus(ctx, 'marble'), ...tileLayers(raster)]
   },

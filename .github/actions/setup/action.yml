@@ -18,8 +18,8 @@ runs:
         [ "$RUNNER_OS-$RUNNER_ARCH" = Linux-X64 ] || { echo "setup: the pnpm step knows linux-x64 only (got $RUNNER_OS-$RUNNER_ARCH)"; exit 1; }
         v=$(sed -n 's/.*"packageManager": *"pnpm@\([0-9][^"]*\)".*/\1/p' package.json)
         [ -n "$v" ] || { echo 'setup: package.json has no "packageManager": "pnpm@<version>"'; exit 1; }
-        want=$(curl -fsSL --retry 3 "https://registry.npmjs.org/@pnpm/exe.linux-x64/$v" | jq -r .dist.integrity)
-        curl -fsSL --retry 3 "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-$v.tgz" -o "$RUNNER_TEMP/pnpm.tgz"
+        want=$(curl -fsSL --connect-timeout 15 --max-time 60 --retry 3 "https://registry.npmjs.org/@pnpm/exe.linux-x64/$v" | jq -r .dist.integrity)
+        curl -fsSL --connect-timeout 15 --max-time 60 --retry 3 "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-$v.tgz" -o "$RUNNER_TEMP/pnpm.tgz"
         got="sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/pnpm.tgz" | base64 -w0)"
         [ "$got" = "$want" ] || { echo "setup: pnpm $v does not match the registry's sha512"; exit 1; }
         mkdir -p "$RUNNER_TEMP/pnpm"
@@ -38,4 +38,9 @@ runs:
     - name: Install
       shell: bash
       working-directory: ${{ inputs.dir }}
-      run: pnpm install --frozen-lockfile
+      run: |
+        timeout --signal=TERM --kill-after=10 150 pnpm install --frozen-lockfile || {
+          rc=$?
+          [ "$rc" -eq 124 ] && echo "::error::pnpm install timed out after 150 s"
+          exit "$rc"
+        }

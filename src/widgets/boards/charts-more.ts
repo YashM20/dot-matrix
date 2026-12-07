@@ -25,7 +25,7 @@ export const donutCard = chartCard({
   box: [16, 26, 112, 112], map: donutPick, pick0: 0,
   draw: v => {
     const vs = tween(STORAGE[0], STORAGE[1], v.set).map(Math.round), total = vs.reduce((a, b) => a + b, 0)
-    drawnBounds = donutBounds(vs)
+    if (!v.pure) drawnBounds = donutBounds(vs)
     const c = donutChart(vs, v.pick, ease(v.intro), DONUT), p = c.pick
     return {
       marks: c.marks,

@@ -55,7 +55,8 @@ export interface CardFrame { id: string; fps: number; frames: number; ms: number
 /** One card's frame time: mount at 0, `warmS` of frames at its fps, then the median of `frameS` of frames (header). */
 export function timeCardFrame(p: WidgetPreset, warmS = 6, frameS = 12): CardFrame {
   const lf = withChrome(p), data = { ...p.defaults }, fps = p.fps ?? 12
-  const frame = (t: number) => { sampleLayersInto(lf({ t, data }), p.grid, p.style, theme) }
+  // a live frame, as DotCanvas sends it (with the card's grid): a call without one only draws (#565)
+  const frame = (t: number) => { sampleLayersInto(lf({ t, data, grid: p.grid }), p.grid, p.style, theme) }
   forgetFrames()
   frame(0)
   const warm = Math.round(warmS * fps), n = Math.max(1, Math.round(frameS * fps)), ms: number[] = [], ref: number[] = []

@@ -155,7 +155,7 @@ function clearDisc(fog: Float32Array, x: number, y: number, r: number, k: number
 export interface Wet { fog: Float32Array; drops: Drop[] }
 const fog = new Float32Array(W * H)
 /** The glass at loop time lt (board time t, for the visitor's marks). `still`: reduced motion. */
-export function wetAt(lt: number, t: number): Wet {
+export function wetAt(lt: number, t: number, prune = true): Wet {
   fog.set(base)
   const drops: Drop[] = []
   for (const run of runs) {
@@ -176,7 +176,8 @@ export function wetAt(lt: number, t: number): Wet {
     for (const b of k.beads) { const tau = a - b.a; if (tau >= 0 && tau < HEAL_END) drops.push({ x: b.x, y: b.y, r: b.r * (1 - smoothstep(6, HEAL_END, tau)), glow: 0, run: false }) }
     if (a >= 0 && a < k.D) { const p = runAt(k, a); drops.push({ x: p.x, y: p.y, r: p.r, glow: 0, run: true }) }
   }
-  V.knocks = V.knocks.filter(k => t - k.t0 < k.D + HEAL_END)
+  // knocks done healing go, on a live frame only: a pure draw (#565) changes nothing
+  if (prune) V.knocks = V.knocks.filter(k => t - k.t0 < k.D + HEAL_END)
   if (V.wiped) for (let i = 0; i < fog.length; i++) { const w = wipeHeal(t - V.wipedAt[i]); if (w < fog[i]) fog[i] = fog[i] * w }
   for (let i = 0; i < slots.length; i++) {
     const [k, glow] = slotAt(i, lt, t), q = slots[i]

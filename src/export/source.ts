@@ -15,7 +15,7 @@ const swept = (data: Record<string, number>, s: Sweep | undefined, t: number) =>
 export function layerSource(layers: (ctx: WidgetContext) => Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, data: Record<string, number> = {}, sweep?: Sweep): ClipSource {
   const pitch = grid.pitch ?? theme.gridPx
   const g = { ...grid, pitch }
-  return { width: grid.cols * pitch, height: grid.rows * pitch, background: theme.surface, tones: themeTones(theme), frame: t => sampleLayers(layers({ t, data: swept(data, sweep, t) }), g, style, theme) }
+  return { width: grid.cols * pitch, height: grid.rows * pitch, background: theme.surface, tones: themeTones(theme), frame: t => sampleLayers(layers({ t, data: swept(data, sweep, t), pure: true }), g, style, theme) }
 }
 export const presetSource = (p: WidgetPreset, theme: ThemeTokens, data: Record<string, number> = {}, sweep?: Sweep) =>
   layerSource(withChrome(p), p.grid, p.style, theme, { ...p.defaults, ...data }, sweep)

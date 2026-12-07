@@ -26,7 +26,7 @@ import { glyph, glyphMetrics, textWidth } from '../../engine/fields/bitmapFont'
 import { hash01 } from '../../engine/math'
 import type { Control } from '../../engine/context'
 import type { DotInstance, Field, Layer, Tone } from '../../engine/types'
-import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { numberBoard } from '../numbered'
 import { lightSource } from '../../site/light'
 import { minGap } from '../sites'
@@ -178,7 +178,7 @@ export const physicsSplash: WidgetPreset = {
   id: 'phys-splash', name: 'Physics Splash', label: 'SPLASH', numbered: true, ...tile, controls: touch('splash', 'Splash the word'), defaults: { ...TILT },
   layers: ctx => {
     mainThread()
-    const s = worldAt(splashWorld, ctx.t, frameOf(ctx, 'splash')), n = worldStep(splashWorld, ctx.t), sites: Site[] = []
+    const s = worldAt(splashWorld, ctx.t, frameOf(ctx, 'splash'), pureDraw(ctx)), n = worldStep(splashWorld, ctx.t), sites: Site[] = []
     for (let i = 0; i < PTR; i++) {
       const m = s[S_MODE + i], x = s[sp.X + i], y = s[sp.Y + i]
       if (m === HOME) sites.push({ x, y, size: SL, tone: 'value' })
@@ -231,7 +231,7 @@ export const physicsInk: WidgetPreset = {
   credit: STABLE_FLUIDS,
   layers: ctx => {
     mainThread()
-    const s = worldAt(inkWorld, ctx.t, frameOf(ctx, 'ink', toTank)), tau = ((worldStep(inkWorld, ctx.t) % I_LEN) * I_DT), D = fluid.D
+    const s = worldAt(inkWorld, ctx.t, frameOf(ctx, 'ink', toTank), pureDraw(ctx)), tau = ((worldStep(inkWorld, ctx.t) % I_LEN) * I_DT), D = fluid.D
     const field: Field = (u, v) => {
       const d = s[D + Math.round(v * (FH - 1)) * FW + Math.round(u * (FW - 1))]
       return d < .035 ? 0 : Math.min(1, .2 + Math.sqrt(d) * .85)
@@ -295,7 +295,7 @@ export const physicsFlag: WidgetPreset = {
   credit: PBD,
   layers: ctx => {
     mainThread()
-    const s = worldAt(flagWorld, ctx.t, frameOf(ctx, 'flag'))
+    const s = worldAt(flagWorld, ctx.t, frameOf(ctx, 'flag'), pureDraw(ctx))
     clothNormals(cloth, s)
     const sites: Site[] = [], rings: Pt[] = [], behind: Pt[] = []
     for (let p = 0; p < cloth.n; p++) {
@@ -408,7 +408,7 @@ export const physicsJelly: WidgetPreset = {
   credit: PBD,
   layers: ctx => {
     mainThread()
-    const s = worldAt(jellyWorld, ctx.t, frameOf(ctx, 'jelly')), [x0, x1] = jellyRaster(s, ctx.t)
+    const s = worldAt(jellyWorld, ctx.t, frameOf(ctx, 'jelly'), pureDraw(ctx)), [x0, x1] = jellyRaster(s, ctx.t)
     let bottom = -Infinity
     for (let i = 0; i < soft.n; i++) bottom = Math.max(bottom, s[soft.Y + i])
     // contact shadow: the floor under the jelly lights up, narrowing as it leaves the floor
@@ -471,7 +471,7 @@ export const physicsPit: WidgetPreset = {
   id: 'phys-pit', name: 'Physics Pit', label: 'PIT', numbered: true, ...tile, controls: touch('pit', 'Throw a dot'), defaults: { ...TILT },
   layers: ctx => {
     mainThread()
-    const s = worldAt(pitWorld, ctx.t, frameOf(ctx, 'pit')), sites: Site[] = [], grab = s[P_GRAB]
+    const s = worldAt(pitWorld, ctx.t, frameOf(ctx, 'pit'), pureDraw(ctx)), sites: Site[] = [], grab = s[P_GRAB]
     for (let i = 0; i < NB; i++) {
       const x = s[pit.X + i], y = s[pit.Y + i], r = pitR[i]
       if (y < 10 - r || y > 144 + r) continue
