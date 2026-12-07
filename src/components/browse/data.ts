@@ -25,11 +25,13 @@ const TAG_MIN = 3
 const FRESH: readonly string[] = ['new', 'updated']
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
 
-export const ROWS: readonly Row[] = catalog.map(([slug, , board]) => {
-  const [name, tagText] = cardNames[slug] ?? [slug, ''], fresh = cardTag(slug)
+/** One row per card, its NEW or UPDATED tag taken at release floor `since` (the build's by default; the checks pass others). */
+export const rowsAt = (since?: string): Row[] => catalog.map(([slug, , board]) => {
+  const [name, tagText] = cardNames[slug] ?? [slug, ''], fresh = cardTag(slug, since)
   const tags = [...tagText.split(/\s+/).filter(Boolean), ...(fresh ? [fresh] : [])]
   return { slug, board, name, tags, hay: fold(`${name} ${slug.replace(/-/g, ' ')} ${tags.join(' ')} ${board} ${boardLabel(board)}`) }
 })
+export const ROWS: readonly Row[] = rowsAt()
 
 /**
  * ALL's opening order (#315): a first row of still, light cards (`STILL_LEAD`), then the quality-bar cards (LEVEL 03,
@@ -48,13 +50,24 @@ const LEAD_BOARDS: readonly string[] = [...(boardGroups.find(g => g.id === 'star
 const rank = (r: Row) => { const f = FEATURED.indexOf(r.slug), b = LEAD_BOARDS.indexOf(r.board); return f >= 0 ? f : b >= 0 ? FEATURED.length + b : FEATURED.length + LEAD_BOARDS.length }
 export const ORDERED: readonly Row[] = ROWS.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([r]) => r)
 
-const tagCount = new Map<string, number>()
-for (const r of ROWS) for (const t of r.tags) tagCount.set(t, (tagCount.get(t) ?? 0) + 1)
-/** The TAG menu: NEW and UPDATED first while any card carries them, then common tags A to Z, with their counts. */
-export const TAG_OPTIONS: readonly (readonly [tag: string, count: number])[] = [
-  ...FRESH.filter(t => tagCount.has(t)).map(t => [t, tagCount.get(t)!] as const),
-  ...[...tagCount].filter(([t, n]) => n >= TAG_MIN && !FRESH.includes(t)).sort(([a], [b]) => a.localeCompare(b)),
-]
+const countTags = (rows: readonly Row[]) => {
+  const n = new Map<string, number>()
+  for (const r of rows) for (const t of r.tags) n.set(t, (n.get(t) ?? 0) + 1)
+  return n
+}
+const tagCount = countTags(ROWS)
+/**
+ * The TAG menu for `rows`: NEW and UPDATED first while any card carries them (UPDATED leaves the menu while no card in
+ * the window is UPDATED and comes back with the next rework, #524), then common tags A to Z, with their counts.
+ */
+export function tagMenu(rows: readonly Row[]): (readonly [tag: string, count: number])[] {
+  const n = rows === ROWS ? tagCount : countTags(rows)
+  return [
+    ...FRESH.filter(t => n.has(t)).map(t => [t, n.get(t)!] as const),
+    ...[...n].filter(([t, k]) => k >= TAG_MIN && !FRESH.includes(t)).sort(([a], [b]) => a.localeCompare(b)),
+  ]
+}
+export const TAG_OPTIONS: readonly (readonly [tag: string, count: number])[] = tagMenu(ROWS)
 export const tagCountOf = (t: string) => tagCount.get(t) ?? 0
 /** How the TAG menu names a tag: NEW and UPDATED as the cards show them, the rest as they are. */
 export const tagLabel = (t: string) => (FRESH.includes(t) ? t.toUpperCase() : t)
