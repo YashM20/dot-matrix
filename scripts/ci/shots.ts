@@ -41,9 +41,10 @@
  * `<route>-<width>-<theme>[-<option>...].png` in `--out` (default `.snapshots/ci-shots/`). Exit 1 when a page never
  * got ready (or an option's state never showed), 2 on a bad item.
  */
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
+import { boardChunks } from '../lib/board-chunks'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { SHOT_SEED, shotFlags } from './shot-flags'
 import { ACCENTS, SCHEMES } from '../../src/site/theme/names'
@@ -58,11 +59,6 @@ type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
 const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
 
-/** Every board chunk (the ones the manifest chunk loads with `import()`), for `load-failed`; as scripts/site/chunks-browser.ts. */
-const boardChunks = (): string[] => {
-  const m = readdirSync('dist/assets').find(f => /^manifest-[\w-]+\.js$/.test(f))
-  return m ? [...readFileSync(join('dist/assets', m), 'utf8').matchAll(/import\([`"']\.\/([^`"']+\.js)[`"']\)/g)].map(x => x[1]) : []
-}
 /** UI states opened by a script click: what must be there first, the control to press, then what shows it is open. */
 const STATES: Partial<Record<Option, { wait?: string; press: string; open: string; then?: string }>> = {
   display: { press: '.skin-switch .skin-menu-btn', open: `!!document.querySelector('.skin-menu [role=menuitemradio]')` },
