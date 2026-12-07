@@ -187,6 +187,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'next-train': ['Minutes until the next train to Harbour, counting down.', 'transit train time live'],
   'line-map': ['A line map with the train moving between stations.', 'transit map live'],
   'service': ['Service status for four lines: on time or delayed.', 'transit status live'],
+  'lift': ['A ten-floor building in section and its floor indicator. Tap a floor to call the lift, tap the car to send it.', 'lift elevator building floor indicator transit animated control'],
   // instrument: a playable synth
   'inst-cutoff': ['A filter cutoff knob for the synth. Turn it and hear the sound change.', 'synth knob music control'],
   'inst-resonance': ['A resonance knob for the synth filter.', 'synth knob music control'],
@@ -374,6 +375,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'chart-heatmap': ['Commits by weekday and hour, the square size showing the count. Drag or tap a cell to read it.', 'chart heatmap grid data readout control animated'],
   'chart-spark': ['Three server gauges as sparklines, read together at the minute you pick.', 'chart sparkline data readout control animated'],
   'chart-candle': ['Twenty trading days of a made-up stock as candles. Pick a day to see its close, high and low.', 'chart candlestick finance data readout control animated'],
+  'chart-galton': ['A Galton board: balls bounce through twelve rows of pegs into a bell. Tap to drop, hold to pour, drag to tilt.', 'chart galton probability bell curve histogram physics readout control animated'],
   // motion: micro-interactions, one loop per card
   'mo-spinner': ['An arc that stretches as it spins, then closes into a ring with a check. Tap to replay.', 'motion loader spinner progress animated'],
   'mo-bounce': ['Three big dots hop in a wave on gravity arcs, their shadows shrinking as they rise. Tap to replay.', 'motion loader bounce dots animated'],

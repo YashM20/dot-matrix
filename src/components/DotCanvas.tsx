@@ -20,7 +20,7 @@ import { dot480 } from '../engine/theme/tokens'
 import type { WidgetContext } from '../widgets/types'
 import { useDotField } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
-import { useControlInput } from '../hooks/useControlInput'
+import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -251,9 +251,9 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const dots = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, ready && !live, ix)
   const pitch = grid.pitch ?? theme.gridPx
   const width = grid.cols * pitch, height = grid.rows * pitch
-  // the still this card's own press just re-sampled started (or resumed) a game: hand it the clock
+  // the still this card's own press (or a held key on its page) just re-sampled started (or resumed) a game: hand it the clock
   useEffect(() => {
-    if (playable && !playRun && onScreen && !document.hidden && performance.now() - input.inputAt.current < INPUT_CUT_MS && playing!()) setPlayRun(true)
+    if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs
