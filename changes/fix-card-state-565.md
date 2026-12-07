@@ -1,0 +1,2 @@
+visitor: Games and toys keep your progress while the card's name is read out, while you export a video or wallpaper, and while X-ray is open.
+engineering: A pure-draw flag on the frame context (pureDraw, worldAt peek, ncaRunPeek) so describe(), exports, X-ray and the Inspector change no card state, a card-state check over every card, and held keys that leave Enter and NumpadEnter to focused page links (#565, #566).

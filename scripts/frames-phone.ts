@@ -28,7 +28,8 @@ import { layerSource } from '../src/export/source'
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const PHONE_W = 390, DESK_W = 1280
 const pointer = (x: number, y: number, down: boolean, t: number, id = 1): Pointer => ({ id, x, y, inside: true, down, tDown: t, tUp: down ? 0 : t, vx: 0, vy: 0, pressure: down ? .5 : 0 })
-const ctxOf = (p: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...p.defaults, ...extra.data } })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+const ctxOf = (p: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: p.grid, ...extra, data: { ...p.defaults, ...extra.data } })
 /** The card-cell and lattice layers of a frame (the ones without sites, after the readout; a card may have no lattice), and the site layers. */
 const parts = (ls: Layer[]) => ({ lat: ls.find(l => l.lattice && !l.sites), fine: ls.find(l => !l.lattice && !l.sites && l.toneOf)!, sites: ls.filter(l => l.sites) })
 

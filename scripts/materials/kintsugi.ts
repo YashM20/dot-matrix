@@ -19,7 +19,7 @@ import { fmtLoaded, medianLoaded, onceLoaded } from '../lib/load'
 import { type Assert, same, POINTER, atClock, type MaterialsOptions } from './util'
 
 const COLS = 144, ROWS = 144
-const frame = (p: WidgetPreset, t: number, pointers?: Pointer[]) => atClock(() => sampleLayers(withChrome(p)({ t, data: { ...p.defaults }, pointers }), p.grid, p.style, dot480))
+const frame = (p: WidgetPreset, t: number, pointers?: Pointer[]) => atClock(() => sampleLayers(withChrome(p)({ t, grid: p.grid, data: { ...p.defaults }, pointers }), p.grid, p.style, dot480))
 
 /** The crack network's faults: components and loose ends that touch neither the rim nor an old seam. */
 function crackFaults(f: Fracture, plate: Uint8Array, old: Uint8Array | null): string[] {

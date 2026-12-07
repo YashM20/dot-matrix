@@ -55,7 +55,8 @@ export async function lifeL3Checks(assert: Assert, pond: () => Promise<typeof im
   const { pondBoard, pondWorlds, pondProbe } = await pond()
   const card = (id: string) => pondBoard.find(p => p.id === id) as WidgetPreset
   const world = (id: string) => pondWorlds[pondBoard.findIndex(p => p.id === id)]
-  const frame = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => sampleLayers(withChrome(p)({ t, data: {}, ...extra } as Parameters<WidgetPreset['layers']>[0]), p.grid, p.style, dot480)
+  // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+  const frame = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, ...extra } as Parameters<WidgetPreset['layers']>[0]), p.grid, p.style, dot480)
   const key = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => JSON.stringify(frame(p, t, extra))
   const koiCard = card('pond-koi'), P = pondProbe.koi.pond, W = P.world
   const resetAll = () => { for (const w of pondWorlds) { worldReset(w); simReset(w.sim) } }
