@@ -3,10 +3,8 @@
    The dialog fills the screen and scrolls between two stops: the empty rest above the panel (closed) and the
    panel's end (open). Dragging the panel or its list down past the top is the browser's own scroll; settling
    on the closed stop closes it. The scrim follows that scroll (a scroll timeline). The panel is the raised
-   glass (src/site/app/raised.css); the dialog itself never blurs, so there is one blur. */
-html:has(.sheet[open]) {
-  overflow: hidden
-}
+   glass (src/site/app/raised.css); the dialog itself never blurs, so there is one blur. The page under it stops
+   scrolling through the shared lock (src/site/scroll-lock.ts, src/site/scroll.css). */
 
 .sheet {
   position: fixed;

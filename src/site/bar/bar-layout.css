@@ -1,0 +1,53 @@
+/* The one header layout (#577), for the app's top bar (src/site/app/bars.tsx, its look in src/site/app/chrome.css)
+   and the site bar of the blog, the lab and the legal pages (./SiteBar.tsx, its look in ./site-bar.css). Both pages
+   load it: src/index.css and ./site-bar.css import it.
+   Both bars run edge to edge with their content on the frame's edge (--frame-inset from each side, src/tokens.css),
+   so the brand starts at the same x on every page. From 1024 px they split into three columns: the start (the brand,
+   and a post's section or the legal pair), the nav in the middle of the bar, and the end (the controls). The nav's
+   place depends on nothing at either end, so the links and the end sit at the same x on every page too. Narrower
+   screens keep each bar's own row (the app's wraps; phones: src/site/mobile/phone.css, ./site-bar.css), where the
+   start and end groups are `display: contents`. The `header` in each selector outranks each bar's own class rules,
+   whichever file loads first. */
+.bar-start,
+.bar-end {
+  display: contents
+}
+
+/* the app's top bar sets the same edge itself (chrome.css, phone.css: --gutter is the frame's inset there) */
+header.site-bar {
+  margin-inline: calc((100% - 100cqi) / 2);
+  padding-inline: var(--frame-inset)
+}
+
+@media (min-width: 1024px) {
+  /* the end never squeezes its controls: when they need more than their half, the nav gives way */
+  header:is(.topbar, .site-bar) {
+    display: grid;
+    grid-template-columns: 1fr auto minmax(max-content, 1fr);
+    align-items: center;
+    gap: var(--gap-group);
+    margin-inline: calc((100% - 100cqi) / 2);
+    padding-inline: var(--frame-inset)
+  }
+
+  header:is(.topbar, .site-bar) > :is(.topbar-nav, .site-bar-nav) {
+    margin-inline: 0
+  }
+
+  /* the home link keeps its own width (a grid item would stretch across the column) */
+  header.topbar > .brand {
+    justify-self: start
+  }
+
+  .bar-start,
+  .bar-end {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-group);
+    min-width: 0
+  }
+
+  .bar-end {
+    justify-self: end
+  }
+}

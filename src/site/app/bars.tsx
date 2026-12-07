@@ -62,13 +62,16 @@ export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
       {lab && <a className="topbar-blog" href="/lab/">LAB</a>}
       <a className="topbar-blog" href="/blog/">BLOG</a>
     </div>
-    <SkinSwitcher />
-    <ThemeButton />
-    {/* red means live: only while a board streams real data */}
-    {view === 'EXPLORE' && !all && liveBoards.includes(board) && <div className="live"><i className="status-dot status-dot--live" aria-hidden="true"/> LIVE DATA</div>}
-    {/* the tool dock (CommandLayer portals it here on desktop) */}
-    <div className="topbar-dock"><DockGhost /></div>
-    <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button></header>
+    {/* the end group: one column of the shared header layout (src/site/bar/bar-layout.css, #577) */}
+    <div className="bar-end">
+      <SkinSwitcher />
+      <ThemeButton />
+      {/* red means live: only while a board streams real data */}
+      {view === 'EXPLORE' && !all && liveBoards.includes(board) && <div className="live"><i className="status-dot status-dot--live" aria-hidden="true"/> LIVE DATA</div>}
+      {/* the tool dock (CommandLayer portals it here on desktop) */}
+      <div className="topbar-dock"><DockGhost /></div>
+      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
+    </div></header>
 }
 
 /**
