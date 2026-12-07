@@ -29,6 +29,9 @@ export const ALL_POSTS: readonly PostInfo[] = [
 ]
 /** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
 export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))
+/** Posts behind a release flag: vercel.json sends their paths to `blog.html`, so a flag turned on in the browser still
+ * opens them when the build left them out (#540; seo-check keeps the rule in step with this list). */
+export const FLAGGED_POSTS: readonly string[] = ALL_POSTS.filter(p => p.flag).map(p => p.slug)
 /** The index page's own meta (title, description; its images are `public/og/blog/blog-*`). */
 export const BLOG = { slug: 'blog', title: 'Blog · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
 /** Images by convention (`scripts/og-blog.ts` draws them): the hero at the top of a post and on the index, the social card. */

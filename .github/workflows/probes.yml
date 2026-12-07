@@ -235,8 +235,12 @@ jobs:
 
       # Skip rendering all 318 OG PNGs here (ci.yml and seo-audit.yml test them); render only dist/og/cinema.png which
       # mobile.ts (`first-load`) checks, in parallel with vite build. Keeps dist/ small (~3 MB) and saves ~10 s.
+      # SITE_URL: canonicals, og:url and the sitemap name production, as on Vercel, so Lighthouse's SEO audits read the
+      # real head (#540); without it the build writes root-relative URLs.
       - name: Build
         timeout-minutes: 3
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
         run: |
           ./node_modules/.bin/tsx scripts/og.ts cinema-signal --out /tmp/cinema.png &
           og_pid=$!

@@ -64,6 +64,25 @@ let s = sin(x + t) + sin(y * 1.3 - t * .7)
       + sin((x + y) * .7 + t * .5) + sin(length(x - 3.5, y - 3) * 1.8 - t);
 .5 + .5 * sin(s * 1.6)`
 const plasma = irProgram(PLASMA_SRC)
+/** Recipe 8 of the Field IR cookbook, as the post prints it: six sparks on a circle, each with a halo. */
+const SPARKS_SRC = `for i in 0..6 with glow = 0 {
+  let a = t * .6 + i * TAU / 6;
+  let x = u - .5 - .3 * cos(a); let y = v - .5 - .3 * sin(a);
+  glow + .0015 / (x * x + y * y + .0015)
+}`
+const sparks = irProgram(SPARKS_SRC), SPARK_T = .9
+/** A Stack well (the squares board's `sq-stack`), top row first: `#` a block, `=` the full row about to clear, `.` empty. */
+const WELL = ['...###....', '....#.....', '..........', '..........', '..........', '#........#', '##...#..##', '###.###.##', '==========', '####.#####']
+/** One big square dot per block, 4 or 3 pattern cells apart so the blocks sit on the dot grid, centred in the box. */
+function well(c: Ctx): Layer[] {
+  const [x, y, w] = c.box, k = Math.floor(w / (WELL[0].length * c.f.pitch)), size = k
+  const c0 = Math.round(x / c.f.pitch + (w / c.f.pitch - k * WELL[0].length) / 2), r0 = Math.round(y / c.f.pitch + (w / c.f.pitch - k * WELL.length) / 2)
+  const sites = (ch: string) => WELL.flatMap((row, j) => [...row].flatMap((s, i) => (s === ch ? [[c0 + i * k + (k - 1) / 2, r0 + j * k + (k - 1) / 2] as [number, number]] : [])))
+  return [
+    { field: () => .8, sites: sites('#'), size, tone: 'auto' },
+    { field: () => 1, sites: sites('='), size, tone: 'active' },
+  ]
+}
 /** Where the reader holds the third metaball. */
 const HELD = [.45, .47] as const, held = blobs(...HELD)
 
@@ -109,6 +128,29 @@ export const ART: Record<string, Art> = {
       const drops: [number, number, number][] = [[...at(.2, .75), 1.4], [...at(.85, .2), 1.2], [...at(.55, .45), 1.6]]
       return [{ field: rippleField(c, drops, 18), tone: 'auto' }, siteAt(c, .55, .45, 2)]
     },
+  },
+  'field-ir-cookbook': {
+    title: 'Field IR cookbook',
+    alt: {
+      hero: 'Six sparks drawn in grey dots circle a center, each with a halo of smaller dots, and one spark is red. The title reads Field IR cookbook.',
+      social: 'Field IR cookbook in white dot type, next to six sparks drawn in dots on a circle, one of them red.',
+    },
+    // the post's orbiting sparks recipe, lifted so the halos read at this size; the first spark, halo and all, is the accent
+    layers: c => {
+      const a = SPARK_T * .6, glow = sparks({ t: SPARK_T, data: {} }), sx = .5 + .3 * Math.cos(a), sy = .5 + .3 * Math.sin(a)
+      return [{
+        field: inBox((u, v) => Math.min(1, glow(u, v) * 1.8), c), tone: 'auto',
+        toneOf: (_, u, v) => { const [bu, bv] = boxUV(c, u, v); return Math.hypot(bu - sx, bv - sy) < .09 ? 'active' : undefined },
+      }]
+    },
+  },
+  'behind-the-boards': {
+    title: 'Behind the boards',
+    alt: {
+      hero: 'Square dots stacked into blocks in a well, with one full row in red and a T-shaped piece falling from above. The title reads Behind the boards.',
+      social: 'Behind the boards in white dot type, next to square dots stacked into blocks, with one full row in red.',
+    },
+    layers: well,
   },
   [BLOG.slug]: {
     title: 'Long reads in dots',

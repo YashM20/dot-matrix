@@ -219,8 +219,11 @@ jobs:
       - name: W3C Nu HTML checker
         timeout-minutes: 2
         run: |
-          files="dist/index.html dist/browse/index.html dist/henry/index.html dist/mosaic/index.html dist/widget/timer/index.html dist/widget/weather/index.html
-            dist/blog/index.html dist/blog/dot-matrix-essay/index.html dist/blog/living-matter/index.html dist/about/index.html dist/lab/index.html dist/privacy.html dist/terms.html dist/404.html"
+          # every file must exist (the home page is ALL, so there is no browse page: #315); a missing one fails the step
+          files="dist/index.html dist/henry/index.html dist/mosaic/index.html dist/widget/timer/index.html dist/widget/weather/index.html
+            dist/blog/index.html dist/blog/dot-matrix-essay/index.html dist/blog/living-matter/index.html dist/blog/behind-the-boards/index.html
+            dist/about/index.html dist/lab/index.html dist/privacy.html dist/terms.html dist/404.html"
+          for f in $files; do [ -f "$f" ] || { echo "seo-audit: $f is not in the build"; exit 1; }; done
           java -jar "$HOME/.cache/dot480-seo-tools/vnu.jar" --format json --also-check-svg $files 2> seo-audit/vnu.json || true
 
       - name: lychee (links on every sitemap page)
