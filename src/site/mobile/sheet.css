@@ -26,25 +26,18 @@
   scrollbar-width: none
 }
 
-/* the scrim stops at the page's edge, short of the scrollbar's room the root keeps (src/site/scroll.css): that strip
-   shows the root's background, so it takes the same scrim while a sheet is open. Under reduced motion a browser with
-   scroll timelines shows no scrim (below), so neither does the strip. Phones have no strip. */
-html[data-scroll-lock]:has(.sheet[open]) {
-  background-image: linear-gradient(var(--scrim), var(--scrim))
-}
-
-@supports (animation-timeline: scroll()) {
-  html[data-motion="reduce"][data-scroll-lock]:has(.sheet[open]) {
-    background-image: none
-  }
-}
-
 .sheet::-webkit-scrollbar {
   display: none
 }
 
+/* the root keeps its scrollbar's room under the lock (src/site/scroll.css): the sheet runs on over it, so its scrim
+   reaches the window's edge, and pads it back, so the panel stays centred on the page. --lock-gutter is that room
+   (src/site/scroll-lock.ts; 0 with overlay scrollbars, as on phones) */
 .sheet[open] {
-  display: block
+  right: calc(-1 * var(--lock-gutter, 0px));
+  display: block;
+  width: auto;
+  padding-right: var(--lock-gutter, 0px)
 }
 
 .sheet::backdrop {

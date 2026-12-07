@@ -15,6 +15,7 @@
  *   pnpm exec tsx scripts/site/header-steady.ts <base URL> [--only layers,pages]
  * Needs the built site behind <base URL> (CI's preview, or `vite preview`). Chrome: $CHROME or the usual paths.
  */
+import { inflateSync } from 'node:zlib'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 
@@ -74,6 +75,19 @@ async function open(p: Page, path: string, ready: string) {
   await sleep(900)
   return ok
 }
+/** One screen pixel's RGB: a 1 × 1 PNG, where every PNG filter leaves the row's first pixel as it is. */
+async function pixel(p: Page, x: number, y: number): Promise<number[]> {
+  const r = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { x, y, width: 1, height: 1, scale: 1 } })
+  const b = Buffer.from(r.result.data, 'base64'), idat: Buffer[] = []
+  for (let o = 8; o < b.length;) {
+    const len = b.readUInt32BE(o), type = b.toString('latin1', o + 4, o + 8)
+    if (type === 'IDAT') idat.push(b.subarray(o + 8, o + 8 + len))
+    if (type === 'IEND') break
+    o += 12 + len
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  return [raw[1], raw[2], raw[3]]
+}
 const click = (p: Page, sel: string) => p.js<boolean>(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true })()`)
 
 /** A layer: the presses that open it, what shows it open, and what shows it closed after Escape. */
@@ -105,6 +119,9 @@ async function layers() {
       const shown = await p.waitFor(l.open, 8000)
       await sleep(400)
       const during = await spot(p)
+      // a locking layer's scrim (it fades in as the sheet scrolls up): the page just inside its edge, and the gutter
+      let scrim: { page: number[]; gutter: number[] } | null = null
+      if (l.lock) { await sleep(900); scrim = { page: await pixel(p, Math.round(during.cw) - 12, 600), gutter: await pixel(p, 1276, 600) } }
       await p.key('Escape', 'Escape', 27)
       const gone = await p.waitFor(l.closed, 4000)
       await sleep(300)
@@ -113,7 +130,10 @@ async function layers() {
       const keys = ['cw', 'brand', 'end', 'card'] as const
       assert(`layers: nothing moves sideways while ${l.name} is open`, !moved(was, during, keys).length, moved(was, during, keys).join(', '))
       assert(`layers: nothing moves sideways after ${l.name} closes`, !moved(was, after, keys).length, moved(was, after, keys).join(', '))
-      if (l.lock) assert(`layers: ${l.name} holds the shared scroll lock while open, and lets go`, during.lock && !after.lock)
+      if (l.lock) {
+        assert(`layers: ${l.name} holds the shared scroll lock while open, and lets go`, during.lock && !after.lock)
+        assert(`layers: ${l.name}'s scrim covers the scrollbar's room too (no undimmed strip at the right edge)`, scrim !== null && scrim.gutter.every((c, i) => Math.abs(c - scrim.page[i]) <= 6), JSON.stringify(scrim))
+      }
     }
     assert('layers: no page error', !p.logs.some(l => l.startsWith('exception')), p.logs.join(' | '))
   } finally {
