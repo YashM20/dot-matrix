@@ -109,7 +109,7 @@ function ThemeSwitches() {
 }
 
 export function ThemeControls({ shown, onPreview, focus = false }: { shown?: { scheme: Scheme; accent: AccentChoice }; onPreview?: (p: ThemePreview) => void; focus?: boolean }) {
-  const t = usePickedTheme(), busy = useSwitching() === 'theme'
+  const t = usePickedTheme(), busy = useSwitching('theme')
   const view = shown ?? { scheme: t.resolved, accent: t.accent }
   const seg = useRef<HTMLDivElement>(null)
   // the custom hue: the generator loads on first use (hover warms it), the slider shows while custom is picked

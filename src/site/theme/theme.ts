@@ -175,7 +175,7 @@ function metas(s: ThemeState): void {
 function update(next: ThemePrefs): void {
   const s = derive(next), restyled = customStyle(next.custom?.css)
   prefs = next
-  if (!restyled && s.name === state.name && s.scheme === state.scheme && s.custom?.hue === state.custom?.hue && s.custom?.css === state.custom?.css && s.contrast === state.contrast && s.more === state.more) return
+  if (!restyled && s.name === state.name && s.scheme === state.scheme && s.custom?.hue === state.custom?.hue && s.custom?.css === state.custom?.css && s.contrast === state.contrast && s.more === state.more) { hold = null; return }
   // the raised roles change the hairline the canvas readers take (`--line`): read every theme again
   if (s.more !== state.more) memo.clear()
   state = s

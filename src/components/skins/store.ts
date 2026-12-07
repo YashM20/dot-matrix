@@ -43,7 +43,7 @@ export function setSkin(name: string): void {
   // the menu and the busy dots show it at once; the cards and their overlays follow in a transition (#578)
   beginSwitch('display')
   emit()
-  settleSwitch()
+  settleSwitch('display')
 }
 
 export const useDisplaySkin = (): SkinName => useSyncExternalStore(subscribeSkin, getSkin, () => 'oled')

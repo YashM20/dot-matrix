@@ -21,7 +21,7 @@ export function ThemeButton() {
   const [open, setOpen] = useState<false | 'hover' | 'click'>(false)
   const wrap = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null), timer = useRef(0)
   const at = useRef<[number, number]>([0, 0]) // the mouse's last position
-  const id = useId(), busy = useSwitching() === 'theme'
+  const id = useId(), busy = useSwitching('theme')
   const close = (refocus: boolean) => { clearTimeout(timer.current); setOpen(false); if (refocus) btn.current?.focus({ preventScroll: true }) }
   const intent = (e: ReactPointerEvent, enter: boolean) => {
     if (e.pointerType !== 'mouse') return

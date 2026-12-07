@@ -9,10 +9,11 @@
  * TOOLS sheet and the palette import it.
  */
 import { resolveScheme, getTheme, holdTransitionsOff, setTheme, type ThemePrefs } from './theme'
-import { isAccentChoice, isSchemePref, themeName } from './names'
+import { ACCENTS, isAccentChoice, isSchemePref, themeName, type AccentChoice, type AccentId, type SchemePref } from './names'
 import { replaceUrl } from '../safe-url'
 import { reducedMotion } from '../motion'
-import { beginSwitch, settleSwitch } from '../switching'
+import { beginSwitch, cancelSwitch, pickedTheme, settleSwitch } from '../switching'
+import { TEST_HOOKS } from '../../lib/testHooks'
 
 export type WipeOrigin = Element | { x: number; y: number } | null | undefined
 type VT = { finished: Promise<void> }
@@ -39,38 +40,63 @@ export function dropUrlParams(params: readonly string[] = PARAMS): void {
   replaceUrl(`${location.pathname}${s ? `?${s}` : ''}${location.hash}`)
 }
 
-let seq = 0
-/** The pick lands in the store; the busy dots stay until the cards, which follow in a transition, are done (#578). */
-const apply = (next: Partial<ThemePrefs>) => { setTheme(next); settleSwitch() }
+let seq = 0, wipes = 0
+/**
+ * The theme a pick starts from: the store's, with a pick still waiting for its frame over it (#578). "Accent: next"
+ * twice in one frame moves two steps, and a pick back to the shown theme cancels the waiting one.
+ */
+export function targetTheme(): { scheme: SchemePref; accent: AccentChoice } {
+  const t = getTheme(), p = pickedTheme()
+  return { scheme: isSchemePref(p?.scheme) ? p.scheme : t.scheme, accent: isAccentChoice(p?.accent) ? p.accent : t.accent }
+}
+/** The next preset accent after the one picked (⌘K "Accent: next"). */
+export function nextAccent(from?: WipeOrigin): void {
+  const a = targetTheme().accent, i = ACCENTS.indexOf(a as AccentId)
+  switchTheme({ accent: ACCENTS[(i + 1) % ACCENTS.length] }, from)
+}
+/** The pick lands in the store; the busy dots stay until the cards (they follow in a transition) have it. */
+function land(want: Partial<ThemePrefs>): void {
+  try { setTheme(want) } finally { settleSwitch('theme') }
+}
+/** Only the pick's own keys: a key left `undefined` must not hide a waiting pick's value when they merge. */
+const own = (p: Partial<ThemePrefs>): Partial<ThemePrefs> => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) as Partial<ThemePrefs>
+
 /**
  * Switch scheme and/or accent (persisted, as `setTheme`), with the wipe from `from` when there is motion to show.
  * The pick shows first (#578): the picked option and the busy dots paint on the next frame, and the wipe starts on the
  * frame after, so the view transition's still of the old page (it holds the screen while the page updates) has them.
+ * Picks made before that frame merge into one (the last pick wins, key by key) and only the latest pick's callback
+ * applies it; a pick back to the theme in use cancels the waiting one, so the last pick always wins.
  */
 export function switchTheme(next: Partial<ThemePrefs>, from?: WipeOrigin): void {
   dropUrlParams()
-  const now = getTheme()
-  const scheme = isSchemePref(next.scheme) ? next.scheme : now.scheme, accent = isAccentChoice(next.accent) ? next.accent : now.accent
+  const id = ++seq, now = getTheme(), want: Partial<ThemePrefs> = { ...pickedTheme(), ...own(next) }
+  const scheme = isSchemePref(want.scheme) ? want.scheme : now.scheme, accent = isAccentChoice(want.accent) ? want.accent : now.accent
   const changes = themeName(resolveScheme(scheme, matchMedia('(prefers-color-scheme: light)').matches), accent) !== now.name
   const doc = document as Document & { startViewTransition?: (update: () => void) => VT }
-  if (!changes) return setTheme(next)
-  beginSwitch('theme', next)
-  if (!doc.startViewTransition || document.visibilityState === 'hidden' || reducedMotion()) return apply(next)
-  const root = document.documentElement, p = centre(from), id = ++seq
+  if (!changes) { cancelSwitch('theme'); return setTheme(want) }
+  beginSwitch('theme', want)
+  if (!doc.startViewTransition || document.visibilityState === 'hidden' || reducedMotion()) return land(want)
+  const root = document.documentElement, p = centre(from)
   requestAnimationFrame(() => setTimeout(() => {
-    // a newer pick came first: this one lands as it is, under the newer one's wipe (whose busy dots stay)
-    if (id !== seq) return setTheme(next)
+    // a newer pick came first: it carries this one (merged) and applies it
+    if (id !== seq) return
     // the front has to reach the farthest corner; its dithered band is ~8% of that (at least four lattice steps)
     const far = Math.hypot(Math.max(p.x, innerWidth - p.x), Math.max(p.y, innerHeight - p.y))
     const vars: [string, string][] = [['--wipe-x', `${Math.round(p.x)}px`], ['--wipe-y', `${Math.round(p.y)}px`], ['--wipe-far', `${Math.ceil(far)}px`], ['--wipe-band', `${Math.max(40, Math.round(far * 0.08))}px`]]
     for (const [k, v] of vars) root.style.setProperty(k, v)
     root.classList.add('theme-wipe')
-    // a second switch during the first skips it (its `finished` settles): only the latest one cleans up
-    const done = () => { if (id !== seq) return; root.classList.remove('theme-wipe'); for (const [k] of vars) root.style.removeProperty(k) }
+    // a second wipe during the first skips it (its `finished` settles): only the latest one cleans up
+    const w = ++wipes
+    const done = () => { if (w !== wipes) return; root.classList.remove('theme-wipe'); for (const [k] of vars) root.style.removeProperty(k) }
     try {
-      // the page's CSS transitions stay off until the wipe ends: switching them back on restyles the whole page
-      const vt: VT = doc.startViewTransition(() => { holdTransitionsOff(vt.finished); apply(next) })
+      // the page's CSS transitions stay off until the wipe ends: switching them back on restyles the whole page.
+      // A pick made since (a newer one, or a pick back) owns the theme now: this callback then changes nothing
+      const vt: VT = doc.startViewTransition(() => { if (id !== seq) return; holdTransitionsOff(vt.finished); land(want) })
       vt.finished.then(done, done)
-    } catch { done(); apply(next) }
+    } catch { done(); if (id === seq) land(want) }
   }))
 }
+
+// probes: the picks as the picker and ⌘K make them, without the UI (scripts/site/theme-speed.ts)
+if (TEST_HOOKS) { const w = window as unknown as { dot480?: Record<string, unknown> }; w.dot480 = { ...w.dot480, switchTheme, nextAccent } }

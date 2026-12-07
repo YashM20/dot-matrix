@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { ThemeControls, usePickedTheme, type ThemePreview } from '../../components/theme/ThemePicker'
+import { SwitchStatus } from '../../components/theme/SwitchBusy'
 // ring.css and wipe.css come through bar-theme.css's @import (inlined): a JS import would split them into a stylesheet
 // shared with the app's first load, a second render-blocking file on every app page
 import './bar-theme.css'
@@ -33,5 +34,6 @@ export function ThemePanel() {
     const pop = box.current?.closest<HTMLElement>('[popover]')
     if (pop) { pop.dataset.scheme = shown.scheme; pop.dataset.accent = shown.accent }
   }, [shown.scheme, shown.accent])
-  return <div ref={box}><ThemeControls shown={shown} onPreview={setP} focus={open} /></div>
+  // the polite "Applying theme" line: these pages have no app shell to hold it
+  return <div ref={box}><ThemeControls shown={shown} onPreview={setP} focus={open} /><SwitchStatus /></div>
 }

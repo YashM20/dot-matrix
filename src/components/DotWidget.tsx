@@ -15,6 +15,7 @@ import { DotWidgetBar } from './DotWidgetBar'
 import { useFlag } from '../site/useFlag'
 import { useDisplaySkinLater } from './skins/store'
 import { useThemeLater } from '../site/theme/useTheme'
+import { TEST_HOOKS } from '../lib/testHooks'
 import { themeTokens } from '../site/theme/theme'
 import type { Scheme } from '../site/theme/names'
 import { cardScheme } from '../site/theme/polarity'
@@ -227,6 +228,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
     // a group (it holds the strip); a static card's body is one dot-matrix picture (role="img"), an
     // interactive card's body holds its accessibility overlay (real controls)
     <div className={`dot-card${preset.bleed ? ' dot-card--bleed' : ''}${letGo ? ' dot-card--engaged' : ''}`} role="group" data-xr-key={xr.key} data-card-id={preset.id} data-narrow={narrow || undefined} aria-label={interactive ? label : name}
+      data-look={TEST_HOOKS ? site.name : undefined}
       {...(inset ? { 'data-scheme': scheme, 'data-accent': site.accent } : {})}>
       {preset.chrome !== 'dots' && <CardHead preset={preset} hint={hint} touchHint={touchHint} />}
       {/* the hint on a dots-only card and DONE; the card's actions are in the row under it (CardRow) */}

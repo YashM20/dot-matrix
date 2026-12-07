@@ -16,7 +16,7 @@ const blurb = (title: string) => title.slice(title.indexOf(': ') + 2)
  * A pick shows in the label at once; busy dots take the caret's place while the cards follow (#578).
  */
 export function SkinSwitcher() {
-  const skin = useDisplaySkin(), busy = useSwitching() === 'display'
+  const skin = useDisplaySkin(), busy = useSwitching('display')
   const m = useMenuButton(), open = m.open
   const pick = (name: typeof SKIN_NAMES[number]) => { setSkin(name); m.close() }
   // hover intent (a mouse resting 100 ms opens it, without taking focus); leaving closes a hover-opened menu
