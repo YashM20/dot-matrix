@@ -12,6 +12,8 @@ import { colorFor, toneColor } from '../../sampler/gridSampler'
 import { squircleExponent } from '../shapePath'
 import { shapeExt, type GLJoinApi } from '../ext'
 import type { GPUPass } from './passes'
+// DotCanvas reaches the pass split through this chunk, so ./passes.ts stays out of first load (#539)
+export { gpuStill, splitGPULayers } from './passes'
 import { DOTS_VS, DOT_FS, EVAL_VS, LATTICE_VS, PALETTE_SIZE, evalFS } from './shaders'
 
 type RGBA = [number, number, number, number]

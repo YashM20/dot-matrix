@@ -414,7 +414,7 @@ bfcache: the page goes hidden on `pagehide` and visible on `pageshow`, so the cl
 
 **Findings**
 - **B2-1, Not reachable.** `invalidate` on a card in group 1 skips the hold rule (`:82`, `dirty`), so it could draw an earlier `t`. The input that invalidates a card also makes it not staggerable (`engagedNow` in `DotCanvas.tsx:422`) or changes its data, which re-subscribes it with a fresh state.
-- The X-ray freeze survives a tab switch because its `visibilitychange` listener is added after the clock's (`src/components/xray/store.ts:127`), so it pauses again right after the clock resumes.
+- The X-ray freeze survives a tab switch because its `visibilitychange` listener is added after the clock's (`src/components/xray/actions.ts:71`), so it pauses again right after the clock resumes.
 
 ### B3. Transitions (enter, change, burst, spring, migrate, exit)
 
