@@ -3,12 +3,17 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 /** How the menu opened: on its first item (a click, Enter, Space, ↓), its last (↑), or with no focus (hover intent). */
 export type MenuOpen = false | 'first' | 'last' | 'hover'
 
-// what an open menu does lives in ./menuWiring.ts, loaded when a menu button is first pointed at, focused or opened
-// (#539); every menu shares the one module
+// placement and the arrow / letter keys live in ./menuWiring.ts, loaded when a menu button is first pointed at,
+// focused or opened (#539); every menu shares the one module. Focus on open, a press outside, Escape and Tab stay
+// here, so a menu opened before it arrives still takes focus and still closes
 type Wiring = typeof import('./menuWiring')
 let wiring: Wiring | null = null, loading: Promise<Wiring> | null = null
 const loadWiring = () => (loading ??= import('./menuWiring').then(m => (wiring = m), (error: unknown) => { loading = null; throw error }))
 const warm = () => { void loadWiring().catch(() => {}) }
+
+export const MENU_ITEMS = '[role^="menuitem"]'
+/** The menu's items that show. */
+export const menuItems = (m: HTMLElement | null) => [...(m?.querySelectorAll<HTMLElement>(MENU_ITEMS) ?? [])].filter(el => el.offsetParent !== null)
 
 /**
  * The WAI-ARIA menu button (#352), shared by the card row's MORE, the widget page's MORE and DISPLAY ▾:
@@ -35,8 +40,18 @@ export function useMenuButton() {
     if (shown && w && m && b) return w.place(m, b)
   }, [shown, w])
   useEffect(() => {
-    if (open && w && menu.current) return w.listen(menu.current, btn.current, open, () => setOpen(false), close)
-  }, [open, w]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!open) return
+    if (open !== 'hover') {
+      const all = menuItems(menu.current), to = open === 'last' ? all[all.length - 1] : all.find(el => el.matches('[role=menuitemradio][aria-checked=true]')) ?? all[0]
+      to?.focus({ preventScroll: true })
+    }
+    const away = (e: PointerEvent) => { const t = e.target as Node; if (!menu.current?.contains(t) && !btn.current?.contains(t)) setOpen(false) }
+    // a menu opened by hover holds no focus: Escape still closes it
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !menu.current?.contains(e.target as Node)) close(document.activeElement === btn.current) }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc) }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onButtonKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -45,7 +60,9 @@ export function useMenuButton() {
   }
   const onMenuKey = (e: KeyboardEvent) => {
     e.stopPropagation()
-    if (w && menu.current) w.menuKey(e, menu.current, close)
+    if (e.key === 'Escape') { e.preventDefault(); close(); return }
+    if (e.key === 'Tab') { close(false); return }
+    if (w && menu.current) w.menuKey(e, menu.current)
   }
 
   return {
