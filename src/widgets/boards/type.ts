@@ -18,7 +18,7 @@ import {
   frameDots, type TypeFrame, type TypeOptions,
 } from '../../engine/type'
 import { textOf } from '../../data/text'
-import { TAU, TILE, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
+import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetPreset } from '../types'
 import { circle, states, ui } from '../dot-controls'
 import { dialArc, polar } from '../dials'
 import { numberBoard } from '../numbered'
@@ -201,14 +201,15 @@ export const typeAnythingCard: WidgetPreset = {
   id: 'type-anything', name: 'Type Anything', label: 'TYPE ANYTHING', numbered: true, group: 'text', ...tile, animated: true,
   defaults: { text: 0 },
   typing: { key: 'text', label: 'Your words', placeholder: 'Type here', max: 40 },
-  layers: ({ t, data }) => {
-    const text = (textOf(data.text, DEFAULT_TEXT).trim() || DEFAULT_TEXT).toUpperCase()
-    if (!shown || t < shown.since) shown = { text, prev: text, since: t }
-    else if (shown.text !== text) shown = { text, prev: shown.text, since: t }
-    const f = fit(text), p = clamp01((t - shown.since) / ANY_FLY), out: Layer[] = []
-    if (shown.prev !== text && p < 1) {
-      const g = fit(shown.prev), from = frameDots(anyField(g), g.fr), to = frameDots(anyField(f), f.fr)
-      out.push(...migrationLayers(flight(shown.prev, text, from, to), p))
+  layers: ctx => {
+    const { t, data } = ctx, text = (textOf(data.text, DEFAULT_TEXT).trim() || DEFAULT_TEXT).toUpperCase()
+    const now = !shown || t < shown.since ? { text, prev: text, since: t } : shown.text !== text ? { text, prev: shown.text, since: t } : shown
+    // a pure draw (#565: describe(), an export, X-ray) keeps nothing, so the live card's flight runs on as it was
+    if (!pureDraw(ctx)) shown = now
+    const f = fit(text), p = clamp01((t - now.since) / ANY_FLY), out: Layer[] = []
+    if (now.prev !== text && p < 1) {
+      const g = fit(now.prev), from = frameDots(anyField(g), g.fr), to = frameDots(anyField(f), f.fr)
+      out.push(...migrationLayers(flight(now.prev, text, from, to), p))
     } else out.push(f.fr.layer(anyField(f)))
     // caret: a two-dot-wide bar after the last line, blinking at 1 Hz (steady while flying)
     const last = typeLayout(f.lines[f.lines.length - 1], anyOpts(f, f.lines.length - 1)), cx = f.fr.cardX(last.ink[2] + 1.5), top = f.fr.cardY(last.ink[1]), bottom = f.fr.cardY(last.ink[3])

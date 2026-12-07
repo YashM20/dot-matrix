@@ -171,7 +171,7 @@ function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {
 
 /** Does the card's first frame carry GPU passes? (A throwing frame: no.) Whether this browser can draw them is asked once the renderer loaded. */
 function gpuLayers(layers: (ctx: WidgetContext) => Layer[], data: Record<string, number>, grid: WidgetContext['grid']): boolean {
-  try { return hasGPULayers(layers({ t: 0, frame: 0, data, grid })) } catch { return false }
+  try { return hasGPULayers(layers({ t: 0, frame: 0, data, grid, pure: true })) } catch { return false }
 }
 
 /** Short-lived animation drawn over the sampled frame: the entrance, a change dissolve from the previous frame, or the exit (held blank at the end). */

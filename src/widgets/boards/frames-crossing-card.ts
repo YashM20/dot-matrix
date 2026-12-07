@@ -19,7 +19,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
-import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, type Crop } from './frames-skyline'
 import { LAMPS, P, QUIET, SEQ, XSIGN, crossingAt, loopSeq, type Crossing } from './frames-crossing'
@@ -120,7 +120,8 @@ function crossingView(crop: Crop) {
   const cols = crop.cols, T = layoutFor({ ...GRID, cols })
   return (ctx: WidgetContext): Layer[] => {
     const rm = !!ctx.reducedMotion, lt = rm ? STILL : crossLoop(ctx.t)
-    input(ctx, lt, cols)
+    // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
+    if (!pureDraw(ctx)) input(ctx, lt, cols)
     const dusk = duskOf(ctx.data), c = crossingNow(ctx.t, lt, rm)
     paintCrossing(dusk, c, Math.floor(Math.max(0, c.s) * 15))
     const clock = rm ? 0 : ctx.t, sy = XSIGN[1]

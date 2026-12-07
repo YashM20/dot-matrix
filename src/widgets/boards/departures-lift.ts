@@ -13,8 +13,8 @@
  * still; an input runs the host's clock (`playing`, #495) while the car steps floor to floor with no travel, then the
  * card is a still again (nobody new arrives on their own there).
  *
- * A frame with no `grid` is not the card on screen but a probe (`describe()` for the card's name, an export, a
- * bench): it draws the lift as it stands and leaves the visitor's state alone.
+ * A pure draw (`pureDraw`: `describe()` for the card's name, an export, X-ray, a bench) is not the card on screen: it
+ * draws the lift as it stands and leaves the visitor's state alone.
  *
  * The live lift is card state on the main thread: in the sampling worker the card throws, so it samples on the main
  * thread (`src/workers/client.ts`), like the X-ray belt.
@@ -22,7 +22,7 @@
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { hash01 } from '../../engine/math'
-import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { BUILDING, carBox, floorAt, floorY, buildingLayer } from './departures-lift-scene'
 import { PANEL, STRIP, panelLayers, stripHit } from './departures-lift-panel'
@@ -163,7 +163,7 @@ function advance(ctx: WidgetContext) {
 }
 
 export function liftLayers(ctx: WidgetContext): Layer[] {
-  const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, probe = !ctx.grid
+  const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, probe = pureDraw(ctx)
   if (!probe) {
     input(ctx)
     if (S.live && clocked) advance(ctx)

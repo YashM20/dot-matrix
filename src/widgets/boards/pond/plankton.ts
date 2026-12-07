@@ -9,7 +9,7 @@ import { createPlankton, planktonUnits, type Plankton } from '../../../engine/li
 import { createDensityRaster, densityAt, planktonCreatures, planktonDensity } from '../../../engine/life/planktonView'
 import { worldAt } from '../../../engine/physics/world'
 import type { Field, Layer } from '../../../engine/types'
-import { layer, type WidgetPreset } from '../../types'
+import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, T, surfaceFocus, tile, touch } from './shared'
 
 export const PLANKTON_DISH = { x: 72, y: 78, r: 62 }
@@ -36,7 +36,7 @@ export const pondPlankton: WidgetPreset = {
   credit: { by: ['Alexander Mordvintsev', 'Eyvind Niklasson', 'Ettore Randazzo'], title: 'Particle Lenia and the energy-based formulation', source: 'https://google-research.github.io/self-organising-systems/particle-lenia/', note: 'technique' },
   layers: ctx => {
     mainThread()
-    const s = worldAt(plankton.world, ctx.reducedMotion ? PLANKTON_STILL_T : ctx.t, frameOf(ctx, 'plankton', planktonUnits)), { n, X, Y } = plankton.layout
+    const s = worldAt(plankton.world, ctx.reducedMotion ? PLANKTON_STILL_T : ctx.t, frameOf(ctx, 'plankton', planktonUnits), pureDraw(ctx)), { n, X, Y } = plankton.layout
     planktonDensity(plankton, s, raster)
     const creatures = planktonCreatures(plankton, s), nuclei = new Set(creatures.map(c => c.nucleus))
     const dots: [number, number][] = [], loose: [number, number][] = [], red: [number, number][] = []

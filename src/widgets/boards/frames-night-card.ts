@@ -13,7 +13,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
-import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, towerAt, type Crop } from './frames-skyline'
 import { DEPTH, P, PAN, depthOf, driftAt, pickable, planes, type Switch } from './frames-night'
@@ -101,7 +101,8 @@ function cityView(crop: Crop) {
   const cols = crop.cols, T = layoutFor({ ...GRID, cols })
   return (ctx: WidgetContext): Layer[] => {
     const still = !!ctx.reducedMotion, lt = still ? STILL : cityLoop(ctx.t)
-    input(ctx, lt, crop.x0)
+    // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
+    if (!pureDraw(ctx)) input(ctx, lt, crop.x0)
     const pan = panOf(ctx.data), share = paintCity(lt, pan, S.switches, ctx.t), clock = still ? 0 : ctx.t
     const [bx, by, bw, bh] = pickBox(ctx.data, pan, lt, crop)
     return [

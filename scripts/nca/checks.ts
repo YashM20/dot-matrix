@@ -77,7 +77,7 @@ export function healChecks(assert: Assert, m = ncaModel(lizardNca)): void {
 
   // #244: a scratch takes heal-mirror live; its rail then ends in the red knob, as on every other rail footer
   const hero = healRuns[0], pitch = healMirror.grid.pitch ?? 1
-  const knobs = (t: number) => sampleLayers(withChrome(healMirror)({ t, data: { ...healMirror.defaults } }), healMirror.grid, healMirror.style, dot480)
+  const knobs = (t: number) => sampleLayers(withChrome(healMirror)({ t, grid: healMirror.grid, data: { ...healMirror.defaults } }), healMirror.grid, healMirror.style, dot480)
     .filter(d => d.color === dot480.dotActive && Math.abs(d.y / pitch - 129.5) < 1.5).length
   const rest = knobs(4)
   ncaScratch(hero, 4, 16, 12, 2.2, 1); ncaLift(hero, 1)

@@ -29,7 +29,8 @@ import { phoneChecks } from './frames-phone'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const card = withChrome(framesRain), pitch = framesRain.grid.pitch ?? 2.25, active = dot480.dotActive
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...framesRain.defaults, ...extra.data } })
+// a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: framesRain.grid, ...extra, data: { ...framesRain.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(card(ctxOf(t, extra)), framesRain.grid, framesRain.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const fogOf = (t: number, extra: Partial<WidgetContext> = {}) => +(card(ctxOf(t, extra)).map(l => l.field.text ?? '').find(s => s.startsWith('FOG'))?.match(/\d+/)?.[0] ?? NaN)

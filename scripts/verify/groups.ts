@@ -149,8 +149,8 @@ export const groups: Group[] = [
   { name: 'og-key', run: async a => (await import('./og-key')).ogKeyChecks(a) },
   // SKINS (#345) four display skins in order; a saved or linked removed skin opens on OLED
   { name: 'skins', run: async a => (await import('./skins')).skinChecks(a) },
-  // KEYS (#411) the platform's modifier (⌘ on Apple, Ctrl elsewhere) and words for screen readers
-  { name: 'keys', run: async a => (await import('./keys')).keyChecks(a) },
+  // keyboard hints (#411) and a game card's held keys, which leave Space and Enter to a focused page link (#566)
+  { name: 'keys', run: async a => { (await import('./keys')).keyChecks(a); (await import('./held-keys')).heldKeyChecks(a) } },
   // CHROME GLYPHS (#410) the site's controls draw icons, not Unicode stand-ins
   { name: 'chrome-glyphs', run: async a => (await import('./chrome-glyphs')).chromeGlyphChecks(a) },
   // COPY LINK (#353) one path for every copy-link action: the shared link, the timeout, the outcome

@@ -19,7 +19,7 @@ import { latticeGrid } from '../../engine/sampler/gridSampler'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { DT, type MiniGame, type MiniInput, type MiniState } from '../../game/mini/types'
 import { clock, marching, rr, ui } from '../dot-controls'
-import { TILE, layer, layoutFor, type WidgetContext } from '../types'
+import { TILE, layer, layoutFor, pureDraw, type WidgetContext } from '../types'
 
 export const T = layoutFor(TILE)
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
@@ -123,7 +123,10 @@ export function session<S extends MiniState>(game: MiniGame<S>, o: SessionOption
     frame(ctx) {
       mainThread()
       // a still: reduced motion with no clock (t = 0). A reduced-motion frame the host clocks for a game is not one
-      const t = ctx.t, still = !!ctx.reducedMotion && !ctx.playing, ins = read(ctx, still), turnBased = o.kind === 'side'
+      const t = ctx.t, still = !!ctx.reducedMotion && !ctx.playing
+      // a pure draw (#565: describe(), an export, X-ray) shows the game as it stands and reads no input
+      if (pureDraw(ctx)) return mode === 'attract' || !s ? view(attractAt(still ? o.still : t), 'attract') : view(s, mode)
+      const ins = read(ctx, still), turnBased = o.kind === 'side'
       const wait = still && !turnBased ? NaN : t
       if (mode === 'attract') {
         if (!ins.length) return view(attractAt(still ? o.still : t), 'attract')

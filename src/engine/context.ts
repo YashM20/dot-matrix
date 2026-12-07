@@ -91,6 +91,11 @@ export interface FrameContext<D = Record<string, number>> {
    * `t` runs, so the game keeps time, while decoration still holds still. Without it a reduced-motion frame is a still.
    */
   playing?: boolean
+  /**
+   * A call that only draws (#565): the label's `describe()`, an export, X-ray and the Inspector. A card with state of
+   * its own draws that state as it stands and changes nothing. Read it through `pureDraw` (src/widgets/types.ts).
+   */
+  pure?: boolean
   seed?: number
   /** Control key under the primary pointer (P2). */
   hover?: string

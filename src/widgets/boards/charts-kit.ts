@@ -12,7 +12,7 @@ import type { Layer, Tone } from '../../engine/types'
 import { LOOP, settle, loopPhase } from '../../engine/charts/motion'
 import { chartLayers } from '../../engine/charts/paint'
 import type { Chart, Label } from '../../engine/charts/marks'
-import { TILE, layoutFor, tileCircleStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layoutFor, pureDraw, tileCircleStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { clock, marching, rr, ui } from './components-kit'
 import { LABEL_SWITCH, labelSwitch } from '../dot-controls'
 
@@ -21,8 +21,11 @@ export const T = layoutFor(TILE)
 export const style = tileCircleStyle
 type Box = [number, number, number, number]
 
-/** What a card draws from: the data set (0 = A, 1 = B, between while it morphs), the intro (0 → 1) and the picked index. */
-export interface View { set: number; intro: number; pick: number; hover: boolean }
+/**
+ * What a card draws from: the data set (0 = A, 1 = B, between while it morphs), the intro (0 → 1) and the picked index.
+ * `pure`: the call only draws (`pureDraw`, #565), so the card keeps nothing from it.
+ */
+export interface View { set: number; intro: number; pick: number; hover: boolean; pure?: boolean }
 export interface ChartCardSpec {
   id: string; name: string; label: string
   /** The two data sets' names, drawn as the switch. */
@@ -50,7 +53,7 @@ export function view(c: ChartCardSpec, ctx: WidgetContext): View {
   const [bx, by, bw, bh] = c.box, p = ctx.pointers?.find(q => !q.up && q.inside)
   const hover = !!p && p.x >= bx && p.x <= bx + bw && p.y >= by && p.y <= by + bh
   const rest = c.pick0 ?? c.n - 1, raw = hover && p ? c.map(p.x, p.y) : Math.round(ctx.data.pick ?? rest)
-  return { set, intro, pick: Math.max(0, Math.min(c.n - 1, Number.isFinite(raw) && raw >= 0 ? raw : rest)), hover }
+  return { set, intro, pick: Math.max(0, Math.min(c.n - 1, Number.isFinite(raw) && raw >= 0 ? raw : rest)), hover, pure: pureDraw(ctx) }
 }
 
 export function chartCard(c: ChartCardSpec): WidgetPreset {

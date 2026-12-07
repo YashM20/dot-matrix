@@ -20,7 +20,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
-import { layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, circle, ui } from '../dot-controls'
 import { H, P, W, Y0 } from './frames-city'
 import { V, WIPE_R, fogLevel, knock, resetRain, wetAt, wipe } from './frames-rain'
@@ -94,8 +94,10 @@ function rainView(crop: Crop) {
   const cols = crop.cols, T = layoutFor({ ...GRID, cols })
   return (ctx: WidgetContext): Layer[] => {
     const still = !!ctx.reducedMotion, lt = still ? SETTLED : loopTime(ctx.t)
-    input(ctx, lt, still, crop)
-    const wet = wetAt(lt, ctx.t)
+    // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
+    const pure = pureDraw(ctx)
+    if (!pure) input(ctx, lt, still, crop)
+    const wet = wetAt(lt, ctx.t, !pure)
     paint(lt, wet)
     const fog = Math.round(fogLevel(wet.fog) * 100), [wx, wy] = wiperAt(ctx.data, crop), clock = still ? 0 : ctx.t
     return [
