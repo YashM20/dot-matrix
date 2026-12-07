@@ -7,6 +7,8 @@
 import { useSyncExternalStore } from 'react'
 import { isSkinName, pickSkin, type SkinName } from '../../engine/display/names'
 import { replaceUrl } from '../../site/safe-url'
+import { useTransitionStore } from '../../hooks/useTransitionStore'
+import { beginSwitch, settleSwitch } from '../../site/switching'
 
 const KEY = 'dot480:skin'
 
@@ -38,7 +40,12 @@ export function setSkin(name: string): void {
     if (name === 'oled') url.searchParams.delete('skin'); else url.searchParams.set('skin', name)
     replaceUrl(url)
   } catch { /* no history (sandboxed frame) */ }
+  // the menu and the busy dots show it at once; the cards and their overlays follow in a transition (#578)
+  beginSwitch('display')
   emit()
+  settleSwitch()
 }
 
 export const useDisplaySkin = (): SkinName => useSyncExternalStore(subscribeSkin, getSkin, () => 'oled')
+/** `useDisplaySkin()` for the cards and their overlays (#578): a switch re-renders them in a transition, after the menu has shown it. */
+export const useDisplaySkinLater = (): SkinName => useTransitionStore(subscribeSkin, getSkin)

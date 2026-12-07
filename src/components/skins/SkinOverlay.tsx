@@ -14,7 +14,7 @@ import { renderCanvas } from '../../engine/renderer/canvasRenderer'
 import { sharedClock } from '../../engine/clock'
 import type { DotInstance } from '../../engine/types'
 import { TEST_HOOKS } from '../../lib/testHooks'
-import { skinChangedAt, useDisplaySkin } from './store'
+import { skinChangedAt, useDisplaySkinLater } from './store'
 import { reducedMotion } from '../../site/motion'
 
 export interface SkinSurfaceProps {
@@ -88,7 +88,7 @@ const wrapOf = (overlay: RefObject<HTMLCanvasElement | null>, wrap: RefObject<HT
  * mounted as a sibling of the card surface inside `DisplaySurface`'s wrapper, which it marks via `wrapRef`.
  */
 export function SkinOverlay({ wrapRef, mode, dots, running, fps, cols, rows, width, height, accent }: SkinSurfaceProps & { wrapRef: RefObject<HTMLDivElement | null> }) {
-  const skin = useDisplaySkin()
+  const skin = useDisplaySkinLater()
   // the overlay keeps its last skin while it wipes off after a switch back to OLED
   const [last, setLast] = useState<SkinName>(skin)
   if (skin !== 'oled' && last !== skin) setLast(skin)

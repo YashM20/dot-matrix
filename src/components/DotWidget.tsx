@@ -13,8 +13,8 @@ import { cardAction, useXR, type CardAction } from './xray/store'
 import { exportArgs } from './cardExport'
 import { DotWidgetBar } from './DotWidgetBar'
 import { useFlag } from '../site/useFlag'
-import { useDisplaySkin } from './skins/store'
-import { useTheme } from '../site/theme/useTheme'
+import { useDisplaySkinLater } from './skins/store'
+import { useThemeLater } from '../site/theme/useTheme'
 import { themeTokens } from '../site/theme/theme'
 import type { Scheme } from '../site/theme/names'
 import { cardScheme } from '../site/theme/polarity'
@@ -197,7 +197,8 @@ function CardHead({ preset, hint, touchHint }: { preset: WidgetPreset; hint?: st
 
 export function DotWidget({ type, density, dotShape, roundness, size, theme: themeProp, animated, data, tick, preset: presetProp, enter, exit, boardOrder, shared, sharedKeys, onShared }: DotWidgetProps) {
   const wide = usePreset(type, presetProp), [preset, narrow] = useScreenForm(wide)
-  const site = useTheme(), skin = useDisplaySkin()
+  // a theme or DISPLAY pick reaches the cards in a transition (#578): the pick shows first, the cards re-sample after
+  const site = useThemeLater(), skin = useDisplaySkinLater()
   // touch engagement (a hold grabbed the card): the way out, shown as DONE in the bar
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
   const onEngage = useCallback((exit: (() => void) | null) => setLetGo(() => exit), [])

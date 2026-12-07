@@ -5,7 +5,7 @@
  * which mounts next to the card inside this same wrapper, so the card surface itself never remounts.
  */
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react'
-import { useDisplaySkin } from './store'
+import { useDisplaySkinLater } from './store'
 import type { SkinSurfaceProps } from './SkinOverlay'
 
 const SkinOverlay = lazy(() => import('./SkinOverlay').then(m => ({ default: m.SkinOverlay })))
@@ -13,7 +13,7 @@ const SkinOverlay = lazy(() => import('./SkinOverlay').then(m => ({ default: m.S
 export interface DisplaySurfaceProps extends SkinSurfaceProps { children: ReactNode }
 
 export function DisplaySurface({ children, ...props }: DisplaySurfaceProps) {
-  const skin = useDisplaySkin()
+  const skin = useDisplaySkinLater()
   const wrapRef = useRef<HTMLDivElement>(null)
   // once a skin was used the overlay stays mounted, so switching back to OLED can play its wipe-off
   const [used, setUsed] = useState(skin !== 'oled')

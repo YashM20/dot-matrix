@@ -42,3 +42,40 @@ html.theme-wipe::view-transition-new(root) {
   mask-composite: add, intersect, add, intersect, add, intersect, add;
   animation: theme-wipe var(--dur-wipe) var(--ease) both
 }
+
+/* ── .switch-busy: three dots that light in turn while a theme or DISPLAY pick applies (#578): in place of the
+   pressed header button's caret, and in the theme controls' head. Neutral (the text's colour), so the accent stays on
+   what it marks; still under reduced motion. src/components/theme/SwitchBusy.tsx ── */
+.switch-busy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: max(1em, 10px);
+  height: max(1em, 10px);
+  vertical-align: middle
+}
+
+.switch-busy i {
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: switch-busy var(--dur-wipe) var(--ease) infinite both
+}
+
+.switch-busy i:nth-child(2) {
+  animation-delay: calc(var(--dur-wipe) / 3)
+}
+
+.switch-busy i:nth-child(3) {
+  animation-delay: calc(var(--dur-wipe) * 2 / 3)
+}
+
+@keyframes switch-busy {
+  0%, 100% { opacity: .25 }
+  40% { opacity: 1 }
+}
+
+:where([data-motion="reduce"]) .switch-busy i {
+  animation: none
+}

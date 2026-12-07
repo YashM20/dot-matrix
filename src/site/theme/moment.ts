@@ -12,6 +12,7 @@ import { resolveScheme, getTheme, setTheme, type ThemePrefs } from './theme'
 import { isAccentChoice, isSchemePref, themeName } from './names'
 import { replaceUrl } from '../safe-url'
 import { reducedMotion } from '../motion'
+import { beginSwitch, settleSwitch } from '../switching'
 
 export type WipeOrigin = Element | { x: number; y: number } | null | undefined
 type VT = { finished: Promise<void> }
@@ -39,22 +40,33 @@ export function dropUrlParams(params: readonly string[] = PARAMS): void {
 }
 
 let seq = 0
-/** Switch scheme and/or accent (persisted, as `setTheme`), with the wipe from `from` when there is motion to show. */
+/** The pick lands in the store; the busy dots stay until the cards, which follow in a transition, are done (#578). */
+const apply = (next: Partial<ThemePrefs>) => { setTheme(next); settleSwitch() }
+/**
+ * Switch scheme and/or accent (persisted, as `setTheme`), with the wipe from `from` when there is motion to show.
+ * The pick shows first (#578): the picked option and the busy dots paint on the next frame, and the wipe starts on the
+ * frame after, so the view transition's still of the old page (it holds the screen while the page updates) has them.
+ */
 export function switchTheme(next: Partial<ThemePrefs>, from?: WipeOrigin): void {
   dropUrlParams()
   const now = getTheme()
   const scheme = isSchemePref(next.scheme) ? next.scheme : now.scheme, accent = isAccentChoice(next.accent) ? next.accent : now.accent
   const changes = themeName(resolveScheme(scheme, matchMedia('(prefers-color-scheme: light)').matches), accent) !== now.name
   const doc = document as Document & { startViewTransition?: (update: () => void) => VT }
-  if (!changes || !doc.startViewTransition || document.visibilityState === 'hidden' || reducedMotion()) return setTheme(next)
-  const root = document.documentElement, p = centre(from)
-  // the front has to reach the farthest corner; its dithered band is ~8% of that (at least four lattice steps)
-  const far = Math.hypot(Math.max(p.x, innerWidth - p.x), Math.max(p.y, innerHeight - p.y))
-  const vars: [string, string][] = [['--wipe-x', `${Math.round(p.x)}px`], ['--wipe-y', `${Math.round(p.y)}px`], ['--wipe-far', `${Math.ceil(far)}px`], ['--wipe-band', `${Math.max(40, Math.round(far * 0.08))}px`]]
-  for (const [k, v] of vars) root.style.setProperty(k, v)
-  root.classList.add('theme-wipe')
-  const id = ++seq
-  // a second switch during the first skips it (its `finished` settles): only the latest one cleans up
-  const done = () => { if (id !== seq) return; root.classList.remove('theme-wipe'); for (const [k] of vars) root.style.removeProperty(k) }
-  try { doc.startViewTransition(() => setTheme(next)).finished.then(done, done) } catch { done(); setTheme(next) }
+  if (!changes) return setTheme(next)
+  beginSwitch('theme', next)
+  if (!doc.startViewTransition || document.visibilityState === 'hidden' || reducedMotion()) return apply(next)
+  const root = document.documentElement, p = centre(from), id = ++seq
+  requestAnimationFrame(() => setTimeout(() => {
+    // a newer pick came first: this one lands as it is, under the newer one's wipe (whose busy dots stay)
+    if (id !== seq) return setTheme(next)
+    // the front has to reach the farthest corner; its dithered band is ~8% of that (at least four lattice steps)
+    const far = Math.hypot(Math.max(p.x, innerWidth - p.x), Math.max(p.y, innerHeight - p.y))
+    const vars: [string, string][] = [['--wipe-x', `${Math.round(p.x)}px`], ['--wipe-y', `${Math.round(p.y)}px`], ['--wipe-far', `${Math.ceil(far)}px`], ['--wipe-band', `${Math.max(40, Math.round(far * 0.08))}px`]]
+    for (const [k, v] of vars) root.style.setProperty(k, v)
+    root.classList.add('theme-wipe')
+    // a second switch during the first skips it (its `finished` settles): only the latest one cleans up
+    const done = () => { if (id !== seq) return; root.classList.remove('theme-wipe'); for (const [k] of vars) root.style.removeProperty(k) }
+    try { doc.startViewTransition(() => apply(next)).finished.then(done, done) } catch { done(); apply(next) }
+  }))
 }

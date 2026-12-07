@@ -1,11 +1,13 @@
 import { useEffect, type ReactNode } from 'react'
 import { pickSkin, SKIN_NAMES } from '../../engine/display/names'
 import { setSkin, useDisplaySkin } from './store'
+import { SwitchStatus } from '../theme/SwitchBusy'
 
 /**
  * Global display skin (C7). Mirrors the current skin on `<html data-skin>` and `.skin-<name>` (page-level
  * CSS hooks), follows `?skin=` on back/forward, and exposes `window.dot480.setSkin` for consoles and
- * tooling. Cards read the skin themselves (`DisplaySurface`), so this never re-renders a board.
+ * tooling. Cards read the skin themselves (`DisplaySurface`), so this never re-renders a board. It also holds the polite
+ * live region that says a theme or DISPLAY pick is applying (#578).
  */
 export function DisplaySkinProvider({ children }: { children?: ReactNode }) {
   const skin = useDisplaySkin()
@@ -21,5 +23,5 @@ export function DisplaySkinProvider({ children }: { children?: ReactNode }) {
     w.dot480 = { ...w.dot480, setSkin }
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  return <>{children}</>
+  return <>{children}<SwitchStatus /></>
 }
