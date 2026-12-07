@@ -1,7 +1,7 @@
 # Browser probes, screenshots and Lighthouse on GitHub's runners (docs/HARNESS.md › Probes in CI).
 # One job picks the probes and builds the site; the probe shards (scripts/ci/probes.ts), screenshot job and Lighthouse
 # jobs reuse that dist/ and a cached node_modules. A PR push runs the probes its changes reach (scripts/ci/affected.ts)
-# plus a smoke set; a push to main, a dispatch with `probes=all` and a PR labelled `full-probes` run every probe.
+# plus a smoke set (a package.json or lockfile change reaches every probe); a push to main, a dispatch with `probes=all` and a PR labelled `full-probes` run every probe.
 # Lighthouse runs on pushes to main (4 shards), on PRs that touch site/perf/SEO files or carry the `lighthouse` label,
 # and on workflow_dispatch with `lighthouse=build|live|both`.
 # Report-only for now: this workflow is not part of the `check + build` gate in ci.yml.
@@ -15,6 +15,8 @@ on:
       - 'scripts/**'
       - 'index.html'
       - 'vite.config.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'public/**'
       - '.github/workflows/probes.yml'
   pull_request:
@@ -25,6 +27,8 @@ on:
       - 'scripts/**'
       - 'index.html'
       - 'vite.config.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
       - 'public/**'
       - '.github/workflows/probes.yml'
   workflow_dispatch:
