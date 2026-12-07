@@ -73,6 +73,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "next-train": ["Next Train", "transit train time live"],
   "line-map": ["Line 3", "transit map live"],
   "service": ["Service", "transit status live"],
+  "lift": ["Lift", "lift elevator building floor indicator transit animated control"],
   "inst-cutoff": ["Cutoff", "synth knob music control"],
   "inst-resonance": ["Resonance", "synth knob music control"],
   "inst-level": ["Level", "synth meter music control"],
