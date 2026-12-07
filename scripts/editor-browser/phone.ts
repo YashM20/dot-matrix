@@ -203,7 +203,7 @@ export async function phone(part: 'all' | 'core' | 'ext' | 'e35' | 'e6' = 'all')
     // ── leaving: the site's tab bar comes back, uncovered
     await tapEl('.ed-top [aria-label="Leave the editor"]'); await sleep(800)
     const back = await p.js<boolean>(`!document.querySelector('.ed-root') && getComputedStyle(document.querySelector('.tabbar')).display !== 'none'`)
-    check('phone: leaving the editor brings back the site tab bar, uncovered', back && await h.uncovered('.tabbar button'), await p.js('location.href'))
+    check('phone: leaving the editor brings back the site tab bar, uncovered', back && await h.uncovered('.tabbar :is(a, button)'), await p.js('location.href'))
     await p.shot(join(out, 'phone-03-left.png'))
     }
     check('phone: no uncaught errors or console errors', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))

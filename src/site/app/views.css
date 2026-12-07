@@ -1,6 +1,6 @@
 /* App styles: EXPLORE / MAKE / ABOUT, the ABOUT bands and the card ladder */
 /* UX U3: EXPLORE / MAKE / ABOUT (docs/UX-PLAN.md §4.1); their focus is the global accent ring */
-.topbar .view-tabs button:focus-visible {
+.topbar .view-tabs a:focus-visible {
   outline-offset: var(--focus-out)
 }
 

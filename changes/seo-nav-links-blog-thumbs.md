@@ -1,0 +1,2 @@
+visitor: Boards, views and card names are now plain links you can open in a new tab, every card on a board shows its name under it, and the blog's front page loads much faster with still pictures of its cards.
+engineering: Board chips, the view tabs and the phone tab bar are links with in-place click handlers (src/site/inPlace.ts), board card rows carry the card's name as a link, and /blog/ shows PNG stills from scripts/blog-thumbs.ts instead of six live cards (#540).

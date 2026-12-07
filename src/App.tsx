@@ -313,7 +313,7 @@ export default function App() {
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={pickBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
-    <TabBar onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
+    <TabBar board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
     <SiteFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
   </div>
   return <div className="shell" data-view={view}>
@@ -327,6 +327,6 @@ export default function App() {
     <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
     </main>
     {boards && <LoadBoundary fallback={null}><Suspense fallback={null}><BoardSheet board={board} onClose={() => setBoards(false)} onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} /></Suspense></LoadBoundary>}
-    <TabBar view={view} onView={setView} onBoards={() => setBoards(true)} />
+    <TabBar view={view} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
     <SiteFooter onAbout={() => setView('ABOUT')} /></div>
 }

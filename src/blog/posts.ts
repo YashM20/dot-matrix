@@ -4,7 +4,7 @@
  * tour of the whole engine), then the tutorials in reading order.
  *
  * A post is either the essay (`src/essay/Essay.tsx`, a TSX page with its own live figures) or a markdown file in
- * `docs/blog/<slug>.md`. `thumb` is the live card on the index (a preset id that `./cards.ts` can load);
+ * `docs/blog/<slug>.md`. `thumb` is the card the index shows as a still picture (`scripts/blog-thumbs.ts` draws it);
  * `reader` is who it is for, when the post has one in mind. Reading times come from `virtual:blog-words`
  * (vite.config.ts counts the words at build time).
  *
@@ -17,7 +17,8 @@ import { flag, type FlagId } from '../site/flags'
 export interface PostInfo { slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string; guide?: boolean; flag?: FlagId }
 
 export const ESSAY_SLUG = 'dot-matrix-essay'
-const ALL_POSTS: readonly PostInfo[] = [
+/** Every post, flagged ones too (the scripts that draw images for all of them read this). */
+export const ALL_POSTS: readonly PostInfo[] = [
   { slug: ESSAY_SLUG, title: 'Ditherpunk for UI', dek: 'How the Dot/480 engine turns fields into dots, with every figure running live in the page.', thumb: 'level-03', kind: 'essay', date: '2026-10-24' },
   { slug: 'build-your-own-dot-engine', title: 'Build your own dot engine', dek: 'Write a field, a sampler and a canvas renderer, then build a dot clock with them.', reader: 'Front-end developers', thumb: 'home-clock', kind: 'md', date: '2026-11-01' },
   { slug: 'a-tiny-language-for-dots', title: 'A tiny language for dots', dek: 'Parse a safe formula language and share programs as links.', reader: 'Tool makers and creative coders', thumb: 'ir-ripple', kind: 'md', date: '2026-11-01' },

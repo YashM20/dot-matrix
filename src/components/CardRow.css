@@ -1,5 +1,5 @@
-/* The row under a card (CardRow.tsx): one short line, `--mute` at rest, so the card stays the focus. ALL's name and
-   board in the smallest mono on the left; three 16 px icons on the right (open, copy link, more), each with the site's
+/* The row under a card (CardRow.tsx): one short line, `--mute` at rest, so the card stays the focus. The card's name
+   (on ALL, its board after it) in the smallest mono on the left; three 16 px icons on the right (open, copy link, more), each with the site's
    tooltip (tips.css), shown beside the icon. It adds 20 px under a card (a 4 px step and a 16 px line; 28 px on touch).
    Every action is a 24 × 24 target (44 × 44 on touch) through padding and an invisible hit area. */
 
@@ -40,12 +40,12 @@
   color: var(--label)
 }
 
-/* the actions sit right; on ALL the name and its board link fill the left and give way first */
+/* the actions sit right; the name (and on ALL its board link) fill the left and give way first */
 .dot-card-row-open {
   margin-left: auto
 }
 
-/* left (ALL): the name and the board link */
+/* left: the name (a link to the card's page, #540), then on ALL the board link */
 .dot-card-row-meta {
   display: flex;
   flex: 1;
@@ -55,11 +55,6 @@
   margin: 0
 }
 
-.dot-card-row-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis
-}
 
 /* the actions: no border and no fill; the target is the padding round them (an icon: 4 + 16 + 4) */
 .dot-card-row a,
@@ -80,6 +75,16 @@
   text-decoration: none;
   text-transform: inherit;
   cursor: pointer
+}
+
+/* the name: text that gives way with an ellipsis, on the same 24 px band as the icons (28 px on touch) */
+.dot-card-row a.dot-card-row-name {
+  display: block;
+  flex-shrink: 1;
+  overflow: hidden;
+  padding: 0;
+  line-height: var(--tap-min);
+  text-overflow: ellipsis
 }
 
 /* ALL: a middle dot between the name and its board */
@@ -132,9 +137,9 @@
   outline-offset: var(--focus-in)
 }
 
-/* a narrow tile: ALL's name goes (the card shows it) */
+/* a narrow tile: the name goes (the card's header shows it) */
 @container slot (width < 180px) {
-  .dot-card-row-name {
+  .dot-card-row a.dot-card-row-name {
     display: none
   }
 }
@@ -181,6 +186,10 @@
     min-height: 28px
   }
 
+  .dot-card-row a.dot-card-row-name {
+    line-height: 28px
+  }
+
   /* the hit area is ::before (::after is the tooltip) */
   .dot-card-row a::before,
   .dot-card-row > button::before {
@@ -208,7 +217,7 @@
 }
 
 /* a card's NEW or UPDATED tag (CardTag.tsx, #498): a dot and the word, one step up from the row's --mute, in the row's
-   own type. It never takes a click or a Tab stop; on a board it holds the row's left, on ALL it follows the board link */
+   own type. It never takes a click or a Tab stop; it follows the name (on ALL, the board link) */
 .card-tag {
   display: inline-flex;
   flex-shrink: 0;
@@ -226,19 +235,13 @@
   background: var(--dot-mid)
 }
 
-/* on ALL the tag follows the name and the board link, a step apart */
+/* the tag follows the name (and on ALL the board link), a step apart */
 .dot-card-row-meta .card-tag {
   margin-left: var(--space-1)
 }
 
 /* a narrow slot (two small cards a row on a phone): three 44 px actions leave no room for the word, so only the dot
-   stays (the actions still say it to a screen reader); the tag gives way before the row can push the page wider */
-.dot-card-row > .card-tag {
-  min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden
-}
-
+   stays (the actions still say it to a screen reader) */
 @container slot (width < 220px) {
   .card-tag {
     gap: 0;

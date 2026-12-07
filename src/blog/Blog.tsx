@@ -12,8 +12,8 @@ import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
-import { cardBody } from './LiveCard'
 import { BLOG, heroImage, POSTS, postFromPath, postPath, type PostInfo } from './posts'
+import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -85,15 +85,16 @@ function PostPage({ post }: { post: PostInfo }) {
   )
 }
 
-/** One tile per post: the live thumbnail (a still picture of it, so it takes no input) and the post's line. */
+/**
+ * One tile per post: its card as a still picture and the post's line. The picture is a PNG drawn ahead of time
+ * (`scripts/blog-thumbs.ts`, #540): six live cards here cost the page about 10 s of mobile main-thread time. The tiles
+ * sit under the hero, so the pictures load lazily, in a box their size reserves.
+ */
 function tile(p: PostInfo) {
-  const Thumb = cardBody(p.thumb) // one lazy component per card id, made once (LiveCard.tsx)
+  const t = THUMBS[p.thumb]
   return (
     <li key={p.slug} className="post-tile">
-      {/* the thumbnail is a picture of the post: the tile is its link, so a live card takes no input */}
-      <div className="post-thumb" inert>
-        <Suspense fallback={<div className="post-thumb-wait" />}><Thumb /></Suspense>
-      </div>
+      {t && <img className="post-thumb" src={`/images/blog/${p.thumb}.png`} alt={t.alt} width={t.w} height={t.h} loading="lazy" decoding="async" />}
       <div className="post-meta">
         <span className="post-num">{pad(POSTS.indexOf(p) + 1)}{p.guide && <> · GUIDE</>}{p.reader && <> · FOR {p.reader.toUpperCase()}</>} · {minutes(p.slug)} MIN</span>
         <h2><a href={postPath(p.slug)}>{p.title}</a></h2>

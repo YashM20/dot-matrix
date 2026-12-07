@@ -2,6 +2,7 @@
  * The shell's two bars: the top bar (brand, place name, view tabs, DISPLAY, theme, the tool dock's slot, search) and
  * the phone's bottom tab bar. App owns the view state and passes it in; styles are in chrome.css and mobile/.
  */
+import type { KeyboardEvent } from 'react'
 import { useRoving } from '../../hooks/useRoving'
 import { ChevronDownIcon, SearchIcon } from '../../components/icons'
 import { SkinSwitcher } from '../../components/skins/SkinSwitcher'
@@ -12,14 +13,28 @@ import { requestLayer } from '../layer'
 import { useFlag } from '../useFlag'
 import { VIEWS, type View } from '../views'
 import { scrollBehavior } from '../motion'
+import { ABOUT_PATH } from '../meta'
+import { inPlace } from '../inPlace'
 
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
 
-/** A row of real tabs: ← → Home End move and pick, the selected one is the only tab stop. */
-function Tabs<T extends string>({ label, items, value, onPick, className }: { label: string; items: readonly T[]; value: T; onPick: (t: T) => void; className: string }) {
-  const onKey = useRoving({ items: '[role=tab]', pick: true })
-  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={() => onPick(t)}>{t}</button>)}</div>
+/**
+ * A view's own URL (#540): EXPLORE is ALL (`/`) or the open board's page, MAKE `/?make`, ABOUT `/about/`. The view
+ * links carry it, so the page has crawlable links and a modifier click opens the view in a new tab.
+ */
+const viewHref = (v: View, board: string, all: boolean) => v === 'ABOUT' ? ABOUT_PATH : v === 'MAKE' ? '/?make' : all ? '/' : `/${board}/`
+
+/**
+ * The views as a row of real tabs that are also links (`viewHref`): ← → Home End move and pick, the selected one is the
+ * only tab stop, and Space picks like Enter (a link alone answers Enter only). A plain click opens the view in place.
+ */
+function Tabs({ label, items, value, onPick, className, href }: { label: string; items: readonly View[]; value: View; onPick: (t: View) => void; className: string; href: (t: View) => string }) {
+  const onRove = useRoving({ items: '[role=tab]', pick: true })
+  const onKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === ' ' && (e.target as HTMLElement).getAttribute('role') === 'tab') { e.preventDefault(); (e.target as HTMLElement).click() } else onRove(e)
+  }
+  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))}>{t}</a>)}</div>
 }
 
 /**
@@ -58,7 +73,7 @@ export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
       : <span className="topbar-place">{title}</span>}
     {/* one evenly spaced group: the views, then the lab and the blog (their own pages: lab.html, blog.html) */}
     <div className="topbar-nav">
-      <Tabs className="view-tabs" label="Views" items={views} value={view} onPick={onView} />
+      <Tabs className="view-tabs" label="Views" items={views} value={view} onPick={onView} href={v => viewHref(v, board, all)} />
       {lab && <a className="topbar-blog" href="/lab/">LAB</a>}
       <a className="topbar-blog" href="/blog/">BLOG</a>
     </div>
@@ -75,16 +90,17 @@ export function TopBar({ view, all, board, onView, onBoards }: TopBarProps) {
  * Phones: the bottom tab bar (EXPLORE / MAKE / ABOUT, then TOOLS for the dock, the DISPLAY menu and the
  * palette). The current view is `aria-current="page"`; tapping it again goes back to the top, and on
  * EXPLORE at the top it opens every board. TOOLS carries a dot while X-ray or the time machine is on.
- * The widget page has the bar too, with no current view (`view` unset): each view leaves the card's page.
+ * The widget page has the bar too, with no current view (`view` unset): each view leaves the card's page (EXPLORE for
+ * ALL, so `all` defaults to true there). The views are links to their URLs (`viewHref`, #540), opened in place.
  */
-export function TabBar({ view, onView, onBoards }: { view?: View; onView: (v: View) => void; onBoards?: () => void }) {
+export function TabBar({ view, board = '', all = true, onView, onBoards }: { view?: View; board?: string; all?: boolean; onView: (v: View) => void; onBoards?: () => void }) {
   const busy = useXR(s => s.global || s.on.size > 0 || s.frozen), views = useViews()
   const pick = (v: View) => {
     if (v !== view) { window.scrollTo(0, 0); return onView(v) }
     if (v === 'EXPLORE' && window.scrollY < 8) onBoards?.(); else toTop()
   }
   return <nav className="tabbar" aria-label="Main">
-    {views.map(v => <button key={v} type="button" aria-current={view === v ? 'page' : undefined} onClick={() => pick(v)}><Glyph rows={GLYPHS[v]} /><span>{v}</span></button>)}
+    {views.map(v => <a key={v} href={viewHref(v, board, all)} aria-current={view === v ? 'page' : undefined} onClick={inPlace(() => pick(v))}><Glyph rows={GLYPHS[v]} /><span>{v}</span></a>)}
     <button type="button" aria-haspopup="dialog" className={busy ? 'busy' : ''} onClick={() => requestLayer('tools')}><Glyph rows={GLYPHS.TOOLS} /><span>TOOLS</span>{busy && <i className="status-dot status-dot--live tabbar-busy" aria-hidden="true" />}</button>
   </nav>
 }
