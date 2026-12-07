@@ -11,8 +11,8 @@
  */
 import { bakeHats, hatAt, type MetaKind } from '../../engine/algo/hat'
 import { frameMemo } from '../../engine/sampler/repeat'
-import type { Tone } from '../../engine/types'
-import type { WidgetPreset } from '../types'
+import type { Layer, Tone } from '../../engine/types'
+import { TILE, type WidgetPreset } from '../types'
 import { cardCells, cite, footer, mod, pad, tile, type Pt } from './squaresKit'
 
 const ORIGIN: Pt = [0, 12], W = 144, H = 116, LEVEL = 3
@@ -92,10 +92,13 @@ export function hatFront(t: number, reach: number): number {
   return p < SPLIT ? edge * (p / SPLIT) : p < LOOP - FUSE ? Infinity : edge * (1 - (p - (LOOP - FUSE)) / FUSE)
 }
 
-/** One frame's cells: value, tone (index into TONES) and join group per cell. */
-export interface HatCells { value: Float32Array; tone: Uint8Array; group: Uint8Array; split: number }
+/**
+ * One frame's cells: value, tone (index into TONES) and join group per cell, and the same values on the card grid for
+ * the sampler (`Field.cells`): `card` holds every value, `toneMask[k]` is 0 on the cells of tone k and -1 elsewhere.
+ */
+export interface HatCells { value: Float32Array; tone: Uint8Array; group: Uint8Array; split: number; card: Float32Array; toneMask: Int8Array[] }
 const TONES: Tone[] = ['faint', 'mid', 'idle', 'active']
-let byDist: Float32Array | undefined, lastCells: HatCells | undefined
+let byDist: Float32Array | undefined, lastCells: HatCells | undefined, kindTone: Uint8Array | undefined, kindLevel: Float64Array | undefined
 /**
  * The cells with every cluster nearer than `front` split into its hats, the rest fused. Cached by how many clusters
  * have split, so the hold and most frames of a sweep reuse the last arrays.
@@ -105,23 +108,28 @@ export function hatCells(front: number): HatCells {
   let lo = 0, hi = d.length
   while (lo < hi) { const m = (lo + hi) >> 1; if (d[m] <= front) lo = m + 1; else hi = m }
   if (lastCells?.split === lo) return lastCells
-  const split = (i: number) => f.clusterDist[f.cluster[i]] <= front
-  /** The piece a hat shows as now: itself once split, else its cluster (a mirrored hat always stands alone). */
-  const piece = (i: number) => (f.mirrored[i] || split(i) ? i : -2 - f.cluster[i])
+  // per hat, once a call: the piece it shows as (itself once split, else its cluster; a mirrored hat always stands
+  // alone), its value (a fused piece sits a level below its split hats, so the front reads as a change in tone, not
+  // only in grout), its tone and its join group
+  const nh = f.mirrored.length, KT = (kindTone ??= Uint8Array.from(f.kind, k => TONES.indexOf(KIND_TONE[k]))), KL = (kindLevel ??= Float64Array.from(f.kind, k => KIND_LEVEL[k]))
+  const piece = new Int32Array(nh), hv = new Float64Array(nh), ht = new Uint8Array(nh), hg = new Uint8Array(nh)
+  for (let i = 0; i < nh; i++) {
+    const s = f.clusterDist[f.cluster[i]] <= front, m = f.mirrored[i] === 1
+    piece[i] = m || s ? i : -2 - f.cluster[i]
+    hv[i] = m ? 1 : KL[i] - (s ? 0 : .25); ht[i] = m ? 3 : KT[i]; hg[i] = s ? f.hatGroup[i] : 128 + f.clusterGroup[f.cluster[i]]
+  }
   const value = new Float32Array(W * H), tone = new Uint8Array(W * H), group = new Uint8Array(W * H)
+  const card = new Float32Array(TILE.cols * TILE.rows), toneMask = TONES.map(() => new Int8Array(TILE.cols * TILE.rows).fill(-1))
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const j = r * W + c, i = f.hat[j]
     if (i < 0) continue
     // grout: a cell whose right or lower neighbour is another piece stays empty, so every piece is ringed by one cell
-    const p = piece(i), right = c + 1 < W ? f.hat[j + 1] : i, down = r + 1 < H ? f.hat[j + W] : i
-    if ((right >= 0 && right !== i && piece(right) !== p) || (down >= 0 && down !== i && piece(down) !== p)) continue
-    // a fused piece sits a level below its split hats, so the front reads as a change in tone, not only in grout
-    const m = f.mirrored[i] === 1
-    value[j] = m ? 1 : KIND_LEVEL[f.kind[i]] - (split(i) ? 0 : .25)
-    tone[j] = m ? 3 : TONES.indexOf(KIND_TONE[f.kind[i]])
-    group[j] = split(i) ? f.hatGroup[i] : 128 + f.clusterGroup[f.cluster[i]]
+    const p = piece[i], right = c + 1 < W ? f.hat[j + 1] : i, down = r + 1 < H ? f.hat[j + W] : i
+    if ((right >= 0 && right !== i && piece[right] !== p) || (down >= 0 && down !== i && piece[down] !== p)) continue
+    const k = (ORIGIN[1] + r) * TILE.cols + ORIGIN[0] + c
+    value[j] = card[k] = hv[i]; tone[j] = ht[i]; group[j] = hg[i]; toneMask[ht[i]][k] = 0
   }
-  return (lastCells = { value, tone, group, split: lo })
+  return (lastCells = { value, tone, group, split: lo, card, toneMask })
 }
 
 /**
@@ -134,9 +142,16 @@ export const sqHat: WidgetPreset = {
   credit: { by: ['David Smith', 'Joseph Samuel Myers', 'Craig S. Kaplan', 'Chaim Goodman-Strauss'], title: 'An aperiodic monotile', source: 'https://arxiv.org/abs/2303.10798', note: 'technique' },
   layers: ctx => {
     const f = hatFloor(), front = hatFront(ctx.t, f.reach), h = hatCells(front)
+    // one layer per tone, each also a raster on the card grid (`Field.cells`), so the sampler reads arrays and asks no
+    // callback for value or tone per cell. A cell is lit in one layer only: the dots are the ones a single layer gives
+    const floor = TONES.map((tone, k): Layer => {
+      const l = cardCells(ORIGIN, W, H, (c, r) => (h.tone[r * W + c] === k ? h.value[r * W + c] : 0), { group: (c, r) => h.group[r * W + c], join: { accent: true } })
+      l.field.cells = { cols: TILE.cols, rows: TILE.rows, data: h.card, mask: h.toneMask[k] }
+      return { ...l, tone }
+    })
     const frame = () => [
       cite('SMITH 2023'),
-      cardCells(ORIGIN, W, H, (c, r) => h.value[r * W + c], { toneOf: (c, r) => TONES[h.tone[r * W + c]], group: (c, r) => h.group[r * W + c], join: { accent: true } }),
+      ...floor,
       ...footer(Math.min(1, front / (f.reach + 1)), `HATS ${pad(f.shown, 3)}`, `MIRRORED ${pad(f.shownMirrored, 2)}`),
     ]
     return front === Infinity ? holdMemo('hold', frame) : frame()
