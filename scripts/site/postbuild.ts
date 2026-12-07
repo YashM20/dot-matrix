@@ -167,27 +167,35 @@ export function postbuild({ og = true } = {}) {
   if (!og) return
   mkdirSync(join(DIST, 'og', 'widget'), { recursive: true })
   const t1 = performance.now()
-  const jobs: [file: string, card: string][] = [['default', heroOf(boards[0].id)], ...boards.map(b => [b.id, heroOf(b.id)] as [string, string])]
-  for (const [file, card] of jobs) writeFileSync(join(DIST, 'og', `${file}.png`), ogImage(card).png())
-  const t2 = performance.now()
-  // ~0.7 s per image: cached by the renderer's source, the card's golden hashes and the board title the image draws
-  // (as scripts/og.ts finds it), so only changed cards re-render and a renamed board never keeps its old title
+  // ~0.7 s per image: cached by the renderer's source, the card's golden hashes and the board title and card name the
+  // image draws (as scripts/og.ts finds them), so only changed cards re-render and a rename never keeps the old text
   const cache = process.env.OG_CACHE || join('node_modules', '.cache', 'dot480-og'), golden = readGoldens().presets, salt = createHash('sha1').update(OG_SOURCES.map(f => readFileSync(f)).join('\0')).digest('hex')
   mkdirSync(cache, { recursive: true })
   let fresh = 0
+  const imageOf = new Map<string, string>()
   for (const w of widgets) {
     const title = boards.find(b => b.items.some(i => i.id === w.slug))?.title ?? ''
-    const hit = join(cache, `${w.uid}-${ogKey(salt, w.slug, title, golden)}.png`)
+    const hit = join(cache, `${w.uid}-${ogKey(salt, w.slug, `${title}|${w.name}`, golden)}.png`)
     if (!existsSync(hit)) { writeFileSync(hit, ogImage(w.slug).png()); fresh++ }
     copyFileSync(hit, join(DIST, 'og', 'widget', `${w.uid}.png`))
+    imageOf.set(w.slug, hit)
   }
-  console.log(`site: ${jobs.length} board + ${widgets.length} widget OG images (${fresh} rendered, ${widgets.length - fresh} cached) in dist/og/ (${((t2 - t1) / 1000).toFixed(1)} s + ${((performance.now() - t2) / 1000).toFixed(1)} s)`)
+  const t2 = performance.now()
+  // a board's image is ogImage(its hero card), the same call as that card's widget image, so copy it (#544)
+  const jobs: [file: string, card: string][] = [['default', heroOf(boards[0].id)], ...boards.map(b => [b.id, heroOf(b.id)] as [string, string])]
+  let copied = 0
+  for (const [file, card] of jobs) {
+    const to = join(DIST, 'og', `${file}.png`), hit = imageOf.get(card)
+    if (hit) { copyFileSync(hit, to); copied++ } else writeFileSync(to, ogImage(card).png())
+  }
+  console.log(`site: ${widgets.length} widget OG images (${fresh} rendered, ${widgets.length - fresh} cached) + ${jobs.length} board images (${copied} copied from their hero card's) in dist/og/ (${((t2 - t1) / 1000).toFixed(1)} s + ${((performance.now() - t2) / 1000).toFixed(1)} s)`)
 }
 
 /** What a widget OG image depends on besides its card: the OG layout and the raster path. */
 const OG_SOURCES = ['scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts']
-/** A widget OG image's cache key: the OG sources' salt, the card, its board title and its rows in `goldens/<board>.json`. */
-export const ogKey = (salt: string, slug: string, title: string, golden: Goldens): string =>
-  createHash('sha1').update(`${salt}|${slug}|${title}|${JSON.stringify(golden[slug] ?? null)}`).digest('hex').slice(0, 16)
+/** A widget OG image's cache key: the OG sources' salt, the card, the text it draws (board title, card name) and its
+ *  rows in `goldens/<board>.json`. */
+export const ogKey = (salt: string, slug: string, text: string, golden: Goldens): string =>
+  createHash('sha1').update(`${salt}|${slug}|${text}|${JSON.stringify(golden[slug] ?? null)}`).digest('hex').slice(0, 16)
 
 if (/[\\/]scripts[\\/]site[\\/]postbuild\.ts$/.test(process.argv[1] ?? '')) postbuild({ og: !process.argv.includes('--no-og') })

@@ -59,7 +59,8 @@ export async function copyLinkChecks(assert: Assert) {
     const fails: string[] = []
     for (const c of ['refuse', 'none', 'hang'] as const) {
       clip = c
-      const t0 = Date.now(), r = await copyLink('/widget/clock/', { card: 'clock' }), ms = Date.now() - t0
+      // performance.now(): a pond group earlier in the same verify worker may have frozen Date
+      const t0 = performance.now(), r = await copyLink('/widget/clock/', { card: 'clock' }), ms = performance.now() - t0
       if (r.outcome !== 'failed' || said() !== 'copy failed: https://x/widget/clock/' || ms > 3000) fails.push(`${c}: ${r.outcome} "${said()}" ${ms} ms`)
     }
     clip = 'ok'

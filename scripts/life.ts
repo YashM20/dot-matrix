@@ -76,7 +76,11 @@ export async function lifeSnapshot(): Promise<Record<string, string>> {
   return out
 }
 
-export async function lifeChecks(assert: Assert): Promise<void> {
+/** The pond's later suites, each its own module; verify runs them as separate groups (scripts/verify/groups.ts, #544). */
+export const lifeParts = { l2: lifeL2Checks, l3: lifeL3Checks, x1: lifeX1Checks, heal: lifeHealChecks, plankton: lifePlanktonChecks, turing: lifeTuringChecks, dots: pondDotChecks }
+
+/** L1 and the Bun snapshot, then (unless `parts` is false) every suite in `lifeParts`. */
+export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise<void> {
   const load = loadFactor()
   console.log(`  life: load factor ${load.toFixed(2)} (timing budgets scale by it)`)
 
@@ -518,20 +522,22 @@ export async function lifeChecks(assert: Assert): Promise<void> {
     worldReset(W); simReset(sim)
   }
 
-  // ── L2: the ecosystems (scripts/life-l2.ts) ──
-  await lifeL2Checks(assert, pond)
-  // ── L3: polish and interaction depth (scripts/life-l3.ts) ──
-  await lifeL3Checks(assert, pond)
-  // ── X1: pond depth (scripts/life-x1.ts) ──
-  await lifeX1Checks(assert, pond)
-  // ── #90: the hand-off back to the loop after a feed (scripts/life-heal.ts) ──
-  await lifeHealChecks(assert, pond)
-  // ── X-advanced #4: the plankton, Particle Lenia (scripts/life-plankton.ts) ──
-  await lifePlanktonChecks(assert, pond)
-  // ── X-advanced #15: the Turing skin, reaction-diffusion on a growing body (scripts/life-turing.ts) ──
-  await lifeTuringChecks(assert, pond)
-  // ── #246: the board's dot-level fixes (scripts/life-pond-dots.ts) ──
-  await pondDotChecks(assert, pond)
+  if (parts) {
+    // ── L2: the ecosystems (scripts/life-l2.ts) ──
+    await lifeL2Checks(assert, pond)
+    // ── L3: polish and interaction depth (scripts/life-l3.ts) ──
+    await lifeL3Checks(assert, pond)
+    // ── X1: pond depth (scripts/life-x1.ts) ──
+    await lifeX1Checks(assert, pond)
+    // ── #90: the hand-off back to the loop after a feed (scripts/life-heal.ts) ──
+    await lifeHealChecks(assert, pond)
+    // ── X-advanced #4: the plankton, Particle Lenia (scripts/life-plankton.ts) ──
+    await lifePlanktonChecks(assert, pond)
+    // ── X-advanced #15: the Turing skin, reaction-diffusion on a growing body (scripts/life-turing.ts) ──
+    await lifeTuringChecks(assert, pond)
+    // ── #246: the board's dot-level fixes (scripts/life-pond-dots.ts) ──
+    await pondDotChecks(assert, pond)
+  }
 
   // ── determinism across engines (Bun / JSC), when available ──
   {

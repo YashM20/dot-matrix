@@ -240,6 +240,7 @@ try {
   }
   // ── ⌘K palette
   if (run('palette')) {
+  if (!(await js(`!!document.querySelector('.shell')`))) { await open('?board=henry'); await sleep(800) }
   const reopen = async () => { await key('Escape'); await key('k', 2); await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 2000) }
   const rows = () => js(`[...document.querySelectorAll('.pal-item .pal-text')].map(t => t.textContent)`) as Promise<string[]>
   await key('k', 2)
