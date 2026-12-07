@@ -113,8 +113,14 @@ try {
     const before = (await stats(p))!
     await p.js(`(() => { const a = document.querySelector('.ed-insp .dw-code textarea'); a.focus(); a.select() })()`)
     await p.cdp('Input.insertText', { text: 'u * v' }); await p.js('document.activeElement?.blur()')
-    const fresh = await p.waitFor(`(window.__irSandbox?.batches ?? 0) > ${before.batches} && window.__irSandbox.kills === ${before.kills}`, 15000) && await p.waitFor(`(() => { const c = document.querySelector('.ed-frame[data-frame="' + window.__editor?.sel + '"]'); if (!c) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i+1] + d[i+2] > 90) n++; return n > 500 })()`, 15000)
-    check('after an edit the next program gets a fresh worker and draws', fresh, `${JSON.stringify(before)} → ${JSON.stringify(await stats(p))}`)
+    // with the watchdog at 15 ms a busy runner (two probes at once) can kill the new program's first batch, which carries
+    // its points and compiles it; the sandbox then spawns another worker. What must hold is that the edit ends in a live
+    // worker drawing the new program: the frame lights, batches keep going out after that, and the sandbox hasn't given
+    // up. The kills are printed.
+    const fresh = await p.waitFor(`(window.__irSandbox?.batches ?? 0) > ${before.batches} && !window.__irSandbox.failed`, 15000) && await p.waitFor(`(() => { const c = document.querySelector('.ed-frame[data-frame="' + window.__editor?.sel + '"]'); if (!c) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i+1] + d[i+2] > 90) n++; return n > 500 })()`, 15000)
+    const lit = (await stats(p))!
+    const steady = fresh && await p.waitFor(`window.__irSandbox.batches >= ${lit.batches + 3} && !window.__irSandbox.failed`, 10000)
+    check('after an edit the next program gets a fresh worker and draws', fresh && steady, `${JSON.stringify(before)} → lit ${JSON.stringify(lit)} → ${JSON.stringify(await stats(p))}`)
     check('no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
     await p.close()
   }
