@@ -71,7 +71,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them
   ['src/components/BoardPicker*', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'c10', 'chunks']],
-  ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui']],
+  ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady']],
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']], ['src/components/aboutAnchors.ts', ['a11y-keys']],

@@ -26,6 +26,19 @@
   scrollbar-width: none
 }
 
+/* the scrim stops at the page's edge, short of the scrollbar's room the root keeps (src/site/scroll.css): that strip
+   shows the root's background, so it takes the same scrim while a sheet is open. Under reduced motion a browser with
+   scroll timelines shows no scrim (below), so neither does the strip. Phones have no strip. */
+html[data-scroll-lock]:has(.sheet[open]) {
+  background-image: linear-gradient(var(--scrim), var(--scrim))
+}
+
+@supports (animation-timeline: scroll()) {
+  html[data-motion="reduce"][data-scroll-lock]:has(.sheet[open]) {
+    background-image: none
+  }
+}
+
 .sheet::-webkit-scrollbar {
   display: none
 }

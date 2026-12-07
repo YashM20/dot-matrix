@@ -2,7 +2,7 @@
    and the site bar of the blog, the lab and the legal pages (./SiteBar.tsx, its look in ./site-bar.css). Both pages
    load it: src/index.css and ./site-bar.css import it.
    Both bars run edge to edge with their content on the frame's edge (--frame-inset from each side, src/tokens.css),
-   so the brand starts at the same x on every page. From 1024 px they split into three columns: the start (the brand,
+   so the brand starts at the same x on every page. From 1100 px they split into three columns: the start (the brand,
    and a post's section, the legal pair or LIVE DATA), the nav in the middle of the bar, and the end (the controls).
    The nav's place depends on nothing at either end, so the links and the end sit at the same x on every page. Narrower
    screens keep each bar's own row (the app's wraps; phones: src/site/mobile/phone.css, ./site-bar.css), where the
@@ -19,7 +19,9 @@ header.site-bar {
   padding-inline: var(--frame-inset)
 }
 
-@media (min-width: 1024px) {
+/* 1100 px: where the app's end (DISPLAY, THEME, TIME and the icons, about 385 px on a board) fits its half of the bar
+   beside a visitor's nav; any narrower and the nav would give way to it. scripts/site/header-steady.ts checks here */
+@media (min-width: 1100px) {
   /* the end never squeezes its controls: when they need more than their half, the nav gives way */
   header:is(.topbar, .site-bar) {
     display: grid;

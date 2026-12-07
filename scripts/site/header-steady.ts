@@ -5,7 +5,8 @@
  *    palette, the help sheet, the dot shell, a card's MORE menu and the wallpaper maker). Open and closed again, the
  *    page's width, the brand, every header link, the bar's end and the first card keep their x. The help sheet holds
  *    the shared scroll lock (src/site/scroll-lock.ts, the one the phone editor and the HIVE game take) while open.
- *  - `pages` (1280 and 1440; the brand alone at 390, where each bar keeps its phone layout): `/`, a board, a live
+ *  - `pages` (1100, where the shared three-column bar starts, 1280 and 1440; the brand and the page's width alone at
+ *    1024, where each bar keeps its own row, and the brand alone at 390, the phone layout): `/`, a board, a live
  *    board (LIVE DATA joins the bar's start), `/about/`, `/blog/` and a blog post put the brand, each header link and the
  *    bar's end at the same x as on `/` (and the brand at the same height on desktop). A card's page has no top bar: its
  *    top row starts where the brand does.
@@ -133,7 +134,10 @@ const PAGES: [name: string, path: string, ready: string][] = [
 async function pages() {
   const p = await launch(1280, 800, { scrollbars: true, mouse: true, flags: VISITOR })
   try {
-    for (const [W, H, phone] of [[1280, 800, false], [1440, 900, false], [390, 844, true]] as const) {
+    // `full`: the shared three-column bar (src/site/bar/bar-layout.css, from 1100 px); `edge`: each bar's own row, on
+    // the same edge; `phone`: each bar's phone layout, the brand on the same edge
+    for (const [W, H, mode] of [[1100, 800, 'full'], [1280, 800, 'full'], [1440, 900, 'full'], [1024, 768, 'edge'], [390, 844, 'phone']] as const) {
+      const phone = mode === 'phone'
       await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: phone })
       await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: phone, maxTouchPoints: phone ? 5 : 0 })
       let ref: Spot | null = null
@@ -143,12 +147,11 @@ async function pages() {
         console.log(`  ${name}@${W}: brand ${s.brand} (y ${s.brandY}), end ${s.end}, links ${JSON.stringify(s.links)}, root ${s.cw}`)
         assert(`pages: ${name}@${W} is ready with a header`, ok && s.brand !== null)
         if (!ref) { ref = s; continue }
-        // phones keep each bar's own layout: only the brand shares its place there
-        const keys = phone ? (['brand'] as const) : (['cw', 'brand', 'brandY', 'end'] as const)
-        const off = moved(phone ? { ...ref, links: {} } : ref, s, keys)
+        const keys = mode === 'phone' ? (['brand'] as const) : mode === 'edge' ? (['cw', 'brand'] as const) : (['cw', 'brand', 'brandY', 'end'] as const)
+        const off = moved(mode === 'full' ? ref : { ...ref, links: {} }, s, keys)
         assert(`pages: the header on ${name}@${W} sits where it does on /`, !off.length, off.join(', '))
       }
-      if (!phone && ref) {
+      if (mode === 'full' && ref) {
         // a card's page has no top bar: its top row starts on the brand's edge
         const ok = await open(p, 'widget/timer/', READY.widget)
         const s = await spot(p)
