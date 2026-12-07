@@ -51,6 +51,15 @@ export interface Scene {
   exposure?: number
   /** The sun's disc as the cosine of its angular radius: sky rays inside it get `SUN`. Default: no disc. */
   sunDisc?: number
+  /**
+   * A promise about `sd`, for speed only: outside these boxes it never reads under a point's distance to the nearest
+   * one (so the objects lie inside them). Exact SDFs keep it for boxes round their shapes, and so do turns of them and a twist
+   * round y whose box holds the untwisted shape's cylinder round y. Smooth blends and cuts (onion, intersection) read
+   * under the distance: leave it unset. With it the render skips reads that can't change a value: a ray that passes
+   * every box further than its hit test reaches can't hit, and an occlusion probe nearer a plane than every box reads
+   * the plane. Tight boxes (built per frame round what moved) skip the most.
+   */
+  bound?: Box[]
 }
 
 /** A rendered frame: w × h dots, row-major, row 0 at the top. */
@@ -67,6 +76,28 @@ export function rayBox(b: Box, ox: number, oy: number, oz: number, dx: number, d
   out[0] = -Infinity; out[1] = Infinity
   return slab(b[0], b[3], ox, dx, out) && slab(b[1], b[4], oy, dy, out) && slab(b[2], b[5], oz, dz, out) && out[1] >= Math.max(out[0], 0)
 }
+/**
+ * Whether the ray at t in [t0, t1] comes within `m` of a box of `bs` (each grown by m on every side; a point outside
+ * the grown box is further than m from the box).
+ */
+function nearBound(bs: Box[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t0: number, t1: number, m: number, out: number[]): boolean {
+  for (const b of bs) {
+    out[0] = -Infinity; out[1] = Infinity
+    if (slab(b[0] - m, b[3] + m, ox, dx, out) && slab(b[1] - m, b[4] + m, oy, dy, out) && slab(b[2] - m, b[5] + m, oz, dz, out) && out[0] <= t1 && out[1] >= t0) return true
+  }
+  return false
+}
+/** A point's distance to the nearest box of `bs` (0 inside one). */
+function boundDist(bs: Box[], x: number, y: number, z: number): number {
+  let d = Infinity
+  for (const b of bs) {
+    const ex = Math.max(b[0] - x, 0, x - b[3]), ey = Math.max(b[1] - y, 0, y - b[4]), ez = Math.max(b[2] - z, 0, z - b[5])
+    d = Math.min(d, Math.sqrt(ex * ex + ey * ey + ez * ez))
+  }
+  return d
+}
+/** What a `bound` skip leaves for rounding: a read is skipped only when its bound clears the test by this much. */
+const SLACK = 1e-7
 function slab(lo: number, hi: number, o: number, d: number, out: number[]): boolean {
   if (d === 0) return o >= lo && o <= hi
   const u = (lo - o) / d, v = (hi - o) / d
@@ -98,8 +129,22 @@ function keep<T>(list: T[], r: T): T {
   if (list.length > 4) list.pop()
   return r
 }
-/** Drop every kept ray and glow table (a check compares warm frames with cold ones). */
-export function forgetRays(): void { raysKept.length = 0; glowKept.length = 0 }
+/**
+ * A floor or wall dot's lit luma, kept across frames for a scene with `bound`. A plane dot's point, normal, fog and
+ * fog colour come from the camera and the planes alone, and once its occlusion probe reads only the planes (`bound`
+ * clears it) its luma depends on nothing else but the albedo and the shadow. Nearly every plane dot is fully lit or
+ * fully shadowed, so per dot the luma at shadow 0 and 1 is kept (NaN until first use), with the albedo it was lit
+ * with, and the fog amount. Keyed by the glow, the eye, the fog density, the gains and the probe distance.
+ */
+interface Lit { key: string; lum: Float64Array; alb: Float64Array; amt: Float64Array }
+const litKept: Lit[] = []
+function litFor(scene: Scene, glowKey: string, n: number): Lit {
+  const { cam, fog } = scene, g = scene.gain
+  const key = [glowKey, cam.ox, cam.oy, cam.oz, fog.b, fog.height?.[0], fog.height?.[1], g?.[0], g?.[1], g?.[2], scene.occ ?? 0].join(',')
+  return kept(litKept, key) ?? keep(litKept, { key, lum: new Float64Array(2 * n).fill(NaN), alb: new Float64Array(n).fill(NaN), amt: new Float64Array(n).fill(NaN) })
+}
+/** Drop every kept ray, glow and lit table (a check compares warm frames with cold ones). */
+export function forgetRays(): void { raysKept.length = 0; glowKept.length = 0; litKept.length = 0 }
 function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glow {
   const { cam, sun, fog, tmax } = scene, planes = scene.planes ?? [], exposure = scene.exposure ?? 1
   // each plane as its normal and n·eye + h (summed in the order the hit below needs)
@@ -151,18 +196,32 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
   const box: Box = scene.box ?? [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity]
   const albedo = scene.albedo ?? (() => .2), exposure = scene.exposure ?? 1, occD = scene.occ ?? 0
   const sw = scene.shadow.w, smax = scene.shadow.maxt, ssteps = scene.shadow.steps ?? 32
-  const all: Sd3 = planes.length ? (x, y, z) => { let d = sd(x, y, z); for (const p of planes) d = Math.min(d, p[0] * x + p[1] * y + p[2] * z + p[3]); return d } : sd
-  const rd: V3 = new Float64Array(3), nor: V3 = new Float64Array(3), lin: V3 = new Float64Array(3), fc: V3 = new Float64Array(3), span = [0, 0]
-  const rays = raysFor(scene, w, h, aspect)
+  const bound = scene.bound, eps = cam.cell * .4
+  // the objects and the planes: with `bound`, a point further from every box than from a plane reads the plane
+  // (`objects` says whether the last read took `sd`)
+  let objects = true
+  const all: Sd3 = !planes.length ? sd : bound ? (x, y, z) => {
+    let d = Infinity
+    for (const p of planes) d = Math.min(d, p[0] * x + p[1] * y + p[2] * z + p[3])
+    const b = boundDist(bound, x, y, z)
+    objects = !(b > 0 && b > d + SLACK)
+    return objects ? Math.min(sd(x, y, z), d) : d
+  } : (x, y, z) => { let d = sd(x, y, z); for (const p of planes) d = Math.min(d, p[0] * x + p[1] * y + p[2] * z + p[3]); return d }
+  const rd: V3 = new Float64Array(3), nor: V3 = new Float64Array(3), lin: V3 = new Float64Array(3), fc: V3 = new Float64Array(3), span = [0, 0], near = [0, 0]
+  const rays = raysFor(scene, w, h, aspect), lit = bound ? litFor(scene, rays.key, n) : undefined
   for (let k = 0; k < n; k++) {
     // this dot's ray, its fog colour and the nearest plane in front of the eye (raysFor)
     rd[0] = rays.rd[3 * k]; rd[1] = rays.rd[3 * k + 1]; rd[2] = rays.rd[3 * k + 2]
     fc[0] = rays.fc[3 * k]; fc[1] = rays.fc[3 * k + 1]; fc[2] = rays.fc[3 * k + 2]
     let t = rays.t[k], hit = rays.hit[k]
-    // the objects, across the box and short of that plane; the stop test is .4 of the footprint
+    // the objects, across the box and short of that plane; the stop test is .4 of the footprint (eps·t). With `bound`,
+    // a ray that stays further than eps·t1 from every box reads more than that at every step, so it can't hit: skipped
     if (rayBox(box, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], span) && span[0] < t) {
-      const to = sphereTrace(sd, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], Math.max(.01, span[0]), Math.min(t, span[1]), cam.cell * .4, steps, scale)
-      if (to > 0) { t = to; hit = -1 }
+      const t0 = Math.max(.01, span[0]), t1 = Math.min(t, span[1])
+      if (!bound || nearBound(bound, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps * t1 + SLACK, near)) {
+        const to = sphereTrace(sd, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps, steps, scale)
+        if (to > 0) { t = to; hit = -1 }
+      }
     }
     if (hit === -2) {
       f.lum[k] = rays.sky[k] === rays.sky[k] ? rays.sky[k] : (rays.sky[k] = gamma(luma(fc))); f.t[k] = Infinity
@@ -174,18 +233,34 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
     // the shadow ray starts two footprints off the surface and is marched only across the box
     const lift = Math.max(foot * 2, 2e-3), sx0 = px + nor[0] * lift, sy0 = py + nor[1] * lift, sz0 = pz + nor[2] * lift
     // fog first: where it has all but swallowed the point, its shadow can't show, so the shadow ray is skipped
-    let amt = fogAmount(t, fog.b)
-    if (fog.height) amt = Math.min(1, amt + heightFog(t, cam.oy, rd[1], fog.height[0], fog.height[1]))
+    let amt = lit && hit >= 0 ? lit.amt[k] : NaN
+    if (amt !== amt) {
+      amt = fogAmount(t, fog.b)
+      if (fog.height) amt = Math.min(1, amt + heightFog(t, cam.oy, rd[1], fog.height[0], fog.height[1]))
+      if (lit && hit >= 0) lit.amt[k] = amt
+    }
+    // and a face turned from the sun takes no sun light (`outdoorLight` scales the shadow by n·sun, clamped to 0), so
+    // its shadow can't show either
     let sha = 1
-    if (amt < .96 && rayBox(box, sx0, sy0, sz0, sun[0], sun[1], sun[2], span) && span[0] < smax) {
+    if (amt < .96 && nor[0] * sun[0] + nor[1] * sun[1] + nor[2] * sun[2] > 0 && rayBox(box, sx0, sy0, sz0, sun[0], sun[1], sun[2], span) && span[0] < smax) {
       sha = softShadowImproved(sd, sx0, sy0, sz0, sun[0], sun[1], sun[2], Math.max(.02, span[0]), Math.min(smax, span[1]), sw, ssteps, foot * .5)
     }
+    objects = true
     const occ = occD > 0 ? occlusion(all, px, py, pz, nor, occD) : 1
     const id = scene.material ? scene.material(px, py, pz, hit) : 0, alb = albedo(id)
+    f.mat[k] = id; f.t[k] = t
+    // a plane dot whose probe read only the planes, fully lit or fully shadowed: its kept luma (`Lit`)
+    const at = lit && hit >= 0 && !(occD > 0 && objects) && (sha === 0 || sha === 1) ? 2 * k + sha : -1
+    if (at >= 0 && lit!.alb[k] === alb && lit!.lum[at] === lit!.lum[at]) { f.lum[k] = lit!.lum[at]; continue }
     outdoorLight(nor, sun, sha, occ, lin, scene.gain)
     for (let c = 0; c < 3; c++) lin[c] *= alb * exposure
     applyFog(lin, fc, amt)
-    f.lum[k] = gamma(luma(lin)); f.mat[k] = id; f.t[k] = t
+    const lum = gamma(luma(lin))
+    f.lum[k] = lum
+    if (at >= 0) {
+      if (lit!.alb[k] !== alb) { lit!.alb[k] = alb; lit!.lum[2 * k] = lit!.lum[2 * k + 1] = NaN }
+      lit!.lum[at] = lum
+    }
   }
   return f
 }
