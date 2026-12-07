@@ -11,6 +11,7 @@
  * - 03 FLAG: a PBD banner hung from six rings, waving in a gusting wind, folds shaded by their normals; grab it.
  * - 04 JELLY: a shape-matched soft body with eyes; poke it, grab and stretch it.
  * - 05 PIT: dot sprites with a spatial hash; grab one and throw it. Pours in, plays, drains out each loop.
+ * - 06 WIND TUNNEL (#530, `./physics-tunnel.ts`): smoke lines past a wing that stalls; drag to tilt it, tap to puff.
  * Interactive cards must keep their state where the input is: they refuse the sampling worker (one
  * console warning per card), so the app samples them on the main thread.
  */
@@ -30,6 +31,7 @@ import { numberBoard } from '../numbered'
 import { lightSource } from '../../site/light'
 import { minGap } from '../sites'
 import { caption } from '../captions'
+import { physicsTunnel } from './physics-tunnel'
 import { flagPrint } from './physics-flag-print'
 
 const T = layoutFor(TILE)
@@ -484,8 +486,7 @@ export const physicsPit: WidgetPreset = {
 
 /** The board's worlds (tests reset them; see scripts/physics.ts). */
 export const physicsWorlds: World[] = [splashWorld, inkWorld, flagWorld, jellyWorld, pitWorld]
-export const physicsBoard: WidgetPreset[] = numberBoard([physicsSplash, physicsInk, physicsFlag, physicsJelly, physicsPit])
-
+export const physicsBoard: WidgetPreset[] = numberBoard([physicsSplash, physicsInk, physicsFlag, physicsJelly, physicsPit, physicsTunnel])
 /** Read-outs for tests (scripts/physics.ts): splash dot modes, a pit ball, the grabs, total ink. */
 export const physicsProbe = {
   splash(s: Float32Array) {

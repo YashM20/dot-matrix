@@ -63,6 +63,8 @@ export const groups: Group[] = [
   { name: 'c10', ms: 14900, run: async a => (await import('../c10')).c10Checks(a) },
   // C2) physics: worlds, stable fluids, PBD cloth / jelly, particles + spatial hash, the physics board
   { name: 'physics', timing: true, ms: 2700, run: async a => (await import('../physics')).physicsChecks(a) },
+  // #530) WIND TUNNEL: the mapped flow, attract purity, the one red, filled eddies, the wing, clean smoke, drag / tap / keys, reduced motion, frame budget
+  { name: 'physics-tunnel', timing: true, ms: 3000, run: async a => (await import('../physics-tunnel')).tunnelChecks(a) },
   // C4) HIVE game: autopilot reaches the boss, input replay is bit-identical, frame budget
   { name: 'game', timing: true, run: async a => (await import('../game')).gameChecks(a) },
   // #311) CREST: deterministic fixed step, flip = crash, dry tank, attract purity, reduced motion, best score, frame budget
