@@ -100,6 +100,12 @@ By Jean Meeus.
 - Sun (`watch-sun`), board `/watch/`: sunrise and sunset from the solar position, as in the NOAA solar calculator
 - Day and Night (`world-daynight`), board `/world/`: the point under the Sun, from the solar position of chapter 25
 
+### [Aurora above Bear Lake, Alaska (public domain photo)](https://commons.wikimedia.org/wiki/File:Polarlicht_2.jpg)
+
+By US Air Force.
+
+- Aurora (`live-aurora`), board `/live/`: mood only
+
 ### [Better fog](https://iquilezles.org/articles/fog/)
 
 By Inigo Quilez.
@@ -343,6 +349,12 @@ By Inigo Quilez.
 - Oldschool Floor (`os-floor`), board `/oldschool/`: technique
 - Oldschool Star (`os-star`), board `/oldschool/`: technique
 - Oldschool Tunnel (`os-tunnel`), board `/oldschool/`: technique
+
+### [Planetary K-index from the NOAA Space Weather Prediction Center](https://www.swpc.noaa.gov/products/planetary-k-index)
+
+By NOAA SWPC.
+
+- Aurora (`live-aurora`), board `/live/`: data, no endorsement implied
 
 ### [Popcorn images](https://iquilezles.org/articles/popcorns/)
 

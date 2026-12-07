@@ -21,7 +21,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   heartbeat: 'How an AI agent could show its state: thinking, running a tool, waiting, done.',
   sim: 'Fields that live: reaction-diffusion, falling sand and the Game of Life.',
   lock: 'Lock-screen moments: an hourglass, a long-press unlock, a notification, idle.',
-  live: 'Real data: the weather, a now-playing feed and GitHub contributions.',
+  live: 'Real data: the weather, a now-playing feed, GitHub contributions and the aurora from the live Kp index.',
   mirror: 'Your camera as halftone dots, a shadow puppet, and a hand mode that drives every card. Video stays on your device.',
   gpu: 'Up to half a million dots, each computed on the GPU: a plasma and a starfield.',
   surfaces: 'One field on three surfaces: browser, glyph matrix and flip-disc.',

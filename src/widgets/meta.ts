@@ -250,6 +250,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'live-weather': ['The weather now and later today from Open-Meteo, for Tokyo or the place in the link.', 'weather live data'],
   'live-now-playing': ['A now-playing feed with a progress bar.', 'music live data'],
   'live-contribs': ['GitHub contributions for the last year, with your streak.', 'github live data'],
+  'live-aurora': ['Aurora over snowy peaks and a still lake, from the live Kp index. Drag or tap to pick a time in the last three days.', 'aurora northern lights kp space weather noaa live data halftone night'],
   // mirror: camera halftone
   'mirror-camera': ['Your camera as halftone dots. Video stays on your device.', 'camera halftone live'],
   'mirror-shadow': ['Your shadow as a puppet of dots. Video stays on your device.', 'camera shadow live'],
