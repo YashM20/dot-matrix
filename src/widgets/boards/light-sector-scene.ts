@@ -15,7 +15,7 @@
  */
 import type { Field, Layer, Tone } from '../../engine/types'
 import { clamp, hash01, smoothstep } from '../../engine/math'
-import { BOAT_MOAT, DIM, HEAD_MOAT, FAINT, IDLE, LAMP_AT, MID, RED, TOWER_MOAT, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
+import { BOAT_MOAT, DIM, HEAD_MOAT, FAINT, IDLE, LAMP_AT, LANTERN_SIDES, MID, RED, TOWER_MOAT, TX, VALUE, boatLayers, lighthouse } from './light-sector-props'
 
 export const K = 2, COLS = 72, ROWS = 72
 /** Camera: horizon row, centre column, focal length (lattice cells), eye height above the sea. */
@@ -68,7 +68,7 @@ function noise(x: number, y: number, k: number): number {
 const DIST = new Float32Array(COLS * ROWS), FAR = new Float32Array(COLS * ROWS), BANK_Y = new Float32Array(ROWS)
 const SEA_X = new Float32Array(COLS * ROWS), IN_ARC = new Uint8Array(COLS * ROWS)
 for (let y = 0; y < ROWS; y++) {
-  BANK_Y[y] = FOG * (.3 * smoothstep(HOR - 14, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
+  BANK_Y[y] = FOG * (.18 * smoothstep(HOR - 12, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
   for (let x = 0; x < COLS; x++) {
     const i = y * COLS + x
     if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .3 - .3) * Math.exp(-DIST[i] / 12); continue }
@@ -101,7 +101,8 @@ function beamInto(th: number, gain: number) {
     // scatter angle: the beam's direction against the way back to the camera
     const wx = -(LAMP.X + s * dx), wy = EYE - LAMP.Y, wz = -Z, c = (dx * wx + dz * wz) / Math.hypot(wx, wy, wz)
     const fall = Math.exp(-s / 220) * (1 + .3 * Math.exp(-s / 12))
-    const i = y * COLS + x, v = gain * Math.min(1.1, phase(c)) * fall * Math.exp(-2 * (d / r) ** 4) * mist[i]
+    // forward scatter never lifts a beam past its side-on brightness: a beam swinging toward the viewer fades instead
+    const i = y * COLS + x, v = gain * Math.min(1, phase(c)) * fall * Math.exp(-2 * (d / r) ** 4) * mist[i]
     if (v > sky[i]) sky[i] = v
   }
 }
@@ -123,30 +124,35 @@ export function paint(s: SceneState): boolean {
   for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
     mist[y * COLS + x] = Math.max(.3, .85 + FOG * .55 * (noise(x * .09 + drift, y * .16, 1) - .5) + .3 * (noise(x * .22 - drift * 1.6, y * .33, 2) - .5))
   }
-  // a beam pointing straight at the viewer gives way to the glare, so the flash is one round bloom
-  for (const th of s.beams) beamInto(th, 1.6 * (1 - Math.exp(-((angDiff(th, TO_VIEWER) / .9) ** 2))))
-  // the lamp's glare (a halo that steps down the ladder), the wide glow of lit mist round it, the bank on the horizon
-  const core = 1.8 + 5 * g, halo = 3.5 + 5 * g, reach = 4 * halo
+  // a beam pointing straight at the viewer gives way to the glare, so the flash is one round bloom. A beam to the
+  // left leaves the card a few cells out, so only its bright base would show: it stays dim and the front cone leads
+  for (const th of s.beams) beamInto(th, 1.6 * (1 - Math.exp(-((angDiff(th, TO_VIEWER) / .9) ** 2))) * (.4 + .6 * smoothstep(-.3, .2, Math.sin(th))))
+  // the lamp's glare (a halo that steps down the ladder, broken by the mist), the wide glow of lit mist round it, the
+  // bank on the horizon
+  const core = 1.8 + 5 * g, halo = 3.5 + 4 * g, reach = 4 * halo
   for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
     const i = y * COLS + x, d = DIST[i]
     const bank = BANK_Y[y] * Math.max(0, .5 + 1.4 * (noise(x * .06 + drift * .4, y * .2, 3) - .5))
-    const near = d > reach ? 0 : (1.4 + 1.5 * g) * Math.exp(-((d / core) ** 2)) + (.45 + .5 * g) * Math.exp(-d / halo) * mist[i]
+    const near = d > reach ? 0 : ((1.4 + 2.6 * g) * Math.exp(-((d / core) ** 2)) + (.45 + .5 * g) * Math.exp(-d / halo)) * (.25 + .75 * mist[i])
     sky[i] += near + FAR[i] * mist[i] + bank
   }
   for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) { const v = (1 - Math.exp(-1.5 * sky[y * COLS + x])) * (.35 + .65 * smoothstep(TOP, TOP + 6, y)); put(x, y, v, ladder(v)) }
   sea(s)
   land(s)
   const red = boatInSector(s.boat[0], s.boat[1])
-  // the head and the tower keep a one-cell dark edge, so the lighthouse reads against the mist and the headland
-  for (const [x, y] of HEAD_MOAT) put(x, y, 0, NONE)
+  // the head and the tower keep a one-cell dark edge, so the lighthouse reads against the mist and the headland; on
+  // the glass rows a beam leaving the lantern paints through its frame and that edge, so the cone starts at the glass
+  const through = (i: number) => SIDES.has(i) && val[i] >= .45
+  for (const [x, y] of HEAD_MOAT) if (!through(y * COLS + x)) put(x, y, 0, NONE)
   for (const [x, y] of TOWER_MOAT) put(x, y, 0, NONE)
-  for (const [x, y, v, tn] of red ? TOWER_RED : TOWER) put(x, y, v, tn)
-  // a flash blooms over the head too: the glare washes the roof and the gallery, one round bloom, the lamp itself kept
+  for (const [x, y, v, tn] of red ? TOWER_RED : TOWER) if (!through(y * COLS + x)) put(x, y, v, tn)
+  // a flash blooms round the head: the glare in the mist, stepped down the ladder and broken by it; the roof, the
+  // gallery and their dark edge still show inside it
   if (g > .05) {
     const r = core * 2.2
     for (let y = Math.max(TOP, Math.floor(LAMP_AT[1] - r)); y <= Math.min(HOR, LAMP_AT[1] + r); y++) for (let x = Math.max(0, Math.floor(LAMP_AT[0] - r)); x <= Math.min(COLS - 1, LAMP_AT[0] + r); x++) {
       const i = y * COLS + x, v = (1 - Math.exp(-1.5 * sky[i])) * Math.min(1, 1.3 * g)
-      if (v > val[i] && tone[i] !== RED) put(x, y, v, ladder(v))
+      if (v > val[i] && !HEAD_KEEP.has(i)) put(x, y, v, ladder(v))
     }
   }
   // the sea round the hull is cleared on the lattice cells under it, so the boat keeps a dark edge
@@ -156,6 +162,9 @@ export function paint(s: SceneState): boolean {
 }
 
 const TOWER = lighthouse(false), TOWER_RED = lighthouse(true)
+const SIDES = new Set(LANTERN_SIDES.map(([x, y]) => y * COLS + x))
+/** The lighthouse's cells and its dark edge: a flash's bloom paints round them. */
+const HEAD_KEEP = new Set([...TOWER, ...HEAD_MOAT].map(([x, y]) => y * COLS + x))
 function sea(s: SceneState) {
   const t = s.t
   for (let y = HOR + 1; y < ROWS; y++) {
@@ -174,11 +183,11 @@ function sea(s: SceneState) {
       else put(x, y, v, v < .45 ? FAINT : v < .62 ? MID : IDLE)
     }
   }
-  // the shoal: broken white water in the red arc, the reason for the sector
+  // the shoal: a little broken water in the red arc, the reason for the sector, kept quiet among the red crests
   const [sx, sy] = proj(1.3, 0, 20)
   for (let y = Math.round(sy) - 1; y <= Math.round(sy) + 2; y++) for (let x = Math.round(sx) - 7; x <= Math.round(sx) + 7; x++) {
     const e = ((x - sx) / 7.5) ** 2 + ((y - sy - .5) / 2.2) ** 2, n = noise(x * .6 + t * .9, y * .9, 6)
-    if (e < 1 && n > .4 + e * .3) put(x, y, .55 + .35 * n, n > .7 ? VALUE : IDLE)
+    if (e < 1 && n > .55 + e * .3) put(x, y, .45 + .25 * n, n > .75 ? IDLE : MID)
   }
 }
 
@@ -189,8 +198,8 @@ const LAND = Array.from({ length: COLS }, (_, x) => {
   return Math.min(Math.round(top), HOR + 1)
 })
 function land(s: SceneState) {
-  // a solid landform: every cell lit, shaded by a slow rock texture; the lamp lights the crest near the tower and the
-  // slope's face toward the sea, the far side and the foot fall into shadow
+  // a dark landform: a lit crest, then a body of small dots broken by a slow rock texture, darker than the fog and
+  // the sea round it; the lamp lights the crest near the tower and the slope's face toward the sea
   for (let x = 0; x < COLS; x++) {
     const top = LAND[x]
     // a dark rim above the land: its outline against the mist
@@ -198,9 +207,13 @@ function land(s: SceneState) {
     for (let y = top; y <= HOR + 1 && y < ROWS; y++) {
       const depth = y - top, n = noise(x * .35, y * .5, 7), near = Math.exp(-Math.abs(x - TX) / 12) * (.7 + .3 * s.glare)
       const slope = x > 25 ? .25 : 0, lit = clamp(near * (1 - depth / 6) + slope * (1 - depth / 4) + (n - .5) * .3)
-      put(x, y, depth === 0 ? .8 : .62 + .2 * n, depth === 0 ? (lit > .5 ? IDLE : MID) : lit > .55 ? MID : FAINT)
+      if (depth === 0) put(x, y, .8, lit > .5 ? IDLE : MID)
+      else if (n < .3) put(x, y, 0, NONE)
+      else put(x, y, .5 + .2 * n, lit > .6 ? MID : FAINT)
     }
   }
+  // a dark waterline under the headland: land and sea stay apart
+  for (let x = 0; x < COLS && LAND[x] <= HOR; x++) put(x, HOR + 2, 0, NONE)
 }
 
 const at = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + Math.round(u * (COLS - 1))

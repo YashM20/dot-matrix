@@ -41,6 +41,18 @@ export const HEAD_MOAT: [number, number][] = (() => {
   }
   return out
 })()
+/**
+ * The lantern room's sides on the glass rows: the glazing frame and the dark outline beyond it, both sides. A beam
+ * leaving through them paints over them (the scene keeps the brighter), so the cone starts at the glass.
+ */
+export const LANTERN_SIDES: [number, number][] = (() => {
+  const out: [number, number][] = [], w = HEAD[0].length, x0 = TX - (w - 1) / 2
+  HEAD.forEach((row, j) => {
+    const g = row.indexOf('g'), l = row.lastIndexOf('g')
+    if (g >= 0) for (const x of [g - 1, g, l, l + 1]) out.push([x0 + x, TOP_ROW + j])
+  })
+  return out
+})()
 /** Tower rows below the head: half width per row (cells) and its day-mark band (0 white, 1 dark). */
 const TOWER_FROM = TOP_ROW + HEAD.length, TOWER_TO = 40
 /** One lit cell of a prop: lattice cell, value, and its tone code (the scene's ladder). */

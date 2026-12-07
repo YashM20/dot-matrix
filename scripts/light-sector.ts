@@ -5,11 +5,13 @@
  *   is in the arc; the red stays a light share of the card.
  * - The flash: FL(2) 10S shows two glare peaks per 10 s period; FL 5S one per 5 s; FL(3) 15S three per 15 s.
  * - The cone: in the still the beam lies across the sky as a cone of lit mist, with dark mist beside it (not a bar
- *   by the lantern in an even haze).
+ *   by the lantern in an even haze); the back panel's beams, cut off at the card's edge, stay dimmer than its base.
  * - Input: moving the pad hands the boat to the visitor, who glides it there from where the lap had it; a lantern press
  *   (its rising edge, with the press or focus) steps the pattern once, a held press doesn't repeat, a caller drawing
  *   the defaults never counts as a press; the label shows the pattern; a t = 0 probe changes nothing.
  * - Reduced motion: a still (t doesn't move it), the beam at the picked heading; input moves the boat at once.
+ * - A caller on its own clock (a video export from t = 0, no `ctx.grid`) draws the visitor's boat and pattern and
+ *   leaves them alone, and the host's next frame carries on.
  * - The bay keeps the whole boat on the card and below the horizon.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`sectorChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/light-sector.ts`.
@@ -26,7 +28,8 @@ import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const draw = withChrome(card), pitch = card.grid.pitch ?? 2.25
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, ...extra, data: { ...card.defaults, ...extra.data } })
+/** A host frame (DotCanvas sends the grid); `bare` drops it, as the export and wallpaper sources call the card. */
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}, bare = false): WidgetContext => ({ t, ...(!bare && { grid: card.grid }), ...extra, data: { ...card.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(draw(ctxOf(t, extra)), card.grid, card.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const lit = (d: DotInstance[]) => d.filter(x => x.r > 0 && x.opacity > 0)
@@ -104,6 +107,19 @@ export function sectorChecks(assert: Assert) {
   const label = draw(ctxOf(1.45)).some(l => l.field.text === PATTERNS[2].text)
   assert('sector: Enter on the focused lantern steps it again, and the label shows the pattern', sectorState().pattern === 2 && label)
 
+  // ── a video export: its own clock from t = 0, no grid, while the visitor has the boat and a pattern ──
+  resetSector()
+  frame(29.95)
+  for (let k = 0; k < 40; k++) frame(30 + k * .05, { data: { bx: .9, by: .2 } })
+  frame(32.05, { data: { bx: .9, by: .2, lamp: 1 }, pressed: 'lamp' }); frame(32.1, { data: { bx: .9, by: .2 }, pressed: 'lamp' })
+  const mine = sectorState()
+  let shown = 0
+  for (let k = 0; k < 48; k++) if (draw(ctxOf(k / 24, { data: { bx: .9, by: .2 } }, true)).some(l => l.field.text === PATTERNS[mine.pattern].text)) shown++
+  const after = sectorState()
+  frame(32.15, { data: { bx: .9, by: .2 } })
+  assert('sector: a video export from t = 0 shows the visitor pattern and leaves the boat and pattern alone', mine.own && mine.pattern === 1 && shown === 48 && after.own && after.pattern === 1 && Math.hypot(after.pos[0] - mine.pos[0], after.pos[1] - mine.pos[1]) < 1e-9 && sectorState().own,
+    `own ${after.own}, pattern ${after.pattern}, shown ${shown}/48`)
+
   // ── reduced motion ──
   resetSector()
   const rm = { reducedMotion: true }
@@ -114,6 +130,11 @@ export function sectorChecks(assert: Assert) {
   const cone = [20, 40, 60, 80, 100].map(d => proj(LAMP.X + d * Math.sin(STILL_H), LAMP.Y, LAMP.Z + d * Math.cos(STILL_H)).map(Math.round))
   const axis = cone.filter(([x, y]) => toneAt(x, y) >= 2 && toneAt(x, y) <= 4).length, beside = cone.filter(([x, y]) => toneAt(x, y - 8) <= 1).length
   assert('sector: the still shows the cone across the sky, lit on its axis and dark beside it', axis === cone.length && beside === cone.length, `${axis}/${beside} of ${cone.length}`)
+  // the back panel's beams, cut off by the card's left edge, stay dimmer than the front cone's base (no white bar)
+  let rear = 0, front = 0
+  for (let y = 5; y <= LAMP_AT[1] + 1; y++) for (let x = 0; x < LAMP_AT[0] - 6; x++) rear = Math.max(rear, toneAt(x, y))
+  for (let y = LAMP_AT[1] - 1; y <= LAMP_AT[1] + 3; y++) for (let x = LAMP_AT[0] + 5; x <= LAMP_AT[0] + 10; x++) front = Math.max(front, toneAt(x, y))
+  assert('sector: the back beams stay dimmer than the front cone at the lantern', rear <= 3 && rear < front, `back ${rear}, front ${front}`)
   frame(0, { ...rm, data: { bx: .1, by: .9 } })
   const snap = sectorState().pos
   assert('sector: under reduced motion input moves the boat at once', Math.abs(snap[0] - (BAY.x0 + .1 * (BAY.x1 - BAY.x0))) < 1e-6)

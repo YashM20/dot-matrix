@@ -18,7 +18,10 @@
  * boat and the pattern, frame by frame.
  *
  * The boat and the pattern are card state on the main thread: the worker build resolves this module to
- * `./light-sector-worker-stub.ts` (vite.config.ts `mainThreadOnly`), so the worker never samples it.
+ * `./light-sector-worker-stub.ts` (vite.config.ts `mainThreadOnly`), so the worker never samples it. Only the host's
+ * own frames (they carry `ctx.grid`, as DotCanvas sends them) move that state. A caller on its own clock, a video
+ * export or the wallpaper maker counting from t = 0, draws the visitor's boat and flash pattern as they stand and
+ * changes nothing, so it can't wipe them.
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
@@ -107,7 +110,7 @@ const BAY_BOX: [number, number, number, number] = [2 * BAY.x0, 2 * BAY.y0, 2 * (
 let drawn: [number, number] = [0, 0]
 export function sectorLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing
-  input(ctx, still)
+  if (ctx.grid) input(ctx, still)
   const t = still ? 0 : ctx.t, [bob, pitch] = still ? [0, 0] : ride(t)
   const [bx, by] = S.own ? S.pos : still ? toBay(HOME.bx, HOME.by) : lap(t)
   const { beams, glare } = beamsAt(t, still)
