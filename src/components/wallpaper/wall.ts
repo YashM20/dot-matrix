@@ -128,7 +128,7 @@ export interface WallFrame { back: DotInstance[]; card: DotInstance[] }
 export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan): ClipSource & { parts: (t: number) => WallFrame } {
   const style = scaledStyle(card.style, p.k), grid = { ...card.grid, pitch: p.pitch }
   const empty = emptyGrid(p, card.style, card.grid.pitch ?? theme.gridPx, theme)
-  const own = (t: number) => shift(sampleLayers(card.layers({ t, data: card.data }), grid, style, theme), p.x, p.y)
+  const own = (t: number) => shift(sampleLayers(card.layers({ t, data: card.data, pure: true }), grid, style, theme), p.x, p.y)
   // a cleared cell: the surface over its empty dot, half a pixel wider for the dot's soft edge
   const clear = (i: number): DotInstance => ({ ...empty.inner[i], r: empty.inner[i].r + .5, color: theme.surface })
   const patterns = new WeakMap<object, CanvasPattern | null>()

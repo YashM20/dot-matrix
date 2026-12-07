@@ -14,7 +14,7 @@ import { dla, type Dla } from '../../engine/algo/dla'
 import { fbm2 } from '../../engine/noise/gradient'
 import { hash01 } from '../../engine/math'
 import type { Layer } from '../../engine/types'
-import { layer, type WidgetContext, type WidgetPreset } from '../types'
+import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { cite, LIGHT_DEFAULTS, matLight, once, T, tile, type Pt } from './materials-shared'
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
@@ -89,7 +89,7 @@ export const matIce: WidgetPreset = {
   controls: [{ key: 'k', kind: 'button', box: [0, 12, 144, 132], label: 'Breathe on the glass' }],
   layers: ctx => {
     mainThread('mat-ice')
-    const g = iceGeo(), s = worldAt(iceWorld(), ctx.t, tapInput(ctx)), { k, live } = iceCount(ctx.t, g.n)
+    const g = iceGeo(), s = worldAt(iceWorld(), ctx.t, tapInput(ctx), pureDraw(ctx)), { k, live } = iceCount(ctx.t, g.n)
     const L = matLight(ctx, { torch: { height: 30, falloff: 160 } }), melt = ICE.breath * Math.min(1, s[2]), m2 = melt * melt
     const point = !Array.isArray(L), at = point ? (L as { at: Vec3 }).at : null, dir = point ? null : L as Vec3
     const groups: Record<'faint' | 'mid' | 'idle' | 'value' | 'active', Pt[]> = { faint: [], mid: [], idle: [], value: [], active: [] }

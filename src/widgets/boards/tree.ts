@@ -21,7 +21,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer, Tone } from '../../engine/types'
-import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { caption } from '../captions'
 import { pad2 } from '../numbered'
 import { circle, marching, ui } from '../dot-controls'
@@ -112,7 +112,9 @@ export const treeControls: Control[] = TIPS.map((_, k) => {
 })
 
 export function treeLayers(ctx: WidgetContext): Layer[] {
-  input(ctx)
+  // a pure draw (#565: describe(), an export, X-ray) draws the splits as they stand and keeps nothing
+  const live = !pureDraw(ctx)
+  if (live) input(ctx)
   const still = !!ctx.reducedMotion, lt = still ? SETTLED : loopTime(ctx.t), shows: Shown[] = []
   let newest: Shown | null = null, newestAge = Infinity
   timelines.forEach((tl, k) => {
@@ -122,7 +124,7 @@ export function treeLayers(ctx: WidgetContext): Layer[] {
     shows.push(s)
     if (a < newestAge) { newestAge = a; newest = s }
   })
-  S.splits = S.splits.filter(sp => {
+  const kept = S.splits.filter(sp => {
     const ph = splitPhase(sp, ctx.t, still)
     if (!ph) return false
     const s: Shown = { tl: sp.tl, sprigs: sp.sprigs, shown: shownOf(sp.tl, ph[0]), tone: ph[1] }
@@ -130,6 +132,7 @@ export function treeLayers(ctx: WidgetContext): Layer[] {
     if (ctx.t - sp.t0 <= newestAge && ph[1] !== 'faint') { newestAge = ctx.t - sp.t0; newest = s }
     return true
   })
+  if (live) S.splits = kept
   // one timeline is the newest: it alone draws in `value` and carries the red tip
   for (const s of shows) if (s.tone === 'value' && s !== newest) s.tone = 'idle'
   if (newest) (newest as Shown).tone = 'value'

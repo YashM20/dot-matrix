@@ -27,7 +27,8 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 const card = withChrome(treeTimelines), active = dot480.dotActive, value = dot480.value
 let tips = 0, tipAt: [number, number] = [0, 0]
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => {
-  const layers = card({ t, ...extra, data: { ...treeTimelines.defaults, ...extra.data } })
+  // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
+  const layers = card({ t, grid: treeTimelines.grid, ...extra, data: { ...treeTimelines.defaults, ...extra.data } })
   const tl = layers.filter(l => l.tone === 'active' && l.size === RED && l.sites?.length === 1)
   tips = tl.length
   if (tl.length) tipAt = tl[0].sites![0]

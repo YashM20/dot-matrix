@@ -20,7 +20,7 @@ import type { Control } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { pick } from '../../engine/interaction/controls'
 import { textOf } from '../../data/text'
-import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { FORM, L2, receiptOf, type Receipt } from './desk-receipt'
 import { HOME, planOf, printAt } from './desk-print'
@@ -50,9 +50,10 @@ export function resetDesk() {
   Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false }, stillKey: '' })
   S.typedOn.clear(); S.drags.clear(); S.taps.clear(); S.forms.clear()
 }
-/** The receipt on form k, read from the device the first time it is needed. */
-const formAt = (k: number): Receipt => {
+/** The receipt on form k, read from the device the first time it is needed. `keep` false (a pure draw) reads it and keeps nothing. */
+const formAt = (k: number, keep = true): Receipt => {
   let r = S.forms.get(k)
+  if (!r && !keep) return receiptOf(visitNow(ID, S.typedOn.get(k) ?? ''))
   if (!r) {
     r = receiptOf(visitNow(ID, S.typedOn.get(k) ?? ''))
     S.forms.set(k, r)
@@ -157,17 +158,22 @@ const latLayer = (oy: number): Layer => {
 }
 
 export function deskLayers(ctx: WidgetContext): Layer[] {
-  input(ctx)
+  // a pure draw (#565: describe(), an export, X-ray) draws the paper as it stands and keeps nothing, not even a receipt read
+  const live = !pureDraw(ctx), form = (k: number) => formAt(k, live)
+  if (live) input(ctx)
   const still = !!ctx.reducedMotion && !ctx.playing, t = ctx.t
   // the still receipt is read again when the visit it printed has moved on (the card opened again, another board seen)
-  if (still && !S.own) { const key = visitKey(); if (key !== S.stillKey) { S.stillKey = key; S.forms.clear() } }
+  if (live && still && !S.own) { const key = visitKey(); if (key !== S.stillKey) { S.stillKey = key; S.forms.clear() } }
   let { k, u } = where(t, still)
-  // a queued receipt starts as soon as this one is out
-  if (!still && S.queue && u >= planOf(formAt(k)).end) { begin(k + 1, t - (u - planOf(formAt(k)).end)); ({ k, u } = where(t, false)) }
-  const r = formAt(k), st = printAt(r, u), hx = st.head
+  // a queued receipt starts as soon as this one is out (a pure draw only looks ahead to it)
+  if (!still && S.queue && u >= planOf(form(k)).end) {
+    const t0 = t - (u - planOf(form(k)).end)
+    if (live) { begin(k + 1, t0); ({ k, u } = where(t, false)) } else { k += 1; u = t - t0 }
+  }
+  const r = form(k), st = printAt(r, u), hx = st.head
   const tearing = Math.max(0, ...[...S.drags.values()].map(d => Math.min(1, d.dy / TEAR_DY)))
   const fade = still || !Number.isFinite(S.cutAt) ? 1 : Math.min(1, (t - S.cutAt) / GONE)
-  paint({ k, st, forms: j => (j >= k - 2 && j <= k ? formAt(j) : undefined), cut: S.cut, cutFrom: S.cutFrom, fade, tearing }, hx)
+  paint({ k, st, forms: j => (j >= k - 2 && j <= k ? form(j) : undefined), cut: S.cut, cutFrom: S.cutFrom, fade, tearing }, hx)
   const oy = latOrigin(st.feed)
   const words = Object.assign(cellField, { text: r.text })
   const clock = still ? 0 : t

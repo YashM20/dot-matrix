@@ -6,11 +6,11 @@
  * goldens and films are stable; a scratch takes that card live until it is left alone through a loop wrap.
  * One red on the board: the regrowth front on the first card (cells whose alpha rose over the last 8 steps).
  */
-import { ncaAliveCount, ncaErase, ncaDamage, ncaSeed, ncaGrowth, ncaLift, ncaMapField, ncaModel, ncaPhase, ncaRun, ncaRunAt, ncaScratch, ncaStepAt, type NcaGrid, type NcaRun } from '../../engine/nca'
+import { ncaAliveCount, ncaErase, ncaDamage, ncaSeed, ncaGrowth, ncaLift, ncaMapField, ncaModel, ncaPhase, ncaRun, ncaRunAt, ncaRunPeek, ncaScratch, ncaStepAt, type NcaGrid, type NcaRun } from '../../engine/nca'
 import type { Field, Layer } from '../../engine/types'
 import type { Control } from '../../engine/context'
 import { lizardNca } from '../../assets/nca/lizard'
-import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetCredit, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetCredit, type WidgetPreset } from '../types'
 import { railFooter } from '../captions'
 
 const T = layoutFor(TILE)
@@ -86,8 +86,10 @@ export const healMirror: WidgetPreset = {
   id: 'heal-mirror', name: 'Heal Mirror', label: 'HEAL  SCRATCH ME', ...tile, credit,
   controls: scratchPad('Scratch the lizard with the pointer or the arrow keys'), defaults: { sx: .5, sy: .5 },
   layers: ctx => {
-    scratch(heroRun, ctx)
-    const g = ncaRunAt(heroRun, ctx.t), front = ncaGrowth(heroRun, growth)
+    // a pure draw (#565: describe(), an export, X-ray) reads the lizard as it stands and scratches nothing
+    const pure = pureDraw(ctx)
+    if (!pure) scratch(heroRun, ctx)
+    const g = pure ? ncaRunPeek(heroRun, ctx.t) : ncaRunAt(heroRun, ctx.t), front = ncaGrowth(heroRun, growth)
     const frontField = ncaMapField(g, (c, i, x, y) => front[y * W + x] > .3 && c[i] > .1 ? Math.min(1, c[i]) : 0)
     const step = heroRun.live ? 'LIVE' : pad(ncaStepAt(heroRun, ctx.t) - heroRun.start)
     return [...body(g, front), layer(on(frontField), 'active'), ...footer(heroRun, ctx.t, `STEP ${step}`, `HEAL ${pad(healPct(g), 3)}%`)]

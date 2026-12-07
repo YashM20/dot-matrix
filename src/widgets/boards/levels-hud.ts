@@ -21,7 +21,7 @@
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { smoothstep } from '../../engine/math'
-import { TILE, layer, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { reducedMotion } from '../../site/motion'
 import type { CityView } from './levels-hud-city'
 import { AIR, EYE, type Air, brackets, burst, energyCorner, eyeLayer, headingCorner, lockCorner, reticle, ringLayers, targetCorner, targetLayers, type Target } from './levels-hud-draw'
@@ -210,9 +210,11 @@ function start(t: number, from: Frame) {
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function frame(ctx: WidgetContext): Layer[] {
   if (IN_WORKER) throw new Error('the LOCK-ON card keeps its live game on the main thread')
-  const t = ctx.t, rm = !!ctx.reducedMotion || reducedMotion()
-  if (ctx.reducedMotion && !ctx.playing) {
-    // a still (also every describe()): no clock. A press starts play, which waits for the host's clock
+  const t = ctx.t, rm = !!ctx.reducedMotion || reducedMotion(), still = !!ctx.reducedMotion && !ctx.playing
+  // a pure draw (#565: describe(), an export, X-ray) shows the game as it stands: a held press starts nothing there
+  if (pureDraw(ctx)) return draw(S.mode === 'play' ? playFrame(S.lastT) : attractFrame(still ? STILL_T : t), still || rm)
+  if (still) {
+    // a still: no clock. A press starts play, which waits for the host's clock
     const r = read(ctx, 0), press = r.hold && !S.pressedStill
     S.pressedStill = r.hold
     if (press && S.mode !== 'play') { start(t, attractFrame(STILL_T)); S.wait = true }

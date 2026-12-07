@@ -13,6 +13,7 @@ This file only holds things that would break the project if an agent guessed wro
 - Quantize UI dot sizes (`{grid.quantizeSteps}`); only photos skip quantization.
 - `src/engine/` stays framework-free — no React, no UI library, no new npm dependency, ever. It's plain TypeScript + browser Canvas/SVG/WebGL2 APIs only. New deps (if truly needed) only go in the app-level `package.json` for playground UI code (`src/components/playground/`), never for anything under `src/engine/`.
 - Dot roundness = squircle exponent (`cornerRoundness` → `n = 2 + 30r²`), not a radius enum. Don't reintroduce shape presets.
+- A card with state of its own changes it only on live frames. When `pureDraw(ctx)` is true (`describe()`, exports, X-ray, goldens), it draws that state as it stands and changes nothing; `scripts/verify/card-state.ts` checks every card (#565).
 - Renderer choice (`svg` / `canvas` / `webgl`) is decided by dot count, animation and GPU-tagged layers, not by convenience — check the rules in `DESIGN.md` before hardcoding one.
 
 ## The site
