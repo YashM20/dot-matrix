@@ -27,10 +27,10 @@ type Pt = [number, number]
 export const auroraSource = kpSource()
 
 /** The strip: one dot column per slot, `BAR_GAP` cells apart from `BAR_X0`; dots `BAR_PITCH` apart up from `BAR_BASE`. */
-const BAR_X0 = 3.5, BAR_GAP = (140.5 - BAR_X0) / (KP_SLOTS - 1), BAR_BASE = 127.5, BAR_PITCH = 2.25, BAR_H = 13.5
+const BAR_X0 = 3.5, BAR_GAP = (140.5 - BAR_X0) / (KP_SLOTS - 1), BAR_BASE = 127.5, BAR_PITCH = 2.25, BAR_H = 11.25
 /** The scrub surface: the scene and the strip. */
 const BOX: [number, number, number, number] = [0, Y0, 144, BAR_BASE + 2 - Y0]
-const STRIP_TOP = BAR_BASE - BAR_H - 2, READ_Y = 98
+const STRIP_TOP = BAR_BASE - BAR_H - 2, READ_Y = 104.5
 const LAST = KP_SLOTS - 1
 /** Pointer column → slots back from now (0 = the latest), on the strip's columns. */
 const backAt = (x: number) => Math.round(LAST - clamp((x - BAR_X0) / (BAR_GAP * LAST)) * LAST)
@@ -119,8 +119,8 @@ function frame(ctx: WidgetContext): Layer[] {
   const out: Layer[] = [...skyLayers()]
   // the readout under the lake: Kp and its level; the label row says when
   out.push(
-    layer(T.big(`KP ${digit}${sign}`, 1, READ_Y, { lattice: 1.6 })),
-    layer(T.big(levelOf(readKp), 143, READ_Y + 2, { lattice: 1.15, align: 'right' }), readKp >= 4.67 ? 'value' : 'idle'),
+    layer(T.big(`KP ${digit}${sign}`, 1, READ_Y, { lattice: 1.45 })),
+    layer(T.big(levelOf(readKp), 143, READ_Y + 1.8, { lattice: 1.1, align: 'right' }), readKp >= 4.67 ? 'value' : 'idle'),
     layer(T.text(slotTime(data.kpEnd ?? 0, read), 143, 0, { align: 'right' }), read === 0 ? 'idle' : 'value'),
   )
   out.push(...strip(data, back, peek))
@@ -144,10 +144,10 @@ function strip(data: Record<string, number>, back: number, peek: number): Layer[
   }
   return [
     layer(T.dots(guides, .8), 'faint'),
-    layer(T.dots(rest, 1.3), 'faint'),
-    layer(T.dots(storm, 1.3), 'mid'),
-    layer(T.dots(hover, 2), 'idle'),
-    layer(T.dots(on, 2.2), 'value'),
+    layer(T.dots(rest, 1.15), 'faint'),
+    layer(T.dots(storm, 1.15), 'mid'),
+    layer(T.dots(hover, 1.6), 'idle'),
+    layer(T.dots(on, 1.8), 'value'),
   ]
 }
 
