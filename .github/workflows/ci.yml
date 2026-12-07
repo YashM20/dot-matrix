@@ -69,8 +69,8 @@ jobs:
 
   # Card state (#565, scripts/verify/card-state.ts): every card that animates or takes input runs its live frames twice
   # in two child processes, once with describe(), an export, X-ray and the GPU probe in between, and the frames must
-  # match. About 60 s (80 s with setup), so it runs beside the verify parts instead of inside one; the job stops at
-  # about 3x that.
+  # match, with every held key and control pressed across the breaks (#570). About 45 s (60 s with setup), so it runs
+  # beside the verify parts instead of inside one; the job stops at about 4x that.
   card-state:
     name: card state
     runs-on: ubuntu-latest

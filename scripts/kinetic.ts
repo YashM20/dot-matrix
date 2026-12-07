@@ -19,7 +19,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import { withChrome, type WidgetPreset } from '../src/widgets'
 import { kineticBoard, meltDrops } from '../src/widgets/boards/kinetic'
 import { REST, latticeFor } from '../src/widgets/boards/kinetic-kit'
-import { FLAP_LINES } from '../src/widgets/boards/kinetic-flap'
+import { FLAP_LINES, resetFlap } from '../src/widgets/boards/kinetic-flap'
 import { sampleCard, type CtxExtra } from './lib/cards'
 import { detLint } from './lib/detLint'
 import { fmtLoaded, medianLoaded } from './lib/load'
@@ -123,6 +123,8 @@ export function kineticChecks(assert: Assert): void {
     const settledNew = sampleCard(flap, 0, flap.style, undefined, { ...ix, data: edited })
     const same = (a: typeof end, b: typeof end) => JSON.stringify(a.filter(d => onScreen(d.y))) === JSON.stringify(b.filter(d => onScreen(d.y)))
     assert('kinetic: a flap edit flips the module on its own (red leaf) and lands on the new character', mid.some(d => d.color === dot480.dotActive) && same(end, settledNew) && wordOf(edited) !== DEFAULT_WORD, `${wordOf(edited)}`)
+    // the edit and the first tap stay in FLAP's module state: later checks in this process start from a fresh card
+    resetFlap()
     // #535: the board's other rows swap to their next line and back; every flip lands before the next swap and the loop's end
     const lands = Object.entries(FLAP_LINES).map(([k, l]) => {
       const last = (from: number[], to: number[], at: number) => Math.max(...from.map((a, m) => at + m * FLAP.stagger + flapSteps(a, to[m]) * FLAP.flip))

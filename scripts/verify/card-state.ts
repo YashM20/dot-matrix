@@ -102,7 +102,7 @@ export async function cardStateChecks(assert: Assert): Promise<void> {
     if (k >= 0) moved.push(`${id} (frame ${k})`)
   }
   const only = !!process.env.CARD_STATE_ONLY
-  assert(`#565 #570 card state: describe(), exports, X-ray and the GPU probe change no card's live frames, with every held key and control pressed across them (${ids.length} cards and forms)`, (only || ids.length > 100) && moved.length === 0, moved.join(', ') || `${ids.length} cards`)
+  assert(`#565 #570 card state: describe(), exports, X-ray and the GPU probe change no card's live frames, with every held key and control pressed across them (${ids.length} cards and forms)`, (only ? ids.length > 0 : ids.length > 100) && moved.length === 0, moved.join(', ') || `${ids.length} cards`)
 }
 
 if (process.argv[2] === '--child') await child(process.argv[3] === 'broken', Number(process.argv[4] ?? 0))

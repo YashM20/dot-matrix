@@ -107,6 +107,8 @@ function moduleCells(out: Cell[], s: FlapState, x0: number, y0: number, ink: Ton
 // (#565: describe(), an export, X-ray) reads them as they stand and records, drops and forgets nothing (#570).
 let seen: number[] | undefined, seenT = -Infinity, tapped = false
 const edits: ({ from: number; since: number } | undefined)[] = []
+/** Forget every edit and the first tap (a fresh page, and the checks). */
+export function resetFlap() { seen = undefined; seenT = -Infinity; tapped = false; edits.length = 0 }
 const interacting = (ctx: WidgetContext) => !ctx.reducedMotion && (ctx.hover !== undefined || ctx.focus !== undefined || ctx.pressed !== undefined || !!ctx.pointers?.length)
 function editStates(slots: number[], ctx: WidgetContext): (m: number) => FlapState | undefined {
   const pure = pureDraw(ctx)
