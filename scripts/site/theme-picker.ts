@@ -353,7 +353,8 @@ try {
   const pickVite = async () => {
     await click(btn.x, btn.y)
     await waitFor('!!document.querySelector(".theme-pop [data-accent=vite]")', 3000)
-    return await js(`(() => { const n = window.__vt.length; document.querySelector('.theme-pop [data-accent=vite]').click(); return { now: document.documentElement.dataset.accent, vt: window.__vt.length - n } })()`) as { now: string; vt: number }
+    // `now` right after the click (an instant switch has landed); the wipe starts a frame after the click (#578), so count it then
+    return await js(`(async () => { const n = window.__vt.length; document.querySelector('.theme-pop [data-accent=vite]').click(); const now = document.documentElement.dataset.accent; await new Promise(r => requestAnimationFrame(() => setTimeout(r, 50))); return { now, vt: window.__vt.length - n } })()`) as { now: string; vt: number }
   }
   await open('/')
   await waitFor('!!document.querySelector(".dot-card")', 4000)

@@ -36,3 +36,17 @@
     height: 22px
   }
 }
+
+/* the live region that says a pick is applying (#578, SwitchBusy.tsx): read, never seen. The legal pages have no other
+   copy of this rule (the app's is in src/site/app/a11y.css, the essay's in essay.css) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0
+}
