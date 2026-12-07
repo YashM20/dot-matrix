@@ -10,6 +10,14 @@
 .post-line { font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute); margin: 0 0 var(--space-5) }
 .post-line a { color: var(--label) }
 .post-line a:hover, .post-line a:focus-visible, .post-line a:active { color: var(--value) }
+.post-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin: 0 0 var(--space-2); font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute) }
+.post-crumbs li + li::before { content: "/"; margin-right: var(--space-2) }
+.post-crumbs li[aria-current] { text-transform: uppercase; overflow-wrap: anywhere }
+.post-crumbs a { color: var(--label) }
+.post-crumbs a:hover, .post-crumbs a:focus-visible, .post-crumbs a:active { color: var(--value) }
+/* the "next read" link before MORE POSTS (#540) */
+.post-next { margin: var(--gap-section) 0 0; font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute) }
+.post-next a { color: var(--value); margin-left: var(--space-2) }
 .post-hero { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-card); margin: 0 0 var(--space-6); background: var(--surface) }
 .post-wait { min-height: 60vh }
 
