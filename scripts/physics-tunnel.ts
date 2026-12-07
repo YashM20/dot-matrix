@@ -9,6 +9,9 @@
  * - Play: a drag up raises the nose and a drag down lowers it, a tap puffs, the keys tilt by their step, Space on the
  *   rake puffs, 12 s idle hands the wing back to the loop, a t = 0 probe changes nothing.
  * - Reduced motion: one stalled still; a drag tilts it, a puff runs the clock (`playing`) until its front has crossed.
+ * - Review fixes (#537), one check each: reverse-order purity with t = 0, focus rings on the card, the keys' full range
+ *   with no dead press (and the spoken angle), a reduced-motion puff long after load, Space with the mouse resting, a
+ *   click inside one frame, 300 violent frames, no eddy pop at the end of the hand-back.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify.ts (`tunnelChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/physics-tunnel.ts`.
  */
@@ -124,8 +127,9 @@ export function tunnelChecks(assert: Assert): void {
   const k1 = tunnelState().angle
   frame(7.2, { data: { aoa: (card.defaults!.aoa ?? 8) + 1, puff: 1 }, focus: 'puff' })
   assert('tunnel: the arrow keys tilt the wing by their step and Space on the rake puffs', Math.abs(k1 - k0 - 1) < 1e-6 && tunnelState().puffs.length === 2, `${k0.toFixed(1)}° → ${k1.toFixed(1)}°`)
-  const t0 = tunnelState(), probe = h(0), after = tunnelState()
-  assert('tunnel: a t = 0 probe while the clock runs changes nothing', JSON.stringify(t0) === JSON.stringify(after) && !!probe)
+  const input = () => { const { eddies: _eddies, ...rest } = tunnelState(); return JSON.stringify(rest) }
+  const t0 = input(), probe = h(0), after = input()
+  assert('tunnel: a t = 0 probe while the clock runs changes nothing', t0 === after && !!probe)
   frame(25, { data: { aoa: (card.defaults!.aoa ?? 8) + 1 } })
   const idle = tunnelState().own
   frame(28, { data: { aoa: (card.defaults!.aoa ?? 8) + 1 } })
@@ -147,6 +151,106 @@ export function tunnelChecks(assert: Assert): void {
   const running = card.playing?.() === true
   frame(39, { reducedMotion: true, playing: true })
   assert('tunnel: under reduced motion a puff runs the clock until its front has crossed, then stops', waiting && running && card.playing?.() === false)
+  resetTunnel()
+
+  // ── review fixes (#537): one check per bug ──
+  const offCardOf = (d: DotInstance[]) => d.filter(x => !(Number.isFinite(x.x) && Number.isFinite(x.y) && Number.isFinite(x.r) && x.x >= 0 && x.y >= 0 && x.x <= W && x.y <= W)).length
+  // attract frames are pure in reverse order too, t = 0 included; a t = 0 probe after t = 12 draws t = 0, not the 4° it was at
+  resetTunnel()
+  const ts = [0, 1.3, 7.7, 3600.2], fwd = ts.map(h)
+  resetTunnel()
+  const back = [...ts].reverse().map(h).reverse()
+  resetTunnel()
+  h(12)
+  const late0 = h(0)
+  assert('tunnel: attract frames are pure in reverse order too, t = 0 included (a t = 0 probe after t = 12 draws t = 0)', fwd.every((x, i) => x === back[i]) && late0 === fwd[0])
+
+  // both focus rings stay on the card
+  let ringOff = 0, ringDots = 0
+  for (const focus of ['aoa', 'puff']) for (const t of [0, 4.2, 12]) {
+    resetTunnel()
+    const d = frame(t, { focus }), plain = frame(t)
+    ringDots += d.length - plain.length; ringOff += offCardOf(d)
+  }
+  assert('tunnel: both focus rings draw inside the card', ringOff === 0 && ringDots > 0, `${ringOff} ring dots off the card, ${ringDots} ring dots`)
+
+  // the keys reach the whole range from anywhere, no press is dead, and the screen reader hears the drawn angle
+  resetTunnel()
+  const key = (t: number, aoa: number) => { frame(t, { data: { aoa }, focus: 'aoa' }); return tunnelState().angle }
+  const slider = card.controls!.find(c => c.key === 'aoa')!, spoken = (v: number) => slider.valueText!(v, { aoa: v }, 'aoa')
+  key(4, 8)
+  const home = key(4.1, 0), end = key(4.2, 20), stepDown = key(4.3, 19)
+  frame(4.4, { data: { aoa: 19 }, pointers: [ptr(72, 60, true, 4.4)] })
+  frame(4.5, { data: { aoa: 19 }, pointers: [ptr(72, 100, true, 4.4)] })
+  frame(4.6, { data: { aoa: 19 }, pointers: [ptr(72, 100, false, 4.4, { up: true, tUp: 4.6 })] })
+  const dragged = tunnelState().angle, saidDragged = spoken(19), end2 = key(4.7, 20)
+  let dead = 0, prev = end2
+  for (let v = 19; v >= 1; v--) { const x = key(5 + (19 - v) * .05, v); if (Math.abs(prev - x - 1) > 1e-6) dead++; prev = x }
+  const home2 = key(6.5, 0)
+  assert('tunnel: the keys reach the whole range from anywhere (Home 0°, End 20°, after the loop and after a drag), no press is dead, and the screen reader hears the drawn angle',
+    home === 0 && end === 20 && stepDown === 19 && dragged < 15 && saidDragged === `${Math.round(dragged)} degrees` && end2 === 20 && dead === 0 && home2 === 0 && spoken(1) === '1 degrees',
+    `Home ${home}°, End ${end}°, ↓ ${stepDown}°, drag ${dragged.toFixed(1)}° (heard "${saidDragged}") → End ${end2}°, ${dead} dead presses, Home ${home2}°`)
+
+  // reduced motion on a page open a long while (the still is drawn at t = 0, the clock reads 40 s): a puff keeps the wing
+  resetTunnel()
+  const rm = { reducedMotion: true }
+  frame(0, rm)
+  frame(0, { ...rm, pointers: [ptr(72, 80, true, 35)] })
+  frame(0, { ...rm, pointers: [ptr(72, 100, true, 35)] })
+  frame(0, { ...rm, pointers: [ptr(72, 100, false, 35, { tUp: 35.2 })] })
+  const heldAngle = tunnelState().angle
+  frame(0, { ...rm, pointers: [ptr(50, 50, true, 36)] })
+  frame(0, { ...rm, pointers: [ptr(50, 50, false, 36, { tUp: 36.05 })] })
+  const asked = card.playing?.() === true
+  frame(40, { ...rm, playing: true })
+  frame(41, { ...rm, playing: true })
+  assert('tunnel: under reduced motion, long after the page opened, a puff runs the clock and the visitor keeps the wing (no instant hand-back)',
+    asked && tunnelState().own && Math.abs(tunnelState().angle - heldAngle) < 1e-6 && tunnelState().puffs.length === 1, `own ${tunnelState().own}, ${heldAngle.toFixed(1)}° → ${tunnelState().angle.toFixed(1)}°`)
+
+  // reduced motion: Space on the rake puffs while the mouse rests on the card, and the resting mouse brings no click
+  resetTunnel()
+  const resting = ptr(60, 60, false, 35, { tUp: 35.1 })
+  frame(0, { ...rm, pointers: [resting] })
+  const noClick = card.playing?.() === false
+  frame(0, { ...rm, pointers: [resting], focus: 'puff', data: { puff: 1 } })
+  assert('tunnel: under reduced motion Space on the rake puffs while the mouse rests on the card; the resting mouse brings no old click', noClick && card.playing?.() === true)
+
+  // a mouse or trackpad click inside one frame (never seen held) puffs once
+  resetTunnel()
+  frame(9, { pointers: [ptr(60, 60, false, 2, { tUp: 2.1 })] })
+  const arrived = tunnelState().puffs.length
+  frame(9.05, { pointers: [ptr(60, 60, false, 9.02, { tUp: 9.03 })] })
+  const clickedOnce = tunnelState().puffs.length
+  frame(9.1, { pointers: [ptr(60, 60, false, 9.02, { tUp: 9.03 })] })
+  assert('tunnel: a click shorter than a frame puffs once; a mouse arriving brings no old click', arrived === 0 && clickedOnce === 1 && tunnelState().puffs.length === 1, `${arrived} → ${clickedOnce} → ${tunnelState().puffs.length} puffs`)
+
+  // violent input never throws, and every dot stays finite and on the card
+  resetTunnel()
+  let seed = 7, bad = 0, thrown = ''
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = <T>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)]
+  for (let i = 0; i < 300; i++) {
+    const t = i % 50 === 49 ? 1e6 * rnd() : i % 37 === 36 ? 0 : 5 + i * (rnd() < .1 ? 30 : .05)
+    const pointers = rnd() < .6 ? [ptr(pick([NaN, -1e6, 72, 1e6, 140]), pick([NaN, 50, -3, 1e9]), rnd() < .5, pick([NaN, 0, t]), { tUp: pick([0, t, NaN]), id: pick([1, 2]) })] : []
+    try {
+      const d = frame(t, { reducedMotion: rnd() < .2, playing: rnd() < .5, focus: pick(['aoa', 'puff', undefined]), data: { aoa: pick([NaN, Infinity, -Infinity, -50, 1e9, 0, 20, 7.3]), puff: pick([0, 1, NaN]) }, pointers })
+      bad += offCardOf(d) + (Number.isFinite(tunnelState().angle) ? 0 : 1)
+    } catch (e) { thrown ||= String(e) }
+  }
+  assert('tunnel: 300 violent frames (NaN, infinite and huge values, wild pointers, clock jumps) never throw, every dot finite and on the card', !thrown && bad === 0, thrown || `${bad} bad`)
+
+  // the idle hand-back ends without the eddies popping (they keep the stall they were shed in): Home flattens the wing
+  // while the loop is stalled, and the hand-back ends (about 20.5 s) back in the loop's stall
+  resetTunnel()
+  frame(6.4)
+  frame(6.5, { data: { aoa: 0 }, focus: 'aoa' })
+  let wasBack = false, pop = -1, lastE = 0
+  for (let t = 6.55; t < 22; t += 1 / 15) {
+    frame(t, { data: { aoa: 0 } })
+    const s = tunnelState()
+    if (wasBack && !s.back) pop = Math.abs(s.eddies - lastE)
+    wasBack = s.back; lastE = s.eddies
+  }
+  assert('tunnel: the eddies carry on through the end of the idle hand-back (no one-frame pop)', pop >= 0 && pop <= 40, `${pop} eddy dots changed on the frame the hand-back ended`)
   resetTunnel()
 
   // ── frame time ──

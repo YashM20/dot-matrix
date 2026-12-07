@@ -15,7 +15,7 @@
  * its front has crossed (`playing`, #495).
  * The visitor's angle and puffs are card state on the main thread; the board's worker build has no physics cards.
  */
-import type { Control } from '../../engine/context'
+import type { Control, Pointer } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { hash01, smoothstep } from '../../engine/math'
 import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
@@ -49,27 +49,54 @@ export function loopAngle(t: number): number {
 }
 
 // ── input ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-interface Touch { y0: number; t0: number; moved: number; ly: number; base: number | null; key: string }
+interface Touch { y0: number; t0: number; moved: number; ly: number; base: number | null }
 /**
  * `own`: the visitor holds the angle (`drag` = it minus the keys' value). `puffs`: the visitor's puffs (board time).
  * `hist`: the angles drawn lately (board time, degrees), so an eddy keeps the stall it was shed in. `back`: the hand-back.
+ * `touched`: the visitor has acted since the last reset, so the eddies read their stall from `hist`, not the loop.
+ * `pressed`: each pointer's last press handled (its tDown), so a press seen only by its release counts once.
  */
 const S = {
-  lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [] as number[], wait: false, held: false, lastKeys: NaN, a: 0,
-  touches: new Map<number | string, Touch>(), taps: new Set<string>(), hist: [] as [number, number][], back: null as null | { t: number; a: number },
+  lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [] as number[], wait: false, held: false, lastKeys: NaN, a: 0, touched: false,
+  touches: new Map<number | string, Touch>(), pressed: new Map<number | string, number>(), hist: [] as [number, number][], back: null as null | { t: number; a: number },
 }
 export function resetTunnel() {
-  Object.assign(S, { lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [], wait: false, held: false, lastKeys: NaN, a: 0, hist: [], back: null })
-  S.touches.clear(); S.taps.clear()
+  Object.assign(S, { lastT: -Infinity, own: false, drag: 0, inputT: 0, puffs: [], wait: false, held: false, lastKeys: NaN, a: 0, touched: false, hist: [], back: null })
+  S.touches.clear(); S.pressed.clear()
 }
 const IDLE_S = 12, HAND_BACK = 2
 /** Degrees per card cell of a vertical drag (up = nose up). */
 const PER_CELL = .2
-const keysOf = (ctx: WidgetContext) => ctx.data.aoa ?? 8
-function own(t: number, a: number, keys: number) { if (!S.own) { S.own = true; S.drag = a - keys; S.back = null } S.inputT = t }
+/** The angle slider's value (a bad value reads as the default). */
+const keysOf = (ctx: WidgetContext) => { const v = ctx.data.aoa; return Number.isFinite(v) ? clamp(v, A_MIN, A_MAX) : 8 }
+/**
+ * The angle the wing takes when the slider's value becomes v. A key moves the wing by the slider's step from where it
+ * is drawn (not from the slider's value, which a drag or the loop leaves behind), and the slider's ends are the
+ * wing's: Home, End, or a step onto an end, takes the wing there. So the whole range is in reach and no press is dead.
+ */
+export function keyAngle(v: number): number {
+  if (Number.isNaN(S.lastKeys) || v === S.lastKeys) return S.a
+  return v <= A_MIN ? A_MIN : v >= A_MAX ? A_MAX : clamp(S.a + v - S.lastKeys, A_MIN, A_MAX)
+}
+function own(t: number, a: number, keys: number) { if (!S.own) { S.own = true; S.drag = a - keys; S.back = null } S.inputT = t; S.touched = true }
+/** Two puffs closer than this (s) are one (a key and a pointer, or a press seen twice). */
+const PUFF_GAP = .3
 function puff(t: number, clocked: boolean) {
   if (!clocked) { S.wait = true; return }
+  const last = S.puffs[S.puffs.length - 1]
+  if (last !== undefined && Math.abs(t - last) < PUFF_GAP) return
   S.puffs = [...S.puffs.filter(p => t - p < CROSS), t].slice(-4)
+}
+/**
+ * A press this card never saw held: a click that came and went between two frames, or a touch seen first by its
+ * release. Pointer times are the board clock, which a reduced-motion still (drawn at t = 0) does not share, so this
+ * compares a pointer only with itself: a new press since the last one handled. A mouse seen for the first time
+ * brings no click with it (that press was somewhere else).
+ */
+function quickTap(p: Pointer): boolean {
+  const last = S.pressed.get(p.id)
+  S.pressed.set(p.id, p.tDown)
+  return (last === undefined ? !!p.up : p.tDown !== last) && p.tUp >= p.tDown && p.tUp - p.tDown < .5
 }
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
@@ -77,25 +104,27 @@ const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerG
 function input(ctx: WidgetContext, still: boolean): number {
   if (IN_WORKER) throw new Error('the wind tunnel keeps its wing on the main thread')
   const rm = !!ctx.reducedMotion, clocked = !still, t = ctx.t, keys = keysOf(ctx)
-  // t = 0 while the clock runs is a probe (a form switch): draw the wing where it is, change nothing
-  if (clocked && t === 0 && S.lastT > .5) return S.a
+  // t = 0 while the clock runs is a probe (a form switch): change nothing; a visitor's wing stays where it is, else the loop's
+  if (clocked && t === 0 && S.lastT > .5) return S.own || S.back ? S.a : loopAngle(0)
   if (clocked) {
     if (!rm && t < S.lastT - .5) resetTunnel()
-    if (S.wait) { S.wait = false; puff(t, true) }
+    // a puff made on the still: the clock starts now, and so does the idle count (the still's t is not the clock's)
+    if (S.wait) { S.wait = false; puff(t, true); S.inputT = t }
     S.lastT = t
   }
   const lt = still ? STILL_T : t
   const auto = () => { const a = loopAngle(lt), b = S.back; if (!b || still) return a; const k = smoothstep(0, HAND_BACK, t - b.t); if (k >= 1) S.back = null; return b.a + (a - b.a) * k }
   let a = S.own ? clamp(keys + S.drag, A_MIN, A_MAX) : auto()
-  // the arrow keys moved the angle: the visitor takes the wing from where it is
-  if (!Number.isNaN(S.lastKeys) && keys !== S.lastKeys) { if (!S.own) own(t, a, S.lastKeys); else S.inputT = t; a = clamp(keys + S.drag, A_MIN, A_MAX) }
+  // a key moved the slider: the visitor takes the wing from where it is drawn, and the drag rebases on the new angle
+  if (!Number.isNaN(S.lastKeys) && keys !== S.lastKeys) { S.a = S.own ? clamp(S.lastKeys + S.drag, A_MIN, A_MAX) : a; a = keyAngle(keys); own(t, a, keys); S.drag = a - keys }
   S.lastKeys = keys
   const seen = new Set<number | string>()
   for (const p of ctx.pointers ?? []) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue
     seen.add(p.id)
     if (p.down && !p.up) {
       let s = S.touches.get(p.id)
-      if (!s) S.touches.set(p.id, (s = { y0: p.y, t0: t, moved: 0, ly: p.y, base: null, key: `${p.id}:${p.tDown}` }))
+      if (!s) { S.touches.set(p.id, (s = { y0: p.y, t0: t, moved: 0, ly: p.y, base: null })); S.pressed.set(p.id, p.tDown) }
       s.moved += Math.abs(p.y - s.ly)
       if (s.moved > 2) {
         own(t, a, keys)
@@ -108,15 +137,16 @@ function input(ctx: WidgetContext, still: boolean): number {
       s.ly = p.y
       continue
     }
-    const s = S.touches.get(p.id), key = `${p.id}:${p.tDown}`
-    if (s) { if (s.moved <= 2 && t - s.t0 < .5) { own(t, a, keys); puff(t, clocked) } S.touches.delete(p.id); S.taps.add(key) }
-    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key)) { own(t, a, keys); puff(t, clocked); S.taps.add(key) }
+    const s = S.touches.get(p.id)
+    if (s) { if (s.moved <= 2 && t - s.t0 < .5) { own(t, a, keys); puff(t, clocked) } S.touches.delete(p.id); S.pressed.set(p.id, p.tDown) }
+    else if (quickTap(p)) { own(t, a, keys); puff(t, clocked) }
   }
-  for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && t - s.t0 < .5) { own(t, a, keys); puff(t, clocked) } S.touches.delete(id); S.taps.add(s.key) }
-  if (S.taps.size > 32) S.taps.clear()
-  // Space / Enter on the rake: a key press only (a pointer press already tapped)
+  for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && t - s.t0 < .5) { own(t, a, keys); puff(t, clocked) } S.touches.delete(id) }
+  // touches get new ids: forget the pointers that left (a mouse stays, so it keeps its last press)
+  if (S.pressed.size > 16) for (const id of [...S.pressed.keys()]) if (!seen.has(id)) S.pressed.delete(id)
+  // Space / Enter on the rake: a key press (a held pointer is the pointer's tap; a click and a key at once are one puff)
   const on = (ctx.data.puff ?? 0) >= .5, mine = ctx.focus === 'puff' || ctx.pressed === 'puff'
-  if (on && !S.held && mine && !(ctx.pointers ?? []).some(p => p.down || t - p.tDown < .35)) { own(t, a, keys); puff(t, clocked) }
+  if (on && !S.held && mine && !(ctx.pointers ?? []).some(p => p.down)) { own(t, a, keys); puff(t, clocked) }
   S.held = on
   // idle: back to the loop, easing from the visitor's angle
   if (S.own && clocked && t - S.inputT > IDLE_S) { S.own = false; S.back = { t, a }; S.drag = 0 }
@@ -124,6 +154,8 @@ function input(ctx: WidgetContext, still: boolean): number {
     S.hist.push([t, a])
     while (S.hist.length > 2 && S.hist[0][0] < t - 20) S.hist.shift()
   }
+  // nothing the input does may leave the wing at a bad angle
+  if (!Number.isFinite(a)) { S.drag = 0; a = auto() }
   S.a = a
   return a
 }
@@ -132,7 +164,7 @@ export const tunnelPlaying = () => S.wait || S.puffs.some(p => S.lastT - p < CRO
 /** The stall an eddy shed at board time tb was born in: the loop's, or the visitor's from the history. */
 function stallAt(tb: number, still: boolean): number {
   const h = S.hist
-  if (still || (!S.own && !S.back && !S.puffs.length) || !h.length || tb < h[0][0]) return stallOf(loopAngle(tb))
+  if (still || !S.touched || !h.length || tb < h[0][0]) return stallOf(loopAngle(tb))
   let lo = 0, hi = h.length - 1
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (h[m][0] > tb) hi = m; else lo = m }
   return stallOf(h[lo][1])
@@ -371,7 +403,7 @@ const one: Field = () => 1
 /** The tunnel's span (rows; the card's top and bottom are its walls) and the footer row. */
 const WALL_TOP = 11, WALL_BOT = 131, FOOT = 136
 /** The rake: a short tube at each line's row, its smoke leaving the tip (a manifold behind them read as a frame). */
-const rake = (nozzles: Pt[]): Pt[] => nozzles.flatMap(([, y]): Pt[] => [[1.2, y], [2.6, y], [4, y]])
+const rake = (nozzles: Pt[]): Pt[] => nozzles.flatMap(([, y]): Pt[] => [[2.2, y], [3.6, y], [5, y]])
 const deg = (a: number) => `${Math.round(a)}°`
 const sitesOf = (sites: Pt[], size: number, tone: Tone): Layer => ({ field: one, sites, size, tone })
 /** Dots in this frame's eddies (for the checks). */
@@ -392,19 +424,19 @@ export function tunnelLayers(ctx: WidgetContext): Layer[] {
     layer(T.text(`AOA ${deg(a)}`, 0, FOOT), stalled ? 'active' : 'idle'),
     ...(stalled ? [layer(T.text('STALL', 50, FOOT), 'active')] : []),
     ...(S.own ? [] : [caption('TILT', TILE.cols - 1, FOOT)]),
-    // focus: the angle's ring round its readout, the rake's round the nozzles
-    ...(ctx.focus === 'aoa' ? [marching(rr(-1, FOOT - 2, 44, 11, 4), clock, 0)] : []),
-    ...(ctx.focus === 'puff' ? [marching(rr(-1, RAKE_TOP - 4, 8, RAKE_BOT - RAKE_TOP + 8, 3), clock, 0)] : []),
+    // focus, inside the card: the angle's ring round the tunnel it tilts the wing in, the rake's round the nozzles
+    ...(ctx.focus === 'aoa' ? [marching(rr(0, RAKE_TOP - 5, TILE.cols - 1, RAKE_BOT - RAKE_TOP + 10, 6), clock, 0)] : []),
+    ...(ctx.focus === 'puff' ? [marching(rr(0, RAKE_TOP - 5, 7, RAKE_BOT - RAKE_TOP + 10, 3), clock, 0)] : []),
   ]
 }
 
 const BOX: [number, number, number, number] = [0, WALL_TOP, TILE.cols, WALL_BOT - WALL_TOP + 1]
 export const tunnelControls: Control[] = [
-  { key: 'aoa', kind: 'slider', orientation: 'vertical', min: A_MIN, max: A_MAX, step: 1, box: BOX, label: 'Wing angle: the arrow keys tilt the wing', valueText: v => `${Math.round(v)} degrees` },
+  { key: 'aoa', kind: 'slider', orientation: 'vertical', min: A_MIN, max: A_MAX, step: 1, box: BOX, label: 'Wing angle: the arrow keys tilt the wing', valueText: v => `${Math.round(keyAngle(v))} degrees` },
   { key: 'puff', kind: 'button', gesture: 'surface', box: BOX, label: 'Wind tunnel: drag up or down to tilt the wing, tap or press Space to puff smoke' },
 ]
 /** The visitor's state, for the checks. */
-export const tunnelState = () => ({ own: S.own, drag: S.drag, puffs: [...S.puffs], wait: S.wait, angle: S.a, eddies: eddyDots })
+export const tunnelState = () => ({ own: S.own, drag: S.drag, puffs: [...S.puffs], wait: S.wait, angle: S.a, back: S.back !== null, eddies: eddyDots })
 
 export const physicsTunnel: WidgetPreset = {
   id: 'phys-tunnel', name: 'Wind Tunnel', label: 'WIND TUNNEL', numbered: true, group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true, fps: 30,
