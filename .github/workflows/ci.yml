@@ -94,13 +94,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      # a PR checks out its merge commit; depth 2 brings its first parent, the base, for the diff below
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
+      # On a PR, --base skips the groups none of its changed files can reach (scripts/verify/select.ts, #561): each
+      # skip prints a line saying why, and a shared file (package.json, the lockfile, this workflow) runs them all.
+      # Main pushes, the nightly run and dispatches pass no --base and run every group.
       - name: Verify
         timeout-minutes: 3
-        run: pnpm verify --shard ${{ matrix.part }}/3
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: pnpm verify --shard ${{ matrix.part }}/3 ${BASE:+--base "$BASE"}
 
   # Card state (#565, scripts/verify/card-state.ts): every card that animates or takes input runs its live frames twice
   # in two child processes, once with describe(), an export, X-ray and the GPU probe in between, and the frames must
