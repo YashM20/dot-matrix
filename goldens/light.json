@@ -63,13 +63,13 @@
   "light-sector": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "f2f8d2c1",
-    "dots": 3044
+    "hash": "6bb994c5",
+    "dots": 2915
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "72feb1ce",
-    "dots": 3230
+    "hash": "36ce9267",
+    "dots": 3088
    }
   }
  }
