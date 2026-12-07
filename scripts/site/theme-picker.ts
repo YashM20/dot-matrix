@@ -268,6 +268,9 @@ try {
   await js(`document.querySelector('.skin-menu-btn').click()`); await waitFor('!!document.querySelector(".skin-menu [role=menuitemradio]")', 3000)
   const disp = await solid('.skin-menu', '[role=menuitemradio]')
   await key('Escape', 'Escape', 27)
+  // #539: the menus' arrow keys and placement load lazily; focus on open and Escape must not wait for them (a menu
+  // left open here kept focus and swallowed the next ⌘K)
+  check('DISPLAY ▾ opened by a click takes focus and closes on Escape on its first open (#539)', await waitFor(`!document.querySelector('.skin-menu') && document.activeElement?.classList.contains('skin-menu-btn')`, 2000))
   check('THEME and DISPLAY ▾ are solid popovers (no blur, opaque) with rows of 30 px or more', typeof pop === 'number' && pop >= 30 && typeof disp === 'number' && disp >= 30, JSON.stringify({ pop, disp }))
 
   // ── share-link opt-in, through ⌘K "Copy deep link" ──
