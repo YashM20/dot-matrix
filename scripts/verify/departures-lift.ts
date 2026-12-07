@@ -8,7 +8,8 @@
  *   while the call is up.
  * - Input: a tap on a floor calls the car there (red until it arrives, then the doors open); a tap on the car, then on
  *   a floor, sends it there (white on the strip, no red); a tap on the panel opens the doors, and so do Enter and Space
- *   on the focused doors button (its own press, #545 review), but not a pointer press on it; a digit key calls that
+ *   on the doors button (its own press, #545 review) and a screen reader's click with no visible focus, once, but not a
+ *   pointer press on it; a digit key calls that
  *   floor; the arrow keys on the building pick your floor. The card page's keys leave Enter to the page's buttons.
  * - Probes: a frame with no grid (`describe()`, an export) leaves the visitor's state alone, and a press left over
  *   from another page (the same pointer id, another press) is no tap.
@@ -145,6 +146,16 @@ export function liftChecks(assert: Assert): void {
     t = untilIdle(t + .3)
     frame(t, { focus: 'doors' }); frame(t + .05, { focus: 'doors', data: { doors: 1 } }); frame(t + .1, { focus: 'doors', data: { doors: 0 } })
     assert('lift: Enter or Space on the focused doors button opens the doors', liftState().live!.phase === Phase.Opening || liftState().live!.phase === Phase.Dwell, `phase ${liftState().live!.phase}`)
+    // a press with no visible focus and no pointer (a screen reader's click, or a key held down as #528 holds it): the
+    // doors open, once; holding the button through the dwell asks for no extra time
+    t = untilIdle(t + .2)
+    const at = liftState().live!.car
+    let held = t
+    for (; held < t + 1.2; held += 1 / 24) frame(held, { data: { doors: 1 } })
+    frame(held, { data: { doors: 0 } })
+    const sr = liftState().live!
+    assert('lift: a press with no visible focus and no pointer opens the doors once', sr.car === at && (sr.phase === Phase.Dwell || sr.phase === Phase.Closing) && sr.hold === 0, `phase ${sr.phase} hold ${sr.hold}`)
+    t = held
     assert('lift: the card page leaves Enter to its buttons and links', !Object.keys(p.keys ?? {}).some(k => /Enter/.test(k)) && !('kenter' in p.defaults))
     // keys: a digit calls a floor; the arrow keys on the building pick yours
     t = run(t + .2, t + 8)

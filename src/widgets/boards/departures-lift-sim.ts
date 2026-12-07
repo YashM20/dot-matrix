@@ -93,7 +93,7 @@ export function carCall(s: Lift, f: number) {
 }
 /** A person boards, bound for f. */
 const ride = (s: Lift, f: number) => { if (s.riders.length < MAX_RIDERS) s.riders.push(f); else carCall(s, f) }
-/** Enter: open the doors when the car stands at a floor, or hold them open a little longer. */
+/** The doors button: open the doors when the car stands at a floor, or hold them open a little longer. */
 export function openDoors(s: Lift) {
   if (s.phase === Phase.Move) return
   if (s.phase === Phase.Dwell) { s.hold = Math.min(3, s.hold + 1.5); return }

@@ -20,7 +20,7 @@ import { dot480 } from '../engine/theme/tokens'
 import type { WidgetContext } from '../widgets/types'
 import { useDotField } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
-import { useControlInput } from '../hooks/useControlInput'
+import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -112,10 +112,6 @@ const loadMigrate = () => (migrateLoading ??= import('../engine/migrate/migrate'
 const SPRING_HALFLIFE = .12
 /** A frame that lands this soon (ms) after input is a direct response: it cuts, never dissolves. */
 const INPUT_CUT_MS = 250
-/** `performance.now()` of the page's last key press. A card page's held keys (`WidgetPreset.keys`) reach the card as
- *  data, not through its controls, so a still re-sampled by one counts as the visitor's press too (#534). */
-let keyAt = -Infinity
-if (typeof window != 'undefined') addEventListener('keydown', () => { keyAt = performance.now() }, true)
 /** A card stays on this thread this long (ms) after its input ends, so it can ease out of the input state (the light
  *  board's torch glides back to its orbit). The worker never sees the pointer, so it could only jump. */
 const SETTLE_MS = 600
@@ -257,7 +253,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const width = grid.cols * pitch, height = grid.rows * pitch
   // the still this card's own press (or a held key on its page) just re-sampled started (or resumed) a game: hand it the clock
   useEffect(() => {
-    if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, keyAt) < INPUT_CUT_MS && playing!()) setPlayRun(true)
+    if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs

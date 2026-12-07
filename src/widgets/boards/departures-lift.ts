@@ -135,8 +135,9 @@ function input(ctx: WidgetContext): void {
   const floor = Math.round(ctx.data.floor ?? FLOORS - 1), last = S.held.get('floor')
   S.held.set('floor', floor)
   if (last !== undefined && floor !== last) act(ctx, clocked, { kind: 'hall', f: FLOORS - 1 - floor })
-  // the doors button: Enter or Space while it has the keyboard focus (a pointer on the panel is a tap, read above)
-  if (rose(ctx, 'doors') && ctx.focus === 'doors' && !(ctx.pointers ?? []).some(p => p.down)) act(ctx, clocked, { kind: 'doors', f: -1 })
+  // the doors button pressed with no pointer down: Enter or Space, or a screen reader's click (no visible focus then).
+  // A pointer on the panel raises it too, but that press is a tap, read above
+  if (rose(ctx, 'doors') && !(ctx.pointers ?? []).some(p => p.down)) act(ctx, clocked, { kind: 'doors', f: -1 })
   for (let f = 0; f < FLOORS; f++) if (rose(ctx, `k${f}`)) act(ctx, clocked, { kind: 'hall', f })
   if (S.picking && clocked && t - S.pickT > PICK_S) S.picking = false
 }
@@ -186,7 +187,7 @@ export const liftControls: Control[] = [
     optionLabels: Array.from({ length: FLOORS }, (_, i) => (i === FLOORS - 1 ? 'Ground floor' : `Floor ${FLOORS - 1 - i}`)),
     label: 'Building: tap a floor or use the arrow keys to call the lift; tap the car, then a floor, to send it there',
   },
-  // a plain button, so Enter and Space press it (`input` reads it only while it has the keyboard focus)
+  // a plain button, so Enter, Space and a screen reader's click press it (`input` skips a press with a pointer down)
   { key: 'doors', kind: 'button', box: [PANEL.x0, PANEL.y0, PANEL.x1 - PANEL.x0, PANEL.y1 - PANEL.y0], label: 'Floor indicator: press Enter to open the doors; tap a number to send the car there' },
 ]
 /** The card page's keys: 0 to 9 call a floor (Enter stays with the page's buttons and links). */
