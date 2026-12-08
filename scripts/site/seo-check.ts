@@ -3,7 +3,9 @@
  *  - routing: `vercel.json` played against `dist/` (redirects, then files, then rewrites, else 404.html), under both
  *    readings of a `source` (exact, and case-insensitive with an optional trailing slash). Every route shape the app
  *    supports (`src/site/routes.ts`, `src/site/views.ts`) still serves a page, and the app's own resolver opens the
- *    right view on the ones that fall back to index.html; board aliases redirect; unknown paths get the 404 page;
+ *    right view on the ones that fall back to index.html; board aliases redirect; unknown paths and short links get the
+ *    404 page (`scripts/site/short-links.ts` checks every id without a build);
+ *  - posts behind a release flag that is off: no page, not in the sitemap or the index, and blog.html is noindex;
  *  - the sitemap: one URL per canonical page, each served by a built file whose canonical is that URL (absolute when
  *    `SITE_URL` / `VERCEL_PROJECT_PRODUCTION_URL` is set), and robots.txt names it;
  *  - the crawlable roots: a board page has its h1, blurb and a link to every card; widget pages link their board; the
@@ -42,19 +44,22 @@ const CASES: [path: string, want: string, view?: (v: ReturnType<typeof viewFromU
   ['/', 'index.html', v => v.view === 'EXPLORE' && v.all], ['/index.html', 'index.html'], ['/browse', '→ /'], ['/browse/', '→ /'], ['/about', 'about/index.html', v => v.view === 'ABOUT'], ['/about/', 'about/index.html', v => v.view === 'ABOUT'], ['/About/', 'about/index.html', v => v.view === 'ABOUT'], ['/ABOUT', 'about/index.html', v => v.view === 'ABOUT'], ['/?about', '→ /about/'], ['/index.html?about', '→ /about/'], ['/?skin=crt', 'index.html'],
   ...boardIds.flatMap(id => [[`/${id}/`, `${id}/index.html`], [`/${id}`, `${id}/index.html`]] as [string, string][]),
   ...Object.entries(boardAliases).flatMap(([a, to]) => [[`/${a}`, `→ /${to}/`], [`/${a}/`, `→ /${to}/`]] as [string, string][]),
-  // every card's page, by slug and uid, with and without the trailing slash: each serves its own built page (#540)
-  ...widgets.flatMap(w => [w.slug, w.uid].flatMap(k => [[`/widget/${k}/`, `widget/${k}/index.html`], [`/widget/${k}`, `widget/${k}/index.html`]]).concat([[`/${w.uid}/`, `${w.uid}/index.html`]]) as [string, string][]),
-  [`/widget/${sample.slug}`, `widget/${sample.slug}/index.html`, v => v.widget?.key === sample.slug], [`/${sample.uid}`, 'index.html', v => v.widget?.key === sample.uid],
+  // every card's page, by slug and uid, with and without the trailing slash, and its short link: each serves its own
+  // built page (#540, #597)
+  ...widgets.flatMap(w => [w.slug, w.uid].flatMap(k => [[`/widget/${k}/`, `widget/${k}/index.html`], [`/widget/${k}`, `widget/${k}/index.html`]]).concat([[`/${w.uid}/`, `${w.uid}/index.html`], [`/${w.uid}`, `${w.uid}/index.html`]]) as [string, string][]),
+  [`/widget/${sample.slug}`, `widget/${sample.slug}/index.html`, v => v.widget?.key === sample.slug], [`/${sample.uid}`, `${sample.uid}/index.html`, v => v.widget?.key === sample.uid],
   // the glyph board became lock: its old card links redirect in one hop to the card's canonical page
   ...(lock ? [`/widget/glyph-${lock.slug.slice(5)}/`, `/widget/glyph-${lock.slug.slice(5)}`].map(p => [p, `→ /widget/${lock.slug}/`]) as typeof CASES : []),
   // a renamed card (cardAliases, e.g. sq-tetris → sq-stack, #188): its old link redirects in one hop to the new page
   ...Object.entries(cardAliases).flatMap(([old, to]) => [[`/widget/${old}/`, `→ /widget/${to}/`], [`/widget/${old}`, `→ /widget/${to}/`]] as typeof CASES),
   // retired cards (#364): their slug and uid links redirect in one hop to the board they lived on
   ...Object.entries(removedCards).flatMap(([slug, [uid, board]]) => [`/widget/${slug}/`, `/widget/${uid}`, `/${uid}`].map(p => [p, `→ /${board}/`]) as typeof CASES),
-  ['/ab12cd34', 'index.html', v => v.widget?.key === 'ab12cd34'],
+  // a short link typed with capitals reaches the app, which lowercases it (an unknown one gets its noindex missing page)
+  [`/${sample.uid.toUpperCase()}`, 'index.html', v => v.widget?.key === sample.uid], ['/AB12CD34/', 'index.html', v => v.widget?.key === 'ab12cd34'],
   ['/blog', 'blog/index.html'], ['/blog/', 'blog/index.html'], ...POSTS.flatMap(p => [[postPath(p.slug), `blog/${p.slug}/index.html`], [`/blog/${p.slug}`, `blog/${p.slug}/index.html`]] as [string, string][]),
   // no soft 404s (#540): a card or post that does not exist gets the 404 page, not the app's shell with a 200
-  ...['/widget/nope/', '/widget/nope', '/widget/ab12cd34/', '/@acme/widget/timer/', '/blog/nope/', '/blog/nope', '/blog/nope/x'].map(p => [p, '404'] as [string, string]),
+  // and a short link no card has (#597): uid-shaped, so only the missing built page tells it apart
+  ...['/widget/nope/', '/widget/nope', '/widget/ab12cd34/', '/ab12cd34', '/ab12cd34/', '/12345678', '/@acme/widget/timer/', '/blog/nope/', '/blog/nope', '/blog/nope/x'].map(p => [p, '404'] as [string, string]),
   // a card link typed with capitals reaches the app, which lowercases the key (no built page has capitals); an unknown
   // one there gets the app's missing page, marked noindex
   [`/widget/${sample.slug.toUpperCase()}/`, 'index.html', v => v.widget?.key === sample.slug], [`/widget/${sample.uid.toUpperCase()}`, 'index.html', v => v.widget?.key === sample.uid],
@@ -82,6 +87,8 @@ for (const exact of [true, false]) {
 }
 const boardRule = vercel.rewrites.find(r => r.source.startsWith('/:board('))?.source ?? ''
 assert('seo: the board rewrite in vercel.json lists every board id (add a new board there)', boardRule === `/:board(${boardIds.join('|')})`, boardRule)
+const uidRule = vercel.rewrites.find(r => r.source.startsWith('/:uid('))
+assert('seo: the lowercase short-link rewrite goes to the card page the build wrote, so an unknown id gets the 404 page (#597)', uidRule?.destination === '/:uid/index.html', JSON.stringify(uidRule))
 const flagged = vercel.rewrites.filter(r => r.destination === '/blog.html').map(r => r.source)
 assert('seo: vercel.json sends exactly the flagged posts (FLAGGED_POSTS) to blog.html, both slash forms', flagged.join(' ') === [`/blog/:slug(${FLAGGED_POSTS.join('|')})`, `/blog/:slug(${FLAGGED_POSTS.join('|')})/`].join(' '), flagged.join(' '))
 
@@ -169,6 +176,15 @@ assert('seo: the about page has AboutPage JSON-LD and its static block (h1 and t
 assert('seo: the home page has WebSite JSON-LD', lds('index.html').some(o => o['@type'] === 'WebSite'))
 const ldGaps = boardIds.filter(id => lds(`${id}/index.html`).find(o => o['@type'] === 'CollectionPage')?.hasPart?.length !== cardsOf(id, widgets).length)
 assert('seo: every board page has a CollectionPage with its cards as hasPart', !ldGaps.length, ldGaps.join(', '))
+
+// ── posts behind a release flag that is off in this build (#597): out of the sitemap and the index, and the page their
+// URL falls back to (blog.html) is noindex, while no page a sitemap URL is served from is ──
+const hiddenPosts = FLAGGED_POSTS.filter(s => !POSTS.some(p => p.slug === s))
+const leaks = hiddenPosts.filter(s => locs.some(l => l.endsWith(postPath(s))) || read('blog/index.html').includes(`href="${postPath(s)}"`) || existsSync(join(DIST, 'blog', s, 'index.html')))
+assert(`seo: the ${hiddenPosts.length} posts whose flag is off (${hiddenPosts.join(', ') || 'none'}) have no built page and stay out of the sitemap and the blog index`, !leaks.length, leaks.join(', '))
+const robotsMeta = (f: string) => /<meta name="robots" content="noindex"/.test(read(f))
+const indexedNoindex = locs.flatMap(l => { const o = route(l.slice(origin.length), true); return 'file' in o && robotsMeta(o.file) ? [l] : [] })
+assert('seo: blog.html (what the URL of a hidden post serves) is noindex, and no sitemap page is', robotsMeta('blog.html') && !indexedNoindex.length, robotsMeta('blog.html') ? indexedNoindex.slice(0, 3).join(', ') : 'blog.html has no robots noindex')
 
 // ── 404 ──
 const nf = existsSync(join(DIST, '404.html')) ? read('404.html') : ''

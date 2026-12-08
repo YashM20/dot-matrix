@@ -40,8 +40,11 @@ export function compile(source: string, exact: boolean): { re: RegExp; keys: str
   return { re: new RegExp(`^${re}${exact ? '' : '\\/?'}$`), keys }
 }
 
+/** A built `dist/` on disk, or the set of its files (paths relative to it, `/`-separated) for a check that runs without a build. */
+export type Dist = string | ReadonlySet<string>
 /** A built file at `path` (a directory path means its index.html), relative to `dist`, or undefined; exact case only. */
-export const fileAt = (dist: string, path: string): string | undefined => {
+export const fileAt = (dist: Dist, path: string): string | undefined => {
+  if (typeof dist !== 'string') { const rel = (path.endsWith('/') ? path + 'index.html' : path).replace(/^\/+/, ''); return dist.has(rel) ? rel : undefined }
   const f = join(dist, path.endsWith('/') ? path + 'index.html' : path)
   if (!existsSync(f) || !statSync(f).isFile()) return undefined
   // Vercel's file system is case-sensitive: `/About/` is not `about/index.html`, even on a disk that ignores case
@@ -51,7 +54,7 @@ export const fileAt = (dist: string, path: string): string | undefined => {
 
 export type Outcome = { file: string; rewritten: boolean } | { redirect: string; permanent: boolean } | { status: 404 }
 /** What Vercel does with a request (path and query): redirect, serve a file (maybe through a rewrite), or 404. */
-export function route(v: VercelConfig, dist: string, url: string, exact = true): Outcome {
+export function route(v: VercelConfig, dist: Dist, url: string, exact = true): Outcome {
   const [path, search = ''] = url.split('?'), q = new URLSearchParams(search)
   const match = (r: Rule) => { const { re, keys } = compile(r.source, exact), m = re.exec(path); return m && hasMatch(r.has, q) && r.destination.replace(/:(\w+)/g, (_, k: string) => m[keys.indexOf(k) + 1] ?? '') }
   for (const r of v.redirects ?? []) { const to = match(r); if (to) return { redirect: to, permanent: r.permanent !== false } }
