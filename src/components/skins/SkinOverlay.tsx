@@ -6,7 +6,8 @@
  *   - a running canvas card (live / transient): its canvas is copied once per its own clock tick;
  *   - a static card (SVG or canvas): its `dots` are rasterized here once, so a skin switch re-skins
  *     without re-sampling.
- * The stage then draws on its own rAF only while it has something moving (decay, power-on).
+ * The stage then draws only while it has something moving (decay, power-on), from one frame loop shared by every
+ * stage on the page with a frame budget, and only while the card is in view (`./schedule.ts`, #583).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createDisplayStage, type DisplayStage, type SkinName } from '../../engine/display'
@@ -16,6 +17,7 @@ import type { DotInstance } from '../../engine/types'
 import { TEST_HOOKS } from '../../lib/testHooks'
 import { skinChangedAt, useDisplaySkinLater } from './store'
 import { reducedMotion } from '../../site/motion'
+import { createStageScheduler, type StageJob, type StageScheduler } from './schedule'
 
 export interface SkinSurfaceProps {
   /** Which surface DotCanvas mounted ('canvas' | 'svg'). */
@@ -37,41 +39,57 @@ export interface SkinSurfaceProps {
 const MAX_BACKING_SCALE = 3
 const now = () => performance.now() / 1000
 
-// ── perf probe (read by scripts/skins-perf.ts): ms of stage work per card frame, last 2000 ──
-interface SkinPerf { skin: SkinName; frame: number[]; render: number[] }
+// ── perf probe (read by scripts/skins-browser.ts and scripts/site/theme-speed.ts): ms of stage work per card frame,
+// the last 2000, and the running counts. Probe pages only: a visitor's frames record nothing ──
+interface SkinPerf { skin: SkinName; frame: number[]; render: number[]; frames: number; renders: number }
 const perf: Record<string, SkinPerf> = {}
 function record(skin: SkinName, kind: 'frame' | 'render', ms: number) {
-  const p = perf[skin] ??= { skin, frame: [], render: [] }, a = p[kind]
+  const p = perf[skin] ??= { skin, frame: [], render: [], frames: 0, renders: 0 }, a = p[kind]
   a.push(ms); if (a.length > 2000) a.shift()
+  if (kind === 'frame') p.frames++; else p.renders++
 }
 if (TEST_HOOKS && typeof window !== 'undefined') (window as unknown as { __skinPerf: typeof perf }).__skinPerf = perf
 
-/** Per-card mutable state outside React's render: the stage, its 2D context, the rAF loop, the scratch raster. */
-class Runner {
+// every stage on the page renders from one frame loop with a frame budget (#583), and only while its card is in view
+let scheduler: StageScheduler | null = null
+const stages = (): StageScheduler => (scheduler ??= createStageScheduler())
+let watcher: IntersectionObserver | null = null
+const watched = new Map<Element, Runner>()
+/** Tell the runner whether its overlay is (near) the viewport; the same 64px margin as a live card's own clock (DotCanvas). */
+function watch(el: Element, runner: Runner): () => void {
+  if (typeof IntersectionObserver === 'undefined') return () => {}
+  watcher ??= new IntersectionObserver(entries => {
+    for (const e of entries) { const r = watched.get(e.target); if (r) { r.visible = e.isIntersecting; stages().shown(r) } }
+  }, { rootMargin: '64px' })
+  watched.set(el, runner); watcher.observe(el)
+  return () => { watcher?.unobserve(el); watched.delete(el); runner.visible = true; stages().shown(runner) }
+}
+
+/** Per-card mutable state outside React's render: the stage, its 2D context, the scratch raster. Renders through `stages()`. */
+class Runner implements StageJob {
   stage: DisplayStage | null = null
   ctx: CanvasRenderingContext2D | null = null
-  raf = 0
   scratch: HTMLCanvasElement | null = null
   built: SkinName | null = null
-  step = () => {
-    this.raf = 0
+  visible = true
+  render(): boolean {
     const { stage, ctx } = this
-    if (!stage || !ctx) return
+    if (!stage || !ctx) return false
+    if (!TEST_HOOKS) return stage.render(ctx, now())
     const t0 = performance.now(), more = stage.render(ctx, now())
     record(stage.skin, 'render', performance.now() - t0)
-    if (more) this.raf = requestAnimationFrame(this.step)
+    return more
   }
-  pump() { if (!this.raf) this.raf = requestAnimationFrame(this.step) }
-  /** Hand a frame to the stage; it is drawn on the next animation frame. */
+  pump() { stages().request(this) }
+  /** Hand a frame to the stage; it is drawn on a coming animation frame. */
   feed(src: CanvasImageSource) {
     const stage = this.stage
     if (!stage) return
-    const t0 = performance.now()
-    stage.frame(src, now())
-    record(stage.skin, 'frame', performance.now() - t0)
+    if (TEST_HOOKS) { const t0 = performance.now(); stage.frame(src, now()); record(stage.skin, 'frame', performance.now() - t0) }
+    else stage.frame(src, now())
     this.pump()
   }
-  stop() { cancelAnimationFrame(this.raf); this.raf = 0; this.stage?.dispose(); this.stage = null }
+  stop() { stages().cancel(this); this.stage?.dispose(); this.stage = null }
 }
 
 const runnerOf = (ref: { current: Runner | null }): Runner => (ref.current ??= new Runner())
@@ -164,6 +182,13 @@ export function SkinOverlay({ wrapRef, mode, dots, running, fps, cols, rows, wid
     later()
     return sharedClock().subscribe({ fps, onFrame: later })
   }, [wrapRef, stageId, copying, fps])
+
+  // in view or not: a stage out of view stops rendering after its first frame, and picks up again as it comes back
+  useLayoutEffect(() => {
+    const el = overlayRef.current
+    if (drawn === 'oled' || !el) return
+    return watch(el, runnerOf(runnerRef))
+  }, [drawn])
 
   // the wrapper is DisplaySurface's; mark it with the skin being drawn (CSS hides the card under an overlay)
   useLayoutEffect(() => {
