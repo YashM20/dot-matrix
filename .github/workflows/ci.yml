@@ -73,10 +73,11 @@ jobs:
       # the prose lint, the changelog fragment warning and the analytics checks: `pnpm check` minus `pnpm verify`,
       # read from package.json so the two can't drift apart. Beside them the CSS token lint: every stylesheet under
       # src/ uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
-      # Last the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
-      - name: Check (static) + CSS token lint + probe map check
+      # Then the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
+      # Last the dist key check: no path the dist cache key leaves out can reach the build (scripts/ci/dist-key-check.ts, #560).
+      - name: Check (static) + CSS token lint + probe map + dist key checks
         timeout-minutes: 2
-        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check"
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts"
 
   # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in three parts on three runners.
   # `--shard k/3` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
@@ -170,10 +171,43 @@ jobs:
     if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # SITE_URL (the repo variable, else the production origin) makes canonicals, og:image and og:url absolute, as on
+    # Vercel. Job-wide, so the dist key below sees the same build env as the build and the checks.
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         timeout-minutes: 3
+
+      # The built dist/ by input hash (#560): scripts/ci/dist-key.ts hashes every tracked file except the paths that
+      # can't reach the build (its DENY list, which scripts/ci/dist-key-check.ts proves in the static job), plus the
+      # build env, Node and the platform. A hit restores dist/ and the build's module report, and the four steps up to
+      # the site checks are skipped; the checks still run on it. Exact key only (no restore-keys): a near match is a
+      # stale dist. A key it can't vouch for (an untracked file, say) is never restored or saved. The nightly run always
+      # builds: a hit there is set aside and compared with the fresh build (the last step), which is how a DENY entry
+      # that does reach the build would show up.
+      - name: Dist key
+        id: dist
+        run: pnpm exec tsx scripts/ci/dist-key.ts --kind ci --why >> "$GITHUB_OUTPUT" || echo "cacheable=false" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dist
+        id: dist-cache
+        if: steps.dist.outputs.cacheable == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            dist
+            node_modules/.cache/dot480-size
+          key: ${{ steps.dist.outputs.key }}
+
+      # on the nightly run a hit is only the reference to compare with: move it aside and build
+      - name: Set aside the cached dist (nightly)
+        id: fresh
+        if: steps.dist-cache.outputs.cache-hit == 'true' && github.event_name == 'schedule'
+        run: |
+          mv dist "$RUNNER_TEMP/dist-cached"
+          echo "compare=true" >> "$GITHUB_OUTPUT"
 
       # Widget OG images take ~0.7 s each to render (~50 s for all of them). postbuild.ts names each cached file by
       # the OG renderer's source, the card's golden hashes and the text it draws, so a stale file never matches:
@@ -181,6 +215,7 @@ jobs:
       # card's. The key below takes everything that names a file (postbuild.ts, the boards' titles and card names in
       # src/widgets), so a run that rendered new images saves them.
       - name: Restore OG image cache
+        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
@@ -189,19 +224,19 @@ jobs:
 
       # `pnpm build` is `tsc -b tsconfig.app.json tsconfig.node.json api && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta, and never on scripts/, which only the typecheck job checks); the typecheck job already ran tsrs, the registry step is below.
       # Also writes dist/og/*.png and dist/<board>/index.html (vite.config.ts → scripts/site/postbuild.ts);
-      # SITE_URL (the repo variable, else the production origin) makes canonicals, og:image and og:url absolute, as on Vercel
+      # SITE_URL (job env above) makes canonicals, og:image and og:url absolute, as on Vercel
       # postbuild reads goldens/<board>.json directly, so the build leaves no goldens/hashes.json behind (#103)
       # The React Compiler's babel pass runs in worker threads (vite.config.ts, #544).
       - name: Build
+        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
         timeout-minutes: 3
         run: |
           pnpm exec vite build
           test ! -e goldens/hashes.json
-        env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
 
       # keep only the images this build used, so the saved cache doesn't grow with every renderer change
       - name: Prune OG image cache
+        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
         run: |
           [ -d dist/og/widget ] || exit 0
           for f in node_modules/.cache/dot480-og/*.png; do
@@ -212,6 +247,7 @@ jobs:
 
       # the shadcn registry (docs/REGISTRY.md) into dist/r, as `pnpm build` does on Vercel; the checks below read it
       - name: Registry
+        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
         timeout-minutes: 2
         run: pnpm registry:build
 
@@ -238,8 +274,16 @@ jobs:
           "tsx scripts/site/seo-check.ts"
           "tsx scripts/site/perf-check.ts"
           "tsx scripts/golden.ts --check"
-        env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
+
+      # saved only after the checks passed, under the exact key; skipped on a hit (the entry is already there)
+      - name: Save dist
+        if: steps.dist.outputs.cacheable == 'true' && steps.dist-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            dist
+            node_modules/.cache/dot480-size
+          key: ${{ steps.dist.outputs.key }}
 
       - name: Upload site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -247,6 +291,20 @@ jobs:
           name: site
           path: dist
           retention-days: 7
+
+      # Nightly: the fresh build must match the dist cached under the same key, byte for byte. A difference means the
+      # key missed an input (a DENY entry the build does read, an env var) or the build isn't reproducible; either
+      # way a PR could have been handed a stale dist. Fix the key, don't relax this check.
+      - name: Fresh build matches the cached dist (nightly)
+        if: steps.fresh.outputs.compare == 'true'
+        run: |
+          if diff -rq "$RUNNER_TEMP/dist-cached" dist > "$RUNNER_TEMP/dist-diff.txt"; then
+            echo "✓ the fresh build matches the dist cached under ${{ steps.dist.outputs.key }}"
+          else
+            head -40 "$RUNNER_TEMP/dist-diff.txt"
+            echo "::error::the fresh build differs from the cached dist with the same key (#560): the dist key misses an input"
+            exit 1
+          fi
 
   # The MCP package has its own lockfile and imports site code (#193). React Doctor rides along as a report: it had
   # its own runner until #544, and a runner start plus setup cost more than the scan.
