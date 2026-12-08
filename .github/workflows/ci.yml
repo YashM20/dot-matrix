@@ -74,10 +74,13 @@ jobs:
       # read from package.json so the two can't drift apart. Beside them the CSS token lint: every stylesheet under
       # src/ uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
       # Then the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
-      # Last the dist key check: no path the dist cache key leaves out can reach the build (scripts/ci/dist-key-check.ts, #560).
-      - name: Check (static) + CSS token lint + probe map + dist key checks
+      # Then the dist key check: no path the dist cache key leaves out can reach the build (scripts/ci/dist-key-check.ts, #560).
+      # Last the committed registry.json and card wrappers are up to date. It runs here, on the checkout as committed,
+      # because the build job's `pnpm registry:build` rewrites them before its registry check, so that check compared
+      # the file with itself and a stale registry.json passed; a dist cache hit skips that step (#560).
+      - name: Check (static) + CSS token lint + probe map + dist key + registry checks
         timeout-minutes: 2
-        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts"
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/registry/generate.ts --check"
 
   # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in three parts on three runners.
   # `--shard k/3` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
@@ -201,6 +204,11 @@ jobs:
             node_modules/.cache/dot480-size
           key: ${{ steps.dist.outputs.key }}
 
+      # What the skipped steps write outside dist/, and why a hit is safe without it: the build's module report and
+      # chunk graph (node_modules/.cache/dot480-size: restored with dist/, read by size.ts --modules and the probe map
+      # check); the OG image cache (node_modules/.cache/dot480-og: read only by postbuild and the prune step, both
+      # skipped); registry.json and registry/matrix/cards/ (tracked; registry:build regenerates them, and the static
+      # job fails when the committed ones are stale, so a hit reads the same files a miss would have written).
       # on the nightly run a hit is only the reference to compare with: move it aside and build
       - name: Set aside the cached dist (nightly)
         id: fresh

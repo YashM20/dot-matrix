@@ -40,6 +40,11 @@
           "target": "lib/matrix/engine/fields/cjkFallback.ts"
         },
         {
+          "path": "src/engine/fields/heroFaces.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/fields/heroFaces.ts"
+        },
+        {
           "path": "src/engine/fields/iconSDF.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/fields/iconSDF.ts"
@@ -135,6 +140,11 @@
           "target": "lib/matrix/engine/sampler/quantize.ts"
         },
         {
+          "path": "src/engine/sampler/repeat.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/repeat.ts"
+        },
+        {
           "path": "src/engine/theme/tokens.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/theme/tokens.ts"
@@ -148,6 +158,11 @@
           "path": "src/widgets/mount.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/mount.ts"
+        },
+        {
+          "path": "src/widgets/sites.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/sites.ts"
         },
         {
           "path": "src/widgets/types.ts",
@@ -179,9 +194,24 @@
           "target": "lib/matrix/engine/motion/text.ts"
         },
         {
+          "path": "src/widgets/boards/components-kit.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-kit.ts"
+        },
+        {
           "path": "src/widgets/boards/henry.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/boards/henry.ts"
+        },
+        {
+          "path": "src/widgets/dot-controls.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/dot-controls.ts"
+        },
+        {
+          "path": "src/widgets/numbered.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/numbered.ts"
         }
       ],
       "categories": [
@@ -198,9 +228,29 @@
       ],
       "files": [
         {
+          "path": "src/widgets/boards/components-kit.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-kit.ts"
+        },
+        {
           "path": "src/widgets/boards/components.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/boards/components.ts"
+        },
+        {
+          "path": "src/widgets/captions.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/captions.ts"
+        },
+        {
+          "path": "src/widgets/dials.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/dials.ts"
+        },
+        {
+          "path": "src/widgets/dot-controls.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/dot-controls.ts"
         }
       ],
       "categories": [
@@ -240,6 +290,11 @@
           "path": "src/widgets/boards/heartbeat.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/boards/heartbeat.ts"
+        },
+        {
+          "path": "src/widgets/numbered.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/numbered.ts"
         }
       ],
       "categories": [
