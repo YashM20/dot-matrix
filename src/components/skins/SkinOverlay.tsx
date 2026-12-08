@@ -7,7 +7,8 @@
  *   - a static card (SVG or canvas): its `dots` are rasterized here once, so a skin switch re-skins
  *     without re-sampling.
  * The stage then draws only while it has something moving (decay, power-on), from one frame loop shared by every
- * stage on the page with a frame budget, and only while the card is in view (`./schedule.ts`, #583).
+ * stage on the page (every frame while the page keeps its frame rate, taking turns once frames run long), and only
+ * while the card is in view; a running card out of view is not copied (`./schedule.ts`, #583).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createDisplayStage, type DisplayStage, type SkinName } from '../../engine/display'
@@ -40,17 +41,19 @@ const MAX_BACKING_SCALE = 3
 const now = () => performance.now() / 1000
 
 // ── perf probe (read by scripts/skins-browser.ts and scripts/site/theme-speed.ts): ms of stage work per card frame,
-// the last 2000, and the running counts. Probe pages only: a visitor's frames record nothing ──
-interface SkinPerf { skin: SkinName; frame: number[]; render: number[]; frames: number; renders: number }
+// the last 2000, and the running counts: card frames copied, renders, and copied frames never shown (a newer copy came
+// before the stage rendered). Probe pages only: a visitor's frames record nothing ──
+interface SkinPerf { skin: SkinName; frame: number[]; render: number[]; frames: number; renders: number; unshown: number }
 const perf: Record<string, SkinPerf> = {}
-function record(skin: SkinName, kind: 'frame' | 'render', ms: number) {
-  const p = perf[skin] ??= { skin, frame: [], render: [], frames: 0, renders: 0 }, a = p[kind]
+function record(skin: SkinName, kind: 'frame' | 'render', ms: number, unshown = false) {
+  const p = perf[skin] ??= { skin, frame: [], render: [], frames: 0, renders: 0, unshown: 0 }, a = p[kind]
   a.push(ms); if (a.length > 2000) a.shift()
   if (kind === 'frame') p.frames++; else p.renders++
+  if (unshown) p.unshown++
 }
 if (TEST_HOOKS && typeof window !== 'undefined') (window as unknown as { __skinPerf: typeof perf }).__skinPerf = perf
 
-// every stage on the page renders from one frame loop with a frame budget (#583), and only while its card is in view
+// every stage on the page renders from one frame loop (#583), and only while its card is in view
 let scheduler: StageScheduler | null = null
 const stages = (): StageScheduler => (scheduler ??= createStageScheduler())
 let watcher: IntersectionObserver | null = null
@@ -72,9 +75,12 @@ class Runner implements StageJob {
   scratch: HTMLCanvasElement | null = null
   built: SkinName | null = null
   visible = true
+  /** A copied card frame the stage has not rendered yet (probe count: a newer copy over it was never shown). */
+  fresh = false
   render(): boolean {
     const { stage, ctx } = this
     if (!stage || !ctx) return false
+    this.fresh = false
     if (!TEST_HOOKS) return stage.render(ctx, now())
     const t0 = performance.now(), more = stage.render(ctx, now())
     record(stage.skin, 'render', performance.now() - t0)
@@ -85,11 +91,12 @@ class Runner implements StageJob {
   feed(src: CanvasImageSource) {
     const stage = this.stage
     if (!stage) return
-    if (TEST_HOOKS) { const t0 = performance.now(); stage.frame(src, now()); record(stage.skin, 'frame', performance.now() - t0) }
+    if (TEST_HOOKS) { const t0 = performance.now(), over = this.fresh; stage.frame(src, now()); record(stage.skin, 'frame', performance.now() - t0, over) }
     else stage.frame(src, now())
+    this.fresh = true
     this.pump()
   }
-  stop() { stages().cancel(this); this.stage?.dispose(); this.stage = null }
+  stop() { stages().cancel(this); this.stage?.dispose(); this.stage = null; this.fresh = false }
 }
 
 const runnerOf = (ref: { current: Runner | null }): Runner => (ref.current ??= new Runner())
@@ -175,6 +182,8 @@ export function SkinOverlay({ wrapRef, mode, dots, running, fps, cols, rows, wid
     let queued = false
     const copy = () => {
       queued = false
+      // out of view: no copy (the stage is parked); the first tick back in view copies again
+      if (!runner.visible) return
       const src = wrapOf(overlayRef, wrapRef)?.firstElementChild
       if (src instanceof HTMLCanvasElement && src.width) runner.feed(src)
     }

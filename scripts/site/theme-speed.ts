@@ -14,9 +14,10 @@
  * The gate is a painted frame: the later of feedback and paint must be within `FEEDBACK_MS` on a calm page (its longest
  * frame gap in the 500 ms before the pick under `CALM_MS`). On a page that already drops frames at rest it must be within
  * the page's own gap plus one frame; a pick listed in `KNOWN` with its issue is reported instead, and more than one
- * busy-page pick fails the run. Under a display skin the page at rest is gated too (#583): its longest frame gap over
- * 500 ms must stay within `SKIN_REST_MS`, and the probe prints where those frames went (the stages' renders and their
- * ms, the long frames by script).
+ * busy-page pick fails the run. Under a display skin the page at rest is gated too (#583): over 500 ms it must be calm
+ * (no frame gap at `CALM_MS` or more, so a page steady at 30 fps fails), and the display stages of the cards in view must
+ * show the card frames they copy (at most `UNSHOWN_SHARE` of them overwritten by a newer copy before a render). The probe
+ * prints where those frames went (the stages' renders and their ms, the long frames by script).
  * It also checks that the last pick wins when several land inside one frame (LIGHT then DARK; LIGHT then an accent;
  * ⌘K "Accent: next" twice). A JSON report goes to `.snapshots/theme-speed/`, and a table to the job summary.
  *
@@ -37,8 +38,14 @@ const CALM_MS = 25
 const FRAME_MS = 17
 /** Picks known to miss even that, with their issue: reported, not gated. */
 const KNOWN: Record<string, string> = {}
-/** A page under a display skin (CRT, VFD) at rest: its longest frame gap may be one dropped frame at most (#583). */
-const SKIN_REST_MS = 34
+/**
+ * Under a skin, the share of copied card frames a stage may lose to a newer copy before it renders (#583). Copies run only
+ * for cards in view, and while the page keeps its frame rate every due stage renders every frame, so a card frame is lost
+ * only when two copies beat one render: a card ticking faster than the page draws, or stages taking turns. A tenth leaves
+ * room for a hiccup at the window's edges; stages taking turns on a busy page (each at a fraction of its card's rate)
+ * lose half or more and fail.
+ */
+const UNSHOWN_SHARE = .1
 const WINDOW_MS = 3000
 
 // before any page script: the frame recorder, Event Timing, Long Animation Frames, and the view transition's phases
@@ -71,7 +78,7 @@ interface Loaf { start: number; dur: number; render: number; style: number; bloc
 interface Vt { called: number; cb?: number; cbSync?: number; cbReact?: number; ready?: number; finished?: number; skipped?: boolean }
 interface Trace { t0: number; selAtClick: boolean; frames: Frame[]; ev: { name: string; start: number; ps: number; pe: number; dur: number }[]; loaf: Loaf[]; vt: Vt[] }
 /** The page at rest before a pick: its frames, the skin on, the display stages' work and the long frames in those 500 ms. */
-interface Rest { gap: number; frames: number; over: number; skin: string; renders: number; renderMs: number; feeds: number; loaf: Loaf[] }
+interface Rest { gap: number; frames: number; over: number; skin: string; renders: number; renderMs: number; feeds: number; unshown: number; loaf: Loaf[] }
 interface Row { board: string; pick: string; rest: number; restSkin: string; feedback: number | null; paint: number | null; look: number | null; cards: number | null; dotsEnd: number | null; settled: number; script: number; render: number; style: number; longest: number; vt?: { cb: number; react: number; ready: number | null }; top: string }
 
 const p = await launch(1280, 800, { mouse: true })
@@ -96,16 +103,16 @@ try {
    * and with a skin on, what the display stages did (`__skinPerf`, probe pages only) and the long frames in the window.
    */
   const restOf = () => p.js<Rest>(`new Promise(r => {
-    const skin = document.documentElement.dataset.skin || 'oled', perf = (window.__skinPerf || {})[skin] || { renders: 0, frames: 0, render: [] }
-    const r0 = perf.renders || 0, f0 = perf.frames || 0, ts = []
+    const skin = document.documentElement.dataset.skin || 'oled', perf = (window.__skinPerf || {})[skin] || { renders: 0, frames: 0, unshown: 0, render: [] }
+    const r0 = perf.renders || 0, f0 = perf.frames || 0, u0 = perf.unshown || 0, ts = []
     const f = t => {
       ts.push(t)
       if (t - ts[0] < 500) { requestAnimationFrame(f); return }
       const gaps = ts.slice(1).map((x, i) => x - ts[i]), renders = (perf.renders || 0) - r0
       const ms = renders > 0 ? perf.render.slice(-Math.min(renders, perf.render.length)) : []
-      const feeds = (perf.frames || 0) - f0, renderMs = ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length * 10) / 10 : 0
+      const feeds = (perf.frames || 0) - f0, unshown = (perf.unshown || 0) - u0, renderMs = ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length * 10) / 10 : 0
       // the long-frame observer reports a little after the frame: give it 100 ms before reading the window's entries
-      setTimeout(() => r({ gap: Math.round(Math.max(...gaps)), frames: gaps.length, over: gaps.filter(g => g > ${SKIN_REST_MS}).length, skin, renders, feeds, renderMs,
+      setTimeout(() => r({ gap: Math.round(Math.max(...gaps)), frames: gaps.length, over: gaps.filter(g => g >= ${CALM_MS}).length, skin, renders, feeds, unshown, renderMs,
         loaf: (window.__ts.loaf || []).filter(l => l.start + l.dur > ts[0] && l.start < t) }), 100)
     }
     requestAnimationFrame(f)
@@ -150,14 +157,17 @@ try {
     const ok = shown <= limit || (!calm && !!known)
     if (!calm) busyPicks++
     if (!ok) failures++
-    // under a skin the page at rest is gated on its own (#583): CRT and VFD stages must not drop the page's frames
+    // under a skin the page at rest is gated on its own (#583): CRT and VFD stages must not drop the page's frames, and
+    // the stages in view must show the card frames they copy (a page kept calm by stages drawing rarely fails too)
     if (at.skin !== 'oled') {
-      const restOk = rest <= SKIN_REST_MS
+      const restOk = at.over === 0, shownOk = at.unshown <= at.feeds * UNSHOWN_SHARE
       if (!restOk) failures++
+      if (!shownOk) failures++
       const scripts = new Map<string, { n: number; ms: number; forced: number }>()
       for (const l of at.loaf) for (const x of l.scripts) { const k = `${x.inv} ${x.src}`, e = scripts.get(k) ?? { n: 0, ms: 0, forced: 0 }; e.n++; e.ms += x.dur; e.forced += x.forced; scripts.set(k, e) }
       const busiest = [...scripts].sort((a, b) => b[1].ms - a[1].ms).slice(0, 3).map(([k, v]) => `${k} ${Math.round(v.ms)} ms in ${v.n}${v.forced ? ` (forced style ${Math.round(v.forced)})` : ''}`).join('; ')
-      console.log(`${restOk ? '✓' : '✗'} ${board} at rest under ${at.skin.toUpperCase()} before "${name}": longest frame gap ${rest} ms (≤ ${SKIN_REST_MS}), ${at.frames} frames in 500 ms, ${at.over} over ${SKIN_REST_MS} ms; display stages ${at.renders} renders (${at.renderMs} ms each), ${at.feeds} card frames copied; ${at.loaf.length} long frames${at.loaf.length ? `, longest ${Math.round(Math.max(...at.loaf.map(l => l.dur)))} ms` : ''}${busiest ? `: ${busiest}` : ''}`)
+      console.log(`${restOk && shownOk ? '✓' : '✗'} ${board} at rest under ${at.skin.toUpperCase()} before "${name}": longest frame gap ${rest} ms, ${at.frames} frames in 500 ms, ${at.over} at ${CALM_MS} ms or more (none may be); display stages ${at.renders} renders (${at.renderMs} ms each); `
+        + `${shownOk ? '✓' : '✗'} ${at.feeds} card frames copied from cards in view, ${at.unshown} never shown (≤ ${Math.floor(at.feeds * UNSHOWN_SHARE)}); ${at.loaf.length} long frames${at.loaf.length ? `, longest ${Math.round(Math.max(...at.loaf.map(l => l.dur)))} ms` : ''}${busiest ? `: ${busiest}` : ''}`)
     }
     console.log(`${shown <= limit ? '✓' : ok ? '·' : '✗'} ${board} ${name}: feedback ${row.feedback ?? 'never'} ms, paint ${row.paint ?? '-'} ms (both ≤ ${Math.round(limit)}${calm ? '' : `: busy at rest, the page's gap + a frame${known && shown > limit ? `; known slow, ${known}` : ''}`}), chrome look ${row.look ?? 'never'} ms, cards ${row.cards ?? 'never'} ms, busy dots end ${row.dotsEnd ?? '-'} ms, settled ${row.settled} ms; longest frame gap at rest before ${row.rest} ms; script ${row.script} ms, render ${row.render} ms (style+layout+paint ${row.style} ms), longest frame ${row.longest} ms${row.vt ? `; wipe: update ${row.vt.cb} ms (+React ${row.vt.react} ms), ready ${row.vt.ready} ms` : ''}`)
     if (top) console.log(`    script: ${top}`)

@@ -50,55 +50,81 @@ export async function skinChecks(assert: Assert) {
 }
 
 /**
- * The display stages' frame loop (#583) on a fake clock: each job "costs" its ms when it renders. Returns a frame
- * runner that reports which jobs rendered and how long the frame's stage work took.
+ * The display stages' frame loop (#583) on a fake 60 Hz display: each job "costs" its ms when it renders, `before` ms of
+ * other frame work (the clock's cards) runs first, and the next frame starts on the first vsync after the work ends.
  */
-function fakeStages(budgetMs = 8) {
-  let t = 0, pending: ((time: number) => void) | null = null
-  const sched = createStageScheduler({ raf: cb => { pending = cb; return 1 }, now: () => t, budgetMs })
-  const job = (name: string, cost: number, frames = Infinity): StageJob & { name: string; n: number } => {
-    const j = { name, n: 0, visible: true, render() { t += cost; j.n++; return j.n < frames } }
+const VSYNC = 1000 / 60
+function fakeStages() {
+  let t = 0, vsync = 0, pending: ((time: number) => void) | null = null
+  const sched = createStageScheduler({ raf: cb => { pending = cb; return 1 }, now: () => t })
+  const job = (name: string, cost: number, frames = Infinity): StageJob & { name: string; n: number; cost: number } => {
+    const j = { name, n: 0, cost, visible: true, render() { t += j.cost; j.n++; return j.n < frames } }
     return j
   }
-  const frame = (before = 0): { ran: number; ms: number } => {
+  /** One display frame: the frame's work in ms and the gap to the next frame (two vsyncs when it ran long). */
+  const frame = (before = 0): { ms: number; gap: number } => {
+    const start = vsync
+    t = Math.max(t, start) + before
     const cb = pending
     pending = null
-    if (!cb) return { ran: 0, ms: 0 }
-    const start = t; t += before
-    cb(start)
-    return { ran: 1, ms: t - start }
+    cb?.(start)
+    vsync = (Math.floor(t / VSYNC + 1e-9) + 1) * VSYNC
+    return { ms: t - start, gap: vsync - start }
   }
-  return { sched, job, frame, idle: () => pending === null }
+  const run = (n: number, before = 0) => Array.from({ length: n }, () => frame(before))
+  return { sched, job, frame, run, idle: () => pending === null }
 }
 
 export function stageScheduleChecks(assert: Assert) {
-  // four CRT stages at 4.5 ms a render (CI's software raster): no frame's stage work runs past the budget, and over
-  // 8 frames each renders 2 or 3 times (taking turns), none skipped
+  // headroom: four CRT stages at 2.5 ms and 2 ms of card draws fit a 60 Hz frame, so every stage renders every frame
+  // (no turns: a CRT trail stays as smooth as with one loop per stage)
   {
-    const { sched, job, frame } = fakeStages()
-    const jobs = ['a', 'b', 'c', 'd'].map(n => job(n, 4.5))
+    const { sched, job, run } = fakeStages()
+    const jobs = ['a', 'b', 'c', 'd'].map(n => job(n, 2.5))
     jobs.forEach(j => sched.request(j))
-    const ms: number[] = []
-    for (let i = 0; i < 8; i++) ms.push(frame(1).ms)
-    const counts = jobs.map(j => j.n)
-    assert('skin stages (#583): a slow page keeps each frame inside the budget and the stages take turns',
-      Math.max(...ms) <= 8 + 1e-9 && counts.every(n => n >= 2 && n <= 3), `frame ms ${ms.join(',')}, renders ${counts.join(',')}`)
+    const frames = run(60, 2)
+    assert('skin stages (#583): with headroom every stage renders every frame, no turns',
+      jobs.every(j => j.n === 60) && !sched.turns() && frames.every(f => f.gap < VSYNC + 1e-6), jobs.map(j => j.n).join(','))
   }
-  // fast stages (0.3 ms): all seventeen render every frame, as before the shared loop
+  // fast stages (0.3 ms): all seventeen render every frame
   {
-    const { sched, job, frame } = fakeStages()
+    const { sched, job, run } = fakeStages()
     const jobs = Array.from({ length: 17 }, (_, i) => job(`s${i}`, .3))
     jobs.forEach(j => sched.request(j))
-    for (let i = 0; i < 5; i++) frame(2)
+    run(5, 2)
     assert('skin stages (#583): a fast page renders every stage every frame', jobs.every(j => j.n === 5), jobs.map(j => j.n).join(','))
   }
-  // one stage slower than the whole budget still renders each frame (a frame always makes progress)
+  // no headroom: four stages at 6 ms (CI's software raster) run frames long, so after two long frames the stages take
+  // turns inside half a frame; the page is back at 60 Hz and every stage still renders at least every 4th frame
   {
-    const { sched, job, frame } = fakeStages()
+    const { sched, job, run } = fakeStages()
+    const jobs = ['a', 'b', 'c', 'd'].map(n => job(n, 6))
+    jobs.forEach(j => sched.request(j))
+    const warm = run(4, 1), counts0 = jobs.map(j => j.n), frames = run(40, 1), counts = jobs.map((j, k) => j.n - counts0[k])
+    assert('skin stages (#583): when frames run long the stages take turns and the page keeps 60 Hz, none starved',
+      sched.turns() && warm.some(f => f.gap > VSYNC * 1.5) && frames.every(f => f.gap < VSYNC + 1e-6) && counts.every(n => n >= 10),
+      `gaps ${frames.map(f => Math.round(f.gap)).join(',')}, renders ${counts.join(',')}`)
+  }
+  // turns end once the stages fit again (30 frames): back to every stage every frame
+  {
+    const { sched, job, run } = fakeStages()
+    const jobs = ['a', 'b', 'c', 'd'].map(n => job(n, 6))
+    jobs.forEach(j => sched.request(j))
+    run(6, 1)
+    const was = sched.turns()
+    jobs.forEach(j => { j.cost = 1 })
+    run(32, 1)
+    const n0 = jobs.map(j => j.n)
+    run(10, 1)
+    assert('skin stages (#583): turns end once every stage fits again', was && !sched.turns() && jobs.every((j, k) => j.n - n0[k] === 10), `${was} ${sched.turns()}`)
+  }
+  // one stage slower than a whole frame still renders each frame (a frame always makes progress)
+  {
+    const { sched, job, run } = fakeStages()
     const big = job('big', 20)
     sched.request(big)
-    for (let i = 0; i < 3; i++) frame(9)
-    assert('skin stages (#583): a frame always renders one stage, even past the budget', big.n === 3, `${big.n}`)
+    run(5, 9)
+    assert('skin stages (#583): a frame always renders one stage, even past the budget', big.n === 5, `${big.n}`)
   }
   // a stage that settles stops asking; a new frame (feed) asks again
   {
