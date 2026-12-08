@@ -26,7 +26,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "check": "pnpm check:static && pnpm verify",
-    "check:static": "pnpm typecheck && oxlint && tsx scripts/site/file-size.ts && tsx scripts/site/credits.ts --check && tsx scripts/site/favicon.ts --check && tsx scripts/site/headers.ts && tsx scripts/site/site-bar.ts && tsx scripts/site/urls.ts && tsx scripts/site/prose-lint.ts && tsx scripts/site/changes.ts && tsx scripts/site/analytics.ts",
+    "check:static": "pnpm typecheck && oxlint && tsx scripts/site/file-size.ts && tsx scripts/site/credits.ts --check && tsx scripts/site/favicon.ts --check && tsx scripts/site/headers.ts && tsx scripts/site/site-bar.ts && tsx scripts/site/urls.ts && tsx scripts/site/short-links.ts && tsx scripts/site/prose-lint.ts && tsx scripts/site/changes.ts && tsx scripts/site/analytics.ts",
     "typecheck": "tsrs -b --fast && tsx scripts/site/typecheck-guard.ts"
   },
   "dependencies": {

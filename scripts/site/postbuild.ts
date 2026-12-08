@@ -15,7 +15,8 @@
  *    `dist/blog.html` with the post's title, description, canonical, OG/Twitter tags (`og:type` article) and
  *    schema.org JSON-LD (BlogPosting; CollectionPage for the index). The social image is
  *    `public/og/blog/<slug>-social.png` (`pnpm og:blog`) once it exists, else `/og/default.png`; its alt text
- *    (`og:image:alt`, `twitter:image:alt`) comes from `public/og/blog/alt.json`.
+ *    (`og:image:alt`, `twitter:image:alt`) comes from `public/og/blog/alt.json`. `dist/blog.html` itself, the page a
+ *    post behind a release flag falls back to, is noindex.
  * 5. The lab page (`src/lab/experiments.ts`): `dist/lab/index.html` from `dist/lab.html`, with its meta and JSON-LD.
  * 6. ABOUT (#318): `dist/about/index.html`, a copy of `dist/index.html` with its own title, description and canonical.
  * 7. Cold-load hints (#348, scripts/site/preload.ts): `/`, each board page and each widget page (#540) name the lazy
@@ -89,6 +90,9 @@ const page = (dir: string, html: string) => { mkdirSync(join(DIST, dir), { recur
 /** schema.org JSON-LD as a data block (not script: CSP-safe); `<` escaped so text can never close the element. */
 const jsonLd = (o: object) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`
 
+/** The robots tag on `dist/blog.html` (seo-check finds it there and on no page a post or the index is served from). */
+export const NOINDEX = '<meta name="robots" content="noindex" />'
+
 /** The blog's crawler pages (step 4): every post and the index, from `dist/blog.html`. */
 export function blogPages() {
   const file = join(DIST, 'blog.html')
@@ -109,8 +113,10 @@ export function blogPages() {
     '@context': 'https://schema.org', '@type': 'CollectionPage', name: BLOG.title, description: BLOG.dek, url: origin + index.path, image: origin + index.image,
     hasPart: POSTS.map(p => ({ '@type': 'BlogPosting', headline: p.title, url: origin + postPath(p.slug), datePublished: p.date })),
   })
-  // blog.html is the bare entry (its own URL, and the dev server's fallback), so only the index's own page preloads the index's hero
-  writeFileSync(file, withMeta(html, index, [listLd])); page('blog', withMeta(html, index, [...preload(BLOG.slug), listLd]))
+  // blog.html is the bare entry (its own URL, and the dev server's fallback), so only the index's own page preloads the index's hero.
+  // It is also what a post behind a release flag gets while the build leaves the post out (vercel.json, FLAGGED_POSTS), so it
+  // is noindex (#597): a hidden post's URL never gets indexed, and a post that ships has its own page, served before the rewrite
+  writeFileSync(file, withMeta(html, index, [listLd, NOINDEX])); page('blog', withMeta(html, index, [...preload(BLOG.slug), listLd]))
   for (const p of POSTS) {
     const m: PageMeta = { title: `${p.title} · Matrix blog`, description: p.dek, path: postPath(p.slug), image: social(p.slug), imageAlt: imageAlt(p.slug) }
     const ld = {
