@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs'
 import { checker, type Assert } from '../lib/check'
 import type { Layer } from '../../src/engine/types'
+import type { ClipSource } from '../../src/export/record'
 import { widgetById, withChrome } from '../../src/widgets'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
@@ -130,10 +131,9 @@ export async function wallpaperChecks(assert: Assert) {
   assert('wallpaper: a card that never repeats bounces: forward 3 s, back, 178 frames; a card that holds still is still', drift.bounce && !drift.exact && drift.frames === 178 && still.still, JSON.stringify({ drift, still }))
   // the clip's last frame leads into its first: frame `frames` (the one after the clip) is frame 0
   const wallOf = (layers: WallCard['layers']) => wallSource({ layers, grid, style, data: {} }, dot480, planWall(grid, 4, { w: 640, h: 360 }, FILLS.m))
-  const seam = (src: ReturnType<typeof wallOf>, frames: number) => frameSig(src.frame(frames / fps)) === frameSig(src.frame(0)) && frameSig(src.frame(Math.round(frames / 3) / fps)) !== frameSig(src.frame(0))
+  const seam = (src: ClipSource, frames: number) => frameSig(src.frame(frames / fps)) === frameSig(src.frame(0)) && frameSig(src.frame(Math.round(frames / 3) / fps)) !== frameSig(src.frame(0))
   const bounced = loopSource(wallOf(ctx => [{ field: u => (Math.abs(u - (Math.sqrt(ctx.t + 1) % 1)) < .07 ? 1 : 0) }]), drift, fps)
   assert('wallpaper: the video is a whole loop: its next frame is frame 0 again, for a looping card and a bouncing one',
-    // @ts-expect-error (#553): open type error, fix and drop this line
     seam(wallOf(runner(1.5) as WallCard['layers']), l15.frames) && seam(bounced, drift.frames) && frameSig(bounced.frame(1 / fps)) === frameSig(bounced.frame((drift.frames - 1) / fps)))
   {
     // real cards: MEDICAL MONITOR's trace loops every 2.8 s, so its clip ends where it starts; MESSAGES never repeats

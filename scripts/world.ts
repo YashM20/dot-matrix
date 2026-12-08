@@ -142,15 +142,16 @@ export async function worldChecks(assert: Assert) {
   const Real = Date
   freezeWallClock()
   try {
-    const states = [{ issStatus: 2, qStatus: 2 }, { issStatus: 1, qStatus: 1 }, { issStatus: 0, qStatus: 0 }, { issStatus: 0, qStatus: 0, issWait: 1, qWait: 1 }]
-    // @ts-expect-error (#553): open type error, fix and drop this line
+    const states: Record<string, number>[] = [{ issStatus: 2, qStatus: 2 }, { issStatus: 1, qStatus: 1 }, { issStatus: 0, qStatus: 0 }, { issStatus: 0, qStatus: 0, issWait: 1, qWait: 1 }]
     const reds = states.map(st => worldBoard.map(p => p.layers({ t: 0, data: { ...p.defaults, ...st } }).filter(l => l.tone === 'active').length).join())
     assert('world: one red per card while live, cached, on sample data and loading', reds.every(r => r.split(',').every(n => n === '1')), reds.join(' / '))
 
     // words never overlap: every quake picked, both ISS views, a long place name and a long region
-    // a lattice layer's bounds are lattice cells from its origin: map them back to card cells
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const card = (l: Layer, [c0, r0, c1, r1]: number[]) => { const L = l.lattice ?? 1, [ox, oy] = l.origin ?? [0, 0]; return [ox + c0 * L, oy + r0 * L, ox + c1 * L, oy + r1 * L] }
+    // a lattice layer's bounds are lattice cells from its origin: map them back to card cells ([kx, ky] = rect cells)
+    const card = (l: Layer, [c0, r0, c1, r1]: number[]) => {
+      const [Lx, Ly] = typeof l.lattice === 'number' ? [l.lattice, l.lattice] : l.lattice ?? [1, 1], [ox, oy] = l.origin ?? [0, 0]
+      return [ox + c0 * Lx, oy + r0 * Ly, ox + c1 * Lx, oy + r1 * Ly]
+    }
     const boxes = (ls: Layer[]) => ls.flatMap(l => (l.field.text && l.field.bounds ? [{ text: l.field.text, b: card(l, l.field.bounds) }] : []))
     const clash = (ls: Layer[]) => {
       const bs = boxes(ls), out: string[] = []
@@ -161,9 +162,8 @@ export async function worldChecks(assert: Assert) {
       return out
     }
     const long = { qPlace0: textId('Kepulauan Barat Daya Regency Region, Maluku Barat Daya Islands Region'), qPlace1: textId('Some Very Long Region Name, Islands Of The South'), qAt0: 0 }
-    const datas = [...Array.from({ length: QUAKES_SHOWN }, (_, pick) => ({ ...worldQuakes.defaults, pick })), { ...worldQuakes.defaults, ...long }]
+    const datas: Record<string, number>[] = [...Array.from({ length: QUAKES_SHOWN }, (_, pick) => ({ ...worldQuakes.defaults, pick })), { ...worldQuakes.defaults, ...long }]
     const overlaps = [
-      // @ts-expect-error (#553): open type error, fix and drop this line
       ...datas.flatMap(d => clash(worldQuakes.layers({ t: 0, data: d })).map(c => `quakes pick ${d.pick}: ${c}`)),
       ...[0, 1].flatMap(view => clash(worldIss.layers({ t: 0, data: { ...worldIss.defaults, view, issLat: -51.6, issLon: -179.9, issVel: 34_999, issAlt: 999 } })).map(c => `iss view ${view}: ${c}`)),
     ]

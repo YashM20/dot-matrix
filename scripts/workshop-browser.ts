@@ -24,7 +24,8 @@ if (!findChrome()) { console.log('workshop-browser: no Chrome found (set $CHROME
 let failures = 0
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} workshop-browser: ${name}${detail ? ` — ${detail}` : ''}`); if (!ok) failures++ }
 const server = await serveDist(PORT)
-let page: Page | null = null
+// widened on purpose: the steps set it inside closures, which narrowing can't see, so `finally` would read it as always null
+let page = null as Page | null
 
 /** A step's deadline (ms): a stall fails the step by name, well inside the probe runner's 5 minutes. */
 const STEP_MS = 20_000
@@ -138,7 +139,6 @@ try {
   if (!(e instanceof Stall)) throw e
   check('every step answers in time', false, e.message)
 } finally {
-  // @ts-expect-error (#553): open type error, fix and drop this line
   if (page) await page.close()
   server.stop()
 }

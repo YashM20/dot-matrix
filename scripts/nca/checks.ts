@@ -27,8 +27,7 @@ export function ncaChecks(assert: Assert): void {
 
   // grow from the seed, then a 50% cut (top half: head + front legs) must be back within 5 s at 30 steps/s
   const target = lizardTarget(), g = ncaGrid(m.w, m.h, m.channels)
-  let s = new Float32Array(g.cells.length)
-  // @ts-expect-error (#553): open type error, fix and drop this line
+  let s: Float32Array = new Float32Array(g.cells.length)
   const step = (n: number) => { ncaStep(m, g.cells, s, g.w, g.h, 1, n); const t = g.cells; g.cells = s; s = t }
   ncaSeed(g, m.seedAt[0], m.seedAt[1])
   for (let n = 0; n < 160; n++) step(n)
@@ -41,13 +40,12 @@ export function ncaChecks(assert: Assert): void {
   for (let n = 0; n < 48; n++) step(3000 + n)
   const boardMs = (performance.now() - t0) / 48
   const big = ncaGrid(64, 64, m.channels)
-  let bs = new Float32Array(big.cells.length)
+  let bs: Float32Array = new Float32Array(big.cells.length)
   for (const [ox, oy] of [[0, 0], [32, 0], [0, 32], [32, 32]]) for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
     const src = ((y + 1) * (m.w + 2) + x + 1) * m.channels, dst = ((oy + y + 1) * 66 + ox + x + 1) * m.channels
     big.cells.set(grown.subarray(src, src + m.channels), dst)
   }
   t0 = performance.now()
-  // @ts-expect-error (#553): open type error, fix and drop this line
   for (let n = 0; n < 24; n++) { ncaStep(m, big.cells, bs, 64, 64, 1, n); const t = big.cells; big.cells = bs; bs = t }
   const bigMs = (performance.now() - t0) / 24
   // the 2 ms idle-machine gate is reported, not asserted: verify runs beside other jobs (see mirror-camera)

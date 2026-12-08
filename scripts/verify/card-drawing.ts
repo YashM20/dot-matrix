@@ -4,7 +4,8 @@
  * triangles, own-drawn REC dots at the chrome live dot's size, and the speed and power dials' end labels clear of
  * the needle (#263), and the henry camera thirds and flip icon (#247).
  */
-import { LIVE_DOT, TILE, layoutFor, type LatticeField, type WidgetPreset } from '../../src/widgets/types'
+import { LIVE_DOT, TILE, layoutFor, type WidgetPreset } from '../../src/widgets/types'
+import type { Layer } from '../../src/engine/types'
 import { progressCard } from '../../src/widgets/boards/motion-progress'
 import { driveCard } from '../../src/widgets/boards/dash-trip'
 import { PWR, SPD, dialEndAt } from '../../src/widgets/boards/dash-dials'
@@ -16,7 +17,9 @@ import type { Assert } from '../lib/check'
 
 type Pt = [number, number]
 const T = layoutFor(TILE)
-const at = (p: WidgetPreset, t: number, data: Record<string, number> = {}) => p.layers({ t, data: { ...p.defaults, ...data } }) as LatticeField[]
+const at = (p: WidgetPreset, t: number, data: Record<string, number> = {}) => p.layers({ t, data: { ...p.defaults, ...data } })
+/** The args of a layer drawn by generator `gen`, or null. */
+const genArgs = (l: Layer, gen: string) => { const f = l.field.from; return f && 'gen' in f && f.gen === gen ? f.args : null }
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
 
 export function cardDrawingChecks(assert: Assert) {
@@ -34,7 +37,6 @@ export function cardDrawingChecks(assert: Assert) {
     const bad: string[] = []
     let seen = 0
     for (let t = 0; t < 30; t += .37) {
-      // @ts-expect-error (#553): open type error, fix and drop this line
       const ls = at(driveCard, t, { drive: 1 }), knob = ls.find(l => l.tone === 'active' && l.size === 6)
       if (!knob) continue
       seen++
@@ -59,7 +61,6 @@ export function cardDrawingChecks(assert: Assert) {
   // glyph long press: prev and next are hex-packed triangles (columns k·√3/2 apart), not square-grid sprites
   {
     let icons: Pt[][] = []
-    // @ts-expect-error (#553): open type error, fix and drop this line
     for (let t = 0; t < 12 && icons.length !== 2; t += .25) icons = at(glyphLongpress, t, { hold: 1 }).filter(l => l.tone === 'idle' && l.sites?.length && l.sites.every(([, y]) => Math.abs(y - 113) < 8)).map(l => l.sites!)
     const hex = (pts: Pt[]) => {
       const xs = [...new Set(pts.map(([x]) => x.toFixed(3)))].map(Number).sort((a, b) => a - b), gaps = xs.slice(1).map((x, i) => x - xs[i])
@@ -70,15 +71,14 @@ export function cardDrawingChecks(assert: Assert) {
   }
   // a card's own REC dot matches the chrome live dot
   {
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const rec = (camera.layers({ t: 0, data: {} }) as LatticeField[]).find(l => l.tone === 'active')
+    const rec = camera.layers({ t: 0, data: {} }).find(l => l.tone === 'active')
     assert('cards: henry camera REC dot is the live dot size', rec?.size === LIVE_DOT, `${rec?.size}`)
   }
   // henry camera (#247): each rule-of-thirds crossing is one dot both dotted rules share, and no two flip-icon dots touch
   {
-    const ls = camera.layers({ t: 0, data: {} }) as LatticeField[]
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const rules = (gen: 'hrule' | 'vrule') => ls.filter(l => l.tone === 'mid' && l.field.from?.gen === gen).map(l => l.field.from!.args as number[])
+    const ls = camera.layers({ t: 0, data: {} })
+    // hrule / vrule take (x, y, length, step), all numbers; FieldOrigin types args as unknown[]
+    const rules = (gen: 'hrule' | 'vrule') => ls.flatMap(l => { const a = l.tone === 'mid' ? genArgs(l, gen) : null; return a ? [a as number[]] : [] })
     const on = (at: number, from: number, len: number, step: number) => at >= from && at < from + len && (at - from) % step === 0
     const miss = rules('vrule').flatMap(([vx, vy, vh, vs]) => rules('hrule').filter(([hx, hy, hw, hs]) => !on(vx, hx, hw, hs) || !on(hy, vy, vh, vs)).map(([, hy]) => `${vx},${hy}`))
     assert('cards: henry camera thirds cross on a shared dot', rules('vrule').length === 2 && rules('hrule').length === 2 && !miss.length, miss.join(' '))

@@ -27,6 +27,6 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["scripts"],
-  /* The guard fixture has a planted error. Lines that still fail carry "// @ts-expect-error (#553)" until fixed; `pnpm build` leaves this project out. */
+  /* The guard fixture has a planted error. `pnpm build` leaves this project out, so a script's type error fails CI but never a deploy (#553). */
   "exclude": ["scripts/site/typecheck-guard"]
 }

@@ -6,13 +6,14 @@
  */
 import { describe } from '../../src/engine/describe'
 import { codexUsage, evCharge, miniGame, visionCamera } from '../../src/widgets/boards/mosaic'
-import type { LatticeField, WidgetPreset } from '../../src/widgets/types'
+import type { Layer } from '../../src/engine/types'
+import type { WidgetPreset } from '../../src/widgets/types'
 import { checker, type Assert } from '../lib/check'
 import { xrayChecks } from './mosaic-xray'
 
 type Box = [number, number, number, number]
-const at = (p: WidgetPreset, t = 1.3) => p.layers({ t, data: { ...p.defaults } }) as LatticeField[]
-const boundsOf = (l: LatticeField): Box | undefined => (l.field as { bounds?: Box }).bounds
+const at = (p: WidgetPreset, t = 1.3) => p.layers({ t, data: { ...p.defaults } })
+const boundsOf = (l: Layer): Box | undefined => (l.field as { bounds?: Box }).bounds
 /** Empty cells between two cell boxes (0 when they touch or overlap). */
 const gap = ([a0, b0, a1, b1]: Box, [c0, d0, c1, d1]: Box) => Math.max(c0 - a1, a0 - c1, d0 - b1, b0 - d1) - 1
 
@@ -29,7 +30,6 @@ export function mosaicChecks(assert: Assert) {
   for (const t of [0, Math.PI / 2.4, Math.PI * 1.5 / 1.2]) {
     const layers = at(miniGame, t)
     const invaders = layers.filter(l => l.lattice === 1.25 && boundsOf(l)?.[2] === 10).map(l => [l.origin![0], l.origin![1], l.origin![0] + 10 * 1.25, l.origin![1] + 7 * 1.25] as Box)
-    // @ts-expect-error (#553): open type error, fix and drop this line
     const stars = layers.filter(l => (l.tone === 'mid' || l.tone === 'idle') && (l.size === 1 || l.size === 1.3) && l.sites).flatMap(l => l.sites!)
     for (const [x, y] of stars) for (const b of invaders) if (x > b[0] - 2 && x < b[2] + 2 && y > b[1] - 2 && y < b[3] + 2) close.push(`t=${t.toFixed(2)} (${x}, ${y})`)
     if (invaders.length !== 4) close.push(`t=${t.toFixed(2)}: found ${invaders.length} invaders`)
@@ -37,7 +37,6 @@ export function mosaicChecks(assert: Assert) {
   assert('mosaic: no mini-game star sits within 2 cells of an invader', !close.length, close.join('; '))
 
   // tags are the 11-row dashed boxes; brackets are the 4-cell arms
-  // @ts-expect-error (#553): open type error, fix and drop this line
   const idle = at(visionCamera).filter(l => l.tone === 'idle').map(boundsOf).filter((b): b is Box => !!b)
   const tags = idle.filter(b => b[3] - b[1] === 10), arms = idle.filter(b => (b[2] - b[0] === 3 && b[1] === b[3]) || (b[3] - b[1] === 3 && b[0] === b[2]))
   const tight = tags.flatMap(t => arms.filter(a => gap(t, a) < 1).map(a => `tag ${t} / arm ${a}`))

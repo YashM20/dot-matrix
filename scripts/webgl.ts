@@ -135,10 +135,9 @@ try {
   // 4. perf
   if (!args.includes('--no-perf')) {
     const perf: unknown[] = []
-    for (const [kind, side] of [['ir', 708], ['values', 317], ['table', 317], ['dots', 317], ...(args.includes('--canvas') ? [['canvas', 317]] : [])] as const) {
+    for (const [kind, side] of [['ir', 708], ['values', 317], ['table', 317], ['dots', 317], ...(args.includes('--canvas') ? [['canvas', 317] as const] : [])] as const) {
       const r = await run(`P5.perf(${JSON.stringify(kind)}, ${side}, 3)`)
       perf.push(r)
-      // @ts-expect-error (#553): open type error, fix and drop this line
       console.log(`  perf ${kind.padEnd(6)} ${String(r.dots).padStart(7)} dots: ${r.fps} fps (rAF), main thread ${r.cpuMsPerFrame} ms/frame, GPU ${r.gpuMsPerFrame} ms/frame (timer query, n=${r.gpuSamples}), forced-sync ${r.syncMsPerFrame} ms/frame`)
     }
     report.perf = perf
