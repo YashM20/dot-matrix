@@ -97,7 +97,7 @@ export async function lifeX1Checks(assert: Assert, pond: () => Promise<typeof im
   // ── pond-marble input ──
   {
     worldReset(W); simReset(W.sim)
-    const ctx = (t: number, x: number, y: number, down: boolean, extra: Record<string, unknown> = {}) => ({ pointers: [{ id: 1, x, y, down, inside: true, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }], ...extra })
+    const ctx = (_t: number, x: number, y: number, down: boolean, extra: Record<string, unknown> = {}) => ({ pointers: [{ id: 1, x, y, down, inside: true, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }], ...extra })
     let t = 30
     const pristine = key(mc, 40)
     worldReset(W)

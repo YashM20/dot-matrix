@@ -167,7 +167,7 @@ async function desktop(part: 'all' | 'core' | 'e2' | 'e3' | 'e23' | 'e5' = 'all'
     await p.cdp('Input.insertText', { text: 'dot' }); await sleep(400)
     const withText = await h.lit(N)
     await h.blur()
-    check('the Text tool adds a text layer, types into it on the canvas and draws what is typed (upper case)', focused && (await h.layerRows())[0]?.startsWith('TEXT') && await p.js(`document.querySelector('.ed-insp [data-focus="text"]').value === 'DOT'`) && withText.sig !== erased.sig && (await h.tool()).startsWith('Move'))
+    check('the Text tool adds a text layer, types into it on the canvas and draws what is typed (upper case)', focused && (await h.layerRows())[0]?.startsWith('TEXT') && await p.js<boolean>(`document.querySelector('.ed-insp [data-focus="text"]').value === 'DOT'`) && withText.sig !== erased.sig && (await h.tool()).startsWith('Move'))
 
     // ── code: C + click adds a Field IR layer and opens CODE; it compiles, errors keep the last good program
     await p.key('c', 'KeyC', 67)
@@ -178,7 +178,7 @@ async function desktop(part: 'all' | 'core' | 'e2' | 'e3' | 'e23' | 'e5' = 'all'
     check('CODE: a typed program compiles and draws', /OK/.test(status) && compiled.sig !== withText.sig && status.includes(`${PROGRAM.length}/4096`), status)
     await h.typeIR(PROGRAM.replace('a + b + c)', 'a + b + c'))
     const err = await h.text('.dw-error'), kept = await h.lit(N)
-    check('CODE: a syntax error shows line:col and the frame keeps the last good program', /^\d+:\d+/.test(err) && await p.js(`!!document.querySelector('.ed-err')`) && kept.n > 200, `${err}; ${kept.n} px`)
+    check('CODE: a syntax error shows line:col and the frame keeps the last good program', /^\d+:\d+/.test(err) && await p.js<boolean>(`!!document.querySelector('.ed-err')`) && kept.n > 200, `${err}; ${kept.n} px`)
     await h.typeIR(PROGRAM); await h.blur()
     await p.shot(join(out, 'desktop-02-built.png'))
 

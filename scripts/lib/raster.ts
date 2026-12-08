@@ -16,7 +16,10 @@ export function rgb(color: string): number[] {
 
 export class Raster {
   data: Float32Array
-  constructor(public w: number, public h: number, bg: string | number[] = '#000000') {
+  w: number
+  h: number
+  constructor(w: number, h: number, bg: string | number[] = '#000000') {
+    this.w = w; this.h = h
     this.data = new Float32Array(w * h * 3)
     const [r, g, b] = typeof bg === 'string' ? rgb(bg) : bg
     for (let i = 0; i < w * h; i++) this.data.set([r, g, b], i * 3)

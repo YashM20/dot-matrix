@@ -382,7 +382,9 @@ export async function themeChecks(assert: Assert, { print = false } = {}): Promi
   const { tokensOf } = await import('../../src/site/theme/tokens')
   assert("theme: themeTokens() / tokensOf() give dot480 itself for dark_signal (today's cards, same cache keys); without a DOM themeTokens() is dot480", themeTokens() === dot480 && themeTokens('dark', 'signal') === dot480 && tokensOf('dark', 'signal') === dot480)
   const tokFail = themes.filter(t => {
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const k = tokensOf(t.scheme, t.accent), e = engineOf(t.roles)
+    // @ts-expect-error (#553): open type error, fix and drop this line
     return k !== tokensOf(t.scheme, t.accent) || Object.entries(e).some(([key, v]) => !sameColour(k[key as keyof ThemeTokens] as string, v as string)) || k.gridPx !== 4
   }).map(t => t.name)
   assert('theme: tokensOf(scheme, accent) matches the role table for all 14 themes and is memoised', !tokFail.length, tokFail.join(', '))

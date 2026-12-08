@@ -34,7 +34,9 @@ class FakeWorker {
   private store = pointStore()
   terminated = false
   /** `clock`: the worker guard's clock (a still one for the parity runs, so a slow machine can't pause a program there). */
-  constructor(public mode: Mode, private clock?: () => number) { if (mode !== 'silent') this.emit({ kind: 'ready' }) }
+  mode: Mode
+  private clock?: () => number
+  constructor(mode: Mode, clock?: () => number) { this.mode = mode; this.clock = clock; if (mode !== 'silent') this.emit({ kind: 'ready' }) }
   addEventListener(type: string, fn: (e: { data: unknown }) => void) { this.on[type]?.push(fn) }
   postMessage(m: unknown) {
     const b = checkBatch(structuredClone(m))

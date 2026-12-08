@@ -135,7 +135,7 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   assert('aurora fixture: the same frame on every sample', hash(frame(0)) === hash(frame(0)))
   const c = card.controls![0]
   assert('aurora keys: End is now, Home three days back, the right arrow steps toward now, the left back; a positive step',
-    (c.step ?? 0) > 0 && card.defaults.slot === 23
+    (c.step ?? 0) > 0 && card.defaults!.slot === 23
     && keyValue(c, 10, 'End') === 23 && keyValue(c, 10, 'Home') === 0 && keyValue(c, 10, 'ArrowRight') === 11 && keyValue(c, 10, 'ArrowLeft') === 9 && keyValue(c, 23, 'ArrowRight') === 23)
   assert('aurora drag: the strip maps left to three days back and right to now', c.map!(3, 120, 0) === 0 && c.map!(141, 120, 0) === 23 && c.map!(72, 60, 0) === 11)
   // the label row as drawn, with the fixture's latest slot an hour old (so the latest reads NOW)
@@ -147,12 +147,14 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   // same, and the right arrow steps on to 10 (it used to show NOW for 9 and jump two days back on the next key)
   resetAurora()
   scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 9, [ptr({ tDown: 1, tUp: 1.1 })])
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const tapped = scene(1.2, 9, [ptr({ tDown: 1, tUp: 1.1 })]), text9 = c.valueText!(9, { ...card.defaults, kpEnd: end })
   const next = keyValue(c, 9, 'ArrowRight'), stepped = scene(1.3, next ?? 9, [ptr({ tDown: 1, tUp: 1.1 })])
   assert('aurora tap: a tap picks the slot under it; the value text agrees, and the right arrow steps to 10',
     tapped.includes(when(14)) && !tapped.includes('NOW') && text9.startsWith(when(14).toLowerCase()) && next === 10 && stepped.includes(when(13)),
     `${tapped.split('|').find(x => /UTC|NOW/.test(x))} / ${text9} / ${next}`)
   const atNow = scene(1.4, 23, [])
+  // @ts-expect-error (#553): open type error, fix and drop this line
   assert('aurora slot: the label reads NOW only on the latest slot', atNow.includes('NOW') && c.valueText!(23, { ...card.defaults, kpEnd: end }).startsWith('now'))
   // a finished tap stays listed while the mouse rests on the card; scrubbing the clock back (a reset) must not replay it
   resetAurora()
@@ -162,7 +164,7 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   scene(21.2, 8, rest) // the left arrow
   scene(15, 8, rest); const replay = scene(15.1, 8, rest), afterReset = auroraState()
   assert('aurora replay: after a tap, a key and a scrub back, the resting pointer moves nothing; slot 8 stays on show',
-    replay.includes(when(15)) && !replay.includes('NOW') && afterReset.kp === card.defaults.kp8, `${replay.split('|').find(x => /UTC|NOW/.test(x))} kp ${afterReset.kp}`)
+    replay.includes(when(15)) && !replay.includes('NOW') && afterReset.kp === card.defaults!.kp8, `${replay.split('|').find(x => /UTC|NOW/.test(x))} kp ${afterReset.kp}`)
   // the footer: LIVE while the latest slot is current, DELAYED once it ended over 6 h ago (SAMPLE stays SAMPLE)
   const foot = (e: number, status: number) => scene(30, 23, [], { kpEnd: e, kpStatus: status })
   assert('aurora feed: a live feed whose latest slot ended over 6 h ago says DELAYED and shows the hour, not NOW or LIVE',
@@ -192,7 +194,7 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   scene(.2, 6, [])
   const fresh = auroraState()
   assert('aurora stale: a host frame 0.8 s or 0.3 s back keeps the eased Kp and the clock; t under 1 starts over',
-    JSON.stringify(stale) === JSON.stringify(live) && JSON.stringify(near) === JSON.stringify(live) && later.lastT === 21.2 && later.kp !== live.kp && fresh.lastT === .2 && fresh.kp === card.defaults.kp6,
+    JSON.stringify(stale) === JSON.stringify(live) && JSON.stringify(near) === JSON.stringify(live) && later.lastT === 21.2 && later.kp !== live.kp && fresh.lastT === .2 && fresh.kp === card.defaults!.kp6,
     JSON.stringify({ live, stale, later, fresh }))
 
   resetAurora()

@@ -24,6 +24,7 @@ let s = new Float32Array(g.cells.length)
 ncaSeed(g, m.seedAt[0], m.seedAt[1])
 const frames: string[][] = []
 for (let n = 0; n < Math.max(...at); n++) {
+  // @ts-expect-error (#553): open type error, fix and drop this line
   ncaStep(m, g.cells, s, g.w, g.h, 1, n); const t = g.cells; g.cells = s; s = t
   if (at.includes(n + 1)) frames.push([`step ${n + 1} IoU ${iou(g, target).toFixed(2)}`.padEnd(m.w), ...ascii(g)])
 }

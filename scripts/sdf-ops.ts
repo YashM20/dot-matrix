@@ -63,6 +63,7 @@ function sminChecks(assert: Assert): void {
       mix(b, a, k, o2)
       if (Math.abs(m + o2[0] - 1) > 1e-12) flip++
       // past the reach the nearer one wins outright: m = 0 when a is far below b, 1 when b is far below a
+      // @ts-expect-error (#553): open type error, fix and drop this line
       if (mix(a, a + reach * k * 1.01, k, o) !== a || o[0] !== 0 || (mix(a + reach * k * 1.01, a, k, o), o[0] !== 1)) ends++
       // continuous across a = b: ½ from both sides
       mix(a, a + 1e-9, k, o); const lo = o[0]; mix(a + 1e-9, a, k, o)

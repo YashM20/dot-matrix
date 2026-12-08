@@ -59,7 +59,7 @@ export function asciiChecks(assert: Assert): void {
 
   // ── the card ───────────────────────────────────────────────────────────────────────────────────────
   {
-    const { origin: [ox, oy], offset } = ASCII_CARD, pitch = sqAscii.grid.pitch, loop = asciiLoop(S)
+    const { origin: [ox, oy], offset } = ASCII_CARD, pitch = sqAscii.grid.pitch!, loop = asciiLoop(S)
     const cellOf = (d: DotInstance) => [Math.round(d.x / pitch - .5), Math.round(d.y / pitch - .5)] as const
     const inScreen = (c: number, r: number) => c >= ox && r >= oy && c < ox + S.cols * S.pitch && r < oy + S.rows * S.pitchY
     const tileOf = (c: number, r: number) => Math.floor((r - oy) / S.pitchY) * S.cols + Math.floor((c - ox) / S.pitch)

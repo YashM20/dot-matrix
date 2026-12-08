@@ -187,7 +187,7 @@ jobs:
           key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
           restore-keys: og-
 
-      # `pnpm build` is `tsc -b && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta); the typecheck job already ran tsrs, the registry step is below.
+      # `pnpm build` is `tsc -b tsconfig.app.json tsconfig.node.json api && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta, and never on scripts/, which only the typecheck job checks); the typecheck job already ran tsrs, the registry step is below.
       # Also writes dist/og/*.png and dist/<board>/index.html (vite.config.ts → scripts/site/postbuild.ts);
       # SITE_URL (the repo variable, else the production origin) makes canonicals, og:image and og:url absolute, as on Vercel
       # postbuild reads goldens/<board>.json directly, so the build leaves no goldens/hashes.json behind (#103)

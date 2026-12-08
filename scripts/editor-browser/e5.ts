@@ -41,7 +41,7 @@ export async function desktopE5(p: Page, h: Helpers) {
   const [f0] = await h.frameIds(), n0 = await count()
   await p.js(`document.querySelector('[data-frame-label="${f0}"]').click()`); await sleep(200)
   await h.clickText('.ed-right [role=tab]', 'EXPORT'); await sleep(300)
-  check('E5: EXPORT has a LINK section, and the review folds are folded and not loaded', await p.js(`!!document.querySelector('.ed-insp section[aria-label="LINK"]')`) && !(await reviewLoaded(p)))
+  check('E5: EXPORT has a LINK section, and the review folds are folded and not loaded', await p.js<boolean>(`!!document.querySelector('.ed-insp section[aria-label="LINK"]')`) && !(await reviewLoaded(p)))
   await p.js(`window.__editorLink = ''`)
   await h.clickText('.ed-insp button', 'FRAME LINK')
   await p.waitFor(`/\\?make&d=/.test(window.__editorLink ?? '')`, 15000)

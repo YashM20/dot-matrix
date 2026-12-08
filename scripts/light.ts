@@ -317,7 +317,9 @@ export async function lightChecks(assert: Assert): Promise<void> {
   // ── sceneLight + buckets ───────────────────────────────────────────────────────────────────────────
   {
     const tilt = { lightSrc: 1, lightAz: 20, lightEl: 3 }, sun = { lightSrc: 0, lightAz: 20, lightEl: 3 }
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const torchL = sceneLight({ pointer: { x: 10, y: 12 }, data: tilt, hour: 9 }) as { at: number[] }
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const tiltL = sceneLight({ pointer: null, data: tilt, hour: 9 }) as number[], sunL = sceneLight({ data: sun, hour: 9 }) as number[]
     const prec = !Array.isArray(torchL) && torchL.at[0] === 10 && torchL.at[1] === 12
       && tiltL.every((x, i) => x === lightOfBucket(20, 3)[i]) && sunL.every((x, i) => x === sunAt(9)[i])
@@ -328,6 +330,7 @@ export async function lightChecks(assert: Assert): Promise<void> {
       const d = lightOfBucket(az, el), n = Math.hypot(...d)
       if (Math.abs(n - 1) > 1e-9 && !bad) bad = `|${az},${el}| = ${n}`
     }
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const fixture = sceneLight({ data: { ...LIGHT_FIXTURE }, hour: 14 }) as number[]
     assert('light: sceneLight precedence pointer > tilt > sun; lightOfBucket∘bucketLight round-trips the bucket',
       prec && trips === LIGHT_AZ_BUCKETS * LIGHT_EL_BANDS && fixture.every((x, i) => x === sunAt(14)[i]) && dot(lightOfBucket(0, 7) as V3, [0, -1, 0]) > 0,

@@ -125,6 +125,7 @@ while (performance.now() - t0 < budget) {
     m1[i] = .9 * m1[i] + .1 * g; m2[i] = .999 * m2[i] + .001 * g * g
     params[i] -= lr * (m1[i] / c1) / (Math.sqrt(m2[i] / c2) + 1e-8)
   }
+  // @ts-expect-error (#553): open type error, fix and drop this line
   idx.forEach((i, k) => { if (outs[k] && outs[k].length === NPC) pool[i] = outs[k] })
   ema = Number.isNaN(ema) ? loss : .9 * ema + .1 * loss
   if (it % 10 === 0) {

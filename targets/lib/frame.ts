@@ -71,7 +71,7 @@ export function cardFrame(id: string, t: number, w: number, h: number, opts: { f
 /** A Field IR program (source or bytecode) evaluated at each device pixel; value → `color` brightness. */
 export function irFrame(program: string | Uint8Array, w: number, h: number, t: number, opts: { data?: Record<string, number>; color?: string } = {}): Frame {
   const code = typeof program === 'string' ? compileBytecode(parse(PROGRAMS[program] ?? program)) : program
-  const vm = loadBytecode(code), [r, g, b] = rgb(opts.color ?? dot480.value), out = new Uint8Array(w * h * 3)
+  const vm = loadBytecode(code), [r, g, b] = rgb(opts.color ?? dot480.value!), out = new Uint8Array(w * h * 3)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const v = vm.run(Math.fround(cellU(x, w)), Math.fround(cellU(y, h)), Math.fround(t), opts.data)
     const k = v > 0 ? (v < 1 ? v : 1) : 0, o = (y * w + x) * 3

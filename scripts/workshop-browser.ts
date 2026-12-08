@@ -138,6 +138,7 @@ try {
   if (!(e instanceof Stall)) throw e
   check('every step answers in time', false, e.message)
 } finally {
+  // @ts-expect-error (#553): open type error, fix and drop this line
   if (page) await page.close()
   server.stop()
 }

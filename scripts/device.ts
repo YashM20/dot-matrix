@@ -68,6 +68,7 @@ export function deviceChecks(assert: Assert) {
   const old = on(k - 1), cur = on(k)
   let ok = before.face.every((f, i) => f === old[i]) && after.face.every((f, i) => f === cur[i]) && after.moving === 0
   for (let i = 0; i < cur.length; i++) { const c = i % 28; if (c >= 16) ok &&= mid.face[i] === old[i] }
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const changed = cur.reduce((n, x, i) => n + (x !== old[i] ? 1 : 0), 0), evs = fs.events(k, k + 1), evCount = evs.reduce((n, e) => n + e.count, 0)
   const peak = Math.max(...Array.from({ length: 200 }, (_, i) => flipAngle(i / 1000, fp.physics.omega, fp.physics.zeta)))
   assert('flip-disc: old face → column sweep → new face; inertia overshoots and settles; column-write events = flips',

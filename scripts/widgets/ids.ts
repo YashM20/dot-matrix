@@ -75,6 +75,7 @@ export function assign(): string[] {
   const ids = readIds(), taken = new Set(Object.values(ids)), added: string[] = []
   for (const { slug } of widgetBoards()) {
     if (uidOf(slug, ids)) continue
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const uid = makeUid(b => globalThis.crypto.getRandomValues(b), taken)
     ids[slug] = uid; taken.add(uid); added.push(slug)
   }

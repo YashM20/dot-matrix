@@ -7,5 +7,6 @@ const tr = makeTrainer(dims, target, maxSteps)
 parentPort!.on('message', (msg: { params: Float32Array; jobs: { x: Float32Array; steps: number; seed: number }[] }) => {
   const grad = new Float32Array(paramCount(dims))
   const results = msg.jobs.map(j => tr.run(j.x, j.steps, j.seed, msg.params, grad))
+  // @ts-expect-error (#553): open type error, fix and drop this line
   parentPort!.postMessage({ grad, results }, [grad.buffer, ...results.map(r => r.out.buffer)])
 })

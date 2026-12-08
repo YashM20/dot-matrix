@@ -138,7 +138,7 @@ export async function phoneE6(p: Page, h: Helpers, tapEl: (s: string) => Promise
   await p.js(`document.querySelector('.ed-sheet .dw-code textarea').focus()`); await sleep(200)
   await p.js(`window.__setKb(330)`); await sleep(700)
   const vis = H - 330, sh = (await h.rect('.ed-sheet'))!, ta = (await h.rect('.ed-sheet .dw-code textarea'))!, top = (await h.rect('.ed-top'))!
-  check('phone E6: keyboard open: the CODE sheet sits on it (bottom at the keyboard), its tabs, the top bar and the code stay visible', await p.js(`!!document.querySelector('.ed-root.has-kb')`) && near(sh.b, vis, 2) && sh.y >= top.b - 1 && await h.uncovered('.ed-sheet .ed-tabs--sheet [role=tab]') && await h.uncovered('.ed-top button') && ta.y < vis - 20 && ta.b > sh.y + 20, JSON.stringify({ sh, ta, vis }))
+  check('phone E6: keyboard open: the CODE sheet sits on it (bottom at the keyboard), its tabs, the top bar and the code stay visible', await p.js<boolean>(`!!document.querySelector('.ed-root.has-kb')`) && near(sh.b, vis, 2) && sh.y >= top.b - 1 && await h.uncovered('.ed-sheet .ed-tabs--sheet [role=tab]') && await h.uncovered('.ed-top button') && ta.y < vis - 20 && ta.b > sh.y + 20, JSON.stringify({ sh, ta, vis }))
   await p.shot(join(out, 'phone-07-keyboard-code.png'))
   await p.js(`window.__setKb(0)`); await sleep(600)
   check('phone E6: keyboard closed: the sheet is back on the bottom edge', await kbClosed() && near((await h.rect('.ed-sheet'))!.b, H, 2))

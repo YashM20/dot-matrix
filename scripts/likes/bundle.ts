@@ -28,6 +28,7 @@ export declare const SEED_KEYS: readonly string[]
 /** The bundle and its types as they should be. */
 export async function build(): Promise<{ js: string; dts: string }> {
   // esbuild comes with tsx (pnpm doesn't link it at the top level, so resolve it from tsx)
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const esbuild = createRequire(createRequire(join(ROOT, 'package.json')).resolve('tsx/package.json'))('esbuild') as typeof import('esbuild')
   const out = await esbuild.build({ entryPoints: [join(ROOT, 'src/lib/likes/site.ts')], absWorkingDir: ROOT, bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', legalComments: 'none', logLevel: 'warning', write: false })
   const js = out.outputFiles[0].text

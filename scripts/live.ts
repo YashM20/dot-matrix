@@ -25,7 +25,8 @@ export function fakeEnv(responses: (() => FetchResponse | Error)[] = []) {
   class FakeSocket implements SocketLike {
     onopen: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null
     onclose: (() => void) | null = null; onerror: (() => void) | null = null; closed = false
-    constructor(readonly url: string) { sockets.push(this) }
+    readonly url: string
+    constructor(url: string) { this.url = url; sockets.push(this) }
     close() { this.closed = true }
   }
   const env: SourceEnv = {

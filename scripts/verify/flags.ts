@@ -85,7 +85,7 @@ function splitCheck(assert: Assert) {
   const calls = (src: string) => src.match(/renderCanvasBuffer\([^\n]*/g) ?? []
   assert('flags: split reaches both draw paths (DotCanvas passes splitChunk() to renderCanvasBuffer and in px.split; the worker passes splitFrom(req.px.split))',
     calls(canvas).length === 1 && calls(canvas).every(c => c.includes('splitChunk()')) && /remote\.request\([^\n]*split: splitChunk\(\) \}\)/.test(canvas)
-    && calls(worker).length === 1 && calls(worker)[0].includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${calls(worker).join(' | ')}`)
+    && calls(worker).length === 1 && calls(worker)[0]!.includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${calls(worker).join(' | ')}`)
 }
 
 /** A fresh copy of the flags module in a fake browser: the address asks for flags, localStorage holds one override. */

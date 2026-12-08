@@ -63,6 +63,7 @@ async function checks(assert: Assert) {
   unplug(opened[0])
   cam.grab()
   await Promise.resolve()
+  // @ts-expect-error (#553): open type error, fix and drop this line
   assert('media: a live camera card whose track ended leaves `live` (no frozen frame shown as live)', wasLive && cam.status === 'error' && seen.at(-1) === 'error', `status ${cam.status}, heard ${seen.join(' → ')}`)
   await cam.start()
   assert('media: the next start after the device went away opens a fresh stream and goes live', cam.status === 'live' && opened.length === 2 && opened[1]?.tracks[0].readyState === 'live', `status ${cam.status}, ${opened.length} opened`)

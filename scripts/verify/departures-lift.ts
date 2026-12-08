@@ -156,7 +156,7 @@ export function liftChecks(assert: Assert): void {
     const sr = liftState().live!
     assert('lift: a press with no visible focus and no pointer opens the doors once', sr.car === at && (sr.phase === Phase.Dwell || sr.phase === Phase.Closing) && sr.hold === 0, `phase ${sr.phase} hold ${sr.hold}`)
     t = held
-    assert('lift: the card page leaves Enter to its buttons and links', !Object.keys(p.keys ?? {}).some(k => /Enter/.test(k)) && !('kenter' in p.defaults))
+    assert('lift: the card page leaves Enter to its buttons and links', !Object.keys(p.keys ?? {}).some(k => /Enter/.test(k)) && !('kenter' in p.defaults!))
     // keys: a digit calls a floor; the arrow keys on the building pick yours
     t = run(t + .2, t + 8)
     const target = (Math.round(liftState().live!.car) + 5) % FLOORS

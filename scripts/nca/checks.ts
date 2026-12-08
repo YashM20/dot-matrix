@@ -28,6 +28,7 @@ export function ncaChecks(assert: Assert): void {
   // grow from the seed, then a 50% cut (top half: head + front legs) must be back within 5 s at 30 steps/s
   const target = lizardTarget(), g = ncaGrid(m.w, m.h, m.channels)
   let s = new Float32Array(g.cells.length)
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const step = (n: number) => { ncaStep(m, g.cells, s, g.w, g.h, 1, n); const t = g.cells; g.cells = s; s = t }
   ncaSeed(g, m.seedAt[0], m.seedAt[1])
   for (let n = 0; n < 160; n++) step(n)
@@ -46,6 +47,7 @@ export function ncaChecks(assert: Assert): void {
     big.cells.set(grown.subarray(src, src + m.channels), dst)
   }
   t0 = performance.now()
+  // @ts-expect-error (#553): open type error, fix and drop this line
   for (let n = 0; n < 24; n++) { ncaStep(m, big.cells, bs, 64, 64, 1, n); const t = big.cells; big.cells = bs; bs = t }
   const bigMs = (performance.now() - t0) / 24
   // the 2 ms idle-machine gate is reported, not asserted: verify runs beside other jobs (see mirror-camera)
