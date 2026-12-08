@@ -1,8 +1,8 @@
 /**
  * An open menu's placement and its arrow and letter keys (`useMenuButton`, #352), loaded the first time a menu button
- * is pointed at, focused or opened (#539), so first load carries only the button. Focus on open, a press outside,
- * Escape and Tab stay in the hook, so a menu that opens before this arrives still behaves; it only sits at its CSS
- * resting place and ignores ↑ ↓ Home End and letters for that moment.
+ * is pointed at, focused or opened (#539), so first load carries only the button. A press outside, Escape and Tab
+ * stay in the hook, so a menu that opens before this arrives still closes; the hook keeps it hidden until this places
+ * it (its CSS resting place can be the page's corner, #598), and then it takes focus.
  */
 import type { KeyboardEvent } from 'react'
 import { menuItems } from './useMenuButton'
