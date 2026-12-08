@@ -83,25 +83,43 @@ export async function shoot(page: PwPage, index: number, kind: keyof typeof SURF
 }
 
 /**
- * Every card onto the canvas renderer through the palette (Ctrl+K, "Renderer: canvas", listed with Pro on), the way
- * a visitor would: the override is the X-ray store's (src/components/xray/store.ts), it needs no test hook. Waits for
- * the `indexes` cards to hold a canvas, the palette and its toast to go, and the canvases to draw. '' or the problem.
+ * Run one palette row (Ctrl+K, type `query`, click the row reading `row`) the way a visitor would, and wait for its
+ * toast (`toast` matches the start of it) to show and fade, so no toast sits over a card in a shot. '' or the problem.
+ */
+async function palette(page: PwPage, query: string, row: string, toast: string): Promise<string> {
+  await page.keyboard.press('ControlOrMeta+k')
+  if (!await ok(page.waitForFunction(() => document.activeElement?.classList.contains('pal-input'), undefined, { timeout: 10_000 }))) return `the palette did not open on Ctrl+K (for "${row}")`
+  await page.keyboard.type(query)
+  const listed = (t: string) => [...document.querySelectorAll('.pal-item .pal-text')].some(e => e.textContent === t)
+  if (!await ok(page.waitForFunction(listed, row, { timeout: 5000 }))) return `the palette lists no "${row}" row`
+  await page.evaluate(t => [...document.querySelectorAll<HTMLElement>('.pal-item')].find(li => li.querySelector('.pal-text')?.textContent === t)?.click(), row)
+  const said = (t: string) => !document.querySelector('dialog.pal-backdrop[open]') && (document.querySelector('.pal-toast span')?.textContent ?? '').startsWith(t)
+  if (!await ok(page.waitForFunction(said, toast, { timeout: 5000 }))) return `"${row}" ran without its "${toast}" toast`
+  await ok(page.waitForFunction(() => !document.querySelector('.pal-toast span'), undefined, { timeout: 6000 }))
+  return ''
+}
+
+/**
+ * Freeze the master clock with the palette's time machine (`freeze()` in src/components/xray/actions.ts pauses
+ * `sharedClock()`), before the first shot: no card frame advances between a card's two shots. Playwright's clock
+ * fixes `Date` for the minute-tick cards; this stops board time, which runs on performance.now and frames.
+ */
+export const freezeClock = (page: PwPage) => palette(page, 'time machine freeze', 'Time machine: freeze and scrub the board', 'time machine')
+
+/**
+ * Every card onto the canvas renderer through the palette ("Renderer: canvas", listed with Pro on): the override is the
+ * X-ray store's (src/components/xray/store.ts), it needs no test hook. Waits for the `indexes` cards to hold a canvas,
+ * then for the canvases to draw. '' or the problem.
  */
 export async function forceCanvas(page: PwPage, indexes: number[]): Promise<string> {
   await toTop(page)
-  await page.keyboard.press('ControlOrMeta+k')
-  if (!await ok(page.waitForFunction(() => document.activeElement?.classList.contains('pal-input'), undefined, { timeout: 10_000 }))) return 'the palette did not open on Ctrl+K'
-  await page.keyboard.type('renderer canvas')
-  const listed = (t: string) => [...document.querySelectorAll('.pal-item .pal-text')].some(e => e.textContent === t)
-  if (!await ok(page.waitForFunction(listed, PALETTE_ROW, { timeout: 5000 }))) return `the palette lists no "${PALETTE_ROW}" row (is Pro on?)`
-  await page.evaluate(t => [...document.querySelectorAll<HTMLElement>('.pal-item')].find(li => li.querySelector('.pal-text')?.textContent === t)?.click(), PALETTE_ROW)
+  const ran = await palette(page, 'renderer canvas', PALETTE_ROW, 'renderer: canvas')
+  if (ran) return `${ran} (is Pro on?)`
   const switched = ({ sel, idx }: { sel: string; idx: number[] }) => {
     const cs = document.querySelectorAll(sel)
-    return !document.querySelector('dialog.pal-backdrop[open]') && idx.every(i => !!cs[i]?.querySelector('.skin-surface > canvas') && !cs[i].querySelector('.skin-surface > .dot-svg'))
+    return idx.every(i => !!cs[i]?.querySelector('.skin-surface > canvas') && !cs[i].querySelector('.skin-surface > .dot-svg'))
   }
   if (!await ok(page.waitForFunction(switched, { sel: CARD, idx: indexes }, { timeout: 10_000 }))) return 'the SVG cards did not switch to the canvas renderer'
-  // the "renderer: canvas" toast fades out before any shot (it may sit over a card)
-  await ok(page.waitForFunction(() => !document.querySelector('.pal-toast span'), undefined, { timeout: 6000 }))
   await toTop(page)
   // a canvas draws in a layout effect, then again once its backing scale is measured
   await page.waitForTimeout(800)

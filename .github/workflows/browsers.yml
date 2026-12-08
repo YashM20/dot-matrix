@@ -1,12 +1,18 @@
 # SVG cards in WebKit and Firefox (#590): scripts/site/browsers.ts opens /components/ and /light/ in the light and dark
 # scheme and compares every SVG card (a <marker> per paint on a path of `m` steps, #584) with the same card on the
 # canvas renderer, in WebKit, Firefox and Chromium (the control: a card that fails there too is an engine difference).
-# Nightly and on dispatch only, never on PRs. Playwright stays out of package.json: an exact version is installed with
+# Nightly and on dispatch only, never on PRs (the pull_request trigger below is a one-off for #594, see there). Playwright stays out of package.json: an exact version is installed with
 # pnpm into a folder of its own (cached), and the script imports it from there (see its header).
 #   gh workflow run browsers --ref <branch> [-f browsers=webkit,firefox] [-f boards=components]
 name: browsers
 
 on:
+  # TEMPORARY (#594): a dispatch can't run a workflow that isn't on main yet, so this PR runs it once through this
+  # trigger. Remove it after the first green run, before merging.
+  pull_request:
+    paths:
+      - '.github/workflows/browsers.yml'
+      - 'scripts/site/browsers*.ts'
   # after CI (03:15) and the nightly probes (03:30)
   schedule:
     - cron: '45 3 * * *'
@@ -23,8 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: browsers-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'nightly' }}
-  cancel-in-progress: false
+  group: browsers-${{ github.event_name }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PW_VERSION: '1.65.2'
@@ -34,7 +40,8 @@ jobs:
     name: svg cards in webkit, firefox, chromium
     if: github.event_name != 'schedule' || !github.event.repository.fork
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # the step timeouts add up to 30 min; checkout, the caches and the upload get the rest
+    timeout-minutes: 33
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -56,6 +63,7 @@ jobs:
 
       # the decoder and the tolerance on synthetic shots, before any browser is installed
       - name: Self-test
+        timeout-minutes: 1
         run: ./node_modules/.bin/tsx scripts/site/browsers.ts --self-test
 
       # the probes' build (probes.yml), without the OG image, SEO files and probe picking this check doesn't read
@@ -67,9 +75,9 @@ jobs:
           SITE_POSTBUILD=0 ./node_modules/.bin/vite build
           ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
 
-      - name: Cache Playwright
+      - name: Restore Playwright
         id: pw
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/dot480-playwright-${{ env.PW_VERSION }}
@@ -99,8 +107,18 @@ jobs:
         run: |
           "$HOME/.cache/dot480-playwright-$PW_VERSION/node_modules/.bin/playwright" install --with-deps webkit firefox
 
+      # saved right after the install, so a run whose comparison fails still keeps the download
+      - name: Save Playwright
+        if: steps.pw.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/dot480-playwright-${{ env.PW_VERSION }}
+            ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.PW_VERSION }}
+
       - name: Compare SVG and canvas cards
-        timeout-minutes: 15
+        timeout-minutes: 12
         env:
           BROWSERS: ${{ github.event_name == 'workflow_dispatch' && inputs.browsers || 'chromium,webkit,firefox' }}
           BOARDS: ${{ github.event_name == 'workflow_dispatch' && inputs.boards || 'components,light' }}

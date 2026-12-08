@@ -85,7 +85,12 @@ export function encodePng(img: Img, filterOf: (y: number) => number = () => 0): 
 export interface Tolerance {
   /** Box blur radius in device px, applied to both shots before they are compared. */
   blur: number
-  /** A pixel differs when a channel differs by more than this after the blur (0 to 255). */
+  /**
+   * A pixel differs when a channel differs, after the blur, by more than `rel` × the local contrast (how far the
+   * brightest nearby pixel of either shot is from the surface colour) and by more than `pixel` (0 to 255). A missing
+   * dot differs by its whole contrast, faint or bright; an edge moved by a fraction of a pixel by a fraction of it.
+   */
+  rel: number
   pixel: number
   /** The card fails when more than this % of its pixels differ... */
   pct: number
@@ -94,10 +99,13 @@ export interface Tolerance {
   tile: number
   /** The two surfaces may differ in size by this many device px (layout rounding); more fails. */
   size: number
+  /** Each shot must have at least this % of its pixels away from its surface colour (`ink` levels): a blank shot fails. */
+  content: number
+  ink: number
 }
-export const toleranceFor = (dpr: number): Tolerance => ({ blur: Math.max(1, Math.round(dpr / 2)), pixel: 48, pct: .5, tileShare: .5, tile: Math.max(6, Math.round(4 * dpr)), size: 2 })
+export const toleranceFor = (dpr: number): Tolerance => ({ blur: Math.max(1, Math.round(dpr / 2)), rel: .5, pixel: 12, pct: .5, tileShare: .5, tile: Math.max(6, Math.round(4 * dpr)), size: 2, content: .2, ink: 8 })
 
-export interface Diff { w: number; h: number; sizeDelta: number; mean: number; max: number; badPct: number; worstTile: number; fail: boolean; why: string; diff: Img }
+export interface Diff { w: number; h: number; sizeDelta: number; mean: number; max: number; badPct: number; worstTile: number; content: [number, number]; fail: boolean; why: string; diff: Img }
 
 function blurred(img: Img, w: number, h: number, r: number): Float32Array {
   const src = new Float32Array(w * h * 3), tmp = new Float32Array(w * h * 3), out = new Float32Array(w * h * 3)
@@ -117,10 +125,37 @@ function blurred(img: Img, w: number, h: number, r: number): Float32Array {
   return out
 }
 
+/** The surface colour: the most common pixel of the shot. */
+function surfaceOf(img: Img): number[] {
+  const count = new Map<number, number>()
+  let best = 0, most = 0
+  for (let i = 0; i < img.w * img.h; i++) {
+    const key = (img.data[i * 4] << 16) | (img.data[i * 4 + 1] << 8) | img.data[i * 4 + 2], n = (count.get(key) ?? 0) + 1
+    count.set(key, n)
+    if (n > most) { most = n; best = key }
+  }
+  return [best >> 16 & 255, best >> 8 & 255, best & 255]
+}
+/** % of a shot's pixels more than `ink` levels from its surface colour. */
+function contentPct(img: Img, bg: number[], ink: number): number {
+  let n = 0
+  for (let i = 0; i < img.w * img.h; i++) if (Math.max(Math.abs(img.data[i * 4] - bg[0]), Math.abs(img.data[i * 4 + 1] - bg[1]), Math.abs(img.data[i * 4 + 2] - bg[2])) > ink) n++
+  return n / Math.max(1, img.w * img.h) * 100
+}
+/** Per pixel: the largest distance from the surface of either blurred shot within `r` px (separable max filter). */
+function localContrast(A: Float32Array, B: Float32Array, bgA: number[], bgB: number[], w: number, h: number, r: number): Float32Array {
+  const c = new Float32Array(w * h), tmp = new Float32Array(w * h), out = new Float32Array(w * h)
+  for (let i = 0; i < w * h; i++) for (let k = 0; k < 3; k++) c[i] = Math.max(c[i], Math.abs(A[i * 3 + k] - bgA[k]), Math.abs(B[i * 3 + k] - bgB[k]))
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let d = Math.max(0, x - r); d <= Math.min(w - 1, x + r); d++) m = Math.max(m, c[y * w + d]); tmp[y * w + x] = m }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let d = Math.max(0, y - r); d <= Math.min(h - 1, y + r); d++) m = Math.max(m, tmp[d * w + x]); out[y * w + x] = m }
+  return out
+}
+
 /** `a` (the SVG card) against `b` (the same card on canvas), cropped to their common size. */
 export function compareShots(a: Img, b: Img, t: Tolerance): Diff {
   const w = Math.min(a.w, b.w), h = Math.min(a.h, b.h), sizeDelta = Math.max(Math.abs(a.w - b.w), Math.abs(a.h - b.h))
-  const A = blurred(a, w, h, t.blur), B = blurred(b, w, h, t.blur), diff: Img = { w, h, data: new Uint8Array(w * h * 4) }
+  const bgA = surfaceOf(a), bgB = surfaceOf(b), content: [number, number] = [+contentPct(a, bgA, t.ink).toFixed(3), +contentPct(b, bgB, t.ink).toFixed(3)]
+  const A = blurred(a, w, h, t.blur), B = blurred(b, w, h, t.blur), L = localContrast(A, B, bgA, bgB, w, h, t.blur + 1), diff: Img = { w, h, data: new Uint8Array(w * h * 4) }
   // half-tile cells; a tile is any 2×2 block of cells, so a dot that straddles a tile edge still fills one tile
   const c = Math.max(1, Math.ceil(t.tile / 2)), tw = Math.ceil(w / c), th = Math.ceil(h / c), tileBad = new Uint32Array(tw * th), tileN = new Uint32Array(tw * th)
   let sum = 0, max = 0, bad = 0
@@ -129,10 +164,10 @@ export function compareShots(a: Img, b: Img, t: Tolerance): Diff {
     let d = 0
     for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(A[i * 3 + k] - B[i * 3 + k]))
     sum += d; max = Math.max(max, d)
-    const ti = Math.floor(y / c) * tw + Math.floor(x / c)
+    const ti = Math.floor(y / c) * tw + Math.floor(x / c), over = d > t.pixel && d > t.rel * L[i]
     tileN[ti]++
-    if (d > t.pixel) { bad++; tileBad[ti]++ }
-    const v = Math.min(255, Math.round(d * 4)), over = d > t.pixel
+    if (over) { bad++; tileBad[ti]++ }
+    const v = Math.min(255, Math.round(d * 4))
     diff.data.set(over ? [255, Math.max(0, 255 - v), 0, 255] : [v, v, v, 255], i * 4)
   }
   let worstTile = 0
@@ -143,23 +178,31 @@ export function compareShots(a: Img, b: Img, t: Tolerance): Diff {
     if (nn * 2 >= 4 * c * c) worstTile = Math.max(worstTile, nb / nn)
   }
   const n = Math.max(1, w * h), badPct = bad / n * 100, mean = sum / n
-  const why = sizeDelta > t.size ? `size ${a.w}x${a.h} vs ${b.w}x${b.h}` : badPct > t.pct ? `${badPct.toFixed(2)}% of pixels differ` : worstTile > t.tileShare ? `a ${t.tile} px tile is ${Math.round(worstTile * 100)}% different` : ''
-  return { w, h, sizeDelta, mean: +mean.toFixed(3), max: Math.round(max), badPct: +badPct.toFixed(3), worstTile: +worstTile.toFixed(3), fail: !!why, why, diff }
+  const blank = content[0] < t.content ? 'the SVG shot' : content[1] < t.content ? 'the canvas shot' : ''
+  const why = blank ? `${blank} is blank (${Math.min(...content)}% of pixels off the surface)`
+    : sizeDelta > t.size ? `size ${a.w}x${a.h} vs ${b.w}x${b.h}` : badPct > t.pct ? `${badPct.toFixed(2)}% of pixels differ`
+      : worstTile > t.tileShare ? `a ${t.tile} px tile is ${Math.round(worstTile * 100)}% different` : ''
+  return { w, h, sizeDelta, mean: +mean.toFixed(3), max: Math.round(max), badPct: +badPct.toFixed(3), worstTile: +worstTile.toFixed(3), content, fail: !!why, why, diff }
 }
 
-/** Discs on a background (radius 6, pitch 16 device px: a small card dot at DPR 2), 4×4 supersampled; `skip` leaves one
- *  out, `dx` shifts them all. For the self-test. */
-export function discs(w: number, h: number, o: { dx?: number; skip?: number; color?: number[] } = {}): Img {
-  const data = new Uint8Array(w * h * 4), bg = [20, 20, 22], fg = o.color ?? [255, 110, 40], centres: number[][] = []
+// the site's dark card surface, its faint dots (dotFaint) and a bright accent, for the self-test
+const SURFACE = [0x11, 0x13, 0x15], FAINT = [0x2e, 0x30, 0x33], BRIGHT = [255, 110, 40]
+
+/** Discs on the card surface (radius 6, pitch 16 device px: a small card dot at DPR 2), 4×4 supersampled; `skip` leaves
+ *  one out, `dx` shifts them all, `faint` draws every other dot faint, `none` draws no dot. For the self-test. */
+export function discs(w: number, h: number, o: { dx?: number; skip?: number; color?: number[]; faint?: boolean; none?: boolean } = {}): Img {
+  const data = new Uint8Array(w * h * 4), bg = SURFACE, centres: number[][] = []
   for (let cy = 10; cy < h - 8; cy += 16) for (let cx = 10; cx < w - 8; cx += 16) centres.push([cx + (o.dx ?? 0), cy])
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let cover = 0
+    const px = [...bg]
     for (const [k, [cx, cy]] of centres.entries()) {
-      if (k === o.skip || Math.abs(x - cx) > 8 || Math.abs(y - cy) > 8) continue
+      if (o.none || k === o.skip || Math.abs(x - cx) > 8 || Math.abs(y - cy) > 8) continue
+      let cover = 0
       for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) if ((x + (sx + .5) / 4 - cx) ** 2 + (y + (sy + .5) / 4 - cy) ** 2 <= 36) cover++
+      const fg = o.color ?? (o.faint && k % 2 ? FAINT : BRIGHT), a = cover / 16
+      for (let j = 0; j < 3; j++) px[j] += (fg[j] - px[j]) * a
     }
-    const a = Math.min(1, cover / 16)
-    for (let k = 0; k < 3; k++) data[(y * w + x) * 4 + k] = Math.round(bg[k] + (fg[k] - bg[k]) * a)
+    for (let j = 0; j < 3; j++) data[(y * w + x) * 4 + j] = Math.round(px[j])
     data[(y * w + x) * 4 + 3] = 255
   }
   return { w, h, data }
@@ -185,14 +228,22 @@ export function selfTest(dpr = 2): { name: string; ok: boolean; detail: string }
   out.push({ name: 'decode RGB', ok: r2.data.every((v, i) => (i & 3) === 3 ? v === 255 : v === base.data[i]), detail: '' })
   out.push({ name: 'decode grey', ok: r0.data.every((v, i) => (i & 3) === 3 ? v === 255 : v === base.data[i - (i & 3)]), detail: '' })
   const check = (name: string, d: Diff, wantFail: boolean) => out.push({ name, ok: d.fail === wantFail, detail: `${d.fail ? 'fails' : 'passes'}: mean ${d.mean}, ${d.badPct}% differ, worst tile ${d.worstTile}${d.why ? `, ${d.why}` : ''}` })
-  const big = discs(240, 144)
+  const W = 240, H = 144, big = discs(W, H), mixed = discs(W, H, { faint: true }), dim = discs(W, H, { color: FAINT })
   check('identical shots pass', compareShots(big, big, t), false)
-  check('a quarter-pixel shift (anti-aliasing) passes', compareShots(big, discs(240, 144, { dx: .25 }), t), false)
-  check('a half-pixel shift passes', compareShots(big, discs(240, 144, { dx: .5 }), t), false)
-  check('one size step of layout rounding passes', compareShots(big, discs(241, 144), t), false)
-  check('one missing dot fails', compareShots(big, discs(240, 144, { skip: 40 }), t), true)
-  check('every dot moved 4 px fails', compareShots(big, discs(240, 144, { dx: 4 }), t), true)
-  check('another colour fails', compareShots(big, discs(240, 144, { color: [90, 200, 255] }), t), true)
-  check('a size off by 6 px fails', compareShots(big, discs(246, 144), t), true)
+  for (const [what, img, o] of [['bright', big, {}], ['bright and faint', mixed, { faint: true }], ['all faint', dim, { color: FAINT }]] as const) {
+    check(`${what}: a quarter-pixel shift (anti-aliasing) passes`, compareShots(img, discs(W, H, { ...o, dx: .25 }), t), false)
+    check(`${what}: a half-pixel shift passes`, compareShots(img, discs(W, H, { ...o, dx: .5 }), t), false)
+    check(`${what}: every dot moved 4 px fails`, compareShots(img, discs(W, H, { ...o, dx: 4 }), t), true)
+  }
+  check('one size step of layout rounding passes', compareShots(big, discs(W + 1, H), t), false)
+  check('one missing bright dot fails', compareShots(big, discs(W, H, { skip: 40 }), t), true)
+  // dot 41 is faint in the mixed card: dotFaint on the card surface differs by at most 30 levels
+  check('one missing faint dot among bright ones fails', compareShots(mixed, discs(W, H, { faint: true, skip: 41 }), t), true)
+  check('one missing dot on an all-faint card fails', compareShots(dim, discs(W, H, { color: FAINT, skip: 40 }), t), true)
+  check('another colour fails', compareShots(big, discs(W, H, { color: [90, 200, 255] }), t), true)
+  check('a size off by 6 px fails', compareShots(big, discs(W + 6, H), t), true)
+  const blank = discs(W, H, { none: true })
+  check('two blank shots fail', compareShots(blank, blank, t), true)
+  check('a blank canvas shot fails', compareShots(big, blank, t), true)
   return out
 }

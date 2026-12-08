@@ -9,7 +9,7 @@
  *   ./node_modules/.bin/vite build && ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
  *   ./node_modules/.bin/tsx scripts/site/browsers.ts --playwright <dir> [--browsers chromium,webkit,firefox]
  *     [--boards components,light] [--schemes light,dark] [--dpr 2] [--out .snapshots/browsers] [--chromium chrome|bundled]
- *     [--pixel 48] [--pct 0.5] [--tile-share 0.5]
+ *     [--rel 0.5] [--pixel 12] [--pct 0.5] [--tile-share 0.5] [--content 0.2]   (Tolerance in ./browsers-diff.ts)
  *   ./node_modules/.bin/tsx scripts/site/browsers.ts --self-test      the PNG decoder and the tolerance, no browser
  *
  * Playwright is not a project dependency (it stays out of package.json). Install a pinned copy in a folder of its own,
@@ -22,9 +22,10 @@
  * and imports the package's ESM entry by file URL. Chromium is the runner's installed Chrome (`--chromium chrome`, the
  * same browser the probes drive), so only WebKit and Firefox are downloaded; `bundled` uses Playwright's own.
  *
- * The page steps are in ./browsers-page.ts. Serves dist/ in process like the probes (serveDist, scripts/lib/cdp.ts). Reduced motion (no entrances) and a fixed
- * clock (clock cards don't tick between the two shots). Writes report.json, and the SVG, canvas and diff PNGs of every
- * failing card, to --out; a table to $GITHUB_STEP_SUMMARY when set. Exits 1 on any failing card, or a board with no
+ * The page steps are in ./browsers-page.ts. Serves dist/ in process like the probes (serveDist, scripts/lib/cdp.ts).
+ * Reduced motion (no entrances), Playwright's fixed `Date` (minute-tick cards) and the palette's time machine (the master
+ * clock paused before the first shot), so nothing a card shows changes between its two shots. A card fails on a real
+ * difference or when either shot is blank. Writes report.json, and the SVG, canvas and diff PNGs of every failing card, to --out; a table to $GITHUB_STEP_SUMMARY when set. Exits 1 on any failing card, or a board with no
  * SVG card at all (the check would prove nothing), 2 when a browser can't start.
  */
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
@@ -33,7 +34,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { serveDist } from '../lib/cdp'
 import { compareShots, decodePng, encodePng, selfTest, toleranceFor, type Diff } from './browsers-diff'
-import { CARD, forceCanvas, settle, shoot, svgCards, type PwModule, type PwPage } from './browsers-page'
+import { CARD, forceCanvas, freezeClock, settle, shoot, svgCards, type PwModule, type PwPage } from './browsers-page'
 
 const argv = process.argv.slice(2)
 const opt = (f: string, d?: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : d }
@@ -47,7 +48,8 @@ if (argv.includes('--self-test')) {
 
 const BROWSERS = list('--browsers', 'chromium,webkit,firefox'), BOARDS = list('--boards', 'components,light'), SCHEMES = list('--schemes', 'light,dark')
 const DPR = Number(opt('--dpr', '2')), OUT = resolve(opt('--out', join('.snapshots', 'browsers'))!), CHROMIUM = opt('--chromium', 'chrome')!
-const TOL = { ...toleranceFor(DPR), pixel: Number(opt('--pixel', '48')), pct: Number(opt('--pct', '0.5')), tileShare: Number(opt('--tile-share', '0.5')) }
+const base = toleranceFor(DPR), num = (f: string, d: number) => Number(opt(f, String(d)))
+const TOL = { ...base, rel: num('--rel', base.rel), pixel: num('--pixel', base.pixel), pct: num('--pct', base.pct), tileShare: num('--tile-share', base.tileShare), content: num('--content', base.content) }
 const PW_DIR = opt('--playwright', process.env.PLAYWRIGHT_DIR)
 const bad = [...BROWSERS.filter(b => !['chromium', 'webkit', 'firefox'].includes(b)), ...SCHEMES.filter(s => !['light', 'dark'].includes(s))]
 if (bad.length) { console.error(`unknown browser or scheme: ${bad.join(', ')}`); process.exit(2) }
@@ -85,6 +87,8 @@ async function shootBoard(page: PwPage, url: string, row: BoardRow) {
   const picked = await svgCards(page)
   row.svg = picked.length
   if (!picked.length) { row.problem = 'no card on this board used the SVG renderer'; return }
+  const frozen = await freezeClock(page)
+  if (frozen) { row.problem = frozen; return }
   const svg = new Map<number, Buffer>()
   for (const c of picked) svg.set(c.index, await shoot(page, c.index, 'svg'))
   const forced = await forceCanvas(page, picked.map(c => c.index))
@@ -106,7 +110,7 @@ async function shootBoard(page: PwPage, url: string, row: BoardRow) {
       }
     } catch (e) { r.error = (e as Error).message }
     const s = r.result
-    console.log(`  ${r.error || s?.fail ? 'FAIL' : 'ok  '} ${board} #${c.index} ${c.id}: ${r.error ?? `mean ${s!.mean}, ${s!.badPct}% differ, worst tile ${s!.worstTile}${s!.why ? ` (${s!.why})` : ''}`}`)
+    console.log(`  ${r.error || s?.fail ? 'FAIL' : 'ok  '} ${board} #${c.index} ${c.id}: ${r.error ?? `mean ${s!.mean}, ${s!.badPct}% differ, worst tile ${s!.worstTile}, ink ${s!.content.join('/')}%${s!.why ? ` (${s!.why})` : ''}`}`)
   }
 }
 
@@ -124,7 +128,7 @@ async function run() {
       try {
         for (const scheme of SCHEMES) {
           const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: DPR, colorScheme: scheme as 'light' | 'dark', reducedMotion: 'reduce' })
-          // Pro lists the palette's renderer rows; the clock freezes Date only, timers and frames keep running
+          // Pro lists the palette's renderer rows; Playwright's clock fixes Date only (board time stops with freezeClock)
           await context.addInitScript(`try { localStorage.setItem('dot480:pro', 'on') } catch (e) {}`)
           await context.clock.setFixedTime(FIXED_TIME)
           for (const board of BOARDS) {
@@ -145,7 +149,7 @@ function report(): number {
   const byCard = new Map<string, string[]>()
   for (const c of failing) { const k = `${c.board} ${c.scheme} #${c.index} ${c.id}`; byCard.set(k, [...byCard.get(k) ?? [], c.browser]) }
   const blame = (who: string[]) => who.includes('chromium') ? 'Chromium too: an engine difference (svgRenderer vs canvasRenderer), or the check' : `${who.join(' and ')} only: that browser draws the markers differently`
-  const lines = [`## SVG cards vs canvas, per browser (#590)`, '', `Tolerance: blur ${TOL.blur} px, a pixel differs past ${TOL.pixel}, a card fails past ${TOL.pct}% or a ${TOL.tile} px tile ${Math.round(TOL.tileShare * 100)}% different; DPR ${DPR}.`, '']
+  const lines = [`## SVG cards vs canvas, per browser (#590)`, '', `Tolerance: blur ${TOL.blur} px; a pixel differs past ${TOL.rel} × its local contrast and past ${TOL.pixel}; a card fails past ${TOL.pct}% or a ${TOL.tile} px tile ${Math.round(TOL.tileShare * 100)}% different, or when a shot has under ${TOL.content}% of its pixels off the surface; DPR ${DPR}.`, '']
   lines.push('| browser | scheme | board | cards | SVG cards | failing | page errors | problem |', '|---|---|---|---|---|---|---|---|')
   for (const b of boards) lines.push(`| ${b.browser} | ${b.scheme} | ${b.board} | ${b.cards} | ${b.svg} | ${failing.filter(c => c.browser === b.browser && c.scheme === b.scheme && c.board === b.board).length} | ${b.errors.length} | ${b.problem ?? ''} |`)
   if (byCard.size) {
