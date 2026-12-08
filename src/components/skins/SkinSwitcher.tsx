@@ -3,6 +3,7 @@ import { SKINS, SKIN_NAMES } from '../../engine/display/names'
 import { useMenuButton } from '../../hooks/useMenuButton'
 import { setSkin, useDisplaySkin } from './store'
 import { ChevronDownIcon } from '../icons'
+import { BusyDots, useSwitching } from '../theme/SwitchBusy'
 
 /** The one-line description: the skin title after its "NAME: " prefix. */
 const blurb = (title: string) => title.slice(title.indexOf(': ') + 2)
@@ -12,9 +13,10 @@ const blurb = (title: string) => title.slice(title.indexOf(': ') + 2)
  * with its one-line description. The site's menu button (`useMenuButton`, #352) with `menuitemradio` items: Enter,
  * Space or ↓ open it on the current skin, ↑ on the last; arrows, Home, End and a letter move; Enter, Space or a click
  * pick; Escape or Tab closes (Escape returns focus); a press outside closes. A mouse resting on it opens it too.
+ * A pick shows in the label at once; busy dots take the caret's place while the cards follow (#578).
  */
 export function SkinSwitcher() {
-  const skin = useDisplaySkin()
+  const skin = useDisplaySkin(), busy = useSwitching('display')
   const m = useMenuButton(), open = m.open
   const pick = (name: typeof SKIN_NAMES[number]) => { setSkin(name); m.close() }
   // hover intent (a mouse resting 100 ms opens it, without taking focus); leaving closes a hover-opened menu
@@ -32,7 +34,7 @@ export function SkinSwitcher() {
     <div className="skin-switch" onPointerEnter={e => intent(e, true)} onPointerLeave={e => intent(e, false)}>
       <button {...m.button} type="button" className="skin-menu-btn dot-ring"
         onClick={() => { clearTimeout(timer.current); if (open === 'hover') m.setOpen('first'); else m.toggle() }}>
-        DISPLAY: <b>{SKINS[skin].label}</b><span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>
+        DISPLAY: <b>{SKINS[skin].label}</b>{busy ? <BusyDots /> : <span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>}
       </button>
       {open && (
         <div {...m.menu} className="skin-menu" aria-label="Display">

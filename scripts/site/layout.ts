@@ -210,9 +210,9 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const doc = document.documentElement
   // fine-pointer targets under 24 × 24 px (TARGETS; hidden ones and the dock's stand-in skipped)
   const tiny = [...document.querySelectorAll(${JSON.stringify(TARGETS)})].filter(el => vis(el) && !el.closest('[aria-hidden="true"]')).map(el => [el, R(el)]).filter(([, r]) => r.width < 23.5 || r.height < 23.5).map(([el, r]) => (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16) + ' ' + Math.round(r.width) + '×' + Math.round(r.height))
-  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth) }
+  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth), pageW: document.body.getBoundingClientRect().width }
 })()`
-type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number }
+type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number; pageW: number }
 
 const { check, done } = knownChecker(KNOWN, 'layout')
 const colsSeen = new Map<string, number>()
@@ -238,8 +238,9 @@ try {
       const tag = `${p.name}@${W}`, id = (c: string) => `${c}:${tag}`
       console.log(`\n${tag}`)
       check(id('ready'), ready)
-      // the frame's content edge at this width
-      const pad = Math.min(40, Math.max(16, W * .03)), edge = (W - Math.min(W, 1440)) / 2 + pad
+      // the frame's content edge at this width: the frame centres on the page's width, which leaves out the scrollbar's
+      // gutter (src/site/scroll.css keeps it even where Chrome hides the scrollbar itself)
+      const pad = Math.min(40, Math.max(16, W * .03)), edge = (m.pageW - Math.min(m.pageW, 1440)) / 2 + pad
       const lefts = Object.entries(m.left), off = lefts.filter(([, x]) => Math.abs(x - edge) > 1)
       if (lefts.length) check(id('edge'), !off.length, off.length ? `${edge.toFixed(1)} expected; off: ${off.map(([k, x]) => `${k} ${x}`).join(', ')}` : '')
       check(id('overflow'), m.scrollW <= W + 1, `scrollWidth ${m.scrollW}`)

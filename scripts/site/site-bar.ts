@@ -32,10 +32,12 @@ function barHtml(here: BarHere, indent = '      '): string {
   const nav = BAR_ITEMS.filter(i => !i.flag).map(i => link(i, currentFor(i, here))).join('')
   return [
     '<header class="site-bar">',
-    '  <a class="brand" href="/" aria-label="MATRIX home"><i class="mark" aria-hidden="true"></i>MATRIX</a>',
-    `  <span class="site-bar-place">${legal}</span>`,
+    '  <div class="bar-start">',
+    '    <a class="brand" href="/" aria-label="MATRIX home"><i class="mark" aria-hidden="true"></i>MATRIX</a>',
+    `    <span class="site-bar-place">${legal}</span>`,
+    '  </div>',
     `  <nav class="site-bar-nav" aria-label="Site">${nav}</nav>`,
-    `  ${THEME}`,
+    `  <div class="bar-end">${THEME}</div>`,
     '</header>',
   ].map(l => indent + l).join('\n')
 }

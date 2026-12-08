@@ -137,11 +137,19 @@ function customStyle(css: string | undefined): boolean {
   return true
 }
 
+/**
+ * Set by the theme wipe (`holdTransitionsOff`): the switch's `.no-transition` stays on until the wipe ends. Taking the
+ * class off restyles every element on the page (`.no-transition *`), which on a full board is a long frame (#578);
+ * after the wipe it no longer stalls the wipe itself.
+ */
+let hold: Promise<unknown> | null = null
+export const holdTransitionsOff = (until: Promise<unknown>): void => { hold = until }
+
 /** `<html data-scheme data-accent data-contrast>`; `.no-transition` holds every CSS transition off for the frame of the swap. */
 function apply(s: ThemeState, animate = false): void {
   if (!hasDom) return
   const root = document.documentElement, contrast = s.contrast === 'more' ? 'more' : undefined
-  if (root.dataset.scheme === s.resolved && root.dataset.accent === s.accent && root.dataset.contrast === contrast) return
+  if (root.dataset.scheme === s.resolved && root.dataset.accent === s.accent && root.dataset.contrast === contrast) { hold = null; return }
   if (!animate) root.classList.add('no-transition')
   root.dataset.scheme = s.resolved
   root.dataset.accent = s.accent
@@ -149,7 +157,10 @@ function apply(s: ThemeState, animate = false): void {
   metas(s)
   if (!animate) {
     void getComputedStyle(root).color // flush styles with transitions off
-    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('no-transition')))
+    const off = () => root.classList.remove('no-transition'), until = hold
+    hold = null
+    if (until) void until.then(off, off)
+    else requestAnimationFrame(() => requestAnimationFrame(off))
   }
 }
 
@@ -164,7 +175,7 @@ function metas(s: ThemeState): void {
 function update(next: ThemePrefs): void {
   const s = derive(next), restyled = customStyle(next.custom?.css)
   prefs = next
-  if (!restyled && s.name === state.name && s.scheme === state.scheme && s.custom?.hue === state.custom?.hue && s.custom?.css === state.custom?.css && s.contrast === state.contrast && s.more === state.more) return
+  if (!restyled && s.name === state.name && s.scheme === state.scheme && s.custom?.hue === state.custom?.hue && s.custom?.css === state.custom?.css && s.contrast === state.contrast && s.more === state.more) { hold = null; return }
   // the raised roles change the hairline the canvas readers take (`--line`): read every theme again
   if (s.more !== state.more) memo.clear()
   state = s
