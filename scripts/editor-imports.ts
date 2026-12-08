@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Import hardening checks (#143), the E5 corrupt cases for crafted links, files and saved documents. Each case
  * from the issue is refused with a readable reason or recovered from: a control with a huge `options` count,
@@ -80,6 +79,7 @@ export async function editorImportChecks(assert: Assert) {
 
   // ── sites that would place a flood of dots
   const sites = (p: Record<string, number | string>): StudioLayer => ({ id: 's', name: 's', kind: 'sites', tone: 'idle', z: 9, blend: 'normal', visible: true, src: '1', size: 2, params: { shape: 'disc', cx: 72, cy: 72, r: 40, x1: 0, y1: 0, spacing: 4, start: 0, sweep: 6, ...p } } as StudioLayer)
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const st = await Promise.all([{ r: 4000, spacing: .25 }, { spacing: 0 }, { shape: 'ring', r: 4000, spacing: .25 }, { cx: INF }].map(p => linkWith({ layers: [...layers0, sites(p)] })))
   const stWant = [/would place [\d,]+ dots, more than 20,000/, /spacing must be a number in 0\.25\.\.512/, /would place [\d,]+ dots/, /cx must be a number/]
   assert('E5 corrupt: a sites layer that would place too many dots (or loop on spacing 0) is refused with its count', st.every((m, i) => stWant[i].test(m)), st.join(' | '))

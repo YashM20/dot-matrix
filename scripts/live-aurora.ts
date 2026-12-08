@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * AURORA checks (#532, src/data/aurora.ts, src/widgets/boards/live-aurora*.ts):
  * - The Kp feed: both row shapes parse (objects, and arrays under a header row), oldest first; bad times, Kp out of
@@ -148,12 +147,14 @@ export async function auroraChecks(assert: Assert): Promise<void> {
   // same, and the right arrow steps on to 10 (it used to show NOW for 9 and jump two days back on the next key)
   resetAurora()
   scene(1, 9, [ptr({ down: true, tDown: 1 })]); scene(1.1, 9, [ptr({ tDown: 1, tUp: 1.1 })])
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const tapped = scene(1.2, 9, [ptr({ tDown: 1, tUp: 1.1 })]), text9 = c.valueText!(9, { ...card.defaults, kpEnd: end })
   const next = keyValue(c, 9, 'ArrowRight'), stepped = scene(1.3, next ?? 9, [ptr({ tDown: 1, tUp: 1.1 })])
   assert('aurora tap: a tap picks the slot under it; the value text agrees, and the right arrow steps to 10',
     tapped.includes(when(14)) && !tapped.includes('NOW') && text9.startsWith(when(14).toLowerCase()) && next === 10 && stepped.includes(when(13)),
     `${tapped.split('|').find(x => /UTC|NOW/.test(x))} / ${text9} / ${next}`)
   const atNow = scene(1.4, 23, [])
+  // @ts-expect-error (#553): open type error, fix and drop this line
   assert('aurora slot: the label reads NOW only on the latest slot', atNow.includes('NOW') && c.valueText!(23, { ...card.defaults, kpEnd: end }).startsWith('now'))
   // a finished tap stays listed while the mouse rests on the card; scrubbing the clock back (a reset) must not replay it
   resetAurora()

@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Train the Growing-NCA lizard (Mordvintsev et al. 2020, "regenerating" experiment): sample pool, the
  * highest-loss sample of each batch reset to the seed, the lowest-loss ones damaged (discs and half-plane
@@ -126,6 +125,7 @@ while (performance.now() - t0 < budget) {
     m1[i] = .9 * m1[i] + .1 * g; m2[i] = .999 * m2[i] + .001 * g * g
     params[i] -= lr * (m1[i] / c1) / (Math.sqrt(m2[i] / c2) + 1e-8)
   }
+  // @ts-expect-error (#553): open type error, fix and drop this line
   idx.forEach((i, k) => { if (outs[k] && outs[k].length === NPC) pool[i] = outs[k] })
   ema = Number.isNaN(ema) ? loss : .9 * ema + .1 * loss
   if (it % 10 === 0) {

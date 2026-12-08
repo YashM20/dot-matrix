@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Media state checks (docs/STATE-MACHINES.md B7): the shared camera stream (`src/media/stream.ts`) and a camera card's
  * capture (`src/media/camera.ts`) under a fake `getUserMedia`, so no browser or device is needed. The checks:
@@ -64,6 +63,7 @@ async function checks(assert: Assert) {
   unplug(opened[0])
   cam.grab()
   await Promise.resolve()
+  // @ts-expect-error (#553): open type error, fix and drop this line
   assert('media: a live camera card whose track ended leaves `live` (no frozen frame shown as live)', wasLive && cam.status === 'error' && seen.at(-1) === 'error', `status ${cam.status}, heard ${seen.join(' → ')}`)
   await cam.start()
   assert('media: the next start after the device went away opens a fresh stream and goes live', cam.status === 'live' && opened.length === 2 && opened[1]?.tracks[0].readyState === 'live', `status ${cam.status}, ${opened.length} opened`)

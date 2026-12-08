@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * Permanent widget uids (docs/SHARE-PLAN.md §3). `src/widgets/ids.json` maps a slug (the preset id at the time
  * it was assigned) to its uid. It is **append-only**: an entry is never rewritten or removed, a uid is never
@@ -76,6 +75,7 @@ export function assign(): string[] {
   const ids = readIds(), taken = new Set(Object.values(ids)), added: string[] = []
   for (const { slug } of widgetBoards()) {
     if (uidOf(slug, ids)) continue
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const uid = makeUid(b => globalThis.crypto.getRandomValues(b), taken)
     ids[slug] = uid; taken.add(uid); added.push(slug)
   }

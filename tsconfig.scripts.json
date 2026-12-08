@@ -27,6 +27,6 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["scripts"],
-  /* The guard fixture has a planted error. Files that still fail carry "// @ts-nocheck (#553)" until fixed. */
+  /* The guard fixture has a planted error. Lines that still fail carry "// @ts-expect-error (#553)" until fixed; `pnpm build` leaves this project out. */
   "exclude": ["scripts/site/typecheck-guard"]
 }

@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * The workshop board's touch policy in headless Chrome (docs/living-matter/M-materials.md §2.4, M3.12), against
  * `vite preview` of `dist/` on port 4391 (build first). Scroll first (docs/UX-PLAN.md §10):
@@ -139,6 +138,7 @@ try {
   if (!(e instanceof Stall)) throw e
   check('every step answers in time', false, e.message)
 } finally {
+  // @ts-expect-error (#553): open type error, fix and drop this line
   if (page) await page.close()
   server.stop()
 }

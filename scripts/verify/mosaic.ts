@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * MOSAIC refine fixes (#253) for `pnpm verify`: each pins one fix so it can't come back.
  * The ev-charge kW figure is labelled POWER, the codex-usage caption clears the card's bottom edge, no mini-game
@@ -30,6 +29,7 @@ export function mosaicChecks(assert: Assert) {
   for (const t of [0, Math.PI / 2.4, Math.PI * 1.5 / 1.2]) {
     const layers = at(miniGame, t)
     const invaders = layers.filter(l => l.lattice === 1.25 && boundsOf(l)?.[2] === 10).map(l => [l.origin![0], l.origin![1], l.origin![0] + 10 * 1.25, l.origin![1] + 7 * 1.25] as Box)
+    // @ts-expect-error (#553): open type error, fix and drop this line
     const stars = layers.filter(l => (l.tone === 'mid' || l.tone === 'idle') && (l.size === 1 || l.size === 1.3) && l.sites).flatMap(l => l.sites!)
     for (const [x, y] of stars) for (const b of invaders) if (x > b[0] - 2 && x < b[2] + 2 && y > b[1] - 2 && y < b[3] + 2) close.push(`t=${t.toFixed(2)} (${x}, ${y})`)
     if (invaders.length !== 4) close.push(`t=${t.toFixed(2)}: found ${invaders.length} invaders`)
@@ -37,6 +37,7 @@ export function mosaicChecks(assert: Assert) {
   assert('mosaic: no mini-game star sits within 2 cells of an invader', !close.length, close.join('; '))
 
   // tags are the 11-row dashed boxes; brackets are the 4-cell arms
+  // @ts-expect-error (#553): open type error, fix and drop this line
   const idle = at(visionCamera).filter(l => l.tone === 'idle').map(boundsOf).filter((b): b is Box => !!b)
   const tags = idle.filter(b => b[3] - b[1] === 10), arms = idle.filter(b => (b[2] - b[0] === 3 && b[1] === b[3]) || (b[3] - b[1] === 3 && b[0] === b[2]))
   const tight = tags.flatMap(t => arms.filter(a => gap(t, a) < 1).map(a => `tag ${t} / arm ${a}`))

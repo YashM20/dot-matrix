@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * WebGL2 renderer checks in headless Chrome (CDP over Node's built-in WebSocket, no npm deps):
  *   1. GPU ≡ JS IR parity: the 20 `IR_TEST_FIELDS` × 3 envs over 48×48, GPU value readback vs `compileJS`; then the
@@ -139,6 +138,7 @@ try {
     for (const [kind, side] of [['ir', 708], ['values', 317], ['table', 317], ['dots', 317], ...(args.includes('--canvas') ? [['canvas', 317]] : [])] as const) {
       const r = await run(`P5.perf(${JSON.stringify(kind)}, ${side}, 3)`)
       perf.push(r)
+      // @ts-expect-error (#553): open type error, fix and drop this line
       console.log(`  perf ${kind.padEnd(6)} ${String(r.dots).padStart(7)} dots: ${r.fps} fps (rAF), main thread ${r.cpuMsPerFrame} ms/frame, GPU ${r.gpuMsPerFrame} ms/frame (timer query, n=${r.gpuSamples}), forced-sync ${r.syncMsPerFrame} ms/frame`)
     }
     report.perf = perf

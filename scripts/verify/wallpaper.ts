@@ -1,4 +1,3 @@
-// @ts-nocheck (#553): type errors still open, remove this line once the file checks clean
 /**
  * WALLPAPER (#133), the maker's render path without a browser (src/components/wallpaper/wall.ts, sizes.ts):
  *  - every size preset gives a wallpaper of exactly that size, the card centred, its dots and the empty grid's on one
@@ -134,6 +133,7 @@ export async function wallpaperChecks(assert: Assert) {
   const seam = (src: ReturnType<typeof wallOf>, frames: number) => frameSig(src.frame(frames / fps)) === frameSig(src.frame(0)) && frameSig(src.frame(Math.round(frames / 3) / fps)) !== frameSig(src.frame(0))
   const bounced = loopSource(wallOf(ctx => [{ field: u => (Math.abs(u - (Math.sqrt(ctx.t + 1) % 1)) < .07 ? 1 : 0) }]), drift, fps)
   assert('wallpaper: the video is a whole loop: its next frame is frame 0 again, for a looping card and a bouncing one',
+    // @ts-expect-error (#553): open type error, fix and drop this line
     seam(wallOf(runner(1.5) as WallCard['layers']), l15.frames) && seam(bounced, drift.frames) && frameSig(bounced.frame(1 / fps)) === frameSig(bounced.frame((drift.frames - 1) / fps)))
   {
     // real cards: MEDICAL MONITOR's trace loops every 2.8 s, so its clip ends where it starts; MESSAGES never repeats
