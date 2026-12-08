@@ -49,5 +49,12 @@ export const THUMBS: Record<string, { w: number; h: number; alt: string; board: 
     "alt": "The Teletext card from the SQUARES board, drawn in dots.",
     "board": "squares",
     "golden": "t=0:82a05758 t=1.3:b88046e5"
+  },
+  "timer": {
+    "w": 400,
+    "h": 400,
+    "alt": "The Timer card from the MICRO UI board, drawn in dots.",
+    "board": "henry",
+    "golden": "t=0:32d395a7"
   }
 }

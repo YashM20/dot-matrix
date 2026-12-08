@@ -1,6 +1,6 @@
 # Faster CI on free runners
 
-<!-- VISUAL: kind=diagram · what=ci-before-after · notice=one pair of bars per workflow, its wall time before and after -->
+<!-- VISUAL: kind=diagram · what=ci-before-after · notice=one pair of bars per workflow, its wall time before and after (where the after is a range, its slower end) -->
 
 Every pull request on this site runs two workflows on GitHub's free runners. CI type-checks, lints, runs the verify suite, builds the site and times the live cards against their frame budget. The probes workflow opens the built site in headless Chrome, clicks through it and runs Lighthouse.
 
@@ -36,7 +36,7 @@ On a PR, Lighthouse measures 3 routes (`/`, `/henry/` and `/mosaic/`), and only 
 
 ## One CI job became many small ones
 
-<!-- VISUAL: kind=diagram · what=ci-timeline · notice=the CI jobs as bars on one time axis, before and after, and the gate's wait at the end going away -->
+<!-- VISUAL: kind=diagram · what=ci-timeline · notice=the CI jobs as bars on one time axis, each from 0 for as long as it ran, before and after, and the gate's wait at the end going away -->
 
 The verify suite was one script running its checks in a row. We split them into 101 named groups (there are 105 now). CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 61 to 76 s per part.
 

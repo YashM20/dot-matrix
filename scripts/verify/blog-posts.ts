@@ -4,7 +4,8 @@
  * compiles (with the noise pack, as the figure loads it) and draws values in 0..1, every listed markdown post has its
  * file, a post behind a release flag stays out of the list while the flag is off, and the essay CSS (the blog's too) hides
  * the native range thumbs of card controls, and the index shows every post's card as still PNGs of the recorded size,
- * drawn from the card's current golden (no live card on `/blog/`, #540). On its own:
+ * drawn from the card's current golden (no live card on `/blog/`, #540), no two posts share a thumbnail, and the
+ * faster-ci figures (#554) are wired and drawn inside their grids in glyphs the font has. On its own:
  * `npx tsx scripts/verify/blog-posts.ts`.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -18,6 +19,8 @@ import { goldenOf } from '../lib/golden-of'
 import { knowsCard } from '../../src/blog/cards'
 import { flag } from '../../src/site/flags'
 import { checker, type Assert } from '../lib/check'
+import { CI_FIGURES } from '../../src/blog/ci-figures'
+import { bitmapFont } from '../../src/engine/fields/bitmapFont'
 
 const DIR = 'docs/blog'
 
@@ -89,6 +92,24 @@ export function blogPostChecks(assert: Assert) {
   assert('blog: every post has its index thumbnail, dark and light at full and half size, with the size and alt text in src/blog/thumbs.ts (run scripts/blog-thumbs.ts)', !noThumb.length, noThumb.join(', '))
   assert('blog: each index thumbnail was drawn from its card as the golden stands now (else run scripts/blog-thumbs.ts again)', !stale.length, stale.join('; '))
   assert('blog: the index shows still pictures, never live cards (Blog.tsx imports no LiveCard)', !/from '\.\/LiveCard'/.test(readFileSync('src/blog/Blog.tsx', 'utf8')))
+  // #554: the faster-ci draft reused the engine tutorial's clock; each post has a picture of its own
+  const thumbs = ALL_POSTS.map(p => p.thumb), shared = ALL_POSTS.filter((p, i) => thumbs.indexOf(p.thumb) !== i).map(p => `${p.slug} (${p.thumb})`)
+  assert('blog: no two posts share an index thumbnail', !shared.length, shared.join(', '))
+  // the faster-ci figures: each diagram note has its figure in figures.tsx, and each figure keeps its dots on the grid
+  const ciNotes = parse(readFileSync(`${DIR}/faster-ci.md`, 'utf8')).flatMap(b => (b.t === 'visual' && b.kind === 'diagram' ? [b.what] : []))
+  const figTsx = readFileSync('src/blog/figures.tsx', 'utf8'), offGrid: string[] = []
+  for (const [id, make] of Object.entries(CI_FIGURES)) {
+    const { grid, layers, label } = make()
+    if (!label) offGrid.push(`${id}: no label`)
+    for (const l of layers) {
+      const out = (l.sites ?? []).filter(([x, y]) => x < 0 || y < 0 || x > grid.cols - 1 || y > grid.rows - 1)
+      if (out.length) offGrid.push(`${id}: ${out.length} sites off the ${grid.cols}×${grid.rows} grid`)
+      const text = (l.field as { text?: string }).text, gone = text ? [...text.toUpperCase()].filter(ch => !bitmapFont[ch]) : []
+      if (gone.length) offGrid.push(`${id}: "${text}" has no glyph for ${gone.join('')}`)
+    }
+  }
+  assert('blog: every faster-ci diagram note has its CI figure wired in figures.tsx, drawn on its grid in glyphs the font has',
+    ciNotes.length === 3 && ciNotes.every(w => w in CI_FIGURES && figTsx.includes(`'${w}'`)) && !offGrid.length, [...ciNotes, ...offGrid].join('; '))
   const gated = POSTS.filter(p => p.flag && !flag(p.flag)).map(p => p.slug)
   assert(`blog: a post behind a flag that is off stays out of the list (MAKE is ${flag('make') ? 'on' : 'off'} here)`, !gated.length && POSTS.some(p => p.slug === 'make-your-first-card') === flag('make'), gated.join(', '))
 }
