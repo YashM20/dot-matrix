@@ -1,0 +1,119 @@
+# SVG cards in WebKit and Firefox (#590): scripts/site/browsers.ts opens /components/ and /light/ in the light and dark
+# scheme and compares every SVG card (a <marker> per paint on a path of `m` steps, #584) with the same card on the
+# canvas renderer, in WebKit, Firefox and Chromium (the control: a card that fails there too is an engine difference).
+# Nightly and on dispatch only, never on PRs. Playwright stays out of package.json: an exact version is installed with
+# pnpm into a folder of its own (cached), and the script imports it from there (see its header).
+#   gh workflow run browsers --ref <branch> [-f browsers=webkit,firefox] [-f boards=components]
+name: browsers
+
+on:
+  # after CI (03:15) and the nightly probes (03:30)
+  schedule:
+    - cron: '45 3 * * *'
+  workflow_dispatch:
+    inputs:
+      browsers:
+        description: 'Comma list: chromium (the control), webkit, firefox'
+        default: 'chromium,webkit,firefox'
+      boards:
+        description: 'Comma list of board ids'
+        default: 'components,light'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'nightly' }}
+  cancel-in-progress: false
+
+env:
+  PW_VERSION: '1.65.2'
+
+jobs:
+  browsers:
+    name: svg cards in webkit, firefox, chromium
+    if: github.event_name != 'schedule' || !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+
+      # the decoder and the tolerance on synthetic shots, before any browser is installed
+      - name: Self-test
+        run: ./node_modules/.bin/tsx scripts/site/browsers.ts --self-test
+
+      # the probes' build (probes.yml), without the OG image, SEO files and probe picking this check doesn't read
+      - name: Build
+        timeout-minutes: 3
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
+        run: |
+          SITE_POSTBUILD=0 ./node_modules/.bin/vite build
+          ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
+
+      - name: Cache Playwright
+        id: pw
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/dot480-playwright-${{ env.PW_VERSION }}
+            ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.PW_VERSION }}
+
+      # pnpm comes from the setup action on a node_modules cache miss; on a hit, only this install needs it
+      - name: Setup pnpm
+        if: steps.pw.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        timeout-minutes: 2
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      # outside the project's dependency tree, like the Lighthouse CLI in probes.yml: its own package.json, no workspace
+      - name: Install Playwright
+        if: steps.pw.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+        run: |
+          dir="$HOME/.cache/dot480-playwright-$PW_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "playwright@$PW_VERSION"
+
+      # WebKit and Firefox and their system libraries (apt, every run: the cache holds the browsers, not the libraries).
+      # Chromium is the runner's Google Chrome (--chromium chrome), the browser the probes drive.
+      - name: Install WebKit and Firefox
+        timeout-minutes: 6
+        run: |
+          "$HOME/.cache/dot480-playwright-$PW_VERSION/node_modules/.bin/playwright" install --with-deps webkit firefox
+
+      - name: Compare SVG and canvas cards
+        timeout-minutes: 15
+        env:
+          BROWSERS: ${{ github.event_name == 'workflow_dispatch' && inputs.browsers || 'chromium,webkit,firefox' }}
+          BOARDS: ${{ github.event_name == 'workflow_dispatch' && inputs.boards || 'components,light' }}
+        run: |
+          ./node_modules/.bin/tsx scripts/site/browsers.ts --playwright "$HOME/.cache/dot480-playwright-$PW_VERSION" \
+            --browsers "$BROWSERS" --boards "$BOARDS" --out browsers
+
+      # report.json always; the SVG, canvas and diff PNGs of each failing card
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browsers
+          path: browsers
+          retention-days: 7
+          if-no-files-found: ignore
