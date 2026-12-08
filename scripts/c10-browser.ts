@@ -25,6 +25,10 @@ const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/
 if (!chrome) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
 const { proc, port, profile } = await startChrome(chrome, ['--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--window-size=1440,1100', 'about:blank'], 'dot-c10-')
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+/** The widget page's MORE menu is placed under its button within this many ms of a click (#589): the placement module
+ * is a small lazy chunk served from localhost, so even a loaded CI runner fetches and runs it well inside 2 s; a
+ * slower one means a visitor watches the menu sit in the corner. */
+const MORE_PLACED_MS = 2000
 const ws = new WebSocket(await pageSocket(port))
 {
   const endOpen = beginWait('CDP WebSocket open')
@@ -94,6 +98,19 @@ const typeText = async (s: string) => { await cdp('Input.insertText', { text: s 
 const move = (x: number, y: number) => cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
 /** Centre (or a fraction inside) of the n-th card's dot surface (the canvas / svg inside the C7 skin wrapper, which is `display: contents` under OLED), in page px (after scrolling it into view). */
 const cardPoint = (sel: string, fx = .5, fy = .5) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.scrollIntoView({ block: 'center' }); const b = el.querySelector('.dot-card-body .skin-surface > :first-child').getBoundingClientRect(); return { x: b.left + b.width * ${fx}, y: b.top + b.height * ${fy} } })()`) as Promise<{ x: number; y: number }>
+/** A point outside the card `sel` that is on no link, control or card (a hover there fetches nothing and opens no
+ * inspector; #588's speculation rules prefetch a link on hover): the first such point down the left and bottom edges. */
+const offCard = async (sel: string) => {
+  const p = await js(`(() => { const card = document.querySelector(${JSON.stringify(sel)})
+    const busy = 'a, button, input, select, textarea, summary, [role=link], [role=button], [data-xr-key], [data-card-id]'
+    for (const [x, y] of [[2, innerHeight / 2], [2, innerHeight - 2], [innerWidth / 2, innerHeight - 2], [innerWidth - 2, innerHeight / 2], [2, 2]]) {
+      const el = document.elementFromPoint(x, y)
+      if (el && !card?.contains(el) && !el.closest(busy)) return { x, y }
+    }
+    return null })()`) as { x: number; y: number } | null
+  if (!p) throw new Error(`no point off ${sel} that is clear of links and cards`)
+  return p
+}
 /** Signature of a card's drawn pixels (canvas) or markup (svg). The first readback of a GPU canvas can differ in low bits: read twice. */
 const cardSig = (sel: string) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); const c = el.querySelector('.dot-card-body canvas:not(.xr-grid)'); if (!c) return 'svg:' + (el.querySelector('.dot-svg')?.innerHTML.length ?? -1); const g = c.getContext('2d'); g.getImageData(0, 0, 1, 1); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0, s = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i+1] + d[i+2] > 60) { n++; s = (s * 31 + i + d[i]) % 1000003 } return n + ':' + s })()`) as Promise<string>
 let flagScript = ''
@@ -407,17 +424,22 @@ try {
   if (run('remix')) {
   // MAKE asks before it adds a frame from a link (#143): press KEEP, as a visitor would
   const keepLink = async () => { if (await waitFor(`!!document.querySelector('.ed-confirm .ed-confirm-keep')`, 15000)) { await js(`document.querySelector('.ed-confirm .ed-confirm-keep').click()`); await sleep(300) } }
-  // Turn X-ray on, hover `cardSel`, wait for the lazy inspector panel button to mount, then click it (no fixed sleep)
+  // Turn X-ray on, hover `cardSel`, wait for the lazy inspector panel button to mount, then click it (no fixed sleep).
+  // The inspector follows the card the pointer *enters* (XRayOverlay's pointerenter on the card body, wired once that
+  // card's lazy overlay mounts). So wait for this card's own overlay, not any card's, and on each try leave the card
+  // before coming back: a second move to the same point inside it fires no new pointerenter (a c10-pal flake, #589)
+  // `cardSel` names one card (the first match, as cardPoint takes it), so the overlay wait looks inside that card only
   const clickXrayPanelButton = async (cardSel: string, label: string) => {
     await key('x', 8)
-    await waitFor(`document.querySelectorAll('.xr-overlay').length > 0`, 5000)
+    const overlay = await waitFor(`!!document.querySelector(${JSON.stringify(cardSel)})?.querySelector('.xr-overlay')`, 10000)
     const hasBtn = `[...document.querySelectorAll('.xr-panel button')].some(b => b.textContent === ${JSON.stringify(label)})`
     for (let tries = 0; tries < 3; tries++) {
-      const pt = await cardPoint(cardSel)
+      const pt = await cardPoint(cardSel), off = await offCard(cardSel)
+      await move(off.x, off.y)
       await move(pt.x, pt.y)
-      if (await waitFor(hasBtn, 4000)) break
+      if (await waitFor(hasBtn, 5000)) break
     }
-    await js(`(() => { const b = [...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('X-ray panel button missing: ' + ${JSON.stringify(label)}); b.click() })()`)
+    await js(`(() => { const b = [...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('X-ray panel button missing: ' + ${JSON.stringify(label)} + ' (card overlay ${overlay ? 'mounted' : 'never mounted'}, panel: ' + (document.querySelector('.xr-panel')?.getAttribute('aria-label') ?? 'none') + ')'); b.click() })()`)
   }
   await open('?board=ir'); await sleep(1500)
   await clickXrayPanelButton('.board-view [data-xr-key]', 'OPEN IN CODE')
@@ -467,11 +489,23 @@ try {
   // the widget page: no X-RAY pill, no X-ray item in MORE
   const slug = await js(`document.querySelector('.board-view [data-card-id]')?.dataset.cardId ?? ''`) as string
   const wpXray = `[...document.querySelectorAll('.wp-actions button, .wp-more [role=menuitem]')].some(b => /x-ray/i.test(b.textContent))`
-  const openMore = async () => { await js(`document.querySelector('.wp-more-btn').click()`); return waitFor(`!!document.querySelector('.wp-more [role=menuitem]')`, 2000) }
+  // the click also starts a page-side clock that stops when the menu is placed under its button (see below)
+  const openMore = async () => {
+    await js(`(() => { window.__morePlacedMs = undefined; const t0 = performance.now()
+      const poll = () => { const m = document.querySelector('.wp-more'); if (m && /^translate/.test(m.style.transform)) window.__morePlacedMs = performance.now() - t0; else if (performance.now() - t0 < 10000) setTimeout(poll, 5) }
+      document.querySelector('.wp-more-btn').click(); poll(); return 1 })()`)
+    return waitFor(`!!document.querySelector('.wp-more [role=menuitem]')`, 2000)
+  }
   await open(`widget/${slug}/`, ''); await waitFor(`!!document.querySelector('.wp-more-btn')`, 8000)
   check(`flag off: the widget page (${slug}) has no X-RAY pill or menu item`, await openMore() && !(await js(wpXray)) && !(await js(xrStyles)))
   // the toolbar and its menu (owner feedback on the pills): one row of 28 px buttons with no blur; MORE opens an opaque
-  // menu right-aligned under its button, on screen, each row one line
+  // menu right-aligned under its button, on screen, each row one line.
+  // The menu renders at its CSS resting place (0, 0) and moves under its button once the lazy placement module
+  // (src/hooks/menuWiring.ts, #539) arrives: a script click warms nothing, so on a busy runner the box was read first
+  // (dx -1146, #589). Until then a visitor sees the menu in the corner, so the time from click to placed is part of the
+  // check: under MORE_PLACED_MS, read only once placed (waiting up to 8 s, so a slow one prints its time)
+  await waitFor(`window.__morePlacedMs !== undefined`, 8000)
+  const placedMs = Math.round(await js(`window.__morePlacedMs ?? -1`) as number)
   const bar = await js(`(() => {
     const b = document.querySelector('.wp-more-btn').getBoundingClientRect(), m = document.querySelector('.wp-more'), r = m.getBoundingClientRect()
     const groups = [...document.querySelectorAll('.wp-actions .pill')], blur = el => !/^(none)?$/.test(getComputedStyle(el).backdropFilter)
@@ -480,7 +514,7 @@ try {
       on: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, blur: [m, ...groups].some(blur), rows: Math.max(...rows) }
   })()`) as { h: number; tops: number; dx: number; below: boolean; on: boolean; blur: boolean; rows: number }
   check('the widget toolbar is one row of 28 px buttons, no blur; MORE opens under it, right edges lined up, on screen, one line a row',
-    bar.h <= 30 && bar.tops === 1 && Math.abs(bar.dx) <= 1 && bar.below && bar.on && !bar.blur && bar.rows <= 34, JSON.stringify(bar))
+    placedMs >= 0 && placedMs <= MORE_PLACED_MS && bar.h <= 30 && bar.tops === 1 && Math.abs(bar.dx) <= 1 && bar.below && bar.on && !bar.blur && bar.rows <= 34, JSON.stringify({ placedMs, ...bar }))
   await shot('09-flagsoff-widget')
   // and with the xray flag on both come back
   await open(`widget/${slug}/`); await waitFor(`!!document.querySelector('.wp-more-btn')`, 8000)
