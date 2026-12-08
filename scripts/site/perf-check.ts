@@ -10,7 +10,8 @@
  *    holds a full screen (and so does a widget page while its card loads), so the footer never paints in the first
  *    screen and then jumps;
  *  - cold load (#348): `/`, each board page and each widget page (#540) preload the lazy chunks they are sure to need,
- *    and nothing more.
+ *    and nothing more;
+ *  - Speculation Rules (#347, ./speculation.ts): the built rules file and its header prefetch the document pages only.
  *
  *   npx tsx scripts/site/perf-check.ts [--dist <dir>]   → exit 1 on a failure (CI runs it after the build)
  */
@@ -19,6 +20,7 @@ import { join, relative } from 'node:path'
 import { checker } from '../lib/check'
 import { sourceRegex } from '../lib/vercel-source'
 import { boardChunks } from '../lib/board-chunks'
+import { checkSpeculation } from './speculation'
 import { BROWSE_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 
 const argv = process.argv.slice(2)
@@ -124,5 +126,8 @@ else {
   const missing = pages.flatMap(p => modulePreloads(readFileSync(p, 'utf8'))).filter(f => !existsSync(join(assets, f)))
   assert('perf: every module preload names a built file', !missing.length, [...new Set(missing)].slice(0, 3).join(', '))
 }
+
+// ── Speculation Rules (#347): the built copy of the rules, with the header that names it ──
+checkSpeculation(assert, DIST)
 
 done('perf checks passed')
