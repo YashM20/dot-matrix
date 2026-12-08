@@ -407,17 +407,21 @@ try {
   if (run('remix')) {
   // MAKE asks before it adds a frame from a link (#143): press KEEP, as a visitor would
   const keepLink = async () => { if (await waitFor(`!!document.querySelector('.ed-confirm .ed-confirm-keep')`, 15000)) { await js(`document.querySelector('.ed-confirm .ed-confirm-keep').click()`); await sleep(300) } }
-  // Turn X-ray on, hover `cardSel`, wait for the lazy inspector panel button to mount, then click it (no fixed sleep)
+  // Turn X-ray on, hover `cardSel`, wait for the lazy inspector panel button to mount, then click it (no fixed sleep).
+  // The inspector follows the card the pointer *enters* (XRayOverlay's pointerenter on the card body, wired once that
+  // card's lazy overlay mounts). So wait for this card's own overlay, not any card's, and on each try leave the card
+  // before coming back: a second move to the same point inside it fires no new pointerenter (a c10-pal flake, #589)
   const clickXrayPanelButton = async (cardSel: string, label: string) => {
     await key('x', 8)
-    await waitFor(`document.querySelectorAll('.xr-overlay').length > 0`, 5000)
+    const overlay = await waitFor(`!!document.querySelector(${JSON.stringify(`${cardSel} .xr-overlay`)})`, 10000)
     const hasBtn = `[...document.querySelectorAll('.xr-panel button')].some(b => b.textContent === ${JSON.stringify(label)})`
     for (let tries = 0; tries < 3; tries++) {
+      await move(2, 2)
       const pt = await cardPoint(cardSel)
       await move(pt.x, pt.y)
-      if (await waitFor(hasBtn, 4000)) break
+      if (await waitFor(hasBtn, 5000)) break
     }
-    await js(`(() => { const b = [...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('X-ray panel button missing: ' + ${JSON.stringify(label)}); b.click() })()`)
+    await js(`(() => { const b = [...document.querySelectorAll('.xr-panel button')].find(b => b.textContent === ${JSON.stringify(label)}); if (!b) throw new Error('X-ray panel button missing: ' + ${JSON.stringify(label)} + ' (card overlay ${overlay ? 'mounted' : 'never mounted'}, panel: ' + (document.querySelector('.xr-panel')?.getAttribute('aria-label') ?? 'none') + ')'); b.click() })()`)
   }
   await open('?board=ir'); await sleep(1500)
   await clickXrayPanelButton('.board-view [data-xr-key]', 'OPEN IN CODE')
@@ -471,7 +475,11 @@ try {
   await open(`widget/${slug}/`, ''); await waitFor(`!!document.querySelector('.wp-more-btn')`, 8000)
   check(`flag off: the widget page (${slug}) has no X-RAY pill or menu item`, await openMore() && !(await js(wpXray)) && !(await js(xrStyles)))
   // the toolbar and its menu (owner feedback on the pills): one row of 28 px buttons with no blur; MORE opens an opaque
-  // menu right-aligned under its button, on screen, each row one line
+  // menu right-aligned under its button, on screen, each row one line.
+  // The menu renders at its CSS resting place (0, 0) and moves under its button once the lazy placement module
+  // (src/hooks/menuWiring.ts, #539) arrives: a script click warms nothing, so on a busy runner the box was read first
+  // (dx -1146, #589). Wait for the placement's transform, bounded, so a menu that never gets placed still fails
+  const isPlaced = await waitFor(`/^translate/.test(document.querySelector('.wp-more')?.style.transform ?? '')`, 8000)
   const bar = await js(`(() => {
     const b = document.querySelector('.wp-more-btn').getBoundingClientRect(), m = document.querySelector('.wp-more'), r = m.getBoundingClientRect()
     const groups = [...document.querySelectorAll('.wp-actions .pill')], blur = el => !/^(none)?$/.test(getComputedStyle(el).backdropFilter)
@@ -480,7 +488,7 @@ try {
       on: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, blur: [m, ...groups].some(blur), rows: Math.max(...rows) }
   })()`) as { h: number; tops: number; dx: number; below: boolean; on: boolean; blur: boolean; rows: number }
   check('the widget toolbar is one row of 28 px buttons, no blur; MORE opens under it, right edges lined up, on screen, one line a row',
-    bar.h <= 30 && bar.tops === 1 && Math.abs(bar.dx) <= 1 && bar.below && bar.on && !bar.blur && bar.rows <= 34, JSON.stringify(bar))
+    isPlaced && bar.h <= 30 && bar.tops === 1 && Math.abs(bar.dx) <= 1 && bar.below && bar.on && !bar.blur && bar.rows <= 34, JSON.stringify({ placed: isPlaced, ...bar }))
   await shot('09-flagsoff-widget')
   // and with the xray flag on both come back
   await open(`widget/${slug}/`); await waitFor(`!!document.querySelector('.wp-more-btn')`, 8000)

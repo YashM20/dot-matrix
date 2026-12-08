@@ -28,7 +28,14 @@ const BUDGET_4K_MS = 10_000
 type Last = { kind: string; w: number; h: number; ms: number; frames?: number; fps?: number; period?: number; exact?: boolean; durationMs?: number; via?: string }
 const last = (p: Page) => p.js<Last | null>('window.__wallLast ?? null')
 const centre = (p: Page, sel: string) => p.js<{ x: number; y: number } | null>(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
+/** Resolves once the page has drawn two frames (a click's events reach the page on a frame), bounded: a page that
+ * draws nothing for 20 s fails here, by name, instead of inside a mouse event's ack (#589). */
+async function drawn(p: Page, sel: string) {
+  const ok = await p.js<number>('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))', 20_000).catch(() => 0)
+  if (!ok) throw new Error(`the page drew no frame in 20 s before a click on ${sel}`)
+}
 async function click(p: Page, sel: string, touch = false) {
+  await drawn(p, sel)
   const c = await centre(p, sel)
   if (!c) return false
   if (touch) await p.tap(c.x, c.y)

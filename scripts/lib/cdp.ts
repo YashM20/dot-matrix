@@ -80,6 +80,9 @@ export async function serveDist(port: number): Promise<{ url: string; stop: () =
 /** Default ms a CDP call may take before it rejects (`$CDP_TIMEOUT_MS` overrides). */
 export const CDP_TIMEOUT_MS = Number(process.env.CDP_TIMEOUT_MS) || 60_000
 
+/** How long a mouse event may wait for the renderer's ack before `mouse` says why it hangs (#589). */
+const MOUSE_ACK_MS = 30_000
+
 const brief = (s: string, max = 90) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t }
 const cdpLabel = (method: string, params: Record<string, unknown>) => {
   if (method === 'Page.navigate' && typeof params.url === 'string') return `Page.navigate(${params.url})`
@@ -196,7 +199,24 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
       endWait()
     }
   }
-  const mouse = async (type: string, x: number, y: number, buttons = 1) => { await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : buttons, clickCount: 1 }) }
+  // A mouse event resolves when the renderer acks it, and Blink hands a move to the page on its next frame. One that
+  // gets no ack in MOUSE_ACK_MS says why: the page's main thread is blocked (a real hang), the page runs script but
+  // draws no frames (compositor / GPU stall), or the page is fine now and Chrome lost the ack. Only in that last
+  // case is a move sent once more (a move twice is harmless; a press or release twice would click twice). #589
+  const mouse = async (type: string, x: number, y: number, buttons = 1, retry = type === 'mouseMoved'): Promise<void> => {
+    try {
+      await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : buttons, clickCount: 1 }, Math.min(CDP_TIMEOUT_MS, MOUSE_ACK_MS))
+    } catch (e) {
+      if (closed || !/timed out/.test(String(e))) throw e
+      const alive = await js('1', 5000).then(() => true, () => false)
+      const frames = alive && await js('new Promise(r => requestAnimationFrame(() => r(1)))', 5000).then(() => true, () => false)
+      const why = !alive ? "the page's main thread is blocked (it answers no script in 5 s), so the page itself hangs"
+        : !frames ? 'the page runs script but draws no frame in 5 s (compositor or GPU stall)'
+        : 'the page answers script and draws frames now, so Chrome lost the input ack'
+      if (retry && alive && frames) { console.log(`  cdp: ${type} at (${Math.round(x)}, ${Math.round(y)}) got no ack in ${MOUSE_ACK_MS / 1000} s; ${why}: sending it once more`); await mouse(type, x, y, buttons, false); return }
+      throw new Error(`mouse ${type} at (${Math.round(x)}, ${Math.round(y)}) got no ack in ${MOUSE_ACK_MS / 1000} s: ${why}`)
+    }
+  }
   const drag = async (x0: number, y0: number, x1: number, y1: number, steps = 12) => {
     await mouse('mouseMoved', x0, y0, 0); await mouse('mousePressed', x0, y0)
     for (let i = 1; i <= steps; i++) { await mouse('mouseMoved', x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps); await sleep(16) }
