@@ -1,2 +1,2 @@
 visitor: none
-engineering: On a PR, `pnpm verify --base HEAD^1` skips the verify groups that none of the changed files can reach through their import graph, with a line per skip, and runs them all when a shared file changes or the scan cannot follow an import (#561).
+engineering: On a PR, `pnpm verify --base HEAD^1` skips the verify groups that none of the changed files can reach through their import graph, with a line per skip, and runs them all when a shared file changes or the scan cannot follow an import. The scan also counts dot-files, globs up to their first `*`, and code a string names (worker URLs, spawned scripts). A PR run that skipped a group records no tree pass, so main runs CI in full for that tree (#561).

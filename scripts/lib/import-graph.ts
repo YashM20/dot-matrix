@@ -2,7 +2,9 @@
  * The repo files a script can reach, for `pnpm verify --base` (#561): a plain text scan, no parser and no new
  * dependency. From each entry it follows every relative or `@/` specifier in `import … from`, `export … from`,
  * `import('…')`, `require('…')` and `typeof import('…')`, and collects the data paths a file names in string
- * literals (`'goldens'`, `goldens/${board}.json`, `'../fixtures/a.json'`) as path prefixes.
+ * literals (`'goldens'`, `goldens/${board}.json`, `'../fixtures/a.json'`, `'.gitignore'`, a glob up to its first `*`) as
+ * path prefixes. A literal that names a code file (a worker's `new URL('./w.ts', import.meta.url)`, a script it spawns,
+ * the modules a glob matches) is scanned like an import.
  *
  * It errs toward reaching too much: specifiers in comments and strings count, a template import
  * (`import(\`../src/x/${k}.ts\`)`) reaches every file under its static prefix, and a specifier with no file behind it
@@ -104,14 +106,18 @@ function scanFile(root: string, rel: string, tops: Set<string>): Reach {
   const code = text.replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/^\s*\/\/.*$/gm, '')
   for (const m of code.matchAll(COMPUTED)) r.unknown.push(`${rel}: computed import ${code.slice(m.index, m.index + 60).split('\n')[0]}`)
   for (const m of code.matchAll(LITERAL)) {
-    const body = m[1] === '`' ? m[2].split('${')[0] : m[2]
+    // a template's static start, and a glob's (`import.meta.glob('../docs/*.md')`) up to its first `*`
+    const raw = m[1] === '`' ? m[2].split('${')[0] : m[2], glob = raw.includes('*'), body = raw.split('*')[0]
     if (!body || /^[a-z]+:/i.test(body) || /\s/.test(body)) continue
-    const first = body.split('/')[0]
-    if (tops.has(first)) r.prefixes.add(body.includes('/') || statSync(join(root, first)).isFile() ? body : body + '/')
-    else if (body.startsWith('./') || body.startsWith('../')) {
-      const p = posix(relative(root, resolve(dir, body)))
-      if (p && !p.startsWith('..')) r.prefixes.add(p)
-    }
+    const first = body.split('/')[0], near = body.startsWith('./') || body.startsWith('../')
+    if (!tops.has(first) && !near) continue
+    const from = near ? dir : root, abs = resolve(from, body), p = posix(relative(root, abs))
+    if (!p || p.startsWith('..')) continue
+    r.prefixes.add(!near && !body.includes('/') && !statSync(join(root, first)).isFile() ? body + '/' : near ? p : body)
+    // code a literal names (a worker's `new URL('./w.ts', import.meta.url)`, a spawned script, a glob's modules)
+    // runs too: scan it like an import
+    if (glob) { for (const f of filesUnder(root, abs + (body.endsWith('/') ? sep : ''))) if (CODE.test(f)) r.files.add(f) }
+    else { const hit = resolveSpec(root, from, body); if (hit && CODE.test(hit)) { const q = posix(relative(root, hit)); if (!q.startsWith('..')) r.files.add(q) } }
   }
   return r
 }
@@ -119,7 +125,8 @@ function scanFile(root: string, rel: string, tops: Set<string>): Reach {
 /** The files and data prefixes `entries` (absolute module paths) reach. Each file's scan is cached in `memo`. */
 export function reach(root: string, entries: string[], memo = new Map<string, Reach>()): Reach {
   const out: Reach = { files: new Set(), prefixes: new Set(), unknown: [] }
-  const tops = new Set(readdirSync(root).filter(n => !SKIP.has(n) && !n.startsWith('.')))
+  // dot-entries count (`.gitignore`, `.github/`): a script that reads one reaches it
+  const tops = new Set(readdirSync(root).filter(n => !SKIP.has(n)))
   const queue: string[] = []
   for (const e of entries) {
     const hit = resolveSpec(root, root, e)

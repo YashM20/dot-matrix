@@ -15,9 +15,11 @@
  *                   group lands in exactly one part (CI runs three parts on three runners)
  *   --base <ref>    skip the groups that none of `git diff <ref>...HEAD` can reach (scripts/verify/select.ts, #561);
  *                   a PR's CI passes HEAD^1. Applied after --shard, so a group stays in the same part. If the diff
- *                   can't be read, every group runs
+ *                   can't be read, every group runs. Under GitHub Actions it writes `skipped=<n>` to the step's
+ *                   outputs (0 without --base), which the gate reads before it records the tree as passed
  */
 import { fork, type ChildProcess } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { checker, isTiming, strictTiming, type Assert } from './lib/check'
@@ -170,6 +172,7 @@ else {
     picked = picked.filter(i => of.get(i) === k - 1)
   }
   const base = arg('--base')
+  let skips = 0
   if (process.argv.includes('--base') && !base) { console.error('verify: --base takes a git ref'); process.exit(1) }
   if (base) {
     const { changedSince, select } = await import('./verify/select')
@@ -181,8 +184,11 @@ else {
       for (const i of skipped) console.log(`○ ${groups[i].name}: skipped, ${picks[i].why}`)
       console.log(`verify: ${changed.length} file(s) changed against ${base}: ${picked.length - skipped.length} group(s) run, ${skipped.length} skipped`)
       picked = picked.filter(i => picks[i].run)
+      skips = skipped.length
     }
   }
+  // CI reads this: a PR run records its tree as passed for main (#562) only when no part skipped a group
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `skipped=${skips}\n`)
   const jobs = Number(arg('--jobs') ?? process.env.VERIFY_JOBS ?? Math.min(4, availableParallelism()))
   if (!(jobs >= 1)) { console.error('verify: --jobs takes a number ≥ 1'); process.exit(1) }
   if (jobs === 1) await serial(picked)

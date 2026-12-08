@@ -103,12 +103,20 @@ jobs:
 
       # On a PR, --base skips the groups none of its changed files can reach (scripts/verify/select.ts, #561): each
       # skip prints a line saying why, and a shared file (package.json, the lockfile, this workflow) runs them all.
-      # Main pushes, the nightly run and dispatches pass no --base and run every group.
+      # The nightly run, dispatches and main pushes that run CI pass no --base and run every group. A main push skips
+      # CI on a tree a PR run passed (#562), so a PR run records its tree only when every part ran every group: the
+      # step after this one runs only then, and the gate checks it before it writes the record.
       - name: Verify
+        id: verify
         timeout-minutes: 3
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: pnpm verify --shard ${{ matrix.part }}/3 ${BASE:+--base "$BASE"}
+
+      # the gate reads this step's result: success means this part skipped no group (verify wrote skipped=0)
+      - name: Every group ran
+        if: ${{ steps.verify.outputs.skipped == '0' }}
+        run: echo "✓ verify part ${{ matrix.part }}/3 ran every group it holds"
 
   # Card state (#565, scripts/verify/card-state.ts): every card that animates or takes input runs its live frames twice
   # in two child processes, once with describe(), an export, X-ray and the GPU probe in between, and the frames must
@@ -364,9 +372,33 @@ jobs:
             sleep 10
           done
 
+      # A PR run that skipped verify groups (#561) tested less than a main push would, so it records nothing and main
+      # runs CI in full. Every verify part's "Every group ran" step must show success in this attempt's newest jobs;
+      # a missing step, a skipped one or an API error records nothing (fail open toward running CI on main).
+      - name: Verify ran every group
+        id: full
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' }}
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          jobs=$(timeout 20 gh api "$url") || jobs=''
+          state=$(jq -r '[.jobs[] | select(.name | startswith("verify ("))] | group_by(.name) | map(sort_by(.started_at // "") | last)
+            | if length == 0 then "no verify parts"
+              elif all(.[]; any(.steps[]?; .name == "Every group ran" and .conclusion == "success")) then "full"
+              else "skipped groups in \(map(select(any(.steps[]?; .name == "Every group ran" and .conclusion == "success") | not) | .name) | join(", "))" end' <<< "$jobs" 2>/dev/null) || state=''
+          [ -n "$state" ] || state='jobs unreadable'
+          if [ "$state" = full ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "✓ every verify part ran every group: recording the tree"
+          else
+            echo "○ $state: no tree pass record, so a main push with this tree runs CI in full"
+          fi
+
       # Record the tested PR merge tree so a push to main with the exact same tree can skip redundant CI (#562).
       - name: Prepare tree pass record
-        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' }}
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' && steps.full.outputs.full == 'true' }}
         env:
           TREE: ${{ needs.preflight.outputs.tree }}
           PR_NUM: ${{ github.event.pull_request.number }}
@@ -376,7 +408,7 @@ jobs:
             '{tree: $tree, sha: $sha, pr: $pr, run_id: $run_id}' > .ci-pass/tree.json
 
       - name: Upload tree pass artifact
-        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' }}
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' && steps.full.outputs.full == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-pass-${{ needs.preflight.outputs.tree }}
