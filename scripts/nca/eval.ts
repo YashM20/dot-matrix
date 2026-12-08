@@ -60,8 +60,7 @@ export interface Eval {
 }
 export function evaluate(m: NcaModel, target: Float32Array, seed = 1): Eval {
   const g = ncaGrid(m.w, m.h, m.channels)
-  let scratch = new Float32Array(g.cells.length)
-  // @ts-expect-error (#553): open type error, fix and drop this line
+  let scratch: Float32Array = new Float32Array(g.cells.length)
   const step = (n: number) => { ncaStep(m, g.cells, scratch, g.w, g.h, seed, n); const s = g.cells; g.cells = scratch; scratch = s }
   ncaSeed(g, m.seedAt[0], m.seedAt[1])
   let n = 0, grownStep = -1
@@ -76,9 +75,8 @@ export function evaluate(m: NcaModel, target: Float32Array, seed = 1): Eval {
 /** The four hidden channels with the most spatial structure (std over live cells) once grown, for the x-ray card. */
 export function pickXray(m: NcaModel, seed = 1): number[] {
   const g = ncaGrid(m.w, m.h, m.channels)
-  let s = new Float32Array(g.cells.length)
+  let s: Float32Array = new Float32Array(g.cells.length)
   ncaSeed(g, m.seedAt[0], m.seedAt[1])
-  // @ts-expect-error (#553): open type error, fix and drop this line
   for (let n = 0; n < 160; n++) { ncaStep(m, g.cells, s, g.w, g.h, seed, n); const t = g.cells; g.cells = s; s = t }
   const score: [number, number][] = []
   for (let c = 2; c < m.channels; c++) {

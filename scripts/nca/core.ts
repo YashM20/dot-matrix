@@ -17,7 +17,8 @@ export function rng(seed: number) {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 }
 }
 
-export interface Result { loss: number; over: number; out: Float32Array }
+/** `out` is a fresh copy on its own ArrayBuffer, so the worker can transfer it. */
+export interface Result { loss: number; over: number; out: Float32Array<ArrayBuffer> }
 
 export function makeTrainer(d: Dims, target: Float32Array, maxSteps: number, fire = .5, overflow = 1) {
   const { W, H, C, HID, VIS } = d, WP = W + 2, NP = WP * (H + 2), P = 3 * C, N = W * H

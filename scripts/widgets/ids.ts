@@ -14,6 +14,7 @@
  * After adding widgets (a new board, a merge): run `--assign` and commit both files.
  */
 import { execFileSync } from 'node:child_process'
+import { randomFillSync } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { boards } from '../../src/widgets'
 import { boardIds, cardAliases, resolveCardId } from '../../src/widgets/manifest'
@@ -75,8 +76,7 @@ export function assign(): string[] {
   const ids = readIds(), taken = new Set(Object.values(ids)), added: string[] = []
   for (const { slug } of widgetBoards()) {
     if (uidOf(slug, ids)) continue
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const uid = makeUid(b => globalThis.crypto.getRandomValues(b), taken)
+    const uid = makeUid(b => randomFillSync(b), taken)
     ids[slug] = uid; taken.add(uid); added.push(slug)
   }
   writeFileSync(IDS, idsSource(ids))

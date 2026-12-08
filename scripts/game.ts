@@ -49,8 +49,7 @@ export function gameChecks(assert: Assert, long = false): void {
   const run = playthrough('queen', 30000, long ? 9000 : 0), simMs = (performance.now() - t0) / run.inputs.length
   const order = run.stages.map(s => s.stage)
   const reached = order.includes('queen')
-  // @ts-expect-error (#553): open type error, fix and drop this line
-  assert('game: the autopilot plays title → corridor → maze → surface → void → queen', reached && ['corridor', 'maze', 'surface', 'void', 'queen'].every(s => order.includes(s)),
+  assert('game: the autopilot plays title → corridor → maze → surface → void → queen', reached && (['corridor', 'maze', 'surface', 'void', 'queen'] satisfies Stage[]).every(s => order.includes(s)),
     `${order.join(' → ')} at frames ${run.stages.map(s => s.frame).join('/')}, ${(run.inputs.length / 60).toFixed(0)} s of play, score ${run.game.score}, sim ${(simMs * 1000).toFixed(0)} µs/step`)
   const again = replay(run.inputs)
   const same = again.stages.length === run.stages.length && again.stages.every((s, i) => s.hash === run.stages[i].hash && s.frame === run.stages[i].frame) && stateHash(again.game) === stateHash(run.game)

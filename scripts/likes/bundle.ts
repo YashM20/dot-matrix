@@ -25,11 +25,16 @@ export declare const WIDGET_UIDS: ReadonlySet<string>
 export declare const SEED_KEYS: readonly string[]
 `
 
+/** The slice of esbuild's API that build() uses: an in-memory build returns its output files. */
+interface EsbuildBuild {
+  build(o: { entryPoints: string[]; absWorkingDir: string; bundle: boolean; format: 'esm'; platform: 'neutral'; target: string; legalComments: 'none'; logLevel: 'warning'; write: false }): Promise<{ outputFiles: { text: string }[] }>
+}
+
 /** The bundle and its types as they should be. */
 export async function build(): Promise<{ js: string; dts: string }> {
   // esbuild comes with tsx (pnpm doesn't link it at the top level, so resolve it from tsx)
-  // @ts-expect-error (#553): open type error, fix and drop this line
-  const esbuild = createRequire(createRequire(join(ROOT, 'package.json')).resolve('tsx/package.json'))('esbuild') as typeof import('esbuild')
+  // its types aren't reachable from the root either, so EsbuildBuild names the one call made here (require() is untyped)
+  const esbuild = createRequire(createRequire(join(ROOT, 'package.json')).resolve('tsx/package.json'))('esbuild') as EsbuildBuild
   const out = await esbuild.build({ entryPoints: [join(ROOT, 'src/lib/likes/site.ts')], absWorkingDir: ROOT, bundle: true, format: 'esm', platform: 'neutral', target: 'es2022', legalComments: 'none', logLevel: 'warning', write: false })
   const js = out.outputFiles[0].text
   const seeds = await Promise.all(EXAMPLES.map(e => programKey(e)))

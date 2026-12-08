@@ -6,6 +6,7 @@
  */
 import { bucketLight, LIGHT_AZ_BUCKETS, LIGHT_EL_BANDS, lightOfBucket, sceneLight, stickyRound } from '../src/engine/light/input'
 import { sunAt } from '../src/engine/light/material'
+import type { Light, Vec3 } from '../src/engine/light/shade'
 import { createWorld, worldAt } from '../src/engine/physics'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -14,6 +15,8 @@ const DEG = Math.PI / 180
 const unit = (v: V3): V3 => { const k = 1 / Math.hypot(...v); return [v[0] * k, v[1] * k, v[2] * k] }
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+/** A light is a direction (a 3-tuple) or a point light ({ at }); arrays also have an `at` method, so test for the array. */
+const isDir = (l: Light): l is Vec3 => Array.isArray(l)
 /** Device-frame gravity (screen angle 0) → the (β, γ) a phone would report for it. */
 const euler = (n: V3): [number, number] => [Math.asin(Math.max(-1, Math.min(1, n[1]))) / DEG, Math.atan2(n[0], -n[2]) / DEG]
 const gravityOf = (beta: number, gamma: number): V3 => [Math.sin(gamma * DEG) * Math.cos(beta * DEG), Math.sin(beta * DEG), -Math.cos(gamma * DEG) * Math.cos(beta * DEG)]
@@ -317,12 +320,10 @@ export async function lightChecks(assert: Assert): Promise<void> {
   // ── sceneLight + buckets ───────────────────────────────────────────────────────────────────────────
   {
     const tilt = { lightSrc: 1, lightAz: 20, lightEl: 3 }, sun = { lightSrc: 0, lightAz: 20, lightEl: 3 }
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const torchL = sceneLight({ pointer: { x: 10, y: 12 }, data: tilt, hour: 9 }) as { at: number[] }
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const tiltL = sceneLight({ pointer: null, data: tilt, hour: 9 }) as number[], sunL = sceneLight({ data: sun, hour: 9 }) as number[]
-    const prec = !Array.isArray(torchL) && torchL.at[0] === 10 && torchL.at[1] === 12
-      && tiltL.every((x, i) => x === lightOfBucket(20, 3)[i]) && sunL.every((x, i) => x === sunAt(9)[i])
+    const torchL = sceneLight({ pointer: { x: 10, y: 12 }, data: tilt, hour: 9 })
+    const tiltL = sceneLight({ pointer: null, data: tilt, hour: 9 }), sunL = sceneLight({ data: sun, hour: 9 })
+    const prec = !isDir(torchL) && torchL.at[0] === 10 && torchL.at[1] === 12
+      && isDir(tiltL) && tiltL.every((x, i) => x === lightOfBucket(20, 3)[i]) && isDir(sunL) && sunL.every((x, i) => x === sunAt(9)[i])
     let trips = 0, bad = ''
     for (let el = 0; el < LIGHT_EL_BANDS; el++) for (let az = 0; az < LIGHT_AZ_BUCKETS; az++) {
       const b = bucketLight(lightOfBucket(az, el))
@@ -330,10 +331,9 @@ export async function lightChecks(assert: Assert): Promise<void> {
       const d = lightOfBucket(az, el), n = Math.hypot(...d)
       if (Math.abs(n - 1) > 1e-9 && !bad) bad = `|${az},${el}| = ${n}`
     }
-    // @ts-expect-error (#553): open type error, fix and drop this line
-    const fixture = sceneLight({ data: { ...LIGHT_FIXTURE }, hour: 14 }) as number[]
+    const fixture = sceneLight({ data: { ...LIGHT_FIXTURE }, hour: 14 })
     assert('light: sceneLight precedence pointer > tilt > sun; lightOfBucket∘bucketLight round-trips the bucket',
-      prec && trips === LIGHT_AZ_BUCKETS * LIGHT_EL_BANDS && fixture.every((x, i) => x === sunAt(14)[i]) && dot(lightOfBucket(0, 7) as V3, [0, -1, 0]) > 0,
+      prec && trips === LIGHT_AZ_BUCKETS * LIGHT_EL_BANDS && isDir(fixture) && fixture.every((x, i) => x === sunAt(14)[i]) && dot(lightOfBucket(0, 7) as V3, [0, -1, 0]) > 0,
       bad || `${trips}/${LIGHT_AZ_BUCKETS * LIGHT_EL_BANDS} buckets; the fixture lights by the sun`)
   }
   // ── the first consumer (F0.8): the physics board, both ways in (tsc catches a missing board, not a missing `sources`) ──

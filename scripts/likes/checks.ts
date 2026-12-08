@@ -10,7 +10,7 @@ import { readVoter } from '../../api/_lib/cookie'
 import { networkPrefix } from '../../api/_lib/net'
 import { COMMIT_LUA, evalArgs } from '../../api/_lib/upstash'
 import { programKey } from '../../api/_lib/gen/site.mjs'
-import { programHash } from '../../src/lib/share'
+import { programHash, type SharedProgram } from '../../src/lib/share'
 import { EXAMPLES } from '../../src/components/dwitter/examples'
 import { checker, type Assert } from '../lib/check'
 import { admin, flagged, purge, recount, restore } from './admin'
@@ -172,10 +172,9 @@ export async function likesChecks(assert: Assert) {
 
   // program keys: content, not the FNV id; formatting doesn't matter
   {
-    const p = (src: string) => ({ src, grid: 'square', lattice: 2, tone: 'auto' })
+    const p = (src: string): SharedProgram => ({ src, grid: 'square', lattice: 2, tone: 'auto' })
     const [a, b] = [p('u * 29404 + v * 416'), p('u * 26067 + v * 333')]
     const same = [await programKey(p('u*.5+v')), await programKey(p('// a comment\nu * 0.5 + v ')), await programKey(p('  u * .5\n+ v'))]
-    // @ts-expect-error (#553): open type error, fix and drop this line
     assert('likes: two programs with the same FNV id get different keys; one program in three formattings gets one key', programHash(a) === programHash(b) && (await programKey(a)) !== (await programKey(b)) && new Set(same).size === 1
       && (await programKey({ ...p('u*.5+v'), lattice: 3 })) !== same[0])
     const w = world(), x = new Browser(w)
