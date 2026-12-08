@@ -33,12 +33,37 @@ const SELECTORS: Record<string, (l: Link) => boolean> = {
 }
 
 const list = (v: string | string[]) => (Array.isArray(v) ? v : [v])
-/** The `where` predicate, as Chromium reads it (URLPattern for `href_matches`, relative to the page). */
+
+/**
+ * An `href_matches` pattern as a test on a link, without `URLPattern` (Node 22, CI's version, has none). The rules use
+ * a path-only subset: a pattern that starts with `/`, with `*` (any run of characters) and `{…}?` (an optional part).
+ * Like URLPattern on a relative pattern, it takes the origin from the page and matches any query and hash. Anything
+ * else (`:name`, `(…)`, `+`, a full URL) is out of the subset: the pattern goes in `unknown` and matches nothing.
+ */
+export function pathPattern(pattern: string): RegExp | undefined {
+  if (!pattern.startsWith('/') || /[:()+?#\\]/.test(pattern.replace(/\{[^{}]*\}\?/g, ''))) return undefined
+  const esc = (t: string) => t.replace(/[.^$|[\]]/g, '\\$&').replace(/\*/g, '.*')
+  let out = '', rest = pattern
+  for (let m = /\{([^{}]*)\}\?/.exec(rest); m; m = /\{([^{}]*)\}\?/.exec(rest)) {
+    out += `${esc(rest.slice(0, m.index))}(?:${esc(m[1])})?`
+    rest = rest.slice(m.index + m[0].length)
+  }
+  return /[{}]/.test(rest) ? undefined : new RegExp(`^${out}${esc(rest)}$`)
+}
+const ORIGIN = new URL(BASE).origin
+function hrefMatches(pattern: string, l: Link, unknown: Set<string>): boolean {
+  const re = pathPattern(pattern)
+  if (!re) { unknown.add(pattern); return false }
+  const url = new URL(l.href, BASE)
+  return url.origin === ORIGIN && re.test(url.pathname)
+}
+
+/** The `where` predicate, as Chromium reads it (`href_matches` relative to the page, `pathPattern` above). */
 export function matches(w: Where, l: Link, unknown: Set<string>): boolean {
   if (w.and) return w.and.every(x => matches(x, l, unknown))
   if (w.or) return w.or.some(x => matches(x, l, unknown))
   if (w.not) return !matches(w.not, l, unknown)
-  if (w.href_matches) return list(w.href_matches).some(p => new URLPattern(p, BASE).test(new URL(l.href, BASE)))
+  if (w.href_matches) return list(w.href_matches).some(p => hrefMatches(p, l, unknown))
   if (w.selector_matches) return list(w.selector_matches).some(s => { const f = SELECTORS[s]; if (!f) unknown.add(s); return !!f?.(l) })
   return true
 }
@@ -77,7 +102,22 @@ export function checkSpeculation(assert: Assert, dir: string) {
   const missed = PREFETCH.filter(l => !hit(l)), extra = SKIP.filter(hit)
   assert('speculation: the blog, about, privacy and terms links prefetch', !missed.length, missed.map(name).join(', ') || `${PREFETCH.length} links`)
   assert('speculation: no rule prefetches the API, registry, card pages, the lab, boards, query links or the in-app ABOUT', !extra.length, extra.map(name).join(', ') || `${SKIP.length} links`)
-  assert('speculation: the rules use only selectors this check knows', !unknown.size, [...unknown].join(', '))
+  assert('speculation: the rules use only the selectors and href patterns this check knows', !unknown.size, [...unknown].join(', '))
+
+  // the matcher itself: the subset's cases, and where the runtime has URLPattern (Node 24+), the same answer on every
+  // pattern the rules use and every sample link
+  const t = (p: string, href: string) => hrefMatches(p, { href }, new Set())
+  const cases: [string, string, boolean][] = [['/privacy{/}?', '/privacy', true], ['/privacy{/}?', '/privacy/', true], ['/privacy{/}?', '/privacyx', false],
+    ['/blog', '/blog/', false], ['/blog/*', '/blog/', true], ['/blog/*', '/blog/a/#x', true], ['/terms.html', '/termsxhtml', false], ['/api/*', 'https://other.test/api/x', false]]
+  const wrong = cases.filter(([p, h, want]) => t(p, h) !== want).map(([p, h]) => `${p} on ${h}`)
+  assert('speculation: the href matcher reads *, {…}? and . as URLPattern does, on this origin only', !wrong.length && !pathPattern('/w/:id') && !pathPattern('https://x.test/*'), wrong.join(', '))
+  const URLP = (globalThis as { URLPattern?: new (p: string, base: string) => { test(u: URL): boolean } }).URLPattern
+  if (URLP) {
+    const pats = new Set<string>(), walk = (w?: Where) => { if (!w) return; w.and?.forEach(walk); w.or?.forEach(walk); walk(w.not); if (w.href_matches) list(w.href_matches).forEach(p => pats.add(p)) }
+    prefetch.forEach(r => walk(r.where))
+    const off = [...pats].flatMap(p => [...PREFETCH, ...SKIP].filter(l => t(p, l.href) !== new URLP(p, BASE).test(new URL(l.href, BASE))).map(l => `${p} on ${l.href}`))
+    assert(`speculation: the matcher agrees with URLPattern on ${pats.size} patterns and ${PREFETCH.length + SKIP.length} links`, !off.length, off.slice(0, 3).join(', '))
+  }
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('scripts/site/speculation.ts')) {
