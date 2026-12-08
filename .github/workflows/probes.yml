@@ -115,6 +115,10 @@ jobs:
     if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
+    # SITE_URL: canonicals, og:url and the sitemap name production, as on Vercel, so Lighthouse's SEO audits read the
+    # real head (#540); without it the build writes root-relative URLs. Job-wide so the dist key sees the build's env.
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
     outputs:
       probes: ${{ steps.pick.outputs.probes }}
       boards: ${{ steps.pick.outputs.boards }}
@@ -148,6 +152,24 @@ jobs:
         with:
           path: node_modules
           key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+
+      # The built dist/ by input hash (#560), as in ci.yml's build job but its own key (this build skips most OG images
+      # and the registry): every tracked file except scripts/ci/dist-key.ts's DENY list, the build env, Node and the
+      # platform. A hit restores dist/ and the build's chunk graph (the probe map check reads it) and skips the build;
+      # exact key only. The nightly run always builds fresh.
+      - name: Dist key
+        id: dist
+        run: ./node_modules/.bin/tsx scripts/ci/dist-key.ts --kind probes --why >> "$GITHUB_OUTPUT" || echo "cacheable=false" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dist
+        id: dist-cache
+        if: steps.dist.outputs.cacheable == 'true' && github.event_name != 'schedule'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            dist
+            node_modules/.cache/dot480-size
+          key: ${{ steps.dist.outputs.key }}
 
       # which probes and Lighthouse slices run, and why: printed here and in the run summary
       - name: Pick probes and Lighthouse
@@ -235,21 +257,32 @@ jobs:
 
       # Skip rendering all 318 OG PNGs here (ci.yml and seo-audit.yml test them); render only dist/og/cinema.png which
       # mobile.ts (`first-load`) checks, in parallel with vite build. Keeps dist/ small (~3 MB) and saves ~10 s.
-      # SITE_URL: canonicals, og:url and the sitemap name production, as on Vercel, so Lighthouse's SEO audits read the
-      # real head (#540); without it the build writes root-relative URLs.
+      # SITE_URL comes from the job env above.
       - name: Build
+        if: steps.dist-cache.outputs.cache-hit != 'true'
         timeout-minutes: 3
-        env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
         run: |
           ./node_modules/.bin/tsx scripts/og.ts cinema-signal --out /tmp/cinema.png &
           og_pid=$!
           SITE_POSTBUILD=0 ./node_modules/.bin/vite build
           ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
           ./node_modules/.bin/tsx scripts/site/seo.ts
-          ./node_modules/.bin/tsx scripts/ci/affected.ts --check
           wait "$og_pid"
           mkdir -p dist/og && cp /tmp/cinema.png dist/og/cinema.png
+
+      - name: Save dist
+        if: steps.dist.outputs.cacheable == 'true' && steps.dist-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            dist
+            node_modules/.cache/dot480-size
+          key: ${{ steps.dist.outputs.key }}
+
+      # every board file reaches a board and picks card-tap, and the first-load files from the build's chunk graph
+      # match the Lighthouse globs (#522); runs on a dist hit too
+      - name: Probe map check
+        run: ./node_modules/.bin/tsx scripts/ci/affected.ts --check
 
       - name: Upload dist
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
