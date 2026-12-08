@@ -15,6 +15,11 @@
 .post-crumbs li[aria-current] { text-transform: uppercase; overflow-wrap: anywhere }
 .post-crumbs a { color: var(--label) }
 .post-crumbs a:hover, .post-crumbs a:focus-visible, .post-crumbs a:active { color: var(--value) }
+/* touch: the trail's links are 44 px targets (WCAG 2.5.5); the box grows round the text, which keeps its size */
+@media (pointer: coarse) {
+  .post-crumbs ol { align-items: center }
+  .post-crumbs a { display: inline-flex; align-items: center; min-block-size: var(--tap); min-inline-size: var(--tap) }
+}
 /* the "next read" link before MORE POSTS (#540) */
 .post-next { margin: var(--gap-section) 0 0; font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute) }
 .post-next a { color: var(--value); margin-left: var(--space-2) }

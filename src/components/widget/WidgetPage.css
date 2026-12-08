@@ -209,13 +209,14 @@
   text-decoration: underline solid var(--value)
 }
 
-/* touch: the board link in the facts takes a 44 px tall touch area round its text (WCAG 2.5.5, #187); nothing moves */
+/* touch: the links in the facts, the card links' rows and the trail take a 44 px tall touch area round their text
+   (WCAG 2.5.5, #187, #540); nothing moves */
 @media (pointer: coarse) {
-  .wp-facts .wp-link {
+  :is(.wp-facts, .wp-crumbs) .wp-link {
     position: relative
   }
 
-  .wp-facts .wp-link::before {
+  :is(.wp-facts, .wp-crumbs) .wp-link::before {
     content: "";
     position: absolute;
     top: 50%;
@@ -456,4 +457,11 @@
 
 .wp-related-board {
   color: var(--mute)
+}
+
+/* touch: the related names stand one under another, so each takes a full 44 px row and their touch areas don't overlap */
+@media (pointer: coarse) {
+  .wp-related-list .wp-link {
+    min-block-size: var(--tap)
+  }
 }
