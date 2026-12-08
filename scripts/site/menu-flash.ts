@@ -6,8 +6,8 @@
  * layout and ResizeObserver callbacks, so what it reads can be a state that never paints; the message it posts is
  * handled as the next task, after the frame (#598).
  *  - `cold`: MORE pressed by script on a fresh page (no pointer over it and no focus, so nothing warmed the
- *    placement module), with every script request held 1.2 s: the menu waits hidden, then shows placed and takes
- *    focus on its first item.
+ *    placement module), with every script request held 1.2 s: the menu waits unseen with focus already on its first
+ *    item (so Escape works before it shows), then shows placed.
  *  - `warm`: the pointer rests on MORE first (which loads the module), then a real mouse click: the menu shows placed
  *    on the very first frame it exists, so a fast load waits for nothing. A mouse press sinks MORE's pill (touch.css),
  *    which holds the menu: a pill still easing back would scale the menu and move its containing block.
@@ -37,7 +37,7 @@ const RECORD = `(() => {
     const m = document.querySelector('.wp-more')
     if (!m) return null
     const s = getComputedStyle(m), r = m.getBoundingClientRect(), b = btn.getBoundingClientRect()
-    return { t: Math.round(performance.now() - t0), shown: s.visibility !== 'hidden' && s.display !== 'none' && r.width > 0 && r.height > 0,
+    return { t: Math.round(performance.now() - t0), shown: s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0' && r.width > 0 && r.height > 0,
       top: r.top, right: r.right, bottom: r.bottom, left: r.left, bRight: b.right, bTop: b.top, bBottom: b.bottom, pill: getComputedStyle(m.parentElement).transform }
   }
   const after = new MessageChannel()
@@ -93,7 +93,7 @@ async function cold(p: Page) {
     // the press reached the menu before the module did: it waited hidden (when the module was already fetched, as a
     // preload would, there is nothing to wait for)
     if (held.some(u => WIRING.test(u))) assert('cold: with the placement module held back, the menu waited hidden', hidden > 0, `${hidden} hidden frame(s), held ${held.join(', ')}`)
-    assert('cold: once it shows, the menu has focus on its first item', await p.waitFor(`!!document.activeElement && document.activeElement === document.querySelector('.wp-more [role=menuitem]')`, 5000))
+    assert('cold: the menu has focus on its first item', await p.waitFor(`!!document.activeElement && document.activeElement === document.querySelector('.wp-more [role=menuitem]')`, 5000))
     await later(p, 'cold')
   } finally {
     holding = false
