@@ -9,14 +9,14 @@
  * (src/legal/theme-root.tsx).
  */
 import { useEffect, useRef, useState } from 'react'
-import { ThemeControls, type ThemePreview } from '../../components/theme/ThemePicker'
-import { useTheme } from '../theme/useTheme'
+import { ThemeControls, usePickedTheme, type ThemePreview } from '../../components/theme/ThemePicker'
+import { SwitchStatus } from '../../components/theme/SwitchBusy'
 // ring.css and wipe.css come through bar-theme.css's @import (inlined): a JS import would split them into a stylesheet
 // shared with the app's first load, a second render-blocking file on every app page
 import './bar-theme.css'
 
 export function ThemePanel() {
-  const t = useTheme(), box = useRef<HTMLDivElement>(null)
+  const t = usePickedTheme(), box = useRef<HTMLDivElement>(null)
   const [p, setP] = useState<ThemePreview>({})
   const [open, setOpen] = useState(false)
   const shown = { scheme: p.scheme ?? t.resolved, accent: p.accent ?? t.accent }
@@ -34,5 +34,6 @@ export function ThemePanel() {
     const pop = box.current?.closest<HTMLElement>('[popover]')
     if (pop) { pop.dataset.scheme = shown.scheme; pop.dataset.accent = shown.accent }
   }, [shown.scheme, shown.accent])
-  return <div ref={box}><ThemeControls shown={shown} onPreview={setP} focus={open} /></div>
+  // the polite "Applying theme" line: these pages have no app shell to hold it
+  return <div ref={box}><ThemeControls shown={shown} onPreview={setP} focus={open} /><SwitchStatus /></div>
 }

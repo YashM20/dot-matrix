@@ -1,8 +1,10 @@
 /* The site bar (#40, ./SiteBar.tsx and the static copy in privacy.html and terms.html): the app top bar's look
-   (src/site/app/chrome.css .topbar) for the pages outside the app. Sticky and edge to edge, its content on the page's
-   column; on wide screens it hides while the page scrolls down and comes back on any scroll up (a scroll-state query,
-   no script; unsupported: always pinned). Phones keep it pinned. Imported by src/essay/essay.css. */
+   (src/site/app/chrome.css .topbar) for the pages outside the app. Sticky and edge to edge, its content on the frame's
+   edge like the app's, in the layout the two bars share (./bar-layout.css, #577); on wide screens it hides while the
+   page scrolls down and comes back on any scroll up (a scroll-state query, no script; unsupported: always pinned).
+   Phones keep it pinned. Imported by src/essay/essay.css. */
 @import '../brand/mark.css';
+@import './bar-layout.css';
 
 html {
   container-type: scroll-state;
@@ -17,9 +19,8 @@ html {
   align-items: center;
   gap: var(--gap-group);
   min-height: var(--topbar-h);
-  /* edge to edge: out to the body's width (100cqi), the content back on the column */
-  margin: 0 calc((100% - 100cqi) / 2) var(--space-6);
-  padding: 0 calc((100cqi - 100%) / 2);
+  /* edge to edge, the content on the frame's edge: ./bar-layout.css */
+  margin-block: 0 var(--space-6);
   border-bottom: 1px solid var(--line);
   border-image: var(--hair-x) 1;
   background: color-mix(in srgb, var(--bg) 84%, transparent);
@@ -133,7 +134,7 @@ html {
 .bar-contents-site { display: none }
 
 /* THEME (#34, ./ThemeShell.tsx): a muted icon button at the bar's end; its popover is the contents panel at the
-   picker's width, on the column's right edge (a bottom sheet on phones, below). Its body loads on the first hover or
+   picker's width, on the frame's right edge under the button (a bottom sheet on phones, below). Its body loads on the first hover or
    open (./ThemePanel.tsx); until then it says so. */
 .site-bar-theme {
   display: grid;
@@ -152,7 +153,7 @@ html {
 .site-bar-theme:active { color: var(--value); background: var(--wash-press) }
 .site-bar:has(#bar-theme:popover-open) .site-bar-theme { color: var(--value) }
 .bar-theme {
-  left: calc(50% + min(var(--measure-essay), 100cqi - 40px) / 2);
+  left: calc(100cqi - var(--frame-inset));
   translate: -100% 0;
   width: min(328px, calc(100cqi - 24px));
   padding: var(--space-3)
