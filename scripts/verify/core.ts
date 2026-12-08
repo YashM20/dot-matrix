@@ -19,7 +19,7 @@ import { dot480 } from '../../src/engine/theme/tokens'
 import { widgetPresets, withChrome } from '../../src/widgets'
 import { hash01, hash32 } from '../../src/engine/math'
 import { createMasterClock, quantizeTime } from '../../src/engine/clock'
-import { renderSVG } from '../../src/engine/renderer/svgRenderer'
+import { svgChecks } from './svg'
 import { bounded } from '../../src/engine/layout'
 import { catmullRomField } from '../../src/engine/fields/splineField'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -243,11 +243,8 @@ export function coreChecks(assert: Assert) {
     const b = bounded(shared, 1, 1, 2, 2)
     assert('bounded() does not mutate its argument', !('bounds' in shared) && JSON.stringify(b.bounds) === '[1,1,2,2]' && b(.5, .5) === 1)
 
-    const svgDots = sampleLayers([{ field: () => .75 }], { cols: 20, rows: 20, pitch: 2.25 }, { shape: 'squircle', sizeMin: .2, sizeMax: .95, cornerRoundness: .1, quantizeSteps: 5 }, dot480)
-    const svg = renderSVG(svgDots, 45, 45)
-    // one element per colour, one subpath per dot: a theme change restyles a few elements per card, not one per dot (#578)
-    assert('SVG draws one <path> per colour with one subpath per dot', !svg.includes('<use') && (svg.match(/<path /g) ?? []).length === 1 && (svg.match(/ d="([^"]*)"/)?.[1].match(/[Mm]/g) ?? []).length === 400)
-    assert('SVG coordinates are rounded to 2 dp', !/\d\.\d{3,}/.test(svg) && svg.length / 400 < 90, `${(svg.length / 400).toFixed(1)} B/dot`)
+    // the SVG renderer's formats, decoded back (scripts/verify/svg.ts)
+    svgChecks(assert)
   }
 
   // 12) determinism lint: the engine never reads ambient randomness or time, and never sin-hashes

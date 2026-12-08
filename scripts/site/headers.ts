@@ -94,15 +94,17 @@ assert(`headers: require-trusted-types-for 'script' (${dir.has('require-trusted-
 const { checkSvg, sameOriginScript } = await import('../../src/lib/trusted')
 const { renderSVG } = await import('../../src/engine/renderer/svgRenderer')
 const dot = (shape: string, extra = {}) => ({ x: 4, y: 4, r: 1.5, shape, color: '#FF3B30', opacity: .5, ...extra })
-const svgs = [renderSVG([dot('circle'), dot('square'), dot('squircle', { roundness: .6 })] as never, 16, 8), renderSVG([], 4, 4)]
+const three = [dot('circle'), dot('square'), dot('squircle', { roundness: .6 })] as never
+const svgs = [renderSVG(three, 16, 8), renderSVG(three, 16, 8, { portable: true }), renderSVG([], 4, 4)]
 assert('headers: the dot480-svg policy passes the SVG renderer\'s output as it is', svgs.every(s => checkSvg(s) === s))
 const svg0 = svgs[0], warn = console.warn
 console.warn = () => {}
 const badSvg = ['<img src=x onerror=alert(1)>', svg0.replace('<path ', '<script>alert(1)</script><path '), svg0.replace('<path ', '<foreignObject><div/></foreignObject><path '), svg0.replace('<path ', '<path onload="alert(1)" '),
-  svg0.replace('<path ', '<use href="javascript:alert(1)"/><path '), svg0.replace('<path ', '<use href="https://x.example/a.svg#b"/><path '), svg0.replace('<path ', '<!-- x --><path '), '<p>' + svg0]
+  svg0.replace('<path ', '<use href="javascript:alert(1)"/><path '), svg0.replace('<path ', '<use href="https://x.example/a.svg#b"/><path '), svg0.replace('<path ', '<!-- x --><path '), '<p>' + svg0,
+  svg0.replace(/url\(#[^)]+\)/, 'url(https://x.example/a.svg#b)'), svg0.replace(/url\(#[^)]+\)/, 'url(data:image/svg+xml,x)')]
 const passedSvg = badSvg.filter(s => checkSvg(s) !== '')
 console.warn = warn
-assert(`headers: the dot480-svg policy refuses anything else (${badSvg.length} cases: other elements, handlers, script, foreignObject, outside links, comments)`, !passedSvg.length, passedSvg.map(s => s.slice(0, 50)).join(' | '))
+assert(`headers: the dot480-svg policy refuses anything else (${badSvg.length} cases: other elements, handlers, script, foreignObject, outside links and url() references, comments)`, !passedSvg.length, passedSvg.map(s => s.slice(0, 50)).join(' | '))
 const urlOk = (u: string) => { try { sameOriginScript(u); return true } catch { return false } }
 assert('headers: the default policy refuses script URLs from other origins and schemes (no window here, so every absolute URL is foreign)', ['https://x.example/a.js', 'data:text/javascript,1', 'javascript:1', 'blob:https://x.example/1'].every(u => !urlOk(u)))
 

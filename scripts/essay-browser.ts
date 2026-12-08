@@ -210,9 +210,10 @@ try {
     quantize: () => changed('quantize', () => setRange('#fig-quantize input[name=steps]', 2)),
     lattice: () => changed('lattice', () => clickText('#fig-lattice', 'Lattice')),
     accent: async () => {
-      // the slider card's dot colours (its SVG groups): the switch must bring in a hue the board had not got, and it
-      // must be blue (or the signal red on a blue accent: the figure's caption says which)
-      const sliderFills = () => js(`[...document.querySelectorAll('#fig-accent .dot-card[data-card="ui-slider"] g[fill]')].map(g => g.getAttribute('fill').toLowerCase())`) as Promise<string[]>
+      // the slider card's dot colours (every fill in its SVG: the markers' outlines, or a portable SVG's groups): the
+      // switch must bring in a hue the board had not got, and it must be blue (or the signal red on a blue accent: the
+      // figure's caption says which)
+      const sliderFills = () => js(`[...new Set([...document.querySelectorAll('#fig-accent .dot-card[data-card="ui-slider"] svg [fill]:not([fill="none"])')].map(e => e.getAttribute('fill').toLowerCase()))]`) as Promise<string[]>
       const before = await sliderFills()
       await clickText('#fig-accent', 'Add a second accent'); await sleep(700)
       const after = await sliderFills(), added = after.filter(f => !before.includes(f))

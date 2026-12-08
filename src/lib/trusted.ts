@@ -6,7 +6,7 @@
  * plain string to an iframe's `srcdoc`, so enforcing would block it. The site has two kinds of sink, and this module holds the only two policies:
  *  - HTML: the SVG renderer's markup, set by React's `dangerouslySetInnerHTML` in DotCanvas → `svgHtml()` (policy
  *    `dot480-svg`). It passes only an `<svg>` built from the renderer's own elements, with no event-handler
- *    attribute and no link but a local `#id`; anything else becomes an empty string (the card shows nothing, and a
+ *    attribute and no link (`href` or `url()`) but a local `#id`; anything else becomes an empty string (the card shows nothing, and a
  *    warning says why).
  *  - script URLs: `new Worker(...)` (the sample worker and the Field IR sandbox worker, from Vite's
  *    `new URL(..., import.meta.url)`, and the audio clock's blob) → the `default` policy, which passes this origin's
@@ -34,12 +34,13 @@ export function sameOriginScript(url: string): string {
 }
 
 /** The elements `renderSVG` (engine/renderer/svgRenderer.ts) and the squares renderer (engine/squares/svg.ts) write. */
-const SVG_TAGS = new Set(['svg', 'defs', 'g', 'path', 'use', 'rect', 'circle', 'title'])
+const SVG_TAGS = new Set(['svg', 'defs', 'g', 'path', 'use', 'marker', 'rect', 'circle', 'title'])
 /** The renderer's SVG markup as-is, once it is checked to be nothing else; anything else gives ''. */
 export function checkSvg(svg: string): string {
   const tags = [...svg.matchAll(/<\/?([^\s/>]+)/g)].map(m => m[1])
   const ok = svg === '' || (svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"') && tags.every(t => SVG_TAGS.has(t))
-    && !/\son[a-z]+\s*=/i.test(svg) && [...svg.matchAll(/\shref\s*=\s*"([^"]*)"/gi)].every(m => /^#[\w-]+$/.test(m[1])) && !/<!|<\?|javascript:/i.test(svg))
+    && !/\son[a-z]+\s*=/i.test(svg) && [...svg.matchAll(/\shref\s*=\s*"([^"]*)"/gi)].every(m => /^#[\w-]+$/.test(m[1]))
+    && [...svg.matchAll(/url\(([^)]*)\)/gi)].every(m => /^#[\w-]+$/.test(m[1])) && !/<!|<\?|javascript:/i.test(svg))
   if (!ok) console.warn('Trusted Types: markup refused (not the SVG renderer\'s)')
   return ok ? svg : ''
 }

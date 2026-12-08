@@ -18,7 +18,7 @@ export const slug = (s: string) => (s || 'card').toLowerCase().replace(/[^\w-]+/
 const sourceOf = (f: EditorFrame) => timelineSource(f.card, compiledOf(f.card), themeOf(f))
 export function frameSVG(f: EditorFrame, t: number): string {
   const { w, h } = frameSize(f)
-  return renderSVG(frameDots(f, { timeline: true, t }), w, h)
+  return renderSVG(frameDots(f, { timeline: true, t }), w, h, { portable: true })
 }
 const json = (x: unknown, name: string) => download(new Blob([typeof x === 'string' ? x : JSON.stringify(x, null, 2)], { type: 'application/json' }), name)
 
