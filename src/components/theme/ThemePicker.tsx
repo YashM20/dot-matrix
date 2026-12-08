@@ -14,16 +14,19 @@
  * Live preview (popover): hovering or focusing a swatch or a scheme re-scopes the popover itself
  * (`data-scheme` + `data-accent` on its root), so its own controls, its tone ramp and its glass take that theme;
  * the page changes only on a pick. A pick goes through `switchTheme` (the radial halftone wipe from the pressed
- * control; instant under reduced motion). Colours come from the theme CSS: no colour table in JS.
+ * control; instant under reduced motion). The picked option shows as picked at once, with busy dots in the head
+ * while the page applies it (#578, `usePickedTheme`). Colours come from the theme CSS: no colour table in JS.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useRoving } from '../../hooks/useRoving'
-import { ACCENTS, type AccentChoice, type AccentId, type Scheme, type SchemePref } from '../../site/theme/names'
-import { resolveScheme, setContrast, setTheme } from '../../site/theme/theme'
+import { ACCENTS, isAccentChoice, isSchemePref, type AccentChoice, type AccentId, type Scheme, type SchemePref } from '../../site/theme/names'
+import { resolveScheme, setContrast, setTheme, type ThemeState } from '../../site/theme/theme'
 import { useTheme } from '../../site/theme/useTheme'
 import { dropUrlParams, switchTheme } from '../../site/theme/moment'
 import { dotRing } from '../dotRing'
 import { setShareTheme, shareTheme, subscribeShareTheme } from '../../site/theme/share'
+import { pickedTheme, subscribeSwitch } from '../../site/switching'
+import { BusyDots, useSwitching } from './SwitchBusy'
 import { CARD_SIZE_LABELS, CARD_SIZE_LINES, CARD_SIZES, cardSize, setCardSize, subscribeCardSize, type CardSize } from '../../site/cards'
 import './picker.css'
 
@@ -43,6 +46,14 @@ let customMod: Promise<CustomMod> | undefined
 const loadCustom = () => (customMod ??= import('../../site/theme/custom'))
 
 export interface ThemePreview { scheme?: Scheme; accent?: AccentChoice }
+
+/** The theme as picked: the store's, with a pick that is still applying over it (#578), so the picked option shows at once. */
+export function usePickedTheme(): ThemeState {
+  const t = useTheme(), p = useSyncExternalStore(subscribeSwitch, pickedTheme, () => null)
+  if (!p) return t
+  const scheme = isSchemePref(p.scheme) ? p.scheme : t.scheme, accent = isAccentChoice(p.accent) ? p.accent : t.accent
+  return { ...t, scheme, accent, resolved: resolveScheme(scheme, prefersLight()) }
+}
 
 function Swatch({ ring = false }: { ring?: boolean }) {
   return <svg className={`theme-disc${ring ? ' theme-disc--ring' : ''}`} viewBox="0 0 7 7" aria-hidden="true">
@@ -98,7 +109,7 @@ function ThemeSwitches() {
 }
 
 export function ThemeControls({ shown, onPreview, focus = false }: { shown?: { scheme: Scheme; accent: AccentChoice }; onPreview?: (p: ThemePreview) => void; focus?: boolean }) {
-  const t = useTheme()
+  const t = usePickedTheme(), busy = useSwitching('theme')
   const view = shown ?? { scheme: t.resolved, accent: t.accent }
   const seg = useRef<HTMLDivElement>(null)
   // the custom hue: the generator loads on first use (hover warms it), the slider shows while custom is picked
@@ -131,7 +142,7 @@ export function ThemeControls({ shown, onPreview, focus = false }: { shown?: { s
   return <div className="theme-ctl">
     <div className="theme-head">
       <b>{view.scheme.toUpperCase()} · {view.accent.toUpperCase()}</b>
-      <span>{previewing ? 'PREVIEW' : t.scheme === 'system' ? 'FOLLOWS THE SYSTEM' : ''}</span>
+      <span>{busy ? <BusyDots /> : previewing ? 'PREVIEW' : t.scheme === 'system' ? 'FOLLOWS THE SYSTEM' : ''}</span>
       <ToneRamp />
     </div>
     <div ref={seg} className="theme-seg" role="radiogroup" aria-label="Scheme" onKeyDown={onSegKey} onBlur={leaveRow} onPointerLeave={e => { if (isMouse(e)) preview({}) }}>
@@ -175,7 +186,7 @@ export function CardSizeControl() {
 /** The header popover: the controls in a raised layer that takes the previewed theme. A non-modal `<dialog open>`:
  * ThemeButton closes it on Escape, a press outside or focus leaving, and sends focus back to the button. */
 export function ThemePopover({ id, focus }: { id: string; focus: boolean }) {
-  const t = useTheme()
+  const t = usePickedTheme()
   const [p, setP] = useState<ThemePreview>({})
   const shown = { scheme: p.scheme ?? t.resolved, accent: p.accent ?? t.accent }
   return <dialog open id={id} className="theme-pop" aria-label="Theme and card size" data-scheme={shown.scheme} data-accent={shown.accent}>

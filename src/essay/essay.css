@@ -6,6 +6,8 @@
 @import '../site/theme/themes.css';
 @import '../site/controls.css';
 @import '../site/skip-link.css';
+/* the root's scrollbar gutter and the one scroll lock (#576), as on the app */
+@import '../site/scroll.css';
 /* the site's faces: Oxanium for prose and headings (served from this site), the token mono for labels (DESIGN.md › Type) */
 @import '@fontsource-variable/oxanium';
 /* the shared bar for the blog, the lab and the legal pages (#40) */

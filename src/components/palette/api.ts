@@ -8,9 +8,9 @@ import { MODE_LINES, PLACES, isMode, placeOpen } from '../../site/views'
 import type { RendererOverride } from '../xray/store'
 import type { LinkCopy } from '../copyLink'
 import type { MotionSetting } from '../../site/motion'
-import { ACCENTS, type AccentId } from '../../site/theme/names'
-import { getTheme, setContrast } from '../../site/theme/theme'
-import { dropUrlParams, switchTheme } from '../../site/theme/moment'
+import { ACCENTS } from '../../site/theme/names'
+import { setContrast } from '../../site/theme/theme'
+import { dropUrlParams, nextAccent, switchTheme } from '../../site/theme/moment'
 import { setPondMemory } from '../../site/pondMemory'
 import { CARD_SIZE_LABELS, CARD_SIZE_LINES, CARD_SIZES, setCardSize } from '../../site/cards'
 import { POSTS, postPath } from '../../blog/posts'
@@ -125,7 +125,7 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
     act('analytics-on', 'Analytics: on (anonymous page views, through PostHog)', () => toast(setAnalytics(true)), '', 'analytics posthog tracking consent privacy stats')
     act('analytics-off', 'Analytics: off (nothing is sent)', () => toast(setAnalytics(false)), '', 'analytics posthog tracking consent privacy opt out')
   }
-  act('accent-next', 'Accent: next', () => switchTheme({ accent: ACCENTS[(ACCENTS.indexOf(getTheme().accent as AccentId) + 1) % ACCENTS.length] }), '', 'accent theme colour color hue next cycle')
+  act('accent-next', 'Accent: next', () => nextAccent(), '', 'accent theme colour color hue next cycle')
   // CARD SIZE (src/site/cards.ts): the popover's and TOOLS' LARGE / MEDIUM / COMPACT
   for (const s of CARD_SIZES) act(`cards-${CARD_SIZE_LABELS[s].toLowerCase()}`, `Card size: ${CARD_SIZE_LABELS[s].toLowerCase()} (${CARD_SIZE_LINES[s]})`, () => setCardSize(s), '', `card size cards columns row grid bigger smaller zoom density ${CARD_SIZE_LABELS[s].toLowerCase()}`)
   for (const p of PLACES.filter(placeOpen)) items.push({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 })

@@ -1,0 +1,2 @@
+visitor: The header and the page stay put on desktop: opening a menu or sheet no longer nudges the page sideways, and the top nav sits in the same place on every page, the blog included.
+engineering: A stable root scrollbar gutter and one shared scroll lock (src/site/scroll-lock.ts) replace the per-layer overflow locks, and the app's top bar and the blog's site bar share one layout (src/site/bar/bar-layout.css); a header-steady probe checks both (#576, #577).

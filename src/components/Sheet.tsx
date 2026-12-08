@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { sheetEntry } from '../site/history'
+import { lockScroll } from '../site/scroll-lock'
 import { reducedMotion } from '../site/motion'
 import { useModal } from './Modal'
 
@@ -9,7 +10,7 @@ import { useModal } from './Modal'
  * dialog scrolls between two stops, "closed" (an empty screen above the panel) and "open" (the panel's
  * end), so dragging it down is the browser's own scroll, with no gesture code. It opens at the open stop; a
  * drag or flick that settles on the closed stop closes it, as do DONE, Escape and a tap above or beside the
- * panel. The scrim follows the scroll. The page under it doesn't scroll. Mounted only while open. The modal part
+ * panel. The scrim follows the scroll. The page under it doesn't scroll (the shared lock, src/site/scroll-lock.ts). Mounted only while open. The modal part
  * (open, Escape, focus back to the opener) is `useModal` (#352); this adds the snap scroll. While open it is a history
  * entry, so Back closes it (src/site/history.ts, #38).
  */
@@ -17,6 +18,8 @@ export function Sheet({ label, onClose, children, className = '' }: { label: str
   const ref = useModal(onClose), close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => sheetEntry(() => close.current()), [])
+  // the shared lock; `scrim`: the scrollbar's room beside the page dims with it
+  useLayoutEffect(() => lockScroll({ scrim: true }), [])
   useEffect(() => {
     const d = ref.current
     if (!d) return
