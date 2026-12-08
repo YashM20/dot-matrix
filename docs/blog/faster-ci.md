@@ -38,7 +38,7 @@ On a PR, Lighthouse measures 3 routes (`/`, `/henry/` and `/mosaic/`), and only 
 
 <!-- VISUAL: kind=diagram · what=ci-timeline · notice=the CI jobs as bars on one time axis, before and after, and the gate's wait at the end going away -->
 
-The verify suite was one script running its checks in a row. We split them into 101 named groups. CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 61 to 76 s per part.
+The verify suite was one script running its checks in a row. We split them into 101 named groups (there are 105 now). CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 61 to 76 s per part.
 
 The parts of the static check now run side by side as well, with the CSS token lint and the probe map check next to them. That job went from 60 s to 28 or 29 s.
 
@@ -80,7 +80,7 @@ It pays less than we hoped on card PRs. 55 of the 105 groups import the board ma
 
 **Skipping CI on bot commits.** The goldens bot pushes commits whose runs sit waiting for approval. Adding `[skip ci]` to them removed those runs, but GitHub then reported no required checks for the PR, so it could never merge. We tested it live and reverted it.
 
-**Three Chromes per runner.** Two full runs passed with three probes on each 4-core runner. The third flaked twice under CPU contention. Two per runner gave 249 of 249 passes over three full runs, at nearly the same wall time.
+**Three Chromes per runner.** Two full runs passed with three probes on each 4-core runner. The third had two flakes. A theme sheet lost its focus on close while two other probes shared the runner, which was CPU contention. The life probe's touch slice failed even on a shard that ran one probe at a time: we had split it out ahead of the desktop slice, so it ran on a cold Chrome. Two probes per runner, with touch back after desktop, gave 249 of 249 passes over three full runs, at nearly the same wall time.
 
 **Four verify workers on four cores.** The timing checks started to measure the contention. The pond-koi frame went from 1.16 to 4.95 ms while the load factor, which is meant to correct for a slow runner, still read 1.00. CI stayed green only because those checks warn. Now the 38 groups with a timing check run last, alone. They take about 125 s one after another, which is why verify needed a third part.
 
@@ -110,6 +110,6 @@ Since then a card state check (#565) joined CI, and a full CI run on main takes 
 
 Runner slots are the limit now. The free plan runs 20 jobs at once across the account, and a push with every probe on wants 26 or 27. When several PRs push at once, they wait for each other. On 8 December five PRs pushed within one minute. Their CI runs took 113 to 630 s and their probe runs 795 to 966 s. In the slowest CI run, the build job waited about 8 minutes for a runner and then finished in 87 s.
 
-The plan in #558 has three more steps. A PR job would skip when its inputs match a run that already passed on main. The built site would be cached by a hash of its inputs, so CI and the probes stop building it twice. `node_modules` would be cached, so jobs skip the install, which costs 5 to 8 s each. The targets are a docs-only PR in 20 to 25 s and a one-card PR in 45 to 60 s. None of these are built yet.
+The plan in #558 has three more steps. A PR job would skip when its inputs match a run that already passed on main. The built site would be cached by a hash of its inputs, so CI and the probes stop building it twice. `node_modules` would be cached, so jobs skip `pnpm install`, which #563 puts at about 5 to 8 s a job. The targets are a docs-only PR in 20 to 25 s and a one-card PR in 45 to 60 s. None of these are built yet.
 
 No single job stands out now. In the last two full CI runs on main, the slowest job took 87 s in one (the frame budget) and 98 s in the other (the build). On verify, the next lever is the board manifest: splitting it out of the groups that import it would let a card PR skip most of them.

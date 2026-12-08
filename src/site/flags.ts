@@ -41,7 +41,7 @@ export const FLAGS = [
   // The lab page (/lab/): the header, footer, TOOLS, About, blog nav and sitemap links. Off, /lab/ goes home
   { id: 'lab', default: false },
   // Draft blog posts waiting for the owner's read (src/blog/posts.ts): off, they leave the index, the palette, the sitemap and the built pages
-  { id: 'drafts', default: false },
+  { id: 'draftposts', default: false },
 ] as const satisfies readonly FlagDef[]
 
 export type FlagId = (typeof FLAGS)[number]['id']

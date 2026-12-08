@@ -58,9 +58,9 @@ function List({ b }: { b: ListBlock }) {
   return b.ordered ? <ol className="steps" start={b.start === 1 ? undefined : b.start}>{items}</ol> : <ul className="post-ul">{items}</ul>
 }
 
-/** A table: scrolls sideways inside its own box on a phone (never the page), number columns set right. */
+/** A table: scrolls sideways inside its own box on a phone (never the page), each column aligned as its rule row says. */
 function Table({ b }: { b: TableBlock }) {
-  const cls = (k: number) => (b.right[k] ? 'post-td-r' : undefined)
+  const cls = (k: number) => (b.align[k] === 'left' ? undefined : `post-td-${b.align[k] === 'right' ? 'r' : 'c'}`)
   return (
     <div className="post-table" role="region" aria-label={b.head.map(plain).join(', ')} tabIndex={0}>
       <table>

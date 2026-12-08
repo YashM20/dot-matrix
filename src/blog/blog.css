@@ -43,6 +43,7 @@
 .post-table td { color: var(--label) }
 .post-table td:first-child { color: var(--value) }
 .post-table .post-td-r { text-align: right; font-variant-numeric: tabular-nums }
+.post-table .post-td-c { text-align: center }
 
 /* maths: plain text with super- and subscripts, in the prose face */
 .post-math { font: italic var(--fs-title-20)/var(--lh-body) var(--sans); color: var(--value); text-align: center; overflow-x: auto; margin: 1.2em 0 }

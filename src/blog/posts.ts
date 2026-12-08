@@ -31,8 +31,8 @@ export const ALL_POSTS: readonly PostInfo[] = [
   { slug: 'make-your-first-card', title: 'Make your first card', dek: 'Build a card in the MAKE editor, type on it, and share it as a link from a desktop or a phone.', thumb: 'ir-dial', kind: 'md', date: '2026-12-02', guide: true, flag: 'make' },
   { slug: 'field-ir-cookbook', title: 'Field IR cookbook', dek: 'Nine short dot programs that run in the page, with the numbers worth changing.', thumb: 'gpu-plasma', kind: 'md', date: '2026-12-02', guide: true },
   { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true, boards: ['pond', 'squares', 'workshop', 'scenes'] },
-  // a draft (#554): listed only while the `drafts` flag is on, until the owner has read it; its own thumbnail is still to draw
-  { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How the checks on a pull request went from 7 to 12 minutes to about two, what we measured, and what did not work.', reader: 'Anyone with a slow CI', thumb: 'home-clock', kind: 'md', date: '2026-12-08', flag: 'drafts' },
+  // a draft (#554): listed only while the `draftposts` flag is on, until the owner has read it; its own thumbnail is still to draw
+  { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'home-clock', kind: 'md', date: '2026-12-08', flag: 'draftposts' },
 ]
 /** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
 export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))

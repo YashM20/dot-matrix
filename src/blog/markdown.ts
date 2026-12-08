@@ -1,7 +1,8 @@
 /**
  * A tiny Markdown reader for the blog posts (docs/blog/*.md): the subset they use and nothing more. Pure and
  * DOM-free. Blocks: `#`–`####` headings, paragraphs, `-` / `1.` lists (nested by indent), fenced code, `$$…$$`
- * display maths, `|` tables (a header row, a `---` rule row where `---:` sets a column right, then rows) and the
+ * display maths, `|` tables (GFM: a header row, a rule row with one cell per header cell, where `-:` sets a column
+ * right and `:-:` centres it, then rows padded or cut to the header) and the
  * `<!-- VISUAL: kind=… · what=… · notice=… -->` figure notes. Inline: code spans, bold,
  * italics, links and `$…$` maths. Anything else stays plain text.
  */
@@ -17,8 +18,9 @@ export type Inline =
 export interface ListItem { c: Inline[]; sub?: ListBlock }
 export interface ListBlock { t: 'list'; ordered: boolean; start: number; items: ListItem[] }
 export type VisualKind = 'card' | 'diagram' | 'steps' | 'interactive'
-/** A table: header cells, body rows, and which columns sit right (numbers; `---:` in the rule row). */
-export interface TableBlock { t: 'table'; head: Inline[][]; rows: Inline[][][]; right: boolean[] }
+export type Align = 'left' | 'right' | 'center'
+/** A table: header cells, body rows (as many cells as the header), and each column's alignment from the rule row. */
+export interface TableBlock { t: 'table'; head: Inline[][]; rows: Inline[][][]; align: Align[] }
 export type Block =
   | { t: 'h'; level: 1 | 2 | 3 | 4; text: string; id: string }
   | { t: 'p'; c: Inline[] }
@@ -78,14 +80,19 @@ function visual(body: string): Block | undefined {
   return ['card', 'diagram', 'steps', 'interactive'].includes(kind) && f.what ? { t: 'visual', kind, what: f.what, notice: f.notice ?? '' } : undefined
 }
 
-const TABLE_RULE_RE = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/
+const TABLE_RULE_RE = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/
 /** A table row's cells: the text between its pipes (a cell can't hold a pipe of its own). */
 const cells = (l: string): string[] => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
-const isTable = (lines: string[], i: number) => lines[i].trim().startsWith('|') && TABLE_RULE_RE.test(lines[i + 1]?.trim() ?? '')
+/** A pipe line with a rule row under it of the same cell count (GFM: a count mismatch is no table). */
+const isTable = (lines: string[], i: number) => {
+  const rule = lines[i + 1]?.trim() ?? ''
+  return lines[i].trim().startsWith('|') && TABLE_RULE_RE.test(rule) && cells(rule).length === cells(lines[i]).length
+}
+const alignOf = (c: string): Align => (c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : 'left')
 function table(lines: string[]): TableBlock {
-  const head = cells(lines[0]), right = cells(lines[1]).map(c => /-:$/.test(c))
+  const head = cells(lines[0]), align = cells(lines[1]).map(alignOf)
   const row = (l: string) => { const c = cells(l); return head.map((_, k) => inline(c[k] ?? '')) }
-  return { t: 'table', head: head.map(c => inline(c)), rows: lines.slice(2).map(row), right: head.map((_, k) => right[k] ?? false) }
+  return { t: 'table', head: head.map(c => inline(c)), rows: lines.slice(2).map(row), align }
 }
 
 export function parse(md: string): Block[] {

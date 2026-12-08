@@ -52,13 +52,16 @@ export function blogPostChecks(assert: Assert) {
   }
   assert(`blog: ${cards.length} card figures name cards the blog loads, and ${programs.length} program figures compile and draw`, cards.length > 10 && programs.length >= 9 && !bad.length, bad.join('; '))
 
-  // tables (#554): a header, a rule row whose `---:` sets a column right, and rows; a pipe line with no rule under it
-  // stays a paragraph
-  const t = parse('Intro\n\n| Check | Time |\n|---|---:|\n| `verify` | 61 s |\n| typecheck |\n\n| not a table |\nplain')
+  // tables (#554), GFM rules: a header, a rule row (`-:` right, `:-:` centre, one dash is enough) and rows padded or
+  // cut to the header; a pipe line with no rule under it, or a rule row with another cell count, stays a paragraph
+  const t = parse('Intro\n\n| Check | Time | Note |\n|---|---:|:-:|\n| `verify` | 61 s | a | extra |\n| typecheck |\n\n| not a table |\nplain')
   const tb = t[1]
-  assert('blog: a markdown table parses into its header, rows and right-set number columns; a lone pipe line stays text',
-    t.length === 3 && tb?.t === 'table' && tb.head.length === 2 && tb.right.join() === 'false,true' && tb.rows.length === 2
-      && tb.rows[0][0][0]?.t === 'code' && tb.rows[1].length === 2 && t[2]?.t === 'p', JSON.stringify(t).slice(0, 300))
+  assert('blog: a markdown table parses into its header, rows padded or cut to it, and left, right and centre columns; a lone pipe line stays text',
+    t.length === 3 && tb?.t === 'table' && tb.head.length === 3 && tb.align.join() === 'left,right,center' && tb.rows.length === 2
+      && tb.rows[0][0][0]?.t === 'code' && tb.rows.every(r => r.length === 3) && t[2]?.t === 'p', JSON.stringify(t).slice(0, 300))
+  const one = parse('| a | b |\n|-|:-|\n| 1 | 2 |')[0], odd = parse('| a | b |\n|---|---|---|\n| 1 | 2 |')
+  assert("blog: a one-dash rule row makes a table, and a rule row whose cell count differs from the header's makes none",
+    one?.t === 'table' && one.align.join() === 'left,left' && odd.length === 1 && odd[0].t === 'p', JSON.stringify([one, odd]).slice(0, 300))
 
   const missing = POSTS.filter(p => p.kind === 'md' && !existsSync(`${DIR}/${p.slug}.md`)).map(p => p.slug)
   assert('blog: every markdown post in the list has its file', !missing.length, missing.join(', '))
