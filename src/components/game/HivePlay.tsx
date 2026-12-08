@@ -28,6 +28,7 @@ import { GAME } from '../../game/world'
 import { paint, sampleInto, surfaceFor, type Surface } from './dots'
 import { Modal } from '../Modal'
 import { reducedMotion } from '../../site/motion'
+import { lockScroll } from '../../site/scroll-lock'
 
 const G = layoutFor(GAME)
 /** Stage dissolves: which mask carries you into each stage. */
@@ -92,8 +93,7 @@ function runHive(canvas: HTMLCanvasElement, theme: ThemeTokens, touch: boolean, 
   window.addEventListener('blur', pause)
   window.addEventListener('resize', fit)
   document.addEventListener('visibilitychange', onVis)
-  const prevOverflow = document.body.style.overflow
-  document.body.style.overflow = 'hidden'
+  const unlock = lockScroll()
   canvas.focus()
 
   const doStep = () => {
@@ -163,7 +163,7 @@ function runHive(canvas: HTMLCanvasElement, theme: ThemeTokens, touch: boolean, 
     stop(); detach()
     window.removeEventListener('blur', pause); window.removeEventListener('resize', fit)
     document.removeEventListener('visibilitychange', onVis)
-    document.body.style.overflow = prevOverflow
+    unlock()
     hive.current = undefined
     if (TEST_HOOKS) delete window.__hive
   }

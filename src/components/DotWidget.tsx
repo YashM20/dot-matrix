@@ -13,8 +13,9 @@ import { cardAction, useXR, type CardAction } from './xray/store'
 import { exportArgs } from './cardExport'
 import { DotWidgetBar } from './DotWidgetBar'
 import { useFlag } from '../site/useFlag'
-import { useDisplaySkin } from './skins/store'
-import { useTheme } from '../site/theme/useTheme'
+import { useDisplaySkinLater } from './skins/store'
+import { useThemeLater } from '../site/theme/useTheme'
+import { TEST_HOOKS } from '../lib/testHooks'
 import { themeTokens } from '../site/theme/theme'
 import type { Scheme } from '../site/theme/names'
 import { cardScheme } from '../site/theme/polarity'
@@ -197,7 +198,8 @@ function CardHead({ preset, hint, touchHint }: { preset: WidgetPreset; hint?: st
 
 export function DotWidget({ type, density, dotShape, roundness, size, theme: themeProp, animated, data, tick, preset: presetProp, enter, exit, boardOrder, shared, sharedKeys, onShared }: DotWidgetProps) {
   const wide = usePreset(type, presetProp), [preset, narrow] = useScreenForm(wide)
-  const site = useTheme(), skin = useDisplaySkin()
+  // a theme or DISPLAY pick reaches the cards in a transition (#578): the pick shows first, the cards re-sample after
+  const site = useThemeLater(), skin = useDisplaySkinLater()
   // touch engagement (a hold grabbed the card): the way out, shown as DONE in the bar
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
   const onEngage = useCallback((exit: (() => void) | null) => setLetGo(() => exit), [])
@@ -226,6 +228,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
     // a group (it holds the strip); a static card's body is one dot-matrix picture (role="img"), an
     // interactive card's body holds its accessibility overlay (real controls)
     <div className={`dot-card${preset.bleed ? ' dot-card--bleed' : ''}${letGo ? ' dot-card--engaged' : ''}`} role="group" data-xr-key={xr.key} data-card-id={preset.id} data-narrow={narrow || undefined} aria-label={interactive ? label : name}
+      data-look={TEST_HOOKS ? site.name : undefined}
       {...(inset ? { 'data-scheme': scheme, 'data-accent': site.accent } : {})}>
       {preset.chrome !== 'dots' && <CardHead preset={preset} hint={hint} touchHint={touchHint} />}
       {/* the hint on a dots-only card and DONE; the card's actions are in the row under it (CardRow) */}

@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react'
 import { keyboardBox, LANDSCAPE_QUERY, PHONE_QUERY, type Layout } from './phone'
 import { keepTypingInView } from './typing'
+import { lockScroll } from '../../site/scroll-lock'
 
 const subscribeMQ = (cb: () => void) => {
   const ms = [matchMedia(PHONE_QUERY), matchMedia(LANDSCAPE_QUERY)]
@@ -66,8 +67,10 @@ export function useFillWindow(rootRef: RefObject<HTMLElement | null>, phone: boo
 export function usePhoneScreen(phone: boolean, kbH: number | undefined) {
   useEffect(() => {
     if (!phone) return
+    // the shared lock stops the page; the class only hides the tool dock (editor.css)
+    const unlock = lockScroll()
     document.documentElement.classList.add('ed-scroll-lock')
-    return () => document.documentElement.classList.remove('ed-scroll-lock')
+    return () => { unlock(); document.documentElement.classList.remove('ed-scroll-lock') }
   }, [phone])
   useEffect(() => {
     if (!phone) return

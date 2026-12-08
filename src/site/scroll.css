@@ -1,0 +1,14 @@
+/* The page's root scroll rules, shared by every page (src/index.css; src/essay/essay.css for the blog, the lab and
+   the legal pages), #576 and #577.
+   The root always keeps its scrollbar's room: a short page with no scrollbar, a long one, and a page under an open
+   sheet put their column, header and cards at the same x. Phones and other overlay scrollbars take no room, so there
+   it changes nothing. */
+html {
+  scrollbar-gutter: stable
+}
+
+/* the one scroll lock (src/site/scroll-lock.ts): the page stops scrolling and its gutter stays */
+html[data-scroll-lock] {
+  overflow: hidden;
+  overscroll-behavior: none
+}

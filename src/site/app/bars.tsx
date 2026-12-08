@@ -66,7 +66,13 @@ const placeTitle = (view: View, all: boolean, board: string) => view === 'MAKE' 
 interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; onView: (v: View) => void; onBoards: () => void }
 export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps) {
   const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board)
-  return <header className="topbar"><a className="brand" href="/" aria-label="MATRIX home"><i className="mark" aria-hidden="true" />MATRIX</a>
+  return <header className="topbar">
+    {/* the start: the brand, and LIVE DATA (red means live: only while a board streams real data) beside it, so the end
+        keeps its width on a live board and the nav doesn't move (src/site/bar/bar-layout.css, #577) */}
+    <div className="bar-start">
+      <a className="brand" href="/" aria-label="MATRIX home"><i className="mark" aria-hidden="true" />MATRIX</a>
+      {view === 'EXPLORE' && !all && liveBoards.includes(board) && <div className="live"><i className="status-dot status-dot--live" aria-hidden="true"/> LIVE DATA</div>}
+    </div>
     {/* phones: the place's name (on EXPLORE it opens every board) and search; the tab bar holds the views */}
     {view === 'EXPLORE'
       ? <button type="button" className="topbar-place" aria-haspopup="dialog" aria-label={`Board: ${title}. All boards`} onClick={onBoards}>{title} <span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span></button>
@@ -77,13 +83,14 @@ export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps
       {lab && <a className="topbar-blog" href="/lab/">LAB</a>}
       <a className="topbar-blog" href="/blog/">BLOG</a>
     </div>
-    <SkinSwitcher />
-    <ThemeButton />
-    {/* red means live: only while a board streams real data */}
-    {view === 'EXPLORE' && !all && liveBoards.includes(board) && <div className="live"><i className="status-dot status-dot--live" aria-hidden="true"/> LIVE DATA</div>}
-    {/* the tool dock (CommandLayer portals it here on desktop) */}
-    <div className="topbar-dock"><DockGhost /></div>
-    <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button></header>
+    {/* the end group: one column of the shared header layout (src/site/bar/bar-layout.css, #577) */}
+    <div className="bar-end">
+      <SkinSwitcher />
+      <ThemeButton />
+      {/* the tool dock (CommandLayer portals it here on desktop) */}
+      <div className="topbar-dock"><DockGhost /></div>
+      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
+    </div></header>
 }
 
 /**

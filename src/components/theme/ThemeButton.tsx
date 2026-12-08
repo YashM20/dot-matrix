@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { ChevronDownIcon } from '../icons'
+import { BusyDots, useSwitching } from './SwitchBusy'
 
 // the popover's content is its own chunk: warmed while the mouse rests on the button (the 100 ms of hover intent)
 const load = () => import('./ThemePicker')
@@ -10,7 +11,8 @@ const ThemePopover = lazy(() => load().then(m => ({ default: m.ThemePopover })))
  * accent (`--red`). It opens the THEME popover (scheme, the 7 accents, the share-link opt-in) after 100 ms of
  * hover intent without taking focus, closing 150 ms after the mouse leaves; a click, ArrowDown or Enter opens it
  * with focus inside and it stays until Escape, a press outside or focus leaving it. Desktop only: phones have the
- * same controls in TOOLS › THEME. It doesn't assume a static header (it measures nothing).
+ * same controls in TOOLS › THEME. It doesn't assume a static header (it measures nothing). While a pick applies, busy
+ * dots take the caret's place (#578).
  */
 export function ThemeButton() {
   // first-load code: no compiler memo slots (it renders only on its own state, like App's static parts)
@@ -19,7 +21,7 @@ export function ThemeButton() {
   const [open, setOpen] = useState<false | 'hover' | 'click'>(false)
   const wrap = useRef<HTMLDivElement>(null), btn = useRef<HTMLButtonElement>(null), timer = useRef(0)
   const at = useRef<[number, number]>([0, 0]) // the mouse's last position
-  const id = useId()
+  const id = useId(), busy = useSwitching('theme')
   const close = (refocus: boolean) => { clearTimeout(timer.current); setOpen(false); if (refocus) btn.current?.focus({ preventScroll: true }) }
   const intent = (e: ReactPointerEvent, enter: boolean) => {
     if (e.pointerType !== 'mouse') return
@@ -53,7 +55,7 @@ export function ThemeButton() {
       <button ref={btn} type="button" className="skin-menu-btn theme-menu-btn dot-ring" aria-haspopup="dialog" aria-expanded={!!open} aria-controls={open ? id : undefined}
         onClick={() => { clearTimeout(timer.current); if (open === 'click') close(false); else setOpen('click') }}
         onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen('click') } }}>
-        THEME<i className="status-dot" aria-hidden="true" /><span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>
+        THEME<i className="status-dot" aria-hidden="true" />{busy ? <BusyDots /> : <span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>}
       </button>
       {open && <Suspense fallback={null}><ThemePopover id={id} focus={open === 'click'} /></Suspense>}
     </div>

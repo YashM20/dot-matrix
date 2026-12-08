@@ -79,6 +79,7 @@
 
   /* LIVE DATA folds to its red dot (the words stay for screen readers); the footer's LIVE label keeps its word */
   .topbar .live {
+    order: 1;
     flex: none;
     font-size: 0
   }
@@ -87,7 +88,9 @@
     margin: 0
   }
 
+  /* LIVE DATA sits in the start group beside the brand (bars.tsx); here it keeps its place after the name, before search */
   .topbar .topbar-search {
+    order: 2;
     display: grid;
     flex: none;
     place-items: center;
