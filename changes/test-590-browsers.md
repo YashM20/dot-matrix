@@ -1,0 +1,2 @@
+visitor: none
+engineering: A nightly and on-demand workflow (`browsers.yml`) runs `scripts/site/browsers.ts` with a pinned Playwright installed outside package.json: on /components/ and /light/, in the light and dark scheme, it compares every SVG card's pixels with the same card forced onto the canvas renderer, in WebKit, Firefox and Chromium as the control, and fails on a real difference (#590, follow-up to #584).
