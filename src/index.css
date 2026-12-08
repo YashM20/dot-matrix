@@ -9,10 +9,14 @@
    second render-blocking stylesheet (#198) */
 @import "./components/touch.css";
 @import "./site/root-boundary.css";
+/* the root's scrollbar gutter and the one scroll lock (#576), on every page */
+@import "./site/scroll.css";
 /* the skip link and the header mark: SkipLink.tsx and the blog's SiteNav.tsx are shared with other pages, so a CSS
    import there became a second render-blocking stylesheet on every page (scripts/site/perf-check.ts) */
 @import "./site/skip-link.css";
 @import "./site/brand/mark.css";
+/* the header layout the app's top bar shares with the blog's site bar (#577) */
+@import "./site/bar/bar-layout.css";
 
 /*
   Page base. Tokens live in src/tokens.css (DESIGN.md has the tables); component styles in src/site/app/ and src/site/mobile/ (imported in order by App.tsx).

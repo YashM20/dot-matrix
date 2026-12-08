@@ -133,8 +133,8 @@ html {
   }
 }
 
-/* brand left; the nav (view tabs, then BLOG) one group with even gaps, centred in the space before the right end
-   (DISPLAY, LIVE, the tool dock) */
+/* brand left; the nav (view tabs, then BLOG) one group with even gaps; the end (DISPLAY, LIVE, the tool dock) right.
+   On wide screens the nav sits in the middle of the bar, in the layout the blog's bar shares (src/site/bar/bar-layout.css) */
 .topbar-nav {
   display: flex;
   align-items: center;
