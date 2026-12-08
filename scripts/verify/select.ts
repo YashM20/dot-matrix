@@ -46,7 +46,7 @@ export type Pick = { run: boolean; why: string }
 /** Whether each group runs for `changed` (repo-relative paths), and why. */
 export function select(groups: Group[], changed: string[], reaches_ = groupReach(groups)): Pick[] {
   const shared = changed.find(isShared)
-  return groups.map((g, i) => {
+  return groups.map((_g, i) => {
     if (shared) return { run: true, why: `${shared} changed` }
     const r = reaches_[i]
     if (r.unknown.length) return { run: true, why: `its imports can't all be followed (${r.unknown[0]})` }
