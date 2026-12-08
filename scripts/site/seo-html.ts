@@ -126,6 +126,7 @@ function block(b: Block, widgets: ReadonlySet<string>): string {
   switch (b.t) {
     case 'p': return `<p>${spans(b.c)}</p>`
     case 'list': return list(b)
+    case 'table': return `<table><thead><tr>${b.head.map(c => `<th>${spans(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(r => `<tr>${r.map(c => `<td>${spans(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     case 'code': return `<pre><code>${esc(b.text)}</code></pre>`
     case 'math': return `<p>${maths(b.tex)}</p>`
     case 'h': return b.level === 1 ? '' : `<h${b.level} id="${esc(b.id)}">${spans(inline(b.text))}</h${b.level}>`

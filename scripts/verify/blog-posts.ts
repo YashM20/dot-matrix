@@ -52,6 +52,14 @@ export function blogPostChecks(assert: Assert) {
   }
   assert(`blog: ${cards.length} card figures name cards the blog loads, and ${programs.length} program figures compile and draw`, cards.length > 10 && programs.length >= 9 && !bad.length, bad.join('; '))
 
+  // tables (#554): a header, a rule row whose `---:` sets a column right, and rows; a pipe line with no rule under it
+  // stays a paragraph
+  const t = parse('Intro\n\n| Check | Time |\n|---|---:|\n| `verify` | 61 s |\n| typecheck |\n\n| not a table |\nplain')
+  const tb = t[1]
+  assert('blog: a markdown table parses into its header, rows and right-set number columns; a lone pipe line stays text',
+    t.length === 3 && tb?.t === 'table' && tb.head.length === 2 && tb.right.join() === 'false,true' && tb.rows.length === 2
+      && tb.rows[0][0][0]?.t === 'code' && tb.rows[1].length === 2 && t[2]?.t === 'p', JSON.stringify(t).slice(0, 300))
+
   const missing = POSTS.filter(p => p.kind === 'md' && !existsSync(`${DIR}/${p.slug}.md`)).map(p => p.slug)
   assert('blog: every markdown post in the list has its file', !missing.length, missing.join(', '))
   const guides = POSTS.filter(p => p.guide).map(p => p.slug)
