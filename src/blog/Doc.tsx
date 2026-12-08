@@ -11,7 +11,7 @@ import { copyText } from '../lib/copyText'
 import { highlight } from './highlight'
 import { cardBody } from './LiveCard'
 import { figureBody } from './figures'
-import { inline, parse, tex, type Block as MdBlock, type Inline, type ListBlock, type VisualKind } from './markdown'
+import { inline, parse, tex, type Block as MdBlock, type Inline, type ListBlock, type TableBlock, type VisualKind } from './markdown'
 import { POSTS, postPath, type PostInfo } from './posts'
 import { scrollToHash } from '../site/safe-url'
 
@@ -56,6 +56,19 @@ function Spans({ c }: { c: Inline[] }) {
 function List({ b }: { b: ListBlock }) {
   const items = b.items.map((it, i) => <li key={i}><Spans c={it.c} />{it.sub && <List b={it.sub} />}</li>)
   return b.ordered ? <ol className="steps" start={b.start === 1 ? undefined : b.start}>{items}</ol> : <ul className="post-ul">{items}</ul>
+}
+
+/** A table: scrolls sideways inside its own box on a phone (never the page), each column aligned as its rule row says. */
+function Table({ b }: { b: TableBlock }) {
+  const cls = (k: number) => (b.align[k] === 'left' ? undefined : `post-td-${b.align[k] === 'right' ? 'r' : 'c'}`)
+  return (
+    <div className="post-table" role="region" aria-label={b.head.map(plain).join(', ')} tabIndex={0}>
+      <table>
+        <thead><tr>{b.head.map((c, k) => <th key={k} scope="col" className={cls(k)}><Spans c={c} /></th>)}</tr></thead>
+        <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k} className={cls(k)}><Spans c={c} /></td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  )
 }
 
 /** A code snippet: monospace, scrolls sideways on its own, and a COPY button (the editor's clipboard helper, §8.4). */
@@ -104,6 +117,7 @@ function BlockView({ b }: { b: Block }) {
   switch (b.t) {
     case 'p': return <p><Spans c={b.c} /></p>
     case 'list': return <List b={b} />
+    case 'table': return <Table b={b} />
     case 'code': return <Code lang={b.lang} text={b.text} />
     case 'math': return <p className="post-math" role="math" aria-label={b.tex}><Maths src={b.tex} /></p>
     // undrawn diagrams stay hidden from visitors until their figure exists (TODO(later) above); `?drafts` shows them

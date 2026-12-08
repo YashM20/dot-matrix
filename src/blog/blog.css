@@ -34,6 +34,17 @@
 .post-ul li { margin: 0 0 .6em }
 .essay li > ul, .essay li > ol { margin: .6em 0 0 }
 
+/* tables: hairline rows under a label-face header, number columns set right in tabular figures; the box scrolls sideways
+   on a phone (never the page) and takes keyboard focus, like a code panel */
+.post-table { margin: 1.4em 0; overflow-x: auto; min-width: 0 }
+.post-table table { border-collapse: collapse; min-width: 100%; font-size: var(--fs-copy-14) }
+.post-table th, .post-table td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.post-table th { font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono); letter-spacing: var(--track-caps); color: var(--mute); text-transform: uppercase }
+.post-table td { color: var(--label) }
+.post-table td:first-child { color: var(--value) }
+.post-table .post-td-r { text-align: right; font-variant-numeric: tabular-nums }
+.post-table .post-td-c { text-align: center }
+
 /* maths: plain text with super- and subscripts, in the prose face */
 .post-math { font: italic var(--fs-title-20)/var(--lh-body) var(--sans); color: var(--value); text-align: center; overflow-x: auto; margin: 1.2em 0 }
 .post-math-i { font-style: italic; color: var(--value); white-space: nowrap }
