@@ -33,6 +33,7 @@ import { cardTag } from '../../widgets/fresh'
 import { useHeldKeys } from './heldKeys'
 import { noteHeldKey } from '../../hooks/useControlInput'
 import { CardActions } from './WidgetActions'
+import { CardLinks } from './CardLinks'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -145,6 +146,7 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
         {concept && <ConceptCredit credit={concept} />}
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
         <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} />
+        <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} />
       </aside>
     </div>
   </section>

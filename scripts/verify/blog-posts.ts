@@ -11,7 +11,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import '../../src/engine/noise/ir'
 import { compileUntrusted } from '../../src/engine/ir'
 import { parse } from '../../src/blog/markdown'
-import { ALL_POSTS, POSTS } from '../../src/blog/posts'
+import { ALL_POSTS, nextRead, POSTS, READ_NEXT } from '../../src/blog/posts'
+import { boardIds } from '../../src/widgets/manifest'
 import { THUMBS } from '../../src/blog/thumbs'
 import { goldenOf } from '../lib/golden-of'
 import { knowsCard } from '../../src/blog/cards'
@@ -54,6 +55,11 @@ export function blogPostChecks(assert: Assert) {
   const missing = POSTS.filter(p => p.kind === 'md' && !existsSync(`${DIR}/${p.slug}.md`)).map(p => p.slug)
   assert('blog: every markdown post in the list has its file', !missing.length, missing.join(', '))
   const guides = POSTS.filter(p => p.guide).map(p => p.slug)
+  // #540 Phase B: `boards` is the one map of post to board, and every post has a next read
+  const listed = ALL_POSTS.flatMap(p => p.boards ?? []), twice = listed.filter((b, i) => listed.indexOf(b) !== i), unknown = listed.filter(b => !boardIds.includes(b))
+  assert("blog: each board in a post's boards is a real board, in one post at most", !twice.length && !unknown.length, [...twice, ...unknown].join(', '))
+  const order = new Set(READ_NEXT), noNext = POSTS.filter(p => !order.has(p.slug) || nextRead(p.slug)?.slug === p.slug || (POSTS.length > 1 && !nextRead(p.slug)))
+  assert('blog: every post is in the reading order and has another post to read next', order.size === ALL_POSTS.length && ALL_POSTS.every(p => order.has(p.slug)) && !noNext.length, noNext.map(p => p.slug).join(', '))
   assert('blog: the cookbook and the boards guide are listed as guides', guides.includes('field-ir-cookbook') && guides.includes('behind-the-boards'), guides.join(', '))
   // the program figures carry an xy pointer control: without these rules Chrome draws its two range thumbs over the card
   const css = readFileSync('src/essay/essay.css', 'utf8'), rule = (sel: string) => css.split(sel)[1]?.split('}')[0] ?? ''

@@ -12,7 +12,7 @@ import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
-import { BLOG, heroImage, POSTS, postFromPath, postPath, type PostInfo } from './posts'
+import { BLOG, heroImage, nextRead, POSTS, postFromPath, postPath, type PostInfo } from './posts'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
@@ -30,6 +30,20 @@ function PostLine({ post }: { post: PostInfo }) {
       <a href="/blog/">BLOG</a> · {pad(i + 1)} OF {pad(POSTS.length)}{post.reader && <> · FOR {post.reader.toUpperCase()}</>} · {minutes(post.slug)} MIN READ
     </p>
   )
+}
+/** The trail the post's BreadcrumbList names (#540): MATRIX / BLOG / the post. */
+function Crumbs({ post }: { post: PostInfo }) {
+  return (
+    <nav className="post-crumbs" aria-label="Breadcrumb">
+      <ol><li><a href="/">MATRIX</a></li><li><a href="/blog/">BLOG</a></li><li aria-current="page">{post.title}</li></ol>
+    </nav>
+  )
+}
+/** The post to read next, from the reading order in `./posts.ts` (#540). */
+function NextRead({ current }: { current: PostInfo }) {
+  const p = nextRead(current.slug)
+  if (!p) return null
+  return <p className="post-next"><span>NEXT READ</span> <a href={postPath(p.slug)}>{p.title}</a></p>
 }
 /** The page's hero image, once it exists (until then the post opens on its title and first figure). It is the top of the page, so it loads first. */
 function Hero({ slug }: { slug: string }) {
@@ -75,11 +89,12 @@ function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode 
 }
 
 function PostPage({ post }: { post: PostInfo }) {
-  const top = <><PostLine post={post} /><Hero slug={post.slug} /></>
+  const top = <><Crumbs post={post} /><PostLine post={post} /><Hero slug={post.slug} /></>
   const Body = post.kind === 'essay' ? EssayBody : DocBody
   return (
     <Shell kind="post">
       <Suspense fallback={<header className="hero">{top}<div className="post-wait" aria-busy="true" /></header>}><Body post={post} top={top} /></Suspense>
+      <NextRead current={post} />
       <MorePosts current={post} />
     </Shell>
   )

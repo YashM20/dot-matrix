@@ -209,13 +209,14 @@
   text-decoration: underline solid var(--value)
 }
 
-/* touch: the board link in the facts takes a 44 px tall touch area round its text (WCAG 2.5.5, #187); nothing moves */
+/* touch: the links in the facts, the card links' rows and the trail take a 44 px tall touch area round their text
+   (WCAG 2.5.5, #187, #540); nothing moves */
 @media (pointer: coarse) {
-  .wp-facts .wp-link {
+  :is(.wp-facts, .wp-crumbs) .wp-link {
     position: relative
   }
 
-  .wp-facts .wp-link::before {
+  :is(.wp-facts, .wp-crumbs) .wp-link::before {
     content: "";
     position: absolute;
     top: 50%;
@@ -418,3 +419,49 @@
 }
 
 /* motion: the shared chrome states in src/site/app/chrome.css (in at once, out over --dur-out; none under reduced motion) */
+
+/* the breadcrumb and the sideways links under the facts (#540): the facts table's rows, a trail above them */
+.wp-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  color: var(--mute);
+  font-size: var(--fs-label-12);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase
+}
+
+.wp-crumbs li + li::before {
+  content: "/";
+  margin-right: var(--space-2)
+}
+
+.wp-related-list {
+  margin: 0;
+  padding: 0;
+  list-style: none
+}
+
+/* every link in the trail and the rows is a --tap-min target (WCAG 2.5.8, axe target-size): the box grows round the
+   text, which keeps its size; the related list's stacked names no longer crowd each other's hit areas */
+.wp-crumbs .wp-link,
+.wp-related .wp-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  min-inline-size: var(--tap-min)
+}
+
+.wp-related-board {
+  color: var(--mute)
+}
+
+/* touch: the related names stand one under another, so each takes a full 44 px row and their touch areas don't overlap */
+@media (pointer: coarse) {
+  .wp-related-list .wp-link {
+    min-block-size: var(--tap)
+  }
+}
