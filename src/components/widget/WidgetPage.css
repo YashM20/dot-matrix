@@ -444,6 +444,16 @@
   list-style: none
 }
 
+/* every link in the trail and the rows is a --tap-min target (WCAG 2.5.8, axe target-size): the box grows round the
+   text, which keeps its size; the related list's stacked names no longer crowd each other's hit areas */
+.wp-crumbs .wp-link,
+.wp-related .wp-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--tap-min);
+  min-inline-size: var(--tap-min)
+}
+
 .wp-related-board {
   color: var(--mute)
 }

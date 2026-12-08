@@ -9,7 +9,7 @@ import { boardBlurbs, conceptCredit, groupBlurbs } from '../../src/widgets/blurb
 import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from '../../src/site/meta'
 import { releases } from '../../src/changelog'
 import { BLOG, nextRead, postForBoard, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
-import { neighbours, relatedCards } from '../../src/widgets/related'
+import { cardLinks } from '../../src/widgets/related'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
 import { flag } from '../../src/site/flags'
@@ -54,15 +54,17 @@ export function boardBody(id: string, cards: readonly WidgetRow[]): string {
     + `<h2>${cards.length} card${cards.length === 1 ? '' : 's'}</h2><ul>${list}</ul><p><a href="/">All boards</a></p>`)
 }
 
+/** A board's cards among `widgets` (the built index, board order): what the card page's previous and next walk. */
+export const onBoard = (board: string, widgets: readonly WidgetRow[]) => widgets.filter(c => (c.boards.length ? c.boards : [c.board]).includes(board))
+
 /** A widget page: the card's name and blurb, the boards that show it, then the card page's links (#540): previous and
  * next on its board, up to three related cards and the post that explains the board. */
 export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): string {
   const on = w.boards.length ? w.boards : [w.board]
   const card = (c: WidgetRow) => `<a href="${esc(c.url)}">${esc(widgetTitle(c.name))}</a>`
-  const near = neighbours(w.slug, widgets.filter(c => (c.boards.length ? c.boards : [c.board]).includes(w.board)))
-  const related = relatedCards(w, widgets, near ? [near.prev.slug, near.next.slug] : [])
+  const { steps, related } = cardLinks(w, onBoard(w.board, widgets), widgets)
   const post = postForBoard(w.board)
-  const links = (near ? `<li>Previous: ${card(near.prev)}</li><li>Next: ${card(near.next)}</li>` : '')
+  const links = steps.map(s => `<li>${s.rel === 'prev' ? 'Previous' : 'Next'}: ${card(s.card)}</li>`).join('')
     + (related.length ? `<li>Related: ${related.map(c => card(c) + (c.board === w.board ? '' : ` (${esc(boardLabel(c.board))})`)).join(', ')}</li>` : '')
     + (post ? `<li>Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a></li>` : '')
   return wrap(`${siteNav(boardLink(w.board), esc(widgetTitle(w.name)))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`

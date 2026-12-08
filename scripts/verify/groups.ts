@@ -209,6 +209,8 @@ export const groups: Group[] = [
   { name: 'highlight', run: async a => (await import('../site/highlight')).highlightChecks(a) },
   // blog posts (#77): every card and program figure a markdown post asks for loads, flag-gated posts stay out
   { name: 'blog-posts', run: async a => (await import('./blog-posts')).blogPostChecks(a) },
+  // card page links (#540): previous / next / related, the same picks in the app and the static block for every card
+  { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives
   { name: 'shape', run: async a => (await import('../shape')).shapeChecks(a) },
   // 2D SDF library and operators (IQ1 #62, IQ2 #63): primitives, gradients, smooth minimums, repetition, xor

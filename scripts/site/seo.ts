@@ -113,7 +113,7 @@ export function seo() {
   const fill = (file: string, rootId: string, body: string, head?: string[]) => { if (edit(file, h => inject(h, rootId, body, head))) pages++ }
 
   fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd())])
-  for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards)), jsonLd(crumbsLd([boardLabel(id), `/${id}/`]))]) }
+  for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards))]) }
   fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
   for (const w of widgets) {
     const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd([boardLabel(w.board), `/${w.board}/`], [widgetTitle(w.name), w.url]))
