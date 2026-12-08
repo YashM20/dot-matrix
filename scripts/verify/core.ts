@@ -19,7 +19,7 @@ import { dot480 } from '../../src/engine/theme/tokens'
 import { widgetPresets, withChrome } from '../../src/widgets'
 import { hash01, hash32 } from '../../src/engine/math'
 import { createMasterClock, quantizeTime } from '../../src/engine/clock'
-import { renderSVG } from '../../src/engine/renderer/svgRenderer'
+import { svgChecks } from './svg'
 import { bounded } from '../../src/engine/layout'
 import { catmullRomField } from '../../src/engine/fields/splineField'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -243,10 +243,8 @@ export function coreChecks(assert: Assert) {
     const b = bounded(shared, 1, 1, 2, 2)
     assert('bounded() does not mutate its argument', !('bounds' in shared) && JSON.stringify(b.bounds) === '[1,1,2,2]' && b(.5, .5) === 1)
 
-    const svgDots = sampleLayers([{ field: () => .75 }], { cols: 20, rows: 20, pitch: 2.25 }, { shape: 'squircle', sizeMin: .2, sizeMax: .95, cornerRoundness: .1, quantizeSteps: 5 }, dot480)
-    const svg = renderSVG(svgDots, 45, 45)
-    assert('SVG defines each dot shape once and places dots with <use>', (svg.match(/<use /g) ?? []).length === 400 && (svg.match(/<path /g) ?? []).length === 1)
-    assert('SVG coordinates are rounded to 2 dp', !/\d\.\d{3,}/.test(svg) && svg.length / 400 < 60, `${(svg.length / 400).toFixed(1)} B/dot`)
+    // the SVG renderer's formats, decoded back (scripts/verify/svg.ts)
+    svgChecks(assert)
   }
 
   // 12) determinism lint: the engine never reads ambient randomness or time, and never sin-hashes

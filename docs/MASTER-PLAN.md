@@ -311,7 +311,7 @@ transitions: [{ from: 'idle', to: 'running', on: 'press:start', mask: 'bayer', d
 | Renderer | Plan | Gate |
 |---|---|---|
 | Canvas (default for live) | Batch by (tone, size step, opacity step) into `Path2D` | UI cards ≤ 30 fills; photo cards use a sprite atlas + `drawImage` |
-| SVG (static and export) | 2-dp rounding, `<defs>`/`<use>` per size step, grouped fills | < 0.5 MB per board |
+| SVG (static and export) | 2-dp rounding; on the site one `<marker>` per paint × outline on a path of dot centres (#582), exports `<defs>`/`<use>` per size step in grouped fills | < 0.5 MB per board |
 | WebGL2 (P5) | Instanced superellipse quads, AA via `f/|∇f|`; **upload a value/tone texture, derive positions from the instance index**; one context per board | 500k dots @ 60 fps for **GPU-native IR fields**, 100k for CPU fields |
 | Worker (P5) | The preset module runs in the worker; **transferable double buffers**; SharedArrayBuffer only where cross-origin isolation is acceptable (never embeds or MCP Apps) | Main-thread frame ≤ 2 ms |
 

@@ -27,7 +27,7 @@ export function notFoundSvg(): string {
   const style: DotStyle = { shape: 'circle', sizeMin: 0, sizeMax: PITCH * 0.42, opacityMode: 'constant', quantizeSteps: 4 }
   const svg = renderSVG(sampleLayers(layers, grid, style, dot480), cols * PITCH, rows * PITCH)
   const cls: Record<string, string> = { [dot480.dotActive]: 'a', [dot480.dotIdle]: 'i', [dot480.dotFaint!]: 'f' }
-  return svg.replace(/<g fill="([^"]+)"/g, (all, c: string) => (cls[c] ? `<g class="${cls[c]}"` : all))
+  return svg.replace(/<path fill="([^"]+)"/g, (all, c: string) => (cls[c] ? `<path class="${cls[c]}"` : all))
     .replace('<svg ', '<svg aria-hidden="true" ')
 }
 
