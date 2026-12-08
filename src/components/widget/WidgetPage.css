@@ -324,6 +324,15 @@
   padding: var(--space-1)
 }
 
+/* the menu sits in MORE's pill, and a mouse or finger press sinks a pill of one button (touch.css), easing back over
+   --dur-out once the menu is open. A transformed pill scales the menu with it and becomes the fixed menu's containing
+   block, so it would open small, drift as the pill grows back, and land off its button when the transform ends. While
+   the menu is open the pill stays as it is (#598) */
+.pill:has(> .wp-more) {
+  transform: none !important;
+  transition: none
+}
+
 /* the narrowest phones: REMIX keeps its icon only, so the toolbar stays one row */
 @media (max-width: 360px) {
   .wp-remix {

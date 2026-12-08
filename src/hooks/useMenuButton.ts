@@ -5,11 +5,16 @@ export type MenuOpen = false | 'first' | 'last' | 'hover'
 
 // placement and the arrow / letter keys live in ./menuWiring.ts, loaded when a menu button is first pointed at,
 // focused or opened (#539); every menu shares the one module. Focus on open, a press outside, Escape and Tab stay
-// here, so a menu opened before it arrives still takes focus and still closes
+// here, so a menu opened before it arrives still takes focus and still closes. Until it arrives the menu is see-through
+// and lets presses through (its CSS resting place can be the page's top-left corner, #598) but keeps its focus, so
+// Escape and Tab act as on a shown menu; if it fails to load the menu shows unplaced
 type Wiring = typeof import('./menuWiring')
 let wiring: Wiring | null = null, loading: Promise<Wiring> | null = null
 const loadWiring = () => (loading ??= import('./menuWiring').then(m => (wiring = m), (error: unknown) => { loading = null; throw error }))
 const warm = () => { void loadWiring().catch(() => {}) }
+
+/** Not `visibility: hidden`: a hidden menu can't hold focus, and the keys need it there before it shows. */
+const HOLD = { opacity: 0, pointerEvents: 'none' } as const
 
 export const MENU_ITEMS = '[role^="menuitem"]'
 /** The menu's items that show. */
@@ -28,13 +33,18 @@ export const menuItems = (m: HTMLElement | null) => [...(m?.querySelectorAll<HTM
  */
 export function useMenuButton() {
   const [open, setOpen] = useState<MenuOpen>(false)
-  const [w, setW] = useState(wiring)
+  // the state only re-renders when the module arrives; read the module itself, so a menu whose button warmed it
+  // (pointed at, focused) is placed on its first frame, not one render later
+  const [loaded, setLoaded] = useState(wiring), w = loaded ?? wiring
+  const [failed, setFailed] = useState(false)
   const btn = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null)
   const id = useId()
   const close = (focus = true) => { setOpen(false); if (focus) btn.current?.focus({ preventScroll: true }) }
   const shown = !!open
+  // open before placement can run: laid out and focused but not seen, so the first frame that shows it has it placed (#598)
+  const hold = shown && !w && !failed
 
-  useEffect(() => { if (shown && !w) loadWiring().then(setW, () => {}) }, [shown, w])
+  useEffect(() => { if (shown && !w) loadWiring().then(setLoaded, () => setFailed(true)) }, [shown, w])
   useLayoutEffect(() => {
     const m = menu.current, b = btn.current
     if (shown && w && m && b) return w.place(m, b)
@@ -70,6 +80,6 @@ export function useMenuButton() {
     /** A click on the button: open on the first item, or close (focus stays on the button). */
     toggle: () => setOpen(o => (o ? false : 'first')),
     button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm },
-    menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey },
+    menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey, style: hold ? HOLD : undefined },
   }
 }

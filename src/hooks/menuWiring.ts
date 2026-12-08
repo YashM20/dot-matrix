@@ -1,8 +1,9 @@
 /**
  * An open menu's placement and its arrow and letter keys (`useMenuButton`, #352), loaded the first time a menu button
  * is pointed at, focused or opened (#539), so first load carries only the button. Focus on open, a press outside,
- * Escape and Tab stay in the hook, so a menu that opens before this arrives still behaves; it only sits at its CSS
- * resting place and ignores ↑ ↓ Home End and letters for that moment.
+ * Escape and Tab stay in the hook, so a menu that opens before this arrives still behaves; the hook keeps it unseen
+ * until this places it (its CSS resting place can be the page's corner, #598), and it ignores ↑ ↓ Home End and
+ * letters for that moment.
  */
 import type { KeyboardEvent } from 'react'
 import { menuItems } from './useMenuButton'
@@ -12,7 +13,7 @@ const EDGE = 8, GAP = 4
 /**
  * Under the button with the right edges lined up, above it when there is no room below, kept 8 px inside the
  * viewport. The menu's own CSS gives its resting place; this moves it with one transform, read again each frame while
- * the page scrolls or resizes. Returns the cleanup.
+ * the page scrolls or resizes, and when the menu's own size changes. Returns the cleanup.
  */
 export function place(m: HTMLElement, b: HTMLElement): () => void {
   const at = () => {
@@ -32,7 +33,11 @@ export function place(m: HTMLElement, b: HTMLElement): () => void {
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; at() })
   }
   addEventListener('resize', queue); addEventListener('scroll', queue, true)
-  return () => { cancelAnimationFrame(raf); removeEventListener('resize', queue); removeEventListener('scroll', queue, true) }
+  // the menu's own size can change after it opens (a font, a label): its callback runs after layout and before
+  // paint, so place right there and the frame paints placed (moving it changes no size, so this can't loop)
+  const ro = new ResizeObserver(at)
+  ro.observe(m)
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('resize', queue); removeEventListener('scroll', queue, true) }
 }
 
 /** ↑ ↓ wrap, Home and End jump, a letter moves to the next item that starts with it. */
