@@ -2,7 +2,7 @@
 
 MATRIX publishes its cards as a [shadcn registry](https://ui.shadcn.com/docs/registry) at `https://matrix.reactopia.me/r/<name>.json`.
 Install them in any React project with the shadcn CLI. The code is copied into your project, so you own it.
-The visitor guide is the blog post [MATRIX cards for shadcn](blog/shadcn-registry.md) (`/blog/shadcn-registry/`).
+The visitor guide is the blog post [Matrix cards for shadcn](blog/shadcn-registry.md) (`/blog/shadcn-registry/`).
 
 It sits next to the reactopia registry (`https://yash.reactopia.me/r/<name>.json`) without conflicts:
 

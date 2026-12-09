@@ -33,7 +33,7 @@ export const ALL_POSTS: readonly PostInfo[] = [
   { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true, boards: ['pond', 'squares', 'workshop', 'scenes'] },
   // a draft (#554): listed only while the `draftposts` flag is on, until the owner has read it; the MICRO UI timer for wall time
   { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'timer', kind: 'md', date: '2026-12-08', flag: 'draftposts' },
-  { slug: 'shadcn-registry', title: 'MATRIX cards for shadcn', dek: 'Install the dot cards and controls from the @matrix registry into a React app, then wire their data and input.', reader: 'React developers', thumb: 'ui-knob', kind: 'md', date: '2026-12-09', guide: true },
+  { slug: 'shadcn-registry', title: 'Matrix cards for shadcn', dek: 'Install the dot cards and controls from the @matrix registry into a React app, then wire their data and input.', reader: 'React developers', thumb: 'ui-knob', kind: 'md', date: '2026-12-09', guide: true },
 ]
 /** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
 export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))

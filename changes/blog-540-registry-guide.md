@@ -1,2 +1,2 @@
-visitor: A new guide, MATRIX cards for shadcn, shows how to install the cards and controls from the @matrix registry into a React app, and Make your first card gets its own hero and social image.
+visitor: A new guide, Matrix cards for shadcn, shows how to install the cards and controls from the @matrix registry into a React app, and Make your first card gets its own hero and social image.
 engineering: docs/blog/shadcn-registry.md (a guide post, no flag) with its posts.ts entry after make-your-first-card in READ_NEXT, the ui-knob index thumbnail, the components board in the blog card table, and og-blog art for it and for make-your-first-card (#540).

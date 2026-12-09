@@ -1,4 +1,4 @@
-# MATRIX cards for shadcn
+# Matrix cards for shadcn
 
 <!-- VISUAL: kind=card · what=ui-knob · notice=drag the knob or focus it and press the arrow keys; the registry installs this same card -->
 
