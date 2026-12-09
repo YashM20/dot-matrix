@@ -420,6 +420,9 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'arc-hopline': ['A one-button runner on two rails. Tap, click, Space or Enter to hop rails past gaps and posts. Sparks score five.', 'game runner one button reflex rails keyboard control animated'],
   // desk: a dot-matrix printer (#464), a receipt of the visit every 15 s, read on the device
   'desk-printer': ['A 9-pin printer prints a receipt of your visit. Tap or press PRINT for another; drag down or press TEAR to tear it off.', 'printer dot matrix receipt paper 9-pin tractor feed visit keyboard control animated'],
+  // desk (#618): a printing calculator and a label maker, a demo of their own until the first press
+  'desk-calc': ['An adding machine with a paper tape. Type a number and press + or -; TOTAL prints the sum in red and starts again.', 'calculator adding machine tape paper print sum keypad keyboard control animated'],
+  'desk-label': ['A label maker that punches white letters into red tape. Turn the wheel to a letter and press PUNCH, or type a word.', 'label maker embossing tape wheel letters punch typing keyboard control animated'],
   // optics: a film camera viewfinder (#459), the focus drifts in until the first touch
   'optics-finder': ['A camera viewfinder. Drag or use the arrow keys until the split circle lines up; tap or Space fires the shutter.', 'camera viewfinder focus split prism lens halftone street photo animated control'],
   'arc-pinball': ['A pinball table. Hold the bottom right corner to pull the plunger, then tap either half of the card to flip.', 'game pinball flipper bumper plunger ball physics keyboard control animated'],
