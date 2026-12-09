@@ -14,7 +14,7 @@ import { push as pushEntry } from './history'
 export const SITE_NAME = 'MATRIX'
 
 /** Capitalised words a search title keeps as they are: acronyms, not shouted words. */
-const ACRONYMS = new Set(['AI', 'API', 'ASCII', 'BPM', 'CPU', 'CRT', 'CSS', 'EV', 'GPS', 'GPU', 'HTML', 'ID', 'IR', 'LCD', 'LED', 'MCP', 'MIDI', 'NFC', 'OLED', 'PNG', 'QR', 'SDF', 'SVG', 'UI', 'XY'])
+const ACRONYMS = new Set(['AI', 'API', 'ASCII', 'BPM', 'CI', 'CPU', 'CRT', 'CSS', 'EV', 'GPS', 'GPU', 'HTML', 'ID', 'IR', 'LCD', 'LED', 'MCP', 'MIDI', 'NFC', 'OLED', 'PNG', 'QR', 'SDF', 'SVG', 'UI', 'XY'])
 /** An all-caps word (two letters or more, no digits) in title case, unless it is an acronym; other words stay as written. */
 export const titleCase = (s: string): string => s.replace(/\b[A-Z][A-Z']+\b/g, w => (ACRONYMS.has(w) ? w : w[0] + w.slice(1).toLowerCase()))
 /**
