@@ -10,6 +10,7 @@ import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from
 import { releases } from '../../src/changelog'
 import { BLOG, nextRead, postForBoard, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
 import { cardLinks } from '../../src/widgets/related'
+import { boardIntros, introPost } from '../../src/widgets/intros'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
 import { flag } from '../../src/site/flags'
@@ -52,10 +53,19 @@ export function homeBody(widgets: readonly WidgetRow[]): string {
   return wrap(`<h1>${SITE_NAME}</h1><p>${esc(SITE_DESCRIPTION)}</p>${groups}<h2>More</h2><ul>${more}</ul>`)
 }
 
-/** A board page: its title, its blurb and a link to every card's widget page. */
+/** A board's intro, as the board page shows it under the grid (`src/components/BoardIntro.tsx`, #540): the text, then the
+ * related board and the post that explains the board. Empty for a board without one. */
+export function introHtml(id: string): string {
+  const intro = boardIntros[id as keyof typeof boardIntros], post = introPost(id)
+  if (!intro) return ''
+  return `<p>${esc(intro.text)}</p><p>Related board: ${boardLink(intro.related)}`
+    + (post ? ` · Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a>` : '') + '</p>'
+}
+
+/** A board page: its title, its blurb, its intro and a link to every card's widget page. */
 export function boardBody(id: string, cards: readonly WidgetRow[]): string {
   const list = cards.map(w => `<li><a href="${esc(w.url)}">${esc(widgetTitle(w.name))}</a>: ${esc(w.blurb)}</li>`).join('')
-  return wrap(`${siteNav(boardLink(id))}<h1>${esc(boardTitle(id))}</h1><p>${esc(boardBlurbs[id as keyof typeof boardBlurbs] ?? '')}</p>`
+  return wrap(`${siteNav(boardLink(id))}<h1>${esc(boardTitle(id))}</h1><p>${esc(boardBlurbs[id as keyof typeof boardBlurbs] ?? '')}</p>${introHtml(id)}`
     + `<h2>${cards.length} card${cards.length === 1 ? '' : 's'}</h2><ul>${list}</ul><p><a href="/">All boards</a></p>`)
 }
 

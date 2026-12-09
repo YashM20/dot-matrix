@@ -1,0 +1,2 @@
+visitor: Every board now ends with a short intro on what to try there, with links to a related board and the post that explains it.
+engineering: Board intros (#540 Phase B item 9): 44 intros of 74 to 103 words in src/widgets/intros.ts, shown under the grid from a lazy BoardIntro chunk and mirrored into each board's static block by seo-html.ts; the post link comes from posts.ts `boards`, else the essay; scripts/verify/board-intros.ts checks counts, links and that the page and the static block match, and prose-lint now reads the intros.

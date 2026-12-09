@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/site/prose-lint.ts                     → the default set (DEFAULT_FILES below): the essay, blog
  *                                                            posts and guides, both changelogs, the legal pages,
- *                                                            README, CONTRIBUTING, board blurbs, About and post deks
+ *                                                            README, CONTRIBUTING, board blurbs and intros, About and post deks
  *   npx tsx scripts/site/prose-lint.ts src/essay/Essay.tsx → only the files given (.tsx JSX text, .ts string fields,
  *                                                            .html body blocks, .md paragraphs)
  *   npx tsx scripts/site/prose-lint.ts --warn-only         → print everything, always exit 0
@@ -26,7 +26,7 @@ import { all, FILE_RULES, RULES, type Block, type Hit, type Kind, type Severity 
 const ROOT = join(import.meta.dirname, '../..')
 const mdIn = (dir: string) => existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.md')).map(f => `${dir}/${f}`) : []
 const DEFAULT_FILES = [
-  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/blog/posts.ts',
+  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/blog/posts.ts',
   'privacy.html', 'terms.html', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...mdIn('docs/blog'),
 ]
 /** .ts files where every string value in an object literal is visitor text (the blurb tables) */

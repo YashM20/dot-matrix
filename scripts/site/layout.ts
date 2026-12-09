@@ -146,7 +146,7 @@ const MEASURE = (kind: string, H: number) => `(() => {
   for (const [k, el] of Object.entries(edges)) if (el) left[k] = Math.round(R(el).left * 10) / 10
   // vertical rhythm: each block's top against the lowest bottom above it
   const blocks = ${JSON.stringify(kind)} === 'board'
-    ? [['topbar', q('.topbar')], ['hero', q('.home-hero')], ['intro', q('.intro-line')], ['picker', q('.board-picker')], ['header', q('.board-title'), q('.board-blurb')], ['tools', q('.browse-tools')], ['grid', G0], ['next', q('.next-board')], ['footer', q('.bottom')]]
+    ? [['topbar', q('.topbar')], ['hero', q('.home-hero')], ['intro', q('.intro-line')], ['picker', q('.board-picker')], ['header', q('.board-title'), q('.board-blurb')], ['tools', q('.browse-tools')], ['grid', G0], ['board intro', q('.board-intro')], ['next', q('.next-board')], ['footer', q('.bottom')]]
     : ${JSON.stringify(kind)} === 'about' ? [['topbar', q('.topbar')], ['about', q('.about-intro')], ['log', q('.log-view')], ['footer', q('.bottom')]]
     : ${JSON.stringify(kind)} === 'widget' ? [['top', q('.wp-top')], ['main', q('.wp-main')], ['footer', q('.bottom')]] : []
   // a block is one element, or [top element, bottom element] (the board header: title, then blurb)

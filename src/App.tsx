@@ -181,7 +181,7 @@ function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPic
         {shownAll && heroBeside && <Hero />}
         {shownAll
           ? <Browse onOpen={onOpen} cardPath={widgetPath} onBoard={id => { window.scrollTo(0, 0); onPick(id) }} />
-          : <><Board key={shownBoard} id={shownBoard} leaving={leaving} /><NextBoard board={board} onPick={onPick} /></>}
+          : <><Board key={shownBoard} id={shownBoard} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>}
         {shownAll && !heroBeside && <Hero />}
       </section>
     ) : place === 'ABOUT' ? (

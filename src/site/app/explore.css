@@ -245,6 +245,51 @@
   min-height: 100svh
 }
 
+/* the board's intro under its grid (BoardIntro.tsx, #540): measured prose like the blurb, then a quiet line with the
+   related board and the post, its links marked like the inline link (DESIGN.md › Chrome components › link) */
+.board-intro {
+  max-width: var(--measure);
+  margin-top: var(--gap-action);
+  color: var(--label);
+  font: 400 var(--fs-copy-14)/var(--lh-body) var(--sans);
+  text-wrap: pretty
+}
+
+.board-intro p {
+  margin: 0
+}
+
+.board-intro .board-intro-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-2);
+  color: var(--mute);
+  font-size: var(--fs-label-12)
+}
+
+.board-intro a {
+  color: var(--value);
+  text-decoration: underline dotted var(--line-hover);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px
+}
+
+/* touch: each link is a 44 px tall target round its text (WCAG 2.5.5); the look stays the same */
+@media (pointer: coarse) {
+  .board-intro .board-intro-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap)
+  }
+}
+
+.board-intro a:hover,
+.board-intro a:active,
+.board-intro a:focus-visible {
+  text-decoration: underline solid var(--value)
+}
+
 /* the board's end, at every width: HOW IT WORKS, then the next board in its group (BoardPicker.tsx NextBoard), each a
    group in the site's toolbar (src/site/app/pills.css), right-aligned under the grid like the widget page's PREV / NEXT */
 .next-board {
