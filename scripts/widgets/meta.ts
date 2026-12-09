@@ -13,11 +13,16 @@ import { cardBlurbs, deriveWidgetMeta, type WidgetMeta } from '../../src/widgets
 import { dot480 } from '../../src/engine/theme/tokens'
 import { readIds, uidOf } from './ids'
 import { readGoldens } from '../lib/goldenFiles'
+import { atPinnedClock } from '../lib/freeze'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 
 const goldens = () => readGoldens().presets
 
+/**
+ * Every widget's metadata, derived at the goldens' pinned wall clock (`atPinnedClock`): a clock card's dots, layers and
+ * words then don't follow the build's time of day, and `dist/widgets.json` is the same at every build (#603).
+ */
 export function widgetIndex(): WidgetMeta[] {
   const ids = readIds(), gold = goldens(), on = new Map<string, string[]>()
   for (const b of boards) for (const p of b.items) { const l = on.get(p.id) ?? []; if (!l.includes(b.id)) l.push(b.id); on.set(p.id, l) }
@@ -26,7 +31,8 @@ export function widgetIndex(): WidgetMeta[] {
     if (seen.has(p.id)) continue
     seen.add(p.id)
     const aliases = [...Object.keys(cardAliases).filter(k => cardAliases[k] === p.id), ...Object.keys(ids).filter(k => k !== p.id && resolveCardId(k) === p.id)]
-    out.push(deriveWidgetMeta(p, { uid: uidOf(p.id, ids) ?? '', board: b.id, boards: on.get(p.id), version: gold[p.id]?.['t=0']?.hash, aliases: [...new Set(aliases)] }, dot480))
+    const facts = { uid: uidOf(p.id, ids) ?? '', board: b.id, boards: on.get(p.id), version: gold[p.id]?.['t=0']?.hash, aliases: [...new Set(aliases)] }
+    out.push(atPinnedClock(() => deriveWidgetMeta(p, facts, dot480)))
   }
   return out
 }

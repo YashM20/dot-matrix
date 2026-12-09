@@ -1,16 +1,17 @@
 /**
  * The widget index is reproducible (#603): `dist/widgets.json` (scripts/widgets/meta.ts) must come out the same at
- * every build, or the nightly rebuild differs from the cached dist. `deriveWidgetMeta` reads each card at the goldens'
- * pinned wall clock (`atPinnedClock`, src/widgets/meta.ts), so a clock card's dots, layers and words don't follow the
- * build's time of day.
+ * every build, or the nightly rebuild differs from the cached dist. `widgetIndex` derives each card at the goldens'
+ * pinned wall clock (`atPinnedClock`, scripts/lib/freeze.ts), so a clock card's dots, layers and words don't follow the
+ * build's time of day. The widget page in the browser derives unpinned, at the minute it opened.
  *  - the index built twice, under two wall clocks, two `Math.random` streams, a shifted `performance.now()` and (where
  *    the process can switch it: not on Windows) another time zone, is identical, field by field;
  *  - the pin draws the goldens' t = 0 frame: every clock card hashes to its golden under `atPinnedClock`.
  * Run alone: `pnpm exec tsx scripts/verify/widget-index.ts`.
  */
 import { boards } from '../../src/widgets'
-import { atPinnedClock, type WidgetMeta } from '../../src/widgets/meta'
+import type { WidgetMeta } from '../../src/widgets/meta'
 import { checker, type Assert } from '../lib/check'
+import { atPinnedClock } from '../lib/freeze'
 import { sampleCard } from '../lib/cards'
 import { hashDots } from '../lib/goldenKey'
 import { readGoldens } from '../lib/goldenFiles'
@@ -70,7 +71,7 @@ export function widgetIndexChecks(assert: Assert) {
     const want = gold[p.id]?.['t=0']?.hash, got = atPinnedClock(() => hashDots(sampleCard(p, 0), p.style).hash)
     if (got !== want) off.push(`${p.id} ${got}≠${want ?? '-'}`)
   }
-  assert('widget index: the pinned clock draws the golden t = 0 frame of every clock card (src/widgets/meta.ts PINNED_CLOCK = scripts/lib/freeze.ts)',
+  assert('widget index: the pinned clock draws the golden t = 0 frame of every clock card (atPinnedClock = freezeWallClock, scripts/lib/freeze.ts)',
     !!seen.size && !off.length, off.length ? off.join(', ') : `${seen.size} clock cards`)
 }
 
