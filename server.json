@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.YashM20/dot-matrix",
+  "title": "Matrix",
+  "description": "Render, score and refine dot-matrix UI cards, and show agent status as a living dot card.",
+  "repository": { "url": "https://github.com/YashM20/dot-matrix", "source": "github" },
+  "websiteUrl": "https://matrix.reactopia.me",
+  "version": "0.2.0",
+  "remotes": [{ "type": "streamable-http", "url": "https://matrix.reactopia.me/mcp" }]
+}

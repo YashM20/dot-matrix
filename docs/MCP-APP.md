@@ -2,6 +2,17 @@
 
 The P4 "Agent Heartbeat" card shipped as an MCP App: an agent calls `set_agent_state` and the host renders the living card inline. The code is in `mcp/` (its own `package.json`; nothing added to the root). Engine side: `src/engine/describe.ts`.
 
+## Hosted endpoint (`https://matrix.reactopia.me/mcp`)
+
+The same server runs on the site, so any MCP client can add it by URL. Setup per app is in the README (› Use it from an AI app). It is listed in the MCP Registry as `io.github.YashM20/dot-matrix` from [`server.json`](../server.json).
+
+- **Transport:** Streamable HTTP, stateless. `mcp/src/http.ts` wraps the SDK's `createMcpHandler`, which serves 2026-07-28 clients and, through its stateless fallback, 2025-era ones. Each request gets a fresh `createServer({ remote: true })`, so `describe_board({ id: 'hb-live' })` always reads the default state there.
+- **Tools:** `set_agent_state`, `describe_board`, `render_card` (px ≤ 2), `score_card` (no like/kill history), `refine_card` (rounds ≤ 4). `record_verdict` and `push_to_device` are local only. The heartbeat card resource is served inline as on stdio.
+- **Around the SDK:** open CORS (no cookies, no auth), a 64 KiB body cap, a plain-text page for a browser GET, and a `limit` hook on every POST that carries a `tools/call`.
+- **Limits** (`api/_lib/mcp-limit.ts`): 20 tool calls a minute per network (IPv4 /24 or IPv6 /64, HMAC-hashed with `LIKE_HASH_KEY`) and 800 a UTC day in total, both counted in one commit on the likes' Upstash store. The commit also checks and charges the likes' daily command budget, so MCP traffic can't spend the quota likes need. With no store or a failing one, a per-instance counter keeps the per-network minute limit. A refused call is HTTP 429 with a JSON-RPC error and `Retry-After`.
+- **Build:** Vercel compiles function files with tsc and doesn't bundle, so `pnpm mcp:bundle` (in the Vercel build command, before `pnpm build`) installs `mcp/` and runs `mcp/scripts/bundle-http.ts`. That bundles the server, engine, widgets, author scripts, SDK and zod, with the card HTML inlined, into `api/_lib/gen/mcp.mjs` (about 1.8 MB, gitignored). `api/mcp.ts` imports it; `api/_lib/gen/mcp.d.mts` is its hand-written type. `vercel.json` rewrites `/mcp` to `/api/mcp` with `maxDuration` 30 s.
+- **Checks:** `mcp/test/http.ts` (in `pnpm test`) builds the real bundle and drives it with `Request`s: CORS, the browser page, initialize, the five tools and their caps, a PNG render, the card resource, refine, a refused call, bad JSON and an oversized body. `scripts/verify/mcp-limit.ts` (in `pnpm verify`) covers the limits on the in-memory store and the `vercel.json` wiring.
+
 ## Spec status (researched 2026-10-23)
 
 | Topic | Current state | Source |
@@ -77,4 +88,5 @@ Claude Desktop (`claude_desktop_config.json`: `%APPDATA%\Claude\` on Windows, `~
 - Host-specific requirements: Claude's domain signing, ChatGPT's Apps SDK review and `_meta` extras.
 - Whether a host that injects its own inline script into the view would conflict with the hash-only meta CSP. The spec does not require hosts to inject anything.
 - Authoring tools: not tried in a real host, so whether hosts show the `image` content inline is not checked. `push_to_device` http has not been tested against a real device. The author gates are proxies, not calibrated against the user's taste (§2.5, P0-F). G5 is a wall-clock timing, so under machine load it can fail on its own; a refine run can then stop early or report a different round count.
-- Streamable HTTP transport, which remote-only hosts such as ChatGPT need. Only stdio is implemented. Adding HTTP means adding `@modelcontextprotocol/node` + `express`, as in the ext-apps examples.
+- The hosted endpoint in clients other than Claude Code: claude.ai, ChatGPT, Cursor, VS Code, Windsurf, Codex and Gemini follow each app's own docs and were not tried. Whether claude.ai or ChatGPT draws the heartbeat card inline from the hosted server is not checked.
+- T3 Code (2026-12-09, stdio): all tools work, but it showed only the text result of `set_agent_state` and did not draw the card.

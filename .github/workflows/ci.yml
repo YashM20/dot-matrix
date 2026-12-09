@@ -360,7 +360,7 @@ jobs:
         working-directory: mcp
         run: pnpm typecheck
 
-      # builds the card view, then the server, author and headless (Chrome) tests
+      # builds the card view, then the stdio server, author, hosted HTTP bundle and headless (Chrome) tests
       - name: Test
         timeout-minutes: 3
         working-directory: mcp

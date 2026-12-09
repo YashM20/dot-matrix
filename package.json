@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "mcp:bundle": "pnpm --dir mcp install --frozen-lockfile && pnpm --dir mcp run bundle",
     "build": "tsc -b tsconfig.app.json tsconfig.node.json api && vite build && pnpm registry:build",
     "registry:build": "tsx scripts/registry/generate.ts && shadcn build registry.json -o dist/r",
     "registry:check": "tsx scripts/registry/check.ts",

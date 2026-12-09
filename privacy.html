@@ -38,7 +38,7 @@
         <p class="lede">Short version: this site has no accounts and no ads, sets a cookie only if you ask it to remember a like, and only counts visits if you click
           Allow. Your camera, microphone and photos never leave your device. It keeps a few settings in your own browser, and
           the Live and World boards fetch weather, GitHub, space station and earthquake data from public APIs.</p>
-        <p class="stamp">LAST UPDATED 2026-12-01</p>
+        <p class="stamp">LAST UPDATED 2026-12-09</p>
       </header>
 
       <h2>Who runs this</h2>
@@ -210,10 +210,20 @@
         and protect the site, under <a href="https://vercel.com/legal/privacy-policy">Vercel's privacy policy</a>.
         This project does not turn on Vercel's analytics and does not use those logs to identify visitors.</p>
 
-      <h2>The MCP server and scripts</h2>
-      <p>The <code>mcp/</code> server and the scripts in the repository are not part of the website. They only run if you
-        clone the repository and start them on your own computer; the MCP server talks to your AI client over stdio, and
-        its <code>push_to_device</code> tool only sends to a local (loopback) address you configure.</p>
+      <h2 id="mcp">The MCP server</h2>
+      <p>The site runs an MCP server at <code>/mcp</code> for AI apps such as Claude or ChatGPT. It only answers when you
+        add it to an AI app and the app calls one of its tools.</p>
+      <ul>
+        <li><b>What it gets.</b> The tool's input, such as a card id or a short card program, and the usual request details
+          every web request carries. It sends back the result and keeps neither.</li>
+        <li><b>Rate limits.</b> To stop one network from using it all, it counts tool calls per network for two minutes.
+          It counts under a keyed hash of your network (the same network part of the IP address that likes use), never
+          the IP address itself. It also keeps one count of all calls for each day.</li>
+        <li><b>No accounts.</b> There is no sign-in and no cookie, and nothing ties a call to you.</li>
+      </ul>
+      <p>The <code>mcp/</code> server and the scripts in the repository can also run on your own computer. Then the server
+        talks to your AI app over stdio, and its <code>push_to_device</code> tool only sends to a local (loopback) address
+        you set up.</p>
 
       <h2>Children</h2>
       <p>The site isn't aimed at children. It doesn't collect personal information from anyone, children included.</p>

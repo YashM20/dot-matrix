@@ -27,6 +27,9 @@ dist-ssr
 .snapshots
 .claude/worktrees/
 
+# the hosted MCP bundle (pnpm mcp:bundle builds it at deploy time)
+api/_lib/gen/mcp.mjs
+
 # local like/kill history (P6 authoring, record_verdict)
 .dot480/
 
