@@ -35,6 +35,10 @@
     "hero": "The MATRIX mark drawn in big dots: an M on a 5 by 5 grid of grey dots, with one red dot at its centre. The title reads MATRIX cards for shadcn.",
     "social": "MATRIX cards for shadcn in white dot type, next to the MATRIX mark: an M in big dots with one red dot at its centre."
   },
+  "live-data": {
+    "hero": "Columns of grey dots for the planetary K-index over the last few days: one bright bump, a lull, then a storm at the right edge, with a red dot on top of the tallest column. The title reads How the live cards get their data.",
+    "social": "How the live cards get their data in white dot type, next to columns of grey dots that end in a storm, with one red dot on the tallest."
+  },
   "blog": {
     "hero": "Patches of grey dots from a noise field on a dark board, with one red dot. The title reads Long reads in dots.",
     "social": "The Matrix blog. Long reads in dots in white dot type, over patches of grey dots and one red dot."

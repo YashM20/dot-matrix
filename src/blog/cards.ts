@@ -21,6 +21,9 @@ const BOARDS: Record<string, () => Promise<Loaded>> = {
   squares: () => import('../widgets/boards/squares').then(m => ({ items: m.squaresBoard })),
   workshop: () => import('../widgets/boards/workshop').then(m => ({ items: m.workshopBoard, sources: m.workshopSources })),
   components: () => import('../widgets/boards/components').then(m => ({ items: m.componentsBoard })),
+  live: () => import('../widgets/boards/live').then(m => ({ items: m.liveBoard, sources: m.liveSources })),
+  // the quakes feed only: the ISS polls every 10 s, and a post's cards carry no data-card-id for its in-view pause
+  world: () => import('../widgets/boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources.filter(s => s.id === 'quakes') })),
 }
 /** Card id → its board (the rows of src/widgets/catalog.ts the posts use). */
 const CARD_BOARD: Record<string, keyof typeof BOARDS> = {
@@ -29,6 +32,7 @@ const CARD_BOARD: Record<string, keyof typeof BOARDS> = {
   'pond-koi': 'pond', 'pond-jelly': 'pond', 'pond-marble': 'pond', 'pond-plankton': 'pond', 'light-torch': 'light', 'sq-stack': 'squares', 'sq-teletext': 'squares',
   'mat-frost': 'workshop', 'mat-kintsugi': 'workshop', 'mat-fold': 'workshop',
   'ui-knob': 'components',
+  'live-weather': 'live', 'live-contribs': 'live', 'live-aurora': 'live', 'world-quakes': 'world',
 }
 
 /** Whether a post can show this card (the blog's checks read it: scripts/verify/blog-posts.ts). */
