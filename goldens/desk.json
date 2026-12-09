@@ -12,6 +12,30 @@
     "hash": "58f03f44",
     "dots": 5202
    }
+  },
+  "desk-calc": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "32cbbe53",
+    "dots": 1702
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "3fdadaf5",
+    "dots": 1719
+   }
+  },
+  "desk-label": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "da1dea40",
+    "dots": 987
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "c4653ec1",
+    "dots": 792
+   }
   }
  }
 }

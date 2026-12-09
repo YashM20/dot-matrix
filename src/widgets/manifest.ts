@@ -82,7 +82,7 @@ export const boardManifest = [
   { id: 'frames', title: 'FRAMES: BACKGROUND SHOTS IN DOTS', columns: 1, density: 'wide', load: () => import('./boards/frames').then(m => ({ items: m.framesBoard })) },
   { id: 'arcade', title: 'ARCADE: FOUR SMALL GAMES IN DOTS', columns: 3, density: 'standard', load: () => import('./boards/arcade').then(m => ({ items: m.arcadeBoard })) },
   { id: 'optics', title: 'OPTICS: A FILM CAMERA VIEWFINDER', columns: 2, density: 'hero', load: () => import('./boards/optics').then(m => ({ items: m.opticsBoard })) },
-  { id: 'desk', title: 'DESK: A DOT-MATRIX PRINTER', columns: 2, density: 'hero', load: () => import('./boards/desk').then(m => ({ items: m.deskBoard })) },
+  { id: 'desk', title: 'DESK: DOT-MATRIX OFFICE', columns: 2, density: 'hero', load: () => import('./boards/desk').then(m => ({ items: m.deskBoard })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
 export type BoardId = typeof boardManifest[number]['id']

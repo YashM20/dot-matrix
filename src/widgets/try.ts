@@ -115,6 +115,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   // ── DEPARTURES, DESK, KINETIC ──
   'lift': 'Tap a floor to call the car, and your call lights red. Tap a number on the strip, or the car and then a floor, to send it there. Tap the indicator to open the doors. Here, keys 0 to 9 call a floor.',
   'desk-printer': 'Tap the paper or PRINT, or press Space or Enter, to print another receipt of your visit. Drag down on the paper, or tap TEAR, to tear it off. On this page, type a line and it prints in big letters.',
+  'desk-calc': 'Tap a number, then + or -, and the machine prints it on the paper tape. TOTAL prints the sum in red and starts again from 0, and C clears. On this page the number keys, minus, equals and Backspace work too.',
+  'desk-label': 'Drag round the wheel, or use the arrow keys on it, to pick a letter. Tap PUNCH, or press Space or Enter, to press it into the red tape. On this page, type a word to punch it letter by letter.',
   'kt-flap': 'Tap the top half of a module in the middle row for the next character and the bottom half for the one before. The arrow keys work too. Every card on the board takes the new word.',
   'kt-magnet': 'Hover or drag on the card and the red magnet follows your pointer, pulling the word’s dots toward it. With the keyboard, Tab to the card and move the magnet with the arrow keys.',
   'kt-crowd': 'Tap the left, middle or right of the stand to send a stadium wave from there. Tap the late fan with the red card to put them right. On this page, type a word and the crowd holds it up.',

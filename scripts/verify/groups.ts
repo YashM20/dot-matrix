@@ -205,6 +205,8 @@ export const groups: Group[] = [
   { name: 'optics', timing: true, run: async a => (await import('../optics')).opticsChecks(a) },
   // desk printer (#464): the receipt inside its form, determinism, the red only on TOTAL, the head's pins, input
   { name: 'desk', timing: true, run: async a => (await import('../desk')).deskChecks(a) },
+  // desk calculator and label maker (#618): sums on the tape, one press per tap, the wheel and PUNCH, typed words
+  { name: 'desk-tools', timing: true, run: async a => (await import('../desk-tools')).deskToolChecks(a) },
   // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion
   { name: 'arcade', timing: true, run: async a => (await import('../arcade')).arcadeChecks(a) },
   // arcade pinball (#463): swept collisions never tunnel, flipper feel, plunger and gate, replays, input, reduced motion
