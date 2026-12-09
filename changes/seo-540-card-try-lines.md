@@ -1,0 +1,2 @@
+visitor: Every card you can play with now has a Try line on its own page that says what to tap, drag or type.
+engineering: A hand-written Try line for each of the 111 playable cards (src/widgets/try.ts) leads the card page's facts and its static block; scripts/verify/card-try.ts checks coverage and the mirror, and seo-check raises CARD_WORDS to 53 and holds cards with a Try line to 80 words (#540).

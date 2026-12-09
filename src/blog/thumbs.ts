@@ -36,6 +36,13 @@ export const THUMBS: Record<string, { w: number; h: number; alt: string; board: 
     "board": "audio",
     "golden": "t=0:061a6520"
   },
+  "live-aurora": {
+    "w": 400,
+    "h": 400,
+    "alt": "The Aurora card from the LIVE board, drawn in dots.",
+    "board": "live",
+    "golden": "t=0:c89c7541 t=1.3:b40ba5fa"
+  },
   "pond-koi": {
     "w": 400,
     "h": 400,

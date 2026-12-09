@@ -28,6 +28,7 @@ import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import type { DotStyle, Field, GridConfig, Layer } from '../src/engine/types'
 import { blobs, sphere } from '../src/essay/figures/fields'
 import { WORKFLOWS } from '../src/blog/ci-figures'
+import { KP_FIXTURE } from '../src/data/aurora'
 import { ALL_POSTS, BLOG } from '../src/blog/posts'
 import { Raster } from './lib/raster'
 import { theme, visible } from './lib/stats'
@@ -104,6 +105,30 @@ function wallTimes(c: Ctx): Layer[] {
     { field: () => 1, sites: before, size: 1.5, tone: 'faint' },
     { field: () => .9, sites: after.filter(([u, v]) => u !== end[0] || v !== end[1]), size: 1.5, tone: 'auto' },
     { field: () => 1, sites: [end], size: 1.5, tone: 'active' },
+  ]
+}
+/**
+ * The live-data post's aurora strip (`live-aurora`, from its fixed sample in src/data/aurora.ts): the latest 3-hour Kp
+ * slots as dot columns two pattern cells apart, as many as fit the box, each column's height its Kp out of 9. Storm
+ * slots (Kp 5- and up) are a step brighter; the accent is the top dot of the tallest column, the Kp 7 storm.
+ */
+function kpStrip(c: Ctx): Layer[] {
+  const [x, y, w, h] = c.box, n = Math.floor(Math.min(w, h) / c.f.pitch), cols = Math.min(KP_FIXTURE.length, Math.floor((n - 1) / 2) + 1)
+  const kp = KP_FIXTURE.slice(-cols).map(r => r.Kp), rows = Math.floor((n - 1) / 2) + 1
+  const c0 = Math.round(x / c.f.pitch + (w / c.f.pitch - 2 * (cols - 1)) / 2) - 1, base = Math.round(y / c.f.pitch + (h / c.f.pitch + 2 * (rows - 1)) / 2)
+  const tallest = kp.indexOf(Math.max(...kp)), calm: [number, number][] = [], storm: [number, number][] = []
+  let top: [number, number] = [0, 0]
+  kp.forEach((k, i) => {
+    const dots = 1 + Math.round(k / 9 * (rows - 1))
+    for (let j = 0; j < dots; j++) {
+      const at: [number, number] = [c0 + 2 * i, base - 2 * j]
+      if (i === tallest && j === dots - 1) top = at; else (k >= 4.67 ? storm : calm).push(at)
+    }
+  })
+  return [
+    { field: () => .55, sites: calm, size: 1.5, tone: 'auto' },
+    { field: () => 1, sites: storm, size: 1.5, tone: 'auto' },
+    { field: () => 1, sites: [top], size: 1.5, tone: 'active' },
   ]
 }
 /** Where the reader holds the third metaball. */
@@ -229,6 +254,14 @@ export const ART: Record<string, Art> = {
       social: 'MATRIX cards for shadcn in white dot type, next to the MATRIX mark: an M in big dots with one red dot at its centre.',
     },
     layers: mark,
+  },
+  'live-data': {
+    title: 'How the live cards get their data',
+    alt: {
+      hero: 'Columns of grey dots for the planetary K-index over the last few days: one bright bump, a lull, then a storm at the right edge, with a red dot on top of the tallest column. The title reads How the live cards get their data.',
+      social: 'How the live cards get their data in white dot type, next to columns of grey dots that end in a storm, with one red dot on the tallest.',
+    },
+    layers: kpStrip,
   },
   [BLOG.slug]: {
     title: 'Long reads in dots',
