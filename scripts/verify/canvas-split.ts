@@ -12,6 +12,7 @@ import { renderCanvasBuffer } from '../../src/engine/renderer/canvasBuffer'
 import { axisTransform, splitFill, SPLIT_DEFAULT, SPLIT_MIN } from '../../src/engine/renderer/canvasSplit'
 import { addDotShape, type PathSink } from '../../src/engine/renderer/canvasRenderer'
 import { shapeExt } from '../../src/engine/renderer/ext'
+import { easedRoundness, squircleExponent } from '../../src/engine/renderer/shapePath'
 import { installSquares } from '../../src/engine/squares'
 import type { DotBuffer } from '../../src/engine/buffer/dotBuffer'
 import { withChrome } from '../../src/widgets'
@@ -60,7 +61,7 @@ function splitOf(buf: DotBuffer, m: number[]): { fills: number; dots: number; ba
     if (idx.length < SPLIT_MIN) continue
     // which fill each dot went to
     const fillOf = new Map<number, number>(), made: Rec[] = [], half = new Float64Array(2)
-    const paths = splitFill(Int32Array.from(idx), idx.length, buf.x, buf.y, (i, out) => shapeExt.bufferHalf!(buf, i, out), (p, i) => {
+    const paths = splitFill(Int32Array.from(idx), 0, idx.length, buf.x, buf.y, (i, out) => shapeExt.bufferHalf!(buf, i, out), (p, i) => {
       if (fillOf.has(i)) bad.push(`dot ${i} drawn twice`)
       fillOf.set(i, made.indexOf(p as Rec)); trace(p, i)
     }, m, () => { const r = new Rec(); made.push(r); return r })
@@ -87,11 +88,37 @@ function splitOf(buf: DotBuffer, m: number[]): { fills: number; dots: number; ba
   return { fills, dots, bad }
 }
 
+/**
+ * The fills `renderCanvasBuffer` must issue for `buf` at transform m, in order (`fillStyle|alpha|commands` each),
+ * built from fresh maps and arrays: a reference for the renderer's per-frame scratch, which it reuses across frames.
+ */
+function expectedFills(buf: DotBuffer, m: number[], split: number): string {
+  const ext = buf.join && shapeExt.bufferDot, n = buf.shape === 'squircle' ? squircleExponent(buf.roundness ?? 0) : 2, pitch = buf.shape === 'squircle' && buf.roundness ? buf.pitch ?? Infinity : Infinity
+  const trace = (p: PathSink, i: number) => { const r = buf.r[i]; if (!(ext && ext(p, buf, i))) addDotShape(p, buf.x[i], buf.y[i], r, buf.shape, r > pitch ? squircleExponent(easedRoundness(buf.roundness!, r, pitch)) : n, false) }
+  const groups = new Map<number, number[]>(), out: string[] = []
+  for (let i = 0; i < buf.n; i++) if (buf.r[i] > 0 && buf.opacity[i] > 0) {
+    const k = buf.tone[i] * 1001 + Math.round(Math.min(1, buf.opacity[i]) * 1000), g = groups.get(k)
+    if (g) g.push(i); else groups.set(k, [i])
+  }
+  for (const [k, idx] of groups) {
+    const one = () => { const r = new Rec(); for (const i of idx) trace(r, i); return [r] }
+    const paths = split > 0 && buf.join && idx.length >= SPLIT_MIN ? splitFill(Int32Array.from(idx), 0, idx.length, buf.x, buf.y, (i, o) => shapeExt.bufferHalf!(buf, i, o), trace, m, () => new Rec(), split) : one()
+    for (const p of paths) out.push(`${buf.palette[Math.floor(k / 1001)]}|${(k % 1001) / 1000}|${p.cmds.join(' ')}`)
+  }
+  return out.join('\n')
+}
+/** What `renderCanvasBuffer` issues, in the format of `expectedFills`. */
+function drawnFills(buf: DotBuffer, m: number[], split: number): string {
+  const out: string[] = [], ctx = { ...ctxAt(m), fill(p: Rec) { out.push(`${ctx.fillStyle}|${ctx.globalAlpha}|${p.cmds.join(' ')}`) } }
+  renderCanvasBuffer(ctx as never, buf, () => new Rec() as never, split)
+  return out.join('\n')
+}
+
 export function canvasSplitChecks(assert: Assert) {
   installSquares()
   const SCALES = [[1.25, 1.25, 0, 0], [3, 3, 0, 0], [1.5, 1.5, 7.5, -4.5]]
   const bad: string[] = []
-  let ammann = Infinity, same = true, off = true
+  let ammann = Infinity, same = true, off = true, ordered = 0, frames = 0
   for (const p of squaresBoard) for (const t of [0, 4.2]) {
     const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, theme)
     for (const m of SCALES) {
@@ -103,11 +130,14 @@ export function canvasSplitChecks(assert: Assert) {
       const a = cmds(0), b = cmds(256)
       same &&= a.key === b.key && b.n >= a.n && (s.dots > 0 || a.n === b.n)
       off &&= renderCanvasBuffer(ctxAt(m), buf, () => new Rec() as never) === a.n
+      for (const split of [0, 256]) { frames++; if (drawnFills(buf, m, split) === expectedFills(buf, m, split)) ordered++ }
     }
   }
   assert('canvas split: no device pixel reached from two fills of one split, every dot drawn once (squares board, t 0 / 4.2, ×1.25 / 3 / 1.5 with an offset)', !bad.length, bad.slice(0, 4).join('; '))
   assert('canvas split: the renderer draws the same sub-paths with and without the split', same)
   assert('canvas split: sq-ammann\'s big fills split (at least 8 fills at every time and scale)', ammann >= 8, `${ammann} fills`)
+  // the board drawn card after card, so a slot or path left over from the frame before would show (#434)
+  assert('canvas split: the renderer issues the reference fills in order (colour, opacity, the commands of each path), with and without the split, frame after frame', ordered === frames, `${ordered} / ${frames} frames`)
   // the outline hook without its box hook: one fill (a box from the radius alone could miss a joined seam)
   const am = squaresBoard.find(p => p.id === 'sq-ammann')!, abuf = sampleLayersInto(withChrome(am)({ t: 0, data: { ...am.defaults } }), am.grid, am.style, theme)
   const box = shapeExt.bufferHalf
@@ -120,9 +150,55 @@ export function canvasSplitChecks(assert: Assert) {
   assert('canvas split: needs an axis-aligned transform (none, rotated or flipped = one fill)', !axisTransform({}) && !axisTransform({ getTransform: () => ({ a: 1, b: .5, c: 0, d: 1 }) }) && !axisTransform({ getTransform: () => ({ a: -1, b: 0, c: 0, d: 1 }) }) && !!axisTransform({ getTransform: () => ({ a: 2, b: 0, c: 0, d: 2 }) }))
 }
 
+/** A path that draws nothing: the bench reads the renderer's own work, not a path's. */
+class NullPath implements PathSink { moveTo() {} lineTo() {} arcTo() {} bezierCurveTo() {} arc() {} rect() {} closePath() {} }
+
+/**
+ * `--bench` (#434): the renderer's own cost per frame in Node for each squares card that splits (t 1.3, ×1.25), one fill
+ * against the split. Bytes a frame (heap and array buffers) with the outline hook stubbed (so only the renderer's bookkeeping allocates),
+ * over 200 frames with no collection inside (`gc` marks a window that had one); µs a frame with the real hook, median
+ * of 15 runs of 20 frames. Paths draw nothing: Chrome's fill time is the `card-time` probe's. Run it as
+ *   node --expose-gc --min-semi-space-size=128 --max-semi-space-size=128 --import tsx scripts/verify/canvas-split.ts --bench
+ */
+async function bench() {
+  installSquares()
+  const gc = (globalThis as { gc?: () => void }).gc, { PerformanceObserver } = await import('node:perf_hooks')
+  let gcs = 0
+  const obs = new PerformanceObserver(l => { gcs += l.getEntries().length }); obs.observe({ entryTypes: ['gc'] })
+  const settle = () => new Promise(r => setTimeout(r, 20)), ctx = ctxAt([1.25, 1.25, 0, 0]), make = () => new NullPath() as never
+  const hook = shapeExt.bufferDot!, stub = () => true
+  const bytes = async (buf: DotBuffer, split: number) => {
+    shapeExt.bufferDot = stub
+    for (let k = 0; k < 100; k++) renderCanvasBuffer(ctx, buf, make, split)
+    gc?.(); await settle()
+    const used = () => { const u = process.memoryUsage(); return u.heapUsed + u.arrayBuffers }, g0 = gcs, h0 = used()
+    for (let k = 0; k < 200; k++) renderCanvasBuffer(ctx, buf, make, split)
+    const h1 = used()
+    shapeExt.bufferDot = hook; await settle()
+    return `${Math.round((h1 - h0) / 200)}${gcs === g0 ? '' : ' gc'}`
+  }
+  const micros = (buf: DotBuffer, split: number) => {
+    const runs: number[] = []
+    for (let r = 0; r < 16; r++) { const t0 = performance.now(); for (let k = 0; k < 20; k++) renderCanvasBuffer(ctx, buf, make, split); runs.push((performance.now() - t0) / 20 * 1000) }
+    return runs.sort((a, b) => a - b).slice(1)[7].toFixed(0)
+  }
+  console.log(`card          fills    B/frame one / split    µs/frame one / split${gc ? '' : '   (no --expose-gc: bytes are rough)'}`)
+  for (const p of squaresBoard) {
+    const buf = sampleLayersInto(withChrome(p)({ t: 1.3, data: { ...p.defaults } }), p.grid, p.style, theme)
+    const fills = [0, 256].map(s => renderCanvasBuffer(ctx, buf, make, s))
+    if (fills[0] === fills[1]) continue
+    const b0 = await bytes(buf, 0), b1 = await bytes(buf, 256)
+    console.log(`${p.id.padEnd(13)} ${`${fills[0]}→${fills[1]}`.padEnd(8)} ${b0.padStart(10)} / ${b1.padEnd(10)} ${micros(buf, 0).padStart(10)} / ${micros(buf, 256)}`)
+  }
+  obs.disconnect()
+}
+
 const self = process.argv[1]?.replace(/\\/g, '/')
 if (self && import.meta.url.endsWith(self.split('/').slice(-2).join('/'))) {
-  const { assert, done } = (await import('../lib/check')).checker('canvas-split')
-  canvasSplitChecks(assert)
-  done()
+  if (process.argv.includes('--bench')) await bench()
+  else {
+    const { assert, done } = (await import('../lib/check')).checker('canvas-split')
+    canvasSplitChecks(assert)
+    done()
+  }
 }

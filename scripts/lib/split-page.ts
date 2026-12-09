@@ -6,6 +6,7 @@ import { sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { renderCanvasBuffer } from '../../src/engine/renderer/canvasBuffer'
 import { SPLIT_CHUNK } from '../../src/engine/renderer/canvasSplit'
 import { dot480 as theme } from '../../src/engine/theme/tokens'
+import { tokensOf } from '../../src/site/theme/tokens'
 import { widgetById, withChrome } from '../../src/widgets'
 
 function canvas(w: number, h: number) {
@@ -16,22 +17,25 @@ const size = (id: string) => { const p = widgetById(id)!, pitch = p.grid.pitch ?
 
 /**
  * Card `id` at each time in `ts`, at canvas `scale`, drawn with the split and with one fill per group on two canvases;
- * pixels that differ (any channel), the largest step, and the fills each way.
+ * pixels that differ (any channel), the largest step, and the fills each way. `scheme`: the site's default accent in
+ * the dark theme (`dot480`, its surface under the card) or the light one (`light_signal`). `inset`: the card stays dark
+ * on a light page (`inset: 'dark'`, src/site/theme/polarity.ts), so its light row is never on screen.
  */
-export function split(id: string, ts: number[], scale: number) {
+export function split(id: string, ts: number[], scale: number, scheme: 'dark' | 'light' = 'dark') {
   const { p, w, h } = size(id), W = Math.round(w * scale), H = Math.round(h * scale), A = canvas(W, H), B = canvas(W, H)
-  let changed = 0, max = 0, one = 0, cut = 0
+  const tk = scheme === 'light' ? tokensOf('light', 'signal') : theme
+  let changed = 0, max = 0, one = 0, cut = 0, over3 = 0
   for (const t of ts) {
-    const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, theme)
-    for (const S of [A, B]) { S.ctx.setTransform(1, 0, 0, 1, 0, 0); S.ctx.fillStyle = theme.surface; S.ctx.fillRect(0, 0, W, H); S.ctx.setTransform(scale, 0, 0, scale, 0, 0) }
+    const buf = sampleLayersInto(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, tk)
+    for (const S of [A, B]) { S.ctx.setTransform(1, 0, 0, 1, 0, 0); S.ctx.fillStyle = tk.surface; S.ctx.fillRect(0, 0, W, H); S.ctx.setTransform(scale, 0, 0, scale, 0, 0) }
     one += renderCanvasBuffer(A.ctx, buf, undefined, 0); cut += renderCanvasBuffer(B.ctx, buf, undefined, SPLIT_CHUNK)
     const a = A.ctx.getImageData(0, 0, W, H).data, b = B.ctx.getImageData(0, 0, W, H).data
     for (let i = 0; i < a.length; i += 4) {
       const m = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]), Math.abs(a[i + 3] - b[i + 3]))
-      if (m) { changed++; if (m > max) max = m }
+      if (m) { changed++; if (m > max) max = m; if (m > 3) over3++ }
     }
   }
-  return { id, scale, changed, max, one, cut }
+  return { id, scale, scheme, inset: p.inset === 'dark', changed, over3, max, one, cut }
 }
 
 /**

@@ -11,8 +11,8 @@ import type { PathSink } from './canvasRenderer'
  *
  * Off by default: Chrome's rasterizer rounds a pixel's coverage by the other edges in its path, so a split fill moves
  * some edge pixels against the one fill. On the dark `sq-ammann` card the worst move measured is 3 levels at 1.25×,
- * 41 at 2× and 34 at 3× (most other squares cards 1 to 3; the light theme is unmeasured). Whether that is acceptable
- * is an owner call on #434. The site passes the `split` release flag as the number (src/site/split.ts: off by default,
+ * 41 at 2× and 34 at 3× (most other squares cards 1 to 3; the `squares` probe prints the light theme beside it).
+ * Whether that is acceptable is an owner call on #434. The site passes the `split` release flag as the number (src/site/split.ts: off by default,
  * on per browser or per build), so this engine module never reads a flag. Making the split the engine's own default
  * takes two edits: `SPLIT_DEFAULT = SPLIT_CHUNK` here, and the off-by-default assert (`SPLIT_DEFAULT === 0`) in
  * scripts/verify/canvas-split.ts.
@@ -25,11 +25,15 @@ export const SPLIT_MIN = 1024, SPLIT_CHUNK = 256
 /** Dots a split fill holds when `renderCanvasBuffer` is not told: 0 = one fill per group (see the header). */
 export const SPLIT_DEFAULT: number = 0
 
-/** The canvas's scale and offset when it has no rotation or skew (a, d > 0); undefined otherwise or when unknown. */
-export function axisTransform(ctx: { getTransform?: () => DOMMatrix2DInit }): [number, number, number, number] | undefined {
+/**
+ * The canvas's scale and offset when it has no rotation or skew (a, d > 0), written into `out` (pass one to reuse it
+ * across frames); undefined otherwise or when unknown.
+ */
+export function axisTransform(ctx: { getTransform?: () => DOMMatrix2DInit }, out: number[] = []): number[] | undefined {
   const m = ctx.getTransform?.()
   if (!m || m.b || m.c || !(m.a! > 0) || !(m.d! > 0)) return undefined
-  return [m.a!, m.d!, m.e ?? 0, m.f ?? 0]
+  out[0] = m.a!; out[1] = m.d!; out[2] = m.e ?? 0; out[3] = m.f ?? 0
+  return out
 }
 
 // scratch, grown as needed and reused across fills and frames
@@ -41,17 +45,18 @@ function root(k: number): number {
 }
 
 /**
- * The dots `idx[0 … len)` cut into paths (see the header), traced by `trace` into each. `halfOf(i, out)` writes a
- * half width and height about dot i's centre (x, y) that hold its outline. `m`: the canvas's [scale x, scale y,
- * offset x, offset y]. Returns the paths in fill order.
+ * The dots `idx[from … from + len)` cut into paths (see the header), traced by `trace` into each. `halfOf(i, out)`
+ * writes a half width and height about dot i's centre (x, y) that hold its outline. `m`: the canvas's [scale x,
+ * scale y, offset x, offset y]. Returns the paths in fill order, written over `paths` (pass one to reuse it: it is
+ * written by index and cut to length, so its store is kept across frames).
  */
-export function splitFill<P extends PathSink>(idx: Int32Array, len: number, x: Float32Array, y: Float32Array, halfOf: (i: number, out: Float64Array) => void,
-  trace: (p: PathSink, i: number) => void, m: readonly number[], makePath: () => P, chunk = SPLIT_CHUNK): P[] {
+export function splitFill<P extends PathSink>(idx: Int32Array, from: number, len: number, x: Float32Array, y: Float32Array, halfOf: (i: number, out: Float64Array) => void,
+  trace: (p: PathSink, i: number) => void, m: readonly number[], makePath: () => P, chunk = SPLIT_CHUNK, paths: P[] = []): P[] {
   const sx = m[0], sy = m[1], ox = m[2], oy = m[3]
   if (box.length < len * 4) { const c = Math.max(len, box.length >> 1); box = new Int32Array(c * 4); next = new Int32Array(c); parent = new Int32Array(c); size = new Int32Array(c); fillOf = new Int32Array(c) }
   let big = 1, gx = Infinity, gy = Infinity, hx = -Infinity, hy = -Infinity
   for (let k = 0; k < len; k++) {
-    const i = idx[k], o = k * 4
+    const i = idx[from + k], o = k * 4
     halfOf(i, half)
     const x0 = Math.floor((x[i] - half[0]) * sx + ox) - MARGIN, y0 = Math.floor((y[i] - half[1]) * sy + oy) - MARGIN
     const x1 = Math.ceil((x[i] + half[0]) * sx + ox) + MARGIN, y1 = Math.ceil((y[i] + half[1]) * sy + oy) + MARGIN
@@ -65,7 +70,7 @@ export function splitFill<P extends PathSink>(idx: Int32Array, len: number, x: F
   }
   // buckets `big` px wide by each box's corner: two boxes that overlap sit in the same or a neighbouring bucket
   const cols = Math.floor((hx - gx) / big) + 1, rows = Math.floor((hy - gy) / big) + 1
-  if (!(cols * rows <= 1 << 22)) { const p = makePath(); for (let k = 0; k < len; k++) trace(p, idx[k]); return [p] }
+  if (!(cols * rows <= 1 << 22)) { const p = makePath(); for (let k = 0; k < len; k++) trace(p, idx[from + k]); paths[0] = p; paths.length = 1; return paths }
   if (head.length < cols * rows) head = new Int32Array(cols * rows)
   head.fill(-1, 0, cols * rows)
   for (let k = 0; k < len; k++) {
@@ -88,15 +93,15 @@ export function splitFill<P extends PathSink>(idx: Int32Array, len: number, x: F
   }
   // clusters to fills in dot order (a cluster's first dot), `chunk` dots a fill; a cluster is never cut
   fillOf.fill(-1, 0, len)
-  const paths: P[] = []
-  let filled = chunk
+  let filled = chunk, n = 0
   for (let k = 0; k < len; k++) {
     const top = root(k)
     if (fillOf[top] < 0) {
-      if (filled >= chunk) { paths.push(makePath()); filled = 0 }
-      fillOf[top] = paths.length - 1; filled += size[top]
+      if (filled >= chunk) { paths[n++] = makePath(); filled = 0 }
+      fillOf[top] = n - 1; filled += size[top]
     }
-    trace(paths[fillOf[top]], idx[k])
+    trace(paths[fillOf[top]], idx[from + k])
   }
+  paths.length = n
   return paths
 }

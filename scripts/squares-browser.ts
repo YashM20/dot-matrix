@@ -13,7 +13,7 @@
  *          diamond and motif parity (Q3: every exponent × rotation 0, π/4 × motif none, bead, stud, stitch, against
  *          Canvas on WebGL, SVG and the CPU reference `insideForm`), and the Q3 cards in the pixel gates;
  *          split fill (#434, off by default): no pixel gets coverage from two of a split's fills (its pixels against one
- *          fill and the CPU reference are reported)
+ *          fill, in the dark and the light theme, and against the CPU reference are reported)
  *
  *   npx tsx scripts/squares-browser.ts                 # default GPU path
  *   npx tsx scripts/squares-browser.ts --swiftshader   # software rasterizer
@@ -92,7 +92,8 @@ try {
 
   // #434: the split fill (off by default). Gate: no pixel gets coverage from two of a split's fills, as Chrome draws
   // them. Report: its pixels against one fill, and both against the CPU reference (exact coverage), for the owner call.
-  const splits: { id: string; scale: number; changed: number; max: number; one: number; cut: number }[] = []
+  type SplitPx = { id: string; scale: number; inset: boolean; changed: number; over3: number; max: number; one: number; cut: number }
+  const splits: SplitPx[] = []
   for (const id of await run('SQ.ids()') as string[]) for (const scale of [1.25, 2, 3]) splits.push(await run(`SQ.split(${JSON.stringify(id)}, [0, 1.3, 4.2], ${scale})`))
   const cutCards = new Set(splits.filter(s => s.cut > s.one).map(s => s.id)), shared: string[] = []
   for (const s of splits.filter(s => s.cut > s.one)) {
@@ -106,6 +107,16 @@ try {
   for (const id of ['sq-ammann', 'sq-hat', 'sq-teletext']) for (const scale of [1.25, 2, 3]) {
     const r = await run(`SQ.splitRef(${JSON.stringify(id)}, 1.3, ${scale})`), f = (c: { mean: number; over16: number; psnr: number; max: number }) => `mean ${c.mean}/255, ${c.over16}% px > 16, PSNR ${c.psnr} dB, max ${c.max}`
     console.log(`  split vs CPU reference ${id} ×${scale}: one fill ${f(r.one)}; split ${f(r.split)}`)
+  }
+  // the same pixels in the light theme (the default accent), dark beside them, for the owner call. A card with
+  // `inset: 'dark'` stays dark on a light page, so its light row is never on screen (marked).
+  const light: SplitPx[] = []
+  for (const s of splits.filter(s => s.cut > s.one)) light.push(await run(`SQ.split(${JSON.stringify(s.id)}, [0, 1.3, 4.2], ${s.scale}, 'light')`))
+  report.splitLight = light
+  console.log('  split pixels against one fill (t 0, 1.3 and 4.2 summed): px that differ (of them, by more than 3 levels; the largest step), dark | light')
+  for (const l of light) {
+    const d = splits.find(s => s.id === l.id && s.scale === l.scale)!
+    console.log(`  split px ${l.id} ×${l.scale}: dark ${d.changed} (${d.over3} > 3, max ${d.max}) | light ${l.changed} (${l.over3} > 3, max ${l.max})${l.inset ? '; stays dark on a light page' : ''}`)
   }
 
   const cracks = await run('SQ.cracks(2)') as { k: number; opacity: number; gl: boolean; canvas: { crack: number; blend: number }; webgl: { crack: number; blend: number }; svg: { crack: number; blend: number } }[]
