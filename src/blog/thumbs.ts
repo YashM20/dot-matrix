@@ -56,5 +56,12 @@ export const THUMBS: Record<string, { w: number; h: number; alt: string; board: 
     "alt": "The Timer card from the MICRO UI board, drawn in dots.",
     "board": "henry",
     "golden": "t=0:32d395a7"
+  },
+  "ui-knob": {
+    "w": 400,
+    "h": 400,
+    "alt": "The Knob card from the COMPONENTS board, drawn in dots.",
+    "board": "components",
+    "golden": "t=0:b38b1e5c"
   }
 }

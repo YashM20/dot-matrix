@@ -13,6 +13,7 @@ The order is deliberate: the essay first, because it tours the whole engine, the
 | A tiny language for dots | `/blog/a-tiny-language-for-dots/` | [`a-tiny-language-for-dots.md`](a-tiny-language-for-dots.md) | tool makers and creative coders |
 | Living matter | `/blog/living-matter/` | [`living-matter.md`](living-matter.md) | generative artists |
 | Make your first card (guide) | `/blog/make-your-first-card/` | [`make-your-first-card.md`](make-your-first-card.md) | visitors using MAKE; listed only while the `make` flag is on |
+| Matrix cards for shadcn (guide) | `/blog/shadcn-registry/` | [`shadcn-registry.md`](shadcn-registry.md) | React developers installing cards from the `@matrix` registry |
 | Field IR cookbook (guide) | `/blog/field-ir-cookbook/` | [`field-ir-cookbook.md`](field-ir-cookbook.md) | visitors writing dot programs |
 | Behind the boards (guide) | `/blog/behind-the-boards/` | [`behind-the-boards.md`](behind-the-boards.md) | visitors curious about the pond, squares and workshop |
 | Faster CI on free runners | `/blog/faster-ci/` | [`faster-ci.md`](faster-ci.md) | anyone with a slow CI |
