@@ -32,8 +32,32 @@ runs:
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 22
-        cache: pnpm
-        cache-dependency-path: ${{ inputs.dir }}/pnpm-lock.yaml
+        package-manager-cache: false
+
+    # The pnpm store, under the key setup-node's `cache: pnpm` used (node-cache-<OS>-<arch>-pnpm-<lockfile hash>, the
+    # path from `pnpm store path` in the install folder, exact key only), so main's entries keep hitting. setup-node
+    # saved it on every ref; a PR's copy is read only by that PR, and those copies filled the Actions cache (#604).
+    # Every run restores; only main (push, nightly, dispatch) saves. A miss installs from the registry as before.
+    - name: pnpm store key
+      id: store
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      env:
+        DIR: ${{ inputs.dir }}
+        LOCK_HASH: ${{ hashFiles(format('{0}/pnpm-lock.yaml', inputs.dir)) }}
+      run: |
+        [ -n "$LOCK_HASH" ] || { echo "setup: no pnpm-lock.yaml in $DIR"; exit 1; }
+        store=$(pnpm store path --silent)
+        [ -n "$store" ] || { echo "setup: pnpm store path printed nothing"; exit 1; }
+        echo "path=$store" >> "$GITHUB_OUTPUT"
+        echo "key=node-cache-$RUNNER_OS-${RUNNER_ARCH,,}-pnpm-$LOCK_HASH" >> "$GITHUB_OUTPUT"
+
+    - name: Restore pnpm store
+      id: store-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.key }}
 
     - name: Install
       shell: bash
@@ -44,3 +68,11 @@ runs:
           [ "$rc" -eq 124 ] && echo "::error::pnpm install timed out after 150 s"
           exit "$rc"
         }
+
+    # right after the install, as setup-node's post step saved it; skipped on a hit (the entry is already there)
+    - name: Save pnpm store (main)
+      if: steps.store-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.store.outputs.key }}
