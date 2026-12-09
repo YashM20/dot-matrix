@@ -38,7 +38,7 @@ On a PR, Lighthouse measures 3 routes (`/`, `/henry/` and `/mosaic/`), and only 
 
 <!-- VISUAL: kind=diagram · what=ci-timeline · notice=the CI jobs as bars on one time axis, each from 0 for as long as it ran, before and after, and the gate's wait at the end going away -->
 
-The verify suite was one script running its checks in a row. We split them into 101 named groups (there are 105 now). CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 61 to 76 s per part.
+The verify suite was one script running its checks in a row. We split them into 101 named groups (there are 108 now). CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 61 to 76 s per part.
 
 The parts of the static check now run side by side as well, with the CSS token lint and the probe map check next to them. That job went from 60 s to 28 or 29 s.
 
@@ -66,13 +66,13 @@ The static checks step went from 37 s to 19 s on main. Production builds on Verc
 
 The next round, tracked in [#558](https://github.com/YashM20/dot-matrix/issues/558), stops running checks whose inputs already passed.
 
-**Main pushes.** After a merge, main used to run CI and the probes again on the same code, about 92 s and 323 s. Now a light first job reads the commit's git tree and looks for a record that a PR run passed on that exact tree. When it finds one, every heavy job skips and the gate reports success ([#572](https://github.com/YashM20/dot-matrix/pull/572)). The first merge after that change ran CI in 17 s and the probes in 13 s. Since then, skipped main pushes have taken 17 to 21 s for CI and 13 to 19 s for the probes, with one CI run at 47 s when the tree lookup itself was slow.
+**Main pushes.** After a merge, main used to run CI and the probes again on the same code, about 92 s and 323 s. Now a light first job reads the commit's git tree and looks for a record that a PR run passed on that exact tree. When it finds one, every heavy job skips and the gate reports success ([#572](https://github.com/YashM20/dot-matrix/pull/572)). The first merge after that change ran CI in 17 s and the probes in 13 s. Since then, skipped main pushes have taken 15 to 25 s for CI and 9 to 19 s for the probes. Two CI runs took longer: one at 47 s when the tree lookup itself took 29 s, and one at 65 s when the gate waited 41 s for a runner.
 
 The probes record a pass only when the PR ran every probe. A normal PR runs just the probes its changes reach, so main still runs them all after it. If another PR merged in between, the tree differs and everything runs. A full run with no skipping every night, at 03:15 UTC for CI and 03:30 UTC for the probes, backs it up. The cost is on the PR side: jobs there start about 9 s later, because the tree check runs first.
 
 **Verify groups.** On a PR, each verify part now skips the groups that no changed file can reach ([#586](https://github.com/YashM20/dot-matrix/pull/586)). A scanner follows each group's imports as plain text, all the way down. A group whose imports it can't follow always runs, and a change to the lockfile, `package.json`, a tsconfig, `ci.yml` or the scanner itself runs every group. A PR run that skipped any group records no tree pass, so main runs CI in full for that tree.
 
-It pays less than we hoped on card PRs. 55 of the 105 groups import the board manifest, which reaches every board, so a one-card PR still runs about 60 groups.
+It pays less than we hoped on card PRs. When it landed, 55 of the 105 groups imported the board manifest, which loads every board, so a one-card PR still ran about 60 groups. More of them reach it now: 74 of the 108, and a one-card PR runs 60 to 78 groups.
 
 **A skip that should have run.** The probes workflow had a path filter that left out `package.json` and the lockfile. A Vite 8.4 bump in #556 broke the chunks probe, and nothing caught it until a probe run was started by hand. Dependency changes now start the probes ([#571](https://github.com/YashM20/dot-matrix/pull/571)). This is the failure #558 was written to guard against, and the reason every skip here falls back to running.
 
@@ -82,11 +82,11 @@ It pays less than we hoped on card PRs. 55 of the 105 groups import the board ma
 
 **Three Chromes per runner.** Two full runs passed with three probes on each 4-core runner. The third had two flakes. A theme sheet lost its focus on close while two other probes shared the runner, which was CPU contention. The life probe's touch slice failed even on a shard that ran one probe at a time: we had split it out ahead of the desktop slice, so it ran on a cold Chrome. Two probes per runner, with touch back after desktop, gave 249 of 249 passes over three full runs, at nearly the same wall time.
 
-**Four verify workers on four cores.** The timing checks started to measure the contention. The pond-koi frame went from 1.16 to 4.95 ms while the load factor, which is meant to correct for a slow runner, still read 1.00. CI stayed green only because those checks warn. Now the 38 groups with a timing check run last, alone. They take about 125 s one after another, which is why verify needed a third part.
+**Four verify workers on four cores.** The timing checks started to measure the contention. The pond-koi frame went from 1.16 to 4.95 ms while the load factor, which is meant to correct for a slow runner, still read 1.00. CI stayed green only because those checks warn. Now the groups with a timing check (38 then, 42 today) run last, alone. They took about 125 s one after another, which is why verify needed a third part.
 
 **A cache key that never saved.** We renamed the cached card images so a renamed card draws a new one, and left the cache key as it was. The cache restored, missed all 273 images and never saved, so every build drew them again in about 40 s. With the right files in the key, the next run drew none in 0.1 s.
 
-**A typecheck cache.** Warm and cold typechecks took the same time, because the configs use `noEmit` without `incremental`. Caching the build info did nothing. The same digging found 251 files under `scripts/` that no tsconfig included, so nothing had ever type-checked them. They are in the typecheck now, with 43 known errors marked until they are fixed (#553).
+**A typecheck cache.** Warm and cold typechecks took the same time, because the configs use `noEmit` without `incremental`. Caching the build info did nothing. The same digging found 251 files under `scripts/` that no tsconfig included, so nothing had ever type-checked them. They are in the typecheck now. It found 43 errors in them, and those are fixed (#553).
 
 **Rust tools everywhere.** Most of that swap had already happened. Vite 8 builds with Rolldown, oxlint checks 1,069 files in 0.4 s, and Tailwind 4 runs on Rust. The slow parts are our own engine running in Node and in Chrome, and a tool swap doesn't touch them. The typecheck was the one place a native tool paid off.
 
@@ -101,15 +101,17 @@ It pays less than we hoped on card PRs. 55 of the 105 groups import the board ma
 | Probes, one-card PR | 440 s | 130 to 157 s |
 | Lighthouse, 23 routes | 429 to 447 s | 167 to 199 s |
 | SEO audit | 772 s | 181 s |
-| Main push after a merge, CI | 92 s | 17 to 21 s |
-| Main push after a full-probe PR, probes | 323 s | 13 to 19 s |
+| Main push after a merge, CI | 92 s | 15 to 25 s |
+| Main push after a full-probe PR, probes | 323 s | 9 to 19 s |
 
-Since then a card state check (#565) joined CI, and a full CI run on main takes about 120 s. A full probe run on main takes about 300 s.
+Since then a card state check (#565) joined CI, and a full CI run on main takes about 120 s. A full probe run on main takes about 280 s.
 
 ## What's left
 
-Runner slots are the limit now. The free plan runs 20 jobs at once across the account, and a push with every probe on wants 26 or 27. When several PRs push at once, they wait for each other. On 8 December five PRs pushed within one minute. Their CI runs took 113 to 630 s and their probe runs 795 to 966 s. In the slowest CI run, the build job waited about 8 minutes for a runner and then finished in 87 s.
+Runner slots are the limit now. The free plan runs 20 jobs at once across the account, and a PR push with every probe on now wants 31: 11 jobs for CI and 20 for the probes. When several PRs push at once, they wait for each other. On 8 December five PRs pushed within one minute. Their CI runs took 113 to 630 s and their probe runs 795 to 966 s. In the slowest CI run, the build job waited about 8 minutes for a runner and then finished in 87 s.
 
-The plan in #558 has three more steps. A PR job would skip when its inputs match a run that already passed on main. The built site would be cached by a hash of its inputs, so CI and the probes stop building it twice. `node_modules` would be cached, so jobs skip `pnpm install`, which #563 puts at about 5 to 8 s a job. The targets are a docs-only PR in 20 to 25 s and a one-card PR in 45 to 60 s. None of these are built yet.
+One more step from #558 has landed. CI's build job and the probes now cache the built site, keyed by a hash of every file the build reads ([#601](https://github.com/YashM20/dot-matrix/pull/601)). A later push that changes only files the build never reads, like docs, changelog lines or test scripts, skips the build. In the probes that build takes 14 to 24 s. CI and the probes keep separate copies, because their builds differ.
 
-No single job stands out now. In the last two full CI runs on main, the slowest job took 87 s in one (the frame budget) and 98 s in the other (the build). On verify, the next lever is the board manifest: splitting it out of the groups that import it would let a card PR skip most of them.
+Two steps are left. A PR job would skip when its inputs match a run that already passed on main (#559). CI's jobs would restore a cached `node_modules`, as the probe shards already do, and skip `pnpm install`, which #563 puts at about 5 to 8 s a job. The targets are a docs-only PR in 20 to 25 s and a one-card PR in 45 to 60 s.
+
+No single job stands out now. In the last two full CI runs on main, no job took more than 88 s. On verify, the next lever is still the board manifest: splitting it out of the groups that import it would let a card PR skip most of them.
