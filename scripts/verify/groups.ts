@@ -173,6 +173,8 @@ export const groups: Group[] = [
   { name: 'likes', run: async a => (await import('../likes/checks')).likesChecks(a) },
   // SHARE S0) widget uids, metadata and URLs (docs/SHARE-PLAN.md §3)
   { name: 'share', ms: 2800, run: async a => (await import('../widgets/checks')).shareChecks(a) },
+  // the widget index (#603): dist/widgets.json the same under any wall clock, random stream or time zone
+  { name: 'widget-index', ms: 6000, run: async a => (await import('./widget-index')).widgetIndexChecks(a) },
   // squares (Q1): join masks, joined-cell geometry, the join pass, DotBuffer channels, Canvas / SVG joins, the squares board
   { name: 'squares', timing: true, ms: 9300, run: async a => (await import('../squares')).squaresChecks(a) },
   // the split fill (#434): every dot once, no device pixel from two fills

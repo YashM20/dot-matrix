@@ -6,6 +6,9 @@
  * Pure and DOM-free: the widget page derives one card in the browser, `scripts/widgets/meta.ts` derives all
  * of them at build time (`dist/widgets.json`, the prebuilt `/widget/<slug>/` pages). Its own chunk: the first
  * load never pulls it in. `scripts/verify.ts` checks every widget has a blurb and derives cleanly.
+ * The derived frame follows the wall clock: in the browser it is the minute the page opened, while the build derives
+ * at the goldens' pinned clock (`atPinnedClock` in scripts/lib/freeze.ts), so `dist/widgets.json` is the same at every
+ * build (#603).
  *
  * Adding a card: add `'<slug>': ['<one line>', '<tag> <tag>']` to `cardBlurbs` (tags space-separated, lowercase).
  */
@@ -48,7 +51,7 @@ export interface WidgetMeta {
   hint?: string
   /** Live media the card can ask for. */
   media?: 'camera' | 'mic'
-  /** Visible dots in the default frame (t = 0, defaults). */
+  /** Visible dots in the default frame (t = 0, defaults; the build reads it at the pinned wall clock). */
   dots: number
   /** Layers in the default frame, and their kinds (`text`, `ir`, a layout generator, `lattice`, `sites`, `gpu`, `field`). */
   layerCount: number
@@ -82,8 +85,9 @@ export function deriveWidgetMeta(p: WidgetPreset, facts: WidgetFacts, theme: The
   const [blurb, tagText] = cardBlurbs[p.id] ?? ['', '']
   const tags = tagText.split(/\s+/).filter(Boolean)
   const pitch = p.grid.pitch ?? theme.gridPx, grid = { ...p.grid, pitch }
+  // the default frame at t = 0, as a pure draw (it moves no card state: the widget page shows the live card beside it)
   let layers: ReturnType<WidgetPreset['layers']> = []
-  try { layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid }) } catch { /* a card that cannot draw headless still gets metadata */ }
+  try { layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid, pure: true }) } catch { /* a card that cannot draw headless still gets metadata */ }
   let dots = 0
   try { for (const d of sampleLayers(layers, grid, p.style, theme)) if (d.opacity > 0 && d.r > 0) dots++ } catch { /* idem */ }
   const kinds = [...new Set(layers.map(layerKind))], controls = p.controls ?? [], text = new Set<string>()
