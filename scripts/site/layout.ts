@@ -53,10 +53,8 @@ import { coveredFooterLinks, FOOTER_WRAP, headerTopAfterScroll, scrollTo } from 
  * Today's failures (docs/POLISH-PLAN.md §2). Each P1–P3 task deletes its ids when its fix lands, which makes the
  * check a gate. Seeded from a run against `pnpm dev`.
  */
-const KNOWN: readonly string[] = [
-  // S3 (P1-B): MAKE scrolls to show the footer under the editor
-  'no-app-scroll:make@1920', 'no-app-scroll:make@1440', 'no-app-scroll:make@1280', 'no-app-scroll:make@1024', 'no-app-scroll:make@768',
-]
+// S3 (P1-B), MAKE scrolling to show the footer under the editor, left with #186: the footer steps aside on MAKE
+const KNOWN: readonly string[] = []
 
 const args = process.argv.slice(2)
 const base = (args.find(a => /^https?:/.test(a)) ?? 'http://localhost:4318/').replace(/\/?$/, '/')

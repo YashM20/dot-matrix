@@ -1,0 +1,2 @@
+visitor: MAKE fills the screen under the header with no page scroll, and the canvas opens zoomed to fit your frames.
+engineering: MAKE hides the site footer on desktop and the editor fills the window (only its side panels scroll), the canvas refits while the editor settles until the camera moves, the editor's phone width is the site's 760 px, narrow desktops get slimmer panels, and the layout probe's no-app-scroll:make ids are no longer known failures (#186).

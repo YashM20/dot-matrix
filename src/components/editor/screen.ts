@@ -40,15 +40,19 @@ export function useKeyboard(phone: boolean): KeyboardBox {
 }
 
 /**
- * Desktop: the editor fills the window below the site bar (the footer sits below the fold). Re-measured when the page
+ * Desktop: the editor fills the window below the site bar, and the page doesn't scroll (#186: the site footer steps
+ * aside on MAKE, editor.css; only the side panels scroll). 400 px at the least, so a very short window scrolls the
+ * page rather than squash the canvas. Re-measured when the page
  * above changes height too: the site bar grows after mount (the lazily loaded tool dock is portaled into it), and a
  * height measured once would leave the editor's bottom edge below the window.
  */
+/** The desktop editor's least height (editor.css has the same `min-height`). */
+const EDITOR_MIN_H = 400
 export function useFillWindow(rootRef: RefObject<HTMLElement | null>, phone: boolean) {
   useLayoutEffect(() => {
     const el = rootRef.current
     if (!el || phone) return
-    const size = () => { const top = el.getBoundingClientRect().top + window.scrollY; el.style.setProperty('--ed-h', `${Math.max(520, window.innerHeight - top)}px`) }
+    const size = () => { const top = el.getBoundingClientRect().top + window.scrollY; el.style.setProperty('--ed-h', `${Math.max(EDITOR_MIN_H, window.innerHeight - top)}px`) }
     size()
     window.addEventListener('resize', size)
     // next frame, not inside the callback: resizing the editor resizes the observed page (no RO loop error)

@@ -22,6 +22,7 @@
  * `pnpm verify` runs them through `editorChecks()`; run alone with `npx tsx scripts/editor.ts`.
  * The browser side (desktop + touch): `scripts/editor-browser.ts`.
  */
+import { readFileSync } from 'node:fs'
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import { COALESCE_MS, compileCard, historyOf, irLayer, paintCells, paintLayer, sitesLayer, textLayer, validateCard, type PaintLayer, type SitesLayer, type TextLayer } from '../src/components/studio/doc'
@@ -47,7 +48,7 @@ import { decodeShare, encodeShare, programHash, ShareError } from '../src/lib/sh
 import { EXAMPLES } from '../src/components/dwitter/examples'
 import { graphLayers, layoutGraph, SEEDS } from '../src/components/dwitter/gallery'
 import { urlForView } from '../src/site/views'
-import { canShareLink, DETENTS, defaultDetent, detentFor, forgetDetents, forgetShare, KEYBOARD_MIN, keyboardBox, layoutFor, loadDetents, panelOf, rememberDetent, rememberedDetent, SHARE_STALE_MS, SHEET_KEY, shareLink, snappedGuides, type ShareNav } from '../src/components/editor/phone'
+import { canShareLink, DETENTS, defaultDetent, detentFor, forgetDetents, forgetShare, KEYBOARD_MIN, keyboardBox, layoutFor, loadDetents, panelOf, PHONE_QUERY, rememberDetent, rememberedDetent, SHARE_STALE_MS, SHEET_KEY, shareLink, snappedGuides, type ShareNav } from '../src/components/editor/phone'
 import { pasteDots } from '../src/components/editor/render'
 import { orderFrames, orderLayers } from '../src/components/editor/doc'
 import { menuItems, orderDoc, runMenu, selTitle } from '../src/components/editor/actions'
@@ -655,6 +656,10 @@ export async function editorE6Checks(assert: Assert) {
   const L = (w: number, h: number) => layoutFor(w, h)
   assert('E6 layout: 390×844 and 640×900 are a phone upright; 844×390 and 932×430 on its side; 1440×900, 1024×768, 961×400 desktop',
     L(390, 844) === 'portrait' && L(640, 900) === 'portrait' && L(844, 390) === 'landscape' && L(932, 430) === 'landscape' && L(1440, 900) === 'desktop' && L(1024, 768) === 'desktop' && L(961, 400) === 'desktop' && L(1280, 500) === 'desktop')
+  // #186: the editor turns phone where the site does (its tab bar), so no desktop editor sits under that bar
+  const sitePhone = /@media \(max-width: (\d+)px\)/.exec(readFileSync('src/site/mobile/phone.css', 'utf8'))?.[1]
+  assert(`E6 layout: the editor's phone width is the site's (${sitePhone} px): 700×900 a phone upright, 761×900 and 768×1024 desktop`,
+    !!sitePhone && PHONE_QUERY.includes(`(max-width: ${sitePhone}px)`) && L(+sitePhone, 900) === 'portrait' && L(700, 900) === 'portrait' && L(+sitePhone + 1, 900) === 'desktop' && L(768, 1024) === 'desktop')
 
   // ── detents: per panel, this session first, then storage, else the default
   forgetDetents()

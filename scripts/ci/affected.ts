@@ -42,7 +42,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['scripts/site/preload.ts', ALL], ['scripts/site/chunk-graph.ts', ALL],
 
   // site areas
-  ['src/components/editor/**', ['editor', 'editor-phone', 'break-ui']],
+  ['src/components/editor/**', ['editor', 'editor-phone', 'break-ui', 'layout']],
   ['src/components/studio/**', ['editor', 'editor-phone']],
   ['src/components/dwitter/**', ['editor', 'ir-worker']],
   ['src/spec/**', ['editor', 'editor-phone', 'ir-worker']],

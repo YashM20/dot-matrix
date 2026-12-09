@@ -9,13 +9,17 @@ import type { Guide } from './select'
 import type { RightTab, Sheet } from './store'
 
 // ── layout ─────────────────────────────────────────────────────────────────
-/** The phone layout: narrow, or short and not wide (a phone on its side: 844×390, 932×430). */
-export const PHONE_QUERY = '(max-width: 640px), (max-height: 500px) and (max-width: 960px)'
+/**
+ * The phone layout: narrow, or short and not wide (a phone on its side: 844×390, 932×430). Narrow is the site's own
+ * phone width (src/site/mobile/phone.css, 760 px): between 641 and 760 px the desktop editor sat under the site's
+ * phone tab bar and its top bar ran out of room (#186).
+ */
+export const PHONE_QUERY = '(max-width: 760px), (max-height: 500px) and (max-width: 960px)'
 export const LANDSCAPE_QUERY = '(orientation: landscape)'
 export type Layout = 'desktop' | 'portrait' | 'landscape'
 /** What `PHONE_QUERY` and `LANDSCAPE_QUERY` decide for a `w`×`h` viewport (the Node checks pin the two together). */
 export function layoutFor(w: number, h: number): Layout {
-  if (!(w <= 640 || (h <= 500 && w <= 960))) return 'desktop'
+  if (!(w <= 760 || (h <= 500 && w <= 960))) return 'desktop'
   return w > h ? 'landscape' : 'portrait'
 }
 export const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches
