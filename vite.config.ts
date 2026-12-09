@@ -10,6 +10,7 @@ import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
 import { releases } from './src/changelog.ts'
 import { tagSince } from './src/widgets/fresh.ts'
+import { essayText } from './src/essay/text.ts'
 
 /**
  * After a production build: OG images + per-board crawler pages (scripts/site/postbuild.ts), then the SEO step
@@ -51,7 +52,7 @@ function mainThreadOnly(stubs: Record<string, string>): Plugin {
  * and which hero images exist in public/og/blog/ with their alt text. The posts' text stays out of the index chunk.
  */
 function blogMeta(): Plugin {
-  const ID = 'virtual:blog-meta', RID = '\0' + ID, DOCS = 'docs/blog', OG = 'public/og/blog', ESSAY = 'src/essay/Essay.tsx', ESSAY_SLUG = 'dot-matrix-essay'
+  const ID = 'virtual:blog-meta', RID = '\0' + ID, DOCS = 'docs/blog', OG = 'public/og/blog', ESSAY_SLUG = 'dot-matrix-essay'
   const count = (s: string) => s.match(/[A-Za-z0-9][\w'’.-]*/g)?.length ?? 0
   return {
     name: 'blog-meta',
@@ -64,9 +65,10 @@ function blogMeta(): Plugin {
         this.addWatchFile(resolve(DOCS, f)) // absolute: a relative Windows path reached import analysis as an import
         words[f.slice(0, -3)] = count(readFileSync(join(DOCS, f), 'utf8').replace(/```[\s\S]*?```/g, '').replace(/<!--[\s\S]*?-->/g, ''))
       }
-      // the essay's visible text: its JSX after the component starts, tags and `{…}` expressions removed
-      const tsx = readFileSync(ESSAY, 'utf8')
-      words[ESSAY_SLUG] = count(tsx.slice(tsx.indexOf('export function Essay')).replace(/<[^>]*>/g, ' ').replace(/\{[^{}]*\}/g, ' '))
+      // the essay's words (src/essay/text.ts, the one source of its page and its static HTML); the board count is one
+      // word whatever it is, and the MAKE sentence a dozen, so neither moves the reading time (the config imports it, so
+      // a change shows after a dev-server restart)
+      words[ESSAY_SLUG] = count(essayText(0, false))
       const alt: Record<string, unknown> = existsSync(join(OG, 'alt.json')) ? JSON.parse(readFileSync(join(OG, 'alt.json'), 'utf8')) : {}
       for (const f of existsSync(OG) ? readdirSync(OG) : []) {
         const slug = /^(.+)-hero\.png$/.exec(f)?.[1]

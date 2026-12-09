@@ -52,7 +52,13 @@ export function nextRead(slug: string, posts: readonly PostInfo[] = POSTS): Post
 /** The post that explains a board (its `boards` field), if one does. */
 export const postForBoard = (board: string, posts: readonly PostInfo[] = POSTS): PostInfo | undefined => posts.find(p => p.boards?.includes(board))
 /** The index page's own meta (title, description; its images are `public/og/blog/blog-*`). */
-export const BLOG = { slug: 'blog', title: 'Blog · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
+export const BLOG = { slug: 'blog', title: 'Blog: Dot-Matrix Essays, Tutorials and Guides · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
+/**
+ * A post's `<title>` (#540): its title, then `Blog · Matrix`, the one suffix every page shares. A title too short to fill
+ * 30 characters that way gets its longer name here (seo-check wants 30 to 65).
+ */
+const LONGER: Readonly<Record<string, string>> = { 'living-matter': 'Living matter: ripples, koi and lit materials' }
+export const postSearchTitle = (p: Pick<PostInfo, 'slug' | 'title'>): string => `${LONGER[p.slug] ?? p.title} · Blog · Matrix`
 /** Images by convention (`scripts/og-blog.ts` draws them): the hero at the top of a post and on the index, the social card. */
 export const heroImage = (slug: string): string => `/og/blog/${slug}-hero.png`
 export const socialImage = (slug: string): string => `/og/blog/${slug}-social.png`
