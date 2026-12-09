@@ -138,7 +138,7 @@ export function blogPostChecks(assert: Assert) {
   const alts = JSON.parse(readFileSync('public/og/blog/alt.json', 'utf8')) as Record<string, { hero?: string; social?: string }>
   const noArt = ALL_POSTS.map(p => p.slug)
     .filter(s => !existsSync(`public/og/blog/${s}-social.png`) || !existsSync(`public/og/blog/${s}-hero.png`) || !alts[s]?.social || !alts[s]?.hero)
-  assert('blog: every post, flagged ones too, has a social image and hero with alt text in public/og/blog (run scripts/og-blog.ts)', !noArt.length, noArt.join(', '))
+  assert('blog: every post, flagged ones too, has a social image and hero with alt text in public/og/blog (add the post to ART in scripts/og-blog.ts, then run it)', !noArt.length, noArt.join(', '))
   const gated = POSTS.filter(p => p.flag && !flag(p.flag)).map(p => p.slug)
   assert(`blog: a post behind a flag that is off stays out of the list (MAKE is ${flag('make') ? 'on' : 'off'} here)`, !gated.length && POSTS.some(p => p.slug === 'make-your-first-card') === flag('make'), gated.join(', '))
 }
