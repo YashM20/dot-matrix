@@ -27,7 +27,7 @@ const isTabbed = () => tabbed
  * so the first view ships prose and the title and nothing else. The placeholder keeps the figure's box (no layout
  * shift). Once mounted it stays mounted; off-screen animated cards pause themselves.
  */
-export function Figure({ id, body: Body, caption, wide, minHeight = 320, label = id }: {
+export function Figure({ id, body: Body, caption, wide, minHeight = 320, label = id, wait }: {
   id: string
   /** The name in the caption's "FIG 01 · NAME" (default: the id; a page with many figures of one kind keeps ids unique). */
   label?: string
@@ -36,6 +36,8 @@ export function Figure({ id, body: Body, caption, wide, minHeight = 320, label =
   caption?: ReactNode
   wide?: boolean
   minHeight?: number
+  /** What the box shows until the figure draws, when the figure knows its own size (it replaces `minHeight`). */
+  wait?: ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
   const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
@@ -50,8 +52,8 @@ export function Figure({ id, body: Body, caption, wide, minHeight = 320, label =
   useEffect(() => { if (near) (window.essayMounted = window.essayMounted ?? []).push(id) }, [near, id])
   return (
     <figure ref={ref} id={`fig-${id}`} className={`fig${wide ? ' fig--wide' : ''}`} data-fig={id} data-mounted={near ? '1' : '0'}>
-      <div className="fig-body" style={near ? undefined : { minHeight }}>
-        {near ? <Suspense fallback={<div className="fig-wait" style={{ minHeight }} aria-hidden="true" />}><Body /></Suspense> : <div className="fig-wait" aria-hidden="true" />}
+      <div className="fig-body" style={near || wait ? undefined : { minHeight }}>
+        {near ? <Suspense fallback={wait ?? <div className="fig-wait" style={{ minHeight }} aria-hidden="true" />}><Body /></Suspense> : wait ?? <div className="fig-wait" aria-hidden="true" />}
       </div>
       {caption && <figcaption data-fig={label}>{caption}</figcaption>}
     </figure>

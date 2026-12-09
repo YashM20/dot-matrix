@@ -5,7 +5,8 @@
  * file, a post behind a release flag stays out of the list while the flag is off, and the essay CSS (the blog's too) hides
  * the native range thumbs of card controls, and the index shows every post's card as still PNGs of the recorded size,
  * drawn from the card's current golden (no live card on `/blog/`, #540), no two posts share a thumbnail, and the
- * faster-ci figures (#554) are wired and drawn inside their grids in glyphs the font has. On its own:
+ * faster-ci figures (#554) are wired and drawn inside their grids in glyphs the font has, wide and narrow (a phone's
+ * layout) with no word over another, and hold their grid's ratio while they load. On its own:
  * `npx tsx scripts/verify/blog-posts.ts`.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -20,6 +21,9 @@ import { knowsCard } from '../../src/blog/cards'
 import { flag } from '../../src/site/flags'
 import { checker, type Assert } from '../lib/check'
 import { CI_FIGURES } from '../../src/blog/ci-figures'
+import { CI_SHAPES, NARROW_BELOW, type CiFigureId } from '../../src/blog/ci-shapes'
+import { figureBody } from '../../src/blog/figures'
+import { textSize } from '../../src/engine/layout'
 import { bitmapFont } from '../../src/engine/fields/bitmapFont'
 
 const DIR = 'docs/blog'
@@ -95,21 +99,46 @@ export function blogPostChecks(assert: Assert) {
   // #554: the faster-ci draft reused the engine tutorial's clock; each post has a picture of its own
   const thumbs = ALL_POSTS.map(p => p.thumb), shared = ALL_POSTS.filter((p, i) => thumbs.indexOf(p.thumb) !== i).map(p => `${p.slug} (${p.thumb})`)
   assert('blog: no two posts share an index thumbnail', !shared.length, shared.join(', '))
-  // the faster-ci figures: each diagram note has its figure in figures.tsx, and each figure keeps its dots on the grid
+  // the faster-ci figures: each diagram note has its figure and its loading box in figures.tsx, and each figure, wide
+  // and narrow, keeps its dots on the grid and its words inside it, none on top of another
   const ciNotes = parse(readFileSync(`${DIR}/faster-ci.md`, 'utf8')).flatMap(b => (b.t === 'visual' && b.kind === 'diagram' ? [b.what] : []))
-  const figTsx = readFileSync('src/blog/figures.tsx', 'utf8'), offGrid: string[] = []
-  for (const [id, make] of Object.entries(CI_FIGURES)) {
-    const { grid, layers, label } = make()
-    if (!label) offGrid.push(`${id}: no label`)
+  const offGrid: string[] = [], overlap: string[] = []
+  for (const [id, make] of Object.entries(CI_FIGURES)) for (const narrow of [false, true]) {
+    const { grid, layers, label } = make(narrow), at = `${id}${narrow ? ' (narrow)' : ''}`, boxes: [string, number, number, number, number][] = []
+    if (!label) offGrid.push(`${at}: no label`)
     for (const l of layers) {
       const out = (l.sites ?? []).filter(([x, y]) => x < 0 || y < 0 || x > grid.cols - 1 || y > grid.rows - 1)
-      if (out.length) offGrid.push(`${id}: ${out.length} sites off the ${grid.cols}×${grid.rows} grid`)
+      if (out.length) offGrid.push(`${at}: ${out.length} sites off the ${grid.cols}×${grid.rows} grid`)
       const text = (l.field as { text?: string }).text, gone = text ? [...text.toUpperCase()].filter(ch => !bitmapFont[ch]) : []
-      if (gone.length) offGrid.push(`${id}: "${text}" has no glyph for ${gone.join('')}`)
+      if (gone.length) offGrid.push(`${at}: "${text}" has no glyph for ${gone.join('')}`)
+      const from = (l.field as { from?: { gen: string; args: unknown[] } }).from
+      if (from?.gen !== 'text') continue
+      const [str, col, row, o] = from.args as [string, number, number, { align?: string } | undefined], [w, h] = textSize(str)
+      const left = o?.align === 'center' ? Math.round(col - w / 2) : o?.align === 'right' ? col - w + 1 : col
+      if (left < 0 || row < 0 || left + w > grid.cols || row + h > grid.rows) offGrid.push(`${at}: "${str}" runs off the ${grid.cols}×${grid.rows} grid`)
+      for (const [s2, l2, r2, x2, y2] of boxes) if (left <= x2 && l2 <= left + w - 1 && row <= y2 && r2 <= row + h - 1) overlap.push(`${at}: "${str}" on "${s2}"`)
+      boxes.push([str, left, row, left + w - 1, row + h - 1])
     }
   }
-  assert('blog: every faster-ci diagram note has its CI figure wired in figures.tsx, drawn on its grid in glyphs the font has',
-    ciNotes.length === 3 && ciNotes.every(w => w in CI_FIGURES && figTsx.includes(`'${w}'`)) && !offGrid.length, [...ciNotes, ...offGrid].join('; '))
+  assert('blog: every faster-ci diagram note has its CI figure and loading box wired in figures.tsx, drawn wide and narrow on its grid in glyphs the font has',
+    ciNotes.length === 3 && ciNotes.every(w => w in CI_FIGURES && w in CI_SHAPES && figureBody(w)) && readFileSync('src/blog/Doc.tsx', 'utf8').includes('wait={figureWait(b.what)}') && !offGrid.length, [...ciNotes, ...offGrid].join('; '))
+  assert("blog: no two words of a faster-ci figure overlap, wide or narrow (the narrow layout is a phone's, #554)", !overlap.length, overlap.join('; '))
+  // the box a figure holds while it loads is its grid's ratio, wide and narrow, so the page does not move when it draws
+  const shapeOff = Object.entries(CI_FIGURES).flatMap(([id, make]) => (['wide', 'narrow'] as const).flatMap(k => {
+    const { grid } = make(k === 'narrow'), want = CI_SHAPES[id as CiFigureId]?.[k]
+    return want?.[0] === grid.cols && want[1] === grid.rows ? [] : [`${id} ${k}: ${grid.cols}×${grid.rows}, ci-shapes.ts says ${want?.join('×') ?? 'nothing'}`]
+  }))
+  assert("blog: each faster-ci figure's loading box (CI_SHAPES in ci-shapes.ts) has its grid's size, wide and narrow", !shapeOff.length && Object.keys(CI_SHAPES).length === Object.keys(CI_FIGURES).length, shapeOff.join('; '))
+  // the narrow layout's switch: FigCi measures the stage against NARROW_BELOW, blog.css flips the box's ratio at the same width
+  const blogCss = readFileSync('src/blog/blog.css', 'utf8')
+  assert(`blog: blog.css flips the faster-ci box to its narrow ratio at NARROW_BELOW (${NARROW_BELOW}px), where FigCi draws the narrow layout`,
+    blogCss.includes(`@container ci (width < ${NARROW_BELOW}px) { .ci-stage { aspect-ratio: var(--ci-narrow) } }`) && /\.ci-panel \{ container: ci \/ inline-size \}/.test(blogCss))
+  // the social card and hero (scripts/og-blog.ts) for every post that ships, and for the faster-ci draft, so its link
+  // previews are ready the day its flag goes on (og-blog.ts drew only the posts the build shows, #554)
+  const alts = JSON.parse(readFileSync('public/og/blog/alt.json', 'utf8')) as Record<string, { hero?: string; social?: string }>
+  const noArt = ALL_POSTS.filter(p => !p.flag || p.slug === 'faster-ci').map(p => p.slug)
+    .filter(s => !existsSync(`public/og/blog/${s}-social.png`) || !existsSync(`public/og/blog/${s}-hero.png`) || !alts[s]?.social || !alts[s]?.hero)
+  assert('blog: every listed post and the faster-ci draft have a social image and hero with alt text in public/og/blog (run scripts/og-blog.ts)', !noArt.length, noArt.join(', '))
   const gated = POSTS.filter(p => p.flag && !flag(p.flag)).map(p => p.slug)
   assert(`blog: a post behind a flag that is off stays out of the list (MAKE is ${flag('make') ? 'on' : 'off'} here)`, !gated.length && POSTS.some(p => p.slug === 'make-your-first-card') === flag('make'), gated.join(', '))
 }

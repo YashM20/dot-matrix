@@ -73,6 +73,12 @@
 .post-todo-what { font: 600 var(--fs-title-20)/var(--lh-snug) var(--mono); color: var(--value) }
 .post-todo-note { font: var(--fs-label-12) var(--mono); color: var(--mute) }
 
+/* the faster-ci figures (#554, src/blog/ci-shell.tsx, ci-shapes.ts): the stage holds its grid's ratio before the figure draws, and
+   flips to the narrow layout's ratio under the width where FigCi draws that layout (NARROW_BELOW, 480 px) */
+.ci-panel { container: ci / inline-size }
+.ci-stage { aspect-ratio: var(--ci-wide) }
+@container ci (width < 480px) { .ci-stage { aspect-ratio: var(--ci-narrow) } }
+
 /* the index: one tile per post, the thumbnail a still picture of it, the whole tile its link */
 .post-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5) }
 .post-tile { position: relative; display: grid; grid-template-columns: 200px 1fr; gap: var(--space-5); align-items: center; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface) }
