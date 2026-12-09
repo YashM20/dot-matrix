@@ -29,6 +29,7 @@ import { viewFromUrl } from '../../src/site/views'
 import { ESSAY_SLUG, FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
 import { ESSAY_SECTIONS } from '../../src/essay/text'
 import { boardIntros, introPost } from '../../src/widgets/intros'
+import { tryLine } from '../../src/widgets/try'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
@@ -154,16 +155,20 @@ const boardGaps = boardIds.flatMap(id => {
 assert(`seo: all ${boardIds.length} board pages carry their h1, blurb and a link to every card in the root`, !boardGaps.length, boardGaps.slice(0, 6).join('; '))
 const widgetGaps = widgets.filter(w => [`widget/${w.slug}`, `widget/${w.uid}`, w.uid].some(d => { const b = rootBlock(read(`${d}/index.html`), 'root'); return !b.includes('<h1>') || !b.includes(`href="/${w.board}/"`) })).map(w => w.slug)
 assert(`seo: all ${widgets.length * 3} widget pages carry the card's h1 and a link to its board`, !widgetGaps.length, widgetGaps.slice(0, 6).join(', '))
-// #540 Phase B item 14: a card page's static block mirrors what the page shows (blurb, facts, sideways links), so it is
-// never a thin page. The plan's target is 80 words; the page shows about 55 to 100 today, so the floor holds the
-// current level until card pages show more text of their own (only then raise CARD_WORDS toward CARD_WORDS_GOAL).
+// #540 Phase B item 14: a card page's static block mirrors what the page shows (blurb, facts, sideways links, and the
+// Try line of a card you can play with, src/widgets/try.ts), so it is never a thin page. The plan's target is 80 words.
+// A card with a Try line reaches it (91 words or more at #540's Try lines); a card without one shows 53 to about 100,
+// so CARD_WORDS holds that minimum until those pages show more text of their own.
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&[#\w]+;/g, ' ').match(/[A-Za-z0-9][\w'’.-]*/g)?.length ?? 0
 const internal = (html: string) => [...html.matchAll(/href="\/(?!\/)[^"]*"/g)].length
-const CARD_WORDS = 50, CARD_WORDS_GOAL = 80, CARD_LINKS = 6
-const cardStats = widgets.map(w => { const b = rootBlock(read(`widget/${w.slug}/index.html`), 'root'); return { slug: w.slug, words: words(b), links: internal(b) } })
+const CARD_WORDS = 53, CARD_WORDS_GOAL = 80, CARD_LINKS = 6
+const cardStats = widgets.map(w => { const b = rootBlock(read(`widget/${w.slug}/index.html`), 'root'); return { slug: w.slug, words: words(b), links: internal(b), tries: !!tryLine(w.slug) } })
 const thin = cardStats.filter(c => c.words < CARD_WORDS || c.links < CARD_LINKS)
 assert(`seo: every card page's static block has at least ${CARD_WORDS} words and ${CARD_LINKS} internal links (${cardStats.filter(c => c.words >= CARD_WORDS_GOAL).length} of ${cardStats.length} reach the ${CARD_WORDS_GOAL}-word goal)`,
   !thin.length, thin.slice(0, 6).map(c => `${c.slug}: ${c.words} words, ${c.links} links`).join('; '))
+const tryShort = cardStats.filter(c => c.tries && c.words < CARD_WORDS_GOAL)
+assert(`seo: every card page with a Try line (${cardStats.filter(c => c.tries).length}) has at least ${CARD_WORDS_GOAL} words in its static block`,
+  !tryShort.length, tryShort.slice(0, 6).map(c => `${c.slug}: ${c.words} words`).join('; '))
 // #540 Phase B item 9: every board page's static block carries its intro (src/widgets/intros.ts): at least 60 words,
 // a link to the related board and to the post that explains the board
 const INTRO_WORDS = 60

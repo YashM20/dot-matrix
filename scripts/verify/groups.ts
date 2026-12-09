@@ -213,6 +213,8 @@ export const groups: Group[] = [
   { name: 'blog-posts', run: async a => (await import('./blog-posts')).blogPostChecks(a) },
   // card page links (#540): previous / next / related, the same picks in the app and the static block for every card
   { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
+  // card Try lines (#540): every card you can play with has one, the same on the card page and in the static block
+  { name: 'card-try', run: async a => (await import('./card-try')).cardTryChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives
