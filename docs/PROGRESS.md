@@ -4,21 +4,21 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-04)
+## Live run state: resume here (updated 2026-12-09)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per line of the checkpoint's tracking issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, the tracking issue, issue comments) is the source of truth.
 
-**Now: 0.21 is published (2026-12-04), and the breather is on.** Apart from the three lanes already running (below), nothing new starts until the owner picks what comes next. 0.21 is a release between checkpoints, with no milestone: six card ideas from Backlog, PINBALL on ARCADE (#463), the OPTICS board (#459), X-RAY BELT on MOSAIC (#461, with its fidelity pass #506), SUMMER CROSSING on FRAMES (#458), CROWD on KINETIC (#460) and MOUNTAIN TRAIL on WORLD (#465), plus card tags (#498), the FRAMES phone export and X-ray tip fix (#502) and the wallpaper probe fix (#501). It is in `CHANGELOG.md` and the LOG tab, and its six cards carry NEW tags.
+**Now: 0.22 is published (2026-12-09), and the breather is on.** Nothing new starts until the owner picks what comes next. Milestone `0.22 · Cards, polish and checks` closed with 37 issues: seven new cards (the DESK printer #464, LOCK-ON #462, LIFT, GALTON, WIND TUNNEL, SECTOR LIGHT and AURORA), five reworks, the quality-of-life pass (#579), and CI cut from 8 to 12 minutes to about 90 s (#544, written up in the faster-ci post, #554). The release also carries #540 Phases A and B: real 404s, crawlable links, card links and breadcrumbs, the essay's full text, descriptive titles, an intro on every board, a registry guide post and `seo-check.ts` floors.
 
-**Before that:** CP8 · 0.20 · Play, live data and guides was published on 2026-12-02 (`CHANGELOG.md` 0.20).
+**Before that:** 0.21 was published on 2026-12-04, between checkpoints (`CHANGELOG.md` 0.21).
 
 **What's next:**
 - **The owner picks what comes next** at this breather, from Backlog and the parked milestones. No CP9 is planned yet.
-- **In flight for 0.22, outside the release:** the last two card ideas, the dot-matrix printer (#464) and the mecha HUD lock-on (#462), and the SQUARES AMMANN frame budget (#434). Their cards go under `'0.22'` in `src/widgets/fresh.ts`.
-- **Backlog**, by priority. Plan and exit criteria: `docs/CHECKPOINTS.md`.
+- **#540 Phase C** stays open in `SEO and discovery`: Search Console and Bing (owner login), and card pages raised toward 80 words. The card floor in `seo-check.ts` is 50 today, because card pages need more visible text before it can rise.
+- **Moved to Backlog at this release:** #434 (the SQUARES split fill stays off: it moved edge pixels by up to 50 levels, and the issue asks for none). #347 waits for analytics. CI follow-ups #558, #559 and #563 are later.
 
-**Closed milestones:** CP1 to CP7. "Tixy gallery" and "Next phases" were reopened on Nov 16 as parked theme milestones (`docs/CHECKPOINTS.md`). CP1 to CP8 shipped as 0.13 to 0.20 (`CHANGELOG.md`), and 0.21 shipped between checkpoints; CP8 closes with its milestone after the breather.
+**Closed milestones:** CP1 to CP7, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`). CP1 to CP8 shipped as 0.13 to 0.20 (`CHANGELOG.md`); 0.21 and 0.22 followed.
 
 **Defaults on main:** MAKE, LAB and X-ray are off; likes (#169, #176) and opt-in PostHog analytics (#171) are on. The like button stays hidden while the likes API answers 404, and analytics needs `VITE_POSTHOG_PROJECT_TOKEN`. Trusted Types stays Report-Only, because the BotID challenge script writes a plain string to `srcdoc`. CI runs four parallel jobs behind the required `check + build` gate; PR pushes also run the affected browser probes (`docs/HARNESS.md`).
 
@@ -27,7 +27,8 @@
 **Waiting on the owner:**
 - #12: keep, slim or remove the device and hardware export.
 - #52: the permission request to the tixy maintainer (it blocks the ports).
-- What comes after 0.21.
+- #540 item 13: Search Console and Bing setup (needs the owner's login).
+- What comes after 0.22.
 
 The worktree rules (junction-safe cleanup) are in `docs/CHECKPOINTS.md`.
 
