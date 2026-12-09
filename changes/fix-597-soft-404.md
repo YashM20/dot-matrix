@@ -1,2 +1,0 @@
-visitor: A short card link that does not exist now opens the Not Found page instead of the home page, and draft blog posts stay out of search.
-engineering: The /<uid> rewrite in vercel.json now goes to the card's own built page, so an unknown id gets the 404 page; blog.html (where a hidden post falls back) is noindex; scripts/site/short-links.ts checks every id in ids.json and 800 unknown ones without a build (#597).

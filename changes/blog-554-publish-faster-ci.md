@@ -1,2 +1,0 @@
-visitor: A new post on the blog, Faster CI on free runners, shows how a full CI run on this site went from 3 to 7 minutes to about 90 s, and what did not work.
-engineering: The faster-ci post leaves the draftposts flag and is listed, dated 2026-12-09, with its numbers checked against main's runs and the dist cache (#601) moved from the plan to what landed; the essay-phone probe opens it with no flag set, and vercel.json stops sending it to blog.html (#554).

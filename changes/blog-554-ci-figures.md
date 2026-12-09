@@ -1,2 +1,0 @@
-visitor: none
-engineering: The faster-ci draft post (#554, behind the draftposts flag) gets its own index picture, the MICRO UI timer, and three still charts drawn by the engine from the post's own numbers: wall time per workflow before and after, when the probe shards finish, and the CI jobs on one time axis. They load lazily from src/blog/FigCi.tsx, and the blog check now fails when two posts share a picture or a faster-ci figure note has no figure.

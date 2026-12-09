@@ -1,2 +1,0 @@
-visitor: none
-engineering: widgetIndex derives every card's facts inside atPinnedClock (scripts/lib/freeze.ts: the goldens' 2026-01-01 09:41 with UTC as local time), so dist/widgets.json comes out the same at every build and the nightly dist compare stops failing; deriveWidgetMeta stays unpinned for the widget page and now draws as a pure draw; the new widget-index verify group builds the index under two clocks, random streams, performance.now() offsets and time zones and fails on any difference (#603).
