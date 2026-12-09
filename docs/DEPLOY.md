@@ -133,7 +133,7 @@ The `check + build` job passes when jobs 1 to 6 pass. The `main` ruleset require
 
 ## Vercel project settings
 - **Framework:** Vite.
-- **Build command:** `pnpm build`.
+- **Build command:** `pnpm mcp:bundle && pnpm build` (from `vercel.json`). `pnpm mcp:bundle` builds the hosted MCP server's bundle for `api/mcp.ts` (`docs/MCP-APP.md` › Hosted endpoint).
 - **Output:** `dist`.
 - **Install command:** Vercel's default, which uses pnpm because `pnpm-lock.yaml` is present.
 

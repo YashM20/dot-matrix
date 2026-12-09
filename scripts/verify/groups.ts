@@ -171,6 +171,8 @@ export const groups: Group[] = [
   { name: 'appstate', run: async a => (await import('./appstate')).appStateChecks(a) },
   // LIKES (#169) the likes API on the in-memory store: limits, holds, bursts, cookies, forget, budget, the function bundle
   { name: 'likes', run: async a => (await import('../likes/checks')).likesChecks(a) },
+  // the hosted MCP endpoint (/mcp): per-network and daily limits, the shared Upstash budget, the vercel.json wiring
+  { name: 'mcp-limit', run: async a => (await import('./mcp-limit')).mcpLimitChecks(a) },
   // SHARE S0) widget uids, metadata and URLs (docs/SHARE-PLAN.md §3)
   { name: 'share', ms: 2800, run: async a => (await import('../widgets/checks')).shareChecks(a) },
   // the widget index (#603): dist/widgets.json the same under any wall clock, random stream or time zone

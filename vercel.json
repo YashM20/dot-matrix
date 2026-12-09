@@ -1,10 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "pnpm build",
+  "buildCommand": "pnpm mcp:bundle && pnpm build",
   "outputDirectory": "dist",
   "regions": ["iad1"],
   "git": { "deploymentEnabled": { "**": false, "main": true } },
+  "functions": { "api/mcp.ts": { "maxDuration": 30 } },
   "crons": [{ "path": "/api/likes/cron", "schedule": "17 4 * * *" }],
   "redirects": [
     { "source": "/essay", "destination": "/blog/dot-matrix-essay/", "permanent": true },
@@ -72,6 +73,8 @@
     { "source": "/browse/", "destination": "/", "permanent": true }
   ],
   "rewrites": [
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/mcp/", "destination": "/api/mcp" },
     { "source": "/ingest/static/:path*", "destination": "https://us-assets.i.posthog.com/static/:path*" },
     { "source": "/ingest/:path*", "destination": "https://us.i.posthog.com/:path*" },
     { "source": "/blog", "destination": "/blog/index.html" },

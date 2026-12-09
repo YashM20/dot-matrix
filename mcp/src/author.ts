@@ -3,6 +3,8 @@
  * refine_card, record_verdict, push_to_device. The logic lives in `scripts/author/` (headless,
  * Node built-ins only); this file is the MCP surface. No LLM is called here: the host model is the
  * critic, it reads renders + scores and steers `refine_card` with `feedback`.
+ * `{ remote: true }` (the hosted server) leaves out record_verdict and push_to_device, never reads the local
+ * like/kill history, and lowers the caps in `CAPS`.
  *
  * TODO(spec v1): accept a card spec v1 document (`src/spec`, landed in P6-A) as the card input; for
  * now a card is `{ id }` (any preset) or `{ ir, grid?, lattice?, tone?, accent?, … }`.
@@ -52,11 +54,16 @@ function preference(key: string) {
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 
-export function registerAuthorTools(server: McpServer) {
+/** Upper bounds per server kind: the hosted one runs on shared compute, so a call stays a few seconds at most. */
+export const CAPS = { local: { px: 4, rounds: 12 }, remote: { px: 2, rounds: 4 } } as const
+
+export function registerAuthorTools(server: McpServer, opts: { remote?: boolean } = {}) {
+  const cap = opts.remote ? CAPS.remote : CAPS.local
+  const prefer = (key: string) => (opts.remote ? undefined : preference(key))
   server.registerTool('render_card', {
     title: 'Render card',
     description: 'Render a Dot/480 card headlessly to PNG: a preset `{ id }` or an authored Field IR card `{ ir, grid?, lattice?, tone?, accent?, … }`. Returns the image plus a text description. Use it to look at what you authored before scoring or refining.',
-    inputSchema: cardInput.extend({ t: z.number().min(0).max(3600).optional().describe('Time in seconds, default 0'), px: z.number().int().min(1).max(4).optional().describe('Output px per CSS px, default 2') }),
+    inputSchema: cardInput.extend({ t: z.number().min(0).max(3600).optional().describe('Time in seconds, default 0'), px: z.number().int().min(1).max(cap.px).optional().describe('Output px per CSS px, default 2') }),
     annotations: { readOnlyHint: true },
   }, async (a): Promise<CallToolResult> => {
     try {
@@ -74,7 +81,7 @@ export function registerAuthorTools(server: McpServer) {
     annotations: { readOnlyHint: true },
   }, async (a): Promise<CallToolResult> => {
     try {
-      const { key, preset } = resolveCard(toRef(a)), s = scoreAuthored(preset), pref = preference(key)
+      const { key, preset } = resolveCard(toRef(a)), s = scoreAuthored(preset), pref = prefer(key)
       const lines = s.gates.map(g => `${g.pass ? 'ok  ' : 'FAIL'} ${g.id} ${g.name}: ${g.value} (want ${g.want})`)
       const head = `${key}: ${s.passed}/${s.total} gates${s.pass ? ' — PASS' : ''}`
       const prefLine = pref ? `\npreference: ${pref.rank ? `rank ${pref.rank}/${pref.of}` : `unranked (${pref.of} cards in history)`}; liked ${pref.exemplars.like.join(', ') || '-'}; killed ${pref.exemplars.kill.join(', ') || '-'}` : ''
@@ -86,7 +93,7 @@ export function registerAuthorTools(server: McpServer) {
   server.registerTool('refine_card', {
     title: 'Refine card',
     description: 'Run the deterministic local refinement loop on an IR card: render → score → rule-based revisions for the failing gates (snap/raise lattice, shrink accent area, raise contrast, adjust level, slow time) → re-score; a round is kept only if it scores better. Stops at the gate or after `rounds`. Returns every round. There is no model inside: you are the critic — pass your critique as `feedback` (keywords like "more contrast", "less red", "bigger dots", "too busy", "flicker") and call again.',
-    inputSchema: z.object({ ...irFields, feedback: z.string().max(2000).optional(), rounds: z.number().int().min(0).max(12).optional().describe('Max rounds, default 4') }),
+    inputSchema: z.object({ ...irFields, feedback: z.string().max(2000).optional(), rounds: z.number().int().min(0).max(cap.rounds).optional().describe('Max rounds, default 4') }),
   }, async (a): Promise<CallToolResult> => {
     try {
       const { feedback, rounds, ...card } = a
@@ -95,6 +102,8 @@ export function registerAuthorTools(server: McpServer) {
       return text(`stopped: ${r.stopped}\n${lines.join('\n')}\nfinal card: ${JSON.stringify(r.card)}`, { stopped: r.stopped, rounds: r.rounds, card: r.card, passed: r.score.passed, total: r.score.total, pass: r.score.pass })
     } catch (e) { return fail(e) }
   })
+
+  if (opts.remote) return
 
   server.registerTool('record_verdict', {
     title: 'Record verdict',

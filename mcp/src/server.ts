@@ -4,6 +4,8 @@
  *   describe_board({ id })             — any board or card as text (engine `describe` / `describeBoard`)
  * Authoring tools (render_card, score_card, refine_card, record_verdict, push_to_device): `./author.ts`.
  * The agent never draws: it sends a state from the closed `HEARTBEAT` vocabulary, the card does the rest.
+ * `createServer({ remote: true })` is the hosted variant (`./http.ts`): no tools that write files or reach a
+ * device, lower caps, and no state kept between requests.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -26,8 +28,16 @@ export function viewHtml(): string {
 
 const text = (s: string, structuredContent?: Record<string, unknown>): CallToolResult => ({ content: [{ type: 'text', text: s }], ...(structuredContent && { structuredContent }) })
 
-export function createServer(): McpServer {
-  const server = new McpServer({ name: 'dot-matrix', version: '0.1.0' })
+export interface ServerOptions {
+  /** The hosted server: drops record_verdict and push_to_device and lowers the render and refine caps. */
+  remote?: boolean
+  /** The card HTML. Default: read `dist/heartbeat.html`. The hosted bundle passes the inlined copy. */
+  viewHtml?: () => string
+}
+
+export function createServer(opts: ServerOptions = {}): McpServer {
+  const html = opts.viewHtml ?? viewHtml
+  const server = new McpServer({ name: 'dot-matrix', version: '0.2.0' })
   // the latest state, so `describe_board({ id: 'hb-live' })` reads what the inline card shows
   let current: { state: HeartbeatState; label?: string } = { state: 'thinking' }
 
@@ -53,12 +63,12 @@ export function createServer(): McpServer {
     // no external origins at all: the default (empty) connect/resource domains are what we want
     _meta: { ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [] } } },
   }, async (): Promise<ReadResourceResult> => ({
-    contents: [{ uri: HEARTBEAT_URI, mimeType: RESOURCE_MIME_TYPE, text: viewHtml() }],
+    contents: [{ uri: HEARTBEAT_URI, mimeType: RESOURCE_MIME_TYPE, text: html() }],
   }))
 
   server.registerTool('describe_board', {
     title: 'Describe board',
-    description: `Read a Dot/480 board or card as text: state, data, controls and the strings it shows. Board ids: ${boards.map(b => b.id).join(', ')}; any card id (e.g. hb-agent) or "hb-live" (the agent heartbeat card).`,
+    description: `Read a Dot/480 board or card as text: state, data, controls and the strings it shows. Board ids: ${boards.map(b => b.id).join(', ')}; any card id (e.g. hb-agent) or "hb-live" (the agent heartbeat card${opts.remote ? ', in its default state: the hosted server keeps no state between calls' : ''}).`,
     inputSchema: z.object({ id: z.string().describe('Board id, card id, or "hb-live"') }),
     annotations: { readOnlyHint: true },
   }, async ({ id }): Promise<CallToolResult> => {
@@ -73,6 +83,6 @@ export function createServer(): McpServer {
     return { isError: true, content: [{ type: 'text', text: `Unknown board or card "${id}". Boards: ${boards.map(b => b.id).join(', ')}` }] }
   })
 
-  registerAuthorTools(server)
+  registerAuthorTools(server, { remote: opts.remote })
   return server
 }

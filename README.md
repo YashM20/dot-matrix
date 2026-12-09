@@ -168,12 +168,41 @@ Old links keep working: renamed boards resolve through `boardAliases` in `src/wi
 | `src/widgets/` | The cards (`boards/<board>.ts`), the board manifest and the card descriptions |
 | `src/components/` | The React app: boards, ALL (every card), the picker, the MAKE editor, the palette, the shell and the skins |
 | `src/site/`, `src/data/`, `src/blog/`, `src/essay/` | Page meta and URLs, themes, live data sources, the blog and the essay |
-| `api/` | Vercel Functions for likes (`docs/DEPLOY.md` › Likes) |
+| `api/` | Vercel Functions for likes (`docs/DEPLOY.md` › Likes) and the hosted MCP server (`api/mcp.ts`) |
 | `scripts/` | Checks, goldens, snapshots, the size budget, the post-build step and the headless browser probes |
 | `registry.json`, `registry/` | The shadcn registry served at `/r/`: card components for other React projects ([docs/REGISTRY.md](docs/REGISTRY.md)) |
-| `packages/`, `mcp/`, `targets/` | Kept but not published: the core, element and React packages, an MCP app and device senders |
+| `mcp/` | The MCP server: hosted at `/mcp`, or run it locally over stdio ([docs/MCP-APP.md](docs/MCP-APP.md)) |
+| `packages/`, `targets/` | Kept but not published: the core, element and React packages and device senders |
 
 </details>
+
+## Use it from an AI app
+
+The site runs an MCP server at `https://matrix.reactopia.me/mcp`. Add that address to an AI app as a remote MCP server, and the model can render any card to a PNG, score and refine cards it writes in Field IR, read a board as text, and show its own status as a living Heartbeat card. There is no sign-in.
+
+| App | How |
+|---|---|
+| Claude (web, desktop, mobile) | Settings › Connectors › Add custom connector, then paste the address |
+| Claude Code | `claude mcp add --transport http dot-matrix https://matrix.reactopia.me/mcp` |
+| ChatGPT | Turn on Developer mode in Settings › Apps & Connectors › Advanced, then create a connector with the address |
+| Cursor | In `~/.cursor/mcp.json`: `{ "mcpServers": { "dot-matrix": { "url": "https://matrix.reactopia.me/mcp" } } }` |
+| VS Code | `code --add-mcp '{"name":"dot-matrix","type":"http","url":"https://matrix.reactopia.me/mcp"}'` |
+| Windsurf | In `~/.codeium/windsurf/mcp_config.json`: `{ "mcpServers": { "dot-matrix": { "serverUrl": "https://matrix.reactopia.me/mcp" } } }` |
+| Codex CLI | `codex mcp add dot-matrix --url https://matrix.reactopia.me/mcp` |
+| Gemini CLI | `gemini mcp add --transport http dot-matrix https://matrix.reactopia.me/mcp` |
+| An app that only starts local servers | Use `npx -y mcp-remote https://matrix.reactopia.me/mcp` as the command |
+
+It's also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.YashM20/dot-matrix`.
+
+| Tool | What it does |
+|---|---|
+| `render_card` | Draws a card to a PNG: any card id, or a card you write as a Field IR program |
+| `score_card` | Checks a card against the design gates: dot size, the one red accent, the lattice sizes, density, motion |
+| `refine_card` | Runs up to 4 rounds of fixes on a Field IR card and keeps a round only when its score goes up |
+| `describe_board` | Reads a board or card as text: its state and the words it shows |
+| `set_agent_state` | Sets the Heartbeat card to thinking, tool running, awaiting approval, error or done. Apps that support MCP Apps draw it inline |
+
+Each network gets 20 tool calls a minute, and the server stops for everyone after 800 calls in a day. To run it on your own computer with no limits, plus `record_verdict` (keeps your likes and kills to rank cards) and `push_to_device`, see [docs/MCP-APP.md](docs/MCP-APP.md).
 
 ## Read more
 
