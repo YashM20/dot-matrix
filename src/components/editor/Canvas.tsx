@@ -14,7 +14,7 @@
  */
 import { memo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Box, Gap, Guide } from './select'
-import { getEditor, useEditor, type Tool } from './store'
+import { getEditor, useEditor, type Camera, type Tool } from './store'
 import { EditorBoundary } from './EditorBoundary'
 import { registerFrame, useFrameLoop } from './frameLoop'
 import { frameSize, type EditorFrame } from './doc'
@@ -50,16 +50,19 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
   // the render loop (frameLoop.ts) owns the pasteboard; pointer input (gestures.ts) lights it
   const { pasteRef, pasteDirtyRef, glowRef, cueRef } = useFrameLoop(phone)
 
-  // viewport size → store (fit / reveal), and the first fit (for the layout at that moment)
-  const firstFit = useEffectEvent(() => { const s = getEditor(), first = s.h.present.frames.find(f => !f.hidden); if (s.sel.frame) s.fit([s.sel.frame], 1.5); else if (phone && first) s.fit([first.id], 1.25); else s.fit([], 1.25) })
+  // viewport size → store (fit / reveal), and the first fit. On desktop the editor settles after it mounts (it takes
+  // the window's height below the site bar, and the bar grows when the tool dock lands), so until the camera moves
+  // each new size fits again (#186): the canvas opens fitted to its frames at its final size. A phone fits once (its
+  // keyboard resizes the canvas while text is typed, and the typing code keeps the caret in view itself).
+  const firstFit = useEffectEvent(() => { const s = getEditor(), first = s.h.present.frames.find(f => !f.hidden); if (s.sel.frame) s.fit([s.sel.frame], 1.5); else if (phone && first) s.fit([first.id], 1.25); else s.fit([], 1.25); return phone ? undefined : getEditor().cam })
   useEffect(() => {
     const el = vp.current
     if (!el) return
-    let fitted = false
+    let fitted = false, auto: Camera | undefined
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect()
       getEditor().setVp(r.width, r.height); pasteDirtyRef.current = true
-      if (!fitted && r.width > 0) { fitted = true; firstFit() }
+      if (r.width > 0 && r.height > 0 && (!fitted || (auto && getEditor().cam === auto))) { fitted = true; auto = firstFit() }
     })
     ro.observe(el)
     return () => ro.disconnect()

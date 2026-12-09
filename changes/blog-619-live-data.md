@@ -1,0 +1,2 @@
+visitor: A new guide on the blog explains where the LIVE and WORLD cards get their numbers, what they show offline and how a number becomes dots.
+engineering: Guide post live-data with live-aurora, live-weather, live-contribs and world-quakes figures (src/blog/cards.ts loads the live board and the world board's quakes feed), its hero and social art in scripts/og-blog.ts, a live-aurora index thumbnail, boards live and world, and a READ_NEXT slot (#619).
