@@ -1,0 +1,2 @@
+visitor: A clock card's page now lists the same dot and layer counts on every visit, whatever the time of day.
+engineering: deriveWidgetMeta reads each card at the goldens' pinned wall clock (atPinnedClock, 2026-01-01 09:41 with UTC as local time) as a pure draw, so dist/widgets.json comes out the same at every build and the nightly dist compare stops failing; the new widget-index verify group builds the index under two clocks, random streams, performance.now() offsets and time zones and fails on any difference (#603).

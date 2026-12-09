@@ -5,7 +5,9 @@
  *   renderer) plus its uid (`src/widgets/ids.json`), board and golden hash.
  * Pure and DOM-free: the widget page derives one card in the browser, `scripts/widgets/meta.ts` derives all
  * of them at build time (`dist/widgets.json`, the prebuilt `/widget/<slug>/` pages). Its own chunk: the first
- * load never pulls it in. `scripts/verify.ts` checks every widget has a blurb and derives cleanly.
+ * load never pulls it in. The derived facts are read at the goldens' pinned wall clock (`atPinnedClock`), so a clock
+ * card's dots, layers and words come out the same at every build (#603). `scripts/verify.ts` checks every widget has
+ * a blurb and derives cleanly.
  *
  * Adding a card: add `'<slug>': ['<one line>', '<tag> <tag>']` to `cardBlurbs` (tags space-separated, lowercase).
  */
@@ -48,7 +50,7 @@ export interface WidgetMeta {
   hint?: string
   /** Live media the card can ask for. */
   media?: 'camera' | 'mic'
-  /** Visible dots in the default frame (t = 0, defaults). */
+  /** Visible dots in the default frame (t = 0, defaults, the pinned wall clock). */
   dots: number
   /** Layers in the default frame, and their kinds (`text`, `ir`, a layout generator, `lattice`, `sites`, `gpu`, `field`). */
   layerCount: number
@@ -77,15 +79,50 @@ const layerKind = (l: ReturnType<WidgetPreset['layers']>[number]): string => {
   return f.gpu ? 'gpu' : from && 'ir' in from ? 'ir' : f.text ? 'text' : from && 'gen' in from ? from.gen : l.sites ? 'sites' : l.lattice ? 'lattice' : 'field'
 }
 
+/** The wall clock the derived facts are read at: the goldens' pin (scripts/lib/freeze.ts), 2026-01-01 09:41. */
+export const PINNED_CLOCK = [2026, 0, 1, 9, 41] as const
+
+const LOCAL = ['FullYear', 'Month', 'Date', 'Day', 'Hours', 'Minutes', 'Seconds', 'Milliseconds'] as const
+
+/**
+ * Run `f` with `new Date()` and `Date.now()` pinned to `PINNED_CLOCK`, then put the real `Date` back. A clock, a date
+ * or a time-of-day scene then draws the same frame at every build, so `dist/widgets.json` is reproducible (#603).
+ * Inside, the pinned `Date` keeps UTC as its local time (local getters and setters, `new Date(y, m, …)`, the
+ * `toLocale…` strings, a `getTimezoneOffset()` of 0): the frame is the one a UTC machine draws under the goldens'
+ * `freezeWallClock`, in every time zone. Synchronous only.
+ */
+export function atPinnedClock<T>(f: () => T): T {
+  const Real = globalThis.Date, fixed = Real.UTC(...PINNED_CLOCK)
+  class Pinned extends Real {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(fixed)
+      else if (args.length > 1) super(Real.UTC(...(args as [number, number])))
+      else super(args[0] as string | number | Date)
+    }
+    static now() { return fixed }
+    getTimezoneOffset() { return 0 }
+    toLocaleString(l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) { return super.toLocaleString(l, { timeZone: 'UTC', ...o }) }
+    toLocaleDateString(l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) { return super.toLocaleDateString(l, { timeZone: 'UTC', ...o }) }
+    toLocaleTimeString(l?: Intl.LocalesArgument, o?: Intl.DateTimeFormatOptions) { return super.toLocaleTimeString(l, { timeZone: 'UTC', ...o }) }
+  }
+  const proto = Pinned.prototype as unknown as Record<string, unknown>, real = Real.prototype as unknown as Record<string, unknown>
+  for (const k of LOCAL) { proto[`get${k}`] = real[`getUTC${k}`]; if (k !== 'Day') proto[`set${k}`] = real[`setUTC${k}`] }
+  globalThis.Date = Pinned as DateConstructor
+  try { return f() } finally { globalThis.Date = Real }
+}
+
 /** A widget's full metadata: the authored `cardBlurbs` entry, what the preset says about itself, and `facts` (uid, board, golden). */
 export function deriveWidgetMeta(p: WidgetPreset, facts: WidgetFacts, theme: ThemeTokens): WidgetMeta {
   const [blurb, tagText] = cardBlurbs[p.id] ?? ['', '']
   const tags = tagText.split(/\s+/).filter(Boolean)
   const pitch = p.grid.pitch ?? theme.gridPx, grid = { ...p.grid, pitch }
-  let layers: ReturnType<WidgetPreset['layers']> = []
-  try { layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid }) } catch { /* a card that cannot draw headless still gets metadata */ }
-  let dots = 0
-  try { for (const d of sampleLayers(layers, grid, p.style, theme)) if (d.opacity > 0 && d.r > 0) dots++ } catch { /* idem */ }
+  // the default frame as the goldens draw it: t = 0 at the pinned wall clock, a pure draw (it moves no card state)
+  const { layers, dots } = atPinnedClock(() => {
+    let layers: ReturnType<WidgetPreset['layers']> = [], dots = 0
+    try { layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid, pure: true }) } catch { /* a card that cannot draw headless still gets metadata */ }
+    try { for (const d of sampleLayers(layers, grid, p.style, theme)) if (d.opacity > 0 && d.r > 0) dots++ } catch { /* idem */ }
+    return { layers, dots }
+  })
   const kinds = [...new Set(layers.map(layerKind))], controls = p.controls ?? [], text = new Set<string>()
   for (const l of layers) for (const w of (l.field.text ?? '').toLowerCase().split(/[^a-z0-9]+/)) if (w.length > 2) text.add(w)
   const animated = !!p.animated, scope = facts.scope ?? ''
