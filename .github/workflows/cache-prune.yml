@@ -1,0 +1,108 @@
+# Deletes the Actions caches nothing can read any more (#604): a cache saved by a PR run (ref refs/pull/<n>/merge) is
+# read only by that PR, and a branch's cache only by that branch. Once the PR is closed or the branch is deleted those
+# entries sit in the 10 GB budget until GitHub evicts the least recently used, which can be main's.
+# Daily with only GITHUB_TOKEN (`actions: write`, no checkout). Never touches main or the default branch, keeps a ref
+# whenever its state can't be read, and logs every entry it deletes. A dispatch is a dry run unless dry_run is
+# unchecked; a PR that edits this file runs it as a dry run.
+name: cache prune
+
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only list what would be deleted'
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - '.github/workflows/cache-prune.yml'
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: prune caches
+    if: ${{ !github.event.repository.fork && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Delete caches of closed PRs and deleted branches
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && 'false' || 'true' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit  # a failure inside $(gone …) stops the run instead of reading as "keep" or "gone"
+          api="repos/$GITHUB_REPOSITORY"
+          mode=$([ "$DRY_RUN" = false ] && echo "deleting" || echo "dry run, deleting nothing")
+
+          # why a ref's caches can go; prints nothing to keep them (open PR, live branch, main, unknown ref, API error)
+          gone() {
+            local ref=$1 n b enc state out
+            case "$ref" in
+              refs/heads/main|"refs/heads/${DEFAULT_BRANCH:-main}") return 0 ;;
+              refs/pull/*/*)
+                n=${ref#refs/pull/}; n=${n%%/*}
+                [[ "$n" =~ ^[0-9]+$ ]] || return 0
+                if ! state=$(timeout 20 gh api "$api/pulls/$n" --jq .state 2>/dev/null); then
+                  echo "::warning::could not read PR #$n, keeping $ref" >&2; return 0
+                fi
+                if [ "$state" = closed ]; then echo "PR #$n closed"; fi
+                ;;
+              refs/heads/*)
+                b=${ref#refs/heads/}
+                enc=$(jq -rn --arg b "$b" '$b | split("/") | map(@uri) | join("/")')
+                [ -n "$enc" ] || return 0
+                if out=$(timeout 20 gh api "$api/git/ref/heads/$enc" --jq .ref 2>&1); then return 0; fi
+                if grep -q 'HTTP 404' <<< "$out"; then echo "branch $b deleted"
+                else echo "::warning::could not check branch $b, keeping $ref" >&2; fi
+                ;;
+            esac
+            return 0
+          }
+
+          usage=$(timeout 20 gh api "$api/actions/cache/usage" --jq '"\(.active_caches_count) entries, \(.active_caches_size_in_bytes / 1048576 | floor) MB"')
+          caches=$(timeout 60 gh api "$api/actions/caches?per_page=100" --paginate --jq '.actions_caches[] | [.id, .ref, .key, .size_in_bytes] | @tsv')
+          echo "Actions cache now: $usage ($mode)"
+
+          declare -A why=()
+          while read -r ref; do
+            [ -n "$ref" ] || continue
+            r=$(gone "$ref")
+            if [ -n "$r" ]; then why[$ref]=$r; fi
+          done < <(cut -f2 <<< "$caches" | sort -u)
+
+          rows=() count=0 bytes=0 failed=0
+          while IFS=$'\t' read -r id ref key size; do
+            [ -n "$id" ] && [ -n "${why[$ref]:-}" ] || continue
+            case "$ref" in refs/heads/main|"refs/heads/${DEFAULT_BRANCH:-main}") continue ;; esac
+            echo "$( [ "$DRY_RUN" = false ] && echo delete || echo would delete ) $id $ref $key ($((size / 1048576)) MB, ${why[$ref]})"
+            if [ "$DRY_RUN" = false ] && ! timeout 20 gh api -X DELETE "$api/actions/caches/$id" > /dev/null; then
+              echo "::warning::could not delete cache $id ($key on $ref)"; failed=$((failed + 1)); continue
+            fi
+            count=$((count + 1)) bytes=$((bytes + size))
+            rows+=("| \`$ref\` | ${why[$ref]} | \`$key\` | $((size / 1048576)) MB |")
+          done <<< "$caches"
+
+          {
+            echo "## Cache prune ($mode)"
+            echo ""
+            echo "Before: $usage. $([ "$DRY_RUN" = false ] && echo Deleted || echo 'Would delete') $count entries, $((bytes / 1048576)) MB, from closed PRs and deleted branches.$([ "$failed" -gt 0 ] && echo " $failed failed." || true)"
+            if [ "${#rows[@]}" -gt 0 ]; then
+              echo ""
+              echo "| Ref | Why | Key | Size |"
+              echo "|---|---|---|---|"
+              printf '%s\n' "${rows[@]}"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

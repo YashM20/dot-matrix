@@ -221,14 +221,21 @@ jobs:
       # the OG renderer's source, the card's golden hashes and the text it draws, so a stale file never matches:
       # restoring an older cache is safe and only the changed cards re-render. A board's image is a copy of its hero
       # card's. The key below takes everything that names a file (postbuild.ts, the boards' titles and card names in
-      # src/widgets), so a run that rendered new images saves them.
+      # src/widgets), so a run that rendered new images saves them. Only main saves (the "Save OG image cache" step):
+      # a PR's entry is read only by that PR, and PR copies were half of the Actions cache (#604).
       - name: Restore OG image cache
+        id: og
         if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
           key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
           restore-keys: og-
+
+      # the file names before the build; the prune step compares them after, so main saves only when an image changed
+      - name: List OG image cache
+        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
+        run: ls node_modules/.cache/dot480-og > "$RUNNER_TEMP/og-before.txt" 2>/dev/null || true
 
       # `pnpm build` is `tsc -b tsconfig.app.json tsconfig.node.json api && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta, and never on scripts/, which only the typecheck job checks); the typecheck job already ran tsrs, the registry step is below.
       # Also writes dist/og/*.png and dist/<board>/index.html (vite.config.ts → scripts/site/postbuild.ts);
@@ -242,16 +249,25 @@ jobs:
           pnpm exec vite build
           test ! -e goldens/hashes.json
 
-      # keep only the images this build used, so the saved cache doesn't grow with every renderer change
+      # keep only the images this build used, so the saved cache doesn't grow with every renderer change. postbuild
+      # names each file by what it draws, so the same names before and after mean the same images: nothing to save.
       - name: Prune OG image cache
+        id: og-prune
         if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
         run: |
-          [ -d dist/og/widget ] || exit 0
-          for f in node_modules/.cache/dot480-og/*.png; do
-            [ -e "$f" ] || continue
-            b=$(basename "$f" .png)
-            cmp -s "$f" "dist/og/widget/${b%-*}.png" || rm "$f"
-          done
+          if [ -d dist/og/widget ]; then
+            for f in node_modules/.cache/dot480-og/*.png; do
+              [ -e "$f" ] || continue
+              b=$(basename "$f" .png)
+              cmp -s "$f" "dist/og/widget/${b%-*}.png" || rm "$f"
+            done
+          fi
+          ls node_modules/.cache/dot480-og > "$RUNNER_TEMP/og-after.txt" 2>/dev/null || true
+          if cmp -s "$RUNNER_TEMP/og-before.txt" "$RUNNER_TEMP/og-after.txt"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # the shadcn registry (docs/REGISTRY.md) into dist/r, as `pnpm build` does on Vercel; the checks below read it
       - name: Registry
@@ -292,6 +308,16 @@ jobs:
             dist
             node_modules/.cache/dot480-size
           key: ${{ steps.dist.outputs.key }}
+
+      # main only (push, nightly, dispatch), after the checks passed, and only when the build rendered or dropped an
+      # image; PRs restore main's entry and never save (#604). Unchanged images keep the older entry, which the
+      # restore above still finds by its og- prefix.
+      - name: Save OG image cache
+        if: github.ref == 'refs/heads/main' && steps.og.outputs.cache-hit != 'true' && steps.og-prune.outputs.changed == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/dot480-og
+          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
 
       - name: Upload site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
