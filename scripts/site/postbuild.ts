@@ -38,7 +38,7 @@ import { ogImage } from '../og'
 import { readGoldens } from '../lib/goldenFiles'
 import type { Goldens } from '../lib/goldenKey'
 import { boards } from '../../src/widgets'
-import { BLOG, heroImage, POSTS, postPath, socialImage } from '../../src/blog/posts'
+import { BLOG, heroImage, POSTS, postPath, postSearchTitle, socialImage } from '../../src/blog/posts'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { ABOUT_META, metaTags, pageMeta, widgetPageMeta, widgetTitle, type PageMeta } from '../../src/site/meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
@@ -118,7 +118,7 @@ export function blogPages() {
   // is noindex (#597): a hidden post's URL never gets indexed, and a post that ships has its own page, served before the rewrite
   writeFileSync(file, withMeta(html, index, [listLd, NOINDEX])); page('blog', withMeta(html, index, [...preload(BLOG.slug), listLd]))
   for (const p of POSTS) {
-    const m: PageMeta = { title: `${p.title} · Matrix blog`, description: p.dek, path: postPath(p.slug), image: social(p.slug), imageAlt: imageAlt(p.slug) }
+    const m: PageMeta = { title: postSearchTitle(p), description: p.dek, path: postPath(p.slug), image: social(p.slug), imageAlt: imageAlt(p.slug) }
     const ld = {
       '@context': 'https://schema.org', '@type': 'BlogPosting', headline: p.title, description: p.dek, datePublished: p.date, author, publisher: author,
       image: [origin + m.image, ...(has(heroImage(p.slug)) ? [origin + heroImage(p.slug)] : [])], url: origin + m.path, mainEntityOfPage: origin + m.path,

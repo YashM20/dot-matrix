@@ -11,8 +11,11 @@
  *  - the crawlable roots: a board page has its h1, blurb and a link to every card; widget pages link their board; the
  *    home page links every board; markdown posts carry their headings; nothing is hidden with `display:none`;
  *  - JSON-LD: every block in every built page parses, no page repeats a type, home has `WebSite`, a board `CollectionPage`;
- *  - heads: every sitemap page has its own title and description, one h1, and OG / Twitter images that are built
- *    1200×630 PNGs; redirects take one hop; no HTML comment holds `--` (the W3C checker flags it).
+ *  - heads: every sitemap page has its own title (30 to 65 characters) and description (no shouted words on boards and
+ *    cards), one h1, and OG / Twitter images that are built 1200×630 PNGs; redirects take one hop; no HTML comment holds
+ *    `--` (the W3C checker flags it);
+ *  - floors (#540 Phase B): card pages carry enough words and internal links, and the essay its whole text with a
+ *    board link in every section.
  *
  *   npx tsx scripts/site/seo-check.ts   → exit 1 on a failure
  */
@@ -20,10 +23,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checker } from '../lib/check'
 import { boardAliases, boardIds, boardManifest, cardAliases, removedCards } from '../../src/widgets/manifest'
-import { ABOUT_PATH, titleCase } from '../../src/site/meta'
+import { ABOUT_PATH, deShout, titleCase } from '../../src/site/meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { viewFromUrl } from '../../src/site/views'
-import { FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
+import { ESSAY_SLUG, FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
+import { ESSAY_SECTIONS } from '../../src/essay/text'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
@@ -131,6 +135,12 @@ assert(`seo: all ${locs.length} sitemap pages have a title, a description and on
 assert('seo: no two sitemap pages share a title', !twice(titles).length, twice(titles).slice(0, 4).join('; '))
 assert('seo: every sitemap page title is in title case (no all-caps words but acronyms) and og:title and twitter:title match it', !caps.length, caps.slice(0, 4).join('; '))
 assert('seo: no two sitemap pages share a description', !twice(descs).length, twice(descs).slice(0, 4).join('; '))
+// #540 Phase B: a search result shows about 60 characters, and a two-word title says too little
+const TITLE_MIN = 30, TITLE_MAX = 65, badLen = [...titles.keys()].filter(t => t.length < TITLE_MIN || t.length > TITLE_MAX)
+assert(`seo: every sitemap page title is ${TITLE_MIN} to ${TITLE_MAX} characters`, !badLen.length, badLen.slice(0, 4).map(t => `"${t}" (${t.length})`).join('; '))
+// board and card descriptions keep no shouted label (`HIVE`, `MICRO UI`): acronyms only (`deShout`, src/site/meta.ts)
+const shouted = [...descs].filter(([d, ls]) => ls.some(l => /\/(widget\/[^/]+|[a-z0-9]+)\/$/.test(l) && !l.includes('/blog/') && !l.endsWith(ABOUT_PATH)) && deShout(d) !== d).map(([d]) => d)
+assert('seo: board and card descriptions carry no all-caps words but acronyms', !shouted.length, shouted.slice(0, 3).join('; '))
 
 // ── crawlable roots ──
 const read = (f: string) => readFileSync(join(DIST, f), 'utf8')
@@ -143,6 +153,17 @@ const boardGaps = boardIds.flatMap(id => {
 assert(`seo: all ${boardIds.length} board pages carry their h1, blurb and a link to every card in the root`, !boardGaps.length, boardGaps.slice(0, 6).join('; '))
 const widgetGaps = widgets.filter(w => [`widget/${w.slug}`, `widget/${w.uid}`, w.uid].some(d => { const b = rootBlock(read(`${d}/index.html`), 'root'); return !b.includes('<h1>') || !b.includes(`href="/${w.board}/"`) })).map(w => w.slug)
 assert(`seo: all ${widgets.length * 3} widget pages carry the card's h1 and a link to its board`, !widgetGaps.length, widgetGaps.slice(0, 6).join(', '))
+// #540 Phase B item 14: a card page's static block mirrors what the page shows (blurb, facts, sideways links), so it is
+// never a thin page. The plan's target is 80 words; the page shows about 55 to 100 today, so the floor holds the
+// current level until card pages show more text of their own (only then raise CARD_WORDS toward CARD_WORDS_GOAL).
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&[#\w]+;/g, ' ').match(/[A-Za-z0-9][\w'’.-]*/g)?.length ?? 0
+const internal = (html: string) => [...html.matchAll(/href="\/(?!\/)[^"]*"/g)].length
+const CARD_WORDS = 50, CARD_WORDS_GOAL = 80, CARD_LINKS = 6
+const cardStats = widgets.map(w => { const b = rootBlock(read(`widget/${w.slug}/index.html`), 'root'); return { slug: w.slug, words: words(b), links: internal(b) } })
+const thin = cardStats.filter(c => c.words < CARD_WORDS || c.links < CARD_LINKS)
+assert(`seo: every card page's static block has at least ${CARD_WORDS} words and ${CARD_LINKS} internal links (${cardStats.filter(c => c.words >= CARD_WORDS_GOAL).length} of ${cardStats.length} reach the ${CARD_WORDS_GOAL}-word goal)`,
+  !thin.length, thin.slice(0, 6).map(c => `${c.slug}: ${c.words} words, ${c.links} links`).join('; '))
+// TODO(#540 item 9, lane BI): board pages: at least 60 intro words, a link to a related board and to the post that explains it
 // the home page is ALL (#315): it links every board and every card (BROWSE's page is gone)
 const home = rootBlock(read('index.html'), 'root'), homeMiss = [...boardIds.map(id => `/${id}/`), ...widgets.map(w => w.url)].filter(u => !home.includes(`href="${esc(u)}"`))
 assert(`seo: the home page links every board and all ${widgets.length} cards`, home.includes('<h1>') && !homeMiss.length, homeMiss.slice(0, 3).join(', '))
@@ -153,6 +174,14 @@ const postGaps = POSTS.filter(p => {
   return !b.includes(`<h1>${esc(p.title)}</h1>`) || heads.some(h => !b.includes(`id="${h}"`))
 }).map(p => p.slug)
 assert('seo: every blog post page carries its title, and a markdown post its whole text (every heading)', !postGaps.length, postGaps.join(', '))
+// the essay's whole text (src/essay/text.ts, the source its page renders): every section under its anchor, each with a
+// link to a board, the real board count in the outro, and no fewer words than the essay has
+const essay = rootBlock(read(`blog/${ESSAY_SLUG}/index.html`), 'blog'), ESSAY_WORDS = 3000
+const essaySections = [...essay.matchAll(/<section><h2 id="([^"]+)">([\s\S]*?)<\/section>/g)]
+const noBoard = ESSAY_SECTIONS.filter(sec => !essaySections.some(([body, id]) => id === sec.id && [...body.matchAll(/href="\/([a-z0-9]+)\/"/g)].some(m => boardIds.includes(m[1])))).map(sec => sec.id)
+assert(`seo: the essay's page carries its whole text (${words(essay)} words, at least ${ESSAY_WORDS}), every section links a board, and it counts ${boardIds.length} boards`,
+  words(essay) >= ESSAY_WORDS && essaySections.length === ESSAY_SECTIONS.length && !noBoard.length && essay.includes(`has ${boardIds.length} <a href="/">boards</a>`),
+  noBoard.length ? `no board link in ${noBoard.join(', ')}` : `${essaySections.length} of ${ESSAY_SECTIONS.length} sections`)
 assert('seo: the blog and lab indexes carry their static block', ['blog.html', 'blog/index.html'].every(f => rootBlock(read(f), 'blog').includes('<h1>')) && ['lab.html', 'lab/index.html'].every(f => rootBlock(read(f), 'lab').includes('<h1>')))
 
 // ── every built page: JSON-LD parses, no type twice, no display:none on the static block ──
