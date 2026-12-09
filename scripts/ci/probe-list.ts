@@ -94,7 +94,7 @@ export const PROBES: Probe[] = [
   // essay (3 slices)
   { name: 'essay-desktop', group: 'essay', secs: 51, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },
   { name: 'essay-keys', group: 'essay', secs: 46, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'keys,reduced' } },
-  { name: 'essay-phone', group: 'essay', secs: 30, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'phone' } },
+  { name: 'essay-phone', group: 'essay', secs: 40, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'phone,draft' } },
 
   // a11y (split by colour mode / accent group / page subset, 19-69 s each, sharing $BASE)
   { name: 'a11y-dark', group: 'a11y', secs: 37, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'dark'] },

@@ -11,6 +11,10 @@
  * essay's sphere and metaballs, the IR plasma, the ripple solver, fbm noise) on a coarse grid, the title in smooth
  * dot type on a fine grid, and "MATRIX · BLOG" in small dot type. One `active` element per image is the accent.
  * The pattern fades out around the text, so the title always reads. Same input, same bytes: no clock, no random.
+ *
+ * A post behind a release flag (a draft, #554) gets its images too once it has art here, so they are ready the day the
+ * flag goes on. Nothing links them while the flag is off: the blog shows a hero only on the post's page and
+ * `scripts/site/postbuild.ts` writes pages (with their og:image) only for the posts the build shows.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,7 +27,8 @@ import { squircleExponent } from '../src/engine/renderer/shapePath'
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import type { DotStyle, Field, GridConfig, Layer } from '../src/engine/types'
 import { blobs, sphere } from '../src/essay/figures/fields'
-import { BLOG, POSTS } from '../src/blog/posts'
+import { WORKFLOWS } from '../src/blog/ci-figures'
+import { ALL_POSTS, BLOG } from '../src/blog/posts'
 import { Raster } from './lib/raster'
 import { theme, visible } from './lib/stats'
 
@@ -81,6 +86,24 @@ function well(c: Ctx): Layer[] {
   return [
     { field: () => .8, sites: sites('#'), size, tone: 'auto' },
     { field: () => 1, sites: sites('='), size, tone: 'active' },
+  ]
+}
+/**
+ * The faster-ci post's numbers (`WORKFLOWS` in src/blog/ci-figures.ts, its first figure): a pair of bars per workflow,
+ * wall time before (faint) and after (grey), one dot every two pattern cells, on one axis to 1000 s. The accent is
+ * the last dot of CI's after bar, the post's headline (a pull request's CI in about 90 s).
+ */
+function wallTimes(c: Ctx): Layer[] {
+  const [x, y, w, h] = c.box, n = Math.floor(Math.min(w, h) / c.f.pitch), step = Math.floor(n / WORKFLOWS.length)
+  // two cells in from the box's left edge, so the bars keep clear of the title's last letter
+  const c0 = Math.round(x / c.f.pitch + (w / c.f.pitch - n) / 2) + 2, r0 = Math.round(y / c.f.pitch + (h / c.f.pitch - step * WORKFLOWS.length) / 2 + 1)
+  const run = (secs: number, row: number) => Array.from({ length: Math.max(1, Math.round(secs / 1000 * (n - 3) / 2) + 1) }, (_, i) => [c0 + i * 2, row] as [number, number])
+  const before = WORKFLOWS.flatMap((wf, i) => run(wf.before, r0 + i * step)), after = WORKFLOWS.flatMap((wf, i) => run(wf.after, r0 + i * step + 2))
+  const ci = run(WORKFLOWS[0].after, r0 + 2), end = ci.pop()!
+  return [
+    { field: () => 1, sites: before, size: 1.5, tone: 'faint' },
+    { field: () => .9, sites: after.filter(([u, v]) => u !== end[0] || v !== end[1]), size: 1.5, tone: 'auto' },
+    { field: () => 1, sites: [end], size: 1.5, tone: 'active' },
   ]
 }
 /** Where the reader holds the third metaball. */
@@ -151,6 +174,14 @@ export const ART: Record<string, Art> = {
       social: 'Behind the boards in white dot type, next to square dots stacked into blocks, with one full row in red.',
     },
     layers: well,
+  },
+  'faster-ci': {
+    title: 'Faster CI on free runners',
+    alt: {
+      hero: 'Five pairs of bars drawn in dots, a long dim one for how long each workflow took before and a short bright one for after, with a red dot at the end of the shortest. The title reads Faster CI on free runners.',
+      social: 'Faster CI on free runners in white dot type, next to pairs of dot bars, long dim ones for before and short bright ones for after, and one red dot.',
+    },
+    layers: wallTimes,
   },
   [BLOG.slug]: {
     title: 'Long reads in dots',
@@ -258,7 +289,8 @@ export function png(r: Raster): Buffer {
 
 if (/[\\/]scripts[\\/]og-blog\.ts$/.test(process.argv[1] ?? '')) {
   const args = process.argv.slice(2), o = args.indexOf('--out'), dir = o >= 0 ? args.splice(o, 2)[1] : OUT
-  const slugs = args.length ? args : [...POSTS.map(p => p.slug), BLOG.slug]
+  // every post, and a flagged one (a draft) once it has art; a post with no flag must have art, so it throws without
+  const slugs = args.length ? args : [...ALL_POSTS.filter(p => !p.flag || p.slug in ART).map(p => p.slug), BLOG.slug]
   mkdirSync(dir, { recursive: true })
   for (const slug of slugs) for (const [kind, f] of [['hero', HERO], ['social', SOCIAL]] as const) {
     const file = join(dir, `${slug}-${kind}.png`), buf = png(blogImage(slug, f))

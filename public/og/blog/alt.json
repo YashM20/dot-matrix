@@ -23,6 +23,10 @@
     "hero": "Square dots stacked into blocks in a well, with one full row in red and a T-shaped piece falling from above. The title reads Behind the boards.",
     "social": "Behind the boards in white dot type, next to square dots stacked into blocks, with one full row in red."
   },
+  "faster-ci": {
+    "hero": "Five pairs of bars drawn in dots, a long dim one for how long each workflow took before and a short bright one for after, with a red dot at the end of the shortest. The title reads Faster CI on free runners.",
+    "social": "Faster CI on free runners in white dot type, next to pairs of dot bars, long dim ones for before and short bright ones for after, and one red dot."
+  },
   "blog": {
     "hero": "Patches of grey dots from a noise field on a dark board, with one red dot. The title reads Long reads in dots.",
     "social": "The Matrix blog. Long reads in dots in white dot type, over patches of grey dots and one red dot."

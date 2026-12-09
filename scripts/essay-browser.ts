@@ -4,7 +4,8 @@
  * draws and responds to its input, reduced motion shows stills, no horizontal overflow on phones, and the site bar's
  * section menu (#40) and THEME popover (#34, also on /privacy) work with a mouse and Escape at both widths. At 1440
  * (#405) the first Tab mounts every figure and Tab reaches each figure's controls, each with a name and a ring; under
- * reduced motion a focused control keeps its card still. `ESSAY_ONLY=desktop|keys|phone|reduced` runs one part.
+ * reduced motion a focused control keeps its card still. The faster-ci draft (#554, flag `draftposts` seeded) draws its
+ * CI figures in the box they held while loading, narrow at 375. `ESSAY_ONLY=desktop|keys|phone|draft|reduced` runs one part.
  * Needs the dev server (`pnpm dev --port 5200`), then `npx tsx scripts/essay-browser.ts [baseUrl]`.
  * Screenshots go to `.snapshots/essay/`. Chrome path: $CHROME, else the usual install paths.
  */
@@ -299,6 +300,33 @@ try {
   const overflow = await js(`document.documentElement.scrollWidth - window.innerWidth`)
   check('375: no horizontal overflow', overflow <= 0, `${overflow}px`)
   check('375: no console errors or exceptions', logs.length === 0, logs.slice(0, 5).join(' | '))
+  }
+  if (runs('draft')) {
+  // ── the faster-ci draft (#554), behind `draftposts`: each CI figure holds its final box while it loads (nothing
+  // moves when it draws), and on a phone it draws the narrow layout (126 cells, src/blog/ci-shapes.ts) ──────
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{var k='dot480:flags',o=JSON.parse(localStorage.getItem(k)||'{}');o.draftposts=true;localStorage.setItem(k,JSON.stringify(o))}catch(e){}` })
+  const rows: Record<string, number> = { 'ci-before-after': 141, 'probe-shards': 68, 'ci-timeline': 178 }
+  for (const [w, mobile, cols] of [[375, true, 126], [1280, false, 224]] as const) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: 812, deviceScaleFactor: mobile ? 2 : 1, mobile })
+    logs.length = 0
+    await cdp('Page.navigate', { url: `${base}blog/faster-ci/` })
+    const opened = await waitFor(`document.readyState === 'complete' && !!document.querySelector('#fig-ci-timeline .ci-stage')`, 30000)
+    await js(`document.fonts.ready.then(() => 1)`); await js(SIG)
+    const bad: string[] = []
+    for (const id of Object.keys(rows)) {
+      const body = `document.querySelector('#fig-${id} .fig-body').getBoundingClientRect().height`
+      const early = await js(`document.querySelector('#fig-${id}').dataset.mounted === '1' ? null : ${body}`) as number | null
+      const ok = await reach(id), late = await js(body) as number, s = await sig(id)
+      const [cw, ch] = await js(`(() => { const r = document.querySelector('#fig-${id} canvas, #fig-${id} .dot-svg').getBoundingClientRect(); return [r.width, r.height] })()`) as [number, number]
+      const drawnCols = Math.round(rows[id] * cw / ch)
+      if (!ok || s.n <= 0) bad.push(`${id} did not draw`)
+      if (early !== null && Math.abs(early - late) > 1) bad.push(`${id} moved ${early.toFixed(1)} → ${late.toFixed(1)} px`)
+      if (Math.abs(drawnCols - cols) > 2) bad.push(`${id} drew ${drawnCols} cells across, want ${cols}`)
+    }
+    check(`${w}: the faster-ci draft opens with its flag, and its CI figures draw ${cols} cells across in the box they held while loading`, opened && !bad.length, bad.join('; '))
+    if (mobile) await shot('375-faster-ci')
+    check(`${w}: faster-ci, no console errors or exceptions`, logs.length === 0, logs.slice(0, 5).join(' | '))
+  }
   }
   if (runs('reduced')) {
 

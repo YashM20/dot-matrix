@@ -10,7 +10,7 @@ import { Figure } from '../essay/ui/Lazy'
 import { copyText } from '../lib/copyText'
 import { highlight } from './highlight'
 import { cardBody } from './LiveCard'
-import { figureBody } from './figures'
+import { figureBody, figureWait } from './figures'
 import { inline, parse, tex, type Block as MdBlock, type Inline, type ListBlock, type TableBlock, type VisualKind } from './markdown'
 import { POSTS, postPath, type PostInfo } from './posts'
 import { scrollToHash } from '../site/safe-url'
@@ -124,7 +124,7 @@ function BlockView({ b }: { b: Block }) {
     case 'visual': {
       if (b.kind === 'card') return <Figure id={b.what} body={cardBody(b.what)} minHeight={300} caption={sentence(b.notice)} />
       const body = figureBody(b.what, b.src)
-      if (body) return <Figure id={b.fig ?? b.what} label={b.what} body={body} minHeight={b.what === 'quantize' ? 300 : 420} caption={sentence(b.notice)} />
+      if (body) return <Figure id={b.fig ?? b.what} label={b.what} body={body} minHeight={b.what === 'quantize' ? 300 : 420} wait={figureWait(b.what)} caption={sentence(b.notice)} />
       return showDrafts ? <Placeholder kind={b.kind} what={b.what} notice={b.notice} /> : null
     }
     case 'h': {
