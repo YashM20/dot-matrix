@@ -1,0 +1,2 @@
+visitor: Card pages on a phone draw their text sooner. The background extras now wait until the card is up.
+engineering: Card page LCP on phones (#617): a cold card page holds the idle-time chunks (command layer, live band, board sheet) until it has drawn (src/site/settle.ts, 5 s fallback), and the card page imports the blurbs chunk statically so its preload hints fetch the concept credit's words beside the board; perf-check and scripts/verify/settle.ts pin both.
