@@ -1,2 +1,0 @@
-visitor: The CREST rover holds its shape on every slope and in the air: a solid chassis, a cab with glass, a dish, struts and round wheels that sit on the hill line.
-engineering: CREST builds the rover hull from solid shapes in 2-cell dots at 5 degree steps (one piece at every tilt, lifted clear of the crest and the tyres), with fixed round wheels seated on the drawn crest, and checks for shape, connectivity, the rail, a hilltop straddle and wheel contact (#515, #517).

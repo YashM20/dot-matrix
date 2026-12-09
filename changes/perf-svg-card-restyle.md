@@ -1,2 +1,0 @@
-visitor: Switching themes on boards with many still cards is quicker, because a card's dots are no longer one page element each.
-engineering: renderSVG places each dot outline with a marker on a path of dot centres (one marker and one path per paint and size), so the components board's SVG cards go from about 10,100 elements to 257 and the light board's markup from 269 KB to 50 KB; downloads and copied cards keep the `<defs>` + `<use>` format (`portable`), and `scripts/verify/svg.ts` decodes both back to the dots (follow-up to #578 and #581).

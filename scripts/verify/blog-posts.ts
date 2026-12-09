@@ -96,7 +96,7 @@ export function blogPostChecks(assert: Assert) {
   assert('blog: every post has its index thumbnail, dark and light at full and half size, with the size and alt text in src/blog/thumbs.ts (run scripts/blog-thumbs.ts)', !noThumb.length, noThumb.join(', '))
   assert('blog: each index thumbnail was drawn from its card as the golden stands now (else run scripts/blog-thumbs.ts again)', !stale.length, stale.join('; '))
   assert('blog: the index shows still pictures, never live cards (Blog.tsx imports no LiveCard)', !/from '\.\/LiveCard'/.test(readFileSync('src/blog/Blog.tsx', 'utf8')))
-  // #554: the faster-ci draft reused the engine tutorial's clock; each post has a picture of its own
+  // #554: the faster-ci post once reused the engine tutorial's clock; each post has a picture of its own
   const thumbs = ALL_POSTS.map(p => p.thumb), shared = ALL_POSTS.filter((p, i) => thumbs.indexOf(p.thumb) !== i).map(p => `${p.slug} (${p.thumb})`)
   assert('blog: no two posts share an index thumbnail', !shared.length, shared.join(', '))
   // the faster-ci figures: each diagram note has its figure and its loading box in figures.tsx, and each figure, wide
@@ -133,12 +133,12 @@ export function blogPostChecks(assert: Assert) {
   const blogCss = readFileSync('src/blog/blog.css', 'utf8')
   assert(`blog: blog.css flips the faster-ci box to its narrow ratio at NARROW_BELOW (${NARROW_BELOW}px), where FigCi draws the narrow layout`,
     blogCss.includes(`@container ci (width < ${NARROW_BELOW}px) { .ci-stage { aspect-ratio: var(--ci-narrow) } }`) && /\.ci-panel \{ container: ci \/ inline-size \}/.test(blogCss))
-  // the social card and hero (scripts/og-blog.ts) for every post that ships, and for the faster-ci draft, so its link
-  // previews are ready the day its flag goes on (og-blog.ts drew only the posts the build shows, #554)
+  // the social card and hero (scripts/og-blog.ts) for every post, flagged ones too, so a flagged post's link previews
+  // are ready the day its flag goes on (og-blog.ts once drew only the posts the build shows, #554)
   const alts = JSON.parse(readFileSync('public/og/blog/alt.json', 'utf8')) as Record<string, { hero?: string; social?: string }>
-  const noArt = ALL_POSTS.filter(p => !p.flag || p.slug === 'faster-ci').map(p => p.slug)
+  const noArt = ALL_POSTS.map(p => p.slug)
     .filter(s => !existsSync(`public/og/blog/${s}-social.png`) || !existsSync(`public/og/blog/${s}-hero.png`) || !alts[s]?.social || !alts[s]?.hero)
-  assert('blog: every listed post and the faster-ci draft have a social image and hero with alt text in public/og/blog (run scripts/og-blog.ts)', !noArt.length, noArt.join(', '))
+  assert('blog: every post, flagged ones too, has a social image and hero with alt text in public/og/blog (add the post to ART in scripts/og-blog.ts, then run it)', !noArt.length, noArt.join(', '))
   const gated = POSTS.filter(p => p.flag && !flag(p.flag)).map(p => p.slug)
   assert(`blog: a post behind a flag that is off stays out of the list (MAKE is ${flag('make') ? 'on' : 'off'} here)`, !gated.length && POSTS.some(p => p.slug === 'make-your-first-card') === flag('make'), gated.join(', '))
 }

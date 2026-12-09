@@ -15,6 +15,35 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.22', date: '2026-12-09', title: 'Seven new cards, board intros and two posts',
+    summary: 'Seven new cards to play with and watch, among them a dot-matrix printer on a new DESK board, a short intro on every board, two new posts on the blog, and menus and themes that answer faster.',
+    changes: [
+      { kind: 'new', text: 'DESK is a new board in PLAY with a 9-pin dot-matrix printer that prints a receipt of your visit. Tap for another, drag down to tear it off, or type a line on its page to print it.' },
+      { kind: 'new', text: 'LOCK-ON on LEVELS looks down on a city through a machine’s round eye. Hold on a drone until the brackets lock, then let go to fire. Holding Space or Enter works too.' },
+      { kind: 'new', text: 'LIFT on DEPARTURES is a ten-floor building in section beside a dot-matrix floor indicator. Tap a floor to call the car, and tap the car to send it somewhere.' },
+      { kind: 'new', text: 'GALTON on CHARTS pours balls from a funnel through twelve rows of pins into a bell. You can tap it, pour more in and tilt it.' },
+      { kind: 'new', text: 'WIND TUNNEL on PHYSICS runs smoke lines past a wing. Drag the wing past the stall and the flow tears off the top in eddies, or tap to puff smoke. The arrow keys, Page Up and Down, Home and End tilt the wing too.' },
+      { kind: 'new', text: 'SECTOR LIGHT on LIGHT turns a lighthouse beam through sea mist. Steer the boat into the red sector and the lantern turns red.' },
+      { kind: 'new', text: 'AURORA on LIVE draws curtains over a snowy range and a still lake from NOAA’s live Kp index. Drag or tap along it to pick a time in the last three days. The right edge is now.' },
+      { kind: 'new', text: 'Every board ends with a short intro on what to try there, with links to a related board and to the post that explains it, or to the essay where no post does.' },
+      { kind: 'new', text: 'Two new posts on the blog. Faster CI on free runners shows how CI on a pull request went from 3 to 7 minutes to about 90 s, and what did not work. Matrix cards for shadcn shows how to install the cards and controls from the @matrix registry into a React app.' },
+      { kind: 'new', text: 'Card pages name the cards before and after them, suggest up to three related cards and, where a post explains their board, link it. Every post ends with a next read.' },
+      { kind: 'improved', text: 'Boards, views and card names are plain links you can open in a new tab, and every card on a board shows its name under it.' },
+      { kind: 'improved', text: 'The essay links each section to the board it talks about, and search results show clearer page titles like Home Clock in Dots.' },
+      { kind: 'improved', text: 'The blog’s front page loads much faster, with still pictures of its cards in your light or dark scheme. Field IR cookbook and Behind the boards have their own header pictures.' },
+      { kind: 'improved', text: 'FLAG’s 480 is set in big bold letters that bend with the cloth. FLAP is a three-row split-flap departures board with your word in the middle row.' },
+      { kind: 'improved', text: 'CROWD’s fans look like people, with heads over their cards and a near row that throws its arms up in the wave. Floodlights sit on the roof.' },
+      { kind: 'improved', text: 'The CREST rover holds its shape on every slope and in the air. It has a solid chassis, a cab with glass, a dish, struts and round wheels that sit on the hill line.' },
+      { kind: 'improved', text: 'In X-RAY BELT you can pick out the small things in each bag: a coiled cable, a pen, a shirt and a few coins. In VIEWFINDER the ring round the split circle is even all the way round once it’s in focus.' },
+      { kind: 'improved', text: 'Picking a theme or a DISPLAY skin answers at once. The option shows as picked and small dots pulse while the cards catch up, and on boards with many still cards the switch is quicker too.' },
+      { kind: 'improved', text: 'Boards under the CRT and VFD displays stay smooth while their live cards run. The first load is a few kB smaller, so boards start a little sooner on a slow connection.' },
+      { kind: 'improved', text: 'The header and the page stay put on desktop. Opening a menu or sheet no longer nudges the page sideways, and the top nav sits in the same place on every page, the blog included.' },
+      { kind: 'fixed', text: 'Games and toys keep your progress while the card’s name is read out, while you export a video or wallpaper, and while X-ray is open.' },
+      { kind: 'fixed', text: 'On a slow load, the MORE menu no longer flashes in the top-left corner before it jumps under its button, and a key press on a menu that hasn’t shown yet runs nothing. DISPLAY opened with a mouse click lines up with its button.' },
+      { kind: 'fixed', text: 'A link to a card, a post or a short card id that doesn’t exist opens the Not Found page instead of the home page, and draft blog posts stay out of search.' },
+    ],
+  },
+  {
     version: '0.21', date: '2026-12-04', title: 'Six new cards, tagged',
     summary: 'Six new cards to play with and watch, among them a pinball table and a new OPTICS board, and tags under each card that say what is new.',
     changes: [

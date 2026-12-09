@@ -1,2 +1,0 @@
-visitor: The FLAG card's 480 is set in big bold letters that bend with the cloth, and the FLAP card is now a three-row split-flap departures board with your word in the middle row.
-engineering: PHYSICS FLAG gets a 6 × 11 two-stroke print on a 22-column cloth, fold shading that dims the print instead of shrinking it and a calmer wave; KINETIC FLAP becomes a three-row board of tall tiles on lattice 2 (plate, split row, a leaf that folds over it), with a departure line and a status line that swap in sequence around the word row (#535, #542).
