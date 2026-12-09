@@ -38,7 +38,7 @@ On a PR, Lighthouse measures 3 routes (`/`, `/henry/` and `/mosaic/`), and only 
 
 <!-- VISUAL: kind=diagram · what=ci-timeline · notice=the CI jobs as bars on one time axis, each from 0 for as long as it ran, before and after, and the gate's wait at the end going away -->
 
-The verify suite was one script running its checks in a row. We split them into 101 named groups (there are 108 now). CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 61 to 76 s per part.
+The verify suite was one script running its checks in a row. We split them into 101 named groups (there are 108 now). CI runs them in three parts on three runners, split by each group's measured cost, and inside a part the plain groups run on 4 worker processes. Verify went from 159 s to 58 to 76 s per part.
 
 The parts of the static check now run side by side as well, with the CSS token lint and the probe map check next to them. That job went from 60 s to 28 or 29 s.
 
@@ -95,7 +95,7 @@ It pays less than we hoped on card PRs. When it landed, 55 of the 105 groups imp
 | Check | Before | After |
 |---|---|---|
 | CI, push to gate | 212 s (312 s with the frame budget) | 92 s |
-| verify | 159 s in one job | 61 to 76 s per part, three parts |
+| verify | 159 s in one job | 58 to 76 s per part, three parts |
 | typecheck | about 15 s | 0.6 s |
 | Probes, full run on a PR | 980 s | 226 to 272 s |
 | Probes, one-card PR | 440 s | 130 to 157 s |
@@ -110,8 +110,10 @@ Since then a card state check (#565) joined CI, and a full CI run on main takes 
 
 Runner slots are the limit now. The free plan runs 20 jobs at once across the account, and a PR push with every probe on now wants 31: 11 jobs for CI and 20 for the probes. When several PRs push at once, they wait for each other. On 8 December five PRs pushed within one minute. Their CI runs took 113 to 630 s and their probe runs 795 to 966 s. In the slowest CI run, the build job waited about 8 minutes for a runner and then finished in 87 s.
 
-One more step from #558 has landed. CI's build job and the probes now cache the built site, keyed by a hash of every file the build reads ([#601](https://github.com/YashM20/dot-matrix/pull/601)). A later push that changes only files the build never reads, like docs, changelog lines or test scripts, skips the build. In the probes that build takes 14 to 24 s. CI and the probes keep separate copies, because their builds differ.
+One more step from #558 has landed. CI's build job and the probes now cache the built site, keyed by a hash of every tracked file except a short deny list of paths that can't reach the build ([#601](https://github.com/YashM20/dot-matrix/pull/601)). A later push that changes only denied paths, like docs or changelog lines, restores the built site when that key already has a copy and skips the build. Any other change, or a key with no copy yet, builds. In the probes that build takes 14 to 24 s. CI and the probes keep separate copies, because their builds differ.
 
 Two steps are left. A PR job would skip when its inputs match a run that already passed on main (#559). CI's jobs would restore a cached `node_modules`, as the probe shards already do, and skip `pnpm install`, which #563 puts at about 5 to 8 s a job. The targets are a docs-only PR in 20 to 25 s and a one-card PR in 45 to 60 s.
 
 No single job stands out now. In the last two full CI runs on main, no job took more than 88 s. On verify, the next lever is still the board manifest: splitting it out of the groups that import it would let a card PR skip most of them.
+
+The runs behind each number in this post are linked in the evidence log, [#554](https://github.com/YashM20/dot-matrix/issues/554).
