@@ -178,18 +178,18 @@ Old links keep working: renamed boards resolve through `boardAliases` in `src/wi
 
 ## Use it from an AI app
 
-The site runs an MCP server at `https://matrix.reactopia.me/mcp`. Add that address to an AI app as a remote MCP server, and the model can render any card to a PNG, score and refine cards it writes in Field IR, read a board as text, and show its own status as a living Heartbeat card. There is no sign-in.
+The site runs an MCP server at `https://matrix.reactopia.me/mcp`. The full guide, with each app's steps, example prompts and limits, is [Matrix in your AI app](https://matrix.reactopia.me/blog/mcp-server/). In short: add that address to an AI app as a remote MCP server, and the model can render any card to a PNG, score and refine cards it writes in Field IR, read a board as text, and show its own status as a living Heartbeat card. There is no sign-in.
 
 | App | How |
 |---|---|
-| Claude (web, desktop, mobile) | Settings › Connectors › Add custom connector, then paste the address |
-| Claude Code | `claude mcp add --transport http dot-matrix https://matrix.reactopia.me/mcp` |
-| ChatGPT | Turn on Developer mode in Settings › Apps & Connectors › Advanced, then create a connector with the address |
-| Cursor | In `~/.cursor/mcp.json`: `{ "mcpServers": { "dot-matrix": { "url": "https://matrix.reactopia.me/mcp" } } }` |
-| VS Code | `code --add-mcp '{"name":"dot-matrix","type":"http","url":"https://matrix.reactopia.me/mcp"}'` |
-| Windsurf | In `~/.codeium/windsurf/mcp_config.json`: `{ "mcpServers": { "dot-matrix": { "serverUrl": "https://matrix.reactopia.me/mcp" } } }` |
-| Codex CLI | `codex mcp add dot-matrix --url https://matrix.reactopia.me/mcp` |
-| Gemini CLI | `gemini mcp add --transport http dot-matrix https://matrix.reactopia.me/mcp` |
+| Claude (web, desktop, mobile) | Customize › Connectors › Add › Add custom connector, then paste the address |
+| Claude Code | `claude mcp add --transport http --scope user dot-matrix https://matrix.reactopia.me/mcp` |
+| ChatGPT (Business, Enterprise, Edu) | Plugins › + › Add custom MCP server, then paste the address |
+| Cursor, Grok Build | In `~/.cursor/mcp.json`: `{ "mcpServers": { "dot-matrix": { "url": "https://matrix.reactopia.me/mcp" } } }` |
+| VS Code | Chat: Open Customizations › MCP Servers › Add Server › HTTP, then paste the address |
+| Windsurf, Devin Local | `devin mcp add dot-matrix --url https://matrix.reactopia.me/mcp -s user` |
+| Codex | In `~/.codex/config.toml`: `[mcp_servers.dot-matrix]` then `url = "https://matrix.reactopia.me/mcp"` |
+| Gemini CLI | `gemini mcp add --transport http --scope user dot-matrix https://matrix.reactopia.me/mcp` |
 | An app that only starts local servers | Use `npx -y mcp-remote https://matrix.reactopia.me/mcp` as the command |
 
 It's also listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.YashM20/dot-matrix`.

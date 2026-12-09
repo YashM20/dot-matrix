@@ -24,7 +24,7 @@ export interface HttpOptions {
   maxBody?: number
 }
 
-export const GUIDE = 'https://github.com/YashM20/dot-matrix#use-it-from-an-ai-app'
+export const GUIDE = 'https://matrix.reactopia.me/blog/mcp-server/'
 
 const CORS: Record<string, string> = {
   'access-control-allow-origin': '*',

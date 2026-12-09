@@ -14,6 +14,7 @@ The order is deliberate: the essay first, because it tours the whole engine, the
 | Living matter | `/blog/living-matter/` | [`living-matter.md`](living-matter.md) | generative artists |
 | Make your first card (guide) | `/blog/make-your-first-card/` | [`make-your-first-card.md`](make-your-first-card.md) | visitors using MAKE; listed only while the `make` flag is on |
 | Matrix cards for shadcn (guide) | `/blog/shadcn-registry/` | [`shadcn-registry.md`](shadcn-registry.md) | React developers installing cards from the `@matrix` registry |
+| Matrix in your AI app (guide) | `/blog/mcp-server/` | [`mcp-server.md`](mcp-server.md) | anyone adding the hosted MCP server to Claude, ChatGPT, Cursor, VS Code and other apps |
 | Field IR cookbook (guide) | `/blog/field-ir-cookbook/` | [`field-ir-cookbook.md`](field-ir-cookbook.md) | visitors writing dot programs |
 | Behind the boards (guide) | `/blog/behind-the-boards/` | [`behind-the-boards.md`](behind-the-boards.md) | visitors curious about the pond, squares and workshop |
 | How the live cards get their data (guide) | `/blog/live-data/` | [`live-data.md`](live-data.md) | visitors curious where the LIVE and WORLD cards get their numbers |

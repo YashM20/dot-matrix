@@ -165,6 +165,31 @@ function mark(c: Ctx): Layer[] {
   ]
 }
 
+/**
+ * The MCP guide's pulse: one beat of a heartbeat trace (the HEARTBEAT board, which an AI app drives through
+ * `set_agent_state`) drawn as single dots, one pattern cell apart, with each jump filled so the spike reads as one
+ * line. The accent is the top of the spike.
+ */
+function pulse(c: Ctx): Layer[] {
+  const [x, y, w, h] = c.box, n = Math.floor(w / c.f.pitch), rows = Math.floor(h / c.f.pitch * .8)
+  const bump = (at: number, wd: number, amp: number) => (s: number) => amp * Math.exp(-(((s - at) / wd) ** 2))
+  const parts = [bump(.18, .045, .14), bump(.42, .012, -.16), bump(.46, .016, 1), bump(.5, .013, -.3), bump(.72, .06, .24)]
+  const c0 = Math.round(x / c.f.pitch), base = Math.round(y / c.f.pitch + h / c.f.pitch * .66)
+  const rowOf = (i: number) => base - Math.round(parts.reduce((sum, f) => sum + f(i / (n - 1)), 0) * rows * .72)
+  const trace: [number, number][] = []
+  let top: [number, number] = [c0, base], prev = rowOf(0)
+  for (let i = 0; i < n; i++) {
+    const r = rowOf(i)
+    for (let k = Math.min(prev, r) + 1; k < Math.max(prev, r); k++) trace.push([c0 + i, k])
+    trace.push([c0 + i, r]); if (r < top[1]) top = [c0 + i, r]
+    prev = r
+  }
+  return [
+    { field: () => .85, sites: trace.filter(([u, v]) => u !== top[0] || v !== top[1]), size: 1.3, tone: 'auto' },
+    { field: () => 1, sites: [top], size: 2, tone: 'active' },
+  ]
+}
+
 export const ART: Record<string, Art> = {
   'dot-matrix-essay': {
     title: 'Ditherpunk for UI',
@@ -254,6 +279,14 @@ export const ART: Record<string, Art> = {
       social: 'MATRIX cards for shadcn in white dot type, next to the MATRIX mark: an M in big dots with one red dot at its centre.',
     },
     layers: mark,
+  },
+  'mcp-server': {
+    title: 'Matrix in your AI app',
+    alt: {
+      hero: 'One beat of a heartbeat trace drawn in grey dots: a small bump, a tall spike and a wider bump, with a red dot at the top of the spike. The title reads Matrix in your AI app.',
+      social: 'Matrix in your AI app in white dot type, next to one beat of a heartbeat trace in grey dots with a red dot at the top of the spike.',
+    },
+    layers: pulse,
   },
   'live-data': {
     title: 'How the live cards get their data',

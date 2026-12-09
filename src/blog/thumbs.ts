@@ -8,6 +8,13 @@ export const THUMBS: Record<string, { w: number; h: number; alt: string; board: 
     "board": "gpu",
     "golden": "t=0:df9e6333 t=1.3:e9a9addf"
   },
+  "hb-agent": {
+    "w": 400,
+    "h": 400,
+    "alt": "The AGENT card from the HEARTBEAT board, drawn in dots.",
+    "board": "heartbeat",
+    "golden": "t=0:9441cbe6 t=1.3:81256991"
+  },
   "home-clock": {
     "w": 400,
     "h": 400,

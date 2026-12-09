@@ -45,7 +45,7 @@ try {
 
   const page = await h.fetch(new Request(URL_, { headers: { accept: 'text/html' } }))
   const pageText = await page.text()
-  check('GET from a browser: a plain-text pointer to the guide', page.status === 200 && pageText.includes(URL_) && pageText.includes('github.com/YashM20/dot-matrix'), `${page.status}`)
+  check('GET from a browser: a plain-text pointer to the guide', page.status === 200 && pageText.includes(URL_) && pageText.includes('/blog/mcp-server/'), `${page.status}`)
 
   const init = await rpc(await post(h, 'initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'http-test', version: '0' }, capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } }))
   check('initialize (2025 client, stateless)', init.result?.serverInfo?.name === 'dot-matrix' && init.result?.serverInfo?.version === '0.2.0', JSON.stringify(init.result?.serverInfo ?? init.error))
