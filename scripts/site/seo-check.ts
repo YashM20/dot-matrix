@@ -28,6 +28,7 @@ import { boardBlurbs } from '../../src/widgets/blurbs'
 import { viewFromUrl } from '../../src/site/views'
 import { ESSAY_SLUG, FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
 import { ESSAY_SECTIONS } from '../../src/essay/text'
+import { boardIntros, introPost } from '../../src/widgets/intros'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
@@ -163,7 +164,17 @@ const cardStats = widgets.map(w => { const b = rootBlock(read(`widget/${w.slug}/
 const thin = cardStats.filter(c => c.words < CARD_WORDS || c.links < CARD_LINKS)
 assert(`seo: every card page's static block has at least ${CARD_WORDS} words and ${CARD_LINKS} internal links (${cardStats.filter(c => c.words >= CARD_WORDS_GOAL).length} of ${cardStats.length} reach the ${CARD_WORDS_GOAL}-word goal)`,
   !thin.length, thin.slice(0, 6).map(c => `${c.slug}: ${c.words} words, ${c.links} links`).join('; '))
-// TODO(#540 item 9, lane BI): board pages: at least 60 intro words, a link to a related board and to the post that explains it
+// #540 Phase B item 9: every board page's static block carries its intro (src/widgets/intros.ts): at least 60 words,
+// a link to the related board and to the post that explains the board
+const INTRO_WORDS = 60
+const introGaps = boardIds.flatMap(id => {
+  const intro = boardIntros[id as keyof typeof boardIntros], post = introPost(id), b = rootBlock(read(`${id}/index.html`), 'root')
+  if (!intro) return [`${id}: no intro`]
+  const miss = [words(esc(intro.text)) < INTRO_WORDS && `${words(esc(intro.text))} words`, !b.includes(esc(intro.text)) && 'text not in the block',
+    !b.includes(`href="/${intro.related}/"`) && `no link to /${intro.related}/`, (!post || !b.includes(`href="${postPath(post.slug)}"`)) && 'no post link'].filter(Boolean)
+  return miss.length ? [`${id}: ${miss.join(', ')}`] : []
+})
+assert(`seo: all ${boardIds.length} board pages carry an intro of at least ${INTRO_WORDS} words with a related board and its post`, !introGaps.length, introGaps.slice(0, 6).join('; '))
 // the home page is ALL (#315): it links every board and every card (BROWSE's page is gone)
 const home = rootBlock(read('index.html'), 'root'), homeMiss = [...boardIds.map(id => `/${id}/`), ...widgets.map(w => w.url)].filter(u => !home.includes(`href="${esc(u)}"`))
 assert(`seo: the home page links every board and all ${widgets.length} cards`, home.includes('<h1>') && !homeMiss.length, homeMiss.slice(0, 3).join(', '))
