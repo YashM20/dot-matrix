@@ -10,10 +10,12 @@
  *    placement module), with every script request held 1.2 s: the menu waits unseen with focus already on an item
  *    (so Escape works before it shows), and Enter on that item runs nothing while it waits (#605); then it shows
  *    placed. DISPLAY then takes Enter once shown (its focused item is the current skin, so the pick only closes it).
- *  - `warm`: the module loaded first (the pointer resting on the button, or for DISPLAY, whose resting pointer opens
- *    it, focus), then a real mouse click (DISPLAY: Enter): the menu shows placed on the very first frame it exists,
- *    so a fast load waits for nothing. A mouse press sinks the widget MORE's pill (touch.css), which holds the menu:
- *    a pill still easing back would scale the menu and move its containing block.
+ *  - `warm`: the pointer rests on the button first, which loads the module (DISPLAY's resting pointer also opens it by
+ *    hover intent: the probe waits for that menu to be placed, so the module has run, and closes it with Escape),
+ *    then a real mouse click: the menu shows placed on the very first frame it exists, so a fast load waits for
+ *    nothing. A mouse press sinks the widget MORE's pill and DISPLAY's button (touch.css): a pill still easing back
+ *    would scale the menu and move its containing block, and a button still easing back would be measured small, so
+ *    the menu would land a couple of pixels off its right edge for good.
  *
  *   pnpm exec tsx scripts/site/menu-flash.ts <base URL>
  * Needs the built site behind <base URL> (CI's preview, or `vite preview`). Chrome: $CHROME or the usual paths.
@@ -29,12 +31,16 @@ const WIRING = /menuWiring/
 /** Placement's gap between the button and the menu (menuWiring.ts), and the rounding a transform allows. */
 const GAP = 4, EPS = 1.5
 
-/** A menu button: its page, what says the page is ready, the button, its menu, and how `warm` presses it. */
-interface Target { name: string; page: string; ready: string; btn: string; menu: string; press: 'mouse' | 'key' }
+/**
+ * A menu button: its page, what says the page is ready, the button and its menu. All three are placed by
+ * menuWiring.place(): right edges lined up, under the button (above it without room). `hover`: a resting pointer opens
+ * it (DISPLAY), and its focused item on open is the current skin, so Enter there only closes it.
+ */
+interface Target { name: string; page: string; ready: string; btn: string; menu: string; hover?: boolean }
 const TARGETS: Target[] = [
-  { name: 'widget MORE', page: 'widget/timer/', ready: `!!document.querySelector('.wp-stage canvas, .wp-stage svg')`, btn: '.wp-more-btn', menu: '.wp-more', press: 'mouse' },
-  { name: 'card MORE', page: '', ready: `!!document.querySelector('.dot-card-row')`, btn: '.dot-card-row-more', menu: '.dot-card-menu', press: 'mouse' },
-  { name: 'DISPLAY', page: '', ready: 'true', btn: '.skin-switch > .skin-menu-btn', menu: '.skin-menu', press: 'key' },
+  { name: 'widget MORE', page: 'widget/timer/', ready: `!!document.querySelector('.wp-stage canvas, .wp-stage svg')`, btn: '.wp-more-btn', menu: '.wp-more' },
+  { name: 'card MORE', page: '', ready: `!!document.querySelector('.dot-card-row')`, btn: '.dot-card-row-more', menu: '.dot-card-menu' },
+  { name: 'DISPLAY', page: '', ready: 'true', btn: '.skin-switch > .skin-menu-btn', menu: '.skin-menu', hover: true },
 ]
 const q = (s: string) => JSON.stringify(s)
 
@@ -126,7 +132,7 @@ async function cold(p: Page, t: Target) {
     assert(`${n}: the menu has focus on an item`, await p.waitFor(onItem(t), 5000))
     await later(p, n)
     // once shown, Enter picks again: DISPLAY's focused item is the current skin, so the pick only closes the menu
-    if (t.press === 'key') {
+    if (t.hover) {
       await enter(p)
       assert(`${n}: once shown, Enter on an item picks it (the menu closes)`, await p.waitFor(`!document.querySelector(${q(t.menu)})`, 3000))
     }
@@ -143,15 +149,24 @@ async function warm(p: Page, t: Target) {
   const r = await p.js<{ x: number; y: number }>(`(() => { const r = document.querySelector(${q(t.btn)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
   await p.cdp('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
   try {
-    // pointing at the button (or focusing it) loads the placement module: wait for its chunk, then a little for it
-    // to run on the slow CPU
-    if (t.press === 'mouse') await p.mouse('mouseMoved', r.x, r.y, 0)
-    else await p.js(`(document.querySelector(${q(t.btn)}).focus({ preventScroll: true }), 1)`)
-    const got = await p.waitFor(`performance.getEntriesByType('resource').some(e => ${WIRING}.test(e.name))`, 8000)
-    if (!got) console.log(`  ${n}: no menuWiring chunk seen in resource timing (renamed or preloaded?): waiting 2 s`)
-    await sleep(got ? 600 : 2000)
+    // pointing at the button loads the placement module
+    await p.mouse('mouseMoved', r.x, r.y, 0)
+    if (t.hover) {
+      // the resting pointer also opens it: once that menu is placed the module has run. Escape closes it, and the
+      // pointer stays put, so nothing opens it again before the click (a script focus warmed nothing: a page without
+      // focus fires no focus event, so the first warm run met an unloaded module)
+      const ran = await p.waitFor(`/^translate/.test(document.querySelector(${q(t.menu)})?.style.transform ?? '')`, 10000)
+      assert(`${n}: the resting pointer opens the menu placed (the module has run)`, ran)
+      await p.key('Escape', 'Escape', 27)
+      assert(`${n}: Escape closes the hover-opened menu`, await p.waitFor(`!document.querySelector(${q(t.menu)})`, 3000))
+    } else {
+      // wait for its chunk, then a little for it to run on the slow CPU
+      const got = await p.waitFor(`performance.getEntriesByType('resource').some(e => ${WIRING}.test(e.name))`, 8000)
+      if (!got) console.log(`  ${n}: no menuWiring chunk seen in resource timing (renamed or preloaded?): waiting 2 s`)
+      await sleep(got ? 600 : 2000)
+    }
     await p.js(RECORD(t))
-    if (t.press === 'mouse') { await p.mouse('mousePressed', r.x, r.y); await p.mouse('mouseReleased', r.x, r.y) } else await enter(p)
+    await p.mouse('mousePressed', r.x, r.y); await p.mouse('mouseReleased', r.x, r.y)
     await settle(p)
     const fs = await frames(p), first = fs[0]
     assert(`${n}: the menu shows on the first frame it exists (a warmed menu waits for nothing)`, !!first && first.shown, first ? `${fs.filter(f => !f.shown).length} hidden frame(s)` : 'never opened')

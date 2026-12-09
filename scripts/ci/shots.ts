@@ -46,6 +46,7 @@ import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { boardChunks } from '../lib/board-chunks'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
+import { menuShown } from '../lib/menu'
 import { SHOT_SEED, shotFlags } from './shot-flags'
 import { ACCENTS, SCHEMES } from '../../src/site/theme/names'
 
@@ -116,7 +117,7 @@ async function act(page: Page, opts: Option[], phone: boolean): Promise<boolean>
     if (!c) return false
     if (phone) await page.tap(c.x, c.y)
     else { await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y); await page.mouse('mouseReleased', c.x, c.y) }
-    if (!(await page.waitFor(`!!document.querySelector('${menu} [role^="menuitem"]')`, 5000))) return false
+    if (!(await page.waitFor(`!!document.querySelector('${menu} [role^="menuitem"]') && ${menuShown(menu)}`, 10000))) return false
   }
   for (const o of opts) {
     const st = STATES[o]

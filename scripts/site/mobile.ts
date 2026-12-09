@@ -20,6 +20,7 @@ import { boardIds } from '../../src/widgets/manifest'
 import { pageMeta } from '../../src/site/meta'
 import { launch } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 import { tabWalk } from '../lib/site-probe'
 import { pageSocket, startChrome } from '../lib/chrome'
 
@@ -151,6 +152,8 @@ async function fpsRow() {
     await js(`${card}.parentElement.querySelector('.dot-card-row-more')?.click()`)
     const how = `[...${card}.parentElement.querySelectorAll('.dot-card-menu [role^="menuitem"]')].find(b => /X-ray/.test(b.textContent))`
     if (!await waitFor(`!!${how}`, 5000)) return 'no X-ray item in the MORE menu (xray flag off?)'
+    // a held menu (not placed yet) drops the click (#605)
+    if (!await waitFor(menuShown('.dot-card-menu', `${card}.parentElement`), 10000)) return 'the MORE menu never showed'
     await js(`${how}.click()`)
     const hud = `(${card}.textContent.match(/(\\d+)\\/(\\d+) FPS/) || [])[2]`
     return await waitFor(`!!${hud}`, 10000) ? Number(await js(hud)) : 'no X-ray fps HUD'

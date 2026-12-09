@@ -90,6 +90,15 @@
   }
 }
 
+/* a menu button whose menu is open stays as it is: the menu is placed once against the button's box
+   (src/hooks/menuWiring.ts), and a button still easing back from its press measures small, so the menu would land a
+   pixel or two off its right edge for good (DISPLAY by mouse, a card's MORE by touch, #605). The widget MORE's pill:
+   WidgetPage.css */
+[aria-haspopup="menu"][aria-expanded="true"] {
+  transform: none !important;
+  transition-property: color, background-color, border-color, box-shadow, opacity
+}
+
 /* an installed app (display: standalone) has no pull-to-refresh to keep */
 @media (display-mode: standalone) {
   html {

@@ -24,6 +24,7 @@ import { addFrame, addLayer, blankCard, EDITOR_KEY, EDITOR_VERSION, type EditorD
 import { textLayer } from '../../src/components/studio/doc'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 
 /** Breaks only made-up data reaches: card names, board labels, credits and facts are written in the repo. */
 const KNOWN: readonly string[] = [
@@ -193,7 +194,7 @@ async function widget() {
   await p.waitFor('!!document.querySelector(".pal-toast span")', 3000)
   await spill('toast-url', '.pal-toast span'); await shot('toast-url')
   await p.waitFor('!document.querySelector(".pal-toast span")', 4000)
-  if (await click('.wp-more-btn')) { await sleep(300); await spill('widget-more', '.wp-more'); await shot('widget-more'); await key('Escape', 'Escape', 27) }
+  if (await click('.wp-more-btn')) { await p.waitFor(menuShown('.wp-more'), 5000); await sleep(300); await spill('widget-more', '.wp-more'); await shot('widget-more'); await key('Escape', 'Escape', 27) }
 }
 
 async function likes() {
