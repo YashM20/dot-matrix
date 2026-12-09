@@ -21,6 +21,11 @@ const AUDIO_BOARDS = new Set(['instrument', 'scope'])
 // own, so the board waits for it and shows whole (the grid never shifts down when the button arrives)
 const loadHive = () => import('./game/HiveStart')
 const HiveStart = lazy(() => loadHive().then(m => ({ default: m.HiveStart })))
+// the board's intro under the grid (#540) and its words: their own chunk, fetched alongside the board chunk (so no other
+// view loads it). Like HIVE's button it has no Suspense of its own, so the board shows whole and nothing under the grid
+// jumps down when the intro lands; a chunk that fails leaves the intro out, never the board
+const loadIntro = () => import('./BoardIntro')
+const BoardIntro = lazy(() => loadIntro().then(m => ({ default: m.BoardIntro })))
 
 /** Total exit window for a view of cards: the last card on the diagonal finishes by then. */
 export const VIEW_EXIT_MS = 420
@@ -62,19 +67,23 @@ function seedShared(board: BoardDef): ControlPatch {
   return out
 }
 
-/** A board by id: its chunk loads on first open (`widgets/manifest`); the title holds the place meanwhile. */
-export function Board({ id, leaving = false }: { id: string; leaving?: boolean }) {
+/**
+ * A board by id: its chunk loads on first open (`widgets/manifest`); the title holds the place meanwhile. `onPick` opens
+ * another board in place (the intro's related board link).
+ */
+export function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean; onPick?: (id: string) => void }) {
   if (AUDIO_BOARDS.has(id)) void loadAudio() // fetched alongside the board chunk, not after it
   if (id === 'levels') void loadHive()
+  void loadIntro()
   const title = <BoardTitle title={boardMeta(id)?.title ?? ''} />
   return <LoadBoundary fallback={<section className="board-view">{title}<LoadFailed what="This board" /></section>}>
     <Suspense fallback={<section className="board-view" aria-busy="true">{title}</section>}>
-      <LoadedBoard id={id} leaving={leaving} />
+      <LoadedBoard id={id} leaving={leaving} onPick={onPick} />
     </Suspense>
   </LoadBoundary>
 }
 
-function LoadedBoard({ id, leaving }: { id: string; leaving: boolean }) {
+function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; onPick?: (id: string) => void }) {
   const board = use(loadBoard(id))
   // the site theme (src/site/theme): each card resolves its own tokens (a photo card pins the dark scheme)
   const theme = useThemeTokens()
@@ -111,6 +120,7 @@ function LoadedBoard({ id, leaving }: { id: string; leaving: boolean }) {
           ? <Suspense fallback={null}><AudioCards boardId={board.id} shared={shared} onShared={onShared} titleId={titleId}>{cards}</AudioCards></Suspense>
           : cards(p => p)}
       </div>
+      <LoadBoundary fallback={null}><BoardIntro id={board.id} onPick={onPick} /></LoadBoundary>
     </section>
   )
 }
