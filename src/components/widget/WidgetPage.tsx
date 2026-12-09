@@ -22,7 +22,8 @@ import type { Source } from '../../data/source'
 import { pick, useLiveData } from '../../data/useLiveData'
 import { DotWidget } from '../DotWidget'
 import { ConceptCredit } from '../ConceptCredit'
-import { useBlurbs } from '../useBlurbs'
+import { conceptCredit, hasConcept } from '../../widgets/blurbs'
+import { settle } from '../../site/settle'
 import { LoadFailed } from '../LoadBoundary'
 import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
@@ -74,6 +75,8 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
   const state: State = !w ? { status: 'missing' } : result?.slug === w.slug ? result.state : { status: 'loading' }
   const missing = state.status === 'missing'
   useEffect(() => { if (!missing) return; setNoIndex(true); return () => setNoIndex(false) }, [missing])
+  // the page is up (missing and failed included): the idle-time chunks App held for a cold card page load now (#617)
+  useEffect(() => { if (state.status !== 'loading') settle() }, [state.status])
 
   if (state.status === 'loading') return <section className="wp" aria-busy="true"><div className="wp-loading" /></section>
   if (state.status === 'missing' || state.status === 'failed') return <section className="wp wp--missing">
@@ -118,8 +121,10 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // the concept credit lives on each card's page (the board view shows none): the card's own `concept`, else its board's default
-  const blurbs = useBlurbs(), concept = blurbs?.hasConcept(w.board, preset) ? blurbs.conceptCredit : undefined
+  // the concept credit lives on each card's page (the board view shows none): the card's own `concept`, else its board's
+  // default. The blurbs chunk comes with this page's (a static import, so the page's preload hints fetch it beside the
+  // board): the credit is a phone's largest text in the first screen, and it used to wait one more round trip (#617)
+  const concept = hasConcept(w.board, preset) ? conceptCredit : undefined
   return <section className="wp" aria-labelledby="wp-title">
     <PillBar label="Navigation" className="wp-top">
       <Pill><PillButton label={boardLabel(w.board)} icon={<BackIcon />} title={`Back to the ${boardLabel(w.board)} board`} href={`/${w.board}/`} onClick={() => onBoard(w.board, w.slug)} /></Pill>

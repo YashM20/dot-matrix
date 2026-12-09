@@ -120,6 +120,10 @@ else {
     return d ? [`${rel(p)}: ${d}`] : !boardFiles.has(graph.modules[mod!]) ? [`${rel(p)}: ${graph.modules[mod!]} is not a board chunk`] : []
   })
   assert('perf: each widget page preloads the card page and its board, and nothing more', widgetPages.length > 0 && !badWidgets.length, badWidgets.slice(0, 3).join('; ') || `${widgetPages.length} pages`)
+  // #617: on a phone the concept credit is a henry card page's LCP text; its words (the blurbs chunk) load with the card
+  // page's chunk, not one round trip after the card mounts
+  const blurbsFile = graph.modules['src/widgets/blurbs'], timer = join(DIST, 'widget', 'timer', 'index.html')
+  assert('perf: a card page preloads the blurbs chunk (the concept credit paints with the card, #617)', !!blurbsFile && existsSync(timer) && modulePreloads(readFileSync(timer, 'utf8')).includes(blurbsFile), blurbsFile ?? 'no chunk for src/widgets/blurbs')
   const hinted = new Set(['index.html', ...[...mods.keys()].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
   const others = pages.filter(p => !hinted.has(rel(p)) && extra(readFileSync(p, 'utf8')).length)
   assert('perf: no other page preloads a lazy chunk', !others.length, others.slice(0, 3).map(rel).join(', '))

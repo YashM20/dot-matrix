@@ -10,6 +10,7 @@ import { watchCardLinks } from './site/prefetch'
 import { reloadForStaleChunk } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
+import { holdSettle, onSettled } from './site/settle'
 import { ABOUT_META, boardFromPath, setPageMeta, syncUrl } from './site/meta'
 import { flag } from './site/flags'
 import { replace } from './site/safe-url'
@@ -54,15 +55,16 @@ const About = later(() => import('./components/About'), 'About')
 // T2: the home's touchable hero card and the footer's live number band, their own chunks, mounted once the page is idle
 const home = () => import('./components/hero/home')
 const HeroCard = later(home, 'HeroCard'), LiveBand = later(home, 'LiveBand')
-/** True once the page is idle (or 2 s on): what loads after first paint mounts then. */
+/** True once the page has settled (a cold card page: its card and text are up, ./site/settle.ts) and then gone idle (or
+ * 2 s on): what loads after first paint mounts then. */
 const useIdle = () => {
   'use no memo'
   const [idle, setIdle] = useState(false)
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: Window['requestIdleCallback'] }, go = () => setIdle(true)
-    if (!w.requestIdleCallback) { const t = window.setTimeout(go, 800); return () => window.clearTimeout(t) }
-    const id = w.requestIdleCallback(go, { timeout: 2000 })
-    return () => w.cancelIdleCallback(id)
+    let id: number | undefined, t: number | undefined
+    const off = onSettled(() => { if (w.requestIdleCallback) id = w.requestIdleCallback(go, { timeout: 2000 }); else t = window.setTimeout(go, 800) })
+    return () => { off(); if (id !== undefined) w.cancelIdleCallback(id); window.clearTimeout(t) }
   }, [])
   return idle
 }
@@ -147,7 +149,8 @@ function CommandLayer(props: CommandLayerProps) {
 // MAKE behind its flag (src/site/flags.ts): off, a MAKE URL opens the board it names (the home board for `?make`)
 const urlView = (mode?: Mode) => { const v = viewFromUrl(location.search, location.pathname, mode); return v.view === 'MAKE' && !flag('make') ? { ...v, view: 'EXPLORE' as const } : v }
 // a prebuilt widget page names its board (postbuild's dot480:widget meta): fetch that chunk alongside the page's
-{ const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board; if (hint && urlView().widget) prefetchBoard(hint) }
+// and hold the idle-time chunks until the card page has drawn (#617), so they don't race the card for a slow phone's link
+{ const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board; if (hint && urlView().widget) { prefetchBoard(hint); holdSettle() } }
 /** One line of intent above the boards (docs/UX-PLAN.md §5.1): dismissible, and it stays dismissed. */
 function IntroLine() {
   const [shown, setShown] = useState(() => { try { return localStorage.getItem('dot480:intro') !== 'off' } catch { return true } })
