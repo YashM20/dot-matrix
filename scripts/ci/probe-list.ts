@@ -140,8 +140,9 @@ export const PROBES: Probe[] = [
   { name: 'squares', secs: 14, exclusive: true, args: ['scripts/squares-browser.ts'] },
   { name: 'skins', secs: 3, exclusive: true, args: ['scripts/skins-browser.ts', '--fidelity'] },
   { name: 'theme-speed', secs: 95, exclusive: true, args: ['scripts/site/theme-speed.ts', '$BASE'] },
-  // the MORE menu is placed on the first frame it shows, on a CPU throttled 6× (#598)
-  { name: 'menu-flash', secs: 20, exclusive: true, args: ['scripts/site/menu-flash.ts', '$BASE'] },
+  // the menu buttons (widget MORE, card MORE, DISPLAY) place their menu on the first frame it shows, on a CPU
+  // throttled 6× (#598, #605); secs is an estimate (three times the old one-menu run) until CI measures it
+  { name: 'menu-flash', secs: 60, exclusive: true, args: ['scripts/site/menu-flash.ts', '$BASE'] },
   { name: 'life-desktop', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop,touch'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-x1', group: 'life', secs: 58, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },

@@ -71,8 +71,16 @@ const js = async (expression: string) => {
 const waitFor = async (expr: string, ms = 8000) => { for (let i = 0; i < ms / 50; i++) { if (await js(expr).catch(() => false)) return true; await sleep(50) } return false }
 let failures = 0
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${detail && !ok ? ` — ${detail}` : ''}`); if (!ok) failures++ }
-/** A raised layer's solid look: the shortest visible row's height, or what is wrong (a blur, a translucent fill). */
-const solid = (sel: string, rows: string) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'missing'; const cs = getComputedStyle(el), h = Math.min(...[...el.querySelectorAll(${JSON.stringify(rows)})].filter(r => r.offsetParent).map(r => r.getBoundingClientRect().height)); return /^(none)?$/.test(cs.backdropFilter) && cs.backgroundColor.startsWith('rgb(') ? h : 'blur ' + cs.backdropFilter + ' ' + cs.backgroundColor })()`)
+/**
+ * A raised layer's solid look: the shortest visible row's height, or what is wrong (a blur, a translucent fill). It
+ * measures once the layer shows: opaque, laid out and, for a menu button's menu, placed (useMenuButton holds a menu
+ * see-through until its placement module has moved it, #598, #605). A layer that never shows is measured as it is.
+ */
+const shows = (sel: string) => `(() => { const el = document.querySelector(${JSON.stringify(sel)}), r = el?.getBoundingClientRect(); return !!el && getComputedStyle(el).opacity === '1' && r.width > 0 && r.height > 0 && (el.getAttribute('role') !== 'menu' || el.style.transform.startsWith('translate')) })()`
+const solid = async (sel: string, rows: string) => {
+  await waitFor(shows(sel), 3000)
+  return js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'missing'; const cs = getComputedStyle(el), h = Math.min(...[...el.querySelectorAll(${JSON.stringify(rows)})].filter(r => r.offsetParent).map(r => r.getBoundingClientRect().height)); return /^(none)?$/.test(cs.backdropFilter) && cs.backgroundColor.startsWith('rgb(') ? h : 'blur ' + cs.backdropFilter + ' ' + cs.backgroundColor })()`)
+}
 
 // before any page script: record view transitions (and where the wipe starts) and copied text
 await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {

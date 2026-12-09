@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 
 /** How the menu opened: on its first item (a click, Enter, Space, ↓), its last (↑), or with no focus (hover intent). */
 export type MenuOpen = false | 'first' | 'last' | 'hover'
@@ -7,7 +7,8 @@ export type MenuOpen = false | 'first' | 'last' | 'hover'
 // focused or opened (#539); every menu shares the one module. Focus on open, a press outside, Escape and Tab stay
 // here, so a menu opened before it arrives still takes focus and still closes. Until it arrives the menu is see-through
 // and lets presses through (its CSS resting place can be the page's top-left corner, #598) but keeps its focus, so
-// Escape and Tab act as on a shown menu; if it fails to load the menu shows unplaced
+// Escape and Tab act as on a shown menu, while its items ignore activation (Enter, Space and a click all arrive as a
+// click): nobody can see what they would run (#605); if it fails to load the menu shows unplaced
 type Wiring = typeof import('./menuWiring')
 let wiring: Wiring | null = null, loading: Promise<Wiring> | null = null
 const loadWiring = () => (loading ??= import('./menuWiring').then(m => (wiring = m), (error: unknown) => { loading = null; throw error }))
@@ -74,12 +75,14 @@ export function useMenuButton() {
     if (e.key === 'Tab') { close(false); return }
     if (w && menu.current) w.menuKey(e, menu.current)
   }
+  // before any item's own onClick: a held menu runs nothing
+  const onMenuClick = (e: MouseEvent) => { if (hold) { e.preventDefault(); e.stopPropagation() } }
 
   return {
     open, setOpen, close,
     /** A click on the button: open on the first item, or close (focus stays on the button). */
     toggle: () => setOpen(o => (o ? false : 'first')),
     button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm },
-    menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey, style: hold ? HOLD : undefined },
+    menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey, onClickCapture: onMenuClick, style: hold ? HOLD : undefined },
   }
 }
