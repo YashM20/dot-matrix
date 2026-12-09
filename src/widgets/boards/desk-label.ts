@@ -21,6 +21,7 @@ import { textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { circle, marching, rr, ui } from '../dot-controls'
 import { ease, pressReader } from './desk-kit'
+import { dcos, dsin } from '../../engine/noise/trig'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -171,12 +172,12 @@ function wheelSites(pos: number): { ticks: Pt[]; top: Pt; knurl: Pt[] } {
   for (let i = 0; i < N; i++) {
     const a = ((i - pos) / N) * TAU
     if (Math.abs(turn(i, Math.round(pos))) === 0) continue
-    ticks.push([cx + r * Math.sin(a), cy - r * Math.cos(a)])
+    ticks.push([cx + r * dsin(a), cy - r * dcos(a)])
   }
   const k = 48
-  for (let i = 0; i < k; i++) { const a = ((i - (pos * k) / N) / k) * TAU; knurl.push([cx + WHEEL.knurl * Math.sin(a), cy - WHEEL.knurl * Math.cos(a)]) }
+  for (let i = 0; i < k; i++) { const a = ((i - (pos * k) / N) / k) * TAU; knurl.push([cx + WHEEL.knurl * dsin(a), cy - WHEEL.knurl * dcos(a)]) }
   const a0 = ((Math.round(pos) - pos) / N) * TAU
-  return { ticks, knurl, top: [cx + r * Math.sin(a0), cy - r * Math.cos(a0)] }
+  return { ticks, knurl, top: [cx + r * dsin(a0), cy - r * dcos(a0)] }
 }
 
 /** The letter at wheel index i as the wheel shows it (the space as a low bar). */
@@ -185,8 +186,8 @@ const face = (i: number) => (CHARS[mod(i, N)] === ' ' ? '_' : CHARS[mod(i, N)])
 const REEL = { cx: 127, cy: 30, r: 9 } as const
 function reel(fed: number): Pt[] {
   const out: Pt[] = [], a0 = (fed / 6) * TAU
-  for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; out.push([REEL.cx + REEL.r * Math.sin(a), REEL.cy - REEL.r * Math.cos(a)]) }
-  for (let k = 0; k < 3; k++) for (const d of [3.5, 6]) { const a = a0 + (k / 3) * TAU; out.push([REEL.cx + d * Math.sin(a), REEL.cy - d * Math.cos(a)]) }
+  for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; out.push([REEL.cx + REEL.r * dsin(a), REEL.cy - REEL.r * dcos(a)]) }
+  for (let k = 0; k < 3; k++) for (const d of [3.5, 6]) { const a = a0 + (k / 3) * TAU; out.push([REEL.cx + d * dsin(a), REEL.cy - d * dcos(a)]) }
   return out
 }
 
