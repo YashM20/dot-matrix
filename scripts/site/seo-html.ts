@@ -4,7 +4,7 @@
  * `createRoot` replaces the root on mount, so nothing hydrates against it. The block is visually hidden while the
  * app loads (no flash) and shown as a plain page when scripts are off (`<noscript>`). It is never `display:none`.
  */
-import { boardGroups, boardLabel, boardManifest } from '../../src/widgets/manifest'
+import { boardGroups, boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
 import { boardBlurbs, conceptCredit, groupBlurbs } from '../../src/widgets/blurbs'
 import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from '../../src/site/meta'
 import { releases } from '../../src/changelog'
@@ -14,9 +14,14 @@ import { boardIntros, introPost } from '../../src/widgets/intros'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
 import { flag } from '../../src/site/flags'
+import { ESSAY_LEDE, ESSAY_SECTIONS, essayOutro, type EssayBlock } from '../../src/essay/text'
 
-/** The fields of a `dist/widgets.json` row this step reads. */
-export interface WidgetRow { slug: string; uid: string; name: string; blurb: string; board: string; boards: string[]; tags: string[]; url: string }
+/** The fields of a `dist/widgets.json` row this step reads (the facts are optional, so a test can pass a bare row). */
+export interface WidgetRow {
+  slug: string; uid: string; name: string; blurb: string; board: string; boards: string[]; tags: string[]; url: string
+  group?: string; grid?: { cols: number; rows: number; pitch: number }; dots?: number; renderer?: string; layerCount?: number; layers?: string[]
+  controls?: string[]; hint?: string; animated?: boolean; live?: boolean; media?: string; clock?: boolean
+}
 
 export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** schema.org JSON-LD as a data block (not script: CSP-safe); `<` escaped so text can never close the element. */
@@ -79,7 +84,20 @@ export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): st
     + (post ? `<li>Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a></li>` : '')
   return wrap(`${siteNav(boardLink(w.board), esc(widgetTitle(w.name)))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`
     + `<p>A dot-matrix card on the ${andList(on.map(boardLink))} board${on.length === 1 ? '' : 's'}.</p>`
-    + (w.tags.length ? `<p>Tags: ${esc(w.tags.join(', '))}</p>` : '') + (links ? `<ul>${links}</ul>` : '') + `<p><a href="/">All boards</a></p>`)
+    + cardFacts(w) + (links ? `<ul>${links}</ul>` : '') + `<p><a href="/">All boards</a></p>`)
+}
+
+/** The card page's "what it does" chips and facts table (`CardFacts` in src/components/widget/WidgetPage.tsx), as text. */
+function cardFacts(w: WidgetRow): string {
+  const chips = [...new Set([w.hint, w.animated && 'animated', w.live && 'live data', w.media === 'camera' && 'camera', w.media === 'mic' && 'microphone', w.clock && 'clock']
+    .filter((c): c is string => !!c).map(c => c.toLowerCase()))]
+  const facts: [string, string | undefined][] = [
+    ['Kind', w.group], ['Grid', w.grid && `${w.grid.cols} × ${w.grid.rows} dots · ${w.grid.pitch} px pitch`], ['Dots lit', w.dots?.toLocaleString('en')],
+    ['Renderer', w.renderer?.toUpperCase()], ['Layers', w.layers && `${w.layerCount} · ${w.layers.join(', ')}`],
+    ['Controls', w.controls?.length ? w.controls.join(', ') : undefined], ['Tags', w.tags.length ? w.tags.join(' · ') : undefined], ['Id', `${w.slug} ${w.uid}`],
+  ]
+  return (chips.length ? `<p>What it does: ${esc(chips.join(', '))}</p>` : '')
+    + `<dl>${facts.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v!)}</dd>`).join('')}</dl>`
 }
 
 /** The blog index: every post with its line and date. */
@@ -148,10 +166,26 @@ function block(b: Block, widgets: ReadonlySet<string>): string {
   }
 }
 
-/** A post's page: its title and line, then the whole text for a markdown post (the essay is a TSX page: title and line only). */
+// ── the essay (a TSX page with live figures): its words from src/essay/text.ts, the source the page renders too ──
+
+const mdHtml = (s: string) => spans(inline(s))
+function essayBlock(b: EssayBlock): string {
+  if ('steps' in b) return `<ol>${b.steps.map(x => `<li>${mdHtml(x.text)}</li>`).join('')}</ol>`
+  if ('credits' in b) return `<ul>${b.credits.map(x => `<li>${mdHtml(x.text)}</li>`).join('')}</ul>`
+  if ('moment' in b) return `<p><b>Signature moment ${b.moment}</b> <b>${esc(b.title)}</b> ${mdHtml(b.text)}</p>`
+  if ('fig' in b) return `<figure><figcaption>${mdHtml(b.text)}</figcaption></figure>`
+  return `<p>${mdHtml(b.text)}</p>`
+}
+/** The essay's whole text: the lede, then every section under its numbered h2 (the page's anchors), figures as their captions. */
+export function essayHtml(): string {
+  return `<p>${mdHtml(ESSAY_LEDE.text)}</p>` + ESSAY_SECTIONS.map(s => `<section><h2 id="${esc(s.id)}">${esc(`${s.num}. ${s.title}`)}</h2>${s.blocks.map(essayBlock).join('')}`
+    + (s.id === 'credits' ? `<p>${mdHtml(essayOutro(boardIds.length, flag('make')))}</p>` : '') + '</section>').join('')
+}
+
+/** A post's page: its title and line, then its whole text (a markdown post's, or the essay's from src/essay/text.ts). */
 export function postBody(p: PostInfo, md: string | undefined, widgets: ReadonlySet<string>): string {
   const head = `${siteNav(`<a href="${postPath()}">Blog</a>`, esc(p.title))}<article><h1>${esc(p.title)}</h1><p>${esc(p.dek)}</p><p><time datetime="${p.date}">${p.date}</time></p>`
-  const text = md === undefined ? '' : parse(md).map(b => block(b, widgets)).join('')
+  const text = p.kind === 'essay' ? essayHtml() : md === undefined ? '' : parse(md).map(b => block(b, widgets)).join('')
   const next = nextRead(p.slug)
   return wrap(`${head}${text}</article>${next ? `<p>Next read: <a href="${postPath(next.slug)}">${esc(next.title)}</a></p>` : ''}<p><a href="${postPath()}">All posts</a></p>`)
 }

@@ -12,7 +12,7 @@ import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
-import { BLOG, heroImage, nextRead, POSTS, postFromPath, postPath, type PostInfo } from './posts'
+import { BLOG, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
@@ -154,6 +154,6 @@ function BlogIndex() {
 
 export function Blog() {
   const post = postFromPath(location.pathname)
-  useEffect(() => { document.title = post ? `${post.title} · Matrix blog` : BLOG.title }, [post])
+  useEffect(() => { document.title = post ? postSearchTitle(post) : BLOG.title }, [post])
   return post ? <PostPage post={post} /> : <BlogIndex />
 }

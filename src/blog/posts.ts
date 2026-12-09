@@ -31,8 +31,9 @@ export const ALL_POSTS: readonly PostInfo[] = [
   { slug: 'make-your-first-card', title: 'Make your first card', dek: 'Build a card in the MAKE editor, type on it, and share it as a link from a desktop or a phone.', thumb: 'ir-dial', kind: 'md', date: '2026-12-02', guide: true, flag: 'make' },
   { slug: 'field-ir-cookbook', title: 'Field IR cookbook', dek: 'Nine short dot programs that run in the page, with the numbers worth changing.', thumb: 'gpu-plasma', kind: 'md', date: '2026-12-02', guide: true },
   { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true, boards: ['pond', 'squares', 'workshop', 'scenes'] },
-  // a draft (#554): listed only while the `draftposts` flag is on, until the owner has read it; the MICRO UI timer for wall time
-  { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'timer', kind: 'md', date: '2026-12-08', flag: 'draftposts' },
+  // the CI speed work (#544, #554); the MICRO UI timer for wall time
+  { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'timer', kind: 'md', date: '2026-12-09' },
+  { slug: 'shadcn-registry', title: 'Matrix cards for shadcn', dek: 'Install the dot cards and controls from the @matrix registry into a React app, then wire their data and input.', reader: 'React developers', thumb: 'ui-knob', kind: 'md', date: '2026-12-09', guide: true },
 ]
 /** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
 export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))
@@ -41,7 +42,7 @@ export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(
 export const FLAGGED_POSTS: readonly string[] = ALL_POSTS.filter(p => p.flag).map(p => p.slug)
 /** The reading order behind each post's "next read" link (#540): a post links to the next one shown in this build, and
  * the last back to the first. */
-export const READ_NEXT: readonly string[] = [ESSAY_SLUG, 'build-your-own-dot-engine', 'a-tiny-language-for-dots', 'living-matter', 'field-ir-cookbook', 'make-your-first-card', 'behind-the-boards', 'faster-ci']
+export const READ_NEXT: readonly string[] = [ESSAY_SLUG, 'build-your-own-dot-engine', 'a-tiny-language-for-dots', 'living-matter', 'field-ir-cookbook', 'make-your-first-card', 'shadcn-registry', 'behind-the-boards', 'faster-ci']
 /** The post to read after `slug`, from `READ_NEXT` and the posts this build shows; undefined when there is no other. */
 export function nextRead(slug: string, posts: readonly PostInfo[] = POSTS): PostInfo | undefined {
   const order = READ_NEXT.map(s => posts.find(p => p.slug === s)).filter((p): p is PostInfo => !!p && p.slug !== slug)
@@ -51,7 +52,13 @@ export function nextRead(slug: string, posts: readonly PostInfo[] = POSTS): Post
 /** The post that explains a board (its `boards` field), if one does. */
 export const postForBoard = (board: string, posts: readonly PostInfo[] = POSTS): PostInfo | undefined => posts.find(p => p.boards?.includes(board))
 /** The index page's own meta (title, description; its images are `public/og/blog/blog-*`). */
-export const BLOG = { slug: 'blog', title: 'Blog · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
+export const BLOG = { slug: 'blog', title: 'Blog: Dot-Matrix Essays, Tutorials and Guides · Matrix', dek: 'Long reads on how the Dot/480 engine draws interfaces in dots: the essay, three tutorials and guides to the site, with live cards and code you can copy.' }
+/**
+ * A post's `<title>` (#540): its title, then `Blog · Matrix`, the one suffix every page shares. A title too short to fill
+ * 30 characters that way gets its longer name here (seo-check wants 30 to 65).
+ */
+const LONGER: Readonly<Record<string, string>> = { 'living-matter': 'Living matter: ripples, koi and lit materials' }
+export const postSearchTitle = (p: Pick<PostInfo, 'slug' | 'title'>): string => `${LONGER[p.slug] ?? p.title} · Blog · Matrix`
 /** Images by convention (`scripts/og-blog.ts` draws them): the hero at the top of a post and on the index, the social card. */
 export const heroImage = (slug: string): string => `/og/blog/${slug}-hero.png`
 export const socialImage = (slug: string): string => `/og/blog/${slug}-social.png`

@@ -5,7 +5,7 @@
  *
  * 1. Crawlable roots: every board page, widget page, the home page, the blog and the lab get a static block inside
  *    their root `<div>` (`./seo-html.ts`): headings, blurbs and links. The app's `createRoot` replaces it on mount.
- *    Markdown posts carry their whole text; the essay (a TSX page) carries its title and line.
+ *    Every post carries its whole text: a markdown post's, and the essay's from `src/essay/text.ts` (its page reads it too).
  * 2. JSON-LD: `WebSite` on the home page, a `CollectionPage` per board with its cards as `hasPart`. Widget, blog and
  *    lab pages already have theirs from postbuild.
  * 3. `dist/sitemap.xml` (home, boards, ABOUT, canonical widget slugs, blog, the lab while its flag is on, privacy, terms) and `dist/robots.txt`.

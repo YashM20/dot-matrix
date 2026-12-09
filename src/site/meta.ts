@@ -10,19 +10,28 @@ import { boardIds, boardLabel, boardMeta, resolveBoardId } from '../widgets/mani
 import { widgetPath } from './routes'
 import { replaceUrl } from './safe-url'
 import { push as pushEntry } from './history'
+import { cardHead } from './card-kind'
 
 export const SITE_NAME = 'MATRIX'
 
 /** Capitalised words a search title keeps as they are: acronyms, not shouted words. */
-const ACRONYMS = new Set(['AI', 'API', 'ASCII', 'BPM', 'CPU', 'CRT', 'CSS', 'EV', 'GPS', 'GPU', 'HTML', 'ID', 'IR', 'LCD', 'LED', 'MCP', 'MIDI', 'NFC', 'OLED', 'PNG', 'QR', 'SDF', 'SVG', 'UI', 'XY'])
-/** An all-caps word (two letters or more, no digits) in title case, unless it is an acronym; other words stay as written. */
-export const titleCase = (s: string): string => s.replace(/\b[A-Z][A-Z']+\b/g, w => (ACRONYMS.has(w) ? w : w[0] + w.slice(1).toLowerCase()))
+const ACRONYMS = new Set(['AI', 'API', 'ASCII', 'BPM', 'CI', 'CPU', 'CRT', 'CSS', 'EV', 'GPS', 'GPU', 'HTML', 'ID', 'IR', 'ISS', 'LCD', 'LED', 'MCP', 'MIDI', 'NFC', 'OLED', 'PNG', 'QR', 'SDF', 'SVG', 'UI', 'USGS', 'XY'])
+/** Short words a title keeps in lower case, unless one starts the title or follows a `:` or `·`. */
+const SMALL = new Set(['A', 'AN', 'AND', 'AS', 'AT', 'BY', 'FOR', 'IN', 'OF', 'ON', 'OR', 'THE', 'TO'])
+/**
+ * An all-caps word (two letters or more, no digits) in title case, unless it is an acronym, and a small word (`AND`,
+ * `OF`) in lower case mid-title; other words stay as written, so the result maps to itself.
+ */
+export const titleCase = (s: string): string => s.replace(/\b[A-Z][A-Z']+\b/g, (w, at: number) => (ACRONYMS.has(w) ? w
+  : SMALL.has(w) && at > 0 && !/[:·]\s*$/.test(s.slice(0, at)) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()))
 /**
  * A page's `<title>` (and og:title, twitter:title): its parts in title case, joined with ` · `. Search results read
  * better without the all-caps the boards and cards show on the page (`Timer · Micro UI · Matrix`); the visible
  * titles stay as they are.
  */
 export const searchTitle = (...parts: string[]): string => parts.map(titleCase).join(' · ')
+/** Visitor text for a description: the boards' and cards' shouted words in title case (`HIVE` → `Hive`), acronyms kept. */
+export const deShout = titleCase
 
 export const SITE_TITLE = searchTitle(SITE_NAME, 'a field-based dot-matrix UI engine')
 export const SITE_DESCRIPTION = 'Interfaces drawn entirely in dots. Each card is a field, sampled onto a quantized dot grid and rendered live. See every card on one page, open a board, or read how the engine works.'
@@ -48,16 +57,24 @@ export function boardFromPath(path: string): string | undefined {
 }
 
 /**
+ * A board's name in its search title (#540): the manifest's descriptive title (`LIGHT: RASTER LIGHT STACK`), or this
+ * name where that title is too short to say what the board is (seo-check wants 30 to 65 characters with the suffix).
+ */
+const BOARD_NAMES: Readonly<Partial<Record<string, string>>> = {
+  henry: 'Micro UI: A Tiny OLED System in Dots', henry3: 'Henry Li: 14A / 247W, a Personal Assistant', sim: 'Sim: Living Fields of Sand and Life', instrument: 'Instrument: A Playable Dot Synth', components: 'Primitive Components: Toggles, Sliders, Knobs',
+}
+
+/**
  * Meta for a board's deep link, or the site default (`boardId` undefined or unknown). `blurbs` defaults to the ones
  * the app has loaded; without a blurb the description is the board's templated line.
  */
 export function pageMeta(boardId?: string, blurbs: Blurbs | undefined = loadedBlurbs): PageMeta {
   const b = boardId ? boardMeta(boardId) : undefined
   if (!b) return { title: SITE_TITLE, description: SITE_DESCRIPTION, path: '/', image: '/og/default.png', imageAlt: defaultAlt }
-  const blurb = blurbs?.[b.id], label = boardLabel(b.id)
+  const blurb = blurbs?.[b.id], label = boardLabel(b.id), name = titleCase(label)
   return {
-    title: searchTitle(label, SITE_NAME),
-    description: blurb ? `${blurb} The ${label} board of MATRIX, where every card is a live dot field.` : `The ${label} board of MATRIX, a field-based dot-matrix UI engine: every card is a field sampled onto a quantized dot grid and rendered live.`,
+    title: searchTitle(BOARD_NAMES[b.id] ?? b.title, SITE_NAME),
+    description: blurb ? `${deShout(blurb)} The ${name} board of Matrix, where every card is a live dot field.` : `The ${name} board of Matrix, a field-based dot-matrix UI engine: every card is a field sampled onto a quantized dot grid and rendered live.`,
     path: `/${b.id}/`,
     image: `/og/${b.id}.png`,
     imageAlt: `A card from the ${label} board of MATRIX, drawn in dots.`,
@@ -67,29 +84,31 @@ export function pageMeta(boardId?: string, blurbs: Blurbs | undefined = loadedBl
 /** ABOUT's own page (`/about/`; `/about` and the old `/?about` redirect there): what this is, credits, shortcuts and the log. */
 export const ABOUT_PATH = '/about/'
 export const ABOUT_META: PageMeta = {
-  title: searchTitle('About', SITE_NAME),
-  description: 'What MATRIX is and how it draws everything in dots, who it credits, the keyboard shortcuts and URL options, and a log of what changed.',
+  title: searchTitle('About: Credits, Shortcuts and What Changed', SITE_NAME),
+  description: 'What Matrix is and how it draws everything in dots, who it credits, the keyboard shortcuts and URL options, and a log of what changed.',
   path: ABOUT_PATH, image: '/og/default.png', imageAlt: defaultAlt,
 }
 
 /** What a widget page's meta needs (a subset of `WidgetMeta`, src/widgets/meta.ts). */
-export interface WidgetPageInfo { slug: string; uid: string; name: string; blurb: string; board: string; scope?: string }
+export interface WidgetPageInfo { slug: string; uid: string; name: string; blurb: string; board: string; scope?: string; tags?: readonly string[] }
 /** A card's name without its board numbering (`01 Home` → `Home`). */
 export const widgetTitle = (name: string): string => name.replace(/^\d{2}\s+/, '').trim() || name
 
 /**
  * Meta for a widget page: canonical `/widget/<slug>/`, OG image `/og/widget/<uid>.png` (keyed by uid, so a rename keeps
- * cached previews). The title names the board, since a card name can repeat across boards (`Weather` on MICRO UI and
- * LIVE), in title case like every search title; the description leads with the blurb and keeps the board line short, so search snippets show the blurb.
+ * cached previews). The title is the card's name, with a kind noun when the name is one vague word (`Home Clock`,
+ * ./card-kind.ts), `in Dots`, then the board, since a card name can repeat across boards (`Weather` on MICRO UI and
+ * LIVE), in title case like every search title. The description leads with the blurb and keeps the board line short,
+ * so search snippets show the blurb.
  */
 export function widgetPageMeta(w: WidgetPageInfo): PageMeta {
-  const name = widgetTitle(w.name), label = boardLabel(w.board)
+  const name = widgetTitle(w.name), label = titleCase(boardLabel(w.board))
   return {
-    title: searchTitle(name, label, SITE_NAME),
-    description: w.blurb ? `${w.blurb} A live dot-matrix card from the ${label} board of MATRIX.` : `A dot-matrix card from the ${label} board of MATRIX: a field sampled onto a quantized dot grid and rendered live.`,
+    title: searchTitle(`${cardHead(name, w.tags)} in Dots`, label, SITE_NAME),
+    description: w.blurb ? `${deShout(w.blurb)} A live dot-matrix card from the ${label} board of Matrix.` : `A dot-matrix card from the ${label} board of Matrix: a field sampled onto a quantized dot grid and rendered live.`,
     path: widgetPath(w.slug, w.scope),
     image: `/og/widget/${w.uid}.png`,
-    imageAlt: `${name}, a dot-matrix card from the ${label} board of MATRIX.`,
+    imageAlt: `${titleCase(name)}, a dot-matrix card from the ${label} board of Matrix.`,
   }
 }
 

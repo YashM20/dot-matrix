@@ -26,13 +26,15 @@ import { all, FILE_RULES, RULES, type Block, type Hit, type Kind, type Severity 
 const ROOT = join(import.meta.dirname, '../..')
 const mdIn = (dir: string) => existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.md')).map(f => `${dir}/${f}`) : []
 const DEFAULT_FILES = [
-  'src/essay/Essay.tsx', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/blog/posts.ts',
+  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/blog/posts.ts',
   'privacy.html', 'terms.html', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...mdIn('docs/blog'),
 ]
 /** .ts files where every string value in an object literal is visitor text (the blurb tables) */
 const ALL_STRINGS = new Set(['src/widgets/blurbs.ts'])
 /** in other .ts files, only these keys hold visitor text (changelog rows, post deks) */
 const TEXT_KEYS = new Set(['text', 'summary', 'title', 'dek'])
+/** .ts files whose text uses the blog's inline markdown (code spans, bold, links): read like a .md paragraph */
+const MD_STRINGS = new Set(['src/essay/text.ts'])
 
 // ---- extraction: every block keeps a map from its collapsed text back to source offsets --------------------------
 /** markup is masked with MASK, which is dropped from the text (unlike whitespace), so offsets stay 1:1 with the source */
@@ -100,7 +102,8 @@ function fromTs(file: string, src: string): Block[] {
   const every = ALL_STRINGS.has(file)
   const walk = (n: ts.Node): void => {
     if (ts.isPropertyAssignment(n) && ts.isStringLiteralLike(n.initializer) && (every || TEXT_KEYS.has(n.name.getText(sf)))) {
-      const b = block(file, src, n.name.getText(sf) === 'title' ? 'heading' : 'prose', n.initializer.getStart(sf) + 1, n.initializer.text)
+      const text = n.initializer.text, [masked, bold] = MD_STRINGS.has(file) ? maskMarkup(text, true) : [text, []]
+      const b = block(file, src, n.name.getText(sf) === 'title' ? 'heading' : 'prose', n.initializer.getStart(sf) + 1, masked, bold)
       if (b) out.push(b)
     }
     n.forEachChild(walk)
