@@ -26,6 +26,7 @@
  */
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { launch, sleep } from '../lib/cdp'
+import { menuShown } from '../lib/menu'
 
 const argv = process.argv.slice(2)
 const BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
@@ -206,7 +207,7 @@ try {
   }
 
   const theme = '.theme-menu-btn', themePop = '!!document.querySelector(".theme-pop")'
-  const skinBtn = '.skin-switch .skin-menu-btn', skinMenu = '!!document.querySelector(".skin-menu")'
+  const skinBtn = '.skin-switch .skin-menu-btn', skinMenu = menuShown('.skin-menu')
   const seg = (i: number) => `.theme-pop .theme-seg [role=radio]:nth-child(${i})`
   const sw = (a: string) => `.theme-pop .theme-swatches [role=option][data-accent=${a}]`
   const skinLabel = (label: string) => `document.querySelector('.skin-switch .skin-menu-btn b')?.textContent === ${JSON.stringify(label)}`

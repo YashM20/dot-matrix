@@ -17,6 +17,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } 
 import { join, resolve } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 import { readGIF, readMP4, readWebM } from '../lib/decode'
 
 const { assert, done } = checker('wallpaper')
@@ -95,7 +96,8 @@ try {
   await p.cdp('Page.navigate', { url: `${base}henry/` })
   const ready = await p.waitFor(`!!document.querySelector('.dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
   await click(p, '.dot-card-row-more')
-  const item = await p.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 5000)
+  // a held menu (not placed yet) runs no item and lets presses through (#605): wait for it to show
+  const item = await p.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]') && ${menuShown('.dot-card-menu')}`, 10000)
   const label = await p.js<string>(`document.querySelector('.dot-card-menu [data-act="wallpaper"]')?.textContent ?? ''`)
   await click(p, '.dot-card-menu [data-act="wallpaper"]')
   const opened = await p.waitFor(OPEN, 20000)
@@ -154,7 +156,7 @@ try {
   await p.key('Escape', 'Escape', 27)
   const closed = await p.waitFor(`!document.querySelector('dialog.wall-scrim') && !!document.activeElement?.classList.contains('dot-card-row-more')`, 5000)
   await enter(p)
-  await p.waitFor(`document.activeElement?.matches('.dot-card-menu [role^=menuitem]')`, 3000)
+  await p.waitFor(`document.activeElement?.matches('.dot-card-menu [role^=menuitem]') && ${menuShown('.dot-card-menu')}`, 10000)
   await p.key('ArrowDown', 'ArrowDown', 40)
   const onItem = await p.js<boolean>(`document.activeElement?.getAttribute('data-act') === 'wallpaper'`)
   await enter(p)
@@ -190,6 +192,7 @@ try {
     if (!(await p.js<boolean>(`!!document.querySelector('.wp-more')`))) await click(p, '.wp-more-btn')
     wpItem = await p.waitFor(hasItem, 4000)
   }
+  wpItem &&= await p.waitFor(menuShown('.wp-more'), 10000)
   await p.js(`[...document.querySelectorAll('.wp-more [role=menuitem]')].find(b => b.textContent === 'Make wallpaper')?.click(), 1`)
   const wpOpen = await p.waitFor(OPEN, 20000)
   const wpCard = await p.js<string>(`document.querySelector('.wall-row select[data-autofocus]')?.value ?? ''`)
@@ -202,7 +205,7 @@ try {
   await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   await page.cdp('Page.navigate', { url: `${base}henry/` })
   await page.waitFor(`!!document.querySelector('.dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
-  await click(page, '.dot-card-row-more'); await page.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 5000)
+  await click(page, '.dot-card-row-more'); await page.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]') && ${menuShown('.dot-card-menu')}`, 10000)
   await click(page, '.dot-card-menu [data-act="wallpaper"]')
   const rmOpen = await page.waitFor(OPEN, 20000)
   const fmt = await page.js<string>(`[...document.querySelectorAll('.wall [aria-label="Format"] [role=radio]')].find(b => b.getAttribute('aria-checked') === 'true')?.textContent ?? ''`)
@@ -218,7 +221,7 @@ try {
   await q.waitFor(`!!document.querySelector('.dot-card-row-more') && !!document.querySelector('.pal-dock')`, 30000)
   await sleep(1500)
   await click(q, '.dot-card-row-more', true)
-  await q.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 5000)
+  await q.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]') && ${menuShown('.dot-card-menu')}`, 10000)
   await click(q, '.dot-card-menu [data-act="wallpaper"]', true)
   const tOpen = await q.waitFor(OPEN, 20000)
   const fit = await q.js<{ panel: number[]; close: number[]; go: number[]; overflow: boolean }>(`(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.width), Math.round(b.height)] }

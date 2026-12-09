@@ -18,6 +18,7 @@
 import { inflateSync } from 'node:zlib'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 
 const args = process.argv.slice(2)
 const base = (args.find(a => /^https?:/.test(a)) ?? 'http://localhost:4173/').replace(/\/?$/, '/')
@@ -101,7 +102,7 @@ const LAYERS: Layer[] = [
   { name: 'card MORE', press: p => click(p, '.dot-card-row-more'), open: `!!document.querySelector('.dot-card-menu')`, closed: `!document.querySelector('.dot-card-menu')` },
   {
     name: 'wallpaper maker',
-    press: async p => { await click(p, '.dot-card-row-more'); await p.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]')`, 4000); return click(p, '.dot-card-menu [data-act="wallpaper"]') },
+    press: async p => { await click(p, '.dot-card-row-more'); await p.waitFor(`!!document.querySelector('.dot-card-menu [data-act="wallpaper"]') && ${menuShown('.dot-card-menu')}`, 10000); return click(p, '.dot-card-menu [data-act="wallpaper"]') },
     open: `!!document.querySelector('dialog.wall-scrim')`, closed: `!document.querySelector('dialog.wall-scrim')`,
   },
 ]

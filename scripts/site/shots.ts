@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
+import { menuShown } from '../lib/menu'
 import { ACCENTS, SCHEMES, themeName } from '../../src/site/theme/names'
 
 const argv = process.argv.slice(2)
@@ -119,7 +120,7 @@ const SHOTS: Shot[] = [
   },
   {
     name: 'display', path: '', ready: HOME, sizes: ['1440'],
-    act: p => openWith(p, '.skin-menu-btn', `!!document.querySelector('.skin-menu [role=menuitemradio]')`),
+    act: p => openWith(p, '.skin-menu-btn', `!!document.querySelector('.skin-menu [role=menuitemradio]') && ${menuShown('.skin-menu')}`),
   },
   {
     name: 'theme', path: '', ready: HOME, sizes: ['1440'],

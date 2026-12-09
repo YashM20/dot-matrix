@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 import { catalog } from '../../src/widgets/catalog'
 import { boardChunks as findBoardChunks } from '../lib/board-chunks'
 
@@ -125,7 +126,7 @@ try {
         assert('card page: one board chunk, its own', boards.length === 1 && boards[0] === chunk, boards.join(' '))
         // Download SVG (MORE menu): the export code loads on use and the file arrives
         await p.js(`document.querySelector('.wp-more-btn').click(), 1`)
-        await p.waitFor(`!!document.querySelector('.wp-more [role="menuitem"]')`, 5000)
+        await p.waitFor(`!!document.querySelector('.wp-more [role="menuitem"]') && ${menuShown('.wp-more')}`, 10000)
         await p.js(`[...document.querySelectorAll('.wp-more [role="menuitem"]')].find(b => b.textContent.startsWith('Download SVG')).click(), 1`)
         const t0 = Date.now()
         while (!p.downloads.length && Date.now() - t0 < 10000) await sleep(200)
