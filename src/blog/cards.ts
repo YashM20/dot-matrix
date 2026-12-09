@@ -20,6 +20,7 @@ const BOARDS: Record<string, () => Promise<Loaded>> = {
   light: () => import('../widgets/boards/light').then(m => ({ items: m.lightBoard })),
   squares: () => import('../widgets/boards/squares').then(m => ({ items: m.squaresBoard })),
   workshop: () => import('../widgets/boards/workshop').then(m => ({ items: m.workshopBoard, sources: m.workshopSources })),
+  components: () => import('../widgets/boards/components').then(m => ({ items: m.componentsBoard })),
 }
 /** Card id → its board (the rows of src/widgets/catalog.ts the posts use). */
 const CARD_BOARD: Record<string, keyof typeof BOARDS> = {
@@ -27,6 +28,7 @@ const CARD_BOARD: Record<string, keyof typeof BOARDS> = {
   'ir-ripple': 'ir', 'ir-dial': 'ir', 'gpu-plasma': 'gpu',
   'pond-koi': 'pond', 'pond-jelly': 'pond', 'pond-marble': 'pond', 'pond-plankton': 'pond', 'light-torch': 'light', 'sq-stack': 'squares', 'sq-teletext': 'squares',
   'mat-frost': 'workshop', 'mat-kintsugi': 'workshop', 'mat-fold': 'workshop',
+  'ui-knob': 'components',
 }
 
 /** Whether a post can show this card (the blog's checks read it: scripts/verify/blog-posts.ts). */

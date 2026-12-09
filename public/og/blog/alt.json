@@ -27,6 +27,14 @@
     "hero": "Five pairs of bars drawn in dots, a long dim one for how long each workflow took before and a short bright one for after, with a red dot at the end of the shortest. The title reads Faster CI on free runners.",
     "social": "Faster CI on free runners in white dot type, next to pairs of dot bars, long dim ones for before and short bright ones for after, and one red dot."
   },
+  "make-your-first-card": {
+    "hero": "A square frame drawn in bright dots on a canvas of faint dots, with diagonal bands of grey dots inside it and a red handle on its bottom right corner. The title reads Make your first card.",
+    "social": "Make your first card in white dot type, next to a square frame of dots with diagonal bands inside it and a red handle on one corner."
+  },
+  "shadcn-registry": {
+    "hero": "The MATRIX mark drawn in big dots: an M on a 5 by 5 grid of grey dots, with one red dot at its centre. The title reads MATRIX cards for shadcn.",
+    "social": "MATRIX cards for shadcn in white dot type, next to the MATRIX mark: an M in big dots with one red dot at its centre."
+  },
   "blog": {
     "hero": "Patches of grey dots from a noise field on a dark board, with one red dot. The title reads Long reads in dots.",
     "social": "The Matrix blog. Long reads in dots in white dot type, over patches of grey dots and one red dot."

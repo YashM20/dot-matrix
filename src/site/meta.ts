@@ -15,7 +15,7 @@ import { cardHead } from './card-kind'
 export const SITE_NAME = 'MATRIX'
 
 /** Capitalised words a search title keeps as they are: acronyms, not shouted words. */
-const ACRONYMS = new Set(['AI', 'API', 'ASCII', 'BPM', 'CPU', 'CRT', 'CSS', 'EV', 'GPS', 'GPU', 'HTML', 'ID', 'IR', 'ISS', 'LCD', 'LED', 'MCP', 'MIDI', 'NFC', 'OLED', 'PNG', 'QR', 'SDF', 'SVG', 'UI', 'USGS', 'XY'])
+const ACRONYMS = new Set(['AI', 'API', 'ASCII', 'BPM', 'CI', 'CPU', 'CRT', 'CSS', 'EV', 'GPS', 'GPU', 'HTML', 'ID', 'IR', 'ISS', 'LCD', 'LED', 'MCP', 'MIDI', 'NFC', 'OLED', 'PNG', 'QR', 'SDF', 'SVG', 'UI', 'USGS', 'XY'])
 /** Short words a title keeps in lower case, unless one starts the title or follows a `:` or `·`. */
 const SMALL = new Set(['A', 'AN', 'AND', 'AS', 'AT', 'BY', 'FOR', 'IN', 'OF', 'ON', 'OR', 'THE', 'TO'])
 /**

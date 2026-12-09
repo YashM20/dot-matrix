@@ -16,7 +16,7 @@
  * flag goes on. Nothing links them while the flag is off: the blog shows a hero only on the post's page and
  * `scripts/site/postbuild.ts` writes pages (with their og:image) only for the posts the build shows.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import { place, textAt, textSize } from '../src/engine/layout'
@@ -108,6 +108,37 @@ function wallTimes(c: Ctx): Layer[] {
 }
 /** Where the reader holds the third metaball. */
 const HELD = [.45, .47] as const, held = blobs(...HELD)
+/** The program a new code layer in MAKE starts with, as the first-card guide prints it: diagonal bands. */
+const bands = irProgram('.5 + .5 * sin(u * 12 + v * 4 - t * 2)')
+/**
+ * A MAKE frame on its canvas: faint canvas dots over the art box, a square frame of brighter dots with the new code
+ * layer's bands running inside it, and the accent as the selection handle on the frame's bottom right corner.
+ */
+function makeFrame(c: Ctx): Layer[] {
+  const a = .16, b = .84, edge = .02, inside = bands({ t: 1.3, data: {} })
+  return [{
+    field: inBox((u, v) => {
+      if (u < a - edge || u > b + edge || v < a - edge || v > b + edge) return .14
+      if (u < a + edge || u > b - edge || v < a + edge || v > b - edge) return .9
+      return .1 + .8 * inside((u - a) / (b - a), (v - a) / (b - a))
+    }, c), tone: 'auto',
+  }, siteAt(c, b, b, 2.4)]
+}
+/**
+ * The MATRIX mark (`src/site/brand/mark.svg`, which the registry ships as `matrix-logo`): its 25 dots as big sites
+ * on a 5 × 5 grid in the art box, lit and unlit as in the mark, the accent at its centre.
+ */
+const MARK_SVG = readFileSync(join('src', 'site', 'brand', 'mark.svg'), 'utf8')
+const MARK = [...MARK_SVG.matchAll(/<circle class="(\w+)" cx="([\d.]+)" cy="([\d.]+)"/g)].map(([, tone, x, y]) => ({ tone, i: (+x - 2) / 3, j: (+y - 2) / 3 }))
+function mark(c: Ctx): Layer[] {
+  const [x, y, w] = c.box, k = Math.floor(w / c.f.pitch / 5.5), c0 = Math.round(x / c.f.pitch + (w / c.f.pitch - 4 * k) / 2 - .5), r0 = Math.round(y / c.f.pitch + (w / c.f.pitch - 4 * k) / 2 - .5)
+  const sites = (tone: string) => MARK.filter(d => d.tone === tone).map(d => [c0 + d.i * k, r0 + d.j * k] as [number, number])
+  return [
+    { field: () => 1, sites: sites('off'), size: k * .3, tone: 'faint' },
+    { field: () => .9, sites: sites('on'), size: k * .6, tone: 'auto' },
+    { field: () => 1, sites: sites('accent'), size: k * .75, tone: 'active' },
+  ]
+}
 
 export const ART: Record<string, Art> = {
   'dot-matrix-essay': {
@@ -182,6 +213,22 @@ export const ART: Record<string, Art> = {
       social: 'Faster CI on free runners in white dot type, next to pairs of dot bars, long dim ones for before and short bright ones for after, and one red dot.',
     },
     layers: wallTimes,
+  },
+  'make-your-first-card': {
+    title: 'Make your first card',
+    alt: {
+      hero: 'A square frame drawn in bright dots on a canvas of faint dots, with diagonal bands of grey dots inside it and a red handle on its bottom right corner. The title reads Make your first card.',
+      social: 'Make your first card in white dot type, next to a square frame of dots with diagonal bands inside it and a red handle on one corner.',
+    },
+    layers: makeFrame,
+  },
+  'shadcn-registry': {
+    title: 'MATRIX cards for shadcn',
+    alt: {
+      hero: 'The MATRIX mark drawn in big dots: an M on a 5 by 5 grid of grey dots, with one red dot at its centre. The title reads MATRIX cards for shadcn.',
+      social: 'MATRIX cards for shadcn in white dot type, next to the MATRIX mark: an M in big dots with one red dot at its centre.',
+    },
+    layers: mark,
   },
   [BLOG.slug]: {
     title: 'Long reads in dots',
