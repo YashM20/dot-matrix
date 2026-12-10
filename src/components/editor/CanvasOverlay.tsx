@@ -14,7 +14,7 @@ import { getEditor, useEditor, type EditorStore } from './store'
 import type { Hover } from './gestures'
 
 const CORNERS: Handle[] = ['nw', 'ne', 'sw', 'se']
-const SITE_LABEL: Record<string, string> = { r: 'Radius', sweep: 'Arc sweep', a: 'Line start' }
+const SITE_LABEL: Record<string, string> = { r: 'Radius', sweep: 'Arc sweep', start: 'Arc start', a: 'Line start' }
 /** A world box on screen. */
 const scr = (cam: Camera, b: Box): CSSProperties => ({ left: b[0] * cam.z + cam.x, top: b[1] * cam.z + cam.y, width: (b[2] - b[0]) * cam.z, height: (b[3] - b[1]) * cam.z })
 /** A frame on screen, or a box inside it (frame px). */
