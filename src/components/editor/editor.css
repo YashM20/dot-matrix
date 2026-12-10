@@ -326,6 +326,14 @@
 .ed-mini { display: block; border-radius: var(--radius-sm); background: var(--surface) }
 .ed-chips { display: flex; flex-wrap: wrap; gap: var(--space-2) }
 .ed-chips button[aria-checked="true"] { border-color: color-mix(in srgb, var(--value) 55%, transparent) }
+/* E4 machine: one block per edge; the first state is where a prototype starts */
+.ed-edge { display: grid; gap: var(--space-2); padding: var(--space-2) 0; border-top: 1px solid var(--line); border-image: var(--hair-x) 1 }
+.ed-start { color: var(--mute); font-size: inherit; letter-spacing: .12em }
+/* prototype mode: a quiet bar on the canvas with STOP (no accent: presses light nothing of their own) */
+.ed-proto-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--label); font: 600 var(--fs-label-12) var(--mono); letter-spacing: .12em; white-space: nowrap }
+.ed-proto-bar button { min-height: 30px; padding: 0 var(--space-3); background: none; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--value); font: inherit; letter-spacing: inherit; cursor: pointer }
+.ed-proto-bar button:hover, .ed-proto-bar button:focus-visible { border-color: var(--line-hover) }
+.ed-proto-bar button:active { background: var(--wash-press) }
 
 /* ── shortcuts dialog ── */
 .ed-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-4); background: color-mix(in srgb, var(--shade) 62%, transparent) }
@@ -421,7 +429,7 @@ html.ed-scroll-lock .pal-dock { display: none }
   .ed-root { --ed-hit: var(--tap) }
   /* tablets: every editor target is at least 40 px (phones get 44 from .is-phone) */
   .ed-tool, .ed-ibtn { width: 40px; height: 40px }
-  .ed-textbtn, .ed-zoom > button, .ed-row-btns button, .ed-chips button, .ed-grid2 > button, .ed-play, .ed-seg button, .ed-menu button { min-height: 40px }
+  .ed-textbtn, .ed-zoom > button, .ed-row-btns button, .ed-chips button, .ed-grid2 > button, .ed-play, .ed-seg button, .ed-menu button, .ed-proto-bar button { min-height: 40px }
   /* 16 px fields: iOS zooms the page when a smaller one takes focus */
   .ed-root input, .ed-root select, .ed-root textarea, .ed-root .dw-mirror { font-size: var(--fs-copy-16) !important }
 }

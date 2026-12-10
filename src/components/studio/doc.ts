@@ -68,8 +68,8 @@ export type StudioLayer = IRLayer | TextLayer | SitesLayer | PresetLayer | SpecL
 
 export interface Motion { mask: MaskName; ease: EaseName; ms: number }
 export interface StudioState { name: string; data: Record<string, number> }
-/** One edge of the state machine (same shape as the MASTER-PLAN §3.6 TS API). */
-export interface MachineEdge { from: string; to: string; on: string; mask: MaskName; ease: EaseName; ms: number }
+/** One state-machine edge (MASTER-PLAN §3.6). `on`: its trigger; `after`: an after edge's wait, ms (editor/machine.ts). */
+export interface MachineEdge { from: string; to: string; on: string; mask: MaskName; ease: EaseName; ms: number; after?: number }
 export type SourceId = 'lfo' | 'clock.sec' | 'clock.min' | 'pointer.x' | 'pointer.y' | 'weather.temp' | 'github.today'
 export interface Binding { key: string; kind: 'slider' | 'source'; min: number; max: number; step: number; source?: SourceId }
 

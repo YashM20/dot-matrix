@@ -130,6 +130,8 @@ export const PROBES: Probe[] = [
   { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
   { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
   { name: 'lift', secs: 40, args: ['scripts/lift-browser.ts', '$BASE'] },
+  // ambient mode (#667): enter and leave on a desktop and a phone; secs is an estimate until CI measures it
+  { name: 'ambient', secs: 45, args: ['scripts/ambient-browser.ts', '$BASE'] },
   // the header and the page stay put: menus and sheets, and from page to page (#576, #577)
   { name: 'header-steady', secs: 45, args: ['scripts/site/header-steady.ts', '$BASE'] },
 
