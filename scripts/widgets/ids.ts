@@ -21,7 +21,7 @@ import { boards } from '../../src/widgets'
 import { boardIds, cardAliases, resolveCardId } from '../../src/widgets/manifest'
 import { isReservedSegment, isSlug, isUid, makeUid, type CatalogRow } from '../../src/site/routes'
 import { readGoldens } from '../lib/goldenFiles'
-import { widgetTitle } from '../../src/site/meta'
+import { widgetTitle } from '../../src/site/widget-meta'
 import { cardBlurbs } from '../../src/widgets/meta'
 import { writeAmbient } from './ambient'
 
