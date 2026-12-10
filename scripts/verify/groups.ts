@@ -89,6 +89,8 @@ export const groups: Group[] = [
   { name: 'editor-e5', run: async a => (await import('../editor')).editorE5Checks(a) },
   // editor #31: a document link as a new document (BRING BACK MY CANVAS), LINK LINEAGE as a graph (cycle-safe, as text)
   { name: 'editor-links', run: async a => (await import('../editor/links')).editorLinkChecks(a) },
+  // editor #33: a double-click selects a word, text of several lines typed in place, the arc start handle, the tip after a link
+  { name: 'editor-text', run: async a => (await import('../editor/text')).editorTextChecks(a) },
   // editor E6: phone layouts, sheet detents, the keyboard box, the snap cue, stack order, the share sheet's fallbacks
   { name: 'editor-e6', run: async a => (await import('../editor')).editorE6Checks(a) },
   // editor imports (#143): crafted links, files and saved documents refused with a reason or recovered from

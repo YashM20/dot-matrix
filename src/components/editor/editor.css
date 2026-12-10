@@ -256,7 +256,7 @@
 .ed-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-2); align-items: end }
 .ed-wide { grid-column: 1 / -1 }
 .ed-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; color: var(--mute); font: 600 var(--fs-label-12) var(--mono); letter-spacing: .12em }
-.ed-field input, .ed-field select, .ed-json {
+.ed-field input, .ed-field select, .ed-field textarea, .ed-json {
   width: 100%;
   min-width: 0;
   min-height: 30px;
@@ -269,7 +269,7 @@
   letter-spacing: .02em
 }
 /* fields: the accent border is the focus ring (the halo comes from the global :focus-visible) */
-.ed-field input:focus, .ed-field select:focus, .ed-json:focus { border-color: var(--red); outline: none }
+.ed-field input:focus, .ed-field select:focus, .ed-field textarea:focus, .ed-json:focus { border-color: var(--red); outline: none }
 .ed-check { display: flex; align-items: center; gap: var(--space-2); min-height: 30px; color: var(--label); font: 600 var(--fs-label-12) var(--mono); letter-spacing: .12em }
 .ed-check input { accent-color: var(--dot-idle); width: 14px; height: 14px }
 .ed-slider { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-2); align-items: center; color: var(--mute); font: 600 var(--fs-label-12) var(--mono); letter-spacing: .12em }
@@ -305,6 +305,7 @@
 .ed-mini-list button:hover, .ed-mini-list button:focus-visible { background: var(--raised); color: var(--value) }
 .ed-mini-list button:active { background: var(--wash-press); color: var(--value) }
 .ed-code-peek { margin: 0; padding: var(--space-2); background: var(--raised); border-radius: var(--radius-ctl); color: var(--label); font: var(--fs-label-12)/1.5 var(--mono); white-space: pre; overflow: hidden; max-height: 76px }
+.ed-field textarea { padding: var(--space-1) var(--space-2); line-height: 1.45; resize: none } /* a text of several lines (#33) */
 .ed-json { min-height: 140px; padding: var(--space-2); font-size: var(--fs-label-12); line-height: 1.45; resize: vertical; white-space: pre }
 .ed-json--ro { display: block; max-height: 280px; overflow: auto; margin: var(--space-2) 0 0 }
 .ed-share output, .ed-url { color: var(--mute); font-size: var(--fs-label-12); letter-spacing: .08em }
@@ -530,7 +531,9 @@ html.ed-scroll-lock .pal-dock { display: none }
   background: none;
   color: transparent;
   caret-color: transparent;
-  font-size: var(--fs-copy-16)
+  font-size: var(--fs-copy-16);
+  resize: none;
+  overflow: hidden
 }
 .ed-caret { position: absolute; width: 2px; margin-left: -1px; background: var(--red); pointer-events: none }
 .ed-textsel { position: absolute; background: color-mix(in srgb, var(--red) 22%, transparent); box-shadow: 0 0 0 1px var(--ed-sel); pointer-events: none }
