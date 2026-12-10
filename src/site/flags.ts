@@ -42,6 +42,8 @@ export const FLAGS = [
   { id: 'lab', default: false },
   // Draft blog posts waiting for the owner's read (src/blog/posts.ts): off, they leave the index, the palette, the sitemap and the built pages
   { id: 'draftposts', default: false },
+  // Ambient mode (#667): one card full screen, today's by default (`?ambient`), with the palette action and the ABOUT link. Off, `?ambient` does nothing
+  { id: 'ambient', default: false },
 ] as const satisfies readonly FlagDef[]
 
 export type FlagId = (typeof FLAGS)[number]['id']

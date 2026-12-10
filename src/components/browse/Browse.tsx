@@ -5,8 +5,10 @@
  * filtered view can be shared. The grid is windowed (`./useWindow.ts`): every result has a slot (a square placeholder
  * and the card's row: OPEN →, its board, LINK, MORE), and only slots near the screen mount their card, through the
  * same `DotWidget` and `CardRow` the boards use, so the actions behave the same. The result count is announced politely.
+ * The rows come in batches (#650): the first `FIRST` slots get their row at once, the rest `STEP` at a time in transitions
+ * after it, so a phone's first load builds a few hundred elements per task instead of six thousand in one.
  */
-import { Suspense, use, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, startTransition, Suspense, use, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { DotWidget } from '../DotWidget'
 import { CardRow } from '../CardRow'
 import { BoardTitle } from '../DotName'
@@ -50,6 +52,49 @@ function Card({ row, tick }: { row: Row; tick: number }) {
   return preset ? <DotWidget type={preset.id} preset={preset} tick={preset.clock ? tick : undefined} enter={ENTER} /> : <Ghost />
 }
 
+/** Slots whose row (CardRow) is built with the first render: more than any screen shows above the fold. */
+const FIRST = 24
+/** Rows added per batch after that, one transition each, until every slot has its row. */
+const STEP = 24
+/** How many slots have their row so far: `FIRST`, then `STEP` more after each commit until `total`. A transition
+ * yields to the browser while it renders, and the next batch waits for a new task, so no batch blocks input for long. */
+function useRowLimit(total: number) {
+  const [limit, setLimit] = useState(FIRST)
+  useEffect(() => {
+    if (limit >= total) return
+    const id = window.setTimeout(() => startTransition(() => setLimit(l => l + STEP)), 0)
+    return () => window.clearTimeout(id)
+  }, [limit, total])
+  return limit
+}
+
+interface SlotProps {
+  row: Row
+  /** The card may mount (near the screen, `useWindow`). */
+  live: boolean
+  /** The row under the card is built; until then an empty row of the same height holds its place. */
+  full: boolean
+  /** The minute tick, for a mounted card only (0 otherwise, so the tick re-renders the mounted slots alone). */
+  tick: number
+  slot: (key: string) => (el: HTMLElement | null) => void
+  onBoard: (id: string) => void
+  onOpen: (slug: string) => void
+  cardPath: (slug: string) => string
+}
+/** One grid slot: the card (or its ghost) over its row. Memoized, so a batch of rows or a card mounting renders only the
+ * slots it changes. */
+const Slot = memo(function Slot({ row: r, live, full, tick, slot, onBoard, onOpen, cardPath }: SlotProps) {
+  const go = (e: MouseEvent, run: () => void) => { if (!plain(e)) return; e.preventDefault(); run() }
+  return <li className="browse-item" data-slot={r.slug} ref={slot(r.slug)}>
+    {live ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} /></Suspense></LoadBoundary> : <Ghost />}
+    {full
+      ? <CardRow id={r.slug} name={r.name} href={cardPath(r.slug)} onOpen={onOpen}
+        meta={<a href={`/${r.board}/`} className="browse-board" onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
+          <span className="sr-only">{r.name} is on the board </span>{boardLabel(r.board)}</a>} />
+      : <div className="dot-card-row" aria-hidden="true" />}
+  </li>
+})
+
 export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
   // the board filter is the picker's board chips now: ALL filters by tag and name only
   // a tag asked for from outside wins over the address
@@ -76,11 +121,10 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
   }, [f])
   const rows = useMemo(() => ORDERED.filter(r => matches(r, f)), [f])
   const { mounted, slot } = useWindow()
-  const tick = useMinuteTick()
+  const tick = useMinuteTick(), limit = useRowLimit(rows.length)
   const any = !!(f.tag || f.q)
   const clear = () => { setTyped(''); setF({ board: '', tag: '', q: '' }); search.current?.focus() }
   const tags = f.tag && !TAG_OPTIONS.some(([t]) => t === f.tag) ? [...TAG_OPTIONS, [f.tag, tagCountOf(f.tag)] as const] : TAG_OPTIONS
-  const go = (e: MouseEvent, run: () => void) => { if (!plain(e)) return; e.preventDefault(); run() }
 
   return <section className="browse" aria-labelledby={titleId}>
     <BoardTitle title="ALL CARDS" id={titleId} />
@@ -102,12 +146,8 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     </search>
     {rows.length
       ? <ul className="browse-grid" data-density="standard" aria-labelledby={titleId}>
-        {rows.map(r => <li key={r.slug} className="browse-item" data-slot={r.slug} ref={slot(r.slug)}>
-          {mounted.has(r.slug) ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} /></Suspense></LoadBoundary> : <Ghost />}
-          <CardRow id={r.slug} name={r.name} href={cardPath(r.slug)} onOpen={onOpen}
-            meta={<a href={`/${r.board}/`} className="browse-board" onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
-              <span className="sr-only">{r.name} is on the board </span>{boardLabel(r.board)}</a>} />
-        </li>)}
+        {rows.map((r, i) => { const live = mounted.has(r.slug)
+          return <Slot key={r.slug} row={r} live={live} full={i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>
       : <div className="browse-empty"><p>No card matches these filters.</p><button type="button" className="browse-clear" onClick={clear}>CLEAR THE FILTERS</button></div>}
   </section>

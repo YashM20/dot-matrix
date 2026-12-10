@@ -12,7 +12,8 @@ import { dot480 } from '../../engine/theme/tokens'
 import type { DotInstance, DotStyle, Field, Layer } from '../../engine/types'
 import { userPrograms, userRemote } from '../dwitter/program'
 import { compileCard, type CompiledCard, type ProgramCache, type StudioCard } from '../studio/doc'
-import { sampleCard, stateData, timelineFrame, type FrameInput } from '../studio/playback'
+import { firingFrame, sampleCard, stateData, timelineFrame, type FrameInput } from '../studio/playback'
+import { firingOf } from './machine'
 import { pitchOf, themeOf, type EditorFrame } from './doc'
 import { paintFrame } from '../../workers/editorFrames'
 
@@ -46,6 +47,9 @@ export interface FrameDraw {
 export function frameDots(f: EditorFrame, o: FrameDraw, live = false): DotInstance[] {
   const card = f.card, inp: FrameInput = { card, compiled: live ? liveOf(card) : compiledOf(card), theme: themeOf(f), pointer: o.pointer }
   if (o.timeline) return timelineFrame(inp, o.t)
+  // prototype mode (E4): a frame between two states draws the edge's mask; only on the canvas, never in an export
+  const firing = live ? firingOf(f.id) : undefined
+  if (firing) return firingFrame(inp, o.t, firing, performance.now()).dots
   return sampleCard(inp, o.t, stateData(card, o.state ?? card.states[0]?.name ?? ''))
 }
 // ── the IR sandbox: a frame's programs sample in a worker, so their values land a moment after the frame asks ──

@@ -1,0 +1,2 @@
+visitor: The editor's ANIMATE tab has a state machine now: add edges between a frame's states, pick what fires each one, and press PROTOTYPE to try them on the canvas.
+engineering: E4 slice 1: MACHINE and PROTOTYPE in ANIMATE, edge triggers (press, release, after, manual) in editor document v3 with a v2 migration that links and clips get too, prototype runs in editor/machine.ts and proto.ts, checks in scripts/editor/animate.ts (#18).

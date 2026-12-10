@@ -1,0 +1,2 @@
+visitor: A new blog post, Card pages in under a second, explains how a card page on a phone went from 4.91 s to 0.91 s in Lighthouse.
+engineering: Blog post card-pages-in-under-a-second (#654) on card page LCP (#617, #574, #621, #631, #635): simulated LCP, the closed main-thread cut and the static rail's font race; its lcp-by-pr chart reuses the faster-ci figure code (ci-figures.ts), with hero and social art in og-blog.ts and a weather thumbnail.

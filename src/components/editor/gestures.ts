@@ -10,9 +10,10 @@ import { forPlatform } from '../../site/keys'
 import { addFrame, addLayer, blankCard, copyFrames, copyLayers, drawingCard, editFrame, editLayer, encodeCells, frameById, hitFrame, hitLayer, layerOf, line, movable, newIRLayer, newTextLayer, nudgeLayer, paintCellAt, pitchOf, programCard, programSource, stamp, topDown, type EditorDoc, type EditorFrame } from './doc'
 import { dragCells, dragFramePos, draftFrame, pinchCam, PRESS_SLOP, resizeByHandle, type Handle } from './input'
 import { canResize, clickLayer, frameBox, framesBox, framesSel, inSel, layersSel, marqueeLayers, marqueeSel, normBox, resizeGroup, selCount, selFrames, selLayers, snapBox, toggleSel, type Box, type Gap, type Guide } from './select'
-import { caretAt, dragSiteHandle, editableText, hasBounds, inkAt, inkStep, resizeSpecBounds, textGeo, type SiteHandle } from './direct'
+import { dragSpecHandle } from './specHandles'
+import { caretAt, charAt, dragSiteHandle, editableText, hasBounds, inkAt, inkStep, resizeSpecBounds, textGeo, textOf, wordAt, type SiteHandle } from './direct'
 import { LONG_PRESS_MS, snappedGuides } from './phone'
-import { commitTyping, placeCaret, startTyping } from './typing'
+import { commitTyping, placeCaret, selectRange, startTyping } from './typing'
 import { getEditor, type Camera } from './store'
 import { feedPointer, markDirty, readsPointer, type Cue } from './frameLoop'
 
@@ -42,6 +43,8 @@ export type Op =
   | { kind: 'tap'; sx: number; sy: number }
   /** A sites handle (E3): ring radius / sweep, disc radius, line ends. */
   | { kind: 'site'; frame: string; l0: SitesLayer; handle: SiteHandle }
+  /** A handle of a spec generator's params or a raster's window (#33). */
+  | { kind: 'spec'; frame: string; l0: SpecLayer; handle: string }
   /** A corner of a spec field's bounds (E3). */
   | { kind: 'bounds'; frame: string; l0: SpecLayer & { spec: Extract<SpecLayer['spec'], { kind: 'ir' }> }; handle: Handle; wx: number; wy: number }
 
@@ -84,7 +87,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       if (commitIt) s.live(d => editLayer(d, { frame: o.frame, layer: o.layer }, l => ({ ...l, cells: encodeCells(o.cells) }) as PaintLayer))
       PAINT_LIVE.delete(o.layer); markDirty(o.frame)
       if (commitIt) s.end(); else s.cancel()
-    } else if (o.kind === 'drag-frames' || o.kind === 'drag-layers' || o.kind === 'resize' || o.kind === 'resize-group' || o.kind === 'site' || o.kind === 'bounds') {
+    } else if (o.kind === 'drag-frames' || o.kind === 'drag-layers' || o.kind === 'resize' || o.kind === 'resize-group' || o.kind === 'site' || o.kind === 'bounds' || o.kind === 'spec') {
       if (commitIt) s.end(); else s.cancel()
     } else if (o.kind === 'marquee') {
       setMarq(undefined)
@@ -208,7 +211,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       const f = frameById(s.h.present, s.typing.frame), l = f?.card.layers.find(x => x.id === s.typing!.layer), g = l && textGeo(l)
       if (f && g && e.button === 0) {
         const p = pitchOf(f.card), c = (wx - f.x) / p, r = (wy - f.y) / p
-        if (c >= g.left - 1 && c <= g.carets[g.carets.length - 1] + 1 && r >= g.top - 1 && r <= g.top + g.h + 1) { e.preventDefault(); placeCaret(caretAt(g, c)); return }
+        if (c >= g.left - 1 && c <= g.right + 1 && r >= g.top - 1 && r <= g.bottom + 1) { e.preventDefault(); placeCaret(caretAt(g, c, r)); return }
       }
       commitTyping()
     }
@@ -227,10 +230,11 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     const touch = e.pointerType === 'touch', toggle = e.shiftKey || (touch && s.selectMode)
     if (e.button === 1 || space || s.tool === 'hand') { e.preventDefault(); op.current = { kind: 'pan', sx, sy, cam: s.cam }; return }
     if (e.button !== 0 && !(e.button === 2 && s.tool === 'draw')) return
-    const site = target.closest<HTMLElement>('[data-site]'), bnd = target.closest<HTMLElement>('[data-bounds]')
-    if (site || bnd) {
+    const site = target.closest<HTMLElement>('[data-site]'), bnd = target.closest<HTMLElement>('[data-bounds]'), spc = target.closest<HTMLElement>('[data-spec]')
+    if (site || bnd || spc) {
       const f = frameById(s.h.present, s.sel.frame), l = layerOf(s.h.present, s.sel)
       if (f && site && l?.kind === 'sites') { s.begin(); op.current = { kind: 'site', frame: f.id, l0: l, handle: site.dataset.site as SiteHandle } }
+      else if (f && spc && l?.kind === 'spec') { s.begin(); op.current = { kind: 'spec', frame: f.id, l0: l, handle: spc.dataset.spec! } }
       else if (f && bnd && hasBounds(l)) { s.begin(); op.current = { kind: 'bounds', frame: f.id, l0: l, handle: bnd.dataset.bounds as Handle, wx, wy } }
       return
     }
@@ -370,10 +374,11 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       s.live(d => o.base.reduce((x, b) => editLayer(x, { frame: o.frame, layer: b.id }, () => nudgeLayer(b, dc, dr)), d))
       return
     }
-    if (o.kind === 'site' || o.kind === 'bounds') {
+    if (o.kind === 'site' || o.kind === 'bounds' || o.kind === 'spec') {
       const f = frameById(s.h.present, o.frame)
       if (!f) return
-      const next = o.kind === 'site' ? dragSiteHandle(f, o.l0, o.handle, wx - f.x, wy - f.y) : resizeSpecBounds(f, o.l0, o.handle, wx - o.wx, wy - o.wy)
+      const next = o.kind === 'site' ? dragSiteHandle(f, o.l0, o.handle, wx - f.x, wy - f.y)
+        : o.kind === 'spec' ? dragSpecHandle(f, o.l0, o.handle, wx - f.x, wy - f.y) : resizeSpecBounds(f, o.l0, o.handle, wx - o.wx, wy - o.wy)
       s.live(d => editLayer(d, { frame: o.frame, layer: o.l0.id }, () => next))
       return
     }
@@ -441,13 +446,22 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     }
     finish(true)
   }
-  /** A double-click on a text layer types into it on the canvas (all of its text selected). */
+  /**
+   * A double-click on a text layer types into it on the canvas with the word under the pointer selected (#33); a
+   * double-click in the text being typed selects the word there.
+   */
   const onDouble = (e: { clientX: number; clientY: number }) => {
     const s = getEditor()
-    if (s.tool !== 'move' || s.typing) return
-    const { sx, sy } = local(e), { wx, wy } = world(sx, sy), f = hitFrame(s.h.present, wx, wy, true)
-    const l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y) : undefined
-    if (f && l && editableText(l)) startTyping(f.id, l.id)
+    if (s.tool !== 'move') return
+    const { sx, sy } = local(e), { wx, wy } = world(sx, sy)
+    const word = (f: EditorFrame, l: StudioLayer) => { const g = textGeo(l), p = pitchOf(f.card); return g ? wordAt(textOf(l), charAt(g, (wx - f.x) / p, (wy - f.y) / p)) : undefined }
+    if (s.typing) {
+      const f = frameById(s.h.present, s.typing.frame), l = f && layerOf(s.h.present, s.typing), w = f && l && word(f, l)
+      if (w) selectRange(...w)
+      return
+    }
+    const f = hitFrame(s.h.present, wx, wy, true), l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y) : undefined
+    if (f && l && editableText(l)) startTyping(f.id, l.id, { range: word(f, l) })
   }
   const onCancel = (e: RPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); clearTimeout(hold.current); hold.current = undefined; arm(); if (op.current?.kind !== 'pinch') finish(false); else if (pointers.current.size < 2) op.current = undefined }
   const onLeave = () => { glowRef.current = undefined; pasteDirtyRef.current = true; if (!op.current) setHover(undefined); feedPointer(undefined, 0, 0) }

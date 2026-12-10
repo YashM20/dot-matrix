@@ -77,5 +77,12 @@ export const THUMBS: Record<string, { w: number; h: number; alt: string; board: 
     "alt": "The Knob card from the COMPONENTS board, drawn in dots.",
     "board": "components",
     "golden": "t=0:b38b1e5c"
+  },
+  "weather": {
+    "w": 400,
+    "h": 400,
+    "alt": "The Weather card from the MICRO UI board, drawn in dots.",
+    "board": "henry",
+    "golden": "t=0:d68d8889 t=1.3:d68d8889"
   }
 }

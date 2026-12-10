@@ -304,8 +304,8 @@ export async function themeChecks(assert: Assert, { print = false } = {}): Promi
   const unwired = PAGE_CSS.filter(f => { const s = readFileSync(f, 'utf8'), a = s.indexOf('../tokens.css'), b = s.indexOf('../site/theme/themes.css'); return a < 0 || b < a })
   assert(`theme: the essay and legal pages import themes.css after tokens.css (${PAGE_CSS.join(', ')})`, !unwired.length, unwired.join(', '))
   // 900 B until T6; the custom hue (its stored CSS into a <style>) took it to ~935, the CARD SIZE to ~1010, the
-  // stored CSS shape test (#149) to ~1440
-  assert(`theme: boot script ≤ 1536 B (${BOOT_SCRIPT.length} B, ${(await gz(BOOT_SCRIPT))} B gz)`, BOOT_SCRIPT.length <= 1536)
+  // stored CSS shape test (#149) to ~1440, the closed intro line for the board page's static head (#644) to ~1600
+  assert(`theme: boot script ≤ 1600 B (${BOOT_SCRIPT.length} B, ${(await gz(BOOT_SCRIPT))} B gz)`, BOOT_SCRIPT.length <= 1600)
 
   // the boot script and the store resolve the same theme
   const { resolvePrefs, resolveScheme, themeTokens } = await import('../../src/site/theme/theme')

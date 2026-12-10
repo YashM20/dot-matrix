@@ -2,7 +2,8 @@
  * Checks for the DESK board's calculator and label maker (#618, src/widgets/boards/desk-calc.ts, desk-label.ts):
  * - Calculator: keys add and subtract, TOTAL prints the sum and starts again, C clears the entry then the sum; a
  *   pointer press counts once (its button data going up is the same press); the newest line prints on the print row
- *   and then rolls up a line; the demo is a pure function of t; the one red is the TOTAL line.
+ *   and then rolls up a line, and leaves the top of the tape whole; the demo is a pure function of t; the one red is the
+ *   TOTAL line.
  * - Label maker: a turn of the wheel moves the letter in the hub by as much, from the letter the demo showed; PUNCH
  *   punches that letter; a typed word is punched letter by letter, in order; the demo is a pure function of t.
  * - Both: a frame (layers + sample) in ≤ 4 ms (median, warm × load), like the printer.
@@ -15,7 +16,7 @@ import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { textId } from '../src/data/text'
 import { withChrome, type WidgetContext, type WidgetPreset } from '../src/widgets/types'
-import { TAPE, calcState, deskCalc, resetCalc } from '../src/widgets/boards/desk-calc'
+import { LOOP, TAPE, calcState, deskCalc, resetCalc } from '../src/widgets/boards/desk-calc'
 import { CHARS, LABEL_STILL, demoAt as labelDemo, deskLabel, labelState, resetLabel } from '../src/widgets/boards/desk-label'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
@@ -72,6 +73,21 @@ export async function deskToolChecks(assert: Assert): Promise<void> {
   resetCalc(); const a1 = hash(sample(deskCalc, ctxOf(deskCalc, 5.3))); sample(deskCalc, ctxOf(deskCalc, 11)); resetCalc(); sample(deskCalc, ctxOf(deskCalc, 2))
   const a2 = hash(sample(deskCalc, ctxOf(deskCalc, 5.3)))
   assert('desk-calc: the demo gives the same dots at the same t in any order', a1 === a2)
+  // a line leaves the top of the tape whole (#641: the top line was cut in half by the paper's edge as the tape rolled):
+  // every run of inked rows on the tape is a whole 7-row line, across a loop of the demo and in the still
+  resetCalc()
+  const cut: string[] = []
+  for (let k = -1; k <= LOOP * 10; k++) {
+    const t = LOOP + k / 10, still = k < 0
+    const tape = sample(deskCalc, ctxOf(deskCalc, t, { reducedMotion: still })).filter(d => d.r > 0 && d.x / pitch > TAPE.x0 + 1 && d.x / pitch < TAPE.x1 - 1)
+    const inked = [...new Set(tape.map(d => Math.floor(d.y / pitch)).filter(y => y >= TAPE.top && y < TAPE.cut))].sort((a, b) => a - b)
+    const runs: number[][] = []
+    for (const y of inked) { const last = runs[runs.length - 1]; if (last && last[last.length - 1] === y - 1) last.push(y); else runs.push([y]) }
+    const part = runs.find(r => r.length !== 7)
+    if (part && cut.length < 3) cut.push(`${still ? 'still' : `t ${t.toFixed(2)}`}: rows ${part[0]}-${part.at(-1)}`)
+  }
+  resetCalc()
+  assert('desk-calc: a line leaves the top of the tape whole, never cut by the paper\'s edge', !cut.length, cut.join(', '))
 
   // ── label maker: the wheel and PUNCH ──
   resetLabel()

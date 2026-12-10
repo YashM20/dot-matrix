@@ -11,6 +11,7 @@ import type { IRRemote } from '../../engine/ir/sandbox/remote'
 import '../../engine/noise/ir' // IR noise pack: noise() fbm() turb() voronoi() in studio IR
 import { textAt } from '../../engine/layout'
 import { foldText } from '../../data/text'
+import { lineStep, linesOf } from './textLines'
 import type { Control } from '../../engine/context'
 import type { DotStyle, Field, GridConfig, Layer, Tone } from '../../engine/types'
 import { ease, masks, type EaseName, type MaskName } from '../../engine/motion'
@@ -43,7 +44,7 @@ export interface IRLayer extends LayerBase { kind: 'ir'; src: string; lattice: n
 export interface TextLayer extends LayerBase {
   kind: 'text'
   params: { text: string; col: number; row: number; align: 'left' | 'center' | 'right'; scale: number; smooth: boolean }
-  /** > 1: hero text on its own lattice (`T.big`), else 5×7 card text (`textAt`). */
+  /** > 1: hero text on its own lattice (`T.big`), else 5×7 card text (`textAt`). `text` may hold lines (`\n`, textLines.ts). */
   lattice: number
 }
 export interface SitesLayer extends LayerBase {
@@ -67,8 +68,8 @@ export type StudioLayer = IRLayer | TextLayer | SitesLayer | PresetLayer | SpecL
 
 export interface Motion { mask: MaskName; ease: EaseName; ms: number }
 export interface StudioState { name: string; data: Record<string, number> }
-/** One edge of the state machine (same shape as the MASTER-PLAN §3.6 TS API). */
-export interface MachineEdge { from: string; to: string; on: string; mask: MaskName; ease: EaseName; ms: number }
+/** One state-machine edge (MASTER-PLAN §3.6). `on`: its trigger; `after`: an after edge's wait, ms (editor/machine.ts). */
+export interface MachineEdge { from: string; to: string; on: string; mask: MaskName; ease: EaseName; ms: number; after?: number }
 export type SourceId = 'lfo' | 'clock.sec' | 'clock.min' | 'pointer.x' | 'pointer.y' | 'weather.temp' | 'github.today'
 export interface Binding { key: string; kind: 'slider' | 'source'; min: number; max: number; step: number; source?: SourceId }
 
@@ -266,7 +267,8 @@ export function compileCard(card: StudioCard, good: ProgramCache = new Map(), op
   /** A program's field from the sandbox worker (reported to the guard under `key`). */
   const inWorker = (key: string, prog: IRProgram, src: string, env: IREnv) => remote!.field(prog, src, key, env, guard)
   const L = layoutFor(card.grid)
-  type Builder = (ctx: WidgetContext, presetFrames: Map<string, Layer[]>) => Layer | undefined
+  /** One engine layer per studio layer; a text layer of several lines gives one per line (textLines.ts). */
+  type Builder = (ctx: WidgetContext, presetFrames: Map<string, Layer[]>) => Layer | Layer[] | undefined
   const builders: { layer: StudioLayer; build: Builder }[] = []
   for (const l of stackOrder(card.layers)) {
     if (!l.visible) continue
@@ -289,10 +291,12 @@ export function compileCard(card: StudioCard, good: ProgramCache = new Map(), op
       }
     } else if (l.kind === 'text') {
       const { text, col, row, align, scale, smooth } = l.params
-      const s = text.slice(0, 64)
-      const built: Layer = l.lattice > 1
-        ? { ...L.big(s, col, row, { lattice: l.lattice, smooth, align, scale }), tone: tone('value') }
-        : { field: textAt(card.grid, s, col, row, { align, scale, smooth }), tone: tone('value') }
+      const lines = linesOf(text.slice(0, 64)), step = lineStep(l.params, l.lattice)
+      const line = (s: string, r: number): Layer => l.lattice > 1
+        ? { ...L.big(s, col, r, { lattice: l.lattice, smooth, align, scale }), tone: tone('value') }
+        : { field: textAt(card.grid, s, col, r, { align, scale, smooth }), tone: tone('value') }
+      // one line: the one layer it always was; more: a layer per line that has text, each `step` rows down
+      const built: Layer | Layer[] = lines.length === 1 ? line(lines[0], row) : lines.flatMap((s, i) => (s.trim() ? [line(s, row + i * step)] : []))
       builders.push({ layer: l, build: () => built })
     } else if (l.kind === 'paint') {
       const sub = latticeGrid(card.grid, l.lattice), cells = paintCells(l), { cols, rows, id } = l
@@ -332,11 +336,13 @@ export function compileCard(card: StudioCard, good: ProgramCache = new Map(), op
     const out: Layer[] = [], frames = new Map<string, Layer[]>()
     guard?.begin()
     for (const { layer, build } of builders) {
-      const x = build(ctx, frames)
-      if (!x) continue
-      const below = out[out.length - 1]
-      if (layer.blend !== 'normal' && below) out[out.length - 1] = { ...below, field: blendFields(below.field, x.field, layer.blend) }
-      else out.push(x)
+      const built = build(ctx, frames)
+      if (!built) continue
+      for (const x of Array.isArray(built) ? built : [built]) {
+        const below = out[out.length - 1]
+        if (layer.blend !== 'normal' && below) out[out.length - 1] = { ...below, field: blendFields(below.field, x.field, layer.blend) }
+        else out.push(x)
+      }
     }
     if (guard && guarded.some(k => guard.state(k) === 'paused')) out.push(pausedNote(card.grid))
     return out
@@ -385,7 +391,7 @@ const motionOf = (m: unknown, what: string): Motion => {
 }
 
 /** `s` folded to the dot font (#412); the characters it lacks go into `gone`. */
-const folded = (s: string, gone?: Set<string>) => { const f = foldText(s); for (const ch of f.dropped) gone?.add(ch); return f.text }
+const folded = (s: string, gone?: Set<string>, lines = false) => { const f = foldText(s, lines); for (const ch of f.dropped) gone?.add(ch); return f.text }
 
 /**
  * Check a parsed document; throws an `Error` naming the first bad field. Returns the same object, with the literal
@@ -417,7 +423,7 @@ export function validateCard(x: unknown, dropped?: Set<string>): StudioCard {
     if (l.kind === 'ir') { str(l.src, IR_LIMITS.source, `${w}.src`); num(l.lattice, 1, 16, `${w}.lattice`) }
     if (l.kind === 'sites') { str(l.src, IR_LIMITS.source, `${w}.src`); num(l.size, .25, 16, `${w}.size`); oneOf(l.params?.shape, ['ring', 'line', 'disc'] as const, `${w}.params.shape`); bad(sitesIssue(l, w)) }
     if (l.kind === 'text') { str(l.params?.text, 64, `${w}.params.text`); num(l.params.col, -512, 512, `${w}.params.col`); num(l.params.row, -512, 512, `${w}.params.row`); num(l.lattice, 1, 16, `${w}.lattice`); bad(textIssue(l, w))
-      const t = folded(l.params.text, dropped).slice(0, 64); if (t !== l.params.text) l.params.text = t
+      const t = folded(l.params.text, dropped, true).slice(0, 64); if (t !== l.params.text) l.params.text = t
     }
     if (l.kind === 'spec') {
       if (!(l.spec && typeof l.spec === 'object' && (LAYER_KINDS as readonly string[]).includes(l.spec.kind))) throw new Error(`studio card: ${w}.spec must be a card spec v1 layer`)

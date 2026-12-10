@@ -59,12 +59,20 @@ async function lumaOf(file: Blob): Promise<Float32Array> {
   } finally { URL.revokeObjectURL(url) }
 }
 
-/** Luma → step-2 halftone → one dot layer: the level sets the dot's size and opacity, the band its tone. */
-function dotsOf(luma: Float32Array): Layer {
-  const r = createRaster(GRID)
-  r.data.set(luma)
-  const d = halftone(r, { step: 2, levels: LEVELS }).data, kx = GRID.cols - 1, ky = GRID.rows - 1
-  const field: Field = (u, v) => { const q = d[Math.round(v * ky) * GRID.cols + Math.round(u * kx)]; return q ? .55 + .45 * q : 0 }
+/**
+ * Luma → step-2 halftone → one dot layer: the level sets the dot's size and opacity, the band its tone. The luma and its
+ * halftone are worked out on the field's first read, when the card samples its first frame (#650): that waits for the
+ * card's turn near the screen (`DotCanvas`'s entrance), so a phone, where the hero sits under every card on `/`, never
+ * halftones it at load. The pixels are the same.
+ */
+function dotsOf(luma: () => Float32Array): Layer {
+  let d: Float32Array | undefined
+  const kx = GRID.cols - 1, ky = GRID.rows - 1
+  const field: Field = (u, v) => {
+    if (!d) { const r = createRaster(GRID); r.data.set(luma()); d = halftone(r, { step: 2, levels: LEVELS }).data }
+    const q = d[Math.round(v * ky) * GRID.cols + Math.round(u * kx)]
+    return q ? .55 + .45 * q : 0
+  }
   return { field, toneOf: band }
 }
 
@@ -96,8 +104,7 @@ export function HeroCard() {
   }, [])
   const layers = useMemo(() => {
     const [ax, ay] = aim
-    const luma = image ? image.luma.map(v => clamp(v * 2 ** (ax * .9))) : sphere(ax, ay)
-    const dots = [dotsOf(luma)]
+    const dots = [dotsOf(() => (image ? image.luma.map(v => clamp(v * 2 ** (ax * .9))) : sphere(ax, ay)))]
     return () => dots
   }, [image, aim])
   const onMove = (e: PointerEvent<HTMLButtonElement>) => {

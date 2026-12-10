@@ -18,6 +18,7 @@ import { keepScroll, push } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
+import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
@@ -242,6 +243,9 @@ export default function App() {
   }, [view, mode, board, all, widget])
   // a card page's static rail (scripts/site/rail-html.ts, #617) leaves with the card page, even before that page drew
   useLayoutEffect(() => { if (!widget) document.querySelector('.dot-rail')?.remove() }, [widget])
+  // a board page's static head (scripts/site/board-head-html.ts, #644) leaves once the place is not the board it was built for
+  const firstBoard = useRef(board)
+  useLayoutEffect(() => { if (widget || all || view !== 'EXPLORE' || board !== firstBoard.current) document.querySelector('.dot-board')?.remove() }, [widget, all, view, board])
   // what this tab has opened, in memory, for DESK's printer receipt (#464)
   useEffect(() => noteView(view === 'EXPLORE' && !all ? board : undefined, widget?.key), [view, board, all, widget])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)
@@ -320,6 +324,7 @@ export default function App() {
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
     <TabBar mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
     <SiteFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
+    <AmbientGate />
   </div>
   return <div className="shell" data-view={view}>
     <SkipLink />
@@ -333,5 +338,5 @@ export default function App() {
     </main>
     {boards && <LoadBoundary fallback={null}><Suspense fallback={null}><BoardSheet board={board} onClose={() => setBoards(false)} onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} /></Suspense></LoadBoundary>}
     <TabBar view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
-    <SiteFooter onAbout={() => setView('ABOUT')} /></div>
+    <SiteFooter onAbout={() => setView('ABOUT')} /><AmbientGate /></div>
 }

@@ -19,6 +19,7 @@ The order is deliberate: the essay first, because it tours the whole engine, the
 | Behind the boards (guide) | `/blog/behind-the-boards/` | [`behind-the-boards.md`](behind-the-boards.md) | visitors curious about the pond, squares and workshop |
 | How the live cards get their data (guide) | `/blog/live-data/` | [`live-data.md`](live-data.md) | visitors curious where the LIVE and WORLD cards get their numbers |
 | Faster CI on free runners | `/blog/faster-ci/` | [`faster-ci.md`](faster-ci.md) | anyone with a slow CI |
+| Card pages in under a second | `/blog/card-pages-in-under-a-second/` | [`card-pages-in-under-a-second.md`](card-pages-in-under-a-second.md) | front-end developers chasing LCP |
 
 The essay's old addresses (`/essay`, `/essay/`, `/essay.html`, `?tab=essay`) redirect to its post.
 

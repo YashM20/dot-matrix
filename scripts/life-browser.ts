@@ -56,6 +56,8 @@ const watchdog = setTimeout(() => {
 const card = `document.querySelector('[data-card-id="pond-koi"]')`
 /** Ready waits (ms): a first paint on a starved shared box has taken over 20 s (a load wait, not a budget). */
 const READY_MS = 60_000
+/** How long a held finger may wait for the card to engage (its 300 ms hold, plus a busy runner's late timer and render). */
+const HOLD_WAIT_MS = 1500
 /**
  * Scroll pond card `id` to the middle and wait (bounded) for its next draw: DotCanvas sleeps a card off screen, so a
  * draw after the scroll means it is awake on screen. Replaces a fixed 900 ms; a card that never draws fails its own check.
@@ -181,8 +183,10 @@ try {
     await sleep(7500)
     const yHold = await page.js<number>('scrollY'), hx = x + w * .5, hy = y + h * .5
     await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: hx, y: hy }] })
-    await sleep(450)
-    const engaged = await page.js<boolean>(`${card}.classList.contains('dot-card--engaged') || !!${card}.closest('[data-engaged]')`)
+    // the hold's 300 ms timer and the render it sets off can run late on a busy runner: wait for the engaged state while
+    // the finger stays down, rather than reading once at 450 ms (#642)
+    await sleep(300)
+    const engaged = await page.waitFor(`${card}.classList.contains('dot-card--engaged') || !!${card}.closest('[data-engaged]')`, HOLD_WAIT_MS)
     for (let i = 1; i <= 8; i++) { await page.cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: hx, y: hy - i * 12 }] }); await sleep(40) }
     const lure = await page.js<number>('__pond.lure()'), still = Math.abs((await page.js<number>('scrollY')) - yHold)
     await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
@@ -355,8 +359,9 @@ try {
       if (!(await page.waitFor(`__pondBoard.mode('${id}') !== 'pristine'`, 2500))) tapBad.push(id)
       // a 300 ms hold engages
       await page.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + w * .4, y: y + h * .5 }] })
-      await sleep(450)
-      if (!(await page.js<boolean>(`${el}.classList.contains('dot-card--engaged') || !!${el}.closest('[data-engaged]')`))) holdBad.push(id)
+      await sleep(300)
+      // waited for, as above: a lone read at 450 ms missed pond-terrarium's engage on a busy runner (#642)
+      if (!(await page.waitFor(`${el}.classList.contains('dot-card--engaged') || !!${el}.closest('[data-engaged]')`, HOLD_WAIT_MS))) holdBad.push(id)
       await page.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       await sleep(200)
     }

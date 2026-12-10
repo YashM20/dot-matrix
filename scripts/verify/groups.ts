@@ -89,8 +89,16 @@ export const groups: Group[] = [
   { name: 'editor-e5', run: async a => (await import('../editor')).editorE5Checks(a) },
   // editor #31: a document link as a new document (BRING BACK MY CANVAS), LINK LINEAGE as a graph (cycle-safe, as text)
   { name: 'editor-links', run: async a => (await import('../editor/links')).editorLinkChecks(a) },
+  // editor #33: a double-click selects a word, text of several lines typed in place, the arc start handle, the tip after a link
+  { name: 'editor-text', run: async a => (await import('../editor/text')).editorTextChecks(a) },
+  // editor #18 (E4 animate): machines in the document (v3, migration, links, Studio JSON), runs, transitions, prototype mode
+  { name: 'editor-animate', run: async a => (await import('../editor/animate')).editorAnimateChecks(a) },
+  // editor #33: a ring's centre on its own, handles for spec generator params and raster windows, one undo step a drag
+  { name: 'editor-handles', run: async a => (await import('../editor/handles')).editorHandleChecks(a) },
   // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path
   { name: 'editor-worker', run: async a => (await import('../editor/worker')).editorWorkerChecks(a) },
+  // editor #19: zoomed-out frames at one resolution, held while zooming, slower animation there, the still-frame bitmap cache
+  { name: 'editor-zoom', run: async a => (await import('../editor/zoom')).editorZoomChecks(a) },
   // editor E6: phone layouts, sheet detents, the keyboard box, the snap cue, stack order, the share sheet's fallbacks
   { name: 'editor-e6', run: async a => (await import('../editor')).editorE6Checks(a) },
   // editor imports (#143): crafted links, files and saved documents refused with a reason or recovered from
@@ -150,6 +158,8 @@ export const groups: Group[] = [
   // DOT FONT (#412) every card's text has its glyphs; MAKE text folds to the font in the TEXT field, on the canvas, in imports
   { name: 'glyphs', ms: 15600, run: async a => { (await import('./glyphs')).glyphChecks(a); (await import('./make-text')).makeTextChecks(a) } },
   // FLAGS (#144, #145) every release flag documented; the URL sets none; with xray off no palette, shell or shortcut entry
+  // ambient mode and today's card (#667): the list, the pick, the size, the address, first load
+  { name: 'ambient', run: async a => (await import('./ambient')).ambientChecks(a) },
   { name: 'flags', run: async a => (await import('./flags')).flagChecks(a) },
   // OG KEY (#103) widget OG images cache on each card's golden rows in goldens/<board>.json; no hashes.json index
   { name: 'og-key', run: async a => (await import('./og-key')).ogKeyChecks(a) },
@@ -223,12 +233,16 @@ export const groups: Group[] = [
   { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
   // card page LCP (#617): a cold card page holds the idle-time chunks until its card and text are up
   { name: 'settle', run: async a => (await import('./settle')).settleChecks(a) },
+  // card page facts (#651): the build's sampled facts on each prebuilt card page, the same metadata either way, time-of-day cards marked
+  { name: 'card-meta', ms: 20000, run: async a => (await import('./card-meta')).cardMetaChecks(a) },
   // card Try lines (#540): every card you can play with has one, the same on the card page and in the static block
   { name: 'card-try', run: async a => (await import('./card-try')).cardTryChecks(a) },
   // card How it’s made lines (#540): a real card, 20 to 50 words, the same on the card page and in the static block
   { name: 'card-made', run: async a => (await import('./card-made')).cardMadeChecks(a) },
   // card page static rail (#617): the overlay's words, name height and mirrored rules match the card page
   { name: 'card-rail', run: async a => (await import('./card-rail')).cardRailChecks(a) },
+  // board page static head (#644): the overlay's words, name box and mirrored rules match the board page
+  { name: 'board-head', run: async a => (await import('./board-head')).boardHeadChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives

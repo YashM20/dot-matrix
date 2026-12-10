@@ -22,6 +22,7 @@
  */
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 
 const base = (process.argv.slice(2).find(a => /^https?:/.test(a)) ?? 'http://localhost:4173/').replace(/\/?$/, '/')
 const { assert, done } = checker('menu-flash')
@@ -152,10 +153,12 @@ async function warm(p: Page, t: Target) {
     // pointing at the button loads the placement module
     await p.mouse('mouseMoved', r.x, r.y, 0)
     if (t.hover) {
-      // the resting pointer also opens it: once that menu is placed the module has run. Escape closes it, and the
+      // the resting pointer also opens it: once that menu shows placed the module has run. Escape closes it, and the
       // pointer stays put, so nothing opens it again before the click (a script focus warmed nothing: a page without
-      // focus fires no focus event, so the first warm run met an unloaded module)
-      const ran = await p.waitFor(`/^translate/.test(document.querySelector(${q(t.menu)})?.style.transform ?? '')`, 10000)
+      // focus fires no focus event, so the first warm run met an unloaded module). Shown is the menu's real state:
+      // the commit that shows it also wires its Escape (useMenuButton's layout effect), so the key can't land between
+      // the two (#642: it once came before the listener and the menu stayed open)
+      const ran = await p.waitFor(`${menuShown(t.menu)} && /^translate/.test(document.querySelector(${q(t.menu)})?.style.transform ?? '')`, 10000)
       assert(`${n}: the resting pointer opens the menu placed (the module has run)`, ran)
       await p.key('Escape', 'Escape', 27)
       assert(`${n}: Escape closes the hover-opened menu`, await p.waitFor(`!document.querySelector(${q(t.menu)})`, 3000))

@@ -9,12 +9,13 @@ import { frameById, frameSize, layerOf, pitchOf, topDown, type EditorDoc, type E
 import type { Camera, Handle } from './input'
 import { canResize, framesBox, selCount, selFrames, selLayers, type Box, type Gap, type Guide } from './select'
 import { hasBounds, layerBox, siteHandles } from './direct'
+import { isRaster, specHandleLabel, specHandles, windowBox } from './specHandles'
 import { InText, LongPressMenu, QuickBar } from './OnCanvas'
 import { getEditor, useEditor, type EditorStore } from './store'
 import type { Hover } from './gestures'
 
 const CORNERS: Handle[] = ['nw', 'ne', 'sw', 'se']
-const SITE_LABEL: Record<string, string> = { r: 'Radius', sweep: 'Arc sweep', a: 'Line start' }
+const SITE_LABEL: Record<string, string> = { c: 'Centre', r: 'Radius', sweep: 'Arc sweep', start: 'Arc start', a: 'Line start' }
 /** A world box on screen. */
 const scr = (cam: Camera, b: Box): CSSProperties => ({ left: b[0] * cam.z + cam.x, top: b[1] * cam.z + cam.y, width: (b[2] - b[0]) * cam.z, height: (b[3] - b[1]) * cam.z })
 /** A frame on screen, or a box inside it (frame px). */
@@ -84,7 +85,7 @@ function FrameMarks({ s, cam }: { s: Selection; cam: Camera }) {
   </>
 }
 
-/** The selected layers' boxes, a spec field's bounds corners and a sites layer's handles (E3). */
+/** The selected layers' boxes, a spec field's bounds corners, a sites layer's handles (E3), a generator's or raster window's handles (#33). */
 function LayerMarks({ s, cam }: { s: Selection; cam: Camera }) {
   const { selFrame, pickedLayers, one, direct } = s
   if (!selFrame) return null
@@ -94,6 +95,9 @@ function LayerMarks({ s, cam }: { s: Selection; cam: Camera }) {
       {direct && hasBounds(l) && CORNERS.map(hd => <i key={hd} className={`ed-handle ${hd}`} data-bounds={hd} aria-label={`Bounds corner ${hd}`} />)}
     </div>)}
     {direct && one?.kind === 'sites' && siteHandles(selFrame, one).map(hd => <i key={hd.id} className={`ed-handle ed-handle--site is-${hd.id}`} data-site={hd.id} aria-label={SITE_LABEL[hd.id] ?? 'Line end'}
+      style={{ left: (selFrame.x + hd.x) * cam.z + cam.x, top: (selFrame.y + hd.y) * cam.z + cam.y }} />)}
+    {direct && isRaster(one) && <div className="ed-sel ed-sel--bounds" data-window-box={one.id} style={box(cam, selFrame, windowBox(selFrame, one.spec))} />}
+    {direct && one?.kind === 'spec' && specHandles(selFrame, one).map(hd => <i key={hd.id} className={`ed-handle ed-handle--site ed-handle--spec is-${hd.id}`} data-spec={hd.id} aria-label={specHandleLabel(hd.id)}
       style={{ left: (selFrame.x + hd.x) * cam.z + cam.x, top: (selFrame.y + hd.y) * cam.z + cam.y }} />)}
   </>
 }
