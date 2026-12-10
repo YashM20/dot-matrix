@@ -5,5 +5,5 @@
  */
 export { DotGL, renderWebGL, sharedDotGL, webglReady, gpuSlow, parseColor, type RenderOptions as WebGLRenderOptions } from './dotgl'
 export { gpuIR } from './gpuIR'
-export { GPU_FRAME_MS, GPU_SHARE, PROBE_INSTANCES, gpuCost, nextFrameAt, overBudget, predictMs, type GPUCost } from './budget'
+export { GPU_FRAME_MS, GPU_SHARE, PROBE_INSTANCES, gpuCost, nextFrameAt, overBudget, predictMs, softwareGL, type GPUCost } from './budget'
 export { gpuValues, gpuTag, hasGPULayers, layerPass, passDots, passToDots, splitGPULayers, type GPUField, type GPUPass, type GPUTag } from './passes'
