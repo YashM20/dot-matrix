@@ -121,12 +121,15 @@ export function boardItems(id: string) {
 /**
  * The static rail's face (`railFont`, block display, so its blurb never paints in the fallback face) and the preload of
  * the Latin file it and the page share. None when the build has no such file: the copy then uses the page's face.
+ * The preload is `fetchpriority="high"`: the copy's text (a phone's LCP) waits for this file, and at the default
+ * priority it queued behind the page's dozens of module preloads (#641: on #635's first Lighthouse run it waited
+ * 343 ms for a connection).
  */
 export function railFontHead(dist = DIST): string[] {
   const dir = join(dist, 'assets'), names = existsSync(dir) ? readdirSync(dir) : []
   const files = Object.fromEntries(OXANIUM.flatMap(([k]) => names.filter(f => new RegExp(`^oxanium-${k}-wght-normal-[\\w-]+\\.woff2$`).test(f)).slice(0, 1).map(f => [k, f])))
   if (!files.latin) { console.warn('seo: no Oxanium Latin woff2 in dist/assets, so card pages preload no font'); return [] }
-  return [`<style>${railFont(files)}</style>`, `<link rel="preload" href="/assets/${files.latin}" as="font" type="font/woff2" crossorigin />`]
+  return [`<style>${railFont(files)}</style>`, `<link rel="preload" href="/assets/${files.latin}" as="font" type="font/woff2" crossorigin fetchpriority="high" />`]
 }
 
 export function seo() {

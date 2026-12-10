@@ -350,10 +350,13 @@ jobs:
     timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # node_modules cache off: on a hit the pnpm store isn't restored, and React Doctor below needs it (`pnpm run`
+      # installs the site from the store before the script runs, and `pnpm dlx` reuses 189 of its 191 packages)
       - uses: ./.github/actions/setup
         timeout-minutes: 3
         with:
           dir: mcp
+          node-modules-cache: 'false'
 
       - name: Typecheck
         timeout-minutes: 2

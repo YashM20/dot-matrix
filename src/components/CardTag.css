@@ -1,0 +1,20 @@
+/* a card's NEW or UPDATED tag (CardTag.tsx, #498): a dot and the word, one step up from the quiet text it sits in, in
+   that text's own type. It never takes a click or a Tab stop. Here, beside the component, so every view that shows a
+   tag brings its look: in CardRow.css a cold card page had the word without its dot (#641). The card page's static
+   rail (scripts/site/rail-html.ts) mirrors these rules */
+.card-tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--label);
+  white-space: nowrap
+}
+
+.card-tag::before {
+  content: "";
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: 50%;
+  background: var(--dot-mid)
+}

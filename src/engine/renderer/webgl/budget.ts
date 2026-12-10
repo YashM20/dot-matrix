@@ -32,5 +32,12 @@ export const predictMs = (cost: GPUCost, instances: number) => cost.base + cost.
 /** True when a frame of `instances` pass dots would run past `budget` ms. */
 export const overBudget = (cost: GPUCost, instances: number, budget = GPU_FRAME_MS) => predictMs(cost, instances) > budget
 
+/**
+ * A software rasterizer, from the context's renderer string (#643). It is never fast enough for a big frame (SwiftShader
+ * runs about 14 µs a pass dot, so a frame past PROBE_INSTANCES is already near the budget), and timing it held the main
+ * thread for about 330 ms on a CI runner. Such a page skips the timing draws and draws its big GPU frames on the CPU.
+ */
+export const softwareGL = (renderer: string) => /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(renderer)
+
 /** When the next live GPU frame may start, after one that started at `start` and took `ms`. */
 export const nextFrameAt = (start: number, ms: number) => start + Math.max(0, ms) / GPU_SHARE

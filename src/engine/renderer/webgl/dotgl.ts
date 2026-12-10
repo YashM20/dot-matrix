@@ -12,7 +12,7 @@ import { colorFor, toneColor } from '../../sampler/gridSampler'
 import { squircleExponent } from '../shapePath'
 import { shapeExt, type GLJoinApi } from '../ext'
 import { passDots, type GPUPass } from './passes'
-import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, overBudget, type GPUCost } from './budget'
+import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, overBudget, softwareGL, type GPUCost } from './budget'
 // DotCanvas reaches the pass split through this chunk, so ./passes.ts stays out of first load (#539)
 export { gpuStill, splitGPULayers } from './passes'
 // and the frame budget (#626) the same way: first load never imports ./budget.ts by value
@@ -92,6 +92,8 @@ export class DotGL {
   cost?: GPUCost
   /** A budgeted frame was predicted over its budget: GPU cards on this page draw on the CPU instead. */
   slow = false
+  /** The context runs on a software rasterizer (`softwareGL`, #643); undefined until the first budgeted frame asks. */
+  software?: boolean
   private progs = new Map<string, Prog | null>()
   private buf: WebGLBuffer | null = null
   private vao: WebGLVertexArrayObject | null = null
@@ -359,6 +361,16 @@ export class DotGL {
     return gpuCost(base, probe, (o.passes ?? []).reduce((n, p) => n + Math.min(p.cols * p.rows, PROBE_INSTANCES), 0))
   }
 
+  /** The GPU's name: Firefox puts it in RENDERER, Chrome only behind WEBGL_debug_renderer_info (asked only then: Firefox warns on it). */
+  rendererName(): string {
+    const gl = this.gl
+    if (!gl) return ''
+    const name = String(gl.getParameter(gl.RENDERER) ?? '')
+    if (!/^webkit webgl$/i.test(name)) return name
+    const ext = gl.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null
+    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) ?? name) : name
+  }
+
   /** Copy the last rendered card into a 2D context at backing-px (0, 0). */
   blit(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) {
     ctx.save()
@@ -395,7 +407,8 @@ export const gpuSlow = (): boolean => !!shared?.slow
  * size and backing scale are read from the context (canvas size and its current transform). Returns
  * false when the frame could not be drawn on the GPU — draw it with `renderCanvas` instead. With a `budget` (ms), a frame
  * with more than PROBE_INSTANCES pass dots is first timed (once per context, `DotGL.measure`); one predicted over the
- * budget is not drawn, returns false and marks the page slow (`gpuSlow`). Without one (scripts, probes) every frame draws.
+ * budget is not drawn, returns false and marks the page slow (`gpuSlow`). On a software rasterizer (`softwareGL`) such a
+ * frame marks the page slow without the timing. Without a budget (scripts, probes) every frame draws.
  */
 export function renderWebGL(ctx: CanvasRenderingContext2D, dots: DotInstance[], passes: GPUPass[], theme: ThemeTokens, passAlpha = 1, budget?: number): boolean {
   const gl = sharedDotGL()
@@ -405,6 +418,9 @@ export function renderWebGL(ctx: CanvasRenderingContext2D, dots: DotInstance[], 
   const total = budget === undefined ? 0 : passDots(passes)
   if (total > PROBE_INSTANCES) {
     if (gl.slow) return false
+    // a software rasterizer is too slow for any frame this big: no timing draws, which block the page (#643)
+    gl.software ??= softwareGL(gl.rendererName())
+    if (gl.software) { gl.slow = true; return false }
     gl.cost ??= gl.measure(o, budget) ?? undefined
     if (gl.cost && overBudget(gl.cost, total, budget)) { gl.slow = true; return false }
   }
