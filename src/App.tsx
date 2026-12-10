@@ -281,13 +281,17 @@ export default function App() {
     if (v.view === 'MAKE' && !flag('make')) return
     setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
   }
-  // widget page ⇄ boards: each move is a history entry; back on a board, the card it came from is brought to the eye
-  const openWidget = (slug: string) => {
+  // widget page ⇄ boards / ALL: each move is a history entry; `from` records when we came directly from ALL or a board
+  // so the widget page's back button pops back to the exact tab, filters and scroll position (#693)
+  const openWidget = (slug: string, from?: 'all' | 'board') => {
     const q = new URLSearchParams(location.search); q.delete('card')
     for (const k of BROWSE_PARAMS) q.delete(k)
-    push(widgetPath(slug) + (q.size ? `?${q}` : ''))
+    push(widgetPath(slug) + (q.size ? `?${q}` : ''), from)
     setWidget({ key: slug, scope: '', via: 'path' })
   }
+  const openFromAll = (slug: string) => openWidget(slug, 'all')
+  const openSibling = (slug: string) => openWidget(slug)
+  const backFromWidget = () => history.back()
   const leaveWidget = (id: string, slug?: string) => {
     push(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
     const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false) }
@@ -318,7 +322,7 @@ export default function App() {
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
     <main id="main" tabIndex={-1}>
-      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openWidget} onBoard={leaveWidget} /></Suspense></LoadBoundary>
+      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} /></Suspense></LoadBoundary>
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={pickBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
@@ -332,7 +336,7 @@ export default function App() {
     <main id="main" tabIndex={-1}>
     <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
     <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} mode={mode}
-      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openWidget} onExit={() => setView('EXPLORE')} onGo={goHref} />
+      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openFromAll} onExit={() => setView('EXPLORE')} onGo={goHref} />
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
     </main>

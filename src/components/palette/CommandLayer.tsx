@@ -295,7 +295,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const go = () => {
         const q = new URLSearchParams(location.search); q.delete('card')
         for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
-        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''))
+        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), 'board')
         dispatchEvent(new PopStateEvent('popstate'))
       }
       return void import('../widget/WidgetPage').then(go, go)

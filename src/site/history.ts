@@ -11,8 +11,11 @@
  */
 import { isLeaving, pushUrl, replaceUrl } from './safe-url'
 
-type Entry = { sheet?: string; y?: number }
+export type NavOrigin = 'all' | 'board'
+type Entry = { sheet?: string; y?: number; from?: NavOrigin }
 const entry = (): Entry => { const s: unknown = history.state; return s && typeof s === 'object' ? s as Entry : {} }
+/** Where the current entry was opened from in this tab (`all` or `board`), so Back pops cleanly (#693). */
+export const entryFrom = (): NavOrigin | undefined => entry().from
 
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
@@ -30,10 +33,11 @@ function saveY(y?: number) {
  * A history entry: the scroll goes into the entry being left, then the new one is pushed. On top of an open sheet's
  * entry it replaces that entry (the sheet closes as the view moves, and Back skips it).
  */
-export function push(to: string) {
-  if (entry().sheet) return replaceUrl(to, null)
+export function push(to: string, from?: NavOrigin) {
+  const next = from ? { from } : null
+  if (entry().sheet) return replaceUrl(to, next)
   saveY()
-  pushUrl(to)
+  pushUrl(to, next)
 }
 
 /**

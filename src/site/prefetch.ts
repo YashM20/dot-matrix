@@ -22,11 +22,21 @@ export function intent(load: () => void) {
   }
 }
 
-let cardPage = false
+let cardPage = false, browsePage = false, aboutPage = false
 /** The card page's chunk (WidgetPage), once. */
 export function prefetchCardPage() {
   if (cardPage) return
   prefetching(() => import('../components/widget/WidgetPage')).then(() => { cardPage = true }, () => {})
+}
+/** ALL's chunk (Browse), once — warmed when hovering/focusing the ALL chip from a board. */
+export function prefetchBrowse() {
+  if (browsePage) return
+  prefetching(() => import('../components/browse/Browse')).then(() => { browsePage = true }, () => {})
+}
+/** ABOUT's chunk, once — warmed when hovering/focusing the ABOUT tab. */
+export function prefetchAbout() {
+  if (aboutPage) return
+  prefetching(() => import('../components/About')).then(() => { aboutPage = true }, () => {})
 }
 
 /** A link to a card's page (`widgetPath`), wherever its markup lives. */

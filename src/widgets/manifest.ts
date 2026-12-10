@@ -8,7 +8,7 @@
  */
 import type { Source } from '../data/source'
 import type { WidgetPreset } from './types'
-import { registerPresets } from './registry'
+import { registerPresets, registeredPreset } from './registry'
 import { prefetching } from '../site/stale-deploy'
 
 /** What a board module supplies; title and columns live in the manifest so tabs and meta need no chunk. */
@@ -146,6 +146,8 @@ export const groupOf = (id: string): BoardGroupId => boardGroups.find(g => g.id 
 export const liveBoards: readonly string[] = ['live', 'world', 'surfaces'] satisfies BoardId[]
 
 const loaded = new Map<string, Promise<BoardDef>>()
+/** Already-resolved boards, for synchronous first-frame rendering (WidgetPage in-app open, zero loading flash). */
+const resolved = new Map<string, BoardDef>()
 /** Waits between tries of a board chunk: a network blip heals, a chunk gone with an old deploy fails in about 2 s. */
 const RETRY_MS = [500, 1500]
 /** A failed board stays failed this long, so a re-render (React's `use()`, the next worker frame) fetches nothing. */
@@ -155,6 +157,11 @@ async function tryLoad(load: () => Promise<BoardContents>): Promise<BoardContent
   for (let i = 0; ; i++) {
     try { return await load() } catch (e) { if (i >= RETRY_MS.length) throw e; await pause(RETRY_MS[i]) }
   }
+}
+/** A board already loaded into memory, or undefined if its chunk has not resolved yet. */
+export function cachedBoard(id: string): BoardDef | undefined {
+  const entry = boardManifest.find(b => b.id === id) ?? boardManifest[0]
+  return resolved.get(entry.id)
 }
 /**
  * The board's definition, loading its chunk on first call (an unknown id loads the first board).
@@ -168,7 +175,12 @@ export function loadBoard(id: string): Promise<BoardDef> {
   let p = loaded.get(entry.id)
   if (!p) {
     const { load, ...meta } = entry
-    const q: Promise<BoardDef> = tryLoad(load).then((contents: BoardContents) => { registerPresets(contents.items); return { ...meta, ...contents } })
+    const q: Promise<BoardDef> = tryLoad(load).then((contents: BoardContents) => {
+      registerPresets(contents.items)
+      const def = { ...meta, ...contents }
+      resolved.set(entry.id, def)
+      return def
+    })
     q.catch(() => setTimeout(() => { if (loaded.get(entry.id) === q) loaded.delete(entry.id) }, FAILED_HOLD_MS))
     loaded.set(entry.id, p = q)
   }
@@ -182,8 +194,16 @@ export const prefetchBoard = (id: string) => {
   const entry = boardManifest.find(b => b.id === id) ?? boardManifest[0]
   if (!loaded.has(entry.id)) prefetching(entry.load).then(() => loadBoard(entry.id), () => {}).catch(() => {})
 }
-/** A preset by id from any board, loading every board chunk if needed (gallery, `?card=`). */
+/** A preset by id from any board: checks already-loaded presets first, then resolves its single board via the lazy
+ * catalog so finding one card loads 1 chunk instead of all 44. Falls back to scanning boards only for unlisted ids. */
 export async function findPreset(id: string): Promise<WidgetPreset | undefined> {
+  const known = registeredPreset(id) ?? registeredPreset(resolveCardId(id))
+  if (known) return known
+  try {
+    const { catalog } = await import('./catalog')
+    const want = resolveCardId(id), row = catalog.find(r => r[0] === id || r[0] === want)
+    if (row) { const b = await loadBoard(row[2]); return b.items.find(i => i.id === row[0]) }
+  } catch { /* fall back to scanning all boards */ }
   const all = await Promise.all(boardManifest.map(b => loadBoard(b.id)))
   for (const b of all) { const p = b.items.find(i => i.id === id); if (p) return p }
 }

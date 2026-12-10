@@ -14,6 +14,7 @@ import { useFlag } from '../useFlag'
 import { urlForView, VIEWS, type Mode, type View } from '../views'
 import { scrollBehavior } from '../motion'
 import { inPlace } from '../inPlace'
+import { intent, prefetchAbout } from '../prefetch'
 
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
@@ -34,7 +35,7 @@ function Tabs({ label, items, value, onPick, className, href }: { label: string;
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === ' ' && (e.target as HTMLElement).getAttribute('role') === 'tab') { e.preventDefault(); (e.target as HTMLElement).click() } else onRove(e)
   }
-  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))}>{t}</a>)}</div>
+  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))} {...(t === 'ABOUT' ? intent(prefetchAbout) : undefined)}>{t}</a>)}</div>
 }
 
 /**

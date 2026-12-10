@@ -9,7 +9,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react'
 import { DotName } from '../DotName'
 import { dot480 } from '../../engine/theme/tokens'
-import { boardIds, boardLabel, loadBoard, resolveCardId } from '../../widgets/manifest'
+import { boardIds, boardLabel, cachedBoard, loadBoard, resolveCardId, type BoardDef } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
 import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
 import { creditsOf, type WidgetPreset } from '../../widgets/types'
@@ -17,6 +17,7 @@ import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, typ
 import { setNoIndex, setPageMeta } from '../../site/meta'
 import { widgetPageMeta, widgetTitle } from '../../site/widget-meta'
 import { replaceUrl } from '../../site/safe-url'
+import { entryFrom } from '../../site/history'
 import { useFlag } from '../../site/useFlag'
 import { useXR } from '../xray/store'
 import type { Source } from '../../data/source'
@@ -45,12 +46,23 @@ export interface WidgetPageProps {
   onOpen: (slug: string) => void
   /** Back to a board, scrolled to `slug`. */
   onBoard: (board: string, slug?: string) => void
+  /** Back to the in-app place that opened this card (ALL with its filters and scroll, or its board; #693). */
+  onBack?: () => void
 }
 
-/** `follows`: `meta` holds the build's facts for a card whose facts follow the time of day, to be sampled again later. */
+/** `follows`: `meta` needs sampling after first paint (a time-of-day card on a cold load, or an uncached in-app open). */
 type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[]; follows?: boolean }
 /** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age), the light hub and the world feeds. */
 const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
+/** In-memory cache of sampled facts across in-app card visits (populated from cold build facts or post-paint sampling). */
+const factsCache = new Map<string, SampledFacts>()
+/**
+ * Instant non-sampling placeholder facts for an in-app card open: skips the synchronous 15–1411 ms `sampleWidget()`
+ * stall before first paint, then `useFollowedFacts` fills in the exact dot/layer counts after the first frame paints.
+ */
+function fastFacts(preset: WidgetPreset, board: string): SampledFacts {
+  return { dots: -1, layerCount: 0, layers: [], ir: board === 'ir', renderer: board === 'gpu' ? 'webgl' : preset.animated ? 'canvas' : 'svg', keywords: [] }
+}
 /**
  * The card's sampled facts from a prebuilt page (postbuild's `data-facts`), when the page is this card's: the build
  * already drew and sampled it, so a cold load skips that second draw on the main thread (#651). `follows`: they follow
@@ -59,32 +71,51 @@ const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
 function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | undefined {
   const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')
   const facts = hint?.dataset.slug === slug ? parseSampledFacts(hint.dataset.facts) : undefined
+  if (facts && hint!.dataset.factsFollow === undefined) factsCache.set(slug, facts)
   return facts && { facts, follows: hint!.dataset.factsFollow !== undefined }
 }
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
-export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
+function buildState(w: ResolvedWidget, b: BoardDef): State {
+  const items = b.items.filter((p, i) => b.items.findIndex(q => q.id === p.id) === i), preset = items.find(p => p.id === w.slug)
+  if (!preset) return { status: 'missing' }
+  const built = builtFacts(w.slug), cached = built?.facts ?? factsCache.get(w.slug)
+  const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, cached ?? fastFacts(preset, w.board))
+  const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
+  return { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: built ? built.follows : !cached }
+}
+
+export function WidgetPage({ route, onOpen, onBoard, onBack }: WidgetPageProps) {
   const { key, scope } = route
   const w = useMemo(() => resolveWidget({ key, scope }, catalog, resolveCardId), [key, scope])
+  // when the card's board is already loaded (in-app open from a board/ALL, or PREV/NEXT), resolve synchronously on render #1:
+  // zero blank loading flash, zero extra effect round-trip, and zero polling delay in cardTransition
+  const sync = useMemo<{ slug: string; state: State } | undefined>(() => {
+    if (!w) return undefined
+    const b = cachedBoard(w.board)
+    return b ? { slug: w.slug, state: buildState(w, b) } : undefined
+  }, [w])
   const [result, setResult] = useState<{ slug: string; state: State }>()
   useEffect(() => {
     if (!w) { setPageMeta(); return }
-    let live = true
-    loadBoard(w.board).then(b => {
-      if (!live) return
-      const items = b.items.filter((p, i) => b.items.findIndex(q => q.id === p.id) === i), preset = items.find(p => p.id === w.slug)
-      if (!preset) return setResult({ slug: w.slug, state: { status: 'missing' } })
-      const built = builtFacts(w.slug), meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, built?.facts)
-      const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
-      setResult({ slug: w.slug, state: { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: built?.follows } })
+    const finish = (s: State) => {
+      if (s.status !== 'ok') return
       // the address bar shows the canonical slug URL (uid, old slug and ?card= forms are normalised in place)
       const want = canonicalWidgetUrl(w, location.search) + location.hash
       if (want !== location.pathname + location.search + location.hash) replaceUrl(want)
-      setPageMeta(widgetPageMeta(meta))
+      setPageMeta(widgetPageMeta(s.meta))
+    }
+    if (sync?.slug === w.slug) { finish(sync.state); return }
+    let live = true
+    loadBoard(w.board).then(b => {
+      if (!live) return
+      const s = buildState(w, b)
+      setResult({ slug: w.slug, state: s })
+      finish(s)
     }, () => { if (live) setResult({ slug: w.slug, state: { status: 'failed' } }) }) // the chunk didn't load (after the loader's retries)
     return () => { live = false }
-  }, [w])
-  const state: State = !w ? { status: 'missing' } : result?.slug === w.slug ? result.state : { status: 'loading' }
+  }, [w, sync])
+  const state: State = !w ? { status: 'missing' } : sync?.slug === w.slug ? sync.state : result?.slug === w.slug ? result.state : { status: 'loading' }
   const missing = state.status === 'missing'
   useEffect(() => { if (!missing) return; setNoIndex(true); return () => setNoIndex(false) }, [missing])
   // the page is up (missing and failed included): the idle-time chunks App held for a cold card page load now (#617)
@@ -99,10 +130,10 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
       ? <div className="wp-missing"><LoadFailed what="This card" /></div>
       : <div className="wp-missing"><h1>No widget “{route.key}”</h1><p>It may have been renamed or removed. Every card is on one of the boards.</p></div>}
   </section>
-  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} />
+  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} onBack={onBack} />
 }
 
-function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard }: Loaded & Omit<WidgetPageProps, 'route'>) {
+function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard, onBack }: Loaded & Omit<WidgetPageProps, 'route'>) {
   const live = useLiveData(sources)
   const factsRef = useRef<HTMLDListElement>(null), meta = useFollowedFacts(follows, factsRef, preset, w) ?? built
   // a card that sets words (`typing`): the field's text, as card data
@@ -139,10 +170,15 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   // the concept credit lives on each card's page (the board view shows none): the card's own `concept`, else its board's
   // default. The blurbs chunk comes with this page's (a static import, so the page's preload hints fetch it beside the
   // board): the credit is a phone's largest text in the first screen, and it used to wait one more round trip (#617)
+  // when opened in-app from ALL or a board (#693), the back pill pops the history entry so tab, filters and scroll stay intact
+  const origin = entryFrom(), fromAll = origin === 'all', canPop = (origin === 'all' || origin === 'board') && !!onBack
+  const backLabel = fromAll ? 'ALL' : boardLabel(w.board)
+  const backHref = fromAll ? '/' : `/${w.board}/`
+  const backTitle = fromAll ? 'Back to all cards' : `Back to the ${boardLabel(w.board)} board`
   const concept = hasConcept(w.board, preset) ? conceptCredit : undefined
   return <section className="wp" aria-labelledby="wp-title">
     <PillBar label="Navigation" className="wp-top">
-      <Pill><PillButton label={boardLabel(w.board)} icon={<BackIcon />} title={`Back to the ${boardLabel(w.board)} board`} href={`/${w.board}/`} onClick={() => onBoard(w.board, w.slug)} /></Pill>
+      <Pill><PillButton label={backLabel} icon={<BackIcon />} title={backTitle} href={backHref} onClick={() => (canPop ? onBack!() : onBoard(w.board, w.slug))} /></Pill>
       <Pill className="wp-step">
         <PillButton label="PREV" icon={<PrevIcon />} iconOnly kbd="←" title={`Previous card: ${widgetTitle(prev.name)}`} href={widgetPath(prev.id)} onClick={() => onOpen(prev.id)} />
         <span className="wp-count" aria-label={`card ${i + 1} of ${items.length}`}>{i + 1}/{items.length}</span>
@@ -207,7 +243,11 @@ function useFollowedFacts(follows: boolean | undefined, table: RefObject<HTMLEle
       if (done) return
       done = true
       io?.disconnect()
-      frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480))) })
+      frame = requestAnimationFrame(() => { timer = window.setTimeout(() => {
+        const m = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480)
+        if (!preset.clock) factsCache.set(w.slug, { dots: m.dots, layerCount: m.layerCount, layers: m.layers, ir: m.ir, renderer: m.renderer, keywords: m.keywords })
+        setFresh(m)
+      }) })
     }
     if (io && el) io.observe(el)
     else run()
@@ -227,9 +267,9 @@ function CardFacts({ w, meta, phone, onBoard, factsRef }: { w: ResolvedWidget; m
     ['Kind', meta.group],
     // a card with a phone form (#467) names that grid too
     ['Grid', `${meta.grid.cols} × ${meta.grid.rows} dots${phone ? `, ${phone.cols} × ${phone.rows} on a phone` : ''} · ${meta.grid.pitch} px pitch`],
-    ['Dots lit', meta.dots.toLocaleString('en')],
+    ['Dots lit', meta.dots >= 0 ? meta.dots.toLocaleString('en') : '—'],
     ['Renderer', meta.renderer.toUpperCase()],
-    ['Layers', `${meta.layerCount} · ${meta.layers.join(', ')}`],
+    ['Layers', meta.dots >= 0 ? `${meta.layerCount} · ${meta.layers.join(', ')}` : '—'],
     ...(meta.controls.length ? [['Controls', meta.controls.join(', ')] as [string, string]] : []),
     ['Tags', meta.tags.join(' · ')],
     ['Id', <span key="i" className="wp-ids"><code>{w.slug}</code> <code title="Permanent short id">{w.uid}</code></span>],

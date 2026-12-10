@@ -17,6 +17,26 @@ const mark = (el: HTMLElement | null | undefined, on: boolean) => { if (el) { el
  * Run `update` (the board ⇄ widget swap for card `slug`) as a view transition, or at once when one isn't possible.
  * `flush` commits the update synchronously (React: `flushSync`); `scroll` brings the landed card into view first.
  */
+/** Wait for `find` to match an element, resolving synchronously if already in DOM or on the exact mutation frame (zero 16 ms polling). */
+function waitForTarget(find: () => HTMLElement | undefined, timeoutMs = 450): Promise<HTMLElement | undefined> {
+  const hit = find()
+  if (hit) return Promise.resolve(hit)
+  if (typeof MutationObserver === 'undefined') return Promise.resolve(undefined)
+  return new Promise(resolve => {
+    let settled = false
+    const finish = (el: HTMLElement | undefined) => {
+      if (settled) return
+      settled = true
+      mo.disconnect()
+      clearTimeout(timer)
+      resolve(el)
+    }
+    const mo = new MutationObserver(() => { const el = find(); if (el) finish(el) })
+    mo.observe(document.body, { childList: true, subtree: true })
+    const timer = window.setTimeout(() => finish(find()), timeoutMs)
+  })
+}
+
 export function cardTransition(slug: string, update: () => void, flush: (fn: () => void) => void, scroll?: boolean): void {
   const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void> } }
   if (!doc.startViewTransition || doc.hidden || reducedMotion()) return update()
@@ -28,7 +48,7 @@ export function cardTransition(slug: string, update: () => void, flush: (fn: () 
   doc.startViewTransition(async () => {
     mark(from, false)
     flush(update)
-    for (let i = 0; i < 28 && !(to = find(from)); i++) await new Promise(r => setTimeout(r, 16))
+    to = await waitForTarget(() => find(from))
     if (scroll) to?.scrollIntoView({ block: 'center' })
     mark(to, true)
   }).finished.then(done, done)
