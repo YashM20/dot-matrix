@@ -333,6 +333,7 @@
 .ed-proto-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--label); font: 600 var(--fs-label-12) var(--mono); letter-spacing: .12em; white-space: nowrap }
 .ed-proto-bar button { min-height: 30px; padding: 0 var(--space-3); background: none; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--value); font: inherit; letter-spacing: inherit; cursor: pointer }
 .ed-proto-bar button:hover, .ed-proto-bar button:focus-visible { border-color: var(--line-hover) }
+.ed-proto-bar button:active { background: var(--wash-press) }
 
 /* ── shortcuts dialog ── */
 .ed-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-4); background: color-mix(in srgb, var(--shade) 62%, transparent) }
