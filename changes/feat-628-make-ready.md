@@ -1,0 +1,2 @@
+visitor: MAKE no longer shows the footer for a moment while the editor loads, and a first visit gets a short note on how to move a frame and add text or code.
+engineering: The MAKE footer rule moves to first-load views.css keyed on .shell[data-view="MAKE"], and FirstHint.tsx adds a dismissible first-visit tip (dot480:make-hint) that the first undo step also hides; the editor probe gains a first-visit pass with the editor chunk held back (#628).

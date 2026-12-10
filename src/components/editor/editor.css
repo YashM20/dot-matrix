@@ -95,9 +95,8 @@
 
 /* ── body: left panel · canvas · inspector ── */
 .ed-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr) 316px }
-/* the editor is the page on desktop (#186): the site footer steps aside, as it does for the phone editor below; the
-   editor fills the window under the site bar (screen.ts useFillWindow) and only its side panels scroll */
-.shell:has(> main .ed-root) > .bottom { display: none }
+/* the editor is the page on desktop (#186): it fills the window under the site bar (screen.ts useFillWindow) and only
+   its side panels scroll; the site footer steps aside from first load (src/site/app/views.css, keyed on MAKE) */
 /* a narrow desktop (761 to 1100 px, a tablet upright): slimmer panels leave the canvas room (at 768 px the full ones
    left it 188 px), and the zoom steps give way to the zoom menu and the − / + keys so the top bar fits */
 @media (max-width: 1100px) {
@@ -432,8 +431,9 @@ html.ed-scroll-lock .pal-dock { display: none }
 :where([data-motion="reduce"]) .ed-sheet { transition: none }
 /* the full-screen phone editor is fixed: its section keeps a real height so the page under it is not collapsed */
 .make-view:has(> .ed-root.is-phone) { min-height: 100dvh }
-/* the phone editor is full-screen with its own back button and dock: the site's tab bar and footer step aside */
-.shell:has(.ed-root.is-phone) :is(.tabbar, .bottom, .topbar) { display: none }
+/* the phone editor is full-screen with its own back button and dock: the site's tab bar and top bar step aside (the
+   footer is gone on MAKE already, src/site/app/views.css) */
+.shell:has(.ed-root.is-phone) :is(.tabbar, .topbar) { display: none }
 
 /* ── E2: many selected, marquee, smart guides, groups, locks, the phone's selection bar ── */
 .ed-sel--group { box-shadow: none; outline: 1px dashed var(--ed-sel); outline-offset: 2px }

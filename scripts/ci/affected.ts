@@ -75,7 +75,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
-  ['src/components/Changelog.tsx', ['layout', 'mobile', 'a11y-keys']], ['src/site/app/views.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']],
+  ['src/components/Changelog.tsx', ['layout', 'mobile', 'a11y-keys']], ['src/site/app/views.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'editor']],
   ['src/site/app/log.css', ['layout', 'mobile', 'a11y-keys']],
   ['src/lab/**', ['csp']], ['src/legal/**', ['essay', 'layout', 'csp', 'a11y-phone']],
   ['privacy.html', ['essay', 'layout', 'csp', 'a11y-phone', 'header-steady']], ['terms.html', ['essay', 'layout', 'csp', 'a11y-phone', 'header-steady']],

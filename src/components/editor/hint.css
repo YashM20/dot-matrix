@@ -1,0 +1,10 @@
+/* the first-visit tip (FirstHint.tsx, #628): a strip across the top of the stage, in its flow, so the canvas starts
+   below it and no frame is ever under it. Muted text, the × a quiet icon at the editor's hit size (44 px on a phone) */
+.ed-stage:has(> .ed-tip) { display: flex; flex-direction: column }
+.ed-stage:has(> .ed-tip) > .ed-viewport { position: relative; inset: auto; flex: 1; min-height: 0 }
+.ed-tip { flex: none; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 0 0 0 var(--space-3); background: var(--ed-panel); border-bottom: 1px solid var(--line); color: var(--label); font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono) }
+.ed-tip > span { flex: 1; min-width: 0; padding: var(--space-1) 0; text-wrap: pretty }
+.ed-root .ed-tip button { flex: none; display: grid; place-items: center; width: var(--ed-hit); height: var(--ed-hit); background: none; border: 0; color: var(--mute) }
+.ed-root .ed-tip button:hover, .ed-root .ed-tip button:focus-visible { color: var(--label) }
+.ed-root .ed-tip button:active { color: var(--value) }
+.ed-root .ed-tip button:focus-visible { outline-offset: var(--focus-in) }

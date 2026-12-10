@@ -34,7 +34,10 @@
  *           overflows, the inspector is a side sheet under the top bar with the selection kept in view
  *           beside it, and the long-press menu stays inside the screen.
  *
- * `npx vite build && npx tsx scripts/editor-browser.ts [baseUrl] [--only desktop,phone,landscape]`: with no URL it
+ * first:   a cold MAKE load with the editor chunk held keeps the footer hidden; the first-visit tip covers no frame at
+ *           1024 px or on a phone, its × (Enter) or the first edit hides it for good (#628; scripts/editor-browser/first.ts).
+ *
+ * `npx vite build && npx tsx scripts/editor-browser.ts [baseUrl] [--only desktop,phone,landscape,first]`: with no URL it
  * serves `dist/` itself (`vite preview`, port 4319) and stops it at the end. Screenshots and downloads
  * go to `.snapshots/editor/`. Chrome: $CHROME or the usual install paths.
  *
@@ -49,6 +52,7 @@ import { desktopE2 } from './editor-browser/e2'
 import { desktopE3 } from './editor-browser/e3'
 import { desktopE5 } from './editor-browser/e5'
 import { desktopFit } from './editor-browser/fit'
+import { firstVisit, HINT_OFF } from './editor-browser/first'
 import { landscape, phone } from './editor-browser/phone'
 import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase, setOut } from './editor-browser/shared'
 
@@ -69,6 +73,7 @@ async function desktop(part: 'all' | 'core' | 'e2' | 'e3' | 'e23' | 'e5' = 'all'
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
     // every note the editor shows (each clears itself after a few seconds), so a failed autosave check can say why
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__notes = []; new MutationObserver(() => { const n = document.querySelector('.ed-note')?.textContent; if (n && window.__notes.at(-1) !== n) window.__notes.push(n) }).observe(document, { subtree: true, childList: true, characterData: true })` })
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: HINT_OFF }) // the first-visit tip has its own pass
     await p.allowDownloads(out)
     await p.cdp('Browser.grantPermissions', { permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'], origin: new URL(base).origin }).catch(() => null)
     if (part === 'all' || part === 'core') {
@@ -296,6 +301,8 @@ try {
     if (want('desktop-e3')) await desktop('e3')
     if (want('desktop-e5')) await desktop('e5')
   }
+  // the first visit (#628): its own browser, so the tip and a cold load are really first; part of the e5 slice in CI
+  if (want('desktop') || want('desktop-e5') || want('first')) await firstVisit()
   if (want('phone')) await phone('all')
   else {
     if (want('phone-core')) await phone('core')
