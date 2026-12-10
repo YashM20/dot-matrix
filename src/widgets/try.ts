@@ -24,6 +24,9 @@ export const cardTry: Readonly<Record<string, string>> = {
   'ui-text-field': 'Tap the right half of the field to type the next letter of DOT/480 NODE and the left half to delete one. The counter under it counts the letters up to 12.',
   'ui-chips': 'Tap any of the four filter chips to switch it on or off. The count in the corner says how many are active. Space or Enter flips a focused chip.',
   'ui-toast': 'Tap the × on the newest toast. It slides out to the right and the older toast rises into its place. Tap the × again to bring the toast back.',
+  'ui-range': 'Drag the upper pin to set the top of the price range and the lower pin to set the bottom. A dragged pin stops at the other one. Up and Down switch pins, Left and Right move one.',
+  'ui-select': 'Tap the box to open the list of units, then tap one to pick it and close the list. The big number shows 100 km/h in that unit. The arrow keys change the unit too.',
+  'ui-date': 'Tap or drag across the days to move the ring. The arrows at the top step through the months of 2026. The arrow keys move the ring one day at a time.',
 
   // ── INSTRUMENT ──
   'inst-cutoff': 'Press the knob and drag right or up to open the filter, left or down to close it. It clicks through 25 detents and reads out in Hz. On the board, turn SOUND on to hear it.',
@@ -98,6 +101,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   'face-curious': 'Move the pointer and the face tilts its head to watch you. Tap it, or press Enter on it, and it looks surprised.',
   'face-sleepy': 'Tap the face, or press Enter on it, and it jolts awake and yawns. At night it falls asleep, and a tap wakes it for a few seconds.',
   'face-pip': 'Move the pointer and Pip’s big eyes follow it. Tap Pip, or press Enter, and the bear laughs.',
+  'face-grump': 'Move the pointer and Grump watches you from the corner of its eye. Tap it, or press Enter, and it scowls and turns away, then peeks back.',
+  'face-bobble': 'Move the pointer and Bobble cocks its whole head to follow it. Tap it, or press Enter, and the head wobbles on its spring and the eyes roll.',
 
   // ── ARCADE ── (each game plays itself until your first press; best scores stay on this device)
   'arc-knock': 'Listen while the machine knocks a bar round the ring of eight pads. When the middle says YOU, press the card, Space or Enter on each beat to knock the pattern back.',

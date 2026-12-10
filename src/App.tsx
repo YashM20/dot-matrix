@@ -18,6 +18,7 @@ import { keepScroll, push } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
+import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
@@ -323,6 +324,7 @@ export default function App() {
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
     <TabBar mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
     <SiteFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
+    <AmbientGate />
   </div>
   return <div className="shell" data-view={view}>
     <SkipLink />
@@ -336,5 +338,5 @@ export default function App() {
     </main>
     {boards && <LoadBoundary fallback={null}><Suspense fallback={null}><BoardSheet board={board} onClose={() => setBoards(false)} onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} /></Suspense></LoadBoundary>}
     <TabBar view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
-    <SiteFooter onAbout={() => setView('ABOUT')} /></div>
+    <SiteFooter onAbout={() => setView('ABOUT')} /><AmbientGate /></div>
 }

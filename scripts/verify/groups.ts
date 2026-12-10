@@ -91,6 +91,8 @@ export const groups: Group[] = [
   { name: 'editor-links', run: async a => (await import('../editor/links')).editorLinkChecks(a) },
   // editor #33: a double-click selects a word, text of several lines typed in place, the arc start handle, the tip after a link
   { name: 'editor-text', run: async a => (await import('../editor/text')).editorTextChecks(a) },
+  // editor #18 (E4 animate): machines in the document (v3, migration, links, Studio JSON), runs, transitions, prototype mode
+  { name: 'editor-animate', run: async a => (await import('../editor/animate')).editorAnimateChecks(a) },
   // editor #33: a ring's centre on its own, handles for spec generator params and raster windows, one undo step a drag
   { name: 'editor-handles', run: async a => (await import('../editor/handles')).editorHandleChecks(a) },
   // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path
@@ -156,6 +158,8 @@ export const groups: Group[] = [
   // DOT FONT (#412) every card's text has its glyphs; MAKE text folds to the font in the TEXT field, on the canvas, in imports
   { name: 'glyphs', ms: 15600, run: async a => { (await import('./glyphs')).glyphChecks(a); (await import('./make-text')).makeTextChecks(a) } },
   // FLAGS (#144, #145) every release flag documented; the URL sets none; with xray off no palette, shell or shortcut entry
+  // ambient mode and today's card (#667): the list, the pick, the size, the address, first load
+  { name: 'ambient', run: async a => (await import('./ambient')).ambientChecks(a) },
   { name: 'flags', run: async a => (await import('./flags')).flagChecks(a) },
   // OG KEY (#103) widget OG images cache on each card's golden rows in goldens/<board>.json; no hashes.json index
   { name: 'og-key', run: async a => (await import('./og-key')).ogKeyChecks(a) },

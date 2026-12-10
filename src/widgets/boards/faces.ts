@@ -1,8 +1,9 @@
 /**
- * Board · FACES (#127): four dot faces in the afterlight face's halftone (`faces-kit.ts`), each with its own character.
+ * Board · FACES (#127, #661): six dot faces in the afterlight face's halftone (`faces-kit.ts`), each with its own character.
  * The eyes follow the pointer, or the last tap on a touch screen, and drift back to their own idle gaze when you go.
  * Blinks run on a seeded, uneven rhythm (`faces-motion.ts`). A tap (or Enter / Space) sets off the face's reaction,
- * which settles by itself: CALM winks, CURIOUS is surprised, SLEEPY jolts awake and yawns, PIP laughs.
+ * which settles by itself: CALM winks, CURIOUS is surprised, SLEEPY jolts awake and yawns, PIP laughs, GRUMP turns
+ * away in a huff and peeks back, BOBBLE wobbles on its spring with rolling eyes.
  * The mood follows the local hour: awake by day, drowsy at night (SLEEPY falls asleep); a tap wakes a face for a few
  * seconds. Goldens run at 09:41; `data.hour` pins another hour for snapshots (`pnpm snap face-sleepy --ctx
  * '{"data":{"hour":23}}'`). Reduced motion: no tracking, no reactions, slow blinks only.
@@ -14,7 +15,7 @@ import type { Control } from '../../engine/context'
 import { clamp, mix } from '../../engine/math'
 import { TAU, TILE, dim, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { caption } from '../captions'
-import { faceLayers, restPose, sdBlob, sdCircle, sitesFor, smooth, type Look, type Pose, type Pt } from './faces-kit'
+import { faceLayers, restPose, sdBlob, sdCircle, sitesFor, smooth, type Look, type Pose, type Pt, type Sdf } from './faces-kit'
 import {
   NO_INPUT, awakeAt, blinkAt, dayWord, ease, gazeAt, hourOf, makeBlinks, makeGazes, memory, pulse, readInput,
   type Blinks, type Gazes, type Memory,
@@ -43,8 +44,14 @@ interface Character {
   habit?: (p: Pose, t: number, alert: number) => void
   /** Rising Z's while asleep. */
   zz?: boolean
+  /** Resting lids per eye while awake, when they differ (a lopsided face); else `rest.lid` for both. */
+  lids?: Pt
+  /** The caption while awake and idle, by hour (default `dayWord`). */
+  mood?: (h: number) => string
 }
 
+/** `f` moved to (ox, oy) in head space. */
+const shift = (f: Sdf, ox: number, oy: number): Sdf => (x, y) => f(x - ox, y - oy)
 const lerpPt = (p: Pt, to: number, k: number) => { p[0] = mix(p[0], to, k); p[1] = mix(p[1], to, k) }
 /** A yawn at age τ: the mouth opens tall, the lids sink, the head tips back. Returns its envelope. */
 function yawn(p: Pose, tau: number, k = 1): number {
@@ -137,6 +144,62 @@ const pip: Character = {
   },
 }
 
+const grump: Character = {
+  id: 'face-grump', name: 'Grump',
+  look: {
+    // a wide, boxy head with a heavy jaw; small eyes set close under low brows
+    head: smooth(8, sdBlob(47, 38, 3), shift(sdBlob(41, 22, 2.5), 0, 22)), R: 36, cx: 71.5, cy: 82, skin: 'grey',
+    eye: { dx: 15, y: -4, rx: 8.5, ry: 6.5, pupil: 3.9 }, brow: { gap: 5.5, half: 10, w: 3.6, arch: -.4 },
+    mouth: { y: 22, half: 12, depth: 5 }, cheek: { dx: 29, y: 9, r: 7 }, nose: { y: 8, r: 5.5 }, parallax: [4, 3], gloss: .08,
+  },
+  rest: { lid: .4, curve: 0, brow: [0, 0], slant: [-3.4, -3.4], smile: -.75, open: 0, mouthW: .9, mouthX: 0 },
+  asleep: .9, turn: .22, tiltBy: .015, breath: [5.8, .45],
+  // long, sideways glances off to one side; rare, sharp blinks
+  gazes: makeGazes(91, 3.4, [.85, .12], [.35, .12]), blinks: makeBlinks(101, 6.8, 0),
+  dur: 2.6, word: () => 'HMPH', mood: h => (h >= 5 && h < 11 ? 'TOO EARLY' : dayWord(h)),
+  react: (p, tau) => {
+    // a scowl and a turn of the head away from you, then the eyes slide back to peek, blushing
+    const e = pulse(tau, .12, 1.7, .7), scowl = pulse(tau, .08, .7, .5), peek = pulse(tau - .95, .25, .65, .6)
+    const away = p.gx > 0 ? -1 : 1
+    p.turnX = mix(p.turnX, .95 * away, e); p.turnY = mix(p.turnY, .15, e); p.tilt += .05 * away * e
+    p.gx = mix(p.gx, mix(.9 * away, -.9 * away, peek), e); p.gy = mix(p.gy, .2, e)
+    p.brow[0] -= 1.6 * scowl; p.brow[1] -= 1.6 * scowl; p.slant[0] -= 1.4 * scowl; p.slant[1] -= 1.4 * scowl
+    lerpPt(p.lid, .62, scowl); p.smile = mix(p.smile, -.85, scowl); p.mouthX += 3 * away * e
+    p.squash *= 1 - .03 * scowl; p.blush = Math.max(p.blush, peek)
+  },
+}
+
+/** A damped spring at age τ: `f` Hz, settling over about `k` s. */
+const spring = (tau: number, f: number, k: number) => (tau < 0 ? 0 : Math.sin(tau * TAU * f) * Math.exp(-tau / k))
+
+const bobble: Character = {
+  id: 'face-bobble', name: 'Bobble',
+  look: {
+    // a big round crown on a small chin, a bobblehead on a spring; eyes wide apart and high
+    head: smooth(12, sdCircle(0, -6, 38), shift(sdBlob(22, 16), 0, 28)), R: 34, cx: 71.5, cy: 78, skin: 'grey',
+    eye: { dx: 18, y: -8, rx: 8, ry: 8.5, pupil: 4.4 }, brow: { gap: 5, half: 8, w: 3.6, arch: 2 },
+    mouth: { y: 20, half: 13, depth: 6 }, cheek: { dx: 26, y: 8, r: 6.5 }, nose: { y: 7, r: 3 }, parallax: [6.5, 4.5], gloss: .18,
+  },
+  // lopsided: one lid lower, one brow higher, the grin pulled to one side, the head cocked
+  rest: { lid: .08, curve: 0, brow: [4, 2.5], slant: [-1, 0], smile: 1, open: 0, mouthW: 1, mouthX: 3, tilt: -.12 },
+  lids: [.08, .3],
+  asleep: .78, turn: 1.15, tiltBy: .14, breath: [2.2, .7],
+  // quick, darting looks; frequent blinks, often doubled
+  gazes: makeGazes(111, .85, [.9, .6], [0, -.05]), blinks: makeBlinks(121, 2.6, 0),
+  dur: 2.5, word: tau => (tau < 1.3 ? 'WHOA' : 'HEH'),
+  react: (p, tau) => {
+    // the head springs side to side and settles; the eyes roll round twice, dazed, then the grin comes back
+    const e = pulse(tau, .06, 1.5, .8), roll = pulse(tau, .05, 1, .45), daze = pulse(tau, .05, .6, .5)
+    p.tilt += .22 * spring(tau, 1.5, .7); p.bob -= 3.5 * Math.max(0, spring(tau, 1.5, .5))
+    p.squash = 1 + .06 * spring(tau + .08, 3, .4)
+    const a = tau * TAU * 1.5
+    p.gx = mix(p.gx, Math.cos(a), roll); p.gy = mix(p.gy, Math.sin(a) * .9, roll)
+    p.wide = 1 + .08 * daze; p.pupil = 1 - .2 * roll; lerpPt(p.lid, 0, e)
+    p.brow[0] += 2 * daze; p.brow[1] -= 1 * daze
+    p.smile = mix(p.smile, .15, daze); p.mouthW = mix(p.mouthW, .8, daze); p.blush = Math.max(p.blush, e)
+  },
+}
+
 /** The slow blink rhythm under reduced motion (the only motion then). */
 const SLOW_BLINKS = makeBlinks(7, 7, 0)
 
@@ -173,8 +236,8 @@ function draw(c: Character, mem: Memory, ctx: WidgetContext): Layer[] {
 
   // the lids: the mood's rest, plus blinks (slower when drowsy, slowest under reduced motion)
   const blink = still ? blinkAt(SLOW_BLINKS, t, 4) : blinkAt(c.blinks, t, 1 + (1 - alert) * 1.2)
-  const lid = mix(c.asleep, r.lid, alert), curve = mix(-.35, r.curve, alert)
-  p.lid = [lid + (1 - lid) * blink, lid + (1 - lid) * blink]; p.curve = [curve, curve]
+  const lidL = mix(c.asleep, c.lids?.[0] ?? r.lid, alert), lidR = mix(c.asleep, c.lids?.[1] ?? r.lid, alert), curve = mix(-.35, r.curve, alert)
+  p.lid = [lidL + (1 - lidL) * blink, lidR + (1 - lidR) * blink]; p.curve = [curve, curve]
   p.brow = [r.brow[0], r.brow[1]]; p.slant = [r.slant[0] + (1 - alert), r.slant[1] + (1 - alert)]
   p.smile = r.smile * mix(.5, 1, alert); p.open = mix(.12, r.open, alert); p.mouthW = r.mouthW; p.mouthX = r.mouthX
   if (!still) p.bob = Math.sin(t * TAU / c.breath[0]) * c.breath[1] * mix(1.4, 1, alert)
@@ -185,7 +248,7 @@ function draw(c: Character, mem: Memory, ctx: WidgetContext): Layer[] {
   if (reacting) c.react(p, tau)
   const asleep = alert < .3 && !reacting
   const word = reacting ? c.word(tau) : asleep ? (c.asleep >= 1 ? 'ASLEEP' : 'DOZING') : alert < .75 ? 'DROWSY'
-    : inp.focus ? 'HELLO' : inp.w > .5 ? 'WATCHING' : dayWord(h)
+    : inp.focus ? 'HELLO' : inp.w > .5 ? 'WATCHING' : (c.mood ?? dayWord)(h)
   return [
     ...faceLayers(c.look, p, sitesOf(c)),
     ...(c.zz && asleep ? zzz(c, t, still) : []),
@@ -200,7 +263,8 @@ const sitesOf = (c: Character) => { let s = sites.get(c.id); if (!s) sites.set(c
 const poke = (name: string): Control[] => [{ key: KEY, kind: 'button', box: [0, 10, 144, 134], label: `Tap ${name}` }]
 const FACE_STYLE = { ...tileStyle, sizeMin: .1, sizeMax: 1 }
 
-function preset(c: Character): WidgetPreset {
+/** A face's card, with a memory of its own (tests build a fresh one to compare against). */
+export function facePreset(c: Character): WidgetPreset {
   const mem = memory()
   return {
     id: c.id, name: c.name, group: 'composite', inset: 'dark', chrome: 'dots', grid: TILE, style: FACE_STYLE, animated: true, fps: 24,
@@ -210,6 +274,6 @@ function preset(c: Character): WidgetPreset {
   }
 }
 
-export const facesBoard: WidgetPreset[] = [calm, curious, sleepy, pip].map(preset)
+export const facesBoard: WidgetPreset[] = [calm, curious, sleepy, pip, grump, bobble].map(facePreset)
 /** For tests and snapshots: the characters by id. */
-export const faceCharacters = { calm, curious, sleepy, pip }
+export const faceCharacters = { calm, curious, sleepy, pip, grump, bobble }
