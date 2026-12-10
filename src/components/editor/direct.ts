@@ -23,7 +23,7 @@ export type FBox = [number, number, number, number]
 export interface Spot { id: SiteHandle; x: number; y: number }
 
 // ── sites: ring radius / sweep, disc radius, line ends ────────────────────────
-export type SiteHandle = 'r' | 'sweep' | 'start' | 'a' | 'b'
+export type SiteHandle = 'r' | 'sweep' | 'start' | 'a' | 'b' | 'c'
 /** A site at card cell (x, y) is drawn centred at ((x + .5) pitch, (y + .5) pitch) (the sampler's rule). */
 const cellPx = (c: number, pitch: number) => (c + .5) * pitch
 const pxCell = (x: number, pitch: number) => x / pitch - .5
@@ -31,21 +31,24 @@ const pxCell = (x: number, pitch: number) => x / pitch - .5
 export const ringCount = (r: number, spacing: number) => Math.max(3, Math.round((TAU * r) / spacing))
 
 /**
- * The handles of a sites layer, frame px: `a`/`b` the ends of a line; `r` the radius; `sweep` where a ring's arc ends;
- * `start` where an arc starts (#33; a full ring has none, its start is where its sweep handle sits).
+ * The handles of a sites layer, frame px: `a`/`b` the ends of a line; `c` the centre of a ring or disc (#33); `r` the
+ * radius; `sweep` where a ring's arc ends; `start` where an arc starts (#33; a full ring has none, its start is where
+ * its sweep handle sits).
  */
 export function siteHandles(f: EditorFrame, l: SitesLayer): Spot[] {
   const p = pitchOf(f.card), { shape, cx, cy, r, x1, y1, start, sweep } = l.params
   if (shape === 'line') return [{ id: 'a', x: cellPx(cx, p), y: cellPx(cy, p) }, { id: 'b', x: cellPx(x1, p), y: cellPx(y1, p) }]
-  if (shape === 'disc') return [{ id: 'r', x: cellPx(cx + r, p), y: cellPx(cy, p) }]
+  const c: Spot = { id: 'c', x: cellPx(cx, p), y: cellPx(cy, p) }
+  if (shape === 'disc') return [c, { id: 'r', x: cellPx(cx + r, p), y: cellPx(cy, p) }]
   const at = (a: number) => ({ x: cellPx(cx + r * Math.sin(a), p), y: cellPx(cy - r * Math.cos(a), p) })
   const full = sweep >= TAU - 1e-6
-  const out: Spot[] = [{ id: 'r', ...at(start + (full ? Math.PI : sweep / 2)) }, { id: 'sweep', ...at(start + Math.min(sweep, TAU)) }]
+  const out: Spot[] = [c, { id: 'r', ...at(start + (full ? Math.PI : sweep / 2)) }, { id: 'sweep', ...at(start + Math.min(sweep, TAU)) }]
   return full ? out : [...out, { id: 'start', ...at(start) }]
 }
 /**
  * A sites layer with handle `id` dragged to frame px `x`, `y` (from `l0`, the layer when the drag began):
- * line ends and radii land on whole cells (1…512); a ring's sweep snaps to its own sites (`TAU / n`
+ * line ends, a centre and radii land on whole cells (1…512); a centre moves alone (radius, start and sweep stay,
+ * so the ring keeps its shape and the layer's other params are untouched, #33); a ring's sweep snaps to its own sites (`TAU / n`
  * steps, so the arc ends on a dot of its full-ring track), from one step to the full ring. An arc's start
  * moves by whole steps while its end stays put (the sweep takes up the difference, one step at the least;
  * all the way round makes the full ring), so both ends stay on dots of the same track.
@@ -54,6 +57,7 @@ export function dragSiteHandle(f: EditorFrame, l0: SitesLayer, id: SiteHandle, x
   const p = pitchOf(f.card), c = pxCell(x, p), r = pxCell(y, p), q = l0.params
   if (id === 'a') return { ...l0, params: { ...q, cx: Math.round(c), cy: Math.round(r) } }
   if (id === 'b') return { ...l0, params: { ...q, x1: Math.round(c), y1: Math.round(r) } }
+  if (id === 'c') return { ...l0, params: { ...q, cx: Math.round(c), cy: Math.round(r) } }
   if (id === 'r') return { ...l0, params: { ...q, r: Math.max(1, Math.min(512, Math.round(Math.hypot(c - q.cx, r - q.cy)))) } }
   const a = Math.atan2(c - q.cx, -(r - q.cy)), rel = (((a - q.start) % TAU) + TAU) % TAU
   const n = ringCount(q.r, q.spacing), stp = TAU / n

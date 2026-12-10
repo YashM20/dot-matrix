@@ -462,7 +462,8 @@ export function editorE3Checks(assert: Assert) {
   const moved = dragSiteHandle(fl, ln, 'b', 50.2 * 4, 22.7 * 4), moved2 = dragSiteHandle(fl, moved, 'a', 3.6 * 4, 5.1 * 4)
   assert('E3 sites: a line has a handle at each end; each end lands on a whole cell', lh.map(h => h.id).join() === 'a,b' && moved.params.x1 === 50 && moved.params.y1 === 22 && moved2.params.cx === 3 && moved2.params.cy === 5 && moved2.params.x1 === 50)
   const disc = sitesLayer({ params: { shape: 'disc', cx: 40, cy: 40, r: 10 } })
-  assert('E3 sites: a disc has one radius handle, on its right', siteHandles(f0, disc).length === 1 && siteHandles(f0, disc)[0].x === 50.5 * 4 && dragSiteHandle(f0, disc, 'r', 40.5 * 4, 55.5 * 4).params.r === 15)
+  const discR = siteHandles(f0, disc).filter(h => h.id === 'r')
+  assert('E3 sites: a disc has one radius handle, on its right (and a centre handle, #33)', discR.length === 1 && discR[0].x === 50.5 * 4 && dragSiteHandle(f0, disc, 'r', 40.5 * 4, 55.5 * 4).params.r === 15)
 
   // ── spec layers: moved in whole cells; IR fields resized by their bounds
   const spec = (s: SpecLayer['spec']): SpecLayer => ({ id: `s${Math.random().toString(36).slice(2, 7)}`, name: 'spec', kind: 'spec', tone: 'preset', z: 0, blend: 'normal', visible: true, spec: s })
@@ -772,6 +773,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || proc
   await editorE5Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   await (await import('./editor/links')).editorLinkChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   ;(await import('./editor/text')).editorTextChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
+  ;(await import('./editor/handles')).editorHandleChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   await editorE6Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   if (failed) { console.error(`\n${failed} editor check(s) failed`); process.exit(1) }
   console.log('\nAll editor checks passed')

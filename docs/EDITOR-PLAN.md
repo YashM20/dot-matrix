@@ -172,7 +172,17 @@ global keys (hold T = time machine). `X`, `` ` `` and ⌘K still reach the comma
   a disc a radius handle; a line one at each end. Radii and ends land on whole cells (1…512). The sweep snaps to
   the ring's own site step (`2π / n`, `n` = `dotRing`'s count), so an arc always ends on a dot of its full-ring
   track, from one step to the full ring. The start moves in the same whole steps while the arc's end stays put
-  (one step at the least; all the way round makes the full ring). START ° / SWEEP ° are also in DESIGN.
+  (one step at the least; all the way round makes the full ring). START ° / SWEEP ° are also in DESIGN. A ring or
+  disc also has a centre handle (hollow, #33): it moves the centre alone in whole cells, and the radius, start and
+  sweep stay. The layer drag still moves the whole layer.
+- **Handles of a spec generator or raster (#33).** A generator's params get handles on its own lattice grid, in whole
+  layer cells: a rect or box has four corners (the opposite corner stays, ≥ 1×1), a rule a handle on its last dot
+  (its length, ≥ 1), a disc or ring a centre and a radius (a ring's halfway along its sweep), a line one per point,
+  an icon or CJK text a bottom-right corner for its size. dot, sprite, bars and cbars have none: the layer drag moves
+  them. A raster shows its window as a box with four corners: a drag crops or widens the window in whole cells of the
+  raster's own grid, and the asset (and its tone indices) is re-cut to it. Samples it keeps stay bit for bit, cells
+  new to the window read 0, as they did outside it. The JSON follows. Handles have no keyboard nudge (none do; the
+  arrows move the layer).
 - **Spec layers have a place.** A card spec v1 layer with a place of its own moves in whole card cells (drag,
   arrows, align): sites move their points, text its anchor (on a lattice: its origin), a generator or an IR
   field placed into `bounds` its origin. A full-card field and a raster don't move. A spec IR field's selection
@@ -501,8 +511,12 @@ double-click (it selects all), and text typed in place across several lines (the
 #33 added three of them: a double-click selects a word (`wordAt`, `charAt`), text of several lines (`textLines.ts`;
 `textGeo` has a `lines` entry per line, `caretAt` takes the row; the in-place input and DESIGN · TEXT are
 textareas, the field one row per line), and the arc
-start handle (`dragSiteHandle(…, 'start')`). Still left: dragging a ring's centre apart from the layer, and handles
-for generator params and raster windows. Checks: `scripts/editor/text.ts` (`pnpm verify` group `editor-text`).
+start handle (`dragSiteHandle(…, 'start')`). Checks: `scripts/editor/text.ts` (`pnpm verify` group `editor-text`).
+Then the last two: a centre handle for rings and discs (`dragSiteHandle(…, 'c')`), and `specHandles.ts`
+(`generatorHandles` / `dragGeneratorHandle`, `rasterHandles` / `windowBox` / `dragRasterHandle` / `recutRaster`) with
+a `spec` gesture in `gestures.ts`. Checks: `scripts/editor/handles.ts` (`pnpm verify` group `editor-handles`) and the
+desktop and phone E3 passes. Left for later: handles for sprite, bars and cbars, and a sweep handle for the ring
+generator.
 
 ### 8.6 What E4 slice 1 added (#18)
 
