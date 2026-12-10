@@ -23,7 +23,7 @@ import { reducedMotion } from '../../site/motion'
 declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number; cached?: number; held?: number } } }
 
 // ── render registry: one entry per mounted frame canvas ──────────────────────────────────────────
-/** What a frame canvas shows; `still`: it would look the same drawn again (no time, timeline or pointer), so cacheable. */
+/** What a frame canvas shows; `still`: it would look the same drawn again (no time, timeline, pointer or prototype transition), so cacheable. */
 interface Drawn { card: EditorFrame['card']; theme: string; k: number; state?: string; tl: boolean; t: number; still: boolean }
 interface Entry { canvas: HTMLCanvasElement; drawn?: Drawn; dirty: boolean; last: number; pointer?: { x: number; y: number; down: boolean }; broke?: boolean; remote: FrameChannel }
 const entries = new Map<string, Entry>()
@@ -119,7 +119,7 @@ export function useFrameLoop(phone: boolean) {
         // an animated frame refreshes at full rate zoomed in, slower zoomed out or while zooming (zoomCache.ts)
         const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > refreshMs(c.z, pitch, zooming))
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
-        const o = { timeline: tl, t, state, pointer: e.pointer }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer }
+        const o = { timeline: tl, t, state, pointer: e.pointer }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer && !firingOf(f.id) }
         // a still frame drawn before at this card, theme, state and resolution: put its bitmap back instead of sampling
         const bits = shot.still ? cache.get(f.id, shot) : undefined
         if (bits) {
