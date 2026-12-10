@@ -43,9 +43,10 @@ export interface Control {
   /**
    * Drag controls: an absolute mapping from the pointer (card cells) to the value, replacing the kind's own drag
    * rule (`value` = the value at press). A dial knob passes its angle-to-value map, so a tap on its scale jumps
-   * there (the slider rule on touch). The result is still quantized and clamped. Code, not spec data.
+   * there (the slider rule on touch). `data` is the card's data at press, so a control can depend on another one
+   * (a select's option list answers only while its menu is open). The result is still quantized and clamped. Code, not spec data.
    */
-  map?: (x: number, y: number, value: number) => number
+  map?: (x: number, y: number, value: number, data?: Readonly<Record<string, number>>) => number
   /**
    * Touch: `surface` = the box is a drag surface in every direction (physics toys you push around), not a
    * tap target. Grabbed like a drag control: a horizontal drag or a press-and-hold (`interaction/gesture.ts`).

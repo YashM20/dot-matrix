@@ -24,6 +24,9 @@ export const cardTry: Readonly<Record<string, string>> = {
   'ui-text-field': 'Tap the right half of the field to type the next letter of DOT/480 NODE and the left half to delete one. The counter under it counts the letters up to 12.',
   'ui-chips': 'Tap any of the four filter chips to switch it on or off. The count in the corner says how many are active. Space or Enter flips a focused chip.',
   'ui-toast': 'Tap the × on the newest toast. It slides out to the right and the older toast rises into its place. Tap the × again to bring the toast back.',
+  'ui-range': 'Drag the upper pin to set the top of the price range and the lower pin to set the bottom. A dragged pin stops at the other one. Up and Down switch pins, Left and Right move one.',
+  'ui-select': 'Tap the box to open the list of units, then tap one to pick it and close the list. The big number shows 100 km/h in that unit. The arrow keys change the unit too.',
+  'ui-date': 'Tap or drag across the days to move the ring. The arrows at the top step through the months of 2026. The arrow keys move the ring one day at a time.',
 
   // ── INSTRUMENT ──
   'inst-cutoff': 'Press the knob and drag right or up to open the filter, left or down to close it. It clicks through 25 detents and reads out in Hz. On the board, turn SOUND on to hear it.',
