@@ -14,6 +14,7 @@ import { renderCanvasBuffer } from '../src/engine/renderer/canvasBuffer'
 import { renderSVG } from '../src/engine/renderer/svgRenderer'
 import { coverExponent, squareLike } from '../src/engine/sampler/cover'
 import { dot480 } from '../src/engine/theme/tokens'
+import { atPinnedClock } from './lib/freeze'
 import type { DotInstance, DotStyle, Field, JoinSpec, JointGeom, Layer, Tone } from '../src/engine/types'
 import {
   ALL_FULL, CONVEX, EDGE_H, EDGE_V, FULL, INNER, LUT4, installSquares, insideJoined, insideRect, inkRadius, joinArea, joinOutline,
@@ -191,8 +192,9 @@ export function squaresChecks(assert: Assert): void {
     assert('squares: no-op defaults (no existing preset emits a `join` / `joint` key)', keys === 0, `${existing.length} presets, ${keys} keyed dots`)
     let same = true, detail = ''
     for (const p of squaresBoard) for (const t of [0, 1.3]) {
-      const ls = withChrome(p)({ t, data: {} }), a = sampleLayers(ls, p.grid, p.style, dot480)
-      const b = toDots(sampleLayersInto(withChrome(p)({ t, data: {} }), p.grid, p.style, dot480, createDotBuffer(64)))
+      // pinned clock: LCD and TELETEXT read the wall clock, so two samplings either side of a second boundary differed
+      const [a, b] = atPinnedClock(() => [sampleLayers(withChrome(p)({ t, data: {} }), p.grid, p.style, dot480),
+        toDots(sampleLayersInto(withChrome(p)({ t, data: {} }), p.grid, p.style, dot480, createDotBuffer(64)))])
       // float32 rounding of the buffer: compare through Math.fround
       const fa = a.map(d => key({ ...d, x: Math.fround(d.x), y: Math.fround(d.y), r: Math.fround(d.r), opacity: Math.fround(d.opacity), aspect: d.aspect === undefined ? undefined : Math.fround(d.aspect) })).sort(), fb = b.map(key).sort()
       const ok = fa.length === fb.length && fa.every((k, i) => k === fb[i]), joined = a.filter(d => d.join !== undefined).length

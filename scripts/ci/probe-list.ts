@@ -50,6 +50,7 @@ export const PROBES: Probe[] = [
   { name: 'editor-phone-e35', group: 'editor-phone', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e35'] },
   { name: 'editor-phone-e6', group: 'editor-phone', secs: 48, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e6'] },
   { name: 'editor-landscape', group: 'editor-phone', secs: 10, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'landscape'] },
+  { name: 'editor-perf', group: 'editor', secs: 70, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'perf'] },
 
   // c10 (split into 2 independent halves)
   { name: 'c10-xray', group: 'c10', secs: 38, args: ['scripts/c10-browser.ts', '$BASE'], env: { C10_ONLY: 'xray,card,time,holdt,share' } },
