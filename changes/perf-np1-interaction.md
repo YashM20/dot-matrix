@@ -1,0 +1,2 @@
+visitor: Menus, card pages, and returning to ALL feel instant, with your ALL filters and scroll place kept when you step back from a card.
+engineering: Catalog-backed command palette and shell with preloaded Help/menus, synchronous cachedBoard card opens with deferred facts sampling, back-to-ALL history origin, mount reflow removal, and lazy off-screen blog headings and code highlighting (#683, #693, #650, #651).
