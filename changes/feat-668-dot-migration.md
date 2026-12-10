@@ -1,0 +1,2 @@
+visitor: The MOTION board has a voice note card. Its play icon is made of dots, and each dot flies to its own place in pause, then in replay.
+engineering: Optimal-transport dot migration (#668): src/engine/migrate/transport.ts pairs two dot sets exactly (Hungarian) up to 200 dots and by sliced transport with block refinement above that, with split or fade for unequal counts and allocation-free frames; the mo-voice card on MOTION shows it, scripts/transport.ts checks both.

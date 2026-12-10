@@ -223,6 +223,8 @@ export const groups: Group[] = [
   { name: 'desk', timing: true, run: async a => (await import('../desk')).deskChecks(a) },
   // desk calculator and label maker (#618): sums on the tape, one press per tap, the wheel and PUNCH, typed words
   { name: 'desk-tools', timing: true, run: async a => (await import('../desk-tools')).deskToolChecks(a) },
+  // optimal-transport dot migration (#668): exact and sliced pairing, frames, the MOTION voice note card
+  { name: 'transport', timing: true, run: async a => (await import('../transport')).transportChecks(a) },
   // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion
   { name: 'arcade', timing: true, run: async a => (await import('../arcade')).arcadeChecks(a) },
   // arcade pinball (#463): swept collisions never tunnel, flipper feel, plunger and gate, replays, input, reduced motion

@@ -717,6 +717,8 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `face-curious` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-sleepy` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-pip` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-grump` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-bobble` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the head's 1.5 Hz spring and the eye roll need the extra frames; 12 on a phone |
   | `frames-rain` | 15 | a sliding drop moves up to ~48 cells/s, about 3 cells a frame at 15; every frame repaints the glass on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-city` | 15 | the fastest thing is the westbound traffic at ~33 cells/s, about 2 cells a frame at 15; every frame repaints the city on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-crossing` | 15 | the train passes at ~120 cells/s and strobes its windows frame by frame; the still part of the frame is cached per step of the light, so 15 keeps the cost down; 12 on a phone |
@@ -726,6 +728,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `mo-toast` | 24 | a toast rises 12 cells in .35 s and the error shakes for .35 s; at 12 the shake is two frames; 12 on a phone |
   | `mo-pull` | 24 | the release springs back with one overshoot in about .3 s; at 12 the overshoot is lost; 12 on a phone |
   | `mo-typing` | 24 | the typing dots wave at 1.6 Hz on 3-cell lifts; at 12 the wave stutters; 12 on a phone |
+  | `mo-voice` | 24 | icon dots fly up to ~13 cells in about half a second; at 12 a flight is six frames and the paths read as jumps; 12 on a phone |
   | `arc-knock` | 30 | the game steps at 60 Hz and judges a knock to the step; at 12 a beat's swell lasts one frame; 15 on a phone |
   | `lv-crest` | 60 | a driving game: the rover crosses up to ~135 cells/s at top speed, over 2 cells a frame even at 60; the sim steps at 60 Hz, so each frame draws one step; a frame costs under 2 ms; 30 on a phone |
   | `chart-galton` | 30 | a ball hops a peg row in 0.12 s and falls into its bin at up to ~150 cells/s; at 12 a hop is under two frames and the bounce is lost; 15 on a phone |

@@ -76,6 +76,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mo-pull': 'Tap the card, or press Enter on it, to pull the chat list down again. Let the loop run to see the ring spin and the new chat arrive.',
   'mo-typing': 'Tap the card, or press Enter on it, to start the exchange again. The three dots wave while the other side types, then the bubble opens into the reply.',
   'mo-send': 'Tap the card, or press Enter on it, to send the reply again. Watch it fly into a bubble and step through sending, sent and read.',
+  'mo-voice': 'Tap the card, or press Enter on it, to play the note again. Watch the play icon’s dots fly into pause, gather into replay at the end, then settle back into play.',
 
   // ── POND ── (the whole pond is one press target: Enter or Space kicks it, and on touch a sideways drag or a hold grabs it)
   'pond-koi': 'Tap the water to drop food and the nearby koi startle, then come to eat. Hold a press to lure them, or keep the pointer still to make them curious. DOTS and TYPE in the label row switch the glyphs.',
@@ -101,6 +102,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   'face-curious': 'Move the pointer and the face tilts its head to watch you. Tap it, or press Enter on it, and it looks surprised.',
   'face-sleepy': 'Tap the face, or press Enter on it, and it jolts awake and yawns. At night it falls asleep, and a tap wakes it for a few seconds.',
   'face-pip': 'Move the pointer and Pip’s big eyes follow it. Tap Pip, or press Enter, and the bear laughs.',
+  'face-grump': 'Move the pointer and Grump watches you from the corner of its eye. Tap it, or press Enter, and it scowls and turns away, then peeks back.',
+  'face-bobble': 'Move the pointer and Bobble cocks its whole head to follow it. Tap it, or press Enter, and the head wobbles on its spring and the eyes roll.',
 
   // ── ARCADE ── (each game plays itself until your first press; best scores stay on this device)
   'arc-knock': 'Listen while the machine knocks a bar round the ring of eight pads. When the middle says YOU, press the card, Space or Enter on each beat to knock the pattern back.',

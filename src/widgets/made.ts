@@ -199,6 +199,10 @@ export const cardMade: Readonly<Record<string, string>> = {
   'surface-browser': 'A one-minute countdown on the card’s own grid: a ring of 104 dot sites whose red arc is the time left, and M:SS in big dots. Every surface card reads the same board time, kept in step across tabs.',
   'surface-flipdisc': 'The one-minute timer drives a 28×14 flip-disc sign: 5×7 digits over a bar of the time left. A simulator flips the discs column by column with inertia, and each disc’s dot size shows its tilt in four steps.',
 
+  // ── FACES ──
+  'face-grump': 'A wide, boxy head lit as a halftone on dot sites 2.6 cells apart, the sun from the upper right by day and a dimmer moon at night. The brows are one row of dots slanted into a V. It blinks about every 7 seconds.',
+  'face-bobble': 'A round crown on a small chin, lit as a halftone on dot sites 2.6 cells apart. One lid sits lower and the grin is pulled to one side. A tap springs the head at 1.5 wobbles a second until it settles.',
+
   // ── WATCH ──
   'watch-steps': 'A ring of dot sites fills toward an 8,000-step goal, led by a big red dot. The total is a hero number on a 1.5-cell lattice. Underneath, 24 columns of dots give each hour’s steps, from a seeded day model that follows the clock.',
   'watch-analog': 'The hands are rows of dot sites at the device’s time, and the seconds hand sweeps round with a red tip. The 12, 3, 6 and 9 are hero numerals on a 1.3-cell lattice, inside a track of 48 minute dots.',
@@ -210,6 +214,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   // ── WORKSHOP ──
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
+
+  // ── MOTION ──
+  'mo-voice': 'Each icon is a hand-made 11×11 bitmap on a 3-cell pitch: play has 57 dots, pause 66 and replay 48. At each change the dots pair up for the least total squared distance, and the farthest leave first. The waveform has 23 bars, and the one playing now is red.',
 
   // ── POND ──
   'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
