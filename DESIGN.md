@@ -704,6 +704,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `pond-marble` | 20 | koi comb the ink at ~11 cells/s, about half a cell a frame; 12 on a phone |
   | `pond-plankton` | 18 | the Lenia world steps at 90 Hz, so 5 steps a frame; a burst opens at ~20 cells/s; 12 on a phone |
   | `pond-turing` | 18 | the hatchling swims in and the grown fish swims off at up to ~35 cells/s, about 2 cells a frame; the skin steps at 36 Hz, so 2 steps a frame; 12 on a phone |
+  | `pond-waterfall` | 10 | the loop steps every 100 ms (8 frames, #634): at 10 (phones too) each frame gets exactly one tick, so the beat stays even, and about 14,350 dots a frame cost half of 20 |
   | `mirror-pond` | 30 | the koi pond scene: swimming koi stutter at 12, and camera ripples follow a moving hand; 15 on a phone |
   | `sc-lathe` | 12 | each frame sphere-traces the scene on the CPU; the sun moves slowly, so 12 is smooth and keeps the cost down; declared for the record |
   | `sc-twist` | 12 | the twist and the ring move slowly; capped at the default rate because every frame is sphere-traced on the CPU |
@@ -716,6 +717,8 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `face-curious` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-sleepy` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-pip` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-grump` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-bobble` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the head's 1.5 Hz spring and the eye roll need the extra frames; 12 on a phone |
   | `frames-rain` | 15 | a sliding drop moves up to ~48 cells/s, about 3 cells a frame at 15; every frame repaints the glass on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-city` | 15 | the fastest thing is the westbound traffic at ~33 cells/s, about 2 cells a frame at 15; every frame repaints the city on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-crossing` | 15 | the train passes at ~120 cells/s and strobes its windows frame by frame; the still part of the frame is cached per step of the light, so 15 keeps the cost down; 12 on a phone |

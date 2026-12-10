@@ -52,6 +52,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'recorder': 'The time is the condensed face on a 2.45-cell lattice, each colon dot one big site. The waveform is 28 mirrored columns of dot sites that scroll 3 bars a second past a fixed playhead marked by a red dot.',
 
   // ── COMPONENTS ──
+  'ui-range': 'The rail is 31 dot sites 4 cells apart, brighter between the two ends. Each pin is one big dot 11 cells wide on a one-dot stem, above the rail or below it. The range on top is a hero numeral on a 1.8-cell lattice.',
+  'ui-select': 'The box is a dotted outline of 92 sites with a chevron of five dots. The unit name sits on a 1.3-cell lattice. Open, a second outline holds four rows. Closed, the speed below is a hero numeral on a 2.5-cell lattice.',
+  'ui-date': 'The month name sits on a 1.3-cell lattice. The year, the weekday letters and the day numbers are plain 5×7 text, with weekends a step dimmer. The chosen day gets a ring of 18 dot sites, and the chevrons are small triangles of dots.',
   'ui-status-dot': 'Online and busy are single dot sites 18 cells wide, one red and one grey, drawn as true circles. Away is a ring of 37 small dots with a radius of 7 cells. The captions are plain 5×7 text. Nothing moves.',
 
   // ── LIGHT ──
@@ -194,6 +197,10 @@ export const cardMade: Readonly<Record<string, string>> = {
   'surface-browser': 'A one-minute countdown on the card’s own grid: a ring of 104 dot sites whose red arc is the time left, and M:SS in big dots. Every surface card reads the same board time, kept in step across tabs.',
   'surface-flipdisc': 'The one-minute timer drives a 28×14 flip-disc sign: 5×7 digits over a bar of the time left. A simulator flips the discs column by column with inertia, and each disc’s dot size shows its tilt in four steps.',
 
+  // ── FACES ──
+  'face-grump': 'A wide, boxy head lit as a halftone on dot sites 2.6 cells apart, the sun from the upper right by day and a dimmer moon at night. The brows are one row of dots slanted into a V. It blinks about every 7 seconds.',
+  'face-bobble': 'A round crown on a small chin, lit as a halftone on dot sites 2.6 cells apart. One lid sits lower and the grin is pulled to one side. A tap springs the head at 1.5 wobbles a second until it settles.',
+
   // ── WATCH ──
   'watch-steps': 'A ring of dot sites fills toward an 8,000-step goal, led by a big red dot. The total is a hero number on a 1.5-cell lattice. Underneath, 24 columns of dots give each hour’s steps, from a seeded day model that follows the clock.',
   'watch-analog': 'The hands are rows of dot sites at the device’s time, and the seconds hand sweeps round with a red tip. The 12, 3, 6 and 9 are hero numerals on a 1.3-cell lattice, inside a track of 48 minute dots.',
@@ -206,6 +213,8 @@ export const cardMade: Readonly<Record<string, string>> = {
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
 
+  // ── POND ──
+  'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
   // ── MIRROR ──
   'mirror-pond': 'The pond is the koi card’s scene: 36×33 glyph tiles 4 cells apart. With the camera on, each new frame becomes a 48×44 grid of 3×3 cells, and optical flow finds which way it moved. Up to 3 ripples a frame follow the motion.',
 

@@ -11,12 +11,13 @@ import { ConceptCredit } from './ConceptCredit'
 import { BoardTitle } from './DotName'
 import { useAboutAnchors } from './aboutAnchors'
 import { NextIcon } from './icons'
+import { openAmbient } from '../site/ambient-open'
 import { KeyTables } from './KeyTables'
 import { AboutBoards } from './AboutBoards'
 
 /** `onGo` opens the changelog's in-app links in place (App's view state). */
 export function About({ onGo }: { onGo?: (href: string) => void }) {
-  const make = useFlag('make'), lab = useFlag('lab'), credit = useBlurbs()?.conceptCredit
+  const make = useFlag('make'), lab = useFlag('lab'), ambient = useFlag('ambient'), credit = useBlurbs()?.conceptCredit
   useAboutAnchors()
   // touch screens fold the key tables away (#41, X3): ABOUT opens on what this is, the essay and the changelog
   const [coarse] = useState(() => matchMedia('(pointer: coarse)').matches)
@@ -28,7 +29,7 @@ export function About({ onGo }: { onGo?: (href: string) => void }) {
       <p className="about-lede">MATRIX runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that
         says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or
         WebGL) draws them, live. {make ? 'EXPLORE has the boards; MAKE lets you tune a preset, compose a card from layers, write a field program or paint dots by hand.' : 'EXPLORE has the boards.'}</p>
-      <p className="about-links"><a href="/blog/dot-matrix-essay/">HOW IT WORKS<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/blog/#guides">GUIDES<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>{lab && <a href="/lab/">Lab: interactive pieces<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}<a href="/blog/">Blog: all posts<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="https://github.com/YashM20/dot-matrix">Source<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
+      <p className="about-links"><a href="/blog/dot-matrix-essay/">HOW IT WORKS<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/blog/#guides">GUIDES<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>{lab && <a href="/lab/">Lab: interactive pieces<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}<a href="/blog/">Blog: all posts<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>{ambient && <a href="/?ambient" onClick={e => { e.preventDefault(); openAmbient() }}>Today's card, full screen<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}<a href="https://github.com/YashM20/dot-matrix">Source<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
       <AboutBoards onGo={onGo} />
       <div className="about-credits" id="credits">
         <h3>CREDITS</h3>

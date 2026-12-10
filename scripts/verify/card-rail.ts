@@ -31,7 +31,7 @@ Object.assign(globalThis, { React })
 const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 /** Every declaration of `sel`'s rules in `css` (all its blocks, back to back too), spaces dropped: `prop:value`. */
-function decls(css: string, sel: string): Set<string> {
+export function decls(css: string, sel: string): Set<string> {
   const out = new Set<string>(), at = new RegExp(`(?<=^|[{}\\s])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g')
   for (const m of css.matchAll(at)) for (const d of m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(';')) { const s = d.replace(/\s+/g, ''); if (s) out.add(s) }
   return out

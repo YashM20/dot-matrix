@@ -314,6 +314,9 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'ui-text-field': ['A text field with a blinking cursor and a character count.', 'ui input control'],
   'ui-chips': ['Filter chips to switch on and off.', 'ui chips control'],
   'ui-toast': ['Toast notifications you can dismiss.', 'ui toast control'],
+  'ui-range': ['A range slider with two thumbs for a price filter.', 'ui slider range control'],
+  'ui-select': ['A select menu that opens a list of speed units.', 'ui select menu control'],
+  'ui-date': ['A date picker with a month grid.', 'ui date calendar control'],
   // type: variable dot type
   'type-axes': ['A variable dot typeface: change weight, width and roundness.', 'type font control'],
   'type-morph': ['One word morphing into another.', 'type morph animated'],
@@ -351,6 +354,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'pond-terrarium': ['A creeper grows toward the sun as ants lay trails to crumbs; tap to drop a crumb.', 'life ants growth colonisation control animated'],
   'pond-marble': ['Suminagashi: the day\'s ink is combed by the koi swimming under it; tap to drop ink, drag to comb it.', 'life marbling ink suminagashi koi control animated'],
   'pond-plankton': ['Every dot is a particle; clumps pull themselves into creatures (Particle Lenia). Tap one to burst it, watch it re-form.', 'life lenia particles creature control animated'],
+  'pond-waterfall': ['A pixel-art waterfall in 8 frames: streaks slide down at three speeds, the foam rolls and rings cross the pool.', 'water waterfall pixel art loop foam rocks animated'],
   'pond-turing': ['A fish whose spots split in two as it grows (Turing reaction-diffusion). Tap a spot to scratch it off.', 'life turing reaction-diffusion pattern creature control animated'],
   'sq-stack': ['A falling-blocks game played by a greedy AI, each settled piece fused into one joined block.', 'squares join stack blocks game animated'],
   'sq-quads': ['A portrait found by splitting the worst square into four until 1,201 squares remain (after Fogleman’s Quads).', 'squares join quadtree portrait animated'],
@@ -403,6 +407,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'face-curious': ['A curious face that tilts its head to watch you and looks surprised when you tap it.', 'face character eyes control animated'],
   'face-sleepy': ['A sleepy face that yawns now and then and falls asleep at night. A tap wakes it with a jolt.', 'face character sleep control animated'],
   'face-pip': ['Pip, the board\'s little bear mascot: big eyes that follow you, and a laugh when you tap it.', 'face character mascot control animated'],
+  'face-grump': ['A grumpy face with a scowl that side-eyes you. Tap it and it turns away in a huff, then peeks back and blushes.', 'face character grumpy control animated'],
+  'face-bobble': ['A lopsided bobblehead with a crooked grin. Its head follows you, and a tap sets it wobbling on its spring.', 'face character bobblehead control animated'],
   // charts: the dot charts kit, one card per chart type
   'chart-bar': ['Orders per month as columns of big dots. Hover or tap a month to read it; switch years at the top.', 'chart bar data readout control animated'],
   'chart-line': ['Site visits by the hour on a line of fine dots. The readout snaps to the nearest hour as you move.', 'chart line data readout control animated'],

@@ -10,6 +10,7 @@ import { forPlatform } from '../../site/keys'
 import { addFrame, addLayer, blankCard, copyFrames, copyLayers, drawingCard, editFrame, editLayer, encodeCells, frameById, hitFrame, hitLayer, layerOf, line, movable, newIRLayer, newTextLayer, nudgeLayer, paintCellAt, pitchOf, programCard, programSource, stamp, topDown, type EditorDoc, type EditorFrame } from './doc'
 import { dragCells, dragFramePos, draftFrame, pinchCam, PRESS_SLOP, resizeByHandle, type Handle } from './input'
 import { canResize, clickLayer, frameBox, framesBox, framesSel, inSel, layersSel, marqueeLayers, marqueeSel, normBox, resizeGroup, selCount, selFrames, selLayers, snapBox, toggleSel, type Box, type Gap, type Guide } from './select'
+import { dragSpecHandle } from './specHandles'
 import { caretAt, charAt, dragSiteHandle, editableText, hasBounds, inkAt, inkStep, resizeSpecBounds, textGeo, textOf, wordAt, type SiteHandle } from './direct'
 import { LONG_PRESS_MS, snappedGuides } from './phone'
 import { commitTyping, placeCaret, selectRange, startTyping } from './typing'
@@ -42,6 +43,8 @@ export type Op =
   | { kind: 'tap'; sx: number; sy: number }
   /** A sites handle (E3): ring radius / sweep, disc radius, line ends. */
   | { kind: 'site'; frame: string; l0: SitesLayer; handle: SiteHandle }
+  /** A handle of a spec generator's params or a raster's window (#33). */
+  | { kind: 'spec'; frame: string; l0: SpecLayer; handle: string }
   /** A corner of a spec field's bounds (E3). */
   | { kind: 'bounds'; frame: string; l0: SpecLayer & { spec: Extract<SpecLayer['spec'], { kind: 'ir' }> }; handle: Handle; wx: number; wy: number }
 
@@ -84,7 +87,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       if (commitIt) s.live(d => editLayer(d, { frame: o.frame, layer: o.layer }, l => ({ ...l, cells: encodeCells(o.cells) }) as PaintLayer))
       PAINT_LIVE.delete(o.layer); markDirty(o.frame)
       if (commitIt) s.end(); else s.cancel()
-    } else if (o.kind === 'drag-frames' || o.kind === 'drag-layers' || o.kind === 'resize' || o.kind === 'resize-group' || o.kind === 'site' || o.kind === 'bounds') {
+    } else if (o.kind === 'drag-frames' || o.kind === 'drag-layers' || o.kind === 'resize' || o.kind === 'resize-group' || o.kind === 'site' || o.kind === 'bounds' || o.kind === 'spec') {
       if (commitIt) s.end(); else s.cancel()
     } else if (o.kind === 'marquee') {
       setMarq(undefined)
@@ -227,10 +230,11 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     const touch = e.pointerType === 'touch', toggle = e.shiftKey || (touch && s.selectMode)
     if (e.button === 1 || space || s.tool === 'hand') { e.preventDefault(); op.current = { kind: 'pan', sx, sy, cam: s.cam }; return }
     if (e.button !== 0 && !(e.button === 2 && s.tool === 'draw')) return
-    const site = target.closest<HTMLElement>('[data-site]'), bnd = target.closest<HTMLElement>('[data-bounds]')
-    if (site || bnd) {
+    const site = target.closest<HTMLElement>('[data-site]'), bnd = target.closest<HTMLElement>('[data-bounds]'), spc = target.closest<HTMLElement>('[data-spec]')
+    if (site || bnd || spc) {
       const f = frameById(s.h.present, s.sel.frame), l = layerOf(s.h.present, s.sel)
       if (f && site && l?.kind === 'sites') { s.begin(); op.current = { kind: 'site', frame: f.id, l0: l, handle: site.dataset.site as SiteHandle } }
+      else if (f && spc && l?.kind === 'spec') { s.begin(); op.current = { kind: 'spec', frame: f.id, l0: l, handle: spc.dataset.spec! } }
       else if (f && bnd && hasBounds(l)) { s.begin(); op.current = { kind: 'bounds', frame: f.id, l0: l, handle: bnd.dataset.bounds as Handle, wx, wy } }
       return
     }
@@ -370,10 +374,11 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       s.live(d => o.base.reduce((x, b) => editLayer(x, { frame: o.frame, layer: b.id }, () => nudgeLayer(b, dc, dr)), d))
       return
     }
-    if (o.kind === 'site' || o.kind === 'bounds') {
+    if (o.kind === 'site' || o.kind === 'bounds' || o.kind === 'spec') {
       const f = frameById(s.h.present, o.frame)
       if (!f) return
-      const next = o.kind === 'site' ? dragSiteHandle(f, o.l0, o.handle, wx - f.x, wy - f.y) : resizeSpecBounds(f, o.l0, o.handle, wx - o.wx, wy - o.wy)
+      const next = o.kind === 'site' ? dragSiteHandle(f, o.l0, o.handle, wx - f.x, wy - f.y)
+        : o.kind === 'spec' ? dragSpecHandle(f, o.l0, o.handle, wx - f.x, wy - f.y) : resizeSpecBounds(f, o.l0, o.handle, wx - o.wx, wy - o.wy)
       s.live(d => editLayer(d, { frame: o.frame, layer: o.l0.id }, () => next))
       return
     }

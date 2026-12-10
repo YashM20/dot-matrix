@@ -203,8 +203,10 @@ By Henry Li.
 - Sundown (`cinema-sundown`), board `/cinema/`: grown from his Afterlight face
 - Upstairs (`cinema-upstairs`), board `/cinema/`: grown from his Afterlight face
 - Witness (`cinema-witness`), board `/cinema/`: grown from his Afterlight face
+- Bobble (`face-bobble`), board `/faces/`: grown from his Afterlight face
 - Calm (`face-calm`), board `/faces/`: grown from his Afterlight face
 - Curious (`face-curious`), board `/faces/`: grown from his Afterlight face
+- Grump (`face-grump`), board `/faces/`: grown from his Afterlight face
 - Pip (`face-pip`), board `/faces/`: grown from his Afterlight face
 - Sleepy (`face-sleepy`), board `/faces/`: grown from his Afterlight face
 - Level 01 (`lv-corridor`), board `/levels/`: grown from his LEVEL 03 screen
@@ -556,6 +558,12 @@ By Vera Molnár.
 By NASA Langley Research Center.
 
 - Wind Tunnel (`phys-tunnel`), board `/physics/`: mood: smoke rolling up into vortices
+
+### [Waterfall in 8 frames](https://x.com/SolutionB2u)
+
+By solutionb.
+
+- Pond Waterfall (`pond-waterfall`), board `/pond/`: the steps and the 8-frame timing; drawn again in dots
 
 ### [WaveFunctionCollapse (2016)](https://github.com/mxgmn/WaveFunctionCollapse)
 
