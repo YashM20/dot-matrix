@@ -204,7 +204,8 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
   const onEngage = useCallback((exit: (() => void) | null) => setLetGo(() => exit), [])
   // HAND mode (C6): a card with a `hand` toggle drives the page-wide hand pointer; live media (P4): a camera card's feed
-  // starts only once its own control turned `cam` on. Both from the media bridge (above), for those cards only
+  // starts only once its own control turned `cam` on, and its mic (#22, a `mic` control) once `mic` is on. All from the media
+  // bridge (above), for those cards only
   const usesHand = !!preset?.controls?.some(c => c.key === HAND_KEY), usesCamera = preset?.media === 'camera'
   const [media, setMedia] = useState<MediaState | null>(null)
   const { merged, onInput } = useCardData(preset, data, shared, sharedKeys, onShared, media?.intercept ?? keepPatch)
@@ -239,7 +240,8 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}
         {xray && XRayBridge && <Suspense fallback={null}><XRayBridge xkey={xr.key} onView={setXView} /></Suspense>}
-        {(usesCamera || usesHand) && <Suspense fallback={null}><MediaBridge camera={usesCamera} hand={usesHand} on={!!merged.cam} grid={preset.grid} onMedia={setMedia} /></Suspense>}
+        {(usesCamera || usesHand) && <Suspense fallback={null}><MediaBridge camera={usesCamera} hand={usesHand} on={!!merged.cam} grid={preset.grid} onMedia={setMedia}
+          mic={usesCamera && !!controls?.some(c => c.key === 'mic')} micOn={!!merged.mic} /></Suspense>}
       </div>
     </div>
   )

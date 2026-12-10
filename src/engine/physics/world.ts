@@ -43,13 +43,22 @@ export interface StepInput {
   live: number
   /** Seconds since the last frame with input (Infinity in the pristine run): autopilots wait while a hand is busy. */
   quiet: number
+  /** This frame's pokes (`FrameInput.pokes`) on its first step, else undefined (always undefined in the pristine run). */
+  pokes?: readonly number[]
 }
 /** One frame of input, in world units. Pointers that are absent are treated as gone. */
 export interface FrameInput {
   pointers?: { id: number; x: number; y: number; down: boolean }[]
   gx?: number; gy?: number
   kick?: boolean
+  /**
+   * Live-only impulses with no pointer behind them (the camera's optical flow, a mic onset), packed `POKE` floats each:
+   * x, y, vx, vy (world units, per second) and a strength 0..1. What a poke does is up to the world's step.
+   */
+  pokes?: readonly number[]
 }
+/** Floats per poke in `FrameInput.pokes`: x, y, vx, vy, strength. */
+export const POKE = 5
 
 export interface WorldSpec {
   /** Floats of state. */
@@ -113,6 +122,8 @@ export interface World {
   /** Last frame's pointers (for interpolation and edges) and kick state. */
   prev: Map<number, { x: number; y: number; down: boolean }>
   prevKick: boolean
+  /** Pokes that came on a frame with no step (the touching frame, a repeat of the same t): handed to the next step. */
+  held: number[]
   /** Reused per-step pointer records. */
   pool: StepPointer[]
   input: StepInput
@@ -145,7 +156,7 @@ export function createWorld(spec: WorldSpec): World {
   })
   return {
     spec, sim, mode: 'pristine', live: new Float32Array(spec.size), liveN: 0, liveT: 0, lastInput: -Infinity, lastBusy: -Infinity, healLeft: 0,
-    liveSteps: 0, dropped: 0, resets: 0, prev: new Map(), prevKick: false, pool: [],
+    liveSteps: 0, dropped: 0, resets: 0, prev: new Map(), prevKick: false, pool: [], held: [],
     input: { pointers: [], gx, gy, kick: false, live: 0, quiet: 0 },
   }
 }
@@ -158,7 +169,7 @@ export function worldFold(w: World, n: number): number {
 
 /** Back to the pristine run (drops the live state). */
 export function worldReset(w: World): void {
-  w.mode = 'pristine'; w.healLeft = 0; w.liveSteps = 0; w.prev.clear(); w.prevKick = false; w.lastInput = -Infinity; w.lastBusy = -Infinity
+  w.mode = 'pristine'; w.healLeft = 0; w.liveSteps = 0; w.prev.clear(); w.prevKick = false; w.lastInput = -Infinity; w.lastBusy = -Infinity; w.held.length = 0
 }
 
 /** Does this frame carry input that changes the world? (A still pointer that is not down does not.) */
@@ -168,6 +179,7 @@ function engaged(w: World, f: FrameInput | undefined): boolean {
   if (f.gx !== undefined && Math.abs(f.gx - gx) > .02) return true
   if (f.gy !== undefined && Math.abs(f.gy - gy) > .02) return true
   if (f.kick && !w.prevKick) return true
+  if (f.pokes?.length) return true
   for (const p of f.pointers ?? []) {
     if (p.down) return true
     const q = w.prev.get(p.id)
@@ -230,6 +242,8 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): 
         r.released = s === 0 && !p.down && (w.prev.get(p.id)?.down ?? false)
       }
       input.kick = s === 0 && !!frame?.kick && !w.prevKick
+      if (s === 0 && w.held.length) { if (frame?.pokes) for (const v of frame.pokes) w.held.push(v); input.pokes = w.held }
+      else input.pokes = s === 0 && frame?.pokes?.length ? frame.pokes : undefined
       input.live = w.liveSteps++; input.quiet = Math.max(0, t - w.lastInput - (steps - 1 - s) * dt)
       w.spec.step(w.live, w.liveN, input)
       w.liveN = worldFold(w, w.liveN + 1)
@@ -240,10 +254,12 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): 
       }
     }
     w.liveT += steps * dt
+    w.held.length = 0; input.pokes = undefined
     remember(w, frame)
   } else if (touch) {
     // same quantized t (a pointer event between ticks): keep the old pointer as the interpolation start
     for (const p of frame?.pointers ?? []) if (!w.prev.has(p.id)) w.prev.set(p.id, { x: p.x, y: p.y, down: false })
+    if (frame?.pokes) for (const v of frame.pokes) w.held.push(v)
   }
   if (!finite(w.live)) { w.resets++; worldReset(w); return simView(w.sim, t) }
   if (w.mode === 'live') {
