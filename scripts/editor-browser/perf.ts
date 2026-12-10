@@ -20,11 +20,18 @@ import { HINT_OFF } from './first'
 const SKIP = new Set(['pond', 'physics', 'tree', 'frames', 'arcade', 'optics', 'desk', 'workshop', 'light', 'live', 'mirror', 'gpu'])
 const FRAMES = 24
 
-/** The large test document: the first animated cards of the boards the worker carries, laid out the editor's way. */
+/** The large test document: the first animated cards of the boards the worker carries that the editor imports, laid out the editor's way. */
 export function perfDoc(n = FRAMES): EditorDoc {
   let d: EditorDoc = { kind: 'dot480.editor', v: EDITOR_VERSION, name: 'perf', frames: [] }
   const ids = boards.filter(b => !SKIP.has(b.id)).flatMap(b => b.items.filter(p => p.animated && !p.media).map(p => p.id))
-  for (const id of ids.slice(0, n)) d = addFrame(d, presetCard(id), { source: `preset:${id}` }).doc
+  for (const id of ids) {
+    if (d.frames.length >= n) break
+    // a card the editor can't import (ASSETS shows a note for it, store.ts insertPreset) is skipped, as there
+    let card
+    try { card = presetCard(id) } catch { continue }
+    d = addFrame(d, card, { source: `preset:${id}` }).doc
+  }
+  if (d.frames.length < n) throw new Error(`perf: only ${d.frames.length} of ${n} animated cards import`)
   return d
 }
 

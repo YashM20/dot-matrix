@@ -23,6 +23,13 @@ declare global { interface Window { __editor?: { frames: number; drawn: number; 
 interface Drawn { card: EditorFrame['card']; theme: string; k: number; state?: string; tl: boolean; t: number }
 interface Entry { canvas: HTMLCanvasElement; drawn?: Drawn; dirty: boolean; last: number; pointer?: { x: number; y: number; down: boolean }; broke?: boolean; remote: FrameChannel }
 const entries = new Map<string, Entry>()
+/**
+ * Frames (not hidden) a document needs before its frames go to the sample worker (#19). Below it the main thread draws
+ * them as before: a few frames are cheap here, and the worker would start, load the studio and its boards and sample on
+ * a thread of its own beside the IR sandbox's. On a 2-core machine that can push a cold program batch past its 50 ms
+ * frame budget: the ir-worker probe saw plasma paused on #636 with the 4-frame seed document.
+ */
+export const WORKER_MIN_FRAMES = 8
 /** The running loop's stats (the probes read them as `window.__editor`); worker frames count into them as they land. */
 let liveStats: { asked?: number; landed?: number } = {}
 export const markDirty = (id: string) => { const e = entries.get(id); if (e) e.dirty = true }
@@ -83,7 +90,7 @@ export function useFrameLoop(phone: boolean) {
       // each frame through `guarded` (a module function): the compiler can't yet lower this loop's try/catch in place
       let budget = 0
       // the selected frames draw here, so an edit shows this tick; the others may go to the sample worker (#19)
-      const picked = new Set([s.sel.frame, ...selIds(s.sel)])
+      const picked = new Set([s.sel.frame, ...selIds(s.sel)]), many = d.frames.filter(f => !f.hidden).length >= WORKER_MIN_FRAMES
       for (const f of d.frames) budget += guarded(() => {
         const e = entries.get(f.id)
         if (f.hidden) drew(f.id) // a hidden frame never draws: nothing to wait for
@@ -95,8 +102,8 @@ export function useFrameLoop(phone: boolean) {
         const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > 33)
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
         const o = { timeline: tl, t, state, pointer: e.pointer }
-        // a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
-        if (p && !tl && !picked.has(f.id) && e.remote.ask(f, k, o)) {
+        // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
+        if (many && p && !tl && !picked.has(f.id) && e.remote.ask(f, k, o)) {
           stats.asked!++; delete stats.tl![f.id]
           e.drawn = { card: f.card, theme: f.theme, k, state, tl, t }; e.dirty = false; e.last = now
           return 0

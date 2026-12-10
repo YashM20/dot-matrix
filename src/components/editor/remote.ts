@@ -3,7 +3,7 @@
  * channel first; the worker samples the frame's card spec and rasterizes it, and the bitmap is blitted here, so a
  * large document's animated frames and zoom steps cost the main thread one `drawImage` each.
  *
- * The main thread still draws: a frame's first paint (a canvas is never blank while the worker starts), the selected
+ * Only documents of `WORKER_MIN_FRAMES` frames or more use it (frameLoop.ts). The main thread still draws: a frame's first paint (a canvas is never blank while the worker starts), the selected
  * frames (edits show the same tick), a frame being painted (`PAINT_LIVE`), cards with visitor programs (those run in
  * the IR sandbox worker, `editorFrames.ts`), and every frame when the worker is off or gone. A main-thread draw makes
  * any worker frame asked before it stale, so an older bitmap never covers a newer frame.
