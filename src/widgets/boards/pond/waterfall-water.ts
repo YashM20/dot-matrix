@@ -69,8 +69,8 @@ function backTop(x: number, pair: number): number {
   }
   return top
 }
-/** The front foam's top: low lumps that roll one way, two cells a drawing (four drawings make one lump). */
-const frontTop = (x: number, pair: number) => 93 + [0, -1, -2, -2, -1, 0, 1, 1][((x + 2 * pair) >> 1) & 7]
+/** The front foam's top: low lumps that roll one way, four cells a drawing, so four drawings move one 16-cell lump and the loop closes. */
+const frontTop = (x: number, pair: number) => 93 + [0, -1, -2, -2, -1, 0, 1, 1][((x + 4 * pair) >> 1) & 7]
 
 /** Paint the water of frame f (the rocks go between the pool and the fall). */
 export function paintPool(put: Put, f: number) {
@@ -125,7 +125,7 @@ export function paintFall(put: Put, f: number) {
   }
   // the lip: water rising over the edge, a bright crest whose light steps along, a curl with a shadow under it
   for (let x = X0 - 2; x <= X1 + 2; x++) {
-    const end = x < X0 || x > X1, step = (x + 3 * pair) % 8
+    const end = x < X0 || x > X1, step = (x + 2 * pair) % 8 // two cells a drawing: four drawings are one period, so the seam steps too
     put(x, 13 + (end ? 1 : 0), W_LIGHT)
     put(x, 14 + (end ? 1 : 0), W_HOT)
     if (!end) { put(x, 15, step < 3 ? W_HOT : W_WHITE); put(x, 16, step === 5 ? W_MID : W_PALE); if (step === 6) put(x, 17, W_PALE) }

@@ -5,8 +5,8 @@
  *
  * Each pixel of the scene is one card cell under the label row: 144 × 132 from card row 12, about 14,350 dots a
  * frame. The frame is a pure function of t (frame = floor(t / 0.1) mod 8), so goldens, exports and `describe()` see
- * the frame their t gives, and the card has no state of its own. It takes no input. At 15 fps every 100 ms frame
- * gets one or two ticks and none is skipped (12 on a phone, the same); reduced motion holds frame 0.
+ * the frame their t gives, and the card has no state of its own. It takes no input. At 10 fps (phones too) each
+ * 100 ms frame gets exactly one tick, so the loop keeps an even beat; reduced motion holds frame 0.
  */
 import type { Field, Layer } from '../../../engine/types'
 import type { WidgetPreset } from '../../types'
@@ -27,7 +27,7 @@ const scenes: (Layer | undefined)[] = []
 const sceneAt = (f: number) => (scenes[f] ??= layerOf(frame(f)))
 
 export const pondWaterfall: WidgetPreset = {
-  id: 'pond-waterfall', name: 'Pond Waterfall', label: 'WATERFALL', numbered: true, ...tile, fps: 15,
+  id: 'pond-waterfall', name: 'Pond Waterfall', label: 'WATERFALL', numbered: true, ...tile, fps: 10,
   credit: { by: ['solutionb'], title: 'Waterfall in 8 frames', source: 'https://x.com/SolutionB2u', note: 'the steps and the 8-frame timing; drawn again in dots' },
   layers: ctx => [caption('8 FRAMES'), sceneAt(ctx.reducedMotion ? 0 : frameAt(ctx.t))],
 }
