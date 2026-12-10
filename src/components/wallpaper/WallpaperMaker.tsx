@@ -1,14 +1,16 @@
 /**
- * WALLPAPER (#133): pick a card, a scheme and accent, a size and the card's share of it, then download a PNG or a
- * looping video. A lazy chunk: the card menu's "Make wallpaper" and the palette row load it on first use
- * (src/components/palette/CommandLayer.tsx), so first load carries only the menu row. A modal `<dialog>`: the page
- * behind is inert, Escape closes it and focus goes back to the opener. The maker's theme is its own; the site's stays.
- * Reduced motion: the preview holds still and the format starts on PNG. Rendering is ./wall.ts, downloads ./export.ts.
+ * WALLPAPER (#133): pick a card, a scheme and accent, a size, the card's size and place on it, whether the unlit dot
+ * grid shows behind it (off by default, #678) and whether its label row shows (off by default, #680), then download a
+ * PNG or a looping video. A lazy chunk: the card menu's "Make
+ * wallpaper" and the palette row load it on first use (src/components/palette/CommandLayer.tsx), so first load
+ * carries only the menu row. A modal `<dialog>`: the page behind is inert, Escape closes it and focus goes back to the
+ * opener. The maker's theme is its own; the site's stays. Reduced motion: the preview holds still and the format
+ * starts on PNG. Rendering is ./wall.ts, the preview and its drag ./Preview.tsx, downloads ./export.ts. The download
+ * reads the committed plan, the one the preview shows.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Modal } from '../Modal'
 import { CloseIcon } from '../icons'
-import { renderCanvas } from '../../engine/renderer/canvasRenderer'
 import { sampleLayers } from '../../engine/sampler/gridSampler'
 import { findPreset } from '../../widgets/manifest'
 import { cardNames } from '../../widgets/names'
@@ -22,10 +24,11 @@ import { trackOf } from '../../site/theme/custom'
 import type { AccentChoice, Scheme } from '../../site/theme/names'
 import { reducedMotion } from '../../site/motion'
 import { TEST_HOOKS } from '../../lib/testHooks'
-import { FILLS, LOOP_SEARCH_S, findLoop, loopSource, planWall, wallSource, wallTheme, type Fill, type Loop, type WallCard, type WallSize } from './wall'
+import { FILLS, LOOP_SEARCH_S, fillPitch, findLoop, litCells, loopSource, pitchRange, planWall, wallLayers, wallSource, wallTheme, type Fill, type Loop, type WallCard, type WallSize } from './wall'
 import { CUSTOM, SIZES, customSize, sizeOf } from './sizes'
 import { save, wallPNG, wallVideo } from './export'
 import { Accents, Hue, Seg } from './parts'
+import { Preview, type PlaceMove } from './Preview'
 import '../theme/picker.css'
 import './wall.css'
 
@@ -38,6 +41,8 @@ const CARDS = Object.entries(cardNames).map(([id, [name]]) => ({ id, name })).so
 const FILL_OPTS = [['s', 'SMALL'], ['m', 'MEDIUM'], ['l', 'LARGE']] as const
 const SCHEME_OPTS = [['dark', 'DARK'], ['light', 'LIGHT']] as const
 const FORMAT_OPTS = [['png', 'PNG'], ['video', 'VIDEO']] as const
+const GRID_OPTS = [['off', 'OFF'], ['on', 'ON']] as const
+const FIT_OPTS = [['card', 'CARD'], ['content', 'CONTENT']] as const
 const cardOf = (p: WidgetPreset): WallCard => ({ layers: withChrome(p), grid: p.grid, style: p.style, data: { ...p.defaults } })
 /** The clip's frame rate: the card's own, between 10 and 30. */
 const fpsOf = (p: WidgetPreset) => Math.min(30, Math.max(10, p.fps ?? 30))
@@ -51,7 +56,7 @@ function loopNote(l: Loop, fps: number) {
 }
 
 export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: () => void }) {
-  const titleId = useId(), canvas = useRef<HTMLCanvasElement>(null)
+  const titleId = useId()
   const [id, setId] = useState(start.id)
   const [picked, setPicked] = useState<Picked | null>(start.preset ? { id: start.id, preset: start.preset, card: start.card ?? cardOf(start.preset) } : null)
   const [missing, setMissing] = useState(false)
@@ -62,6 +67,15 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
   const [sizeId, setSizeId] = useState(() => (matchMedia('(max-width: 760px)').matches ? 'iphone' : '1440p'))
   const [custom, setCustom] = useState({ w: '1920', h: '1080' })
   const [fill, setFill] = useState<Fill>('m')
+  // the unlit dot grid behind the card: off by default, the card on its plain surface (#678)
+  const [dotGrid, setDotGrid] = useState<'off' | 'on'>('off')
+  // the card's label row: off by default on a wallpaper, one switch for every card (tagged layers, #680)
+  const [label, setLabel] = useState<'off' | 'on'>('off')
+  const look = useMemo(() => ({ grid: dotGrid === 'on', label: label === 'on' }), [dotGrid, label])
+  // with the label off, centre the lit cells instead of the card's box (the empty label row would sit off centre)
+  const [fitTo, setFitTo] = useState<'card' | 'content'>('card')
+  // the card's own size (output px a cell; null: the CARD SIZE quick pick's) and its move from the centre, in output px
+  const [place, setPlace] = useState<{ pitch: number | null; dx: number; dy: number }>({ pitch: null, dx: 0, dy: 0 })
   const [reduce] = useState(reducedMotion)
   const [format, setFormat] = useState<Format>(reduce ? 'png' : 'video')
   const [loop, setLoop] = useState<{ key: string; loop: Loop } | null>(null)
@@ -83,47 +97,31 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
   const customColor = useMemo(() => wallTheme(scheme, 'custom', hue).dotActive, [scheme, hue])
   const size = sizeOf(sizeId, customSize(custom.w, custom.h))
   const native = picked ? picked.card.grid.pitch ?? theme.gridPx : 4
-  const plan = useMemo(() => picked && planWall(picked.card.grid, native, size, FILLS[fill]), [picked, native, size.w, size.h, fill]) // eslint-disable-line react-hooks/exhaustive-deps
-  const src = useMemo(() => picked && plan && wallSource(picked.card, theme, plan), [picked, plan, theme])
+  const lit = useMemo(() => (picked && !look.label && fitTo === 'content' ? litCells(picked.card, theme, false) : undefined), [picked, look.label, fitTo, theme])
+  const placeAt = (s: WallSize) => {
+    // a smaller size (the GIF fallback) keeps the same picture: pitch and offset scale with the width
+    const k = s.w / size.w
+    return { pitch: place.pitch === null ? undefined : place.pitch * k, dx: place.dx * k, dy: place.dy * k, snap: look.grid, lit }
+  }
+  const plan = useMemo(() => picked && planWall(picked.card.grid, native, size, FILLS[fill], placeAt(size)), [picked, native, size.w, size.h, fill, place, look.grid, lit]) // eslint-disable-line react-hooks/exhaustive-deps
+  const range = picked ? pitchRange(picked.card.grid, size) : { min: 1, max: 1 }
+  // the quick pick that matches the card's size, if one does
+  const pick = picked && plan ? (Object.keys(FILLS) as Fill[]).find(f => fillPitch(picked.card.grid, native, size, FILLS[f]) === plan.pitch) : undefined
+  const onPlace = (m: PlaceMove) => { setPlace(p => ({ pitch: m.pitch ?? p.pitch, dx: m.dx, dy: m.dy })); setNote('') }
+  const src = useMemo(() => picked && plan && wallSource(picked.card, theme, plan, look), [picked, plan, theme, look])
 
   // the card's loop, read once per card when VIDEO is picked (on the card's own grid: the size doesn't change it)
-  const loopKey = picked ? `${picked.id}|${fps}` : ''
+  const loopKey = picked ? `${picked.id}|${fps}|${look.label}` : ''
   const thisLoop = loop?.key === loopKey ? loop.loop : null
   useEffect(() => {
     if (!picked || !animated || format !== 'video' || thisLoop) return
     let live = true
-    const { card } = picked
-    void findLoop(t => sampleLayers(card.layers({ t, data: card.data, pure: true }), card.grid, card.style, theme), { fps }).then(l => { if (live) setLoop({ key: loopKey, loop: l }) })
+    const { card } = picked, layers = wallLayers(card, look.label)
+    void findLoop(t => sampleLayers(layers({ t, data: card.data, pure: true }), card.grid, card.style, theme), { fps }).then(l => { if (live) setLoop({ key: loopKey, loop: l }) })
     return () => { live = false }
   }, [loopKey, format, animated]) // eslint-disable-line react-hooks/exhaustive-deps
   const videoOff = !animated || !!thisLoop?.still
   const shownFormat: Format = videoOff ? 'png' : format
-
-  // the preview: the same dots as the download, drawn smaller; it moves with the board's clock unless motion is reduced
-  useEffect(() => {
-    const c = canvas.current, ctx = c?.getContext('2d')
-    if (!c || !ctx || !src) return
-    // the canvas takes the wallpaper's shape inside the preview box (its CSS size), with the screen's pixels behind it
-    const box = c.parentElement!
-    const paint = () => {
-      const b = box.getBoundingClientRect(), fit = Math.min(b.width / src.width, b.height / src.height), dpr = Math.min(2, devicePixelRatio || 1), s = fit * dpr
-      c.style.width = `${src.width * fit}px`; c.style.height = `${src.height * fit}px`
-      const w = Math.max(1, Math.round(src.width * s)), h = Math.max(1, Math.round(src.height * s))
-      if (c.width !== w) c.width = w
-      if (c.height !== h) c.height = h
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = src.background; ctx.fillRect(0, 0, w, h)
-      ctx.setTransform(s, 0, 0, s, 0, 0); src.underlay?.(ctx); renderCanvas(ctx, src.frame(animated ? boardTime() : 0))
-      c.dataset.ready = '1'
-    }
-    const ro = new ResizeObserver(paint)
-    ro.observe(box)
-    if (!animated || reduce) return () => ro.disconnect()
-    let raf = 0, last = 0
-    const step = 1000 / Math.min(fps, 20)
-    const tick = (now: number) => { raf = requestAnimationFrame(tick); if (now - last >= step) { last = now; paint() } }
-    raf = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(raf); ro.disconnect() }
-  }, [src, animated, reduce, fps])
 
   const report = (r: Record<string, unknown>) => { if (TEST_HOOKS) (window as unknown as { __wallLast?: unknown }).__wallLast = r }
   async function download() {
@@ -139,7 +137,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
       } catch (e) { setNote(`The PNG failed: ${(e as Error).message}`) } finally { setJob(null) }
       return
     }
-    const { card } = picked, l = thisLoop!, at = (s: WallSize) => loopSource(wallSource(card, theme, planWall(card.grid, native, s, FILLS[fill])), l, fps)
+    const { card } = picked, l = thisLoop!, at = (s: WallSize) => loopSource(wallSource(card, theme, planWall(card.grid, native, s, FILLS[fill], placeAt(s)), look), l, fps)
     setJob({ ctl, done: 0, total: l.frames })
     try {
       const clip = await wallVideo({ source: at, size, frames: l.frames, fps, signal: ctl.signal, onProgress: (done, total) => setJob(j => j && { ...j, done, total }) })
@@ -161,7 +159,8 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
       </header>
       <div className="wall-main">
         <figure className="wall-preview">
-          <canvas ref={canvas} role="img" aria-label={`Preview: ${preset?.name ?? 'card'} on a ${size.w} by ${size.h} wallpaper`} />
+          {src && plan && <Preview src={src} plan={plan} label={`Preview: ${preset?.name ?? 'card'} on a ${size.w} by ${size.h} wallpaper`} animated={animated} reduce={reduce} fps={fps}
+            snap={look.grid} range={range} busy={busy} onPlace={onPlace} />}
         </figure>
         <div className="wall-form theme-ctl">
           {/* rows are divs: the site's global `label` rule is a three-column grid (chrome.css) */}
@@ -189,7 +188,19 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
           <div className="wall-row"><span>ACCENT</span><Accents scheme={shownScheme} value={accent} customColor={customColor} onPick={setAccent} /></div>
           {accent === 'custom' && <Hue hue={hue} track={trackOf(scheme)} color={customColor} onHue={setHue} />}
           {shownScheme !== scheme && <p className="wall-note">This card stays dark on light, as on the page.</p>}
-          <div className="wall-row"><span>CARD SIZE</span><Seg label="Card size" value={fill} options={FILL_OPTS} onPick={setFill} /></div>
+          <div className="wall-row"><span>CARD SIZE</span><Seg label="Card size" value={pick ?? ''} options={FILL_OPTS} onPick={f => { setFill(f); setPlace(p => ({ ...p, pitch: null })) }} />
+            {plan && range.max > range.min && <input className="wall-range" type="range" min={range.min} max={range.max} step={1} value={plan.pitch} aria-label="Card size in pixels a dot"
+              aria-valuetext={`${plan.pitch} px a dot, ${plan.cols * plan.pitch} by ${plan.rows * plan.pitch}`} onChange={e => onPlace({ dx: place.dx, dy: place.dy, pitch: +e.currentTarget.value })} disabled={busy} />}
+          </div>
+          <div className="wall-row"><span>POSITION</span>
+            <div className="wall-place">
+              <span className="wall-dims">{plan ? `${plan.x - plan.cx}, ${plan.y - plan.cy} px` : ''}</span>
+              <button type="button" className="btn wall-centre" onClick={() => onPlace({ dx: 0, dy: 0 })} disabled={busy || !plan || (plan.x === plan.cx && plan.y === plan.cy)}>CENTRE</button>
+            </div>
+          </div>
+          <div className="wall-row"><span>DOT GRID</span><Seg label="Dot grid" value={dotGrid} options={GRID_OPTS} onPick={setDotGrid} /></div>
+          <div className="wall-row"><span>LABEL</span><Seg label="Label" value={label} options={GRID_OPTS} onPick={setLabel} /></div>
+          {label === 'off' && <div className="wall-row"><span>CENTRE ON</span><Seg label="Centre on" value={fitTo} options={FIT_OPTS} onPick={setFitTo} /></div>}
           <div className="wall-row"><span>FORMAT</span><Seg label="Format" value={shownFormat} options={FORMAT_OPTS} onPick={f => { setFormat(f); setNote('') }} off={f => f === 'video' && videoOff} /></div>
           <p className="wall-note" role="status">{status}</p>
           <button type="button" className="btn wall-go" aria-disabled={!busy && waiting ? true : undefined} onClick={() => void download()}>

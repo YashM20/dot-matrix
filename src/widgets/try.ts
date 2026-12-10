@@ -76,6 +76,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mo-pull': 'Tap the card, or press Enter on it, to pull the chat list down again. Let the loop run to see the ring spin and the new chat arrive.',
   'mo-typing': 'Tap the card, or press Enter on it, to start the exchange again. The three dots wave while the other side types, then the bubble opens into the reply.',
   'mo-send': 'Tap the card, or press Enter on it, to send the reply again. Watch it fly into a bubble and step through sending, sent and read.',
+  'mo-voice': 'Tap the card, or press Enter on it, to play the note again. Watch the play icon’s dots fly into pause, gather into replay at the end, then settle back into play.',
 
   // ── POND ── (the whole pond is one press target: Enter or Space kicks it, and on touch a sideways drag or a hold grabs it)
   'pond-koi': 'Tap the water to drop food and the nearby koi startle, then come to eat. Hold a press to lure them, or keep the pointer still to make them curious. DOTS and TYPE in the label row switch the glyphs.',
@@ -129,6 +130,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   // ── LEVELS ──
   'lv-crest': 'Press the right half of the card for gas and the left half to brake or reverse. Drive over the hills without flipping or running out of fuel. On this page, Up or W is gas and Down or S brakes.',
   'lv-lock': 'Steer the reticle with the pointer. Hold on a drone to lock on and let go to fire, or tap a drone to mark it and tap again to fire. On this page, W A S D steer and Space holds the lock.',
+  'lv-stack': 'Tap the card, or press Space or Enter, to drop the red row onto the tower. Line it up with the row below: anything past its ends falls off. Four perfect drops in a row win back a lost block.',
+  'lv-lander': 'Each tap, or Space or Enter, fires the engine for about a quarter of a second and uses one step of fuel. Touch down on the pad slower than 14 to land, and the next drop starts higher.',
 
   // ── LIVE, MIRROR, MOSAIC, OPTICS, SCOPE ──
   'live-aurora': 'Drag or tap along the strip at the bottom to pick a 3-hour slot from the last three days, and the curtain eases to that Kp. The arrow keys step one slot at a time and End jumps back to now.',
