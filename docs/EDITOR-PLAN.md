@@ -316,9 +316,17 @@ can be recovered from git at `c619dae`.
   `source: 'link:<id>'` (the id: FNV-1a over the frames, kind and name, keys sorted), so a reload, Back or the
   same link again re-selects them instead of adding copies; shared again unchanged they make the same link. A bad
   link shows the banner and adds nothing.
+- **Open as a new document (#31):** a document link's prompt offers ADD FRAMES (focused, the default: the above),
+  OPEN AS NEW DOCUMENT and DISMISS. OPEN AS NEW DOCUMENT replaces the canvas with the link's frames (named after the
+  link, the same `source`), one undo step, held from the autosave until they draw like a document from a file. The
+  canvas it replaced is kept in `localStorage['dot480.editor.before-link']` (one slot, the newest; `.id` names the
+  link), so DESIGN · FILE · BRING BACK MY CANVAS restores it after a reload too, while the canvas still holds that
+  link's frames. Add stays the default because SHARE and EXPORT · LINK already tell the sender that opening adds
+  frames, a document link can hold only some frames (LINK n FRAMES), and it never hides the visitor's own work.
 - **Lineage:** frames a link opened and then changed make a link whose `p` is that link's id. This browser keeps
-  the links it made or opened (`localStorage['dot480.editor.links']`, the newest 40), and CODE · LINK LINEAGE shows
-  the chain. Programs work the same way through `parent` (`shareable` reads the frame's `program:<hash>`), and
+  the links it made or opened (`localStorage['dot480.editor.links']`, the newest 40), and CODE · LINK LINEAGE draws
+  the link's family as a graph (#31: `linkGraph`, the remix graph's layout and drawing through `treeLayers`; a frame
+  link is one frame, a document link its tiles, an id never seen here a dotted outline) with the chain listed under it. Programs work the same way through `parent` (`shareable` reads the frame's `program:<hash>`), and
   every program link made or opened goes into the remix gallery (`dot480.dots.gallery`) that CODE · REMIX draws.
 
 ## 8. What E0 built (this branch)
@@ -435,8 +443,8 @@ ungroup first); a layer marquee on touch; pasting plain text or images from the 
   an unanswered prompt), so `copyText` gives up after 1.5 s and nothing waits on it.
 
 Not in E5 (left for later): `navigator.share` (E6); a short-link service (links stay self-contained, so a big
-document is a file, not a link); frame lineage drawn as a graph (it is a list); a document link that replaces the
-canvas (it adds its frames).
+document is a file, not a link). Frame lineage as a graph and a document link that replaces the canvas came in #31
+(§7.4).
 
 ### 8.5 What E6 added
 

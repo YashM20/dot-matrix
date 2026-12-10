@@ -13,7 +13,7 @@ import { commit, guardKey, historyOf, loadLocal, newId, redo, undo, validateCard
 import type { SharedProgram } from '../../lib/share'
 import { addFrame, addLayer, boundsOf, EDITOR_KEY, frameById, frameSize, loadSaved, presetCard, programCard, programSource, saveChecked, saveDoc, seedDoc, topDown, type EditorDoc, type EditorFrame, type Sel } from './doc'
 import { clampZ, fitCam, zoomCam, type Camera } from './input'
-import { linkedFrames, openLinkIn, recordLink, type LinkPayload } from './link'
+import { dropStash, linkDoc, linkedFrames, openLinkIn, recordLink, stashCanvas, stashedCanvas, type LinkPayload } from './link'
 import { framesSel, validSel } from './select'
 
 export type Tool = 'move' | 'hand' | 'frame' | 'draw' | 'text' | 'code'
@@ -27,8 +27,9 @@ export interface Brush { size: number; value: number; erase: boolean }
  * An import waiting for the visitor to keep it (#143): a `?make&d=` link or a `?p=` program, already decoded and
  * checked. `summary` says what it holds; `confirm` opens it (and returns what `openLink` / `insertProgram` do).
  * `already`: the document has it (a reload, Back), so `confirm` only re-selects and there is nothing to ask.
+ * `replace` (a document link, #31): open it as a new document instead of adding its frames.
  */
-export interface PendingImport<T> { kind: 'frame' | 'doc' | 'program'; name: string; frames: number; parent?: string; already: boolean; summary: string; confirm(): T }
+export interface PendingImport<T> { kind: 'frame' | 'doc' | 'program'; name: string; frames: number; parent?: string; already: boolean; summary: string; confirm(): T; replace?(): T }
 
 export interface EditorStore {
   h: History<EditorDoc>
@@ -104,6 +105,13 @@ export interface EditorStore {
    * into view; a link this document already opened re-selects its frames. Returns their ids, or why not.
    */
   openLink(p: LinkPayload): string[] | string
+  /**
+   * A document link as a new document (#31): it replaces the canvas in one undo step, and the canvas it replaced is
+   * kept in this browser (`stashCanvas`) so BRING BACK MY CANVAS works after a reload too. Returns the frame ids.
+   */
+  replaceWithLink(p: LinkPayload): string[]
+  /** BRING BACK MY CANVAS: the canvas a document link replaced, back in one undo step. False when there is none. */
+  restoreCanvas(): boolean
   /** `openLink`, held until the visitor confirms. */
   stageLink(p: LinkPayload): PendingImport<string[] | string>
   /** `insertProgram`, held until the visitor confirms. */
@@ -269,12 +277,31 @@ export const useEditor = create<EditorStore>((set, get) => ({
   },
   addLayerTo: (frame, l) => { get().edit(d => addLayer(d, frame, l)); set({ sel: { frame, layer: l.id } }) },
   openLink: p => get().stageLink(p).confirm(),
+  replaceWithLink: p => {
+    const d = linkDoc(p, () => newId('f')), ids = d.frames.map(f => f.id), kept = stashCanvas(get().h.present, p.id)
+    get().openDoc(d)
+    set({ sel: framesSel(ids) })
+    recordLink(p)
+    get().fit(ids)
+    get().setNote(`Opened "${p.name}" as a new document. ${kept ? 'Undo, or BRING BACK MY CANVAS in DESIGN, returns your canvas' : 'Undo returns your canvas (this browser could not keep a copy)'}`)
+    return ids
+  },
+  restoreCanvas: () => {
+    const d = stashedCanvas(get().h.present)
+    if (!d) return false
+    get().openDoc(d)
+    dropStash()
+    get().fit()
+    get().setNote('Your canvas is back. Undo opens the link\'s document again')
+    return true
+  },
   stageLink: p => {
     const already = linkedFrames(get().h.present, p.id).length > 0, n = p.frames.length
     const what = p.kind === 'frame' ? `frame "${p.name}"` : `${n} frame${n === 1 ? '' : 's'} of "${p.name}"`
     return {
       kind: p.kind, name: p.name, frames: n, ...(p.parent && { parent: p.parent }), already,
       summary: already ? `${what} from this link is open already` : `Open ${what} from a link${p.parent ? `, a remix of #${p.parent}` : ''}`,
+      ...(p.kind === 'doc' && !already && { replace: () => get().replaceWithLink(p) }),
       confirm: () => {
         const r = openLinkIn(get().h.present, p, () => newId('f'))
         if (typeof r === 'string') return r

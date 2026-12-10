@@ -1,0 +1,2 @@
+visitor: A document link can now open as a new document instead of joining your canvas, and undo or BRING BACK MY CANVAS gives you back what you had.
+engineering: OPEN AS NEW DOCUMENT for document links (store replaceWithLink / restoreCanvas, the replaced canvas kept under dot480.editor.before-link) and LINK LINEAGE drawn through the remix graph's layout (gallery.ts treeLayers, link.ts linkGraph); checks in scripts/editor.ts, editor-imports.ts and the E5 browser pass (#31).

@@ -15,6 +15,7 @@ import { arrangeSel, copyEverywhere, deleteSel, duplicateSel, groupSel, lockSel,
 import { attempt } from './attempt'
 import { docFromJSON, duplicateFrame, duplicateLayer, editFrame, frameById, groupOf, moveLayer, newIRLayer, removeFrame, removeLayer, renameGroup, seedDoc, THEMES, topDown, type EditorFrame, type ThemeName } from './doc'
 import { exporters } from './exporters'
+import { canBringBack } from './link'
 import { PaintFields, SiteFields, SpecFields, TextFields } from './LayerFields'
 import { compiledOf } from './render'
 import { ALIGNS, selCount, selGroup, selIds, type Align } from './select'
@@ -103,6 +104,7 @@ function DocPanel() {
         <button type="button" onClick={() => exporters.doc(doc)}>DOWNLOAD JSON</button>
         <button type="button" onClick={() => file.current?.click()}>OPEN FILE</button>
         <button type="button" onClick={() => { edit(() => seedDoc()); getEditor().select({}); requestAnimationFrame(() => fit()) }} title="Replace the canvas with the starter frames (undoable)">RESET CANVAS</button>
+        {canBringBack(doc) && <button type="button" onClick={() => getEditor().restoreCanvas()} title="The canvas a document link replaced (undoable)">BRING BACK MY CANVAS</button>}
       </div>
       <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Open an editor document, Studio card or card spec JSON" onChange={e => { const x = e.target.files?.[0]; if (x) void open(x); e.target.value = '' }} />
       <p className="ed-hint">Opens an editor document, or adds a Studio card / card spec v1 file as a frame. The canvas autosaves in this browser.</p>

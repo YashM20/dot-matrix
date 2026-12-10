@@ -41,13 +41,16 @@ export const clearGallery = () => { try { localStorage.removeItem(KEY) } catch {
 
 // ── graph layout ── one row per remix depth, nodes in slots; thumbnails on a 2× lattice
 const K = 2, THUMB = 18, SLOT_W = 21, SLOT_H = 27, PAD = 1
-export interface GraphNode { entry: Entry; col: number; row: number; parent?: GraphNode }
-export interface Graph { nodes: GraphNode[]; grid: GridConfig; slotCols: number; slotRows: number }
+/** What the graph needs of a node: programs here, frame / document links in the editor's LINK LINEAGE. */
+export interface GraphEntry { id: string; parent?: string; at: number }
+export interface GraphNode<E extends GraphEntry = Entry> { entry: E; col: number; row: number; parent?: GraphNode<E> }
+export interface Graph<E extends GraphEntry = Entry> { nodes: GraphNode<E>[]; grid: GridConfig; slotCols: number; slotRows: number }
 
-export function layoutGraph(list: Entry[]): Graph {
+/** Lay out a remix tree: one row per depth, children under their parent; at least `minCols` slots wide. */
+export function layoutGraph<E extends GraphEntry>(list: E[], minCols = 8): Graph<E> {
   const byId = new Map(list.map(e => [e.id, e]))
   const depth = new Map<string, number>()
-  const depthOf = (e: Entry, guard = 0): number => {
+  const depthOf = (e: E, guard = 0): number => {
     const known = depth.get(e.id)
     if (known !== undefined) return known
     const parent = e.parent ? byId.get(e.parent) : undefined
@@ -57,15 +60,15 @@ export function layoutGraph(list: Entry[]): Graph {
   }
   list.forEach(e => depthOf(e))
   // rows ordered so children follow their parent's position
-  const rows: Entry[][] = []
+  const rows: E[][] = []
   for (const e of list) (rows[depth.get(e.id)!] ??= []).push(e)
   const pos = new Map<string, number>()
   rows.forEach((row, r) => {
     if (r > 0) row.sort((a, b) => (pos.get(a.parent!) ?? 0) - (pos.get(b.parent!) ?? 0) || a.at - b.at)
     row.forEach((e, i) => pos.set(e.id, i))
   })
-  const slotCols = Math.max(8, ...rows.map(r => r.length)), slotRows = rows.length
-  const nodes = new Map<string, GraphNode>()
+  const slotCols = Math.max(minCols, ...rows.map(r => r.length)), slotRows = rows.length
+  const nodes = new Map<string, GraphNode<E>>()
   rows.forEach((row, r) => row.forEach((e, i) => nodes.set(e.id, { entry: e, col: i, row: r })))
   for (const n of nodes.values()) if (n.entry.parent) n.parent = nodes.get(n.entry.parent)
   const grid = { cols: (slotCols * SLOT_W + PAD * 2) * K, rows: (slotRows * SLOT_H - (SLOT_H - THUMB) + PAD * 2 + 2) * K, pitch: 1.5 }
@@ -73,21 +76,33 @@ export function layoutGraph(list: Entry[]): Graph {
 }
 
 /** Thumbnail origin in lattice cells. */
-const origin = (n: GraphNode): [number, number] => [PAD + n.col * SLOT_W + 1, PAD + n.row * SLOT_H + 1]
+const origin = (n: GraphNode<GraphEntry>): [number, number] => [PAD + n.col * SLOT_W + 1, PAD + n.row * SLOT_H + 1]
 
 /**
  * Graph → layers: all thumbnails in one 2× lattice layer, dotted remix edges, the current node framed in the accent.
  * With a `guard`, the thumbnails share its frame budget and a program that runs past it draws an empty thumbnail.
  */
 export function graphLayers(g: Graph, current: string | undefined, t = 1.5, guard?: IRGuard): Layer[] {
+  guard?.begin()
+  return treeLayers(g, current, n => {
+    const c = compileSource(n.entry.src), key = `thumb|${n.entry.src}`
+    if (!c.program || guard?.state(key) === 'paused') return undefined
+    const raw = c.program({ t, data: dataFor(c.program.info.data, {}) })
+    return guard ? guard.field(key, c.program.info.cost, raw) : raw
+  })
+}
+
+/**
+ * Any tree laid out by `layoutGraph` → layers: each node's thumbnail (`thumb` gives a field over its 18 × 18 cell
+ * square, u and v in 0…1; none draws an empty slot), dotted edges from a parent to its children, `current` framed
+ * in the accent. The remix graph and the editor's LINK LINEAGE both draw through it.
+ */
+export function treeLayers<E extends GraphEntry>(g: Graph<E>, current: string | undefined, thumb: (n: GraphNode<E>) => ((u: number, v: number) => number) | undefined): Layer[] {
   const sub = { cols: Math.floor(g.grid.cols / K), rows: Math.floor(g.grid.rows / K) }
   const slots = new Map<number, (u: number, v: number) => number>()
-  guard?.begin()
   for (const n of g.nodes) {
-    const c = compileSource(n.entry.src), key = `thumb|${n.entry.src}`
-    if (!c.program || guard?.state(key) === 'paused') continue
-    const raw = c.program({ t, data: dataFor(c.program.info.data, {}) }), [ox, oy] = origin(n)
-    slots.set(oy * sub.cols + ox, guard ? guard.field(key, c.program.info.cost, raw) : raw)
+    const f = thumb(n), [ox, oy] = origin(n)
+    if (f) slots.set(oy * sub.cols + ox, f)
   }
   const thumbs = (u: number, v: number) => {
     const x = Math.round(u * (sub.cols - 1)), y = Math.round(v * (sub.rows - 1))
@@ -117,7 +132,7 @@ export function graphLayers(g: Graph, current: string | undefined, t = 1.5, guar
 }
 
 /** Which node sits under a point given as fractions of the graph card. */
-export function nodeAt(g: Graph, fx: number, fy: number): GraphNode | undefined {
+export function nodeAt<E extends GraphEntry>(g: Graph<E>, fx: number, fy: number): GraphNode<E> | undefined {
   const x = fx * g.grid.cols / K, y = fy * g.grid.rows / K
   return g.nodes.find(n => { const [ox, oy] = origin(n); return x >= ox - 1 && x < ox + THUMB + 1 && y >= oy - 1 && y < oy + THUMB + 1 })
 }

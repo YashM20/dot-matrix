@@ -3,8 +3,9 @@
  * eight examples and the programs this browser shared or opened, drawn in dots: each node a thumbnail of
  * the program, dotted edges from a program to its remixes, the current one framed in the accent. A click
  * on a node opens it as a frame (or selects the frame it made); the list under the graph holds every node as a
- * button, the keyboard's way in (#208). Frames: the chain of frame / document links
- * the selected frame came from, as far as this browser saw them.
+ * button, the keyboard's way in (#208). Frames: the frame / document links the selected frame came from, as far
+ * as this browser saw them, drawn the same way (#31): a frame link as one frame, a document link as its tiles, the
+ * link the frame came from framed in the accent; the chain is listed under the graph as text.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { irGuard } from '../../engine/ir/guard'
@@ -15,7 +16,7 @@ import { clearGallery, graphLayers, layoutGraph, loadGallery, nodeAt, type Entry
 import { DOTS_STYLE, sandboxedThumbs, userRemote } from '../dwitter/program'
 import { ProgramLikes } from '../likes/slot'
 import type { EditorFrame } from './doc'
-import { lineage, linkSource, loadLinks } from './link'
+import { lineage, linkGraph, linkSource, loadLinks } from './link'
 import { getEditor } from './store'
 import { Section } from './ui'
 
@@ -75,11 +76,25 @@ export function RemixGraph({ current, version = 0 }: { current?: string; version
   </Section>
 }
 
-/** The frame / document links a frame came from (E5). */
+/** The frame / document links a frame came from (E5), as a graph (#31) with the chain listed under it. */
 export function LinkLineage({ f, version = 0 }: { f: EditorFrame; version?: number }) {
   const id = linkSource(f)
-  const chain = useMemo(() => (id ? lineage(id, linksAt(version)) : []), [id, version])
+  const links = useMemo(() => linksAt(version), [version])
+  const chain = useMemo(() => (id ? lineage(id, links) : []), [id, links])
+  const tree = useMemo(() => (id ? linkGraph(id, links) : undefined), [id, links])
+  const theme = useThemeTokens(), ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current, ctx = c?.getContext('2d')
+    if (!c || !ctx || !tree) return
+    const g = tree.graph.grid, k = Math.min(2, window.devicePixelRatio || 1)
+    c.width = Math.round(g.cols * g.pitch! * k); c.height = Math.round(g.rows * g.pitch! * k)
+    ctx.setTransform(k, 0, 0, k, 0, 0); ctx.fillStyle = theme.surface; ctx.fillRect(0, 0, c.width, c.height)
+    renderCanvas(ctx, sampleLayers(tree.layers, g, graphStyle, theme))
+    c.dataset.nodes = String(tree.graph.nodes.length); c.dataset.rows = String(tree.graph.slotRows)
+  }, [tree, theme])
+  const n = tree?.graph.nodes.length ?? 0
   return <Section title="LINK LINEAGE" aside={id ? `#${id}` : 'not from a link'}>
+    {tree && <div className="ed-graph ed-graph--links"><canvas ref={ref} role="img" aria-label={`Link lineage: ${n} link${n === 1 ? '' : 's'}, listed below`} style={{ aspectRatio: `${tree.graph.grid.cols} / ${tree.graph.grid.rows}` }} /></div>}
     {chain.length ? <ol className="ed-lineage ed-lineage--list" aria-label="Link lineage">{chain.map((r, i) => <li key={r.id}>{i === 0 ? 'OPENED FROM' : 'REMIX OF'} <b>#{r.id}</b>{'name' in r ? ` · ${r.name} · ${r.kind === 'frame' ? 'frame' : `${r.frames} frames`}` : ' · not seen in this browser'}</li>)}</ol>
       : <p className="ed-hint">This frame was made here. Share it from EXPORT · LINK; a frame opened from a link and shared again records that link as its parent.</p>}
   </Section>

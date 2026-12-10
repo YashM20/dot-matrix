@@ -14,7 +14,9 @@
  * - **Cap:** `LINK_MAX_ENCODED` characters (under the host's 14 kB URL limit with the origin and path),
  *   `LINK_MAX_JSON` bytes inflated (stops a deflate bomb early). Bigger documents go out as DOWNLOAD JSON.
  */
+import type { Layer } from '../../engine/types'
 import { hashText, isHash, packJSON, ShareError, unpackJSON } from '../../lib/share'
+import { layoutGraph, treeLayers, type Graph } from '../dwitter/gallery'
 import { EDITOR_VERSION, frameSize, MAX_FRAMES, placeFor, validateDoc, type EditorDoc, type EditorFrame } from './doc'
 
 export const LINK_PARAM = 'd'
@@ -100,6 +102,34 @@ export function openLinkIn(d: EditorDoc, p: LinkPayload, newId: () => string): {
   return { doc: { ...d, frames: [...d.frames, ...frames] }, ids: frames.map(f => f.id), opened: true }
 }
 
+/**
+ * A document link opened as a new document (#31): its frames, where the link placed them, each with a new id and
+ * `source: 'link:<id>'` (so a reload or Back re-selects them), named after the link.
+ */
+export function linkDoc(p: LinkPayload, newId: () => string): EditorDoc {
+  return { kind: 'dot480.editor', v: EDITOR_VERSION, name: p.name, frames: p.frames.map(f => ({ ...structuredClone(f), id: newId(), source: `${LINK_SRC}${p.id}` })) }
+}
+
+// ── the canvas a link replaced, kept so it can come back after a reload (#31) ──
+/** The kept canvas (an editor document as JSON); `BEFORE_KEY + '.id'` holds the link that replaced it. */
+export const BEFORE_KEY = 'dot480.editor.before-link'
+type KVR = KV & Pick<Storage, 'removeItem'>
+const kvr = () => kvOf() as KVR | undefined
+/** Keep the canvas a link is about to replace (one slot: the newest). False when storage refused it (undo still has it). */
+export function stashCanvas(d: EditorDoc, link: string, kv = kvr()): boolean {
+  try { kv?.removeItem(`${BEFORE_KEY}.id`); kv?.setItem(BEFORE_KEY, JSON.stringify(d)); kv?.setItem(`${BEFORE_KEY}.id`, link); return !!kv } catch { return false }
+}
+/** Whether BRING BACK MY CANVAS applies: a canvas is kept and `d` still holds frames of the link that replaced it. Cheap. */
+export function canBringBack(d: EditorDoc, kv = kvr()): boolean {
+  try { const id = kv?.getItem(`${BEFORE_KEY}.id`); return !!id && linkedFrames(d, id).length > 0 } catch { return false }
+}
+/** The kept canvas, checked like any saved document, when `canBringBack`. */
+export function stashedCanvas(d: EditorDoc, kv = kvr()): EditorDoc | undefined {
+  if (!canBringBack(d, kv)) return undefined
+  try { return validateDoc(JSON.parse(kv?.getItem(BEFORE_KEY) ?? 'null')) } catch { return undefined }
+}
+export function dropStash(kv = kvr()) { try { kv?.removeItem(`${BEFORE_KEY}.id`); kv?.removeItem(BEFORE_KEY) } catch { /* ignore */ } }
+
 // ── lineage: the links this browser made or opened ─────────────────────────
 export const LINKS_KEY = 'dot480.editor.links'
 const MAX_LINKS = 40
@@ -125,4 +155,35 @@ export function lineage(id: string, links: LinkRecord[]): (LinkRecord | { id: st
   const by = new Map(links.map(r => [r.id, r] as const)), out: (LinkRecord | { id: string })[] = [], seen = new Set<string>()
   for (let at: string | undefined = id; at && !seen.has(at) && out.length < 32; at = by.get(at)?.parent) { seen.add(at); out.push(by.get(at) ?? { id: at }) }
   return out
+}
+/** A node of LINK LINEAGE's graph: a link this browser saw, or the bare id an older chain ends at. */
+export type FamilyNode = (LinkRecord | { id: string }) & { at: number; parent?: string }
+/**
+ * The tree a link belongs to (#31): its oldest known ancestor and every link this browser saw that descends from it,
+ * for LINK LINEAGE's graph. An ancestor never seen here is a bare id at the top.
+ */
+export function linkFamily(id: string, links: LinkRecord[]): FamilyNode[] {
+  const chain = lineage(id, links), root = chain[chain.length - 1].id, by = new Map(links.map(r => [r.id, r] as const))
+  const from = (r: LinkRecord) => { for (let at: string | undefined = r.id, n = 0; at && n < 32; at = by.get(at)?.parent, n++) if (at === root) return true; return false }
+  return [...(by.has(root) ? [] : [{ id: root, at: 0 }]), ...links.filter(from)]
+}
+
+/**
+ * A node's thumbnail in LINK LINEAGE: a frame link is one frame (an outline round a dim fill), a document link up to
+ * four tiles (one per frame), an id this browser never saw a dotted outline.
+ */
+function linkThumb(n: FamilyNode): (u: number, v: number) => number {
+  const edge = (u: number, v: number) => Math.min(u, v, 1 - u, 1 - v)
+  if (!('kind' in n)) return (u, v) => (edge(u, v) < .1 && Math.floor((u + v) * 6) % 2 === 0 ? .4 : 0)
+  if (n.kind === 'frame') return (u, v) => { const e = edge(u, v); return e < .12 ? 1 : e > .24 ? .35 : 0 }
+  const k = Math.min(4, Math.max(1, n.frames)), cols = k > 1 ? 2 : 1, rows = k > 2 ? 2 : 1
+  return (u, v) => {
+    const cx = Math.min(cols - 1, Math.floor(u * cols)), cy = Math.min(rows - 1, Math.floor(v * rows))
+    return cy * cols + cx < k && edge(u * cols - cx, v * rows - cy) > .08 ? .9 : 0
+  }
+}
+/** LINK LINEAGE as a graph (#31): the family of `id` laid out and drawn like the remix graph, `id` framed in the accent. */
+export function linkGraph(id: string, links: LinkRecord[]): { graph: Graph<FamilyNode>; layers: Layer[] } {
+  const graph = layoutGraph(linkFamily(id, links), 4)
+  return { graph, layers: treeLayers(graph, id, n => linkThumb(n.entry)) }
 }

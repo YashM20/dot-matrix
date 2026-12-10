@@ -264,7 +264,7 @@ function LinkPanel() {
       <input className="ed-link-url" readOnly value={last.url} aria-label="The last link made" onFocus={e => e.currentTarget.select()} />
       <output className="ed-url">{KIND_LABEL[last.kind]} LINK <b>{last.chars}</b> CHARS · {last.deflated ? 'DEFLATE' : 'PLAIN'} · #{last.id}{last.parent ? ` · REMIX OF #${last.parent}` : ''}</output>
     </>}
-    <p className="ed-hint">A frame link carries the whole card (style, data, every layer, groups, locks); a document link every frame. Opening one adds its frames to that canvas, once: a reload or Back re-selects them.</p>
+    <p className="ed-hint">A frame link carries the whole card (style, data, every layer, groups, locks); a document link every frame. Opening one adds its frames to that canvas, once: a reload or Back re-selects them. A document link can also open as a new document, and undo brings the old canvas back.</p>
   </Section>
 }
 export type { Sel }

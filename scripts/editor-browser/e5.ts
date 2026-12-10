@@ -1,9 +1,10 @@
 /** E5 (share links, lineage, EXPORT · DEVICES and QUALITY) on desktop and on the phone (scripts/editor-browser.ts). */
 import { join } from 'node:path'
-import { addFrame, addLayer, blankCard, EDITOR_KEY, EDITOR_VERSION, encodeCells } from '../../src/components/editor/doc'
+import { addFrame, addLayer, blankCard, EDITOR_KEY, EDITOR_VERSION, encodeCells, seedDoc } from '../../src/components/editor/doc'
+import { encodeLink, linkPayload, type LinkPayload } from '../../src/components/editor/link'
 import { paintLayer } from '../../src/components/studio/doc'
 import { sleep, type Page } from '../lib/cdp'
-import { base, check, out, PROGRAM, type Helpers } from './shared'
+import { base, check, CTRL, out, PROGRAM, SHIFT, type Helpers } from './shared'
 
 // ── E5: share. Frame and document links (made, opened once, kept across a reload and Back), their lineage in
 //    CODE, the remix graph, EXPORT · DEVICES (every toDevice profile, exported) and QUALITY (scorecard, bar
@@ -72,10 +73,15 @@ export async function desktopE5(p: Page, h: Helpers) {
   await h.clickText('.ed-right [role=tab]', 'CODE'); await sleep(300)
   const lin = await h.text('.ed-insp .ed-lineage--list')
   check('E5: CODE shows the frame\'s link lineage (opened from #id)', !!id && lin.includes(`OPENED FROM #${id}`), lin)
+  const linkGraph = () => p.js<string>(`(() => { const c = document.querySelector('.ed-insp .ed-graph--links canvas'); return c && c.width > 0 ? c.dataset.nodes + '/' + c.dataset.rows : '' })()`)
+  check('#31: LINK LINEAGE draws the link as a graph (one node so far)', await p.waitFor(`document.querySelector('.ed-insp .ed-graph--links canvas')?.dataset.nodes === '1'`, 10000), await linkGraph())
   await h.clickText('.ed-right [role=tab]', 'DESIGN'); await h.setLabeled('NAME', 'level 03 remix'); await sleep(300)
   await h.clickText('.ed-right [role=tab]', 'EXPORT'); await h.clickText('.ed-insp button', 'FRAME LINK'); await sleep(800)
   const remix = await h.text('.ed-insp .ed-url')
   check('E5: a changed frame\'s link records the link it came from (REMIX OF #id)', remix.includes(`REMIX OF #${id}`) && !remix.includes(`#${id} ·`), remix)
+  await h.clickText('.ed-right [role=tab]', 'CODE')
+  check('#31: the remix joins the LINK LINEAGE graph one row under the link it came from', await p.waitFor(`document.querySelector('.ed-insp .ed-graph--links canvas')?.dataset.nodes === '2'`, 10000) && await linkGraph() === '2/2', await linkGraph())
+  await p.shot(join(out, 'desktop-e5-link-lineage.png'))
 
   // the whole document from the top bar, opened in a fresh browser profile's canvas
   await p.key('Escape', 'Escape', 27); await p.key('Escape', 'Escape', 27); await sleep(200)
@@ -87,6 +93,26 @@ export async function desktopE5(p: Page, h: Helpers) {
   await sleep(700); await p.js(`localStorage.removeItem('dot480.editor.v1')`)
   const docOpened = await h.keep(docLink, `document.querySelectorAll('.ed-frame').length >= ${3 + nDoc}`)
   check('E5: the document link opens every frame (beside the starter canvas of a fresh visit)', docOpened, `${await count()} frames, want ${3 + nDoc}`)
+
+  // #31: the same link OPEN AS NEW DOCUMENT: only its frames; undo brings the canvas back; after a reload, BRING BACK MY CANVAS
+  await sleep(700); await p.js(`localStorage.removeItem('dot480.editor.v1')`); await p.cdp('Page.reload')
+  const offered = await p.waitFor(`!!document.querySelector('.ed-confirm .ed-confirm-new')`, 30000); await sleep(300)
+  const btns = await p.js<string[]>(`[...document.querySelectorAll('.ed-confirm button')].map(b => b.textContent)`), focus = await p.js<string>(`document.activeElement?.textContent ?? ''`)
+  await p.shot(join(out, 'desktop-e5-open-new.png'))
+  await p.js(`document.querySelector('.ed-confirm .ed-confirm-new').click()`)
+  const swapped = await p.waitFor(`document.querySelectorAll('.ed-frame').length === ${nDoc} && !document.querySelector('.ed-confirm')`, 30000); await sleep(600)
+  check('#31: a document link offers ADD FRAMES (focused, the default) and OPEN AS NEW DOCUMENT; the second shows only the link\'s frames', offered && btns.join('|') === 'ADD FRAMES|OPEN AS NEW DOCUMENT|DISMISS' && focus === 'ADD FRAMES' && swapped && /as a new document/.test(await h.text('.ed-note')), `${btns.join('|')}; focus ${focus}; ${await count()} frames, want ${nDoc}`)
+  await p.key('Escape', 'Escape', 27); await p.key('z', 'KeyZ', 90, CTRL)
+  const undone = await p.waitFor(`document.querySelectorAll('.ed-frame').length === 3`, 10000)
+  await p.key('z', 'KeyZ', 90, CTRL | SHIFT)
+  check('#31: undo brings the old canvas back in one step; redo opens the link\'s document again', undone && await p.waitFor(`document.querySelectorAll('.ed-frame').length === ${nDoc}`, 10000), `${await count()} frames`)
+  await sleep(1500); await p.cdp('Page.reload')
+  await p.waitFor(`document.querySelectorAll('.ed-frame').length === ${nDoc}`, 30000); await sleep(800)
+  const asks = await p.js<boolean>(`!!document.querySelector('.ed-confirm')`)
+  await p.key('Escape', 'Escape', 27); await p.key('Escape', 'Escape', 27); await h.clickText('.ed-right [role=tab]', 'DESIGN'); await sleep(300)
+  await h.clickText('.ed-insp button', 'BRING BACK MY CANVAS')
+  const restored = await p.waitFor(`document.querySelectorAll('.ed-frame').length === 3`, 10000); await sleep(300)
+  check('#31: after a reload the link does not ask again, and DESIGN · BRING BACK MY CANVAS restores the canvas it replaced (then goes)', !asks && restored && !(await p.js<boolean>(`[...document.querySelectorAll('.ed-insp button')].some(b => b.textContent === 'BRING BACK MY CANVAS')`)), `asks ${asks}; ${await count()} frames`)
 
   // the review folds: every device, exported; the scorecard and the bar sheet
   await p.js(`document.querySelector('[data-frame-label="${(await h.frameIds())[0]}"]').click()`); await sleep(200)
@@ -173,4 +199,13 @@ export async function phoneE5(p: Page, h: Helpers, tapEl: (s: string) => Promise
   check('phone E5: the sheet does not overflow sideways with the review folds open', await p.js(`(() => { const b = document.querySelector('.ed-sheet-body'); return b.scrollWidth <= b.clientWidth + 1 })()`))
   await p.shot(join(out, 'phone-e5-export.png'))
   await tapEl('.ed-sheet-head [aria-label="Close"]')
+
+  // #31: a document link's prompt on the phone: three buttons, each ≥ 44 px, inside the screen; DISMISS adds nothing
+  const n1 = await count(), docLink = `${base}?make&d=${await encodeLink(linkPayload(seedDoc()) as LinkPayload)}`
+  await sleep(700); await p.cdp('Page.navigate', { url: docLink })
+  const asked = await p.waitFor(`!!document.querySelector('.ed-confirm .ed-confirm-new')`, 30000); await sleep(400)
+  const fit = await p.js<string[]>(`[...document.querySelectorAll('.ed-confirm button')].filter(b => { const r = b.getBoundingClientRect(); return r.height < 44 || r.left < 0 || r.right > innerWidth }).map(b => b.textContent)`)
+  await p.shot(join(out, 'phone-e5-open-new.png'))
+  await tapEl('.ed-confirm button:last-child'); await sleep(400)
+  check('phone #31: a document link offers OPEN AS NEW DOCUMENT; the prompt\'s buttons are ≥ 44 px and on screen; DISMISS adds nothing', asked && !fit.length && !(await p.js(`!!document.querySelector('.ed-confirm')`)) && await count() === n1, `${fit.join(', ')}; ${await count()} frames`)
 }

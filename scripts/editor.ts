@@ -39,13 +39,14 @@ import { cancelTyping, commitTyping, startTyping, typeText } from '../src/compon
 import { layerDots, lit as litDot, nudgeSpec } from '../src/components/editor/doc'
 import type { SpecLayer, StudioLayer } from '../src/components/studio/doc'
 import { cardPreset } from '../src/components/studio/doc'
-import { decodeLink, encodeLink, lineage, LINK_MAX_ENCODED, linkId, linkPayload, LINKS_KEY, linkUrl, loadLinks, openLinkIn, recordLink } from '../src/components/editor/link'
+import { BEFORE_KEY, canBringBack, decodeLink, encodeLink, lineage, LINK_MAX_ENCODED, linkDoc, linkFamily, linkGraph, linkId, linkPayload, LINKS_KEY, linkUrl, loadLinks, openLinkIn, recordLink, stashCanvas } from '../src/components/editor/link'
 import { deviceFile, DEVICE_IDS, deviceFrames, devicePixels, exportScale, plotterPlan } from '../src/components/editor/devices'
 import { scoreCard } from '../src/components/editor/quality'
 import { compiledOf } from '../src/components/editor/render'
 import { editCard } from '../src/components/editor/doc'
 import { decodeShare, encodeShare, programHash, ShareError } from '../src/lib/share'
 import { EXAMPLES } from '../src/components/dwitter/examples'
+import { DOTS_STYLE } from '../src/components/dwitter/program'
 import { graphLayers, layoutGraph, SEEDS } from '../src/components/dwitter/gallery'
 import { urlForView } from '../src/site/views'
 import { canShareLink, DETENTS, defaultDetent, detentFor, forgetDetents, forgetShare, KEYBOARD_MIN, keyboardBox, layoutFor, loadDetents, panelOf, PHONE_QUERY, rememberDetent, rememberedDetent, SHARE_STALE_MS, SHEET_KEY, shareLink, snappedGuides, type ShareNav } from '../src/components/editor/phone'
@@ -620,6 +621,23 @@ export async function editorE5Checks(assert: Assert) {
   const st = useEditor.getState, n0 = st().h.past.length
   const ids1 = st().openLink(bd), n1 = st().h.past.length, ids2 = st().openLink(bd)
   assert('E5 store: openLink adds the frames as one undo step and selects them; again it only re-selects', Array.isArray(ids1) && ids1.length === 3 && n1 === n0 + 1 && same(ids2, ids1) && st().h.past.length === n1 && same(selFrames(st().sel), ids1) && (st().undo(), st().h.present.frames.length === seed.frames.length))
+  // #31: a document link as a new document: one undo step, the old canvas kept (after a reload too) to bring back
+  const mem = new Map<string, string>(), g0 = globalThis as { localStorage?: unknown }, fullKV = { getItem: () => null, setItem: () => { throw new Error('full') }, removeItem: () => {} }
+  g0.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, x: string) => { mem.set(k, x) }, removeItem: (k: string) => { mem.delete(k) } }
+  const asNew = linkDoc(bd, (i => () => `q${i++}`)(0))
+  assert('#31 link: a document link as a document of its own keeps its name and frame places, with new ids and source link:<id>; a full storage says so', asNew.name === bd.name && asNew.frames.length === 3 && asNew.frames.every((f, i) => f.id === `q${i}` && f.source === `link:${bd.id}` && f.x === bd.frames[i].x && f.y === bd.frames[i].y) && !stashCanvas(seed, bd.id, fullKV))
+  const offers = [st().stageLink(bd).replace, st().stageLink(bf).replace], before = st().h.present, nb = st().h.past.length
+  const rids = st().replaceWithLink(bd), replaced = st().h.present
+  assert('#31 store: OPEN AS NEW DOCUMENT is offered for a document link only; it replaces the canvas in one undo step, selects the frames, keeps the old canvas; undo brings it back', !!offers[0] && !offers[1] && same(replaced.frames.map(f => f.id), rids) && replaced.frames.every(f => f.source === `link:${bd.id}`) && st().h.past.length === nb + 1 && same(selFrames(st().sel), rids) && canBringBack(replaced) && st().stageLink(bd).already && (st().undo(), st().h.present === before) && !canBringBack(before))
+  st().redo()
+  const back = st().restoreCanvas(), now = st().h.present
+  assert('#31 store: BRING BACK MY CANVAS restores the kept canvas in one undo step and forgets it; a corrupt copy is refused', back && same(now.frames.map(f => f.id), before.frames.map(f => f.id)) && !mem.has(BEFORE_KEY) && !canBringBack(now) && (st().undo(), st().h.present === replaced) && (stashCanvas(seed, bd.id), mem.set(BEFORE_KEY, '{bad'), !st().restoreCanvas()))
+  delete g0.localStorage
+  const R = (id: string, parent?: string, kind: 'frame' | 'doc' = 'frame', frames = 1) => ({ id, ...(parent && { parent }), name: id, kind, frames, at: 1 })
+  const fam = [R('a0000001', 'deadbeef'), R('a0000002', 'a0000001', 'doc', 3), R('a0000003', 'a0000002'), R('a0000004', 'a0000001'), R('b0000001')]
+  const lg = linkGraph('a0000003', fam), row = (id: string) => lg.graph.nodes.find(n => n.entry.id === id)?.row
+  const litN = sampleLayers(lg.layers, lg.graph.grid, { ...DOTS_STYLE, sizeMin: .15, sizeMax: .62 }, dot480).filter(d => d.r > 0).length
+  assert('#31 lineage graph: a link\'s family (an unseen root, every descendant, no strangers) by depth like the remix graph, thumbnails and edges drawn, the frame\'s link framed', lg.graph.nodes.length === 5 && row('deadbeef') === 0 && row('a0000001') === 1 && row('a0000002') === 2 && row('a0000004') === 2 && row('a0000003') === 3 && row('b0000001') === undefined && lg.layers.length === 3 && litN > 200 && same(linkFamily('b0000001', fam).map(n => n.id), ['b0000001']), `${litN} dots`)
   const v = viewFromUrl('?make&d=zAbc', '/'), q = (view: 'EXPLORE' | 'MAKE') => urlForView({ view, mode: 'TUNE', board: v.board, all: v.all }, '?make&d=zAbc', '/')
   assert('E5 url: ?make&d= opens MAKE; the link stays while in MAKE and goes when leaving it', v.view === 'MAKE' && /[?&]d=zAbc/.test(q('MAKE')) && !/d=/.test(q('EXPLORE')) && linkUrl('zAbc', 'https://x.dev/') === 'https://x.dev/?make&d=zAbc', `${q('MAKE')} | ${q('EXPLORE')}`)
 
