@@ -11,7 +11,8 @@
  *   npx tsx scripts/widgets/ids.ts --check    → exit 1 if a widget lacks a uid, an id changed / collided, or
  *                                               catalog.ts or names.ts is stale (also run by `pnpm verify`: `idsChecks`)
  *
- * After adding widgets (a new board, a merge): run `--assign` and commit both files.
+ * After adding widgets (a new board, a merge): run `--assign` and commit both files. It rewrites ambient mode's daily
+ * list too (src/widgets/ambient.ts, scripts/widgets/ambient.ts).
  */
 import { execFileSync } from 'node:child_process'
 import { randomFillSync } from 'node:crypto'
@@ -22,6 +23,7 @@ import { isReservedSegment, isSlug, isUid, makeUid, type CatalogRow } from '../.
 import { readGoldens } from '../lib/goldenFiles'
 import { widgetTitle } from '../../src/site/meta'
 import { cardBlurbs } from '../../src/widgets/meta'
+import { writeAmbient } from './ambient'
 
 const IDS = 'src/widgets/ids.json', CATALOG = 'src/widgets/catalog.ts', NAMES = 'src/widgets/names.ts'
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -82,6 +84,7 @@ export function assign(): string[] {
   writeFileSync(IDS, idsSource(ids))
   writeFileSync(CATALOG, catalogSource(catalogRows(ids)))
   writeFileSync(NAMES, namesSource())
+  writeAmbient() // ambient mode's daily list (#667) follows the boards too
   return added
 }
 
