@@ -9,6 +9,7 @@ import type { Layer } from '../../src/engine/types'
 import { withChrome } from '../../src/widgets'
 import { baseStyle } from '../../src/widgets/types'
 import { gpuTag, gpuValues, hasGPULayers, parseColor, passDots, passToDots, splitGPULayers, type GPUField } from '../../src/engine/renderer/webgl'
+import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, nextFrameAt, overBudget, predictMs } from '../../src/engine/renderer/webgl/budget'
 import { evalFS } from '../../src/engine/renderer/webgl/shaders'
 import { gpuBoard } from '../../src/widgets/boards/gpu'
 
@@ -33,4 +34,13 @@ export function webglCpuChecks(assert: Assert) {
   assert('webgl: colours parse (#rgb, #rrggbb, #rrggbbaa, rgb(), rgba())', c('#FF3B30') === '255,59,48,255' && c('#fff') === '255,255,255,255' && c('#00000080') === '0,0,0,128' && c('rgba(255,255,255,0.08)') === '255,255,255,20' && c('rgb(10 20 30)') === '10,20,30,255')
   const fs = evalFS('float field(vec2 uv, float t, vec3 pointer, float data_a, float data_b) { return 0.0; }', 2)
   assert('webgl: IR eval shader passes data uniforms in key order and reads u/v from the CPU table', fs.includes('field(uv, uT, uPointer, uData[0], uData[1])') && fs.includes('uniform float uData[2]') && fs.includes('texelFetch(uUV'))
+  // #626: the frame budget. SwiftShader on a CI runner spent ~7 s a gpu-plasma frame (~14 µs a pass dot) and hung Lighthouse
+  const swift = gpuCost(20, 20 + PROBE_INSTANCES * .014, PROBE_INSTANCES)!, phone = gpuCost(4, 6, PROBE_INSTANCES)!
+  assert('webgl: frame budget — a software-rasterizer timing predicts gpu-plasma over budget, a phone GPU timing under it, every gpu card is timed',
+    overBudget(swift, counts[0]) && predictMs(swift, counts[0]) > 5000 && !overBudget(phone, counts[0]) && predictMs(phone, counts[0]) < GPU_FRAME_MS / 2 && counts.every(n => n > PROBE_INSTANCES),
+    `swiftshader ${predictMs(swift, counts[0]).toFixed(0)} ms, phone ${predictMs(phone, counts[0]).toFixed(0)} ms`)
+  assert('webgl: frame budget — failed or empty timings are not a verdict, a slower probe than base is not negative',
+    gpuCost(NaN, 5, 10) === null && gpuCost(1, 5, 0) === null && gpuCost(5, 3, 100)!.per === 0)
+  assert('webgl: frame pacing — a 1 ms frame never delays a 12 fps tick, a 100 ms frame holds the next for 300 ms',
+    nextFrameAt(0, 1) < 1000 / 12 && nextFrameAt(50, 100) === 350 && nextFrameAt(50, -1) === 50)
 }
