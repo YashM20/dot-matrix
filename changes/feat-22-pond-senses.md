@@ -1,0 +1,2 @@
+visitor: The MIRROR board has a koi pond that follows your hand on camera, and a clap on the mic splashes it. Both start only when you tap them, and video and sound stay on your device.
+engineering: XL pond senses (#22): mirror-pond runs Horn-Schunck optical flow on 48×44 luma from the camera card's frame (src/vision/flow.ts) and mic onsets (src/audio/onset.ts, src/media/mic.ts) into the koi world as live-only FrameInput.pokes; scripts/life-xl.ts checks flow, onsets, pokes and the card.

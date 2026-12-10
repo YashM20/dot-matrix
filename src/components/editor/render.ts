@@ -14,6 +14,7 @@ import { userPrograms, userRemote } from '../dwitter/program'
 import { compileCard, type CompiledCard, type ProgramCache, type StudioCard } from '../studio/doc'
 import { sampleCard, stateData, timelineFrame, type FrameInput } from '../studio/playback'
 import { pitchOf, themeOf, type EditorFrame } from './doc'
+import { paintFrame } from '../../workers/editorFrames'
 
 const good: ProgramCache = new Map()
 const memo = new WeakMap<StudioCard, CompiledCard>(), liveMemo = new WeakMap<StudioCard, CompiledCard>()
@@ -92,11 +93,7 @@ export function drawFrame(canvas: HTMLCanvasElement, f: EditorFrame, k: number, 
   // nothing complete to show: keep the canvas, unless it is blank (first draw, resized), then draw what there is
   if (pending && painted.has(canvas) && !cleared) return { ms: performance.now() - a, pending }
   painted.add(canvas)
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.fillStyle = themeOf(f).surface
-  ctx.fillRect(0, 0, cw, ch)
-  ctx.setTransform(cw / W, 0, 0, ch / H, 0, 0)
-  renderCanvas(ctx, dots)
+  paintFrame(ctx, f.card, dots, themeOf(f), cw, ch) // the sample worker draws its editor frames with the same call (#19)
   return { ms: performance.now() - a, ...(error !== undefined && { error }), ...(pending && { pending }), ...(stale && { stale }) }
 }
 /** Canvas resolution for a zoom: power-of-two steps of zoom × devicePixelRatio, capped by a 4096 px edge. */

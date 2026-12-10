@@ -34,6 +34,9 @@
  *           overflows, the inspector is a side sheet under the top bar with the selection kept in view
  *           beside it, and the long-press menu stays inside the screen.
  *
+ * perf:    (#19, only with `--only perf`) pan and zoom frame times on 24 animated frames, the `worker` flag off then on,
+ *           at full CPU and 4x slower, printed for the CI log (scripts/editor-browser/perf.ts).
+ *
  * first:   a cold MAKE load with the editor chunk held keeps the footer hidden; the first-visit tip covers no frame at
  *           1024 px or on a phone, its × (Enter) or the first edit hides it for good (#628; scripts/editor-browser/first.ts).
  *
@@ -54,6 +57,7 @@ import { desktopE5 } from './editor-browser/e5'
 import { desktopFit } from './editor-browser/fit'
 import { firstVisit, HINT_OFF } from './editor-browser/first'
 import { landscape, phone } from './editor-browser/phone'
+import { perf } from './editor-browser/perf'
 import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase, setOut } from './editor-browser/shared'
 
 const args = process.argv.slice(2), onlyAt = args.indexOf('--only'), only = onlyAt >= 0 ? args[onlyAt + 1] : undefined
@@ -311,6 +315,8 @@ try {
     if (want('phone-e6')) await phone('e6')
   }
   if (want('landscape')) await landscape()
+  // #19: pan / zoom frame times on a large document, frames on the main thread vs in the sample worker (numbers in the log)
+  if (only && want('perf')) await perf()
 } finally { server?.stop() }
 console.log(failures ? `\n${failures} editor browser check(s) failed, ${passes} passed` : `\nAll ${passes} editor browser checks passed`)
 process.exit(failures ? 1 : 0)

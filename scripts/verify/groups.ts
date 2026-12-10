@@ -16,8 +16,8 @@ import type { Assert } from '../lib/check'
 export type Group = { name: string; run: (assert: Assert) => unknown; ms?: number; timing?: true }
 
 /** The pond suites' cost, as `ms` below, and the ones with a wall-clock check. */
-const LIFE_MS = { l2: 21000, l3: 4400, x1: 2400, heal: 2400, plankton: 5100, turing: 1600, dots: 5300 }
-const LIFE_TIMED = new Set(['l2', 'l3', 'x1', 'plankton', 'turing'])
+const LIFE_MS = { l2: 21000, l3: 4400, x1: 2400, heal: 2400, plankton: 5100, turing: 1600, dots: 5300, xl: 2500 }
+const LIFE_TIMED = new Set(['l2', 'l3', 'x1', 'plankton', 'turing', 'xl'])
 
 export const groups: Group[] = [
   // 1) to 14b) core: sampler, geometry, text, fields, presets, motion, bounds, multi-tone (scripts/verify/core.ts)
@@ -89,6 +89,8 @@ export const groups: Group[] = [
   { name: 'editor-e5', run: async a => (await import('../editor')).editorE5Checks(a) },
   // editor #31: a document link as a new document (BRING BACK MY CANVAS), LINK LINEAGE as a graph (cycle-safe, as text)
   { name: 'editor-links', run: async a => (await import('../editor/links')).editorLinkChecks(a) },
+  // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path
+  { name: 'editor-worker', run: async a => (await import('../editor/worker')).editorWorkerChecks(a) },
   // editor E6: phone layouts, sheet detents, the keyboard box, the snap cue, stack order, the share sheet's fallbacks
   { name: 'editor-e6', run: async a => (await import('../editor')).editorE6Checks(a) },
   // editor imports (#143): crafted links, files and saved documents refused with a reason or recovered from
@@ -104,7 +106,7 @@ export const groups: Group[] = [
   // life (L1): ripple, glyph tiles, chain, body, steering, the koi pond world, the pond-koi card and its interaction
   { name: 'life', timing: true, ms: 7800, run: async a => (await import('../life')).lifeChecks(a, { parts: false }) },
   // the pond's later suites (scripts/life-*.ts), each a group of its own so the pool can spread them
-  ...(['l2', 'l3', 'x1', 'heal', 'plankton', 'turing', 'dots'] as const).map((part): Group => ({
+  ...(['l2', 'l3', 'x1', 'heal', 'plankton', 'turing', 'dots', 'xl'] as const).map((part): Group => ({
     name: `life-${part}`, ms: LIFE_MS[part], ...(LIFE_TIMED.has(part) && { timing: true as const }), run: async a => { const life = await import('../life'); await life.lifeParts[part](a, life.pond) },
   })),
   // theme (T4a): scheme × accent table, gamut / contrast / colour-blind rules, boot script ≡ store, CSP hash, generated files
