@@ -66,3 +66,11 @@ export function atPinnedClock<T>(f: () => T): T {
   globalThis.Date = Pinned as DateConstructor
   try { return f() } finally { globalThis.Date = Outer }
 }
+
+/**
+ * Two samples a Node check compares, both taken under `atPinnedClock`. A card that reads the wall clock (LCD,
+ * TELETEXT, the clock faces) drew two different frames when a second ticked over between the samples, and the check
+ * failed on the time of day (#638, #642). `scripts/site/clock-pin.ts` flags a board loop that samples a card twice
+ * without this or `atPinnedClock`.
+ */
+export const pinnedPair = <A, B>(a: () => A, b: () => B): [A, B] => atPinnedClock(() => [a(), b()])

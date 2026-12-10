@@ -50,7 +50,10 @@ export function useMenuButton() {
     const m = menu.current, b = btn.current
     if (shown && w && m && b) return w.place(m, b)
   }, [shown, w])
-  useEffect(() => {
+  // a layout effect, as placement is: the frame that shows the menu already has its focus, Escape and press-outside
+  // wired. A hover-opened menu opens from a timer, and React runs that update's passive effects after the paint, so
+  // an Escape right after it showed found no listener and left it open (#642)
+  useLayoutEffect(() => {
     if (!open) return
     if (open !== 'hover') {
       const all = menuItems(menu.current), to = open === 'last' ? all[all.length - 1] : all.find(el => el.matches('[role=menuitemradio][aria-checked=true]')) ?? all[0]
