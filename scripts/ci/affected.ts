@@ -100,7 +100,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['scripts/editor-browser/**', ['editor', 'editor-phone']],
 
   // nothing a probe loads
-  ['docs/**', []], ['changes/**', []], ['scripts/verify/wallpaper.ts', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],
+  ['docs/**', []], ['changes/**', []], ['scripts/verify/wallpaper.ts', []], ['scripts/verify/label-row.ts', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],
   ['scripts/*.ts', []], ['scripts/*/**', []],
 ]
 

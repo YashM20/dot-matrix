@@ -8,7 +8,7 @@
  * pitch and lined up with the card's cells (`emptyGrid`), so the image reads as one larger dot display. Field → Grid
  * Sampler → Renderer at the output size, never a scaled picture.
  */
-import type { DotInstance, DotStyle, GridConfig, JointGeom, Layer, ThemeTokens } from '../../engine/types'
+import type { CellBounds, DotInstance, DotStyle, GridConfig, JointGeom, Layer, ThemeTokens } from '../../engine/types'
 import { sampleField, sampleLayers } from '../../engine/sampler/gridSampler'
 import { renderCanvas } from '../../engine/renderer/canvasRenderer'
 import { dot480 } from '../../engine/theme/tokens'
@@ -42,18 +42,76 @@ export interface WallPlan {
   k: number
   /** The card's top left corner. */
   x: number; y: number
+  /** Where the corner sits with no offset (centred: the card's box, or its lit cells with `lit`); `x - cx` is the offset. */
+  cx: number; cy: number
   cols: number; rows: number
   /** Backdrop cells: `left` + `cols` + right = `across`, `top` + `rows` + bottom = `down`. */
   left: number; top: number; across: number; down: number
 }
 
-export function planWall(grid: GridConfig, native: number, size: WallSize, fill: number): WallPlan {
-  const fit = Math.min((size.w * fill) / (grid.cols * native), (size.h * fill) / (grid.rows * native))
-  const pitch = Math.max(1, Math.floor(native * fit))
-  const x = Math.round((size.w - grid.cols * pitch) / 2), y = Math.round((size.h - grid.rows * pitch) / 2)
+/**
+ * Size and place picked in the maker (#680). `pitch` is the card's output px per cell (unset: the CARD SIZE quick
+ * pick's), clamped to `pitchRange`. `dx` / `dy` move the card from its centred place, in output px: whole px, and whole
+ * pitches with `snap` (DOT GRID on, so the backdrop's dots stay where they were). `lit` ([c0, r0, c1, r1] card cells)
+ * centres those cells instead of the card's box (FIT CONTENT, with the label row left out).
+ */
+export interface WallPlace { pitch?: number; dx?: number; dy?: number; snap?: boolean; lit?: CellBounds }
+
+/** The smallest card is a third of the largest that fits, and never under 3 px a dot (the 5 × 7 text stops reading). */
+export const MIN_PITCH = 3
+/** The pitches a card can take on a wallpaper: from the smallest legible to the largest that fits, whole px each. */
+export function pitchRange(grid: GridConfig, size: WallSize): { min: number; max: number } {
+  const max = Math.max(1, Math.floor(Math.min(size.w / grid.cols, size.h / grid.rows)))
+  return { min: Math.min(max, Math.max(MIN_PITCH, Math.ceil(max / 3))), max }
+}
+/** The pitch of a CARD SIZE quick pick: the card takes `fill` of the width or height, whichever runs out first. */
+export const fillPitch = (grid: GridConfig, native: number, size: WallSize, fill: number) =>
+  Math.max(1, Math.floor(native * Math.min((size.w * fill) / (grid.cols * native), (size.h * fill) / (grid.rows * native))))
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+/**
+ * One side's corner: the centred place `c`, moved by `d`, whole px (whole pitches with `snap`), kept on the wallpaper
+ * (`room` = wallpaper side − card side). The maker's drag preview and the committed plan both call this.
+ */
+export function placeAxis(c: number, d: number, room: number, pitch: number, snap: boolean): number {
+  const at = clamp(Math.round(c), 0, Math.max(0, room))
+  if (!snap) return clamp(at + Math.round(d), 0, Math.max(0, room))
+  // whole pitches from the centred place, the furthest still inside (0 always is: `at` is inside)
+  const n = clamp(Math.round(d / pitch), Math.ceil(-at / pitch), Math.floor((room - at) / pitch))
+  return at + n * pitch
+}
+
+export function planWall(grid: GridConfig, native: number, size: WallSize, fill: number, place: WallPlace = {}): WallPlan {
+  const range = pitchRange(grid, size)
+  const pitch = place.pitch === undefined ? fillPitch(grid, native, size, fill) : clamp(Math.round(place.pitch), range.min, range.max)
+  const cw = grid.cols * pitch, ch = grid.rows * pitch, lit = place.lit
+  // centred: the card's box, or the middle of its lit cells
+  const cx = Math.round(lit ? size.w / 2 - ((lit[0] + lit[2] + 1) / 2) * pitch : (size.w - cw) / 2)
+  const cy = Math.round(lit ? size.h / 2 - ((lit[1] + lit[3] + 1) / 2) * pitch : (size.h - ch) / 2)
+  const x = placeAxis(cx, place.dx ?? 0, size.w - cw, pitch, !!place.snap), y = placeAxis(cy, place.dy ?? 0, size.h - ch, pitch, !!place.snap)
   const left = Math.max(0, Math.ceil(x / pitch)), top = Math.max(0, Math.ceil(y / pitch))
-  const right = Math.max(0, Math.ceil((size.w - x - grid.cols * pitch) / pitch)), bottom = Math.max(0, Math.ceil((size.h - y - grid.rows * pitch) / pitch))
-  return { width: size.w, height: size.h, pitch, k: pitch / native, x, y, cols: grid.cols, rows: grid.rows, left, top, across: left + grid.cols + right, down: top + grid.rows + bottom }
+  const right = Math.max(0, Math.ceil((size.w - x - cw) / pitch)), bottom = Math.max(0, Math.ceil((size.h - y - ch) / pitch))
+  return {
+    width: size.w, height: size.h, pitch, k: pitch / native, x, y, cx: clamp(cx, 0, Math.max(0, size.w - cw)), cy: clamp(cy, 0, Math.max(0, size.h - ch)),
+    cols: grid.cols, rows: grid.rows, left, top, across: left + grid.cols + right, down: top + grid.rows + bottom,
+  }
+}
+
+/** The card's layers as the wallpaper draws them: with LABEL off, every layer tagged as the label row goes (#680). */
+export const wallLayers = (card: WallCard, label: boolean) => (ctx: WidgetContext): Layer[] => {
+  const ls = card.layers(ctx)
+  return label ? ls : ls.filter(l => l.part !== 'label')
+}
+
+/** The card cells its dots light at t = 0 on its own grid ([c0, r0, c1, r1]), for FIT CONTENT; none lit: undefined. */
+export function litCells(card: WallCard, theme: ThemeTokens, label: boolean): CellBounds | undefined {
+  const P = card.grid.pitch ?? theme.gridPx, b: CellBounds = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const d of sampleLayers(wallLayers(card, label)({ t: 0, data: card.data, pure: true }), card.grid, card.style, theme)) {
+    if (!(d.opacity > .05) || d.r < .25) continue
+    const c = Math.floor(d.x / P), r = Math.floor(d.y / P)
+    b[0] = Math.min(b[0], c); b[1] = Math.min(b[1], r); b[2] = Math.max(b[2], c); b[3] = Math.max(b[3], r)
+  }
+  return b[0] <= b[2] ? [clamp(b[0], 0, card.grid.cols - 1), clamp(b[1], 0, card.grid.rows - 1), clamp(b[2], 0, card.grid.cols - 1), clamp(b[3], 0, card.grid.rows - 1)] : undefined
 }
 
 /** The card's dot style at `k` × its pitch: radii are px tuned for the native pitch (as `cardLook` in DotWidget). */
@@ -120,8 +178,11 @@ function underBig(p: WallPlan, card: readonly DotInstance[]): number[] {
 /** A frame's two parts as dots: the empty grid the wallpaper shows (behind) and the card's dots. */
 export interface WallFrame { back: DotInstance[]; card: DotInstance[] }
 
-/** What sits behind the card: `grid` draws the empty dot grid (the maker's DOT GRID option); off, the plain surface. */
-export interface WallLook { grid: boolean }
+/**
+ * What sits behind the card: `grid` draws the empty dot grid (the maker's DOT GRID option); off, the plain surface.
+ * `label` false leaves out the card's label row (the maker's LABEL option, #680); unset keeps it.
+ */
+export interface WallLook { grid: boolean; label?: boolean }
 
 /**
  * The wallpaper as a clip source (`recordClip`, `stillPNG` at scale 1 with no pad): dots in output px, on the card's
@@ -132,7 +193,8 @@ export interface WallLook { grid: boolean }
  */
 export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan, look: WallLook = { grid: true }): ClipSource & { parts: (t: number) => WallFrame } {
   const style = scaledStyle(card.style, p.k), grid = { ...card.grid, pitch: p.pitch }
-  const own = (t: number) => shift(sampleLayers(card.layers({ t, data: card.data, pure: true }), grid, style, theme), p.x, p.y)
+  const layers = wallLayers(card, look.label ?? true)
+  const own = (t: number) => shift(sampleLayers(layers({ t, data: card.data, pure: true }), grid, style, theme), p.x, p.y)
   if (!look.grid) return { width: p.width, height: p.height, background: theme.surface, tones: themeTones(theme), parts: t => ({ back: [], card: own(t) }), frame: own }
   const empty = emptyGrid(p, card.style, card.grid.pitch ?? theme.gridPx, theme)
   // a cleared cell: the surface over its empty dot, half a pixel wider for the dot's soft edge

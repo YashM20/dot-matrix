@@ -3,15 +3,20 @@
  * on card cells like the label's. There is no smaller text tier: a caption that does not fit gets shorter words.
  */
 import type { Layer, Tone } from '../engine/types'
-import { TILE, layer, layoutFor } from './types'
+import { TILE, asLabel, layer, layoutFor } from './types'
 
 const T = layoutFor(TILE), RIGHT = TILE.cols - 1
 type Align = 'left' | 'center' | 'right'
 type Pt = [number, number]
 
-/** Top-right by default, on the label's row: what the card is built on, in `mid` (`faint` is too dim for text). */
-export const caption = (s: string, col = RIGHT, row = 0, align: Align = 'right', tone: Tone = 'mid'): Layer =>
-  layer(T.text(s, col, row, { align }), tone)
+/**
+ * Top-right by default, on the label's row: what the card is built on, in `mid` (`faint` is too dim for text). On
+ * row 0 it is part of the label row, so it is tagged as the label (`asLabel`: the wallpaper's LABEL option, #680).
+ */
+export const caption = (s: string, col = RIGHT, row = 0, align: Align = 'right', tone: Tone = 'mid'): Layer => {
+  const l = layer(T.text(s, col, row, { align }), tone)
+  return row === 0 ? asLabel(l) : l
+}
 
 /** A counter left in `idle` and one stat right in `mid`, on card row `row`. An empty right leaves the stat out. */
 export const footer = (left: string, right: string, row: number): Layer[] => [
