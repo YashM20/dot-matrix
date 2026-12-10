@@ -70,6 +70,7 @@ export function ambientChecks(assert: Assert) {
   // the size
   assert('ambient: the pitch is a whole multiple of the card\'s that fits', ambientPitch(8, 40, 20, 1920, 1080) === 48 && ambientPitch(4, 50, 50, 1000, 1000) === 20)
   assert('ambient: a card too big for the screen takes the largest whole-pixel pitch', ambientPitch(8, 60, 60, 390, 844) === 6 && ambientPitch(10, 900, 10, 300, 300) === 1)
+  assert('ambient: a fractional card pitch still gives a whole one (4.5 × 2 on a big screen, else the largest whole pitch)', ambientPitch(4.5, 144, 144, 2560, 1440) === 9 && ambientPitch(4.5, 144, 144, 1280, 657) === 4 && ambientPitch(4.5, 72, 72, 390, 844) === 5)
   const fits = [[8, 33, 21, 1366, 768], [6, 64, 36, 2560, 1440], [12, 25, 25, 375, 667], [8, 50, 90, 412, 915]].every(([p, c, rw, w, h]) => {
     const q = ambientPitch(p, c, rw, w, h)
     return Number.isInteger(q) && c * q <= w && rw * q <= h && (q % p === 0 || q < p)

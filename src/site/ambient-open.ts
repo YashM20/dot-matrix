@@ -40,8 +40,9 @@ export function closeAmbient() {
   dispatchEvent(new Event(AMBIENT_EVENT))
 }
 
-/** The pitch (CSS px) that fits `cols × rows` into `w × h`: the card's own pitch times the largest whole number, else the largest whole-pixel pitch. */
+/** The pitch (CSS px) that fits `cols × rows` into `w × h`: the card's own pitch times the largest whole number that
+ * gives whole pixels, else the largest whole-pixel pitch. Some cards have a fractional pitch (4.5), and 4.5 × 1 is not whole. */
 export function ambientPitch(native: number, cols: number, rows: number, w: number, h: number): number {
-  const k = Math.floor(Math.min(w / (cols * native), h / (rows * native)))
-  return k >= 1 ? native * k : Math.max(1, Math.floor(Math.min(w / cols, h / rows)))
+  for (let k = Math.floor(Math.min(w / (cols * native), h / (rows * native))); k >= 1; k--) if (Number.isInteger(native * k)) return native * k
+  return Math.max(1, Math.floor(Math.min(w / cols, h / rows)))
 }
