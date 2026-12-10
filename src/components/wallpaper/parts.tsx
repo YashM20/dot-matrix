@@ -7,11 +7,15 @@ import type { CSSProperties } from 'react'
 import { useRoving } from '../../hooks/useRoving'
 import { ACCENTS, type AccentChoice, type Scheme } from '../../site/theme/names'
 
-/** A segmented radio group: arrows, Home and End move and pick; one tab stop on the picked item. */
-export function Seg<T extends string>({ label, value, options, onPick, off }: { label: string; value: T; options: readonly (readonly [T, string])[]; onPick: (v: T) => void; off?: (v: T) => boolean }) {
+/**
+ * A segmented radio group: arrows, Home and End move and pick; one tab stop on the picked item, or on the first when
+ * none is picked (`''`: CARD SIZE after a size of its own, #680).
+ */
+export function Seg<T extends string>({ label, value, options, onPick, off }: { label: string; value: T | ''; options: readonly (readonly [T, string])[]; onPick: (v: T) => void; off?: (v: T) => boolean }) {
   const onKey = useRoving({ items: '[role=radio]', axis: 'both', pick: true })
+  const stop = options.some(([v]) => v === value) ? value : options[0]?.[0]
   return <div className="theme-seg" role="radiogroup" aria-label={label} onKeyDown={onKey} style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
-    {options.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={value === v} tabIndex={value === v ? 0 : -1} disabled={off?.(v)}
+    {options.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={value === v} tabIndex={stop === v ? 0 : -1} disabled={off?.(v)}
       onClick={() => onPick(v)}>{text}</button>)}
   </div>
 }

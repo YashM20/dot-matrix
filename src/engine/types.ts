@@ -168,4 +168,10 @@ export interface Layer extends Omit<DotForm, 'join' | 'joint' | 'aspect' | 'rot'
    * 'stitch' the cell drawn as an X (cross-stitch). Motif dots never join; rect cells ignore it. Needs `installSquares()`.
    */
   motif?: 'bead' | 'stud' | 'stitch'
+  /**
+   * Which part of the card this layer is. Metadata only: the sampler and the renderers never read it, so it never
+   * changes a pixel. `label`: the card's label row (the chrome's name and live dot, a kit's caption on that row), which
+   * the wallpaper maker leaves out when its LABEL option is off (#680).
+   */
+  part?: 'label'
 }
