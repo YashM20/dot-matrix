@@ -32,6 +32,10 @@ const NAMES: Readonly<Record<string, string>> = {
 }
 export const shownName = (id: string): string | undefined => NAMES[id]
 
+/** A card's page (`widgetPath` in src/site/routes.ts with no scope). Written here so a post's chunk doesn't share
+ * routes.ts with the site's first load, which would split it into a chunk of its own (dead-ends.ts holds them equal). */
+export const cardPath = (id: string): string => `/widget/${id}/`
+
 /** The link under a live card in a post: the card by name ("Open Pond Koi card"; "Open Weather (Live)" when two cards share it). */
 export function openCardText(id: string): string {
   const name = NAMES[id]

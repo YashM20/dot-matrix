@@ -17,7 +17,7 @@ import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { parse } from '../../src/blog/markdown'
 import { ALL_POSTS, ESSAY_SLUG, POSTS, postForBoard, postPath } from '../../src/blog/posts'
-import { blogBoards, ESSAY_PART, openCardText, readFor, SHOWN, shownName } from '../../src/blog/post-cards'
+import { blogBoards, cardPath, ESSAY_PART, openCardText, readFor, SHOWN, shownName } from '../../src/blog/post-cards'
 import { ESSAY_SECTIONS } from '../../src/essay/text'
 import { cardNames } from '../../src/widgets/names'
 import { catalog } from '../../src/widgets/catalog'
@@ -25,6 +25,7 @@ import { boards } from '../../src/widgets'
 import { boardIds, boardLabel, nextBoard } from '../../src/widgets/manifest'
 import { boardIntros } from '../../src/widgets/intros'
 import { titleCase, widgetTitle } from '../../src/site/meta'
+import { widgetPath } from '../../src/site/routes'
 import { CardLinks } from '../../src/components/widget/CardLinks'
 import { NextBoard } from '../../src/components/BoardPicker'
 import { AboutBoards } from '../../src/components/AboutBoards'
@@ -90,8 +91,10 @@ export function deadEndChecks(assert: Assert) {
     for (const id of notes.get(p.slug) ?? []) if (!html.includes(`<a href="/widget/${id}/">${openCardText(id)}</a>`)) unnamed.push(`${p.slug}: no named link to ${id}`)
   }
   const doc = readFileSync('src/blog/Doc.tsx', 'utf8')
+  const offPath = catalog.map(([slug]) => slug).filter(s => cardPath(s) !== widgetPath(s))
+  assert('dead ends: a post links a card by the same path as the site (cardPath = widgetPath)', !offPath.length, offPath.slice(0, 4).join(', '))
   assert('dead ends: every live card in a post links its card page by name, in the static HTML and in the app (Doc.tsx)',
-    !unnamed.length && /caption=\{<>\{sentence\(b\.notice\)\} <a href=\{widgetPath\(b\.what\)\}>\{openCardText\(b\.what\)\}<\/a><\/>\}/.test(doc), unnamed.slice(0, 4).join('; ') || (/openCardText/.test(doc) ? '' : 'Doc.tsx caption has no card link'))
+    !unnamed.length && /caption=\{<>\{sentence\(b\.notice\)\} <a href=\{cardPath\(b\.what\)\}>\{openCardText\(b\.what\)\}<\/a><\/>\}/.test(doc), unnamed.slice(0, 4).join('; ') || (/openCardText/.test(doc) ? '' : 'Doc.tsx caption has no card link'))
 
   // ── one-card boards: the next board, no step to itself, no stepper ──
   const solo = [...items].filter(([, cs]) => cs.length === 1)
