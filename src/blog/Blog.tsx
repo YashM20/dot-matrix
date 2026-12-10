@@ -12,6 +12,7 @@ import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
+import { LoadBoundary } from '../components/LoadBoundary'
 import { BLOG, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
@@ -97,7 +98,7 @@ function PostPage({ post }: { post: PostInfo }) {
   return (
     <Shell kind="post">
       <Suspense fallback={<header className="hero">{top}<div className="post-wait" aria-busy="true" /></header>}><Body post={post} top={top} /></Suspense>
-      {post.boards?.length ? <Suspense fallback={null}><PostBoards post={post} /></Suspense> : null}
+      {post.boards?.length ? <LoadBoundary fallback={null}><Suspense fallback={null}><PostBoards post={post} /></Suspense></LoadBoundary> : null}
       <NextRead current={post} />
       <MorePosts current={post} />
     </Shell>
@@ -152,7 +153,7 @@ function BlogIndex() {
         <h2 id="guides-h">GUIDES</h2>
         <ol className="post-list">{guides.map(tile)}</ol>
       </section>}
-      <Suspense fallback={null}><BlogBoards /></Suspense>
+      <LoadBoundary fallback={null}><Suspense fallback={null}><BlogBoards /></Suspense></LoadBoundary>
     </Shell>
   )
 }
