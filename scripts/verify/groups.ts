@@ -93,6 +93,8 @@ export const groups: Group[] = [
   { name: 'editor-text', run: async a => (await import('../editor/text')).editorTextChecks(a) },
   // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path
   { name: 'editor-worker', run: async a => (await import('../editor/worker')).editorWorkerChecks(a) },
+  // editor #19: zoomed-out frames at one resolution, held while zooming, slower animation there, the still-frame bitmap cache
+  { name: 'editor-zoom', run: async a => (await import('../editor/zoom')).editorZoomChecks(a) },
   // editor E6: phone layouts, sheet detents, the keyboard box, the snap cue, stack order, the share sheet's fallbacks
   { name: 'editor-e6', run: async a => (await import('../editor')).editorE6Checks(a) },
   // editor imports (#143): crafted links, files and saved documents refused with a reason or recovered from

@@ -7,7 +7,8 @@
  * 3 s of Ctrl+wheel in and out about the centre (it crosses the canvas resolution steps, so frames re-sample). In the
  * page: rAF intervals (p50 / p95 / max, ms), frames over 50 ms, and long tasks (count, total ms).
  *
- * It checks that the worker path ran (frames asked of the worker and landed) and that nothing logged an error. Frame
+ * It checks that the worker path ran (frames asked of the worker and landed), that frames held at their resolution
+ * while zooming re-sample once the zoom settles (zoomCache.ts), and that nothing logged an error. Frame
  * times are printed, not gated: runner noise moves them, the PR records them.
  */
 import { addFrame, docToJSON, presetCard, type EditorDoc, EDITOR_VERSION } from '../../src/components/editor/doc'
@@ -92,8 +93,10 @@ async function run(worker: boolean, json: string) {
       }
     }
     await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
-    const st = await p.js<{ asked: number; landed: number }>(`({ asked: window.__editor?.asked ?? 0, landed: window.__editor?.landed ?? 0 })`)
-    console.log(`  editor perf · ${label}: ${st.asked} frames asked of the worker, ${st.landed} landed`)
+    await sleep(600) // the zoom settles: every frame on screen re-samples at the resolution its zoom wants
+    const st = await p.js<{ asked: number; landed: number; cached: number; held: number }>(`({ asked: window.__editor?.asked ?? 0, landed: window.__editor?.landed ?? 0, cached: window.__editor?.cached ?? 0, held: window.__editor?.held ?? -1 })`)
+    console.log(`  editor perf · ${label}: ${st.asked} frames asked of the worker, ${st.landed} landed, ${st.cached} put back from cached bitmaps`)
+    check(`perf ${label}: once the zoom settles, no frame on screen is held at another resolution`, st.held === 0, `${st.held} held`)
     if (worker) check('perf: with the worker flag on, frames are sampled in the sample worker and land on their canvases', st.asked > 50 && st.landed > 50, `${st.asked} asked, ${st.landed} landed`)
     else check('perf: with the worker flag off, no frame goes to the worker', st.asked === 0, `${st.asked} asked`)
     check(`perf ${label}: no uncaught errors or console errors`, p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
