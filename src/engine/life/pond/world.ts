@@ -8,7 +8,7 @@
  * Float32 state, so the pristine run is the same in every engine. Schedules read the loop phase (`phaseSteps`), so
  * the pre-roll before `lead` lines up with the loop end and the seam has nothing to fake.
  */
-import { createWorld, type StepInput } from '../../physics/world'
+import { createWorld, POKE, type StepInput } from '../../physics/world'
 import { curl2, dcos, dsin, fbm2, ihash, rngFor, TAU, voronoi2 } from '../../noise'
 import { createRipple, rippleAdd, rippleSplat, rippleStep, rippleTilt } from '../ripple'
 import { chainInit, createChain } from '../chain'
@@ -25,6 +25,8 @@ import { createHealBlend } from './heal'
 
 /** The hover wake's depth by pointer speed: none below 10 cells/s, the L1 depth (.04) at 50, at most .06. */
 const wakeAmp = (speed: number) => -.04 * Math.min(1.5, (speed - 10) / 40)
+/** XL senses (#22): a poke at least this fast (cells/s) is a hand sweeping past, and the koi within .8 L of it flee. */
+export const FLEE_SPEED = 60
 /** Seconds the heal back to the loop takes (#90: the koi swim back to their scripted places in it, see heal.ts). */
 const HEAL = 6
 /** The bank's stones fade out over this many cells past the shore (#246), so the card's edge is quiet. */
@@ -103,6 +105,25 @@ export function createKoiPond(spec: KoiPondSpec): KoiPond {
     s[G + G_PRESS] = -1; s[G + G_LURE] = 0
   }
 
+  /**
+   * XL senses (#22, live only): a poke from the camera's flow or a mic onset splashes a ripple sized by its strength; a
+   * fast one also C-starts the koi near it away from a point behind them along its motion, so they dart the way the
+   * hand went. The koi's refractory time keeps a waving hand from startling them on every step.
+   */
+  function poke(s: Float32Array, n: number, x: number, y: number, vx: number, vy: number, k: number) {
+    if (!(spec.sdf(x, y) < -1)) return
+    const a = Math.max(0, Math.min(1, k))
+    rippleSplat(ripple, s, toRx(x), toRy(y), -.2 - .6 * a, .8 + .8 * a)
+    const sp = Math.sqrt(vx * vx + vy * vy)
+    if (sp < FLEE_SPEED) return
+    let hit = 0
+    for (let i = 0; i < K; i++) {
+      const c = chains[i], L = bodies[i].length, dx = s[c.X] - x, dy = s[c.Y] - y, r = .8 * L
+      if (dx * dx + dy * dy < r * r && startleKoi(ctx, s, i, s[c.X] - vx / sp * .5 * L, s[c.Y] - vy / sp * .5 * L, n)) hit++
+    }
+    if (hit) s[lay.G + G_CASC] = Math.max(0, CASCADE - hit)
+  }
+
   function step(s: Float32Array, n: number, inp: StepInput) {
     const ph = phaseSteps(n, start, len), t = n * dt, G = lay.G
     if (inp.live >= 0) for (let i = 0; i < K; i++) { before[2 * i] = s[chains[i].X]; before[2 * i + 1] = s[chains[i].Y] }
@@ -137,6 +158,8 @@ export function createKoiPond(spec: KoiPondSpec): KoiPond {
       s[G + G_STILL] = 0; s[G + G_PRESS] = -1; s[G + G_LURE] = 0
     }
     if (inp.kick) dropPellets(s, 72, 77, 6, 9, n)
+    const pk = inp.pokes
+    if (pk) for (let q = 0; q + POKE <= pk.length; q += POKE) poke(s, n, pk[q], pk[q + 1], pk[q + 2], pk[q + 3], pk[q + 4])
 
     // ── autopilot (loop phase) ──
     for (let k = 0; k < feeds.length; k++) if (ph === feeds[k].at) dropPellets(s, feeds[k].x, feeds[k].y, feeds[k].count, k, n)
