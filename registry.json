@@ -25,6 +25,11 @@
           "target": "lib/matrix/engine/context.ts"
         },
         {
+          "path": "src/engine/controlText.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/controlText.ts"
+        },
+        {
           "path": "src/engine/describe.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/describe.ts"

@@ -1,0 +1,2 @@
+engineering: First-load JS is back under the 150 kB budget: a card's accessible name loads `describe()` when the page is idle, and the control overlay takes its value text from its own small module.
+fix: RELOAD in the editor's "Changed in another tab" note forgets which frames had not drawn yet, as a page reload does, so the same version saved again by the other tab no longer shows the note a second time.
