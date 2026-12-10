@@ -1,0 +1,2 @@
+visitor: A new guide, Matrix in your AI app, walks through adding the Matrix MCP server to Claude, ChatGPT, Cursor, VS Code and more, with prompts to try.
+engineering: `docs/blog/mcp-server.md` guide (`/blog/mcp-server/`) with per-app setup checked against each vendor's docs, the HEARTBEAT board in `src/blog/cards.ts`, pulse art in `scripts/og-blog.ts`, and the hosted `/mcp` page and README now link to it.

@@ -21,6 +21,7 @@ const BOARDS: Record<string, () => Promise<Loaded>> = {
   squares: () => import('../widgets/boards/squares').then(m => ({ items: m.squaresBoard })),
   workshop: () => import('../widgets/boards/workshop').then(m => ({ items: m.workshopBoard, sources: m.workshopSources })),
   components: () => import('../widgets/boards/components').then(m => ({ items: m.componentsBoard })),
+  heartbeat: () => import('../widgets/boards/heartbeat').then(m => ({ items: m.heartbeatBoard })),
   live: () => import('../widgets/boards/live').then(m => ({ items: m.liveBoard, sources: m.liveSources })),
   // the quakes feed only: the ISS polls every 10 s, and a post's cards carry no data-card-id for its in-view pause
   world: () => import('../widgets/boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources.filter(s => s.id === 'quakes') })),
@@ -31,7 +32,7 @@ const CARD_BOARD: Record<string, keyof typeof BOARDS> = {
   'ir-ripple': 'ir', 'ir-dial': 'ir', 'gpu-plasma': 'gpu',
   'pond-koi': 'pond', 'pond-jelly': 'pond', 'pond-marble': 'pond', 'pond-plankton': 'pond', 'light-torch': 'light', 'sq-stack': 'squares', 'sq-teletext': 'squares',
   'mat-frost': 'workshop', 'mat-kintsugi': 'workshop', 'mat-fold': 'workshop',
-  'ui-knob': 'components',
+  'ui-knob': 'components', 'hb-agent': 'heartbeat',
   'live-weather': 'live', 'live-contribs': 'live', 'live-aurora': 'live', 'world-quakes': 'world',
 }
 

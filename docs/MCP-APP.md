@@ -4,7 +4,7 @@ The P4 "Agent Heartbeat" card shipped as an MCP App: an agent calls `set_agent_s
 
 ## Hosted endpoint (`https://matrix.reactopia.me/mcp`)
 
-The same server runs on the site, so any MCP client can add it by URL. Setup per app is in the README (› Use it from an AI app). It is listed in the MCP Registry as `io.github.YashM20/dot-matrix` from [`server.json`](../server.json).
+The same server runs on the site, so any MCP client can add it by URL. Setup per app is the guide [Matrix in your AI app](blog/mcp-server.md) (`/blog/mcp-server/`), with a short table in the README. It is listed in the MCP Registry as `io.github.YashM20/dot-matrix` from [`server.json`](../server.json).
 
 - **Transport:** Streamable HTTP, stateless. `mcp/src/http.ts` wraps the SDK's `createMcpHandler`, which serves 2026-07-28 clients and, through its stateless fallback, 2025-era ones. Each request gets a fresh `createServer({ remote: true })`, so `describe_board({ id: 'hb-live' })` always reads the default state there.
 - **Tools:** `set_agent_state`, `describe_board`, `render_card` (px ≤ 2), `score_card` (no like/kill history), `refine_card` (rounds ≤ 4). `record_verdict` and `push_to_device` are local only. The heartbeat card resource is served inline as on stdio.

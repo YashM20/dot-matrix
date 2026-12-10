@@ -34,6 +34,8 @@ export const ALL_POSTS: readonly PostInfo[] = [
   // the CI speed work (#544, #554); the MICRO UI timer for wall time
   { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'timer', kind: 'md', date: '2026-12-09' },
   { slug: 'shadcn-registry', title: 'Matrix cards for shadcn', dek: 'Install the dot cards and controls from the @matrix registry into a React app, then wire their data and input.', reader: 'React developers', thumb: 'ui-knob', kind: 'md', date: '2026-12-09', guide: true },
+  // the hosted MCP server (/mcp, PR #624): setup per app, the tools, limits, running it locally
+  { slug: 'mcp-server', title: 'Matrix in your AI app', dek: 'Add the Matrix MCP server to Claude, ChatGPT, Cursor or VS Code, then ask the model to draw, score and fix dot cards.', reader: 'Anyone with an AI app', thumb: 'hb-agent', kind: 'md', date: '2026-12-09', guide: true },
   // the LIVE and WORLD boards' data (#619): sources, polling, fallbacks and how numbers become dots
   { slug: 'live-data', title: 'How the live cards get their data', dek: 'Where the weather, aurora, GitHub and earthquake cards get their numbers, how often they ask, what they show offline and how a number becomes dots.', thumb: 'live-aurora', kind: 'md', date: '2026-12-09', guide: true, boards: ['live', 'world'] },
 ]
@@ -44,7 +46,7 @@ export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(
 export const FLAGGED_POSTS: readonly string[] = ALL_POSTS.filter(p => p.flag).map(p => p.slug)
 /** The reading order behind each post's "next read" link (#540): a post links to the next one shown in this build, and
  * the last back to the first. */
-export const READ_NEXT: readonly string[] = [ESSAY_SLUG, 'build-your-own-dot-engine', 'a-tiny-language-for-dots', 'living-matter', 'field-ir-cookbook', 'make-your-first-card', 'shadcn-registry', 'behind-the-boards', 'live-data', 'faster-ci']
+export const READ_NEXT: readonly string[] = [ESSAY_SLUG, 'build-your-own-dot-engine', 'a-tiny-language-for-dots', 'living-matter', 'field-ir-cookbook', 'make-your-first-card', 'shadcn-registry', 'mcp-server', 'behind-the-boards', 'live-data', 'faster-ci']
 /** The post to read after `slug`, from `READ_NEXT` and the posts this build shows; undefined when there is no other. */
 export function nextRead(slug: string, posts: readonly PostInfo[] = POSTS): PostInfo | undefined {
   const order = READ_NEXT.map(s => posts.find(p => p.slug === s)).filter((p): p is PostInfo => !!p && p.slug !== slug)
