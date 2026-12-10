@@ -690,7 +690,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
 - Fuse cells with `Layer.join`, never with rects drawn outside the pipeline. The accent joins only with `join.accent`.
 - Auto-select Canvas rendering for any widget exceeding ~2,000 dots or requiring animation; keep SVG for static, sparse, copy-paste-friendly widgets.
 - Animate on the shared clock at 12 fps by default (30 while a card is engaged or under reduced motion). A card that needs more declares `fps` on its preset; on a phone (coarse pointer, save-data, or ≤ 4 cores) it runs at max(12, round(fps / 2)) and never above its own rate (`cardFps`, `src/widgets/fps.ts`). Step motion by time, not by frame, so it reads the same at any rate; goldens sample fixed t and never see `fps`.
-- Under reduced motion an animated card holds one still frame (`ctx.reducedMotion`, t = 0). One exception: a game that keeps time declares `playing` on its preset (ARCADE's KNOCK, HOPLINE and PINBALL, CREST and LOCK-ON on LEVELS). So does FRAMES' SUMMER CROSSING for a train the visitor calls (#458), MOSAIC's X-RAY BELT for the one bag a press runs on (#461), OPTICS' VIEWFINDER for its shutter's wipe (#459), KINETIC's CROWD for a wave the visitor sends across the stand (#460), DESK's PRINTER for a receipt the visitor asks for (#464), DEPARTURES' LIFT while the car answers a call the visitor made (#534), CHARTS' GALTON for a ball the visitor drops (#531), and PHYSICS' WIND TUNNEL for a puff of smoke until its front has crossed the card (#530). Once a press starts or resumes a game, its card runs the clock until the game ends, the card leaves view or the page is hidden, with `ctx.playing` set beside `ctx.reducedMotion` so the rest of the card (focus rings, decoration) still holds still. Then it is a still again (#495).
+- Under reduced motion an animated card holds one still frame (`ctx.reducedMotion`, t = 0). One exception: a game that keeps time declares `playing` on its preset (ARCADE's KNOCK, HOPLINE and PINBALL; CREST, LOCK-ON, STACK and LANDER on LEVELS). So does FRAMES' SUMMER CROSSING for a train the visitor calls (#458), MOSAIC's X-RAY BELT for the one bag a press runs on (#461), OPTICS' VIEWFINDER for its shutter's wipe (#459), KINETIC's CROWD for a wave the visitor sends across the stand (#460), DESK's PRINTER for a receipt the visitor asks for (#464), DEPARTURES' LIFT while the car answers a call the visitor made (#534), CHARTS' GALTON for a ball the visitor drops (#531), and PHYSICS' WIND TUNNEL for a puff of smoke until its front has crossed the card (#530). Once a press starts or resumes a game, its card runs the clock until the game ends, the card leaves view or the page is hidden, with `ctx.playing` set beside `ctx.reducedMotion` so the rest of the card (focus rings, decoration) still holds still. Then it is a still again (#495).
   Cards that declare a rate:
 
   | Card | `fps` | Why |
@@ -704,6 +704,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `pond-marble` | 20 | koi comb the ink at ~11 cells/s, about half a cell a frame; 12 on a phone |
   | `pond-plankton` | 18 | the Lenia world steps at 90 Hz, so 5 steps a frame; a burst opens at ~20 cells/s; 12 on a phone |
   | `pond-turing` | 18 | the hatchling swims in and the grown fish swims off at up to ~35 cells/s, about 2 cells a frame; the skin steps at 36 Hz, so 2 steps a frame; 12 on a phone |
+  | `pond-waterfall` | 10 | the loop steps every 100 ms (8 frames, #634): at 10 (phones too) each frame gets exactly one tick, so the beat stays even, and about 14,350 dots a frame cost half of 20 |
   | `mirror-pond` | 30 | the koi pond scene: swimming koi stutter at 12, and camera ripples follow a moving hand; 15 on a phone |
   | `sc-lathe` | 12 | each frame sphere-traces the scene on the CPU; the sun moves slowly, so 12 is smooth and keeps the cost down; declared for the record |
   | `sc-twist` | 12 | the twist and the ring move slowly; capped at the default rate because every frame is sphere-traced on the CPU |
@@ -716,6 +717,8 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `face-curious` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-sleepy` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-pip` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-grump` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-bobble` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the head's 1.5 Hz spring and the eye roll need the extra frames; 12 on a phone |
   | `frames-rain` | 15 | a sliding drop moves up to ~48 cells/s, about 3 cells a frame at 15; every frame repaints the glass on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-city` | 15 | the fastest thing is the westbound traffic at ~33 cells/s, about 2 cells a frame at 15; every frame repaints the city on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-crossing` | 15 | the train passes at ~120 cells/s and strobes its windows frame by frame; the still part of the frame is cached per step of the light, so 15 keeps the cost down; 12 on a phone |
@@ -725,10 +728,13 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `mo-toast` | 24 | a toast rises 12 cells in .35 s and the error shakes for .35 s; at 12 the shake is two frames; 12 on a phone |
   | `mo-pull` | 24 | the release springs back with one overshoot in about .3 s; at 12 the overshoot is lost; 12 on a phone |
   | `mo-typing` | 24 | the typing dots wave at 1.6 Hz on 3-cell lifts; at 12 the wave stutters; 12 on a phone |
+  | `mo-voice` | 24 | icon dots fly up to ~13 cells in about half a second; at 12 a flight is six frames and the paths read as jumps; 12 on a phone |
   | `arc-knock` | 30 | the game steps at 60 Hz and judges a knock to the step; at 12 a beat's swell lasts one frame; 15 on a phone |
   | `lv-crest` | 60 | a driving game: the rover crosses up to ~135 cells/s at top speed, over 2 cells a frame even at 60; the sim steps at 60 Hz, so each frame draws one step; a frame costs under 2 ms; 30 on a phone |
   | `chart-galton` | 30 | a ball hops a peg row in 0.12 s and falls into its bin at up to ~150 cells/s; at 12 a hop is under two frames and the bounce is lost; 15 on a phone |
   | `lv-lock` | 30 | the reticle rides a spring and the lock clicks every 0.3 s; at 12 a click can fall between frames; 15 on a phone |
+  | `lv-stack` | 30 | the red row slides up to 16 lattice columns (96 cells) a second; at 12 it skips 8 cells a frame and a drop looks early or late; 15 on a phone |
+  | `lv-lander` | 30 | a burn lasts 14 sim steps (0.23 s); at 12 the flame shows on two or three frames; 15 on a phone |
   | `phys-tunnel` | 30 | the smoke marches about 22 cells a second and the eddies turn; at 12 a dot jumps 2 cells a frame and the lines flicker; 15 on a phone |
   | `arc-hopline` | 30 | the track scrolls up to 24 lattice cells a second, under one cell a frame at 30; 15 on a phone |
   | `arc-pinball` | 60 | a pinball table: the ball moves up to ~440 cells/s, about 7 cells a frame even at 60; the sim steps at 60 Hz with swept substeps, so each frame draws one step; 30 on a phone |

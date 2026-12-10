@@ -24,6 +24,9 @@ export const cardTry: Readonly<Record<string, string>> = {
   'ui-text-field': 'Tap the right half of the field to type the next letter of DOT/480 NODE and the left half to delete one. The counter under it counts the letters up to 12.',
   'ui-chips': 'Tap any of the four filter chips to switch it on or off. The count in the corner says how many are active. Space or Enter flips a focused chip.',
   'ui-toast': 'Tap the × on the newest toast. It slides out to the right and the older toast rises into its place. Tap the × again to bring the toast back.',
+  'ui-range': 'Drag the upper pin to set the top of the price range and the lower pin to set the bottom. A dragged pin stops at the other one. Up and Down switch pins, Left and Right move one.',
+  'ui-select': 'Tap the box to open the list of units, then tap one to pick it and close the list. The big number shows 100 km/h in that unit. The arrow keys change the unit too.',
+  'ui-date': 'Tap or drag across the days to move the ring. The arrows at the top step through the months of 2026. The arrow keys move the ring one day at a time.',
 
   // ── INSTRUMENT ──
   'inst-cutoff': 'Press the knob and drag right or up to open the filter, left or down to close it. It clicks through 25 detents and reads out in Hz. On the board, turn SOUND on to hear it.',
@@ -73,6 +76,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mo-pull': 'Tap the card, or press Enter on it, to pull the chat list down again. Let the loop run to see the ring spin and the new chat arrive.',
   'mo-typing': 'Tap the card, or press Enter on it, to start the exchange again. The three dots wave while the other side types, then the bubble opens into the reply.',
   'mo-send': 'Tap the card, or press Enter on it, to send the reply again. Watch it fly into a bubble and step through sending, sent and read.',
+  'mo-voice': 'Tap the card, or press Enter on it, to play the note again. Watch the play icon’s dots fly into pause, gather into replay at the end, then settle back into play.',
 
   // ── POND ── (the whole pond is one press target: Enter or Space kicks it, and on touch a sideways drag or a hold grabs it)
   'pond-koi': 'Tap the water to drop food and the nearby koi startle, then come to eat. Hold a press to lure them, or keep the pointer still to make them curious. DOTS and TYPE in the label row switch the glyphs.',
@@ -98,6 +102,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   'face-curious': 'Move the pointer and the face tilts its head to watch you. Tap it, or press Enter on it, and it looks surprised.',
   'face-sleepy': 'Tap the face, or press Enter on it, and it jolts awake and yawns. At night it falls asleep, and a tap wakes it for a few seconds.',
   'face-pip': 'Move the pointer and Pip’s big eyes follow it. Tap Pip, or press Enter, and the bear laughs.',
+  'face-grump': 'Move the pointer and Grump watches you from the corner of its eye. Tap it, or press Enter, and it scowls and turns away, then peeks back.',
+  'face-bobble': 'Move the pointer and Bobble cocks its whole head to follow it. Tap it, or press Enter, and the head wobbles on its spring and the eyes roll.',
 
   // ── ARCADE ── (each game plays itself until your first press; best scores stay on this device)
   'arc-knock': 'Listen while the machine knocks a bar round the ring of eight pads. When the middle says YOU, press the card, Space or Enter on each beat to knock the pattern back.',
@@ -124,6 +130,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   // ── LEVELS ──
   'lv-crest': 'Press the right half of the card for gas and the left half to brake or reverse. Drive over the hills without flipping or running out of fuel. On this page, Up or W is gas and Down or S brakes.',
   'lv-lock': 'Steer the reticle with the pointer. Hold on a drone to lock on and let go to fire, or tap a drone to mark it and tap again to fire. On this page, W A S D steer and Space holds the lock.',
+  'lv-stack': 'Tap the card, or press Space or Enter, to drop the red row onto the tower. Line it up with the row below: anything past its ends falls off. Four perfect drops in a row win back a lost block.',
+  'lv-lander': 'Each tap, or Space or Enter, fires the engine for about a quarter of a second and uses one step of fuel. Touch down on the pad slower than 14 to land, and the next drop starts higher.',
 
   // ── LIVE, MIRROR, MOSAIC, OPTICS, SCOPE ──
   'live-aurora': 'Drag or tap along the strip at the bottom to pick a 3-hour slot from the last three days, and the curtain eases to that Kp. The arrow keys step one slot at a time and End jumps back to now.',

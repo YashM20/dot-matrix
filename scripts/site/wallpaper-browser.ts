@@ -3,6 +3,8 @@
  *  - mouse: a card row's MORE has "Make wallpaper"; it opens the maker as a modal dialog with the preview drawn;
  *  - the PNG at a phone preset (Pixel 9) downloads at exactly 1080 × 2424 (its IHDR); Pixel 9 and 1440p, dark and light,
  *    are kept for the PR (`home-<size>-<scheme>.png`);
+ *  - DOT GRID (#678) starts OFF: the backdrop above the card is one plain colour in the preview and in the PNG, the
+ *    same colour in both; ON, both show the unlit dots there (`home-pixel-dark-grid.png`);
  *  - a 4K PNG downloads at 3840 × 2160 within its budget (click to file);
  *  - VIDEO on MEDICAL MONITOR (a 2.8 s loop) downloads one whole loop: the file's duration is the loop's frames at
  *    the clip's fps (WebM where Chrome records it, else MP4 or GIF);
@@ -61,6 +63,18 @@ async function enter(p: Page) {
   await sleep(150)
 }
 const OPEN = `!!document.querySelector('dialog.wall-scrim:modal .wall-preview canvas[data-ready="1"]')`
+/** The backdrop above the card (the top tenth of the picture, clear of a MEDIUM card, which takes at most 70 % of the
+ * height, centred): its first pixel's RGB and how many of its pixels differ from it. */
+type Backdrop = { bg: number[]; off: number; n: number }
+const BACKDROP = `(img => { const c = document.createElement('canvas'); c.width = img.width; c.height = Math.max(1, Math.floor(img.height / 10))
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let off = 0
+  for (let i = 0; i < d.length; i += 4) if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2]) off++
+  return { bg: [d[0], d[1], d[2]], off, n: d.length / 4 } })`
+const previewBackdrop = (p: Page) => p.js<Backdrop>(`${BACKDROP}(document.querySelector('.wall-preview canvas'))`)
+/** The same, read off a downloaded PNG (decoded by the page, as a browser shows it). */
+const fileBackdrop = (p: Page, file: string) => p.js<Backdrop>(`(async () => { const i = new Image(); i.src = ${JSON.stringify(`data:image/png;base64,${readFileSync(file).toString('base64')}`)}
+  await i.decode(); return ${BACKDROP}(i) })()`, 20_000)
+const checked = (p: Page, group: string) => p.js<string>(`[...document.querySelectorAll('.wall [role=radiogroup][aria-label=${JSON.stringify(group)}] [role=radio]')].find(b => b.getAttribute('aria-checked') === 'true')?.textContent ?? ''`)
 /** The newest file Chrome finished in the download folder (it names them by guid). */
 function newest(after: number): string | undefined {
   const files = readdirSync(DL).filter(f => !f.endsWith('.crdownload')).map(f => ({ f, t: statSync(join(DL, f)).mtimeMs })).filter(x => x.t >= after).sort((a, b) => b.t - a.t)
@@ -112,7 +126,23 @@ try {
   const phoneDims = phone.file ? ihdr(phone.file) : undefined
   assert('wallpaper: the Pixel 9 PNG downloads at exactly 1080 × 2424', !!phoneDims?.png && phoneDims.w === 1080 && phoneDims.h === 2424 && phone.info?.kind === 'png',
     JSON.stringify({ phoneDims, info: phone.info, downloads: p.downloads }))
-  // the PR's downloads: a phone and a screen, dark and light (the empty grid shows in both)
+
+  // DOT GRID: off by default, a plain backdrop in the preview and the PNG alike; on, the unlit dots in both
+  {
+    const startsOff = await checked(p, 'Dot grid')
+    const plainPreview = await previewBackdrop(p), plainFile = phone.file ? await fileBackdrop(p, phone.file) : undefined
+    await radio(p, 'Dot grid', 'ON')
+    await sleep(400)
+    const gridPreview = await previewBackdrop(p), grid = await download(p, Date.now() - 1000), gridFile = grid.file ? await fileBackdrop(p, grid.file) : undefined
+    if (grid.file) copyFileSync(grid.file, join(OUT, 'home-pixel-dark-grid.png'))
+    await radio(p, 'Dot grid', 'OFF')
+    await sleep(400)
+    assert('wallpaper: DOT GRID starts OFF: the backdrop is one plain colour in the preview and the PNG, the same in both; ON, both show the unlit dots',
+      startsOff === 'OFF' && plainPreview.off === 0 && plainFile?.off === 0 && plainPreview.bg.join() === plainFile.bg.join()
+      && gridPreview.off > 0 && !!gridFile && gridFile.off > 0 && (await checked(p, 'Dot grid')) === 'OFF',
+      JSON.stringify({ startsOff, plainPreview, plainFile, gridPreview, gridFile }))
+  }
+  // the PR's downloads: a phone and a screen, dark and light, on the plain backdrop
   for (const scheme of ['DARK', 'LIGHT']) for (const size of ['pixel', '1440p']) {
     await radio(p, 'Scheme', scheme)
     await setValue(p, '.wall-row select:not([data-autofocus])', size)

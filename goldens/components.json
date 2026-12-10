@@ -139,6 +139,27 @@
     "hash": "1cf00d91",
     "dots": 645
    }
+  },
+  "ui-range": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "0e67222c",
+    "dots": 585
+   }
+  },
+  "ui-select": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "c165577e",
+    "dots": 532
+   }
+  },
+  "ui-date": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "0862b46b",
+    "dots": 1129
+   }
   }
  }
 }

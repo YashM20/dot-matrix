@@ -4,6 +4,9 @@
  *    lattice of whole-px cells, nothing drawn off the edges;
  *  - the empty grid shows: an opaque `dotFaint` dot on every cell, the card's too (none under a big card dot), at least
  *    1.35:1 on the surface and `2 × EMPTY_R` of the pitch wide, in both schemes and every accent;
+ *  - DOT GRID (#678): off, nothing but the card's own dots on its surface colour (no pattern, every dot over the card's
+ *    cells), the same card dots as with it on; on, the output is the one from before the toggle, dot for dot (pinned
+ *    fingerprints of a fixed card);
  *  - a typed custom size is made safe (whole, even, 240 to 7680 px a side, at most 4096² px);
  *  - a 4K wallpaper's frame samples within its budget (the PNG's encode is the browser's: scripts/site/wallpaper-browser.ts);
  *  - the video is a whole loop: a card with a known period gets a whole number of periods, its last frame leads back
@@ -94,6 +97,42 @@ export async function wallpaperChecks(assert: Assert) {
     }
     assert(`wallpaper: the empty grid shows in both schemes and every accent: opaque dotFaint at ≥ ${MIN_EMPTY}:1 on the surface, at least ${2 * EMPTY_R} of the pitch wide, on every cell but those under a big card dot`,
       !bad.length, `${bad.slice(0, 3).join('; ')} (lowest ${lowest.toFixed(2)}:1)`)
+  }
+
+  // ── DOT GRID (#678) ──
+  {
+    // on: today's output, pinned. A fixed card (not a catalogue one, which may change) with big dots, so the cleared
+    // cells under them count too; two sizes, two schemes. Fingerprints taken before the toggle existed.
+    const grid = { cols: 16, rows: 8, pitch: 4 }
+    const style = { shape: 'squircle', sizeMin: .2, sizeMax: 2.6, cornerRoundness: .1, opacityMode: 'fromValue', quantizeSteps: 5 } as const
+    const fixed: WallCard = { grid, style, data: {}, layers: ({ t }) => [{ field: (u, v) => (Math.abs(u - (t % 1)) < .2 ? 1 : v * .5) }] }
+    const PINNED = [
+      '288:1274732549 108:4253379569 156:1408117281', '1200:3906104917 108:3510980621 156:2486284669',
+      '288:887030981 108:3551996295 156:2474738135', '1200:1864275013 108:3025386727 156:748061239',
+    ]
+    const got: string[] = []
+    for (const theme of [dot480, wallTheme('light', 'signal')]) for (const size of [{ w: 640, h: 360 }, { w: 1080, h: 2400 }]) for (const look of [undefined, { grid: true }]) {
+      const src = wallSource(fixed, theme, planWall(grid, 4, size, FILLS.m), look), { back, card } = src.parts(.3)
+      got.push(`${frameSig(back)} ${frameSig(card)} ${frameSig(src.frame(.3))}${src.underlay ? '' : ' (no pattern)'}`)
+    }
+    assert('wallpaper: DOT GRID on draws what the maker drew before the toggle, dot for dot (and is what an unset look means)',
+      got.every((g, i) => g === PINNED[i >> 1]), got.filter((g, i) => g !== PINNED[i >> 1]).join(' | '))
+
+    // off: the card's dots alone on the surface, at every size the checks use, card shapes with big dots included
+    const bad: string[] = []
+    for (const [id, card] of [...cards, ['level-03', cardOf('level-03')] as const]) for (const size of [SIZES[0], SIZES.find(z => z.id === '1440p')!]) for (const s of SCHEMES) {
+      const theme = wallTheme(s, 'signal'), p = planWall(card.grid, card.grid.pitch ?? 4, size, FILLS.m), where = `${id}@${size.id}/${s}`
+      const off = wallSource(card, theme, p, { grid: false }), on = wallSource(card, theme, p, { grid: true })
+      const { back, card: own } = off.parts(1), drawn = off.frame(1), withGrid = on.frame(1)
+      if (back.length || off.underlay) bad.push(`${where}: ${back.length} backdrop dots${off.underlay ? ', a pattern' : ''}`)
+      if (off.background !== theme.surface || off.width !== size.w || off.height !== size.h) bad.push(`${where}: ${off.background} ${off.width}×${off.height}`)
+      if (frameSig(drawn) !== frameSig(own) || frameSig(own) !== frameSig(on.parts(1).card) || frameSig(withGrid.slice(withGrid.length - drawn.length)) !== frameSig(drawn)) bad.push(`${where}: the card's dots differ from the grid-on card`)
+      const out = drawn.find(d => d.x < p.x || d.y < p.y || d.x > p.x + p.cols * p.pitch || d.y > p.y + p.rows * p.pitch)
+      if (out) bad.push(`${where}: a dot outside the card at ${out.x},${out.y}`)
+      if (!Number.isInteger(p.pitch) || !Number.isInteger(p.x) || !Number.isInteger(p.y)) bad.push(`${where}: off whole px (${p.x},${p.y} pitch ${p.pitch})`)
+    }
+    assert('wallpaper: DOT GRID off draws only the card\'s own dots (the same as with it on, all over the card\'s cells) on its surface colour, on whole px, no pattern',
+      !bad.length, bad.slice(0, 4).join('; '))
   }
 
   // ── custom sizes ──
