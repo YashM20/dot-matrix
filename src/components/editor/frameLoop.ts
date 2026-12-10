@@ -9,6 +9,7 @@ import { drawFrame, drawPaste, isAnimated, whenLanded, type PasteCue } from './r
 import { frameChannel, type FrameChannel } from './remote'
 import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoomCache'
 import { selIds, type Guide } from './select'
+import { firingOf } from './machine'
 import { CUE_MS } from './phone'
 import { setEditor, getEditor, drew, type Camera } from './store'
 import { TEST_HOOKS } from '../../lib/testHooks'
@@ -22,7 +23,7 @@ import { reducedMotion } from '../../site/motion'
 declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number; cached?: number; held?: number } } }
 
 // ── render registry: one entry per mounted frame canvas ──────────────────────────────────────────
-/** What a frame canvas shows; `still`: it would look the same drawn again (no time, timeline or pointer), so cacheable. */
+/** What a frame canvas shows; `still`: it would look the same drawn again (no time, timeline, pointer or prototype transition), so cacheable. */
 interface Drawn { card: EditorFrame['card']; theme: string; k: number; state?: string; tl: boolean; t: number; still: boolean }
 interface Entry { canvas: HTMLCanvasElement; drawn?: Drawn; dirty: boolean; last: number; pointer?: { x: number; y: number; down: boolean }; broke?: boolean; remote: FrameChannel }
 const entries = new Map<string, Entry>()
@@ -93,7 +94,7 @@ export function useFrameLoop(phone: boolean) {
       raf = requestAnimationFrame(step)
       const s = getEditor(), d = s.h.present, c = s.cam, dpr = Math.min(2, window.devicePixelRatio || 1), dt = Math.min(.1, (now - lastTick) / 1000)
       lastTick = now
-      const selFrame = frameById(d, s.sel.frame), timeline = !!selFrame && s.right === 'animate' && (!phone || s.sheet === 'inspector')
+      const selFrame = frameById(d, s.sel.frame), timeline = !!selFrame && !s.proto && s.right === 'animate' && (!phone || s.sheet === 'inspector')
       if (timeline && s.play.playing) {
         const t = (s.play.t + dt) % selFrame!.card.timeline.length
         s.play.t = t
@@ -118,7 +119,7 @@ export function useFrameLoop(phone: boolean) {
         // an animated frame refreshes at full rate zoomed in, slower zoomed out or while zooming (zoomCache.ts)
         const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > refreshMs(c.z, pitch, zooming))
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
-        const o = { timeline: tl, t, state, pointer: e.pointer }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer }
+        const o = { timeline: tl, t, state, pointer: e.pointer }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer && !firingOf(f.id) }
         // a still frame drawn before at this card, theme, state and resolution: put its bitmap back instead of sampling
         const bits = shot.still ? cache.get(f.id, shot) : undefined
         if (bits) {
@@ -127,7 +128,7 @@ export function useFrameLoop(phone: boolean) {
           return 0
         }
         // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
-        if (many && p && !tl && !picked.has(f.id) && e.remote.ask(f, k, o)) {
+        if (many && p && !tl && !picked.has(f.id) && !firingOf(f.id) && e.remote.ask(f, k, o)) {
           stats.asked!++; delete stats.tl![f.id]
           e.drawn = shot; e.dirty = false; e.last = now
           return 0

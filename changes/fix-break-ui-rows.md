@@ -1,0 +1,1 @@
+engineering: The break-ui probe waits until every ALL row is built before it picks the card with the longest name. Rows come in batches since #650, so the probe read a row that had no name yet and failed on main.

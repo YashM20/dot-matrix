@@ -1,0 +1,66 @@
+/* Ambient mode (#667): one card over the whole screen. The card's own surface fills the screen, so a dark inset card
+   is dark edge to edge; its name strip and action bar are gone, and its dots sit at `--amb-w` wide (a whole-pixel pitch,
+   ./Ambient.tsx). The page under it is out of the layout while this is up, so its cards stop drawing. */
+:root[data-ambient] body > :not(.amb) {
+  display: none !important
+}
+
+.amb {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  background: var(--bg)
+}
+
+.amb--still,
+.amb--still .amb-leave {
+  cursor: none
+}
+
+.amb-card {
+  position: absolute;
+  inset: 0
+}
+
+.amb-card > .dot-card {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transition: none
+}
+
+.amb-card .dot-card-head,
+.amb-card .dot-card-bar {
+  display: none
+}
+
+/* the drawing inside is 100% of the body: the body is the card's dots, whole-pixel pitch wide */
+.amb-card .dot-card-body {
+  flex: none;
+  width: var(--amb-w);
+  min-height: 0;
+  overflow: visible
+}
+
+/* the whole screen is the way out: the card takes no input here */
+.amb-leave {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent
+}
+
+.amb-leave:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: -6px
+}

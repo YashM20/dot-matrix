@@ -13,6 +13,7 @@ import { OUTLINE, PRESS, at, circle, dimmed, glow, marching, rr, rrect, stadium,
 import { scrubber, switchTrack, type SwitchSpec } from '../dot-controls'
 import { dialArc, polar } from '../dials'
 import { divider } from '../captions'
+import { pickerCards } from './components-pickers'
 // the primitives live in components-kit.ts; other boards import them from there
 export { OUTLINE, PRESS, at, circle, dimmed, glow, marching, rr, rrect, stadium, states, ui, type Shape, type UiState } from './components-kit'
 
@@ -520,6 +521,6 @@ export const componentsBoard = [
   toggleCard, pillCard, sliderCard, iconButtonCard, statusDotCard,
   segmentedCard, steppedSliderCard, knobCard, stepperCard, checkCard,
   tabsCard, progressCard, loadersCard, keypadCard, textFieldCard,
-  chipsCard, toastCard,
+  chipsCard, toastCard, ...pickerCards,
 ]
 
