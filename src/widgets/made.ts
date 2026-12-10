@@ -52,6 +52,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'recorder': 'The time is the condensed face on a 2.45-cell lattice, each colon dot one big site. The waveform is 28 mirrored columns of dot sites that scroll 3 bars a second past a fixed playhead marked by a red dot.',
 
   // ── COMPONENTS ──
+  'ui-range': 'The rail is 31 dot sites 4 cells apart, brighter between the two ends. Each pin is one big dot 11 cells wide on a one-dot stem, above the rail or below it. The range on top is a hero numeral on a 1.8-cell lattice.',
+  'ui-select': 'The box is a dotted outline of 92 sites with a chevron of five dots. The unit name sits on a 1.3-cell lattice. Open, a second outline holds four rows. Closed, the speed below is a hero numeral on a 2.5-cell lattice.',
+  'ui-date': 'The month name sits on a 1.3-cell lattice. The year, the weekday letters and the day numbers are plain 5×7 text, with weekends a step dimmer. The chosen day gets a ring of 18 dot sites, and the chevrons are small triangles of dots.',
   'ui-status-dot': 'Online and busy are single dot sites 18 cells wide, one red and one grey, drawn as true circles. Away is a ring of 37 small dots with a radius of 7 cells. The captions are plain 5×7 text. Nothing moves.',
 
   // ── LIGHT ──
@@ -122,6 +125,8 @@ export const cardMade: Readonly<Record<string, string>> = {
   'lv-vault': 'The room is traced from boxes in an isometric view and worked out once per cell. Sun through one window leaves shadows of the crates and plinth. Nine dust motes drift down the beam, and the red gem sprite on a 1.3-cell lattice bobs one cell.',
   'lv-queen': 'The queen is a mirrored sprite on a lattice of 4 cells per dot, and her red eye lights the shell around it. The pupil follows your ship, and three columns of bullets fall at 20 cells a second.',
   'lv-void': 'The warp is 120 stars flying at you as streaks of dot sites that grow longer and brighter as they near, in three dot sizes by depth. The red hive waits at the centre inside a ring of 19 dim sites.',
+  'lv-stack': 'The tower sits on a 6-cell lattice, 13 columns across, and greys row by row below the top. The camera climbs in whole cells, the stars at a quarter of its pace and the spires behind at half. The game steps at 60 Hz.',
+  'lv-lander': 'The crater plain is a ray-cast floor, worked out once per cell, with each crater a bowl and a rim lit from the left. The lander is a shaded sprite on a 1.6-cell lattice, and its shadow tightens as it comes down.',
   'lv-surface': 'The far ridge scrolls 2 cells a second, the pines 6 and the ground 12, each in whole cells. The runner is a two-frame sprite on a 2-cell lattice that hops each crate. The moon is a lit sphere with two craters.',
 
   // ── DEPARTURES ──
@@ -194,6 +199,10 @@ export const cardMade: Readonly<Record<string, string>> = {
   'surface-browser': 'A one-minute countdown on the card’s own grid: a ring of 104 dot sites whose red arc is the time left, and M:SS in big dots. Every surface card reads the same board time, kept in step across tabs.',
   'surface-flipdisc': 'The one-minute timer drives a 28×14 flip-disc sign: 5×7 digits over a bar of the time left. A simulator flips the discs column by column with inertia, and each disc’s dot size shows its tilt in four steps.',
 
+  // ── FACES ──
+  'face-grump': 'A wide, boxy head lit as a halftone on dot sites 2.6 cells apart, the sun from the upper right by day and a dimmer moon at night. The brows are one row of dots slanted into a V. It blinks about every 7 seconds.',
+  'face-bobble': 'A round crown on a small chin, lit as a halftone on dot sites 2.6 cells apart. One lid sits lower and the grin is pulled to one side. A tap springs the head at 1.5 wobbles a second until it settles.',
+
   // ── WATCH ──
   'watch-steps': 'A ring of dot sites fills toward an 8,000-step goal, led by a big red dot. The total is a hero number on a 1.5-cell lattice. Underneath, 24 columns of dots give each hour’s steps, from a seeded day model that follows the clock.',
   'watch-analog': 'The hands are rows of dot sites at the device’s time, and the seconds hand sweeps round with a red tip. The 12, 3, 6 and 9 are hero numerals on a 1.3-cell lattice, inside a track of 48 minute dots.',
@@ -205,6 +214,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   // ── WORKSHOP ──
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
+
+  // ── MOTION ──
+  'mo-voice': 'Each icon is a hand-made 11×11 bitmap on a 3-cell pitch: play has 57 dots, pause 66 and replay 48. At each change the dots pair up for the least total squared distance, and the farthest leave first. The waveform has 23 bars, and the one playing now is red.',
 
   // ── POND ──
   'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',

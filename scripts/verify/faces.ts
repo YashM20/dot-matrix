@@ -1,23 +1,35 @@
 /**
  * FACES refine fixes (#255) for `pnpm verify`: each pins one fix so it can't come back.
  * Bright features (eyes, brows, lips, shut lines) are one dot size per frame, CURIOUS rests with an open "o" mouth
- * that keeps its sides, and SLEEPY's Z's sit on whole card cells at one lattice.
+ * that keeps its sides, and SLEEPY's Z's sit on whole card cells at one lattice. GRUMP and BOBBLE (#661) keep the
+ * board's rules: the blush only while a face reacts, no reaction under reduced motion, a reaction that settles.
  */
-import { facesBoard } from '../../src/widgets/boards/faces'
+import { facesBoard, faceCharacters, facePreset } from '../../src/widgets/boards/faces'
 import type { Layer } from '../../src/engine/types'
 import type { WidgetPreset } from '../../src/widgets/types'
 import { checker, type Assert } from '../lib/check'
 
 type Sited = Layer & { sites?: [number, number][]; size?: number; lattice?: number; origin?: [number, number] }
 const byId = (id: string) => facesBoard.find(p => p.id === id)!
-const at = (p: WidgetPreset, t: number, hour: number, poke = 0) => p.layers({ t, data: { ...p.defaults, hour, poke } }) as Sited[]
+const at = (p: WidgetPreset, t: number, hour: number, poke = 0, reducedMotion = false) =>
+  p.layers({ t, data: { ...p.defaults, hour, poke }, reducedMotion }) as Sited[]
+/** The same face with a memory of its own, never touched. */
+const fresh = (id: string) => facePreset(Object.values(faceCharacters).find(c => c.id === id)!)
+const red = (ls: Sited[]) => ls.filter(l => l.tone === 'active').reduce((n, l) => n + (l.sites?.length ?? 0), 0)
+/** A frame's signature: every site layer's sites, and the label row (the caption) sampled cell by cell. */
+const sig = (ls: Sited[]) => ls.map(l => {
+  if (l.sites) return `${l.tone}:${l.sites.map(s => s.join(',')).join(';')}`
+  const f = l.field as (u: number, v: number) => number, row: number[] = []
+  for (let y = 0; y < 10; y++) for (let x = 0; x < 144; x++) row.push(+(f((x + .5) / 143, (y + .5) / 143) > .5))
+  return `${l.tone}:${row.join('')}`
+}).join('|')
 /** The halftone's feature layer: `value` sites at the halftone size (the glints are a separate, smaller layer). */
 const features = (ls: Sited[]) => ls.find(l => l.tone === 'value' && l.sites && l.size === 2.5)
 
 export function facesChecks(assert: Assert) {
   // a stroke mixed full and half-size dots when the features shared the head's soft edges
   const mixed: string[] = []
-  for (const id of ['face-calm', 'face-curious', 'face-sleepy']) {
+  for (const id of ['face-calm', 'face-curious', 'face-sleepy', 'face-grump', 'face-bobble']) {
     const p = byId(id)
     // the tap lands at t = 1000, far past any smoke render's t, so this memory never leaks into another frame
     for (const [t, poke] of [[0, 0], [1.3, 0], [1000, 1], [1000.7, 1]] as const) {
@@ -45,6 +57,22 @@ export function facesChecks(assert: Assert) {
     for (const z of zs) if (z.lattice !== 2 || !z.origin!.every(Number.isInteger)) off.push(`t=${t}: lattice ${z.lattice} at ${z.origin}`)
   }
   assert('faces: SLEEPY Z\'s sit on whole card cells at a 2-cell lattice', !off.length, off.join('; '))
+
+  // the new faces (#661): red only mid-reaction, the reaction settles back to the untouched face, none under reduced motion
+  const rules: string[] = []
+  for (const id of ['face-grump', 'face-bobble']) {
+    const p = byId(id)
+    if (red(at(p, 0, 9.7)) || red(at(p, 1.3, 9.7))) rules.push(`${id}: red at rest`)
+    // tap at t = 2000 (far from other checks); 1.2 s in, the face blushes; 6 s on it is the same as a face never tapped
+    at(p, 2000, 9.7, 1)
+    if (!red(at(p, 2001.2, 9.7, 1))) rules.push(`${id}: no blush mid-reaction`)
+    const settled = sig(at(p, 2006, 9.7, 0)), untouched = sig(at(fresh(id), 2006, 9.7, 0))
+    if (settled !== untouched) rules.push(`${id}: still reacting 6 s after a tap`)
+    const r = fresh(id)
+    at(r, 3000, 9.7, 0, true); at(r, 3000.1, 9.7, 1, true)
+    if (red(at(r, 3001.2, 9.7, 1, true))) rules.push(`${id}: reacts under reduced motion`)
+  }
+  assert('faces: GRUMP and BOBBLE blush only while reacting, settle by themselves, and keep still under reduced motion', !rules.length, rules.join('; '))
 }
 
 // standalone: pnpm exec tsx scripts/verify/faces.ts
