@@ -19,8 +19,6 @@ import { checker } from '../lib/check'
 /** `file` + the loop header as written → why it may sample twice unpinned (the header, not a line number, so an edit
  * above it keeps the entry). */
 const ALLOW: Record<string, string> = {
-  // #640 wraps this loop in atPinnedClock; the entry goes once it lands (a stale entry is only reported)
-  'scripts/squares.ts for (const p of squaresBoard) for (const t of [0, 1.3]) {': 'the squares buffer check, pinned by #640',
   'scripts/charts.ts for (const p of chartsBoard) {': 'two separate reads of each card (its colours, its red pick), never compared to each other',
   'scripts/snap.ts const views = cards.map(c => {': 'the snap sheet draws a card at 1× and 3× side by side; nothing compares them',
   'scripts/verify/engine.ts for (const p of simBoard) sampleLayers(withChrome(p)({ t: T, data: {} }), p.grid, p.style, theme)': 'timing: the mount and the frames after it are timed, never compared',
