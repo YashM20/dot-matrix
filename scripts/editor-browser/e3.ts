@@ -119,7 +119,7 @@ export async function desktopE3(p: Page, h: Helpers) {
   await dbl(...(await at(8, 71)))
   const inA = await typingIn(), allSel = await p.js<boolean>(`!!document.querySelector('.ed-textsel')`)
   await p.cdp('Input.insertText', { text: 'yo' }); await sleep(300)
-  const yoSig = await h.lit(e.fid), live = await h.text('.ed-insp [data-focus="text"]') || await p.js<string>(`document.querySelector('.ed-insp [data-focus="text"]')?.value ?? ''`)
+  const yoSig = await h.lit(e.fid), live = await p.js<string>(`document.querySelector('.ed-insp [data-focus="text"]')?.value ?? ''`)
   await enter(CTRL)
   const yo = (await saved<Txt>(E3.text)).params.text, doneTyping = !(await typingIn()) && !(await p.js(`!!document.querySelector('.ed-caret, .ed-textsel')`))
   await undo()
@@ -158,6 +158,18 @@ export async function desktopE3(p: Page, h: Helpers) {
   const lines = (await saved<Txt>(E3.lines)).params.text
   await p.shot(join(out, 'desktop-06-e3-lines.png'))
   check('E3: a double-click selects the word under it, on either line of a text of two lines (not all of it); Esc keeps the text', boxes === 1 && w1 === 'AB XY\nEF' && w2 === 'AB CD\nG' && lines === 'AB CD\nEF', JSON.stringify({ boxes, w1, w2, lines }))
+  // DESIGN · TEXT is one textarea sized to the lines: joining the two lines and splitting them again keeps the same
+  // focused element and its caret (#33: switching to an input lost focus mid-typing)
+  const field = '.ed-insp [data-focus="text"]'
+  await p.js(`(() => { const el = document.querySelector('${field}'); el.dataset.probe = 'kept'; el.focus(); el.setSelectionRange(5, 6) })()`)
+  await p.cdp('Input.insertText', { text: ' ' }); await sleep(300)
+  const joined = await p.js<{ v: string; rows: number; same: boolean; at: number }>(`(() => { const el = document.activeElement; return { v: el?.value ?? '', rows: el?.rows ?? 0, same: el?.dataset.probe === 'kept', at: el?.selectionStart ?? -1 } })()`)
+  await enter(); await p.cdp('Input.insertText', { text: 'z' }); await sleep(300)
+  const split = await p.js<{ v: string; rows: number; same: boolean }>(`(() => { const el = document.activeElement; return { v: el?.value ?? '', rows: el?.rows ?? 0, same: el?.dataset.probe === 'kept' } })()`)
+  await h.blur()
+  let restored = ''
+  for (let i = 0; i < 3 && restored !== 'AB CD\nEF'; i++) { await undo(); restored = (await saved<Txt>(E3.lines)).params.text } // the field's edits coalesce
+  check('E3: DESIGN · TEXT keeps focus and caret while its text goes from two lines to one and back (one textarea, one row per line); undo restores it', joined.same && joined.v === 'AB CD EF' && joined.rows === 1 && joined.at === 6 && split.same && split.v === 'AB CD \nZEF' && split.rows === 2 && restored === 'AB CD\nEF', JSON.stringify({ joined, split, restored }))
 
   // the eyedropper: I, a click on the .6 ink; Alt-click while drawing on the full ink
   await click(...(await at(70, 10)))

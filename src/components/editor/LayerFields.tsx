@@ -20,11 +20,11 @@ export function TextFields({ l }: { l: TextLayer }) {
   const [gone, setGone] = useState({ id: l.id, note: '' })
   const type = (v: string) => { set({ text: typedText(v, true) }); setGone({ id: l.id, note: undrawnNote(foldText(v, true).dropped) }) }
   const note = gone.id === l.id ? gone.note : ''
-  // a text of several lines (Enter on the canvas adds one, #33) needs a textarea to keep them; one line stays an input
-  const rows = l.params.text.split('\n').length, common = { 'data-focus': 'text', value: l.params.text, maxLength: 64, autoCapitalize: 'characters', spellCheck: false, 'aria-describedby': note ? `undrawn-${l.id}` : undefined } as const
+  // always a textarea, sized to the text's lines (#33): one element, so typing never loses focus when a line comes or goes
+  const rows = Math.min(6, l.params.text.split('\n').length)
   return <Section title="TEXT" aside="drag it · double-click (tap when selected) to type on the canvas">
     <div className="ed-grid2">
-      <label className="ed-field ed-wide"><span>TEXT</span>{rows > 1 ? <textarea {...common} rows={Math.min(rows, 6)} onChange={e => type(e.target.value)} /> : <input {...common} onChange={e => type(e.target.value)} />}</label>
+      <label className="ed-field ed-wide"><span>TEXT</span><textarea data-focus="text" value={l.params.text} rows={rows} maxLength={64} autoCapitalize="characters" spellCheck={false} aria-describedby={note ? `undrawn-${l.id}` : undefined} onChange={e => type(e.target.value)} /></label>
       <Num label="COL" value={l.params.col} onChange={col => set({ col }, `col:${l.id}`)} />
       <Num label="ROW" value={l.params.row} onChange={row => set({ row }, `row:${l.id}`)} />
       <Pick label="ALIGN" value={l.params.align} options={['left', 'center', 'right'] as const} onChange={align => set({ align })} />

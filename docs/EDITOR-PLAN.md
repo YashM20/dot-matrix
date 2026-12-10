@@ -492,7 +492,8 @@ from the layer (the layer drag does it), handles for generator params and raster
 double-click (it selects all), and text typed in place across several lines (the 5×7 text is one line).
 
 #33 added three of them: a double-click selects a word (`wordAt`, `charAt`), text of several lines (`textLines.ts`;
-`textGeo` has a `lines` entry per line, `caretAt` takes the row; the in-place input is a textarea), and the arc
+`textGeo` has a `lines` entry per line, `caretAt` takes the row; the in-place input and DESIGN · TEXT are
+textareas, the field one row per line), and the arc
 start handle (`dragSiteHandle(…, 'start')`). Still left: dragging a ring's centre apart from the layer, and handles
 for generator params and raster windows. Checks: `scripts/editor/text.ts` (`pnpm verify` group `editor-text`).
 
