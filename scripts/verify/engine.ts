@@ -51,6 +51,9 @@ export async function engineChecks(assert: Assert) {
     assert('slider: quantized to step', drag(stepped, 10, 15, {}, { x: 44, y: 15 }).s === 4, String(drag(stepped, 10, 15, {}, { x: 44, y: 15 }).s))
     const vslider: Control = { key: 'v', kind: 'slider', orientation: 'vertical', box: [0, 0, 10, 100], label: 'V' }
     assert('vertical slider grows upwards', near(drag(vslider, 5, 25, {}, { x: 5, y: 25 }).v, .75))
+    // #652: a drag map reads the card's data at press (a select's list answers only while its menu is open)
+    const list: Control = { key: 'u', kind: 'segmented', options: 4, box: [0, 0, 10, 40], label: 'U', map: (_x, y, v, d = {}) => (d.open ? Math.floor(y / 10) : v) }
+    assert('map: gets the data at press', drag(list, 5, 25, { u: 0, open: 1 }, { x: 5, y: 25 }).u === 2 && drag(list, 5, 25, { u: 0, open: 0 }, { x: 5, y: 25 }).u === 0)
     assert('knob: drag up / right increases, relative to the value at press', near(drag(knob, 10, 50, { k: .5 }, { x: 10, y: 30 }).k, 1) && near(drag(knob, 10, 50, { k: .5 }, { x: 0, y: 50 }).k, .25) && drag(knob, 10, 50, { k: .5 }, { x: 10, y: 90 }).k === 0)
 
     const crank: Control = { key: 'c', kind: 'crank', box: [0, 0, 20, 20], label: 'C' }

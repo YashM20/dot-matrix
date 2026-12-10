@@ -9,7 +9,7 @@ export function RememberSheet({ onChoose }: { onChoose: (c: 'r' | 'o' | null) =>
   return <Modal className="lk-scrim" aria-labelledby="lk-sheet-title" aria-describedby="lk-sheet-body" onClose={() => onChoose(null)}>
     <div className="lk-sheet" tabIndex={-1} data-autofocus>
       <h2 id="lk-sheet-title">Remember this browser so your likes count fully?</h2>
-      <p id="lk-sheet-body">Remember sets one cookie, used only for likes. Just this once sets none, and your like counts a little less. You can forget this browser at any time. <a href="/privacy/#likes">How likes work</a></p>
+      <p id="lk-sheet-body">Remember sets one cookie, used only for likes. Just this once sets none, and your like counts a little less. You can forget this browser at any time. <a href="/privacy#likes">How likes work</a></p>
       <div className="lk-choices">
         <button type="button" className="btn" onClick={() => onChoose('r')}>Remember</button>
         <button type="button" className="btn" onClick={() => onChoose('o')}>Just this once</button>

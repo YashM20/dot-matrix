@@ -557,6 +557,12 @@ By NASA Langley Research Center.
 
 - Wind Tunnel (`phys-tunnel`), board `/physics/`: mood: smoke rolling up into vortices
 
+### [Waterfall in 8 frames](https://x.com/SolutionB2u)
+
+By solutionb.
+
+- Pond Waterfall (`pond-waterfall`), board `/pond/`: the steps and the 8-frame timing; drawn again in dots
+
 ### [WaveFunctionCollapse (2016)](https://github.com/mxgmn/WaveFunctionCollapse)
 
 By Maxim Gumin.

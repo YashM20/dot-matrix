@@ -16,6 +16,7 @@ import { CARD_SIZE_LABELS, CARD_SIZE_LINES, CARD_SIZES, setCardSize } from '../.
 import { POSTS, postPath } from '../../blog/posts'
 import { flag, setFlag } from '../../site/flags'
 import { assign } from '../../site/safe-url'
+import { openAmbient } from '../../site/ambient-open'
 import { analyticsState, setAnalytics } from '../../site/analytics/consent'
 import { toast } from '../xray/store'
 import { setPro } from '../../site/pro'
@@ -94,6 +95,9 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
   act('link', 'Copy deep link to this view', a => void a.copyLink(), '', 'share url clipboard')
   if (hoveredCard) act('link-card', `Copy deep link to ${hoveredCard}`, a => void a.copyLink(hoveredCard), '', 'share url clipboard card')
   act('wallpaper', hoveredCard ? `Make a wallpaper of ${hoveredCard}` : 'Make a wallpaper', a => a.wallpaper(hoveredCard), '', 'wallpaper background lock screen phone desktop 4k png video download export')
+  // ambient mode (#667): one card full screen, today's or the one under the pointer
+  if (flag('ambient')) act('ambient', 'Ambient: today\'s card, full screen', () => openAmbient(), '', 'ambient full screen daily today card screensaver leave on kiosk')
+  if (hoveredCard && flag('ambient')) act('ambient-hover', `Ambient: ${hoveredCard}, full screen`, () => openAmbient(hoveredCard), '', 'ambient full screen screensaver leave on kiosk')
   act('shell', 'Open the dot shell', a => a.openShell(), '`', 'terminal console cli')
   act('help', 'Help: every key and link, and the Pro switch', a => a.openHelp(), '?', 'help keys shortcuts keyboard url links pro')
   act('pro-on', 'Pro: on (engine rows and card ids in search)', () => { setPro(true); toast('pro on') }, '', 'pro mode power developer renderer worker fps ids')
