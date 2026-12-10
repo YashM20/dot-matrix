@@ -9,25 +9,12 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DotCanvas } from './DotCanvas'
 import type { DotStyle, GridConfig } from '../engine/types'
 import { textAt, textSize } from '../engine/layout'
+import { LINE, nameLines } from './dotNameLines'
 import { layer } from '../widgets/types'
 import { useThemeTokens } from '../site/theme/useTheme'
 
-/** One font row = one dot; two empty rows between lines. */
-const LINE = 9
 /** Quantized like every UI dot; radii are px, so they scale with the pitch (a full dot is ~84% of the pitch). */
 const STYLE: DotStyle = { shape: 'squircle', sizeMin: .12, sizeMax: .42, cornerRoundness: .25, opacityMode: 'fromValue', quantizeSteps: 5 }
-
-/** Greedy word wrap to `max` cells per line (a word longer than a line keeps its own line). */
-function wrap(text: string, max: number): string[] {
-  const lines: string[] = []
-  let cur = ''
-  for (const w of text.split(/\s+/).filter(Boolean)) {
-    const next = cur ? `${cur} ${w}` : w
-    if (cur && textSize(next)[0] > max) { lines.push(cur); cur = w } else cur = next
-  }
-  if (cur) lines.push(cur)
-  return lines.length ? lines : ['']
-}
 
 /** A board title is `NAME: what it is`: the name goes in dot type, the rest stays text beside it. */
 const splitTitle = (title: string): [string, string] => { const i = title.indexOf(': '); return i < 0 ? [title, ''] : [title.slice(0, i), title.slice(i + 2)] }
@@ -53,7 +40,7 @@ export function DotName({ text, pitch = 3, className = '' }: { text: string; pit
   }, [])
   const theme = useThemeTokens()
   const upper = text.toUpperCase()
-  const lines = useMemo(() => wrap(upper, width ? Math.max(6, Math.floor(width / pitch) - 1) : Infinity), [upper, width, pitch])
+  const lines = useMemo(() => nameLines(upper, width, pitch), [upper, width, pitch])
   const cols = Math.max(...lines.map(l => Math.ceil(textSize(l)[0]))) + 1
   const grid = useMemo<GridConfig>(() => ({ cols, rows: lines.length * LINE - 1, pitch }), [cols, lines.length, pitch])
   const layers = useMemo(() => { const l = lines.map((s, i) => layer(textAt(grid, s, 0, 1 + i * LINE), 'value')); return () => l }, [grid, lines])
