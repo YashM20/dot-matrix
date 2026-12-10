@@ -85,7 +85,7 @@ Pond-koi on a phone, Lighthouse's simulated LCP. Each before and after comes fro
 
 ## What's left
 
-Two of the ten runs after #635 were still slow: the timer page's first run at 3.40 s and pond-koi's at 3.63 s. The other eight came in at 0.91 s. Both slow ones were the first run of their page. We haven't found out why yet. Next we check the numbers on main's own Lighthouse runs and look at those first runs.
+Two of the ten runs after #635 were still slow: the timer page's first run at 3.40 s and pond-koi's at 3.63 s. The other eight came in at 0.91 s. Both slow ones were the first run of their page, and the cause was our CI test server. It compressed each file with brotli the first time a browser asked for it, which takes about a second on a 200 kB chunk. So the first run waited 0.9 s for the shared chunks, and every run after got them from the server's cache. Vercel serves its files already compressed, so visitors never paid that. [#645](https://github.com/YashM20/dot-matrix/pull/645) compresses every file before the first Lighthouse run.
 
 The copy only shows at 760 px and below, so a phone in landscape wider than that still waits for the script chain. Desktop never used the copy. Its LCP was already under a second (0.72 s on the timer page and 0.83 s on pond-koi after #621).
 
