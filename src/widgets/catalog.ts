@@ -240,6 +240,8 @@ export const catalog: readonly CatalogRow[] = [
   ['face-curious', '7vy41c10', 'faces'],
   ['face-sleepy', '653xvzq2', 'faces'],
   ['face-pip', 't3w5khed', 'faces'],
+  ['face-grump', 'yeda72f6', 'faces'],
+  ['face-bobble', 'p238z2y7', 'faces'],
   ['chart-bar', 'rdymnh37', 'charts'],
   ['chart-line', 'b4zdd85w', 'charts'],
   ['chart-area', 'acra9f81', 'charts'],

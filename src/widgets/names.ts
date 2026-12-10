@@ -238,6 +238,8 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "face-curious": ["Curious", "face character eyes control animated"],
   "face-sleepy": ["Sleepy", "face character sleep control animated"],
   "face-pip": ["Pip", "face character mascot control animated"],
+  "face-grump": ["Grump", "face character grumpy control animated"],
+  "face-bobble": ["Bobble", "face character bobblehead control animated"],
   "chart-bar": ["Bar Chart", "chart bar data readout control animated"],
   "chart-line": ["Line Chart", "chart line data readout control animated"],
   "chart-area": ["Area Chart", "chart area data readout control animated"],

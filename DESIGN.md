@@ -716,6 +716,8 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `face-curious` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-sleepy` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
   | `face-pip` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-grump` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the 90 ms saccades and the reactions need the extra frames; 12 on a phone |
+  | `face-bobble` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the head's 1.5 Hz spring and the eye roll need the extra frames; 12 on a phone |
   | `frames-rain` | 15 | a sliding drop moves up to ~48 cells/s, about 3 cells a frame at 15; every frame repaints the glass on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-city` | 15 | the fastest thing is the westbound traffic at ~33 cells/s, about 2 cells a frame at 15; every frame repaints the city on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-crossing` | 15 | the train passes at ~120 cells/s and strobes its windows frame by frame; the still part of the frame is cached per step of the light, so 15 keeps the cost down; 12 on a phone |

@@ -98,6 +98,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   'face-curious': 'Move the pointer and the face tilts its head to watch you. Tap it, or press Enter on it, and it looks surprised.',
   'face-sleepy': 'Tap the face, or press Enter on it, and it jolts awake and yawns. At night it falls asleep, and a tap wakes it for a few seconds.',
   'face-pip': 'Move the pointer and Pip’s big eyes follow it. Tap Pip, or press Enter, and the bear laughs.',
+  'face-grump': 'Move the pointer and Grump watches you from the corner of its eye. Tap it, or press Enter, and it scowls and turns away, then peeks back.',
+  'face-bobble': 'Move the pointer and Bobble cocks its whole head to follow it. Tap it, or press Enter, and the head wobbles on its spring and the eyes roll.',
 
   // ── ARCADE ── (each game plays itself until your first press; best scores stay on this device)
   'arc-knock': 'Listen while the machine knocks a bar round the ring of eight pads. When the middle says YOU, press the card, Space or Enter on each beat to knock the pattern back.',
