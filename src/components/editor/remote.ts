@@ -26,10 +26,11 @@ export interface FrameChannel {
 }
 
 /**
- * A worker channel for the frame canvas `canvas`. `landed()` runs when a worker frame is on the canvas; `refused()`
- * when the worker turned the frame down (it then draws on the main thread until its card changes).
+ * A worker channel for the frame canvas `canvas`. `landed(bitmap)` runs when a worker frame is on the canvas, with its
+ * bitmap when it is the newest frame asked; it returns true to keep that bitmap (it then owns it), else it is closed.
+ * `refused()` runs when the worker turned the frame down (it then draws on the main thread until its card changes).
  */
-export function frameChannel(canvas: HTMLCanvasElement, landed: () => void, refused: () => void): FrameChannel {
+export function frameChannel(canvas: HTMLCanvasElement, landed: (bitmap?: ImageBitmap) => boolean, refused: () => void): FrameChannel {
   let ch: RemoteFrames | null | undefined, sent: StudioCard | undefined, no: StudioCard | undefined, asked = 0, staleTo = 0
   const onFrame = (bitmap: ImageBitmap, token: number) => {
     if (token <= staleTo) { bitmap.close(); return }
@@ -38,8 +39,8 @@ export function frameChannel(canvas: HTMLCanvasElement, landed: () => void, refu
     if (canvas.height !== bitmap.height) canvas.height = bitmap.height
     const ctx = canvas.getContext('2d')
     if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bitmap, 0, 0) }
-    bitmap.close()
-    landed()
+    // the newest frame asked may be kept (a still frame's cached bitmap, zoomCache.ts); any other is closed here
+    if (!landed(token === asked ? bitmap : undefined)) bitmap.close()
   }
   const onError = (message: string) => {
     no = sent; sent = undefined

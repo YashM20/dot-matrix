@@ -91,7 +91,8 @@ const pairs = (() => {
 })()
 if (!pairs.length) { console.log(`lighthouse slice ${SLICE?.i}/${SLICE?.n}: no routes`); process.exit(0) }
 
-const server = opt('--base') ? undefined : await serveVercel(4319)
+// the routes to audit, compressed before the first run (scripts/site/serve.ts, #641: the first run paid for it)
+const server = opt('--base') ? undefined : await serveVercel(4319, pairs.map(p => p.route))
 const base = opt('--base') ?? server!.url
 
 interface Audit { id: string; title: string; score: number | null; scoreDisplayMode: string; displayValue?: string; numericValue?: number }

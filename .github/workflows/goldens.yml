@@ -43,28 +43,10 @@ jobs:
       - name: Check the branch
         run: git ls-remote --exit-code --heads origin "refs/heads/$BRANCH" > /dev/null || { echo "::error::no branch '$BRANCH' in $GITHUB_REPOSITORY"; exit 1; }
 
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-
-      - name: Restore node_modules
-        id: nm
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules
-          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
-
+      # node_modules from main's cache entry, or an install on a miss. This run is on main but checks out a work
+      # branch, so the setup action saves neither cache: the branch's install must not land in main's entry (#563).
       - uses: ./.github/actions/setup
-        if: steps.nm.outputs.cache-hit != 'true'
         timeout-minutes: 3
-
-      - name: Save node_modules
-        if: steps.nm.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: node_modules
-          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Regenerate
         timeout-minutes: 3

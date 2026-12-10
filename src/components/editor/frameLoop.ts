@@ -5,8 +5,9 @@
  */
 import { useEffect, useRef } from 'react'
 import { frameById, frameSize, pitchOf, type EditorFrame } from './doc'
-import { drawFrame, drawPaste, isAnimated, resolutionFor, whenLanded, type PasteCue } from './render'
+import { drawFrame, drawPaste, isAnimated, whenLanded, type PasteCue } from './render'
 import { frameChannel, type FrameChannel } from './remote'
+import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoomCache'
 import { selIds, type Guide } from './select'
 import { firingOf } from './machine'
 import { CUE_MS } from './phone'
@@ -17,13 +18,17 @@ import { reducedMotion } from '../../site/motion'
 /** Probe hooks (scripts/editor-browser.ts): draw stats, the selected frame id and every selected id. */
 /** Render stats for the browser probes. `tl`: the timeline t each frame last drew at while ANIMATE previews it, so a
  *  probe can wait for the scrubbed frame itself instead of sleeping. `asked` / `landed`: frames asked of the sample
- *  worker and frames it drew (#19). */
-declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number } } }
+ *  worker and frames it drew (#19). `cached`: still frames put back from a cached bitmap; `held`: frames on screen that
+ *  showed another resolution than the zoom wants as this tick began (held while zooming; 0 once it settled and they redrew). */
+declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number; cached?: number; held?: number } } }
 
 // ── render registry: one entry per mounted frame canvas ──────────────────────────────────────────
-interface Drawn { card: EditorFrame['card']; theme: string; k: number; state?: string; tl: boolean; t: number }
+/** What a frame canvas shows; `still`: it would look the same drawn again (no time, timeline or pointer), so cacheable. */
+interface Drawn { card: EditorFrame['card']; theme: string; k: number; state?: string; tl: boolean; t: number; still: boolean }
 interface Entry { canvas: HTMLCanvasElement; drawn?: Drawn; dirty: boolean; last: number; pointer?: { x: number; y: number; down: boolean }; broke?: boolean; remote: FrameChannel }
 const entries = new Map<string, Entry>()
+/** Still frames' finished drawings, by frame id and card version (zoomCache.ts, #19). */
+const cache = bitmapCache()
 /**
  * Frames (not hidden) a document needs before its frames go to the sample worker (#19). Below it the main thread draws
  * them as before: a few frames are cheap here, and the worker would start, load the studio and its boards and sample on
@@ -47,10 +52,17 @@ const animates = (c: EditorFrame['card']) => { try { return isAnimated(c) } catc
 
 /** A frame's canvas joins the registry while it is mounted (Canvas.tsx `FrameView`); the cleanup takes it out. */
 export function registerFrame(id: string, canvas: HTMLCanvasElement): () => void {
-  // a worker frame on the canvas counts as drawn (autosave may write it); a refused one draws here next tick
-  const remote = frameChannel(canvas, () => { liveStats.landed = (liveStats.landed ?? 0) + 1; drew(id) }, () => markDirty(id))
+  // a worker frame on the canvas counts as drawn (autosave may write it); a refused one draws here next tick. The newest
+  // one asked of a still frame is kept as its cached bitmap.
+  const remote = frameChannel(canvas, bitmap => {
+    liveStats.landed = (liveStats.landed ?? 0) + 1; drew(id)
+    const p = entries.get(id)?.drawn
+    if (!bitmap || !p?.still) return false
+    cache.put(id, p, bitmap)
+    return true
+  }, () => markDirty(id))
   entries.set(id, { canvas, dirty: true, last: 0, remote })
-  return () => { remote.dispose(); entries.delete(id) }
+  return () => { remote.dispose(); entries.delete(id); cache.forget(id) }
 }
 
 /** `fn()`, or `fallback` when it throws. Outside the component: the compiler can't yet lower the render loop's try/catch. */
@@ -74,8 +86,8 @@ export function useFrameLoop(phone: boolean) {
   const glow = useRef<{ x: number; y: number } | undefined>(undefined), cue = useRef<Cue | undefined>(undefined)
   useEffect(() => {
     let raf = 0, lastCam: Camera | undefined, lastVp = '', lastPublish = 0, lastTick = performance.now()
-    const wall0 = performance.now(), still = reducedMotion()
-    const stats: NonNullable<Window["__editor"]> = { frames: 0, drawn: 0, maxMs: 0, lastMs: 0, tl: {}, asked: 0, landed: 0 }
+    const wall0 = performance.now(), still = reducedMotion(), zoomingAt = zoomWatch()
+    const stats: NonNullable<Window["__editor"]> = { frames: 0, drawn: 0, maxMs: 0, lastMs: 0, tl: {}, asked: 0, landed: 0, cached: 0, held: 0 }
     liveStats = stats
     if (TEST_HOOKS) window.__editor = stats
     const step = (now: number) => {
@@ -88,8 +100,10 @@ export function useFrameLoop(phone: boolean) {
         s.play.t = t
         if (now - lastPublish > 66) { lastPublish = now; setEditor({ play: { t, playing: true } }) }
       }
+      // while the zoom moves, frames keep their resolution and the browser scales them; they re-sample once it settles
+      const zooming = zoomingAt(now, c.z)
       // each frame through `guarded` (a module function): the compiler can't yet lower this loop's try/catch in place
-      let budget = 0
+      let budget = 0, held = 0
       // the selected frames draw here, so an edit shows this tick; the others may go to the sample worker (#19)
       const picked = new Set([s.sel.frame, ...selIds(s.sel)]), many = d.frames.filter(f => !f.hidden).length >= WORKER_MIN_FRAMES
       for (const f of d.frames) budget += guarded(() => {
@@ -98,15 +112,25 @@ export function useFrameLoop(phone: boolean) {
         if (!e || f.hidden) return 0
         const { w, h } = frameSize(f), x0 = f.x * c.z + c.x, y0 = f.y * c.z + c.y
         if (x0 > s.vp.w || y0 > s.vp.h || x0 + w * c.z < 0 || y0 + h * c.z < 0) return 0
-        const k = resolutionFor(c.z, dpr, w, h), tl = timeline && f.id === selFrame!.id, anim = !still && animates(f.card)
-        const t = tl ? s.play.t : anim ? (now - wall0) / 1000 : 0, state = s.preview[f.id], p = e.drawn
-        const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > 33)
+        const pitch = pitchOf(f.card), want = frameK(c.z, dpr, w, h, pitch), p = e.drawn, k = zooming && p ? p.k : want
+        if (p && p.k !== want) held++ // showing another resolution than this zoom wants (held, or not redrawn yet)
+        const tl = timeline && f.id === selFrame!.id, anim = !still && animates(f.card)
+        const t = tl ? s.play.t : anim ? (now - wall0) / 1000 : 0, state = s.preview[f.id]
+        // an animated frame refreshes at full rate zoomed in, slower zoomed out or while zooming (zoomCache.ts)
+        const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > refreshMs(c.z, pitch, zooming))
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
-        const o = { timeline: tl, t, state, pointer: e.pointer }
+        const o = { timeline: tl, t, state, pointer: e.pointer }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer }
+        // a still frame drawn before at this card, theme, state and resolution: put its bitmap back instead of sampling
+        const bits = shot.still ? cache.get(f.id, shot) : undefined
+        if (bits) {
+          e.remote.local(); blit(e.canvas, bits); drew(f.id); stats.cached!++; delete stats.tl![f.id]
+          e.drawn = shot; e.dirty = false; e.last = now; e.broke = false
+          return 0
+        }
         // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
         if (many && p && !tl && !picked.has(f.id) && !firingOf(f.id) && e.remote.ask(f, k, o)) {
           stats.asked!++; delete stats.tl![f.id]
-          e.drawn = { card: f.card, theme: f.theme, k, state, tl, t }; e.dirty = false; e.last = now
+          e.drawn = shot; e.dirty = false; e.last = now
           return 0
         }
         e.remote.local()
@@ -114,13 +138,16 @@ export function useFrameLoop(phone: boolean) {
         // a frame that breaks draws empty and says so once; one that drew may be autosaved (an import is held until then)
         if (error === undefined) { e.broke = false; if (!pending) drew(f.id) } else if (!e.broke) { e.broke = true; s.setNote(`frame "${f.card.name}" could not be drawn: ${error.slice(0, 120)}`) }
         stats.lastMs = ms; stats.maxMs = Math.max(stats.maxMs, ms); stats.drawn++
-        e.drawn = { card: f.card, theme: f.theme, k, state, tl, t }; e.dirty = false; e.last = now
+        e.drawn = shot; e.dirty = false; e.last = now
+        // a complete still drawing is kept for when this frame is due again at the same key (a zoom step back, a state
+        // toggled back); not one an edit just made, as the next edit would replace it (painting draws every tick)
+        if (shot.still && (!p || p.card === f.card) && error === undefined && !pending && !stale) { const b = snapshot(e.canvas); if (b) cache.put(f.id, shot, b) }
         // the probes' "drawn at t": only once the canvas shows t, not while its program values are on the way (the
         // last frame kept, or an older complete one standing in); their landing draws it again (#28)
         if (!tl) delete stats.tl![f.id]; else if (!pending && !stale) stats.tl![f.id] = t
         return ms
       }, 0) // a frame too broken to place is skipped; the recovery screen says what broke
-      stats.frames = d.frames.length; stats.sel = s.sel.frame; stats.layer = s.sel.layer; stats.picks = selIds(s.sel)
+      stats.held = held; stats.frames = d.frames.length; stats.sel = s.sel.frame; stats.layer = s.sel.layer; stats.picks = selIds(s.sel)
       const vpKey = `${s.vp.w}x${s.vp.h}x${dpr}`
       // the snap cue: lit while it lasts, fading (reduced motion: held), then drawn away once
       let cueNow: PasteCue | undefined

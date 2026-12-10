@@ -123,6 +123,9 @@ export function blogPostChecks(assert: Assert) {
   assert('blog: every faster-ci diagram note has its CI figure and loading box wired in figures.tsx, drawn wide and narrow on its grid in glyphs the font has',
     ciNotes.length === 3 && ciNotes.every(w => w in CI_FIGURES && w in CI_SHAPES && figureBody(w)) && readFileSync('src/blog/Doc.tsx', 'utf8').includes('wait={figureWait(b.what)}') && !offGrid.length, [...ciNotes, ...offGrid].join('; '))
   assert("blog: no two words of a faster-ci figure overlap, wide or narrow (the narrow layout is a phone's, #554)", !overlap.length, overlap.join('; '))
+  // the card-pages post (#654) draws its LCP chart with the same figure code, so the checks above cover its grid and words
+  const lcpNotes = parse(readFileSync(`${DIR}/card-pages-in-under-a-second.md`, 'utf8')).flatMap(b => (b.t === 'visual' && b.kind === 'diagram' ? [b.what] : []))
+  assert('blog: the card-pages post\'s diagram note is the lcp-by-pr figure, wired in figures.tsx with its loading box', lcpNotes.join() === 'lcp-by-pr' && !!figureBody('lcp-by-pr') && 'lcp-by-pr' in CI_SHAPES, lcpNotes.join('; '))
   // the box a figure holds while it loads is its grid's ratio, wide and narrow, so the page does not move when it draws
   const shapeOff = Object.entries(CI_FIGURES).flatMap(([id, make]) => (['wide', 'narrow'] as const).flatMap(k => {
     const { grid } = make(k === 'narrow'), want = CI_SHAPES[id as CiFigureId]?.[k]

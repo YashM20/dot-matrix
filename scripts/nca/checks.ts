@@ -12,6 +12,7 @@ import { withChrome } from '../../src/widgets'
 import { gradCheck } from './gradcheck'
 import { lizardTarget } from './target'
 import { iou, regrow, STEP_DT } from './eval'
+import { pinnedPair } from '../lib/freeze'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const hashCells = (a: Float32Array) => { let h = 0x811c9dc5; const u = new Uint32Array(a.buffer, a.byteOffset, a.length); for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 0x01000193) >>> 0 } return h }
@@ -61,8 +62,9 @@ export function ncaChecks(assert: Assert): void {
   assert('nca: a pointer scratch erases cells and takes the run live', hit > 0 && a.live && ncaAliveCount(a.grid) < pre, `erased ${hit} of ${pre}`)
 
   // the board: every card renders at t = 0 / 1.3 / 3 and deterministically
-  const counts = healBoard.map(p => [0, 1.3, 3].map(t => sampleLayers(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, dot480).length))
-  const again = healBoard.map(p => sampleLayers(withChrome(p)({ t: 1.3, data: { ...p.defaults } }), p.grid, p.style, dot480).length)
+  // the two passes are compared: one pinned clock, so a second ticking over between them can't tell them apart (#642)
+  const [counts, again] = pinnedPair(() => healBoard.map(p => [0, 1.3, 3].map(t => sampleLayers(withChrome(p)({ t, data: { ...p.defaults } }), p.grid, p.style, dot480).length)),
+    () => healBoard.map(p => sampleLayers(withChrome(p)({ t: 1.3, data: { ...p.defaults } }), p.grid, p.style, dot480).length))
   assert('nca: heal board renders every card, stable without a pointer', counts.every(c => c.every(n => n > 150)) && again.every((n, i) => n === counts[i][1]), counts.map(c => c.join('/')).join(' · '))
 
   healChecks(assert, m)
