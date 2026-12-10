@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react'
 import { frameById, frameSize, pitchOf, type EditorFrame } from './doc'
 import { drawFrame, drawPaste, isAnimated, whenLanded, type PasteCue } from './render'
 import { frameChannel, type FrameChannel } from './remote'
+import { drawOnGPU, onGPU, whenGL } from './glFrames'
 import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoomCache'
 import { selIds, type Guide } from './select'
 import { CUE_MS } from './phone'
@@ -39,6 +40,7 @@ export const WORKER_MIN_FRAMES = 8
 let liveStats: { asked?: number; landed?: number } = {}
 export const markDirty = (id: string) => { const e = entries.get(id); if (e) e.dirty = true }
 whenLanded(markDirty) // program values from the IR sandbox worker landed: draw the frame with them
+whenGL(id => { cache.forget(id); markDirty(id) }) // the WebGL renderer loaded: GPU frames drawn on Canvas meanwhile draw again (glFrames.ts)
 /** The pointer (in card cells) for the frame under it, if that card reads `pointer`; every other frame loses it. */
 export function feedPointer(f: EditorFrame | undefined, wx: number, wy: number) {
   for (const [id, en] of entries) if (en.pointer && id !== f?.id) { en.pointer = undefined; en.dirty = true }
@@ -127,13 +129,13 @@ export function useFrameLoop(phone: boolean) {
           return 0
         }
         // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
-        if (many && p && !tl && !picked.has(f.id) && e.remote.ask(f, k, o)) {
+        if (many && p && !tl && !picked.has(f.id) && !onGPU(f, o) && e.remote.ask(f, k, o)) {
           stats.asked!++; delete stats.tl![f.id]
           e.drawn = shot; e.dirty = false; e.last = now
           return 0
         }
         e.remote.local()
-        const { ms, error, pending, stale } = tryDraw(e.canvas, f, k, o, tl ? s.play.playing : anim)
+        const { ms, error, pending, stale } = drawOnGPU(e.canvas, f, k, o) ?? tryDraw(e.canvas, f, k, o, tl ? s.play.playing : anim) // GPU frames on WebGL2 (#19)
         // a frame that breaks draws empty and says so once; one that drew may be autosaved (an import is held until then)
         if (error === undefined) { e.broke = false; if (!pending) drew(f.id) } else if (!e.broke) { e.broke = true; s.setNote(`frame "${f.card.name}" could not be drawn: ${error.slice(0, 120)}`) }
         stats.lastMs = ms; stats.maxMs = Math.max(stats.maxMs, ms); stats.drawn++
