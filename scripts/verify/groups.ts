@@ -219,6 +219,8 @@ export const groups: Group[] = [
   { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
   // card page LCP (#617): a cold card page holds the idle-time chunks until its card and text are up
   { name: 'settle', run: async a => (await import('./settle')).settleChecks(a) },
+  // card page facts (#617): the build's sampled facts on each prebuilt card page, the same metadata either way, clock cards marked
+  { name: 'card-meta', ms: 15000, run: async a => (await import('./card-meta')).cardMetaChecks(a) },
   // card Try lines (#540): every card you can play with has one, the same on the card page and in the static block
   { name: 'card-try', run: async a => (await import('./card-try')).cardTryChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block

@@ -9,7 +9,7 @@
  */
 import { boards } from '../../src/widgets'
 import { cardAliases, resolveCardId } from '../../src/widgets/manifest'
-import { cardBlurbs, deriveWidgetMeta, type WidgetMeta } from '../../src/widgets/meta'
+import { cardBlurbs, deriveWidgetMeta, sampleWidget, type SampledFacts, type WidgetMeta } from '../../src/widgets/meta'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { readIds, uidOf } from './ids'
 import { readGoldens } from '../lib/goldenFiles'
@@ -33,6 +33,33 @@ export function widgetIndex(): WidgetMeta[] {
     const aliases = [...Object.keys(cardAliases).filter(k => cardAliases[k] === p.id), ...Object.keys(ids).filter(k => k !== p.id && resolveCardId(k) === p.id)]
     const facts = { uid: uidOf(p.id, ids) ?? '', board: b.id, boards: on.get(p.id), version: gold[p.id]?.['t=0']?.hash, aliases: [...new Set(aliases)] }
     out.push(atPinnedClock(() => deriveWidgetMeta(p, facts, dot480)))
+  }
+  return out
+}
+
+/** Another pinned time for `pageFacts`: another month, day, hour and minute, in the evening where the pin is morning. */
+export const OTHER_CLOCK = [2026, 6, 15, 21, 17] as const
+
+/** The sampled half of a row, as `sampleWidget` returns it. */
+export const sampledOf = (w: WidgetMeta): SampledFacts => ({ dots: w.dots, layerCount: w.layerCount, layers: w.layers, ir: w.ir, renderer: w.renderer, keywords: w.keywords })
+
+/** What a prebuilt card page carries about its card (#617). */
+export interface PageFacts { facts: SampledFacts; follows: boolean }
+
+/**
+ * The sampled facts each prebuilt card page carries (#617), so the page doesn't draw and sample its card a second time
+ * before its rail can paint: the row's own (the pinned clock, as in `dist/widgets.json`). `follows` marks a card whose
+ * facts follow the time (it says `clock`, or it draws other facts at `OTHER_CLOCK`: the pond's hour, the sky):
+ * its page shows the build's facts first and samples the card again after the first paint, at the minute it opened, as
+ * it did before.
+ */
+export function pageFacts(index: readonly WidgetMeta[]): Map<string, PageFacts> {
+  const presets = new Map(boards.flatMap(b => b.items).map(p => [p.id, p])), out = new Map<string, PageFacts>()
+  for (const w of index) {
+    const p = presets.get(w.slug), facts = sampledOf(w), own = JSON.stringify(facts)
+    if (!p) continue
+    const follows = w.clock || JSON.stringify(atPinnedClock(() => sampleWidget(p, dot480), OTHER_CLOCK)) !== own
+    out.set(w.slug, { facts, follows })
   }
   return out
 }

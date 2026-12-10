@@ -11,7 +11,7 @@ import { DotName } from '../DotName'
 import { dot480 } from '../../engine/theme/tokens'
 import { boardIds, boardLabel, loadBoard, resolveCardId } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
-import { deriveWidgetMeta, type WidgetMeta } from '../../widgets/meta'
+import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
 import { creditsOf, type WidgetPreset } from '../../widgets/types'
 import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, type WidgetRoute } from '../../site/routes'
 import { setNoIndex, setPageMeta, widgetPageMeta, widgetTitle } from '../../site/meta'
@@ -46,9 +46,20 @@ export interface WidgetPageProps {
   onBoard: (board: string, slug?: string) => void
 }
 
-type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[] }
+/** `follows`: `meta` holds the build's facts for a card whose facts follow the clock, to be sampled again after the first paint. */
+type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[]; follows?: boolean }
 /** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age), the light hub and the world feeds. */
 const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
+/**
+ * The card's sampled facts from a prebuilt page (postbuild's `data-facts`), when the page is this card's: the build
+ * already drew and sampled it, so a cold load skips that second draw before the rail can paint (#617). `follows`: they
+ * follow the clock (`data-facts-follow`), so the page samples the card again once it has painted.
+ */
+function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | undefined {
+  const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')
+  const facts = hint?.dataset.slug === slug ? parseSampledFacts(hint.dataset.facts) : undefined
+  return facts && { facts, follows: hint!.dataset.factsFollow !== undefined }
+}
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
 export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
@@ -62,9 +73,9 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
       if (!live) return
       const items = b.items.filter((p, i) => b.items.findIndex(q => q.id === p.id) === i), preset = items.find(p => p.id === w.slug)
       if (!preset) return setResult({ slug: w.slug, state: { status: 'missing' } })
-      const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480)
+      const built = builtFacts(w.slug), meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, built?.facts)
       const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
-      setResult({ slug: w.slug, state: { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined } })
+      setResult({ slug: w.slug, state: { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: built?.follows } })
       // the address bar shows the canonical slug URL (uid, old slug and ?card= forms are normalised in place)
       const want = canonicalWidgetUrl(w, location.search) + location.hash
       if (want !== location.pathname + location.search + location.hash) replaceUrl(want)
@@ -77,6 +88,18 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
   useEffect(() => { if (!missing) return; setNoIndex(true); return () => setNoIndex(false) }, [missing])
   // the page is up (missing and failed included): the idle-time chunks App held for a cold card page load now (#617)
   useEffect(() => { if (state.status !== 'loading') settle() }, [state.status])
+  // facts that follow the clock: the build's showed in the first paint, the card's own at this minute replace them after it
+  const follow = state.status === 'ok' && state.follows ? state : undefined
+  useEffect(() => {
+    if (!follow) return
+    let live = true
+    const frame = requestAnimationFrame(() => setTimeout(() => {
+      if (!live) return
+      const meta = deriveWidgetMeta(follow.preset, { uid: follow.w.uid, board: follow.w.board }, dot480)
+      setResult(r => r?.state === follow ? { slug: r.slug, state: { ...follow, meta, follows: false } } : r)
+    }))
+    return () => { live = false; cancelAnimationFrame(frame) }
+  }, [follow])
 
   if (state.status === 'loading') return <section className="wp" aria-busy="true"><div className="wp-loading" /></section>
   if (state.status === 'missing' || state.status === 'failed') return <section className="wp wp--missing">

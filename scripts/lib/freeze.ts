@@ -45,10 +45,11 @@ const LOCAL = ['FullYear', 'Month', 'Date', 'Day', 'Hours', 'Minutes', 'Seconds'
  * every card's facts inside it, so `dist/widgets.json` is the same at every build (#603). Unlike `freezeWallClock`,
  * the pinned `Date` keeps UTC as its local time (local getters and setters, `new Date(y, m, …)`, the `toLocale…`
  * strings, a `getTimezoneOffset()` of 0): the frame is the one a UTC machine draws under `freezeWallClock`, in every
- * time zone. Synchronous only, and Node only: never in the visitor's browser.
+ * time zone. Synchronous only, and Node only: never in the visitor's browser. `at` pins another time instead (postbuild
+ * checks a card's facts at a second one, #617).
  */
-export function atPinnedClock<T>(f: () => T): T {
-  const Outer = globalThis.Date, fixed = Outer.UTC(...PINNED_CLOCK)
+export function atPinnedClock<T>(f: () => T, at: readonly [number, number, number, number, number] = PINNED_CLOCK): T {
+  const Outer = globalThis.Date, fixed = Outer.UTC(...at)
   class Pinned extends Outer {
     constructor(...args: unknown[]) {
       if (args.length === 0) super(fixed)

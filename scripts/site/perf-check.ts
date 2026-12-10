@@ -11,6 +11,7 @@
  *    screen and then jumps;
  *  - cold load (#348): `/`, each board page and each widget page (#540) preload the lazy chunks they are sure to need,
  *    and nothing more;
+ *  - card pages (#617): each carries its card's sampled facts, so the rail paints without drawing the card twice;
  *  - Speculation Rules (#347, ./speculation.ts): the built rules file and its header prefetch the document pages only.
  *
  *   npx tsx scripts/site/perf-check.ts [--dist <dir>]   → exit 1 on a failure (CI runs it after the build)
@@ -124,7 +125,12 @@ else {
   // page's chunk, not one round trip after the card mounts
   const blurbsFile = graph.modules['src/widgets/blurbs'], timer = join(DIST, 'widget', 'timer', 'index.html')
   assert('perf: a card page preloads the blurbs chunk (the concept credit paints with the card, #617)', !!blurbsFile && existsSync(timer) && modulePreloads(readFileSync(timer, 'utf8')).includes(blurbsFile), blurbsFile ?? 'no chunk for src/widgets/blurbs')
-  const hinted = new Set(['index.html', ...[...mods.keys()].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
+  // #617: each card page carries its card's sampled facts, so the rail paints without a second draw of the card
+  const head = (slug: string) => { const f = join(DIST, 'widget', slug, 'index.html'); return existsSync(f) ? /<meta name="dot480:widget"[^>]*>/.exec(readFileSync(f, 'utf8'))?.[0] ?? '' : '' }
+  const bare = widgetPages.filter(p => !/<meta name="dot480:widget"[^>]* data-facts="/.test(readFileSync(p, 'utf8'))).map(rel)
+  assert('perf: every card page carries its sampled facts (timer\'s steady, pond-koi\'s following the clock, #617)',
+    !bare.length && / data-facts="/.test(head('timer')) && !/data-facts-follow/.test(head('timer')) && /data-facts-follow/.test(head('pond-koi')), bare.slice(0, 3).join(', '))
+  const hinted = new Set(['index.html',...[...mods.keys()].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
   const others = pages.filter(p => !hinted.has(rel(p)) && extra(readFileSync(p, 'utf8')).length)
   assert('perf: no other page preloads a lazy chunk', !others.length, others.slice(0, 3).map(rel).join(', '))
   const missing = pages.flatMap(p => modulePreloads(readFileSync(p, 'utf8'))).filter(f => !existsSync(join(assets, f)))
