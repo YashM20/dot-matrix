@@ -396,6 +396,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'mo-pull': ['Pull a chat list down, let go, and a new chat arrives while the ring spins. Tap to replay.', 'motion pull refresh list gesture animated'],
   'mo-typing': ['Three dots wave while the other side types, then the bubble stretches into the reply.', 'motion chat typing indicator animated'],
   'mo-send': ['A reply typed and sent: it flies into a bubble, then goes sending, sent and read in red.', 'motion chat send read receipt animated'],
+  'mo-voice': ['A voice note whose icon dots fly from play to pause to replay, each to its own place. Tap to replay.', 'motion voice note play pause icon morph migration transport animated'],
   // watch: smartwatch faces, the time from the device clock, the sky worked out from the date
   'watch-analog': ['An analog watch face on the device\'s time. The seconds hand sweeps round with a red tip.', 'watch clock analog hands time animated'],
   'watch-digital': ['Hours over minutes in big dots. The seconds run round the edge of the screen, the current one in red.', 'watch clock digital time seconds animated'],

@@ -206,6 +206,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
 
+  // ── MOTION ──
+  'mo-voice': 'Each icon is a hand-made 11×11 bitmap on a 3-cell pitch: play has 57 dots, pause 66 and replay 48. At each change the dots pair up for the least total squared distance, and the farthest leave first. The waveform has 23 bars, and the one playing now is red.',
+
   // ── MIRROR ──
   'mirror-pond': 'The pond is the koi card’s scene: 36×33 glyph tiles 4 cells apart. With the camera on, each new frame becomes a 48×44 grid of 3×3 cells, and optical flow finds which way it moved. Up to 3 ripples a frame follow the motion.',
 

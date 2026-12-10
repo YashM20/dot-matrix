@@ -259,6 +259,7 @@ export const catalog: readonly CatalogRow[] = [
   ['mo-pull', '4a974spv', 'motion'],
   ['mo-typing', '2d2am377', 'motion'],
   ['mo-send', '6z5z2r65', 'motion'],
+  ['mo-voice', '3ttgga1c', 'motion'],
   ['watch-analog', 'k1bm7khp', 'watch'],
   ['watch-digital', 'g3176hwt', 'watch'],
   ['watch-complications', '0ftpw5z0', 'watch'],
