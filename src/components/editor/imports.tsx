@@ -1,8 +1,9 @@
 /**
  * Links into MAKE (#142, #143): a `?make=code&p=…` program and a `?make&d=…` frame or document link. Each is decoded
  * and checked, then waits for the visitor: the prompt says what the link holds, and nothing is added (or autosaved)
- * until they press KEEP. A link this document opened already (a reload, Back) only re-selects, so there is nothing
- * to ask. A kept program goes into the remix gallery once it has drawn one frame within the user-program budget.
+ * until they press KEEP. A document link offers ADD FRAMES (the default, focused) or OPEN AS NEW DOCUMENT, which
+ * replaces the canvas and keeps the old one to bring back (#31). A link this document opened already (a reload, Back)
+ * only re-selects, so there is nothing to ask. A kept program goes into the remix gallery once it has drawn one frame within the user-program budget.
  * Styles: `.ed-confirm` in editor.css.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -12,8 +13,8 @@ import { loadGallery, recordProgram } from '../dwitter/gallery'
 import { decodeLink, LINK_PARAM } from './link'
 import { getEditor, whenDrawn, type PendingImport } from './store'
 
-/** A link waiting for KEEP or DISMISS. */
-export interface LinkPrompt { id: number; summary: string; keep(): void; dismiss(): void }
+/** A link waiting for KEEP or DISMISS; a document link may also `replace` the canvas (#31). */
+export interface LinkPrompt { id: number; summary: string; keep(): void; dismiss(): void; replace?(): void }
 
 /** `?make=code&p=…` / `?make&d=…` already handled this page load (a re-render or re-entry must not ask twice). */
 let handledP = '', handledD = '', nextId = 0
@@ -25,11 +26,13 @@ export function useLinkImports(mode: Mode, onError: (why: string) => void): Link
   const [queue, setQueue] = useState<LinkPrompt[]>([])
   const ask = <T,>(pending: PendingImport<T>, kept: (r: T) => void) => {
     if (pending.already) { kept(pending.confirm()); return }
-    const id = newId(), done = () => setQueue(q => q.filter(x => x.id !== id))
+    const id = newId(), done = () => setQueue(q => q.filter(x => x.id !== id)), replace = pending.replace
     const prompt: LinkPrompt = {
       id, summary: pending.summary,
       keep: () => { done(); kept(pending.confirm()) },
       dismiss: () => { done(); getEditor().setNote('The link was not opened. Reload the page to see it again.') },
+      // the store writes its own note (how to get the canvas back)
+      ...(replace && { replace: () => { done(); onError(''); replace() } }),
     }
     setQueue(q => [...q, prompt])
   }
@@ -74,8 +77,10 @@ export function ImportPrompt({ prompt }: { prompt: LinkPrompt }) {
       <b id="ed-confirm-t">OPEN THIS LINK?</b>
       <p id="ed-confirm-d">{prompt.summary}.</p>
       <p className="ed-hint">A link can hold any frame or program. It stays out of this browser's saved document until you keep it.</p>
+      {prompt.replace && <p className="ed-hint">ADD FRAMES puts them beside your canvas. OPEN AS NEW DOCUMENT shows only the link's frames, and undo brings your canvas back.</p>}
       <div className="ed-confirm-btns">
-        <button ref={keep} type="button" className="ed-confirm-keep" onClick={prompt.keep}>KEEP</button>
+        <button ref={keep} type="button" className="ed-confirm-keep" onClick={prompt.keep}>{prompt.replace ? 'ADD FRAMES' : 'KEEP'}</button>
+        {prompt.replace && <button type="button" className="ed-confirm-new" onClick={prompt.replace}>OPEN AS NEW DOCUMENT</button>}
         <button type="button" onClick={prompt.dismiss}>DISMISS</button>
       </div>
     </dialog>

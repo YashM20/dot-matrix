@@ -13,7 +13,7 @@
  * layers that move in whole cells and spec fields resized by their bounds, carets of text typed in place
  * that sit in glyph gaps (5×7 and `T.big`, through the engine), the quick toggles (tone, lattice, size),
  * the eyedropper, and a typing session as one undo step (Esc and an emptied layer leave no trace).
- * E5 (`editorE5Checks`, async): frame and document links, lineage, the cap, `?make&d=`, remix parents and
+ * E5 (`editorE5Checks`, async): frame and document links (#31's open-as-new and lineage graph: scripts/editor/links.ts), lineage, the cap, `?make&d=`, remix parents and
  * the graph, every device profile, the scorecard.
  * E6 (`editorE6Checks`, async): the phone layouts (upright, on its side), the sheet's detent memory (per
  * panel, session and storage), the keyboard box, the snap cue (guides just reached, lit dots along them in
@@ -770,6 +770,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || proc
   editorChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   editorE3Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   await editorE5Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
+  await (await import('./editor/links')).editorLinkChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   await editorE6Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   if (failed) { console.error(`\n${failed} editor check(s) failed`); process.exit(1) }
   console.log('\nAll editor checks passed')

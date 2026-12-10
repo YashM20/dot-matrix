@@ -200,6 +200,9 @@ export async function editorImportChecks(assert: Assert) {
   // ── #143: the link prompt (KEEP / DISMISS, an alert dialog naming what the link holds)
   const ask = renderToStaticMarkup(createElement(ImportPrompt, { prompt: { id: 1, summary: 'Open frame "level 03" from a link', keep() {}, dismiss() {} } }))
   assert('#143 confirm: the link prompt is an alert dialog that says what the link holds, with KEEP and DISMISS buttons', /role="alertdialog"/.test(ask) && /aria-describedby="ed-confirm-d"/.test(ask) && ask.includes('Open frame &quot;level 03&quot; from a link.') && />KEEP</.test(ask) && />DISMISS</.test(ask), ask.slice(0, 200))
+  const askDoc = renderToStaticMarkup(createElement(ImportPrompt, { prompt: { id: 2, summary: 'Open 3 frames of "untitled" from a link', keep() {}, dismiss() {}, replace() {} } }))
+  const order = [...askDoc.matchAll(/<button[^>]*>([^<]+)</g)].map(m => m[1]).join('|')
+  assert('#31 confirm: a document link\'s prompt offers ADD FRAMES (first, the default), OPEN AS NEW DOCUMENT and DISMISS, and says undo brings the canvas back', order === 'ADD FRAMES|OPEN AS NEW DOCUMENT|DISMISS' && /class="ed-confirm-keep"[^>]*>ADD FRAMES/.test(askDoc) && /undo brings your canvas back/.test(askDoc) && !/undo brings/.test(ask), order)
 
   // ── a document that throws while rendering: the recovery screen, and its reset (last: it stops this process's autosave)
   const screen = new EditorBoundary({ area: 'canvas' })
