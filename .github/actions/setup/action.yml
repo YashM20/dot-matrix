@@ -1,11 +1,15 @@
-# Shared by every CI job: pnpm (pinned by "packageManager" in package.json), Node 22 with the pnpm store cache, and a frozen install.
+# Shared by every CI job: pnpm (pinned by "packageManager" in package.json), Node 22, and node_modules from the cache
+# or a frozen install (with the pnpm store cache) on a miss.
 # Run actions/checkout first (a local action lives in the checkout).
 name: Setup
-description: pnpm, Node with the pnpm store cache, and pnpm install --frozen-lockfile
+description: pnpm, Node, and node_modules from the cache or pnpm install --frozen-lockfile
 inputs:
   dir:
-    description: Folder to install in (its pnpm-lock.yaml also keys the store cache)
+    description: Folder to install in (its pnpm-lock.yaml also keys the caches)
     default: .
+  node-modules-cache:
+    description: Restore node_modules from the cache and skip the install on a hit ('false' always installs from the store)
+    default: 'true'
 runs:
   using: composite
   steps:
@@ -34,12 +38,20 @@ runs:
         node-version: 22
         package-manager-cache: false
 
-    # The pnpm store, under the key setup-node's `cache: pnpm` used (node-cache-<OS>-<arch>-pnpm-<lockfile hash>, the
-    # path from `pnpm store path` in the install folder, exact key only), so main's entries keep hitting. setup-node
-    # saved it on every ref; a PR's copy is read only by that PR, and those copies filled the Actions cache (#604).
-    # Every run restores; only main (push, nightly, dispatch) saves. A miss installs from the registry as before.
-    - name: pnpm store key
-      id: store
+    # Two caches, both exact key only, so a lockfile change never restores an older tree:
+    # - node_modules (#563): nm-<OS>-<arch>-node<major>-<lockfile hash>, the key and path probes.yml and browsers.yml
+    #   restore themselves before they call this action, so all of them share one entry per lockfile. A hit skips the
+    #   store and the install (and `pnpm run` still checks the tree against the lockfile before a script runs). The native packages here are N-API builds, so the Node major is enough. The pnpm version is pinned
+    #   by "packageManager" and a hit never runs pnpm install; a pnpm bump that leaves the lockfile alone keeps the
+    #   cached tree until the lockfile next changes.
+    # - the pnpm store, under the key setup-node's `cache: pnpm` used (node-cache-<OS>-<arch>-pnpm-<lockfile hash>, the
+    #   path from `pnpm store path` in the install folder), only read when node_modules missed. setup-node saved it on
+    #   every ref; a PR's copy is read only by that PR, and those copies filled the Actions cache (#604).
+    # Every run restores. Only main (push, nightly, dispatch) saves, and only when the checkout is main's own commit
+    # (goldens.yml runs on main but checks out a work branch), right after the install and before any project code
+    # runs, so a job can't poison either cache. A miss installs from the registry as before.
+    - name: Cache keys
+      id: keys
       shell: bash
       working-directory: ${{ inputs.dir }}
       env:
@@ -49,17 +61,53 @@ runs:
         [ -n "$LOCK_HASH" ] || { echo "setup: no pnpm-lock.yaml in $DIR"; exit 1; }
         store=$(pnpm store path --silent)
         [ -n "$store" ] || { echo "setup: pnpm store path printed nothing"; exit 1; }
-        echo "path=$store" >> "$GITHUB_OUTPUT"
-        echo "key=node-cache-$RUNNER_OS-${RUNNER_ARCH,,}-pnpm-$LOCK_HASH" >> "$GITHUB_OUTPUT"
+        node_major=$(node -p 'process.versions.node.split(".")[0]')
+        save=false
+        [ "$GITHUB_REF" = refs/heads/main ] && [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && save=true
+        {
+          echo "store-path=$store"
+          echo "store-key=node-cache-$RUNNER_OS-${RUNNER_ARCH,,}-pnpm-$LOCK_HASH"
+          # the path string is part of the cache version: "node_modules", never "./node_modules"
+          if [ "$DIR" = . ]; then echo "nm-path=node_modules"; else echo "nm-path=${DIR%/}/node_modules"; fi
+          echo "nm-key=nm-$RUNNER_OS-$RUNNER_ARCH-node$node_major-$LOCK_HASH"
+          echo "save=$save"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore node_modules
+      id: nm
+      if: inputs.node-modules-cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.keys.outputs.nm-path }}
+        key: ${{ steps.keys.outputs.nm-key }}
+
+    # A hit is used only if pnpm's own record of the install came with it; otherwise it is thrown away and the job
+    # installs as on a miss.
+    - name: Check node_modules
+      id: nm-use
+      if: steps.nm.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        NM: ${{ steps.keys.outputs.nm-path }}
+      run: |
+        if [ -f "$NM/.modules.yaml" ]; then
+          echo "use=true" >> "$GITHUB_OUTPUT"
+          echo "setup: node_modules from the cache, no install"
+        else
+          echo "::warning::setup: the cached node_modules has no .modules.yaml; installing instead"
+          rm -rf "$NM"
+        fi
 
     - name: Restore pnpm store
       id: store-cache
+      if: steps.nm-use.outputs.use != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.store.outputs.path }}
-        key: ${{ steps.store.outputs.key }}
+        path: ${{ steps.keys.outputs.store-path }}
+        key: ${{ steps.keys.outputs.store-key }}
 
     - name: Install
+      if: steps.nm-use.outputs.use != 'true'
       shell: bash
       working-directory: ${{ inputs.dir }}
       run: |
@@ -71,8 +119,17 @@ runs:
 
     # right after the install, as setup-node's post step saved it; skipped on a hit (the entry is already there)
     - name: Save pnpm store (main)
-      if: steps.store-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      if: steps.nm-use.outputs.use != 'true' && steps.store-cache.outputs.cache-hit != 'true' && steps.keys.outputs.save == 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.store.outputs.path }}
-        key: ${{ steps.store.outputs.key }}
+        path: ${{ steps.keys.outputs.store-path }}
+        key: ${{ steps.keys.outputs.store-key }}
+
+    # the fresh install as pnpm left it: nothing in the project has run yet (the build's caches under
+    # node_modules/.cache are restored after this action)
+    - name: Save node_modules (main)
+      if: inputs.node-modules-cache == 'true' && steps.nm.outputs.cache-hit != 'true' && steps.keys.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.keys.outputs.nm-path }}
+        key: ${{ steps.keys.outputs.nm-key }}

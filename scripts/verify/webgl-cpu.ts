@@ -9,7 +9,7 @@ import type { Layer } from '../../src/engine/types'
 import { withChrome } from '../../src/widgets'
 import { baseStyle } from '../../src/widgets/types'
 import { gpuTag, gpuValues, hasGPULayers, parseColor, passDots, passToDots, splitGPULayers, type GPUField } from '../../src/engine/renderer/webgl'
-import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, nextFrameAt, overBudget, predictMs } from '../../src/engine/renderer/webgl/budget'
+import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, nextFrameAt, overBudget, predictMs, softwareGL } from '../../src/engine/renderer/webgl/budget'
 import { evalFS } from '../../src/engine/renderer/webgl/shaders'
 import { gpuBoard } from '../../src/widgets/boards/gpu'
 
@@ -41,6 +41,11 @@ export function webglCpuChecks(assert: Assert) {
     `swiftshader ${predictMs(swift, counts[0]).toFixed(0)} ms, phone ${predictMs(phone, counts[0]).toFixed(0)} ms`)
   assert('webgl: frame budget — failed or empty timings are not a verdict, a slower probe than base is not negative',
     gpuCost(NaN, 5, 10) === null && gpuCost(1, 5, 0) === null && gpuCost(5, 3, 100)!.per === 0)
+  // #643: a software rasterizer skips the timing draws (they held the main thread ~330 ms on CI); real GPUs are still timed
+  const soft = ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'Google SwiftShader', 'llvmpipe (LLVM 15.0.7, 256 bits)', 'ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)']
+  const hard = ['ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2)', 'Mali-G57 MC2', 'Apple GPU', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'WebKit WebGL', '']
+  assert('webgl: frame budget — SwiftShader, llvmpipe and the Basic Render Driver count as software, phone and desktop GPUs do not',
+    soft.every(softwareGL) && !hard.some(softwareGL), [...soft, ...hard].map(n => `${softwareGL(n) ? 'sw' : 'hw'}:${n.slice(0, 24)}`).join(' | '))
   assert('webgl: frame pacing — a 1 ms frame never delays a 12 fps tick, a 100 ms frame holds the next for 300 ms',
     nextFrameAt(0, 1) < 1000 / 12 && nextFrameAt(50, 100) === 350 && nextFrameAt(50, -1) === 50)
 }

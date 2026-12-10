@@ -380,14 +380,16 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   }
   /**
    * `drawn` = the data this frame shows (dev latency probe: answers the input events it reflects); `fallback` = the whole
-   * frame on the CPU (or a function sampling it), drawn when WebGL2 fails or the GPU is timed too slow for the frame.
+   * frame on the CPU (or a function sampling it), drawn when WebGL2 fails or the GPU is timed too slow for the frame. A
+   * function returning null draws nothing this frame (the next live frame comes from the CPU path).
    */
-  const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = data ?? {}, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[]) = frame) => {
+  const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = data ?? {}, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[] | null) = frame) => {
     const context = prepare(canvas)
     if (!context) return
     context.clearRect(0, 0, width, height)
     if (!webgl || !gl || !gl.renderWebGL(context, frame, passes, theme, gpuFade.current, gl.GPU_FRAME_MS)) {
-      renderCanvas(context, typeof fallback === 'function' ? fallback() : fallback)
+      const cpu = typeof fallback === 'function' ? fallback() : fallback
+      if (cpu) renderCanvas(context, cpu)
       if (gl && gl.gpuSlow() && !slowGL) setSlowGL(true)
     }
     drawnStat.dots += frame.length
@@ -495,13 +497,15 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const frameAt = (t: number, frame: number, sync: boolean) => {
       const d = springKey && springsRef.current ? { ...frameData, ...springsRef.current.at(t) } : frameData
       // P5-A: GPU passes leave the CPU sample and are drawn by WebGL2 under the rest, on this thread (all CPU when WebGL2 is unavailable or lost)
-      // a GPU frame that ran long spaces out the next ones, so drawing takes at most a third of the main thread (#626)
+      // a GPU frame that ran long spaces out the next ones, so drawing takes at most a third of the main thread (#626).
+      // The frame that finds the GPU too slow draws nothing: sampling the whole card here held the main thread for
+      // ~150 ms on a CI runner, and the next frame samples it off the main thread (the worker) once the card re-renders (#643)
       if (webgl && gl && gl.webglReady() && !gl.gpuSlow()) {
         const start = performance.now()
         if (!sync && start < gpuNext) return
         const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
         const { cpu, passes } = gl.splitGPULayers(all, g, s, gridPitch ?? theme.gridPx)
-        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => applyTransient(sampleLayers(all, g, s, theme), t))
+        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => gl.gpuSlow() ? null : applyTransient(sampleLayers(all, g, s, theme), t))
         gpuNext = gl.nextFrameAt(start, performance.now() - start)
       } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
       else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })

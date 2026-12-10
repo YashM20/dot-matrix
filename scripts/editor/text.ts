@@ -87,7 +87,7 @@ export function editorTextChecks(assert: Assert) {
   const past = dragSiteHandle(f, q, 'start', ...at(14 * stp)), round = dragSiteHandle(f, { ...q, params: { ...q.params, sweep: (n - 2) * stp } }, 'start', ...at(-3 * stp))
   const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
   const sh = siteHandles(f, q).find(h => h.id === 'start')!
-  assert('#33 arc start: an arc has a start handle at its first dot; a full ring has none (its sweep handle sits there)', ids(q) === 'r,sweep,start' && ids(ring) === 'r,sweep' && near(sh.x, 40.5 * 4) && near(sh.y, 20.5 * 4), `${ids(q)} / ${ids(ring)}`)
+  assert('#33 arc start: an arc has a start handle at its first dot; a full ring has none (its sweep handle sits there)', ids(q) === 'c,r,sweep,start' && ids(ring) === 'c,r,sweep' && near(sh.x, 40.5 * 4) && near(sh.y, 20.5 * 4), `${ids(q)} / ${ids(ring)}`)
   assert('#33 arc start: dragging the start moves it in whole site steps while the end stays put (forward and back)',
     near(fwd.params.start, 3 * stp) && near(fwd.params.sweep, 7 * stp) && near(back3.params.start, TAU - 3 * stp) && near(back3.params.sweep, 13 * stp), `${fwd.params.start / stp} ${fwd.params.sweep / stp} ${back3.params.start / stp} ${back3.params.sweep / stp}`)
   assert('#33 arc start: past the end the arc keeps one step; all the way round it is the full ring', near(past.params.start, 9 * stp) && near(past.params.sweep, stp) && round.params.sweep === TAU, `${past.params.start / stp} ${past.params.sweep / stp} ${round.params.sweep}`)

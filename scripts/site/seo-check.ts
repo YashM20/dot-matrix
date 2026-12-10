@@ -107,6 +107,34 @@ if (origin) assert(`seo: every sitemap URL is absolute on ${origin}`, locs.every
 const canonicalOf = (f: string) => /<link rel="canonical" href="([^"]+)"/.exec(readFileSync(join(DIST, f), 'utf8'))?.[1]?.replace(/&amp;/g, '&')
 const badLoc = locs.flatMap(l => { const o = route(l.slice(origin.length), true); return !('file' in o) ? [`${l}: ${show(o)}`] : canonicalOf(o.file) !== l ? [`${l}: canonical ${canonicalOf(o.file)}`] : [] })
 assert('seo: every sitemap URL is served by a built page whose canonical is that URL', !badLoc.length, badLoc.slice(0, 6).join('; '))
+// internal links (#540 part 1): every <a href> on a sitemap page that stays on the site reaches a built file in one
+// request, never a 404 or a redirect, and a page it reaches is named by its canonical URL (`/privacy`, not `/privacy/`),
+// so a crawler spends no hop and no duplicate URL on it. Query and hash are left off. The registry's JSON (/r/) counts
+// only when the build wrote it (`pnpm registry:build`, as CI and Vercel do).
+// the site's own origin for resolving hrefs (a stand-in without one); a link to it, by any form, is internal
+const SITE = origin || 'https://site.invalid'
+const registryBuilt = existsSync(join(DIST, 'r')), linkOutcome = new Map<string, string>()
+const linkBad = new Set<string>()
+for (const l of locs) {
+  const o = route(l.slice(origin.length), true)
+  if (!('file' in o)) continue
+  for (const [, raw] of readFileSync(join(DIST, o.file), 'utf8').matchAll(/<a\b[^>]*?\shref="([^"]+)"/g)) {
+    // resolved against the page, so a relative link (`../../privacy/`) is checked like the absolute one it means
+    const base = new URL(l.slice(origin.length) || '/', SITE), at = new URL(raw.replace(/&amp;/g, '&'), base)
+    if (at.origin !== SITE) continue
+    const path = at.pathname
+    if (!registryBuilt && path.startsWith('/r/')) continue
+    let why = linkOutcome.get(path)
+    if (why === undefined) {
+      const to = route(path, true), canon = 'file' in to && to.file.endsWith('.html') ? canonicalOf(to.file) : undefined
+      why = !('file' in to) ? show(to) : canon && canon !== origin + path ? `not canonical (${canon})` : ''
+      linkOutcome.set(path, why)
+    }
+    if (why) linkBad.add(`${l.slice(origin.length) || '/'} links ${path}: ${why}`)
+  }
+}
+assert(`seo: every internal link on the ${locs.length} sitemap pages (${linkOutcome.size} paths) reaches a built page by its canonical URL, with no 404 or redirect`,
+  !linkBad.size, [...linkBad].slice(0, 6).join('; '))
 const robots = readFileSync(join(DIST, 'robots.txt'), 'utf8')
 assert('seo: robots.txt allows crawling' + (origin ? ' and names the absolute sitemap URL' : ''), /^User-agent: \*$/m.test(robots) && !/^Disallow: \/$/m.test(robots) && (!origin || robots.includes(`Sitemap: ${origin}/sitemap.xml`)), robots.replace(/\n/g, ' | '))
 

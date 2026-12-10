@@ -166,7 +166,17 @@ global keys (hold T = time machine). `X`, `` ` `` and ⌘K still reach the comma
   a disc a radius handle; a line one at each end. Radii and ends land on whole cells (1…512). The sweep snaps to
   the ring's own site step (`2π / n`, `n` = `dotRing`'s count), so an arc always ends on a dot of its full-ring
   track, from one step to the full ring. The start moves in the same whole steps while the arc's end stays put
-  (one step at the least; all the way round makes the full ring). START ° / SWEEP ° are also in DESIGN.
+  (one step at the least; all the way round makes the full ring). START ° / SWEEP ° are also in DESIGN. A ring or
+  disc also has a centre handle (hollow, #33): it moves the centre alone in whole cells, and the radius, start and
+  sweep stay. The layer drag still moves the whole layer.
+- **Handles of a spec generator or raster (#33).** A generator's params get handles on its own lattice grid, in whole
+  layer cells: a rect or box has four corners (the opposite corner stays, ≥ 1×1), a rule a handle on its last dot
+  (its length, ≥ 1), a disc or ring a centre and a radius (a ring's halfway along its sweep), a line one per point,
+  an icon or CJK text a bottom-right corner for its size. dot, sprite, bars and cbars have none: the layer drag moves
+  them. A raster shows its window as a box with four corners: a drag crops or widens the window in whole cells of the
+  raster's own grid, and the asset (and its tone indices) is re-cut to it. Samples it keeps stay bit for bit, cells
+  new to the window read 0, as they did outside it. The JSON follows. Handles have no keyboard nudge (none do; the
+  arrows move the layer).
 - **Spec layers have a place.** A card spec v1 layer with a place of its own moves in whole card cells (drag,
   arrows, align): sites move their points, text its anchor (on a lattice: its origin), a generator or an IR
   field placed into `bounds` its origin. A full-card field and a raster don't move. A spec IR field's selection
@@ -494,8 +504,12 @@ double-click (it selects all), and text typed in place across several lines (the
 #33 added three of them: a double-click selects a word (`wordAt`, `charAt`), text of several lines (`textLines.ts`;
 `textGeo` has a `lines` entry per line, `caretAt` takes the row; the in-place input and DESIGN · TEXT are
 textareas, the field one row per line), and the arc
-start handle (`dragSiteHandle(…, 'start')`). Still left: dragging a ring's centre apart from the layer, and handles
-for generator params and raster windows. Checks: `scripts/editor/text.ts` (`pnpm verify` group `editor-text`).
+start handle (`dragSiteHandle(…, 'start')`). Checks: `scripts/editor/text.ts` (`pnpm verify` group `editor-text`).
+Then the last two: a centre handle for rings and discs (`dragSiteHandle(…, 'c')`), and `specHandles.ts`
+(`generatorHandles` / `dragGeneratorHandle`, `rasterHandles` / `windowBox` / `dragRasterHandle` / `recutRaster`) with
+a `spec` gesture in `gestures.ts`. Checks: `scripts/editor/handles.ts` (`pnpm verify` group `editor-handles`) and the
+desktop and phone E3 passes. Left for later: handles for sprite, bars and cbars, and a sweep handle for the ring
+generator.
 
 ## 9. Decisions
 
@@ -519,7 +533,7 @@ for generator params and raster windows. Checks: `scripts/editor/text.ts` (`pnpm
 | **E4 · animate** | State-machine edges (the old Studio's machine panel, recoverable at `c619dae`), bindings with sources (LFO, clock, pointer, fixtures), a preview / prototype mode that fires press / release edges, and a real multi-track timeline strip under the canvas on desktop. |
 | **E5 · share** (done, §7.4, §8.4) | A link for a whole frame or document (deflated JSON, the CODE link's codec, a size cap), remix lineage (the old RemixGraph) in CODE, export of every device profile (`toDevice`) in EXPORT, the scorecard and bar sheet (the old `studio/sheet.ts`, recoverable at `c619dae`) as an EXPORT · QUALITY fold. |
 | **E6 · phone polish** (done, §4.3, §8.5) | Long-press context menu (duplicate / delete / order), haptics-free snap feedback, sheet detent memory, landscape layout with a side sheet, `visualViewport` handling when the keyboard is open, a share sheet (`navigator.share`). |
-| **E7 · performance** (frames in the worker done, #19) | Sample frames in the existing worker, let a zoomed-out canvas draw cached bitmaps, and use WebGL frames for GPU-tagged layers (the renderer rules apply per frame). Done: in a document of 8 frames or more (`WORKER_MIN_FRAMES`; smaller ones stay on the main thread, where the worker's startup and a third busy thread cost more than they save), a frame that has drawn once, is not selected, is not being painted and runs no visitor program goes to the sample worker as its card spec; the worker samples and draws it (`paintFrame`, the page's own call) and the page blits the bitmap (`src/workers/editorFrames.ts`, `editor/remote.ts`). Program frames stay with the IR sandbox worker. `editor-browser.ts --only perf` prints pan and zoom frame times, worker off and on. Left: cached bitmaps when zoomed out, WebGL frames. |
+| **E7 · performance** (frames in the worker and cached bitmaps done, #19) | Sample frames in the existing worker, let a zoomed-out canvas draw cached bitmaps, and use WebGL frames for GPU-tagged layers (the renderer rules apply per frame). Done: in a document of 8 frames or more (`WORKER_MIN_FRAMES`; smaller ones stay on the main thread, where the worker's startup and a third busy thread cost more than they save), a frame that has drawn once, is not selected, is not being painted and runs no visitor program goes to the sample worker as its card spec; the worker samples and draws it (`paintFrame`, the page's own call) and the page blits the bitmap (`src/workers/editorFrames.ts`, `editor/remote.ts`). Program frames stay with the IR sandbox worker. `editor-browser.ts --only perf` prints pan and zoom frame times, worker off and on. Zoom (`editor/zoomCache.ts`): while the zoom moves and for 150 ms after, each frame keeps the resolution it drew at and the browser scales it, then re-samples once; a frame whose dots are 2 CSS px apart or closer is zoomed out and draws at that threshold's resolution, so zooming about the overview crosses no resolution step; an animated frame refreshes 8 times a second zoomed out or while zooming (30 zoomed in and settled); a still frame's finished drawing is kept as a bitmap by frame id and card version (an edit makes a new card and drops the old ones), theme, previewed state and resolution, in a 32 MB least-recently-used cache, and put back instead of sampled when that frame is due at that key again. Left: WebGL frames. |
 
 **Next three:** E4 the state-machine edges (the old machine panel at `c619dae`) with a preview mode that fires
 press / release edges; E7 frames in the existing worker and cached bitmaps when zoomed out; then the phone

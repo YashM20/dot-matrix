@@ -1,9 +1,10 @@
 /**
- * The faster-ci post's three figures (#554), as plain layers: `FigCi.tsx` draws them, `scripts/verify/blog-posts.ts`
- * checks them in Node. Every figure is Field → Grid Sampler → Renderer: bars are dot sites, words and numbers go
+ * The faster-ci post's three figures (#554) and the card-pages post's LCP figure (#654), as plain layers: `FigCi.tsx`
+ * draws them, `scripts/verify/blog-posts.ts` checks them in Node. Every figure is Field → Grid Sampler → Renderer: bars are dot sites, words and numbers go
  * through `textAt` on whole cells, so each glyph pixel is one grid dot.
  *
- * Every number below is quoted from docs/blog/faster-ci.md or issue #554 (and PRs #546, #552 it cites), with where it
+ * Every number below is quoted from docs/blog/faster-ci.md or issue #554 (and PRs #546, #552 it cites), or for
+ * `lcp-by-pr` from #617 and its PRs, with where it
  * comes from next to it. Nothing is interpolated: where only a range is known (the probe shards), the figure draws the
  * range and not invented bars inside it. Before is grey (`mid`), after is `value`; the one accent marks the thing that
  * sets the wall time (the last shard, the gate).
@@ -188,6 +189,46 @@ export function ciTimeline(narrow = false): CiFigure {
   return { grid, layers: out, label }
 }
 
-/** The figures by the `what` of their note in docs/blog/faster-ci.md; `narrow` picks the phone layout. */
-export const CI_FIGURES: Record<CiFigureId, (narrow?: boolean) => CiFigure> = { 'ci-before-after': ciBeforeAfter, 'probe-shards': probeShards, 'ci-timeline': ciTimeline }
+// ── 4 · lcp-by-pr (the card-pages post, #654) ────────────────────────────────
+/**
+ * Pond-koi's mobile LCP as Lighthouse on CI simulated it, before and after each pull request of #617, in hundredths of a
+ * second. Each pair comes from one batch, so the befores differ from row to row:
+ * - #574 (preload hints): "4.91 s" → "4.43 s", the median-TBT run of 3 (#574's body, #617's body).
+ * - #621 (idle gate, blurbs in the first paint): "4.28 s" → "3.79 s", median of 3 (#617, first comment).
+ * - #631 (facts from the build, closed): "3.85 s" → "3.94 s", median of 3, same batch as main (#631's closing comment).
+ * - #635 (rail text in the built HTML): "3.79 s" → "0.91 s", median of 5 against main's 3 runs (#617, second comment).
+ * The one accent is the after bar of #635, the change that moved it.
+ */
+export const LCP_STEPS: readonly { name: string; short: string; /** The row as the label says it. */ said: string; before: number; after: number }[] = [
+  { name: '#574 PRELOAD HINTS', short: '#574', said: '#574, preload hints,', before: 491, after: 443 },
+  { name: '#621 IDLE GATE', short: '#621', said: '#621, idle gate,', before: 428, after: 379 },
+  { name: '#631 LESS CPU, CLOSED', short: '#631', said: '#631, less CPU work, closed,', before: 385, after: 394 },
+  { name: '#635 TEXT IN THE HTML', short: '#635', said: '#635, rail text in the HTML,', before: 379, after: 91 },
+]
+
+export function lcpByPr(narrow = false): CiFigure {
+  const W = narrow ? COLS.narrow : COLS.wide
+  const top = 12, step = 24, max = 500, x0 = 2, x1 = W - 4
+  const grid: GridConfig = { cols: W, rows: top + LCP_STEPS.length * step + GLYPH_H + 2, pitch: PITCH }
+  const T = layoutFor(grid), x = (s: number) => x0 + (s / max) * (x1 - x0), sec = (v: number) => (v / 100).toFixed(2)
+  const d = narrow ? DOTS.narrow : DOTS.wide, out = legend(T, d, W, [['BEFORE', 'mid'], ['AFTER', 'value']], narrow ? 'S' : 'SECONDS')
+  LCP_STEPS.forEach((p, i) => {
+    const r = top + i * step, after = sec(p.after), arrow = `${sec(p.before)} → `, last = i === LCP_STEPS.length - 1
+    out.push(
+      layer(T.text(narrow ? p.short : p.name, x0, r), 'idle'),
+      layer(T.text(after, W - 3, r, { align: 'right' }), last ? 'active' : 'value'),
+      layer(T.text(arrow, W - 3 - width(after), r, { align: 'right' }), 'mid'),
+      bar(T, d, x0 + 1, x(p.before), r + 11, 'mid'),
+      bar(T, d, x0 + 1, x(p.after), r + 16, last ? 'active' : 'value'),
+    )
+  })
+  const axis = top + LCP_STEPS.length * step
+  for (const s of [0, 100, 200, 300, 400, 500]) out.push(layer(T.text(String(s / 100), Math.round(x(s)), axis, { align: s === 0 ? 'left' : s === max ? 'right' : 'center' }), 'faint'))
+  const label = `Pond-koi's LCP on a phone as Lighthouse simulates it, in seconds, before and after each pull request: ${LCP_STEPS.map(p => `${p.said} ${sec(p.before)} to ${sec(p.after)}`).join('; ')}.`
+  return { grid, layers: out, label }
+}
+
+/** The figures by the `what` of their note (docs/blog/faster-ci.md; `lcp-by-pr` is in card-pages-in-under-a-second.md);
+ * `narrow` picks the phone layout. */
+export const CI_FIGURES: Record<CiFigureId, (narrow?: boolean) => CiFigure> = { 'ci-before-after': ciBeforeAfter, 'probe-shards': probeShards, 'ci-timeline': ciTimeline, 'lcp-by-pr': lcpByPr }
 

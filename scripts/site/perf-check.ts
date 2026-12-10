@@ -11,6 +11,7 @@
  *    screen and then jumps;
  *  - cold load (#348): `/`, each board page and each widget page (#540) preload the lazy chunks they are sure to need,
  *    and nothing more;
+ *  - card pages (#651): each carries its card's sampled facts, so the page doesn't draw and sample its card twice;
  *  - Speculation Rules (#347, ./speculation.ts): the built rules file and its header prefetch the document pages only.
  *
  *   npx tsx scripts/site/perf-check.ts [--dist <dir>]   → exit 1 on a failure (CI runs it after the build)
@@ -124,6 +125,11 @@ else {
   // page's chunk, not one round trip after the card mounts
   const blurbsFile = graph.modules['src/widgets/blurbs'], timer = join(DIST, 'widget', 'timer', 'index.html')
   assert('perf: a card page preloads the blurbs chunk (the concept credit paints with the card, #617)', !!blurbsFile && existsSync(timer) && modulePreloads(readFileSync(timer, 'utf8')).includes(blurbsFile), blurbsFile ?? 'no chunk for src/widgets/blurbs')
+  // #651: each card page carries its card's sampled facts, so the page doesn't draw and sample its card a second time
+  const head = (slug: string) => { const f = join(DIST, 'widget', slug, 'index.html'); return existsSync(f) ? /<meta name="dot480:widget"[^>]*>/.exec(readFileSync(f, 'utf8'))?.[0] ?? '' : '' }
+  const bare = widgetPages.filter(p => !/<meta name="dot480:widget"[^>]* data-facts="/.test(readFileSync(p, 'utf8'))).map(rel)
+  assert('perf: every card page carries its sampled facts (timer\'s and gpu-starfield\'s steady, pond-koi\'s following the time, #651)',
+    !bare.length && [head('timer'), head('gpu-starfield')].every(h => / data-facts="/.test(h) && !/data-facts-follow/.test(h)) && /data-facts-follow/.test(head('pond-koi')), bare.slice(0, 3).join(', '))
   // #540: the How it’s made lines load after the card page has drawn (CardMade, onSettled), so they stay out of the card
   // page chunk's static closure and out of its preload hints (inside it they cost pond-koi's phone LCP and TBT)
   const madeFile = graph.modules['src/widgets/made'], pageClosure = closure(imports, [graph.modules[WIDGET_PAGE_MODULE]])
