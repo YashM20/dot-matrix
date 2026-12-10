@@ -10,7 +10,7 @@
  */
 import { pathToFileURL } from 'node:url'
 import { docToJSON, EDITOR_KEY, type EditorDoc } from '../src/components/editor/doc'
-import { saveable, useEditor } from '../src/components/editor/store'
+import { holdUntilDrawn, saveable, useEditor } from '../src/components/editor/store'
 import { keepMine, reloadOtherTab, useOtherTab, watchOtherTab } from '../src/components/editor/otherTab'
 import type { Assert } from './lib/check'
 
@@ -38,6 +38,7 @@ export function editorTabChecks(assert: Assert) {
     assert('editor tabs: another tab saving a different document shows "Changed in another tab"', incoming() === b)
     assert('editor tabs: hearing it changes nothing yet (no lock, no merge)', present() === a)
 
+    holdUntilDrawn(a.frames.map(f => f.id)) // frames not drawn yet here; RELOAD forgets them, as a page reload would
     assert('editor tabs: RELOAD opens the other tab\'s version', reloadOtherTab() && docToJSON(present()) === b && incoming() === null, present().frames[0]?.card.name)
     assert('editor tabs: RELOAD starts a fresh undo history (like a page reload)', useEditor.getState().h.past.length === 0)
     win.dispatchEvent(storage(EDITOR_KEY, b))

@@ -167,6 +167,8 @@ export function whenDrawn(id: string, fn: () => void) {
   waiting.set(id, [...(waiting.get(id) ?? []), fn])
   release(present())
 }
+/** A fresh document, as after a page reload (RELOAD from another tab): no frame is held, unseen or waited on. */
+export function forgetHolds() { held.clear(); unseen.clear(); waiting.clear(); openedDoc = undefined }
 /** The canvas drew this frame without an error: it may be saved now. */
 export function drew(id: string) { if (unseen.delete(id)) { release(present()); scheduleSave() } }
 /** The document as the autosave writes it: without the held frames whose program has not drawn in budget yet, nor frames not drawn once. */
