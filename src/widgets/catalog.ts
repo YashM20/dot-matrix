@@ -248,6 +248,7 @@ export const catalog: readonly CatalogRow[] = [
   ['chart-spark', 'k0a5t3zf', 'charts'],
   ['chart-candle', '01r8sjjh', 'charts'],
   ['chart-galton', 'h4ch6m34', 'charts'],
+  ['chart-sankey', 'rb5vq8y0', 'charts'],
   ['mo-spinner', 'ybtq29dt', 'motion'],
   ['mo-bounce', 'fhqc4dg3', 'motion'],
   ['mo-scan', 'b140qw1d', 'motion'],

@@ -217,6 +217,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'sq-truchet': 'Carlson’s multi-scale Truchet tiles sit on a 2-cell lattice: six 24-cell tiles, some split into 12s and 6s, the colour flipping at each level. Tiles go down one by one over 12 seconds, and the one being placed is red.',
   'sq-stitch': 'The alphabet is sewn in cross stitches on a 3-cell lattice, inside a border that Wave Function Collapse lays out. The needle works one stitch at a time on a 30-second loop, and the live stitch is red.',
   'sq-stack': 'A falling-blocks game plays itself in a 10×18 well of square cells on a 6-cell lattice, one piece every half second, using El-Ashi’s weights. Each settled piece fuses into one shape. The falling piece is red.',
+
+  // ── CHARTS ──
+  'chart-sankey': 'Each ribbon is threads of dot sites 3 cells apart on an S-curve, as wide as its flow at 0.056 cells per kWh, and a node is a column of big sites as tall as its total. One dot per 40 kWh rides each ribbon at 12 cells a second.',
 }
 
 /** The card's "How it’s made" line, or undefined for a card that has none yet. */

@@ -80,3 +80,16 @@ function market(n: number, start: number, seed: number): Candle[] {
 }
 export const SESSIONS = Array.from({ length: 20 }, (_, i) => String(i + 1))
 export const STOCK: [Candle[], Candle[]] = [market(20, 184, 3), market(20, 188, 8)]
+
+// ── sankey: a household's energy in kWh for one month, January and July ─────
+/** Where the energy comes from (rooftop solar, the grid, gas) and what it goes to (heating, hot water, the house, an EV). */
+export const SOURCES = ['SOLAR', 'GRID', 'GAS']
+export const USES = ['HEAT', 'WATER', 'HOME', 'CAR']
+/**
+ * FLOWS[set][source][use] in kWh. Every node's value is the sum of its flows, so the sources always add up to the uses:
+ * 1200 kWh in January (gas heating carries most of it), 630 in July (the panels run the house and charge the car).
+ */
+export const FLOWS: [number[][], number[][]] = [
+  [[0, 10, 50, 20], [120, 30, 180, 150], [520, 120, 0, 0]],
+  [[0, 40, 190, 150], [0, 10, 90, 60], [30, 60, 0, 0]],
+]

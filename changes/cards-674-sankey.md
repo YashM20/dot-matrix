@@ -1,0 +1,2 @@
+visitor: CHARTS has a ninth card: a Sankey chart of a home’s energy for a month, where dots travel along each flow and pointing at a node lights its path.
+engineering: chart-sankey on CHARTS, drawn by a new engine chart module (src/engine/charts/sankey.ts: layout, ribbon threads, travelling dots, node picking) through the kit's chartCard, which now passes its motion clock to cards; checks in scripts/charts-sankey.ts (#674).
