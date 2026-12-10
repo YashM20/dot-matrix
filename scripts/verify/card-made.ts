@@ -1,9 +1,11 @@
 /**
  * Card "How it’s made" line checks for `pnpm verify` (#540, round two): every line in `src/widgets/made.ts` names a
  * card that exists, is plain text of 20 to 50 words and is its own, and the card page's static block
- * (`scripts/site/seo-html.ts`) carries it in its facts right after the Try line, as the page (`CardFacts`) shows it.
+ * (`scripts/site/seo-html.ts`) carries it after the facts and the links, where the page shows it last in its rail
+ * (`CardMade`, src/components/widget/WidgetPage.tsx, which loads the line after the page has drawn).
  * On its own: `node_modules/.bin/tsx scripts/verify/card-made.ts`.
  */
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { boards } from '../../src/widgets'
 import { cardMade, MADE, madeLine } from '../../src/widgets/made'
@@ -29,14 +31,19 @@ export function cardMadeChecks(assert: Assert) {
   const tries = keys.filter(k => tryLine(k) === cardMade[k])
   assert('made: no two cards share a line, and no line repeats the card’s Try line', !twice.length && !tries.length, [...twice, ...tries].join(', '))
 
-  // the static block's facts carry the same line the card page shows, right after the Try line when there is one
-  const index = widgetIndex(), row = (k: string, v: string) => `<dt>${k}</dt><dd>${esc(v)}</dd>`
+  // the static block carries the same line the card page shows, in its own list after the facts and the links
+  const index = widgetIndex()
   const gaps = index.filter(w => {
-    const m = madeLine(w.slug), t = tryLine(w.slug), body = widgetBody(w, index)
-    return !!m && !body.includes(t ? row('Try', t) + row(MADE, m) : `<dl>${row(MADE, m)}`)
+    const m = madeLine(w.slug), body = widgetBody(w, index), at = body.indexOf(`<dl><dt>${MADE}</dt><dd>${esc(m ?? '')}</dd></dl>`)
+    return !!m && !(at > body.indexOf('<dt>Id</dt>') && at > body.lastIndexOf('</ul>') && body.indexOf(`<dt>${MADE}</dt>`) === at + 4)
   }).map(w => w.slug)
   const extra = index.filter(w => !madeLine(w.slug) && widgetBody(w, index).includes(`<dt>${MADE}</dt>`)).map(w => w.slug)
-  assert('made: the static block of every card with a line carries it after the Try line, and no other card gets one', !gaps.length && !extra.length, [...gaps, ...extra].slice(0, 6).join(', '))
+  assert('made: the static block of every card with a line carries it after the facts and the links, and no other card gets one', !gaps.length && !extra.length, [...gaps, ...extra].slice(0, 6).join(', '))
+
+  // the card page loads the lines after it has drawn: a static import would put them back in its chunk (perf-check
+  // checks the built chunk too)
+  const page = readFileSync(new URL('../../src/components/widget/WidgetPage.tsx', import.meta.url), 'utf8')
+  assert('made: the card page imports the lines only with a dynamic import', !/^import\b[^\n]*['"][./]*widgets\/made['"]/m.test(page) && /import\(['"]\.\.\/\.\.\/widgets\/made['"]\)/.test(page))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

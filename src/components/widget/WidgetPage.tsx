@@ -23,7 +23,7 @@ import { pick, useLiveData } from '../../data/useLiveData'
 import { DotWidget } from '../DotWidget'
 import { ConceptCredit } from '../ConceptCredit'
 import { conceptCredit, hasConcept } from '../../widgets/blurbs'
-import { settle } from '../../site/settle'
+import { onSettled, settle } from '../../site/settle'
 import { LoadFailed } from '../LoadBoundary'
 import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
@@ -36,7 +36,6 @@ import { noteHeldKey } from '../../hooks/useControlInput'
 import { CardActions } from './WidgetActions'
 import { CardLinks } from './CardLinks'
 import { tryLine } from '../../widgets/try'
-import { MADE, madeLine } from '../../widgets/made'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -154,19 +153,35 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
         <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} />
         <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} />
+        <CardMade slug={w.slug} />
       </aside>
     </div>
   </section>
 }
 
-/** What the card does (plain labels, not controls, #185), then the facts table, led by the Try and How it’s made lines (#540). */
+/**
+ * The card's "How it’s made" line (#540, src/widgets/made.ts), last in the rail so its arrival moves nothing. Its words
+ * load after the page has drawn its card and text (`onSettled`, #617): a static import put them in this page's chunk
+ * and cost the card page's largest paint on a phone. The static block (scripts/site/seo-html.ts) carries the line from
+ * the start.
+ */
+function CardMade({ slug }: { slug: string }) {
+  const [made, setMade] = useState<[string, string]>()
+  useEffect(() => {
+    let live = true
+    const stop = onSettled(() => void import('../../widgets/made').then(m => { const line = m.madeLine(slug); if (live && line) setMade([m.MADE, line]) }, () => {}))
+    return () => { live = false; stop() }
+  }, [slug])
+  return made ? <dl className="wp-facts wp-made"><div><dt>{made[0]}</dt><dd>{made[1]}</dd></div></dl> : null
+}
+
+/** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */
 function CardFacts({ w, meta, phone, onBoard }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void }) {
   // a camera card's hint is CAMERA too: each chip once
   const chips = [...new Set([meta.hint, meta.animated && 'ANIMATED', meta.live && 'LIVE DATA', meta.media === 'camera' && 'CAMERA', meta.media === 'mic' && 'MICROPHONE', meta.clock && 'CLOCK'].filter((c): c is string => !!c))]
-  const tryIt = tryLine(w.slug), made = madeLine(w.slug)
+  const tryIt = tryLine(w.slug)
   const facts: [string, ReactNode][] = [
     ...(tryIt ? [['Try', tryIt] as [string, string]] : []),
-    ...(made ? [[MADE, made] as [string, string]] : []),
     ['Board', <a key="b" className="wp-link" href={`/${w.board}/`} onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); onBoard(w.board, w.slug) } }}>{boardLabel(w.board)}</a>],
     ['Kind', meta.group],
     // a card with a phone form (#467) names that grid too

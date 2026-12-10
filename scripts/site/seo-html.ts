@@ -86,16 +86,19 @@ export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): st
     + (post ? `<li>Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a></li>` : '')
   return wrap(`${siteNav(boardLink(w.board), esc(widgetTitle(w.name)))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`
     + `<p>A dot-matrix card on the ${andList(on.map(boardLink))} board${on.length === 1 ? '' : 's'}.</p>`
-    + cardFacts(w) + (links ? `<ul>${links}</ul>` : '') + `<p><a href="/">All boards</a></p>`)
+    + cardFacts(w) + (links ? `<ul>${links}</ul>` : '') + madeHtml(w.slug) + `<p><a href="/">All boards</a></p>`)
 }
 
+/** The card's "How it’s made" line (`src/widgets/made.ts`, #540) after the links, where the card page shows it last in its rail. */
+export const madeHtml = (slug: string) => { const m = madeLine(slug); return m ? `<dl><dt>${MADE}</dt><dd>${esc(m)}</dd></dl>` : '' }
+
 /** The card page's "what it does" chips and facts table (`CardFacts` in src/components/widget/WidgetPage.tsx), as text,
- * led by the Try line (`src/widgets/try.ts`) and the How it’s made line (`src/widgets/made.ts`, #540). */
+ * led by the Try line (`src/widgets/try.ts`, #540). */
 function cardFacts(w: WidgetRow): string {
   const chips = [...new Set([w.hint, w.animated && 'animated', w.live && 'live data', w.media === 'camera' && 'camera', w.media === 'mic' && 'microphone', w.clock && 'clock']
     .filter((c): c is string => !!c).map(c => c.toLowerCase()))]
   const facts: [string, string | undefined][] = [
-    ['Try', tryLine(w.slug)], [MADE, madeLine(w.slug)], ['Kind', w.group], ['Grid', w.grid && `${w.grid.cols} × ${w.grid.rows} dots · ${w.grid.pitch} px pitch`], ['Dots lit', w.dots?.toLocaleString('en')],
+    ['Try', tryLine(w.slug)], ['Kind', w.group], ['Grid', w.grid && `${w.grid.cols} × ${w.grid.rows} dots · ${w.grid.pitch} px pitch`], ['Dots lit', w.dots?.toLocaleString('en')],
     ['Renderer', w.renderer?.toUpperCase()], ['Layers', w.layers && `${w.layerCount} · ${w.layers.join(', ')}`],
     ['Controls', w.controls?.length ? w.controls.join(', ') : undefined], ['Tags', w.tags.length ? w.tags.join(' · ') : undefined], ['Id', `${w.slug} ${w.uid}`],
   ]
