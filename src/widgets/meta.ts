@@ -8,7 +8,9 @@
  * load never pulls it in. `scripts/verify.ts` checks every widget has a blurb and derives cleanly.
  * The derived frame follows the wall clock: in the browser it is the minute the page opened, while the build derives
  * at the goldens' pinned clock (`atPinnedClock` in scripts/lib/freeze.ts), so `dist/widgets.json` is the same at every
- * build (#603).
+ * build (#603). The part that needs a full draw and sample (`sampleWidget`: dots, layers, renderer, the words drawn on
+ * the card) is the slow part. Postbuild writes it into each prebuilt card page, and the page passes it back in
+ * (`parseSampledFacts`) instead of drawing the card a second time on a cold load (#651).
  *
  * Adding a card: add `'<slug>': ['<one line>', '<tag> <tag>']` to `cardBlurbs` (tags space-separated, lowercase).
  */
@@ -80,31 +82,57 @@ const layerKind = (l: ReturnType<WidgetPreset['layers']>[number]): string => {
   return f.gpu ? 'gpu' : from && 'ir' in from ? 'ir' : f.text ? 'text' : from && 'gen' in from ? from.gen : l.sites ? 'sites' : l.lattice ? 'lattice' : 'field'
 }
 
-/** A widget's full metadata: the authored `cardBlurbs` entry, what the preset says about itself, and `facts` (uid, board, golden). */
-export function deriveWidgetMeta(p: WidgetPreset, facts: WidgetFacts, theme: ThemeTokens): WidgetMeta {
-  const [blurb, tagText] = cardBlurbs[p.id] ?? ['', '']
-  const tags = tagText.split(/\s+/).filter(Boolean)
-  const pitch = p.grid.pitch ?? theme.gridPx, grid = { ...p.grid, pitch }
+/** The half of a widget's metadata that takes a full draw and sample of its default frame (#651). */
+export type SampledFacts = Pick<WidgetMeta, 'dots' | 'layerCount' | 'layers' | 'ir' | 'renderer' | 'keywords'>
+
+const tagsOf = (p: WidgetPreset) => (cardBlurbs[p.id]?.[1] ?? '').split(/\s+/).filter(Boolean)
+
+/** Draw and sample a widget's default frame (t = 0, its defaults) and read off what `WidgetMeta` needs from it. */
+export function sampleWidget(p: WidgetPreset, theme: ThemeTokens): SampledFacts {
+  const grid = { ...p.grid, pitch: p.grid.pitch ?? theme.gridPx }
   // the default frame at t = 0, as a pure draw (it moves no card state: the widget page shows the live card beside it)
   let layers: ReturnType<WidgetPreset['layers']> = []
   try { layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid, pure: true }) } catch { /* a card that cannot draw headless still gets metadata */ }
   let dots = 0
   try { for (const d of sampleLayers(layers, grid, p.style, theme)) if (d.opacity > 0 && d.r > 0) dots++ } catch { /* idem */ }
-  const kinds = [...new Set(layers.map(layerKind))], controls = p.controls ?? [], text = new Set<string>()
+  const kinds = [...new Set(layers.map(layerKind))], text = new Set<string>()
   for (const l of layers) for (const w of (l.field.text ?? '').toLowerCase().split(/[^a-z0-9]+/)) if (w.length > 2) text.add(w)
+  const renderer = hasGPULayers(layers) ? 'webgl' as const : p.animated || dots > 2000 ? 'canvas' as const : 'svg' as const
+  return { dots, layerCount: layers.length, layers: kinds, ir: kinds.includes('ir'), renderer, keywords: [...new Set([...tagsOf(p), ...text])] }
+}
+
+const RENDERERS: readonly string[] = ['svg', 'canvas', 'webgl']
+const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string')
+/** `SampledFacts` from the JSON a prebuilt card page carries, or undefined when it is missing or not that shape. */
+export function parseSampledFacts(json: string | null | undefined): SampledFacts | undefined {
+  if (!json) return undefined
+  let v: Partial<Record<keyof SampledFacts, unknown>>
+  try { v = JSON.parse(json) } catch { return undefined }
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0
+  if (!v || typeof v !== 'object' || Array.isArray(v) || !count(v.dots) || !count(v.layerCount) || !strings(v.layers) || typeof v.ir !== 'boolean'
+    || !RENDERERS.includes(v.renderer as string) || !strings(v.keywords)) return undefined
+  return { dots: v.dots, layerCount: v.layerCount, layers: v.layers, ir: v.ir, renderer: v.renderer as SampledFacts['renderer'], keywords: v.keywords }
+}
+
+/**
+ * A widget's full metadata: the authored `cardBlurbs` entry, what the preset says about itself, and `facts` (uid, board,
+ * golden). `sampled` skips the draw: the facts a prebuilt card page carries for this card (#651).
+ */
+export function deriveWidgetMeta(p: WidgetPreset, facts: WidgetFacts, theme: ThemeTokens, sampled: SampledFacts = sampleWidget(p, theme)): WidgetMeta {
+  const blurb = cardBlurbs[p.id]?.[0] ?? '', tags = tagsOf(p)
+  const pitch = p.grid.pitch ?? theme.gridPx, controls = p.controls ?? []
   const animated = !!p.animated, scope = facts.scope ?? ''
   const media = p.media === 'camera' ? 'camera' as const : controls.some(c => /^mic$/i.test(c.key)) ? 'mic' as const : undefined
   const label = p.label?.replace(/\s+/g, ' ').trim()
   return {
     uid: facts.uid, slug: p.id, scope, name: p.name, ...(label && label.toLowerCase() !== p.name.toLowerCase() && { label }),
     board: facts.board, boards: facts.boards ?? [facts.board], group: p.group,
-    blurb, tags, keywords: [...new Set([...tags, ...text])],
+    blurb, tags, keywords: sampled.keywords,
     url: widgetPath(p.id, scope), short: shortPath(facts.uid),
     grid: { cols: p.grid.cols, rows: p.grid.rows, pitch },
     animated, clock: !!p.clock, live: !!p.liveData, interactive: controls.length > 0,
     controls: [...new Set(controls.map(c => c.kind))], ...(controls.length && { hint: hintVerb(p, controls) }), ...(media && { media }),
-    dots, layerCount: layers.length, layers: kinds, ir: kinds.includes('ir'),
-    renderer: hasGPULayers(layers) ? 'webgl' : animated || dots > 2000 ? 'canvas' : 'svg',
+    dots: sampled.dots, layerCount: sampled.layerCount, layers: sampled.layers, ir: sampled.ir, renderer: sampled.renderer,
     ...(facts.version && { version: facts.version }), aliases: facts.aliases ?? [],
   }
 }

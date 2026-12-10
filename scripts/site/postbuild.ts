@@ -9,8 +9,9 @@
  *    the Light board without running JS. `dist/index.html` gets the default tags the same way.
  * 3. Widget pages (docs/SHARE-PLAN.md §3): `dist/widget/<slug>/index.html` plus two copies for the uid forms
  *    (`dist/widget/<uid>/`, `dist/<uid>/`), all with `rel=canonical` → `/widget/<slug>/`, the widget's OG tags,
- *    `<meta name="dot480:widget">` (uid, slug, board: the app loads only that board's chunk) and schema.org
- *    JSON-LD. `dist/widgets.json` is the full derived index (`scripts/widgets/meta.ts`).
+ *    `<meta name="dot480:widget">` (uid, slug, board: the app loads only that board's chunk; `data-facts`, the card's
+ *    sampled facts, so the card page doesn't draw and sample it again, #651) and schema.org JSON-LD.
+ *    `dist/widgets.json` is the full derived index (`scripts/widgets/meta.ts`).
  * 4. Blog pages (`src/blog/posts.ts`): `dist/blog/index.html` and `dist/blog/<slug>/index.html`, copies of
  *    `dist/blog.html` with the post's title, description, canonical, OG/Twitter tags (`og:type` article) and
  *    schema.org JSON-LD (BlogPosting; CollectionPage for the index). The social image is
@@ -44,7 +45,7 @@ import { ABOUT_META, metaTags, pageMeta, widgetPageMeta, widgetTitle, type PageM
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardLabel } from '../../src/widgets/manifest'
 import type { WidgetMeta } from '../../src/widgets/meta'
-import { widgetIndex } from '../widgets/meta'
+import { pageFacts, widgetIndex, type PageFacts } from '../widgets/meta'
 import { BROWSE_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
 
 const DIST = 'dist'
@@ -65,15 +66,19 @@ export function withMeta(html: string, page?: string | PageMeta, extra: string[]
   return html.replace(/<!-- meta -->[\s\S]*?<!-- \/meta -->/, block).replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(m.title)}</title>`)
 }
 
-/** The extra head tags of a widget page: the app's board hint and schema.org JSON-LD (data, not script: CSP-safe). */
-export function widgetHead(w: WidgetMeta, m: PageMeta): string[] {
+/**
+ * The extra head tags of a widget page: the app's board hint and schema.org JSON-LD (data, not script: CSP-safe).
+ * `page` (`pageFacts`) rides on the board hint as `data-facts`, for the card page to read instead of sampling, plus
+ * `data-facts-follow` when they follow the time of day (#651).
+ */
+export function widgetHead(w: WidgetMeta, m: PageMeta, page?: PageFacts): string[] {
   const ld = {
     '@context': 'https://schema.org', '@type': 'CreativeWork', name: widgetTitle(w.name), description: w.blurb, identifier: w.uid,
     url: origin + m.path, image: origin + m.image, keywords: w.tags.join(', '), isPartOf: { '@type': 'Collection', name: `${boardLabel(w.board)} board`, url: `${origin}/${w.board}/` },
     ...(w.version && { version: w.version }),
   }
   return [
-    `<meta name="dot480:widget" content="${esc(w.uid)}" data-slug="${esc(w.slug)}" data-board="${esc(w.board)}" />`,
+    `<meta name="dot480:widget" content="${esc(w.uid)}" data-slug="${esc(w.slug)}" data-board="${esc(w.board)}"${page ? ` data-facts="${esc(JSON.stringify(page.facts))}"${page.follows ? ' data-facts-follow' : ''}` : ''} />`,
     // `<` is escaped so a blurb can never close the script element
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
   ]
@@ -166,13 +171,13 @@ export function postbuild({ og = true } = {}) {
   blogPages()
   labPage()
   console.log(`site: ${boards.length} board pages${origin ? ` (${origin})` : ' (relative URLs: set SITE_URL for absolute og:image)'}`)
-  const t0 = performance.now(), widgets = widgetIndex()
+  const t0 = performance.now(), widgets = widgetIndex(), facts = pageFacts(widgets)
   for (const w of widgets) {
-    const m = widgetPageMeta(w), html = withHints(withMeta(index, m, widgetHead(w, m)), hints.widget(w.board))
+    const m = widgetPageMeta(w), html = withHints(withMeta(index, m, widgetHead(w, m, facts.get(w.slug))), hints.widget(w.board))
     page(join('widget', w.slug), html); page(join('widget', w.uid), html); page(w.uid, html)
   }
   writeFileSync(join(DIST, 'widgets.json'), JSON.stringify({ version: 1, origin: origin || undefined, widgets }))
-  console.log(`site: ${widgets.length * 3} widget pages + dist/widgets.json (${((performance.now() - t0) / 1000).toFixed(1)} s)`)
+  console.log(`site: ${widgets.length * 3} widget pages (${[...facts.values()].filter(f => f.follows).length} cards with facts that follow the time) + dist/widgets.json (${((performance.now() - t0) / 1000).toFixed(1)} s)`)
   if (!og) return
   mkdirSync(join(DIST, 'og', 'widget'), { recursive: true })
   const t1 = performance.now()
