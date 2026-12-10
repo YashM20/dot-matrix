@@ -4,6 +4,12 @@
   outline-offset: var(--focus-out)
 }
 
+/* MAKE: the editor is the page (#186), so the site footer steps aside. Keyed on the shell's view here in first load,
+   not in the editor's lazy CSS, so the footer never shows under "Loading the editor…" and then jumps away (#628) */
+.shell[data-view="MAKE"] > .bottom {
+  display: none
+}
+
 /* ABOUT: bands in the frame (intro, figure, shortcuts, changelog), on the frame's left edge */
 .about-view {
   padding-top: var(--gap-action)

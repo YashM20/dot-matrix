@@ -5,6 +5,7 @@ import { phoneE3 } from './e3'
 import { phoneE2 } from './e2'
 import { phoneE5 } from './e5'
 import { E6_STUBS, holdAt, MENU, phoneE6 } from './e6'
+import { HINT_OFF } from './first'
 import { base, check, helpers, mid, near, out, PROGRAM } from './shared'
 
 /** A phone on its side: the dock and the selection bar on one row, a side sheet, the menu inside the screen. */
@@ -16,7 +17,7 @@ export async function landscape() {
   try {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } })
     await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: E6_STUBS })
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${E6_STUBS};${HINT_OFF}` })
     const opened = await h.fresh(`${base}?make`)
     check('landscape: ?make opens the full-screen phone editor on its side', opened && await p.js(`!!document.querySelector('.ed-root.is-phone.is-landscape')`), opened ? '' : p.logs.join(' | '))
     if (!opened) return
@@ -56,7 +57,7 @@ export async function phone(part: 'all' | 'core' | 'ext' | 'e35' | 'e6' = 'all')
   try {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true })
     await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: E6_STUBS })
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `${E6_STUBS};${HINT_OFF}` })
     await p.allowDownloads(out)
     if (part === 'all' || part === 'core') {
     const opened = await h.fresh(`${base}?make`)

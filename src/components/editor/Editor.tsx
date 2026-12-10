@@ -16,6 +16,7 @@ import { CLIP_KEY } from './clip'
 import { frameById, groupOf, layerOf, topDown } from './doc'
 import { TEST_HOOKS } from '../../lib/testHooks'
 import { EditorBoundary } from './EditorBoundary'
+import { FirstHint } from './FirstHint'
 import { ImportPrompt, useLinkImports } from './imports'
 import { OtherTabNote } from './OtherTabNote'
 import { editableText } from './direct'
@@ -87,6 +88,7 @@ function EditorView({ mode, onExit }: EditorProps) {
       <div className="ed-body">
         {!phone && <LeftPanel />}
         <div className="ed-stage">
+          <FirstHint phone={phone} />
           <Canvas phone={phone} landscape={landscape} />
           {banner && <p className="ed-banner" role="alert">{banner}<button type="button" aria-label="Dismiss" onClick={() => setBanner('')}><span className="glyph-mark"><CloseIcon /></span></button></p>}
           {prompt && <ImportPrompt prompt={prompt} />}
@@ -255,7 +257,7 @@ function useShortcuts(phone: boolean) {
     // not allowed (or no answer): this browser's copy still pastes
     const toSystem = (json?: string) => { if (json) void copyText(json) }
     const onKey = (e: KeyboardEvent) => {
-      if (editable(e.target) || (e.target instanceof Element && e.target.closest('.ed-confirm')) || document.querySelector('.pal-backdrop, .pal-shell')) return
+      if (editable(e.target) || (e.target instanceof Element && e.target.closest('.ed-confirm, .ed-tip')) || document.querySelector('.pal-backdrop, .pal-shell')) return
       const s = getEditor(), d = s.h.present, mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
       const f = frameById(d, s.sel.frame), l = layerOf(d, s.sel)
       const used = () => { e.preventDefault(); e.stopImmediatePropagation() }
