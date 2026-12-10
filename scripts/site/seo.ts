@@ -29,6 +29,7 @@ import { flag } from '../../src/site/flags'
 import { aboutBody, blogIndexBody, boardBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
 import { notFoundPage } from './notfound'
 import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
+import { BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml } from './board-head-html'
 import { boards } from '../../src/widgets'
 
 const DIST = 'dist'
@@ -135,10 +136,16 @@ export function seo() {
   const fill = (file: string, rootId: string, body: string, head?: string[], tail?: string) => { if (edit(file, h => inject(h, rootId, body, head, tail))) pages++ }
 
   fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd())])
-  for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards))]) }
+  // a board page paints its blurb from the HTML on a phone (#644): the overlay, its rules and the same face and preload as a card page's rail
+  const fontHead = railFontHead()
+  const boardHead = [`<style>${BOARD_HEAD_CSS}</style><noscript><style>.${BOARD_HEAD}{display:none!important}</style></noscript>`, ...fontHead]
+  for (const id of boardIds) {
+    const cards = cardsOf(id, widgets), head = boardHeadHtml(id)
+    fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [jsonLd(boardLd(id, cards)), ...boardHead, head.head] : [jsonLd(boardLd(id, cards))], head?.body)
+  }
   fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
   // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
-  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...railFontHead()]
+  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontHead]
   for (const w of widgets) {
     const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd([boardLabel(w.board), `/${w.board}/`], [widgetTitle(w.name), w.url]))
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
