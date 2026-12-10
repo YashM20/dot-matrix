@@ -89,7 +89,7 @@ export const voiceCard = loopCard({
     const pv = lt >= V.tap && lt < V.tap + V.press ? PRESS : 1, now = iconAt(lt)
     const icon = 'rest' in now ? [layer(T.dots(ICONS[now.rest].map((d): Pt => [d.x, d.y]), ICON.size, undefined, 0), 'value')] : flightLayers(move(now.move), now.p)
     return [
-      layer(T.text('VOICE NOTE', 6, 16), 'mid'),
+      layer(T.text('FROM ALEX', 6, 16), 'mid'),
       layer(T.text(clock(playing ? played * V.note : lt >= playEnd && lt < reset ? V.note : 0), 138, 16, { align: 'right' }), playing ? 'value' : 'mid'),
       layer(at(T.dotRing(ICON.cx, ICON.cy, 36, { spacing: 2.6, size: 1.3 }), pv), playing ? 'idle' : 'mid'),
       ...icon,
