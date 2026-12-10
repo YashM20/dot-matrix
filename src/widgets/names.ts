@@ -282,4 +282,5 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "desk-printer": ["Printer", "printer dot matrix receipt paper 9-pin tractor feed visit keyboard control animated"],
   "desk-calc": ["Calculator", "calculator adding machine tape paper print sum keypad keyboard control animated"],
   "desk-label": ["Label maker", "label maker embossing tape wheel letters punch typing keyboard control animated"],
+  "desk-typewriter": ["Typewriter", "typewriter keys typebar carriage bell paper ribbon typing keyboard control animated"],
 }

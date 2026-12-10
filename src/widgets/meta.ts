@@ -453,6 +453,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   // desk (#618): a printing calculator and a label maker, a demo of their own until the first press
   'desk-calc': ['An adding machine with a paper tape. Type a number and press + or -; TOTAL prints the sum in red and starts again.', 'calculator adding machine tape paper print sum keypad keyboard control animated'],
   'desk-label': ['A label maker that punches white letters into red tape. Turn the wheel to a letter and press PUNCH, or type a word.', 'label maker embossing tape wheel letters punch typing keyboard control animated'],
+  // desk (#673): a typewriter, typing a pangram on its own until the first key
+  'desk-typewriter': ['A typewriter. Tap a key and its typebar strikes the paper; the bell rings and the carriage returns at the end of a line.', 'typewriter keys typebar carriage bell paper ribbon typing keyboard control animated'],
   // optics: a film camera viewfinder (#459), the focus drifts in until the first touch
   'optics-finder': ['A camera viewfinder. Drag or use the arrow keys until the split circle lines up; tap or Space fires the shutter.', 'camera viewfinder focus split prism lens halftone street photo animated control'],
   'arc-pinball': ['A pinball table. Hold the bottom right corner to pull the plunger, then tap either half of the card to flip.', 'game pinball flipper bumper plunger ball physics keyboard control animated'],

@@ -284,4 +284,5 @@ export const catalog: readonly CatalogRow[] = [
   ['desk-printer', '3ccm07tg', 'desk'],
   ['desk-calc', 'k66n6xhx', 'desk'],
   ['desk-label', 'a2fsnyh0', 'desk'],
+  ['desk-typewriter', '3nvn8mh0', 'desk'],
 ]

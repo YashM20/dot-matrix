@@ -1,6 +1,7 @@
 /**
  * Board · DESK (#464): a 9-pin dot-matrix printer that prints a receipt of your visit, beside a printing calculator
- * (`./desk-calc.ts`) and a label maker (`./desk-label.ts`, #618). This file is the printer.
+ * (`./desk-calc.ts`), a label maker (`./desk-label.ts`, #618) and a typewriter (`./desk-typewriter.ts`, #673). This file
+ * is the printer.
  *
  * Continuous paper with tractor holes and perforations rises past a print head that sweeps both ways, firing its nine
  * pins column by column, a 5 × 7 line per pass. The receipt (`./desk-receipt.ts`) holds a stipple of the last card
@@ -29,6 +30,7 @@ import { BODY, NY2, PT, PY, TB, bankLit, bankRest, cellTone, cells, lat, latOrig
 import { visitKey, visitNow } from './desk-visit'
 import { deskCalc } from './desk-calc'
 import { deskLabel } from './desk-label'
+import { deskTypewriter } from './desk-typewriter'
 
 const T = layoutFor(TILE)
 export const ID = 'desk-printer'
@@ -220,7 +222,7 @@ export const deskPrinter: WidgetPreset = {
   ],
   layers: deskLayers,
 }
-export const deskBoard: WidgetPreset[] = [deskPrinter, deskCalc, deskLabel]
+export const deskBoard: WidgetPreset[] = [deskPrinter, deskCalc, deskLabel, deskTypewriter]
 /** The printer's state, for the checks. */
 export const deskState = () => ({ k0: S.k0, t0: S.t0, own: S.own, queue: S.queue, wait: S.wait, cut: S.cut, typedOn: new Map(S.typedOn) })
 export { HOME, NY2 }
