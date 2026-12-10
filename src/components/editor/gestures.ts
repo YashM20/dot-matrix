@@ -10,9 +10,9 @@ import { forPlatform } from '../../site/keys'
 import { addFrame, addLayer, blankCard, copyFrames, copyLayers, drawingCard, editFrame, editLayer, encodeCells, frameById, hitFrame, hitLayer, layerOf, line, movable, newIRLayer, newTextLayer, nudgeLayer, paintCellAt, pitchOf, programCard, programSource, stamp, topDown, type EditorDoc, type EditorFrame } from './doc'
 import { dragCells, dragFramePos, draftFrame, pinchCam, PRESS_SLOP, resizeByHandle, type Handle } from './input'
 import { canResize, clickLayer, frameBox, framesBox, framesSel, inSel, layersSel, marqueeLayers, marqueeSel, normBox, resizeGroup, selCount, selFrames, selLayers, snapBox, toggleSel, type Box, type Gap, type Guide } from './select'
-import { caretAt, dragSiteHandle, editableText, hasBounds, inkAt, inkStep, resizeSpecBounds, textGeo, type SiteHandle } from './direct'
+import { caretAt, charAt, dragSiteHandle, editableText, hasBounds, inkAt, inkStep, resizeSpecBounds, textGeo, textOf, wordAt, type SiteHandle } from './direct'
 import { LONG_PRESS_MS, snappedGuides } from './phone'
-import { commitTyping, placeCaret, startTyping } from './typing'
+import { commitTyping, placeCaret, selectRange, startTyping } from './typing'
 import { getEditor, type Camera } from './store'
 import { feedPointer, markDirty, readsPointer, type Cue } from './frameLoop'
 
@@ -208,7 +208,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       const f = frameById(s.h.present, s.typing.frame), l = f?.card.layers.find(x => x.id === s.typing!.layer), g = l && textGeo(l)
       if (f && g && e.button === 0) {
         const p = pitchOf(f.card), c = (wx - f.x) / p, r = (wy - f.y) / p
-        if (c >= g.left - 1 && c <= g.carets[g.carets.length - 1] + 1 && r >= g.top - 1 && r <= g.top + g.h + 1) { e.preventDefault(); placeCaret(caretAt(g, c)); return }
+        if (c >= g.left - 1 && c <= g.right + 1 && r >= g.top - 1 && r <= g.bottom + 1) { e.preventDefault(); placeCaret(caretAt(g, c, r)); return }
       }
       commitTyping()
     }
@@ -441,13 +441,22 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     }
     finish(true)
   }
-  /** A double-click on a text layer types into it on the canvas (all of its text selected). */
+  /**
+   * A double-click on a text layer types into it on the canvas with the word under the pointer selected (#33); a
+   * double-click in the text being typed selects the word there.
+   */
   const onDouble = (e: { clientX: number; clientY: number }) => {
     const s = getEditor()
-    if (s.tool !== 'move' || s.typing) return
-    const { sx, sy } = local(e), { wx, wy } = world(sx, sy), f = hitFrame(s.h.present, wx, wy, true)
-    const l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y) : undefined
-    if (f && l && editableText(l)) startTyping(f.id, l.id)
+    if (s.tool !== 'move') return
+    const { sx, sy } = local(e), { wx, wy } = world(sx, sy)
+    const word = (f: EditorFrame, l: StudioLayer) => { const g = textGeo(l), p = pitchOf(f.card); return g ? wordAt(textOf(l), charAt(g, (wx - f.x) / p, (wy - f.y) / p)) : undefined }
+    if (s.typing) {
+      const f = frameById(s.h.present, s.typing.frame), l = f && layerOf(s.h.present, s.typing), w = f && l && word(f, l)
+      if (w) selectRange(...w)
+      return
+    }
+    const f = hitFrame(s.h.present, wx, wy, true), l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y) : undefined
+    if (f && l && editableText(l)) startTyping(f.id, l.id, { range: word(f, l) })
   }
   const onCancel = (e: RPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); clearTimeout(hold.current); hold.current = undefined; arm(); if (op.current?.kind !== 'pinch') finish(false); else if (pointers.current.size < 2) op.current = undefined }
   const onLeave = () => { glowRef.current = undefined; pasteDirtyRef.current = true; if (!op.current) setHover(undefined); feedPointer(undefined, 0, 0) }
