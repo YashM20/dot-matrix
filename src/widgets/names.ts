@@ -263,6 +263,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "mo-pull": ["Pull", "motion pull refresh list gesture animated"],
   "mo-typing": ["Typing", "motion chat typing indicator animated"],
   "mo-send": ["Send", "motion chat send read receipt animated"],
+  "mo-voice": ["Voice Note", "motion voice note play pause icon morph migration transport animated"],
   "watch-analog": ["Analog", "watch clock analog hands time animated"],
   "watch-digital": ["Digital", "watch clock digital time seconds animated"],
   "watch-complications": ["Complications", "watch clock complications pulse battery moon animated"],

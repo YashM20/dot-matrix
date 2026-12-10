@@ -41,7 +41,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   kinetic: 'One word in big dots, moved eight ways: flipped, melted, scrambled, waved, typed, pulled, blown apart and held up in cards by a stadium crowd. Tap a flap to change the word.',
   faces: 'Dot faces that watch your cursor, blink, react when you tap them and get sleepy at night.',
   charts: 'Seven charts in dots that grow in and swap between two data sets, and a Galton board that draws a bell from falling balls. Hover or tap a chart to read the nearest point.',
-  motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh and chat. Tap a card to replay it.',
+  motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh, chat and a voice note. Tap a card to replay it.',
   watch: 'Eight smartwatch faces in dots: hands, big digits, moon, tide, sun, world time and steps. The last card wears them all.',
   world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
   tree: 'A world tree in dots where every branch is a timeline. Tap a branch to split a new one and watch the old ones fall away.',

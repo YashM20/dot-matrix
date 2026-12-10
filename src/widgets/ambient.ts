@@ -178,6 +178,7 @@ export const ambientCards: readonly string[] = [
   "mo-pull",
   "mo-typing",
   "mo-send",
+  "mo-voice",
   "watch-analog",
   "watch-digital",
   "watch-complications",
