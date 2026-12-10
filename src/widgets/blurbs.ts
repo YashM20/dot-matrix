@@ -39,7 +39,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   scenes: 'Small 3D scenes traced onto big dots: a turned vase, a twisted column, a walk through a field of posts and a swinging chain.',
   dash: 'A car dashboard that drives itself in a loop. Touch any control and the car is yours: gears, signals, speed, charge.',
   kinetic: 'One word in big dots, moved eight ways: flipped, melted, scrambled, waved, typed, pulled, blown apart and held up in cards by a stadium crowd. Tap a flap to change the word.',
-  faces: 'Four dot faces that watch your cursor, blink, react when you tap them and get sleepy at night.',
+  faces: 'Dot faces that watch your cursor, blink, react when you tap them and get sleepy at night.',
   charts: 'Seven charts in dots that grow in and swap between two data sets, and a Galton board that draws a bell from falling balls. Hover or tap a chart to read the nearest point.',
   motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh, chat and a voice note. Tap a card to replay it.',
   watch: 'Eight smartwatch faces in dots: hands, big digits, moon, tide, sun, world time and steps. The last card wears them all.',

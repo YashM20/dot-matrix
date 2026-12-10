@@ -158,6 +158,8 @@ export const ambientCards: readonly string[] = [
   "face-curious",
   "face-sleepy",
   "face-pip",
+  "face-grump",
+  "face-bobble",
   "chart-bar",
   "chart-line",
   "chart-area",
