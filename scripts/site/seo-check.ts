@@ -111,15 +111,18 @@ assert('seo: every sitemap URL is served by a built page whose canonical is that
 // request, never a 404 or a redirect, and a page it reaches is named by its canonical URL (`/privacy`, not `/privacy/`),
 // so a crawler spends no hop and no duplicate URL on it. Query and hash are left off. The registry's JSON (/r/) counts
 // only when the build wrote it (`pnpm registry:build`, as CI and Vercel do).
+// the site's own origin for resolving hrefs (a stand-in without one); a link to it, by any form, is internal
+const SITE = origin || 'https://site.invalid'
 const registryBuilt = existsSync(join(DIST, 'r')), linkOutcome = new Map<string, string>()
 const linkBad = new Set<string>()
 for (const l of locs) {
   const o = route(l.slice(origin.length), true)
   if (!('file' in o)) continue
   for (const [, raw] of readFileSync(join(DIST, o.file), 'utf8').matchAll(/<a\b[^>]*?\shref="([^"]+)"/g)) {
-    const href = raw.replace(/&amp;/g, '&'), local = origin && href.startsWith(`${origin}/`) ? href.slice(origin.length) : href
-    if (!local.startsWith('/') || local.startsWith('//')) continue
-    const path = local.split(/[?#]/)[0]
+    // resolved against the page, so a relative link (`../../privacy/`) is checked like the absolute one it means
+    const base = new URL(l.slice(origin.length) || '/', SITE), at = new URL(raw.replace(/&amp;/g, '&'), base)
+    if (at.origin !== SITE) continue
+    const path = at.pathname
     if (!registryBuilt && path.startsWith('/r/')) continue
     let why = linkOutcome.get(path)
     if (why === undefined) {
