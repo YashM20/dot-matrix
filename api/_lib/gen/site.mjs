@@ -1050,6 +1050,7 @@ var catalog = [
   ["mirror-camera", "aeny90x5", "mirror"],
   ["mirror-shadow", "vv8t98rj", "mirror"],
   ["mirror-conduct", "2vy0ftvv", "mirror"],
+  ["mirror-pond", "8pxs6p95", "mirror"],
   ["gpu-plasma", "a716ecgr", "gpu"],
   ["gpu-starfield", "fe0zc1b4", "gpu"],
   ["surface-browser", "b4rdznv2", "surfaces"],

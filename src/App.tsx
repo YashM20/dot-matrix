@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
 import { Board, VIEW_EXIT_MS } from './components/Board'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
@@ -240,6 +240,8 @@ export default function App() {
     if (moved && view !== lastView.current) window.scrollTo(0, 0)
     first.current = false; lastView.current = view
   }, [view, mode, board, all, widget])
+  // a card page's static rail (scripts/site/rail-html.ts, #617) leaves with the card page, even before that page drew
+  useLayoutEffect(() => { if (!widget) document.querySelector('.dot-rail')?.remove() }, [widget])
   // what this tab has opened, in memory, for DESK's printer receipt (#464)
   useEffect(() => noteView(view === 'EXPLORE' && !all ? board : undefined, widget?.key), [view, board, all, widget])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)

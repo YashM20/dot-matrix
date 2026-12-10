@@ -208,6 +208,8 @@ export const cardMade: Readonly<Record<string, string>> = {
 
   // ── POND ──
   'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
+  // ── MIRROR ──
+  'mirror-pond': 'The pond is the koi card’s scene: 36×33 glyph tiles 4 cells apart. With the camera on, each new frame becomes a 48×44 grid of 3×3 cells, and optical flow finds which way it moved. Up to 3 ripples a frame follow the motion.',
 
   // ── SQUARES ──
   'sq-blocks': 'Voronoi regions of up to 14 drifting seeds fill a 48×40 grid of square cells on a 3-cell lattice, each region one joined block. Half of the 24-second loop measures distance in squares, half in diamonds. The newest region is red.',

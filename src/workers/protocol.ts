@@ -11,6 +11,7 @@ import { createDotBuffer, dotBufferOver } from '../engine/buffer/dotBuffer'
 import type { DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
 import { withChrome } from '../widgets/types'
 import { registeredPreset } from '../widgets/registry'
+import type { StudioCard } from '../components/studio/doc'
 
 export interface SampleRequest {
   kind: 'sample'; card: number; seq: number; preset: string
@@ -26,10 +27,24 @@ export interface SampleRequest {
    */
   px?: { w: number; h: number; scale: number; split?: number }
 }
+/**
+ * One MAKE editor frame (#19, E7): the frame's card as its plain spec (sent only when it changed since the last
+ * request for this `card`; the worker keeps the last one and its compile), how to sample it (`editor/render.ts`
+ * `FrameDraw`), and the canvas backing size. The worker samples it with the studio playback and rasterizes it the
+ * way `drawFrame` does, so the reply is an `ImageBitmap` the main thread only blits.
+ */
+export interface EditorFrameRequest {
+  kind: 'editor'; card: number; seq: number
+  spec?: StudioCard
+  theme: ThemeTokens
+  o: { timeline?: boolean; t: number; state?: string; pointer?: { x: number; y: number; down: boolean } }
+  px: { w: number; h: number }
+}
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
 export type SampleReply =
   | { kind: 'frame'; card: number; seq: number; t: number; n: number; capacity: number; bytes: ArrayBuffer; palette: readonly string[]; shape?: DotStyle['shape']; roundness?: number; pitch?: number; bitmap?: ImageBitmap; ext?: ArrayBuffer; joints?: JointGeom[] }
+  | { kind: 'bitmap'; card: number; seq: number; t: number; bitmap: ImageBitmap }
   | { kind: 'error'; card: number; seq: number; message: string }
 
 /** Sample one frame of a registered preset; the reply's `bytes` must be transferred. */

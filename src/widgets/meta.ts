@@ -259,6 +259,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'mirror-camera': ['Your camera as halftone dots. Video stays on your device.', 'camera halftone live'],
   'mirror-shadow': ['Your shadow as a puppet of dots. Video stays on your device.', 'camera shadow live'],
   'mirror-conduct': ['Hand mode: wave or pinch in front of the camera to drive the cards.', 'camera hand control'],
+  // XL pond senses (#22): the koi pond stirred by your camera and microphone
+  'mirror-pond': ['The koi pond, stirred by your hand on camera and by a clap on the mic. Video and sound stay on your device.', 'camera microphone pond koi ripples optical flow live control'],
   // gpu: half a million dots
   'gpu-plasma': ['A plasma of half a million dots, evaluated on the GPU.', 'gpu plasma animated'],
   'gpu-starfield': ['A starfield flying past, on the GPU.', 'gpu stars animated'],
