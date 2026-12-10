@@ -28,7 +28,7 @@ import { LAB } from '../../src/lab/experiments'
 import { flag } from '../../src/site/flags'
 import { aboutBody, blogIndexBody, boardBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
 import { notFoundPage } from './notfound'
-import { RAIL, RAIL_CSS, railHtml } from './rail-html'
+import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
 import { boards } from '../../src/widgets'
 
 const DIST = 'dist'
@@ -118,14 +118,14 @@ export function boardItems(id: string) {
 }
 
 /**
- * The preload of the sans face's Latin file (Oxanium, `font-display: swap`): the static rail's blurb is the page's
- * largest text, and painted in the fallback face first it would reflow when the face lands, and the page's own blurb
- * (in the face) could then count as a larger, later paint. None when the build has no such file.
+ * The static rail's face (`railFont`, block display, so its blurb never paints in the fallback face) and the preload of
+ * the Latin file it and the page share. None when the build has no such file: the copy then uses the page's face.
  */
-export function fontPreload(dist = DIST): string[] {
-  const dir = join(dist, 'assets'), file = existsSync(dir) ? readdirSync(dir).find(f => /^oxanium-latin-wght-normal-[\w-]+\.woff2$/.test(f)) : undefined
-  if (!file) console.warn('seo: no Oxanium Latin woff2 in dist/assets, so card pages preload no font')
-  return file ? [`<link rel="preload" href="/assets/${file}" as="font" type="font/woff2" crossorigin />`] : []
+export function railFontHead(dist = DIST): string[] {
+  const dir = join(dist, 'assets'), names = existsSync(dir) ? readdirSync(dir) : []
+  const files = Object.fromEntries(OXANIUM.flatMap(([k]) => names.filter(f => new RegExp(`^oxanium-${k}-wght-normal-[\\w-]+\\.woff2$`).test(f)).slice(0, 1).map(f => [k, f])))
+  if (!files.latin) { console.warn('seo: no Oxanium Latin woff2 in dist/assets, so card pages preload no font'); return [] }
+  return [`<style>${railFont(files)}</style>`, `<link rel="preload" href="/assets/${files.latin}" as="font" type="font/woff2" crossorigin />`]
 }
 
 export function seo() {
@@ -138,7 +138,7 @@ export function seo() {
   for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards))]) }
   fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
   // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
-  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontPreload()]
+  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...railFontHead()]
   for (const w of widgets) {
     const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd([boardLabel(w.board), `/${w.board}/`], [widgetTitle(w.name), w.url]))
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)

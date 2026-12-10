@@ -14,7 +14,7 @@ import { ConceptCredit } from '../../src/components/ConceptCredit'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
 import { nameHeight, nameLines } from '../../src/components/dotNameLines'
 import { widgetTitle } from '../../src/site/meta'
-import { NAME_PITCH, RAIL, RAIL_CSS, conceptHtml, nameRules, railHtml } from '../site/rail-html'
+import { NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, RAIL_FONT, SHORT_TOUCH, conceptHtml, nameRules, railFont, railHtml } from '../site/rail-html'
 import { boardItems, inject } from '../site/seo'
 import { esc } from '../site/seo-html'
 import { widgetIndex } from '../widgets/meta'
@@ -27,7 +27,7 @@ const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url),
 const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 /** Every declaration of `sel`'s rules in `css` (all its blocks), spaces dropped: `prop:value`. */
 function decls(css: string, sel: string): Set<string> {
-  const out = new Set<string>(), at = new RegExp(`(^|[}\\s])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g')
+  const out = new Set<string>(), at = new RegExp(`(^|[{}\\s])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g')
   for (const m of css.matchAll(at)) for (const d of m[2].replace(/\/\*[\s\S]*?\*\//g, '').split(';')) { const s = d.replace(/\s+/g, ''); if (s) out.add(s) }
   return out
 }
@@ -74,11 +74,28 @@ export function cardRailChecks(assert: Assert) {
     [chrome, '.dot-card', `.${RAIL}-card`, ['position:relative', 'display:flex', 'flex-direction:column', 'min-width:0', 'overflow:hidden', 'padding:var(--spacing-cardPad)']],
   ]
   const drift = pairs.flatMap(([css, src, rail, skip = []]) => {
-    const a = decls(css, src), b = decls(RAIL_CSS, rail), ignore = new Set(skip.map(s => s.replace(/\s+/g, '')))
+    const a = decls(css, src), b = decls(RAIL_CSS.replaceAll('var(--rail-sans)', 'var(--sans)'), rail), ignore = new Set(skip.map(s => s.replace(/\s+/g, '')))
     const extra = [...a].filter(d => !b.has(d) && !ignore.has(d)), lost = [...b].filter(d => !a.has(d) && !ignore.has(d))
     return extra.length || lost.length ? [`${src}: page ${extra.join(' ') || '-'} / rail ${lost.join(' ') || '-'}`] : []
   })
   assert('rail: the overlay mirrors the card page\'s rules (WidgetPage.css, explore.css, chrome.css)', !drift.length, drift.join('; '))
+  // the shell's sides on a short touch screen clear the notch (src/site/mobile/touch.css, CodeRabbit on #635): the same
+  // condition and the same padding, or the copy sits wider than the page and wraps its words differently
+  const touch = read('src/site/mobile/touch.css'), block = (css: string, cond: string) => css.slice(css.indexOf(cond) + cond.length)
+  const shellAt = touch.includes(`${SHORT_TOUCH} {`) ? decls(block(touch, SHORT_TOUCH).split(/\n}\n/)[0], '.shell') : new Set<string>()
+  const railAt = RAIL_CSS.includes(`${SHORT_TOUCH}{`) ? decls(`${block(RAIL_CSS, SHORT_TOUCH).split('}}')[0]}}`, `.${RAIL}`) : new Set<string>()
+  const same = shellAt.size > 0 && shellAt.size === railAt.size && [...shellAt].every(d => railAt.has(d))
+  assert('rail: on a short touch screen the overlay\'s sides follow the shell\'s safe-area padding', same, `shell ${[...shellAt].join(' ')} / rail ${[...railAt].join(' ')}`)
+
+  // the copy's sans words paint in the face or not at all (Lighthouse on #635: a fallback-face paint set a smaller LCP,
+  // reflowed, and the page's own blurb then counted as a later, larger one): the page's files and ranges, block display
+  const fontsource = readFileSync(new URL('../../node_modules/@fontsource-variable/oxanium/index.css', import.meta.url), 'utf8')
+  const ranges = OXANIUM.filter(([k, range]) => !new RegExp(`oxanium-${k}-wght-normal\\.woff2\\) format\\('woff2-variations'\\);\\s*unicode-range: ${range.replace(/[+]/g, '\\+')};`).test(fontsource))
+  const face = railFont({ latin: 'l.woff2', 'latin-ext': 'e.woff2' })
+  const sans = ['blurb', 'credit', 'concept'].filter(k => !new RegExp(`\\.${RAIL}-${k}\\{[^}]*var\\(--rail-sans\\)`).test(RAIL_CSS))
+  assert('rail: the copy\'s sans text uses its own block-display copy of the page\'s Oxanium files and ranges',
+    !ranges.length && !sans.length && (face.match(/font-display:block/g) ?? []).length === 2 && face.includes(`--rail-sans:'${RAIL_FONT}',var(--sans)`) && railFont({}) === '' && RAIL_CSS.includes(`.${RAIL}{display:none;--rail-sans:var(--sans)}`),
+    [...ranges.map(([k]) => `range ${k}`), ...sans].join(', '))
 
   // the app removes the class the overlay is built with
   const removes = ['src/App.tsx', 'src/components/widget/WidgetPage.tsx'].filter(f => !read(f).includes(`document.querySelector('.${RAIL}')?.remove()`))

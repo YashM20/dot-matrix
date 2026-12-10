@@ -33,9 +33,13 @@ const R = RAIL
 /** A link's look, on a span (the overlay is aria-hidden, so it holds nothing focusable). */
 const link = (color: string) => `color:var(${color});text-decoration:underline dotted var(--line-hover);text-decoration-thickness:1px;text-underline-offset:3px`
 
+/** The short landscape touch screen's condition, as src/site/mobile/touch.css writes it for the shell. */
+export const SHORT_TOUCH = '@media (max-height: 500px) and (pointer: coarse)'
+
 /** The shared rules, once per card page head. */
 export const RAIL_CSS = [
-  `.${R}{display:none}`,
+  // the sans text's face: the page's own until railFont() names the block-display copy of it
+  `.${R}{display:none;--rail-sans:var(--sans)}`,
   '@media (max-width:760px){',
   // .shell on a phone: no top padding, the frame's side padding
   `.${R}{display:block;position:absolute;top:0;left:0;right:0;padding:0 var(--frame-pad);pointer-events:none}`,
@@ -49,17 +53,40 @@ export const RAIL_CSS = [
   `.${R}-eyebrow{margin:0 0 var(--space-2);color:var(--mute);font:500 var(--fs-label-12) var(--mono);letter-spacing:var(--track-wide)}`,
   `.${R}-eyebrow .${R}-tag{margin-left:var(--space-2)}`,
   `.${R}-name{margin:0 0 var(--space-3)}`,
-  `.${R}-blurb{margin:0 0 var(--space-4);color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--sans);letter-spacing:0}`,
-  `.${R}-credit{margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--label);font:400 var(--fs-label-12)/var(--lh-body) var(--sans)}`,
+  `.${R}-blurb{margin:0 0 var(--space-4);color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);letter-spacing:0}`,
+  `.${R}-credit{margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--label);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans)}`,
   `.${R}-credit .${R}-a{${link('--value')}}`,
-  `.${R}-concept{max-width:var(--measure);margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--mute);font:400 var(--fs-label-12)/var(--lh-body) var(--sans)}`,
+  `.${R}-concept{max-width:var(--measure);margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--mute);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans)}`,
   `.${R}-concept .${R}-a{${link('--label')}}`,
   // the loading page's placeholder square sits a step lower than the card: the overlay's frame stands in for it
   `body:has(>.${R}) #root .wp-loading{visibility:hidden}`,
   '}',
+  // .shell on a short touch screen (src/site/mobile/touch.css): its sides clear the notch
+  `${SHORT_TOUCH}{.${R}{padding-inline:max(var(--frame-pad), env(safe-area-inset-left)) max(var(--frame-pad), env(safe-area-inset-right))}}`,
   // gone the frame the page draws its rail, its missing or failed state, or another view (App and the page remove it too)
   `body:has(#root :is(.wp-rail,.wp--missing,.view-loading:not([aria-busy]),.shell:not(.shell--widget))) .${R}{display:none}`,
 ].join('')
+
+/** The sans face's files (`@fontsource-variable/oxanium`, hashed into dist/assets) and their ranges, as its CSS declares them. */
+export const OXANIUM = [
+  ['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
+  ['latin-ext', 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'],
+] as const
+/** The copy's face: the same files as the page's Oxanium under its own name, `font-display: block`. */
+export const RAIL_FONT = 'Oxanium Rail'
+
+/**
+ * The copy's sans text paints in the face or not at all (#617, Lighthouse on #635): the page's Oxanium is
+ * `font-display: swap`, so when the file came after the first paint the copy's blurb painted in the fallback face, a
+ * smaller box that set LCP, then reflowed (CLS 0.003), and the page's own blurb in Oxanium counted as a larger, later
+ * LCP. Under its own block-display name the copy's sans words stay invisible until the file (preloaded, the same
+ * request as the page's) is in, then paint at the page's size and lines. `files` maps a subset to its built file name.
+ */
+export function railFont(files: Partial<Record<(typeof OXANIUM)[number][0], string>>): string {
+  const faces = OXANIUM.filter(([k]) => files[k]).map(([k, range]) =>
+    `@font-face{font-family:'${RAIL_FONT}';font-style:normal;font-display:block;font-weight:200 800;src:url(/assets/${files[k]}) format('woff2-variations');unicode-range:${range}}`)
+  return faces.length ? `${faces.join('')}.${R}{--rail-sans:'${RAIL_FONT}',var(--sans)}` : ''
+}
 
 /** The name's height rules: one line count per width band of the rail, as DotName wraps it there. */
 export function nameRules(name: string): string {
