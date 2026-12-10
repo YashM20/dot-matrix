@@ -354,7 +354,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'pond-waterfall': ['A pixel-art waterfall in 8 frames: streaks slide down at three speeds, the foam rolls and rings cross the pool.', 'water waterfall pixel art loop foam rocks animated'],
   'pond-turing': ['A fish whose spots split in two as it grows (Turing reaction-diffusion). Tap a spot to scratch it off.', 'life turing reaction-diffusion pattern creature control animated'],
   // #669: Flow-Lenia, mass that moves but is never made or lost
-  'pond-flow': ['Lenia where mass only moves, never appears or vanishes (Flow-Lenia). Six creatures drift, fuse and split. Tap to drop more mass.', 'life lenia flow mass conservation creature control animated'],
+  'pond-flow': ['Lenia where mass only moves, never appears or vanishes. Six creatures drift, fuse and split. Tap to drop more mass.', 'life lenia flow mass conservation creature control animated'],
   'sq-stack': ['A falling-blocks game played by a greedy AI, each settled piece fused into one joined block.', 'squares join stack blocks game animated'],
   'sq-quads': ['A portrait found by splitting the worst square into four until 1,201 squares remain (after Fogleman’s Quads).', 'squares join quadtree portrait animated'],
   'sq-gameboy': ['A four-shade LCD in spaced squares: the time, the date and a walker over a parallax strip.', 'squares lcd clock pixel animated'],

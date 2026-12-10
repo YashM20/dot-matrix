@@ -62,7 +62,7 @@ export async function dotStateChecks(assert: Assert) {
     if (at(.35, true) !== at(.55, true)) chartMoving.push(id)
   }
   assert('dot states: CHARTS focus lines march, and hold still under reduced motion (#408)', chartIds.length >= 2 && !chartStill.length && !chartMoving.length, `${chartIds.length} controls, no march: ${chartStill.join(' ')} / moving under reduced motion: ${chartMoving.join(' ')}`)
-  assert('dot states: every pond touch surface marches its focus along the line under the label (#393)', surfaces === 9 && !offRow.length, `${surfaces} surfaces, off the row: ${offRow.join(' ')}`)
+  assert('dot states: every pond touch surface marches its focus along the line under the label (#393)', surfaces >= 10 && !offRow.length, `${surfaces} surfaces, off the row: ${offRow.join(' ')}`)
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('verify/dot-states.ts')) {

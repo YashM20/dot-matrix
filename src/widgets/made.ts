@@ -218,7 +218,7 @@ export const cardMade: Readonly<Record<string, string>> = {
   'sq-lines': 'A portrait is drawn as 36 lines of 1×3 cells, each cell’s height set by the brightness, so a line reads as one stroke that swells and thins. Under it, 42 bars show the line being scanned, the peak bar in red.',
   'sq-truchet': 'Carlson’s multi-scale Truchet tiles sit on a 2-cell lattice: six 24-cell tiles, some split into 12s and 6s, the colour flipping at each level. Tiles go down one by one over 12 seconds, and the one being placed is red.',
   'sq-stitch': 'The alphabet is sewn in cross stitches on a 3-cell lattice, inside a border that Wave Function Collapse lays out. The needle works one stitch at a time on a 30-second loop, and the live stitch is red.',
-  'pond-flow': 'Flow-Lenia on a 64 × 64 grid that wraps at its edges, stepped 18 times a second on the CPU. Two ring kernels turn the mass into a growth field, and the mass flows up it, so none is ever made or lost. Each cell is one dot on a 2-cell lattice, sized by its mass. Each creature’s heaviest cell is red.',
+  'pond-flow': 'Flow-Lenia on a wrapping 64 × 64 grid, stepped 18 times a second on the CPU. Two ring kernels make a growth field and the mass flows up it, so none is made or lost. Each dot’s size is its cell’s mass; each creature’s heaviest cell is red.',
   'sq-stack': 'A falling-blocks game plays itself in a 10×18 well of square cells on a 6-cell lattice, one piece every half second, using El-Ashi’s weights. Each settled piece fuses into one shape. The falling piece is red.',
 }
 
