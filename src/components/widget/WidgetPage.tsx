@@ -23,7 +23,7 @@ import { pick, useLiveData } from '../../data/useLiveData'
 import { DotWidget } from '../DotWidget'
 import { ConceptCredit } from '../ConceptCredit'
 import { conceptCredit, hasConcept } from '../../widgets/blurbs'
-import { settle } from '../../site/settle'
+import { onSettled, settle } from '../../site/settle'
 import { LoadFailed } from '../LoadBoundary'
 import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
@@ -153,9 +153,26 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
         <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} />
         <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} />
+        <CardMade key={w.slug} slug={w.slug} />
       </aside>
     </div>
   </section>
+}
+
+/**
+ * The card's "How it’s made" line (#540, src/widgets/made.ts), last in the rail so its arrival moves nothing. Its words
+ * load after the page has drawn its card and text (`onSettled`, #617): a static import put them in this page's chunk
+ * and cost the card page's largest paint on a phone. The static block (scripts/site/seo-html.ts) carries the line from
+ * the start.
+ */
+function CardMade({ slug }: { slug: string }) {
+  const [made, setMade] = useState<[string, string]>()
+  useEffect(() => {
+    let live = true
+    const stop = onSettled(() => void import('../../widgets/made').then(m => { const line = m.madeLine(slug); if (live && line) setMade([m.MADE, line]) }, () => {}))
+    return () => { live = false; stop() }
+  }, [slug])
+  return made ? <dl className="wp-facts wp-made"><div><dt>{made[0]}</dt><dd>{made[1]}</dd></div></dl> : null
 }
 
 /** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */

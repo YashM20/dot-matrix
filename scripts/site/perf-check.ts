@@ -124,6 +124,12 @@ else {
   // page's chunk, not one round trip after the card mounts
   const blurbsFile = graph.modules['src/widgets/blurbs'], timer = join(DIST, 'widget', 'timer', 'index.html')
   assert('perf: a card page preloads the blurbs chunk (the concept credit paints with the card, #617)', !!blurbsFile && existsSync(timer) && modulePreloads(readFileSync(timer, 'utf8')).includes(blurbsFile), blurbsFile ?? 'no chunk for src/widgets/blurbs')
+  // #540: the How it’s made lines load after the card page has drawn (CardMade, onSettled), so they stay out of the card
+  // page chunk's static closure and out of its preload hints (inside it they cost pond-koi's phone LCP and TBT)
+  const madeFile = graph.modules['src/widgets/made'], pageClosure = closure(imports, [graph.modules[WIDGET_PAGE_MODULE]])
+  assert('perf: the How it’s made lines are a chunk of their own, outside the card page chunk and its preloads (#540)',
+    !!madeFile && madeFile !== graph.modules[WIDGET_PAGE_MODULE] && !pageClosure.includes(madeFile) && existsSync(timer) && !modulePreloads(readFileSync(timer, 'utf8')).includes(madeFile),
+    madeFile ?? 'no chunk for src/widgets/made')
   const hinted = new Set(['index.html', ...[...mods.keys()].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
   const others = pages.filter(p => !hinted.has(rel(p)) && extra(readFileSync(p, 'utf8')).length)
   assert('perf: no other page preloads a lazy chunk', !others.length, others.slice(0, 3).map(rel).join(', '))

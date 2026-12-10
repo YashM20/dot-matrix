@@ -11,6 +11,7 @@ import { releases } from '../../src/changelog'
 import { BLOG, nextRead, postForBoard, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
 import { cardLinks } from '../../src/widgets/related'
 import { tryLine } from '../../src/widgets/try'
+import { MADE, madeLine } from '../../src/widgets/made'
 import { boardIntros, introPost } from '../../src/widgets/intros'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
@@ -85,8 +86,11 @@ export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): st
     + (post ? `<li>Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a></li>` : '')
   return wrap(`${siteNav(boardLink(w.board), esc(widgetTitle(w.name)))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`
     + `<p>A dot-matrix card on the ${andList(on.map(boardLink))} board${on.length === 1 ? '' : 's'}.</p>`
-    + cardFacts(w) + (links ? `<ul>${links}</ul>` : '') + `<p><a href="/">All boards</a></p>`)
+    + cardFacts(w) + (links ? `<ul>${links}</ul>` : '') + madeHtml(w.slug) + `<p><a href="/">All boards</a></p>`)
 }
+
+/** The card's "How it’s made" line (`src/widgets/made.ts`, #540) after the links, where the card page shows it last in its rail. */
+export const madeHtml = (slug: string) => { const m = madeLine(slug); return m ? `<dl><dt>${MADE}</dt><dd>${esc(m)}</dd></dl>` : '' }
 
 /** The card page's "what it does" chips and facts table (`CardFacts` in src/components/widget/WidgetPage.tsx), as text,
  * led by the Try line (`src/widgets/try.ts`, #540). */

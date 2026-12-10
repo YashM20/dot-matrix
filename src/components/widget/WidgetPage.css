@@ -275,6 +275,11 @@
   border-image: var(--hair-x) 1
 }
 
+/* the How it's made row, last in the rail (#540): it continues the links table above it, so one hairline between them */
+.wp-related + .wp-made {
+  border-top: 0
+}
+
 .wp-facts > div {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
