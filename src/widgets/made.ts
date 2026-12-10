@@ -207,7 +207,7 @@ export const cardMade: Readonly<Record<string, string>> = {
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
 
   // ── POND ──
-  'pond-waterfall': 'Each pixel of the scene is one dot on a 2-cell lattice, 72 across and 66 down. Streaks slide down the fall 4, 5 and 7 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
+  'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
 
   // ── SQUARES ──
   'sq-blocks': 'Voronoi regions of up to 14 drifting seeds fill a 48×40 grid of square cells on a 3-cell lattice, each region one joined block. Half of the 24-second loop measures distance in squares, half in diamonds. The newest region is red.',

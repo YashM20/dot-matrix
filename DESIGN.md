@@ -704,7 +704,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `pond-marble` | 20 | koi comb the ink at ~11 cells/s, about half a cell a frame; 12 on a phone |
   | `pond-plankton` | 18 | the Lenia world steps at 90 Hz, so 5 steps a frame; a burst opens at ~20 cells/s; 12 on a phone |
   | `pond-turing` | 18 | the hatchling swims in and the grown fish swims off at up to ~35 cells/s, about 2 cells a frame; the skin steps at 36 Hz, so 2 steps a frame; 12 on a phone |
-  | `pond-waterfall` | 20 | the loop steps every 100 ms (8 frames, #634), so each frame shows for two ticks; 12 on a phone |
+  | `pond-waterfall` | 15 | the loop steps every 100 ms (8 frames, #634): at 15 (12 on a phone) every frame gets a tick and none is skipped, and about 14,350 dots a frame cost a third less than at 20 |
   | `sc-lathe` | 12 | each frame sphere-traces the scene on the CPU; the sun moves slowly, so 12 is smooth and keeps the cost down; declared for the record |
   | `sc-twist` | 12 | the twist and the ring move slowly; capped at the default rate because every frame is sphere-traced on the CPU |
   | `sc-posts` | 12 | the walk is slow and foggy; capped at the default rate because every frame is sphere-traced on the CPU |
