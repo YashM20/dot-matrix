@@ -91,6 +91,8 @@ export const groups: Group[] = [
   { name: 'editor-links', run: async a => (await import('../editor/links')).editorLinkChecks(a) },
   // editor #33: a double-click selects a word, text of several lines typed in place, the arc start handle, the tip after a link
   { name: 'editor-text', run: async a => (await import('../editor/text')).editorTextChecks(a) },
+  // editor #18 (E4 animate): machines in the document (v3, migration, links, Studio JSON), runs, transitions, prototype mode
+  { name: 'editor-animate', run: async a => (await import('../editor/animate')).editorAnimateChecks(a) },
   // editor #33: a ring's centre on its own, handles for spec generator params and raster windows, one undo step a drag
   { name: 'editor-handles', run: async a => (await import('../editor/handles')).editorHandleChecks(a) },
   // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path

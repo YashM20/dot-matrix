@@ -46,6 +46,8 @@ export interface EditorStore {
   play: { t: number; playing: boolean }
   /** Which state each frame previews (by frame id; default = its first state). */
   preview: Record<string, string>
+  /** Prototype mode (E4, `proto.ts`): presses on frames fire their state machines; nothing is edited. */
+  proto: boolean
   note: string
   shortcuts: boolean
   /** Touch: SELECT mode (the phone's selection bar). A tap adds to / takes from the selection, a drag on empty canvas draws a marquee. */
@@ -217,6 +219,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
   brush: { size: 2, value: 1, erase: false },
   play: { t: 1, playing: false },
   preview: {},
+  proto: false,
   note: boot.error ? `The saved document could not be opened, so this is a new one (${boot.error.slice(0, 160)})` : '', shortcuts: false, selectMode: false, picking: false, hasClip: (() => { try { return !!globalThis.localStorage?.getItem('dot480.editor.clip') } catch { return false } })(),
   edit: (fn, tag) => set(s => ({ h: commit(s.h, fn(s.h.present), tag) })),
   begin: () => { gestureBase = get().h.present },

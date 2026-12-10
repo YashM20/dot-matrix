@@ -12,7 +12,7 @@
  * E6: a long press (touch, Move) on a frame or layer opens the long-press menu; a drag that snaps to a
  * guide lights the pasteboard's dots along it for a moment (the snap cue, in the accent).
  */
-import { memo, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { memo, useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Box, Gap, Guide } from './select'
 import { getEditor, useEditor, type Camera, type Tool } from './store'
 import { EditorBoundary } from './EditorBoundary'
@@ -20,6 +20,7 @@ import { registerFrame, useFrameLoop } from './frameLoop'
 import { frameSize, type EditorFrame } from './doc'
 import { useGestures, type Hover } from './gestures'
 import { CanvasOverlay } from './CanvasOverlay'
+import { protoPointer, stopProto } from './proto'
 
 const FrameView = memo(function FrameView({ f }: { f: EditorFrame }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -41,7 +42,7 @@ export function Canvas(props: { phone: boolean; landscape?: boolean }) {
 function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: boolean }) {
   const vp = useRef<HTMLDivElement>(null)
   const frames = useEditor(s => s.h.present.frames), cam = useEditor(s => s.cam), tool = useEditor(s => s.tool), selectMode = useEditor(s => s.selectMode)
-  const picking = useEditor(s => s.picking)
+  const picking = useEditor(s => s.picking), proto = useEditor(s => s.proto)
   const [space, setSpace] = useState(false)
   const [hover, setHover] = useState<Hover | undefined>()
   const [draft, setDraft] = useState<[number, number, number, number] | undefined>()
@@ -94,15 +95,24 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
 
   const { onDown, onMove, onUp, onDouble, onCancel, onLeave } = useGestures(phone, space, { vpRef: vp, glowRef, pasteDirtyRef, cueRef }, { setHover, setDraft, setMarq, setSnaps })
 
-  const cursor = cursorFor(tool, space, picking)
+  const cursor = proto ? 'pointer' : cursorFor(tool, space, picking)
+  // prototype mode (E4): a press on a frame fires its machine and never reaches the gestures; the release follows it
+  const protoDown = (e: ReactPointerEvent) => {
+    const r = vp.current?.getBoundingClientRect(), c = getEditor().cam
+    if (!r || e.button > 0 || (e.target as Element).closest?.('.ed-proto-bar') || !protoPointer('down', e.pointerId, { x: (e.clientX - r.left - c.x) / c.z, y: (e.clientY - r.top - c.y) / c.z })) return
+    e.stopPropagation(); e.preventDefault(); vp.current?.setPointerCapture?.(e.pointerId)
+  }
+  const protoUp = (e: ReactPointerEvent) => { if (protoPointer('up', e.pointerId)) e.stopPropagation() }
   return (
-    <div ref={vp} className={`ed-viewport tool-${tool}${selectMode ? ' is-selecting' : ''}`} style={{ cursor }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onPointerLeave={onLeave}
+    <div ref={vp} className={`ed-viewport tool-${tool}${selectMode ? ' is-selecting' : ''}${proto ? ' is-proto' : ''}`} style={{ cursor }}
+      onPointerDownCapture={protoDown} onPointerUpCapture={protoUp} onPointerCancelCapture={protoUp} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onPointerLeave={onLeave}
       onDoubleClick={onDouble} onContextMenu={e => e.preventDefault()} role="application" aria-label="Canvas: frames of dot cards. Drag on empty canvas to select, arrow keys nudge the selection, Shift+1 fits everything.">
       <canvas ref={pasteRef} className="ed-paste" aria-hidden="true" />
       <div className="ed-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
         {frames.map(f => <FrameView key={f.id} f={f} />)}
       </div>
-      <CanvasOverlay phone={phone} landscape={landscape} hover={hover} draft={draft} marq={marq} snaps={snaps} />
+      {!proto && <CanvasOverlay phone={phone} landscape={landscape} hover={hover} draft={draft} marq={marq} snaps={snaps} />}
+      {proto && <div className="ed-proto-bar" role="status">PROTOTYPE · press a frame · Esc stops <button type="button" onClick={stopProto} onPointerDown={e => e.stopPropagation()}>STOP</button></div>}
     </div>
   )
 }
