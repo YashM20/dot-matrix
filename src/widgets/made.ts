@@ -52,6 +52,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'recorder': 'The time is the condensed face on a 2.45-cell lattice, each colon dot one big site. The waveform is 28 mirrored columns of dot sites that scroll 3 bars a second past a fixed playhead marked by a red dot.',
 
   // ── COMPONENTS ──
+  'ui-range': 'The rail is 31 dot sites 4 cells apart, brighter between the two ends. Each pin is one big dot 11 cells wide on a one-dot stem, above the rail or below it. The range on top is a hero numeral on a 1.8-cell lattice.',
+  'ui-select': 'The box is a dotted outline of 92 sites with a chevron of five dots. The unit name sits on a 1.3-cell lattice. Open, a second outline holds four rows. Closed, the speed below is a hero numeral on a 2.5-cell lattice.',
+  'ui-date': 'The month name sits on a 1.3-cell lattice. The year, the weekday letters and the day numbers are plain 5×7 text, with weekends a step dimmer. The chosen day gets a ring of 18 dot sites, and the chevrons are small triangles of dots.',
   'ui-status-dot': 'Online and busy are single dot sites 18 cells wide, one red and one grey, drawn as true circles. Away is a ring of 37 small dots with a radius of 7 cells. The captions are plain 5×7 text. Nothing moves.',
 
   // ── LIGHT ──
