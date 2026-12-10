@@ -1,0 +1,2 @@
+visitor: POND has a tenth card: Flow-Lenia creatures that drift, fuse and split while their total mass stays the same. Tap to drop in more.
+engineering: pond-flow runs Flow-Lenia (Plantec et al. 2023) on a 64 × 64 torus on the CPU: FFT convolution (src/engine/life/fft.ts), the flow and reintegration tracking (flowLenia.ts) and the scene world (flow.ts); scripts/life-flow.ts checks mass conservation, determinism, the card and the frame time (#669).

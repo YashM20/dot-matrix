@@ -32,6 +32,7 @@ import { lifeX1Checks } from './life-x1'
 import { lifeHealChecks } from './life-heal'
 import { lifePlanktonChecks, planktonSnapshot } from './life-plankton'
 import { lifeTuringChecks, turingSnapshot } from './life-turing'
+import { flowSnapshot, lifeFlowChecks } from './life-flow'
 import { pondDotChecks } from './life-pond-dots'
 import { lifeXLChecks } from './life-xl'
 
@@ -74,11 +75,12 @@ export async function lifeSnapshot(): Promise<Record<string, string>> {
   out.patterns = fnv(p.markings.flatMap(m => [...m]), false)
   Object.assign(out, await planktonSnapshot(pond))
   Object.assign(out, await turingSnapshot(pond))
+  Object.assign(out, await flowSnapshot(pond))
   return out
 }
 
 /** The pond's later suites, each its own module; verify runs them as separate groups (scripts/verify/groups.ts, #544). */
-export const lifeParts = { l2: lifeL2Checks, l3: lifeL3Checks, x1: lifeX1Checks, heal: lifeHealChecks, plankton: lifePlanktonChecks, turing: lifeTuringChecks, dots: pondDotChecks, xl: lifeXLChecks }
+export const lifeParts = { l2: lifeL2Checks, l3: lifeL3Checks, x1: lifeX1Checks, heal: lifeHealChecks, plankton: lifePlanktonChecks, turing: lifeTuringChecks, dots: pondDotChecks, xl: lifeXLChecks, flow: lifeFlowChecks }
 
 /** L1 and the Bun snapshot, then (unless `parts` is false) every suite in `lifeParts`. */
 export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise<void> {
@@ -540,6 +542,8 @@ export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise
     await pondDotChecks(assert, pond)
     // ── XL #22: the pond's senses, camera flow and mic onsets (scripts/life-xl.ts) ──
     await lifeXLChecks(assert)
+    // ── #669: Flow-Lenia, mass-conserving creatures (scripts/life-flow.ts) ──
+    await lifeFlowChecks(assert, pond)
   }
 
   // ── determinism across engines (Bun / JSC), when available ──
@@ -554,7 +558,7 @@ export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise
       if (!theirs) console.log(`  life: Bun/JSC snapshot skipped (bun failed: ${(r.stderr || r.error?.message || 'no output').trim().split('\n')[0]})`)
       else {
         const diff = Object.keys({ ...mine, ...theirs }).filter(k => mine[k] !== theirs![k])
-        assert('pond: pristine state hashes Bun/JSC ≡ Node/V8 (steps 360, 1440, 1799; the marking LUTs; the plankton; the Turing skin)', !diff.length, diff.length ? `differ: ${diff.join(', ')}` : Object.entries(mine).map(([k, v]) => `${k} ${v}`).join(', '))
+        assert('pond: pristine state hashes Bun/JSC ≡ Node/V8 (steps 360, 1440, 1799; the marking LUTs; the plankton; the Turing skin; Flow-Lenia)', !diff.length, diff.length ? `differ: ${diff.join(', ')}` : Object.entries(mine).map(([k, v]) => `${k} ${v}`).join(', '))
       }
     }
   }

@@ -223,6 +223,12 @@ By Inigo Quilez.
 
 - Oldschool Echo (`os-echo`), board `/oldschool/`: technique
 
+### [Flow-Lenia: towards open-ended evolution in cellular automata through mass conservation and parameter localization (2023)](https://arxiv.org/abs/2212.07906)
+
+By Erwan Plantec, Gautier Hamon, Mayalen Etcheverry, Pierre-Yves Oudeyer, Clément Moulin-Frier, Bert Wang-Chak Chan.
+
+- Pond Flow (`pond-flow`), board `/pond/`: technique
+
 ### [Game Boy (DMG-01, 1989)](https://en.wikipedia.org/wiki/Game_Boy)
 
 By Nintendo R&D1.

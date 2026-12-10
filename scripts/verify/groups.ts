@@ -16,8 +16,8 @@ import type { Assert } from '../lib/check'
 export type Group = { name: string; run: (assert: Assert) => unknown; ms?: number; timing?: true }
 
 /** The pond suites' cost, as `ms` below, and the ones with a wall-clock check. */
-const LIFE_MS = { l2: 21000, l3: 4400, x1: 2400, heal: 2400, plankton: 5100, turing: 1600, dots: 5300, xl: 2500 }
-const LIFE_TIMED = new Set(['l2', 'l3', 'x1', 'plankton', 'turing', 'xl'])
+const LIFE_MS = { l2: 21000, l3: 4400, x1: 2400, heal: 2400, plankton: 5100, turing: 1600, dots: 5300, xl: 2500, flow: 9000 }
+const LIFE_TIMED = new Set(['l2', 'l3', 'x1', 'plankton', 'turing', 'xl', 'flow'])
 
 export const groups: Group[] = [
   // 1) to 14b) core: sampler, geometry, text, fields, presets, motion, bounds, multi-tone (scripts/verify/core.ts)
@@ -108,7 +108,7 @@ export const groups: Group[] = [
   // life (L1): ripple, glyph tiles, chain, body, steering, the koi pond world, the pond-koi card and its interaction
   { name: 'life', timing: true, ms: 7800, run: async a => (await import('../life')).lifeChecks(a, { parts: false }) },
   // the pond's later suites (scripts/life-*.ts), each a group of its own so the pool can spread them
-  ...(['l2', 'l3', 'x1', 'heal', 'plankton', 'turing', 'dots', 'xl'] as const).map((part): Group => ({
+  ...(['l2', 'l3', 'x1', 'heal', 'plankton', 'turing', 'dots', 'xl', 'flow'] as const).map((part): Group => ({
     name: `life-${part}`, ms: LIFE_MS[part], ...(LIFE_TIMED.has(part) && { timing: true as const }), run: async a => { const life = await import('../life'); await life.lifeParts[part](a, life.pond) },
   })),
   // theme (T4a): scheme × accent table, gamut / contrast / colour-blind rules, boot script ≡ store, CSP hash, generated files

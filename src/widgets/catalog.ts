@@ -186,6 +186,7 @@ export const catalog: readonly CatalogRow[] = [
   ['pond-marble', '2x6cgw55', 'pond'],
   ['pond-plankton', 'd63h2m4r', 'pond'],
   ['pond-turing', '1xtd4v7m', 'pond'],
+  ['pond-flow', '1zr8ht59', 'pond'],
   ['mat-frost', 'he1ed361', 'workshop'],
   ['mat-ice', 'zh4e45kf', 'workshop'],
   ['mat-kintsugi', 'b0b49j5n', 'workshop'],

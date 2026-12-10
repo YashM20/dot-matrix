@@ -84,6 +84,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'pond-marble': 'Tap the water to drop ink, and the newest drop is the red one. Drag across it to comb the ink into curls. Your ink fades back 6 seconds after you stop.',
   'pond-plankton': 'Tap a creature to burst it into loose dots and watch it pull itself back together. Drag through the dish to push the water.',
   'pond-turing': 'Tap the fish’s body to scratch a patch of its skin clean. Watch the spots around the patch split in two and fill the gap.',
+  'pond-flow': 'Tap the water to drop a blob of 40 more mass, and watch the creatures near it take it in. The number at the top is the total mass. Only a tap changes it.',
 
   // ── PHYSICS ── (the card is one press target: Enter or Space kicks it, and on touch a sideways drag or a hold grabs it)
   'phys-splash': 'Swipe the pointer through the word to knock its dots loose. The dots in flight show red, then they settle and stream back home. Splash every dot and the next word forms.',
