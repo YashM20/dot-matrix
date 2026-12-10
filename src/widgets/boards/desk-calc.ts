@@ -123,6 +123,8 @@ function paintTape(c: Calc, t: number) {
     if (t < l.at || !l.text) return
     // line j prints on the print row once the j lines before it have rolled up, then rolls up with the rest
     const y = TAPE.print + j * TAPE.lh - roll, glyphs = [...l.text].length
+    // a line leaves whole: once its top row rolls past the tape's top it is gone, never cut in half by the edge (#641)
+    if (y < TAPE.top) return
     const shown = Math.ceil(glyphs * Math.min(1, (t - l.at) / PRINT))
     // right-aligned like an adding machine's tape; the top rows fade where the paper curls away
     cells.text(l.text, TAPE.x1 - 4 - width1(l.text), y, y < TAPE.top + 6 ? Tn.Mid : l.red ? Tn.Active : Tn.Value, TAPE.top, TAPE.cut - 2, shown)

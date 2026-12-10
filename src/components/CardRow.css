@@ -216,26 +216,7 @@
   transition-duration: var(--dur-out) !important
 }
 
-/* a card's NEW or UPDATED tag (CardTag.tsx, #498): a dot and the word, one step up from the row's --mute, in the row's
-   own type. It never takes a click or a Tab stop; it follows the name (on ALL, the board link) */
-.card-tag {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--label);
-  white-space: nowrap
-}
-
-.card-tag::before {
-  content: "";
-  width: var(--space-1);
-  height: var(--space-1);
-  border-radius: 50%;
-  background: var(--dot-mid)
-}
-
-/* the tag follows the name (and on ALL the board link), a step apart */
+/* a card's NEW or UPDATED tag (its look: CardTag.css) follows the name (and on ALL the board link), a step apart */
 .dot-card-row-meta .card-tag {
   margin-left: var(--space-1)
 }
