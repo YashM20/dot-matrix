@@ -242,6 +242,9 @@ export default function App() {
   }, [view, mode, board, all, widget])
   // a card page's static rail (scripts/site/rail-html.ts, #617) leaves with the card page, even before that page drew
   useLayoutEffect(() => { if (!widget) document.querySelector('.dot-rail')?.remove() }, [widget])
+  // a board page's static head (scripts/site/board-head-html.ts, #644) leaves once the place is not the board it was built for
+  const firstBoard = useRef(board)
+  useLayoutEffect(() => { if (widget || all || view !== 'EXPLORE' || board !== firstBoard.current) document.querySelector('.dot-board')?.remove() }, [widget, all, view, board])
   // what this tab has opened, in memory, for DESK's printer receipt (#464)
   useEffect(() => noteView(view === 'EXPLORE' && !all ? board : undefined, widget?.key), [view, board, all, widget])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)

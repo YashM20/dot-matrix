@@ -237,6 +237,8 @@ export const groups: Group[] = [
   { name: 'card-made', run: async a => (await import('./card-made')).cardMadeChecks(a) },
   // card page static rail (#617): the overlay's words, name height and mirrored rules match the card page
   { name: 'card-rail', run: async a => (await import('./card-rail')).cardRailChecks(a) },
+  // board page static head (#644): the overlay's words, name box and mirrored rules match the board page
+  { name: 'board-head', run: async a => (await import('./board-head')).boardHeadChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives
