@@ -71,6 +71,8 @@ export const groups: Group[] = [
   { name: 'crest', timing: true, ms: 4600, run: async a => (await import('../crest')).crestChecks(a) },
   // #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys
   { name: 'levels-hud', timing: true, run: async a => (await import('../levels-hud')).lockChecks(a) },
+  // levels one-button games (#653): STACK and LANDER replays, rules, attract purity, a pure draw changes nothing, one red
+  { name: 'levels-play', timing: true, run: async a => (await import('../levels-play')).levelsPlayChecks(a) },
   // #533) SECTOR LIGHT: attract purity, the one red and the red lamp, the flash characters, the still's cone, boat and lantern input, reduced motion, frame budget
   { name: 'light-sector', timing: true, run: async a => (await import('../light-sector')).sectorChecks(a) },
   // #532) AURORA: the Kp feed's shapes and limits, readouts, the one red only from Kp 6-, the quiet arc, scrub keys, tap for now, describe and stale frames keep state, reduced motion, frame budget
@@ -221,6 +223,8 @@ export const groups: Group[] = [
   { name: 'desk', timing: true, run: async a => (await import('../desk')).deskChecks(a) },
   // desk calculator and label maker (#618): sums on the tape, one press per tap, the wheel and PUNCH, typed words
   { name: 'desk-tools', timing: true, run: async a => (await import('../desk-tools')).deskToolChecks(a) },
+  // optimal-transport dot migration (#668): exact and sliced pairing, frames, the MOTION voice note card
+  { name: 'transport', timing: true, run: async a => (await import('../transport')).transportChecks(a) },
   // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion
   { name: 'arcade', timing: true, run: async a => (await import('../arcade')).arcadeChecks(a) },
   // arcade pinball (#463): swept collisions never tunnel, flipper feel, plunger and gate, replays, input, reduced motion

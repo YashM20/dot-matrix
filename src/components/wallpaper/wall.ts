@@ -3,7 +3,8 @@
  *
  * A wallpaper is a new dot grid at the target size. The card keeps its own cell grid, so its text and glyphs stay on
  * their dots, and is sampled again at a pitch picked for the target (the engine's density lever: pitch × k, dot sizes
- * × k, as `DotWidget` does). Behind it, an empty dot on every cell of the wallpaper, the card's cells too, on the same
+ * × k, as `DotWidget` does). By default the backdrop is plain, the card's own surface colour, as on the page (#678).
+ * With the dot grid on, an empty dot shows behind it on every cell of the wallpaper, the card's cells too, on the same
  * pitch and lined up with the card's cells (`emptyGrid`), so the image reads as one larger dot display. Field → Grid
  * Sampler → Renderer at the output size, never a scaled picture.
  */
@@ -119,16 +120,21 @@ function underBig(p: WallPlan, card: readonly DotInstance[]): number[] {
 /** A frame's two parts as dots: the empty grid the wallpaper shows (behind) and the card's dots. */
 export interface WallFrame { back: DotInstance[]; card: DotInstance[] }
 
+/** What sits behind the card: `grid` draws the empty dot grid (the maker's DOT GRID option); off, the plain surface. */
+export interface WallLook { grid: boolean }
+
 /**
- * The wallpaper as a clip source (`recordClip`, `stillPNG` at scale 1 with no pad): dots in output px. The empty grid
- * never changes, so it is drawn as a pattern (`underlay`: one cell's sampled dot, tiled on the lattice) instead of
- * 100 000 dots a frame; a frame is then surface dots over the empty dots under a big card dot, and the card's dots.
- * `parts` gives the same picture as dots, for the checks.
+ * The wallpaper as a clip source (`recordClip`, `stillPNG` at scale 1 with no pad): dots in output px, on the card's
+ * surface. Grid off: the card's dots and nothing else. Grid on: the empty grid never changes, so it is drawn as a
+ * pattern (`underlay`: one cell's sampled dot, tiled on the lattice) instead of 100 000 dots a frame; a frame is then
+ * surface dots over the empty dots under a big card dot, and the card's dots. `parts` gives the same picture as dots,
+ * for the checks.
  */
-export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan): ClipSource & { parts: (t: number) => WallFrame } {
+export function wallSource(card: WallCard, theme: ThemeTokens, p: WallPlan, look: WallLook = { grid: true }): ClipSource & { parts: (t: number) => WallFrame } {
   const style = scaledStyle(card.style, p.k), grid = { ...card.grid, pitch: p.pitch }
-  const empty = emptyGrid(p, card.style, card.grid.pitch ?? theme.gridPx, theme)
   const own = (t: number) => shift(sampleLayers(card.layers({ t, data: card.data, pure: true }), grid, style, theme), p.x, p.y)
+  if (!look.grid) return { width: p.width, height: p.height, background: theme.surface, tones: themeTones(theme), parts: t => ({ back: [], card: own(t) }), frame: own }
+  const empty = emptyGrid(p, card.style, card.grid.pitch ?? theme.gridPx, theme)
   // a cleared cell: the surface over its empty dot, half a pixel wider for the dot's soft edge
   const clear = (i: number): DotInstance => ({ ...empty.inner[i], r: empty.inner[i].r + .5, color: theme.surface })
   const patterns = new WeakMap<object, CanvasPattern | null>()

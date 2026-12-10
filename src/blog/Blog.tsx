@@ -73,9 +73,10 @@ const EssayBody = lazy(() => import('../essay/Essay').then(m => ({ default: (({ 
 const DocBody = lazy(() => import('./Doc').then(m => ({ default: m.Doc as Body })))
 // the board links (#540): names and blurbs in their own chunk, after the page. A chunk that fails to load shows nothing
 // (the page reads fine without them); no LoadBoundary here, so the blog doesn't share a chunk with the site's first load.
-const none = () => ({ default: () => null })
-const PostBoards = lazy(() => import('./PostBoards').then(m => ({ default: m.PostBoards }), none))
-const BlogBoards = lazy(() => import('./PostBoards').then(m => ({ default: m.BlogBoards }), none))
+const orNothing = <P,>(load: () => Promise<ComponentType<P>>) =>
+  lazy(() => load().then(c => ({ default: c }), () => ({ default: (() => null) as ComponentType<P> })))
+const PostBoards = orNothing(() => import('./PostBoards').then(m => m.PostBoards))
+const BlogBoards = orNothing(() => import('./PostBoards').then(m => m.BlogBoards))
 
 /**
  * Every blog page: SKIP TO CONTENT, the site bar (sticky; on a post it carries the section menu, #40), the page in

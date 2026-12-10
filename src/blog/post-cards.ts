@@ -25,7 +25,7 @@ export const SHOWN: Readonly<Record<string, readonly string[]>> = {
 const NAMES: Readonly<Record<string, string>> = {
   'home-clock': 'Home', 'audio-levels': 'Audio', departures: 'Departures', timer: 'Timer', 'device-overview': 'Device Overview',
   weather: 'Weather (Micro UI)', 'ir-ripple': 'Ripple', 'gpu-plasma': 'Plasma', 'ir-dial': 'Dial', 'pond-koi': 'Pond Koi',
-  'pond-jelly': 'Pond Jelly', 'pond-marble': 'Pond Marble', 'light-torch': 'Torch', 'sq-stack': 'Stack', 'mat-frost': 'Frost',
+  'pond-jelly': 'Pond Jelly', 'pond-marble': 'Pond Marble', 'light-torch': 'Torch', 'sq-stack': 'Stack (Squares)', 'mat-frost': 'Frost',
   'level-03': 'Level 03', 'mat-fold': 'Paper fold', 'sq-teletext': 'Teletext', 'mat-kintsugi': 'Kintsugi', 'pond-plankton': 'Pond Plankton',
   'ui-knob': 'Knob', 'hb-agent': 'Agent', 'live-aurora': 'Aurora', 'live-weather': 'Weather (Live)', 'live-contribs': 'Contributions',
   'world-quakes': 'Earthquakes',
