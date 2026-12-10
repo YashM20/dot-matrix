@@ -8,6 +8,7 @@ import { frameById, frameSize, pitchOf, type EditorFrame } from './doc'
 import { drawFrame, drawPaste, isAnimated, resolutionFor, whenLanded, type PasteCue } from './render'
 import { frameChannel, type FrameChannel } from './remote'
 import { selIds, type Guide } from './select'
+import { firingOf } from './machine'
 import { CUE_MS } from './phone'
 import { setEditor, getEditor, drew, type Camera } from './store'
 import { TEST_HOOKS } from '../../lib/testHooks'
@@ -81,7 +82,7 @@ export function useFrameLoop(phone: boolean) {
       raf = requestAnimationFrame(step)
       const s = getEditor(), d = s.h.present, c = s.cam, dpr = Math.min(2, window.devicePixelRatio || 1), dt = Math.min(.1, (now - lastTick) / 1000)
       lastTick = now
-      const selFrame = frameById(d, s.sel.frame), timeline = !!selFrame && s.right === 'animate' && (!phone || s.sheet === 'inspector')
+      const selFrame = frameById(d, s.sel.frame), timeline = !!selFrame && !s.proto && s.right === 'animate' && (!phone || s.sheet === 'inspector')
       if (timeline && s.play.playing) {
         const t = (s.play.t + dt) % selFrame!.card.timeline.length
         s.play.t = t
@@ -103,7 +104,7 @@ export function useFrameLoop(phone: boolean) {
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
         const o = { timeline: tl, t, state, pointer: e.pointer }
         // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
-        if (many && p && !tl && !picked.has(f.id) && e.remote.ask(f, k, o)) {
+        if (many && p && !tl && !picked.has(f.id) && !firingOf(f.id) && e.remote.ask(f, k, o)) {
           stats.asked!++; delete stats.tl![f.id]
           e.drawn = { card: f.card, theme: f.theme, k, state, tl, t }; e.dirty = false; e.last = now
           return 0
