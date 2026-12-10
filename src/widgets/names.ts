@@ -111,6 +111,8 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "lv-scores": ["High Scores", "game scores animated"],
   "lv-crest": ["Crest", "game driving physics animated"],
   "lv-lock": ["Lock-On", "game hud targeting drone city halftone keyboard control animated"],
+  "lv-stack": ["Stack", "game stack tower one button timing keyboard control animated"],
+  "lv-lander": ["Lander", "game lander moon gravity fuel one button keyboard control animated"],
   "hb-thinking": ["THINKING", "ai agent status animated"],
   "hb-tool-running": ["TOOL RUNNING", "ai agent status animated"],
   "hb-awaiting-approval": ["AWAITING APPROVAL", "ai agent status animated"],
