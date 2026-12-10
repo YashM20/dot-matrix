@@ -9,7 +9,7 @@ import { SkinSwitcher } from '../../components/skins/SkinSwitcher'
 import { ThemeButton } from '../../components/theme/ThemeButton'
 import { useXR } from '../../components/xray/store'
 import { boardLabel, liveBoards } from '../../widgets/manifest'
-import { requestLayer } from '../layer'
+import { requestLayer, wakeLayer } from '../layer'
 import { useFlag } from '../useFlag'
 import { urlForView, VIEWS, type Mode, type View } from '../views'
 import { scrollBehavior } from '../motion'
@@ -87,9 +87,9 @@ export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps
     <div className="bar-end">
       <SkinSwitcher />
       <ThemeButton />
-      {/* the tool dock (CommandLayer portals it here on desktop) */}
-      <div className="topbar-dock"><DockGhost /></div>
-      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
+      {/* the tool dock (CommandLayer portals it here on desktop); hovering or focusing wakes it before idle (#683) */}
+      <div className="topbar-dock" onPointerEnter={wakeLayer} onPointerDown={wakeLayer}><DockGhost /></div>
+      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onPointerEnter={wakeLayer} onFocus={wakeLayer} onPointerDown={wakeLayer} onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
     </div></header>
 }
 

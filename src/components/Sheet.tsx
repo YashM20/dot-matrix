@@ -26,12 +26,12 @@ export function Sheet({ label, onClose, children, className = '' }: { label: str
     // the marked row (the current board) takes focus and the middle of the list; else the dialog's default
     const sel = d.querySelector<HTMLElement>('[data-sheet-focus]')
     if (sel) { sel.focus({ preventScroll: true }); sel.scrollIntoView({ block: 'center' }) }
-    // it arrives by scrolling from the closed stop to the open one (after scrollIntoView, which may have moved the
-    // dialog too): no transform, so the snap geometry never moves; at once under reduced motion
+    // read scroll range once before writing scrollTop to avoid an extra read-after-write layout flush (#683)
     const end = () => d.scrollHeight - d.clientHeight
+    const target = end()
     let armed = false
-    if (reducedMotion()) { d.scrollTop = end(); armed = true }
-    else { d.scrollTop = 0; d.scrollTo({ top: end(), behavior: 'smooth' }) }
+    if (reducedMotion()) { d.scrollTop = target; armed = true }
+    else { d.scrollTop = 0; d.scrollTo({ top: target, behavior: 'smooth' }) }
     const onScroll = () => { if (!armed) armed = d.scrollTop >= end() - 2; else if (d.scrollTop < 2) close.current() }
     d.addEventListener('scroll', onScroll, { passive: true })
     return () => d.removeEventListener('scroll', onScroll)

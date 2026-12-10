@@ -5,11 +5,13 @@
  */
 import { describe } from '../../engine/describe'
 import { boardManifest, loadBoard } from '../../widgets/manifest'
+import { catalog } from '../../widgets/catalog'
+import { cardNames } from '../../widgets/names'
 import { xrState } from '../xray/store'
 import { boardTime, probes } from '../xray/actions'
 import { fuzzy } from './fuzzy'
 import { MODES, PLACES, VIEWS, placeFromName, placeOpen } from '../../site/views'
-import { allBoards, paletteItems, type CommandApi } from './api'
+import { paletteItems, type CommandApi } from './api'
 import type { LinkCopy } from '../copyLink'
 import { commandWords, findCommand, helpFor, shellHelp, shellKnows } from './shellHelp'
 import { nearest, type Sources } from './shellLine'
@@ -49,13 +51,26 @@ function measureFps(signal: AbortSignal, ms = 600): Promise<number> {
     requestAnimationFrame(step)
   })
 }
-const cardList = async () => [...new Map((await allBoards()).flatMap(b => b.items).map(p => [p.id, p])).values()]
-/** Best card for a loose name (`queen`, `lv-queen`, `Level 07`). */
-async function findCard(q: string, ctx: Ctx) {
-  const all = await ctx.wait(cardList())
+interface CardEntry { id: string; name: string; board: string }
+let catalogEntries: CardEntry[] | undefined
+const cardEntries = (): readonly CardEntry[] => {
+  if (!catalogEntries) {
+    const seen = new Set<string>()
+    catalogEntries = []
+    for (const [slug, , board] of catalog) {
+      if (seen.has(slug)) continue
+      seen.add(slug)
+      catalogEntries.push({ id: slug, name: cardNames[slug]?.[0] ?? slug, board })
+    }
+  }
+  return catalogEntries
+}
+/** Best card for a loose name (`queen`, `lv-queen`, `Level 07`), from the static catalog (no board chunks loaded). */
+function findCardEntry(q: string): CardEntry | undefined {
+  const all = cardEntries()
   const exact = all.find(p => p.id === q || p.name.toLowerCase() === q)
   if (exact) return exact
-  let best: { p: (typeof all)[number]; s: number } | null = null
+  let best: { p: CardEntry; s: number } | null = null
   for (const p of all) { const m = fuzzy(q, `${p.id} ${p.name}`); if (m && (!best || m.score > best.s)) best = { p, s: m.score } }
   return best?.p
 }
@@ -66,7 +81,7 @@ const placeWords = () => [...PLACES.filter(placeOpen).map(p => p.toLowerCase()),
 export const sources: Sources = {
   boards: boardManifest.map(b => b.id),
   places: placeWords(),
-  cards: async () => (await cardList()).map(p => p.id),
+  cards: () => Promise.resolve(cardEntries().map(p => p.id)),
   palette: prefix => paletteItems().filter(i => i.id.startsWith(`a:${prefix}`)).map(i => i.id.slice(prefix.length + 2)),
 }
 
@@ -126,15 +141,19 @@ export async function exec(raw: string, ctx: Ctx): Promise<void> {
       if (place && placeOpen(place)) { api.openTab(arg); return print(`→ ${VIEWS.includes(place as never) ? place : `MAKE · ${place}`}`) }
       const b = findBoard(arg)
       if (b) { api.openBoard(b.id); return print(`→ ${b.id.toUpperCase()}`) }
-      const card = await findCard(arg, ctx)
+      const card = findCardEntry(arg)
       if (card) { void api.focusCard(card.id); return print(`→ ${card.name}`) }
       return print(err(`${word}: nothing called "${arg}".${maybe(nearest(arg, [...sources.boards, ...sources.places]))}`))
     }
     case 'describe': case 'remix': case 'studio': case 'link': {
       if (c.name === 'link' && !arg) return print(copied(await ctx.wait(api.copyLink(undefined, { toast: false }))))
-      const card = arg ? await findCard(arg, ctx) : undefined
+      const card = arg ? findCardEntry(arg) : undefined
       if (!card) return print(err(`${word}: ${arg ? `no card "${arg}"` : 'which card?'} e.g. ${c.examples?.[0] ?? `${c.name} queen`}`))
-      if (c.name === 'describe') return print(...wrapWords(describe(card, {}).summary, ctx.width))
+      if (c.name === 'describe') {
+        const preset = (await ctx.wait(loadBoard(card.board))).items.find(p => p.id === card.id)
+        if (!preset) return print(err(`describe: no card "${arg}"`))
+        return print(...wrapWords(describe(preset, {}).summary, ctx.width))
+      }
       if (c.name === 'link') return print(copied(await ctx.wait(api.copyLink(card.id, { toast: false }))))
       if (c.name === 'remix') { void api.remix(card.id); return print(`→ MAKE · CODE with ${card.id}`) }
       void api.studio(card.id); return print(`→ MAKE · COMPOSE with ${card.id}`)

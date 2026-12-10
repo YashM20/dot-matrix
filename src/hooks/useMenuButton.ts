@@ -13,6 +13,8 @@ type Wiring = typeof import('./menuWiring')
 let wiring: Wiring | null = null, loading: Promise<Wiring> | null = null
 const loadWiring = () => (loading ??= import('./menuWiring').then(m => (wiring = m), (error: unknown) => { loading = null; throw error }))
 const warm = () => { void loadWiring().catch(() => {}) }
+/** Preload the shared menu placement module on idle (called by CommandLayer, off first load). */
+export const warmMenuWiring = warm
 
 /** Not `visibility: hidden`: a hidden menu can't hold focus, and the keys need it there before it shows. */
 const HOLD = { opacity: 0, pointerEvents: 'none' } as const
@@ -85,7 +87,7 @@ export function useMenuButton() {
     open, setOpen, close,
     /** A click on the button: open on the first item, or close (focus stays on the button). */
     toggle: () => setOpen(o => (o ? false : 'first')),
-    button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm },
+    button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm, onPointerDown: warm },
     menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey, onClickCapture: onMenuClick, style: hold ? HOLD : undefined },
   }
 }

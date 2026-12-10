@@ -3,7 +3,9 @@
  * from the App's tab / board state), plus the palette's item list.
  */
 import { SKINS as SKIN_INFO, SKIN_NAMES } from '../../engine/display/names'
-import { boardIds, boardLabel, boardManifest, loadBoard, type BoardDef } from '../../widgets/manifest'
+import { boardIds, boardLabel, boardManifest, boardMeta, loadBoard, type BoardDef } from '../../widgets/manifest'
+import { catalog } from '../../widgets/catalog'
+import { cardNames } from '../../widgets/names'
 import { MODE_LINES, PLACES, isMode, placeOpen } from '../../site/views'
 import type { RendererOverride } from '../xray/store'
 import type { LinkCopy } from '../copyLink'
@@ -63,6 +65,9 @@ export interface PaletteItem {
   group: 'Action' | 'Board' | 'Card' | 'View'
   text: string
   keywords?: string
+  /** Pre-lowercased text and keywords so fuzzy search skips 700+ toLowerCase() calls per keystroke. */
+  textLow?: string
+  keyLow?: string
   hint?: string
   /** Rank bonus over an equal fuzzy score (boards before the cards on them). */
   boost?: number
@@ -77,27 +82,64 @@ const PLACE_WORDS: Record<(typeof PLACES)[number], string> = {
   CODE: 'make dots repl dwitter ir program', DRAW: 'make paint', ABOUT: 'log changelog essay shortcuts help keys',
 }
 
-/** Every board, loading the chunks not loaded yet (the palette's card search, the shell). */
+/** O(1) card-id → board-id lookup from the static catalog (no board chunks loaded). */
+let cardBoardMap: Map<string, string> | undefined
+export function cardBoardOf(cardId: string): string | undefined {
+  if (!cardBoardMap) {
+    cardBoardMap = new Map()
+    for (const [slug, , board] of catalog) if (!cardBoardMap.has(slug)) cardBoardMap.set(slug, board)
+  }
+  return cardBoardMap.get(cardId)
+}
+/** Every board, loading the chunks not loaded yet (kept for callers that truly need every preset). */
 export const allBoards = (): Promise<BoardDef[]> => Promise.all(boardIds.map(loadBoard))
-/** The board a card lives on (first one, board order). */
-export const boardOfCard = async (cardId: string) => (await allBoards()).find(b => b.items.some(p => p.id === cardId))
+/** The board a card lives on (sync catalog lookup, no board chunks loaded). */
+export const boardOfCard = async (cardId: string) => { const id = cardBoardOf(cardId); return id ? boardMeta(id) : undefined }
 
-/** Palette items: actions, views and boards (from the manifest) at once; cards once `boards` have loaded. A card row
- * shows its raw id beside its name only in Pro (`pro`, #35, docs/UX-PLAN.md §5.5); the id is always searchable. */
-export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro = false): PaletteItem[] {
+/** Per-board card count and searchable card names from the static catalog, computed once. */
+let boardCatalogCache: Map<string, { count: number; names: string }> | undefined
+function boardCatalog() {
+  if (!boardCatalogCache) {
+    const counts = new Map<string, number>(), names = new Map<string, string[]>()
+    for (const [slug, , board] of catalog) {
+      counts.set(board, (counts.get(board) ?? 0) + 1)
+      const n = cardNames[slug]?.[0]
+      if (n) { let arr = names.get(board); if (!arr) names.set(board, (arr = [])); arr.push(n) }
+    }
+    boardCatalogCache = new Map()
+    for (const [id, count] of counts) boardCatalogCache.set(id, { count, names: (names.get(id) ?? []).join(' ') })
+  }
+  return boardCatalogCache
+}
+
+const withLow = (item: PaletteItem): PaletteItem => {
+  item.textLow = item.text.toLowerCase()
+  if (item.keywords) item.keyLow = item.keywords.toLowerCase()
+  return item
+}
+
+// boards and places first on every pointer (#41, C5): people open the palette to go somewhere
+const GROUP_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
+
+/** Cached base palette items (boards, views, static actions, cards) keyed by active flags + pro mode. */
+let baseCache: { key: string; raw: PaletteItem[]; sorted: PaletteItem[] } | undefined
+
+function flagsKey(pro: boolean): string {
+  return `${pro ? 1 : 0}|${flag('xray') ? 1 : 0}|${flag('make') ? 1 : 0}|${flag('ambient') ? 1 : 0}|${flag('split') ? 1 : 0}|${analyticsState() !== 'unavailable' ? 1 : 0}`
+}
+
+function buildBase(pro: boolean): { raw: PaletteItem[]; sorted: PaletteItem[] } {
+  const key = flagsKey(pro)
+  if (baseCache?.key === key) return baseCache
   const items: PaletteItem[] = []
-  const act = (id: string, text: string, run: PaletteItem['run'], hint?: string, keywords?: string) => items.push({ id: `a:${id}`, group: 'Action', text, run, hint, keywords, boost: 20 })
+  const act = (id: string, text: string, run: PaletteItem['run'], hint?: string, keywords?: string) => items.push(withLow({ id: `a:${id}`, group: 'Action', text, run, hint, keywords, boost: 20 }))
   if (flag('xray')) act('xray', 'Toggle X-ray on every card', a => a.toggleXray(), '⇧X', 'xray inspect debug grid field layers')
   act('time', 'Time machine: freeze and scrub the board', a => a.freeze(), 'T', 'pause clock scrub time')
   act('resume', 'Time machine: resume the clock', a => a.resume(), 'SPACE', 'play unpause')
-  if (hoveredCard && flag('make')) act('remix-hover', `Open ${hoveredCard} in MAKE · CODE (remix)`, a => a.remix(hoveredCard), '', 'remix dots ir program')
-  if (hoveredCard && flag('make')) act('studio-hover', `Open ${hoveredCard} in MAKE · COMPOSE`, a => a.studio(hoveredCard), '', 'remix studio edit layers')
   act('link', 'Copy deep link to this view', a => void a.copyLink(), '', 'share url clipboard')
-  if (hoveredCard) act('link-card', `Copy deep link to ${hoveredCard}`, a => void a.copyLink(hoveredCard), '', 'share url clipboard card')
-  act('wallpaper', hoveredCard ? `Make a wallpaper of ${hoveredCard}` : 'Make a wallpaper', a => a.wallpaper(hoveredCard), '', 'wallpaper background lock screen phone desktop 4k png video download export')
-  // ambient mode (#667): one card full screen, today's or the one under the pointer
+  act('wallpaper', 'Make a wallpaper', a => a.wallpaper(), '', 'wallpaper background lock screen phone desktop 4k png video download export')
+  // ambient mode (#667): one card full screen, today's
   if (flag('ambient')) act('ambient', 'Ambient: today\'s card, full screen', () => openAmbient(), '', 'ambient full screen daily today card screensaver leave on kiosk')
-  if (hoveredCard && flag('ambient')) act('ambient-hover', `Ambient: ${hoveredCard}, full screen`, () => openAmbient(hoveredCard), '', 'ambient full screen screensaver leave on kiosk')
   act('shell', 'Open the dot shell', a => a.openShell(), '`', 'terminal console cli')
   act('help', 'Help: every key and link, and the Pro switch', a => a.openHelp(), '?', 'help keys shortcuts keyboard url links pro')
   act('pro-on', 'Pro: on (engine rows and card ids in search)', () => { setPro(true); toast('pro on') }, '', 'pro mode power developer renderer worker fps ids')
@@ -112,10 +154,9 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
   // the `split` release flag (#434): saved in this browser, drawn from the next frame on
   if (flag('split')) act('split-off', 'Renderer: one fill per group (split off)', () => { setFlag('split', false); toast('split fill off') }, '', 'split fill squares chunks renderer')
   else act('split-on', 'Renderer: split big SQUARES fills (#434)', () => { setFlag('split', true); toast('split fill on') }, '', 'split fill squares chunks renderer')
-  for (const item of items.slice(diag)) item.pro = true
+  for (let i = diag; i < items.length; i++) items[i].pro = true
   for (const s of SKINS) act(`skin-${s}`, `Display skin — ${SKIN_INFO[s].title}`, a => a.setSkin(s), '', `display skin theme ${s}`)
   // the site theme (scheme × accent, src/site/theme): the THEME popover's choices as commands, with its wipe
-  // (from the middle of the screen, where the palette was)
   const SCHEME_WORDS = { system: 'auto os follow', light: 'paper day white', dark: 'night black' } as const
   for (const s of ['system', 'light', 'dark'] as const) act(`theme-${s}`, `Theme: ${s}${s === 'system' ? ' (follow the OS light / dark)' : ''}`, () => switchTheme({ scheme: s }), '', `theme scheme mode colour color ${SCHEME_WORDS[s]}`)
   for (const c of ACCENTS) act(`accent-${c}`, `Accent: ${c}`, () => switchTheme({ accent: c }), '', `accent theme colour color hue ${c}`)
@@ -132,32 +173,73 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
   act('accent-next', 'Accent: next', () => nextAccent(), '', 'accent theme colour color hue next cycle')
   // CARD SIZE (src/site/cards.ts): the popover's and TOOLS' LARGE / MEDIUM / COMPACT
   for (const s of CARD_SIZES) act(`cards-${CARD_SIZE_LABELS[s].toLowerCase()}`, `Card size: ${CARD_SIZE_LABELS[s].toLowerCase()} (${CARD_SIZE_LINES[s]})`, () => setCardSize(s), '', `card size cards columns row grid bigger smaller zoom density ${CARD_SIZE_LABELS[s].toLowerCase()}`)
-  for (const p of PLACES.filter(placeOpen)) items.push({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 })
+  for (const p of PLACES.filter(placeOpen)) items.push(withLow({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 }))
   // the blog is its own page (blog.html, src/blog): the index, then each post
-  items.push({ id: 'v:blog', group: 'View', text: 'Blog', hint: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 })
+  items.push(withLow({ id: 'v:blog', group: 'View', text: 'Blog', hint: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 }))
   // the essay goes by one label wherever a link points at it (#41, X2): HOW IT WORKS, first for "essay"
-  for (const p of POSTS) items.push(p.kind === 'essay'
+  for (const p of POSTS) items.push(withLow(p.kind === 'essay'
     ? { id: `v:blog-${p.slug}`, group: 'View', text: 'HOW IT WORKS', run: () => assign(postPath(p.slug)), keywords: `essay how it works ${p.title} blog post ${p.dek}`, boost: 45 }
     : p.guide
       ? { id: `v:blog-${p.slug}`, group: 'View', text: `Guide: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `guide how to help learn blog post ${p.title} ${p.dek}`, boost: 30 }
-      : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
+      : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 }))
   // the guides as a list (#77): the same place ABOUT's GUIDES link opens
-  items.push({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
+  items.push(withLow({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 }))
   // NEW cards (#498): ALL filtered to them, while a recent release added any
   const fresh = taggedSlugs().filter(s => cardTag(s) === 'new').length
-  if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
-  const boardOf = new Map(boards.map(b => [b.id, b]))
+  if (fresh) items.push(withLow({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 }))
+  const byBoard = boardCatalog()
   for (const m of boardManifest) {
-    const b = boardOf.get(m.id)
-    items.push({ id: `b:${m.id}`, group: 'Board', text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${b?.items.map(p => p.name).join(' ') ?? ''}`, hint: b ? `${b.items.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) })
+    const b = byBoard.get(m.id)
+    items.push(withLow({ id: `b:${m.id}`, group: 'Board', text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${b?.names ?? ''}`, hint: b ? `${b.count} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) }))
   }
   const seen = new Set<string>()
-  for (const b of boards) for (const p of b.items) {
-    if (seen.has(p.id)) continue
-    seen.add(p.id)
+  for (const [slug, , board] of catalog) {
+    if (seen.has(slug)) continue
+    seen.add(slug)
+    const [name, tags] = cardNames[slug] ?? [slug, '']
     // a recent card says so after its name ("Crest · NEW", #498)
-    const tag = cardTag(p.id), word = tag && TAG_TEXT[tag]
-    items.push({ id: `c:${p.id}`, group: 'Card', text: [p.name, word, pro && p.id].filter(Boolean).join(' · '), keywords: `${p.id} ${b.id} ${p.group}${tag ? ` ${tag}` : ''}`, hint: b.id.toUpperCase(), run: a => a.focusCard(p.id) })
+    const tag = cardTag(slug), word = tag && TAG_TEXT[tag]
+    items.push(withLow({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) }))
   }
-  return items
+  const sorted = items.filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => GROUP_ORDER[a.item.group] - GROUP_ORDER[b.item.group] || a.i - b.i).map(x => x.item)
+  baseCache = { key, raw: items, sorted }
+  return baseCache
+}
+
+function hoverActions(hoveredCard: string): PaletteItem[] {
+  const out: PaletteItem[] = []
+  const act = (id: string, text: string, run: PaletteItem['run'], keywords: string) => out.push(withLow({ id: `a:${id}`, group: 'Action', text, run, hint: '', keywords, boost: 20 }))
+  if (flag('make')) act('remix-hover', `Open ${hoveredCard} in MAKE · CODE (remix)`, a => a.remix(hoveredCard), 'remix dots ir program')
+  if (flag('make')) act('studio-hover', `Open ${hoveredCard} in MAKE · COMPOSE`, a => a.studio(hoveredCard), 'remix studio edit layers')
+  act('link-card', `Copy deep link to ${hoveredCard}`, a => void a.copyLink(hoveredCard), 'share url clipboard card')
+  if (flag('ambient')) act('ambient-hover', `Ambient: ${hoveredCard}, full screen`, () => openAmbient(hoveredCard), 'ambient full screen screensaver leave on kiosk')
+  return out
+}
+
+/** Pre-build the palette's cached index on idle so the first open does zero index construction (#683). */
+export function warmPaletteIndex(pro = false): void { buildBase(pro) }
+
+/** Palette items sorted by group (Board, View, Action, Card), filtered by `pro`, cached with O(1) hover overlay. */
+export function sortedPaletteItems(hoveredCard?: string, pro = false): readonly PaletteItem[] {
+  const { sorted } = buildBase(pro)
+  if (!hoveredCard) return sorted
+  const extra = hoverActions(hoveredCard)
+  const firstAction = sorted.findIndex(i => i.group === 'Action')
+  const wallIdx = sorted.findIndex(i => i.id === 'a:wallpaper')
+  const out = sorted.slice()
+  if (wallIdx >= 0) out[wallIdx] = withLow({ ...out[wallIdx], text: `Make a wallpaper of ${hoveredCard}`, run: a => a.wallpaper(hoveredCard) })
+  out.splice(firstAction >= 0 ? firstAction : out.length, 0, ...extra)
+  return out
+}
+
+/** Palette items: actions, views, boards and every card from the static catalog (no board chunks needed). A card row
+ * shows its raw id beside its name only in Pro (`pro`, #35, docs/UX-PLAN.md §5.5); the id is always searchable. */
+export function paletteItems(hoveredCard?: string, _boards: BoardDef[] = [], pro = false): PaletteItem[] {
+  const { raw } = buildBase(pro)
+  if (!hoveredCard) return raw
+  const extra = hoverActions(hoveredCard), out = raw.slice()
+  const wallIdx = out.findIndex(i => i.id === 'a:wallpaper')
+  if (wallIdx >= 0) out[wallIdx] = withLow({ ...out[wallIdx], text: `Make a wallpaper of ${hoveredCard}`, run: a => a.wallpaper(hoveredCard) })
+  out.splice(0, 0, ...extra)
+  return out
 }

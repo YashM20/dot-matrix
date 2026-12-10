@@ -7,8 +7,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { rank } from './fuzzy'
-import { allBoards, paletteItems, type CommandApi, type PaletteItem } from './api'
-import type { BoardDef } from '../../widgets/manifest'
+import { sortedPaletteItems, type CommandApi } from './api'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
@@ -31,8 +30,6 @@ function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode 
 const coarse = () => window.matchMedia('(pointer: coarse)').matches
 /** Where the palette is a bottom sheet (src/site/mobile/phone.css). */
 const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
-// boards and places first on every pointer (#41, C5): people open the palette to go somewhere
-const ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
 
 export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hoveredCard?: string; onClose: () => void }) {
   const [query, setQuery] = useState('')
@@ -44,22 +41,21 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   useEffect(() => { close.current = onClose })
   useEffect(() => (window.matchMedia(PHONE).matches ? sheetEntry(() => close.current()) : undefined), [])
   const listId = useId(), base = useId()
-  // boards come from the manifest at once; their cards join the search when the board chunks have loaded
-  const [boards, setBoards] = useState<BoardDef[]>([])
-  useEffect(() => { let live = true; allBoards().then(b => { if (live) setBoards(b) }, () => {}); return () => { live = false } }, [])
   const [touch] = useState(coarse)
   // Pro switched in the help sheet or another tab: the open list follows
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
-  const items = useMemo(() => {
-    return paletteItems(hoveredCard, boards, pro).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
-  }, [hoveredCard, boards, pro])
+  // every board and card is in the cached static catalog index on render #1: zero board chunk loads, zero double render (#683)
+  const items = useMemo(() => sortedPaletteItems(hoveredCard, pro), [hoveredCard, pro])
   const results = useMemo(() => rank(items, query, 60), [items, query])
   const sel = Math.min(index, Math.max(0, results.length - 1))
   const optionId = (i: number) => `${base}-o${i}`
 
-  // a touch opens on the list (the sheet itself takes focus): the keyboard comes up when the field is tapped
-  useEffect(() => { if (touch) palRef.current?.focus(); else inputRef.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { listRef.current?.querySelector(`[id="${CSS.escape(optionId(sel))}"]`)?.scrollIntoView({ block: 'nearest' }) }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
+  // skip scrollIntoView on the initial open (sel === 0 is already at the top), avoiding a forced synchronous reflow (#683)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) { moved.current = true; return }
+    listRef.current?.querySelector(`[id="${CSS.escape(optionId(sel))}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [sel]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (i: number) => { const r = results[i]; if (!r) return; onClose(); track('palette_command', { id: r.item.id }); r.item.run(api) }
   const onKey = (e: KeyboardEvent) => {
@@ -78,11 +74,11 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   const heads = results.map((r, i) => i === 0 || results[i - 1].item.group !== r.item.group)
   return (
     <dialog ref={dialog} className="pal-backdrop" aria-label="Command palette" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div ref={palRef} className="pal" tabIndex={-1}>
+      <div ref={palRef} className="pal" tabIndex={-1} data-autofocus={touch || undefined}>
         <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
         <div className="pal-field">
           <span className="pal-prompt" aria-hidden="true">{forPlatform('Ctrl K')}</span>
-          <input ref={inputRef} className="pal-input" role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+          <input ref={inputRef} className="pal-input" data-autofocus={!touch || undefined} role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
             aria-activedescendant={results.length ? optionId(sel) : undefined} aria-label="Search boards, cards and actions"
             placeholder="Search boards, cards, actions…" value={query} onChange={e => { setQuery(e.target.value); setIndex(0) }} onKeyDown={onKey} spellCheck={false} autoComplete="off" enterKeyHint="go" />
           <button type="button" className="pal-cancel" onClick={onClose}>CANCEL</button>

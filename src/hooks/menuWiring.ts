@@ -17,7 +17,7 @@ const EDGE = 8, GAP = 4
  */
 export function place(m: HTMLElement, b: HTMLElement): () => void {
   const at = () => {
-    m.style.transform = 'none'
+    if (m.style.transform && m.style.transform !== 'none') m.style.transform = 'none'
     const o = m.getBoundingClientRect(), r = b.getBoundingClientRect()
     const x = Math.max(EDGE, Math.min(r.right - o.width, innerWidth - o.width - EDGE))
     let y = r.bottom + GAP
