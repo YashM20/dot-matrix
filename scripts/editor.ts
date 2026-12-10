@@ -289,7 +289,7 @@ function e1Checks(assert: Assert) {
 
 /** E2: selection sets, marquee, group bounds and resize, align / distribute, guides, groups, locks, clipboard, migration, undo granularity. */
 function e2Checks(assert: Assert) {
-  const empty = (): EditorDoc => ({ kind: 'dot480.editor', v: 2, name: 't', frames: [] })
+  const empty = (): EditorDoc => ({ kind: 'dot480.editor', v: EDITOR_VERSION, name: 't', frames: [] })
   const row = (n: number, gap = 100) => { let d = empty(); for (let i = 0; i < n; i++) d = addFrame(d, blankCard({ cols: 20, rows: 20, pitch: 4 }), { at: { x: i * gap, y: 0 } }).doc; return d }
   const pos = (d: EditorDoc) => d.frames.map(f => `${f.x},${f.y}`).join(' ')
 
@@ -390,7 +390,7 @@ function e2Checks(assert: Assert) {
   const full = { ...empty(), frames: Array.from({ length: MAX_FRAMES }, (_, i) => frameOf(blankCard(), { x: i * 400, y: 0 })) }
   assert('clip: a paste that would pass the frame limit is refused', typeof pasteClip(full, back, {}) === 'string')
 
-  // ── migration: a v1 document (and a v1 autosave) loads as v2; a future version or a bad group does not
+  // ── migration: a v1 document (and a v1 autosave) loads as the current version; a future version or a bad group does not
   const v1 = { ...structuredClone(seedDoc()), v: 1 }, mig = docFromJSON(JSON.stringify(v1))
   const mem = new Map<string, string>([[EDITOR_KEY, JSON.stringify(v1)]]), kv = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) }
   const loaded = loadDoc(kv)
@@ -398,7 +398,7 @@ function e2Checks(assert: Assert) {
   const badGroup = (() => { try { const x = structuredClone(g.doc); (x.frames[0].groups as unknown) = [{ id: 1 }]; docFromJSON(JSON.stringify(x)); return '' } catch (e) { return (e as Error).message } })()
   const dangling = structuredClone(g.doc); dangling.frames[0].groups![0].layers.push('ghost'); dangling.frames[0].locks = ['ghost']
   const tidied = docFromJSON(JSON.stringify(dangling)).frames[0]
-  assert('migrate: a v1 document and a v1 autosave load as v2 with every frame', EDITOR_VERSION === 2 && mig.v === 2 && mig.frames.length === v1.frames.length && migrateDoc(v1) !== v1 && migrateDoc(mig) === mig && loaded?.v === 2 && loaded.frames.length === v1.frames.length)
+  assert('migrate: a v1 document and a v1 autosave load as the current version (v3 since #18) with every frame', mig.v === EDITOR_VERSION && mig.frames.length === v1.frames.length && migrateDoc(v1) !== v1 && migrateDoc(mig) === mig && loaded?.v === EDITOR_VERSION && loaded.frames.length === v1.frames.length)
   assert('migrate: a newer version or a malformed group is rejected; ids of missing layers are dropped', /version/.test(future) && /groups/.test(badGroup) && !tidied.groups![0].layers.includes('ghost') && !tidied.locks, `${future} | ${badGroup}`)
 
   // ── undo granularity: every command is one step, a gesture (Alt-drag copy + move) is one step
@@ -462,7 +462,8 @@ export function editorE3Checks(assert: Assert) {
   const moved = dragSiteHandle(fl, ln, 'b', 50.2 * 4, 22.7 * 4), moved2 = dragSiteHandle(fl, moved, 'a', 3.6 * 4, 5.1 * 4)
   assert('E3 sites: a line has a handle at each end; each end lands on a whole cell', lh.map(h => h.id).join() === 'a,b' && moved.params.x1 === 50 && moved.params.y1 === 22 && moved2.params.cx === 3 && moved2.params.cy === 5 && moved2.params.x1 === 50)
   const disc = sitesLayer({ params: { shape: 'disc', cx: 40, cy: 40, r: 10 } })
-  assert('E3 sites: a disc has one radius handle, on its right', siteHandles(f0, disc).length === 1 && siteHandles(f0, disc)[0].x === 50.5 * 4 && dragSiteHandle(f0, disc, 'r', 40.5 * 4, 55.5 * 4).params.r === 15)
+  const discR = siteHandles(f0, disc).filter(h => h.id === 'r')
+  assert('E3 sites: a disc has one radius handle, on its right (and a centre handle, #33)', discR.length === 1 && discR[0].x === 50.5 * 4 && dragSiteHandle(f0, disc, 'r', 40.5 * 4, 55.5 * 4).params.r === 15)
 
   // ── spec layers: moved in whole cells; IR fields resized by their bounds
   const spec = (s: SpecLayer['spec']): SpecLayer => ({ id: `s${Math.random().toString(36).slice(2, 7)}`, name: 'spec', kind: 'spec', tone: 'preset', z: 0, blend: 'normal', visible: true, spec: s })
@@ -772,6 +773,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || proc
   await editorE5Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   await (await import('./editor/links')).editorLinkChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   ;(await import('./editor/text')).editorTextChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
+  ;(await import('./editor/handles')).editorHandleChecks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   await editorE6Checks((name, cond, detail = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${detail && !cond ? ` — ${detail}` : ''}`); if (!cond) failed++ })
   if (failed) { console.error(`\n${failed} editor check(s) failed`); process.exit(1) }
   console.log('\nAll editor checks passed')

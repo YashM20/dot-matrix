@@ -1,6 +1,7 @@
 /** E2 (selections of many, clipboard, groups, locks) on desktop and on the phone (scripts/editor-browser.ts). */
 import { join } from 'node:path'
 import { sleep, type Page } from '../lib/cdp'
+import { EDITOR_VERSION } from '../../src/components/editor/doc'
 import { ALT, base, check, CTRL, mid, near, out, SHIFT, type Helpers, type Rect } from './shared'
 
 // ── E2 on desktop: selections of many, marquee, group move / resize, align, distribute, guides,
@@ -175,8 +176,8 @@ export async function desktopE2(p: Page, h: Helpers) {
   const regrouped = await p.js<number>(`document.querySelectorAll('${grp}').length`)
   check('E2: Ctrl+⇧G ungroups; one undo brings the group back', ungrouped === 0 && regrouped === 1)
   await h.go(`${base}?make=compose&pro=1`)
-  const kept = await p.js<boolean>(`!!document.querySelector('.ed-row--group') && JSON.parse(localStorage.getItem('dot480.editor.v1')).v === 2`)
-  check('E2: groups are saved with the document (v2) and survive a reload', kept)
+  const kept = await p.js<boolean>(`!!document.querySelector('.ed-row--group') && JSON.parse(localStorage.getItem('dot480.editor.v1')).v === ${EDITOR_VERSION}`)
+  check('E2: groups are saved with the document and survive a reload', kept)
 
   // lock: a locked frame does not move under a drag; unlocking from its label
   await label(f0); await h.blur(); await key('L', 'KeyL', 76, CTRL | SHIFT); await sleep(200)
@@ -194,7 +195,7 @@ export async function desktopE2(p: Page, h: Helpers) {
   const n2 = await count()
   await label(f1); await h.blur(); await key('ArrowRight', 'ArrowRight', 39); await sleep(900)
   const v = await p.js<number>(`JSON.parse(localStorage.getItem('dot480.editor.v1')).v`)
-  check('E2: a v1 document in the autosave loads (every frame) and is written back as v2', n1 === n2 && n1 >= 4 && v === 2, `${n1} → ${n2}, v${v}`)
+  check('E2: a v1 document in the autosave loads (every frame) and is written back as the current version', n1 === n2 && n1 >= 4 && v === EDITOR_VERSION, `${n1} → ${n2}, v${v}`)
   await key('?', 'Slash', 191, SHIFT)
   check('E2: the shortcut list has the new keys', /Ctrl\+G/.test(await h.text('.ed-keys')) && /Ctrl\+C/.test(await h.text('.ed-keys')))
   await key('Escape', 'Escape', 27)

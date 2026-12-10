@@ -23,6 +23,9 @@ import { creditsOf, type WidgetPreset } from '../../src/widgets/types'
 import { widgetTitle } from '../../src/site/meta'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { nameHeight, nameLines } from '../../src/components/dotNameLines'
+import { darkInset } from '../../src/site/theme/polarity'
+import { THEME_TABLE } from '../../src/site/theme/table'
+import { ACCENTS } from '../../src/site/theme/names'
 import { esc, type WidgetRow } from './seo-html'
 
 /** The overlay's class; its parts are `${RAIL}-<part>`. */
@@ -47,11 +50,14 @@ export const RAIL_CSS = [
   `.${R}-wp{display:grid;grid-template-columns:minmax(0,1fr);row-gap:var(--gap-group);padding-top:calc(2 * var(--gap-group) + var(--pillbar-h) + env(safe-area-inset-top))}`,
   `.${R}-stage{display:grid;place-items:center;min-width:0}`,
   `.${R}-fig{width:min(100%,var(--wp-max));margin:0}`,
-  // .dot-card: a square frame on the page's surface (the card draws into it)
+  // .dot-card: a square frame on the page's surface, or a dark inset's (insetCss) (the card draws into it)
   `.${R}-card{aspect-ratio:1;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);box-shadow:var(--card-edge)}`,
   `.${R}-rail{container:${R}-rail/inline-size;min-width:0;padding:var(--space-1);color:var(--label);font:500 var(--fs-label-12)/var(--lh-loose) var(--mono);text-align:left}`,
   `.${R}-eyebrow{margin:0 0 var(--space-2);color:var(--mute);font:500 var(--fs-label-12) var(--mono);letter-spacing:var(--track-wide)}`,
   `.${R}-eyebrow .${R}-tag{margin-left:var(--space-2)}`,
+  // .card-tag (src/components/CardTag.css): the dot and the word, as the page's eyebrow draws them
+  `.${R}-tag{display:inline-flex;flex-shrink:0;align-items:center;gap:var(--space-1);color:var(--label);white-space:nowrap}`,
+  `.${R}-tag::before{content:"";width:var(--space-1);height:var(--space-1);border-radius:50%;background:var(--dot-mid)}`,
   `.${R}-name{margin:0 0 var(--space-3)}`,
   `.${R}-blurb{margin:0 0 var(--space-4);color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);letter-spacing:0}`,
   `.${R}-credit{margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--label);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans)}`,
@@ -88,6 +94,24 @@ export function railFont(files: Partial<Record<(typeof OXANIUM)[number][0], stri
   return faces.length ? `${faces.join('')}.${R}{--rail-sans:'${RAIL_FONT}',var(--sans)}` : ''
 }
 
+/** The roles the card's frame reads (`.dot-card`: background, border, the top highlight `--card-edge` makes from `--tint`). */
+export const FRAME_ROLES = ['surface', 'line', 'tint'] as const
+
+/**
+ * A dark inset's frame (#641): on a light page a photo, camera or `inset: 'dark'` card pins the dark scheme with the
+ * page's accent (`data-scheme` and `data-accent` on the card, src/site/theme/polarity.ts), so its frame is dark. The copy
+ * carries `data-scheme="dark"` (the default accent's dark roles, and tokens.css builds the materials from them there);
+ * the HTML can't know the visitor's accent, so these rules give the frame each other accent's dark roles off the
+ * page's `data-accent`, which the boot script sets before first paint. The custom hue keeps the default's.
+ */
+export function insetCss(): string {
+  const base = THEME_TABLE.dark_signal
+  return ACCENTS.flatMap(a => {
+    const roles = FRAME_ROLES.filter(r => THEME_TABLE[`dark_${a}`][r] !== base[r]).map(r => `--${r}:${THEME_TABLE[`dark_${a}`][r]}`)
+    return roles.length ? [`:root[data-accent="${a}"] .${R}-card[data-scheme="dark"]{${roles.join(';')}}`] : []
+  }).join('')
+}
+
 /** The name's height rules: one line count per width band of the rail, as DotName wraps it there. */
 export function nameRules(name: string): string {
   const upper = widgetTitle(name).toUpperCase(), at = (w: number) => nameLines(upper, w, NAME_PITCH).length
@@ -110,16 +134,18 @@ export interface Rail { head: string; body: string }
  * blurb: the field's height is the page's, and what follows it would land in the wrong place.
  */
 export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { id: string }[]): Rail {
+  // the visitor's display skin is theirs to pick and the HTML can't see it: the copy assumes the default, OLED
+  const dark = darkInset(preset, 'oled')
   const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = cardTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2, max = preset.grid.cols * pitch + 32
   const grid = w.grid ?? { cols: preset.grid.cols, rows: preset.grid.rows, pitch: preset.grid.pitch ?? dot480.gridPx }
   const cap = `<b>FIG ${num}</b>${esc(w.slug)} · ${grid.cols} × ${grid.rows} dots · ${grid.pitch} px · ${esc((w.renderer ?? '').toUpperCase())}`
   const credits = preset.typing ? '' : creditsOf(preset).map(c => `<p class="${R}-credit">by ${esc(c.by.join(', '))} · <span class="${R}-a">${esc(c.title)}</span>${c.note ? ` · ${esc(c.note)}` : ''}</p>`).join('')
   const concept = !preset.typing && hasConcept(w.board, preset) ? `<p class="${R}-concept">${conceptHtml()}</p>` : ''
-  // the eyebrow's tag is the word a step after the number, as a cold card page draws it (its dot is in CardRow.css, which a board brings)
+  // the eyebrow's tag is a dot and the word a step after the number, as the card page draws it (#641: the copy had the word only)
   const eyebrow = `${esc(boardLabel(w.board))} · ${num}${tag ? `<span class="${R}-tag">${TAG_TEXT[tag]}</span>` : ''}`
   const body = `<div class="${R}" aria-hidden="true"><div class="${R}-wp"><div class="${R}-stage"><figure class="${R}-fig" style="--wp-max:${max}px">`
-    + `<div class="${R}-card"></div><figcaption class="fig-cap">${cap}</figcaption></figure></div>`
+    + `<div class="${R}-card"${dark ? ' data-scheme="dark"' : ''}></div><figcaption class="fig-cap">${cap}</figcaption></figure></div>`
     + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name"></div><p class="${R}-blurb">${esc(w.blurb)}</p>${credits}${concept}</div></div></div>`
-  return { head: `<style>${nameRules(preset.name)}</style>`, body }
+  return { head: `<style>${nameRules(preset.name)}${dark ? insetCss() : ''}</style>`, body }
 }

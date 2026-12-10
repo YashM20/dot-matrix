@@ -209,6 +209,8 @@ export const cardMade: Readonly<Record<string, string>> = {
   // ── MOTION ──
   'mo-voice': 'Each icon is a hand-made 11×11 bitmap on a 3-cell pitch: play has 57 dots, pause 66 and replay 48. At each change the dots pair up for the least total squared distance, and the farthest leave first. The waveform has 23 bars, and the one playing now is red.',
 
+  // ── POND ──
+  'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
   // ── MIRROR ──
   'mirror-pond': 'The pond is the koi card’s scene: 36×33 glyph tiles 4 cells apart. With the camera on, each new frame becomes a 48×44 grid of 3×3 cells, and optical flow finds which way it moved. Up to 3 ripples a frame follow the motion.',
 

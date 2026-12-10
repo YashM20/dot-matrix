@@ -6,12 +6,12 @@
  * grouped actions (export, share and remix, MORE), the like button and the facts; the panel scrolls on its own.
  * Phones stack it. X-RAY shows only while its flag is on. A missing widget is noindex.
  */
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react'
 import { DotName } from '../DotName'
 import { dot480 } from '../../engine/theme/tokens'
 import { boardIds, boardLabel, loadBoard, resolveCardId } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
-import { deriveWidgetMeta, type WidgetMeta } from '../../widgets/meta'
+import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
 import { creditsOf, type WidgetPreset } from '../../widgets/types'
 import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, type WidgetRoute } from '../../site/routes'
 import { setNoIndex, setPageMeta, widgetPageMeta, widgetTitle } from '../../site/meta'
@@ -46,9 +46,20 @@ export interface WidgetPageProps {
   onBoard: (board: string, slug?: string) => void
 }
 
-type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[] }
+/** `follows`: `meta` holds the build's facts for a card whose facts follow the time of day, to be sampled again later. */
+type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[]; follows?: boolean }
 /** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age), the light hub and the world feeds. */
 const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
+/**
+ * The card's sampled facts from a prebuilt page (postbuild's `data-facts`), when the page is this card's: the build
+ * already drew and sampled it, so a cold load skips that second draw on the main thread (#651). `follows`: they follow
+ * the time of day (`data-facts-follow`), so the page samples the card again later.
+ */
+function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | undefined {
+  const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')
+  const facts = hint?.dataset.slug === slug ? parseSampledFacts(hint.dataset.facts) : undefined
+  return facts && { facts, follows: hint!.dataset.factsFollow !== undefined }
+}
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
 export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
@@ -62,9 +73,9 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
       if (!live) return
       const items = b.items.filter((p, i) => b.items.findIndex(q => q.id === p.id) === i), preset = items.find(p => p.id === w.slug)
       if (!preset) return setResult({ slug: w.slug, state: { status: 'missing' } })
-      const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480)
+      const built = builtFacts(w.slug), meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, built?.facts)
       const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
-      setResult({ slug: w.slug, state: { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined } })
+      setResult({ slug: w.slug, state: { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: built?.follows } })
       // the address bar shows the canonical slug URL (uid, old slug and ?card= forms are normalised in place)
       const want = canonicalWidgetUrl(w, location.search) + location.hash
       if (want !== location.pathname + location.search + location.hash) replaceUrl(want)
@@ -90,8 +101,9 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
   return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} />
 }
 
-function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & Omit<WidgetPageProps, 'route'>) {
+function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard }: Loaded & Omit<WidgetPageProps, 'route'>) {
   const live = useLiveData(sources)
+  const factsRef = useRef<HTMLDListElement>(null), meta = useFollowedFacts(follows, factsRef, preset, w) ?? built
   // a card that sets words (`typing`): the field's text, as card data
   const [typed, setTyped] = useState<Record<string, number>>()
   // a game card's held keys (`keys`), as card data
@@ -153,7 +165,7 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
         {creditsOf(preset).map(c => <p key={c.source} className="wp-credit">by {c.by.join(', ')} · <a className="wp-link" href={c.source} target="_blank" rel="noopener noreferrer">{c.title}</a>{c.note && <> · {c.note}</>}</p>)}
         {concept && <ConceptCredit credit={concept} />}
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
-        <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} />
+        <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} factsRef={factsRef} />
         <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} />
         <CardMade key={w.slug} slug={w.slug} />
       </aside>
@@ -177,8 +189,34 @@ function CardMade({ slug }: { slug: string }) {
   return made ? <dl className="wp-facts wp-made"><div><dt>{made[0]}</dt><dd>{made[1]}</dd></div></dl> : null
 }
 
+/**
+ * Facts that follow the time of day (#651): the page shows the build's, sampled at a pinned time, and samples the card
+ * again at the visitor's time once the facts table comes on screen, in a task after a frame. So the second draw never
+ * sits in front of a paint, and a phone that never scrolls down to the table never pays for it. The rows keep their
+ * shape, so nothing moves; "Dots lit" may change by a few dots. Undefined until then (and for every other card).
+ */
+function useFollowedFacts(follows: boolean | undefined, table: RefObject<HTMLElement | null>, preset: WidgetPreset, w: ResolvedWidget): WidgetMeta | undefined {
+  const [fresh, setFresh] = useState<WidgetMeta>()
+  useEffect(() => {
+    if (!follows) return
+    let frame = 0, timer = 0, done = false
+    const el = table.current, io = el && typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) run() }) : undefined
+    function run() {
+      if (done) return
+      done = true
+      io?.disconnect()
+      frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480))) })
+    }
+    if (io && el) io.observe(el)
+    else run()
+    return () => { done = true; io?.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer) }
+  }, [follows, table, preset, w])
+  return fresh
+}
+
 /** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */
-function CardFacts({ w, meta, phone, onBoard }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void }) {
+function CardFacts({ w, meta, phone, onBoard, factsRef }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void; factsRef?: Ref<HTMLDListElement> }) {
   // a camera card's hint is CAMERA too: each chip once
   const chips = [...new Set([meta.hint, meta.animated && 'ANIMATED', meta.live && 'LIVE DATA', meta.media === 'camera' && 'CAMERA', meta.media === 'mic' && 'MICROPHONE', meta.clock && 'CLOCK'].filter((c): c is string => !!c))]
   const tryIt = tryLine(w.slug)
@@ -197,6 +235,6 @@ function CardFacts({ w, meta, phone, onBoard }: { w: ResolvedWidget; meta: Widge
   ]
   return <>
     {chips.length > 0 && <ul className="wp-chips" aria-label="What it does">{chips.map(c => <li key={c}>{c}</li>)}</ul>}
-    <dl className="wp-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <dl className="wp-facts" ref={factsRef}>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
   </>
 }
