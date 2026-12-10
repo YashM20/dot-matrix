@@ -1,9 +1,10 @@
 /**
- * WALLPAPER (#133): pick a card, a scheme and accent, a size and the card's share of it, then download a PNG or a
- * looping video. A lazy chunk: the card menu's "Make wallpaper" and the palette row load it on first use
- * (src/components/palette/CommandLayer.tsx), so first load carries only the menu row. A modal `<dialog>`: the page
- * behind is inert, Escape closes it and focus goes back to the opener. The maker's theme is its own; the site's stays.
- * Reduced motion: the preview holds still and the format starts on PNG. Rendering is ./wall.ts, downloads ./export.ts.
+ * WALLPAPER (#133): pick a card, a scheme and accent, a size, the card's share of it and whether the unlit dot grid
+ * shows behind it (off by default, #678), then download a PNG or a looping video. A lazy chunk: the card menu's "Make
+ * wallpaper" and the palette row load it on first use (src/components/palette/CommandLayer.tsx), so first load
+ * carries only the menu row. A modal `<dialog>`: the page behind is inert, Escape closes it and focus goes back to the
+ * opener. The maker's theme is its own; the site's stays. Reduced motion: the preview holds still and the format
+ * starts on PNG. Rendering is ./wall.ts, downloads ./export.ts.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Modal } from '../Modal'
@@ -38,6 +39,7 @@ const CARDS = Object.entries(cardNames).map(([id, [name]]) => ({ id, name })).so
 const FILL_OPTS = [['s', 'SMALL'], ['m', 'MEDIUM'], ['l', 'LARGE']] as const
 const SCHEME_OPTS = [['dark', 'DARK'], ['light', 'LIGHT']] as const
 const FORMAT_OPTS = [['png', 'PNG'], ['video', 'VIDEO']] as const
+const GRID_OPTS = [['off', 'OFF'], ['on', 'ON']] as const
 const cardOf = (p: WidgetPreset): WallCard => ({ layers: withChrome(p), grid: p.grid, style: p.style, data: { ...p.defaults } })
 /** The clip's frame rate: the card's own, between 10 and 30. */
 const fpsOf = (p: WidgetPreset) => Math.min(30, Math.max(10, p.fps ?? 30))
@@ -62,6 +64,9 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
   const [sizeId, setSizeId] = useState(() => (matchMedia('(max-width: 760px)').matches ? 'iphone' : '1440p'))
   const [custom, setCustom] = useState({ w: '1920', h: '1080' })
   const [fill, setFill] = useState<Fill>('m')
+  // the unlit dot grid behind the card: off by default, the card on its plain surface (#678)
+  const [dotGrid, setDotGrid] = useState<'off' | 'on'>('off')
+  const look = useMemo(() => ({ grid: dotGrid === 'on' }), [dotGrid])
   const [reduce] = useState(reducedMotion)
   const [format, setFormat] = useState<Format>(reduce ? 'png' : 'video')
   const [loop, setLoop] = useState<{ key: string; loop: Loop } | null>(null)
@@ -84,7 +89,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
   const size = sizeOf(sizeId, customSize(custom.w, custom.h))
   const native = picked ? picked.card.grid.pitch ?? theme.gridPx : 4
   const plan = useMemo(() => picked && planWall(picked.card.grid, native, size, FILLS[fill]), [picked, native, size.w, size.h, fill]) // eslint-disable-line react-hooks/exhaustive-deps
-  const src = useMemo(() => picked && plan && wallSource(picked.card, theme, plan), [picked, plan, theme])
+  const src = useMemo(() => picked && plan && wallSource(picked.card, theme, plan, look), [picked, plan, theme, look])
 
   // the card's loop, read once per card when VIDEO is picked (on the card's own grid: the size doesn't change it)
   const loopKey = picked ? `${picked.id}|${fps}` : ''
@@ -139,7 +144,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
       } catch (e) { setNote(`The PNG failed: ${(e as Error).message}`) } finally { setJob(null) }
       return
     }
-    const { card } = picked, l = thisLoop!, at = (s: WallSize) => loopSource(wallSource(card, theme, planWall(card.grid, native, s, FILLS[fill])), l, fps)
+    const { card } = picked, l = thisLoop!, at = (s: WallSize) => loopSource(wallSource(card, theme, planWall(card.grid, native, s, FILLS[fill]), look), l, fps)
     setJob({ ctl, done: 0, total: l.frames })
     try {
       const clip = await wallVideo({ source: at, size, frames: l.frames, fps, signal: ctl.signal, onProgress: (done, total) => setJob(j => j && { ...j, done, total }) })
@@ -190,6 +195,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
           {accent === 'custom' && <Hue hue={hue} track={trackOf(scheme)} color={customColor} onHue={setHue} />}
           {shownScheme !== scheme && <p className="wall-note">This card stays dark on light, as on the page.</p>}
           <div className="wall-row"><span>CARD SIZE</span><Seg label="Card size" value={fill} options={FILL_OPTS} onPick={setFill} /></div>
+          <div className="wall-row"><span>DOT GRID</span><Seg label="Dot grid" value={dotGrid} options={GRID_OPTS} onPick={setDotGrid} /></div>
           <div className="wall-row"><span>FORMAT</span><Seg label="Format" value={shownFormat} options={FORMAT_OPTS} onPick={f => { setFormat(f); setNote('') }} off={f => f === 'video' && videoOff} /></div>
           <p className="wall-note" role="status">{status}</p>
           <button type="button" className="btn wall-go" aria-disabled={!busy && waiting ? true : undefined} onClick={() => void download()}>
