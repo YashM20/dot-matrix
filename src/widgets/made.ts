@@ -206,6 +206,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
 
+  // ── POND ──
+  'pond-waterfall': 'Each pixel of the scene is one dot on a 2-cell lattice, 72 across and 66 down. Streaks slide down the fall 4, 5 and 7 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
+
   // ── SQUARES ──
   'sq-blocks': 'Voronoi regions of up to 14 drifting seeds fill a 48×40 grid of square cells on a 3-cell lattice, each region one joined block. Half of the 24-second loop measures distance in squares, half in diamonds. The newest region is red.',
   'sq-quads': 'A portrait starts as one square, and the square with the worst error splits into four, 400 times over. Each quad is one joined square on a 2-cell lattice, toned by its mean brightness. The splits grow over 12 seconds, the newest four in red.',

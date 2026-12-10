@@ -1,0 +1,2 @@
+visitor: POND has a new card: a pixel-art waterfall that loops in 8 frames, after a tutorial by solutionb. Streaks slide down the fall, the foam rolls and rings spread on the pool.
+engineering: pond-waterfall (#634) paints 8 frames of a 72 × 66 pixel scene once each and shows them as one multi-tone layer on a 2-cell lattice; the frame is floor(t / 0.1) mod 8, so the card has no state. The streak sets move 4, 5 and 7 pixels a frame and repeat every 32, 40 and 28 rows, so frame 8 is frame 0. Its files are in the determinism lint.
