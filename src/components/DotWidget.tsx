@@ -1,6 +1,5 @@
 import type { Control, ControlPatch, DotStyle, Layer, ThemeTokens } from '../engine'
 import { needsHold } from '../engine/interaction'
-import { describe } from '../engine/describe'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { narrowForm, withChrome, type WidgetContext, type WidgetPreset } from '../widgets/types'
 import { registeredPreset } from '../widgets/registry'
@@ -119,7 +118,7 @@ function useScreenForm(p: WidgetPreset | undefined): [WidgetPreset | undefined, 
 
 /**
  * The card's accessible name: its name, then the words drawn on it (`describe().label`), so a screen reader hears
- * "Timer: 12:48" and not just "Timer". Worked out when the page is idle, off the first paint; until then (and for a card
+ * "Timer: 12:48" and not just "Timer". Worked out when the page is idle, off the first paint (`describe()` loads then); until then (and for a card
  * that draws no words) it is the name. Described as a reduced-motion still, so a card with a live world never starts one.
  */
 function useCardLabel(preset: WidgetPreset | undefined, data: Record<string, number>): string | undefined {
@@ -127,10 +126,14 @@ function useCardLabel(preset: WidgetPreset | undefined, data: Record<string, num
   const [said, setSaid] = useState<{ preset: WidgetPreset; label: string }>()
   useEffect(() => {
     if (!preset) return
-    const run = () => setSaid({ preset, label: describe(preset, { data: JSON.parse(dataKey) as Record<string, number>, reducedMotion: true }).label })
-    if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(run, { timeout: 2000 }); return () => cancelIdleCallback(id) }
+    // describe() loads then too, so its code stays out of first load
+    let live = true
+    const run = () => void import('../engine/describe').then(({ describe }) => {
+      if (live) setSaid({ preset, label: describe(preset, { data: JSON.parse(dataKey) as Record<string, number>, reducedMotion: true }).label })
+    }, () => { /* no label beyond the name */ })
+    if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(run, { timeout: 2000 }); return () => { live = false; cancelIdleCallback(id) } }
     const id = window.setTimeout(run, 200)
-    return () => window.clearTimeout(id)
+    return () => { live = false; window.clearTimeout(id) }
   }, [preset, dataKey])
   return said && said.preset === preset ? said.label : undefined
 }
@@ -204,7 +207,8 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   const [letGo, setLetGo] = useState<(() => void) | null>(null)
   const onEngage = useCallback((exit: (() => void) | null) => setLetGo(() => exit), [])
   // HAND mode (C6): a card with a `hand` toggle drives the page-wide hand pointer; live media (P4): a camera card's feed
-  // starts only once its own control turned `cam` on. Both from the media bridge (above), for those cards only
+  // starts only once its own control turned `cam` on, and its mic (#22, a `mic` control) once `mic` is on. All from the media
+  // bridge (above), for those cards only
   const usesHand = !!preset?.controls?.some(c => c.key === HAND_KEY), usesCamera = preset?.media === 'camera'
   const [media, setMedia] = useState<MediaState | null>(null)
   const { merged, onInput } = useCardData(preset, data, shared, sharedKeys, onShared, media?.intercept ?? keepPatch)
@@ -239,7 +243,8 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}
         {xray && XRayBridge && <Suspense fallback={null}><XRayBridge xkey={xr.key} onView={setXView} /></Suspense>}
-        {(usesCamera || usesHand) && <Suspense fallback={null}><MediaBridge camera={usesCamera} hand={usesHand} on={!!merged.cam} grid={preset.grid} onMedia={setMedia} /></Suspense>}
+        {(usesCamera || usesHand) && <Suspense fallback={null}><MediaBridge camera={usesCamera} hand={usesHand} on={!!merged.cam} grid={preset.grid} onMedia={setMedia}
+          mic={usesCamera && !!controls?.some(c => c.key === 'mic')} micOn={!!merged.mic} /></Suspense>}
       </div>
     </div>
   )

@@ -33,6 +33,7 @@ import { lifeHealChecks } from './life-heal'
 import { lifePlanktonChecks, planktonSnapshot } from './life-plankton'
 import { lifeTuringChecks, turingSnapshot } from './life-turing'
 import { pondDotChecks } from './life-pond-dots'
+import { lifeXLChecks } from './life-xl'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[s.length >> 1] }
@@ -77,7 +78,7 @@ export async function lifeSnapshot(): Promise<Record<string, string>> {
 }
 
 /** The pond's later suites, each its own module; verify runs them as separate groups (scripts/verify/groups.ts, #544). */
-export const lifeParts = { l2: lifeL2Checks, l3: lifeL3Checks, x1: lifeX1Checks, heal: lifeHealChecks, plankton: lifePlanktonChecks, turing: lifeTuringChecks, dots: pondDotChecks }
+export const lifeParts = { l2: lifeL2Checks, l3: lifeL3Checks, x1: lifeX1Checks, heal: lifeHealChecks, plankton: lifePlanktonChecks, turing: lifeTuringChecks, dots: pondDotChecks, xl: lifeXLChecks }
 
 /** L1 and the Bun snapshot, then (unless `parts` is false) every suite in `lifeParts`. */
 export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise<void> {
@@ -537,6 +538,8 @@ export async function lifeChecks(assert: Assert, { parts = true } = {}): Promise
     await lifeTuringChecks(assert, pond)
     // ── #246: the board's dot-level fixes (scripts/life-pond-dots.ts) ──
     await pondDotChecks(assert, pond)
+    // ── XL #22: the pond's senses, camera flow and mic onsets (scripts/life-xl.ts) ──
+    await lifeXLChecks(assert)
   }
 
   // ── determinism across engines (Bun / JSC), when available ──

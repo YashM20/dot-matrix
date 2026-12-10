@@ -48,6 +48,16 @@ function mainThreadOnly(stubs: Record<string, string>): Plugin {
 }
 
 /**
+ * Worker build only: the eager registry (`src/widgets/index.ts`, which the MAKE editor's frames reach through the
+ * studio, #19) resolves to a registry-backed stand-in, so the worker loads only the boards a frame names. Kept out of
+ * the `mainThreadOnly` map: scripts/desk.ts reads that map as the list of main-thread-only boards and cards.
+ */
+function workerRegistry(): Plugin {
+  const to = fileURLToPath(new URL('./src/widgets/worker-index.ts', import.meta.url))
+  return { name: 'worker-registry', enforce: 'pre', resolveId: (source, importer) => (source.endsWith('/widgets') && importer ? to : null) }
+}
+
+/**
  * The blog's build-time facts as `virtual:blog-meta` (src/blog/virtual.d.ts): prose words per post (reading time)
  * and which hero images exist in public/og/blog/ with their alt text. The posts' text stays out of the index chunk.
  */
@@ -156,7 +166,7 @@ export default defineConfig({
   // shipping every board; its chunks are `wk-*` so they never collide with the page's chunks (`size.ts --worker`)
   worker: {
     format: 'es',
-    plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts', '/light-sector': './src/widgets/boards/light-sector-worker-stub.ts' })],
+    plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts', '/light-sector': './src/widgets/boards/light-sector-worker-stub.ts' }), workerRegistry()],
     rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js' } },
   },
   build: pages.length ? { rolldownOptions: { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } } : {},
