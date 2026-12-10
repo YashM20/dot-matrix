@@ -10,7 +10,7 @@
  */
 import { pathToFileURL } from 'node:url'
 import { docToJSON, EDITOR_KEY, type EditorDoc } from '../src/components/editor/doc'
-import { holdUntilDrawn, saveable, useEditor } from '../src/components/editor/store'
+import { holdUntilDrawn, saveable, useEditor, whenDrawn } from '../src/components/editor/store'
 import { keepMine, reloadOtherTab, useOtherTab, watchOtherTab } from '../src/components/editor/otherTab'
 import type { Assert } from './lib/check'
 
@@ -39,8 +39,11 @@ export function editorTabChecks(assert: Assert) {
     assert('editor tabs: hearing it changes nothing yet (no lock, no merge)', present() === a)
 
     holdUntilDrawn(a.frames.map(f => f.id)) // frames not drawn yet here; RELOAD forgets them, as a page reload would
+    let recorded = false
+    whenDrawn(a.frames[0].id, () => { recorded = true }) // what the gallery waits on (imports.tsx)
     assert('editor tabs: RELOAD opens the other tab\'s version', reloadOtherTab() && docToJSON(present()) === b && incoming() === null, present().frames[0]?.card.name)
     assert('editor tabs: RELOAD starts a fresh undo history (like a page reload)', useEditor.getState().h.past.length === 0)
+    assert('editor tabs: RELOAD runs what waited on a frame it keeps (the other tab drew it), so a gallery record is not lost', recorded)
     win.dispatchEvent(storage(EDITOR_KEY, b))
     assert('editor tabs: after RELOAD, the same version saved again is no news (no ping-pong between tabs)', incoming() === null)
 

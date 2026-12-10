@@ -32,7 +32,7 @@ export function reloadOtherTab(): boolean {
     useEditor.getState().setNote(`The other tab's version did not open (${String((e as Error)?.message ?? e).slice(0, 120)}). This tab keeps its own.`)
     return false
   }
-  forgetHolds() // the other tab saved this version, so it already drew there; a page reload would not hold it either
+  forgetHolds(doc) // the other tab saved this version, so it already drew there
   useEditor.setState({ h: historyOf(doc), sel: {}, menu: undefined })
   return true
 }
