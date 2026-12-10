@@ -11,6 +11,7 @@ import { releases } from '../../src/changelog'
 import { BLOG, nextRead, postForBoard, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
 import { cardLinks } from '../../src/widgets/related'
 import { tryLine } from '../../src/widgets/try'
+import { MADE, madeLine } from '../../src/widgets/made'
 import { boardIntros, introPost } from '../../src/widgets/intros'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
@@ -89,12 +90,12 @@ export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): st
 }
 
 /** The card page's "what it does" chips and facts table (`CardFacts` in src/components/widget/WidgetPage.tsx), as text,
- * led by the Try line (`src/widgets/try.ts`, #540). */
+ * led by the Try line (`src/widgets/try.ts`) and the How it’s made line (`src/widgets/made.ts`, #540). */
 function cardFacts(w: WidgetRow): string {
   const chips = [...new Set([w.hint, w.animated && 'animated', w.live && 'live data', w.media === 'camera' && 'camera', w.media === 'mic' && 'microphone', w.clock && 'clock']
     .filter((c): c is string => !!c).map(c => c.toLowerCase()))]
   const facts: [string, string | undefined][] = [
-    ['Try', tryLine(w.slug)], ['Kind', w.group], ['Grid', w.grid && `${w.grid.cols} × ${w.grid.rows} dots · ${w.grid.pitch} px pitch`], ['Dots lit', w.dots?.toLocaleString('en')],
+    ['Try', tryLine(w.slug)], [MADE, madeLine(w.slug)], ['Kind', w.group], ['Grid', w.grid && `${w.grid.cols} × ${w.grid.rows} dots · ${w.grid.pitch} px pitch`], ['Dots lit', w.dots?.toLocaleString('en')],
     ['Renderer', w.renderer?.toUpperCase()], ['Layers', w.layers && `${w.layerCount} · ${w.layers.join(', ')}`],
     ['Controls', w.controls?.length ? w.controls.join(', ') : undefined], ['Tags', w.tags.length ? w.tags.join(' · ') : undefined], ['Id', `${w.slug} ${w.uid}`],
   ]

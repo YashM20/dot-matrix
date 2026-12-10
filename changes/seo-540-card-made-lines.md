@@ -1,0 +1,2 @@
+visitor: 150 card pages now have a How it’s made line under the Try line: which dots build the card, on what lattice, and what moves it.
+engineering: A hand-written How it’s made line for the 150 cards whose pages had the fewest words (src/widgets/made.ts), each read from the card's code, shown after the Try line on the card page and mirrored into the static block; scripts/verify/card-made.ts checks ids, length and the mirror, and seo-check raises CARD_WORDS from 53 to 80: all 280 card pages now reach 80 words, up from 130 (#540).

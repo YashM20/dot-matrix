@@ -221,6 +221,8 @@ export const groups: Group[] = [
   { name: 'settle', run: async a => (await import('./settle')).settleChecks(a) },
   // card Try lines (#540): every card you can play with has one, the same on the card page and in the static block
   { name: 'card-try', run: async a => (await import('./card-try')).cardTryChecks(a) },
+  // card How it’s made lines (#540): a real card, 20 to 50 words, the same on the card page and in the static block
+  { name: 'card-made', run: async a => (await import('./card-made')).cardMadeChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives

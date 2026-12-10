@@ -36,6 +36,7 @@ import { noteHeldKey } from '../../hooks/useControlInput'
 import { CardActions } from './WidgetActions'
 import { CardLinks } from './CardLinks'
 import { tryLine } from '../../widgets/try'
+import { MADE, madeLine } from '../../widgets/made'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -158,13 +159,14 @@ function Loaded({ w, preset, items, meta, sources, onOpen, onBoard }: Loaded & O
   </section>
 }
 
-/** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */
+/** What the card does (plain labels, not controls, #185), then the facts table, led by the Try and How it’s made lines (#540). */
 function CardFacts({ w, meta, phone, onBoard }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void }) {
   // a camera card's hint is CAMERA too: each chip once
   const chips = [...new Set([meta.hint, meta.animated && 'ANIMATED', meta.live && 'LIVE DATA', meta.media === 'camera' && 'CAMERA', meta.media === 'mic' && 'MICROPHONE', meta.clock && 'CLOCK'].filter((c): c is string => !!c))]
-  const tryIt = tryLine(w.slug)
+  const tryIt = tryLine(w.slug), made = madeLine(w.slug)
   const facts: [string, ReactNode][] = [
     ...(tryIt ? [['Try', tryIt] as [string, string]] : []),
+    ...(made ? [[MADE, made] as [string, string]] : []),
     ['Board', <a key="b" className="wp-link" href={`/${w.board}/`} onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); onBoard(w.board, w.slug) } }}>{boardLabel(w.board)}</a>],
     ['Kind', meta.group],
     // a card with a phone form (#467) names that grid too
