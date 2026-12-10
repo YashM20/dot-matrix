@@ -71,6 +71,9 @@ type Body = ComponentType<{ post: PostInfo; top: ReactNode }>
 // the essay and the markdown posts are their own chunks; a post fetches only its own
 const EssayBody = lazy(() => import('../essay/Essay').then(m => ({ default: (({ top }) => <m.Essay nav={top} />) as Body })))
 const DocBody = lazy(() => import('./Doc').then(m => ({ default: m.Doc as Body })))
+// the board links (#540): names and blurbs in their own chunk, after the page
+const PostBoards = lazy(() => import('./PostBoards').then(m => ({ default: m.PostBoards })))
+const BlogBoards = lazy(() => import('./PostBoards').then(m => ({ default: m.BlogBoards })))
 
 /**
  * Every blog page: SKIP TO CONTENT, the site bar (sticky; on a post it carries the section menu, #40), the page in
@@ -94,6 +97,7 @@ function PostPage({ post }: { post: PostInfo }) {
   return (
     <Shell kind="post">
       <Suspense fallback={<header className="hero">{top}<div className="post-wait" aria-busy="true" /></header>}><Body post={post} top={top} /></Suspense>
+      {post.boards?.length ? <Suspense fallback={null}><PostBoards post={post} /></Suspense> : null}
       <NextRead current={post} />
       <MorePosts current={post} />
     </Shell>
@@ -148,6 +152,7 @@ function BlogIndex() {
         <h2 id="guides-h">GUIDES</h2>
         <ol className="post-list">{guides.map(tile)}</ol>
       </section>}
+      <Suspense fallback={null}><BlogBoards /></Suspense>
     </Shell>
   )
 }
