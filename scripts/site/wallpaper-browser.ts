@@ -5,6 +5,10 @@
  *    are kept for the PR (`home-<size>-<scheme>.png`);
  *  - DOT GRID (#678) starts OFF: the backdrop above the card is one plain colour in the preview and in the PNG, the
  *    same colour in both; ON, both show the unlit dots there (`home-pixel-dark-grid.png`);
+ *  - SIZE AND PLACE, LABEL (#680): LABEL starts OFF and its row is blank on the card's canvas, ON draws it; a mouse drag
+ *    moves only the card canvas's transform while the pointer moves (the offset readout, a React render, holds still;
+ *    no long task), then commits on release; the arrow keys nudge by a pixel; CENTRE puts it back; on the phone a
+ *    finger drags it and a pinch sizes it up (the size range follows);
  *  - a 4K PNG downloads at 3840 × 2160 within its budget (click to file);
  *  - VIDEO on MEDICAL MONITOR (a 2.8 s loop) downloads one whole loop: the file's duration is the loop's frames at
  *    the clip's fps (WebM where Chrome records it, else MP4 or GIF);
@@ -74,6 +78,19 @@ const previewBackdrop = (p: Page) => p.js<Backdrop>(`${BACKDROP}(document.queryS
 /** The same, read off a downloaded PNG (decoded by the page, as a browser shows it). */
 const fileBackdrop = (p: Page, file: string) => p.js<Backdrop>(`(async () => { const i = new Image(); i.src = ${JSON.stringify(`data:image/png;base64,${readFileSync(file).toString('base64')}`)}
   await i.decode(); return ${BACKDROP}(i) })()`, 20_000)
+/** The card canvas's lit pixels on its label row (rows 0 to 6) and the offset readout under POSITION. */
+const labelInk = (p: Page) => p.js<number>(`(() => { const c = document.querySelector('.wall-card'), [y0, y1] = (c?.dataset.labelRow ?? '0,0').split(',').map(Number)
+  if (!c || y1 <= y0) return -1; const d = c.getContext('2d').getImageData(0, y0, c.width, y1 - y0).data; let n = 0
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n })()`)
+const readout = (p: Page) => p.js<string>(`document.querySelector('.wall-place .wall-dims')?.textContent ?? ''`)
+/** Long tasks and the longest frame gap while `act` runs (a PerformanceObserver and a rAF loop in the page). */
+async function frameRead(p: Page, act: () => Promise<void>) {
+  await p.js(`(() => { const w = window; w.__lt = 0; w.__gap = 0; w.__go = true; let last = performance.now()
+    w.__obs = new PerformanceObserver(l => { w.__lt += l.getEntries().length }); try { w.__obs.observe({ type: 'longtask' }) } catch {}
+    const f = now => { w.__gap = Math.max(w.__gap, now - last); last = now; if (w.__go) requestAnimationFrame(f) }; requestAnimationFrame(f); return 1 })()`)
+  await act()
+  return p.js<{ longTasks: number; maxGap: number }>(`(() => { const w = window; w.__go = false; w.__obs.disconnect(); return { longTasks: w.__lt, maxGap: Math.round(w.__gap) } })()`)
+}
 const checked = (p: Page, group: string) => p.js<string>(`[...document.querySelectorAll('.wall [role=radiogroup][aria-label=${JSON.stringify(group)}] [role=radio]')].find(b => b.getAttribute('aria-checked') === 'true')?.textContent ?? ''`)
 /** The newest file Chrome finished in the download folder (it names them by guid). */
 function newest(after: number): string | undefined {
@@ -141,6 +158,39 @@ try {
       startsOff === 'OFF' && plainPreview.off === 0 && plainFile?.off === 0 && plainPreview.bg.join() === plainFile.bg.join()
       && gridPreview.off > 0 && !!gridFile && gridFile.off > 0 && (await checked(p, 'Dot grid')) === 'OFF',
       JSON.stringify({ startsOff, plainPreview, plainFile, gridPreview, gridFile }))
+  }
+  // LABEL, drag, keys, CENTRE (#680)
+  {
+    const startsOff = await checked(p, 'Label'), inkOff = await labelInk(p)
+    await radio(p, 'Label', 'ON'); await sleep(400)
+    const inkOn = await labelInk(p)
+    await p.shot(join(OUT, 'label-on.png'))
+    await radio(p, 'Label', 'OFF'); await sleep(400)
+    assert('wallpaper: LABEL starts OFF with the label row blank on the card, and ON draws it', startsOff === 'OFF' && inkOff === 0 && inkOn > 0, JSON.stringify({ startsOff, inkOff, inkOn }))
+
+    const c = await centre(p, '.wall-card'), before = await readout(p)
+    let mid = { transform: '', text: '' }
+    const read = await frameRead(p, async () => {
+      await p.mouse('mouseMoved', c!.x, c!.y, 0); await p.mouse('mousePressed', c!.x, c!.y)
+      for (let i = 1; i <= 12; i++) { await p.mouse('mouseMoved', c!.x + 3 * i, c!.y + 2 * i); await sleep(16) }
+      mid = await p.js<{ transform: string; text: string }>(`({ transform: document.querySelector('.wall-card').style.transform, text: document.querySelector('.wall-place .wall-dims').textContent })`)
+      await p.mouse('mouseReleased', c!.x + 36, c!.y + 24)
+    })
+    await sleep(300)
+    const after = await readout(p), cleared = await p.js<string>(`document.querySelector('.wall-card').style.transform`)
+    assert('wallpaper: a drag moves the card canvas by a transform only (the readout holds still while the pointer moves, no long task), then commits once on release',
+      before === '0, 0 px' && /translate\(/.test(mid.transform) && mid.text === before && after !== before && !/^0, /.test(after) && cleared === '' && read.longTasks === 0,
+      JSON.stringify({ before, mid, after, cleared, read }))
+
+    await click(p, '.wall-centre'); await sleep(200)
+    const centred = await readout(p)
+    await p.js(`document.querySelector('.wall-stage').focus(), 1`)
+    for (let i = 0; i < 3; i++) await p.key('ArrowRight', 'ArrowRight', 39)
+    await p.key('ArrowUp', 'ArrowUp', 38)
+    const nudged = await readout(p)
+    await click(p, '.wall-centre'); await sleep(200)
+    assert('wallpaper: CENTRE puts the card back; the arrow keys nudge it a pixel at a time', centred === '0, 0 px' && nudged === '3, -1 px' && (await readout(p)) === '0, 0 px',
+      JSON.stringify({ centred, nudged }))
   }
   // the PR's downloads: a phone and a screen, dark and light, on the plain backdrop
   for (const scheme of ['DARK', 'LIGHT']) for (const size of ['pixel', '1440p']) {
@@ -257,6 +307,21 @@ try {
   const fit = await q.js<{ panel: number[]; close: number[]; go: number[]; overflow: boolean }>(`(() => { const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.width), Math.round(b.height)] }
     const w = document.querySelector('.wall'); return { panel: r('.wall'), close: r('.wall-close'), go: r('.wall-go'), overflow: w.scrollWidth > w.clientWidth + 1 } })()`)
   await q.shot(join(OUT, 'phone-390.png'))
+  // a finger drags the card; two fingers spread size it up (#680)
+  {
+    const c = (await centre(q, '.wall-card'))!, before = await readout(q)
+    const read = await frameRead(q, () => q.touch(Array.from({ length: 10 }, (_, i): [number, number][] => [[c.x + 2 * i, c.y + 3 * i]])))
+    await sleep(300)
+    const dragged = await readout(q), size0 = await q.js<number>(`+(document.querySelector('.wall-range')?.value ?? 0)`)
+    await click(q, '.wall-centre', true); await sleep(200)
+    const c2 = (await centre(q, '.wall-card'))!
+    await q.touch(Array.from({ length: 10 }, (_, i): [number, number][] => [[c2.x - 10 - 4 * i, c2.y], [c2.x + 10 + 4 * i, c2.y]]))
+    await sleep(400)
+    const size1 = await q.js<number>(`+(document.querySelector('.wall-range')?.value ?? 0)`)
+    await q.shot(join(OUT, 'phone-390-pinched.png'))
+    assert('wallpaper: touch: a finger drags the card (no long task) and a pinch sizes it up',
+      before === '0, 0 px' && dragged !== before && read.longTasks === 0 && size1 > size0, JSON.stringify({ before, dragged, read, size0, size1 }))
+  }
   assert('wallpaper: touch: a tap opens it as a sheet inside the screen, close and download are 44 px targets',
     tOpen && fit.panel[0] >= 0 && fit.panel[1] <= 390 && !fit.overflow && fit.close[2] >= 44 && fit.close[3] >= 44 && fit.go[3] >= 44, JSON.stringify(fit))
   assert('wallpaper: no uncaught errors', !q.logs.some(l => l.startsWith('exception')), q.logs.join(' | '))

@@ -12,7 +12,7 @@ import { BALLS, BONUS_EACH, saying, type Pin } from '../../game/pinball/sim'
 import type { Pt } from '../../game/pinball/table'
 import { clock, marching, rr, ui } from '../dot-controls'
 import { pad2 } from '../numbered'
-import { layer, type LatticeField, type WidgetContext } from '../types'
+import { asLabel, layer, type LatticeField, type WidgetContext } from '../types'
 import { T, saveBest } from './arcade-kit'
 
 export const PIN_ID = 'pinball'
@@ -57,8 +57,8 @@ export function pinDmd(s: Pin, mode: PinMode, best: number, record: boolean, lam
   return [
     // the status line first, so the card's accessible name opens with its news, then the name and the number
     layer(T.text(line, 0, 10), tone),
-    layer(T.text('PINBALL', 24, 0), 'idle'),
-    layer(T.text(pad2(number), 0, 0), 'idle'),
+    asLabel(layer(T.text('PINBALL', 24, 0), 'idle')),
+    asLabel(layer(T.text(pad2(number), 0, 0), 'idle')),
     layer(pts(UNLIT.filter(p => !on.has(String(p))), 1), 'faint'),
     layer(pts(lit, 1.75), 'value'),
   ]
