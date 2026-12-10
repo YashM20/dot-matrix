@@ -6,10 +6,11 @@ import { sleep, type Page } from '../lib/cdp'
 import { ALT, base, check, CTRL, mid, out, SHIFT, type Helpers } from './shared'
 
 // ── E3: editing on canvas. One 80×80 frame (pitch 4): a paint layer (lattice 2, cells of ink .6 and 1), a
-//    spec IR field placed into bounds (lattice 2), a sites ring, a 5×7 text and a 5×7 text of two lines (#33).
+//    spec IR field placed into bounds (lattice 2), a sites ring, a 5×7 text, a 5×7 text of two lines and a spec rect
+//    generator (#33).
 //    Seeded through the autosave.
 const TAU = Math.PI * 2
-export const E3 = { ring: 'e3ring', text: 'e3text', spec: 'e3spec', paint: 'e3paint', lines: 'e3lines' }
+export const E3 = { ring: 'e3ring', text: 'e3text', spec: 'e3spec', paint: 'e3paint', lines: 'e3lines', gen: 'e3gen' }
 function e3Doc(): string {
   const card = blankCard({ cols: 80, rows: 80, pitch: 4 }, 'e3')
   let d: EditorDoc = addFrame({ kind: 'dot480.editor', v: EDITOR_VERSION, name: 'e3', frames: [] }, card, { at: { x: 0, y: 0 } }).doc
@@ -17,7 +18,8 @@ function e3Doc(): string {
   for (let r = 3; r < 8; r++) for (let c = 33; c < 38; c++) cells[r * paint.cols + c] = 153
   for (let r = 9; r < 12; r++) for (let c = 33; c < 38; c++) cells[r * paint.cols + c] = 255
   const spec: SpecLayer = { id: E3.spec, name: 'box', kind: 'spec', tone: 'mid', z: 0, blend: 'normal', visible: true, spec: { kind: 'ir', src: '1', bounds: [2, 2, 8, 5], lattice: 2 } }
-  for (const l of [{ ...paint, id: E3.paint, cells: encodeCells(cells) }, spec, sitesLayer({ id: E3.ring, name: 'ring', params: { shape: 'ring', cx: 40, cy: 44, r: 16, spacing: 4.5, start: 0, sweep: TAU } }), textLayer('HI', { id: E3.text, name: 'hi', params: { col: 6, row: 68 } }), textLayer('AB CD\nEF', { id: E3.lines, name: 'lines', params: { col: 24, row: 62 } })]) d = addLayer(d, fid, l)
+  const gen: SpecLayer = { id: E3.gen, name: 'rect', kind: 'spec', tone: 'mid', z: 0, blend: 'normal', visible: true, spec: { kind: 'generator', name: 'rect', params: [62, 40, 8, 6] } }
+  for (const l of [{ ...paint, id: E3.paint, cells: encodeCells(cells) }, spec, sitesLayer({ id: E3.ring, name: 'ring', params: { shape: 'ring', cx: 40, cy: 44, r: 16, spacing: 4.5, start: 0, sweep: TAU } }), textLayer('HI', { id: E3.text, name: 'hi', params: { col: 6, row: 68 } }), textLayer('AB CD\nEF', { id: E3.lines, name: 'lines', params: { col: 24, row: 62 } }), gen]) d = addLayer(d, fid, l)
   return JSON.stringify(d)
 }
 /** Load the E3 document, select its frame and zoom to it; returns cell → screen helpers. */
@@ -39,8 +41,8 @@ export async function e3Open(p: Page, h: Helpers, tapEl?: (s: string) => Promise
   const layers = async () => { await sleep(700); return p.js<{ id: string; kind: string; params?: { text: string } }[]>(`JSON.parse(localStorage.getItem(${JSON.stringify(EDITOR_KEY)})).frames[0].card.layers`) }
   return { ok, fid, k, at, saved, layers }
 }
-type Ring = { params: { r: number; sweep: number; start: number }; tone: string; size: number }
-type Spec = { spec: { bounds?: number[]; origin?: number[]; lattice?: number } }
+type Ring = { params: { r: number; sweep: number; start: number; cx: number; cy: number }; tone: string; size: number }
+type Spec = { spec: { bounds?: number[]; origin?: number[]; lattice?: number; params?: unknown[] } }
 type Txt = { params: { text: string; col: number; row: number } }
 
 export async function desktopE3(p: Page, h: Helpers) {
@@ -67,7 +69,7 @@ export async function desktopE3(p: Page, h: Helpers) {
   await h.blur(); await click(...(await at(40, 28)))
   const handles = await p.js<string[]>(`[...document.querySelectorAll('[data-site]')].map(x => x.dataset.site)`)
   const bar = await h.rect('.ed-qbar'), vp = (await h.rect('.ed-viewport'))!
-  check('E3: a click on a ring dot selects the sites layer: radius and sweep handles, and the quick bar inside the canvas', await layer() === E3.ring && handles.join() === 'r,sweep' && !!bar && bar.x >= vp.x && bar.r <= vp.r && bar.y >= vp.y && await h.uncovered('.ed-qbar button'), `${await layer()} ${handles.join()}`)
+  check('E3: a click on a ring dot selects the sites layer: centre, radius and sweep handles, and the quick bar inside the canvas', await layer() === E3.ring && handles.join() === 'c,r,sweep' && !!bar && bar.x >= vp.x && bar.r <= vp.r && bar.y >= vp.y && await h.uncovered('.ed-qbar button'), `${await layer()} ${handles.join()}`)
   await p.shot(join(out, 'desktop-05-e3-ring.png'))
   const rH = mid((await h.rect('[data-site="r"]'))!)
   await path(line(rH, [rH[0], rH[1] + 5 * e.k]))
@@ -86,7 +88,7 @@ export async function desktopE3(p: Page, h: Helpers) {
   await path(Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * (TAU / 8) + .02; return [c[0] - R * Math.sin(a), c[1] + R * Math.cos(a)] as const }))
   const moved = (await saved<Ring>(E3.ring)).params, stp = TAU / n
   await undo(); const unmoved = (await saved<Ring>(E3.ring)).params
-  check('E3: an arc has a start handle; dragging it an eighth of a turn moves the start in whole site steps and keeps the arc\'s end; one undo step', arcHandles.join() === 'r,sweep,start' && Math.abs(moved.start - TAU / 8) <= stp * .6 && Math.abs(Math.round(moved.start / stp) * stp - moved.start) < 1e-6 && Math.abs(moved.start + moved.sweep - sweep) < 1e-6 && unmoved.start === 0 && unmoved.sweep === sweep, `${arcHandles.join()}; start ${moved.start.toFixed(3)} sweep ${moved.sweep.toFixed(3)}`)
+  check('E3: an arc has a start handle; dragging it an eighth of a turn moves the start in whole site steps and keeps the arc\'s end; one undo step', arcHandles.join() === 'c,r,sweep,start' && Math.abs(moved.start - TAU / 8) <= stp * .6 && Math.abs(Math.round(moved.start / stp) * stp - moved.start) < 1e-6 && Math.abs(moved.start + moved.sweep - sweep) < 1e-6 && unmoved.start === 0 && unmoved.sweep === sweep, `${arcHandles.join()}; start ${moved.start.toFixed(3)} sweep ${moved.sweep.toFixed(3)}`)
   await undo()
   check('E3: the sweep drag is one undo step', (await saved<Ring>(E3.ring)).params.sweep === TAU)
   await p.js(`document.querySelector('${q('tone')}').click()`); const t1 = (await saved<Ring>(E3.ring)).tone
@@ -94,6 +96,21 @@ export async function desktopE3(p: Page, h: Helpers) {
   await undo(); const s0 = (await saved<Ring>(E3.ring)).size
   await undo(); const t0 = (await saved<Ring>(E3.ring)).tone
   check('E3: the quick bar steps the tone and the dot size, one undo step each', t1 === 'faint' && s1 === 2.5 && s0 === 2 && t0 === 'idle', `${t0} → ${t1}; ${s0} → ${s1}`)
+  // the ring's centre (#33): dragged 4 cells right and 3 down, the centre moves alone (whole cells, radius kept); one undo step
+  const cH = mid((await h.rect('[data-site="c"]'))!), litRing = await h.lit(e.fid)
+  await path(line(cH, [cH[0] + 4.2 * e.k, cH[1] + 2.8 * e.k]))
+  const centred = (await saved<Ring>(E3.ring)).params, litMoved = await h.lit(e.fid)
+  await undo(); const uncentred = (await saved<Ring>(E3.ring)).params
+  check('E3: dragging the ring\'s centre handle moves the centre in whole cells and keeps the radius and sweep; one undo step', centred.cx === 44 && centred.cy === 47 && centred.r === 16 && centred.sweep === TAU && litMoved.sig !== litRing.sig && uncentred.cx === 40 && uncentred.cy === 44, `${centred.cx},${centred.cy} r ${centred.r} → ${uncentred.cx},${uncentred.cy}`)
+
+  // a spec generator's params (#33): a rect's corner resizes it in whole cells; one undo step
+  await click(...(await at(65, 42)))
+  const genHandles = await p.js<string[]>(`[...document.querySelectorAll('[data-spec]')].map(x => x.dataset.spec)`)
+  const gse = mid((await h.rect('[data-spec="se"]'))!)
+  await path(line(gse, [gse[0] + 3.2 * e.k, gse[1] + 1.8 * e.k]))
+  const gp1 = (await saved<Spec>(E3.gen)).spec.params?.join()
+  await undo(); const gp0 = (await saved<Spec>(E3.gen)).spec.params?.join()
+  check('E3: a spec rect generator shows four corner handles; dragging one 3 cells right and 2 down sets w and h; one undo step', await layer() === E3.gen && genHandles.join() === 'nw,ne,sw,se' && gp1 === '62,40,11,8' && gp0 === '62,40,8,6', `${await layer()} ${genHandles.join()} ${gp0} → ${gp1}`)
 
   // spec: its declared bounds, corner handles, a move in whole cells, the lattice toggle
   await click(...(await at(12, 9)))
@@ -201,13 +218,20 @@ export async function phoneE3(p: Page, h: Helpers, tapEl: (s: string) => Promise
   await p.tap(...(await at(40, 28))); await sleep(400)
   const sb = (await h.rect('.ed-selbar'))!, bar = await h.rect('.ed-qbar')
   const small = await p.js<string[]>(`[...document.querySelectorAll('.ed-qbar button')].filter(b => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 }).map(b => b.dataset.q)`)
-  check('phone E3: a tap selects the ring; its handles and the quick bar show; every quick button ≥ 44 px, uncovered, above the selection bar', await layer() === E3.ring && await p.js<boolean>(`document.querySelectorAll('[data-site]').length === 2`) && !!bar && bar.x >= 0 && bar.r <= W && bar.b <= sb.y && !small.length && await h.uncovered('.ed-qbar button'), `${await layer()}; bar ${bar && Math.round(bar.x)}..${bar && Math.round(bar.r)} × ..${bar && Math.round(bar.b)}, selbar ${Math.round(sb.y)}; small ${small.join()}`)
+  check('phone E3: a tap selects the ring; its handles and the quick bar show; every quick button ≥ 44 px, uncovered, above the selection bar', await layer() === E3.ring && await p.js<boolean>(`document.querySelectorAll('[data-site]').length === 3`) && !!bar && bar.x >= 0 && bar.r <= W && bar.b <= sb.y && !small.length && await h.uncovered('.ed-qbar button'), `${await layer()}; bar ${bar && Math.round(bar.x)}..${bar && Math.round(bar.r)} × ..${bar && Math.round(bar.b)}, selbar ${Math.round(sb.y)}; small ${small.join()}`)
   await p.shot(join(out, 'phone-05-e3.png'))
   const rH = mid((await h.rect('[data-site="r"]'))!)
   await drag(rH, [rH[0], rH[1] + 6 * e.k])
   const r1 = (await saved<Ring>(E3.ring)).params.r
   await undo()
   check('phone E3: a finger on the radius handle drags the radius out in whole cells; undo puts it back', r1 === 22 && (await saved<Ring>(E3.ring)).params.r === 16, `${r1}`)
+  // the centre handle (#33): a 44 px target like the rest; a finger drags the centre alone
+  const cRect = (await h.rect('[data-site="c"]'))!, cHit = await p.js<number>(`parseFloat(getComputedStyle(document.querySelector('[data-site="c"]'), '::after').width)`)
+  const cH = mid(cRect)
+  await drag(cH, [cH[0] - 5 * e.k, cH[1]])
+  const moved = (await saved<Ring>(E3.ring)).params
+  await undo()
+  check('phone E3: the centre handle has a 44 px target; a finger drags the centre 5 cells left, the radius stays; undo', cHit >= 44 && moved.cx === 35 && moved.cy === 44 && moved.r === 16 && (await saved<Ring>(E3.ring)).params.cx === 40, `${cHit} ${moved.cx},${moved.cy} r ${moved.r}`)
   await tapEl(q('tone'))
   const t1 = (await saved<Ring>(E3.ring)).tone
   await undo()
