@@ -168,7 +168,7 @@ The score is a set of checks, and passing them doesn't make a card good. Look at
 - Renders go up to 2× size, and `refine_card` runs at most 4 rounds per call.
 - Connecting and listing the tools don't count.
 
-The server keeps nothing you send it. It counts calls per network under a keyed hash, never the IP address. The [privacy page](/privacy/#mcp) has the details.
+The server keeps nothing you send it. It counts calls per network under a keyed hash, never the IP address. The [privacy page](/privacy#mcp) has the details.
 
 ## Run it on your own computer
 
