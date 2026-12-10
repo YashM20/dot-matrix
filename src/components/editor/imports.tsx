@@ -11,7 +11,7 @@ import { decodeShare } from '../../lib/share'
 import type { Mode } from '../../site/views'
 import { loadGallery, recordProgram } from '../dwitter/gallery'
 import { decodeLink, LINK_PARAM } from './link'
-import { getEditor, whenDrawn, type PendingImport } from './store'
+import { getEditor, markLinkStep, whenDrawn, type PendingImport } from './store'
 
 /** A link waiting for KEEP or DISMISS; a document link may also `replace` the canvas (#31). */
 export interface LinkPrompt { id: number; summary: string; keep(): void; dismiss(): void; replace?(): void }
@@ -25,14 +25,15 @@ const param = (k: string) => new URLSearchParams(location.search).get(k)
 export function useLinkImports(mode: Mode, onError: (why: string) => void): LinkPrompt | undefined {
   const [queue, setQueue] = useState<LinkPrompt[]>([])
   const ask = <T,>(pending: PendingImport<T>, kept: (r: T) => void) => {
-    if (pending.already) { kept(pending.confirm()); return }
+    // what a link adds is not the visitor's edit: the undo step it makes is marked so the first-visit tip stays
+    if (pending.already) { kept(pending.confirm()); markLinkStep(); return }
     const id = newId(), done = () => setQueue(q => q.filter(x => x.id !== id)), replace = pending.replace
     const prompt: LinkPrompt = {
       id, summary: pending.summary,
-      keep: () => { done(); kept(pending.confirm()) },
+      keep: () => { done(); kept(pending.confirm()); markLinkStep() },
       dismiss: () => { done(); getEditor().setNote('The link was not opened. Reload the page to see it again.') },
       // the store writes its own note (how to get the canvas back)
-      ...(replace && { replace: () => { done(); onError(''); replace() } }),
+      ...(replace && { replace: () => { done(); onError(''); replace(); markLinkStep() } }),
     }
     setQueue(q => [...q, prompt])
   }
