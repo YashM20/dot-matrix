@@ -18,7 +18,7 @@
  *
  *   npx tsx scripts/site/seo.ts   → rewrite ./dist (needs a build with postbuild's pages)
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
 import { boardBlurbs } from '../../src/widgets/blurbs'
@@ -28,6 +28,8 @@ import { LAB } from '../../src/lab/experiments'
 import { flag } from '../../src/site/flags'
 import { aboutBody, blogIndexBody, boardBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
 import { notFoundPage } from './notfound'
+import { RAIL, RAIL_CSS, railHtml } from './rail-html'
+import { boards } from '../../src/widgets'
 
 const DIST = 'dist'
 const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -55,15 +57,18 @@ export function sitemapXml(entries: readonly SitemapEntry[]): string {
 
 export const robotsTxt = (): string => `User-agent: *\nAllow: /\n${origin ? `\nSitemap: ${origin}/sitemap.xml\n` : ''}`
 
-const HEAD = /\n?\s*<!-- seo-head -->[\s\S]*?<!-- \/seo-head -->/, BODY = /<!-- seo -->[\s\S]*?<!-- \/seo -->/
-/** `html` with the static block in the root `<div id="…">` and the head extras before `</head>`; replaces an earlier run's. */
-export function inject(html: string, rootId: string, body: string, head: string[] = []): string {
-  const out = html.replace(HEAD, '').replace(BODY, '')
+const HEAD = /\n?\s*<!-- seo-head -->[\s\S]*?<!-- \/seo-head -->/, BODY = /<!-- seo -->[\s\S]*?<!-- \/seo -->/, TAIL = /<!-- seo-tail -->[\s\S]*?<!-- \/seo-tail -->/
+/**
+ * `html` with the static block in the root `<div id="…">`, the head extras before `</head>` and `tail` right after the
+ * root (outside it, so `createRoot` leaves it alone: the card page's static rail); replaces an earlier run's.
+ */
+export function inject(html: string, rootId: string, body: string, head: string[] = [], tail = ''): string {
+  const out = html.replace(HEAD, '').replace(BODY, '').replace(TAIL, '')
   const root = `<div id="${rootId}"></div>`
   if (!out.includes(root)) throw new Error(`no empty <div id="${rootId}"> to fill`)
   const tags = [staticStyles(), ...head].join('\n    ')
   return out.replace('</head>', `    <!-- seo-head -->\n    ${tags}\n    <!-- /seo-head -->\n  </head>`)
-    .replace(root, `<div id="${rootId}"><!-- seo -->${body}<!-- /seo --></div>`)
+    .replace(root, `<div id="${rootId}"><!-- seo -->${body}<!-- /seo --></div>${tail && `<!-- seo-tail -->${tail}<!-- /seo-tail -->`}`)
 }
 
 const site = { '@type': 'WebSite', name: SITE_NAME, url: `${origin}/` }
@@ -106,18 +111,39 @@ function edit(file: string, change: (html: string) => string): boolean {
   return true
 }
 
+/** A board's cards as the card page walks them (`loadBoard(id).items`, each once). */
+export function boardItems(id: string) {
+  const items = boards.find(b => b.id === id)?.items ?? []
+  return items.filter((p, i) => items.findIndex(q => q.id === p.id) === i)
+}
+
+/**
+ * The preload of the sans face's Latin file (Oxanium, `font-display: swap`): the static rail's blurb is the page's
+ * largest text, and painted in the fallback face first it would reflow when the face lands, and the page's own blurb
+ * (in the face) could then count as a larger, later paint. None when the build has no such file.
+ */
+export function fontPreload(dist = DIST): string[] {
+  const dir = join(dist, 'assets'), file = existsSync(dir) ? readdirSync(dir).find(f => /^oxanium-latin-wght-normal-[\w-]+\.woff2$/.test(f)) : undefined
+  if (!file) console.warn('seo: no Oxanium Latin woff2 in dist/assets, so card pages preload no font')
+  return file ? [`<link rel="preload" href="/assets/${file}" as="font" type="font/woff2" crossorigin />`] : []
+}
+
 export function seo() {
   if (!existsSync(join(DIST, 'widgets.json'))) throw new Error('no dist/widgets.json: run the build (postbuild writes it) first')
   const widgets = readWidgets(), slugs = new Set(widgets.map(w => w.slug))
   let pages = 0
-  const fill = (file: string, rootId: string, body: string, head?: string[]) => { if (edit(file, h => inject(h, rootId, body, head))) pages++ }
+  const fill = (file: string, rootId: string, body: string, head?: string[], tail?: string) => { if (edit(file, h => inject(h, rootId, body, head, tail))) pages++ }
 
   fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd())])
   for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards))]) }
   fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
+  // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
+  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontPreload()]
   for (const w of widgets) {
     const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd([boardLabel(w.board), `/${w.board}/`], [widgetTitle(w.name), w.url]))
-    for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, [crumbs])
+    const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
+    const rail = preset && railHtml(w, preset, items)
+    for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, rail ? [crumbs, ...railHead, rail.head] : [crumbs], rail?.body)
   }
   // blog.html is what `/blog/<anything>` falls back to: it carries the index, like postbuild's copy
   for (const file of ['blog.html', join('blog', 'index.html')]) fill(file, 'blog', blogIndexBody())

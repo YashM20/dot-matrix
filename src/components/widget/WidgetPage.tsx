@@ -77,6 +77,8 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
   useEffect(() => { if (!missing) return; setNoIndex(true); return () => setNoIndex(false) }, [missing])
   // the page is up (missing and failed included): the idle-time chunks App held for a cold card page load now (#617)
   useEffect(() => { if (state.status !== 'loading') settle() }, [state.status])
+  // the built page's static rail (scripts/site/rail-html.ts, #617) goes in the commit that draws this page's own text
+  useLayoutEffect(() => { if (state.status !== 'loading') document.querySelector('.dot-rail')?.remove() }, [state.status])
 
   if (state.status === 'loading') return <section className="wp" aria-busy="true"><div className="wp-loading" /></section>
   if (state.status === 'missing' || state.status === 'failed') return <section className="wp wp--missing">
