@@ -20,12 +20,14 @@ export function fnv1a(str: string): number {
  * Text folded to the 5×7 font: upper case, accents folded (É → E, ß → SS), any white space a space, the rest the font
  * lacks dropped and listed in `dropped` (each once, in order). Spaces stay as typed, so MAKE's text fields can use it
  * while you type; `sanitize` also collapses and trims them. `hasOwn` keeps a lookup here from counting as a missed glyph.
+ * `lines`: a line break stays a line break (`\n`; `\r\n` and `\r` become one), for a text layer of several lines (#33).
  */
-export function foldText(s: string): { text: string; dropped: string[] } {
+export function foldText(s: string, lines = false): { text: string; dropped: string[] } {
   let text = ''
   const dropped = new Set<string>()
-  for (const ch of s.normalize('NFD').toUpperCase()) {
+  for (const ch of (lines ? s.replace(/\r\n?/g, '\n') : s).normalize('NFD').toUpperCase()) {
     if (Object.hasOwn(bitmapFont, ch)) text += ch
+    else if (lines && ch === '\n') text += ch
     else if (/\s/.test(ch)) text += ' '
     else if (!/\p{M}/u.test(ch)) dropped.add(ch) // a combining accent folds away without a word
   }

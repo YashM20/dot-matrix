@@ -162,10 +162,11 @@ global keys (hold T = time machine). `X`, `` ` `` and ⌘K still reach the comma
 ### 4.2 Editing on canvas (E3)
 
 - **Handles of a layer.** One selected sites layer shows its own handles: a ring has a radius handle on the ring
-  and a sweep handle where its arc ends (red); a disc a radius handle; a line one at each end. Radii and ends
-  land on whole cells (1…512). The sweep snaps to the ring's own site step (`2π / n`, `n` = `dotRing`'s count),
-  so an arc always ends on a dot of its full-ring track, from one step to the full ring. START ° / SWEEP ° are
-  also in DESIGN.
+  and a sweep handle where its arc ends (red); an arc (not a full ring) also a start handle on its first dot (#33);
+  a disc a radius handle; a line one at each end. Radii and ends land on whole cells (1…512). The sweep snaps to
+  the ring's own site step (`2π / n`, `n` = `dotRing`'s count), so an arc always ends on a dot of its full-ring
+  track, from one step to the full ring. The start moves in the same whole steps while the arc's end stays put
+  (one step at the least; all the way round makes the full ring). START ° / SWEEP ° are also in DESIGN.
 - **Spec layers have a place.** A card spec v1 layer with a place of its own moves in whole card cells (drag,
   arrows, align): sites move their points, text its anchor (on a lattice: its origin), a generator or an IR
   field placed into `bounds` its origin. A full-card field and a raster don't move. A spec IR field's selection
@@ -173,13 +174,17 @@ global keys (hold T = time machine). `X`, `` ` `` and ⌘K still reach the comma
   in whole layer cells (≥ 1×1; the opposite corner stays). DESIGN · PLACE has COL ROW W H, the origin and WHOLE
   CARD (drop the bounds); the JSON follows every change made elsewhere. Resizing the frame still leaves spec
   layers to the card (only text, sites and paint keep their place on screen).
-- **Text in place.** A double-click on a text layer, Enter on the selected one, or (touch) a tap on the selected
-  one types into it on the canvas; so does the Text tool. A text layer or a spec text with literal `text`
+- **Text in place.** A double-click on a text layer (with the word under the pointer selected, #33), Enter on the
+  selected one (all of it selected), or (touch) a tap on the selected one types into it on the canvas; so does the
+  Text tool. A text layer or a spec text with literal `text`
   qualifies (a bound number does not). One input, always mounted and invisible, takes the keys (a tap focuses it
   in its own handler, so a phone opens its keyboard); the letters are the frame's own dots, redrawn through
   `textAt` / `T.big` as you type, upper case, ≤ 64. The caret and the selected range are drawn over the frame in
-  the middle of a glyph gap (never across a glyph); a press in the text moves the caret. Enter, DONE, a press
-  elsewhere or a blur commit the session as **one undo step**; Esc cancels it. A text typed empty is removed; a
+  the middle of a glyph gap (never across a glyph); a press in the text moves the caret, a double-click in it
+  selects a word. In a text layer Enter adds a line (#33): each line is set by `textAt` / `T.big` like a one-line
+  layer, aligned on its own, and the lines sit whole card rows apart (the glyph height and 3 font rows: 10 rows for
+  5×7, `src/components/studio/textLines.ts`); a spec text stays one line. Ctrl/⌘+Enter (Enter in a spec text),
+  DONE, a press elsewhere or a blur commit the session as **one undo step**; Esc cancels it. A text typed empty is removed; a
   text the Text tool just made and left empty leaves no layer and no undo step. On a phone the text being typed
   pans into the top third, above the keyboard. Locked layers and frames are not typed into.
 - **The quick bar** floats over the one selected layer (above it, below when there is no room, inside the canvas;
@@ -485,6 +490,12 @@ empty canvas (paste / select all there), detents for the side sheet (it is one w
 Not in E3 (left for later): a start handle for arcs (START ° is in DESIGN), dragging the centre of a ring apart
 from the layer (the layer drag does it), handles for generator params and raster windows, word selection on a
 double-click (it selects all), and text typed in place across several lines (the 5×7 text is one line).
+
+#33 added three of them: a double-click selects a word (`wordAt`, `charAt`), text of several lines (`textLines.ts`;
+`textGeo` has a `lines` entry per line, `caretAt` takes the row; the in-place input and DESIGN · TEXT are
+textareas, the field one row per line), and the arc
+start handle (`dragSiteHandle(…, 'start')`). Still left: dragging a ring's centre apart from the layer, and handles
+for generator params and raster windows. Checks: `scripts/editor/text.ts` (`pnpm verify` group `editor-text`).
 
 ## 9. Decisions
 
