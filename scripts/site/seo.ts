@@ -121,7 +121,8 @@ export function boardItems(id: string) {
  * The static rail's face (`railFont`, block display, so its blurb never paints in the fallback face) and the preload of
  * the Latin file it and the page share. None when the build has no such file: the copy then uses the page's face.
  * The preload is `fetchpriority="high"`: the copy's text (a phone's LCP) waits for this file, and at the default
- * priority it queued behind the page's dozens of module preloads (#641, Lighthouse on #635: sent at 343 ms on a first run).
+ * priority it queued behind the page's dozens of module preloads (#641: on #635's first Lighthouse run it waited
+ * 343 ms for a connection).
  */
 export function railFontHead(dist = DIST): string[] {
   const dir = join(dist, 'assets'), names = existsSync(dir) ? readdirSync(dir) : []
