@@ -6,6 +6,7 @@
  *   ir        the Field IR editor with its starting program (FigIR)
  *   program   FigIR running the code block right after the note (the cookbook's recipes)
  *   ci-before-after, probe-shards, ci-timeline   the faster-ci post's CI numbers, still charts (FigCi, #554)
+ *   lcp-by-pr  the card-pages post's LCP per pull request, the same kind of chart (FigCi, #654)
  *
  * The faster-ci figures hold their own box while they load (`figureWait`, ./ci-shell.tsx), so the page does not move.
  * The Field IR figures load the noise pack first, so `noise()`, `fbm()`, `turb()` and `voronoi()` work as in MAKE.

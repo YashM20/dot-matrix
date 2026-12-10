@@ -7,6 +7,7 @@
  * in `sampleWorker-*.js`. X1: 07 MARBLE (suminagashi) and the day source (`day.ts`: `?day=`, the opt-in ageing pond).
  * X-advanced #4: 08 PLANKTON (Particle Lenia creatures as dot sites); #15: 09 TURING (a fish whose spots split as it grows).
  * #669: 10 FLOW (Flow-Lenia, mass-conserving creatures on a 64 × 64 torus).
+ * #634: 11 WATERFALL, a pixel-art loop of 8 frames with no world and no input (the last card, so the worlds keep their slots).
  */
 import type { World } from '../../../engine/physics/world'
 import { lightSource } from '../../../site/light'
@@ -26,11 +27,12 @@ import { pondSlime, slime } from './slime'
 import { pondTerrarium, terrarium } from './terrarium'
 import { pondTuring, turing } from './turing'
 import { flow, pondFlow } from './flow'
+import { pondWaterfall } from './waterfall'
 
-export const pondBoard: WidgetPreset[] = numberBoard([pondKoi, pondJelly, pondSlime, pondFireflies, pondMurmur, pondTerrarium, pondMarble, pondPlankton, pondTuring, pondFlow])
+export const pondBoard: WidgetPreset[] = numberBoard([pondKoi, pondJelly, pondSlime, pondFireflies, pondMurmur, pondTerrarium, pondMarble, pondPlankton, pondTuring, pondFlow, pondWaterfall])
 /** The board's live data: the light hub (L3.6; `pond-koi` declares its keys) and the day (X1 #5: `day`, `age`). */
 export const pondSources = [lightSource, pondDaySource]
-/** The board's worlds (tests reset them), in card order. The koi and the marble follow the day: their slots read the current ones. */
+/** The board's worlds (tests reset them), in card order (the waterfall, last, has none). The koi and the marble follow the day: their slots read the current ones. */
 export const pondWorlds: World[] = [koiPond.world, jelly.world, slime.world, fireflies.world, murmur.world, terrarium.world, marbleNow.world, plankton.world, turing.world, flow.world]
 Object.defineProperty(pondWorlds, 0, { get: () => koiPond.world, enumerable: true })
 Object.defineProperty(pondWorlds, 6, { get: () => marbleNow.world, enumerable: true })
@@ -46,7 +48,7 @@ if (probing) {
   for (const p of pondBoard) { const f = p.layers; p.layers = ctx => { draws.set(p.id, (draws.get(p.id) ?? 0) + 1); return f(ctx) } }
   ;(globalThis as { __pondBoard?: unknown }).__pondBoard = {
     ids: () => pondBoard.map(p => p.id),
-    mode: (id: string) => byId.get(id)?.world.mode,
+    mode: (id: string) => byId.get(id)?.world?.mode,
     draws: (id: string) => draws.get(id) ?? 0,
     fps: (id: string) => byId.get(id)?.preset.fps,
     /** The day source's data (X1: `day`, `age`). */

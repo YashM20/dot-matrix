@@ -185,6 +185,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "pond-plankton": ["Pond Plankton", "life lenia particles creature control animated"],
   "pond-turing": ["Pond Turing", "life turing reaction-diffusion pattern creature control animated"],
   "pond-flow": ["Pond Flow", "life lenia flow mass conservation creature control animated"],
+  "pond-waterfall": ["Pond Waterfall", "water waterfall pixel art loop foam rocks animated"],
   "mat-frost": ["Frost", "material ice algorithm animated"],
   "mat-ice": ["Ice", "material ice algorithm animated control"],
   "mat-kintsugi": ["Kintsugi", "material ceramic algorithm animated control"],
