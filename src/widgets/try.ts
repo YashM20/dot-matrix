@@ -130,6 +130,8 @@ export const cardTry: Readonly<Record<string, string>> = {
   // ── LEVELS ──
   'lv-crest': 'Press the right half of the card for gas and the left half to brake or reverse. Drive over the hills without flipping or running out of fuel. On this page, Up or W is gas and Down or S brakes.',
   'lv-lock': 'Steer the reticle with the pointer. Hold on a drone to lock on and let go to fire, or tap a drone to mark it and tap again to fire. On this page, W A S D steer and Space holds the lock.',
+  'lv-stack': 'Tap the card, or press Space or Enter, to drop the red row onto the tower. Line it up with the row below: anything past its ends falls off. Four perfect drops in a row win back a lost block.',
+  'lv-lander': 'Each tap, or Space or Enter, fires the engine for about a quarter of a second and uses one step of fuel. Touch down on the pad slower than 14 to land, and the next drop starts higher.',
 
   // ── LIVE, MIRROR, MOSAIC, OPTICS, SCOPE ──
   'live-aurora': 'Drag or tap along the strip at the bottom to pick a 3-hour slot from the last three days, and the curtain eases to that Kp. The arrow keys step one slot at a time and End jumps back to now.',

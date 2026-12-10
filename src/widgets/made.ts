@@ -125,6 +125,8 @@ export const cardMade: Readonly<Record<string, string>> = {
   'lv-vault': 'The room is traced from boxes in an isometric view and worked out once per cell. Sun through one window leaves shadows of the crates and plinth. Nine dust motes drift down the beam, and the red gem sprite on a 1.3-cell lattice bobs one cell.',
   'lv-queen': 'The queen is a mirrored sprite on a lattice of 4 cells per dot, and her red eye lights the shell around it. The pupil follows your ship, and three columns of bullets fall at 20 cells a second.',
   'lv-void': 'The warp is 120 stars flying at you as streaks of dot sites that grow longer and brighter as they near, in three dot sizes by depth. The red hive waits at the centre inside a ring of 19 dim sites.',
+  'lv-stack': 'The tower sits on a 6-cell lattice, 13 columns across, and greys row by row below the top. The camera climbs in whole cells, the stars at a quarter of its pace and the spires behind at half. The game steps at 60 Hz.',
+  'lv-lander': 'The crater plain is a ray-cast floor, worked out once per cell, with each crater a bowl and a rim lit from the left. The lander is a shaded sprite on a 1.6-cell lattice, and its shadow tightens as it comes down.',
   'lv-surface': 'The far ridge scrolls 2 cells a second, the pines 6 and the ground 12, each in whole cells. The runner is a two-frame sprite on a 2-cell lattice that hops each crate. The moon is a lit sphere with two craters.',
 
   // ── DEPARTURES ──

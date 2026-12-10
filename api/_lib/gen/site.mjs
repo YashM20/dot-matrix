@@ -1030,6 +1030,8 @@ var catalog = [
   ["lv-scores", "f2s8azzx", "levels"],
   ["lv-crest", "a9ed4say", "levels"],
   ["lv-lock", "78a79t1b", "levels"],
+  ["lv-stack", "sr782c34", "levels"],
+  ["lv-lander", "1ztmc443", "levels"],
   ["hb-thinking", "ftgrp47h", "heartbeat"],
   ["hb-tool-running", "4wm57gw8", "heartbeat"],
   ["hb-awaiting-approval", "rrr4w1wr", "heartbeat"],
