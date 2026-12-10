@@ -62,7 +62,7 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     inFlight = false
     if (disposed) cards.delete(card)
     if (reply.kind === 'error') { failed = true; console.warn('sample worker:', reply.message); return }
-    if (disposed) { reply.bitmap?.close(); return }
+    if (disposed || reply.kind !== 'frame') { reply.bitmap?.close(); return }
     const buf = dotBufferOver(reply.capacity, reply.bytes, reply.palette, reply.ext)
     buf.n = reply.n; buf.shape = reply.shape; buf.roundness = reply.roundness; buf.pitch = reply.pitch; buf.joints = reply.joints
     spare = front; front = buf
@@ -84,3 +84,18 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     },
   }
 }
+
+/**
+ * A new card on the shared worker with its reply handler, or null without a worker: the MAKE editor's frames
+ * (`editorClient.ts`, #19) use it, so their code stays out of first load with the rest of the editor.
+ */
+export function workerCard(handle: (reply: SampleReply) => void): { w: Worker; card: number } | null {
+  const w = getWorker()
+  if (!w) return null
+  const card = nextCard++
+  cards.set(card, handle)
+  return { w, card }
+}
+export const forgetCard = (card: number) => { cards.delete(card) }
+/** The worker failed (or was never allowed): every card samples on the main thread. */
+export const workerGone = () => worker === null

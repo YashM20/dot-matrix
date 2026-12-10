@@ -9,7 +9,7 @@
  * board's chunk once (the main thread drew that first frame itself; later frames keep the last one on screen until
  * the reply lands); a card whose board is unknown or fails to load gets an error reply and samples on the main thread.
  */
-import { handleSample, type DropRequest, type SampleRequest } from './protocol'
+import { handleSample, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest } from './protocol'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
 import { splitFrom } from '../site/split'
 import { dotBufferOver } from '../engine/buffer/dotBuffer'
@@ -29,9 +29,12 @@ const scope = self as unknown as DedicatedWorkerGlobalScope
 const canvases = new Map<number, OffscreenCanvas>()
 /** Cards whose request waits for a board chunk; a drop meanwhile removes the card, so no canvas is made for it. */
 const waiting = new Set<number>()
-scope.addEventListener('message', (e: MessageEvent<SampleRequest | DropRequest>) => {
+/** MAKE editor frames (#19): their module (the studio compile and playback) loads on the first editor request only. */
+let editor: Promise<typeof import('./editorFrames')> | undefined
+scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest>) => {
   const req = e.data
-  if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); return }
+  if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
+  if (req.kind === 'editor') { void editorFrame(req); return }
   if (registeredPreset(req.preset)) { answer(req, true); return }
   waiting.add(req.card)
   void loadPresetBoard(req.preset).then(() => answer(req, waiting.delete(req.card)))
@@ -58,4 +61,23 @@ function answer(req: SampleRequest, raster: boolean) {
   const moved: Transferable[] = reply.ext ? [reply.bytes, reply.ext] : [reply.bytes]
   if (reply.bitmap) moved.push(reply.bitmap)
   scope.postMessage(reply, moved)
+}
+
+/** One editor frame: sampled and rasterized here, or an error reply (the page then draws that frame itself). */
+async function editorFrame(req: EditorFrameRequest) {
+  let reply: SampleReply
+  try {
+    if (typeof OffscreenCanvas === 'undefined') throw new Error('no OffscreenCanvas in this worker')
+    // the canvas first: a drop that lands while the module or a board loads deletes it, and the spec goes below
+    let canvas = canvases.get(req.card)
+    if (!canvas) canvases.set(req.card, (canvas = new OffscreenCanvas(req.px.w, req.px.h)))
+    const m = await (editor ??= import('./editorFrames'))
+    // the boards its preset layers name, before the compile looks them up (the worker's registry fills per board)
+    for (const l of req.spec?.layers ?? []) if (l.kind === 'preset-layer' && !registeredPreset(l.params.preset)) await loadPresetBoard(l.params.preset)
+    reply = { kind: 'bitmap', card: req.card, seq: req.seq, t: req.o.t, bitmap: m.drawSpec(req, canvas) }
+    if (canvases.get(req.card) !== canvas) m.dropSpec(req.card) // dropped meanwhile: keep no spec for it
+  } catch (error) {
+    reply = { kind: 'error', card: req.card, seq: req.seq, message: error instanceof Error ? error.message : String(error) }
+  }
+  scope.postMessage(reply, reply.kind === 'bitmap' ? [reply.bitmap] : [])
 }

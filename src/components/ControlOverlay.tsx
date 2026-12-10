@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
 import { HIT_PAD, controlRange, keyValue, keyYOf, settle, touchIntent } from '../engine/interaction'
-import { controlValueText } from '../engine/describe'
+import { controlValueText } from '../engine/controlText'
 import type { Control, GridConfig } from '../engine'
 import type { ControlInput } from '../hooks/useControlInput'
 

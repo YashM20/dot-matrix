@@ -29,6 +29,7 @@ By Inigo Quilez.
 
 By Hugo Elias.
 
+- Pond (`mirror-pond`), board `/mirror/`: the ripple scheme
 - Pond Koi (`pond-koi`), board `/pond/`: the ripple scheme
 
 ### [3D distance functions](https://iquilezles.org/articles/distfunctions/)
@@ -154,7 +155,14 @@ By LithiumFlash.
 
 By Dao Ho.
 
+- Pond (`mirror-pond`), board `/mirror/`: the pond the koi card is after; none of its code
 - Pond Koi (`pond-koi`), board `/pond/`: the pond this board is after; none of its code
+
+### [Determining optical flow (1981)](https://doi.org/10.1016/0004-3702(81)90024-2)
+
+By Berthold K. P. Horn, Brian G. Schunck.
+
+- Pond (`mirror-pond`), board `/mirror/`: the flow that steers the water
 
 ### [Diffusion-limited aggregation, a kinetic critical phenomenon (1981)](https://doi.org/10.1103/PhysRevLett.47.1400)
 
