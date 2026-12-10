@@ -16,7 +16,7 @@ import { ihash } from '../../engine/noise/dmath'
 import { worldAt } from '../../engine/physics/world'
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
-import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
+import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { OUTLINE, at, clock, labelSwitch, marching, ui } from '../dot-controls'
 import { boxDown, createFlow, type FlowCell } from '../../vision/flow'
 import { OneEuro } from '../../vision/oneEuro'
@@ -36,7 +36,8 @@ const pond = createKoiPond(KOI_SPEC)
 const raster = createTileRaster(KOI_SPEC.card, KOI_TILES)
 
 const SW = labelSwitch(['CAMERA', 'MIC'])
-const boxOf = (i: number): [number, number, number, number] => [SW.xs[i] - 2, 0, SW.ws[i] + 4, 8]
+/** Each word's hit box: 2 cells either side of it, MIC's to the card's edge (the word ends on the last column, as on pond-koi). */
+const boxOf = (i: number): [number, number, number, number] => [SW.xs[i] - 2, 0, Math.min(SW.ws[i] + 4, TILE.cols - SW.xs[i] + 2), 8]
 const KEYS = ['cam', 'mic'] as const
 const controls: Control[] = [
   { key: 'cam', kind: 'toggle', box: boxOf(0), label: 'Camera: move a hand to stir the pond (video stays on this device)' },
