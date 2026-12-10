@@ -356,7 +356,9 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // transients animate on canvas; a sparse card hands back to SVG when they finish
   // WebGL2 (P5): forced, or picked for a card whose layers carry GPU passes (`gpuIR` / `gpuValues`); it draws on the canvas surface
   // (`gpuWanted` above) when this browser can draw them; `gl` is the loaded renderer
-  const gpuCard = useMemo(() => gpuWanted && !!gl && gl.webglReady(), [gpuWanted, gl])
+  // a GPU timed too slow for the card's frame budget (engine/renderer/webgl/budget.ts, #626) draws it on the CPU instead
+  const [slowGL, setSlowGL] = useState(false)
+  const gpuCard = useMemo(() => gpuWanted && !!gl && gl.webglReady() && !gl.gpuSlow(), [gpuWanted, gl, slowGL]) // eslint-disable-line react-hooks/exhaustive-deps
   const webgl = renderer === 'webgl' || gpuCard, gpuFade = useRef(1)
   const mode: RenderMode = renderer && renderer !== 'webgl' ? renderer : (webgl || animated || live || transient || visible > CANVAS_THRESHOLD ? 'canvas' : 'svg')
   const markup = useMemo(() => mode === 'svg' ? renderSVG(dots, width, height) : '', [mode, dots, width, height])
@@ -376,12 +378,18 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     context.setTransform(scale, 0, 0, scale, 0, 0)
     return context
   }
-  /** `drawn` = the data this frame shows (dev latency probe: answers the input events it reflects); `fallback` = the whole frame on the CPU, drawn when WebGL2 fails. */
-  const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = data ?? {}, passes: GPUPass[] = [], fallback = frame) => {
+  /**
+   * `drawn` = the data this frame shows (dev latency probe: answers the input events it reflects); `fallback` = the whole
+   * frame on the CPU (or a function sampling it), drawn when WebGL2 fails or the GPU is timed too slow for the frame.
+   */
+  const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = data ?? {}, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[]) = frame) => {
     const context = prepare(canvas)
     if (!context) return
     context.clearRect(0, 0, width, height)
-    if (!webgl || !gl || !gl.renderWebGL(context, frame, passes, theme, gpuFade.current)) renderCanvas(context, fallback)
+    if (!webgl || !gl || !gl.renderWebGL(context, frame, passes, theme, gpuFade.current, gl.GPU_FRAME_MS)) {
+      renderCanvas(context, typeof fallback === 'function' ? fallback() : fallback)
+      if (gl && gl.gpuSlow() && !slowGL) setSlowGL(true)
+    }
     drawnStat.dots += frame.length
     input.drawn(drawn)
   }
@@ -483,12 +491,18 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - engagedAt < SETTLE_MS }
     const local = acquireDotBuffer(cols * rows)
     const rm = play ? PLAYING : undefined
+    let gpuNext = -Infinity
     const frameAt = (t: number, frame: number, sync: boolean) => {
       const d = springKey && springsRef.current ? { ...frameData, ...springsRef.current.at(t) } : frameData
       // P5-A: GPU passes leave the CPU sample and are drawn by WebGL2 under the rest, on this thread (all CPU when WebGL2 is unavailable or lost)
-      if (webgl && gl && gl.webglReady()) {
-        const { cpu, passes } = gl.splitGPULayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, gridPitch ?? theme.gridPx)
-        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes)
+      // a GPU frame that ran long spaces out the next ones, so drawing takes at most a third of the main thread (#626)
+      if (webgl && gl && gl.webglReady() && !gl.gpuSlow()) {
+        const start = performance.now()
+        if (!sync && start < gpuNext) return
+        const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
+        const { cpu, passes } = gl.splitGPULayers(all, g, s, gridPitch ?? theme.gridPx)
+        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => applyTransient(sampleLayers(all, g, s, theme), t))
+        gpuNext = gl.nextFrameAt(start, performance.now() - start)
       } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
       else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })
       else drawBuffer(canvas, sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme, local), frameData)

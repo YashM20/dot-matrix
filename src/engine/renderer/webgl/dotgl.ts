@@ -11,9 +11,12 @@ import type { DotInstance, ThemeTokens } from '../../types'
 import { colorFor, toneColor } from '../../sampler/gridSampler'
 import { squircleExponent } from '../shapePath'
 import { shapeExt, type GLJoinApi } from '../ext'
-import type { GPUPass } from './passes'
+import { passDots, type GPUPass } from './passes'
+import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, overBudget, type GPUCost } from './budget'
 // DotCanvas reaches the pass split through this chunk, so ./passes.ts stays out of first load (#539)
 export { gpuStill, splitGPULayers } from './passes'
+// and the frame budget (#626) the same way: first load never imports ./budget.ts by value
+export { GPU_FRAME_MS, nextFrameAt } from './budget'
 import { DOTS_VS, DOT_FS, EVAL_VS, LATTICE_VS, PALETTE_SIZE, evalFS } from './shaders'
 
 type RGBA = [number, number, number, number]
@@ -68,6 +71,8 @@ export interface RenderOptions {
   theme: ThemeTokens
   /** Opacity multiplier for the passes (entrance/exit fades). */
   passAlpha?: number
+  /** Cap on each pass's instances (the timing draws of `measure`); unset draws them all. */
+  limit?: number
 }
 
 const shapeN = (d: DotInstance) => (d.shape === 'square' ? 0 : d.shape === 'squircle' ? squircleExponent(d.roundness ?? 0) : 2)
@@ -83,6 +88,10 @@ export class DotGL {
   floatTargets = false
   /** Instances drawn by the last `render()` (passes + dots). */
   lastInstances = 0
+  /** This context's frame cost, timed on the first big budgeted frame (./budget.ts, #626); undefined until then. */
+  cost?: GPUCost
+  /** A budgeted frame was predicted over its budget: GPU cards on this page draw on the CPU instead. */
+  slow = false
   private progs = new Map<string, Prog | null>()
   private buf: WebGLBuffer | null = null
   private vao: WebGLVertexArrayObject | null = null
@@ -304,8 +313,9 @@ export class DotGL {
         gl.uniform1f(this.loc(lattice, 'uN'), s.shape === 'square' ? 0 : s.shape === 'squircle' ? squircleExponent(s.cornerRoundness ?? 0) : 2)
         gl.uniform1i(this.loc(lattice, 'uTone'), tones[i])
         gl.uniform1i(this.loc(lattice, 'uBackground'), p.background ? 1 : 0)
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.cols * p.rows)
-        instances += p.cols * p.rows
+        const count = Math.min(p.cols * p.rows, o.limit ?? Infinity)
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count)
+        instances += count
       })
     }
     if (m) {
@@ -325,6 +335,28 @@ export class DotGL {
     gl.disable(gl.SCISSOR_TEST)
     this.lastInstances = instances
     return !gl.isContextLost()
+  }
+
+  /**
+   * Time this frame's cost without drawing it whole (#626): one warm-up draw with no pass instances (compiles the
+   * programs, allocates the value targets), then the same with none and with up to PROBE_INSTANCES per pass, each
+   * waited for with a one-pixel read. On SwiftShader that is a few hundred ms instead of a 7 s frame. A draw with no
+   * instances already past `budget` (4× for the warm-up, which also compiles) ends the timing there. Null if a draw failed.
+   */
+  measure(o: RenderOptions, budget = GPU_FRAME_MS): GPUCost | null {
+    const gl = this.gl, px = new Uint8Array(4)
+    const timed = (limit: number) => {
+      const t0 = performance.now()
+      if (!gl || !this.render({ ...o, dots: [], limit })) return NaN
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      return performance.now() - t0
+    }
+    const warm = timed(0)
+    if (warm > budget * 4) return gpuCost(warm, warm, 1)
+    const base = timed(0)
+    if (base > budget) return gpuCost(base, base, 1)
+    const probe = timed(PROBE_INSTANCES)
+    return gpuCost(base, probe, (o.passes ?? []).reduce((n, p) => n + Math.min(p.cols * p.rows, PROBE_INSTANCES), 0))
   }
 
   /** Copy the last rendered card into a 2D context at backing-px (0, 0). */
@@ -355,17 +387,28 @@ export function sharedDotGL(): DotGL | null {
 }
 /** WebGL2 usable right now (available and not lost). */
 export const webglReady = (): boolean => !!sharedDotGL()?.ok
+/** This page's GPU was timed too slow for a budgeted frame (./budget.ts): GPU cards draw on the CPU at their own pitch. */
+export const gpuSlow = (): boolean => !!shared?.slow
 
 /**
  * Draw a card's dots (and GPU passes) into its 2D canvas through the shared WebGL2 context. The card
  * size and backing scale are read from the context (canvas size and its current transform). Returns
- * false when the frame could not be drawn on the GPU — draw it with `renderCanvas` instead.
+ * false when the frame could not be drawn on the GPU — draw it with `renderCanvas` instead. With a `budget` (ms), a frame
+ * with more than PROBE_INSTANCES pass dots is first timed (once per context, `DotGL.measure`); one predicted over the
+ * budget is not drawn, returns false and marks the page slow (`gpuSlow`). Without one (scripts, probes) every frame draws.
  */
-export function renderWebGL(ctx: CanvasRenderingContext2D, dots: DotInstance[], passes: GPUPass[], theme: ThemeTokens, passAlpha = 1): boolean {
+export function renderWebGL(ctx: CanvasRenderingContext2D, dots: DotInstance[], passes: GPUPass[], theme: ThemeTokens, passAlpha = 1, budget?: number): boolean {
   const gl = sharedDotGL()
   if (!gl) return false
   const scale = ctx.getTransform().a || 1
-  if (!gl.render({ width: ctx.canvas.width / scale, height: ctx.canvas.height / scale, scale, dots, passes, theme, passAlpha })) return false
+  const o: RenderOptions = { width: ctx.canvas.width / scale, height: ctx.canvas.height / scale, scale, dots, passes, theme, passAlpha }
+  const total = budget === undefined ? 0 : passDots(passes)
+  if (total > PROBE_INSTANCES) {
+    if (gl.slow) return false
+    gl.cost ??= gl.measure(o, budget) ?? undefined
+    if (gl.cost && overBudget(gl.cost, total, budget)) { gl.slow = true; return false }
+  }
+  if (!gl.render(o)) return false
   gl.blit(ctx)
   return true
 }
