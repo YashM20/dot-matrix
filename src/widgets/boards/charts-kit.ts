@@ -24,7 +24,7 @@ type Box = [number, number, number, number]
 /**
  * What a card draws from: the data set (0 = A, 1 = B, between while it morphs), the intro (0 → 1) and the picked index.
  * `pure`: the call only draws (`pureDraw`, #565), so the card keeps nothing from it. `t`: the card's motion clock for
- * marks that move on their own (the Sankey's travelling dots), 0 under reduced motion so they hold still.
+ * marks that move on their own (the Sankey's pulses), 0 under reduced motion so they hold still.
  */
 export interface View { set: number; intro: number; pick: number; hover: boolean; pure?: boolean; t?: number }
 export interface ChartCardSpec {

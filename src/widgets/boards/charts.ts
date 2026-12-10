@@ -4,7 +4,7 @@
  * grows in, morphs between its two data sets on a loop and reads out the nearest point under a hover, tap or
  * arrow key. Red is the board's one accent: the picked point on each card. GALTON (#531) is a chart that draws itself
  * from falling balls (`./charts-galton.ts`); its red is the ball the visitor dropped. SANKEY (#674) is a flow chart
- * with dots travelling its ribbons (`./charts-sankey.ts`).
+ * with pulses travelling its ribbons (`./charts-sankey.ts`).
  */
 import { areaCard, barCard, candleCard, lineCard } from './charts-xy'
 import { donutCard, heatCard, sparkCard } from './charts-more'

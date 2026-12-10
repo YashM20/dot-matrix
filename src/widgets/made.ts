@@ -221,7 +221,7 @@ export const cardMade: Readonly<Record<string, string>> = {
   'sq-stack': 'A falling-blocks game plays itself in a 10×18 well of square cells on a 6-cell lattice, one piece every half second, using El-Ashi’s weights. Each settled piece fuses into one shape. The falling piece is red.',
 
   // ── CHARTS ──
-  'chart-sankey': 'Each ribbon is threads of dot sites 3 cells apart on an S-curve, as wide as its flow at 0.056 cells per kWh, and a node is a column of big sites as tall as its total. One dot per 40 kWh rides each ribbon at 12 cells a second.',
+  'chart-sankey': 'Each ribbon is a band of dot rows on a 3-cell lattice that follows an S-curve, one row fewer than its width at 0.056 cells per kWh, so neighbours keep a blank row. A node is a column of big dots as tall as its total. One pulse per 150 kWh steps along each ribbon at 12 cells a second.',
 }
 
 /** The card's "How it’s made" line, or undefined for a card that has none yet. */

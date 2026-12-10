@@ -3,22 +3,25 @@
  * - The numbers add up: in both months the sources sum to the uses (1200 and 630 kWh), and every node is its flows.
  * - The layout: a node is value × k tall; the ribbons leaving or reaching a node tile its rows exactly (no gap, no
  *   overlap, none past its edges) and a ribbon is equally wide at both ends; the same holds mid-morph.
- * - The threads: at the first and last column every ribbon site lies inside its own ribbon, so inside its node.
+ * - The bands: every ribbon is an even band of whole dot rows on one lattice (columns and rows `pitch` apart, one
+ *   size, field value 1), as many rows as its width allows less one, starting and ending on its own nodes; two
+ *   ribbons' dots in a column keep a blank row between them, and the lit path is whole in every column.
  * - Picking: a pointer on a node picks it, and hovering draws the same frame as picking it by key; the readout says
- *   the node and its kWh per month; a pure draw leaves the drawn layout alone.
- * - Motion: live frames move the dots, reduced motion holds them still, a visitor's July is the loop's July frame.
- * - The one red: only the picked node's bar and the dots on its ribbons.
+ *   the node and its kWh per month; the picked node's own name lights up and the readout doesn't repeat it; a pure
+ *   draw leaves the drawn layout alone.
+ * - Motion: live frames move the pulses, reduced motion holds them still, a visitor's July is the loop's July frame.
+ * - The one red: only the picked node's bar and the pulses on its ribbons.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load), mid-morph with the biggest node picked.
  * Runs as the `sankey` group of `pnpm verify` (scripts/verify/groups.ts); also alone: `pnpm exec tsx scripts/charts-sankey.ts`.
  */
 import { tween } from '../src/engine/charts/motion'
-import { sankeyChart, sankeyLayout, threadAt, threads, type SankeyLayout } from '../src/engine/charts/sankey'
+import { bandRows, nodeBar, rowAt, sankeyChart, sankeyLayout, type SankeyLayout } from '../src/engine/charts/sankey'
 import type { Pointer } from '../src/engine/context'
 import { sampleLayersInto } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import { withChrome } from '../src/widgets'
 import { FLOWS, SOURCES, USES } from '../src/widgets/boards/charts-data'
-import { NODES, SANKEY, sankeyCard, sankeyPick } from '../src/widgets/boards/charts-sankey'
+import { NODES, SANKEY, sankeyCard, sankeyDraw, sankeyPick } from '../src/widgets/boards/charts-sankey'
 import { sampleCard, type CtxExtra } from './lib/cards'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
@@ -61,20 +64,38 @@ export function sankeyChecks(assert: Assert): void {
     const inside = [0, 1].every(s => at(s).nodes.every(n => n.y0 >= SANKEY.top - EPS && n.y1 <= SANKEY.base + EPS))
     assert('sankey: a node is value × k tall, its ribbons tile its rows with no gap or overlap, a ribbon is as wide at both ends (settled and mid-morph)', !bad.length && inside, bad.length ? bad.slice(0, 6).join(', ') : inside ? '' : 'a column leaves the plot')
 
-    // at the ends of the curve every thread sits inside its ribbon, so no ribbon crosses its node's edge
-    const xa = SANKEY.x0 + SANKEY.inset, xb = SANKEY.x1 - SANKEY.inset, out: string[] = []
-    for (const s of [0, .5, 1]) for (const l of at(s).links) {
-      const M = threads(l, SANKEY)
-      for (let m = 0; m < M; m++) {
-        const y0 = threadAt(l, SANKEY, xa, m, M), y1 = threadAt(l, SANKEY, xb, m, M)
-        if (y0 < l.sy0 - EPS || y0 > l.sy1 + EPS || y1 < l.ty0 - EPS || y1 > l.ty1 + EPS) out.push(`${s} ${NODES[l.s]}→${NODES[l.t]} #${m}`)
-      }
+    // the bands, settled, mid-morph and with each node picked
+    const xa = SANKEY.x0 + SANKEY.inset, xb = SANKEY.x1 - SANKEY.inset, P = SANKEY.pitch, cols = Math.round((xb - xa) / P), out: string[] = []
+    const onLattice = (v: number, o: number) => Math.abs((v - o) / P - Math.round((v - o) / P)) < 1e-6
+    for (const set of [0, .5, 1]) for (let pick = 0; pick < NODES.length; pick++) {
+      const lay = at(set), c = sankeyChart(lay, pick, SANKEY, { t: 1.7, reach: 1, tones: { lit: 'value', rest: 'mid', litDot: 'active', restDot: 'idle' } })
+      const tag = `set ${set} pick ${NODES[pick]}`
+      if (Math.abs(cols * P - (xb - xa)) > EPS) out.push('the columns are not pitch apart')
+      if (c.marks.length !== 4 || c.marks.some(m => (m.value ?? 1) !== 1 || m.size !== SANKEY.fillSize)) out.push(`${tag}: a ribbon dot is half lit or another size`)
+      c.bands.forEach((sites, li) => {
+        const l = lay.links[li], R = bandRows(l, SANKEY), name = `${tag} ${NODES[l.s]}→${NODES[l.t]}`
+        if (R !== Math.max(1, Math.round((l.sy1 - l.sy0) / P) - 1)) out.push(`${name} rows`)
+        if (sites.some(([x, y]) => !onLattice(x, xa) || !onLattice(y, SANKEY.top))) out.push(`${name} off the lattice`)
+        // its band at both ends sits on its own nodes (half a row of slack for a ribbon thinner than one row)
+        for (const [x, nd] of [[xa, lay.nodes[l.s]], [xb, lay.nodes[l.t]]] as const) {
+          const lo = rowAt(l, SANKEY, x, 0, R), hi = rowAt(l, SANKEY, x, R - 1, R)
+          if (lo < nd.y0 - P / 2 - EPS || hi > nd.y1 + P / 2 + EPS) out.push(`${name} leaves its node at ${x}`)
+        }
+        // the lit path is whole in every column, except where it shares a node too small for a blank row between two lit ribbons
+        if (c.lit[li]) for (let k = 0; k <= cols; k++) {
+          const x = xa + k * P, n = sites.filter(q => Math.abs(q[0] - x) < 1e-6).length, lo = rowAt(l, SANKEY, x, 0, R), hi = rowAt(l, SANKEY, x, R - 1, R)
+          const litNear = c.bands.some((o, lj) => lj !== li && c.lit[lj] && o.some(([ox, oy]) => Math.abs(ox - x) < 1e-6 && oy > lo - 4 * P && oy < hi + 4 * P))
+          if (n !== R && !litNear) { out.push(`${name} lit path not whole at ${x}`); break }
+        }
+      })
+      // two ribbons' dots in one column: a blank row between them
+      const col = new Map<number, [number, number][]>()
+      c.bands.forEach((sites, li) => { for (const [x, y] of sites) { const k = Math.round(x * 100); col.set(k, [...(col.get(k) ?? []), [y, li]]) } })
+      for (const ys of col.values()) for (const [y, a] of ys) if (ys.some(([z, b]) => b !== a && Math.abs(z - y) < 2 * P - 1e-6)) { out.push(`${tag} ribbons touch`); break }
     }
-    // the drawn ribbon sites: none outside the band the threads run in, at any column
-    const lay = at(0), c = sankeyChart(lay, 1, SANKEY, { t: 0, reach: 1, tones: { lit: 'value', rest: 'mid', litDot: 'active', restDot: 'idle' } })
-    const ys = lay.nodes.flatMap(n => [n.y0, n.y1]), lo = Math.min(...ys), hi = Math.max(...ys)
-    const stray = c.marks.flatMap(m => m.sites).filter(([x, y]) => x < xa - EPS || x > xb + EPS || y < lo - EPS || y > hi + EPS)
-    assert('sankey: every ribbon thread starts inside its source and ends inside its use; no site leaves the plot', !out.length && !stray.length, [...out.slice(0, 4), ...stray.slice(0, 2).map(q => q.join(','))].join('; '))
+    // the node bars stand on the same lattice rows, inside their nodes
+    const bars = [0, 1].flatMap(s => at(s).nodes.flatMap(nd => nodeBar(nd, SANKEY).filter(([, y]) => !onLattice(y, SANKEY.top) || (nd.y1 - nd.y0 >= P && (y < nd.y0 - EPS || y > nd.y1 + EPS)))))
+    assert('sankey: every ribbon is an even band (whole dot rows on one lattice, one size, fully lit, one row fewer than its width), on its own nodes, a blank row from any other ribbon, the lit path whole (bar two lit ribbons in a small node); the bars share the lattice', !out.length && !bars.length, [...new Set(out)].slice(0, 6).join('; ') + (bars.length ? ` bars ${bars.length}` : ''))
   }
 
   // ── picking and the readout ──
@@ -86,14 +107,20 @@ export function sankeyChecks(assert: Assert): void {
     const hovered = NODES.flatMap((_, i) => { const [x, y] = mid(i); return key(0, { pointers: [ptr(x, y)] }) === key(0, { data: { pick: i } }) ? [] : [NODES[i]] })
     assert('sankey: a pointer on a node picks it (from either side of its bar), and hovering draws the same frame as picking it by key', !wrong.length && !hovered.length, [...wrong, ...hovered].join(', '))
     const ctl = p.controls![1], say = (i: number, set: number, demo = 0) => ctl.valueText!(i, { demo, set }, 'pick')
+    // the readout names nothing the node's own label already says: the share, the month's total and the unit
+    const twice = NODES.flatMap((name, i) => [0, 1].flatMap(set => {
+      const ls = sankeyDraw({ set, intro: 1, pick: i, hover: false, pure: true, t: 0 }).labels, named = ls.filter(l => l.text === name)
+      return named.length === 1 && named[0].tone === 'value' && ls.some(l => l.text === `OF ${set ? 630 : 1200}`) ? [] : [`${name} ${set}`]
+    }))
+    assert('sankey: the picked node\'s own name lights up and the readout doesn\'t repeat it (it shows the share and the month\'s total)', !twice.length, twice.join(', '))
     const said = ctl.max === NODES.length - 1 && ctl.step === 1 && say(5, 0) === 'home, 230 kWh' && say(5, 1) === 'home, 280 kWh' && say(0, 1) === 'solar, 380 kWh' && say(5, 0, 1) === 'home'
     assert('sankey: the arrow keys step all seven nodes and the readout says the node and its kWh per month (only the node during the demo)', said, `${say(5, 0)} / ${say(5, 1)} / ${say(5, 0, 1)}`)
     // a tap reads the layout the live card drew last; a pure draw of July (an export, describe) leaves it alone.
-    // (111, 100) is WATER in January and HOME in July
+    // (110, 100) is WATER in January and HOME in July
     const draw = (set: number, live: boolean) => withChrome(p)({ t: 0, data: { ...p.defaults, demo: 0, set }, ...(live ? { grid: p.grid } : { pure: true, grid: p.grid }) })
-    draw(0, true); const jan = sankeyPick(111, 100)
-    draw(1, false); const pure = sankeyPick(111, 100)
-    draw(1, true); const jul = sankeyPick(111, 100)
+    draw(0, true); const jan = sankeyPick(110, 100)
+    draw(1, false); const pure = sankeyPick(110, 100)
+    draw(1, true); const jul = sankeyPick(110, 100)
     draw(0, true)
     assert('sankey: a tap picks from the layout the live card drew, and a pure draw leaves it alone', jan === 4 && pure === 4 && jul === 5, `${jan} ${pure} ${jul}`)
   }
@@ -103,7 +130,7 @@ export function sankeyChecks(assert: Assert): void {
     const moves = key(1) !== key(1.5) && key(1.5) !== key(2)
     const still = key(0, { reducedMotion: true }) === key(7.3, { reducedMotion: true }) && key(0, { reducedMotion: true }) === key(0)
     const july = key(5.2) === key(5.2, { data: { demo: 0, set: 1 } }), jan = key(.5) === key(.5, { data: { demo: 0, set: 0 } })
-    assert('sankey: live frames move the dots, reduced motion holds them still (t = 0 is its frame), a visitor\'s month is the loop\'s frame', moves && still && july && jan, `moves ${moves} still ${still} jul ${july} jan ${jan}`)
+    assert('sankey: live frames move the pulses, reduced motion holds them still (t = 0 is its frame), a visitor\'s month is the loop\'s frame', moves && still && july && jan, `moves ${moves} still ${still} jul ${july} jan ${jan}`)
   }
 
   // ── the one red ──

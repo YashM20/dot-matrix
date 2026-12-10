@@ -4,13 +4,12 @@
  * node stack inside it with no gap and no overlap. Node values are the sums of their flows, so the two columns always
  * add up to the same total.
  *
- * The ribbons are drawn as threads of dot sites: a ribbon `w` cells wide carries round(w / pitch) threads (at least
- * one) that follow its curve, sites `pitch` apart along x. A ribbon thinner than one thread draws smaller sites. Dots
- * travel along the threads at one speed; a ribbon carries one dot per `every` units of flow, so a thick ribbon is busy
- * and a thin one carries a single dot. Positions are a pure function of t.
+ * A ribbon is drawn as an even band of dots: whole dot rows `pitch` apart that follow its S-curve, on dot columns
+ * `pitch` apart along x. Pulses travel each band at one speed, one per `every` units of flow, so a thick ribbon
+ * carries more of them. Positions are a pure function of t.
  */
 import type { Tone } from '../types'
-import { column, emptyChart, type Chart, type Mark, type Pt } from './marks'
+import { emptyChart, type Chart, type Mark, type Pt } from './marks'
 import { pickIndex } from './readout'
 
 export interface SankeySpec {
@@ -20,10 +19,11 @@ export interface SankeySpec {
   top: number; base: number
   /** Cells between two nodes of a column, and cells per unit of value. */
   gap: number; k: number
-  /** Ribbon threads: sites `pitch` apart along x, threads about `pitch` apart across a ribbon, `gutter` cells clear of its edges. */
-  pitch: number; fillSize: number; gutter: number
-  bar: { pitch: number; size: number }
-  /** Travelling dots: size, speed in cells per second along x, and one dot per `every` units of flow. */
+  /** Ribbon bands: dot columns and rows `pitch` apart, dots `fillSize` big. */
+  pitch: number; fillSize: number
+  /** Node bars: their dots' size (on the bands' lattice). */
+  bar: { size: number }
+  /** Pulses: their dots' size, speed in cells per second along x, and one pulse per `every` units of flow. */
   dot: { size: number; speed: number; every: number }
 }
 /** A node: its column (0 sources, 1 uses), value and rows y0 … y1. Node ids run sources first, then uses. */
@@ -60,78 +60,87 @@ export function sankeyLayout(flows: readonly (readonly number[])[], s: SankeySpe
 /** Smoothstep: the ribbon's S-curve from 0 to 1, flat at both ends. */
 const curve = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
 /**
- * Row of thread `m` of `M` across ribbon `l` at x. The threads keep `gutter` cells (up to a quarter of the ribbon) clear
- * of the ribbon's edges, so two ribbons that meet at a node read as two.
+ * Dot rows across ribbon `l`: one row per `pitch` of its width, less one, so two ribbons that meet at a node keep a
+ * blank row between them (their outer rows are 1.5 to 2.5 pitches apart). At least one row.
  */
-export function threadAt(l: SankeyLink, s: SankeySpec, x: number, m: number, M: number): number {
-  const xa = s.x0 + s.inset, xb = s.x1 - s.inset, e = curve((x - xa) / (xb - xa)), w = l.sy1 - l.sy0, g = Math.min(s.gutter, w / 4)
-  return l.sy0 + (l.ty0 - l.sy0) * e + g + (w - 2 * g) * ((m + .5) / M)
+export const bandRows = (l: SankeyLink, s: SankeySpec) => Math.max(1, Math.round((l.sy1 - l.sy0) / s.pitch) - 1)
+/**
+ * Row of dot row `m` of `R` across ribbon `l` at x. Every ribbon's rows sit on one lattice, `pitch` apart from `top`,
+ * so crossing ribbons share dot positions and nothing lands between two rows: the band is the `R` lattice rows nearest
+ * its S-curve, and its edges step a whole row at a time.
+ */
+export function rowAt(l: SankeyLink, s: SankeySpec, x: number, m: number, R: number): number {
+  const xa = s.x0 + s.inset, xb = s.x1 - s.inset, e = curve((x - xa) / (xb - xa))
+  const sc = (l.sy0 + l.sy1) / 2, tc = (l.ty0 + l.ty1) / 2, first = sc + (tc - sc) * e - ((R - 1) / 2) * s.pitch
+  return s.top + (Math.round((first - s.top) / s.pitch) + m) * s.pitch
 }
-export const threads = (l: SankeyLink, s: SankeySpec) => Math.max(1, Math.round((l.sy1 - l.sy0 - 2 * s.gutter) / s.pitch) + 1)
 
-/** Fractional part, for the travelling dots' loop. */
+/** Fractional part, for the pulses' loop. */
 const frac = (x: number) => x - Math.floor(x)
 
 export interface SankeyView {
-  /** Seconds on the motion clock (0 holds every dot still). */
+  /** Seconds on the motion clock (0 holds every pulse still). */
   t: number
   /** 0 … 1: how far the ribbons have grown in from the left. */
   reach: number
-  /** Tones: the picked path's ribbons and dots, and the rest. */
+  /** Tones: the picked path's ribbons and pulses, and the rest. */
   tones: { lit: Tone; rest: Tone; litDot: Tone; restDot: Tone }
 }
 
 /**
- * The ribbons as marks (the picked node's ribbons last, so they draw on top), and each node's middle as its anchor.
- * `pick` is a node id; its ribbons are the lit path. Bars and labels are the card's.
+ * The ribbons as marks, and each node's middle as its anchor. `pick` is a node id; its ribbons are the lit path.
+ * `bands` holds each ribbon's drawn sites (band and pulse dots), for the checks.
+ *
+ * Every ribbon is an even band: dot columns `pitch` apart along x (the same columns for every ribbon), `bandRows`
+ * rows a column on one lattice, all one size and one tone. Where ribbons cross, the one on top (the lit path, then
+ * the thicker) keeps its dots and the one below leaves a blank lattice row either side of it, so the crossing reads as one band over
+ * another. Pulses travel each ribbon: a column of the band in the brighter tone, one per `dot.every` units of flow,
+ * stepping column to column. Bars and labels are the card's.
  */
-export function sankeyChart(lay: SankeyLayout, pick: number, s: SankeySpec, v: SankeyView): Chart & { lit: boolean[] } {
+export function sankeyChart(lay: SankeyLayout, pick: number, s: SankeySpec, v: SankeyView): Chart & { lit: boolean[]; bands: Pt[][] } {
   const n = lay.nodes.length, hot = pickIndex(pick, n)
-  if (!n) return { ...emptyChart(), lit: [] }
+  if (!n) return { ...emptyChart(), lit: [], bands: [] }
   const xa = s.x0 + s.inset, xb = s.x1 - s.inset, span = xb - xa, cols = Math.max(1, Math.round(span / s.pitch))
   const lit = lay.links.map(l => l.s === hot || l.t === hot), reach = Math.max(0, Math.min(1, v.reach))
-  // the dots first: the threads give way to them
-  const dots: Pt[][] = [[], []]
-  lay.links.forEach((l, li) => {
-    const M = threads(l, s), count = Math.max(1, Math.round(l.value / s.dot.every)), shift = frac(li * .618)
-    for (let q = 0; q < count; q++) {
-      const u = frac((q + shift) / count + (v.t * s.dot.speed) / span)
-      if (u > reach) continue
-      const x = xa + u * span
-      dots[lit[li] ? 1 : 0].push([x, threadAt(l, s, x, (q * 3) % M, M)])
-    }
-  })
-  const near = (p: Pt, over: Pt[], r2: number) => over.some(o => (o[0] - p[0]) ** 2 + (o[1] - p[1]) ** 2 < r2)
-  const knock = [...dots[0], ...dots[1]], kr2 = (.5 * (s.dot.size + s.fillSize) + .5) ** 2
-  // per column, the sites already taken: a crossing thread of a lower ribbon gives way (lit ribbons go first)
-  const taken: number[][] = Array.from({ length: cols + 1 }, () => [])
-  const order = lay.links.map((_, i) => i).sort((a, b) => Number(lit[b]) - Number(lit[a]) || a - b)
-  const marks: Mark[] = []
-  const ribbon: (Mark | undefined)[] = []
+  const last = Math.min(cols, Math.floor(reach * cols + 1e-9)), clear = s.pitch + 1e-6
+  // top first: the lit path, then thicker ribbons over thinner ones
+  const order = lay.links.map((_, i) => i).sort((a, b) => Number(lit[b]) - Number(lit[a]) || lay.links[b].value - lay.links[a].value || a - b)
+  // per column, the rows [lo, hi] the ribbons above already hold
+  const held: [number, number][][] = Array.from({ length: cols + 1 }, () => [])
+  const band: Pt[][] = [[], []], pulse: Pt[][] = [[], []], bands: Pt[][] = lay.links.map(() => [])
   for (const li of order) {
-    const l = lay.links[li], M = threads(l, s), w = l.sy1 - l.sy0, sites: Pt[] = []
-    for (let c = 0; c <= cols; c++) {
-      const x = xa + (c * span) / cols
-      if (c / cols > reach + 1e-9) break
-      const ys: number[] = []
-      for (let m = 0; m < M; m++) {
-        const y = threadAt(l, s, x, m, M), p: Pt = [x, y]
-        if (taken[c].some(o => Math.abs(o - y) < s.pitch * .4) || near(p, knock, kr2)) continue
-        sites.push(p); ys.push(y)
+    const l = lay.links[li], R = bandRows(l, s), on = lit[li] ? 1 : 0
+    const count = Math.max(1, Math.round(l.value / s.dot.every)), shift = frac(li * .618), hits = new Set<number>()
+    for (let q = 0; q < count; q++) hits.add(Math.round(frac((q + shift) / count + (v.t * s.dot.speed) / span) * cols))
+    for (let c = 0; c <= last; c++) {
+      const x = xa + (c * span) / cols, lo = rowAt(l, s, x, 0, R), hi = rowAt(l, s, x, R - 1, R)
+      for (let m = 0; m < R; m++) {
+        const y = lo + m * s.pitch
+        if (held[c].some(([a, b]) => y > a - clear && y < b + clear)) continue
+        const p: Pt = [x, y]
+        ;(hits.has(c) ? pulse : band)[on].push(p); bands[li].push(p)
       }
-      taken[c].push(...ys)
+      held[c].push([lo, hi])
     }
-    // a ribbon narrower than one thread: smaller sites, quantized by the sampler
-    ribbon[li] = { sites, size: s.fillSize, tone: lit[li] ? v.tones.lit : v.tones.rest, value: Math.max(.35, Math.min(1, w / s.pitch)) }
   }
-  for (const li of lay.links.map((_, i) => i).sort((a, b) => Number(lit[a]) - Number(lit[b]) || a - b)) marks.push(ribbon[li]!)
-  marks.push({ sites: dots[0], size: s.dot.size, tone: v.tones.restDot }, { sites: dots[1], size: s.dot.size, tone: v.tones.litDot })
+  const marks: Mark[] = [
+    { sites: band[0], size: s.fillSize, tone: v.tones.rest }, { sites: pulse[0], size: s.dot.size, tone: v.tones.restDot },
+    { sites: band[1], size: s.fillSize, tone: v.tones.lit }, { sites: pulse[1], size: s.dot.size, tone: v.tones.litDot },
+  ]
   const x = (side: 0 | 1) => (side ? s.x1 : s.x0)
-  return { marks, labels: [], anchors: lay.nodes.map((nd): Pt => [x(nd.side), (nd.y0 + nd.y1) / 2]), pick: hot, lit }
+  return { marks, labels: [], anchors: lay.nodes.map((nd): Pt => [x(nd.side), (nd.y0 + nd.y1) / 2]), pick: hot, lit, bands }
 }
 
-/** A node's bar: a column of big sites inside its rows (one site for a node thinner than the pitch). */
-export const nodeBar = (nd: SankeyNode, s: SankeySpec): Pt[] => (nd.value > 0 ? column(nd.side ? s.x1 : s.x0, nd.y0 + s.bar.pitch * .4, nd.y1 - s.bar.pitch * .4, s.bar.pitch, true) : [])
+/**
+ * A node's bar: big sites on the ribbons' lattice rows inside its rows (the row nearest its middle for a node thinner
+ * than the pitch), so the bar's dots line up with the bands leaving it.
+ */
+export function nodeBar(nd: SankeyNode, s: SankeySpec): Pt[] {
+  if (!(nd.value > 0)) return []
+  const x = nd.side ? s.x1 : s.x0, k0 = Math.ceil((nd.y0 - s.top) / s.pitch - 1e-9), k1 = Math.floor((nd.y1 - s.top) / s.pitch + 1e-9)
+  if (k1 < k0) return [[x, s.top + Math.round(((nd.y0 + nd.y1) / 2 - s.top) / s.pitch) * s.pitch]]
+  return Array.from({ length: k1 - k0 + 1 }, (_, i): Pt => [x, s.top + (k0 + i) * s.pitch])
+}
 
 /** The node nearest to (x, y): the column on x's side of the middle, then the node whose rows are closest to y. */
 export function sankeyNodeAt(lay: SankeyLayout, s: SankeySpec, x: number, y: number): number {
