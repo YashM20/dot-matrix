@@ -115,9 +115,15 @@ export function linkDoc(p: LinkPayload, newId: () => string): EditorDoc {
 export const BEFORE_KEY = 'dot480.editor.before-link'
 type KVR = KV & Pick<Storage, 'removeItem'>
 const kvr = () => kvOf() as KVR | undefined
-/** Keep the canvas a link is about to replace (one slot: the newest). False when storage refused it (undo still has it). */
+/**
+ * Keep the canvas a link is about to replace (one slot: the newest; it stays until the next replacement). False when
+ * the copy would not open again (`validateDoc`: say, more frames than a document holds) or storage refused it; undo
+ * still has the canvas then, and the slot keeps what it held.
+ */
 export function stashCanvas(d: EditorDoc, link: string, kv = kvr()): boolean {
-  try { kv?.removeItem(`${BEFORE_KEY}.id`); kv?.setItem(BEFORE_KEY, JSON.stringify(d)); kv?.setItem(`${BEFORE_KEY}.id`, link); return !!kv } catch { return false }
+  let json: string
+  try { json = JSON.stringify(d); validateDoc(JSON.parse(json)) } catch { return false }
+  try { kv?.removeItem(`${BEFORE_KEY}.id`); kv?.setItem(BEFORE_KEY, json); kv?.setItem(`${BEFORE_KEY}.id`, link); return !!kv } catch { return false }
 }
 /** Whether BRING BACK MY CANVAS applies: a canvas is kept and `d` still holds frames of the link that replaced it. Cheap. */
 export function canBringBack(d: EditorDoc, kv = kvr()): boolean {
@@ -128,7 +134,6 @@ export function stashedCanvas(d: EditorDoc, kv = kvr()): EditorDoc | undefined {
   if (!canBringBack(d, kv)) return undefined
   try { return validateDoc(JSON.parse(kv?.getItem(BEFORE_KEY) ?? 'null')) } catch { return undefined }
 }
-export function dropStash(kv = kvr()) { try { kv?.removeItem(`${BEFORE_KEY}.id`); kv?.removeItem(BEFORE_KEY) } catch { /* ignore */ } }
 
 // ── lineage: the links this browser made or opened ─────────────────────────
 export const LINKS_KEY = 'dot480.editor.links'
@@ -181,6 +186,13 @@ function linkThumb(n: FamilyNode): (u: number, v: number) => number {
     const cx = Math.min(cols - 1, Math.floor(u * cols)), cy = Math.min(rows - 1, Math.floor(v * rows))
     return cy * cols + cx < k && edge(u * cols - cx, v * rows - cy) > .08 ? .9 : 0
   }
+}
+/** The graph's nodes as text, one line each with its parent (LINK LINEAGE's list under the graph: every node in it). */
+export function familyText(nodes: FamilyNode[]): { id: string; text: string }[] {
+  return nodes.map(n => ({
+    id: n.id,
+    text: `#${n.id} · ${'kind' in n ? `${n.name} · ${n.kind === 'frame' ? 'frame' : `${n.frames} frames`}` : 'not seen in this browser'}${n.parent ? ` · remix of #${n.parent}` : ' · the oldest known'}`,
+  }))
 }
 /** LINK LINEAGE as a graph (#31): the family of `id` laid out and drawn like the remix graph, `id` framed in the accent. */
 export function linkGraph(id: string, links: LinkRecord[]): { graph: Graph<FamilyNode>; layers: Layer[] } {

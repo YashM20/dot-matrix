@@ -13,7 +13,7 @@ import { commit, guardKey, historyOf, loadLocal, newId, redo, undo, validateCard
 import type { SharedProgram } from '../../lib/share'
 import { addFrame, addLayer, boundsOf, EDITOR_KEY, frameById, frameSize, loadSaved, presetCard, programCard, programSource, saveChecked, saveDoc, seedDoc, topDown, type EditorDoc, type EditorFrame, type Sel } from './doc'
 import { clampZ, fitCam, zoomCam, type Camera } from './input'
-import { dropStash, linkDoc, linkedFrames, openLinkIn, recordLink, stashCanvas, stashedCanvas, type LinkPayload } from './link'
+import { linkDoc, linkedFrames, openLinkIn, recordLink, stashCanvas, stashedCanvas, type LinkPayload } from './link'
 import { framesSel, validSel } from './select'
 
 export type Tool = 'move' | 'hand' | 'frame' | 'draw' | 'text' | 'code'
@@ -110,7 +110,10 @@ export interface EditorStore {
    * kept in this browser (`stashCanvas`) so BRING BACK MY CANVAS works after a reload too. Returns the frame ids.
    */
   replaceWithLink(p: LinkPayload): string[]
-  /** BRING BACK MY CANVAS: the canvas a document link replaced, back in one undo step. False when there is none. */
+  /**
+   * BRING BACK MY CANVAS: the canvas a document link replaced, back in one undo step. False when there is none. The
+   * kept copy stays (until the next replacement), so a reload before the autosave loses nothing.
+   */
   restoreCanvas(): boolean
   /** `openLink`, held until the visitor confirms. */
   stageLink(p: LinkPayload): PendingImport<string[] | string>
@@ -290,8 +293,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
     const d = stashedCanvas(get().h.present)
     if (!d) return false
     get().openDoc(d)
-    dropStash()
-    get().fit()
+    get().fit() // the copy stays until the next replacement overwrites it: a reload before the autosave still has it
     get().setNote('Your canvas is back. Undo opens the link\'s document again')
     return true
   },

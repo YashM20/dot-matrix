@@ -49,12 +49,15 @@ export interface Graph<E extends GraphEntry = Entry> { nodes: GraphNode<E>[]; gr
 /** Lay out a remix tree: one row per depth, children under their parent; at least `minCols` slots wide. */
 export function layoutGraph<E extends GraphEntry>(list: E[], minCols = 8): Graph<E> {
   const byId = new Map(list.map(e => [e.id, e]))
-  const depth = new Map<string, number>()
+  const depth = new Map<string, number>(), walking = new Set<string>()
+  // a parent already on the walk (a cycle: A's parent B, B's parent A) ends it, so that node sits at the top
   const depthOf = (e: E, guard = 0): number => {
     const known = depth.get(e.id)
     if (known !== undefined) return known
+    walking.add(e.id)
     const parent = e.parent ? byId.get(e.parent) : undefined
-    const d = parent && guard < 32 ? depthOf(parent, guard + 1) + 1 : 0
+    const d = parent && !walking.has(parent.id) && guard < 32 ? depthOf(parent, guard + 1) + 1 : 0
+    walking.delete(e.id)
     depth.set(e.id, d)
     return d
   }
@@ -70,7 +73,8 @@ export function layoutGraph<E extends GraphEntry>(list: E[], minCols = 8): Graph
   const slotCols = Math.max(minCols, ...rows.map(r => r.length)), slotRows = rows.length
   const nodes = new Map<string, GraphNode<E>>()
   rows.forEach((row, r) => row.forEach((e, i) => nodes.set(e.id, { entry: e, col: i, row: r })))
-  for (const n of nodes.values()) if (n.entry.parent) n.parent = nodes.get(n.entry.parent)
+  // only edges that go down a row: a cycle's back edge is dropped, every ordinary parent → child edge stays
+  for (const n of nodes.values()) { const p = n.entry.parent ? nodes.get(n.entry.parent) : undefined; if (p && p.row < n.row) n.parent = p }
   const grid = { cols: (slotCols * SLOT_W + PAD * 2) * K, rows: (slotRows * SLOT_H - (SLOT_H - THUMB) + PAD * 2 + 2) * K, pitch: 1.5 }
   return { nodes: [...nodes.values()], grid, slotCols, slotRows }
 }

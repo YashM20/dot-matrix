@@ -321,12 +321,16 @@ can be recovered from git at `c619dae`.
   link, the same `source`), one undo step, held from the autosave until they draw like a document from a file. The
   canvas it replaced is kept in `localStorage['dot480.editor.before-link']` (one slot, the newest; `.id` names the
   link), so DESIGN · FILE · BRING BACK MY CANVAS restores it after a reload too, while the canvas still holds that
-  link's frames. Add stays the default because SHARE and EXPORT · LINK already tell the sender that opening adds
+  link's frames. The copy stays until the next replacement overwrites it (a reload before the restored canvas
+  autosaves loses nothing), and a canvas that would not open again (`validateDoc`: say, past `MAX_FRAMES`) is not
+  kept: the note then promises only undo. Add stays the default because SHARE and EXPORT · LINK already tell the sender that opening adds
   frames, a document link can hold only some frames (LINK n FRAMES), and it never hides the visitor's own work.
 - **Lineage:** frames a link opened and then changed make a link whose `p` is that link's id. This browser keeps
   the links it made or opened (`localStorage['dot480.editor.links']`, the newest 40), and CODE · LINK LINEAGE draws
   the link's family as a graph (#31: `linkGraph`, the remix graph's layout and drawing through `treeLayers`; a frame
-  link is one frame, a document link its tiles, an id never seen here a dotted outline) with the chain listed under it. Programs work the same way through `parent` (`shareable` reads the frame's `program:<hash>`), and
+  link is one frame, a document link its tiles, an id never seen here a dotted outline) with the chain listed under it,
+  and every node of the graph listed with its parent. A cycle of parents (valid on the wire) loses its back edge in
+  `layoutGraph`. Checks: `scripts/editor/links.ts` (`pnpm verify` group `editor-links`). Programs work the same way through `parent` (`shareable` reads the frame's `program:<hash>`), and
   every program link made or opened goes into the remix gallery (`dot480.dots.gallery`) that CODE · REMIX draws.
 
 ## 8. What E0 built (this branch)

@@ -16,7 +16,7 @@ import { clearGallery, graphLayers, layoutGraph, loadGallery, nodeAt, type Entry
 import { DOTS_STYLE, sandboxedThumbs, userRemote } from '../dwitter/program'
 import { ProgramLikes } from '../likes/slot'
 import type { EditorFrame } from './doc'
-import { lineage, linkGraph, linkSource, loadLinks } from './link'
+import { familyText, lineage, linkGraph, linkSource, loadLinks } from './link'
 import { getEditor } from './store'
 import { Section } from './ui'
 
@@ -30,7 +30,7 @@ const remoteThumbs = sandboxedThumbs(thumbs, userRemote)
  * Compiler memoizes by what a callback reads, so a dependency the callback never reads would never refresh it.
  */
 const galleryAt = (_stamp: number) => loadGallery()
-const linksAt = (_stamp: number) => loadLinks()
+const linksAt = (_stamp: string) => loadLinks()
 
 /** The remix graph; `current` is the selected program's hash, `version` bumps when the gallery changed. */
 export function RemixGraph({ current, version = 0 }: { current?: string; version?: number }) {
@@ -76,10 +76,11 @@ export function RemixGraph({ current, version = 0 }: { current?: string; version
   </Section>
 }
 
-/** The frame / document links a frame came from (E5), as a graph (#31) with the chain listed under it. */
+/** The frame / document links a frame came from (E5), as a graph (#31) with the chain and every node listed under it. */
 export function LinkLineage({ f, version = 0 }: { f: EditorFrame; version?: number }) {
   const id = linkSource(f)
-  const links = useMemo(() => linksAt(version), [version])
+  // keyed by the frame's link too (read, not only listed: the React Compiler memoizes by what the callback reads)
+  const links = useMemo(() => linksAt(`${version}:${id ?? ''}`), [version, id])
   const chain = useMemo(() => (id ? lineage(id, links) : []), [id, links])
   const tree = useMemo(() => (id ? linkGraph(id, links) : undefined), [id, links])
   const theme = useThemeTokens(), ref = useRef<HTMLCanvasElement>(null)
@@ -97,5 +98,7 @@ export function LinkLineage({ f, version = 0 }: { f: EditorFrame; version?: numb
     {tree && <div className="ed-graph ed-graph--links"><canvas ref={ref} role="img" aria-label={`Link lineage: ${n} link${n === 1 ? '' : 's'}, listed below`} style={{ aspectRatio: `${tree.graph.grid.cols} / ${tree.graph.grid.rows}` }} /></div>}
     {chain.length ? <ol className="ed-lineage ed-lineage--list" aria-label="Link lineage">{chain.map((r, i) => <li key={r.id}>{i === 0 ? 'OPENED FROM' : 'REMIX OF'} <b>#{r.id}</b>{'name' in r ? ` · ${r.name} · ${r.kind === 'frame' ? 'frame' : `${r.frames} frames`}` : ' · not seen in this browser'}</li>)}</ol>
       : <p className="ed-hint">This frame was made here. Share it from EXPORT · LINK; a frame opened from a link and shared again records that link as its parent.</p>}
+    {/* the graph as text: every node in it with its parent (the chain above holds only the frame's ancestors) */}
+    {tree && n > 1 && <ul className="ed-lineage ed-lineage--list" aria-label="Every link in the graph">{familyText(tree.graph.nodes.map(x => x.entry)).map(r => <li key={r.id}>{r.text}</li>)}</ul>}
   </Section>
 }
