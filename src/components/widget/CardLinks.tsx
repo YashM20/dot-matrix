@@ -9,7 +9,8 @@ import { boardIds, boardLabel } from '../../widgets/manifest'
 import { boardCards, cardLinks, catalogCards } from '../../widgets/related'
 import { postForBoard, postPath } from '../../blog/posts'
 import { widgetPath } from '../../site/routes'
-import { SITE_NAME, widgetTitle } from '../../site/meta'
+import { SITE_NAME } from '../../site/meta'
+import { widgetTitle } from '../../site/widget-meta'
 
 /** A plain left click stays in the app; any other click (new tab, modifier) is the browser's. */
 const inApp = (go: () => void) => (e: MouseEvent) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) { e.preventDefault(); go() } }
