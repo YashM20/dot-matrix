@@ -129,6 +129,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'live-aurora': 'Drag or tap along the strip at the bottom to pick a 3-hour slot from the last three days, and the curtain eases to that Kp. The arrow keys step one slot at a time and End jumps back to now.',
   'mirror-camera': 'Tap the card to start your webcam and allow the camera when the browser asks. Your picture shows as halftone dots, bigger where it is brighter. Tap again to stop. Video stays on this device.',
   'mirror-shadow': 'Tap to start the webcam and your outline becomes a shadow on a lit wall. Move the pointer over the card, or tilt your phone, and the light and the shadow shift. Video stays on this device.',
+  'mirror-pond': 'Tap CAMERA, allow it, and move a hand: the water ripples where you move and the koi dart the way you swept. Tap MIC and clap to splash it. Tap the water to feed the koi.',
   'mirror-conduct': 'Wave the pointer fast from side to side to flip the word. Hover to scatter the dots and press to gather them. Tap the bottom plate for HAND mode, where your hand on camera steers every card on the page.',
   'xray-belt': 'Hold the belt to stop it and drag to move it under your finger. Tap a flagged item in its red box to clear it. Space or Enter stops and starts the belt, the arrow keys step it, and CLEAR clears the newest flag.',
   'optics-finder': 'Drag sideways to rack the focus until the two halves of the circle line up and the red dot lights. Tap, Space or Enter fires the shutter and moves to the next scene. The arrow keys focus too.',

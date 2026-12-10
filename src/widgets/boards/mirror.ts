@@ -13,6 +13,7 @@ import { LIVE_DOT, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetConte
 import type { Layer } from '../../engine/types'
 import { splitFlapText } from '../../engine/motion/text'
 import { handAt, handPath } from '../../vision/synthetic'
+import { mirrorPond } from './mirror-pond'
 
 const T = layoutFor(TILE)
 const N = TILE.cols - 1
@@ -352,6 +353,6 @@ export const mirrorConduct: WidgetPreset = {
   },
 }
 
-export const mirrorBoard: WidgetPreset[] = [mirrorCamera, mirrorShadow, mirrorConduct]
+export const mirrorBoard: WidgetPreset[] = [mirrorCamera, mirrorShadow, mirrorConduct, mirrorPond]
 /** The test portrait rasterized below the label row, optionally with deterministic sensor noise (tests, bench). */
 export const mirrorPortrait = (eyes = 1, noise = 0): Raster => portraitRaster(eyes, noise)

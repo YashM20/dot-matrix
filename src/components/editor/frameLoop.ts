@@ -6,6 +6,7 @@
 import { useEffect, useRef } from 'react'
 import { frameById, frameSize, pitchOf, type EditorFrame } from './doc'
 import { drawFrame, drawPaste, isAnimated, resolutionFor, whenLanded, type PasteCue } from './render'
+import { frameChannel, type FrameChannel } from './remote'
 import { selIds, type Guide } from './select'
 import { CUE_MS } from './phone'
 import { setEditor, getEditor, drew, type Camera } from './store'
@@ -14,13 +15,23 @@ import { reducedMotion } from '../../site/motion'
 
 /** Probe hooks (scripts/editor-browser.ts): draw stats, the selected frame id and every selected id. */
 /** Render stats for the browser probes. `tl`: the timeline t each frame last drew at while ANIMATE previews it, so a
- *  probe can wait for the scrubbed frame itself instead of sleeping. */
-declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number> } } }
+ *  probe can wait for the scrubbed frame itself instead of sleeping. `asked` / `landed`: frames asked of the sample
+ *  worker and frames it drew (#19). */
+declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number } } }
 
 // ── render registry: one entry per mounted frame canvas ──────────────────────────────────────────
 interface Drawn { card: EditorFrame['card']; theme: string; k: number; state?: string; tl: boolean; t: number }
-interface Entry { canvas: HTMLCanvasElement; drawn?: Drawn; dirty: boolean; last: number; pointer?: { x: number; y: number; down: boolean }; broke?: boolean }
+interface Entry { canvas: HTMLCanvasElement; drawn?: Drawn; dirty: boolean; last: number; pointer?: { x: number; y: number; down: boolean }; broke?: boolean; remote: FrameChannel }
 const entries = new Map<string, Entry>()
+/**
+ * Frames (not hidden) a document needs before its frames go to the sample worker (#19). Below it the main thread draws
+ * them as before: a few frames are cheap here, and the worker would start, load the studio and its boards and sample on
+ * a thread of its own beside the IR sandbox's. On a 2-core machine that can push a cold program batch past its 50 ms
+ * frame budget: the ir-worker probe saw plasma paused on #636 with the 4-frame seed document.
+ */
+export const WORKER_MIN_FRAMES = 8
+/** The running loop's stats (the probes read them as `window.__editor`); worker frames count into them as they land. */
+let liveStats: { asked?: number; landed?: number } = {}
 export const markDirty = (id: string) => { const e = entries.get(id); if (e) e.dirty = true }
 whenLanded(markDirty) // program values from the IR sandbox worker landed: draw the frame with them
 /** The pointer (in card cells) for the frame under it, if that card reads `pointer`; every other frame loses it. */
@@ -35,8 +46,10 @@ const animates = (c: EditorFrame['card']) => { try { return isAnimated(c) } catc
 
 /** A frame's canvas joins the registry while it is mounted (Canvas.tsx `FrameView`); the cleanup takes it out. */
 export function registerFrame(id: string, canvas: HTMLCanvasElement): () => void {
-  entries.set(id, { canvas, dirty: true, last: 0 })
-  return () => { entries.delete(id) }
+  // a worker frame on the canvas counts as drawn (autosave may write it); a refused one draws here next tick
+  const remote = frameChannel(canvas, () => { liveStats.landed = (liveStats.landed ?? 0) + 1; drew(id) }, () => markDirty(id))
+  entries.set(id, { canvas, dirty: true, last: 0, remote })
+  return () => { remote.dispose(); entries.delete(id) }
 }
 
 /** `fn()`, or `fallback` when it throws. Outside the component: the compiler can't yet lower the render loop's try/catch. */
@@ -61,7 +74,8 @@ export function useFrameLoop(phone: boolean) {
   useEffect(() => {
     let raf = 0, lastCam: Camera | undefined, lastVp = '', lastPublish = 0, lastTick = performance.now()
     const wall0 = performance.now(), still = reducedMotion()
-    const stats: NonNullable<Window["__editor"]> = { frames: 0, drawn: 0, maxMs: 0, lastMs: 0, tl: {} }
+    const stats: NonNullable<Window["__editor"]> = { frames: 0, drawn: 0, maxMs: 0, lastMs: 0, tl: {}, asked: 0, landed: 0 }
+    liveStats = stats
     if (TEST_HOOKS) window.__editor = stats
     const step = (now: number) => {
       raf = requestAnimationFrame(step)
@@ -75,6 +89,8 @@ export function useFrameLoop(phone: boolean) {
       }
       // each frame through `guarded` (a module function): the compiler can't yet lower this loop's try/catch in place
       let budget = 0
+      // the selected frames draw here, so an edit shows this tick; the others may go to the sample worker (#19)
+      const picked = new Set([s.sel.frame, ...selIds(s.sel)]), many = d.frames.filter(f => !f.hidden).length >= WORKER_MIN_FRAMES
       for (const f of d.frames) budget += guarded(() => {
         const e = entries.get(f.id)
         if (f.hidden) drew(f.id) // a hidden frame never draws: nothing to wait for
@@ -85,7 +101,15 @@ export function useFrameLoop(phone: boolean) {
         const t = tl ? s.play.t : anim ? (now - wall0) / 1000 : 0, state = s.preview[f.id], p = e.drawn
         const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > 33)
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
-        const { ms, error, pending, stale } = tryDraw(e.canvas, f, k, { timeline: tl, t, state, pointer: e.pointer }, tl ? s.play.playing : anim)
+        const o = { timeline: tl, t, state, pointer: e.pointer }
+        // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
+        if (many && p && !tl && !picked.has(f.id) && e.remote.ask(f, k, o)) {
+          stats.asked!++; delete stats.tl![f.id]
+          e.drawn = { card: f.card, theme: f.theme, k, state, tl, t }; e.dirty = false; e.last = now
+          return 0
+        }
+        e.remote.local()
+        const { ms, error, pending, stale } = tryDraw(e.canvas, f, k, o, tl ? s.play.playing : anim)
         // a frame that breaks draws empty and says so once; one that drew may be autosaved (an import is held until then)
         if (error === undefined) { e.broke = false; if (!pending) drew(f.id) } else if (!e.broke) { e.broke = true; s.setNote(`frame "${f.card.name}" could not be drawn: ${error.slice(0, 120)}`) }
         stats.lastMs = ms; stats.maxMs = Math.max(stats.maxMs, ms); stats.drawn++
