@@ -133,26 +133,27 @@ function useOnScreen(ref: RefObject<Element | null>, enabled: boolean, onLeave?:
   return onScreen
 }
 
-/** Backing-store px per logical grid px: CSS upscale × devicePixelRatio, re-measured on resize and DPR change (zoom, monitor swap). */
+/** Backing-store px per logical grid px: CSS upscale × devicePixelRatio, re-measured via ResizeObserver without forced reflow on mount. */
 function useBackingScale(ref: RefObject<HTMLCanvasElement | null>, enabled: boolean, width: number): number {
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useState(() => Math.min(MAX_BACKING_SCALE, Math.max(1, Math.round((typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1) * 4) / 4)))
   useEffect(() => {
     const canvas = ref.current
     if (!enabled || !canvas) return
     let mql: MediaQueryList | undefined
-    function measure() {
-      const css = canvas!.clientWidth / width || 1
-      setScale(Math.min(MAX_BACKING_SCALE, Math.max(1, Math.round(css * (window.devicePixelRatio || 1) * 4) / 4)))
+    function apply(cssWidth: number) {
+      const css = cssWidth / width || 1
+      const next = Math.min(MAX_BACKING_SCALE, Math.max(1, Math.round(css * (window.devicePixelRatio || 1) * 4) / 4))
+      setScale(prev => (prev === next ? prev : next))
     }
     function watchDpr() {
       mql?.removeEventListener('change', onDprChange)
       mql = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
       mql.addEventListener('change', onDprChange)
     }
-    function onDprChange() { measure(); watchDpr() }
-    const ro = new ResizeObserver(measure)
+    function onDprChange() { apply(canvas!.clientWidth); watchDpr() }
+    const ro = new ResizeObserver(entries => { const w = entries[0]?.contentRect.width; if (w) apply(w) })
     ro.observe(canvas)
-    watchDpr(); measure()
+    watchDpr()
     return () => { ro.disconnect(); mql?.removeEventListener('change', onDprChange) }
   }, [ref, enabled, width])
   return scale

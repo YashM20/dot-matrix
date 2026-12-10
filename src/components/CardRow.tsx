@@ -12,8 +12,8 @@
  * A card a recent release added or reworked shows NEW or UPDATED on the left (#498, src/widgets/fresh.ts), and its
  * actions say it after the name ("Open Crest, new").
  */
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
-import { useMenuButton } from '../hooks/useMenuButton'
+import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useMenuPanel, warmMenuWiring, type MenuOpen } from '../hooks/useMenuButton'
 import { useRoving } from '../hooks/useRoving'
 import type { CardAction } from './xray/store'
 import { cardActs, type CardActs } from './cardActs'
@@ -42,11 +42,26 @@ const MORE: [CardAction, string][] = [['png', 'Download PNG'], ['wallpaper', 'Ma
 const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 /** The row's actions: OPEN, LINK, MORE and (ALL) the board link; not MORE's menu items or the name (OPEN repeats it). */
 const ACTS = ':scope > a, :scope > button, :scope > .dot-card-row-meta a:not(.dot-card-row-name)'
+const ICON_OPEN = <OpenIcon />, ICON_LINK = <LinkIcon />, ICON_COPIED = <CopiedIcon />, ICON_MORE = <MoreIcon />
+
+/** Mounted only while this card's MORE menu is open: keeps 287 closed rows on ALL free of menu effects and placement refs. */
+function CardRowMenu({ id, name, open, btn, own, onPick, onClose }: {
+  id: string; name: string; open: Exclude<MenuOpen, false>; btn: RefObject<HTMLButtonElement | null>
+  own: CardActs | null; onPick: (a: CardAction) => void; onClose: (focus?: boolean) => void
+}) {
+  const menu = useMenuPanel(open, btn, onClose, id)
+  const items = MORE.filter(([a]) => (a === 'link' ? !own : own) && (a !== 'how' || own?.xray) && (a !== 'remix' || own?.make))
+  return <div {...menu} className="dot-card-menu" aria-label={`${name}: more`}>
+    {items.map(([a, label]) => a === 'how'
+      ? <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitemcheckbox" aria-checked={!!own?.xrOn} onClick={() => onPick(a)}>{label}</button>
+      : <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitem" data-act={a} onClick={() => onPick(a)}>{label}</button>)}
+  </div>
+}
 
 export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
-  // the menu (`useMenuButton`, #352), with the card's actions as they were when it opened (null: not mounted)
-  const m = useMenuButton(), opened = !!m.open
+  const [menuOpen, setMenuOpen] = useState<MenuOpen>(false), opened = !!menuOpen
   const [own, setOwn] = useState<CardActs | null>(null)
+  const menuId = useId()
   // LINK's confirmation: for as long as the site's "link copied" toast stays up (2.4 s), LINK's tooltip says "Copied"
   // and its icon is a check. It follows this click's own outcome; the toast (a polite live region) says it for screen
   // readers, and a copy that fails toasts "copy failed" with the link while LINK stays as it was
@@ -56,12 +71,12 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
     const t = window.setTimeout(() => setCopied(0), 2400)
     return () => window.clearTimeout(t)
   }, [copied])
-  const row = useRef<HTMLDivElement>(null)
-  // the one Tab stop: set on the elements themselves (no tabIndex prop), since the board link comes in through `meta`
-  const stops = () => [...(row.current?.querySelectorAll<HTMLElement>(ACTS) ?? [])]
-  const stopOn = (to: EventTarget | null) => { for (const el of stops()) el.tabIndex = el === to ? 0 : -1 }
-  useLayoutEffect(() => { stopOn(row.current?.querySelector('.dot-card-row-open') ?? null) }, [])
-  const onFocus = (e: FocusEvent<HTMLDivElement>) => { if (stops().includes(e.target)) stopOn(e.target) }
+  const row = useRef<HTMLDivElement>(null), moreBtn = useRef<HTMLButtonElement>(null)
+  // initial tabIndex is declared in JSX (OPEN = 0, others = -1), avoiding 287 useLayoutEffect DOM queries on ALL mount
+  const onFocus = (e: FocusEvent<HTMLDivElement>) => {
+    const stops = [...(row.current?.querySelectorAll<HTMLElement>(ACTS) ?? [])]
+    if (stops.includes(e.target)) for (const el of stops) el.tabIndex = el === e.target ? 0 : -1
+  }
   const onKey = useRoving({ items: ACTS })
   // the card in the same slot (the row's previous sibling), and its actions once it is mounted
   const acts = () => cardActs(row.current?.parentElement?.querySelector<HTMLElement>(':scope > [data-xr-key]')?.dataset.xrKey)
@@ -73,23 +88,25 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
     if (!plain(e)) return
     if (onOpen) { e.preventDefault(); onOpen(id) } else if (acts()) { e.preventDefault(); run('open') }
   }
-  // X-ray only while its flag is on, REMIX only while `make` is; PNG and REMIX need the mounted card
+  const closeMenu = (focus = true) => { setMenuOpen(false); if (focus) moreBtn.current?.focus({ preventScroll: true }) }
+  const openMenu = (mode: Exclude<MenuOpen, false>) => { setOwn(acts() ?? null); setMenuOpen(mode) }
+  const onMoreKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault(); e.stopPropagation()
+    openMenu(e.key === 'ArrowUp' ? 'last' : 'first')
+  }
   const tag = cardTag(id), said = tag ? `${name}, ${TAG_TEXT[tag].toLowerCase()}` : name
-  const items = MORE.filter(([a]) => (a === 'link' ? !own : own) && (a !== 'how' || own?.xray) && (a !== 'remix' || own?.make))
-  const pick = (a: CardAction) => () => { m.close(); run(a) }
+  const pick = (a: CardAction) => { closeMenu(true); run(a) }
   return <div ref={row} className={`dot-card-row${opened ? ' open' : ''}`} role="toolbar" aria-label={`${said}: actions`} onFocus={onFocus} onKeyDown={onKey}>
     {/* the name: a link for crawlers and the pointer, out of the Tab order and hidden from screen readers (OPEN says it); a
         press never focuses it (a focused aria-hidden node would be read with no name) */}
     <p className="dot-card-row-meta"><a className="dot-card-row-name" href={href} tabIndex={-1} aria-hidden="true" onMouseDown={e => e.preventDefault()} onClick={open}>{name}</a>{meta}{tag && <CardTagMark tag={tag} />}</p>
-    <a className="dot-card-row-open" href={href} aria-label={`Open ${said}`} data-tip="Open" onClick={open}><OpenIcon /></a>
-    <button type="button" className={`dot-card-row-link${copied ? ' copied' : ''}`} aria-label={`Copy link to ${name}`} data-tip={copied ? 'Copied' : 'Copy link'}
-      onClick={() => run('link')}>{copied ? <CopiedIcon /> : <LinkIcon />}</button>
-    <button {...m.button} type="button" className="dot-card-row-more" aria-label={`More for ${name}`} data-tip={opened ? undefined : 'More'}
-      onClick={() => { if (!opened) setOwn(acts() ?? null); m.toggle() }}><MoreIcon /></button>
-    {opened && <div {...m.menu} className="dot-card-menu" aria-label={`${name}: more`}>
-      {items.map(([a, label]) => a === 'how'
-        ? <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitemcheckbox" aria-checked={!!own?.xrOn} onClick={pick(a)}>{label}</button>
-        : <button key={a} type="button" className="menu-row" tabIndex={-1} role="menuitem" data-act={a} onClick={pick(a)}>{label}</button>)}
-    </div>}
+    <a className="dot-card-row-open" href={href} tabIndex={0} aria-label={`Open ${said}`} data-tip="Open" onClick={open}>{ICON_OPEN}</a>
+    <button type="button" className={`dot-card-row-link${copied ? ' copied' : ''}`} tabIndex={-1} aria-label={`Copy link to ${name}`} data-tip={copied ? 'Copied' : 'Copy link'}
+      onClick={() => run('link')}>{copied ? ICON_COPIED : ICON_LINK}</button>
+    <button ref={moreBtn} type="button" className="dot-card-row-more" tabIndex={-1} aria-haspopup="menu" aria-expanded={opened} aria-controls={opened ? menuId : undefined}
+      aria-label={`More for ${name}`} data-tip={opened ? undefined : 'More'} onKeyDown={onMoreKey} onPointerEnter={warmMenuWiring} onFocus={warmMenuWiring} onPointerDown={warmMenuWiring}
+      onClick={() => { if (opened) setMenuOpen(false); else openMenu('first') }}>{ICON_MORE}</button>
+    {menuOpen && <CardRowMenu id={menuId} name={name} open={menuOpen} btn={moreBtn} own={own} onPick={pick} onClose={closeMenu} />}
   </div>
 }

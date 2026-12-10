@@ -3,7 +3,7 @@
  * layout: the title and intro in the hero, a section per `##` with a dot title, live cards as the essay's figures,
  * the essay's own figures for the diagram and interactive notes it has (`./figures.tsx`), code with COPY.
  */
-import { Fragment, Suspense, use, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, Suspense, use, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePublishSections } from '../site/bar/sections'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { Figure } from '../essay/ui/Lazy'
@@ -71,24 +71,36 @@ function Table({ b }: { b: TableBlock }) {
   )
 }
 
-/** A code snippet: monospace, scrolls sideways on its own, and a COPY button (the editor's clipboard helper, §8.4). */
+/** A code snippet: monospace, scrolls sideways on its own, and a COPY button (the editor's clipboard helper, §8.4).
+ *  Syntax highlighting waits until the block approaches the viewport so off-screen code costs zero tokenising or extra
+ *  spans during initial post load (zero CLS: the plain monospace text has identical line geometry). */
 function Code({ lang, text }: { lang: string; text: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined')
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (near) return
+    const el = box.current
+    if (!el) return
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { setNear(true); io.disconnect() } }, { rootMargin: '400px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
   useEffect(() => {
     if (state === 'idle') return
     const t = window.setTimeout(() => setState('idle'), 1800)
     return () => window.clearTimeout(t)
   }, [state])
   const copy = async () => setState(await copyText(text))
-  // tokenised once per block; plain runs stay text nodes, so a long snippet costs a few hundred spans at most
-  const tokens = useMemo(() => highlight(text, lang), [text, lang])
+  // tokenised once per block when near the viewport; plain runs stay text nodes
+  const tokens = useMemo(() => (near ? highlight(text, lang) : null), [near, text, lang])
   return (
-    <div className="post-code">
+    <div ref={box} className="post-code">
       <div className="post-code-bar">
         <span>{lang ? lang.toUpperCase() : 'TEXT'}</span>
         <button type="button" onClick={copy} aria-live="polite">{state === 'copied' ? 'COPIED' : state === 'failed' ? 'SELECT TO COPY' : 'COPY'}</button>
       </div>
-      <pre tabIndex={0}><code className="hl">{tokens.map((t, i) => (t.k ? <span key={i} className={`hl-${t.k}`}>{t.s}</span> : t.s))}</code></pre>
+      <pre tabIndex={0}><code className="hl">{tokens ? tokens.map((t, i) => (t.k ? <span key={i} className={`hl-${t.k}`}>{t.s}</span> : t.s)) : text}</code></pre>
     </div>
   )
 }

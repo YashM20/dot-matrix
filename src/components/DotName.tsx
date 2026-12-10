@@ -5,7 +5,7 @@
  * its box (a ResizeObserver on the parent), so a long name on a phone takes two lines instead of overflowing. The
  * canvas is decoration (`aria-hidden`): the heading around it carries the name as text.
  */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DotCanvas } from './DotCanvas'
 import type { DotStyle, GridConfig } from '../engine/types'
 import { textAt, textSize } from '../engine/layout'
@@ -30,12 +30,15 @@ export function BoardTitle({ title, id }: { title: string; id?: string }) {
 export function DotName({ text, pitch = 3, className = '' }: { text: string; pitch?: number; className?: string }) {
   const box = useRef<HTMLSpanElement>(null)
   const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
+  // ResizeObserver delivers contentRect.width after layout and before paint without forcing a synchronous reflow (#683 / Lighthouse)
+  useEffect(() => {
     const el = box.current?.parentElement
-    if (!el) return
-    const measure = () => setWidth(el.clientWidth)
-    const ro = new ResizeObserver(measure)
-    ro.observe(el); measure()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(entries => {
+      const w = Math.round(entries[0]?.contentRect.width ?? 0)
+      if (w > 0) setWidth(prev => (prev === w ? prev : w))
+    })
+    ro.observe(el)
     return () => ro.disconnect()
   }, [])
   const theme = useThemeTokens()

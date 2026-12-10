@@ -52,17 +52,23 @@ function Card({ row, tick }: { row: Row; tick: number }) {
   return preset ? <DotWidget type={preset.id} preset={preset} tick={preset.clock ? tick : undefined} enter={ENTER} /> : <Ghost />
 }
 
-/** Slots whose row (CardRow) is built with the first render: more than any screen shows above the fold. */
-const FIRST = 24
-/** Rows added per batch after that, one transition each, until every slot has its row. */
-const STEP = 24
-/** How many slots have their row so far: `FIRST`, then `STEP` more after each commit until `total`. A transition
- * yields to the browser while it renders, and the next batch waits for a new task, so no batch blocks input for long. */
+/** Slots whose row (CardRow) is built with the first render: covers above the fold on desktop and mobile. */
+const FIRST = 16
+/** Off-screen rows hydrated per idle slice (lightweight closed CardRows keep each slice well under the 50 ms long-task bar). */
+const STEP = 32
+/** How many slots have their row so far: `FIRST`, then `STEP` more on idle slices until `total`. Visible slots (`live`)
+ * always get their row immediately even before background hydration reaches them. */
 function useRowLimit(total: number) {
   const [limit, setLimit] = useState(FIRST)
   useEffect(() => {
     if (limit >= total) return
-    const id = window.setTimeout(() => startTransition(() => setLimit(l => l + STEP)), 0)
+    const w = window as Window & { requestIdleCallback?: Window['requestIdleCallback'] }
+    const bump = () => startTransition(() => setLimit(l => l + STEP))
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(bump, { timeout: 80 })
+      return () => w.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(bump, 16)
     return () => window.clearTimeout(id)
   }, [limit, total])
   return limit
@@ -89,7 +95,7 @@ const Slot = memo(function Slot({ row: r, live, full, tick, slot, onBoard, onOpe
     {live ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} /></Suspense></LoadBoundary> : <Ghost />}
     {full
       ? <CardRow id={r.slug} name={r.name} href={cardPath(r.slug)} onOpen={onOpen}
-        meta={<a href={`/${r.board}/`} className="browse-board" onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
+        meta={<a href={`/${r.board}/`} className="browse-board" tabIndex={-1} onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
           <span className="sr-only">{r.name} is on the board </span>{boardLabel(r.board)}</a>} />
       : <div className="dot-card-row" aria-hidden="true" />}
   </li>
@@ -147,7 +153,7 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     {rows.length
       ? <ul className="browse-grid" data-density="standard" aria-labelledby={titleId}>
         {rows.map((r, i) => { const live = mounted.has(r.slug)
-          return <Slot key={r.slug} row={r} live={live} full={i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
+          return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>
       : <div className="browse-empty"><p>No card matches these filters.</p><button type="button" className="browse-clear" onClick={clear}>CLEAR THE FILTERS</button></div>}
   </section>
