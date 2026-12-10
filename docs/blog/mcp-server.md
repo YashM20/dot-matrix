@@ -36,7 +36,8 @@ claude mcp add --transport http --scope user dot-matrix https://matrix.reactopia
 1. Open Plugins (chatgpt.com/plugins) and choose +, then Add custom MCP server.
 2. Name it `Matrix` and paste the address under Connection. Set authentication to none.
 3. Tick the box that you understand, then choose Create as a plugin.
-4. In a chat, type @ and pick Matrix for the message that needs it.
+4. Open the new plugin from your plugins and install it.
+5. In a chat, type @ and pick Matrix for the message that needs it.
 
 OpenAI's help page lists this for Business, Enterprise and Edu workspaces, on the web only. On Business, only admins and owners can add one.
 
@@ -171,7 +172,7 @@ The server keeps nothing you send it. It counts calls per network under a keyed 
 
 ## Run it on your own computer
 
-The server is in the repository's `mcp/` folder. A local copy has no limits, renders up to 4×, refines up to 12 rounds, and adds two tools: `record_verdict`, which keeps your likes and kills of cards to rank new ones, and `push_to_device`, which sends a frame to a display on your own network.
+The server is in the repository's `mcp/` folder. A local copy has no limits, renders up to 4×, refines up to 12 rounds, and adds two tools: `record_verdict`, which keeps your likes and kills of cards to rank new ones, and `push_to_device`, which sends a frame to a local address on your computer (such as `http://127.0.0.1:8080/frame`) or writes it to a folder. It refuses any other address, so a display elsewhere on your network needs a small relay on your computer.
 
 ```sh
 git clone https://github.com/YashM20/dot-matrix
