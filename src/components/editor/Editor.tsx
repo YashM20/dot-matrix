@@ -230,7 +230,7 @@ function SelBar() {
 // ── keyboard ───────────────────────────────────────────────────────────────
 const EDITOR_KEYS: [string, string][] = [
   ['V', 'move / select'], ['H · hold Space', 'hand (pan)'], ['F', 'frame: drag out a new card'], ['B', 'draw dots'], ['E', 'eraser'], ['[ ]', 'brush size'],
-  ['T', 'text: click a frame, then type on the canvas'], ['Enter · double-click a text layer', 'type into it on the canvas (Enter finishes, Esc cancels)'], ['I · Alt-click (draw)', 'eyedropper: take the ink of a painted dot'], ['C', 'code: add a Field IR layer'], ['Esc', 'back to move · select the parent · deselect'], ['Enter / Shift+Enter', 'into the frame\'s layers / up to the group or the frame'],
+  ['T', 'text: click a frame, then type on the canvas'], ['Enter · double-click a text layer', 'type into it on the canvas (a double-click selects a word; Enter adds a line, Ctrl+Enter finishes, Esc cancels)'], ['I · Alt-click (draw)', 'eyedropper: take the ink of a painted dot'], ['C', 'code: add a Field IR layer'], ['Esc', 'back to move · select the parent · deselect'], ['Enter / Shift+Enter', 'into the frame\'s layers / up to the group or the frame'],
   ['Shift-click · drag on empty canvas', 'add to the selection · marquee (Shift adds)'], ['Ctrl-drag on a frame', 'marquee its layers'], ['Ctrl+A', 'select all (frames, or the frame\'s layers)'],
   ['Ctrl+Z · Ctrl+Shift+Z / Ctrl+Y', 'undo · redo'], ['Delete', 'delete the selection'], ['Ctrl+D · Alt-drag', 'duplicate'],
   ['Ctrl+C · Ctrl+X · Ctrl+V', 'copy · cut · paste (any tab of this browser; the system clipboard as JSON)'], ['Ctrl+G · Ctrl+Shift+G', 'group layers · ungroup'], ['Ctrl+Shift+L', 'lock / unlock'],

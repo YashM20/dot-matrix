@@ -327,6 +327,13 @@ export const useEditor = create<EditorStore>((set, get) => ({
  * take only actions from it: they never change, and the compiler may keep a render's call for the next one.
  */
 export const getEditor = () => useEditor.getState()
+/**
+ * Undo histories (`h.past`) that answering a link's prompt made (KEEP, ADD FRAMES, OPEN AS NEW DOCUMENT): opening a
+ * link is not the visitor's own edit, so the first-visit tip (FirstHint) stays (#629).
+ */
+const linkSteps = new WeakSet<object>()
+export const markLinkStep = () => { linkSteps.add(useEditor.getState().h.past) }
+export const isLinkStep = (past: object) => linkSteps.has(past)
 export const setEditor = (patch: Partial<EditorStore>) => useEditor.setState(patch)
 
 /** Bring a frame into view if it is (mostly) off screen; zooms out if it does not fit. */

@@ -5,12 +5,15 @@
  *  - the tip shows above the canvas and covers no frame or frame name, at 1024×768 and on a phone (390×844, touch);
  *  - its × is a muted icon button in the tab order; Enter on it hides the tip, the frames stay put, and a reload
  *    doesn't bring it back;
- *  - with the tip back (its key cleared), dragging a frame by its name moves the frame (mouse and touch) and, being
- *    the first edit, hides the tip for good; the frame stays where it was dropped.
+ *  - with the tip back (its key cleared), keeping a shared frame link from its prompt is not an edit: the tip stays (#33);
+ *  - dragging a frame by its name moves the frame (mouse and touch) and, being the first edit, hides the tip for
+ *    good; the frame stays where it was dropped.
  */
 import { join } from 'node:path'
 import { launch, sleep, type Page } from '../lib/cdp'
 import { base, check, helpers, out, type Rect } from './shared'
+import { seedDoc } from '../../src/components/editor/doc'
+import { encodeLink, linkPayload, type LinkPayload } from '../../src/components/editor/link'
 
 const HINT_KEY = 'dot480:make-hint'
 /** Installed before every page load in the other passes: they start with the tip already gone. */
@@ -67,6 +70,14 @@ export async function firstVisit() {
     check('Enter on the tip\'s × hides it and remembers that; the frames stay where they were on screen', gone && await stored(p) === 'off' && same(r0, r1), JSON.stringify({ gone, r0, r1 }))
     await sleep(700); await p.cdp('Page.reload'); await p.waitFor(`document.querySelectorAll('.ed-frame').length >= 3`, 60000); await sleep(800)
     check('after a reload the tip stays gone', !(await p.js<boolean>(tipShown)))
+
+    // ── answering a shared link's prompt is not the visitor's edit: KEEP adds the frame and the tip stays (#33)
+    await reset(p)
+    const seed = seedDoc(), frameLink = `${base}?make&d=${await encodeLink(linkPayload(seed, [seed.frames[0].id]) as LinkPayload)}`
+    const kept = await h.keep(frameLink, `document.querySelectorAll('.ed-frame').length >= 4`); await sleep(800)
+    const tipStays = await p.js<boolean>(tipShown), notOff = await stored(p) !== 'off'
+    check('keeping a shared frame link from its prompt is not an edit: the frame comes in and the first-visit tip stays', kept && tipStays && notOff, JSON.stringify({ kept, tipStays, notOff }))
+    await h.go(`${base}?make`, `document.querySelectorAll('.ed-frame').length >= 3`)
 
     // ── the first edit hides it: drag a frame by its name (the tip's first line)
     const back = await reset(p); await sleep(800)
