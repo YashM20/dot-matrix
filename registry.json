@@ -233,6 +233,11 @@
           "target": "lib/matrix/widgets/boards/components-kit.ts"
         },
         {
+          "path": "src/widgets/boards/components-pickers.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-pickers.ts"
+        },
+        {
           "path": "src/widgets/boards/components.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/boards/components.ts"

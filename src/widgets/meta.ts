@@ -286,6 +286,9 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'ui-text-field': ['A text field with a blinking cursor and a character count.', 'ui input control'],
   'ui-chips': ['Filter chips to switch on and off.', 'ui chips control'],
   'ui-toast': ['Toast notifications you can dismiss.', 'ui toast control'],
+  'ui-range': ['A range slider with two thumbs for a price filter.', 'ui slider range control'],
+  'ui-select': ['A select menu that opens a list of speed units.', 'ui select menu control'],
+  'ui-date': ['A date picker with a month grid.', 'ui date calendar control'],
   // type: variable dot type
   'type-axes': ['A variable dot typeface: change weight, width and roundness.', 'type font control'],
   'type-morph': ['One word morphing into another.', 'type morph animated'],

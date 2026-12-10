@@ -85,6 +85,8 @@ export interface DragStart {
   angle: number
   /** Crank: running, unquantized value (clamped, so reversing at a stop responds at once). */
   raw: number
+  /** The card's data at press, for a `map` that reads another control's value. */
+  data: Readonly<Record<string, number>>
 }
 
 /** Data key of the vertical axis of an `xy` control. */
@@ -100,7 +102,7 @@ const read = (c: Control, data: Record<string, number>, key: string) => {
 /** Start a drag (press) at (x, y) with the current data. */
 export function beginDrag(c: Control, x: number, y: number, data: Record<string, number>): DragStart {
   const value = read(c, data, c.key), m = centre(c)
-  return { x, y, value, valueY: c.kind === 'xy' ? read(c, data, keyYOf(c)) : 0, angle: Math.atan2(y - m.y, x - m.x), raw: value }
+  return { x, y, value, valueY: c.kind === 'xy' ? read(c, data, keyYOf(c)) : 0, angle: Math.atan2(y - m.y, x - m.x), raw: value, data }
 }
 
 /**
@@ -119,7 +121,7 @@ export function dragValue(c: Control, start: DragStart, pointer: CellPoint): Con
   const { min, max, step } = controlRange(c), [col, row, w, h] = c.box
   const span = Number.isFinite(max - min) ? max - min : 1
   const vertical = c.orientation === 'vertical'
-  if (c.map && c.kind !== 'xy') return { [c.key]: settle(c, c.map(pointer.x, pointer.y, start.value)) }
+  if (c.map && c.kind !== 'xy') return { [c.key]: settle(c, c.map(pointer.x, pointer.y, start.value, start.data)) }
   switch (c.kind) {
     case 'slider': {
       const f = vertical ? (row + h - pointer.y) / (h || 1) : (pointer.x - col) / (w || 1)
