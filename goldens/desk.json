@@ -36,6 +36,18 @@
     "hash": "c4653ec1",
     "dots": 792
    }
+  },
+  "desk-typewriter": {
+   "t=0": {
+    "style": "squircle:2.30",
+    "hash": "855d55d5",
+    "dots": 2169
+   },
+   "t=1.3": {
+    "style": "squircle:2.30",
+    "hash": "aea06797",
+    "dots": 2271
+   }
   }
  }
 }
