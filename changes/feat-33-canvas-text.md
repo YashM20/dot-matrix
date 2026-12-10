@@ -1,0 +1,2 @@
+visitor: In MAKE, a double-click on text now selects just the word under it, Enter starts a new line while you type, and an arc has a handle to move where it starts.
+engineering: On-canvas editing gaps from #33: word selection (wordAt, charAt), text layers of several lines set line by line through textAt / T.big 10 card rows apart (studio/textLines.ts, a textarea for typing in place, Ctrl+Enter finishes), the arc start handle in whole site steps, and the first-visit tip now stays when a visitor keeps a shared link from its prompt; checks in scripts/editor/text.ts.
