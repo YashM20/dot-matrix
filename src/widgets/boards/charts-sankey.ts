@@ -1,7 +1,7 @@
 /**
  * CHARTS · SANKEY (#674): a household's energy for one month, January against July, as a Sankey flow chart. Three
  * sources on the left (solar, the grid, gas), four uses on the right (heating, hot water, the house, an electric car),
- * one ribbon per flow, as wide as its kWh, drawn as an even band of dot rows. Pulses travel along every ribbon, one
+ * one ribbon per flow, as wide as its kWh, drawn as a filled band of card dots. Pulses travel along every ribbon, one
  * per 150 kWh, so the big flows carry more. Node values are sums of the flows, so the two columns always add up (1200 kWh in January, 630 in
  * July: `FLOWS` in ./charts-data.ts).
  *
@@ -19,14 +19,13 @@ import { chartCard, type View } from './charts-kit'
 
 export const NODES = [...SOURCES, ...USES]
 /**
- * Bars at columns 32 and 110 (24 dot columns of 3 cells between the ribbons' ends), names outside them (5 letters
- * fit: SOLAR ends at column 28, WATER at 142). The use
- * column (four nodes, three gaps) fills rows 52 … 140 at January's 1200 kWh, so `k` is the same for both months and
+ * Bars at columns 31–32 and 110–111 (the ribbons fill columns 35 … 107 between them), names outside them (5 letters
+ * fit: SOLAR ends at column 28, WATER at 142). The use column (four nodes, three gaps) fills rows 52 … 140 at January's 1200 kWh, so `k` is the same for both months and
  * July's thinner ribbons are honestly thinner.
  */
 export const SANKEY: SankeySpec = {
   x0: 32, x1: 110, inset: 3, top: 52, base: 140, gap: 7, k: (88 - 3 * 7) / 1200,
-  pitch: 3, fillSize: 1.3, bar: { size: 2.2 }, dot: { size: 1.3, speed: 12, every: 150 },
+  band: { size: 1, min: 1.6, full: .6, drop: .25, edge: .5, gap: 1 }, bar: { size: 1, cols: 2 }, dot: { len: 3, speed: 12, every: 150 },
 }
 const flat = (m: readonly (readonly number[])[]) => m.flat()
 const A = flat(FLOWS[0]), B = flat(FLOWS[1]), W = USES.length
@@ -41,7 +40,7 @@ export const sankeyPick = (x: number, y: number) => sankeyNodeAt(drawn, SANKEY, 
 export function sankeyDraw(v: View): Pick<Chart, 'marks' | 'labels'> {
   const lay = sankeyLayout(unflat(tween(A, B, v.set)), SANKEY)
   if (!v.pure) drawn = lay
-  const c = sankeyChart(lay, v.pick, SANKEY, { t: v.t ?? 0, reach: ease(v.intro), tones: { lit: 'value', rest: 'mid', litDot: 'active', restDot: 'idle' } })
+  const c = sankeyChart(lay, v.pick, SANKEY, { t: v.t ?? 0, reach: ease(v.intro), tones: { lit: 'value', rest: 'faint', litDot: 'active', restDot: 'mid' } })
   const p = c.pick, linked = new Set(lay.links.filter((_, i) => c.lit[i]).flatMap(l => [l.s, l.t]))
   const role = (i: number) => (i === p ? 0 : linked.has(i) ? 1 : 2)
   const bars: Mark[] = [[] as number[], [], []].map((_, r): Mark => ({

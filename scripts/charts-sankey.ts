@@ -3,9 +3,9 @@
  * - The numbers add up: in both months the sources sum to the uses (1200 and 630 kWh), and every node is its flows.
  * - The layout: a node is value × k tall; the ribbons leaving or reaching a node tile its rows exactly (no gap, no
  *   overlap, none past its edges) and a ribbon is equally wide at both ends; the same holds mid-morph.
- * - The bands: every ribbon is an even band of whole dot rows on one lattice (columns and rows `pitch` apart, one
- *   size, field value 1), as many rows as its width allows less one, starting and ending on its own nodes; two
- *   ribbons' dots in a column keep a blank row between them, and the lit path is whole in every column.
+ * - The bands: every ribbon is a filled band of card dots (no holes, smaller dots only on its edges, every column),
+ *   starting and ending on its own nodes; no cell is drawn twice and two ribbons keep a blank row between them; the
+ *   lit path is whole and keeps its width square to its S-curve; the node bars are solid blocks on the card grid.
  * - Picking: a pointer on a node picks it, and hovering draws the same frame as picking it by key; the readout says
  *   the node and its kWh per month; the picked node's own name lights up and the readout doesn't repeat it; a pure
  *   draw leaves the drawn layout alone.
@@ -15,7 +15,7 @@
  * Runs as the `sankey` group of `pnpm verify` (scripts/verify/groups.ts); also alone: `pnpm exec tsx scripts/charts-sankey.ts`.
  */
 import { tween } from '../src/engine/charts/motion'
-import { bandRows, nodeBar, rowAt, sankeyChart, sankeyLayout, type SankeyLayout } from '../src/engine/charts/sankey'
+import { bandAt, nodeBar, sankeyChart, sankeyLayout, type BandDot, type SankeyLayout } from '../src/engine/charts/sankey'
 import type { Pointer } from '../src/engine/context'
 import { sampleLayersInto } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
@@ -65,37 +65,51 @@ export function sankeyChecks(assert: Assert): void {
     assert('sankey: a node is value × k tall, its ribbons tile its rows with no gap or overlap, a ribbon is as wide at both ends (settled and mid-morph)', !bad.length && inside, bad.length ? bad.slice(0, 6).join(', ') : inside ? '' : 'a column leaves the plot')
 
     // the bands, settled, mid-morph and with each node picked
-    const xa = SANKEY.x0 + SANKEY.inset, xb = SANKEY.x1 - SANKEY.inset, P = SANKEY.pitch, cols = Math.round((xb - xa) / P), out: string[] = []
-    const onLattice = (v: number, o: number) => Math.abs((v - o) / P - Math.round((v - o) / P)) < 1e-6
+    const BD = SANKEY.band, xa = SANKEY.x0 + SANKEY.inset, xb = SANKEY.x1 - SANKEY.inset, out: string[] = []
+    const tones = { lit: 'value', rest: 'faint', litDot: 'active', restDot: 'mid' } as const
     for (const set of [0, .5, 1]) for (let pick = 0; pick < NODES.length; pick++) {
-      const lay = at(set), c = sankeyChart(lay, pick, SANKEY, { t: 1.7, reach: 1, tones: { lit: 'value', rest: 'mid', litDot: 'active', restDot: 'idle' } })
-      const tag = `set ${set} pick ${NODES[pick]}`
-      if (Math.abs(cols * P - (xb - xa)) > EPS) out.push('the columns are not pitch apart')
-      if (c.marks.length !== 4 || c.marks.some(m => (m.value ?? 1) !== 1 || m.size !== SANKEY.fillSize)) out.push(`${tag}: a ribbon dot is half lit or another size`)
-      c.bands.forEach((sites, li) => {
-        const l = lay.links[li], R = bandRows(l, SANKEY), name = `${tag} ${NODES[l.s]}→${NODES[l.t]}`
-        if (R !== Math.max(1, Math.round((l.sy1 - l.sy0) / P) - 1)) out.push(`${name} rows`)
-        if (sites.some(([x, y]) => !onLattice(x, xa) || !onLattice(y, SANKEY.top))) out.push(`${name} off the lattice`)
-        // its band at both ends sits on its own nodes (half a row of slack for a ribbon thinner than one row)
-        for (const [x, nd] of [[xa, lay.nodes[l.s]], [xb, lay.nodes[l.t]]] as const) {
-          const lo = rowAt(l, SANKEY, x, 0, R), hi = rowAt(l, SANKEY, x, R - 1, R)
-          if (lo < nd.y0 - P / 2 - EPS || hi > nd.y1 + P / 2 + EPS) out.push(`${name} leaves its node at ${x}`)
+      const lay = at(set), c = sankeyChart(lay, pick, SANKEY, { t: 1.7, reach: 1, tones, bands: true }), tag = `set ${set} pick ${NODES[pick]}`
+      if (c.marks.some(m => ![1, BD.edge].includes(m.value ?? 1) || m.size !== BD.size)) out.push(`${tag}: a ribbon dot is another size`)
+      // whose dot each cell is: no cell drawn twice
+      const owner = new Map<string, number>()
+      c.bands.forEach((dots, li) => { for (const [x, y] of dots) { const k = `${x},${y}`; if (owner.has(k)) out.push(`${tag}: a cell drawn twice`); owner.set(k, li) } })
+      c.bands.forEach((dots, li) => {
+        const l = lay.links[li], name = `${tag} ${NODES[l.s]}→${NODES[l.t]}`, w = Math.max(l.sy1 - l.sy0, BD.min)
+        if (dots.some(([x, y]) => !Number.isInteger(x) || !Number.isInteger(y) || x < xa || x > xb)) out.push(`${name} off the card grid`)
+        const byCol = new Map<number, BandDot[]>()
+        for (const d of dots) byCol.set(d[0], [...(byCol.get(d[0]) ?? []), d])
+        // the lit path reaches every column (a ribbon below may be hidden where one on top crosses it), except under
+        // another lit ribbon of the same small node, where the two run as one bundle
+        if (c.lit[li]) for (let x = xa; x <= xb; x++) {
+          if (byCol.has(x)) continue
+          const { y, half } = bandAt(l, SANKEY, x)
+          if (!c.bands.some((o, lj) => lj !== li && c.lit[lj] && o.some(([ox, oy]) => ox === x && Math.abs(oy - y) <= half + 3))) { out.push(`${name} misses column ${x}`); break }
         }
-        // the lit path is whole in every column, except where it shares a node too small for a blank row between two lit ribbons
-        if (c.lit[li]) for (let k = 0; k <= cols; k++) {
-          const x = xa + k * P, n = sites.filter(q => Math.abs(q[0] - x) < 1e-6).length, lo = rowAt(l, SANKEY, x, 0, R), hi = rowAt(l, SANKEY, x, R - 1, R)
-          const litNear = c.bands.some((o, lj) => lj !== li && c.lit[lj] && o.some(([ox, oy]) => Math.abs(ox - x) < 1e-6 && oy > lo - 4 * P && oy < hi + 4 * P))
-          if (n !== R && !litNear) { out.push(`${name} lit path not whole at ${x}`); break }
+        for (const [x, ds] of byCol) {
+          const rows = new Set(ds.map(d => d[1])), lo = Math.min(...rows), hi = Math.max(...rows)
+          // no holes: a row missing inside the band is a gap kept around another ribbon's dot
+          for (let r = lo + 1; r < hi; r++) if (!rows.has(r) && ![-3, -2, -1, 0, 1, 2, 3].some(d => (owner.get(`${x},${r + d}`) ?? li) !== li)) { out.push(`${name} has a hole at ${x},${r}`); break }
+          // a small edge dot sits on the band's edge, never inside it
+          if (ds.some(([, y, v]) => v !== 1 && rows.has(y - 1) && rows.has(y + 1))) out.push(`${name} has a small dot inside at ${x}`)
+        }
+        // both ends sit on its own nodes (a ribbon drawn wider than its flow may spill by the difference)
+        for (const [x, nd] of [[xa, lay.nodes[l.s]], [xb, lay.nodes[l.t]]] as const) {
+          const ys = (byCol.get(x) ?? []).map(d => d[1]), slack = .5 + (w - (l.sy1 - l.sy0)) / 2 + 1e-9
+          if (ys.some(y => y < nd.y0 - slack || y > nd.y1 + slack)) out.push(`${name} leaves its node at ${x}`)
+        }
+        // the lit path is whole and keeps its width square to the curve, except beside another lit ribbon of a shared node
+        if (c.lit[li]) for (const [x, ds] of byCol) {
+          const { slope } = bandAt(l, SANKEY, x), across = ds.reduce((a, d) => a + (d[2] === 1 ? 1 : .5), 0) / Math.sqrt(1 + slope * slope)
+          const shared = ds.length && c.bands.some((o, lj) => lj !== li && c.lit[lj] && o.some(([ox, oy]) => ox === x && Math.abs(oy - ds[0][1]) < w * 2 + 4))
+          if (!shared && Math.abs(across - w) > 1.25) { out.push(`${name} is ${across.toFixed(1)} wide at ${x}, not ${w.toFixed(1)}`); break }
         }
       })
-      // two ribbons' dots in one column: a blank row between them
-      const col = new Map<number, [number, number][]>()
-      c.bands.forEach((sites, li) => { for (const [x, y] of sites) { const k = Math.round(x * 100); col.set(k, [...(col.get(k) ?? []), [y, li]]) } })
-      for (const ys of col.values()) for (const [y, a] of ys) if (ys.some(([z, b]) => b !== a && Math.abs(z - y) < 2 * P - 1e-6)) { out.push(`${tag} ribbons touch`); break }
+      // two ribbons' dots in one column: at least one blank row between them
+      for (const [k, li] of owner) { const [x, y] = k.split(',').map(Number); if ([-1, 1].some(d => (owner.get(`${x},${y + d}`) ?? li) !== li)) { out.push(`${tag} ribbons touch at ${k}`); break } }
     }
-    // the node bars stand on the same lattice rows, inside their nodes
-    const bars = [0, 1].flatMap(s => at(s).nodes.flatMap(nd => nodeBar(nd, SANKEY).filter(([, y]) => !onLattice(y, SANKEY.top) || (nd.y1 - nd.y0 >= P && (y < nd.y0 - EPS || y > nd.y1 + EPS)))))
-    assert('sankey: every ribbon is an even band (whole dot rows on one lattice, one size, fully lit, one row fewer than its width), on its own nodes, a blank row from any other ribbon, the lit path whole (bar two lit ribbons in a small node); the bars share the lattice', !out.length && !bars.length, [...new Set(out)].slice(0, 6).join('; ') + (bars.length ? ` bars ${bars.length}` : ''))
+    // the node bars: solid blocks of card dots on the rows inside their nodes
+    const bars = [0, 1].flatMap(s => at(s).nodes.flatMap(nd => nodeBar(nd, SANKEY).filter(([x, y]) => !Number.isInteger(x) || !Number.isInteger(y) || (nd.y1 - nd.y0 >= 1 && (y < nd.y0 - .5 || y > nd.y1 + .5)))))
+    assert('sankey: every ribbon is a filled band on the card grid (no holes, small dots only on its edges), on its own nodes, a blank row from any other ribbon, the lit path whole in every column and as wide square to the curve as its flow; the bars are solid', !out.length && !bars.length, [...new Set(out)].slice(0, 6).join('; ') + (bars.length ? ` bars ${bars.length}` : ''))
   }
 
   // ── picking and the readout ──
@@ -136,10 +150,11 @@ export function sankeyChecks(assert: Assert): void {
   // ── the one red ──
   {
     const red = (e: CtxExtra) => sampleCard(p, 1, p.style, undefined, e).filter(d => d.color === dot480.dotActive).length
-    const lay = sankeyLayout(FLOWS[0], SANKEY), c = sankeyChart(lay, 5, SANKEY, { t: 1, reach: 1, tones: { lit: 'value', rest: 'mid', litDot: 'active', restDot: 'idle' } })
-    const litDots = c.marks.filter(m => m.tone === 'active').reduce((a, m) => a + m.sites.length, 0)
+    const lay = sankeyLayout(FLOWS[0], SANKEY), c = sankeyChart(lay, 5, SANKEY, { t: 1, reach: 1, tones: { lit: 'value', rest: 'faint', litDot: 'active', restDot: 'mid' }, bands: true })
+    const red1 = c.marks.filter(m => m.tone === 'active'), litDots = red1.reduce((a, m) => a + m.sites.length, 0), lit = new Set(lay.links.flatMap((_, i) => (c.lit[i] ? [i] : [])))
+    const onLit = red1.every(m => m.sites.every(([x, y]) => c.bands.some((b, i) => lit.has(i) && b.some(d => d[0] === x && d[1] === y))))
     const n = red({}), bar = n - litDots
-    assert('sankey: red is only the picked node\'s bar and the dots on its ribbons', n > 0 && bar >= 1 && bar <= 6 && c.marks.filter(m => m.tone === 'active').length === 1, `${n} red, ${litDots} dots`)
+    assert('sankey: red is only the picked node\'s bar and the pulses on its ribbons', litDots > 0 && onLit && bar === nodeBar(lay.nodes[5], SANKEY).length, `${n} red, ${litDots} pulse dots, bar ${bar}`)
   }
 
   // ── frame time ──
