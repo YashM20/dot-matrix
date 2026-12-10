@@ -43,6 +43,10 @@
     "hero": "Columns of grey dots for the planetary K-index over the last few days: one bright bump, a lull, then a storm at the right edge, with a red dot on top of the tallest column. The title reads How the live cards get their data.",
     "social": "How the live cards get their data in white dot type, next to columns of grey dots that end in a storm, with one red dot on the tallest."
   },
+  "card-pages-in-under-a-second": {
+    "hero": "A card page on a phone drawn in dots: a square of faint dots where the card will draw, and under it three lines of bright dots for the text, with a red dot at the start of the first line. The title reads Card pages in under a second.",
+    "social": "Card pages in under a second in white dot type, next to a square of faint dots with three lines of bright dots under it and one red dot."
+  },
   "blog": {
     "hero": "Patches of grey dots from a noise field on a dark board, with one red dot. The title reads Long reads in dots.",
     "social": "The Matrix blog. Long reads in dots in white dot type, over patches of grey dots and one red dot."

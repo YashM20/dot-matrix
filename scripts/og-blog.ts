@@ -190,6 +190,31 @@ function pulse(c: Ctx): Layer[] {
   ]
 }
 
+/** Word lengths (pattern cells) of the three text lines under the card, one cell apart. */
+const RAIL_WORDS = [[4, 2, 5, 2, 3, 4], [3, 5, 2, 4, 6], [5, 3, 4]]
+/**
+ * The card-pages post's card page on a phone (#654): the card's square in faint dots two cells apart (it hasn't drawn
+ * yet), and under it the rail's text as runs of bright dots, one per cell, which the built HTML paints first. The
+ * accent is the first dot of the first line, the blurb that is the page's largest paint.
+ */
+function railPage(c: Ctx): Layer[] {
+  const [x, y, w] = c.box, n = Math.floor(w / c.f.pitch), side = Math.floor(n * .56 / 2) * 2, c0 = Math.round(x / c.f.pitch)
+  // the card, a 4-cell gap and three lines 3 cells apart, centred down the box
+  const r0 = Math.round(y / c.f.pitch) + Math.floor((n - side - 12) / 2), left = c0 + Math.round((n - side) / 2), card: [number, number][] = []
+  for (let j = 0; j <= side; j += 2) for (let i = 0; i <= side; i += 2) card.push([left + i, r0 + 1 + j])
+  const text: [number, number][] = []
+  RAIL_WORDS.forEach((words, k) => {
+    let at = left
+    for (const len of words) { for (let i = 0; i < len && at + i <= left + side; i++) text.push([at + i, r0 + side + 5 + k * 3]); at += len + 1 }
+  })
+  const first = text.shift()!
+  return [
+    { field: () => 1, sites: card, size: 1.1, tone: 'faint' },
+    { field: () => .9, sites: text, size: .8, tone: 'auto' },
+    { field: () => 1, sites: [first], size: 1.1, tone: 'active' },
+  ]
+}
+
 export const ART: Record<string, Art> = {
   'dot-matrix-essay': {
     title: 'Ditherpunk for UI',
@@ -295,6 +320,14 @@ export const ART: Record<string, Art> = {
       social: 'How the live cards get their data in white dot type, next to columns of grey dots that end in a storm, with one red dot on the tallest.',
     },
     layers: kpStrip,
+  },
+  'card-pages-in-under-a-second': {
+    title: 'Card pages in under a second',
+    alt: {
+      hero: 'A card page on a phone drawn in dots: a square of faint dots where the card will draw, and under it three lines of bright dots for the text, with a red dot at the start of the first line. The title reads Card pages in under a second.',
+      social: 'Card pages in under a second in white dot type, next to a square of faint dots with three lines of bright dots under it and one red dot.',
+    },
+    layers: railPage,
   },
   [BLOG.slug]: {
     title: 'Long reads in dots',
