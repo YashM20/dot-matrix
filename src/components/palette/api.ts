@@ -3,7 +3,9 @@
  * from the App's tab / board state), plus the palette's item list.
  */
 import { SKINS as SKIN_INFO, SKIN_NAMES } from '../../engine/display/names'
-import { boardIds, boardLabel, boardManifest, loadBoard, type BoardDef } from '../../widgets/manifest'
+import { boardLabel, boardManifest, boardMeta } from '../../widgets/manifest'
+import { catalog } from '../../widgets/catalog'
+import { cardNames } from '../../widgets/names'
 import { MODE_LINES, PLACES, isMode, placeOpen } from '../../site/views'
 import type { RendererOverride } from '../xray/store'
 import type { LinkCopy } from '../copyLink'
@@ -77,14 +79,14 @@ const PLACE_WORDS: Record<(typeof PLACES)[number], string> = {
   CODE: 'make dots repl dwitter ir program', DRAW: 'make paint', ABOUT: 'log changelog essay shortcuts help keys',
 }
 
-/** Every board, loading the chunks not loaded yet (the palette's card search, the shell). */
-export const allBoards = (): Promise<BoardDef[]> => Promise.all(boardIds.map(loadBoard))
-/** The board a card lives on (first one, board order). */
-export const boardOfCard = async (cardId: string) => (await allBoards()).find(b => b.items.some(p => p.id === cardId))
+/** The board a card lives on (first one, board order), from the static catalog: no board chunk loads. */
+export const cardBoardOf = (cardId: string): string | undefined => catalog.find(r => r[0] === cardId)?.[2]
+export const boardOfCard = async (cardId: string) => { const id = cardBoardOf(cardId); return id ? boardMeta(id) : undefined }
 
-/** Palette items: actions, views and boards (from the manifest) at once; cards once `boards` have loaded. A card row
- * shows its raw id beside its name only in Pro (`pro`, #35, docs/UX-PLAN.md §5.5); the id is always searchable. */
-export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro = false): PaletteItem[] {
+/** Palette items: actions, views, boards and cards, all from static data (the manifest, the catalog and the card names),
+ * so opening the palette loads no board chunk. A card row shows its raw id beside its name only in Pro (`pro`, #35,
+ * docs/UX-PLAN.md §5.5); the id is always searchable. */
+export function paletteItems(hoveredCard?: string, pro = false): PaletteItem[] {
   const items: PaletteItem[] = []
   const act = (id: string, text: string, run: PaletteItem['run'], hint?: string, keywords?: string) => items.push({ id: `a:${id}`, group: 'Action', text, run, hint, keywords, boost: 20 })
   if (flag('xray')) act('xray', 'Toggle X-ray on every card', a => a.toggleXray(), '⇧X', 'xray inspect debug grid field layers')
@@ -146,18 +148,21 @@ export function paletteItems(hoveredCard?: string, boards: BoardDef[] = [], pro 
   // NEW cards (#498): ALL filtered to them, while a recent release added any
   const fresh = taggedSlugs().filter(s => cardTag(s) === 'new').length
   if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
-  const boardOf = new Map(boards.map(b => [b.id, b]))
+  // per board: its cards' names (searchable) and how many there are, from the catalog
+  const onBoard = new Map<string, string[]>()
+  for (const [slug, , board] of catalog) { let n = onBoard.get(board); if (!n) onBoard.set(board, n = []); n.push(cardNames[slug]?.[0] ?? slug) }
   for (const m of boardManifest) {
-    const b = boardOf.get(m.id)
-    items.push({ id: `b:${m.id}`, group: 'Board', text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${b?.items.map(p => p.name).join(' ') ?? ''}`, hint: b ? `${b.items.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) })
+    const names = onBoard.get(m.id)
+    items.push({ id: `b:${m.id}`, group: 'Board', text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${names?.join(' ') ?? ''}`, hint: names ? `${names.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) })
   }
   const seen = new Set<string>()
-  for (const b of boards) for (const p of b.items) {
-    if (seen.has(p.id)) continue
-    seen.add(p.id)
+  for (const [slug, , board] of catalog) {
+    if (seen.has(slug)) continue
+    seen.add(slug)
+    const [name, tags] = cardNames[slug] ?? [slug, '']
     // a recent card says so after its name ("Crest · NEW", #498)
-    const tag = cardTag(p.id), word = tag && TAG_TEXT[tag]
-    items.push({ id: `c:${p.id}`, group: 'Card', text: [p.name, word, pro && p.id].filter(Boolean).join(' · '), keywords: `${p.id} ${b.id} ${p.group}${tag ? ` ${tag}` : ''}`, hint: b.id.toUpperCase(), run: a => a.focusCard(p.id) })
+    const tag = cardTag(slug), word = tag && TAG_TEXT[tag]
+    items.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) })
   }
   return items
 }

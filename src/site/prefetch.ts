@@ -22,12 +22,14 @@ export function intent(load: () => void) {
   }
 }
 
-let cardPage = false
-/** The card page's chunk (WidgetPage), once. */
-export function prefetchCardPage() {
-  if (cardPage) return
-  prefetching(() => import('../components/widget/WidgetPage')).then(() => { cardPage = true }, () => {})
-}
+/** A view's chunk, fetched once (a failed fetch may try again). */
+const once = (load: () => Promise<unknown>) => { let done = false; return () => { if (!done) prefetching(load).then(() => { done = true }, () => {}) } }
+/** The card page's chunk (WidgetPage). */
+export const prefetchCardPage = once(() => import('../components/widget/WidgetPage'))
+/** ALL's chunk (Browse): the ALL chip on a board. */
+export const prefetchBrowse = once(() => import('../components/browse/Browse'))
+/** ABOUT's chunk: the ABOUT tab. */
+export const prefetchAbout = once(() => import('../components/About'))
 
 /** A link to a card's page (`widgetPath`), wherever its markup lives. */
 const cardLink = (t: EventTarget | null) => (t instanceof Element ? t.closest('a[href*="/widget/"]') : null)

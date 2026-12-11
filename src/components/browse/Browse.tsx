@@ -89,7 +89,7 @@ const Slot = memo(function Slot({ row: r, live, full, tick, slot, onBoard, onOpe
     {live ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} /></Suspense></LoadBoundary> : <Ghost />}
     {full
       ? <CardRow id={r.slug} name={r.name} href={cardPath(r.slug)} onOpen={onOpen}
-        meta={<a href={`/${r.board}/`} className="browse-board" onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
+        meta={<a href={`/${r.board}/`} className="browse-board" tabIndex={-1} onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
           <span className="sr-only">{r.name} is on the board </span>{boardLabel(r.board)}</a>} />
       : <div className="dot-card-row" aria-hidden="true" />}
   </li>
@@ -147,7 +147,7 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     {rows.length
       ? <ul className="browse-grid" data-density="standard" aria-labelledby={titleId}>
         {rows.map((r, i) => { const live = mounted.has(r.slug)
-          return <Slot key={r.slug} row={r} live={live} full={i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
+          return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>
       : <div className="browse-empty"><p>No card matches these filters.</p><button type="button" className="browse-clear" onClick={clear}>CLEAR THE FILTERS</button></div>}
   </section>

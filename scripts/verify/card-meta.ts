@@ -67,8 +67,8 @@ export function cardMetaChecks(assert: Assert) {
   assert('card meta: a good value is taken as it is', JSON.stringify(parseSampledFacts(JSON.stringify(good))) === JSON.stringify(good))
 
   const page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
-  assert('card meta: the card page derives its metadata with the build\'s facts, for its own card only',
-    /built = builtFacts\(w\.slug\), meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
+  assert('card meta: the card page derives its metadata with the build\'s facts, for its own card only, and samples none before an in-app open paints',
+    /built = builtFacts\(w\.slug\)\n\s*const meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts \?\? UNSAMPLED\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
   const again = /function useFollowedFacts[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
   assert('card meta: facts that follow the time are sampled again once the facts table is on screen, in a task after a frame',
     /new IntersectionObserver\(/.test(again) && /requestAnimationFrame\(\(\) => \{ timer = window\.setTimeout\(/.test(again) && /deriveWidgetMeta\(preset, \{[^}]*\}, dot480\)\)/.test(again)

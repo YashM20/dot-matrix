@@ -14,7 +14,7 @@ import { holdSettle, onSettled } from './site/settle'
 import { ABOUT_META, boardFromPath, setPageMeta, syncUrl } from './site/meta'
 import { flag } from './site/flags'
 import { replace } from './site/safe-url'
-import { keepScroll, push } from './site/history'
+import { entryOrigin, keepScroll, nextOrigin, push, type Origin } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
@@ -281,13 +281,17 @@ export default function App() {
     if (v.view === 'MAKE' && !flag('make')) return
     setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
   }
-  // widget page ⇄ boards: each move is a history entry; back on a board, the card it came from is brought to the eye
-  const openWidget = (slug: string) => {
+  // widget page ⇄ boards / ALL: each move is a history entry. A card opened from ALL (or PREV / NEXT from there) keeps
+  // that origin, and its back pill goes back to ALL's entry with its filters and scroll (#693)
+  const openWidget = (slug: string, origin?: Origin) => {
     const q = new URLSearchParams(location.search); q.delete('card')
     for (const k of BROWSE_PARAMS) q.delete(k)
-    push(widgetPath(slug) + (q.size ? `?${q}` : ''))
+    push(widgetPath(slug) + (q.size ? `?${q}` : ''), origin)
     setWidget({ key: slug, scope: '', via: 'path' })
   }
+  const openFromAll = (slug: string) => openWidget(slug, { from: 'all', hops: 1 })
+  const openSibling = (slug: string) => openWidget(slug, nextOrigin())
+  const backFromWidget = () => history.go(-(entryOrigin()?.hops ?? 1))
   const leaveWidget = (id: string, slug?: string) => {
     push(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
     const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false) }
@@ -318,7 +322,7 @@ export default function App() {
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
     <main id="main" tabIndex={-1}>
-      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openWidget} onBoard={leaveWidget} onHome={leaveToAll} /></Suspense></LoadBoundary>
+      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} /></Suspense></LoadBoundary>
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={pickBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
@@ -332,7 +336,7 @@ export default function App() {
     <main id="main" tabIndex={-1}>
     <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
     <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} mode={mode}
-      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openWidget} onExit={() => setView('EXPLORE')} onGo={goHref} />
+      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openFromAll} onExit={() => setView('EXPLORE')} onGo={goHref} />
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
     </main>

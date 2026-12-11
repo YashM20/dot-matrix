@@ -11,11 +11,13 @@
  * (the widget page and the board are lazy); if it doesn't, the page cross-fades.
  */
 import { reducedMotion } from './motion'
+import { restoreScroll } from './history'
 const mark = (el: HTMLElement | null | undefined, on: boolean) => { if (el) { el.style.viewTransitionName = on ? 'dm-card' : ''; el.classList.toggle('vt-fly', on) } }
 
 /**
  * Run `update` (the board ⇄ widget swap for card `slug`) as a view transition, or at once when one isn't possible.
- * `flush` commits the update synchronously (React: `flushSync`); `scroll` brings the landed card into view first.
+ * `flush` commits the update synchronously (React: `flushSync`); `scroll` brings the landed card into view first,
+ * unless Back or Forward is putting the entry's own scroll back (./history.ts `restoreScroll`).
  */
 export function cardTransition(slug: string, update: () => void, flush: (fn: () => void) => void, scroll?: boolean): void {
   const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void> } }
@@ -28,8 +30,11 @@ export function cardTransition(slug: string, update: () => void, flush: (fn: () 
   doc.startViewTransition(async () => {
     mark(from, false)
     flush(update)
+    // Back / Forward: the entry's own scroll goes back before the new snapshot, and wins over bringing the card into
+    // view (no frame runs while this callback waits, so the hold in ./history.ts would only catch up after it, #693)
+    const held = restoreScroll()
     for (let i = 0; i < 28 && !(to = find(from)); i++) await new Promise(r => setTimeout(r, 16))
-    if (scroll) to?.scrollIntoView({ block: 'center' })
+    if (held) restoreScroll(); else if (scroll) to?.scrollIntoView({ block: 'center' })
     mark(to, true)
   }).finished.then(done, done)
 }
