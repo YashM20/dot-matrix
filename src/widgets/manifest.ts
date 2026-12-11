@@ -142,6 +142,12 @@ export const boardGroups = [
 export type BoardGroupId = typeof boardGroups[number]['id']
 /** The group a board lives in (START HERE is a tour, not a home). */
 export const groupOf = (id: string): BoardGroupId => boardGroups.find(g => g.id !== 'start' && (g.boards as readonly string[]).includes(id))?.id ?? 'start'
+/** The board after `id` in its picker group (START HERE for a tour board), wrapping: the "Next board" link at the end
+ * of a board (`NextBoard`), in its static block and on the card page of a one-card board (#540). */
+export function nextBoard(id: string): string {
+  const list = boardGroups.find(g => g.id === 'start' && (g.boards as readonly string[]).includes(id))?.boards ?? boardGroups.find(g => g.id === groupOf(id))!.boards
+  return (list as readonly string[])[((list as readonly string[]).indexOf(id) + 1) % list.length]
+}
 /** Boards that stream live data: the header shows LIVE while one is open. */
 export const liveBoards: readonly string[] = ['live', 'world', 'surfaces'] satisfies BoardId[]
 

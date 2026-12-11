@@ -4,12 +4,13 @@
  * `createRoot` replaces the root on mount, so nothing hydrates against it. The block is visually hidden while the
  * app loads (no flash) and shown as a plain page when scripts are off (`<noscript>`). It is never `display:none`.
  */
-import { boardGroups, boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
+import { boardGroups, boardIds, boardLabel, boardManifest, nextBoard } from '../../src/widgets/manifest'
 import { boardBlurbs, conceptCredit, groupBlurbs } from '../../src/widgets/blurbs'
 import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { releases } from '../../src/changelog'
-import { BLOG, nextRead, postForBoard, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
+import { BLOG, ESSAY_SLUG, nextRead, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
+import { blogBoards, openCardText, readFor } from '../../src/blog/post-cards'
 import { cardLinks } from '../../src/widgets/related'
 import { tryLine } from '../../src/widgets/try'
 import { MADE, madeLine } from '../../src/widgets/made'
@@ -65,26 +66,30 @@ export function introHtml(id: string): string {
     + (post ? ` · Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a>` : '') + '</p>'
 }
 
-/** A board page: its title, its blurb, its intro and a link to every card's widget page. */
+/** The end of a board page (`NextBoard`, src/components/BoardPicker.tsx): the essay, and the next board in its group. */
+export const nextBoardHtml = (id: string) => `<p>How it works: <a href="${postPath(ESSAY_SLUG)}">${esc(POSTS.find(p => p.slug === ESSAY_SLUG)?.title ?? 'The essay')}</a> · Next board: ${boardLink(nextBoard(id))}</p>`
+
+/** A board page: its title, its blurb, its intro, a link to every card's widget page and the next board. */
 export function boardBody(id: string, cards: readonly WidgetRow[]): string {
   const list = cards.map(w => `<li><a href="${esc(w.url)}">${esc(widgetTitle(w.name))}</a>: ${esc(w.blurb)}</li>`).join('')
   return wrap(`${siteNav(boardLink(id))}<h1>${esc(boardTitle(id))}</h1><p>${esc(boardBlurbs[id as keyof typeof boardBlurbs] ?? '')}</p>${introHtml(id)}`
-    + `<h2>${cards.length} card${cards.length === 1 ? '' : 's'}</h2><ul>${list}</ul><p><a href="/">All boards</a></p>`)
+    + `<h2>${cards.length} card${cards.length === 1 ? '' : 's'}</h2><ul>${list}</ul>${nextBoardHtml(id)}<p><a href="/">All boards</a></p>`)
 }
 
 /** A board's cards among `widgets` (the built index, board order): what the card page's previous and next walk. */
 export const onBoard = (board: string, widgets: readonly WidgetRow[]) => widgets.filter(c => (c.boards.length ? c.boards : [c.board]).includes(board))
 
 /** A widget page: the card's name and blurb, the boards that show it, then the card page's links (#540): previous and
- * next on its board, up to three related cards and the post that explains the board. */
+ * next on its board (the next board on a one-card board), up to three related cards and the Read line (`readFor`). */
 export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): string {
   const on = w.boards.length ? w.boards : [w.board]
   const card = (c: WidgetRow) => `<a href="${esc(c.url)}">${esc(widgetTitle(c.name))}</a>`
   const { steps, related } = cardLinks(w, onBoard(w.board, widgets), widgets)
-  const post = postForBoard(w.board)
+  const read = readFor(w.slug, w.board)
   const links = steps.map(s => `<li>${s.rel === 'prev' ? 'Previous' : 'Next'}: ${card(s.card)}</li>`).join('')
+    + (steps.length ? '' : `<li>Next board: ${boardLink(nextBoard(w.board))}</li>`)
     + (related.length ? `<li>Related: ${related.map(c => card(c) + (c.board === w.board ? '' : ` (${esc(boardLabel(c.board))})`)).join(', ')}</li>` : '')
-    + (post ? `<li>Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a></li>` : '')
+    + (read ? `<li>Read: <a href="${esc(read.href)}">${esc(read.title)}</a></li>` : '')
   return wrap(`${siteNav(boardLink(w.board), esc(widgetTitle(w.name)))}<h1>${esc(widgetTitle(w.name))}</h1><p>${esc(w.blurb)}</p>`
     + `<p>A dot-matrix card on the ${andList(on.map(boardLink))} board${on.length === 1 ? '' : 's'}.</p>`
     + cardFacts(w) + (links ? `<ul>${links}</ul>` : '') + madeHtml(w.slug) + `<p><a href="/">All boards</a></p>`)
@@ -107,10 +112,16 @@ function cardFacts(w: WidgetRow): string {
     + `<dl>${facts.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v!)}</dd>`).join('')}</dl>`
 }
 
-/** The blog index: every post with its line and date. */
+/** The START HERE tour, the boards ABOUT names (`AboutBoards`, src/components/AboutBoards.tsx). */
+export const startBoards = (): readonly string[] => boardGroups.find(g => g.id === 'start')?.boards ?? []
+/** Boards as a list: each by name, with its blurb (the blog's board lists and ABOUT's). */
+const boardList = (ids: readonly string[]) => `<ul>${ids.map(id => `<li>${boardLink(id)}: ${esc(boardBlurbs[id as keyof typeof boardBlurbs] ?? '')}</li>`).join('')}</ul>`
+
+/** The blog index: every post with its line and date, then the boards the posts explain (`BlogBoards`, src/blog/PostBoards.tsx). */
 export function blogIndexBody(): string {
   const list = POSTS.map(p => `<li><a href="${postPath(p.slug)}">${esc(p.title)}</a>: ${esc(p.dek)} <time datetime="${p.date}">${p.date}</time></li>`).join('')
-  return wrap(`${siteNav(`<a href="${postPath()}">Blog</a>`)}<h1>Blog</h1><p>${esc(BLOG.dek)}</p><ul>${list}</ul>`)
+  return wrap(`${siteNav(`<a href="${postPath()}">Blog</a>`)}<h1>Blog</h1><p>${esc(BLOG.dek)}</p><ul>${list}</ul>`
+    + `<h2>Explore the boards</h2><p>The posts explain these boards. Each one is a page of live cards.</p>${boardList(blogBoards())}<p><a href="/">All boards</a></p>`)
 }
 
 /**
@@ -122,6 +133,7 @@ export function aboutBody(): string {
   return wrap(`${siteNav(`<a href="${ABOUT_PATH}">About</a>`)}<h1>About</h1>`
     + `<p>${SITE_NAME} runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or WebGL) draws them, live. EXPLORE has the boards.</p>`
     + `<p><a href="/blog/dot-matrix-essay/">HOW IT WORKS</a> · <a href="${postPath()}">Blog</a> · <a href="https://github.com/YashM20/dot-matrix">Source</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>`
+    + `<h2>Start with a board</h2>${boardList(startBoards())}<p><a href="/">All boards</a></p>`
     + `<h2>Credits</h2><p>This project started from the ESP-Mosaico concept screens for a 480 × 480 OLED device by <a href="${esc(c.profile)}" rel="noreferrer">${esc(c.by)} (${esc(c.handle)})</a>. The first seven boards rebuild his sheets, and the 480 in Dot/480 is his screen. Cards built on someone else's work name it on their own page. The full list is in <a href="https://github.com/YashM20/dot-matrix/blob/main/docs/CREDITS.md">CREDITS.md</a>.</p>`
     + `<h2>What changed</h2><ul>${log}</ul>`)
 }
@@ -156,7 +168,7 @@ const list = (b: ListBlock): string => {
   const items = b.items.map(it => `<li>${spans(it.c)}${it.sub ? list(it.sub) : ''}</li>`).join('')
   return b.ordered ? `<ol${b.start === 1 ? '' : ` start="${b.start}"`}>${items}</ol>` : `<ul>${items}</ul>`
 }
-/** One block; a live-card figure becomes its caption and a link to the card's page, other figure notes are left out. */
+/** One block; a live-card figure becomes its caption and a link to the card's page by name, other figure notes are left out. */
 function block(b: Block, widgets: ReadonlySet<string>): string {
   switch (b.t) {
     case 'p': return `<p>${spans(b.c)}</p>`
@@ -168,7 +180,7 @@ function block(b: Block, widgets: ReadonlySet<string>): string {
     case 'visual': {
       if (b.kind !== 'card' || !widgets.has(b.what)) return ''
       const cap = b.notice ? b.notice[0].toUpperCase() + b.notice.slice(1) + (/[.!?]$/.test(b.notice) ? '' : '.') : ''
-      return `<figure><figcaption>${esc(cap)} <a href="/widget/${esc(b.what)}/">Open the card</a></figcaption></figure>`
+      return `<figure><figcaption>${esc(cap)} <a href="/widget/${esc(b.what)}/">${esc(openCardText(b.what))}</a></figcaption></figure>`
     }
   }
 }
@@ -189,10 +201,12 @@ export function essayHtml(): string {
     + (s.id === 'credits' ? `<p>${mdHtml(essayOutro(boardIds.length, flag('make')))}</p>` : '') + '</section>').join('')
 }
 
-/** A post's page: its title and line, then its whole text (a markdown post's, or the essay's from src/essay/text.ts). */
+/** A post's page: its title and line, its whole text (a markdown post's, or the essay's from src/essay/text.ts), then the
+ * boards it explains (`PostBoards`, src/blog/PostBoards.tsx) and the next read. */
 export function postBody(p: PostInfo, md: string | undefined, widgets: ReadonlySet<string>): string {
   const head = `${siteNav(`<a href="${postPath()}">Blog</a>`, esc(p.title))}<article><h1>${esc(p.title)}</h1><p>${esc(p.dek)}</p><p><time datetime="${p.date}">${p.date}</time></p>`
   const text = p.kind === 'essay' ? essayHtml() : md === undefined ? '' : parse(md).map(b => block(b, widgets)).join('')
   const next = nextRead(p.slug)
-  return wrap(`${head}${text}</article>${next ? `<p>Next read: <a href="${postPath(next.slug)}">${esc(next.title)}</a></p>` : ''}<p><a href="${postPath()}">All posts</a></p>`)
+  const boards = p.boards?.length ? `<h2>Boards in this post</h2>${boardList(p.boards)}` : ''
+  return wrap(`${head}${text}</article>${boards}${next ? `<p>Next read: <a href="${postPath(next.slug)}">${esc(next.title)}</a></p>` : ''}<p><a href="${postPath()}">All posts</a></p>`)
 }
