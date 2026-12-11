@@ -167,6 +167,7 @@ export const ambientCards: readonly string[] = [
   "chart-heatmap",
   "chart-spark",
   "chart-candle",
+  "chart-sankey",
   "mo-spinner",
   "mo-bounce",
   "mo-scan",
