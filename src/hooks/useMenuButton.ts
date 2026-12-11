@@ -85,7 +85,7 @@ export function useMenuButton() {
     open, setOpen, close,
     /** A click on the button: open on the first item, or close (focus stays on the button). */
     toggle: () => setOpen(o => (o ? false : 'first')),
-    button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm },
+    button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm, onPointerDown: warm },
     menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey, onClickCapture: onMenuClick, style: hold ? HOLD : undefined },
   }
 }

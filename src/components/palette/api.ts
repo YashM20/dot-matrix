@@ -21,7 +21,7 @@ import { assign } from '../../site/safe-url'
 import { openAmbient } from '../../site/ambient-open'
 import { analyticsState, setAnalytics } from '../../site/analytics/consent'
 import { toast } from '../xray/store'
-import { setPro } from '../../site/pro'
+import { isPro, setPro } from '../../site/pro'
 import { wantTag } from '../../site/browse'
 import { cardTag, taggedSlugs, TAG_TEXT } from '../../widgets/fresh'
 
@@ -83,10 +83,79 @@ const PLACE_WORDS: Record<(typeof PLACES)[number], string> = {
 export const cardBoardOf = (cardId: string): string | undefined => catalog.find(r => r[0] === cardId)?.[2]
 export const boardOfCard = async (cardId: string) => { const id = cardBoardOf(cardId); return id ? boardMeta(id) : undefined }
 
-/** Palette items: actions, views, boards and cards, all from static data (the manifest, the catalog and the card names),
- * so opening the palette loads no board chunk. A card row shows its raw id beside its name only in Pro (`pro`, #35,
- * docs/UX-PLAN.md §5.5); the id is always searchable. */
-export function paletteItems(hoveredCard?: string, pro = false): PaletteItem[] {
+const GROUP_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
+
+/** Static board, view and card items depend only on `pro`, `make`, and catalog/fresh metadata; cache them across opens (#683). */
+let staticBoards: PaletteItem[] | null = null
+const getStaticBoards = (): PaletteItem[] => {
+  if (staticBoards) return staticBoards
+  const onBoard = new Map<string, string[]>()
+  for (const [slug, , board] of catalog) { let n = onBoard.get(board); if (!n) onBoard.set(board, n = []); n.push(cardNames[slug]?.[0] ?? slug) }
+  staticBoards = boardManifest.map(m => {
+    const names = onBoard.get(m.id)
+    return { id: `b:${m.id}`, group: 'Board' as const, text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${names?.join(' ') ?? ''}`, hint: names ? `${names.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) }
+  })
+  return staticBoards
+}
+
+/** Cards built per idle slice during warm-up: keeps each slice well under 5 ms at 1× (no >50 ms long task at 4×, #683). */
+const CARD_SLICE = 50
+interface CardBuild { index: number; seen: Set<string>; out: PaletteItem[] }
+const cardBuilds: Partial<Record<'0' | '1', CardBuild>> = {}
+const staticCards: Partial<Record<'0' | '1', PaletteItem[]>> = {}
+
+/** Advance building `staticCards[k]` by up to `limit` catalog entries; returns true once complete. */
+function stepStaticCards(pro: boolean, limit: number): boolean {
+  const k = pro ? '1' : '0'
+  if (staticCards[k]) return true
+  const b = (cardBuilds[k] ??= { index: 0, seen: new Set(), out: [] })
+  const end = Math.min(catalog.length, b.index + limit)
+  for (; b.index < end; b.index++) {
+    const [slug, , board] = catalog[b.index]
+    if (b.seen.has(slug)) continue
+    b.seen.add(slug)
+    const [name, tags] = cardNames[slug] ?? [slug, '']
+    // a recent card says so after its name ("Crest · NEW", #498)
+    const tag = cardTag(slug), word = tag && TAG_TEXT[tag]
+    b.out.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) })
+  }
+  if (b.index >= catalog.length) {
+    staticCards[k] = b.out
+    delete cardBuilds[k]
+    return true
+  }
+  return false
+}
+
+const getStaticCards = (pro: boolean): PaletteItem[] => {
+  const k = pro ? '1' : '0'
+  if (!staticCards[k]) stepStaticCards(pro, catalog.length)
+  return staticCards[k]!
+}
+
+let freshCount: number | null = null
+const getFreshCount = () => (freshCount ??= taggedSlugs().filter(s => cardTag(s) === 'new').length)
+
+function viewItems(): PaletteItem[] {
+  const items: PaletteItem[] = []
+  for (const p of PLACES.filter(placeOpen)) items.push({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 })
+  // the blog is its own page (blog.html, src/blog): the index, then each post
+  items.push({ id: 'v:blog', group: 'View', text: 'Blog', hint: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 })
+  // the essay goes by one label wherever a link points at it (#41, X2): HOW IT WORKS, first for "essay"
+  for (const p of POSTS) items.push(p.kind === 'essay'
+    ? { id: `v:blog-${p.slug}`, group: 'View', text: 'HOW IT WORKS', run: () => assign(postPath(p.slug)), keywords: `essay how it works ${p.title} blog post ${p.dek}`, boost: 45 }
+    : p.guide
+      ? { id: `v:blog-${p.slug}`, group: 'View', text: `Guide: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `guide how to help learn blog post ${p.title} ${p.dek}`, boost: 30 }
+      : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
+  // the guides as a list (#77): the same place ABOUT's GUIDES link opens
+  items.push({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
+  // NEW cards (#498): ALL filtered to them, while a recent release added any
+  const fresh = getFreshCount()
+  if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
+  return items
+}
+
+function actionItems(hoveredCard?: string): PaletteItem[] {
   const items: PaletteItem[] = []
   const act = (id: string, text: string, run: PaletteItem['run'], hint?: string, keywords?: string) => items.push({ id: `a:${id}`, group: 'Action', text, run, hint, keywords, boost: 20 })
   if (flag('xray')) act('xray', 'Toggle X-ray on every card', a => a.toggleXray(), '⇧X', 'xray inspect debug grid field layers')
@@ -134,35 +203,71 @@ export function paletteItems(hoveredCard?: string, pro = false): PaletteItem[] {
   act('accent-next', 'Accent: next', () => nextAccent(), '', 'accent theme colour color hue next cycle')
   // CARD SIZE (src/site/cards.ts): the popover's and TOOLS' LARGE / MEDIUM / COMPACT
   for (const s of CARD_SIZES) act(`cards-${CARD_SIZE_LABELS[s].toLowerCase()}`, `Card size: ${CARD_SIZE_LABELS[s].toLowerCase()} (${CARD_SIZE_LINES[s]})`, () => setCardSize(s), '', `card size cards columns row grid bigger smaller zoom density ${CARD_SIZE_LABELS[s].toLowerCase()}`)
-  for (const p of PLACES.filter(placeOpen)) items.push({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 })
-  // the blog is its own page (blog.html, src/blog): the index, then each post
-  items.push({ id: 'v:blog', group: 'View', text: 'Blog', hint: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 })
-  // the essay goes by one label wherever a link points at it (#41, X2): HOW IT WORKS, first for "essay"
-  for (const p of POSTS) items.push(p.kind === 'essay'
-    ? { id: `v:blog-${p.slug}`, group: 'View', text: 'HOW IT WORKS', run: () => assign(postPath(p.slug)), keywords: `essay how it works ${p.title} blog post ${p.dek}`, boost: 45 }
-    : p.guide
-      ? { id: `v:blog-${p.slug}`, group: 'View', text: `Guide: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `guide how to help learn blog post ${p.title} ${p.dek}`, boost: 30 }
-      : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
-  // the guides as a list (#77): the same place ABOUT's GUIDES link opens
-  items.push({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
-  // NEW cards (#498): ALL filtered to them, while a recent release added any
-  const fresh = taggedSlugs().filter(s => cardTag(s) === 'new').length
-  if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
-  // per board: its cards' names (searchable) and how many there are, from the catalog
-  const onBoard = new Map<string, string[]>()
-  for (const [slug, , board] of catalog) { let n = onBoard.get(board); if (!n) onBoard.set(board, n = []); n.push(cardNames[slug]?.[0] ?? slug) }
-  for (const m of boardManifest) {
-    const names = onBoard.get(m.id)
-    items.push({ id: `b:${m.id}`, group: 'Board', text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${names?.join(' ') ?? ''}`, hint: names ? `${names.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) })
-  }
-  const seen = new Set<string>()
-  for (const [slug, , board] of catalog) {
-    if (seen.has(slug)) continue
-    seen.add(slug)
-    const [name, tags] = cardNames[slug] ?? [slug, '']
-    // a recent card says so after its name ("Crest · NEW", #498)
-    const tag = cardTag(slug), word = tag && TAG_TEXT[tag]
-    items.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) })
-  }
   return items
 }
+
+/** Palette items: actions, views, boards and cards, all from static data (the manifest, the catalog and the card names),
+ * so opening the palette loads no board chunk. A card row shows its raw id beside its name only in Pro (`pro`, #35,
+ * docs/UX-PLAN.md §5.5); the id is always searchable. */
+export function paletteItems(hoveredCard?: string, pro = false): PaletteItem[] {
+  return [...actionItems(hoveredCard), ...viewItems(), ...getStaticBoards(), ...getStaticCards(pro)]
+}
+
+let cachedKey = ''
+let cachedViews: PaletteItem[] = []
+let cachedBaseSorted: PaletteItem[] = []
+const stateKey = (pro: boolean) => `${pro ? 1 : 0}|${flag('xray') ? 1 : 0}|${flag('make') ? 1 : 0}|${flag('ambient') ? 1 : 0}|${flag('split') ? 1 : 0}|${analyticsState()}`
+
+/**
+ * Palette items filtered for `pro` and pre-sorted in display order (Board → View → Action → Card).
+ * Cached by state key so repeated and idle-warmed opens skip rebuilding ~390 items and sorting them (#683).
+ */
+export function sortedPaletteItems(hoveredCard?: string, pro = false): PaletteItem[] {
+  const key = stateKey(pro)
+  if (key !== cachedKey) {
+    cachedKey = key
+    cachedViews = viewItems()
+    const actions = actionItems(undefined).filter(item => pro || !item.pro)
+    cachedBaseSorted = [...getStaticBoards(), ...cachedViews, ...actions, ...getStaticCards(pro)]
+    // invariant check via GROUP_ORDER is guaranteed by construction: Board(0), View(1), Action(2), Card(3)
+  }
+  if (!hoveredCard) return cachedBaseSorted
+  const actions = actionItems(hoveredCard).filter(item => pro || !item.pro)
+  return [...getStaticBoards(), ...cachedViews, ...actions, ...getStaticCards(pro)]
+}
+type YieldTask = () => Promise<void>
+const yieldTask: YieldTask = () => {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler
+  if (typeof s?.yield === 'function') return s.yield()
+  return new Promise<void>(r => { setTimeout(r, 0) })
+}
+
+let warming: Promise<void> | null = null
+/** Pre-builds the default sorted palette index in small yielded slices during idle warm-up so home load stays free of long tasks (#683). */
+export function warmPaletteItems(yieldFn: YieldTask = yieldTask): Promise<void> {
+  const pro = isPro()
+  if (stateKey(pro) === cachedKey) return Promise.resolve()
+  if (warming) return warming
+  const run = (async () => {
+    await yieldFn()
+    if (stateKey(pro) === cachedKey) return
+    getStaticBoards()
+    await yieldFn()
+    while (!stepStaticCards(pro, CARD_SLICE)) {
+      await yieldFn()
+      if (stateKey(pro) === cachedKey) return
+    }
+    await yieldFn()
+    sortedPaletteItems(undefined, pro)
+  })()
+  // clear the promise `warming` holds (the `finally` one), so a warm after a Pro switch builds again
+  const held: Promise<void> = run.finally(() => { if (warming === held) warming = null })
+  warming = held
+  return held
+}
+/** Clears the palette item caches (for checks that verify cold sliced warm-up). */
+export function resetPaletteCache() {
+  staticBoards = null; delete staticCards['0']; delete staticCards['1']; delete cardBuilds['0']; delete cardBuilds['1']
+  cachedKey = ''; cachedViews = []; cachedBaseSorted = []; warming = null
+}
+export const PALETTE_GROUP_ORDER = GROUP_ORDER

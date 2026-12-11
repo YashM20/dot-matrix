@@ -81,7 +81,7 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
   return <div ref={row} className={`dot-card-row${opened ? ' open' : ''}`} role="toolbar" aria-label={`${said}: actions`} onFocus={onFocus} onKeyDown={onKey}>
     {/* the name: a link for crawlers and the pointer, out of the Tab order and hidden from screen readers (OPEN says it); a
         press never focuses it (a focused aria-hidden node would be read with no name) */}
-    <p className="dot-card-row-meta"><a className="dot-card-row-name" href={href} tabIndex={-1} aria-hidden="true" onMouseDown={e => e.preventDefault()} onClick={open}>{name}</a>{meta}{tag && <CardTagMark tag={tag} />}</p>
+    <p className="dot-card-row-meta"><a className={`dot-card-row-name${meta ? ' dot-card-row-name--meta' : ''}`} href={href} tabIndex={-1} aria-hidden="true" onMouseDown={e => e.preventDefault()} onClick={open}>{name}</a>{meta}{tag && <CardTagMark tag={tag} />}</p>
     <a className="dot-card-row-open" href={href} tabIndex={0} aria-label={`Open ${said}`} data-tip="Open" onClick={open}><OpenIcon /></a>
     <button type="button" className={`dot-card-row-link${copied ? ' copied' : ''}`} tabIndex={-1} aria-label={`Copy link to ${name}`} data-tip={copied ? 'Copied' : 'Copy link'}
       onClick={() => run('link')}>{copied ? <CopiedIcon /> : <LinkIcon />}</button>

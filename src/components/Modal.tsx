@@ -8,6 +8,17 @@ import { useEffect, useLayoutEffect, useRef, type ComponentProps } from 'react'
  * own class styles it (the UA box is reset in src/site/app/chrome.css). Escape already closes it, so that press
  * is only a pointer shortcut.
  */
+/** Ref-counted toggle for `.topbar` / `.tabbar` under a modal sheet or palette: drops their blur without a global
+ * `html:has(...)` rule watching every DOM mutation on the document (#683). */
+let underCount = 0
+function setBarsUnder(on: boolean) {
+  if (on) {
+    if (underCount++ === 0) document.querySelectorAll('.topbar, .tabbar').forEach(el => el.setAttribute('data-under-layer', ''))
+  } else if (underCount > 0 && --underCount === 0) {
+    document.querySelectorAll('.topbar, .tabbar').forEach(el => el.removeAttribute('data-under-layer'))
+  }
+}
+
 export function useModal(onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
@@ -16,11 +27,18 @@ export function useModal(onClose: () => void) {
     const d = ref.current
     if (!d) return
     const opener = document.activeElement as HTMLElement | null
+    const dimBars = d.classList.contains('sheet') || d.classList.contains('pal-backdrop')
+    if (dimBars) setBarsUnder(true)
     if (!d.open) d.showModal()
     d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
     const cancel = (e: Event) => { e.preventDefault(); close.current() }
     d.addEventListener('cancel', cancel)
-    return () => { d.removeEventListener('cancel', cancel); if (d.open) d.close(); opener?.focus?.({ preventScroll: true }) }
+    return () => {
+      d.removeEventListener('cancel', cancel)
+      if (d.open) d.close()
+      if (dimBars) setBarsUnder(false)
+      opener?.focus?.({ preventScroll: true })
+    }
   }, [])
   return ref
 }
