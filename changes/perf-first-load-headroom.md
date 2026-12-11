@@ -1,0 +1,1 @@
+engineering: The card page's meta (widgetPageMeta, widgetTitle) and the card-kind nouns move from src/site/meta.ts to src/site/widget-meta.ts, which only the lazy card page and the build scripts import, so they leave first load (about 1 kB gz). size.ts now fails if either comes back. First load was at 149.98 of 150 kB gz.

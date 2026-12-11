@@ -6,7 +6,8 @@
  */
 import { boardGroups, boardIds, boardLabel, boardManifest, nextBoard } from '../../src/widgets/manifest'
 import { boardBlurbs, conceptCredit, groupBlurbs } from '../../src/widgets/blurbs'
-import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from '../../src/site/meta'
+import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
+import { widgetTitle } from '../../src/site/widget-meta'
 import { releases } from '../../src/changelog'
 import { BLOG, ESSAY_SLUG, nextRead, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
 import { blogBoards, openCardText, readFor } from '../../src/blog/post-cards'

@@ -260,12 +260,18 @@ export const presetField = (p: WidgetPreset, ctx: WidgetContext = { t: 0, data: 
 /** Size of the chrome's live dot (`cardChrome`, 4 cells in from the right edge, centred on the label row). A card that draws its own LIVE or REC dot uses this size. */
 export const LIVE_DOT = 7
 /** The chrome's red live dot on `grid`'s label row. A card that turns it on and off itself (a live source) draws this. */
-export const liveDot = (grid: GridConfig): Layer => layer(layoutFor(grid).dots([[grid.cols - 4, 3]], LIVE_DOT), 'active')
-/** Label row drawn in dots (TILE cards): name top-left, red live dot top-right. */
+export const liveDot = (grid: GridConfig): Layer => asLabel(layer(layoutFor(grid).dots([[grid.cols - 4, 3]], LIVE_DOT), 'active'))
+/**
+ * The layer tagged as the card's label row (`Layer.part`, metadata only: pixels never change). A shared helper that
+ * draws on the label row tags its layers with this, so the wallpaper maker's LABEL option drops them for every card
+ * at once (#680); `scripts/verify/label-row.ts` lists any card whose label-row text has no tag.
+ */
+export const asLabel = (l: Layer): Layer => ({ ...l, part: 'label' })
+/** Label row drawn in dots (TILE cards): name top-left, red live dot top-right. Both are tagged as the label. */
 export function cardChrome(p: WidgetPreset): Layer[] {
   if (p.chrome !== 'dots') return []
   const M = layoutFor(p.grid), label = (p.label ?? p.name).toUpperCase()
-  return [...(label ? [layer(M.text(label, 0, 0), 'idle')] : []), ...(p.live ? [liveDot(p.grid)] : [])]
+  return [...(label ? [asLabel(layer(M.text(label, 0, 0), 'idle'))] : []), ...(p.live ? [liveDot(p.grid)] : [])]
 }
 /** The preset's layers with its chrome in front — what every renderer should draw. */
 const chromed = new WeakMap<WidgetPreset, WidgetPreset['layers']>()

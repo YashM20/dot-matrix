@@ -8,7 +8,7 @@ import { glyph } from '../../engine/fields/bitmapFont'
 import { hash01 } from '../../engine/math'
 import { decodeText, splitFlapCells, type FlapCell } from '../../engine/motion/text'
 import type { Control } from '../../engine/context'
-import { LIVE_DOT, TAU, TILE, bounded, combine, layer, layoutFor, tileStyle, type LatticeField, type WidgetContext, type WidgetPreset } from '../types'
+import { LIVE_DOT, TAU, TILE, bounded, combine, asLabel, layer, layoutFor, tileStyle, type LatticeField, type WidgetContext, type WidgetPreset } from '../types'
 import { PRESS, marching, rr, ui, type UiState } from './components-kit'
 import { scrubber, switchKnob, switchKnobSize, switchTrack, transportGlyph, type ScrubSpec } from '../dot-controls'
 import { numberBoard } from '../numbered'
@@ -307,7 +307,7 @@ export const camera: WidgetPreset = {
     const tx = 2 * Math.round(w / 12), ty = 2 * Math.round(h / 12)
     return [
       // recording indicator in place of the live dot, at the live dot's size
-      layer(T.dots([[116, 3.5]], LIVE_DOT), 'active'), layer(T.big('REC', 143, 0, { lattice: 1.15, align: 'right' }), 'active'),
+      asLabel(layer(T.dots([[116, 3.5]], LIVE_DOT), 'active')), asLabel(layer(T.big('REC', 143, 0, { lattice: 1.15, align: 'right' }), 'active')),
       ...[...corner(x0, y0, 1, 1), ...corner(x1, y0, -1, 1), ...corner(x0, y1, 1, -1), ...corner(x1, y1, -1, -1)].map(f => layer(f)),
       ...[cx - tx, cx + tx].map(x => layer(T.vrule(x, y0 + 1, h - 1, 2), 'mid')),
       ...[cy - ty, cy + ty].map(y => layer(T.hrule(x0, y, w + 1, 2), 'mid')),
