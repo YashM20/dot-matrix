@@ -20,14 +20,19 @@ export interface Field {
    * sampler then reads the array on that grid instead of calling the field per cell (`sample`, `tileLayers`).
    */
   cells?: FieldCells
+  /**
+   * Optional row-vectorized evaluator (speed hint, same values as calling `f(us[c], v)` for `c` in `[c0, c1]`).
+   * Writes values for columns `c0..c1` into `out[0 .. c1 - c0]`.
+   */
+  evalRow?: (us: Float64Array, c0: number, c1: number, v: number, out: Float64Array) => void
   /** The string a text helper (`textAt`) drew — metadata for `describe()`, never read by the sampler. */
   text?: string
   /** How a helper built this field (IR source, a named layout generator) — metadata for spec export (`src/spec`), never read by the sampler. */
   from?: FieldOrigin
 }
 /** Provenance of a field: compiled from Field IR `src`, or made by layout generator `gen` on `grid` with JSON-able `args` (`place` also keeps its `inner` field). */
-/** See `Field.cells`: live arrays (the field reads the same ones). */
-export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number> }
+/** See `Field.cells`: live arrays (the field reads the same ones). `tones`/`groups`/`forms`: optional direct channels per cell. */
+export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number>; tones?: ArrayLike<number>; groups?: ArrayLike<number>; forms?: ArrayLike<number> }
 
 export type FieldOrigin =
   | { ir: string; raw?: boolean }

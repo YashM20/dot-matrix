@@ -70,7 +70,28 @@ export function irGuard(ms = IR_FRAME_MS, now: () => number = () => performance.
         return f(u, v, du, dv)
       }
       // keep the metadata (bounds, footprint, the IR source tag for spec export)
-      return Object.assign(g, f)
+      Object.assign(g, f)
+      if (f.evalRow) {
+        const inner = f.evalRow
+        g.evalRow = (us, c0, c1, v, out) => {
+          const len = c1 - c0 + 1
+          if (tripped || states.get(key) === 'paused') { out.fill(0, 0, len); return }
+          if (seen !== frame) { seen = frame; ran.add(key) }
+          if (!started) { started = true; deadline = now() + ms }
+          else if ((n += len) >= every) {
+            n = 0
+            if (now() > deadline) { tripped = true; emit(key, 'paused'); out.fill(0, 0, len); return }
+          }
+          if (len <= every) { inner(us, c0, c1, v, out); return }
+          // slice wide rows so high-cost programs still check the deadline every `every` dots
+          for (let off = 0; off < len; off += every) {
+            if (off > 0 && now() > deadline) { tripped = true; emit(key, 'paused'); out.fill(0, off, len); return }
+            const end = Math.min(len, off + every)
+            inner(us, c0 + off, c0 + end - 1, v, off === 0 ? out : out.subarray(off))
+          }
+        }
+      }
+      return g
     },
     state: key => states.get(key) ?? 'new',
     resume: key => { if (states.get(key) === 'paused') states.delete(key) },
