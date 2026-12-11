@@ -105,15 +105,6 @@
   container: card slot / inline-size
 }
 
-/* far-offscreen slots (outside useWindow's ±100% margin): the row under the ghost is display-locked, so whole-document
-   style changes (a modal dialog's inertness, scroll lock, theme switches) skip its links, buttons and icons, most of a
-   slot's elements (#683). Only the row: its height is fixed (CardRow.css, 16 px or 28 px on touch), so locking it moves
-   nothing. Locking the whole slot needed a guessed placeholder height, which squashed the ghost's square and changed the
-   page's length at every width. Near-screen slots stay unlocked, so MORE menus and tips never clip. */
-.browse-item--far > .dot-card-row {
-  content-visibility: auto
-}
-
 .browse-item > .dot-card {
   width: 100%
 }
