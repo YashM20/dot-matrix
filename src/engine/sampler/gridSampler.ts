@@ -143,13 +143,12 @@ const centres = (n: number): Float64Array => {
  * card; a nested call (a field that samples) gets fresh arrays.
  */
 const scratch = (() => {
-  let depth = 0, best = new Float32Array(0), owner = new Uint32Array(0), covered = new Uint8Array(0), row = new Float64Array(0)
+  let depth = 0, best = new Float32Array(0), owner = new Uint32Array(0), covered = new Uint8Array(0)
   return {
     enter() { depth++ }, leave() { depth-- }, top: () => depth === 1,
     best(n: number) { if (depth !== 1) return new Float32Array(n); if (best.length < n) best = new Float32Array(n); const a = best.subarray(0, n); a.fill(0); return a },
     owner(n: number) { if (depth !== 1) return new Uint32Array(n); if (owner.length < n) owner = new Uint32Array(n); const a = owner.subarray(0, n); a.fill(0); return a },
     covered(n: number) { if (depth !== 1) return new Uint8Array(n); if (covered.length < n) covered = new Uint8Array(n); const a = covered.subarray(0, n); a.fill(0); return a },
-    row(n: number) { if (depth !== 1) return new Float64Array(n); if (row.length < n) row = new Float64Array(n); return row },
   }
 })()
 
@@ -174,11 +173,11 @@ function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0, grid.
       continue
     }
     // a field that fills a whole row at once (`Field.evalRow`, the IR's row evaluator): same values, one call per row
-    const R = g.footprint || c1 < c0 ? undefined : g.evalRow, out = R && scratch.row(c1 - c0 + 1)
+    const R = !g.footprint && g.evalRow, out = R && new Float64Array(Math.max(0, c1 - c0 + 1))
     for (let r = r0; r <= r1; r++) {
-      if (R) R(us, c0, c1, vs[r], out!)
+      if (R) R(us, c0, c1, vs[r], out as Float64Array)
       for (let c = c0; c <= c1; c++) {
-        const value = safe(R ? out![c - c0] : f(us[c], vs[r])), i = (r - wr0) * width + (c - wc0)
+        const value = safe(R ? (out as Float64Array)[c - c0] : f(us[c], vs[r])), i = (r - wr0) * width + (c - wc0)
         if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
       }
     }

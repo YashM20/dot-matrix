@@ -500,7 +500,7 @@ Plan reference: MASTER-PLAN §4 P0.
 - [ ] Goldens identical in Chromium and WebKit. Not tested: `pnpm golden` runs in Node only.
 ### Performance
 - [x] Jitter fast path.
-- [x] SVG compaction: `<defs>` + `<use>` + `<g>` per fill, 2 dp, about 39 B per dot. The deerflow12 board went from 1.39 MB to 359 KB; `bench` shows every board under 512 KB. Since #582 the site's cards place each outline with a `<marker>` on a path of dot centres (about 8 B and no element per dot; light 537 KB → 50 KB, components 62 KB); `<defs>` + `<use>` stays for SVG that leaves the site (`renderSVG(..., { portable: true })`).
+- [x] SVG compaction: `<defs>` + `<use>` + `<g>` per fill, 2 dp, about 39 B per dot. The deerflow12 board went from 1.39 MB to 359 KB; `bench` shows every board under 512 KB. Since #582 the site's cards place each outline with a `<marker>` on a path of dot centres (about 8 B and no element per dot; light 537 KB → 50 KB, components 62 KB); `<defs>` + `<use>` stays for SVG that leaves the site (`renderPortableSVG`, svgPortable.ts).
 - [x] **Batched canvas renderer**: one `Path2D` and one `fill()` per (colour, opacity). This removed a ~650 ms main-thread stall during dissolves.
 - [x] thermal-monitor heat computed once per cell (about 97 → 38 ms); `apps` icons bounded (about 53 → 21 ms). Timings were taken on a busy machine.
 - [x] Scoped minute tick: only `clock: true` presets (`home-clock`) re-sample each minute.

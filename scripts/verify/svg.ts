@@ -1,5 +1,5 @@
 /**
- * The SVG renderer's two formats (src/engine/renderer/svgRenderer.ts, #582), decoded back:
+ * The SVG renderer's two formats (src/engine/renderer/svgRenderer.ts and svgPortable.ts, #582), decoded back:
  * - size: markers about 7 B per dot and one element per paint and outline; portable `<use>` under 60 B per dot;
  * - round trip: every placement path's vertices (`m x y` then relative steps) are the dots' centres rounded to 2 dp,
  *   in dot order, on the marker of their paint and outline, and they match the portable `<use x y>` positions, for
@@ -11,6 +11,7 @@
  */
 import type { Assert } from '../lib/check'
 import { renderSVG } from '../../src/engine/renderer/svgRenderer'
+import { renderPortableSVG } from '../../src/engine/renderer/svgPortable'
 import { circlePath, squarePath, squircleExponent, squirclePath } from '../../src/engine/renderer/shapePath'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import { dot480 } from '../../src/engine/theme/tokens'
@@ -40,7 +41,7 @@ function decodeMarkers(svg: string): Placed[] {
 export function svgChecks(assert: Assert) {
   // size and element count, on a plain card-like grid (one paint, one size)
   const grid = sampleLayers([{ field: () => .75 }], { cols: 20, rows: 20, pitch: 2.25 }, { shape: 'squircle', sizeMin: .2, sizeMax: .95, cornerRoundness: .1, quantizeSteps: 5 }, dot480)
-  const m = renderSVG(grid, 45, 45), p = renderSVG(grid, 45, 45, { portable: true })
+  const m = renderSVG(grid, 45, 45), p = renderPortableSVG(grid, 45, 45)
   assert('SVG: one marker and one placement path for 400 dots of one paint and size, no <use>', !m.includes('<use') && (m.match(/<marker /g) ?? []).length === 1 && (m.match(/<path /g) ?? []).length === 2 && decodeMarkers(m)[0]?.at.length === 400)
   assert('SVG: markers cost under 9 B per dot, 2 dp', !/\d\.\d{3,}/.test(m) && m.length / 400 < 9, `${(m.length / 400).toFixed(1)} B/dot`)
   assert('SVG portable: one <use> per dot from one <defs> outline, under 60 B per dot, 2 dp', (p.match(/<use /g) ?? []).length === 400 && (p.match(/<path /g) ?? []).length === 1 && !/\d\.\d{3,}/.test(p) && p.length / 400 < 60, `${(p.length / 400).toFixed(1)} B/dot`)
@@ -62,7 +63,7 @@ export function svgChecks(assert: Assert) {
     const exact = [...want].every(([k, w]) => { const g = got.get(k); return !!g && g.length === w.length && g.every(([x, y], i) => Math.abs(x - w[i][0]) < 1e-9 && Math.abs(y - w[i][1]) < 1e-9 && round(x) === w[i][0] && round(y) === w[i][1]) })
     assert(`SVG round trip (${shape}${shape === 'squircle' ? ` ${roundness}` : ''}): every vertex is its dot's centre rounded to 2 dp, in dot order, on its paint's and outline's marker`, exact && got.size === want.size, `${placed.length} paths, ${want.size} expected`)
     // the same positions as the portable <use x y>, per paint and outline
-    const port = renderSVG(dots, 100, 64, { portable: true }), defs = new Map([...port.matchAll(/<path id="([^"]+)" d="([^"]+)"\/>/g)].map(x => [x[1], x[2]]))
+    const port = renderPortableSVG(dots, 100, 64), defs = new Map([...port.matchAll(/<path id="([^"]+)" d="([^"]+)"\/>/g)].map(x => [x[1], x[2]]))
     const uses = new Map<string, string[]>()
     for (const g of port.matchAll(/<g fill="([^"]+)"(?: fill-opacity="([^"]+)")?>(.*?)<\/g>/g)) for (const u of g[3].matchAll(/<use href="#([^"]+)" x="([^"]+)" y="([^"]+)"\/>/g)) { const k = `${g[1]}|${g[2] ?? '1'}|${defs.get(u[1])}`; uses.set(k, [...uses.get(k) ?? [], `${u[2]},${u[3]}`]) }
     const same = [...uses].every(([k, list]) => JSON.stringify(list) === JSON.stringify((got.get(k) ?? []).map(([x, y]) => `${round(x)},${round(y)}`)))

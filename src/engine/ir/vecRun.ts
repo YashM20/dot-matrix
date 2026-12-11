@@ -11,11 +11,11 @@ import {
 } from './vec'
 
 /** Shared vector register scratch (grown as needed, never reallocated per frame; re-entrancy depth-guarded). */
-let vPool = new Float64Array(0), vDepth = 0
+let vPool: Float64Array | undefined, vDepth = 0
 function acquireVec(need: number): Float64Array {
   vDepth++
   if (vDepth !== 1) return new Float64Array(need)
-  if (vPool.length < need) vPool = new Float64Array(Math.max(need, vPool.length * 2, 4096))
+  if (!vPool || vPool.length < need) vPool = new Float64Array(Math.max(need, (vPool?.length ?? 0) * 2, 4096))
   return vPool
 }
 function releaseVec() { vDepth-- }
