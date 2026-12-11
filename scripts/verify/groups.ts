@@ -133,6 +133,7 @@ export const groups: Group[] = [
   { name: 'scope', run: async a => (await import('./scope')).scopeChecks(a) },
   { name: 'gpu', ms: 3900, run: async a => (await import('./gpu')).gpuChecks(a) },
   { name: 'frame-cache', run: async a => (await import('./frame-cache')).frameCacheChecks(a) },
+  { name: 'engine-perf', run: async a => (await import('./engine-perf')).enginePerfChecks(a) },
   // METRO (#257) and DASHBOARD (#250) refine fixes
   { name: 'metro-dashboard', run: async a => (await import('./metro-dashboard')).metroDashboardChecks(a) },
   // HEARTBEAT (#230) and LIVING (#229) refine fixes
