@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { frameById, frameSize, pitchOf, type EditorFrame } from './doc'
-import { drawFrame, drawPaste, isAnimated, whenLanded, type PasteCue } from './render'
+import { drawFrame, drawPaste, isAnimated, releasePaste, whenLanded, type PasteCue } from './render'
 import { frameChannel, type FrameChannel } from './remote'
 import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoomCache'
 import { selIds, type Guide } from './select'
@@ -165,7 +165,7 @@ export function useFrameLoop(phone: boolean) {
       }
     }
     raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    return () => { cancelAnimationFrame(raf); releasePaste() }
   }, [phone])
   return { pasteRef: paste, pasteDirtyRef: pasteDirty, glowRef: glow, cueRef: cue }
 }

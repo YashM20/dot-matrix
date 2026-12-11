@@ -135,6 +135,7 @@ export const groups: Group[] = [
   { name: 'scope', run: async a => (await import('./scope')).scopeChecks(a) },
   { name: 'gpu', ms: 3900, run: async a => (await import('./gpu')).gpuChecks(a) },
   { name: 'frame-cache', run: async a => (await import('./frame-cache')).frameCacheChecks(a) },
+  { name: 'engine-perf', run: async a => (await import('./engine-perf')).enginePerfChecks(a) },
   // METRO (#257) and DASHBOARD (#250) refine fixes
   { name: 'metro-dashboard', run: async a => (await import('./metro-dashboard')).metroDashboardChecks(a) },
   // HEARTBEAT (#230) and LIVING (#229) refine fixes
@@ -211,6 +212,8 @@ export const groups: Group[] = [
   { name: 'charts', timing: true, run: async a => (await import('../charts')).chartsChecks(a) },
   // #531) GALTON: attract purity, swept paths clear of the pegs, the one red, the bell, tap, pour, tilt, keys, hover, reduced motion, frame budget
   { name: 'galton', timing: true, run: async a => (await import('../charts-galton')).galtonChecks(a) },
+  // charts sankey (#674): the flows add up, ribbons tile their nodes, picking, moving dots, reduced motion, the one red
+  { name: 'sankey', timing: true, run: async a => (await import('../charts-sankey')).sankeyChecks(a) },
   // watch faces (#126): moon phase, sunrise before sunset all year, summer time, the tide model, the hands, one red per face
   { name: 'watch', timing: true, run: async a => (await import('../watch')).watchChecks(a) },
   // world board (#130): hostile ISS and USGS payloads, polling and pausing, the Sun's point, the globe, the ground track

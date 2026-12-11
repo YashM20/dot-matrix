@@ -172,9 +172,14 @@ function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0, grid.
       }
       continue
     }
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const value = safe(f(us[c], vs[r])), i = (r - wr0) * width + (c - wc0)
-      if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
+    // a field that fills a whole row at once (`Field.evalRow`, the IR's row evaluator): same values, one call per row
+    const R = !g.footprint && g.evalRow, out = R && new Float64Array(Math.max(0, c1 - c0 + 1))
+    for (let r = r0; r <= r1; r++) {
+      if (R) R(us, c0, c1, vs[r], out as Float64Array)
+      for (let c = c0; c <= c1; c++) {
+        const value = safe(R ? (out as Float64Array)[c - c0] : f(us[c], vs[r])), i = (r - wr0) * width + (c - wc0)
+        if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
+      }
     }
   }
   return { best, owner }
@@ -344,18 +349,20 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
       for (let c = Math.max(0, Math.ceil(x - box)); c <= Math.min(grid.cols - 1, Math.floor(x + box)); c++)
         if (hides(c - x, r - y, reach, nf, rot)) covered![r * grid.cols + c] = 1
   }
-  const { best, owner } = composite(base, grid), background = style.opacityMode === 'constant', us = centres(grid.cols), vs = centres(grid.rows)
-  const J = joinPass(dots, base, best, owner, [0, 0, grid.cols - 1, grid.rows - 1], us, vs, covered, style, pitch / 2, 0, 0)
-  for (let row = 0; row < grid.rows; row++) for (let col = 0; col < grid.cols; col++) {
-    const i = row * grid.cols + col, value = best[i]
+  // a sparse card composites only the window its fields can light, unless the style draws every dot (constant opacity)
+  const background = style.opacityMode === 'constant', us = centres(grid.cols), vs = centres(grid.rows)
+  const win = background ? undefined : unionWindow(base, grid.cols, grid.rows), [wc0, wr0, wc1, wr1] = win ?? [0, 0, grid.cols - 1, grid.rows - 1], width = wc1 - wc0 + 1
+  const { best, owner } = composite(base, grid, win), J = joinPass(dots, base, best, owner, [wc0, wr0, wc1, wr1], us, vs, covered, style, pitch / 2, 0, 0)
+  for (let row = wr0; row <= wr1; row++) for (let col = wc0; col <= wc1; col++) {
+    const i = row * grid.cols + col, j = (row - wr0) * width + (col - wc0), value = best[j]
     // empty cells are invisible unless the style draws every dot (constant opacity); 0 always shows as 0
     if (covered?.[i]) continue
     // an empty cell is skipped before it is quantized (most of a sparse card)
     if (value <= 0 && !background) continue
     const sv = shown(value, style)
     if (sv <= 0 && !background) continue
-    emit(dots, sv, J ? J.tone[i] : toneIndex(toneOf(base, owner[i], value, us[col], vs[row]), value), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
-      J ? J.join[i] : NO_JOIN, J ? J.form[i] : NO_FORM)
+    emit(dots, sv, J ? J.tone[j] : toneIndex(toneOf(base, owner[j], value, us[col], vs[row]), value), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
+      J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM)
   }
 }
 

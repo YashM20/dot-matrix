@@ -63,6 +63,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'chart-spark': 'Hover or drag across the sparklines to read all three gauges at the same minute. Tap WEB or DB in the label row to switch servers. The arrow keys step the minutes.',
   'chart-candle': 'Hover or tap a candle to read that day’s close, high and low. Tap MAY or JUN in the label row to switch months. The arrow keys step through the twenty days.',
   'chart-galton': 'Tap the board to drop a red ball and watch its path light the pegs. Hold to pour, and drag sideways to tilt the board so the bell leans. Hover a bin to read its count. Enter drops and a held Space pours.',
+  'chart-sankey': 'Hover or tap a node to light its ribbons and read its kWh. Its name lights up and its pulses turn red. Tap JAN or JUL in the label row to switch months, or step through the seven nodes with the arrow keys.',
 
   // ── MOTION ── (every card is one replay button: a tap, a click or Enter restarts its loop)
   'mo-spinner': 'Tap anywhere on the card, or Tab to it and press Enter, to start the spinner again from its first frame and watch the arc close into a ring with a check.',

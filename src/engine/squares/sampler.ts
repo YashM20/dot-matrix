@@ -52,34 +52,105 @@ export function joinPass(a: JoinArgs): JoinFrame {
   const K = key, T = tone, S = slot, q = Math.max(1, steps - 1), ti = toneIndex, ACTIVE = TONE.active, DIM = TONE.activeDim
   // most cells of a window hold 0 (no layer lit them): their tone is one constant
   const EMPTY = ti(undefined, 0)
-  // per layer, resolved once: the spec's fields, and whether tone and group vary per cell
+  // per layer, resolved once: the spec's fields, and whether tone, form and group vary per cell
   const n0 = layers.length, at = new Float64Array(n0), accent = new Uint8Array(n0), groupFn: (((u: number, v: number) => number) | null)[] = [], group0 = new Int32Array(n0)
+  const gCols = us.length, gRows = vs.length
+  const tKind = new Int8Array(n0), hasForm = new Uint8Array(n0)
+  const cellTones: (ArrayLike<number> | undefined)[] = new Array(n0)
+  const cellGroups: (ArrayLike<number> | undefined)[] = new Array(n0)
+  const cellForms: (ArrayLike<number> | undefined)[] = new Array(n0)
+  let singleSlot = -2, anyAxis = 0
   for (let l = 0; l < n0; l++) {
+    const L = layers[l], cells = L.field.cells, match = !!(cells && cells.cols === gCols && cells.rows === gRows)
+    if (match && cells!.forms) { hasForm[l] = 2; cellForms[l] = cells!.forms }
+    else hasForm[l] = L.shapeOf || L.rotation || L.motif ? 1 : 0
+    if (match && cells!.tones) { tKind[l] = -3; cellTones[l] = cells!.tones }
+    else if (L.toneOf) tKind[l] = -2
+    else if (!L.tone || L.tone === 'auto') tKind[l] = -1
+    else tKind[l] = ti(L.tone, 0)
+    if (axes[l]) anyAxis = 1
     const J = specs[l]
     if (!J) continue
+    const sl = slots[l]
+    if (sl >= 0) singleSlot = singleSlot === -2 || singleSlot === sl ? sl : -1
     at[l] = J.at ?? 0; accent[l] = J.accent ? 1 : 0
-    groupFn[l] = typeof J.group === 'function' ? J.group : null; group0[l] = typeof J.group === 'number' ? J.group & 255 : 0
+    if (match && cells!.groups) { cellGroups[l] = cells!.groups; groupFn[l] = null }
+    else { groupFn[l] = typeof J.group === 'function' ? J.group : null; group0[l] = typeof J.group === 'number' ? J.group & 255 : 0 }
   }
+  const hasCov = covered !== null
   // a run of equal cells (same owner and value) shares tone and step: only per-cell callbacks are re-read
   let lastO = -1, lastV = -1, lastT = 0, lastStep = 0
-  for (let r = r0; r <= r1; r++) for (let c = c0, i = (r - r0) * width; c <= c1; c++, i++) {
-    const v = best[i], o = owner[i]
-    K[i] = 0; F[i] = 15
-    if (!o || (covered !== null && covered[i])) { T[i] = v === 0 ? EMPTY : ti(undefined, v); continue }
-    const l = o - 1, L = layers[l]
-    if (L.shapeOf || L.rotation || L.motif) F[i] = formOf(L, v, us[c], vs[r])
-    let t: number
-    if (o === lastO && v === lastV && !L.toneOf) t = lastT
-    else { t = ti(L.toneOf ? L.toneOf(v, us[c], vs[r]) : L.tone, v); lastO = o; lastV = v; lastT = t; lastStep = Math.round(Math.min(1, v) * q) }
-    T[i] = t
-    const step = lastStep
-    // rotated and motif dots never join (form bits 4–7)
-    if (slots[l] < 0 || step <= 0 || step / q < at[l] || ((t === ACTIVE || t === DIM) && !accent[l]) || F[i] > 15) continue
-    const fn = groupFn[l], g = fn ? fn(us[c], vs[r]) & 255 : group0[l], ax = axes[l]
-    K[i] = ((g << 7) | (t << 4) | (ax ? 0 : step & 15)) + 1
-    S[i] = slots[l] | ax << 4
+  let jr0 = height, jr1 = -1, jc0 = width, jc1 = -1
+  for (let r = r0; r <= r1; r++) {
+    const covRow = r * gCols, vr = vs[r], ry = r - r0
+    for (let c = c0, i = ry * width; c <= c1; c++, i++) {
+      const v = best[i], o = owner[i]
+      K[i] = 0; F[i] = 15
+      if (!o || (hasCov && covered![covRow + c])) { T[i] = v === 0 ? EMPTY : ti(undefined, v); continue }
+      const l = o - 1, L = layers[l], tk = tKind[l], hf = hasForm[l]
+      if (hf === 2) F[i] = cellForms[l]![covRow + c]
+      else if (hf === 1) F[i] = formOf(L, v, us[c], vr)
+      let t: number, step: number
+      if (tk === -3) {
+        const ct = cellTones[l]![covRow + c]
+        t = ct >= 0 ? ct : (v <= 0.34 ? 0 : v <= 0.67 ? 1 : 2)
+        step = o === lastO && v === lastV ? lastStep : Math.round(Math.min(1, v) * q)
+        lastO = o; lastV = v; lastT = t; lastStep = step
+      } else if (o === lastO && v === lastV && tk !== -2) {
+        t = lastT; step = lastStep
+      } else {
+        t = tk >= 0 ? tk : tk === -1 ? (v <= 0.34 ? 0 : v <= 0.67 ? 1 : 2) : ti(L.toneOf!(v, us[c], vr), v)
+        step = Math.round(Math.min(1, v) * q)
+        lastO = o; lastV = v; lastT = t; lastStep = step
+      }
+      T[i] = t
+      // rotated and motif dots never join (form bits 4–7)
+      if (slots[l] < 0 || step <= 0 || step / q < at[l] || ((t === ACTIVE || t === DIM) && !accent[l]) || F[i] > 15) continue
+      const cg = cellGroups[l], fn = groupFn[l]
+      const g = cg ? cg[covRow + c] & 255 : fn ? fn(us[c], vr) & 255 : group0[l], ax = axes[l]
+      K[i] = ((g << 7) | (t << 4) | (ax ? 0 : step & 15)) + 1
+      if (singleSlot < 0 || anyAxis) S[i] = slots[l] | ax << 4
+      const cx = c - c0
+      if (ry < jr0) jr0 = ry; if (ry > jr1) jr1 = ry
+      if (cx < jc0) jc0 = cx; if (cx > jc1) jc1 = cx
+    }
   }
-  const M = joinMasks(K.subarray(0, n), width, height, mask), out = join
-  for (let i = 0; i < n; i++) out[i] = K[i] ? (S[i] >> 4 ? along(M[i], S[i] >> 4) : M[i]) | ((S[i] & 15) << 12) : NO_JOIN
+  const out = join
+  if (jr1 < jr0) {
+    out.fill(NO_JOIN, 0, n)
+    return { join: out, tone: T, form: F }
+  }
+  const jw = jc1 - jc0 + 1, jh = jr1 - jr0 + 1
+  if (jw * jh * 2 < n) {
+    // sparse join region (e.g. sq-ascii's 5×7 cursor out of 144×144): run joinMasks only on the joinable sub-box
+    out.fill(NO_JOIN, 0, n)
+    const subK = subKey.length >= jw * jh ? subKey : (subKey = new Uint16Array(jw * jh))
+    for (let y = 0; y < jh; y++) subK.set(K.subarray((jr0 + y) * width + jc0, (jr0 + y) * width + jc0 + jw), y * jw)
+    const M = joinMasks(subK, jw, jh, mask)
+    if (singleSlot >= 0 && !anyAxis) {
+      const sh = singleSlot << 12
+      for (let y = 0; y < jh; y++) {
+        const dstRow = (jr0 + y) * width + jc0, srcRow = y * jw
+        for (let x = 0; x < jw; x++) { const i = dstRow + x; if (K[i]) out[i] = M[srcRow + x] | sh }
+      }
+    } else {
+      for (let y = 0; y < jh; y++) {
+        const dstRow = (jr0 + y) * width + jc0, srcRow = y * jw
+        for (let x = 0; x < jw; x++) {
+          const i = dstRow + x, si = srcRow + x
+          if (K[i]) out[i] = (S[i] >> 4 ? along(M[si], S[i] >> 4) : M[si]) | ((S[i] & 15) << 12)
+        }
+      }
+    }
+    return { join: out, tone: T, form: F }
+  }
+  const M = joinMasks(K.subarray(0, n), width, height, mask)
+  if (singleSlot >= 0 && !anyAxis) {
+    const sh = singleSlot << 12
+    for (let i = 0; i < n; i++) out[i] = K[i] ? M[i] | sh : NO_JOIN
+  } else {
+    for (let i = 0; i < n; i++) out[i] = K[i] ? (S[i] >> 4 ? along(M[i], S[i] >> 4) : M[i]) | ((S[i] & 15) << 12) : NO_JOIN
+  }
   return { join: out, tone: T, form: F }
 }
+let subKey = new Uint16Array(0)

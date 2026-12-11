@@ -96,6 +96,18 @@
     "hash": "5997c7f6",
     "dots": 1040
    }
+  },
+  "chart-sankey": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "64b4168a",
+    "dots": 5980
+   },
+   "t=1.3": {
+    "style": "squircle:2.00",
+    "hash": "b335a932",
+    "dots": 5980
+   }
   }
  }
 }

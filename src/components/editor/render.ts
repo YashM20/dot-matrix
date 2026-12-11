@@ -6,8 +6,9 @@
  * (`{interaction.hoverGlowRadius}` 6 cells, `value`/`mid`, never the accent). The one accent on it is the snap cue
  * (E6): for a moment after a drag snaps to a guide, the pasteboard's dots along that guide light up and fade.
  */
-import { renderCanvas } from '../../engine/renderer/canvasRenderer'
-import { sampleLayers } from '../../engine/sampler/gridSampler'
+import { createDotBuffer } from '../../engine/buffer/dotBuffer'
+import { renderCanvasBuffer } from '../../engine/renderer/canvasBuffer'
+import { sampleLayers, sampleLayersInto } from '../../engine/sampler/gridSampler'
 import { dot480 } from '../../engine/theme/tokens'
 import type { DotInstance, DotStyle, Field, Layer } from '../../engine/types'
 import { userPrograms, userRemote } from '../dwitter/program'
@@ -117,6 +118,56 @@ export function pastePitch(z: number): number {
 }
 /** The snap cue (E6): guides a drag just snapped to, in viewport px, and how lit they are (1 → 0 as it fades). */
 export interface PasteCue { guides: { axis: 'x' | 'y'; at: number; from: number; to: number }[]; k: number }
+/** Build pasteboard layers over a `(cols × rows)` cell grid whose cell `(0, 0)` sits at `(sx + .5s, sy + .5s)`. */
+function pasteLayers(cols: number, rows: number, s: number, sx: number, sy: number, glow?: { x: number; y: number }, cue?: PasteCue, accent?: string) {
+  const cxM = cols - 1, ryM = rows - 1
+  const cued = cue && cue.k > 0 && cue.guides.length ? cue.guides : undefined
+  const onCue = (x: number, y: number) => {
+    if (!cued) return false
+    for (let i = 0; i < cued.length; i++) {
+      const g = cued[i], a = g.axis === 'x' ? x : y, b = g.axis === 'x' ? y : x
+      if (Math.abs(a - g.at) <= s && b >= g.from - 2 * s && b <= g.to + 2 * s) return true
+    }
+    return false
+  }
+  // a cued dot is the cue's alone (the sampler keeps the strongest layer: a fading cue must not lose to the base)
+  const base: Field = cued ? (u, v) => (onCue(sx + (u * cxM + .5) * s, sy + (v * ryM + .5) * s) ? 0 : .8) : () => .8
+  const layers: Layer[] = [{ field: base, tone: 'faint' }]
+  let pc0 = cols, pr0 = rows, pc1 = -1, pr1 = -1
+  if (glow) {
+    const R = 6 * s, R2 = R * R, gx = glow.x, gy = glow.y
+    const c0 = Math.max(0, Math.floor((gx - R - sx) / s - .5)), c1 = Math.min(cxM, Math.ceil((gx + R - sx) / s - .5))
+    const r0 = Math.max(0, Math.floor((gy - R - sy) / s - .5)), r1 = Math.min(ryM, Math.ceil((gy + R - sy) / s - .5))
+    const f: Field = (u, v) => {
+      const x = sx + (u * cxM + .5) * s, y = sy + (v * ryM + .5) * s, dx = x - gx, dy = y - gy, d2 = dx * dx + dy * dy
+      if (d2 >= R2 || onCue(x, y)) return 0
+      return .5 + .5 * (1 - Math.sqrt(d2) / R)
+    }
+    f.bounds = [c0, r0, c1, r1]
+    layers.push({ field: f, tone: 'mid' })
+    if (c0 <= c1 && r0 <= r1) { pc0 = c0; pr0 = r0; pc1 = c1; pr1 = r1 }
+  }
+  if (cued) {
+    let cc0 = cols, cr0 = rows, cc1 = -1, cr1 = -1
+    for (let i = 0; i < cued.length; i++) {
+      const g = cued[i]
+      const x0 = g.axis === 'x' ? g.at - s : g.from - 2 * s, x1 = g.axis === 'x' ? g.at + s : g.to + 2 * s
+      const y0 = g.axis === 'y' ? g.at - s : g.from - 2 * s, y1 = g.axis === 'y' ? g.at + s : g.to + 2 * s
+      const c0 = Math.max(0, Math.floor((x0 - sx) / s - .5)), c1 = Math.min(cxM, Math.ceil((x1 - sx) / s - .5))
+      const r0 = Math.max(0, Math.floor((y0 - sy) / s - .5)), r1 = Math.min(ryM, Math.ceil((y1 - sy) / s - .5))
+      if (c0 < cc0) cc0 = c0; if (c1 > cc1) cc1 = c1; if (r0 < cr0) cr0 = r0; if (r1 > cr1) cr1 = r1
+    }
+    const cf: Field = (u, v) => (onCue(sx + (u * cxM + .5) * s, sy + (v * ryM + .5) * s) ? cue!.k : 0)
+    cf.bounds = [cc0, cr0, cc1, cr1]
+    layers.push({ field: cf, tone: 'active' })
+    if (cc0 <= cc1 && cr0 <= cr1) {
+      if (cc0 < pc0) pc0 = cc0; if (cr0 < pr0) pr0 = cr0; if (cc1 > pc1) pc1 = cc1; if (cr1 > pr1) pr1 = cr1
+    }
+  }
+  const theme = accent ? { ...dot480, dotActive: accent } : dot480
+  const style: DotStyle = { ...PASTE_STYLE, sizeMax: Math.min(1.6, .9 + s / 40) }
+  return { layers, theme, style, patch: pc0 <= pc1 && pr0 <= pr1 ? ([pc0, pr0, pc1, pr1] as const) : null }
+}
 /**
  * The pasteboard's dots for the camera `cam` over a `w`×`h` viewport (CSS px): one dot per world multiple of
  * the pitch, the glow under the pointer (`glow`, viewport px), and the snap cue: the dots along each guide
@@ -127,25 +178,28 @@ export function pasteDots(cam: { x: number; y: number; z: number }, w: number, h
   const s = pastePitch(cam.z) * cam.z, cols = Math.ceil(w / s) + 2, rows = Math.ceil(h / s) + 2
   // grid cell c sits at screen ox + (c - 1) s: the sampler puts its centre at (c + .5) s, so shift by ox - 1.5 s
   const ox = ((cam.x % s) + s) % s, oy = ((cam.y % s) + s) % s, sx = ox - 1.5 * s, sy = oy - 1.5 * s
-  const at = (u: number, v: number) => [sx + (u * (cols - 1) + .5) * s, sy + (v * (rows - 1) + .5) * s] as const
-  // the snap cue: the columns (rows) of dots either side of each guide (a frame edge covers one of them),
-  // along its span and two dots past each end, so some always show beside the frames
-  const cued = cue && cue.k > 0 && cue.guides.length ? cue.guides : undefined
-  const onCue = (x: number, y: number) => !!cued && cued.some(g => { const [a, b] = g.axis === 'x' ? [x, y] : [y, x]; return Math.abs(a - g.at) <= s && b >= g.from - 2 * s && b <= g.to + 2 * s })
-  // a cued dot is the cue's alone (the sampler keeps the strongest layer: a fading cue must not lose to the base)
-  const base: Field = cued ? (u, v) => (onCue(...at(u, v)) ? 0 : .8) : () => .8
-  const layers: Layer[] = [{ field: base, tone: 'faint' }]
-  if (glow) {
-    const R = 6 * s
-    const f: Field = (u, v) => { const [x, y] = at(u, v), d = Math.hypot(x - glow.x, y - glow.y); return d >= R || onCue(x, y) ? 0 : .5 + .5 * (1 - d / R) }
-    layers.push({ field: f, tone: 'mid' })
-  }
-  if (cued) layers.push({ field: (u, v) => (onCue(...at(u, v)) ? cue!.k : 0), tone: 'active' })
-  const theme = accent ? { ...dot480, dotActive: accent } : dot480
-  const dots = sampleLayers(layers, { cols, rows, pitch: s }, { ...PASTE_STYLE, sizeMax: Math.min(1.6, .9 + s / 40) }, theme)
+  const { layers, theme, style } = pasteLayers(cols, rows, s, sx, sy, glow, cue, accent)
+  const dots = sampleLayers(layers, { cols, rows, pitch: s }, style, theme)
   return { dots, sx, sy, pitch: s }
 }
-/** The pasteboard into a viewport-size canvas (CSS px × dpr): `pasteDots` through the Canvas renderer. */
+const pasteBuf = createDotBuffer(256), pastePatchBuf = createDotBuffer(256)
+/**
+ * The pasteboard's plain dots, drawn once per zoom into one reused canvas (`paste`), so a pan or a hover blits them
+ * and samples only the glow and cue patch. It is about viewport size, so MAKE frees it on close (`releasePaste`).
+ */
+let paste: { canvas: OffscreenCanvas | HTMLCanvasElement; s: number; dpr: number; cols: number; rows: number } | undefined
+let lastPasteS = NaN, lastPasteDpr = NaN
+function pasteCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement | null {
+  const c = paste?.canvas ?? (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : typeof document !== 'undefined' ? document.createElement('canvas') : null)
+  if (c) { c.width = w; c.height = h }
+  return c
+}
+/** Frees the pasteboard's cached canvas (MAKE closed); the next draw starts over. */
+export function releasePaste() {
+  if (paste) { paste.canvas.width = 0; paste.canvas.height = 0 }
+  paste = undefined; lastPasteS = lastPasteDpr = NaN
+}
+/** The pasteboard into a viewport-size canvas (CSS px × dpr): the cached plain dots blitted, then the glow and cue patch sampled on top. */
 export function drawPaste(canvas: HTMLCanvasElement, cam: { x: number; y: number; z: number }, w: number, h: number, dpr: number, glow?: { x: number; y: number }, cue?: PasteCue, accent?: string) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -154,7 +208,40 @@ export function drawPaste(canvas: HTMLCanvasElement, cam: { x: number; y: number
   if (canvas.height !== ch) canvas.height = ch
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.clearRect(0, 0, cw, ch)
-  const { dots, sx, sy } = pasteDots(cam, w, h, glow, cue, accent)
-  ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr)
-  renderCanvas(ctx, dots)
+  const s = pastePitch(cam.z) * cam.z, cols = Math.ceil(w / s) + 2, rows = Math.ceil(h / s) + 2
+  const ox = ((cam.x % s) + s) % s, oy = ((cam.y % s) + s) % s, sx = ox - 1.5 * s, sy = oy - 1.5 * s
+  // the grid's origin on a whole device pixel, so the cached dots blit 1:1 (no resampling) and every path lines up
+  const bx = Math.round(sx * dpr), by = Math.round(sy * dpr), sd = s * dpr
+  const { layers, theme, style, patch } = pasteLayers(cols, rows, s, sx, sy, glow, cue, accent)
+  const canBlit = typeof ctx.drawImage === 'function'
+  // the plain dots are cached once the zoom settles (a second frame at this pitch and dpr), not on every zoom step
+  if (canBlit && !(paste && paste.s === s && paste.dpr === dpr && paste.cols >= cols && paste.rows >= rows) && lastPasteS === s && lastPasteDpr === dpr) {
+    const bc = cols + 1, br = rows + 1, off = pasteCanvas(Math.ceil(bc * sd), Math.ceil(br * sd))
+    const bctx = off?.getContext('2d') as CanvasRenderingContext2D | null | undefined
+    if (off && bctx) {
+      sampleLayersInto([{ field: () => .8, tone: 'faint' }], { cols: bc, rows: br, pitch: s }, style, dot480, pasteBuf)
+      bctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      renderCanvasBuffer(bctx, pasteBuf)
+      paste = { canvas: off, s, dpr, cols: bc, rows: br }
+    }
+  }
+  lastPasteS = s; lastPasteDpr = dpr
+  const patchCells = patch ? (patch[2] - patch[0] + 1) * (patch[3] - patch[1] + 1) : 0
+  if (canBlit && paste && paste.s === s && paste.dpr === dpr && paste.cols >= cols && paste.rows >= rows && patchCells * 2 < cols * rows) {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(paste.canvas, bx, by)
+    if (patch) {
+      const [pc0, pr0, pc1, pr1] = patch, pCols = pc1 - pc0 + 1, pRows = pr1 - pr0 + 1
+      const px = bx + pc0 * sd, py = by + pr0 * sd, x0 = Math.round(px), y0 = Math.round(py)
+      ctx.clearRect(x0, y0, Math.round(px + pCols * sd) - x0, Math.round(py + pRows * sd) - y0)
+      const sub = pasteLayers(pCols, pRows, s, sx + pc0 * s, sy + pr0 * s, glow, cue, accent)
+      sampleLayersInto(sub.layers, { cols: pCols, rows: pRows, pitch: s }, sub.style, sub.theme, pastePatchBuf)
+      ctx.setTransform(dpr, 0, 0, dpr, px, py)
+      renderCanvasBuffer(ctx, pastePatchBuf)
+    }
+    return
+  }
+  sampleLayersInto(layers, { cols, rows, pitch: s }, style, theme, pasteBuf)
+  ctx.setTransform(dpr, 0, 0, dpr, bx, by)
+  renderCanvasBuffer(ctx, pasteBuf)
 }

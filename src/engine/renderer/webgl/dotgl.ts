@@ -50,6 +50,7 @@ class Palette {
   readonly list: string[] = []
   private index = new Map<string, number>()
   readonly data = new Float32Array(PALETTE_SIZE * 4)
+  reset() { this.list.length = 0; this.index.clear() }
   of(c: string): number {
     let i = this.index.get(c)
     if (i === undefined) {
@@ -100,6 +101,8 @@ export class DotGL {
   private emptyVao: WebGLVertexArrayObject | null = null
   private inst = new Float32Array(0)
   private cpuValues = new Float32Array(0)
+  private dataBuf = new Float32Array(0)
+  private pal = new Palette()
   private targets = new Map<string, Target[]>()
   private uv = new Map<string, WebGLTexture>()
   private w = 0; private h = 0
@@ -177,7 +180,11 @@ export class DotGL {
       gl.activeTexture(gl.TEXTURE0)
       gl.uniform1f(this.loc(prog, 'uT'), env.t ?? 0)
       gl.uniform3f(this.loc(prog, 'uPointer'), ptr ? ptr.x : -1, ptr ? ptr.y : -1, ptr?.down ? 1 : 0)
-      if (ir.data.length) gl.uniform1fv(this.loc(prog, 'uData'), ir.data.map(k => { const x = env.data && Object.prototype.hasOwnProperty.call(env.data, k) ? env.data[k] : 0; return typeof x === 'number' ? x : 0 }))
+      if (ir.data.length) {
+        if (this.dataBuf.length < ir.data.length) this.dataBuf = new Float32Array(ir.data.length)
+        for (let i = 0; i < ir.data.length; i++) { const k = ir.data[i], x = env.data && Object.prototype.hasOwnProperty.call(env.data, k) ? env.data[k] : 0; this.dataBuf[i] = typeof x === 'number' ? x : 0 }
+        gl.uniform1fv(this.loc(prog, 'uData'), this.dataBuf.subarray(0, ir.data.length))
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo)
       gl.viewport(0, 0, t.w, t.h)
       gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST)
@@ -256,7 +263,8 @@ export class DotGL {
     if (!this.ok) return false
     const gl = this.gl!, W = Math.max(1, Math.round(o.width * o.scale)), H = Math.max(1, Math.round(o.height * o.scale))
     this.ensure()
-    const palette = new Palette(), theme = o.theme
+    const palette = this.pal, theme = o.theme
+    palette.reset()
     const auto: [number, number, number] = [palette.of(colorFor(0, theme)), palette.of(colorFor(.5, theme)), palette.of(colorFor(1, theme))]
     const dots = o.dots ?? [], passes = o.passes ?? [], joined: DotInstance[] = []
     // explicit dots → instance buffer (colour → palette index); joined and rect cells go to the squares GL hook

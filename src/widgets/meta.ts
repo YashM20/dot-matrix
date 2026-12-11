@@ -421,6 +421,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'chart-spark': ['Three server gauges as sparklines, read together at the minute you pick.', 'chart sparkline data readout control animated'],
   'chart-candle': ['Twenty trading days of a made-up stock as candles. Pick a day to see its close, high and low.', 'chart candlestick finance data readout control animated'],
   'chart-galton': ['A Galton board: balls bounce through twelve rows of pegs into a bell. Tap to drop, hold to pour, drag to tilt.', 'chart galton probability bell curve histogram physics readout control animated'],
+  'chart-sankey': ['A made-up home’s energy for a month as a Sankey chart. Point at a source or a use to light its flows and read its kWh.', 'chart sankey flow energy ribbons kwh solar grid gas data readout control animated'],
   // motion: micro-interactions, one loop per card
   'mo-spinner': ['An arc that stretches as it spins, then closes into a ring with a check. Tap to replay.', 'motion loader spinner progress animated'],
   'mo-bounce': ['Three big dots hop in a wave on gravity arcs, their shadows shrinking as they rise. Tap to replay.', 'motion loader bounce dots animated'],

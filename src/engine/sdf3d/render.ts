@@ -60,6 +60,16 @@ export interface Scene {
    * the plane. Tight boxes (built per frame round what moved) skip the most.
    */
   bound?: Box[]
+  /**
+   * Optional exact primary-ray skip (speed only, never changes a hit): returns true only when `sd` is guaranteed
+   * to stay ≥ `eps * t` everywhere along the ray segment `[t0, t1]`, so `sphereTrace` would return −1.
+   */
+  raySkip?: (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t0: number, t1: number, eps: number) => boolean
+  /**
+   * Optional exact shadow-ray skip (speed only): returns true only when `sd` at `t = st0` is guaranteed to be
+   * ≥ `max(st1 - st0, sw * st0, hit) + SLACK`, so `softShadowImproved` returns 1 on its first step.
+   */
+  shadowSkip?: (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, st0: number, st1: number, need: number) => boolean
 }
 
 /** A rendered frame: w × h dots, row-major, row 0 at the top. */
@@ -89,12 +99,16 @@ function nearBound(bs: Box[], ox: number, oy: number, oz: number, dx: number, dy
 }
 /** A point's distance to the nearest box of `bs` (0 inside one). */
 function boundDist(bs: Box[], x: number, y: number, z: number): number {
-  let d = Infinity
-  for (const b of bs) {
-    const ex = Math.max(b[0] - x, 0, x - b[3]), ey = Math.max(b[1] - y, 0, y - b[4]), ez = Math.max(b[2] - z, 0, z - b[5])
-    d = Math.min(d, Math.sqrt(ex * ex + ey * ey + ez * ez))
+  let d2 = Infinity
+  for (let i = 0; i < bs.length; i++) {
+    const b = bs[i]
+    const ex = x < b[0] ? b[0] - x : x > b[3] ? x - b[3] : 0
+    const ey = y < b[1] ? b[1] - y : y > b[4] ? y - b[4] : 0
+    const ez = z < b[2] ? b[2] - z : z > b[5] ? z - b[5] : 0
+    const s = ex * ex + ey * ey + ez * ez
+    if (s < d2) { d2 = s; if (d2 === 0) return 0 }
   }
-  return d
+  return Math.sqrt(d2)
 }
 /** What a `bound` skip leaves for rounding: a read is skipped only when its bound clears the test by this much. */
 const SLACK = 1e-7
@@ -143,9 +157,33 @@ function litFor(scene: Scene, glowKey: string, n: number): Lit {
   const key = [glowKey, cam.ox, cam.oy, cam.oz, fog.b, fog.height?.[0], fog.height?.[1], g?.[0], g?.[1], g?.[2], scene.occ ?? 0].join(',')
   return kept(litKept, key) ?? keep(litKept, { key, lum: new Float64Array(2 * n).fill(NaN), alb: new Float64Array(n).fill(NaN), amt: new Float64Array(n).fill(NaN) })
 }
-/** Drop every kept ray, glow and lit table (a check compares warm frames with cold ones). */
-export function forgetRays(): void { raysKept.length = 0; glowKept.length = 0; litKept.length = 0 }
-function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glow {
+/**
+ * Static-geometry G-buffer for scenes whose camera, objects, planes and fog density stay identical while only the
+ * sun moves (`sc-lathe`): keeps primary hit `t`, `hit`, surface normal, occlusion, material id, albedo and fog amount
+ * keyed by function identity (`sd`, `material`, `albedo`) plus camera/box/fog parameters.
+ */
+interface GBuf {
+  key: string; sd: Sd3; material: Scene['material']; albedo: Scene['albedo']
+  t: Float64Array; hit: Int16Array; nor: Float64Array; occ: Float64Array; mat: Uint8Array; alb: Float64Array; amt: Float64Array
+}
+const gbufKept: GBuf[] = []
+/** Last geometry key seen: only allocate a G-buffer once a scene repeats the same geometry (static-camera scenes). */
+let seenGbufKey = ''
+function gbufKey(scene: Scene, raysKey: string, box: Box): string {
+  const { cam, fog } = scene
+  return [raysKey, cam.ox, cam.oy, cam.oz, box[0], box[1], box[2], box[3], box[4], box[5],
+    scene.steps ?? 96, scene.stepScale ?? 1, scene.occ ?? 0, fog.b, fog.height?.[0], fog.height?.[1]].join(',')
+}
+function findGBuf(scene: Scene, key: string): GBuf | undefined {
+  const at = gbufKept.findIndex(g => g.key === key && g.sd === scene.sd && g.material === scene.material && g.albedo === scene.albedo)
+  if (at < 0) return undefined
+  const g = gbufKept[at]
+  if (at) { gbufKept.splice(at, 1); gbufKept.unshift(g) }
+  return g
+}
+/** Drop every kept ray, glow, lit and G-buffer table (a check compares warm frames with cold ones). */
+export function forgetRays(): void { raysKept.length = 0; glowKept.length = 0; litKept.length = 0; gbufKept.length = 0; seenGbufKey = '' }
+function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glow & { raysKey: string } {
   const { cam, sun, fog, tmax } = scene, planes = scene.planes ?? [], exposure = scene.exposure ?? 1
   // each plane as its normal and n·eye + h (summed in the order the hit below needs)
   const offsets = planes.map(p => p[0] * cam.ox + p[1] * cam.oy + p[2] * cam.oz + p[3])
@@ -182,7 +220,7 @@ function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glo
       glow.fc.set(fc, 3 * k)
     }
   }
-  return { key: glowKey, rd: rays.rd, t: rays.t, hit: rays.hit, fc: glow.fc, sky: glow.sky }
+  return { key: glowKey, raysKey: key, rd: rays.rd, t: rays.t, hit: rays.hit, fc: glow.fc, sky: glow.sky }
 }
 
 /**
@@ -209,6 +247,43 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
   } : (x, y, z) => { let d = sd(x, y, z); for (const p of planes) d = Math.min(d, p[0] * x + p[1] * y + p[2] * z + p[3]); return d }
   const rd: V3 = new Float64Array(3), nor: V3 = new Float64Array(3), lin: V3 = new Float64Array(3), fc: V3 = new Float64Array(3), span = [0, 0], near = [0, 0]
   const rays = raysFor(scene, w, h, aspect), lit = bound ? litFor(scene, rays.key, n) : undefined
+  // static-geometry G-buffer hit (e.g. `sc-lathe`, where only the sun moves): skip primary march, normal, AO, material & fog
+  const gk = gbufKey(scene, rays.raysKey, box)
+  const gHit = findGBuf(scene, gk)
+  if (gHit) {
+    for (let k = 0; k < n; k++) {
+      rd[0] = rays.rd[3 * k]; rd[1] = rays.rd[3 * k + 1]; rd[2] = rays.rd[3 * k + 2]
+      fc[0] = rays.fc[3 * k]; fc[1] = rays.fc[3 * k + 1]; fc[2] = rays.fc[3 * k + 2]
+      const hit = gHit.hit[k]
+      if (hit === -2) {
+        f.lum[k] = rays.sky[k] === rays.sky[k] ? rays.sky[k] : (rays.sky[k] = gamma(luma(fc))); f.t[k] = Infinity
+        f.mat[k] = scene.sunDisc !== undefined && rd[0] * sun[0] + rd[1] * sun[1] + rd[2] * sun[2] > scene.sunDisc ? SUN : SKY
+        continue
+      }
+      const t = gHit.t[k], px = cam.ox + rd[0] * t, py = cam.oy + rd[1] * t, pz = cam.oz + rd[2] * t, foot = cam.cell * t
+      nor[0] = gHit.nor[3 * k]; nor[1] = gHit.nor[3 * k + 1]; nor[2] = gHit.nor[3 * k + 2]
+      const lift = Math.max(foot * 2, 2e-3), sx0 = px + nor[0] * lift, sy0 = py + nor[1] * lift, sz0 = pz + nor[2] * lift
+      const amt = gHit.amt[k]
+      let sha = 1
+      if (amt < .96 && nor[0] * sun[0] + nor[1] * sun[1] + nor[2] * sun[2] > 0 && rayBox(box, sx0, sy0, sz0, sun[0], sun[1], sun[2], span) && span[0] < smax) {
+        const st0 = Math.max(.02, span[0]), st1 = Math.min(smax, span[1])
+        const need = Math.max(st1 - st0, sw * st0, foot * .5) + SLACK
+        const skipS = (bound && boundDist(bound, sx0 + sun[0] * st0, sy0 + sun[1] * st0, sz0 + sun[2] * st0) >= need)
+          || (scene.shadowSkip && scene.shadowSkip(sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, need))
+        if (!skipS) sha = softShadowImproved(sd, sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, sw, ssteps, foot * .5)
+      }
+      f.mat[k] = gHit.mat[k]; f.t[k] = t
+      outdoorLight(nor, sun, sha, gHit.occ[k], lin, scene.gain)
+      const ae = gHit.alb[k] * exposure
+      lin[0] *= ae; lin[1] *= ae; lin[2] *= ae
+      applyFog(lin, fc, amt)
+      f.lum[k] = gamma(luma(lin))
+    }
+    return f
+  }
+  const shouldCacheG = gk === seenGbufKey
+  seenGbufKey = gk
+  const gNew: GBuf | undefined = shouldCacheG ? keep(gbufKept, { key: gk, sd: scene.sd, material: scene.material, albedo: scene.albedo, t: new Float64Array(n), hit: new Int16Array(n), nor: new Float64Array(3 * n), occ: new Float64Array(n), mat: new Uint8Array(n), alb: new Float64Array(n), amt: new Float64Array(n) }) : undefined
   for (let k = 0; k < n; k++) {
     // this dot's ray, its fog colour and the nearest plane in front of the eye (raysFor)
     rd[0] = rays.rd[3 * k]; rd[1] = rays.rd[3 * k + 1]; rd[2] = rays.rd[3 * k + 2]
@@ -218,12 +293,14 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
     // a ray that stays further than eps·t1 from every box reads more than that at every step, so it can't hit: skipped
     if (rayBox(box, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], span) && span[0] < t) {
       const t0 = Math.max(.01, span[0]), t1 = Math.min(t, span[1])
-      if (!bound || nearBound(bound, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps * t1 + SLACK, near)) {
+      if ((!bound || nearBound(bound, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps * t1 + SLACK, near))
+        && (!scene.raySkip || !scene.raySkip(cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps))) {
         const to = sphereTrace(sd, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps, steps, scale)
         if (to > 0) { t = to; hit = -1 }
       }
     }
     if (hit === -2) {
+      if (gNew) gNew.hit[k] = -2
       f.lum[k] = rays.sky[k] === rays.sky[k] ? rays.sky[k] : (rays.sky[k] = gamma(luma(fc))); f.t[k] = Infinity
       f.mat[k] = scene.sunDisc !== undefined && rd[0] * sun[0] + rd[1] * sun[1] + rd[2] * sun[2] > scene.sunDisc ? SUN : SKY
       continue
@@ -243,12 +320,18 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
     // its shadow can't show either
     let sha = 1
     if (amt < .96 && nor[0] * sun[0] + nor[1] * sun[1] + nor[2] * sun[2] > 0 && rayBox(box, sx0, sy0, sz0, sun[0], sun[1], sun[2], span) && span[0] < smax) {
-      sha = softShadowImproved(sd, sx0, sy0, sz0, sun[0], sun[1], sun[2], Math.max(.02, span[0]), Math.min(smax, span[1]), sw, ssteps, foot * .5)
+      const st0 = Math.max(.02, span[0]), st1 = Math.min(smax, span[1])
+      // exact step-0 shadow cull: at i = 0, ph = 1e20 so y ≈ 0; if sd(p(st0)) ≥ max(st1 - st0, sw*st0, hit), step 0 exits with res = 1
+      const need = Math.max(st1 - st0, sw * st0, foot * .5) + SLACK
+      const skipS = (bound && boundDist(bound, sx0 + sun[0] * st0, sy0 + sun[1] * st0, sz0 + sun[2] * st0) >= need)
+        || (scene.shadowSkip && scene.shadowSkip(sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, need))
+      if (!skipS) sha = softShadowImproved(sd, sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, sw, ssteps, foot * .5)
     }
     objects = true
     const occ = occD > 0 ? occlusion(all, px, py, pz, nor, occD) : 1
     const id = scene.material ? scene.material(px, py, pz, hit) : 0, alb = albedo(id)
     f.mat[k] = id; f.t[k] = t
+    if (gNew) { gNew.t[k] = t; gNew.hit[k] = hit; gNew.nor[3 * k] = nor[0]; gNew.nor[3 * k + 1] = nor[1]; gNew.nor[3 * k + 2] = nor[2]; gNew.occ[k] = occ; gNew.mat[k] = id; gNew.alb[k] = alb; gNew.amt[k] = amt }
     // a plane dot whose probe read only the planes, fully lit or fully shadowed: its kept luma (`Lit`)
     const at = lit && hit >= 0 && !(occD > 0 && objects) && (sha === 0 || sha === 1) ? 2 * k + sha : -1
     if (at >= 0 && lit!.alb[k] === alb && lit!.lum[at] === lit!.lum[at]) { f.lum[k] = lit!.lum[at]; continue }
