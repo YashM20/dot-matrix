@@ -281,7 +281,7 @@ export function tileLayers(r: TileRaster, opts: { split?: boolean; tones?: reado
       }
     field.bounds = [c0, r0, c1, r1]
     // on the card grid the plain field is the value array, masked by the tones (inside its bounds: cellOf is the cell)
-    if (only === undefined && !allow) field.cells = { data: value, cols: cardW, rows: cardH, mask: tone }
+    if (only === undefined && !allow) field.cells = { data: value, cols: cardW, rows: cardH, mask: tone, tones: tone }
     return only !== undefined ? { field, tone: LIFE_TONES[only] } : { field, toneOf: (_v, u, v) => { const i = cellOf(u, v); return i < 0 ? undefined : toneName(r.tone[i]) } }
   }
   const out: Layer[] = opts.split ? LIFE_TONES.map((_, k) => make(k)) : [make()]

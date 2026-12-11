@@ -1,11 +1,10 @@
 import type { DotInstance, DotStyle, Field, GridConfig, JointGeom, Layer, ThemeTokens, Tone } from '../types'
 import { mulberry32 } from './jitter'
-import { quantize } from './quantize'
 import { coverExponent, hides, squareLike } from './cover'
 import { easedRoundness } from '../renderer/shapePath'
 import { samplerExt, type JoinFrame } from './ext'
 import { keepDots, keepInto, repeatDots, repeatInto } from './repeat'
-import { acquireDotBuffer, paletteOf, pushDot, toneIndex, type DotBuffer } from '../buffer/dotBuffer'
+import { acquireDotBuffer, paletteOf, pushDot, reserve, toneIndex, type DotBuffer } from '../buffer/dotBuffer'
 /**
  * Canonical tone mapping — single source of truth for dot color by value.
  * Thresholds mirror DESIGN.md Dot Grey Scale:
@@ -32,7 +31,7 @@ export function toneColor(tone: Tone | undefined, value: number, theme: ThemeTok
 }
 export type ColorFor = (value: number, theme: ThemeTokens) => string
 
-const safe = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
+const safe = (x: number) => (x > 0 && x < Infinity ? (x < 1 ? x : 1) : 0)
 /** u/v for a cell centre — the same mapping every generator and layout helper relies on. */
 export const cellU = (col: number, cols: number) => (cols === 1 ? 0.5 : col / (cols - 1))
 /** One cell in u (or v) on an `n`-wide grid: the footprint a `Field.footprint` field is called with. */
@@ -41,7 +40,9 @@ const step = (n: number) => 1 / Math.max(1, n - 1)
 const withCell = (f: Field, du: number, dv: number): Field => (f.footprint ? (u, v) => f(u, v, du, dv) : f)
 
 /** The value a dot is drawn with — quantized for UI styles. Visibility and cover decisions use this, not the raw value. */
-const shown = (value: number, style: DotStyle) => (style.quantizeSteps ? quantize(value, style.quantizeSteps) : value)
+const qM = (steps?: number) => (steps !== undefined && Number.isFinite(steps) && steps >= 2 ? steps - 1 : 0)
+const quant = (v: number, m: number) => (m ? Math.round(v * m) / m : v)
+const shown = (value: number, style: DotStyle) => quant(value, qM(style.quantizeSteps))
 /** A positive, finite lattice/size factor (bad input falls back to 1 instead of throwing or flipping radii). */
 const factor = (k: number | undefined) => (k !== undefined && Number.isFinite(k) && k > 0 ? k : 1)
 /** A layer's lattice factors per axis: `lattice` (square cells) or `[kx, ky]` (rect cells, squares Q2). */
@@ -143,12 +144,13 @@ const centres = (n: number): Float64Array => {
  * card; a nested call (a field that samples) gets fresh arrays.
  */
 const scratch = (() => {
-  let depth = 0, best = new Float32Array(0), owner = new Uint32Array(0), covered = new Uint8Array(0)
+  let depth = 0, best = new Float32Array(0), owner = new Uint32Array(0), covered = new Uint8Array(0), row = new Float64Array(0)
   return {
     enter() { depth++ }, leave() { depth-- }, top: () => depth === 1,
     best(n: number) { if (depth !== 1) return new Float32Array(n); if (best.length < n) best = new Float32Array(n); const a = best.subarray(0, n); a.fill(0); return a },
     owner(n: number) { if (depth !== 1) return new Uint32Array(n); if (owner.length < n) owner = new Uint32Array(n); const a = owner.subarray(0, n); a.fill(0); return a },
     covered(n: number) { if (depth !== 1) return new Uint8Array(n); if (covered.length < n) covered = new Uint8Array(n); const a = covered.subarray(0, n); a.fill(0); return a },
+    row(n: number) { if (depth !== 1) return new Float64Array(n); if (row.length < n) row = new Float64Array(n); return row },
   }
 })()
 
@@ -165,25 +167,41 @@ function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0, grid.
     const g = layers[l].field, f = withCell(g, step(cols), step(rows)), [c0, r0, c1, r1] = windowOf(g, cols, rows), cells = g.cells
     // a raster on this very grid (`Field.cells`): read its cells, the values the field would return
     if (cells && cells.cols === cols && cells.rows === rows) {
-      const D = cells.data, M = cells.mask
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const k = r * cols + c, value = safe(M && M[k] < 0 ? 0 : D[k]), i = (r - wr0) * width + (c - wc0)
-        if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
+      const D = cells.data, M = cells.mask, id = l + 1
+      for (let r = r0; r <= r1; r++) for (let c = c0, k = r * cols + c0, i = (r - wr0) * width + (c0 - wc0); c <= c1; c++, k++, i++) {
+        const value = M && M[k] < 0 ? 0 : safe(D[k])
+        if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = id }
       }
       continue
     }
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const value = safe(f(us[c], vs[r])), i = (r - wr0) * width + (c - wc0)
-      if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
+    if (!g.footprint && g.evalRow && c1 >= c0) {
+      const len = c1 - c0 + 1, rowOut = scratch.row(len), id = l + 1
+      for (let r = r0; r <= r1; r++) {
+        g.evalRow(us, c0, c1, vs[r], rowOut)
+        for (let k = 0, i = (r - wr0) * width + (c0 - wc0); k < len; k++, i++) {
+          const value = safe(rowOut[k])
+          if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = id }
+        }
+      }
+      continue
+    }
+    const id = l + 1
+    for (let r = r0; r <= r1; r++) {
+      const vr = vs[r]
+      for (let c = c0, i = (r - wr0) * width + (c0 - wc0); c <= c1; c++, i++) {
+        const value = safe(f(us[c], vr))
+        if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = id }
+      }
     }
   }
   return { best, owner }
 }
-/** Tone of the layer that won a cell (`owner` = index + 1); a multi-tone layer is asked per cell. */
-const toneOf = (layers: Layer[], owner: number, value: number, u: number, v: number): Tone | undefined => {
-  if (!owner) return undefined
-  const l = layers[owner - 1]
-  return l.toneOf ? l.toneOf(value, u, v) : l.tone
+/** Tone index of the layer that won cell `(col, row)` (`owner` = index + 1); uses direct `Field.cells.tones` when present. */
+const toneAt = (layers: Layer[], owner: number, value: number, col: number, row: number, cols: number, rows: number, u: number, v: number): number => {
+  if (!owner) return toneIndex(undefined, value)
+  const l = layers[owner - 1], c = l.field.cells
+  if (c?.tones && c.cols === cols && c.rows === rows) { const t = c.tones[row * cols + col]; if (t >= 0) return t }
+  return toneIndex(l.toneOf ? l.toneOf(value, u, v) : l.tone, value)
 }
 
 /**
@@ -289,24 +307,30 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
   const covered = lattices.size || sited.length ? scratch.covered(grid.cols * grid.rows) : null
   const area = (l: Layer[]) => factors(l[0].lattice).reduce((a, b) => a * b)
   const groups = [...lattices.values()].sort((a, b) => area(b) - area(a))
+  const qM1 = qM(style.quantizeSteps)
   for (const group of groups) {
     const [k, ky] = factors(group[0].lattice), [ox, oy] = group[0].origin ?? [0, 0], sub = latticeGrid(grid, [k, ky], [ox, oy])
     const axis = axisOf(group[0]), rect = k !== ky || axis ? ky : 0
     // only the cells the group's fields can light are composited and scanned (a caption's lattice spans the card)
     const win = unionWindow(group, sub.cols, sub.rows), [wc0, wr0, wc1, wr1] = win, width = wc1 - wc0 + 1
+    if (wc0 > wc1 || wr0 > wr1) continue
     const { best, owner } = composite(group, sub, win), us = centres(sub.cols), vs = centres(sub.rows)
     const J = joinPass(dots, group, best, owner, win, us, vs, null, style, k * pitch / 2, ox * pitch, oy * pitch, ky * pitch / 2)
-    for (let row = wr0; row <= wr1; row++) for (let col = wc0; col <= wc1; col++) {
-      const j = (row - wr0) * width + (col - wc0), value = best[j]
-      // a dot that quantizes to nothing is not drawn, so it must not punch a hole in the card either
-      const sv = value > 0 ? shown(value, style) : 0
-      if (sv <= 0) continue
-      emit(dots, sv, J ? J.tone[j] : toneIndex(toneOf(group, owner[j], value, us[col], vs[row]), value), (ox + (col + .5) * k) * pitch, (oy + (row + .5) * ky) * pitch, 1e6 + row * sub.cols + col, style, k,
-        J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM, rect, axis)
-      // card cells whose centre falls inside this lattice cell (per axis on a rect lattice)
-      const c0 = Math.ceil(ox + col * k - .5), c1 = Math.ceil(ox + (col + 1) * k - .5), r0 = Math.ceil(oy + row * ky - .5), r1 = Math.ceil(oy + (row + 1) * ky - .5)
-      const ra = Math.max(0, r0), rb = Math.min(grid.rows, r1), ca = Math.max(0, c0), cb = Math.min(grid.cols, c1), cols = grid.cols
-      for (let r = ra; r < rb; r++) for (let c = ca; c < cb; c++) covered![r * cols + c] = 1
+    const cols = grid.cols, rows = grid.rows, subCols = sub.cols, subRows = sub.rows
+    if (dots.buf) reserve(dots.buf, dots.buf.n + width * (wr1 - wr0 + 1))
+    for (let row = wr0; row <= wr1; row++) {
+      const py = (oy + (row + .5) * ky) * pitch, ra = Math.max(0, Math.ceil(oy + row * ky - .5)), rb = Math.min(rows, Math.ceil(oy + (row + 1) * ky - .5))
+      for (let col = wc0, j = (row - wr0) * width; col <= wc1; col++, j++) {
+        const value = best[j]
+        // a dot that quantizes to nothing is not drawn, so it must not punch a hole in the card either
+        const sv = value > 0 ? quant(value, qM1) : 0
+        if (sv <= 0) continue
+        emit(dots, sv, J ? J.tone[j] : toneAt(group, owner[j], value, col, row, subCols, subRows, us[col], vs[row]), (ox + (col + .5) * k) * pitch, py, 1e6 + row * subCols + col, style, k,
+          J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM, rect, axis)
+        // card cells whose centre falls inside this lattice cell (per axis on a rect lattice)
+        const ca = Math.max(0, Math.ceil(ox + col * k - .5)), cb = Math.min(cols, Math.ceil(ox + (col + 1) * k - .5))
+        for (let r = ra; r < rb; r++) for (let c = ca; c < cb; c++) covered![r * cols + c] = 1
+      }
     }
   }
   // explicit sites: merge coincident sites (a later one wins ties), then emit and clear the card cells under each dot
@@ -317,45 +341,51 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
   for (const layer of sited) {
     // a site dot's footprint is its size, k card cells
     const k = factor(layer.size ?? (layer.lattice as number)), f = withCell(layer.field, k * step(grid.cols), k * step(grid.rows)), list = layer.sites!
+    const invX = 1 / Math.max(1, grid.cols - 1), invY = 1 / Math.max(1, grid.rows - 1)
+    const hasForm = !!samplerExt.form && !!(layer.shapeOf || layer.rotation || layer.motif)
     for (let s = 0; s < list.length; s++) {
       const x = list[s][0], y = list[s][1]
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue
-      const u = x / Math.max(1, grid.cols - 1), v = y / Math.max(1, grid.rows - 1), value = safe(f(u, v))
-      if (shown(value, style) <= 0) continue
+      const u = x * invX, v = y * invY, value = safe(f(u, v))
+      if (quant(value, qM1) <= 0) continue
       let at = siteIndex(S!, x, y)
       if (at < 0) at = -1 - at
       else if (!(value >= S!.value[at])) continue
       S!.x[at] = x; S!.y[at] = y; S!.k[at] = k; S!.value[at] = value
       S!.tone[at] = layer.toneOf ? layer.toneOf(value, u, v) : layer.tone
-      S!.form[at] = samplerExt.form ? samplerExt.form(layer, value, u, v) : NO_FORM
+      S!.form[at] = hasForm ? samplerExt.form!(layer, value, u, v) : NO_FORM
     }
   }
   // the card cells a site dot hides follow its drawn shape (cover.ts): n from the style, or the site's own `shapeOf` form;
   // a diamond (rotation π/4, form bit 4) reaches √2 further along the axes
   let seed = 2e6
-  const n = coverExponent(style.shape, style.cornerRoundness)
+  const n = coverExponent(style.shape, style.cornerRoundness), gCols = grid.cols, gRows = grid.rows
   for (let s = 0; s < (S ? S.n : 0); s++) {
     const x = S!.x[s], y = S!.y[s], k = S!.k[s], value = S!.value[s], tone = S!.tone[s], form = S!.form[s]
-    emit(dots, shown(value, style), toneIndex(tone, value), (x + .5) * pitch, (y + .5) * pitch, seed++, style, k, NO_JOIN, form)
+    emit(dots, quant(value, qM1), toneIndex(tone, value), (x + .5) * pitch, (y + .5) * pitch, seed++, style, k, NO_JOIN, form)
     // the cover follows the drawn shape, a big squircle site eased toward a circle like its dot
     const big = style.shape === 'squircle' && style.cornerRoundness && style.sizeMax * k > pitch
     const reach = k / 2 + .25, f = form & 15, nf = f !== NO_FORM ? coverExponent('squircle', f / 8) : big ? coverExponent('squircle', easedRoundness(style.cornerRoundness!, style.sizeMax * k, pitch)) : n, rot = (form & 16) * Math.PI / 64, box = rot ? reach * Math.SQRT2 : reach
-    for (let r = Math.max(0, Math.ceil(y - box)); r <= Math.min(grid.rows - 1, Math.floor(y + box)); r++)
-      for (let c = Math.max(0, Math.ceil(x - box)); c <= Math.min(grid.cols - 1, Math.floor(x + box)); c++)
-        if (hides(c - x, r - y, reach, nf, rot)) covered![r * grid.cols + c] = 1
+    const ra = Math.max(0, Math.ceil(y - box)), rb = Math.min(gRows - 1, Math.floor(y + box)), ca = Math.max(0, Math.ceil(x - box)), cb = Math.min(gCols - 1, Math.floor(x + box))
+    for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) if (hides(c - x, r - y, reach, nf, rot)) covered![r * gCols + c] = 1
   }
-  const { best, owner } = composite(base, grid), background = style.opacityMode === 'constant', us = centres(grid.cols), vs = centres(grid.rows)
-  const J = joinPass(dots, base, best, owner, [0, 0, grid.cols - 1, grid.rows - 1], us, vs, covered, style, pitch / 2, 0, 0)
-  for (let row = 0; row < grid.rows; row++) for (let col = 0; col < grid.cols; col++) {
-    const i = row * grid.cols + col, value = best[i]
-    // empty cells are invisible unless the style draws every dot (constant opacity); 0 always shows as 0
-    if (covered?.[i]) continue
-    // an empty cell is skipped before it is quantized (most of a sparse card)
-    if (value <= 0 && !background) continue
-    const sv = shown(value, style)
-    if (sv <= 0 && !background) continue
-    emit(dots, sv, J ? J.tone[i] : toneIndex(toneOf(base, owner[i], value, us[col], vs[row]), value), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
-      J ? J.join[i] : NO_JOIN, J ? J.form[i] : NO_FORM)
+  const background = style.opacityMode === 'constant'
+  if (!base.length && !background) return
+  const bWin: Window = background ? [0, 0, gCols - 1, gRows - 1] : unionWindow(base, gCols, gRows), [bwc0, bwr0, bwc1, bwr1] = bWin, bWidth = bwc1 - bwc0 + 1
+  if (bwc0 > bwc1 || bwr0 > bwr1) return
+  const { best, owner } = composite(base, grid, bWin), us = centres(gCols), vs = centres(gRows)
+  const J = joinPass(dots, base, best, owner, bWin, us, vs, covered, style, pitch / 2, 0, 0)
+  if (dots.buf) reserve(dots.buf, dots.buf.n + bWidth * (bwr1 - bwr0 + 1))
+  for (let row = bwr0; row <= bwr1; row++) {
+    const py = (row + .5) * pitch, rowBase = row * gCols
+    for (let col = bwc0, j = (row - bwr0) * bWidth; col <= bwc1; col++, j++) {
+      const i = rowBase + col, value = best[j]
+      if (covered?.[i] || (value <= 0 && !background)) continue
+      const sv = quant(value, qM1)
+      if (sv <= 0 && !background) continue
+      emit(dots, sv, J ? J.tone[j] : toneAt(base, owner[j], value, col, row, gCols, gRows, us[col], vs[row]), (col + .5) * pitch, py, i, style, 1,
+        J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM)
+    }
   }
 }
 

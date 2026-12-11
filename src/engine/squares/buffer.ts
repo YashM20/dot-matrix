@@ -26,13 +26,15 @@ function fresh(buf: DotBuffer, old?: { aspect?: Float32Array; join?: Uint16Array
  * gutter); a bar ('x') keeps its height full, a line ('y') its width. A form dot (Q3) first takes the equal-ink half
  * side of its roundness step (`inkOf`); a square cell (ky = 0) keeps aspect 1.
  */
+const RECT_OUT: [number, number] = [0, 1]
 export function rect(r: number, kx: number, ky: number, axis: 'x' | 'y' | undefined, gap: number, pitch: number, form = NO_FORM, style?: { shape: DotStyle['shape']; roundness: number | undefined }): [number, number] {
   // the gutter clamp again after the ink scale (a scale ≥ 1 can't push a square-like dot past its gutter)
   if (form !== NO_FORM && style) { r = inkOf(r, form, style.shape, style.roundness); if (gap) r = Math.min(r, (1 - gap) * kx * pitch / 2) }
-  if (!ky) return [r, 1]
+  if (!ky) { RECT_OUT[0] = r; RECT_OUT[1] = 1; return RECT_OUT }
   let ry = r / kx * ky
   if (axis === 'y') r = (1 - gap) * kx * pitch / 2; else if (axis === 'x') ry = (1 - gap) * ky * pitch / 2
-  return [r, r > 0 ? ry / r : 1]
+  RECT_OUT[0] = r; RECT_OUT[1] = r > 0 ? ry / r : 1
+  return RECT_OUT
 }
 /**
  * `samplerExt.stamp`: the array-path dot's per-dot roundness, rotation (π/4, radians), motif, join and rect aspect. A

@@ -36,33 +36,7 @@ function extents(s: number, hs: number, g: JointGeom, bleed: number): Float64Arr
   return EXT
 }
 
-// One quadrant's outline as vertices in local |offset| coordinates, from the vertical axis to the horizontal
-// axis; a vertex flagged 1 is reached by a quarter arc around (cx, cy) from the previous vertex.
-const V = new Float64Array(7 * 5)
-let nv = 0
-const pt = (x: number, y: number) => { const o = nv++ * 5; V[o] = x; V[o + 1] = y; V[o + 2] = 0 }
-const arcPt = (x: number, y: number, cx: number, cy: number) => { const o = nv++ * 5; V[o] = x; V[o + 1] = y; V[o + 2] = 1; V[o + 3] = cx; V[o + 4] = cy }
-function corner(code: number, s: number, hs: number, hjx: number, hjy: number, ro: number, ri: number): number {
-  nv = 0
-  if (code === EDGE_H) { pt(0, hs); pt(hjx, hs); pt(hjx, 0) }
-  else if (code === EDGE_V) { pt(0, hjy); pt(s, hjy); pt(s, 0) }
-  else if (code === FULL) { pt(0, hjy); pt(hjx, hjy); pt(hjx, 0) }
-  else if (code === INNER) {
-    pt(0, hjy); pt(s, hjy)
-    if (ri > 0) { pt(s, hs + ri); arcPt(s + ri, hs, s + ri, hs + ri) } else pt(s, hs)
-    pt(hjx, hs); pt(hjx, 0)
-  } else {
-    // CONVEX (and Q3's DIAG until it lands)
-    pt(0, hs)
-    if (ro > 0) { pt(s - ro, hs); arcPt(s, hs - ro, s - ro, hs - ro) } else pt(s, hs)
-    pt(s, 0)
-  }
-  return nv
-}
-/** Exact angle of an axis-aligned offset (y down). */
-const quarter = (dx: number, dy: number) => (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : Math.PI) : dy > 0 ? Math.PI / 2 : -Math.PI / 2)
-/** Quadrant signs (q0 NW, q1 NE, q2 SE, q3 SW) and the clockwise walk: q1 → q2 → q3 → q0, q2 and q0 walked backwards. */
-const SX = [-1, 1, 1, -1], SY = [-1, -1, 1, 1], WALK = [1, 2, 3, 0]
+const HALF_PI = Math.PI / 2, PI = Math.PI
 
 /**
  * Append the outline of a joined cell (centre cx, cy, half side s, half height `hs`: s on a square cell) as one
@@ -71,24 +45,61 @@ const SX = [-1, 1, 1, -1], SY = [-1, -1, 1, 1], WALK = [1, 2, 3, 0]
  * `close: false` leaves it open (Canvas `fill` closes it).
  */
 export function joinOutline(p: OutlineSink, cx: number, cy: number, s: number, g: JointGeom, mask: number, bleed = 0, close = true, hs = s): void {
-  const e = extents(s, hs, g, bleed), hjx = e[0], hjy = e[1], ro = e[2], ri = e[3]
+  const hjx0 = Math.max(s, g.hx - g.seam / 2), hjy0 = Math.max(hs, g.hy - g.seam / 2)
+  const hjx = hjx0 + bleed, hjy = hjy0 + bleed
+  const ro = Math.max(0, Math.min(1, g.ro)) * Math.min(s, hs)
   if (mask === ALL_FULL) { p.rect(cx - hjx, cy - hjy, 2 * hjx, 2 * hjy); return }
   if (mask === 0 && ro === 0) { p.rect(cx - s, cy - hs, 2 * s, 2 * hs); return }
-  let first = true
-  for (const q of WALK) {
-    const n = corner(quadrant(mask, q), s, hs, hjx, hjy, ro, ri), sx = SX[q], sy = SY[q], back = q === 2 || q === 0
-    for (let k = 1; k < n; k++) {
-      const to = back ? n - 1 - k : k, from = back ? to + 1 : to - 1, arcAt = back ? from : to
-      const tx = cx + sx * V[to * 5], ty = cy + sy * V[to * 5 + 1]
-      if (first) { p.moveTo(cx + sx * V[from * 5], cy + sy * V[from * 5 + 1]); first = false }
-      if (V[arcAt * 5 + 2]) {
-        const ccx = cx + sx * V[arcAt * 5 + 3], ccy = cy + sy * V[arcAt * 5 + 4], r = Math.abs(V[arcAt * 5 + 3] - V[to * 5]) || Math.abs(V[arcAt * 5 + 4] - V[to * 5 + 1])
-        const a0 = quarter(cx + sx * V[from * 5] - ccx, cy + sy * V[from * 5 + 1] - ccy), a1 = quarter(tx - ccx, ty - ccy)
-        let d = a1 - a0
-        if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI
-        p.arc(ccx, ccy, r, a0, a0 + d, d < 0, tx, ty)
-      } else p.lineTo(tx, ty)
-    }
+  const ri = Math.max(0, Math.min(g.ri, hjx0 - s, hjy0 - hs))
+  const q0 = mask & 7, q1 = (mask >> 3) & 7, q2 = (mask >> 6) & 7, q3 = (mask >> 9) & 7
+  // q1 (NE: +x, -y, top → right)
+  p.moveTo(cx, cy - (q1 === EDGE_V || q1 === FULL || q1 === INNER ? hjy : hs))
+  if (q1 === EDGE_H) { p.lineTo(cx + hjx, cy - hs); p.lineTo(cx + hjx, cy) }
+  else if (q1 === EDGE_V) { p.lineTo(cx + s, cy - hjy); p.lineTo(cx + s, cy) }
+  else if (q1 === FULL) { p.lineTo(cx + hjx, cy - hjy); p.lineTo(cx + hjx, cy) }
+  else if (q1 === INNER) {
+    p.lineTo(cx + s, cy - hjy)
+    if (ri > 0) { p.lineTo(cx + s, cy - hs - ri); p.arc(cx + s + ri, cy - hs - ri, ri, PI, HALF_PI, true, cx + s + ri, cy - hs) } else p.lineTo(cx + s, cy - hs)
+    p.lineTo(cx + hjx, cy - hs); p.lineTo(cx + hjx, cy)
+  } else {
+    if (ro > 0) { p.lineTo(cx + s - ro, cy - hs); p.arc(cx + s - ro, cy - hs + ro, ro, -HALF_PI, 0, false, cx + s, cy - hs + ro) } else p.lineTo(cx + s, cy - hs)
+    p.lineTo(cx + s, cy)
+  }
+  // q2 (SE: +x, +y, right → bottom)
+  if (q2 === EDGE_H) { p.lineTo(cx + hjx, cy + hs); p.lineTo(cx, cy + hs) }
+  else if (q2 === EDGE_V) { p.lineTo(cx + s, cy + hjy); p.lineTo(cx, cy + hjy) }
+  else if (q2 === FULL) { p.lineTo(cx + hjx, cy + hjy); p.lineTo(cx, cy + hjy) }
+  else if (q2 === INNER) {
+    p.lineTo(cx + hjx, cy + hs)
+    if (ri > 0) { p.lineTo(cx + s + ri, cy + hs); p.arc(cx + s + ri, cy + hs + ri, ri, -HALF_PI, -PI, true, cx + s, cy + hs + ri) } else p.lineTo(cx + s, cy + hs)
+    p.lineTo(cx + s, cy + hjy); p.lineTo(cx, cy + hjy)
+  } else {
+    if (ro > 0) { p.lineTo(cx + s, cy + hs - ro); p.arc(cx + s - ro, cy + hs - ro, ro, 0, HALF_PI, false, cx + s - ro, cy + hs) } else p.lineTo(cx + s, cy + hs)
+    p.lineTo(cx, cy + hs)
+  }
+  // q3 (SW: -x, +y, bottom → left)
+  if (q3 === EDGE_H) { p.lineTo(cx - hjx, cy + hs); p.lineTo(cx - hjx, cy) }
+  else if (q3 === EDGE_V) { p.lineTo(cx - s, cy + hjy); p.lineTo(cx - s, cy) }
+  else if (q3 === FULL) { p.lineTo(cx - hjx, cy + hjy); p.lineTo(cx - hjx, cy) }
+  else if (q3 === INNER) {
+    p.lineTo(cx - s, cy + hjy)
+    if (ri > 0) { p.lineTo(cx - s, cy + hs + ri); p.arc(cx - s - ri, cy + hs + ri, ri, 0, -HALF_PI, true, cx - s - ri, cy + hs) } else p.lineTo(cx - s, cy + hs)
+    p.lineTo(cx - hjx, cy + hs); p.lineTo(cx - hjx, cy)
+  } else {
+    if (ro > 0) { p.lineTo(cx - s + ro, cy + hs); p.arc(cx - s + ro, cy + hs - ro, ro, HALF_PI, PI, false, cx - s, cy + hs - ro) } else p.lineTo(cx - s, cy + hs)
+    p.lineTo(cx - s, cy)
+  }
+  // q0 (NW: -x, -y, left → top)
+  if (q0 === EDGE_H) { p.lineTo(cx - hjx, cy - hs); p.lineTo(cx, cy - hs) }
+  else if (q0 === EDGE_V) { p.lineTo(cx - s, cy - hjy); p.lineTo(cx, cy - hjy) }
+  else if (q0 === FULL) { p.lineTo(cx - hjx, cy - hjy); p.lineTo(cx, cy - hjy) }
+  else if (q0 === INNER) {
+    p.lineTo(cx - hjx, cy - hs)
+    if (ri > 0) { p.lineTo(cx - s - ri, cy - hs); p.arc(cx - s - ri, cy - hs - ri, ri, HALF_PI, 0, true, cx - s, cy - hs - ri) } else p.lineTo(cx - s, cy - hs)
+    p.lineTo(cx - s, cy - hjy); p.lineTo(cx, cy - hjy)
+  } else {
+    if (ro > 0) { p.lineTo(cx - s, cy - hs + ro); p.arc(cx - s + ro, cy - hs + ro, ro, PI, PI + HALF_PI, false, cx - s + ro, cy - hs) } else p.lineTo(cx - s, cy - hs)
+    p.lineTo(cx, cy - hs)
   }
   if (close) p.closePath()
 }

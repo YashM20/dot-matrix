@@ -26,6 +26,8 @@ async function loadPresetBoard(preset: string): Promise<void> {
 }
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
+/** Single shared OffscreenCanvas for synchronous preset rasterization (transferToImageBitmap detaches cleanly). */
+let presetCanvas: OffscreenCanvas | undefined
 const canvases = new Map<number, OffscreenCanvas>()
 /** Cards whose request waits for a board chunk; a drop meanwhile removes the card, so no canvas is made for it. */
 const waiting = new Set<number>()
@@ -46,8 +48,7 @@ function answer(req: SampleRequest, raster: boolean) {
   if (reply.kind !== 'frame') { scope.postMessage(reply); return }
   if (raster && req.px && typeof OffscreenCanvas !== 'undefined') {
     const { w, h, scale } = req.px
-    let canvas = canvases.get(req.card)
-    if (!canvas) canvases.set(req.card, (canvas = new OffscreenCanvas(w, h)))
+    const canvas = (presetCanvas ??= new OffscreenCanvas(w, h))
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
     const ctx = canvas.getContext('2d')
     if (ctx) {
