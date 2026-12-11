@@ -125,6 +125,8 @@ export const cardMade: Readonly<Record<string, string>> = {
   'lv-vault': 'The room is traced from boxes in an isometric view and worked out once per cell. Sun through one window leaves shadows of the crates and plinth. Nine dust motes drift down the beam, and the red gem sprite on a 1.3-cell lattice bobs one cell.',
   'lv-queen': 'The queen is a mirrored sprite on a lattice of 4 cells per dot, and her red eye lights the shell around it. The pupil follows your ship, and three columns of bullets fall at 20 cells a second.',
   'lv-void': 'The warp is 120 stars flying at you as streaks of dot sites that grow longer and brighter as they near, in three dot sizes by depth. The red hive waits at the centre inside a ring of 19 dim sites.',
+  'lv-stack': 'The tower sits on a 6-cell lattice, 13 columns across, and greys row by row below the top. The camera climbs in whole cells, the stars at a quarter of its pace and the spires behind at half. The game steps at 60 Hz.',
+  'lv-lander': 'The crater plain is a ray-cast floor, worked out once per cell, with each crater a bowl and a rim lit from the left. The lander is a shaded sprite on a 1.6-cell lattice, and its shadow tightens as it comes down.',
   'lv-surface': 'The far ridge scrolls 2 cells a second, the pines 6 and the ground 12, each in whole cells. The runner is a two-frame sprite on a 2-cell lattice that hops each crate. The moon is a lit sphere with two craters.',
 
   // ── DEPARTURES ──
@@ -213,6 +215,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
 
+  // ── MOTION ──
+  'mo-voice': 'Each icon is a hand-made 11×11 bitmap on a 3-cell pitch: play has 57 dots, pause 66 and replay 48. At each change the dots pair up for the least total squared distance, and the farthest leave first. The waveform has 23 bars, and the one playing now is red.',
+
   // ── POND ──
   'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
   // ── MIRROR ──
@@ -226,6 +231,9 @@ export const cardMade: Readonly<Record<string, string>> = {
   'sq-truchet': 'Carlson’s multi-scale Truchet tiles sit on a 2-cell lattice: six 24-cell tiles, some split into 12s and 6s, the colour flipping at each level. Tiles go down one by one over 12 seconds, and the one being placed is red.',
   'sq-stitch': 'The alphabet is sewn in cross stitches on a 3-cell lattice, inside a border that Wave Function Collapse lays out. The needle works one stitch at a time on a 30-second loop, and the live stitch is red.',
   'sq-stack': 'A falling-blocks game plays itself in a 10×18 well of square cells on a 6-cell lattice, one piece every half second, using El-Ashi’s weights. Each settled piece fuses into one shape. The falling piece is red.',
+
+  // ── CHARTS ──
+  'chart-sankey': 'Each ribbon is a filled band of card dots that keeps its width through an S-curve: 0.056 cells per kWh, at least 1.6 cells. Where ribbons cross, the top one stays whole and the lower one leaves a gap. Nodes are solid bars; pulses run 12 cells a second.',
 }
 
 /** The card's "How it’s made" line, or undefined for a card that has none yet. */

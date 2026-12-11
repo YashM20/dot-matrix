@@ -18,20 +18,16 @@ import { TILE, baked, layer, layoutFor, tileStyle, type LatticeField, type Widge
 import { SHIP } from '../sprites'
 import { lvCrest } from './levels-crest'
 import { lvLock } from './levels-hud'
+import { lift, scene, score, title, valued } from './levels-kit'
+import { lvLander } from './levels-lander'
+import { lvStack } from './levels-stack'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
 type V3 = [number, number, number]
 const N = TILE.cols - 1
 const frac = (x: number) => x - Math.floor(x)
-/**
- * Scene value → dot value. A scene dot's size *and* opacity follow its value, so mid greys read far
- * darker than their number; lift the mids and keep the voids (seams, mortar) void.
- */
-export const lift = (v: number) => (v < .1 ? v * .4 : v ** .6)
-/** Procedural scenes: continuous dot size is the luminance (the level-03 precedent, MASTER-PLAN §11.2). */
-const sceneStyle = { ...tileStyle, sizeMin: 0, sizeMax: 1, quantizeSteps: 0 }
-const scene = { group: 'scatter', chrome: 'dots', bleed: true, label: '', grid: TILE, style: sceneStyle } as const
+export { lift }
 
 /** A field written in card cells (x,y ∈ 0..143). */
 const cells = (f: (x: number, y: number) => number): Field => (u, v) => f(u * N, v * N)
@@ -40,27 +36,7 @@ const onLattice = (k: number, ox: number, oy: number, f: (c: number, r: number) 
   const g = latticeGrid(TILE, k, [ox, oy])
   return { field: (u, v) => f(Math.round(u * (g.cols - 1)), Math.round(v * (g.rows - 1))), lattice: k, origin: [ox, oy] }
 }
-const keyOf = (x: number, y: number) => Math.round(x * 100) * 1e5 + Math.round(y * 100)
-/** Dot sites that each carry their own value (stars, flames, motes): `[x, y, value]` in card cells. */
-const valued = (pts: V3[], size: number): LatticeField => {
-  const m = new Map<number, number>()
-  for (const [x, y, v] of pts) { const k = keyOf(x, y); if (!((m.get(k) ?? -1) >= v)) m.set(k, v) }
-  const field: Field = (u, v) => {
-    const x = u * N, y = v * N, hit = m.get(keyOf(x, y))
-    if (hit !== undefined) return hit
-    // off-site reads (thumbnails): the brightest site within a cell
-    let best = 0
-    for (const [sx, sy, sv] of pts) if (Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1 && sv > best) best = sv
-    return best
-  }
-  return { field, sites: pts.map(([x, y]) => [x, y] as Pt), size }
-}
 const sprite = (rows: string[], k: number, x: number, y: number): LatticeField => { const g = T.lattice(k, x, y); return g.at(g.sprite(rows, 0, 0)) }
-
-// ── shared chrome: level name top-left, the running score top-right (both 1-tier, in-scene) ────
-const LABEL = .92
-const title = (s: string) => layer(T.big(s, 5, 5, { lattice: LABEL }), 'idle')
-const score = (s: string) => layer(T.big(s, 139, 5, { lattice: LABEL, align: 'right' }), 'idle')
 
 // ── ray-plane hall: the engine's scene3d (`src/engine/scene`) ─────────────────────────────────
 const FLOOR = HALL_FLOOR, CEIL = HALL_CEIL
@@ -662,5 +638,5 @@ export const lvScores: WidgetPreset = {
   },
 }
 
-// CREST (#311) is a second game, playable on its card: after HIVE's screens
-export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores, lvCrest, lvLock]
+// CREST (#311), LOCK-ON (#462), STACK and LANDER (#653) are games of their own, playable on their cards: after HIVE's screens
+export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores, lvCrest, lvLock, lvStack, lvLander]

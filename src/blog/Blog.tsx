@@ -71,6 +71,12 @@ type Body = ComponentType<{ post: PostInfo; top: ReactNode }>
 // the essay and the markdown posts are their own chunks; a post fetches only its own
 const EssayBody = lazy(() => import('../essay/Essay').then(m => ({ default: (({ top }) => <m.Essay nav={top} />) as Body })))
 const DocBody = lazy(() => import('./Doc').then(m => ({ default: m.Doc as Body })))
+// the board links (#540): names and blurbs in their own chunk, after the page. A chunk that fails to load shows nothing
+// (the page reads fine without them); no LoadBoundary here, so the blog doesn't share a chunk with the site's first load.
+const orNothing = <P,>(load: () => Promise<ComponentType<P>>) =>
+  lazy(() => load().then(c => ({ default: c }), () => ({ default: (() => null) as ComponentType<P> })))
+const PostBoards = orNothing(() => import('./PostBoards').then(m => m.PostBoards))
+const BlogBoards = orNothing(() => import('./PostBoards').then(m => m.BlogBoards))
 
 /**
  * Every blog page: SKIP TO CONTENT, the site bar (sticky; on a post it carries the section menu, #40), the page in
@@ -94,6 +100,7 @@ function PostPage({ post }: { post: PostInfo }) {
   return (
     <Shell kind="post">
       <Suspense fallback={<header className="hero">{top}<div className="post-wait" aria-busy="true" /></header>}><Body post={post} top={top} /></Suspense>
+      {post.boards?.length ? <Suspense fallback={null}><PostBoards post={post} /></Suspense> : null}
       <NextRead current={post} />
       <MorePosts current={post} />
     </Shell>
@@ -148,6 +155,7 @@ function BlogIndex() {
         <h2 id="guides-h">GUIDES</h2>
         <ol className="post-list">{guides.map(tile)}</ol>
       </section>}
+      <Suspense fallback={null}><BlogBoards /></Suspense>
     </Shell>
   )
 }

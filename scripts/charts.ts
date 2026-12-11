@@ -34,7 +34,9 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => Object.is(x, b[i]))
 /** The kit's cards (two data sets on the shared demo loop). GALTON (#531) draws its own run and has its own checks (scripts/charts-galton.ts). */
 const kit = chartsBoard.filter(p => p.id !== 'chart-galton')
-const OFFSET: Record<string, number> = { 'chart-bar': 0, 'chart-line': .4, 'chart-area': .8, 'chart-candle': 1.2, 'chart-donut': 1.6, 'chart-heatmap': 2, 'chart-spark': 2.4 }
+const OFFSET: Record<string, number> = { 'chart-bar': 0, 'chart-line': .4, 'chart-area': .8, 'chart-candle': 1.2, 'chart-donut': 1.6, 'chart-heatmap': 2, 'chart-spark': 2.4, 'chart-sankey': 2.8 }
+/** SANKEY (#674) moves its dots between the loop's holds, so its motion has its own checks (scripts/charts-sankey.ts). */
+const still = kit.filter(p => p.id !== 'chart-sankey')
 
 export function chartsChecks(assert: Assert): void {
   // ── scales ─────────────────────────────────────────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ export function chartsChecks(assert: Assert): void {
     assert('charts: a transition ends exactly on its target data (and starts exactly on its source); the loop holds each set exactly', ends && mids && holds)
 
     const off: string[] = []
-    for (const p of kit) {
+    for (const p of still) {
       const key = (t: number, e: CtxExtra = {}) => JSON.stringify(sampleCard(p, t, p.style, undefined, e)), o = OFFSET[p.id] ?? 0
       if (key(0) !== key(1.3) || key(7.3, { reducedMotion: true }) !== key(0)) off.push(`${p.id} settle`)
       // the visitor's set B, settled, is the loop's set B hold
