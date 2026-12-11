@@ -251,6 +251,8 @@ export const groups: Group[] = [
   { name: 'board-head', run: async a => (await import('./board-head')).boardHeadChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
+  // dead ends (#540 part 2): a Read line on every card page, named card links in posts, one-card boards, the home crumb, board links
+  { name: 'dead-ends', run: async a => (await import('./dead-ends')).deadEndChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives
   { name: 'shape', run: async a => (await import('../shape')).shapeChecks(a) },
   // 2D SDF library and operators (IQ1 #62, IQ2 #63): primitives, gradients, smooth minimums, repetition, xor

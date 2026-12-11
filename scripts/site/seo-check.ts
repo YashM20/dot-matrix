@@ -15,14 +15,15 @@
  *    cards), one h1, and OG / Twitter images that are built 1200×630 PNGs; redirects take one hop; no HTML comment holds
  *    `--` (the W3C checker flags it);
  *  - floors (#540 Phase B): card pages carry enough words and internal links, and the essay its whole text with a
- *    board link in every section.
+ *    board link in every section; no dead ends (#540 part 2): every card page reads a post, boards name the next one,
+ *    posts link their cards by name and their boards, and the blog index and ABOUT link boards.
  *
  *   npx tsx scripts/site/seo-check.ts   → exit 1 on a failure
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checker } from '../lib/check'
-import { boardAliases, boardIds, boardManifest, cardAliases, removedCards } from '../../src/widgets/manifest'
+import { boardAliases, boardIds, boardManifest, cardAliases, nextBoard, removedCards } from '../../src/widgets/manifest'
 import { ABOUT_PATH, deShout, titleCase } from '../../src/site/meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { viewFromUrl } from '../../src/site/views'
@@ -31,7 +32,8 @@ import { ESSAY_SECTIONS } from '../../src/essay/text'
 import { boardIntros, introPost } from '../../src/widgets/intros'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
-import { esc, STATIC_CLASS } from './seo-html'
+import { esc, startBoards, STATIC_CLASS } from './seo-html'
+import { blogBoards } from '../../src/blog/post-cards'
 import { flag } from '../../src/site/flags'
 import { readVercel, route as routeIn, show } from './vercel-routes'
 
@@ -203,6 +205,20 @@ const introGaps = boardIds.flatMap(id => {
   return miss.length ? [`${id}: ${miss.join(', ')}`] : []
 })
 assert(`seo: all ${boardIds.length} board pages carry an intro of at least ${INTRO_WORDS} words with a related board and its post`, !introGaps.length, introGaps.slice(0, 6).join('; '))
+// #540 part 2 (dead ends): every card page reads a post (the one that shows it, its board's, or the essay's part for its
+// board), a one-card board's page steps to the next board, every board page names its next board, a post names each
+// live card it links, and posts with boards, the blog index and ABOUT link boards (scripts/verify/dead-ends.ts: the rules)
+const deadEnds = [
+  ...widgets.filter(w => !/<li>Read: <a href="\/blog\/[a-z0-9-]+\/(#[a-z0-9-]+)?">/.test(rootBlock(read(`widget/${w.slug}/index.html`), 'root'))).map(w => `${w.slug}: no Read line`),
+  ...widgets.filter(w => cardsOf(w.board, widgets).length === 1 && !rootBlock(read(`widget/${w.slug}/index.html`), 'root').includes(`<li>Next board: <a href="/${nextBoard(w.board)}/">`)).map(w => `${w.slug}: no next board`),
+  ...boardIds.filter(id => !rootBlock(read(`${id}/index.html`), 'root').includes(`Next board: <a href="/${nextBoard(id)}/">`)).map(id => `/${id}/: no next board`),
+  ...POSTS.filter(p => rootBlock(read(`blog/${p.slug}/index.html`), 'blog').includes('>Open the card<')).map(p => `${p.slug}: "Open the card"`),
+  ...POSTS.filter(p => p.boards?.length && !rootBlock(read(`blog/${p.slug}/index.html`), 'blog').includes('<h2>Boards in this post</h2>')).map(p => `${p.slug}: no boards list`),
+  ...blogBoards().filter(b => !rootBlock(read('blog/index.html'), 'blog').includes(`href="/${b}/"`)).map(b => `/blog/: no link to /${b}/`),
+  ...startBoards().filter(b => !rootBlock(read('about/index.html'), 'root').includes(`href="/${b}/"`)).map(b => `/about/: no link to /${b}/`),
+]
+assert(`seo: no dead ends: all ${widgets.length} card pages read a post, one-card boards and every board page name the next board, posts name their cards and list their boards, the blog index and ABOUT link boards`,
+  !deadEnds.length, deadEnds.slice(0, 6).join('; '))
 // the home page is ALL (#315): it links every board and every card (BROWSE's page is gone)
 const home = rootBlock(read('index.html'), 'root'), homeMiss = [...boardIds.map(id => `/${id}/`), ...widgets.map(w => w.url)].filter(u => !home.includes(`href="${esc(u)}"`))
 assert(`seo: the home page links every board and all ${widgets.length} cards`, home.includes('<h1>') && !homeMiss.length, homeMiss.slice(0, 3).join(', '))
