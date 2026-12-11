@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
 import { Board, VIEW_EXIT_MS } from './components/Board'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker, NextBoard } from './components/BoardPicker'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
+import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
 import { watchCardLinks } from './site/prefetch'
-import { reloadForStaleChunk } from './site/stale-deploy'
+import { prefetching, reloadForStaleChunk } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
 import { holdSettle, onSettled } from './site/settle'
@@ -103,12 +104,13 @@ const Browse = lazy(() => import('./components/browse/Browse').then(m => ({ defa
 // prefetches it quietly (src/site/prefetch.ts); the open reloads for a stale chunk itself, in case a prefetch was in flight
 const WidgetPage = lazy(() => import('./components/widget/WidgetPage').then(m => ({ default: m.WidgetPage }), (e: unknown) => { reloadForStaleChunk(); throw e }))
 // the phone board sheet: its own chunk, fetched on the first tap (or once the command layer has mounted)
-const loadBoardSheet = () => import('./components/BoardSheet')
-const BoardSheet = lazy(() => loadBoardSheet().then(m => ({ default: m.BoardSheet })))
+const boardSheet = warmComponent(() => import('./components/BoardSheet').then(m => m.BoardSheet))
+const BoardSheet = boardSheet.Component
 // x-ray / time machine / ⌘K palette / dot shell (C10): out of the first load, mounted once the page is idle
 // (or on the first key press). A layer key that triggered the mount (⌘K / Ctrl-K, `, X, ?) is replayed to the
 // layer once it is listening, so a quick ⌘K still opens the palette instead of being swallowed.
-const CommandLayerLazy = lazy(() => import('./components/palette/CommandLayer').then(m => ({ default: m.CommandLayer })))
+const commandLayer = warmComponent(() => import('./components/palette/CommandLayer').then(m => m.CommandLayer))
+const CommandLayerPanel = commandLayer.Component
 type CommandLayerProps = Parameters<typeof import('./components/palette/CommandLayer').CommandLayer>[0]
 const layerKey = (e: KeyboardEvent) => ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === '`' || e.key === 'x' || e.key === 'X' || e.key === '?'))
 /** Re-dispatches the key that mounted the layer; rendered after it, so its effect runs once the layer listens. */
@@ -124,12 +126,16 @@ function CommandLayer(props: CommandLayerProps) {
   const [woken, setWoken] = useState(false)
   const [pending, setPending] = useState<KeyboardEvent | null>(null)
   const ready = useIdle() || woken
+  const [loaded, setLoaded] = useState(() => commandLayer.get() !== null)
   useEffect(() => {
-    if (ready) return
+    if (ready && loaded) return
     const go = () => setWoken(true)
     const onKey = (e: KeyboardEvent) => {
       // a bare modifier (the Shift of ?, the ⌘ of ⌘K) waits for the key it modifies, so that key is the one replayed
-      if (/^(Shift|Control|Meta|Alt)$/.test(e.key)) return
+      if (/^(Shift|Control|Meta|Alt)$/.test(e.key)) {
+        if (e.key === 'Control' || e.key === 'Meta') commandLayer.prefetch()
+        return
+      }
       const editing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
       if (layerKey(e) && !(editing && !e.metaKey && !e.ctrlKey)) {
         if (e.metaKey || e.ctrlKey) e.preventDefault() // keep the browser's own ⌘K / Ctrl-K away
@@ -140,9 +146,29 @@ function CommandLayer(props: CommandLayerProps) {
     window.addEventListener('keydown', onKey)
     const unwake = onLayerWake(go) // a tap on the phone tab bar's TOOLS / SEARCH
     return () => { window.removeEventListener('keydown', onKey); unwake() }
-  }, [ready])
-  useEffect(() => { if (ready) void loadBoardSheet() }, [ready])
-  return ready ? <LoadBoundary fallback={null}><Suspense fallback={null}><CommandLayerLazy {...props} /><ReplayKey ev={pending} /></Suspense></LoadBoundary> : null
+  }, [ready, loaded])
+  useEffect(() => {
+    if (!ready || loaded) return
+    let live = true
+    const load = () => {
+      // a key or tap that woke the layer loads for real; the idle load is quiet (a stale deploy reloads nothing)
+      void (woken ? commandLayer.warm() : prefetching(commandLayer.warm)).then(() => {
+        if (!live) return
+        if (woken) setLoaded(true)
+        else startTransition(() => setLoaded(true))
+      }, () => {})
+    }
+    if (woken) { load(); return () => { live = false } }
+    // stagger behind Hero / LiveBand (which share useIdle) so chunk eval doesn't pile into one home-load task (#683)
+    const cancel = scheduleIdle(load, 2000)
+    return () => { live = false; cancel() }
+  }, [ready, woken, loaded])
+  // warm the phone board sheet in its own idle turn after CommandLayer mounts
+  useEffect(() => {
+    if (!ready || !loaded) return
+    return scheduleIdle(boardSheet.prefetch, 2500)
+  }, [ready, loaded])
+  return ready && loaded ? <LoadBoundary fallback={null}><CommandLayerPanel {...props} /><ReplayKey ev={pending} /></LoadBoundary> : null
 }
 // Deep links (all resolved in src/site/views.ts): `/<board>/` or ?board=<id> opens a board, ?make=<mode> a MAKE
 // mode (?make=code&p=<encoded> a shared Field IR program), /about/ the about page, /widget/<slug|uid>/ (or /<uid>,
@@ -340,7 +366,7 @@ export default function App() {
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
     </main>
-    {boards && <LoadBoundary fallback={null}><Suspense fallback={null}><BoardSheet board={board} onClose={() => setBoards(false)} onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} /></Suspense></LoadBoundary>}
+    {boards && <LoadBoundary fallback={null}><BoardSheet board={board} onClose={() => setBoards(false)} onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} /></LoadBoundary>}
     <TabBar view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
     <SiteFooter onAbout={() => setView('ABOUT')} /><AmbientGate /></div>
 }
