@@ -45,6 +45,8 @@ export interface WidgetPageProps {
   onOpen: (slug: string) => void
   /** Back to a board, scrolled to `slug`. */
   onBoard: (board: string, slug?: string) => void
+  /** Home (ALL), for the breadcrumb's first step; without it that link loads `/`. */
+  onHome?: () => void
 }
 
 /** `follows`: `meta` holds the build's facts for a card whose facts follow the time of day, to be sampled again later. */
@@ -63,7 +65,7 @@ function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | u
 }
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
-export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
+export function WidgetPage({ route, onOpen, onBoard, onHome }: WidgetPageProps) {
   const { key, scope } = route
   const w = useMemo(() => resolveWidget({ key, scope }, catalog, resolveCardId), [key, scope])
   const [result, setResult] = useState<{ slug: string; state: State }>()
@@ -99,10 +101,10 @@ export function WidgetPage({ route, onOpen, onBoard }: WidgetPageProps) {
       ? <div className="wp-missing"><LoadFailed what="This card" /></div>
       : <div className="wp-missing"><h1>No widget “{route.key}”</h1><p>It may have been renamed or removed. Every card is on one of the boards.</p></div>}
   </section>
-  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} />
+  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} onHome={onHome} />
 }
 
-function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard }: Loaded & Omit<WidgetPageProps, 'route'>) {
+function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard, onHome }: Loaded & Omit<WidgetPageProps, 'route'>) {
   const live = useLiveData(sources)
   const factsRef = useRef<HTMLDListElement>(null), meta = useFollowedFacts(follows, factsRef, preset, w) ?? built
   // a card that sets words (`typing`): the field's text, as card data
@@ -124,7 +126,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   // ← → walk the board (not while typing, scrubbing the frozen clock, or inside the card's own controls); one
   // listener for the page's life, reading the current neighbours
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+    if (items.length < 2 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
     const el = e.target as HTMLElement | null
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.closest('.dot-card, [role="toolbar"], .pal-backdrop, .tm-bar'))) return
     if (document.querySelector('.pal-backdrop, .pal-shell')) return
@@ -143,11 +145,12 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   return <section className="wp" aria-labelledby="wp-title">
     <PillBar label="Navigation" className="wp-top">
       <Pill><PillButton label={boardLabel(w.board)} icon={<BackIcon />} title={`Back to the ${boardLabel(w.board)} board`} href={`/${w.board}/`} onClick={() => onBoard(w.board, w.slug)} /></Pill>
-      <Pill className="wp-step">
+      {/* a one-card board has no other card to step to (#540): its page links the next board instead (CardLinks) */}
+      {items.length > 1 && <Pill className="wp-step">
         <PillButton label="PREV" icon={<PrevIcon />} iconOnly kbd="←" title={`Previous card: ${widgetTitle(prev.name)}`} href={widgetPath(prev.id)} onClick={() => onOpen(prev.id)} />
         <span className="wp-count" aria-label={`card ${i + 1} of ${items.length}`}>{i + 1}/{items.length}</span>
         <PillButton label="NEXT" icon={<NextIcon />} iconOnly kbd="→" title={`Next card: ${widgetTitle(next.name)}`} href={widgetPath(next.id)} onClick={() => onOpen(next.id)} />
-      </Pill>
+      </Pill>}
     </PillBar>
     <div className="wp-main">
       {/* the stage is a size container: the card takes the most it can of it at its own aspect (#183) */}
@@ -167,7 +170,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
         {concept && <ConceptCredit credit={concept} />}
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
         <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} factsRef={factsRef} />
-        <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} />
+        <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} onHome={onHome} />
         <CardMade key={w.slug} slug={w.slug} />
       </aside>
     </div>

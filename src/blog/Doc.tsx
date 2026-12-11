@@ -1,7 +1,8 @@
 /**
  * A markdown post (`docs/blog/<slug>.md`, read at build time through Vite `?raw`, one chunk per post) in the essay's
  * layout: the title and intro in the hero, a section per `##` with a dot title, live cards as the essay's figures,
- * the essay's own figures for the diagram and interactive notes it has (`./figures.tsx`), code with COPY.
+ * the essay's own figures for the diagram and interactive notes it has (`./figures.tsx`), code with COPY. A live card's
+ * caption ends with a link to the card's page, by name (`openCardText`, `./post-cards.ts`; the static block says the same).
  */
 import { Fragment, Suspense, use, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePublishSections } from '../site/bar/sections'
@@ -13,6 +14,7 @@ import { cardBody } from './LiveCard'
 import { figureBody, figureWait } from './figures'
 import { inline, parse, tex, type Block as MdBlock, type Inline, type ListBlock, type TableBlock, type VisualKind } from './markdown'
 import { POSTS, postPath, type PostInfo } from './posts'
+import { cardPath, openCardText } from './post-cards'
 import { scrollToHash } from '../site/safe-url'
 
 /**
@@ -122,7 +124,7 @@ function BlockView({ b }: { b: Block }) {
     case 'math': return <p className="post-math" role="math" aria-label={b.tex}><Maths src={b.tex} /></p>
     // undrawn diagrams stay hidden from visitors until their figure exists (TODO(later) above); `?drafts` shows them
     case 'visual': {
-      if (b.kind === 'card') return <Figure id={b.what} body={cardBody(b.what)} minHeight={300} caption={sentence(b.notice)} />
+      if (b.kind === 'card') return <Figure id={b.what} body={cardBody(b.what)} minHeight={300} caption={<>{sentence(b.notice)} <a href={cardPath(b.what)}>{openCardText(b.what)}</a></>} />
       const body = figureBody(b.what, b.src)
       if (body) return <Figure id={b.fig ?? b.what} label={b.what} body={body} minHeight={b.what === 'quantize' ? 300 : 420} wait={figureWait(b.what)} caption={sentence(b.notice)} />
       return showDrafts ? <Placeholder kind={b.kind} what={b.what} notice={b.notice} /> : null
