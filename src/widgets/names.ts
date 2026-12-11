@@ -254,6 +254,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "chart-spark": ["Sparklines", "chart sparkline data readout control animated"],
   "chart-candle": ["Candlestick Chart", "chart candlestick finance data readout control animated"],
   "chart-galton": ["Galton Board", "chart galton probability bell curve histogram physics readout control animated"],
+  "chart-sankey": ["Sankey Chart", "chart sankey flow energy ribbons kwh solar grid gas data readout control animated"],
   "mo-spinner": ["Spinner", "motion loader spinner progress animated"],
   "mo-bounce": ["Bounce", "motion loader bounce dots animated"],
   "mo-scan": ["Scan", "motion loader scan bar animated"],
