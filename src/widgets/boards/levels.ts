@@ -80,9 +80,124 @@ const torches = (s: number, t: number) => {
 }
 /** HALL1's hits and fog per card cell: the walk only shifts `zw`, so a frame only re-lights them. */
 const HALL1_AT = hallCells(HALL1, TILE.cols, TILE.rows, 1.2)
+interface Hall1Grid {
+  s: Int8Array; x: Float64Array; y: Float64Array; z: Float64Array; fog: Float64Array
+  thr1: Float64Array; thr2: Float64Array; course: Int32Array
+}
+let hall1Grid: Hall1Grid | undefined
+function getHall1Grid(): Hall1Grid {
+  if (hall1Grid) return hall1Grid
+  const cols = TILE.cols, rows = TILE.rows, total = cols * rows
+  const s = new Int8Array(total), x = new Float64Array(total), y = new Float64Array(total), z = new Float64Array(total)
+  const fg = new Float64Array(total), thr1 = new Float64Array(total), thr2 = new Float64Array(total), course = new Int32Array(total)
+  for (let r = 0; r < rows; r++) {
+    const py = (r / N) * N
+    for (let c = 0; c < cols; c++) {
+      const px = (c / N) * N, i = r * cols + c
+      const at = HALL1_AT.at(px, py), h = at < 0 ? cast(HALL1, px, py) : HALL1_AT.hit[at]
+      if (!h) { s[i] = -1; continue }
+      x[i] = h.x; y[i] = h.y; z[i] = h.z; fg[i] = at < 0 ? fog(h.z, HALL1.far, 1.2) : HALL1_AT.fog[at]
+      if (h.s === FLOOR) {
+        s[i] = FLOOR; thr1[i] = Math.max(.05, h.fz * .8); thr2[i] = Math.max(.08, (h.fp / .55) * .8)
+      } else if (h.s === CEIL) {
+        s[i] = CEIL; thr1[i] = Math.max(.3, h.fz * .8)
+      } else {
+        const yOff = h.y + 1.15
+        if (seam(yOff, .43, .05, h.fp)) { s[i] = -2; continue }
+        s[i] = h.s; course[i] = Math.floor(yOff / .43); thr1[i] = Math.max(.06, (h.fz / .9) * .8)
+      }
+    }
+  }
+  return (hall1Grid = { s, x, y, z, fog: fg, thr1, thr2, course })
+}
+const HALL1_BUF = new Float64Array(TILE.cols * TILE.rows)
+const HALL1_CELLS = { cols: TILE.cols, rows: TILE.rows, data: HALL1_BUF }
+let hall1BufT = NaN
+function fillHall1(t: number): void {
+  const g = getHall1Grid(), s = t * .8, lights = torches(s, t)
+  const lx0 = lights[0].p[0], lz0 = lights[0].p[2], li0 = lights[0].i
+  const lx1 = lights[1].p[0], lz1 = lights[1].p[2], li1 = lights[1].i
+  const lx2 = lights[2].p[0], lz2 = lights[2].p[2], li2 = lights[2].i
+  const lx3 = lights[3].p[0], lz3 = lights[3].p[2], li3 = lights[3].i
+  const lx4 = lights[4].p[0], lz4 = lights[4].p[2], li4 = lights[4].i
+  const cols = TILE.cols, rows = TILE.rows
+  const gs = g.s, gx = g.x, gy = g.y, gz = g.z, gf = g.fog, gt1 = g.thr1, gt2 = g.thr2, gc = g.course
+  let lastBc = 0x7fffffff, lastBr = 0x7fffffff, lastBs = -1, lastAlb = 0
+  for (let r = 0; r < rows; r++) {
+    const hud = r < 13 ? .35 : 1, base = r * cols
+    for (let c = 0; c < cols; c++) {
+      const i = base + c, surf = gs[i]
+      if (surf < 0) { HALL1_BUF[i] = surf === -2 ? .03 : 0; continue }
+      const hx = gx[i], hy = gy[i], hz = gz[i], zw = hz + s
+      let alb: number
+      if (surf === FLOOR) {
+        const zf = zw / .7
+        if ((zf - Math.floor(zf)) * .7 < gt1[i]) { HALL1_BUF[i] = .03; continue }
+        const row = Math.floor(zf), col = hx / .55 + (row % 2) * .5
+        if (col - Math.floor(col) < gt2[i]) { HALL1_BUF[i] = .03; continue }
+        const bc = Math.floor(col)
+        if (bc !== lastBc || row !== lastBr || lastBs !== FLOOR) {
+          lastBc = bc; lastBr = row; lastBs = FLOOR
+          lastAlb = .5 + .25 * hash01(bc * 7 + 3, row)
+        }
+        alb = lastAlb
+        // floor normal (0, -1, 0): ay = -.2 - 1 = -1.2, dot = 1.2
+        const ay2 = 1.44
+        let light = .06, dx: number, dz: number, d: number, q: number
+        dx = lx0 - hx; dz = lz0 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li0 * (1.2 / d)) / (1 + q * q)
+        dx = lx1 - hx; dz = lz1 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li1 * (1.2 / d)) / (1 + q * q)
+        dx = lx2 - hx; dz = lz2 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li2 * (1.2 / d)) / (1 + q * q)
+        dx = lx3 - hx; dz = lz3 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li3 * (1.2 / d)) / (1 + q * q)
+        dx = lx4 - hx; dz = lz4 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li4 * (1.2 / d)) / (1 + q * q)
+        const v = alb * light * gf[i]
+        HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+      } else if (surf === CEIL) {
+        const zf = zw / 1.6
+        if ((zf - Math.floor(zf)) * 1.6 >= gt1[i]) { HALL1_BUF[i] = .025; continue }
+        // ceil normal (0, 1, 0): ay = -.2 - (-1.15) = .95, dot = .95
+        const ay2 = .9025
+        let light = .06, dx: number, dz: number, d: number, q: number
+        dx = lx0 - hx; dz = lz0 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li0 * (.95 / d)) / (1 + q * q)
+        dx = lx1 - hx; dz = lz1 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li1 * (.95 / d)) / (1 + q * q)
+        dx = lx2 - hx; dz = lz2 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li2 * (.95 / d)) / (1 + q * q)
+        dx = lx3 - hx; dz = lz3 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li3 * (.95 / d)) / (1 + q * q)
+        dx = lx4 - hx; dz = lz4 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li4 * (.95 / d)) / (1 + q * q)
+        const v = .7 * light * gf[i]
+        HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+      } else {
+        const crs = gc[i], along = zw / .9 + (crs % 2) * .5
+        if (along - Math.floor(along) < gt1[i]) { HALL1_BUF[i] = .03; continue }
+        const ba = Math.floor(along)
+        if (ba !== lastBc || crs !== lastBr || lastBs !== surf) {
+          lastBc = ba; lastBr = crs; lastBs = surf
+          lastAlb = .55 + .35 * hash01(crs * 31 + ba, surf)
+        }
+        alb = lastAlb
+        // wall normal: WALL_L (+1, 0, 0) at hx = -1.1, WALL_R (-1, 0, 0) at hx = +1.1
+        const ay = -.2 - hy, ay2 = ay * ay, sgn = surf === 2 ? 1 : -1
+        let light = .06, dx: number, dz: number, d: number, q: number
+        dx = lx0 - hx; dz = lz0 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li0 * ((sgn * dx) / d)) / (1 + q * q)
+        dx = lx1 - hx; dz = lz1 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li1 * ((sgn * dx) / d)) / (1 + q * q)
+        dx = lx2 - hx; dz = lz2 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li2 * ((sgn * dx) / d)) / (1 + q * q)
+        dx = lx3 - hx; dz = lz3 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li3 * ((sgn * dx) / d)) / (1 + q * q)
+        dx = lx4 - hx; dz = lz4 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li4 * ((sgn * dx) / d)) / (1 + q * q)
+        const v = alb * light * gf[i]
+        HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+      }
+    }
+  }
+  hall1BufT = t
+}
 const hall1 = (t: number): Field => {
-  const s = t * .8, lights = torches(s, t)
-  return cells((px, py) => {
+  const s = t * .8
+  let lights: { p: V3; i: number }[] | undefined
+  const f: Field = (u, v) => {
+    const px = u * N, py = v * N
+    const c = Math.round(px), r = Math.round(py)
+    if (c >= 0 && r >= 0 && c < TILE.cols && r < TILE.rows && Math.abs(px - c) < 1e-9 && Math.abs(py - r) < 1e-9) {
+      if (hall1BufT !== t) fillHall1(t)
+      return HALL1_BUF[r * TILE.cols + c]
+    }
     const at = HALL1_AT.at(px, py), h = at < 0 ? cast(HALL1, px, py) : HALL1_AT.hit[at]
     if (!h) return 0
     const zw = h.z + s
@@ -99,11 +214,13 @@ const hall1 = (t: number): Field => {
       if (seam(h.y + 1.15, .43, .05, h.fp) || seam(along, 1, .06, h.fz / .9)) return .03
       alb = .55 + .35 * hash01(course * 31 + Math.floor(along), h.s)
     }
+    lights ??= torches(s, t)
     let light = .06
     for (let k = 0; k < lights.length; k++) light += lamp(h, lights[k].p, 1.7, lights[k].i)
-    // the HUD strip stays dim so the label and score read over the ceiling
     return Math.min(.95, alb * light * (at < 0 ? fog(h.z, HALL1.far, 1.2) : HALL1_AT.fog[at])) * (py < 13 ? .35 : 1)
-  })
+  }
+  Object.defineProperty(f, 'cells', { get: () => { if (hall1BufT !== t) fillHall1(t); return HALL1_CELLS } })
+  return f
 }
 const flames = (t: number) => torches(t * .8, t).flatMap(({ p }): V3[] => {
   // the flame sits on the wall; its light (above) hangs a little in front of it

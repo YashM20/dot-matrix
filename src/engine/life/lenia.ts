@@ -61,6 +61,33 @@ export function growth(p: LeniaParams, u: number): [number, number] {
 
 /** Half stencil: each cell meets itself and these four neighbours, so every pair of nearby cells is visited once. */
 const HALF = [1, 0, -1, 1, 0, 1, 1, 1]
+function leniaSpan(
+  items: Int32Array, s: Float32Array, X: number, Y: number,
+  U: Float64Array, UX: Float64Array, UY: Float64Array, R: Float64Array, RX: Float64Array, RY: Float64Array,
+  kTab: Float64Array, dkTab: Float64Array, reach2: number, inv: number, c: number,
+  a0: number, a1: number, b0: number, b1: number, same: boolean,
+): void {
+  for (let p = a0; p < a1; p++) {
+    const i = items[p], xi = s[X + i], yi = s[Y + i]
+    let u = 0, ux = 0, uy = 0, rr = 0, rx = 0, ry = 0
+    for (let q = same ? p + 1 : b0; q < b1; q++) {
+      const j = items[q], dx = xi - s[X + j], dy = yi - s[Y + j], r2 = dx * dx + dy * dy
+      if (r2 >= reach2 || r2 < 1e-18) continue
+      const r = Math.sqrt(r2), a = r * inv, t0 = a | 0, w = a - t0
+      const k = kTab[t0] + (kTab[t0 + 1] - kTab[t0]) * w, dk = (dkTab[t0] + (dkTab[t0 + 1] - dkTab[t0]) * w) / r
+      const gx = dk * dx, gy = dk * dy
+      u += k; U[j] += k
+      ux += gx; uy += gy; UX[j] -= gx; UY[j] -= gy
+      if (r < 1) {
+        const m = 1 - r, h = .5 * c * m * m, g = (c * m) / r, fx = g * dx, fy = g * dy
+        rr += h; R[j] += h
+        rx -= fx; ry -= fy; RX[j] += fx; RY[j] += fy
+      }
+    }
+    U[i] += u; UX[i] += ux; UY[i] += uy; R[i] += rr; RX[i] += rx; RY[i] += ry
+  }
+}
+
 /** One sweep: U, ∇U, R and ∇R at every particle of `s` (planes X and Y). */
 export function leniaFields(L: Lenia, s: Float32Array, X: number, Y: number): void {
   const { n, hash, U, UX, UY, R, RX, RY, kTab, dkTab, reach } = L, c = L.params.cRep
@@ -68,36 +95,15 @@ export function leniaFields(L: Lenia, s: Float32Array, X: number, Y: number): vo
   const inv = TAB / reach, reach2 = reach * reach
   U.fill(kTab[0]); UX.fill(0); UY.fill(0); R.fill(0); RX.fill(0); RY.fill(0)
   const { cols, rows, start, items } = hash
-  // the pairs between bucket ranges [a0, a1) and [b0, b1) of `items` (same = one bucket with itself), both ends
-  const span = (a0: number, a1: number, b0: number, b1: number, same: boolean) => {
-    for (let p = a0; p < a1; p++) {
-      const i = items[p], xi = s[X + i], yi = s[Y + i]
-      let u = 0, ux = 0, uy = 0, rr = 0, rx = 0, ry = 0
-      for (let q = same ? p + 1 : b0; q < b1; q++) {
-        const j = items[q], dx = xi - s[X + j], dy = yi - s[Y + j], r2 = dx * dx + dy * dy
-        if (r2 >= reach2 || r2 < 1e-18) continue
-        const r = Math.sqrt(r2), a = r * inv, t0 = a | 0, w = a - t0
-        const k = kTab[t0] + (kTab[t0 + 1] - kTab[t0]) * w, dk = (dkTab[t0] + (dkTab[t0 + 1] - dkTab[t0]) * w) / r
-        u += k; U[j] += k
-        ux += dk * dx; uy += dk * dy; UX[j] -= dk * dx; UY[j] -= dk * dy
-        if (r < 1) {
-          const m = 1 - r, h = .5 * c * m * m, g = (c * m) / r
-          rr += h; R[j] += h
-          rx -= g * dx; ry -= g * dy; RX[j] += g * dx; RY[j] += g * dy
-        }
-      }
-      U[i] += u; UX[i] += ux; UY[i] += uy; R[i] += rr; RX[i] += rx; RY[i] += ry
-    }
-  }
   for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
     const c0 = cy * cols + cx, a0 = start[c0], a1 = start[c0 + 1]
     if (a0 === a1) continue
-    span(a0, a1, a0, a1, true)
+    leniaSpan(items, s, X, Y, U, UX, UY, R, RX, RY, kTab, dkTab, reach2, inv, c, a0, a1, a0, a1, true)
     for (let h = 0; h < 8; h += 2) {
       const gx = cx + HALF[h], gy = cy + HALF[h + 1]
       if (gx < 0 || gx >= cols || gy >= rows) continue
       const c1 = gy * cols + gx
-      if (start[c1] < start[c1 + 1]) span(a0, a1, start[c1], start[c1 + 1], false)
+      if (start[c1] < start[c1 + 1]) leniaSpan(items, s, X, Y, U, UX, UY, R, RX, RY, kTab, dkTab, reach2, inv, c, a0, a1, start[c1], start[c1 + 1], false)
     }
   }
 }

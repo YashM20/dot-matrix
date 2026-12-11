@@ -4,6 +4,7 @@
  * to a quantized dot size and a grey tone, with the card's one accent material in red.
  */
 import { latticeGrid } from '../../engine/sampler/gridSampler'
+import { toneIndex } from '../../engine/buffer/dotBuffer'
 import { lookAt, type Camera, type V3 } from '../../engine/sdf3d/march'
 import { renderScene, SKY, SUN, type Frame, type Scene } from '../../engine/sdf3d/render'
 import type { Field, Layer, Tone } from '../../engine/types'
@@ -66,20 +67,30 @@ export function shade(f: Frame, k: number, ink: Ink, black = .1, white = .72, sk
  */
 export function scenePlate(K: number, scene: (rows: number) => Scene, paint: (f: Frame, k: number, ink: Ink) => void = shade): { layer: Layer; frame: () => Frame } {
   const { cols, rows, all, ox, oy } = plateGeom(K)
-  let val: Float32Array | undefined, tone: (Tone | undefined)[] = [], frame: Frame | undefined
+  let val: Float32Array | undefined, tones: Int8Array | undefined, frame: Frame | undefined
+  let cellsObj: { cols: number; rows: number; data: Float32Array; tones: Int8Array } | undefined
   const bake = () => {
     if (val) return
     frame = renderScene(scene(rows), cols, rows)
-    val = new Float32Array(cols * all); tone = new Array(cols * all)
+    val = new Float32Array(cols * all); tones = new Int8Array(cols * all).fill(-1)
     const ink: Ink = { v: 0, tone: undefined }
-    for (let k = 0; k < cols * rows; k++) { ink.v = 0; ink.tone = undefined; paint(frame, k, ink); val[k] = ink.v; tone[k] = ink.tone }
+    for (let k = 0; k < cols * rows; k++) {
+      ink.v = 0; ink.tone = undefined; paint(frame, k, ink); val[k] = ink.v
+      if (ink.v > 0) tones[k] = toneIndex(ink.tone, ink.v)
+    }
+    cellsObj = { cols, rows: all, data: val, tones }
   }
+  const TONE_NAMES: readonly Tone[] = ['faint', 'mid', 'idle', 'value', 'active', 'activeDim']
   const at = (u: number, v: number) => Math.round(v * (all - 1)) * cols + Math.round(u * (cols - 1))
   const field: Field = (u, v) => { bake(); return val![at(u, v)] ?? 0 }
-  // the same values on the plate's own lattice (`Field.cells`): the sampler reads the array instead of calling per dot
-  Object.defineProperty(field, 'cells', { get: () => { bake(); return { cols, rows: all, data: val! } } })
+  // the same values and direct tone indices on the plate's own lattice (`Field.cells`): no per-dot callbacks
+  Object.defineProperty(field, 'cells', { get: () => { bake(); return cellsObj! } })
   return {
-    layer: { field, toneOf: (_, u, v) => { bake(); return tone[at(u, v)] }, lattice: K, origin: [ox, oy] },
+    layer: {
+      field,
+      toneOf: (_, u, v) => { bake(); const t = tones![at(u, v)]; return t >= 0 ? TONE_NAMES[t] : undefined },
+      lattice: K, origin: [ox, oy],
+    },
     frame: () => { bake(); return frame! },
   }
 }

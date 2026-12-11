@@ -11,9 +11,11 @@
  * again. The red is the next tile to split. Grout: the cells within .6 of a tile edge stay empty.
  */
 import { SILVER, abRaster, ammannBeenker, type AbTile } from '../../engine/algo/ammann'
+import { TONE } from '../../engine/buffer/dotBuffer'
 import { dexp } from '../../engine/noise/dmath'
+import { NO_FORM, ROT45 } from '../../engine/squares/form'
 import type { Layer, Tone } from '../../engine/types'
-import type { WidgetPreset } from '../types'
+import { TILE, type WidgetPreset } from '../types'
 import { cardCells, cite, footer, mod, pad, tile, type Pt } from './squaresKit'
 
 const ORIGIN: Pt = [0, 12], W = 144, H = 116, CX = W / 2, CY = H / 2
@@ -21,9 +23,10 @@ const ORIGIN: Pt = [0, 12], W = 144, H = 116, CX = W / 2, CY = H / 2
 const EDGE = 13, LOOP = 6, GROUT = .6, LN_SILVER = .881373587019543
 /** The front's last radius: past every big tile that touches the card at the end of the zoom. */
 const REACH = Math.sqrt(CX * CX + CY * CY) + EDGE * SILVER * .75
-let tiles: AbTile[] | undefined
+let tiles: AbTile[] | undefined, tileDist: Float64Array | undefined
 /** The tiles, once (enough to cover the card at the smallest scale, EDGE / δ). */
 export const abTiles = () => (tiles ??= ammannBeenker(REACH * SILVER / EDGE + 2))
+const abTileDist = (ts: AbTile[]) => (tileDist ??= Float64Array.from(ts, t => Math.sqrt(t.centre[0] * t.centre[0] + t.centre[1] * t.centre[1])))
 
 /** Cell codes: 0 empty, 1 axis square, 2 turned square, 3 / 4 the two rhombus greys; + 8 = the red tile. */
 export interface AbFrame {
@@ -49,17 +52,17 @@ let last: { p: number; f: AbFrame } | undefined
 /** The frame at phase p ∈ [0, 1): big tiles at zoom δ^p, split where the front (p · REACH) has passed their centre. */
 export function abFrame(p: number): AbFrame {
   if (last?.p === p) return last.f
-  const ts = abTiles(), zoom = dexp(p * LN_SILVER), front = p * REACH, sBig = EDGE * zoom
+  const ts = abTiles(), dists = abTileDist(ts), zoom = dexp(p * LN_SILVER), front = p * REACH, sBig = EDGE * zoom
   big.fill(-1); fine.fill(-1)
   abRaster(ts, { w: W, h: H, s: sBig, cx: CX, cy: CY }, big, bigDepth)
   const split = new Uint8Array(ts.length)
   let next = -1, nextD = Infinity
-  ts.forEach((t, i) => {
-    const d = Math.sqrt(t.centre[0] * t.centre[0] + t.centre[1] * t.centre[1]) * sBig
-    if (d <= front) { split[i] = 1; return }
-    const x = CX + t.centre[0] * sBig, y = CY - t.centre[1] * sBig
+  for (let i = 0; i < ts.length; i++) {
+    const d = dists[i] * sBig
+    if (d <= front) { split[i] = 1; continue }
+    const t = ts[i], x = CX + t.centre[0] * sBig, y = CY - t.centre[1] * sBig
     if (x >= 0 && x < W && y >= 0 && y < H && d < nextD) { nextD = d; next = i }
-  })
+  }
   for (let i = 0; i < W * H; i++) keep[i] = big[i] >= 0 && split[big[i]] === 1 ? 1 : 0
   abRaster(ts, { w: W, h: H, s: sBig / SILVER, cx: CX, cy: CY }, fine, fineDepth, keep)
   const code = new Uint8Array(W * H), owner = new Int32Array(W * H).fill(-1), group = new Uint8Array(W * H), mid: Pt[] = [], faint: Pt[] = [], redSites: Pt[] = []
@@ -89,7 +92,7 @@ export function abFrame(p: number): AbFrame {
  * gets `abFrame(p)`.
  */
 export const AB_STEPS = LOOP * 12
-interface AbStep { cell: Uint8Array; zoom: number; shown: number }
+interface AbStep { cell: Uint8Array; zoom: number; shown: number; mid: Pt[]; faint: Pt[]; redSites: Pt[] }
 const stepCache: (AbStep | undefined)[] = []
 /** The kept frame of step k (built on first use). */
 export function abStep(k: number): AbStep {
@@ -97,25 +100,57 @@ export function abStep(k: number): AbStep {
   if (!s) {
     const f = abFrame(k / AB_STEPS), cell = new Uint8Array(W * H)
     for (let i = 0; i < W * H; i++) cell[i] = f.code[i] | f.group[i] << 4
-    stepCache[k] = s = { cell, zoom: f.zoom, shown: f.shown }
+    stepCache[k] = s = { cell, zoom: f.zoom, shown: f.shown, mid: f.mid, faint: f.faint, redSites: f.redSites }
   }
   return s
 }
 /** What a frame draws from: code and group per cell, the rhombus sites, the zoom and the pieces shown. */
-interface AbView { code: (i: number) => number; group: (i: number) => number; mid: Pt[]; faint: Pt[]; redSites: Pt[]; zoom: number; shown: number }
+interface AbView {
+  code: (i: number) => number; group: (i: number) => number
+  cell?: Uint8Array; codeArr?: Uint8Array; groupArr?: Uint8Array
+  mid: Pt[]; faint: Pt[]; redSites: Pt[]; zoom: number; shown: number
+}
 function abView(p: number): AbView {
   const x = p * AB_STEPS, k = Math.round(x)
   if (Math.abs(x - k) > 1e-9 || k === AB_STEPS) {
     const f = abFrame(p)
-    return { code: i => f.code[i], group: i => f.group[i], mid: f.mid, faint: f.faint, redSites: f.redSites, zoom: f.zoom, shown: f.shown }
+    return { code: i => f.code[i], group: i => f.group[i], codeArr: f.code, groupArr: f.group, mid: f.mid, faint: f.faint, redSites: f.redSites, zoom: f.zoom, shown: f.shown }
   }
-  // the sites in cell order, as `abFrame` pushes them
-  const { cell, zoom, shown } = abStep(k), mid: Pt[] = [], faint: Pt[] = [], redSites: Pt[] = []
-  for (let i = 0; i < W * H; i++) {
-    const c = cell[i] & 15, kind = c & 7
-    if (kind >= 3) (c & 8 ? redSites : kind === 3 ? mid : faint).push(CELLS[i])
+  const s = abStep(k), cell = s.cell
+  return { code: i => cell[i] & 15, group: i => cell[i] >> 4, cell, mid: s.mid, faint: s.faint, redSites: s.redSites, zoom: s.zoom, shown: s.shown }
+}
+
+const AM_VAL = new Float32Array(TILE.cols * TILE.rows)
+const AM_TONE = new Int8Array(TILE.cols * TILE.rows).fill(-1)
+const AM_GRP = new Uint8Array(TILE.cols * TILE.rows)
+const AM_FORM = new Uint8Array(TILE.cols * TILE.rows).fill(NO_FORM)
+const AM_CELLS = { cols: TILE.cols, rows: TILE.rows, data: AM_VAL, tones: AM_TONE, groups: AM_GRP, forms: AM_FORM }
+let amBaked: AbView | undefined
+function fillAmmannCells(f: AbView) {
+  if (amBaked === f) return
+  amBaked = f
+  const cell = f.cell, ca = f.codeArr, ga = f.groupArr, cols = TILE.cols, y0 = ORIGIN[1], x0 = ORIGIN[0]
+  const tIdle = TONE.idle, tMid = TONE.mid, tActive = TONE.active, rotForm = NO_FORM | ROT45
+  for (let r = 0; r < H; r++) {
+    const src = r * W, dst = (y0 + r) * cols + x0
+    for (let c = 0; c < W; c++) {
+      const i = src + c, d = dst + c
+      const code = cell ? cell[i] & 15 : ca![i]
+      const k = code & 7
+      if (k === 1 || k === 2) {
+        const red = (code & 8) !== 0
+        AM_VAL[d] = red ? 1 : .75
+        AM_TONE[d] = red ? tActive : code === 1 ? tIdle : tMid
+        AM_GRP[d] = cell ? cell[i] >> 4 : ga![i]
+        AM_FORM[d] = k === 2 ? rotForm : NO_FORM
+      } else {
+        AM_VAL[d] = 0
+        AM_TONE[d] = -1
+        AM_GRP[d] = 0
+        AM_FORM[d] = NO_FORM
+      }
+    }
   }
-  return { code: i => cell[i] & 15, group: i => cell[i] >> 4, mid, faint, redSites, zoom, shown }
 }
 
 const dots = (sites: Pt[], tone: Tone, value: number): Layer => ({ field: () => value, sites, size: 1, tone, shapeOf: () => 0 })
@@ -130,6 +165,7 @@ export const sqAmmann: WidgetPreset = {
       toneOf: (c, r) => (at(c, r) & 8 ? 'active' : at(c, r) === 1 ? 'idle' : 'mid'), group: (c, r) => f.group(r * W + c), join: { accent: true },
       rotation: (c, r) => ((at(c, r) & 7) === 2 ? Math.PI / 4 : 0),
     })
+    Object.defineProperty(squares.field, 'cells', { get: () => { fillAmmannCells(f); return AM_CELLS } })
     return [
       cite('DE BRUIJN 1981'),
       squares,

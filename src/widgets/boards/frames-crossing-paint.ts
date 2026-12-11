@@ -11,6 +11,7 @@
  *
  * Tones: white and greys only. The one red is the lit crossing lamp: one big dot, on one lamp at a time.
  */
+import { toneIndex } from '../../engine/buffer/dotBuffer'
 import type { Field, GridConfig, Layer, Tone } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
 import { clamp, hash01, smoothstep } from '../../engine/math'
@@ -28,7 +29,8 @@ const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle',
 const FAINT = 1, GREY = 2, IDLE = 3, VALUE = 4
 /** One step down the ladder, for the near things at dusk. */
 const DOWN = [0, FAINT, FAINT, GREY, IDLE]
-const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS)
+const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS), fineTones = new Int8Array(COLS * ROWS).fill(-1)
+const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
 const base = { key: -1, fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS) }
 type Pt = [number, number]
 /** Big dots this frame: the red lamp, the dark lamp, the train's head light. */
@@ -218,6 +220,7 @@ export function paintCrossing(s: number, c: Crossing, fi: number) {
     put(Math.round(BELL[0] - .5 + side * r * dcos(a)), Math.round(BELL[1] + r * dsin(a)), .8, IDLE)
   }
   for (const [k, [lx, ly]] of LAMPS.entries()) (c.lamp === k ? big.r : big.g).push([lx, ly + Y0])
+  for (let i = Y0 * COLS; i < tone.length; i++) fineTones[i] = TONE_IDX[tone[i]]
 }
 
 /** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */
@@ -226,6 +229,7 @@ function view(crop: Crop) {
   const { x0, cols } = crop
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[tone[fineAt(u, v)] ?? 0]
+  if (x0 === 0 && cols === COLS) fineField.cells = { cols: COLS, rows: ROWS, data: fine, tones: fineTones }
   const shift = (sites: Pt[]) => cropSites(crop, sites)
   return (): Layer[] => [
     { field: fineField, toneOf: fineToneOf },
