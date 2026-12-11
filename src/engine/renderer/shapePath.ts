@@ -16,11 +16,9 @@ export function squircleExponent(roundness = 0): number { const r = Math.max(0, 
  */
 export function easedRoundness(roundness: number, r: number, pitch: number): number { const m = Math.round((r / pitch) * 64) / 64; return m > 1 ? roundness / Math.sqrt(m) : roundness }
 /** Bézier handle length (fraction of r) so the curve hits the true superellipse at 45°. */
-let bhN = NaN, bhV = 0
-export function bezierHandle(n: number): number { if (n === bhN) return bhV; bhN = n; return (bhV = (2 ** (-1 / n) - 0.5) / 0.375) }
+export function bezierHandle(n: number): number { return (2 ** (-1 / n) - 0.5) / 0.375 }
 /** Corner radius (fraction of r) of the rounded square that meets the exact superellipse at 45°. */
-let cfN = NaN, cfV = 0
-export function cornerFraction(n: number): number { if (n === cfN) return cfV; cfN = n; return (cfV = (Math.SQRT2 * (1 - 2 ** (-1 / n))) / (Math.SQRT2 - 1)) }
+export function cornerFraction(n: number): number { return (Math.SQRT2 * (1 - 2 ** (-1 / n))) / (Math.SQRT2 - 1) }
 export const BEZIER_MAX_N = 8
 
 export function circlePath(x: number, y: number, r: number): string { return `M ${x - r} ${y} a ${r} ${r} 0 1 0 ${r * 2} 0 a ${r} ${r} 0 1 0 ${-r * 2} 0` }

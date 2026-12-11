@@ -16,6 +16,7 @@ import { dotBufferOver } from '../engine/buffer/dotBuffer'
 import { loadBoard } from '../widgets/manifest'
 import { registeredPreset } from '../widgets/registry'
 import { catalog } from '../widgets/catalog'
+import { sameTheme } from './sameTheme'
 
 /** Card id → board (the generated catalog: every card, about 2.7 kB gz, so the first request needs one chunk fetch only). */
 let boardOf: Map<string, string> | undefined
@@ -37,6 +38,7 @@ scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRe
   const req = e.data
   if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
   if (req.kind === 'editor') { void editorFrame(req); return }
+  req.theme = sameTheme(req.theme)
   if (registeredPreset(req.preset)) { answer(req, true); return }
   waiting.add(req.card)
   void loadPresetBoard(req.preset).then(() => answer(req, waiting.delete(req.card)))

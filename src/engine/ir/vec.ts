@@ -9,24 +9,24 @@
  *   - S_VEC   (3): depends on `u` — evaluated across an entire row of columns in tight `Float64Array` loops
  *                  (Boncz, Zukowski & Nes 2005 vectorized execution: 144× less dispatch overhead on TILE grids).
  *
- * Matches `irMath` / `reference.ts` bit-for-bit in IEEE-754 float64.
+ * Matches `irMath` / `reference.ts` bit-for-bit in IEEE-754 float64. The row runner is `vecRun.ts`.
  */
 import type { BinOp, FnName, Node } from './ast'
 import { irMath, smallPow } from './runtime'
 
 // Register stages (ordered by variability)
-const S_CONST = 0, S_FRAME = 1, S_ROW = 2, S_VEC = 3
+export const S_CONST = 0, S_FRAME = 1, S_ROW = 2, S_VEC = 3
 
 // Opcodes (packed 6 ints per instruction: [op, dst, a, b, c, d])
-const OP_COPY = 0, OP_BCAST = 1, OP_NEG = 2
-const OP_ADD = 3, OP_SUB = 4, OP_MUL = 5, OP_DIV = 6, OP_MOD = 7, OP_POW = 8, OP_SPOW = 9
-const OP_LT = 10, OP_LE = 11, OP_GT = 12, OP_GE = 13, OP_EQ = 14, OP_NE = 15
-const OP_COND = 16
-const OP_SIN = 17, OP_COS = 18, OP_ABS = 19, OP_FLOOR = 20, OP_FRACT = 21, OP_SQRT = 22, OP_EXP = 23, OP_SIGN = 24
-const OP_MIN = 25, OP_MAX = 26, OP_STEP = 27, OP_ATAN = 28, OP_LEN = 29, OP_HASH = 30
-const OP_CLAMP = 31, OP_MIX = 32, OP_SMOOTH = 33, OP_SDCIRCLE = 34, OP_SDBOX = 35, OP_SDRING = 36
-const OP_CALL_DYN = 37
-const OP_LOOP_INIT = 38, OP_LOOP_END = 39
+export const OP_COPY = 0, OP_BCAST = 1, OP_NEG = 2
+export const OP_ADD = 3, OP_SUB = 4, OP_MUL = 5, OP_DIV = 6, OP_MOD = 7, OP_POW = 8, OP_SPOW = 9
+export const OP_LT = 10, OP_LE = 11, OP_GT = 12, OP_GE = 13, OP_EQ = 14, OP_NE = 15
+export const OP_COND = 16
+export const OP_SIN = 17, OP_COS = 18, OP_ABS = 19, OP_FLOOR = 20, OP_FRACT = 21, OP_SQRT = 22, OP_EXP = 23, OP_SIGN = 24
+export const OP_MIN = 25, OP_MAX = 26, OP_STEP = 27, OP_ATAN = 28, OP_LEN = 29, OP_HASH = 30
+export const OP_CLAMP = 31, OP_MIX = 32, OP_SMOOTH = 33, OP_SDCIRCLE = 34, OP_SDBOX = 35, OP_SDRING = 36
+export const OP_CALL_DYN = 37
+export const OP_LOOP_INIT = 38, OP_LOOP_END = 39
 
 const BIN_OP: Record<BinOp, number> = {
   '+': OP_ADD, '-': OP_SUB, '*': OP_MUL, '/': OP_DIV, '%': OP_MOD, '^': OP_POW,
@@ -41,25 +41,15 @@ const FN_OP: Partial<Record<FnName, number>> = {
 const INPUT_SLOT: Record<string, number> = { u: 0, v: 1, t: 2, 'pointer.x': 3, 'pointer.y': 4, 'pointer.down': 5 }
 export const VEC_INPUTS = 6
 
-/** Shared vector register scratch (grown as needed, never reallocated per frame; re-entrancy depth-guarded). */
-let vPool = new Float64Array(0), vDepth = 0
-function acquireVec(need: number): Float64Array {
-  vDepth++
-  if (vDepth !== 1) return new Float64Array(need)
-  if (vPool.length < need) vPool = new Float64Array(Math.max(need, vPool.length * 2, 4096))
-  return vPool
-}
-function releaseVec() { vDepth-- }
-
 // Inline murmur3 hash matching `src/engine/math.ts` `hash32(a, b, 0) >>> 8 / 16777216` bit-for-bit
-const INV24 = 1 / 16777216
-function fmix(h: number): number {
+export const INV24 = 1 / 16777216
+export function fmix(h: number): number {
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b)
   h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35)
   return (h ^ (h >>> 16)) >>> 0
 }
-const fix = (x: number) => (Number.isFinite(x) ? Math.round(x * 256) | 0 : 0)
-const hashScalar = (a: number, b: number) => {
+export const fix = (x: number) => (Number.isFinite(x) ? Math.round(x * 256) | 0 : 0)
+export const hashScalar = (a: number, b: number) => {
   let h = fmix((fix(a) + 0x9e3779b9) | 0)
   h = fmix((h ^ fix(b)) + 0x7f4a7c15 | 0)
   return (fmix((h + 0x165667b1) | 0) >>> 8) * INV24
@@ -128,45 +118,12 @@ export function compileVec(ast: Node, data: string[], raw: boolean): VecProgram 
   const stream = (stage: number, inLoop: number[] | null) => inLoop ?? (stage <= S_FRAME ? frameOps : stage === S_ROW ? rowOps : vecOps)
   const push = (out: number[], op: number, dst: number, a = 0, b = 0, c = 0, d = 0) => { out.push(op, dst, a, b, c, d) }
 
+  // fold a constant op with the same arithmetic the runtime uses (`b` is the literal exponent for OP_SPOW)
+  const K = new Float64Array(5)
   const evalConstOp = (op: number, a: number, b: number, c: number, d: number): number => {
-    switch (op) {
-      case OP_NEG: return -a
-      case OP_ADD: return a + b
-      case OP_SUB: return a - b
-      case OP_MUL: return a * b
-      case OP_DIV: return a / b
-      case OP_MOD: return a - b * Math.floor(a / b)
-      case OP_POW: return Math.pow(Math.abs(a), b)
-      case OP_SPOW: { let r = b ? a : 1; for (let j = 1; j < b; j++) r *= a; return r }
-      case OP_LT: return a < b ? 1 : 0
-      case OP_LE: return a <= b ? 1 : 0
-      case OP_GT: return a > b ? 1 : 0
-      case OP_GE: return a >= b ? 1 : 0
-      case OP_EQ: return a === b ? 1 : 0
-      case OP_NE: return a !== b ? 1 : 0
-      case OP_COND: return a !== 0 ? b : c
-      case OP_SIN: return Math.sin(a)
-      case OP_COS: return Math.cos(a)
-      case OP_ABS: return Math.abs(a)
-      case OP_FLOOR: return Math.floor(a)
-      case OP_FRACT: return a - Math.floor(a)
-      case OP_SQRT: return Math.sqrt(a)
-      case OP_EXP: return Math.exp(a)
-      case OP_SIGN: return Math.sign(a)
-      case OP_MIN: return b < a ? b : a
-      case OP_MAX: return a < b ? b : a
-      case OP_STEP: return b < a ? 0 : 1
-      case OP_ATAN: return Math.atan2(a, b)
-      case OP_LEN: return Math.sqrt(a * a + b * b)
-      case OP_HASH: return hashScalar(a, b)
-      case OP_CLAMP: { const m = a < b ? b : a; return c < m ? c : m }
-      case OP_MIX: return a + (b - a) * c
-      case OP_SMOOTH: { let t = (c - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t) }
-      case OP_SDCIRCLE: return Math.sqrt(a * a + b * b) - c
-      case OP_SDBOX: { const dx = Math.abs(a) - c, dy = Math.abs(b) - d, px = dx > 0 ? dx : 0, py = dy > 0 ? dy : 0; return Math.sqrt(px * px + py * py) + Math.min(dx > dy ? dx : dy, 0) }
-      case OP_SDRING: return Math.abs(Math.sqrt(a * a + b * b) - c) - d
-      default: return NaN
-    }
+    K[0] = a; K[1] = b; K[2] = c; K[3] = d
+    scalarOp(op, 4, 0, op === OP_SPOW ? b : 1, 2, 3, K, [])
+    return K[4]
   }
 
   const lower = (n: Node, scope: ReadonlyMap<string, number>, inLoop: number[] | null): number => {
@@ -263,394 +220,62 @@ export function compileVec(ast: Node, data: string[], raw: boolean): VecProgram 
   }
 }
 
-interface DynCall { fn: FnName; args: number[] }
+export interface DynCall { fn: FnName; args: number[] }
+
+/** One scalar op into `S` (registers `a`..`d`; `b` is the literal exponent for OP_SPOW). Loop ops are the caller's. */
+export function scalarOp(op: number, dst: number, a: number, b: number, c: number, d: number, S: Float64Array, dynCalls: DynCall[]): void {
+  switch (op) {
+    case OP_COPY: S[dst] = S[a]; break
+    case OP_NEG: S[dst] = -S[a]; break
+    case OP_ADD: S[dst] = S[a] + S[b]; break
+    case OP_SUB: S[dst] = S[a] - S[b]; break
+    case OP_MUL: S[dst] = S[a] * S[b]; break
+    case OP_DIV: S[dst] = S[a] / S[b]; break
+    case OP_MOD: { const va = S[a], vb = S[b]; S[dst] = va - vb * Math.floor(va / vb); break }
+    case OP_POW: S[dst] = Math.pow(Math.abs(S[a]), S[b]); break
+    case OP_SPOW: { const x = S[a]; let r = b ? x : 1; for (let j = 1; j < b; j++) r *= x; S[dst] = r; break }
+    case OP_LT: S[dst] = S[a] < S[b] ? 1 : 0; break
+    case OP_LE: S[dst] = S[a] <= S[b] ? 1 : 0; break
+    case OP_GT: S[dst] = S[a] > S[b] ? 1 : 0; break
+    case OP_GE: S[dst] = S[a] >= S[b] ? 1 : 0; break
+    case OP_EQ: S[dst] = S[a] === S[b] ? 1 : 0; break
+    case OP_NE: S[dst] = S[a] !== S[b] ? 1 : 0; break
+    case OP_COND: S[dst] = S[a] !== 0 ? S[b] : S[c]; break
+    case OP_SIN: S[dst] = Math.sin(S[a]); break
+    case OP_COS: S[dst] = Math.cos(S[a]); break
+    case OP_ABS: S[dst] = Math.abs(S[a]); break
+    case OP_FLOOR: S[dst] = Math.floor(S[a]); break
+    case OP_FRACT: { const x = S[a]; S[dst] = x - Math.floor(x); break }
+    case OP_SQRT: S[dst] = Math.sqrt(S[a]); break
+    case OP_EXP: S[dst] = Math.exp(S[a]); break
+    case OP_SIGN: S[dst] = Math.sign(S[a]); break
+    case OP_MIN: { const va = S[a], vb = S[b]; S[dst] = vb < va ? vb : va; break }
+    case OP_MAX: { const va = S[a], vb = S[b]; S[dst] = va < vb ? vb : va; break }
+    case OP_STEP: S[dst] = S[b] < S[a] ? 0 : 1; break
+    case OP_ATAN: S[dst] = Math.atan2(S[a], S[b]); break
+    case OP_LEN: { const x = S[a], y = S[b]; S[dst] = Math.sqrt(x * x + y * y); break }
+    case OP_HASH: S[dst] = hashScalar(S[a], S[b]); break
+    case OP_CLAMP: { const x = S[a], lo = S[b], hi = S[c], m = x < lo ? lo : x; S[dst] = hi < m ? hi : m; break }
+    case OP_MIX: S[dst] = S[a] + (S[b] - S[a]) * S[c]; break
+    case OP_SMOOTH: { let t = (S[c] - S[a]) / (S[b] - S[a]); t = t < 0 ? 0 : t > 1 ? 1 : t; S[dst] = t * t * (3 - 2 * t); break }
+    case OP_SDCIRCLE: { const x = S[a], y = S[b]; S[dst] = Math.sqrt(x * x + y * y) - S[c]; break }
+    case OP_SDBOX: { const dx = Math.abs(S[a]) - S[c], dy = Math.abs(S[b]) - S[d], px = dx > 0 ? dx : 0, py = dy > 0 ? dy : 0; S[dst] = Math.sqrt(px * px + py * py) + Math.min(dx > dy ? dx : dy, 0); break }
+    case OP_SDRING: { const x = S[a], y = S[b]; S[dst] = Math.abs(Math.sqrt(x * x + y * y) - S[c]) - S[d]; break }
+    case OP_CALL_DYN: {
+      const dc = dynCalls[a], fn = irMath[dc.fn]!, rs = dc.args
+      S[dst] = rs.length === 1 ? fn(S[rs[0]]) : rs.length === 2 ? fn(S[rs[0]], S[rs[1]]) : rs.length === 3 ? fn(S[rs[0]], S[rs[1]], S[rs[2]]) : fn(S[rs[0]], S[rs[1]], S[rs[2]], S[rs[3]])
+      break
+    }
+    default: throw new Error(`IR: unknown scalar op ${op}`)
+  }
+}
 
 /** Execute a scalar-only instruction stream (`frameOps` or `rowOps`) into `S`. */
 export function runScalarOps(ops: Int32Array, S: Float64Array, dynCalls: DynCall[]): void {
-  const M = irMath
   for (let ip = 0, end = ops.length; ip < end; ip += 6) {
-    const op = ops[ip], dst = ops[ip + 1], a = ops[ip + 2], b = ops[ip + 3], c = ops[ip + 4], d = ops[ip + 5]
-    switch (op) {
-      case OP_COPY: S[dst] = S[a]; break
-      case OP_NEG: S[dst] = -S[a]; break
-      case OP_ADD: S[dst] = S[a] + S[b]; break
-      case OP_SUB: S[dst] = S[a] - S[b]; break
-      case OP_MUL: S[dst] = S[a] * S[b]; break
-      case OP_DIV: S[dst] = S[a] / S[b]; break
-      case OP_MOD: { const va = S[a], vb = S[b]; S[dst] = va - vb * Math.floor(va / vb); break }
-      case OP_POW: S[dst] = Math.pow(Math.abs(S[a]), S[b]); break
-      case OP_SPOW: { const x = S[a]; let r = b ? x : 1; for (let j = 1; j < b; j++) r *= x; S[dst] = r; break }
-      case OP_LT: S[dst] = S[a] < S[b] ? 1 : 0; break
-      case OP_LE: S[dst] = S[a] <= S[b] ? 1 : 0; break
-      case OP_GT: S[dst] = S[a] > S[b] ? 1 : 0; break
-      case OP_GE: S[dst] = S[a] >= S[b] ? 1 : 0; break
-      case OP_EQ: S[dst] = S[a] === S[b] ? 1 : 0; break
-      case OP_NE: S[dst] = S[a] !== S[b] ? 1 : 0; break
-      case OP_COND: S[dst] = S[a] !== 0 ? S[b] : S[c]; break
-      case OP_SIN: S[dst] = Math.sin(S[a]); break
-      case OP_COS: S[dst] = Math.cos(S[a]); break
-      case OP_ABS: S[dst] = Math.abs(S[a]); break
-      case OP_FLOOR: S[dst] = Math.floor(S[a]); break
-      case OP_FRACT: { const x = S[a]; S[dst] = x - Math.floor(x); break }
-      case OP_SQRT: S[dst] = Math.sqrt(S[a]); break
-      case OP_EXP: S[dst] = Math.exp(S[a]); break
-      case OP_SIGN: S[dst] = Math.sign(S[a]); break
-      case OP_MIN: { const va = S[a], vb = S[b]; S[dst] = vb < va ? vb : va; break }
-      case OP_MAX: { const va = S[a], vb = S[b]; S[dst] = va < vb ? vb : va; break }
-      case OP_STEP: S[dst] = S[b] < S[a] ? 0 : 1; break
-      case OP_ATAN: S[dst] = Math.atan2(S[a], S[b]); break
-      case OP_LEN: { const x = S[a], y = S[b]; S[dst] = Math.sqrt(x * x + y * y); break }
-      case OP_HASH: S[dst] = hashScalar(S[a], S[b]); break
-      case OP_CLAMP: { const x = S[a], lo = S[b], hi = S[c], m = x < lo ? lo : x; S[dst] = hi < m ? hi : m; break }
-      case OP_MIX: S[dst] = S[a] + (S[b] - S[a]) * S[c]; break
-      case OP_SMOOTH: { let t = (S[c] - S[a]) / (S[b] - S[a]); t = t < 0 ? 0 : t > 1 ? 1 : t; S[dst] = t * t * (3 - 2 * t); break }
-      case OP_SDCIRCLE: { const x = S[a], y = S[b]; S[dst] = Math.sqrt(x * x + y * y) - S[c]; break }
-      case OP_SDBOX: { const dx = Math.abs(S[a]) - S[c], dy = Math.abs(S[b]) - S[d], px = dx > 0 ? dx : 0, py = dy > 0 ? dy : 0; S[dst] = Math.sqrt(px * px + py * py) + Math.min(dx > dy ? dx : dy, 0); break }
-      case OP_SDRING: { const x = S[a], y = S[b]; S[dst] = Math.abs(Math.sqrt(x * x + y * y) - S[c]) - S[d]; break }
-      case OP_CALL_DYN: {
-        const dc = dynCalls[a], fn = M[dc.fn]!, rs = dc.args
-        S[dst] = rs.length === 1 ? fn(S[rs[0]]) : rs.length === 2 ? fn(S[rs[0]], S[rs[1]]) : rs.length === 3 ? fn(S[rs[0]], S[rs[1]], S[rs[2]]) : fn(S[rs[0]], S[rs[1]], S[rs[2]], S[rs[3]])
-        break
-      }
-      case OP_LOOP_INIT: S[dst] = a; break
-      case OP_LOOP_END: { const next = S[dst] + 1; if (next < a) { S[dst] = next; ip = b - 6 } break }
-    }
+    const op = ops[ip], dst = ops[ip + 1], a = ops[ip + 2]
+    if (op === OP_LOOP_INIT) S[dst] = a
+    else if (op === OP_LOOP_END) { const next = S[dst] + 1; if (next < a) { S[dst] = next; ip = ops[ip + 3] - 6 } }
+    else scalarOp(op, dst, a, ops[ip + 3], ops[ip + 4], ops[ip + 5], S, dynCalls)
   }
-}
-
-/** Execute `vecOps` across `len` columns; scalar registers inside loops run 1 op/iter, vector registers run `len` ops. */
-export function runVecOps(prog: VecProgram, S: Float64Array, V: Float64Array, len: number): void {
-  const ops = prog.vecOps, vSlot = prog.vSlot, dynCalls = prog.dynFns as unknown as DynCall[], M = irMath
-  for (let ip = 0, end = ops.length; ip < end; ip += 6) {
-    const op = ops[ip], dst = ops[ip + 1], a = ops[ip + 2], b = ops[ip + 3], c = ops[ip + 4], d = ops[ip + 5]
-    if (op === OP_LOOP_INIT) { S[dst] = a; continue }
-    if (op === OP_LOOP_END) { const next = S[dst] + 1; if (next < a) { S[dst] = next; ip = b - 6 } continue }
-    const sd = vSlot[dst]
-    if (sd < 0) {
-      // Scalar instruction inside a vector loop (e.g. `w`, `py`, `cy`, `size`, `k`, `r` in STARFIELD): 1 op per row!
-      switch (op) {
-        case OP_COPY: S[dst] = S[a]; break
-        case OP_NEG: S[dst] = -S[a]; break
-        case OP_ADD: S[dst] = S[a] + S[b]; break
-        case OP_SUB: S[dst] = S[a] - S[b]; break
-        case OP_MUL: S[dst] = S[a] * S[b]; break
-        case OP_DIV: S[dst] = S[a] / S[b]; break
-        case OP_MOD: { const va = S[a], vb = S[b]; S[dst] = va - vb * Math.floor(va / vb); break }
-        case OP_POW: S[dst] = Math.pow(Math.abs(S[a]), S[b]); break
-        case OP_SPOW: { const x = S[a]; let r = b ? x : 1; for (let j = 1; j < b; j++) r *= x; S[dst] = r; break }
-        case OP_LT: S[dst] = S[a] < S[b] ? 1 : 0; break
-        case OP_LE: S[dst] = S[a] <= S[b] ? 1 : 0; break
-        case OP_GT: S[dst] = S[a] > S[b] ? 1 : 0; break
-        case OP_GE: S[dst] = S[a] >= S[b] ? 1 : 0; break
-        case OP_EQ: S[dst] = S[a] === S[b] ? 1 : 0; break
-        case OP_NE: S[dst] = S[a] !== S[b] ? 1 : 0; break
-        case OP_COND: S[dst] = S[a] !== 0 ? S[b] : S[c]; break
-        case OP_SIN: S[dst] = Math.sin(S[a]); break
-        case OP_COS: S[dst] = Math.cos(S[a]); break
-        case OP_ABS: S[dst] = Math.abs(S[a]); break
-        case OP_FLOOR: S[dst] = Math.floor(S[a]); break
-        case OP_FRACT: { const x = S[a]; S[dst] = x - Math.floor(x); break }
-        case OP_SQRT: S[dst] = Math.sqrt(S[a]); break
-        case OP_EXP: S[dst] = Math.exp(S[a]); break
-        case OP_SIGN: S[dst] = Math.sign(S[a]); break
-        case OP_MIN: { const va = S[a], vb = S[b]; S[dst] = vb < va ? vb : va; break }
-        case OP_MAX: { const va = S[a], vb = S[b]; S[dst] = va < vb ? vb : va; break }
-        case OP_STEP: S[dst] = S[b] < S[a] ? 0 : 1; break
-        case OP_ATAN: S[dst] = Math.atan2(S[a], S[b]); break
-        case OP_LEN: { const x = S[a], y = S[b]; S[dst] = Math.sqrt(x * x + y * y); break }
-        case OP_HASH: S[dst] = hashScalar(S[a], S[b]); break
-        case OP_CLAMP: { const x = S[a], lo = S[b], hi = S[c], m = x < lo ? lo : x; S[dst] = hi < m ? hi : m; break }
-        case OP_MIX: S[dst] = S[a] + (S[b] - S[a]) * S[c]; break
-        case OP_SMOOTH: { let t = (S[c] - S[a]) / (S[b] - S[a]); t = t < 0 ? 0 : t > 1 ? 1 : t; S[dst] = t * t * (3 - 2 * t); break }
-        case OP_SDCIRCLE: { const x = S[a], y = S[b]; S[dst] = Math.sqrt(x * x + y * y) - S[c]; break }
-        case OP_SDBOX: { const dx = Math.abs(S[a]) - S[c], dy = Math.abs(S[b]) - S[d], px = dx > 0 ? dx : 0, py = dy > 0 ? dy : 0; S[dst] = Math.sqrt(px * px + py * py) + Math.min(dx > dy ? dx : dy, 0); break }
-        case OP_SDRING: { const x = S[a], y = S[b]; S[dst] = Math.abs(Math.sqrt(x * x + y * y) - S[c]) - S[d]; break }
-        case OP_CALL_DYN: {
-          const dc = dynCalls[a], fn = M[dc.fn]!, rs = dc.args
-          S[dst] = rs.length === 1 ? fn(S[rs[0]]) : rs.length === 2 ? fn(S[rs[0]], S[rs[1]]) : rs.length === 3 ? fn(S[rs[0]], S[rs[1]], S[rs[2]]) : fn(S[rs[0]], S[rs[1]], S[rs[2]], S[rs[3]])
-          break
-        }
-      }
-      continue
-    }
-    const od = sd * len
-    switch (op) {
-      case OP_BCAST: V.fill(S[a], od, od + len); break
-      case OP_COPY: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i]; break }
-      case OP_NEG: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = -V[oa + i]; break }
-      case OP_ADD: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] + V[ob + i] }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] + k }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) V[od + i] = k + V[ob + i] }
-        break
-      }
-      case OP_SUB: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] - V[ob + i] }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] - k }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) V[od + i] = k - V[ob + i] }
-        break
-      }
-      case OP_MUL: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] * V[ob + i] }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] * k }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) V[od + i] = k * V[ob + i] }
-        break
-      }
-      case OP_DIV: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] / V[ob + i] }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] / k }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) V[od + i] = k / V[ob + i] }
-        break
-      }
-      case OP_MOD: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) { const va = V[oa + i], vb = V[ob + i]; V[od + i] = va - vb * Math.floor(va / vb) } }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) { const va = V[oa + i]; V[od + i] = va - k * Math.floor(va / k) } }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) { const vb = V[ob + i]; V[od + i] = k - vb * Math.floor(k / vb) } }
-        break
-      }
-      case OP_POW: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = Math.pow(Math.abs(V[oa + i]), V[ob + i]) }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = Math.pow(Math.abs(V[oa + i]), k) }
-        else { const ob = sb * len, k = Math.abs(S[a]); for (let i = 0; i < len; i++) V[od + i] = Math.pow(k, V[ob + i]) }
-        break
-      }
-      case OP_SPOW: {
-        const oa = vSlot[a] * len
-        if (b === 2) { for (let i = 0; i < len; i++) { const x = V[oa + i]; V[od + i] = x * x } }
-        else if (b === 3) { for (let i = 0; i < len; i++) { const x = V[oa + i]; V[od + i] = x * x * x } }
-        else { for (let i = 0; i < len; i++) { const x = V[oa + i]; let r = b ? x : 1; for (let j = 1; j < b; j++) r *= x; V[od + i] = r } }
-        break
-      }
-      case OP_LT: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] < V[ob + i] ? 1 : 0 }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] < k ? 1 : 0 }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) V[od + i] = k < V[ob + i] ? 1 : 0 }
-        break
-      }
-      case OP_GT: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] > V[ob + i] ? 1 : 0 }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) V[od + i] = V[oa + i] > k ? 1 : 0 }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) V[od + i] = k > V[ob + i] ? 1 : 0 }
-        break
-      }
-      case OP_LE: case OP_GE: case OP_EQ: case OP_NE: {
-        const sa = vSlot[a], sb = vSlot[b], oa = sa * len, ob = sb * len, ka = S[a], kb = S[b]
-        for (let i = 0; i < len; i++) {
-          const va = sa >= 0 ? V[oa + i] : ka, vb = sb >= 0 ? V[ob + i] : kb
-          V[od + i] = (op === OP_LE ? va <= vb : op === OP_GE ? va >= vb : op === OP_EQ ? va === vb : va !== vb) ? 1 : 0
-        }
-        break
-      }
-      case OP_COND: {
-        const sc = vSlot[a], sa = vSlot[b], sb = vSlot[c]
-        const oc = sc * len, oa = sa * len, ob = sb * len, kc = S[a], ka = S[b], kb = S[c]
-        if (sc < 0) {
-          if (kc !== 0) { if (sa >= 0) for (let i = 0; i < len; i++) V[od + i] = V[oa + i]; else V.fill(ka, od, od + len) }
-          else { if (sb >= 0) for (let i = 0; i < len; i++) V[od + i] = V[ob + i]; else V.fill(kb, od, od + len) }
-        } else {
-          for (let i = 0; i < len; i++) V[od + i] = V[oc + i] !== 0 ? (sa >= 0 ? V[oa + i] : ka) : (sb >= 0 ? V[ob + i] : kb)
-        }
-        break
-      }
-      case OP_SIN: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.sin(V[oa + i]); break }
-      case OP_COS: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.cos(V[oa + i]); break }
-      case OP_ABS: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.abs(V[oa + i]); break }
-      case OP_FLOOR: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.floor(V[oa + i]); break }
-      case OP_FRACT: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) { const x = V[oa + i]; V[od + i] = x - Math.floor(x) } break }
-      case OP_SQRT: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.sqrt(V[oa + i]); break }
-      case OP_EXP: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.exp(V[oa + i]); break }
-      case OP_SIGN: { const oa = vSlot[a] * len; for (let i = 0; i < len; i++) V[od + i] = Math.sign(V[oa + i]); break }
-      case OP_MIN: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) { const va = V[oa + i], vb = V[ob + i]; V[od + i] = vb < va ? vb : va } }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) { const va = V[oa + i]; V[od + i] = k < va ? k : va } }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) { const vb = V[ob + i]; V[od + i] = vb < k ? vb : k } }
-        break
-      }
-      case OP_MAX: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) { const va = V[oa + i], vb = V[ob + i]; V[od + i] = va < vb ? vb : va } }
-        else if (sa >= 0) { const oa = sa * len, k = S[b]; for (let i = 0; i < len; i++) { const va = V[oa + i]; V[od + i] = va < k ? k : va } }
-        else { const ob = sb * len, k = S[a]; for (let i = 0; i < len; i++) { const vb = V[ob + i]; V[od + i] = k < vb ? vb : k } }
-        break
-      }
-      case OP_STEP: {
-        const sa = vSlot[a], sb = vSlot[b], oa = sa * len, ob = sb * len, ka = S[a], kb = S[b]
-        for (let i = 0; i < len; i++) V[od + i] = (sb >= 0 ? V[ob + i] : kb) < (sa >= 0 ? V[oa + i] : ka) ? 0 : 1
-        break
-      }
-      case OP_ATAN: {
-        const sa = vSlot[a], sb = vSlot[b], oa = sa * len, ob = sb * len, ka = S[a], kb = S[b]
-        for (let i = 0; i < len; i++) V[od + i] = Math.atan2(sa >= 0 ? V[oa + i] : ka, sb >= 0 ? V[ob + i] : kb)
-        break
-      }
-      case OP_LEN: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb >= 0) { const oa = sa * len, ob = sb * len; for (let i = 0; i < len; i++) { const x = V[oa + i], y = V[ob + i]; V[od + i] = Math.sqrt(x * x + y * y) } }
-        else if (sa >= 0) { const oa = sa * len, y2 = S[b] * S[b]; for (let i = 0; i < len; i++) { const x = V[oa + i]; V[od + i] = Math.sqrt(x * x + y2) } }
-        else { const ob = sb * len, x2 = S[a] * S[a]; for (let i = 0; i < len; i++) { const y = V[ob + i]; V[od + i] = Math.sqrt(x2 + y * y) } }
-        break
-      }
-      case OP_HASH: {
-        const sa = vSlot[a], sb = vSlot[b]
-        if (sa >= 0 && sb < 0) {
-          // row-invariant second argument + run-length dedup across constant integer runs (e.g. floor(px) in STARFIELD)
-          const oa = sa * len, fb = fix(S[b])
-          let px = NaN, ph = 0
-          for (let i = 0; i < len; i++) {
-            const x = V[oa + i]
-            if (x === px) { V[od + i] = ph; continue }
-            px = x
-            const fa = Number.isFinite(x) ? Math.round(x * 256) | 0 : 0
-            let h = (fa + 0x9e3779b9) | 0
-            h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0
-            h = ((h ^ fb) + 0x7f4a7c15) | 0
-            h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0
-            h = (h + 0x165667b1) | 0
-            h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0
-            V[od + i] = ph = (h >>> 8) * INV24
-          }
-        } else if (sa < 0 && sb >= 0) {
-          // row-invariant first argument + run-length dedup
-          const ob = sb * len, h0 = fmix((fix(S[a]) + 0x9e3779b9) | 0)
-          let py = NaN, ph = 0
-          for (let i = 0; i < len; i++) {
-            const y = V[ob + i]
-            if (y === py) { V[od + i] = ph; continue }
-            py = y
-            const fb = Number.isFinite(y) ? Math.round(y * 256) | 0 : 0
-            let h = ((h0 ^ fb) + 0x7f4a7c15) | 0
-            h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0
-            h = (h + 0x165667b1) | 0
-            h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h = (h ^ (h >>> 16)) >>> 0
-            V[od + i] = ph = (h >>> 8) * INV24
-          }
-        } else {
-          const oa = sa * len, ob = sb * len
-          let px = NaN, py = NaN, ph = 0
-          for (let i = 0; i < len; i++) {
-            const x = V[oa + i], y = V[ob + i]
-            if (x === px && y === py) { V[od + i] = ph; continue }
-            px = x; py = y
-            V[od + i] = ph = hashScalar(x, y)
-          }
-        }
-        break
-      }
-      case OP_CLAMP: {
-        const sa = vSlot[a], sb = vSlot[b], sc = vSlot[c]
-        if (sa >= 0 && sb < 0 && sc < 0) {
-          const oa = sa * len, lo = S[b], hi = S[c]
-          for (let i = 0; i < len; i++) { const x = V[oa + i], m = x < lo ? lo : x; V[od + i] = hi < m ? hi : m }
-        } else {
-          const oa = sa * len, ob = sb * len, oc = sc * len, ka = S[a], kb = S[b], kc = S[c]
-          for (let i = 0; i < len; i++) { const x = sa >= 0 ? V[oa + i] : ka, lo = sb >= 0 ? V[ob + i] : kb, hi = sc >= 0 ? V[oc + i] : kc, m = x < lo ? lo : x; V[od + i] = hi < m ? hi : m }
-        }
-        break
-      }
-      case OP_MIX: {
-        const sa = vSlot[a], sb = vSlot[b], sc = vSlot[c], oa = sa * len, ob = sb * len, oc = sc * len, ka = S[a], kb = S[b], kc = S[c]
-        for (let i = 0; i < len; i++) { const va = sa >= 0 ? V[oa + i] : ka; V[od + i] = va + ((sb >= 0 ? V[ob + i] : kb) - va) * (sc >= 0 ? V[oc + i] : kc) }
-        break
-      }
-      case OP_SMOOTH: {
-        const sa = vSlot[a], sb = vSlot[b], sc = vSlot[c]
-        if (sa < 0 && sb < 0 && sc >= 0) {
-          const ea = S[a], span = S[b] - ea, oc = sc * len
-          for (let i = 0; i < len; i++) { let t = (V[oc + i] - ea) / span; t = t < 0 ? 0 : t > 1 ? 1 : t; V[od + i] = t * t * (3 - 2 * t) }
-        } else {
-          const oa = sa * len, ob = sb * len, oc = sc * len, ka = S[a], kb = S[b], kc = S[c]
-          for (let i = 0; i < len; i++) { const ea = sa >= 0 ? V[oa + i] : ka, eb = sb >= 0 ? V[ob + i] : kb; let t = ((sc >= 0 ? V[oc + i] : kc) - ea) / (eb - ea); t = t < 0 ? 0 : t > 1 ? 1 : t; V[od + i] = t * t * (3 - 2 * t) }
-        }
-        break
-      }
-      case OP_SDCIRCLE: {
-        const sa = vSlot[a], sb = vSlot[b], sc = vSlot[c], oa = sa * len, ob = sb * len, oc = sc * len, ka = S[a], kb = S[b], kc = S[c]
-        for (let i = 0; i < len; i++) { const x = sa >= 0 ? V[oa + i] : ka, y = sb >= 0 ? V[ob + i] : kb; V[od + i] = Math.sqrt(x * x + y * y) - (sc >= 0 ? V[oc + i] : kc) }
-        break
-      }
-      case OP_SDBOX: {
-        const sa = vSlot[a], sb = vSlot[b], sc = vSlot[c], sd2 = vSlot[d]
-        const oa = sa * len, ob = sb * len, oc = sc * len, od2 = sd2 * len, ka = S[a], kb = S[b], kc = S[c], kd = S[d]
-        for (let i = 0; i < len; i++) {
-          const dx = Math.abs(sa >= 0 ? V[oa + i] : ka) - (sc >= 0 ? V[oc + i] : kc)
-          const dy = Math.abs(sb >= 0 ? V[ob + i] : kb) - (sd2 >= 0 ? V[od2 + i] : kd)
-          const px = dx > 0 ? dx : 0, py = dy > 0 ? dy : 0
-          V[od + i] = Math.sqrt(px * px + py * py) + Math.min(dx > dy ? dx : dy, 0)
-        }
-        break
-      }
-      case OP_SDRING: {
-        const sa = vSlot[a], sb = vSlot[b], sc = vSlot[c], sd2 = vSlot[d]
-        const oa = sa * len, ob = sb * len, oc = sc * len, od2 = sd2 * len, ka = S[a], kb = S[b], kc = S[c], kd = S[d]
-        for (let i = 0; i < len; i++) {
-          const x = sa >= 0 ? V[oa + i] : ka, y = sb >= 0 ? V[ob + i] : kb
-          V[od + i] = Math.abs(Math.sqrt(x * x + y * y) - (sc >= 0 ? V[oc + i] : kc)) - (sd2 >= 0 ? V[od2 + i] : kd)
-        }
-        break
-      }
-      case OP_CALL_DYN: {
-        const dc = dynCalls[a], fn = M[dc.fn]!, rs = dc.args, n = rs.length
-        const s0 = vSlot[rs[0]], s1 = n > 1 ? vSlot[rs[1]] : -1, s2 = n > 2 ? vSlot[rs[2]] : -1, s3 = n > 3 ? vSlot[rs[3]] : -1
-        const o0 = s0 * len, o1 = s1 * len, o2 = s2 * len, o3 = s3 * len
-        const k0 = S[rs[0]], k1 = n > 1 ? S[rs[1]] : 0, k2 = n > 2 ? S[rs[2]] : 0, k3 = n > 3 ? S[rs[3]] : 0
-        if (n === 1) for (let i = 0; i < len; i++) V[od + i] = fn(s0 >= 0 ? V[o0 + i] : k0)
-        else if (n === 2) for (let i = 0; i < len; i++) V[od + i] = fn(s0 >= 0 ? V[o0 + i] : k0, s1 >= 0 ? V[o1 + i] : k1)
-        else if (n === 3) for (let i = 0; i < len; i++) V[od + i] = fn(s0 >= 0 ? V[o0 + i] : k0, s1 >= 0 ? V[o1 + i] : k1, s2 >= 0 ? V[o2 + i] : k2)
-        else for (let i = 0; i < len; i++) V[od + i] = fn(s0 >= 0 ? V[o0 + i] : k0, s1 >= 0 ? V[o1 + i] : k1, s2 >= 0 ? V[o2 + i] : k2, s3 >= 0 ? V[o3 + i] : k3)
-        break
-      }
-    }
-  }
-}
-
-/** Build a row-vectorized + scalar evaluator for one frame's scalar state `S`. */
-export function makeVecRunner(prog: VecProgram, S: Float64Array) {
-  const dynCalls = prog.dynFns as unknown as DynCall[], raw = prog.raw
-  const hasFrame = prog.frameOps.length > 0, hasRow = prog.rowOps.length > 0, hasVec = prog.vecOps.length > 0
-  const resR = prog.result, resSlot = prog.vSlot[resR], uSlot = prog.vSlot[0]
-  let frameDone = !hasFrame, lastV = NaN
-  const singleV = prog.vecSlots > 0 ? new Float64Array(prog.vecSlots) : null
-
-  const evalRow = (us: Float64Array, c0: number, c1: number, v: number, out: Float64Array): void => {
-    if (!frameDone) { runScalarOps(prog.frameOps, S, dynCalls); frameDone = true }
-    if (hasRow && v !== lastV) { S[1] = v; runScalarOps(prog.rowOps, S, dynCalls); lastV = v }
-    else S[1] = v
-    const len = c1 - c0 + 1
-    if (!prog.resultVec) {
-      const val = S[resR], y = raw ? val : (val > 0 ? (val < 1 ? val : 1) : 0)
-      out.fill(y, 0, len)
-      return
-    }
-    const V = acquireVec(prog.vecSlots * len)
-    try {
-      if (uSlot >= 0) { const ou = uSlot * len; for (let i = 0; i < len; i++) V[ou + i] = us[c0 + i] }
-      if (hasVec) runVecOps(prog, S, V, len)
-      const or = resSlot * len
-      if (raw) { for (let i = 0; i < len; i++) out[i] = V[or + i] }
-      else { for (let i = 0; i < len; i++) { const x = V[or + i]; out[i] = x > 0 ? (x < 1 ? x : 1) : 0 } }
-    } finally { releaseVec() }
-  }
-
-  const evalOne = (u: number, v: number): number => {
-    if (!frameDone) { runScalarOps(prog.frameOps, S, dynCalls); frameDone = true }
-    if (hasRow && v !== lastV) { S[1] = v; runScalarOps(prog.rowOps, S, dynCalls); lastV = v }
-    else S[1] = v
-    if (!prog.resultVec) { const val = S[resR]; return raw ? val : (val > 0 ? (val < 1 ? val : 1) : 0) }
-    const V = singleV!
-    if (uSlot >= 0) V[uSlot] = u
-    if (hasVec) runVecOps(prog, S, V, 1)
-    const x = V[resSlot]
-    return raw ? x : (x > 0 ? (x < 1 ? x : 1) : 0)
-  }
-
-  return { evalOne, evalRow }
 }

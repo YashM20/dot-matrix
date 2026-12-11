@@ -114,76 +114,54 @@ const HALL1_BUF = new Float64Array(TILE.cols * TILE.rows)
 const HALL1_CELLS = { cols: TILE.cols, rows: TILE.rows, data: HALL1_BUF }
 let hall1BufT = NaN
 function fillHall1(t: number): void {
-  const g = getHall1Grid(), s = t * .8, lights = torches(s, t)
-  const lx0 = lights[0].p[0], lz0 = lights[0].p[2], li0 = lights[0].i
-  const lx1 = lights[1].p[0], lz1 = lights[1].p[2], li1 = lights[1].i
-  const lx2 = lights[2].p[0], lz2 = lights[2].p[2], li2 = lights[2].i
-  const lx3 = lights[3].p[0], lz3 = lights[3].p[2], li3 = lights[3].i
-  const lx4 = lights[4].p[0], lz4 = lights[4].p[2], li4 = lights[4].i
+  const g = getHall1Grid(), s = t * .8, lights = torches(s, t), nl = lights.length
+  // the torches' x, z and intensity (their y is the same -.2 for all, folded into each surface's ay²)
+  const L = new Float64Array(nl * 3)
+  for (let k = 0; k < nl; k++) { L[k * 3] = lights[k].p[0]; L[k * 3 + 1] = lights[k].p[2]; L[k * 3 + 2] = lights[k].i }
+  // `lamp` on a hall hit: Lambert term over d (a constant on the floor and ceiling, ±dx on a wall), soft falloff over 1.7
+  const lit = (hx: number, hz: number, ay2: number, dot: number, wall: number) => {
+    let light = .06
+    for (let k = 0; k < nl * 3; k += 3) {
+      const dx = L[k] - hx, dz = L[k + 1] - hz, d = Math.sqrt(dx * dx + ay2 + dz * dz), q = d / 1.7
+      light += (L[k + 2] * ((wall ? wall * dx : dot) / d)) / (1 + q * q)
+    }
+    return light
+  }
   const cols = TILE.cols, rows = TILE.rows
   const gs = g.s, gx = g.x, gy = g.y, gz = g.z, gf = g.fog, gt1 = g.thr1, gt2 = g.thr2, gc = g.course
+  // neighbouring cells on one brick share its albedo hash
   let lastBc = 0x7fffffff, lastBr = 0x7fffffff, lastBs = -1, lastAlb = 0
   for (let r = 0; r < rows; r++) {
     const hud = r < 13 ? .35 : 1, base = r * cols
     for (let c = 0; c < cols; c++) {
       const i = base + c, surf = gs[i]
       if (surf < 0) { HALL1_BUF[i] = surf === -2 ? .03 : 0; continue }
-      const hx = gx[i], hy = gy[i], hz = gz[i], zw = hz + s
-      let alb: number
+      const hx = gx[i], hz = gz[i], zw = hz + s
+      let v: number
       if (surf === FLOOR) {
         const zf = zw / .7
         if ((zf - Math.floor(zf)) * .7 < gt1[i]) { HALL1_BUF[i] = .03; continue }
         const row = Math.floor(zf), col = hx / .55 + (row % 2) * .5
         if (col - Math.floor(col) < gt2[i]) { HALL1_BUF[i] = .03; continue }
         const bc = Math.floor(col)
-        if (bc !== lastBc || row !== lastBr || lastBs !== FLOOR) {
-          lastBc = bc; lastBr = row; lastBs = FLOOR
-          lastAlb = .5 + .25 * hash01(bc * 7 + 3, row)
-        }
-        alb = lastAlb
-        // floor normal (0, -1, 0): ay = -.2 - 1 = -1.2, dot = 1.2
-        const ay2 = 1.44
-        let light = .06, dx: number, dz: number, d: number, q: number
-        dx = lx0 - hx; dz = lz0 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li0 * (1.2 / d)) / (1 + q * q)
-        dx = lx1 - hx; dz = lz1 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li1 * (1.2 / d)) / (1 + q * q)
-        dx = lx2 - hx; dz = lz2 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li2 * (1.2 / d)) / (1 + q * q)
-        dx = lx3 - hx; dz = lz3 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li3 * (1.2 / d)) / (1 + q * q)
-        dx = lx4 - hx; dz = lz4 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li4 * (1.2 / d)) / (1 + q * q)
-        const v = alb * light * gf[i]
-        HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+        if (bc !== lastBc || row !== lastBr || lastBs !== FLOOR) { lastBc = bc; lastBr = row; lastBs = FLOOR; lastAlb = .5 + .25 * hash01(bc * 7 + 3, row) }
+        // floor normal (0, -1, 0): ay = -.2 - 1
+        v = lastAlb * lit(hx, hz, 1.44, 1.2, 0) * gf[i]
       } else if (surf === CEIL) {
         const zf = zw / 1.6
         if ((zf - Math.floor(zf)) * 1.6 >= gt1[i]) { HALL1_BUF[i] = .025; continue }
-        // ceil normal (0, 1, 0): ay = -.2 - (-1.15) = .95, dot = .95
-        const ay2 = .9025
-        let light = .06, dx: number, dz: number, d: number, q: number
-        dx = lx0 - hx; dz = lz0 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li0 * (.95 / d)) / (1 + q * q)
-        dx = lx1 - hx; dz = lz1 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li1 * (.95 / d)) / (1 + q * q)
-        dx = lx2 - hx; dz = lz2 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li2 * (.95 / d)) / (1 + q * q)
-        dx = lx3 - hx; dz = lz3 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li3 * (.95 / d)) / (1 + q * q)
-        dx = lx4 - hx; dz = lz4 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li4 * (.95 / d)) / (1 + q * q)
-        const v = .7 * light * gf[i]
-        HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+        // ceiling normal (0, 1, 0): ay = -.2 + 1.15
+        v = .7 * lit(hx, hz, .9025, .95, 0) * gf[i]
       } else {
         const crs = gc[i], along = zw / .9 + (crs % 2) * .5
         if (along - Math.floor(along) < gt1[i]) { HALL1_BUF[i] = .03; continue }
         const ba = Math.floor(along)
-        if (ba !== lastBc || crs !== lastBr || lastBs !== surf) {
-          lastBc = ba; lastBr = crs; lastBs = surf
-          lastAlb = .55 + .35 * hash01(crs * 31 + ba, surf)
-        }
-        alb = lastAlb
-        // wall normal: WALL_L (+1, 0, 0) at hx = -1.1, WALL_R (-1, 0, 0) at hx = +1.1
-        const ay = -.2 - hy, ay2 = ay * ay, sgn = surf === 2 ? 1 : -1
-        let light = .06, dx: number, dz: number, d: number, q: number
-        dx = lx0 - hx; dz = lz0 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li0 * ((sgn * dx) / d)) / (1 + q * q)
-        dx = lx1 - hx; dz = lz1 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li1 * ((sgn * dx) / d)) / (1 + q * q)
-        dx = lx2 - hx; dz = lz2 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li2 * ((sgn * dx) / d)) / (1 + q * q)
-        dx = lx3 - hx; dz = lz3 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li3 * ((sgn * dx) / d)) / (1 + q * q)
-        dx = lx4 - hx; dz = lz4 - hz; d = Math.sqrt(dx * dx + ay2 + dz * dz); q = d / 1.7; light += (li4 * ((sgn * dx) / d)) / (1 + q * q)
-        const v = alb * light * gf[i]
-        HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+        if (ba !== lastBc || crs !== lastBr || lastBs !== surf) { lastBc = ba; lastBr = crs; lastBs = surf; lastAlb = .55 + .35 * hash01(crs * 31 + ba, surf) }
+        // wall normal: WALL_L (+1, 0, 0) at x = -1.1, WALL_R (-1, 0, 0) at x = +1.1
+        const ay = -.2 - gy[i]
+        v = lastAlb * lit(hx, hz, ay * ay, 0, surf === 2 ? 1 : -1) * gf[i]
       }
+      HALL1_BUF[i] = (v < .95 ? v : .95) * hud
     }
   }
   hall1BufT = t

@@ -5,13 +5,8 @@ const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&am
 /** Two decimals is sub-pixel at any pitch we render; trailing zeros dropped ("12.50" → "12.5"). */
 const r2 = (n: number) => { const r = Math.round(n * 100) / 100; return String(r === 0 ? 0 : r) }
 const round2 = (d: string) => d.replace(/-?\d+\.\d+/g, n => r2(+n))
-/** Compact 2-dp number without leading zero ("0.5" → ".5", "-0.05" → "-.05"): zero-regex hot path for SVG paths. */
-function c2(n: number): string {
-  const i = Math.round(n * 100), a = i < 0 ? -i : i, w = (a / 100) | 0, f = a - w * 100, s = i < 0 ? '-' : ''
-  return !i ? '0' : !f ? s + w : `${s}${w || ''}.${f % 10 ? (f < 10 ? '0' + f : f) : f / 10}`
-}
-/** Two packed path numbers: no leading zero and a minus sign separates itself ("1 -2" → "1-2"). */
-const pair2 = (a: number, b: number) => { const sa = c2(a), sb = c2(b); return sb.charCodeAt(0) === 45 ? sa + sb : sa + ' ' + sb }
+/** Path numbers, packed: no leading zero ("0.5" → ".5") and a minus sign separates itself ("1 -2" → "1-2"). */
+const nums = (...ns: number[]) => ns.map(n => r2(n).replace(/^(-?)0\./, '$1.')).join(' ').replace(/ -/g, '-')
 /** Ids are document-global and several SVGs share a page, so every render gets its own prefix. */
 let renderSeq = 0
 
@@ -67,14 +62,13 @@ function markers(dots: DotInstance[], prefix: string, head: string): string {
   const paints = new Map<string, Map<string, Placed>>()
   for (const d of dots) {
     if (!(d.r > 0) || !(d.opacity > 0)) continue
-    const paint = paintOf(d), r = radiusOf(d), key = shapeKeyOf(d, r)
-    const x = Math.round(d.x * 100) / 100, y = Math.round(d.y * 100) / 100
+    const r = radiusOf(d), key = shapeKeyOf(d, r), paint = paintOf(d)
     let byShape = paints.get(paint)
     if (!byShape) paints.set(paint, (byShape = new Map()))
-    const p = byShape.get(key)
-    if (!p) { byShape.set(key, { outline: outlineOf(d, r), d: `m${pair2(x, y)}`, n: 1, x, y }); continue }
-    const step = pair2(x - p.x, y - p.y)
-    p.d += step.charCodeAt(0) === 45 ? step : ' ' + step
+    const x = +r2(d.x), y = +r2(d.y), p = byShape.get(key)
+    if (!p) { byShape.set(key, { outline: outlineOf(d, r), d: `m${nums(x, y)}`, n: 1, x, y }); continue }
+    const step = nums(x - p.x, y - p.y)
+    p.d += step[0] === '-' ? step : ` ${step}`
     p.n++; p.x = x; p.y = y
   }
   let defs = '', body = '', seq = 0

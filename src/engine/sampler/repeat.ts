@@ -1,5 +1,5 @@
 import type { DotInstance, DotStyle, GridConfig, JointGeom, Layer, ThemeTokens } from '../types'
-import { paletteOf, reserve, type DotBuffer } from '../buffer/dotBuffer'
+import { reserve, type DotBuffer } from '../buffer/dotBuffer'
 import { samplerExt } from './ext'
 
 /**
@@ -44,17 +44,15 @@ interface KeptBuf {
   n: number; x: Float32Array; y: Float32Array; r: Float32Array; opacity: Float32Array; tone: Uint8Array
   ext?: { aspect: Float32Array; join: Uint16Array; form: Uint8Array; joints: JointGeom[] | undefined }
 }
-interface Kept { at: number; grid: GridConfig; pitch: number; style: DotStyle; palette: readonly string[]; dots?: DotInstance[]; buf?: KeptBuf }
+interface Kept { at: number; grid: GridConfig; style: DotStyle; theme: ThemeTokens; dots?: DotInstance[]; buf?: KeptBuf }
 const kept = new WeakMap<Layer[], Kept>()
-const sameKey = (k: Kept, grid: GridConfig, style: DotStyle, theme: ThemeTokens) =>
-  k.at === generation && k.grid.cols === grid.cols && k.grid.rows === grid.rows && k.pitch === (grid.pitch ?? theme.gridPx) && k.palette === paletteOf(theme) && sameStyle(k.style, style)
 const keptFor = (layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens): Kept | undefined => {
   const k = marked.has(layers) ? kept.get(layers) : undefined
-  return k && sameKey(k, grid, style, theme) ? k : undefined
+  return k && k.at === generation && k.theme === theme && k.grid.cols === grid.cols && k.grid.rows === grid.rows && k.grid.pitch === grid.pitch && sameStyle(k.style, style) ? k : undefined
 }
 const entry = (layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens): Kept => {
   let k = kept.get(layers)
-  if (!k || !sameKey(k, grid, style, theme)) kept.set(layers, (k = { at: generation, grid: { ...grid }, pitch: grid.pitch ?? theme.gridPx, style: { ...style }, palette: paletteOf(theme) }))
+  if (!k || k.at !== generation || k.theme !== theme || k.grid.cols !== grid.cols || k.grid.rows !== grid.rows || k.grid.pitch !== grid.pitch || !sameStyle(k.style, style)) kept.set(layers, (k = { at: generation, grid: { ...grid }, style: { ...style }, theme }))
   return k
 }
 

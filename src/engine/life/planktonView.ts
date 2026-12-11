@@ -58,18 +58,18 @@ export const createDensityRaster = (cols: number, rows: number, k: number): Dens
 /** U (the Lenia density, kernel sum) at every texel, from the solver's kernel table. */
 export function planktonDensity(p: Plankton, s: Float32Array, r: DensityRaster): void {
   const { n, X, Y } = p.layout, S = PLANKTON_SCALE, { cols, rows, k, v } = r, L = p.lenia
-  const reach = L.reach, reach2 = reach * reach, tab = L.kTab, inv = (tab.length - 2) / reach, step = k / S, invStep = S / k, rc = reach * invStep
+  const reach = L.reach, tab = L.kTab, inv = (tab.length - 2) / reach, rc = (reach * S) / k
   v.fill(0)
   for (let i = 0; i < n; i++) {
-    const tx = s[X + i] * invStep, ty = s[Y + i] * invStep
+    const tx = (s[X + i] * S) / k, ty = (s[Y + i] * S) / k
     const i0 = Math.max(0, Math.ceil(tx - rc)), i1 = Math.min(cols - 1, Math.floor(tx + rc)), j0 = Math.max(0, Math.ceil(ty - rc)), j1 = Math.min(rows - 1, Math.floor(ty + rc))
     for (let j = j0; j <= j1; j++) {
-      const dy = (j - ty) * step, dy2 = dy * dy, rowOff = j * cols
+      const dy = ((j - ty) * k) / S
       for (let ii = i0; ii <= i1; ii++) {
-        const dx = (ii - tx) * step, d2 = dx * dx + dy2
-        if (d2 >= reach2) continue
+        const dx = ((ii - tx) * k) / S, d2 = dx * dx + dy * dy
+        if (d2 >= reach * reach) continue
         const a = Math.sqrt(d2) * inv, t0 = a | 0
-        v[rowOff + ii] += tab[t0] + (tab[t0 + 1] - tab[t0]) * (a - t0)
+        v[j * cols + ii] += tab[t0] + (tab[t0 + 1] - tab[t0]) * (a - t0)
       }
     }
   }

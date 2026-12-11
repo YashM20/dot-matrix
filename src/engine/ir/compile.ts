@@ -1,9 +1,9 @@
 /**
- * Field IR → JS `Field`. The default backend is a closure tree (no `eval`, CSP-safe). `mode:
+ * Field IR → JS `Field`. The default backend is a register program run a row at a time (`vec.ts`, no `eval`, CSP-safe). `mode:
  * 'function'` emits straight-line JS and builds it with `new Function` for speed, for registered card
  * presets only (visitor programs compile with `compileUntrusted`, which can't ask for it). The body must
- * pass the token allowlist (`allow.ts`) first; if it doesn't, the program falls back to the closure tree.
- * Browsers (pages and workers) always get the closure tree: the site's CSP has no 'unsafe-eval', and even a refused
+ * pass the token allowlist (`allow.ts`) first; if it doesn't, the program falls back to the register program.
+ * Browsers (pages and workers) always get the register program: the site's CSP has no 'unsafe-eval', and even a refused
  * attempt logs a CSP violation and a Trusted Types report (#198). Only Node (the scripts and parity tests) builds code.
  */
 import type { Field } from '../types'
@@ -11,7 +11,8 @@ import { allowedBody } from './allow'
 import { validate, type IRInfo, type Node } from './ast'
 import { emitJS } from './emit'
 import { irMath } from './runtime'
-import { compileVec, makeVecRunner } from './vec'
+import { compileVec } from './vec'
+import { makeVecRunner } from './vecRun'
 
 /** Per-frame inputs. `pointer` is in the field's u/v; absent = (-1, -1), up. Missing data keys read 0. */
 export interface IREnv { t?: number; data?: Readonly<Record<string, number>>; pointer?: { x: number; y: number; down?: boolean | number } }
@@ -23,8 +24,8 @@ export interface IRProgram {
 }
 export interface CompileOptions { mode?: 'closure' | 'function'; raw?: boolean }
 
-const U = 0, V = 1, T = 2, PX = 3, PY = 4, PD = 5, INPUTS = 6
-void U; void V
+// input slots (u and v are 0 and 1, filled per dot by the runner)
+const T = 2, PX = 3, PY = 4, PD = 5, INPUTS = 6
 
 const clamp01 = (x: number) => (x > 0 ? (x < 1 ? x : 1) : 0)
 const own = (o: object | undefined, key: string) => o !== undefined && Object.prototype.hasOwnProperty.call(o, key)

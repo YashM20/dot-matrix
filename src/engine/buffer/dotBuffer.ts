@@ -33,17 +33,14 @@ export interface DotBuffer {
 export const TONE = { faint: 0, mid: 1, idle: 2, value: 3, activeDim: 4, active: 5 } as const
 const BYTES_PER_DOT = 4 * 4 + 1
 
-/** Colour per tone index for `theme` (cached by ref and last value, so structured-cloned worker themes hit); same fallbacks as `toneColor`. */
+/** Colour per tone index for `theme` (cached per theme object); same fallbacks as `toneColor`. */
 const palettes = new WeakMap<ThemeTokens, readonly string[]>()
-let lastPal: readonly string[] | undefined
 export function paletteOf(theme: ThemeTokens): readonly string[] {
   let p = palettes.get(theme)
-  if (p) return p
-  const f = theme.dotFaint ?? theme.dotIdle, m = theme.dotMid ?? theme.dotIdle, i = theme.dotIdle
-  const v = theme.value ?? i, ad = theme.dotActiveDim ?? theme.dotActive, a = theme.dotActive
-  if (lastPal && lastPal[0] === f && lastPal[1] === m && lastPal[2] === i && lastPal[3] === v && lastPal[4] === ad && lastPal[5] === a) p = lastPal
-  else lastPal = p = [f, m, i, v, ad, a]
-  palettes.set(theme, p)
+  if (!p) {
+    p = [theme.dotFaint ?? theme.dotIdle, theme.dotMid ?? theme.dotIdle, theme.dotIdle, theme.value ?? theme.dotIdle, theme.dotActiveDim ?? theme.dotActive, theme.dotActive]
+    palettes.set(theme, p)
+  }
   return p
 }
 

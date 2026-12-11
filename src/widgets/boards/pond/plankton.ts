@@ -22,7 +22,6 @@ const raster = createDensityRaster(73, 73, 2)
 /** The reduced-motion still: 6 s into the pristine run, the three creatures formed and gliding (t = 0 is loose clumps). */
 export const PLANKTON_STILL_T = 6
 const D2 = (PLANKTON_DISH.r - 1) ** 2
-const BODY_DATA = new Float32Array(144 * 144)
 const bodyField: Field = (u, v) => {
   const x = u * 143, y = v * 143, dx = x - PLANKTON_DISH.x, dy = y - PLANKTON_DISH.y
   if (dx * dx + dy * dy > D2) return 0
@@ -31,25 +30,6 @@ const bodyField: Field = (u, v) => {
 }
 const box: [number, number, number, number] = [8, 14, 136, 142]
 bodyField.bounds = box
-bodyField.cells = { cols: 144, rows: 144, data: BODY_DATA }
-
-function fillBodyCells(): void {
-  const [c0, r0, c1, r1] = box, rv = raster.v, rCols = raster.cols, rMax = rCols - 1, rRowsMax = raster.rows - 1
-  const dx0 = PLANKTON_DISH.x, dy0 = PLANKTON_DISH.y
-  for (let y = r0; y <= r1; y++) {
-    const dy = y - dy0, dy2 = dy * dy, rowOff = y * 144
-    const j = y >> 1, fw = (y & 1) * .5, rj = j * rCols, okY = j >= 0 && j < rRowsMax
-    for (let x = c0; x <= c1; x++) {
-      const dx = x - dx0
-      if (!okY || dx * dx + dy2 > D2) { BODY_DATA[rowOff + x] = 0; continue }
-      const i = x >> 1
-      if (i < 0 || i >= rMax) { BODY_DATA[rowOff + x] = 0; continue }
-      const fu = (x & 1) * .5, o = rj + i
-      const den = ((rv[o] * (1 - fu) + rv[o + 1] * fu) * (1 - fw) + (rv[o + rCols] * (1 - fu) + rv[o + rCols + 1] * fu) * fw) / .45
-      BODY_DATA[rowOff + x] = den < .18 ? 0 : (den * .55 + .25 < 1 ? .25 + .55 * den : 1)
-    }
-  }
-}
 
 export const pondPlankton: WidgetPreset = {
   id: 'pond-plankton', name: 'Pond Plankton', label: 'PLANKTON', numbered: true, ...tile, fps: 18, controls: touch('plankton', 'Burst a creature'),
@@ -69,7 +49,6 @@ export const pondPlankton: WidgetPreset = {
     }
     // the body reaches the kernel's ring past the outermost particles
     box[0] = Math.max(8, Math.floor(box[0] - 12)); box[1] = Math.max(14, Math.floor(box[1] - 12)); box[2] = Math.min(136, Math.ceil(box[2] + 12)); box[3] = Math.min(142, Math.ceil(box[3] + 12))
-    fillBodyCells()
     const out: Layer[] = [
       caption(creatures.length === 1 ? '1 CREATURE' : `${creatures.length} CREATURES`),
       ...surfaceFocus(ctx, 'plankton'),

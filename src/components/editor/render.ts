@@ -6,17 +6,17 @@
  * (`{interaction.hoverGlowRadius}` 6 cells, `value`/`mid`, never the accent). The one accent on it is the snap cue
  * (E6): for a moment after a drag snaps to a guide, the pasteboard's dots along that guide light up and fade.
  */
-import { createDotBuffer, type DotBuffer } from '../../engine/buffer/dotBuffer'
+import { createDotBuffer } from '../../engine/buffer/dotBuffer'
 import { renderCanvasBuffer } from '../../engine/renderer/canvasBuffer'
 import { sampleLayers, sampleLayersInto } from '../../engine/sampler/gridSampler'
 import { dot480 } from '../../engine/theme/tokens'
 import type { DotInstance, DotStyle, Field, Layer } from '../../engine/types'
 import { userPrograms, userRemote } from '../dwitter/program'
 import { compileCard, type CompiledCard, type ProgramCache, type StudioCard } from '../studio/doc'
-import { firingFrame, sampleCard, sampleCardInto, stateData, timelineFrame, type FrameInput } from '../studio/playback'
+import { firingFrame, sampleCard, stateData, timelineFrame, type FrameInput } from '../studio/playback'
 import { firingOf } from './machine'
 import { pitchOf, themeOf, type EditorFrame } from './doc'
-import { paintFrame, paintFrameBuffer } from '../../workers/editorFrames'
+import { paintFrame } from '../../workers/editorFrames'
 
 const good: ProgramCache = new Map()
 const memo = new WeakMap<StudioCard, CompiledCard>(), liveMemo = new WeakMap<StudioCard, CompiledCard>()
@@ -61,22 +61,14 @@ let onLanded: (id: string) => void = () => {}
 /** `fn(frame id)` runs when a frame waits on program values that just landed: the canvas should draw it again. */
 export function whenLanded(fn: (id: string) => void) { onLanded = fn }
 
-const frameBuf = createDotBuffer(256)
 /** A frame's dots, with its programs' values from the worker; `pending`: some were missing (asked for, they read 0). */
 function sampleFrame(f: EditorFrame, o: FrameDraw, wake?: { on: boolean }) {
-  let dots: DotInstance[] | undefined, buf: DotBuffer | undefined, error: string | undefined
+  let dots: DotInstance[] = [], error: string | undefined
   userRemote.begin()
-  try {
-    const firing = firingOf(f.id)
-    if (o.timeline || firing) dots = frameDots(f, o, true)
-    else {
-      const card = f.card, inp: FrameInput = { card, compiled: liveOf(card), theme: themeOf(f), pointer: o.pointer }
-      buf = sampleCardInto(inp, o.t, stateData(card, o.state ?? card.states[0]?.name ?? ''), frameBuf)
-    }
-  } catch (e) { error = String((e as Error)?.message ?? e) } // a broken frame draws empty
+  try { dots = frameDots(f, o, true) } catch (e) { error = String((e as Error)?.message ?? e) } // a broken frame draws empty
   // a stand-in frame (no `wake`) only asks whether it is complete
   const card = f.card, pending = !userRemote.flush(() => { landed.set(f.id, { card, o }); if (wake?.on) onLanded(f.id) }, !!wake)
-  return { dots, buf, error, pending }
+  return { dots, error, pending }
 }
 
 /**
@@ -94,20 +86,19 @@ export function drawFrame(canvas: HTMLCanvasElement, f: EditorFrame, k: number, 
   if (canvas.width !== cw) canvas.width = cw
   if (canvas.height !== ch) canvas.height = ch
   const a = performance.now(), wake = { on: true }
-  let { dots, buf, error, pending } = sampleFrame(f, o, wake), stale = false
+  let { dots, error, pending } = sampleFrame(f, o, wake), stale = false
   const last = pending ? landed.get(f.id) : undefined
   if (last && last.card === f.card && last.o !== o) {
     const r = sampleFrame(f, last.o)
     // the newest complete frame stands in (`stale`: not this one); a still frame (a scrub or pointer that stopped) draws
     // again when this one lands
-    if (!r.pending) { ({ dots, buf, error } = r); pending = false; stale = true; wake.on = !soon }
+    if (!r.pending) { ({ dots, error } = r); pending = false; stale = true; wake.on = !soon }
   }
   userPrograms.settle() // the frame is done: its programs that kept to the budget count as drawn
   // nothing complete to show: keep the canvas, unless it is blank (first draw, resized), then draw what there is
   if (pending && painted.has(canvas) && !cleared) return { ms: performance.now() - a, pending }
   painted.add(canvas)
-  if (buf) paintFrameBuffer(ctx, f.card, buf, themeOf(f), cw, ch)
-  else paintFrame(ctx, f.card, dots ?? [], themeOf(f), cw, ch) // timeline / prototype / error fallback
+  paintFrame(ctx, f.card, dots, themeOf(f), cw, ch) // the sample worker draws its editor frames with the same call (#19)
   return { ms: performance.now() - a, ...(error !== undefined && { error }), ...(pending && { pending }), ...(stale && { stale }) }
 }
 /** Canvas resolution for a zoom: power-of-two steps of zoom × devicePixelRatio, capped by a 4096 px edge. */
@@ -192,15 +183,23 @@ export function pasteDots(cam: { x: number; y: number; z: number }, w: number, h
   return { dots, sx, sy, pitch: s }
 }
 const pasteBuf = createDotBuffer(256), pastePatchBuf = createDotBuffer(256)
-type PasteCanvas = OffscreenCanvas | HTMLCanvasElement
-interface BasePasteCache { s: number; dpr: number; cols: number; rows: number; color: string | undefined; canvas: PasteCanvas }
-let basePaste: BasePasteCache | undefined, lastPasteS = NaN, lastPasteDpr = NaN
-function makePasteCanvas(w: number, h: number): PasteCanvas | null {
-  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h)
-  if (typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
-  return null
+/**
+ * The pasteboard's plain dots, drawn once per zoom into one reused canvas (`paste`), so a pan or a hover blits them
+ * and samples only the glow and cue patch. It is about viewport size, so MAKE frees it on close (`releasePaste`).
+ */
+let paste: { canvas: OffscreenCanvas | HTMLCanvasElement; s: number; dpr: number; cols: number; rows: number } | undefined
+let lastPasteS = NaN, lastPasteDpr = NaN
+function pasteCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement | null {
+  const c = paste?.canvas ?? (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : typeof document !== 'undefined' ? document.createElement('canvas') : null)
+  if (c) { c.width = w; c.height = h }
+  return c
 }
-/** The pasteboard into a viewport-size canvas (CSS px × dpr): cached base layer blit + bounded glow/cue patch through the Canvas buffer renderer. */
+/** Frees the pasteboard's cached canvas (MAKE closed); the next draw starts over. */
+export function releasePaste() {
+  if (paste) { paste.canvas.width = 0; paste.canvas.height = 0 }
+  paste = undefined; lastPasteS = lastPasteDpr = NaN
+}
+/** The pasteboard into a viewport-size canvas (CSS px × dpr): the cached plain dots blitted, then the glow and cue patch sampled on top. */
 export function drawPaste(canvas: HTMLCanvasElement, cam: { x: number; y: number; z: number }, w: number, h: number, dpr: number, glow?: { x: number; y: number }, cue?: PasteCue, accent?: string) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -211,40 +210,38 @@ export function drawPaste(canvas: HTMLCanvasElement, cam: { x: number; y: number
   ctx.clearRect(0, 0, cw, ch)
   const s = pastePitch(cam.z) * cam.z, cols = Math.ceil(w / s) + 2, rows = Math.ceil(h / s) + 2
   const ox = ((cam.x % s) + s) % s, oy = ((cam.y % s) + s) % s, sx = ox - 1.5 * s, sy = oy - 1.5 * s
+  // the grid's origin on a whole device pixel, so the cached dots blit 1:1 (no resampling) and every path lines up
+  const bx = Math.round(sx * dpr), by = Math.round(sy * dpr), sd = s * dpr
   const { layers, theme, style, patch } = pasteLayers(cols, rows, s, sx, sy, glow, cue, accent)
   const canBlit = typeof ctx.drawImage === 'function'
-  // build the cached uniform base grid once zoom settles (2nd frame at this s & dpr), so panning and pointer hover blit in < 0.1 ms
-  if (canBlit && (!basePaste || basePaste.s !== s || basePaste.dpr !== dpr || basePaste.color !== dot480.dotFaint || basePaste.cols < cols || basePaste.rows < rows)) {
-    if (lastPasteS === s && lastPasteDpr === dpr) {
-      const bc = cols + 1, br = rows + 1, bw = Math.ceil(bc * s * dpr), bh = Math.ceil(br * s * dpr)
-      const off = makePasteCanvas(bw, bh)
-      const bctx = off?.getContext('2d') as CanvasRenderingContext2D | null | undefined
-      if (off && bctx) {
-        sampleLayersInto([{ field: () => .8, tone: 'faint' }], { cols: bc, rows: br, pitch: s }, style, dot480, pasteBuf)
-        bctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-        renderCanvasBuffer(bctx, pasteBuf)
-        basePaste = { s, dpr, cols: bc, rows: br, color: dot480.dotFaint, canvas: off }
-      }
+  // the plain dots are cached once the zoom settles (a second frame at this pitch and dpr), not on every zoom step
+  if (canBlit && !(paste && paste.s === s && paste.dpr === dpr && paste.cols >= cols && paste.rows >= rows) && lastPasteS === s && lastPasteDpr === dpr) {
+    const bc = cols + 1, br = rows + 1, off = pasteCanvas(Math.ceil(bc * sd), Math.ceil(br * sd))
+    const bctx = off?.getContext('2d') as CanvasRenderingContext2D | null | undefined
+    if (off && bctx) {
+      sampleLayersInto([{ field: () => .8, tone: 'faint' }], { cols: bc, rows: br, pitch: s }, style, dot480, pasteBuf)
+      bctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      renderCanvasBuffer(bctx, pasteBuf)
+      paste = { canvas: off, s, dpr, cols: bc, rows: br }
     }
   }
   lastPasteS = s; lastPasteDpr = dpr
-  if (canBlit && basePaste && basePaste.s === s && basePaste.dpr === dpr && basePaste.color === dot480.dotFaint && basePaste.cols >= cols && basePaste.rows >= rows) {
-    const patchCells = patch ? (patch[2] - patch[0] + 1) * (patch[3] - patch[1] + 1) : 0
-    if (patchCells * 2 < cols * rows) {
-      ctx.drawImage(basePaste.canvas, sx * dpr, sy * dpr)
-      if (patch) {
-        const [pc0, pr0, pc1, pr1] = patch, pCols = pc1 - pc0 + 1, pRows = pr1 - pr0 + 1
-        const psx = sx + pc0 * s, psy = sy + pr0 * s
-        ctx.clearRect(psx * dpr, psy * dpr, pCols * s * dpr, pRows * s * dpr)
-        const sub = pasteLayers(pCols, pRows, s, psx, psy, glow, cue, accent)
-        sampleLayersInto(sub.layers, { cols: pCols, rows: pRows, pitch: s }, sub.style, sub.theme, pastePatchBuf)
-        ctx.setTransform(dpr, 0, 0, dpr, psx * dpr, psy * dpr)
-        renderCanvasBuffer(ctx, pastePatchBuf)
-      }
-      return
+  const patchCells = patch ? (patch[2] - patch[0] + 1) * (patch[3] - patch[1] + 1) : 0
+  if (canBlit && paste && paste.s === s && paste.dpr === dpr && paste.cols >= cols && paste.rows >= rows && patchCells * 2 < cols * rows) {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(paste.canvas, bx, by)
+    if (patch) {
+      const [pc0, pr0, pc1, pr1] = patch, pCols = pc1 - pc0 + 1, pRows = pr1 - pr0 + 1
+      const px = bx + pc0 * sd, py = by + pr0 * sd, x0 = Math.round(px), y0 = Math.round(py)
+      ctx.clearRect(x0, y0, Math.round(px + pCols * sd) - x0, Math.round(py + pRows * sd) - y0)
+      const sub = pasteLayers(pCols, pRows, s, sx + pc0 * s, sy + pr0 * s, glow, cue, accent)
+      sampleLayersInto(sub.layers, { cols: pCols, rows: pRows, pitch: s }, sub.style, sub.theme, pastePatchBuf)
+      ctx.setTransform(dpr, 0, 0, dpr, px, py)
+      renderCanvasBuffer(ctx, pastePatchBuf)
     }
+    return
   }
   sampleLayersInto(layers, { cols, rows, pitch: s }, style, theme, pasteBuf)
-  ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr)
+  ctx.setTransform(dpr, 0, 0, dpr, bx, by)
   renderCanvasBuffer(ctx, pasteBuf)
 }

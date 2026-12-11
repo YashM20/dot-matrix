@@ -31,7 +31,11 @@ export interface Field {
   from?: FieldOrigin
 }
 /** Provenance of a field: compiled from Field IR `src`, or made by layout generator `gen` on `grid` with JSON-able `args` (`place` also keeps its `inner` field). */
-/** See `Field.cells`: live arrays (the field reads the same ones). `tones`/`groups`/`forms`: optional direct channels per cell. */
+/**
+ * See `Field.cells`: live arrays (the field reads the same ones). `tones` / `groups` / `forms`: optional per-cell
+ * channels that only the squares join pass reads, in place of calling the layer's `toneOf` / `join.group` / form
+ * per cell; they must hold the same answers (`scripts/verify/engine-perf.ts` compares a card with and without them).
+ */
 export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number>; tones?: ArrayLike<number>; groups?: ArrayLike<number>; forms?: ArrayLike<number> }
 
 export type FieldOrigin =
