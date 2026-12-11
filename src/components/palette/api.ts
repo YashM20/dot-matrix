@@ -260,8 +260,10 @@ export function warmPaletteItems(yieldFn: YieldTask = yieldTask): Promise<void> 
     await yieldFn()
     sortedPaletteItems(undefined, pro)
   })()
-  warming = run.finally(() => { if (warming === run) warming = null })
-  return warming
+  // clear the promise `warming` holds (the `finally` one), so a warm after a Pro switch builds again
+  const held: Promise<void> = run.finally(() => { if (warming === held) warming = null })
+  warming = held
+  return held
 }
 /** Clears the palette item caches (for checks that verify cold sliced warm-up). */
 export function resetPaletteCache() {

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { scheduleIdle, warmComponent } from '../../hooks/warmComponent'
+import { prefetching } from '../../site/stale-deploy'
 import { getSkin, setSkin as setDisplaySkin } from '../skins/store'
 import { ringHeader } from '../dotRing'
 import { findPreset } from '../../widgets/manifest'
@@ -54,9 +55,9 @@ const Palette = palettePanel.Component
 const Shell = shellPanel.Component
 const HelpSheet = helpPanel.Component
 const WallpaperMaker = wallPanel.Component
-const warmPalette = () => { void palettePanel.warm().catch(() => {}); void warmPaletteItems() }
+const warmPalette = () => { palettePanel.prefetch(); void warmPaletteItems() }
 const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette, onPointerDown: warmPalette }
-const warmHelp = () => { void helpPanel.warm().catch(() => {}) }
+const warmHelp = helpPanel.prefetch
 const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp, onPointerDown: warmHelp }
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
@@ -185,12 +186,12 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   useEffect(() => {
     let live = true
     let cancel = scheduleIdle(() => {
-      void palettePanel.warm().then(() => {
+      void prefetching(palettePanel.warm).then(() => {
         if (!live) return
         cancel = scheduleIdle(() => {
           void warmPaletteItems().then(() => {
             if (!live) return
-            cancel = scheduleIdle(() => { void shellPanel.warm().catch(() => {}) }, 2500)
+            cancel = scheduleIdle(shellPanel.prefetch, 2500)
           })
         }, 2000)
       }, () => {})

@@ -8,7 +8,7 @@ import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
 import { watchCardLinks } from './site/prefetch'
-import { reloadForStaleChunk } from './site/stale-deploy'
+import { prefetching, reloadForStaleChunk } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
 import { holdSettle, onSettled } from './site/settle'
@@ -133,7 +133,7 @@ function CommandLayer(props: CommandLayerProps) {
     const onKey = (e: KeyboardEvent) => {
       // a bare modifier (the Shift of ?, the ⌘ of ⌘K) waits for the key it modifies, so that key is the one replayed
       if (/^(Shift|Control|Meta|Alt)$/.test(e.key)) {
-        if (e.key === 'Control' || e.key === 'Meta') void commandLayer.warm().catch(() => {})
+        if (e.key === 'Control' || e.key === 'Meta') commandLayer.prefetch()
         return
       }
       const editing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
@@ -151,7 +151,8 @@ function CommandLayer(props: CommandLayerProps) {
     if (!ready || loaded) return
     let live = true
     const load = () => {
-      void commandLayer.warm().then(() => {
+      // a key or tap that woke the layer loads for real; the idle load is quiet (a stale deploy reloads nothing)
+      void (woken ? commandLayer.warm() : prefetching(commandLayer.warm)).then(() => {
         if (!live) return
         if (woken) setLoaded(true)
         else startTransition(() => setLoaded(true))
@@ -165,7 +166,7 @@ function CommandLayer(props: CommandLayerProps) {
   // warm the phone board sheet in its own idle turn after CommandLayer mounts
   useEffect(() => {
     if (!ready || !loaded) return
-    return scheduleIdle(() => { void boardSheet.warm().catch(() => {}) }, 2500)
+    return scheduleIdle(boardSheet.prefetch, 2500)
   }, [ready, loaded])
   return ready && loaded ? <LoadBoundary fallback={null}><CommandLayerPanel {...props} /><ReplayKey ev={pending} /></LoadBoundary> : null
 }

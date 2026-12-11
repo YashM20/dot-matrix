@@ -19,5 +19,5 @@ export function BarTheme() {
     pop?.addEventListener('beforetoggle', open)
     return () => pop?.removeEventListener('beforetoggle', open)
   }, [])
-  return <ThemeShell warm={() => { void themePanel.warm().catch(() => {}); setOn(true) }}>{on && <Panel />}</ThemeShell>
+  return <ThemeShell warm={() => { themePanel.prefetch(); setOn(true) }}>{on && <Panel />}</ThemeShell>
 }

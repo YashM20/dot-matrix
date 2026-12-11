@@ -1,8 +1,12 @@
 import { createElement, useEffect, useState, type ComponentType } from 'react'
+import { prefetching } from '../site/stale-deploy'
 
 export interface WarmComponent<P extends object> {
   /** Starts loading the chunk once; a failed load clears the cache so the next call retries. */
   warm(): Promise<ComponentType<P>>
+  /** `warm()` ahead of an open (idle, hover, focus, a bare modifier key): quiet, so a stale deploy's missing chunk
+   * reloads nothing until the panel is really opened (src/site/stale-deploy.ts). Never rejects. */
+  prefetch(): void
   /** The loaded component, or null until the chunk resolves (synchronous read, no Suspense). */
   get(): ComponentType<P> | null
   /** Static wrapper component: renders synchronously once warmed, or loads on mount without React 19's 300 ms Suspense fallback throttle (#683). */
@@ -19,21 +23,24 @@ export interface WarmComponent<P extends object> {
 export function warmComponent<P extends object>(load: () => Promise<ComponentType<P>>): WarmComponent<P> {
   let comp: ComponentType<P> | null = null
   let pending: Promise<ComponentType<P>> | null = null
-  const warm = () => (pending ??= load().then(c => (comp = c), (e: unknown) => { pending = null; throw e }))
+  // mounted wrappers still waiting: told when a load lands, so one whose own load failed shows a later retry's success
+  const waiting = new Set<() => void>()
+  const warm = () => (pending ??= load().then(c => { comp = c; waiting.forEach(f => f()); return c }, (e: unknown) => { pending = null; throw e }))
   function Warm(props: P) {
     // reads external module state (`comp`), which flips asynchronously when `warm()` settles
     'use no memo'
-    const [loaded, setLoaded] = useState<ComponentType<P> | null>(() => comp)
-    const Target = loaded ?? comp
+    const [, landed] = useState(0)
+    const Target = comp
     useEffect(() => {
       if (Target) return
-      let live = true
-      warm().then(c => { if (live) setLoaded(() => c) }, () => {})
-      return () => { live = false }
+      const f = () => landed(n => n + 1)
+      waiting.add(f)
+      if (comp) f(); else warm().catch(() => {})
+      return () => { waiting.delete(f) }
     }, [Target])
     return Target ? createElement(Target, props) : null
   }
-  return { warm, get: () => comp, Component: Warm }
+  return { warm, prefetch: () => { prefetching(warm).catch(() => {}) }, get: () => comp, Component: Warm }
 }
 
 /** Runs `fn` on the next browser idle turn (fallback `setTimeout`), returning a cancel function. */

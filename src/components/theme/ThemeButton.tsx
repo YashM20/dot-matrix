@@ -7,7 +7,7 @@ import { BusyDots, useSwitching } from './SwitchBusy'
 // open renders synchronously without tripping React 19's 300 ms Suspense fallback throttle (#683)
 const themePop = warmComponent(() => import('./ThemePicker').then(m => m.ThemePopover))
 const ThemePopover = themePop.Component
-const load = () => { void themePop.warm().catch(() => {}) }
+const load = themePop.prefetch
 
 /**
  * The header's THEME button, next to DISPLAY ▾ (docs/LAYOUT-THEME-PLAN.md §4 Picker): its dot is the current

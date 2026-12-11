@@ -17,9 +17,11 @@ let cachedTintKey = '', cachedTint: string | null = null
 const pageWidth = () => document.body.getBoundingClientRect().width
 const channels = (css: string) => /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(css)?.slice(1).map((v, i) => (v === undefined ? (i === 3 ? 1 : 0) : Number(v)))
 
-/** The scrim (`--scrim`) over the page's colour, opaque; null when it can't be read. Cached per scheme/contrast (#683). */
+/** The scrim (`--scrim`) over the page's colour, opaque; null when it can't be read. Cached per theme (#683): scheme,
+ * contrast and accent, plus a custom hue's own CSS (its accent stays `custom` while `--bg` changes). */
 function dimmed(root: HTMLElement): string | null {
-  const key = `${root.dataset.scheme ?? ''}|${root.dataset.contrast ?? ''}`
+  const custom = root.dataset.accent === 'custom' ? document.getElementById('theme-custom')?.textContent ?? '' : ''
+  const key = `${root.dataset.scheme ?? ''}|${root.dataset.contrast ?? ''}|${root.dataset.accent ?? ''}|${custom}`
   if (key === cachedTintKey) return cachedTint
   let s = channels(getComputedStyle(root).getPropertyValue('--scrim'))
   if (!s) {

@@ -143,6 +143,17 @@ function checkMenuSourceInvariants(assert: Assert) {
   // no display lock on ALL's off-screen slots: a lock on the whole slot moved the layout (layout probe, #705) and one on
   // its row doubled the frames dropped while scrolling ALL at 4x CPU (perf-ab scroll, 769 to 1649), so neither returns
   assert('interaction: ALL slots carry no content-visibility lock', !/content-visibility/.test(browseCss))
+  // a warm ahead of an open (idle, hover, focus, a bare modifier) is quiet: on a stale deploy its missing chunk must not
+  // reload the page under a hover (src/site/stale-deploy.ts); only a panel that really opens calls warm() for real
+  const warmCalls = ['src/App.tsx', 'src/components/palette/CommandLayer.tsx', 'src/components/theme/ThemeButton.tsx', 'src/site/bar/BarTheme.tsx']
+    .flatMap(f => [...readFileSync(f, 'utf8').matchAll(/(prefetching\()?\w+\.warm\(\)/g)].filter(m => !m[1] && !/woken \? \w+\.warm\(\)/.test(readFileSync(f, 'utf8').slice(Math.max(0, m.index! - 9), m.index! + m[0].length))).map(() => f))
+  assert('interaction: speculative panel warms go through prefetching', warmCalls.length === 0, warmCalls.join(', '))
+  const warmSrc = readFileSync('src/hooks/warmComponent.ts', 'utf8')
+  assert('interaction: a waiting panel hears a later successful load', /waiting\.forEach\(/.test(warmSrc) && /waiting\.add\(/.test(warmSrc) && /waiting\.delete\(/.test(warmSrc))
+  const apiSrc = readFileSync('src/components/palette/api.ts', 'utf8')
+  assert('interaction: warmPaletteItems clears the promise it holds', /const held[^\n]*=\s*run\.finally\(\(\) => \{ if \(warming === held\)/.test(apiSrc))
+  const lockSrc = readFileSync('src/site/scroll-lock.ts', 'utf8')
+  assert('interaction: the sheet tint cache keys on the accent and a custom hue', /dataset\.accent/.test(lockSrc) && /theme-custom/.test(lockSrc))
 }
 
 export async function interactionPerfChecks(assert: Assert) {
