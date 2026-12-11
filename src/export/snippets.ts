@@ -4,7 +4,7 @@
  * hairline, the card radius).
  */
 import type { DotInstance } from '../engine/types'
-import { renderSVG } from '../engine/renderer/svgRenderer'
+import { renderPortableSVG } from '../engine/renderer/svgPortable'
 import { dot480 } from '../engine/theme/tokens'
 
 export interface CardFrame { width: number; height: number; background: string; border?: string; radius?: number; pad?: number }
@@ -15,7 +15,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 /** A standalone card SVG: surface, hairline border, the dots, a `<title>` and a credit comment with the widget's URL. */
 export function cardSVG(dots: DotInstance[], f: CardFrame, c: CardCredit): string {
   const pad = f.pad ?? 14, W = f.width + pad * 2, H = f.height + pad * 2, r = f.radius ?? dot480.cornerRadiusCard
-  const inner = renderSVG(dots, f.width, f.height, { portable: true }).replace('<svg ', `<svg x="${pad}" y="${pad}" `)
+  const inner = renderPortableSVG(dots, f.width, f.height).replace('<svg ', `<svg x="${pad}" y="${pad}" `)
   return `<!-- dot480 card ${c.slug} · ${c.url} -->\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(c.name)}">`
     + `<title>${esc(c.name)} · MATRIX</title>`
     + `<rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="${r}" fill="${esc(f.background)}"${f.border ? ` stroke="${esc(f.border)}"` : ''}/>${inner}</svg>\n`

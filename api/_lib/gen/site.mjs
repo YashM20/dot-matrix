@@ -808,6 +808,9 @@ function parse(src) {
   return ast;
 }
 
+// src/engine/ir/vec.ts
+var INV24 = 1 / 16777216;
+
 // src/engine/ir/compile.ts
 var CAN_EVAL = typeof document === "undefined" && typeof globalThis.WorkerGlobalScope === "undefined";
 
