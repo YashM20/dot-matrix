@@ -35,3 +35,14 @@ export function warmComponent<P extends object>(load: () => Promise<ComponentTyp
   }
   return { warm, get: () => comp, Component: Warm }
 }
+
+/** Runs `fn` on the next browser idle turn (fallback `setTimeout`), returning a cancel function. */
+export function scheduleIdle(fn: () => void, timeout = 2000): () => void {
+  const g = globalThis as typeof globalThis & { requestIdleCallback?: Window['requestIdleCallback']; cancelIdleCallback?: Window['cancelIdleCallback'] }
+  if (typeof g.requestIdleCallback === 'function') {
+    const id = g.requestIdleCallback(() => fn(), { timeout })
+    return () => g.cancelIdleCallback?.(id)
+  }
+  const t = setTimeout(fn, Math.min(timeout, 200))
+  return () => clearTimeout(t)
+}

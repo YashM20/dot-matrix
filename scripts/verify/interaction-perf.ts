@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { boardOfCard, cardBoardOf, PALETTE_GROUP_ORDER, paletteItems, sortedPaletteItems } from '../../src/components/palette/api'
+import { boardOfCard, cardBoardOf, PALETTE_GROUP_ORDER, paletteItems, resetPaletteCache, sortedPaletteItems, warmPaletteItems } from '../../src/components/palette/api'
 import { warmComponent } from '../../src/hooks/warmComponent'
 import { flag, setFlag } from '../../src/site/flags'
 import { lockScroll } from '../../src/site/scroll-lock'
@@ -30,6 +30,24 @@ async function checkWarmComponent(assert: Assert) {
   try { await flaky.warm() } catch { threw = true }
   const recovered = await flaky.warm()
   assert('interaction: warmComponent clears failed load so next open retries', threw && recovered === Dummy && flaky.get() === Dummy && tries === 2, `tries=${tries}`)
+}
+
+async function checkWarmPaletteSliced(assert: Assert) {
+  resetPaletteCache()
+  let yields = 0
+  let ranSync = true
+  const p = warmPaletteItems(async () => {
+    yields++
+    await Promise.resolve()
+    ranSync = false
+  })
+  assert('interaction: warmPaletteItems returns a Promise and yields before doing work', p instanceof Promise && yields === 1 && ranSync, `yields=${yields} ranSync=${ranSync}`)
+  await p
+  const minYields = Math.ceil(catalog.length / 50) + 1
+  assert('interaction: warmPaletteItems builds the index across yielded slices instead of one synchronous pass', !ranSync && yields >= minYields, `yields=${yields} min=${minYields}`)
+  const a = sortedPaletteItems(undefined, false)
+  const b = sortedPaletteItems(undefined, false)
+  assert('interaction: warmPaletteItems populates the sorted palette cache for O(1) opens', a === b && a.length >= catalog.length, `len=${a.length}`)
 }
 
 function checkSortedPaletteCache(assert: Assert) {
@@ -110,11 +128,15 @@ function checkScrollLockNoReflow(assert: Assert) {
 }
 
 function checkMenuSourceInvariants(assert: Assert) {
+  const app = readFileSync('src/App.tsx', 'utf8')
   const cmd = readFileSync('src/components/palette/CommandLayer.tsx', 'utf8')
   const themeBtn = readFileSync('src/components/theme/ThemeButton.tsx', 'utf8')
   const toolsCss = readFileSync('src/site/mobile/tools.css', 'utf8')
   const browseCss = readFileSync('src/components/browse/Browse.css', 'utf8')
   assert('interaction: CommandLayer avoids React.lazy/Suspense fallback throttle on its panels', !/\blazy\s*\(/.test(cmd) && !/<Suspense\b/.test(cmd))
+  assert('interaction: CommandLayer does not call warmPaletteItems synchronously inside the Palette chunk loader', !/import\(['"]\.\/Palette['"]\)\.then\([^)]*warmPaletteItems/.test(cmd))
+  assert('interaction: CommandLayer staggers idle panel warming across scheduleIdle callbacks', /scheduleIdle\(/.test(cmd) && !/useEffect\(\(\)\s*=>\s*\{\s*void palettePanel\.warm\(\)/.test(cmd))
+  assert('interaction: App staggers idle CommandLayer and BoardSheet warming across scheduleIdle callbacks', /scheduleIdle\(/.test(app) && !/void boardSheet\.warm\(\)[^;\n]*\n\s*if\s*\(!loaded\)\s*void commandLayer\.warm/.test(app))
   assert('interaction: dock-help warms immediately on pointer/focus without 60 ms intent dwell', !/intent\s*\(\s*loadHelp/.test(cmd))
   assert('interaction: ThemeButton avoids React.lazy/Suspense fallback throttle', !/\blazy\s*\(/.test(themeBtn) && !/<Suspense\b/.test(themeBtn))
   assert('interaction: tools.css has no global html:has() modal watcher', !/html:has\(/.test(toolsCss))
@@ -150,8 +172,9 @@ export async function interactionPerfChecks(assert: Assert) {
   const now = boardIds.filter(id => cachedBoard(id)).sort()
   assert('interaction: findPreset loads the one board its card is on', found?.id === 'timer' && now.join() === ['components', 'henry'].sort().join(), now.join(', '))
 
-  // #683 menu open latency invariants: no Suspense fallback throttle, cached palette index, zero-reflow scroll lock, no html:has()
+  // #683 menu open latency invariants: no Suspense fallback throttle, sliced idle warm-up, cached palette index, zero-reflow scroll lock, no html:has()
   await checkWarmComponent(assert)
+  await checkWarmPaletteSliced(assert)
   checkSortedPaletteCache(assert)
   checkScrollLockNoReflow(assert)
   checkMenuSourceInvariants(assert)

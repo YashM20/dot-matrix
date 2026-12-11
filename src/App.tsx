@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
+import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
 import { Board, VIEW_EXIT_MS } from './components/Board'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker, NextBoard } from './components/BoardPicker'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
-import { warmComponent } from './hooks/warmComponent'
+import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
 import { watchCardLinks } from './site/prefetch'
 import { reloadForStaleChunk } from './site/stale-deploy'
@@ -126,12 +126,16 @@ function CommandLayer(props: CommandLayerProps) {
   const [woken, setWoken] = useState(false)
   const [pending, setPending] = useState<KeyboardEvent | null>(null)
   const ready = useIdle() || woken
+  const [loaded, setLoaded] = useState(() => commandLayer.get() !== null)
   useEffect(() => {
-    if (ready) return
+    if (ready && loaded) return
     const go = () => setWoken(true)
     const onKey = (e: KeyboardEvent) => {
       // a bare modifier (the Shift of ?, the ⌘ of ⌘K) waits for the key it modifies, so that key is the one replayed
-      if (/^(Shift|Control|Meta|Alt)$/.test(e.key)) return
+      if (/^(Shift|Control|Meta|Alt)$/.test(e.key)) {
+        if (e.key === 'Control' || e.key === 'Meta') void commandLayer.warm().catch(() => {})
+        return
+      }
       const editing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
       if (layerKey(e) && !(editing && !e.metaKey && !e.ctrlKey)) {
         if (e.metaKey || e.ctrlKey) e.preventDefault() // keep the browser's own ⌘K / Ctrl-K away
@@ -142,12 +146,26 @@ function CommandLayer(props: CommandLayerProps) {
     window.addEventListener('keydown', onKey)
     const unwake = onLayerWake(go) // a tap on the phone tab bar's TOOLS / SEARCH
     return () => { window.removeEventListener('keydown', onKey); unwake() }
-  }, [ready])
-  const [loaded, setLoaded] = useState(() => commandLayer.get() !== null)
+  }, [ready, loaded])
   useEffect(() => {
-    if (!ready) return
-    void boardSheet.warm().catch(() => {})
-    if (!loaded) void commandLayer.warm().then(() => setLoaded(true), () => {})
+    if (!ready || loaded) return
+    let live = true
+    const load = () => {
+      void commandLayer.warm().then(() => {
+        if (!live) return
+        if (woken) setLoaded(true)
+        else startTransition(() => setLoaded(true))
+      }, () => {})
+    }
+    if (woken) { load(); return () => { live = false } }
+    // stagger behind Hero / LiveBand (which share useIdle) so chunk eval doesn't pile into one home-load task (#683)
+    const cancel = scheduleIdle(load, 2000)
+    return () => { live = false; cancel() }
+  }, [ready, woken, loaded])
+  // warm the phone board sheet in its own idle turn after CommandLayer mounts
+  useEffect(() => {
+    if (!ready || !loaded) return
+    return scheduleIdle(() => { void boardSheet.warm().catch(() => {}) }, 2500)
   }, [ready, loaded])
   return ready && loaded ? <LoadBoundary fallback={null}><CommandLayerPanel {...props} /><ReplayKey ev={pending} /></LoadBoundary> : null
 }

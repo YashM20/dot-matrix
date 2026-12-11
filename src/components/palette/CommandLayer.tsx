@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { warmComponent } from '../../hooks/warmComponent'
+import { scheduleIdle, warmComponent } from '../../hooks/warmComponent'
 import { getSkin, setSkin as setDisplaySkin } from '../skins/store'
 import { ringHeader } from '../dotRing'
 import { findPreset } from '../../widgets/manifest'
@@ -44,7 +44,7 @@ import type { WallStart } from '../wallpaper/WallpaperMaker'
 // the panels load on first use via direct module cache (no React.lazy / Suspense fallback throttle, #683): first-load
 // JS stays inside the site budget. X-ray's is left out of a build with VITE_FLAG_XRAY=kill (inline test for bundler)
 const inspectorPanel = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : warmComponent(() => import('../xray/Inspector').then(m => m.Inspector))
-const palettePanel = warmComponent(() => import('./Palette').then(m => { warmPaletteItems(); return m.Palette }))
+const palettePanel = warmComponent(() => import('./Palette').then(m => m.Palette))
 const shellPanel = warmComponent(() => import('./Shell').then(m => m.Shell))
 const helpPanel = warmComponent(() => import('./HelpSheet').then(m => m.HelpSheet))
 // WALLPAPER (#133): a card's "Make wallpaper" and the palette row
@@ -54,6 +54,8 @@ const Palette = palettePanel.Component
 const Shell = shellPanel.Component
 const HelpSheet = helpPanel.Component
 const WallpaperMaker = wallPanel.Component
+const warmPalette = () => { void palettePanel.warm().catch(() => {}); void warmPaletteItems() }
+const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette, onPointerDown: warmPalette }
 const warmHelp = () => { void helpPanel.warm().catch(() => {}) }
 const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp, onPointerDown: warmHelp }
 
@@ -177,10 +179,24 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // the header's dotted pills: their ring code loads with this layer, not on first load (src/components/dotRing.ts)
   useEffect(ringHeader, [])
 
-  // the layer itself mounts once the page is idle: warm the palette / shell chunks (and the palette's cached index) now,
-  // so a ⌘K or click renders synchronously on frame 1. Help loads on intent (pointerenter, focus or pointerdown on its
-  // button, with no 60 ms dwell): a first load fetches no chunk nobody asked for (mobile-core, #683)
-  useEffect(() => { void palettePanel.warm().catch(() => {}); void shellPanel.warm().catch(() => {}) }, [])
+  // the layer itself mounts once the page is idle: stagger palette chunk, sliced palette index and shell chunk across
+  // separate idle callbacks so evaluation never piles into a long task at 4× CPU; intent warms the palette sooner.
+  // Help loads on intent only (pointerenter, focus or pointerdown on its button, no 60 ms dwell, #683).
+  useEffect(() => {
+    let live = true
+    let cancel = scheduleIdle(() => {
+      void palettePanel.warm().then(() => {
+        if (!live) return
+        cancel = scheduleIdle(() => {
+          void warmPaletteItems().then(() => {
+            if (!live) return
+            cancel = scheduleIdle(() => { void shellPanel.warm().catch(() => {}) }, 2500)
+          })
+        }, 2000)
+      }, () => {})
+    }, 1500)
+    return () => { live = false; cancel() }
+  }, [])
   // X-ray on: warm the card overlay too, so the first X finds it loaded; X-ray switched off: nothing stays lit
   useEffect(() => {
     if (import.meta.env.VITE_FLAG_XRAY !== 'kill' && xray) void import('../xray/XRayOverlay')
@@ -323,6 +339,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       // and the shell are modal too, but ⌘K still toggles them
       if (document.querySelector('dialog:modal:not(.pal-backdrop, .pal-shell)')) { konami = 0; return }
       const k = e.key
+      if (k === 'Meta' || k === 'Control') warmPalette()
       konami = k.toLowerCase() === KONAMI[konami].toLowerCase() ? konami + 1 : k === KONAMI[0] ? 1 : 0
       if (konami === KONAMI.length) { konami = 0; api.boss(); return }
       if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); setShell(false); togglePalette(); return }
@@ -372,7 +389,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
-      <button onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
+      <button {...PALETTE_WARM} onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
       <button type="button" className="dock-help" {...HELP_WARM} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
     </div>)}
     {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}

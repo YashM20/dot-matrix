@@ -98,20 +98,39 @@ const getStaticBoards = (): PaletteItem[] => {
   return staticBoards
 }
 
+/** Cards built per idle slice during warm-up: keeps each slice well under 5 ms at 1× (no >50 ms long task at 4×, #683). */
+const CARD_SLICE = 50
+interface CardBuild { index: number; seen: Set<string>; out: PaletteItem[] }
+const cardBuilds: Partial<Record<'0' | '1', CardBuild>> = {}
 const staticCards: Partial<Record<'0' | '1', PaletteItem[]>> = {}
-const getStaticCards = (pro: boolean): PaletteItem[] => {
+
+/** Advance building `staticCards[k]` by up to `limit` catalog entries; returns true once complete. */
+function stepStaticCards(pro: boolean, limit: number): boolean {
   const k = pro ? '1' : '0'
-  if (staticCards[k]) return staticCards[k]!
-  const out: PaletteItem[] = [], seen = new Set<string>()
-  for (const [slug, , board] of catalog) {
-    if (seen.has(slug)) continue
-    seen.add(slug)
+  if (staticCards[k]) return true
+  const b = (cardBuilds[k] ??= { index: 0, seen: new Set(), out: [] })
+  const end = Math.min(catalog.length, b.index + limit)
+  for (; b.index < end; b.index++) {
+    const [slug, , board] = catalog[b.index]
+    if (b.seen.has(slug)) continue
+    b.seen.add(slug)
     const [name, tags] = cardNames[slug] ?? [slug, '']
     // a recent card says so after its name ("Crest · NEW", #498)
     const tag = cardTag(slug), word = tag && TAG_TEXT[tag]
-    out.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) })
+    b.out.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) })
   }
-  return (staticCards[k] = out)
+  if (b.index >= catalog.length) {
+    staticCards[k] = b.out
+    delete cardBuilds[k]
+    return true
+  }
+  return false
+}
+
+const getStaticCards = (pro: boolean): PaletteItem[] => {
+  const k = pro ? '1' : '0'
+  if (!staticCards[k]) stepStaticCards(pro, catalog.length)
+  return staticCards[k]!
 }
 
 let freshCount: number | null = null
@@ -216,8 +235,37 @@ export function sortedPaletteItems(hoveredCard?: string, pro = false): PaletteIt
   const actions = actionItems(hoveredCard).filter(item => pro || !item.pro)
   return [...getStaticBoards(), ...cachedViews, ...actions, ...getStaticCards(pro)]
 }
-/** Pre-builds the default sorted palette index during idle warm-up so the first open does O(1) lookup (#683). */
-export function warmPaletteItems() {
-  sortedPaletteItems(undefined, isPro())
+type YieldTask = () => Promise<void>
+const yieldTask: YieldTask = () => {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler
+  if (typeof s?.yield === 'function') return s.yield()
+  return new Promise<void>(r => { setTimeout(r, 0) })
+}
+
+let warming: Promise<void> | null = null
+/** Pre-builds the default sorted palette index in small yielded slices during idle warm-up so home load stays free of long tasks (#683). */
+export function warmPaletteItems(yieldFn: YieldTask = yieldTask): Promise<void> {
+  const pro = isPro()
+  if (stateKey(pro) === cachedKey) return Promise.resolve()
+  if (warming) return warming
+  const run = (async () => {
+    await yieldFn()
+    if (stateKey(pro) === cachedKey) return
+    getStaticBoards()
+    await yieldFn()
+    while (!stepStaticCards(pro, CARD_SLICE)) {
+      await yieldFn()
+      if (stateKey(pro) === cachedKey) return
+    }
+    await yieldFn()
+    sortedPaletteItems(undefined, pro)
+  })()
+  warming = run.finally(() => { if (warming === run) warming = null })
+  return warming
+}
+/** Clears the palette item caches (for checks that verify cold sliced warm-up). */
+export function resetPaletteCache() {
+  staticBoards = null; delete staticCards['0']; delete staticCards['1']; delete cardBuilds['0']; delete cardBuilds['1']
+  cachedKey = ''; cachedViews = []; cachedBaseSorted = []; warming = null
 }
 export const PALETTE_GROUP_ORDER = GROUP_ORDER
