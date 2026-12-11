@@ -5,7 +5,8 @@
  *   0 ─ enter ─┤ … ├─ change (state A → B) ─┤ … ├─ exit ─ length
  */
 import { ease, maskByName, revealDots, transitionDots } from '../../engine/motion'
-import { sampleLayers } from '../../engine/sampler/gridSampler'
+import { sampleLayers, sampleLayersInto } from '../../engine/sampler/gridSampler'
+import type { DotBuffer } from '../../engine/buffer/dotBuffer'
 import type { Pointer } from '../../engine/context'
 import { themeTones, type ClipSource } from '../../export'
 import type { DotInstance, ThemeTokens } from '../../engine/types'
@@ -46,6 +47,12 @@ export function sampleCard(inp: FrameInput, t: number, data: Record<string, numb
   const { card, compiled, theme, pointer } = inp
   const pointers: Pointer[] | undefined = pointer && [{ id: 0, x: pointer.x, y: pointer.y, inside: true, down: pointer.down, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: pointer.down ? .5 : 0 }]
   return sampleLayers(compiled.layers({ t, data: { ...data, ...inp.bound }, pointers }), { ...card.grid, pitch: pitch(card) }, card.style, theme)
+}
+/** Buffer-path counterpart of `sampleCard`: samples into a reusable `DotBuffer` with zero per-dot object allocs. */
+export function sampleCardInto(inp: FrameInput, t: number, data: Record<string, number>, buf: DotBuffer): DotBuffer {
+  const { card, compiled, theme, pointer } = inp
+  const pointers: Pointer[] | undefined = pointer && [{ id: 0, x: pointer.x, y: pointer.y, inside: true, down: pointer.down, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: pointer.down ? .5 : 0 }]
+  return sampleLayersInto(compiled.layers({ t, data: { ...data, ...inp.bound }, pointers }), { ...card.grid, pitch: pitch(card) }, card.style, theme, buf)
 }
 const geometry = (c: StudioCard) => ({ cols: c.grid.cols, rows: c.grid.rows, pitch: pitch(c) })
 
