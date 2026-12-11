@@ -7,8 +7,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { rank } from './fuzzy'
-import { allBoards, paletteItems, type CommandApi, type PaletteItem } from './api'
-import type { BoardDef } from '../../widgets/manifest'
+import { paletteItems, type CommandApi, type PaletteItem } from './api'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
@@ -44,15 +43,12 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   useEffect(() => { close.current = onClose })
   useEffect(() => (window.matchMedia(PHONE).matches ? sheetEntry(() => close.current()) : undefined), [])
   const listId = useId(), base = useId()
-  // boards come from the manifest at once; their cards join the search when the board chunks have loaded
-  const [boards, setBoards] = useState<BoardDef[]>([])
-  useEffect(() => { let live = true; allBoards().then(b => { if (live) setBoards(b) }, () => {}); return () => { live = false } }, [])
   const [touch] = useState(coarse)
   // Pro switched in the help sheet or another tab: the open list follows
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => {
-    return paletteItems(hoveredCard, boards, pro).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
-  }, [hoveredCard, boards, pro])
+    return paletteItems(hoveredCard, pro).filter(item => pro || !item.pro).map((item, i) => ({ item, i })).sort((a, b) => ORDER[a.item.group] - ORDER[b.item.group] || a.i - b.i).map(x => x.item)
+  }, [hoveredCard, pro])
   const results = useMemo(() => rank(items, query, 60), [items, query])
   const sel = Math.min(index, Math.max(0, results.length - 1))
   const optionId = (i: number) => `${base}-o${i}`

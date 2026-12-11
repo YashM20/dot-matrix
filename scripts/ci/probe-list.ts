@@ -146,6 +146,8 @@ export const PROBES: Probe[] = [
   // the menu buttons (widget MORE, card MORE, DISPLAY) place their menu on the first frame it shows, on a CPU
   // throttled 6× (#598, #605); secs is an estimate (three times the old one-menu run) until CI measures it
   { name: 'menu-flash', secs: 60, exclusive: true, args: ['scripts/site/menu-flash.ts', '$BASE'] },
+  // the palette opens with no board chunk (#683), Back to ALL keeps its filter and scroll (#693); logs open times
+  { name: 'open-speed', secs: 60, args: ['scripts/site/open-speed.ts', '$BASE'] },
   { name: 'life-desktop', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop,touch'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-x1', group: 'life', secs: 58, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },

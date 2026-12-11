@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useRoving } from '../hooks/useRoving'
 import { boardGroups, boardLabel, groupOf, nextBoard, prefetchBoard, type BoardGroupId } from '../widgets/manifest'
 import { useBlurbs } from './useBlurbs'
-import { intent } from '../site/prefetch'
+import { intent, prefetchBrowse } from '../site/prefetch'
 import { ChevronDownIcon, NextIcon, OpenIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
 import { inPlace } from '../site/inPlace'
@@ -50,7 +50,7 @@ export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board:
       {b && <span className="board-group-blurb">{b.groupBlurbs[group]}</span>}
     </div>
     <div className="board-tabs" role="tabpanel" id={`${ids}-boards`} aria-labelledby={`${ids}-${group}`}>
-      <a href="/" data-board="all" className={all ? 'selected' : ''} aria-current={all ? 'page' : undefined} title="Every card from every board" onClick={inPlace(onPickAll)}>ALL</a>
+      <a href="/" data-board="all" className={all ? 'selected' : ''} aria-current={all ? 'page' : undefined} title="Every card from every board" onClick={inPlace(onPickAll)} {...intent(prefetchBrowse)}>ALL</a>
       {open.boards.map(id => <a key={id} href={`/${id}/`} data-board={id} className={!all && board === id ? 'selected' : ''} aria-current={!all && board === id ? 'page' : undefined} title={b?.boardBlurbs[id]}
         onClick={inPlace(() => onPick(id))} {...intent(() => prefetchBoard(id))}>{boardLabel(id)}</a>)}
     </div>

@@ -20,6 +20,7 @@ import { widgetPath } from '../../site/routes'
 import { BROWSE_PARAMS } from '../../site/browse'
 import { assign } from '../../site/safe-url'
 import { push } from '../../site/history'
+import { intent } from '../../site/prefetch'
 import { boardOfCard, type CommandApi } from './api'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
@@ -42,10 +43,13 @@ import type { WallStart } from '../wallpaper/WallpaperMaker'
 
 // the panels load on first use: first-load JS stays inside the site budget. X-ray's are left out of a build with
 // VITE_FLAG_XRAY=kill (the test stays inline at each import so the bundler sees a constant)
+const loadPalette = () => import('./Palette')
+const loadShell = () => import('./Shell')
+const loadHelp = () => import('./HelpSheet')
 const Inspector = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : lazy(() => import('../xray/Inspector').then(m => ({ default: m.Inspector })))
-const Palette = lazy(() => import('./Palette').then(m => ({ default: m.Palette })))
-const Shell = lazy(() => import('./Shell').then(m => ({ default: m.Shell })))
-const HelpSheet = lazy(() => import('./HelpSheet').then(m => ({ default: m.HelpSheet })))
+const Palette = lazy(() => loadPalette().then(m => ({ default: m.Palette })))
+const Shell = lazy(() => loadShell().then(m => ({ default: m.Shell })))
+const HelpSheet = lazy(() => loadHelp().then(m => ({ default: m.HelpSheet })))
 // WALLPAPER (#133): a card's "Make wallpaper" and the palette row
 const WallpaperMaker = lazy(() => import('../wallpaper/WallpaperMaker').then(m => ({ default: m.WallpaperMaker })))
 
@@ -154,7 +158,11 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // can't compile yet, and this layer renders only when a palette, shell or X-ray switch changes
   'use no memo'
   const [palette, setPalette] = useState(false), [shell, setShell] = useState(false), [boss, setBoss] = useState(false), [tools, setTools] = useState(false), [help, setHelp] = useState(false)
-  const [hovered, setHovered] = useState<string | undefined>()
+  // track the hovered card in a ref so moving the pointer across cards never re-renders CommandLayer; snapshot it only when opening the palette
+  const hoveredRef = useRef<string | undefined>(undefined)
+  const [paletteHover, setPaletteHover] = useState<string | undefined>()
+  const openPalette = useCallback(() => { setPaletteHover(hoveredRef.current); setPalette(true) }, [])
+  const togglePalette = useCallback(() => { setPalette(p => { if (!p) setPaletteHover(hoveredRef.current); return !p }) }, [])
   const [wall, setWall] = useState<WallStart | null>(null)
   const anyXray = useXR(s => s.global || s.on.size > 0), frozen = useXR(s => s.frozen), fpsHud = useXR(s => s.fpsHud), note = useXR(s => s.toast)
   const xray = useFlag('xray')
@@ -166,8 +174,9 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   useEffect(ringHeader, [])
 
   // the layer itself mounts once the page is idle: warm the palette / shell chunks now, so a ⌘K followed by
-  // quick typing finds the input already there instead of dropping the first keystrokes into the page
-  useEffect(() => { void import('./Palette'); void import('./Shell') }, [])
+  // quick typing finds the input already there instead of dropping the first keystrokes into the page. Help loads on
+  // intent (its button's hover, focus or press): a first load fetches no chunk nobody asked for (mobile-core)
+  useEffect(() => { void loadPalette(); void loadShell() }, [])
   // X-ray on: warm the card overlay too, so the first X finds it loaded; X-ray switched off: nothing stays lit
   useEffect(() => {
     if (import.meta.env.VITE_FLAG_XRAY !== 'kill' && xray) void import('../xray/XRayOverlay')
@@ -275,7 +284,9 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const go = () => {
         const q = new URLSearchParams(location.search); q.delete('card')
         for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
-        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''))
+        // the back pill names the place it came from: ALL, or the board on screen (a card can sit on several)
+        const v = view.current, from = v.tab !== 'EXPLORE' ? undefined : v.all ? 'all' : v.board
+        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), from ? { from, hops: 1 } : undefined)
         dispatchEvent(new PopStateEvent('popstate'))
       }
       return void import('../widget/WidgetPage').then(go, go)
@@ -293,7 +304,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   }), [api])
 
   // the phone tab bar: TOOLS opens the tools sheet, SEARCH the palette (src/site/layer.ts)
-  useEffect(() => onLayerRequest(r => { setShell(false); setHelp(false); if (r === 'palette') { setTools(false); setPalette(true) } else { setPalette(false); setTools(true) } }), [])
+  useEffect(() => onLayerRequest(r => { setShell(false); setHelp(false); if (r === 'palette') { setTools(false); openPalette() } else { setPalette(false); setTools(true) } }), [openPalette])
 
   // a frozen clock would stall the next view's entrance: a view change resumes it
   const viewKey = `${tab}|${board}`, lastView = useRef(viewKey)
@@ -310,7 +321,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const k = e.key
       konami = k.toLowerCase() === KONAMI[konami].toLowerCase() ? konami + 1 : k === KONAMI[0] ? 1 : 0
       if (konami === KONAMI.length) { konami = 0; api.boss(); return }
-      if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); setShell(false); setPalette(p => !p); return }
+      if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); setShell(false); togglePalette(); return }
       if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return
       const overlayOpen = document.querySelector('.pal-backdrop, .pal-shell, .pal-boss')
       if (k === '`' && !overlayOpen) { e.preventDefault(); setShell(true); return }
@@ -341,7 +352,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     }
     const onHover = (e: PointerEvent) => {
       const el = (e.target as Element | null)?.closest?.<HTMLElement>('[data-card-id]')
-      setHovered(prev => (el ? el.dataset.cardId : prev))
+      if (el) hoveredRef.current = el.dataset.cardId
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onUp)
@@ -349,7 +360,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerover', onHover)
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); window.removeEventListener('blur', onBlur); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerover', onHover) }
-  }, [api])
+  }, [api, togglePalette])
 
   return <>
     {xray && anyXray && Inspector && <Suspense fallback={null}><Inspector onRemix={(id, data) => api.remix(id, data)} onStudio={id => api.studio(id)} onCopyLink={id => void api.copyLink(id)} /></Suspense>}
@@ -357,13 +368,13 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
-      <button onClick={() => setPalette(true)} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
-      <button type="button" className="dock-help" onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
+      <button onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
+      <button type="button" className="dock-help" {...intent(loadHelp)} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
     </div>)}
-    {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={() => setPalette(true)} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
+    {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
     {fpsHud && <FpsHud />}
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
-    {palette && <Suspense fallback={null}><Palette api={api} hoveredCard={hovered} onClose={() => setPalette(false)} /></Suspense>}
+    {palette && <Suspense fallback={null}><Palette api={api} hoveredCard={paletteHover} onClose={() => setPalette(false)} /></Suspense>}
     {shell && <Suspense fallback={null}><Shell api={api} onClose={() => setShell(false)} /></Suspense>}
     {help && <Suspense fallback={null}><HelpSheet onClose={() => setHelp(false)} /></Suspense>}
     {wall && <Suspense fallback={null}><WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} /></Suspense>}

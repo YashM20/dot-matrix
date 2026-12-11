@@ -9,12 +9,14 @@ import { SkinSwitcher } from '../../components/skins/SkinSwitcher'
 import { ThemeButton } from '../../components/theme/ThemeButton'
 import { useXR } from '../../components/xray/store'
 import { boardLabel, liveBoards } from '../../widgets/manifest'
-import { requestLayer } from '../layer'
+import { requestLayer, wakeLayer } from '../layer'
 import { useFlag } from '../useFlag'
 import { urlForView, VIEWS, type Mode, type View } from '../views'
 import { scrollBehavior } from '../motion'
 import { inPlace } from '../inPlace'
+import { intent, prefetchAbout } from '../prefetch'
 
+const WAKE = { onPointerEnter: wakeLayer, onFocus: wakeLayer, onPointerDown: wakeLayer }
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
 
@@ -34,7 +36,7 @@ function Tabs({ label, items, value, onPick, className, href }: { label: string;
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === ' ' && (e.target as HTMLElement).getAttribute('role') === 'tab') { e.preventDefault(); (e.target as HTMLElement).click() } else onRove(e)
   }
-  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))}>{t}</a>)}</div>
+  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))} {...(t === 'ABOUT' ? intent(prefetchAbout) : undefined)}>{t}</a>)}</div>
 }
 
 /**
@@ -87,9 +89,9 @@ export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps
     <div className="bar-end">
       <SkinSwitcher />
       <ThemeButton />
-      {/* the tool dock (CommandLayer portals it here on desktop) */}
-      <div className="topbar-dock"><DockGhost /></div>
-      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
+      {/* the tool dock (CommandLayer portals it here on desktop); pointing at it or the search wakes the layer early (#683) */}
+      <div className="topbar-dock" {...WAKE}><DockGhost /></div>
+      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" {...WAKE} onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
     </div></header>
 }
 

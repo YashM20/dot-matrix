@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DotStyle, GridConfig, Layer } from '../../engine/types'
 import { textAt, textSize } from '../../engine/layout'
 import { DotCanvas } from '../../components/DotCanvas'
 import { useThemeTokens } from '../../site/theme/useTheme'
+import { reducedMotion } from '../../site/motion'
 
 const STYLE: DotStyle = { shape: 'squircle', sizeMin: .3, sizeMax: 1.55, cornerRoundness: .25, opacityMode: 'fromValue', quantizeSteps: 5 }
 
@@ -33,14 +34,25 @@ export function DotTitle({ text, num, level = 2, max = 22, smooth = false, id }:
     return { grid, layers }
   }, [lines, num, smooth])
   const source = useMemo(() => () => layers, [layers])
+  // a section heading draws once it comes near the screen, its box held at its size meanwhile so nothing moves. The
+  // page title draws at once, and so does every heading under reduced motion (full-page screenshots run with it)
+  const ref = useRef<HTMLHeadingElement>(null)
+  const [near, setNear] = useState(() => level === 1 || typeof IntersectionObserver === 'undefined' || reducedMotion())
+  useEffect(() => {
+    const el = ref.current
+    if (near || !el) return
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) setNear(true) }, { rootMargin: '400px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
   // the headings sit on the page, not in a card: the site theme's tones (ink on paper in light)
   const theme = useThemeTokens()
   const Tag = level === 1 ? 'h1' : 'h2'
   return (
-    <Tag className={`dot-title dot-title--${level}`} id={id}>
+    <Tag ref={ref} className={`dot-title dot-title--${level}`} id={id}>
       <span className="sr-only">{num ? `${num}. ` : ''}{text}</span>
-      <span className="dot-title-art" style={{ maxWidth: grid.cols * grid.pitch! }} aria-hidden="true">
-        <DotCanvas layers={source} grid={grid} style={STYLE} theme={theme} renderer={level === 1 ? undefined : 'svg'} change={false} enter={level === 1 ? { delay: 150, mask: 'bayer', duration: 1100 } : undefined} />
+      <span className="dot-title-art" style={{ maxWidth: grid.cols * grid.pitch!, aspectRatio: `${grid.cols} / ${grid.rows}` }} aria-hidden="true">
+        {near && <DotCanvas layers={source} grid={grid} style={STYLE} theme={theme} renderer={level === 1 ? undefined : 'svg'} change={false} enter={level === 1 ? { delay: 150, mask: 'bayer', duration: 1100 } : undefined} />}
       </span>
     </Tag>
   )

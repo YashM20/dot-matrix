@@ -6,7 +6,8 @@
  *  - a pick that moves to a view replaces the sheet's entry (no Back), and a page loaded from it does too;
  *  - a sheet opened over another sheet's entry takes it over;
  *  - with `keepScroll`: `scrollRestoration` is manual, a push saves the scroll into the entry it leaves, and Back and
- *    Forward put each entry's scroll back once the page is tall enough (and not while the old view is leaving).
+ *    Forward put each entry's scroll back once the page is tall enough (and not while the old view is leaving), and
+ *    `restoreScroll` does it in the same task for a view transition's update (#693).
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
  * On its own: `npx tsx scripts/verify/history.ts`.
  */
@@ -72,7 +73,7 @@ export async function historyChecks(assert: Assert) {
   const keepY = Object.getOwnPropertyDescriptor(globalThis, 'scrollY'), keepH = Object.getOwnPropertyDescriptor(globalThis, 'innerHeight')
   const b = fakeBrowser()
   try {
-    const { sheetEntry, push, keepScroll } = await import('../../src/site/history')
+    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll } = await import('../../src/site/history')
     const { assign } = await import('../../src/site/safe-url')
     let swapping = false
     keepScroll(() => swapping)
@@ -145,7 +146,27 @@ export async function historyChecks(assert: Assert) {
     // a new entry starts with no saved scroll (the app puts a new view at the top)
     push('/mosaic/')
     assert('history: a new entry has no saved scroll', (history.state as { y?: number } | null)?.y === undefined, JSON.stringify(history.state))
+    // a card opened from ALL, then NEXT: the second card still knows ALL, two entries back (#693)
+    const all = location.pathname
+    push('/widget/timer/', { from: 'all', hops: 1 }); push('/widget/music/', nextOrigin())
+    const o = entryOrigin()
+    assert('history: NEXT keeps the card\'s origin one entry further', o?.from === 'all' && o.hops === 2, JSON.stringify(o))
+    history.go(-(o?.hops ?? 1)); await wait(20)
+    assert('history: going back by the origin\'s hops lands on ALL', location.pathname === all, location.pathname)
     await wait(1200) // let the last hold settle
+    // Back from a card page that fits the window (a wide screen: its scroll is 0) to ALL, scrolled: a view transition's
+    // update puts ALL's scroll back at once, before any frame, since none runs while the update waits (#693)
+    assert('history: with no hold on, there is no scroll to put back', !restoreScroll())
+    b.scroll(480); await wait(200)
+    push('/widget/timer/', { from: 'all', hops: 1 })
+    b.page.height = b.page.inner; b.scroll(0); await wait(200)
+    let held = false, atPop = -1
+    const update = () => { b.page.height = 4000; held = restoreScroll(); atPop = b.page.y }
+    addEventListener('popstate', update)
+    history.back(); await wait(1) // the popstate lands; the hold's first frame is 4 ms later
+    removeEventListener('popstate', update)
+    assert('history: Back puts the scroll back in the same task, for a view transition\'s update', held && atPop === 480, `held ${held}, scrollY ${atPop}`)
+    await wait(1200)
   } finally {
     for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }
     if (keepY) Object.defineProperty(globalThis, 'scrollY', keepY); else delete g.scrollY

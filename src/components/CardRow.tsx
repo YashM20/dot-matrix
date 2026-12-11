@@ -12,7 +12,7 @@
  * A card a recent release added or reworked shows NEW or UPDATED on the left (#498, src/widgets/fresh.ts), and its
  * actions say it after the name ("Open Crest, new").
  */
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { useMenuButton } from '../hooks/useMenuButton'
 import { useRoving } from '../hooks/useRoving'
 import type { CardAction } from './xray/store'
@@ -57,11 +57,12 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
     return () => window.clearTimeout(t)
   }, [copied])
   const row = useRef<HTMLDivElement>(null)
-  // the one Tab stop: set on the elements themselves (no tabIndex prop), since the board link comes in through `meta`
-  const stops = () => [...(row.current?.querySelectorAll<HTMLElement>(ACTS) ?? [])]
-  const stopOn = (to: EventTarget | null) => { for (const el of stops()) el.tabIndex = el === to ? 0 : -1 }
-  useLayoutEffect(() => { stopOn(row.current?.querySelector('.dot-card-row-open') ?? null) }, [])
-  const onFocus = (e: FocusEvent<HTMLDivElement>) => { if (stops().includes(e.target)) stopOn(e.target) }
+  // the one Tab stop: OPEN starts with it (tabIndex in the JSX, and -1 on a board link passed in `meta`); focus moves it.
+  // React leaves these alone after the first render, as the props never change
+  const onFocus = (e: FocusEvent<HTMLDivElement>) => {
+    const stops = [...(row.current?.querySelectorAll<HTMLElement>(ACTS) ?? [])]
+    if (stops.includes(e.target)) for (const el of stops) el.tabIndex = el === e.target ? 0 : -1
+  }
   const onKey = useRoving({ items: ACTS })
   // the card in the same slot (the row's previous sibling), and its actions once it is mounted
   const acts = () => cardActs(row.current?.parentElement?.querySelector<HTMLElement>(':scope > [data-xr-key]')?.dataset.xrKey)
@@ -81,10 +82,10 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
     {/* the name: a link for crawlers and the pointer, out of the Tab order and hidden from screen readers (OPEN says it); a
         press never focuses it (a focused aria-hidden node would be read with no name) */}
     <p className="dot-card-row-meta"><a className="dot-card-row-name" href={href} tabIndex={-1} aria-hidden="true" onMouseDown={e => e.preventDefault()} onClick={open}>{name}</a>{meta}{tag && <CardTagMark tag={tag} />}</p>
-    <a className="dot-card-row-open" href={href} aria-label={`Open ${said}`} data-tip="Open" onClick={open}><OpenIcon /></a>
-    <button type="button" className={`dot-card-row-link${copied ? ' copied' : ''}`} aria-label={`Copy link to ${name}`} data-tip={copied ? 'Copied' : 'Copy link'}
+    <a className="dot-card-row-open" href={href} tabIndex={0} aria-label={`Open ${said}`} data-tip="Open" onClick={open}><OpenIcon /></a>
+    <button type="button" className={`dot-card-row-link${copied ? ' copied' : ''}`} tabIndex={-1} aria-label={`Copy link to ${name}`} data-tip={copied ? 'Copied' : 'Copy link'}
       onClick={() => run('link')}>{copied ? <CopiedIcon /> : <LinkIcon />}</button>
-    <button {...m.button} type="button" className="dot-card-row-more" aria-label={`More for ${name}`} data-tip={opened ? undefined : 'More'}
+    <button {...m.button} type="button" className="dot-card-row-more" tabIndex={-1} aria-label={`More for ${name}`} data-tip={opened ? undefined : 'More'}
       onClick={() => { if (!opened) setOwn(acts() ?? null); m.toggle() }}><MoreIcon /></button>
     {opened && <div {...m.menu} className="dot-card-menu" aria-label={`${name}: more`}>
       {items.map(([a, label]) => a === 'how'
