@@ -11,6 +11,7 @@
  */
 import { boardIds } from '../../src/widgets/manifest'
 import { cardTapSecs } from './card-tap-plan'
+import { PERF_COMPARE } from './perf-compare-probes'
 
 export type Probe = {
   name: string
@@ -26,6 +27,8 @@ export type Probe = {
   exclusive?: boolean
   /** Concurrent slots consumed on a shared runner (default 1; 2 for multi-Chrome or build probes). */
   weight?: number
+  /** Runs only when a dispatch names it or its group: `all`, the nightly run and PR pushes leave it out (perf-compare). */
+  onDemand?: boolean
 }
 
 /** Partition `items` into `n` interleaved slices (1-based `i`). */
@@ -161,6 +164,8 @@ export const PROBES: Probe[] = [
         args: ['scripts/site/card-tap.ts', '$BASE', '--slice', `${k + 1}/${CARD_TAP_SLICES}`], timeoutMin: 8,
       }))),
   { name: 'card-time', secs: 48, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
+  // before/after perf numbers (#701), measurement only: on demand, never in `all`
+  ...PERF_COMPARE,
 ]
 
 /** All valid probe targets: individual probe names plus logical `group` aliases. */

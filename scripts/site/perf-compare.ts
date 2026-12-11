@@ -1,0 +1,340 @@
+/**
+ * Before/after numbers for perf work, measured the way a visitor feels them (#701). A report, never a gate: it fails
+ * only when a page throws. Run the same file on main and on the branch, in the same CI workflow, then compare the
+ * JSON with scripts/site/perf-compare-table.ts.
+ *
+ * Every run is a first visit: its own Chrome with a fresh profile (empty HTTP cache, empty storage), 1280 × 800 with
+ * a mouse, at each CPU rate (`Emulation.setCPUThrottlingRate`; 1× and 4×), 9 runs a rate, the rates interleaved
+ * run by run so runner drift lands on both. A page counts as settled once it has loaded and no long task has ended in
+ * the last second (at least 1.5 s after the ready check, capped). The pointer rests on a button 100 ms before the
+ * press, as a visitor's would. Interaction times run from the pointerdown's own timestamp to the end of the first
+ * frame that shows the result (`page.ts`, `__pc.arm`); `event_ms` is the Event Timing duration of that interaction
+ * (input to the next paint, what INP counts; it reports nothing under 16 ms, so 16 means "16 or less"). Long tasks are over 50 ms. JS bytes are the scripts fetched from just
+ * before the pointer moves until 1 s after the result shows, raw and gzipped (the probe server sends them raw).
+ *
+ * Slices (`--only`, one per CI shard so each stays in its time box):
+ *   menus   (a) the command palette and (b) the help sheet from the top bar, cold (first open) and warm (second)
+ *   open    (c) a card's page from its board: a light card (ui-toggle on /components/), a heavy one (pond-murmur on /pond/)
+ *   back    (d) from ALL (/?tag=clock, scrolled), open a card, then the page's back control: time until a list shows,
+ *           and whether it is ALL, with its tab, filter and scroll
+ *   scroll  (e) ALL from top to bottom with a fixed wheel script: dropped frames and long tasks
+ *   blog    (f) /blog/living-matter/: the post title and first section title drawn, long tasks in the first 5 s
+ *   frames  (g) three animated card pages: the page's rAF time per frame, main-thread task time per frame, fps
+ *   load-a, load-b  (h) FCP, LCP, TBT and CLS for /, /components/ (a) and /widget/timer/, /widget/pond-murmur/ (b),
+ *           from the browser's performance timeline (TBT from FCP until the page is settled)
+ *
+ *   pnpm exec tsx scripts/site/perf-compare.ts <base url> --only menus [--runs 9] [--rates 1,4]
+ * Output: .snapshots/perf-compare/<slice>.json and .md, and the table in the job summary.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { findChrome, launch, sleep, type Page } from '../lib/cdp'
+import { BACK_BTN, blocking, CARD_DRAWN, cls, HELP_BTN, HELP_OPEN, INIT, LIST_SHOWN, openLink, PALETTE_BTN, PALETTE_OPEN, tasksIn } from './perf-compare/page'
+import { Report } from './perf-compare/report'
+
+const argv = process.argv.slice(2)
+const BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
+const opt = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d }
+const SLICES = ['menus', 'open', 'back', 'scroll', 'blog', 'frames', 'load-a', 'load-b'] as const
+type Slice = typeof SLICES[number]
+const only = opt('only', '').split(',').filter(Boolean) as Slice[]
+const bad = only.filter(s => !SLICES.includes(s))
+if (!only.length || bad.length) { console.error(`perf-compare: --only one or more of ${SLICES.join(', ')}${bad.length ? ` (unknown: ${bad.join(', ')})` : ''}`); process.exit(2) }
+const RUNS = Math.max(1, Number(opt('runs', '9')) || 9)
+const RATES = opt('rates', '1,4').split(',').map(Number).filter(r => r >= 1)
+const W = 1280, H = 800
+/** Stop starting runs this long before the probe's deadline, so the JSON of the runs done is always written. */
+const deadlineS = Number(process.env.DOT_PROBE_DEADLINE_S) || 0
+const stopAt = deadlineS > 0 ? performance.now() + (deadlineS - 60) * 1000 : Infinity
+
+if (!findChrome()) { console.log('perf-compare: no Chrome found (set $CHROME): skipped'); process.exit(0) }
+
+const report = new Report(only.join('+'), RUNS, RATES)
+const q = JSON.stringify
+
+/** A first-visit page at `rate`, with the in-page watcher and the script fetch log. */
+async function fresh(rate: number) {
+  const p = await launch(W, H, { mouse: true })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INIT })
+  await p.cdp('Network.enable')
+  if (!report.chrome) report.chrome = (await p.cdp('Browser.getVersion')).result?.product ?? ''
+  if (rate > 1) await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+  const scripts: { url: string; at: number; bytes: number }[] = [], byId = new Map<string, { url: string; at: number; bytes: number }>()
+  p.on('Network.requestWillBeSent', e => { const u = String(e.request?.url ?? ''); if (/\.m?js(\?|$)/.test(u)) { const r = { url: u, at: performance.now(), bytes: 0 }; byId.set(e.requestId, r); scripts.push(r) } })
+  p.on('Network.loadingFinished', e => { const r = byId.get(e.requestId); if (r) r.bytes = e.encodedDataLength ?? 0 })
+  return { p, scripts }
+}
+
+const gzCache = new Map<string, number>()
+/** Raw and gzipped kB of the scripts fetched since `from` (Node clock). */
+function jsKB(scripts: { url: string; at: number; bytes: number }[], from: number) {
+  let raw = 0, gz = 0
+  for (const s of scripts.filter(x => x.at >= from)) {
+    raw += s.bytes
+    const file = `dist${new URL(s.url).pathname}`
+    if (!gzCache.has(file)) gzCache.set(file, existsSync(file) ? gzipSync(readFileSync(file)).length : s.bytes)
+    gz += gzCache.get(file)!
+  }
+  return { raw: raw / 1024, gz: gz / 1024 }
+}
+
+async function load(p: Page, path: string, ready: string, rate: number): Promise<void> {
+  await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
+  if (!await p.waitFor(ready, 30_000 * rate)) report.notes.push(`${path} @${rate}×: ready check timed out (${ready})`)
+  else await settle(p, rate)
+}
+
+/** Loaded, then no long task ended in the last second; at least 1.5 s; capped at 4 s + 2 s per rate step. */
+async function settle(p: Page, rate: number, minMs = 1500): Promise<void> {
+  const t0 = performance.now()
+  await sleep(minMs)
+  const quiet = await p.waitFor('__pc.quietFor(1000)', 4000 + 2000 * (rate - 1))
+  if (!quiet) report.notes.push(`settle capped after ${Math.round(performance.now() - t0)} ms at ${rate}×`)
+}
+
+async function center(p: Page, sel: string) {
+  return p.js<{ x: number; y: number } | null>(`(() => {
+    const el = document.querySelector(${q(sel)}); if (!el) return null
+    const at = () => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
+    // scroll it to the middle only when something else (the sticky header) would take the press
+    const hit = (c) => { const h = document.elementFromPoint(c.x, c.y); return !!h && (h === el || el.contains(h)) }
+    if (!hit(at())) el.scrollIntoView({ block: 'center', behavior: 'instant' })
+    return at()
+  })()`)
+}
+
+interface Shown { ms: number | null; readyMs: number | null; eventMs: number | null; longTasks: number; longTasksAfter: number; kb: { raw: number; gz: number }; worker: boolean }
+/** Press `sel` like a visitor and time it until `cond` shows (see the header). */
+async function press(p: Page, scripts: { url: string; at: number; bytes: number }[], sel: string, cond: string, rate: number): Promise<Shown | null> {
+  const from = performance.now()
+  await p.mouse('mouseMoved', 4, H - 4, 0)
+  await sleep(50)
+  const at = await center(p, sel)
+  if (!at) { report.notes.push(`no ${sel} on ${await p.js('location.pathname')}`); return null }
+  await p.js(`__pc.arm(${cond}, ${15_000 * rate})`)
+  await p.mouse('mouseMoved', at.x, at.y, 0)
+  await sleep(100)
+  await p.mouse('mousePressed', at.x, at.y, 1)
+  await p.mouse('mouseReleased', at.x, at.y, 0)
+  await p.waitFor('__pc.S.done', 16_000 * rate)
+  await sleep(1000)
+  return p.js<Shown>(`(() => {
+    const S = __pc.S, ok = S.frame !== null && S.t0 !== null, end = ok ? S.frame : performance.now()
+    const ev = __pc.ev.filter(e => e[3] && e[1] >= S.t0 - 1).map(e => e[2])
+    const lt = __pc.lt.filter(([s, d]) => s + d > S.t0 && s < end).length
+    const after = __pc.lt.filter(([s, d]) => s + d > end && s < end + 1000).length
+    return { ms: ok ? S.frame - S.t0 : null, readyMs: S.ready !== null ? S.ready - S.t0 : null, eventMs: ev.length ? Math.max(...ev) : null,
+      longTasks: lt, longTasksAfter: after, worker: __pc.worker(document.querySelector('.wp-stage')) }
+  })()`).then(s => ({ ...s, kb: jsKB(scripts, from) }))
+}
+
+function addShown(scenario: string, rate: number, s: Shown | null) {
+  report.add(scenario, 'frame_ms', rate, s?.ms ?? null)
+  // Event Timing reports nothing under 16 ms: no entry means at most 16
+  report.add(scenario, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
+  report.add(scenario, 'long_tasks', rate, s ? s.longTasks : null, 'count')
+  report.add(scenario, 'long_tasks_next_1s', rate, s ? s.longTasksAfter : null, 'count')
+  report.add(scenario, 'js_gz', rate, s ? s.kb.gz : null, 'kB')
+  report.add(scenario, 'js_raw', rate, s ? s.kb.raw : null, 'kB')
+  if (s?.worker) report.notes.push(`${scenario} @${rate}×: the card draws in a worker canvas, so its first frame is out of reach here`)
+}
+
+async function closeDialog(p: Page, open: string) {
+  await p.key('Escape', 'Escape', 27)
+  await p.waitFor(`!(${open})()`, 5000)
+  await sleep(300)
+  await p.waitFor('__pc.quietFor(500)', 4000)
+}
+
+/** (a), (b): cold then warm, each on its own fresh page. */
+async function menus(rate: number) {
+  for (const [name, btn, open] of [['palette', PALETTE_BTN, PALETTE_OPEN], ['help', HELP_BTN, HELP_OPEN]] as const) {
+    const { p, scripts } = await fresh(rate)
+    try {
+      await load(p, '/', `!!document.querySelector(${q(btn)})`, rate)
+      addShown(`${name}.cold`, rate, await press(p, scripts, btn, open, rate))
+      await closeDialog(p, open)
+      addShown(`${name}.warm`, rate, await press(p, scripts, btn, open, rate))
+      errorsOf(p)
+    } finally { await p.close() }
+  }
+}
+
+/** (c): a card's page from its board, until the card's first drawn frame. */
+async function open(rate: number) {
+  for (const [name, board, id] of [['card.light', 'components', 'ui-toggle'], ['card.heavy', 'pond', 'pond-murmur']] as const) {
+    const { p, scripts } = await fresh(rate)
+    try {
+      const link = openLink(id)
+      await load(p, `/${board}/`, `!!document.querySelector(${q(link)})`, rate)
+      await center(p, link)
+      await p.waitFor('__pc.quietFor(500)', 3000 * rate)
+      addShown(name, rate, await press(p, scripts, link, CARD_DRAWN, rate))
+      errorsOf(p)
+    } finally { await p.close() }
+  }
+}
+
+/** (d): ALL, filtered and scrolled → card → the page's own back control. */
+async function back(rate: number) {
+  const { p, scripts } = await fresh(rate)
+  try {
+    await load(p, '/?tag=clock', `!!document.querySelector('.browse-count') && document.querySelectorAll('.browse-item a.dot-card-row-open').length >= 4`, rate)
+    const wantY = await p.js<number>(`(() => { const max = Math.max(0, document.documentElement.scrollHeight - innerHeight); window.scrollTo({ top: Math.min(480, Math.round(max * 0.6)), behavior: 'instant' }); return Math.round(scrollY) })()`)
+    await sleep(300)
+    await p.waitFor('__pc.quietFor(500)', 3000 * rate)
+    // the first open link fully on screen, marked so `press` finds it
+    const picked = await p.js<string | null>(`(() => { for (const a of document.querySelectorAll('.browse-item a.dot-card-row-open')) { const r = a.getBoundingClientRect(); if (r.top > 90 && r.bottom < innerHeight - 40) { a.setAttribute('data-pc-pick', ''); return a.getAttribute('href') } } return null })()`)
+    if (!picked) { report.notes.push(`back @${rate}×: no open link on screen at y=${wantY}`); return }
+    addShown('all.open', rate, await press(p, scripts, '[data-pc-pick]', CARD_DRAWN, rate))
+    await settle(p, rate, 500)
+    const s = await press(p, scripts, BACK_BTN, LIST_SHOWN, rate)
+    addShown('all.back', rate, s)
+    await sleep(500)
+    const st = await p.js<{ path: string; search: string; tab: boolean; y: number }>(`({ path: location.pathname, search: location.search, tab: !!document.querySelector('.board-tabs [data-board="all"][aria-current="page"]'), y: Math.round(scrollY) })`)
+    report.flag('all.back', 'landed_on_all', rate, st.path === '/')
+    report.flag('all.back', 'all_tab_current', rate, st.path === '/' && st.tab)
+    report.flag('all.back', 'filter_kept', rate, st.path === '/' && /tag=clock/.test(st.search))
+    report.flag('all.back', 'scroll_kept', rate, st.path === '/' && Math.abs(st.y - wantY) <= 80)
+    if (rate === RATES[0] && report.flags.get(`all.back/landed_on_all@${rate}x`)?.values.length === 1) report.notes.push(`back: opened ${picked}, landed on ${st.path}${st.search}`)
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** In-page frame recorder on the unwrapped rAF: frame timestamps until stopped. */
+const REC_START = `(() => { const R = __pc.rec = { ts: [], on: true }; const f = t => { R.ts.push(t); if (R.on) __pc.raf(f) }; __pc.raf(f); return 1 })()`
+const frameStats = `(() => {
+  __pc.rec.on = false; const ts = __pc.rec.ts, d = ts.slice(1).map((t, i) => t - ts[i]); const s = [...d].sort((a, b) => a - b)
+  const vsync = Math.max(1000 / 120, Math.min(1000 / 30, __pc.vsync || 1000 / 60))
+  return { frames: ts.length, span: ts.length ? ts[ts.length - 1] - ts[0] : 0, dropped: d.reduce((a, x) => a + Math.max(0, Math.round(x / vsync) - 1), 0), max: s.length ? s[s.length - 1] : 0, from: ts[0] ?? 0, to: ts[ts.length - 1] ?? 0 }
+})()`
+
+/** (e): ALL, top to bottom, 400 px wheel steps every 50 ms. */
+async function scroll(rate: number) {
+  const { p } = await fresh(rate)
+  try {
+    await load(p, '/', `!!document.querySelector('.browse-count')`, rate)
+    await p.js(`window.scrollTo({ top: 0, behavior: 'instant' }), 1`)
+    await p.mouse('mouseMoved', W / 2, H / 2, 0)
+    // the display's frame period, from half a second at rest
+    await p.js(REC_START); await sleep(500)
+    await p.js(`(() => { __pc.rec.on = false; const t = __pc.rec.ts, d = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b); __pc.vsync = d[Math.floor(d.length / 2)]; return 1 })()`)
+    await p.js(REC_START)
+    const t0 = performance.now()
+    let steps = 0, bottom = false
+    while (steps < 400 && performance.now() - t0 < 30_000) {
+      await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: W / 2, y: H / 2, deltaX: 0, deltaY: 400 })
+      steps++
+      await sleep(50)
+      if (steps % 5 === 0) bottom = await p.js<boolean>('scrollY + innerHeight >= document.documentElement.scrollHeight - 4')
+      if (bottom) break
+    }
+    await sleep(500)
+    const f = await p.js<{ frames: number; span: number; dropped: number; max: number; from: number; to: number }>(frameStats)
+    const lt = await p.js<[number, number][]>('__pc.lt')
+    const inWin = tasksIn(lt, f.from, f.to)
+    report.add('all.scroll', 'dropped_frames', rate, f.dropped, 'count')
+    report.add('all.scroll', 'longest_frame_ms', rate, f.max)
+    report.add('all.scroll', 'long_tasks', rate, inWin.length, 'count')
+    report.add('all.scroll', 'blocking_ms', rate, blocking(inWin))
+    report.add('all.scroll', 'duration_ms', rate, f.span)
+    report.add('all.scroll', 'wheel_steps', rate, steps, 'count')
+    report.flag('all.scroll', 'reached_bottom', rate, bottom)
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (f): the post's title and first section title drawn, and long tasks over the first 5 s. */
+async function blog(rate: number) {
+  const { p } = await fresh(rate)
+  try {
+    await p.cdp('Page.navigate', { url: `${BASE}blog/living-matter/` })
+    await p.waitFor('__pc.titles.h1 > 0 && __pc.titles.h2 > 0', 20_000 * rate)
+    await p.waitFor('performance.now() > 5000', 10_000)
+    const r = await p.js<{ h1?: number; h2?: number; fcp: number | null; lt: [number, number][] }>(`({ h1: __pc.titles.h1, h2: __pc.titles.h2, fcp: __pc.fcp, lt: __pc.lt })`)
+    const lt5 = tasksIn(r.lt, 0, 5000)
+    const pos = (v?: number) => (v !== undefined && v > 0 ? v : null)
+    report.add('blog', 'post_title_ms', rate, pos(r.h1))
+    report.add('blog', 'first_section_title_ms', rate, pos(r.h2))
+    report.add('blog', 'fcp_ms', rate, r.fcp)
+    report.add('blog', 'long_tasks_5s', rate, lt5.length, 'count')
+    report.add('blog', 'blocking_5s_ms', rate, blocking(tasksIn(r.lt, r.fcp ?? 0, 5000)))
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (g): one page a card and rate, `RUNS` windows of 3 s. */
+async function frames(rate: number, id: string, runs: number) {
+  const { p } = await fresh(rate)
+  try {
+    await p.cdp('Performance.enable')
+    await load(p, `/widget/${id}/`, `(${CARD_DRAWN})()`, rate)
+    await sleep(1000)
+    const metric = async () => Object.fromEntries(((await p.cdp('Performance.getMetrics')).result?.metrics ?? []).map((m: { name: string; value: number }) => [m.name, m.value]))
+    for (let i = 0; i < runs && performance.now() < stopAt; i++) {
+      const m0 = await metric()
+      await p.js(`(__pc.work = [], ${REC_START})`)
+      await sleep(3000)
+      const f = await p.js<{ frames: number; span: number }>(frameStats)
+      const work = await p.js<number[]>(`(() => { const by = new Map(); for (const [ts, ms] of __pc.work) by.set(ts, (by.get(ts) || 0) + ms); __pc.work = null; return [...by.values()] })()`)
+      const m1 = await metric()
+      const sorted = [...work].sort((a, b) => a - b)
+      report.add(`frames.${id}`, 'raf_ms_per_frame', rate, sorted.length ? sorted[Math.floor(sorted.length / 2)] : null)
+      report.add(`frames.${id}`, 'task_ms_per_frame', rate, f.frames > 1 ? ((m1.TaskDuration - m0.TaskDuration) * 1000) / (f.frames - 1) : null)
+      report.add(`frames.${id}`, 'fps', rate, f.span > 0 ? ((f.frames - 1) * 1000) / f.span : null, 'fps', 'higher')
+    }
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (h): one first visit, settled. */
+async function pageLoad(rate: number, path: string) {
+  const { p, scripts } = await fresh(rate)
+  try {
+    const from = performance.now()
+    await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
+    await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
+    await settle(p, rate, 2000)
+    const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now() })`)
+    report.add(`load${path}`, 'fcp_ms', rate, r.fcp)
+    report.add(`load${path}`, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
+    report.add(`load${path}`, 'tbt_ms', rate, r.fcp === null ? null : blocking(tasksIn(r.lt, r.fcp, r.now)))
+    report.add(`load${path}`, 'cls', rate, cls(r.ls), 'score')
+    report.add(`load${path}`, 'long_tasks', rate, tasksIn(r.lt, 0, r.now).length, 'count')
+    report.add(`load${path}`, 'js_gz', rate, jsKB(scripts, from).gz, 'kB')
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+function errorsOf(p: Page) {
+  for (const l of p.logs) (l.startsWith('exception:') ? report.errors : report.notes).push(l.slice(0, 300))
+  p.logs.length = 0
+}
+
+const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
+  menus, open, back, scroll, blog,
+  'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
+  'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
+}
+
+let truncated = false
+try {
+  for (const slice of only) {
+    if (slice === 'frames') {
+      for (const id of ['ui-loaders', 'pond-koi', 'pond-murmur']) for (const rate of RATES) await frames(rate, id, RUNS)
+      continue
+    }
+    for (let i = 0; i < RUNS; i++) {
+      if (performance.now() > stopAt) { truncated = true; report.notes.push(`${slice}: stopped after ${i} runs to stay inside the deadline`); break }
+      for (const rate of RATES) await RUNNERS[slice](rate)
+      console.log(`perf-compare ${slice}: run ${i + 1}/${RUNS}`)
+    }
+  }
+} catch (e) {
+  report.errors.push(`probe: ${(e as Error).message.split('\n')[0]}`)
+} finally {
+  const file = report.write(truncated || performance.now() > stopAt)
+  process.stdout.write(report.markdown())
+  console.log(`perf-compare: wrote ${file}`)
+}
+if (report.errors.length) { console.error(`perf-compare: ${report.errors.length} page error(s)`); process.exit(1) }

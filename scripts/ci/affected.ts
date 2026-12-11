@@ -108,8 +108,10 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
 
 const rx = (glob: string) => new RegExp('^' + glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/|\*\*|\*/g, m => (m === '*' ? '[^/]*' : m === '**' ? '.*' : '(?:.*/)?')) + '$')
 const ROWS = AREAS.map(([glob, probes]) => ({ glob, re: rx(glob), probes }))
-const OWN = PROBES.map(p => ({ name: p.group ?? p.name, script: p.args[0] }))
-const ORDER = [...new Set(PROBES.map(p => p.group ?? p.name))]
+// on-demand probes (perf-compare) run only when a dispatch names them, so no changed file picks them
+const AUTO = PROBES.filter(p => !p.onDemand)
+const OWN = AUTO.map(p => ({ name: p.group ?? p.name, script: p.args[0] }))
+const ORDER = [...new Set(AUTO.map(p => p.group ?? p.name))]
 for (const n of [...SMOKE, ...AREAS.flatMap(([, ps]) => (ps === ALL ? [] : ps))]) if (!PROBE_TARGETS.has(n)) throw new Error(`affected.ts: unknown probe ${n}`)
 
 /**

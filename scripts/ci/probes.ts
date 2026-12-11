@@ -35,7 +35,7 @@ const argv = process.argv.slice(2)
 const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
 const onlyArg = (opt('--only') ?? 'all').trim()
 const only = onlyArg === '' || onlyArg === 'all' ? undefined : onlyArg === 'none' ? [] : onlyArg.split(',').map(s => s.trim()).filter(Boolean)
-const resolved = only ? resolveProbes(only) : { probes: PROBES, unknown: [] as string[] }
+const resolved = only ? resolveProbes(only) : { probes: PROBES.filter(p => !p.onDemand), unknown: [] as string[] }
 if (resolved.unknown.length) { console.error(`unknown probe(s): ${resolved.unknown.join(', ')}`); process.exit(2) }
 const shard = opt('--shard') ? Number(opt('--shard')) : undefined
 /** Runs of each picked probe (`--repeat`, or `$PROBE_REPEAT` from the dispatch's `repeat` input): a flake shows as failed runs. */
