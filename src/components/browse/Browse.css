@@ -102,16 +102,11 @@
   min-width: 0;
   max-width: var(--card-max);
   justify-self: center;
-  container: card slot / inline-size;
-  /* style containment only (paint/layout containment on the slot would clip tooltips or trap fixed MORE menus) */
-  contain: style
+  container: card slot / inline-size
 }
 
 .browse-item > .dot-card {
-  width: 100%;
-  /* .dot-card already has overflow:hidden and aspect-ratio:1: skipping off-screen cards cuts 287-item layout/paint cost */
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px
+  width: 100%
 }
 
 /* a slot whose card isn't mounted: the card's own square and frame, empty */

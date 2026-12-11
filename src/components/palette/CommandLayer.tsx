@@ -20,9 +20,8 @@ import { widgetPath } from '../../site/routes'
 import { BROWSE_PARAMS } from '../../site/browse'
 import { assign } from '../../site/safe-url'
 import { push } from '../../site/history'
-import { boardOfCard, warmPaletteIndex, type CommandApi } from './api'
-import { isPro } from '../../site/pro'
-import { warmMenuWiring } from '../../hooks/useMenuButton'
+import { intent } from '../../site/prefetch'
+import { boardOfCard, type CommandApi } from './api'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
 import { Modal } from '../Modal'
@@ -174,20 +173,10 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // the header's dotted pills: their ring code loads with this layer, not on first load (src/components/dotRing.ts)
   useEffect(ringHeader, [])
 
-  // the layer itself mounts once the page is idle: warm the palette, help sheet, shell, menu placement, theme picker
-  // and palette index now, so the first click on Search, ?, DISPLAY, THEME or MORE paints its open frame in < 10 ms (#683)
-  useEffect(() => {
-    void loadPalette()
-    void loadHelp()
-    void loadShell()
-    warmMenuWiring()
-    void import('../theme/ThemePicker')
-    const warmIdx = () => warmPaletteIndex(isPro())
-    const w = window as Window & { requestIdleCallback?: Window['requestIdleCallback'] }
-    if (w.requestIdleCallback) { const id = w.requestIdleCallback(warmIdx, { timeout: 1000 }); return () => w.cancelIdleCallback(id) }
-    const t = window.setTimeout(warmIdx, 0)
-    return () => window.clearTimeout(t)
-  }, [])
+  // the layer itself mounts once the page is idle: warm the palette / shell chunks now, so a ⌘K followed by
+  // quick typing finds the input already there instead of dropping the first keystrokes into the page. Help loads on
+  // intent (its button's hover, focus or press): a first load fetches no chunk nobody asked for (mobile-core)
+  useEffect(() => { void loadPalette(); void loadShell() }, [])
   // X-ray on: warm the card overlay too, so the first X finds it loaded; X-ray switched off: nothing stays lit
   useEffect(() => {
     if (import.meta.env.VITE_FLAG_XRAY !== 'kill' && xray) void import('../xray/XRayOverlay')
@@ -295,7 +284,9 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const go = () => {
         const q = new URLSearchParams(location.search); q.delete('card')
         for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
-        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), 'board')
+        // the back pill names the place it came from: ALL, or the board on screen (a card can sit on several)
+        const v = view.current, from = v.tab !== 'EXPLORE' ? undefined : v.all ? 'all' : v.board
+        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), from ? { from, hops: 1 } : undefined)
         dispatchEvent(new PopStateEvent('popstate'))
       }
       return void import('../widget/WidgetPage').then(go, go)
@@ -312,13 +303,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       }, e => toast(`png failed: ${(e as Error).message}`))
   }), [api])
 
-  // the phone tab bar (TOOLS / SEARCH) or an early top-bar press: open the requested panel (src/site/layer.ts)
-  useEffect(() => onLayerRequest(r => {
-    setShell(false)
-    if (r === 'palette') { setTools(false); setHelp(false); openPalette() }
-    else if (r === 'help') { setTools(false); setPalette(false); setHelp(true) }
-    else { setPalette(false); setHelp(false); setTools(true) }
-  }), [openPalette])
+  // the phone tab bar: TOOLS opens the tools sheet, SEARCH the palette (src/site/layer.ts)
+  useEffect(() => onLayerRequest(r => { setShell(false); setHelp(false); if (r === 'palette') { setTools(false); openPalette() } else { setPalette(false); setTools(true) } }), [openPalette])
 
   // a frozen clock would stall the next view's entrance: a view change resumes it
   const viewKey = `${tab}|${board}`, lastView = useRef(viewKey)
@@ -382,8 +368,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
-      <button onPointerEnter={() => { void loadPalette(); warmPaletteIndex(isPro()) }} onFocus={() => { void loadPalette(); warmPaletteIndex(isPro()) }} onPointerDown={() => { void loadPalette(); warmPaletteIndex(isPro()) }} onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
-      <button type="button" className="dock-help" onPointerEnter={() => void loadHelp()} onFocus={() => void loadHelp()} onPointerDown={() => void loadHelp()} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
+      <button onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
+      <button type="button" className="dock-help" {...intent(loadHelp)} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
     </div>)}
     {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
     {fpsHud && <FpsHud />}

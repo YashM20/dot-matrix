@@ -51,8 +51,8 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper', 'header-steady', 'open-speed']],
   ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui']],
   ['src/components/browse/**', ['browse', 'open-speed']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
-  ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash', 'open-speed']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
-  ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady', 'open-speed']],
+  ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
+  ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady']],
   ['src/site/theme/**', ['theme-picker', 'theme-speed', 'csp', 'layout', 'layout-narrow', 'a11y-contrast', 'a11y-accents', 'header-steady']],
   ['src/components/likes/**', ['likes', 'break-ui']], ['src/lib/likes/**', ['likes']], ['api/**', ['likes']],
   ['src/components/game/**', ['game']], ['src/game/**', ['game']],
@@ -64,14 +64,14 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/light.ts', ['light']],
   ['src/site/motion.ts', ['theme-picker', 'a11y-zoom', 'light', 'essay']],
   ['src/site/stale-deploy.ts', ['chunks']], ['src/components/LoadBoundary.tsx', ['chunks']], ['src/site/prefetch.ts', ['chunks', 'nav', 'mobile']],
-  ['src/site/meta.ts', ['nav', 'mobile']], ['src/site/widget-meta.ts', ['nav', 'mobile', 'layout', 'layout-narrow']],
+  ['src/site/meta.ts', ['nav', 'mobile']], ['src/site/widget-meta.ts', ['nav', 'mobile', 'layout', 'layout-narrow']], ['src/site/history.ts', ['open-speed']],
   ['src/site/mobile/**', ['mobile', 'mobile-boards', 'layout-narrow', 'break-ui', 'a11y-keys', 'header-steady', 'menu-flash']],
   ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them
   ['src/components/BoardPicker*', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'c10', 'chunks']],
-  ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady', 'open-speed']],
+  ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady']],
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'ambient']], ['src/components/aboutAnchors.ts', ['a11y-keys']],

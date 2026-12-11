@@ -16,6 +16,7 @@ import { scrollBehavior } from '../motion'
 import { inPlace } from '../inPlace'
 import { intent, prefetchAbout } from '../prefetch'
 
+const WAKE = { onPointerEnter: wakeLayer, onFocus: wakeLayer, onPointerDown: wakeLayer }
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
 
@@ -88,9 +89,9 @@ export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps
     <div className="bar-end">
       <SkinSwitcher />
       <ThemeButton />
-      {/* the tool dock (CommandLayer portals it here on desktop); hovering or focusing wakes it before idle (#683) */}
-      <div className="topbar-dock" onPointerEnter={wakeLayer} onPointerDown={wakeLayer}><DockGhost /></div>
-      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onPointerEnter={wakeLayer} onFocus={wakeLayer} onPointerDown={wakeLayer} onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
+      {/* the tool dock (CommandLayer portals it here on desktop); pointing at it or the search wakes the layer early (#683) */}
+      <div className="topbar-dock" {...WAKE}><DockGhost /></div>
+      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" {...WAKE} onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
     </div></header>
 }
 

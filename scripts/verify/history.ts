@@ -72,7 +72,7 @@ export async function historyChecks(assert: Assert) {
   const keepY = Object.getOwnPropertyDescriptor(globalThis, 'scrollY'), keepH = Object.getOwnPropertyDescriptor(globalThis, 'innerHeight')
   const b = fakeBrowser()
   try {
-    const { sheetEntry, push, keepScroll } = await import('../../src/site/history')
+    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin } = await import('../../src/site/history')
     const { assign } = await import('../../src/site/safe-url')
     let swapping = false
     keepScroll(() => swapping)
@@ -145,6 +145,13 @@ export async function historyChecks(assert: Assert) {
     // a new entry starts with no saved scroll (the app puts a new view at the top)
     push('/mosaic/')
     assert('history: a new entry has no saved scroll', (history.state as { y?: number } | null)?.y === undefined, JSON.stringify(history.state))
+    // a card opened from ALL, then NEXT: the second card still knows ALL, two entries back (#693)
+    const all = location.pathname
+    push('/widget/timer/', { from: 'all', hops: 1 }); push('/widget/music/', nextOrigin())
+    const o = entryOrigin()
+    assert('history: NEXT keeps the card\'s origin one entry further', o?.from === 'all' && o.hops === 2, JSON.stringify(o))
+    history.go(-(o?.hops ?? 1)); await wait(20)
+    assert('history: going back by the origin\'s hops lands on ALL', location.pathname === all, location.pathname)
     await wait(1200) // let the last hold settle
   } finally {
     for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }

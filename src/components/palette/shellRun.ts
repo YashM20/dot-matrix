@@ -4,7 +4,7 @@
  * skin run the palette's own actions (`paletteItems`), so the two can't drift. Every failure prints in the shell.
  */
 import { describe } from '../../engine/describe'
-import { boardManifest, loadBoard } from '../../widgets/manifest'
+import { boardManifest, findPreset, loadBoard } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
 import { xrState } from '../xray/store'
@@ -51,26 +51,14 @@ function measureFps(signal: AbortSignal, ms = 600): Promise<number> {
     requestAnimationFrame(step)
   })
 }
-interface CardEntry { id: string; name: string; board: string }
-let catalogEntries: CardEntry[] | undefined
-const cardEntries = (): readonly CardEntry[] => {
-  if (!catalogEntries) {
-    const seen = new Set<string>()
-    catalogEntries = []
-    for (const [slug, , board] of catalog) {
-      if (seen.has(slug)) continue
-      seen.add(slug)
-      catalogEntries.push({ id: slug, name: cardNames[slug]?.[0] ?? slug, board })
-    }
-  }
-  return catalogEntries
-}
-/** Best card for a loose name (`queen`, `lv-queen`, `Level 07`), from the static catalog (no board chunks loaded). */
-function findCardEntry(q: string): CardEntry | undefined {
-  const all = cardEntries()
+/** Every card once, from the static catalog and card names: no board chunk loads. */
+const cardList = () => catalog.filter((r, i) => catalog.findIndex(o => o[0] === r[0]) === i).map(([id]) => ({ id, name: cardNames[id]?.[0] ?? id }))
+/** Best card for a loose name (`queen`, `lv-queen`, `Level 07`). */
+function findCard(q: string) {
+  const all = cardList()
   const exact = all.find(p => p.id === q || p.name.toLowerCase() === q)
   if (exact) return exact
-  let best: { p: CardEntry; s: number } | null = null
+  let best: { p: (typeof all)[number]; s: number } | null = null
   for (const p of all) { const m = fuzzy(q, `${p.id} ${p.name}`); if (m && (!best || m.score > best.s)) best = { p, s: m.score } }
   return best?.p
 }
@@ -81,7 +69,7 @@ const placeWords = () => [...PLACES.filter(placeOpen).map(p => p.toLowerCase()),
 export const sources: Sources = {
   boards: boardManifest.map(b => b.id),
   places: placeWords(),
-  cards: () => Promise.resolve(cardEntries().map(p => p.id)),
+  cards: async () => cardList().map(p => p.id),
   palette: prefix => paletteItems().filter(i => i.id.startsWith(`a:${prefix}`)).map(i => i.id.slice(prefix.length + 2)),
 }
 
@@ -141,18 +129,18 @@ export async function exec(raw: string, ctx: Ctx): Promise<void> {
       if (place && placeOpen(place)) { api.openTab(arg); return print(`→ ${VIEWS.includes(place as never) ? place : `MAKE · ${place}`}`) }
       const b = findBoard(arg)
       if (b) { api.openBoard(b.id); return print(`→ ${b.id.toUpperCase()}`) }
-      const card = findCardEntry(arg)
+      const card = findCard(arg)
       if (card) { void api.focusCard(card.id); return print(`→ ${card.name}`) }
       return print(err(`${word}: nothing called "${arg}".${maybe(nearest(arg, [...sources.boards, ...sources.places]))}`))
     }
     case 'describe': case 'remix': case 'studio': case 'link': {
       if (c.name === 'link' && !arg) return print(copied(await ctx.wait(api.copyLink(undefined, { toast: false }))))
-      const card = arg ? findCardEntry(arg) : undefined
+      const card = arg ? findCard(arg) : undefined
       if (!card) return print(err(`${word}: ${arg ? `no card "${arg}"` : 'which card?'} e.g. ${c.examples?.[0] ?? `${c.name} queen`}`))
       if (c.name === 'describe') {
-        const preset = (await ctx.wait(loadBoard(card.board))).items.find(p => p.id === card.id)
-        if (!preset) return print(err(`describe: no card "${arg}"`))
-        return print(...wrapWords(describe(preset, {}).summary, ctx.width))
+        // the one card's board chunk, not all of them
+        const preset = await ctx.wait(findPreset(card.id))
+        return print(...(preset ? wrapWords(describe(preset, {}).summary, ctx.width) : [err(`describe: no card "${arg}"`)]))
       }
       if (c.name === 'link') return print(copied(await ctx.wait(api.copyLink(card.id, { toast: false }))))
       if (c.name === 'remix') { void api.remix(card.id); return print(`→ MAKE · CODE with ${card.id}`) }

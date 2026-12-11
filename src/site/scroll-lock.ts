@@ -10,31 +10,20 @@
  * release works once.
  */
 let holds = 0
-let dimmedCache: { key: string; value: string | null } | undefined
-/** Whether this browser drops `scrollbar-gutter: stable` when `overflow: hidden` is set; detected once. */
-let dropsGutter: boolean | undefined
 
 const pageWidth = () => document.body.getBoundingClientRect().width
 const channels = (css: string) => /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(css)?.slice(1).map((v, i) => (v === undefined ? (i === 3 ? 1 : 0) : Number(v)))
 
-/** The scrim (`--scrim`) over the page's colour, opaque; cached per theme/contrast so warm sheet opens do zero DOM probes (#683). */
-function dimmed(root: HTMLElement): string | null {
-  const key = `${root.dataset.scheme ?? ''}|${root.dataset.accent ?? ''}|${root.dataset.contrast ?? ''}`
-  if (dimmedCache?.key === key) return dimmedCache.value
-  // fast path: read --scrim directly when it is already an rgb()/rgba() literal, avoiding DOM insertion + forced style recalc
-  const raw = getComputedStyle(root).getPropertyValue('--scrim').trim()
-  let s = channels(raw)
-  if (!s) {
-    const probe = document.createElement('i')
-    probe.style.color = 'var(--scrim)'
-    document.body.append(probe)
-    s = channels(getComputedStyle(probe).color)
-    probe.remove()
-  }
-  const b = channels(getComputedStyle(document.body).backgroundColor)
-  const value = s && b ? `rgb(${[0, 1, 2].map(i => Math.round(s[i] * s[3] + b[i] * (1 - s[3]))).join(', ')})` : null
-  dimmedCache = { key, value }
-  return value
+/** The scrim (`--scrim`) over the page's colour, opaque; null when it can't be read. */
+function dimmed(): string | null {
+  const probe = document.createElement('i')
+  probe.style.color = 'var(--scrim)'
+  document.body.append(probe)
+  const s = channels(getComputedStyle(probe).color), b = channels(getComputedStyle(document.body).backgroundColor)
+  probe.remove()
+  if (!s || !b) return null
+  const a = s[3]
+  return `rgb(${[0, 1, 2].map(i => Math.round(s[i] * a + b[i] * (1 - a))).join(', ')})`
 }
 
 /** No scrim shows under reduced motion where the sheet's scrim rides a scroll timeline (src/site/mobile/sheet.css). */
@@ -42,23 +31,15 @@ const scrimShows = () => !(document.documentElement.dataset.motion === 'reduce' 
 
 export function lockScroll({ scrim = false }: { scrim?: boolean } = {}): () => void {
   const root = document.documentElement
-  // overlay scrollbars (phones, macOS default) take zero room: skip body.getBoundingClientRect() and scrim tinting completely
-  const gutter = innerWidth - root.clientWidth
-  let tint: string | null = null
-  if (scrim && gutter > 0 && scrimShows()) tint = dimmed(root)
   if (holds++ === 0) {
-    if (gutter > 0 && dropsGutter !== false) {
-      const was = pageWidth()
-      root.setAttribute('data-scroll-lock', '')
-      // a browser that drops the gutter under `overflow: hidden` widens the page: give that room back on the root
-      const grew = pageWidth() - was
-      dropsGutter = grew > 0
-      if (grew > 0) root.style.paddingInlineEnd = `${grew}px`
-    } else {
-      root.setAttribute('data-scroll-lock', '')
-    }
+    const was = pageWidth()
+    root.setAttribute('data-scroll-lock', '')
+    // a browser that drops the gutter under `overflow: hidden` widens the page: give that room back on the root
+    const grew = pageWidth() - was
+    if (grew > 0) root.style.paddingInlineEnd = `${grew}px`
   }
   // the room beside the page (none with overlay scrollbars, as on phones) takes the scrim's colour
+  const tint = scrim && innerWidth - pageWidth() > 0 && scrimShows() ? dimmed() : null
   if (tint) root.style.backgroundColor = tint
   let held = true
   return () => {

@@ -17,7 +17,7 @@ import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, typ
 import { setNoIndex, setPageMeta } from '../../site/meta'
 import { widgetPageMeta, widgetTitle } from '../../site/widget-meta'
 import { replaceUrl } from '../../site/safe-url'
-import { entryFrom } from '../../site/history'
+import { entryOrigin } from '../../site/history'
 import { useFlag } from '../../site/useFlag'
 import { useXR } from '../xray/store'
 import type { Source } from '../../data/source'
@@ -46,23 +46,21 @@ export interface WidgetPageProps {
   onOpen: (slug: string) => void
   /** Back to a board, scrolled to `slug`. */
   onBoard: (board: string, slug?: string) => void
-  /** Back to the in-app place that opened this card (ALL with its filters and scroll, or its board; #693). */
+  /** Back through history to the place that opened this card in the app (ALL with its filters and scroll, or a board; #693). */
   onBack?: () => void
 }
 
-/** `follows`: `meta` needs sampling after first paint (a time-of-day card on a cold load, or an uncached in-app open). */
-type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[]; follows?: boolean }
+/** `follows`: `meta` is sampled again after the first paint, once the facts table shows (`table`: a time-of-day card's
+ * build facts) or at once (`now`: an in-app open, drawn first with no sampled facts). */
+type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[]; follows?: 'table' | 'now' }
 /** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age), the light hub and the world feeds. */
 const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
-/** In-memory cache of sampled facts across in-app card visits (populated from cold build facts or post-paint sampling). */
-const factsCache = new Map<string, SampledFacts>()
 /**
- * Instant non-sampling placeholder facts for an in-app card open: skips the synchronous 15–1411 ms `sampleWidget()`
- * stall before first paint, then `useFollowedFacts` fills in the exact dot/layer counts after the first frame paints.
+ * No facts yet (`dots: -1`): an in-app open draws the card first and samples it in a task after that paint, so the
+ * sample never sits in front of the card. Until then the page shows no dot count, layers or renderer.
  */
-function fastFacts(preset: WidgetPreset, board: string): SampledFacts {
-  return { dots: -1, layerCount: 0, layers: [], ir: board === 'ir', renderer: board === 'gpu' ? 'webgl' : preset.animated ? 'canvas' : 'svg', keywords: [] }
-}
+const UNSAMPLED: SampledFacts = { dots: -1, layerCount: 0, layers: [], ir: false, renderer: 'svg', keywords: [] }
+const sampled = (m: WidgetMeta) => m.dots >= 0
 /**
  * The card's sampled facts from a prebuilt page (postbuild's `data-facts`), when the page is this card's: the build
  * already drew and sampled it, so a cold load skips that second draw on the main thread (#651). `follows`: they follow
@@ -71,7 +69,6 @@ function fastFacts(preset: WidgetPreset, board: string): SampledFacts {
 function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | undefined {
   const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')
   const facts = hint?.dataset.slug === slug ? parseSampledFacts(hint.dataset.facts) : undefined
-  if (facts && hint!.dataset.factsFollow === undefined) factsCache.set(slug, facts)
   return facts && { facts, follows: hint!.dataset.factsFollow !== undefined }
 }
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
@@ -79,17 +76,17 @@ type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' 
 function buildState(w: ResolvedWidget, b: BoardDef): State {
   const items = b.items.filter((p, i) => b.items.findIndex(q => q.id === p.id) === i), preset = items.find(p => p.id === w.slug)
   if (!preset) return { status: 'missing' }
-  const built = builtFacts(w.slug), cached = built?.facts ?? factsCache.get(w.slug)
-  const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, cached ?? fastFacts(preset, w.board))
+  const built = builtFacts(w.slug)
+  const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, built?.facts ?? UNSAMPLED)
   const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
-  return { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: built ? built.follows : !cached }
+  return { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: !built ? 'now' : built.follows ? 'table' : undefined }
 }
 
 export function WidgetPage({ route, onOpen, onBoard, onBack }: WidgetPageProps) {
   const { key, scope } = route
   const w = useMemo(() => resolveWidget({ key, scope }, catalog, resolveCardId), [key, scope])
-  // when the card's board is already loaded (in-app open from a board/ALL, or PREV/NEXT), resolve synchronously on render #1:
-  // zero blank loading flash, zero extra effect round-trip, and zero polling delay in cardTransition
+  // the card's board already loaded (an open from a board or ALL, PREV / NEXT): the page draws on its first render, with
+  // no loading frame in between
   const sync = useMemo<{ slug: string; state: State } | undefined>(() => {
     if (!w) return undefined
     const b = cachedBoard(w.board)
@@ -170,15 +167,16 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   // the concept credit lives on each card's page (the board view shows none): the card's own `concept`, else its board's
   // default. The blurbs chunk comes with this page's (a static import, so the page's preload hints fetch it beside the
   // board): the credit is a phone's largest text in the first screen, and it used to wait one more round trip (#617)
-  // when opened in-app from ALL or a board (#693), the back pill pops the history entry so tab, filters and scroll stay intact
-  const origin = entryFrom(), fromAll = origin === 'all', canPop = (origin === 'all' || origin === 'board') && !!onBack
-  const backLabel = fromAll ? 'ALL' : boardLabel(w.board)
-  const backHref = fromAll ? '/' : `/${w.board}/`
-  const backTitle = fromAll ? 'Back to all cards' : `Back to the ${boardLabel(w.board)} board`
+  // opened in the app from ALL or a board (#693): the back pill names that place and goes back to its history entry, so
+  // ALL keeps its filters and scroll. Else it goes to the card's board
+  const from = entryOrigin()?.from, fromAll = from === 'all', back = from && boardIds.includes(from) ? from : w.board
+  const canPop = !!onBack && (fromAll || back === from)
+  const backLabel = fromAll ? 'ALL' : boardLabel(back), backHref = fromAll ? '/' : `/${back}/`
+  const backTitle = fromAll ? 'Back to all cards' : `Back to the ${boardLabel(back)} board`
   const concept = hasConcept(w.board, preset) ? conceptCredit : undefined
   return <section className="wp" aria-labelledby="wp-title">
     <PillBar label="Navigation" className="wp-top">
-      <Pill><PillButton label={backLabel} icon={<BackIcon />} title={backTitle} href={backHref} onClick={() => (canPop ? onBack!() : onBoard(w.board, w.slug))} /></Pill>
+      <Pill><PillButton label={backLabel} icon={<BackIcon />} title={backTitle} href={backHref} onClick={() => (canPop ? onBack!() : onBoard(back, w.slug))} /></Pill>
       <Pill className="wp-step">
         <PillButton label="PREV" icon={<PrevIcon />} iconOnly kbd="←" title={`Previous card: ${widgetTitle(prev.name)}`} href={widgetPath(prev.id)} onClick={() => onOpen(prev.id)} />
         <span className="wp-count" aria-label={`card ${i + 1} of ${items.length}`}>{i + 1}/{items.length}</span>
@@ -190,7 +188,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
       <div className="wp-stagebox"><figure className="wp-stage" ref={stage} style={{ '--wp-max': `${preset.grid.cols * pitch + 32}px`, '--wp-ar': preset.grid.cols / preset.grid.rows } as CSSProperties}>
         <DotWidget type={preset.id} preset={preset} density={pitch} data={cardData} />
         {/* the figure legend (docs/LAYOUT-THEME-PLAN.md §1c #14) */}
-        <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px · {meta.renderer.toUpperCase()}</figcaption>
+        <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px{sampled(meta) && ` · ${meta.renderer.toUpperCase()}`}</figcaption>
       </figure></div>
       <aside className="wp-rail" aria-label="About this card">
         {/* the card's number, then NEW or UPDATED when a recent release added or reworked it (#498) */}
@@ -230,24 +228,21 @@ function CardMade({ slug }: { slug: string }) {
  * Facts that follow the time of day (#651): the page shows the build's, sampled at a pinned time, and samples the card
  * again at the visitor's time once the facts table comes on screen, in a task after a frame. So the second draw never
  * sits in front of a paint, and a phone that never scrolls down to the table never pays for it. The rows keep their
- * shape, so nothing moves; "Dots lit" may change by a few dots. Undefined until then (and for every other card).
+ * shape, so nothing moves; "Dots lit" may change by a few dots. An in-app open (`now`) samples in that same task after
+ * its first frame, wherever the table is. Undefined until then (and for every other card).
  */
-function useFollowedFacts(follows: boolean | undefined, table: RefObject<HTMLElement | null>, preset: WidgetPreset, w: ResolvedWidget): WidgetMeta | undefined {
+function useFollowedFacts(follows: Loaded['follows'], table: RefObject<HTMLElement | null>, preset: WidgetPreset, w: ResolvedWidget): WidgetMeta | undefined {
   const [fresh, setFresh] = useState<WidgetMeta>()
   useEffect(() => {
     if (!follows) return
     let frame = 0, timer = 0, done = false
-    const el = table.current, io = el && typeof IntersectionObserver === 'function'
+    const el = table.current, io = follows === 'table' && el && typeof IntersectionObserver === 'function'
       ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) run() }) : undefined
     function run() {
       if (done) return
       done = true
       io?.disconnect()
-      frame = requestAnimationFrame(() => { timer = window.setTimeout(() => {
-        const m = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480)
-        if (!preset.clock) factsCache.set(w.slug, { dots: m.dots, layerCount: m.layerCount, layers: m.layers, ir: m.ir, renderer: m.renderer, keywords: m.keywords })
-        setFresh(m)
-      }) })
+      frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480))) })
     }
     if (io && el) io.observe(el)
     else run()
@@ -267,9 +262,9 @@ function CardFacts({ w, meta, phone, onBoard, factsRef }: { w: ResolvedWidget; m
     ['Kind', meta.group],
     // a card with a phone form (#467) names that grid too
     ['Grid', `${meta.grid.cols} × ${meta.grid.rows} dots${phone ? `, ${phone.cols} × ${phone.rows} on a phone` : ''} · ${meta.grid.pitch} px pitch`],
-    ['Dots lit', meta.dots >= 0 ? meta.dots.toLocaleString('en') : '—'],
-    ['Renderer', meta.renderer.toUpperCase()],
-    ['Layers', meta.dots >= 0 ? `${meta.layerCount} · ${meta.layers.join(', ')}` : '—'],
+    ['Dots lit', sampled(meta) ? meta.dots.toLocaleString('en') : '…'],
+    ['Renderer', sampled(meta) ? meta.renderer.toUpperCase() : '…'],
+    ['Layers', sampled(meta) ? `${meta.layerCount} · ${meta.layers.join(', ')}` : '…'],
     ...(meta.controls.length ? [['Controls', meta.controls.join(', ')] as [string, string]] : []),
     ['Tags', meta.tags.join(' · ')],
     ['Id', <span key="i" className="wp-ids"><code>{w.slug}</code> <code title="Permanent short id">{w.uid}</code></span>],

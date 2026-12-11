@@ -2,13 +2,13 @@
  * The phone tab bar asks the command layer (lazy, mounted once the page is idle) for its sheets. A
  * request made before the layer has mounted wakes the mount and waits for the layer to take it.
  */
-export type LayerRequest = 'tools' | 'palette' | 'help'
+export type LayerRequest = 'tools' | 'palette'
 
 let handler: ((r: LayerRequest) => void) | null = null
 let pending: LayerRequest | null = null
 const wakers = new Set<() => void>()
 
-/** Start loading the command layer ahead of a click (hover/focus on top-bar controls before idle, #683). */
+/** Starts loading the command layer before a click (hover, focus or press on the top bar's controls before idle, #683). */
 export function wakeLayer() {
   if (handler) return
   for (const w of wakers) w()

@@ -14,7 +14,7 @@ import { holdSettle, onSettled } from './site/settle'
 import { ABOUT_META, boardFromPath, setPageMeta, syncUrl } from './site/meta'
 import { flag } from './site/flags'
 import { replace } from './site/safe-url'
-import { keepScroll, push } from './site/history'
+import { entryOrigin, keepScroll, nextOrigin, push, type Origin } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
@@ -281,17 +281,17 @@ export default function App() {
     if (v.view === 'MAKE' && !flag('make')) return
     setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
   }
-  // widget page ⇄ boards / ALL: each move is a history entry; `from` records when we came directly from ALL or a board
-  // so the widget page's back button pops back to the exact tab, filters and scroll position (#693)
-  const openWidget = (slug: string, from?: 'all' | 'board') => {
+  // widget page ⇄ boards / ALL: each move is a history entry. A card opened from ALL (or PREV / NEXT from there) keeps
+  // that origin, and its back pill goes back to ALL's entry with its filters and scroll (#693)
+  const openWidget = (slug: string, origin?: Origin) => {
     const q = new URLSearchParams(location.search); q.delete('card')
     for (const k of BROWSE_PARAMS) q.delete(k)
-    push(widgetPath(slug) + (q.size ? `?${q}` : ''), from)
+    push(widgetPath(slug) + (q.size ? `?${q}` : ''), origin)
     setWidget({ key: slug, scope: '', via: 'path' })
   }
-  const openFromAll = (slug: string) => openWidget(slug, 'all')
-  const openSibling = (slug: string) => openWidget(slug)
-  const backFromWidget = () => history.back()
+  const openFromAll = (slug: string) => openWidget(slug, { from: 'all', hops: 1 })
+  const openSibling = (slug: string) => openWidget(slug, nextOrigin())
+  const backFromWidget = () => history.go(-(entryOrigin()?.hops ?? 1))
   const leaveWidget = (id: string, slug?: string) => {
     push(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
     const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false) }

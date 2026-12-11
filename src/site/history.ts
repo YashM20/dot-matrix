@@ -11,11 +11,14 @@
  */
 import { isLeaving, pushUrl, replaceUrl } from './safe-url'
 
-export type NavOrigin = 'all' | 'board'
-type Entry = { sheet?: string; y?: number; from?: NavOrigin }
+/** Where a card page was opened from in this tab (#693): `all` (ALL) or a board's id, and how many entries back that
+ * is (1, plus one per PREV / NEXT). The card page's back pill goes back that far, so ALL keeps its filters and scroll. */
+export type Origin = { from: string; hops: number }
+type Entry = { sheet?: string; y?: number } & Partial<Origin>
 const entry = (): Entry => { const s: unknown = history.state; return s && typeof s === 'object' ? s as Entry : {} }
-/** Where the current entry was opened from in this tab (`all` or `board`), so Back pops cleanly (#693). */
-export const entryFrom = (): NavOrigin | undefined => entry().from
+export const entryOrigin = (): Origin | undefined => { const { from, hops } = entry(); return from && hops ? { from, hops } : undefined }
+/** The origin for a card page opened from this one (PREV / NEXT): the same place, one entry further. */
+export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); return o && { from: o.from, hops: o.hops + 1 } }
 
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
@@ -33,8 +36,8 @@ function saveY(y?: number) {
  * A history entry: the scroll goes into the entry being left, then the new one is pushed. On top of an open sheet's
  * entry it replaces that entry (the sheet closes as the view moves, and Back skips it).
  */
-export function push(to: string, from?: NavOrigin) {
-  const next = from ? { from } : null
+export function push(to: string, origin?: Origin) {
+  const next = origin ? { ...origin } : null
   if (entry().sheet) return replaceUrl(to, next)
   saveY()
   pushUrl(to, next)

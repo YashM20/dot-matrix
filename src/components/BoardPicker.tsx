@@ -31,17 +31,14 @@ export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board:
   const open = groupById(group)
   const root = useRef<HTMLDivElement>(null), ids = useId()
   const groupKey = useRoving({ items: '[role=tab]', pick: true })
-  // phones: bring the selected group and board into the strips (skip on desktop where rows wrap so mount never forces a reflow)
+  // phones: bring the selected group and board into the strips (a no-op where the rows wrap)
   useEffect(() => {
-    if (!window.matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)').matches) return
-    const raf = requestAnimationFrame(() => {
-      for (const el of root.current?.querySelectorAll<HTMLElement>('.selected') ?? []) {
-        const strip = el.closest<HTMLElement>('.board-groups, .board-tabs')
-        if (!strip || strip.scrollWidth <= strip.clientWidth) continue
-        strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: scrollBehavior() })
-      }
-    })
-    return () => cancelAnimationFrame(raf)
+    for (const el of root.current?.querySelectorAll<HTMLElement>('.selected') ?? []) {
+      const strip = el.closest<HTMLElement>('.board-groups, .board-tabs')
+      if (!strip) continue
+      if (strip.scrollWidth <= strip.clientWidth) continue
+      strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: scrollBehavior() })
+    }
   }, [board, group, all])
   return <div className="board-picker" ref={root}>
     <div className="board-groups">

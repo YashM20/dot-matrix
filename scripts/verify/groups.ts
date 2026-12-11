@@ -239,7 +239,7 @@ export const groups: Group[] = [
   { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
   // card page LCP (#617): a cold card page holds the idle-time chunks until its card and text are up
   { name: 'settle', run: async a => (await import('./settle')).settleChecks(a) },
-  // interaction & perceived-speed regressions (#683, #693, #650, #651): catalog palette, sync card open, zero mount reflows
+  // the palette, the shell and a card page open with no board-chunk storm (#683, #693)
   { name: 'interaction-perf', run: async a => (await import('./interaction-perf')).interactionPerfChecks(a) },
   // card page facts (#651): the build's sampled facts on each prebuilt card page, the same metadata either way, time-of-day cards marked
   { name: 'card-meta', ms: 20000, run: async a => (await import('./card-meta')).cardMetaChecks(a) },

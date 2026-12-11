@@ -52,23 +52,17 @@ function Card({ row, tick }: { row: Row; tick: number }) {
   return preset ? <DotWidget type={preset.id} preset={preset} tick={preset.clock ? tick : undefined} enter={ENTER} /> : <Ghost />
 }
 
-/** Slots whose row (CardRow) is built with the first render: covers above the fold on desktop and mobile. */
-const FIRST = 16
-/** Off-screen rows hydrated per idle slice (lightweight closed CardRows keep each slice well under the 50 ms long-task bar). */
-const STEP = 32
-/** How many slots have their row so far: `FIRST`, then `STEP` more on idle slices until `total`. Visible slots (`live`)
- * always get their row immediately even before background hydration reaches them. */
+/** Slots whose row (CardRow) is built with the first render: more than any screen shows above the fold. */
+const FIRST = 24
+/** Rows added per batch after that, one transition each, until every slot has its row. */
+const STEP = 24
+/** How many slots have their row so far: `FIRST`, then `STEP` more after each commit until `total`. A transition
+ * yields to the browser while it renders, and the next batch waits for a new task, so no batch blocks input for long. */
 function useRowLimit(total: number) {
   const [limit, setLimit] = useState(FIRST)
   useEffect(() => {
     if (limit >= total) return
-    const w = window as Window & { requestIdleCallback?: Window['requestIdleCallback'] }
-    const bump = () => startTransition(() => setLimit(l => l + STEP))
-    if (w.requestIdleCallback) {
-      const id = w.requestIdleCallback(bump, { timeout: 80 })
-      return () => w.cancelIdleCallback(id)
-    }
-    const id = window.setTimeout(bump, 16)
+    const id = window.setTimeout(() => startTransition(() => setLimit(l => l + STEP)), 0)
     return () => window.clearTimeout(id)
   }, [limit, total])
   return limit
