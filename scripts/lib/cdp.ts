@@ -31,10 +31,11 @@ const DIST_TYPES: Record<string, string> = {
 }
 const ASSET_EXT = /\.(?:js|mjs|css|png|jpg|jpeg|webp|svg|ico|woff2|wasm|json|map|txt|xml|webmanifest)$/i
 
-/** In-process static server for `dist/` matching `vite preview` (blogRoutes, noApi, SPA fallback). Uses port 0 when `port === 0` or `DOT_EPHEMERAL_PORT=1`. */
-export async function serveDist(port: number): Promise<{ url: string; stop: () => void }> {
-  const root = resolve('dist'), prefix = root + sep
-  if (!existsSync(join(root, 'index.html'))) throw new Error('no dist/: run `npx vite build` first')
+/** In-process static server for `dist/` matching `vite preview` (blogRoutes, noApi, SPA fallback). Uses port 0 when `port === 0` or `DOT_EPHEMERAL_PORT=1`.
+ * `dir` serves another build folder the same way (perf-compare's A/B mode serves two). */
+export async function serveDist(port: number, dir = 'dist'): Promise<{ url: string; stop: () => void }> {
+  const root = resolve(dir), prefix = root + sep
+  if (!existsSync(join(root, 'index.html'))) throw new Error(`no ${dir}/index.html: build the site first`)
   const isFile = (p: string) => { try { return p.startsWith(prefix) && statSync(p).isFile() } catch { return false } }
   const resolveDist = (raw: string): string | null => {
     let path = raw.split('?')[0]

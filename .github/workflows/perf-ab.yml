@@ -1,0 +1,222 @@
+# Paired before/after perf numbers (#701): perf-compare's A/B mode (scripts/site/perf-compare.ts --ab). Two refs are
+# built once each, then every slice job serves both builds side by side and measures them run by run on one runner, so
+# each base/head pair shares the CPU model, the Chrome build and the machine's state. Separate dispatches per branch
+# landed on different CPU models and the ratios measured the runner.
+#
+# The harness (perf-compare, its server, the setup action) comes from the ref this workflow runs from, never from
+# `base` or `head`: an old ref without the harness can still be measured. Only its built site is used.
+#
+#   gh workflow run perf-ab --ref perf/measure-main -f base=main -f head=<branch>
+#
+# Artifacts: perf-ab-<slice> (ab-<slice>.json and .md); the two builds are perf-site-base and perf-site-head (1 day).
+# Compare: download the perf-ab-* artifacts into one folder, then
+#   node scripts/site/perf-compare-table.ts <folder>
+name: perf-ab
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Ref measured as the baseline (branch, tag or sha)'
+        default: main
+      head:
+        description: 'Ref measured against it (branch, tag or sha)'
+        required: true
+      slices:
+        description: 'Comma list of perf-compare slices: menus, open, back, scroll, blog, frames, load-a, load-b'
+        default: 'menus,open,back,scroll,blog,frames,load-a,load-b'
+      runs:
+        description: 'Runs a side (1 to 15); each run measures base and head at 1x and 4x CPU'
+        default: '9'
+  # A dispatch needs a workflow GitHub already knows: one on main, or one that has run. Pushing this file to the
+  # harness branch starts one run that skips every job, so the branch can be dispatched before the file is on main.
+  push:
+    branches: [perf/measure-main]
+    paths: [.github/workflows/perf-ab.yml]
+
+permissions:
+  contents: read
+
+# every dispatch finishes on its own
+concurrency:
+  group: perf-ab-${{ github.run_id }}
+
+env:
+  # Chrome on a runner has no GPU: let WebGL fall back to the software rasterizer, as in probes.yml
+  CHROME_FLAGS: --enable-unsafe-swiftshader
+
+jobs:
+  plan:
+    name: plan
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      slices: ${{ steps.plan.outputs.slices }}
+      runs: ${{ steps.plan.outputs.runs }}
+    steps:
+      - name: Check slices and runs
+        id: plan
+        env:
+          SLICES: ${{ inputs.slices }}
+          RUNS: ${{ inputs.runs }}
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head }}
+        run: |
+          [ -n "$BASE" ] && [ -n "$HEAD" ] || { echo "::error::base and head must both name a ref"; exit 1; }
+          known=" menus open back scroll blog frames load-a load-b "
+          picked=()
+          IFS=',' read -ra asked <<< "$SLICES"
+          for s in "${asked[@]}"; do
+            s=$(echo "$s" | tr -d '[:space:]')
+            [ -z "$s" ] && continue
+            case "$known" in *" $s "*) ;; *) echo "::error::unknown slice '$s' (known:$known)"; exit 1 ;; esac
+            picked+=("$s")
+          done
+          [ ${#picked[@]} -gt 0 ] || { echo "::error::no slices picked"; exit 1; }
+          [[ "$RUNS" =~ ^[0-9]+$ ]] && [ "$RUNS" -ge 1 ] && [ "$RUNS" -le 15 ] || { echo "::error::runs must be 1 to 15 (got '$RUNS')"; exit 1; }
+          slices=$(printf '%s\n' "${picked[@]}" | sort -u | jq -R . | jq -cs .)
+          echo "slices=$slices" >> "$GITHUB_OUTPUT"
+          echo "runs=$RUNS" >> "$GITHUB_OUTPUT"
+          echo "**perf-ab:** base \`$BASE\` vs head \`$HEAD\`, slices $slices, $RUNS runs a side" >> "$GITHUB_STEP_SUMMARY"
+
+  # One build a side, as probes.yml builds (no OG images): the harness at the workspace root for its setup action, the
+  # site in site/ (kept apart so nothing of the harness reaches the site's build, e.g. Tailwind's file scan). dist/ is
+  # cached by commit, so a second dispatch with the same base skips its build.
+  build:
+    name: build ${{ matrix.side }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        side: [base, head]
+    env:
+      SITE_URL: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
+      REF: ${{ matrix.side == 'base' && inputs.base || inputs.head }}
+    steps:
+      - name: Harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REF }}
+          path: site
+          persist-credentials: false
+
+      - name: Commit
+        id: sha
+        working-directory: site
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$REF is $sha"
+
+      - name: Restore dist
+        id: dist
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: site/dist
+          key: perf-ab-dist-v1-${{ steps.sha.outputs.sha }}
+
+      - uses: ./.github/actions/setup
+        if: steps.dist.outputs.cache-hit != 'true'
+        timeout-minutes: 4
+        with:
+          dir: site
+
+      # probes.yml's build; the optional steps are skipped on refs that predate them
+      - name: Build
+        if: steps.dist.outputs.cache-hit != 'true'
+        timeout-minutes: 8
+        working-directory: site
+        run: |
+          SITE_POSTBUILD=0 ./node_modules/.bin/vite build
+          if [ -f scripts/site/postbuild.ts ]; then
+            if grep -q -- '--no-og' scripts/site/postbuild.ts; then ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
+            else ./node_modules/.bin/tsx scripts/site/postbuild.ts; fi
+          fi
+          if [ -f scripts/site/seo.ts ]; then ./node_modules/.bin/tsx scripts/site/seo.ts; fi
+
+      - name: Save dist
+        if: steps.dist.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: site/dist
+          key: perf-ab-dist-v1-${{ steps.sha.outputs.sha }}
+
+      - name: Name the build
+        working-directory: site
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          jq -n --arg ref "$REF" --arg sha "$SHA" '{ref: $ref, sha: $sha}' > perf-ab-site.json
+
+      - name: Upload dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-site-${{ matrix.side }}
+          path: |
+            site/dist
+            site/perf-ab-site.json
+          retention-days: 1
+
+  ab:
+    name: ab ${{ matrix.slice }}
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        slice: ${{ fromJson(needs.plan.outputs.slices) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        timeout-minutes: 4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: perf-site-base
+          path: ab/base
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: perf-site-head
+          path: ab/head
+
+      - name: Name the sides
+        run: |
+          for side in base head; do
+            up=$(echo "$side" | tr a-z A-Z)
+            echo "PC_${up}_REF=$(jq -r .ref "ab/$side/perf-ab-site.json")" >> "$GITHUB_ENV"
+            echo "PC_${up}_SHA=$(jq -r .sha "ab/$side/perf-ab-site.json")" >> "$GITHUB_ENV"
+          done
+          cat /proc/cpuinfo | grep -m1 'model name' || true
+
+      - name: Chrome warm-up
+        run: ./node_modules/.bin/tsx scripts/ci/chrome-warm.ts
+
+      # stops starting runs 3 minutes before the deadline and writes what it has
+      - name: Measure
+        timeout-minutes: 24
+        env:
+          SLICE: ${{ matrix.slice }}
+          RUNS: ${{ needs.plan.outputs.runs }}
+          DOT_PROBE_DEADLINE_S: '1380'
+        run: ./node_modules/.bin/tsx scripts/site/perf-compare.ts --ab ab/base/dist ab/head/dist --only "$SLICE" --runs "$RUNS"
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-ab-${{ matrix.slice }}
+          path: .snapshots/perf-compare
+          # .snapshots is a dot folder: upload-artifact skips hidden files unless asked
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore

@@ -25,16 +25,27 @@
  *
  *   pnpm exec tsx scripts/site/perf-compare.ts <base url> --only menus [--runs 9] [--rates 1,4]
  * Output: .snapshots/perf-compare/<slice>.json and .md, and the table in the job summary.
+ *
+ * A/B mode (`perf-compare/ab.ts`, .github/workflows/perf-ab.yml): two built sites, served here on ports 4318 and 4319
+ * with the probes' own static server, measured in turn on one runner. Run i measures base then head at each rate, head
+ * first on odd i; the frames slice takes its windows in 3 blocks, alternating the same way. One JSON for both sides.
+ *   pnpm exec tsx scripts/site/perf-compare.ts --ab <base dist> <head dist> --only menus [--runs 9]
+ * Output: .snapshots/perf-compare/ab-<slice>.json and .md. Sides are named by $PC_BASE_REF/_SHA and $PC_HEAD_REF/_SHA.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { findChrome, launch, sleep, type Page } from '../lib/cdp'
+import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
+import { sideOf, writeAb, type Side } from './perf-compare/ab'
 import { BACK_BTN, blocking, CARD_DRAWN, cls, HELP_BTN, HELP_OPEN, INIT, LIST_SHOWN, openLink, PALETTE_BTN, PALETTE_OPEN, tasksIn } from './perf-compare/page'
 import { Report } from './perf-compare/report'
 
 const argv = process.argv.slice(2)
-const BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 const opt = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d }
+const abAt = argv.indexOf('--ab'), AB = abAt >= 0 ? [argv[abAt + 1], argv[abAt + 2]] : null
+if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare: --ab <base dist> <head dist>'); process.exit(2) }
+/** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
+let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
+let DIST = 'dist'
 const SLICES = ['menus', 'open', 'back', 'scroll', 'blog', 'frames', 'load-a', 'load-b'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
@@ -43,13 +54,14 @@ if (!only.length || bad.length) { console.error(`perf-compare: --only one or mor
 const RUNS = Math.max(1, Number(opt('runs', '9')) || 9)
 const RATES = opt('rates', '1,4').split(',').map(Number).filter(r => r >= 1)
 const W = 1280, H = 800
-/** Stop starting runs this long before the probe's deadline, so the JSON of the runs done is always written. */
+/** Stop starting runs this long before the probe's deadline, so the JSON of the runs done is always written (an A/B run
+ * of a slice is one side's run twice over, and can take over a minute at 4×). */
 const deadlineS = Number(process.env.DOT_PROBE_DEADLINE_S) || 0
-const stopAt = deadlineS > 0 ? performance.now() + (deadlineS - 60) * 1000 : Infinity
+const stopAt = deadlineS > 0 ? performance.now() + (deadlineS - (AB ? 180 : 60)) * 1000 : Infinity
 
 if (!findChrome()) { console.log('perf-compare: no Chrome found (set $CHROME): skipped'); process.exit(0) }
 
-const report = new Report(only.join('+'), RUNS, RATES)
+let report = new Report(only.join('+'), RUNS, RATES)
 const q = JSON.stringify
 
 /** A first-visit page at `rate`, with the in-page watcher and the script fetch log. */
@@ -71,7 +83,7 @@ function jsKB(scripts: { url: string; at: number; bytes: number }[], from: numbe
   let raw = 0, gz = 0
   for (const s of scripts.filter(x => x.at >= from)) {
     raw += s.bytes
-    const file = `dist${new URL(s.url).pathname}`
+    const file = `${DIST}${new URL(s.url).pathname}`
     if (!gzCache.has(file)) gzCache.set(file, existsSync(file) ? gzipSync(readFileSync(file)).length : s.bytes)
     gz += gzCache.get(file)!
   }
@@ -263,8 +275,8 @@ async function blog(rate: number) {
   } finally { await p.close() }
 }
 
-/** (g): one page a card and rate, `RUNS` windows of 3 s. */
-async function frames(rate: number, id: string, runs: number) {
+/** (g): one page a card and rate, `runs` windows of 3 s, numbered from `pair`. */
+async function frames(rate: number, id: string, runs: number, pair = 0) {
   const { p } = await fresh(rate)
   try {
     await p.cdp('Performance.enable')
@@ -272,6 +284,7 @@ async function frames(rate: number, id: string, runs: number) {
     await sleep(1000)
     const metric = async () => Object.fromEntries(((await p.cdp('Performance.getMetrics')).result?.metrics ?? []).map((m: { name: string; value: number }) => [m.name, m.value]))
     for (let i = 0; i < runs && performance.now() < stopAt; i++) {
+      report.pair = pair + i
       const m0 = await metric()
       await p.js(`(__pc.work = [], ${REC_START})`)
       await sleep(3000)
@@ -317,24 +330,64 @@ const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>>
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }
 
+// one side (a URL) or two (A/B: both builds served here); `order(i)` flips them on odd runs
+const servers = AB ? await Promise.all(AB.map((dir, k) => serveDist(4318 + k, dir))) : []
+const sides: (Side & { url: string })[] = AB
+  ? AB.map((dir, k) => ({ ...sideOf(k ? 'head' : 'base', dir, new Report(only.join('+'), RUNS, RATES)), url: servers[k].url }))
+  : [{ name: 'base', ref: '', sha: '', dir: 'dist', report, url: BASE }]
+const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; report = s.report }
+const order = (i: number) => (i % 2 ? [...sides].reverse() : sides)
+const BLOCKS = Math.min(3, RUNS)
+
+/** A/B: one unrecorded first visit to each side, so neither pays for Chrome's cold start or a cold disk in run 0. */
+async function warm() {
+  for (const s of sides) {
+    measure(s); report = new Report('warm', 1, [1])
+    try {
+      const { p } = await fresh(1)
+      try { await p.cdp('Page.navigate', { url: BASE }); await p.waitFor(`document.readyState === 'complete'`, 30_000) } finally { await p.close() }
+    } catch (e) { console.log(`perf-compare: warm-up of ${s.name} failed (${(e as Error).message.split('\n')[0]}); measuring anyway`) }
+  }
+}
+
 let truncated = false
 try {
+  if (AB) await warm()
   for (const slice of only) {
     if (slice === 'frames') {
-      for (const id of ['ui-loaders', 'pond-koi', 'pond-murmur']) for (const rate of RATES) await frames(rate, id, RUNS)
+      for (const id of ['ui-loaders', 'pond-koi', 'pond-murmur']) for (const rate of RATES) {
+        if (!AB) { await frames(rate, id, RUNS); continue }
+        const per = Math.ceil(RUNS / BLOCKS)
+        for (let b = 0; b * per < RUNS; b++) for (const s of order(b)) {
+          if (performance.now() > stopAt) { truncated = true; continue }
+          measure(s); await frames(rate, id, Math.min(per, RUNS - b * per), b * per)
+        }
+      }
+      if (truncated) for (const x of sides) x.report.notes.push('frames: stopped early to stay inside the deadline')
       continue
     }
-    for (let i = 0; i < RUNS; i++) {
-      if (performance.now() > stopAt) { truncated = true; report.notes.push(`${slice}: stopped after ${i} runs to stay inside the deadline`); break }
-      for (const rate of RATES) await RUNNERS[slice](rate)
+    runs: for (let i = 0; i < RUNS; i++) {
+      for (const rate of RATES) for (const s of order(i)) {
+        if (performance.now() > stopAt) { truncated = true; for (const x of sides) x.report.notes.push(`${slice}: stopped in run ${i + 1} of ${RUNS} to stay inside the deadline`); break runs }
+        measure(s); report.pair = i; await RUNNERS[slice](rate)
+      }
       console.log(`perf-compare ${slice}: run ${i + 1}/${RUNS}`)
     }
   }
 } catch (e) {
   report.errors.push(`probe: ${(e as Error).message.split('\n')[0]}`)
 } finally {
-  const file = report.write(truncated || performance.now() > stopAt)
-  process.stdout.write(report.markdown())
-  console.log(`perf-compare: wrote ${file}`)
+  const late = truncated || performance.now() > stopAt
+  if (AB) {
+    const { file, md } = writeAb(sides[0], sides[1], only.join('+'), late)
+    process.stdout.write(md)
+    console.log(`perf-compare: wrote ${file}`)
+  } else {
+    const file = report.write(late)
+    process.stdout.write(report.markdown())
+    console.log(`perf-compare: wrote ${file}`)
+  }
+  for (const s of servers) s.stop()
 }
-if (report.errors.length) { console.error(`perf-compare: ${report.errors.length} page error(s)`); process.exit(1) }
+const errors = sides.reduce((n, s) => n + s.report.errors.length, 0)
+if (errors) { console.error(`perf-compare: ${errors} page error(s)`); process.exit(1) }

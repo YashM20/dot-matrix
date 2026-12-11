@@ -1,2 +1,2 @@
 visitor: none
-engineering: scripts/site/perf-compare.ts measures menus, card opens, back to ALL, scroll, the blog, card frames and page loads at 1x and 4x CPU as on-demand CI probes, and scripts/site/perf-compare-table.ts compares two runs (#701).
+engineering: scripts/site/perf-compare.ts measures menus, card opens, back to ALL, scroll, the blog, card frames and page loads at 1x and 4x CPU as on-demand CI probes, and scripts/site/perf-compare-table.ts compares two runs (#701). An A/B mode (.github/workflows/perf-ab.yml, perf-compare --ab) measures two builds run by run on one runner, and the table adds a per-pair ratio with its p25 to p75.
