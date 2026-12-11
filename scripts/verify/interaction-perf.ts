@@ -118,7 +118,13 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: dock-help warms immediately on pointer/focus without 60 ms intent dwell', !/intent\s*\(\s*loadHelp/.test(cmd))
   assert('interaction: ThemeButton avoids React.lazy/Suspense fallback throttle', !/\blazy\s*\(/.test(themeBtn) && !/<Suspense\b/.test(themeBtn))
   assert('interaction: tools.css has no global html:has() modal watcher', !/html:has\(/.test(toolsCss))
-  assert('interaction: Browse.css display-locks far off-screen slots', /\.browse-item--far\s*\{[^}]*content-visibility:\s*auto/.test(browseCss))
+  assert('interaction: Browse.css display-locks the row of far off-screen slots', /\.browse-item--far\s*>\s*\.dot-card-row\s*\{[^}]*content-visibility:\s*auto/.test(browseCss))
+  // the slot itself keeps its real size: a guessed placeholder height squashed the ghost's square and changed the page's
+  // length (layout probe square:home and covered:home at 390, 1280 and 1920, #683)
+  assert('interaction: far slots themselves are not size-contained', !/\.browse-item--far\s*\{[^}]*(content-visibility|contain)/.test(browseCss))
+  // locking the row moves nothing only while every plain `.dot-card-row` rule fixes its height in px
+  const rowRules = [...readFileSync('src/components/CardRow.css', 'utf8').matchAll(/(?:^|[{};])\s*\.dot-card-row\s*\{([^}]*)\}/g)].map(m => m[1])
+  assert('interaction: the card row has a fixed height wherever it is set', rowRules.length >= 2 && rowRules.every(b => /(^|[\s;])height:\s*\d+px/.test(b)), `${rowRules.length} rule(s)`)
 }
 
 export async function interactionPerfChecks(assert: Assert) {
