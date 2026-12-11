@@ -89,7 +89,7 @@ function listen() {
 }
 
 const INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-let stopHold = () => {}, swapping = () => false
+let stopHold = () => {}, swapping = () => false, step: (() => boolean) | undefined
 /**
  * Scrolls to `y` and holds it while the view mounts: each frame, once the old view has left (`swapping`) and the page
  * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types.
@@ -106,20 +106,35 @@ function hold(y: number) {
     holding = false
     lastY = scrollY
     stopHold = () => {}
+    step = undefined
+  }
+  /** One step of the hold: scrolls to `y` if it can; true once the page sits there. */
+  const go = () => {
+    const max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
+    if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
+    return !busy && Math.abs(scrollY - y) <= 1
   }
   const tick = () => {
-    const now = performance.now(), max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
-    if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
-    const there = !busy && Math.abs(scrollY - y) <= 1
+    const now = performance.now(), there = go()
     if (!there) since = -1; else if (since < 0) since = now
     if ((since >= 0 && now - since >= SETTLE) || now - t0 >= MAX) return stop()
     raf = requestAnimationFrame(tick)
   }
   for (const t of INPUT) addEventListener(t, stop, { capture: true, passive: true })
   stopHold = stop
+  step = go
   // from the next frame: by then the app has rendered the popped entry (and marked a view swap)
   raf = requestAnimationFrame(tick)
 }
+
+/**
+ * Back or Forward is putting an entry's scroll back: `restoreScroll` takes that step now instead of on the next frame,
+ * and says whether a hold is on (true even while the page is still too short; the hold keeps trying). A view
+ * transition calls it right after its update (./viewTransition.ts): the browser runs no frame while the update callback
+ * waits, and the new view would otherwise be shown, and snapshotted, at the old page's scroll (#693). The card page on
+ * a wide screen fits the window, so that scroll is 0.
+ */
+export const restoreScroll = (): boolean => { if (!step) return false; step(); return true }
 
 /**
  * The app keeps its own scroll per entry (above); a reload or a return from another page puts this entry's back.
