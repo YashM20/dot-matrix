@@ -85,7 +85,7 @@ interface SlotProps {
  * slots it changes. */
 const Slot = memo(function Slot({ row: r, live, full, tick, slot, onBoard, onOpen, cardPath }: SlotProps) {
   const go = (e: MouseEvent, run: () => void) => { if (!plain(e)) return; e.preventDefault(); run() }
-  return <li className="browse-item" data-slot={r.slug} ref={slot(r.slug)}>
+  return <li className={live ? 'browse-item' : 'browse-item browse-item--far'} data-slot={r.slug} ref={slot(r.slug)}>
     {live ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} /></Suspense></LoadBoundary> : <Ghost />}
     {full
       ? <CardRow id={r.slug} name={r.name} href={cardPath(r.slug)} onOpen={onOpen}

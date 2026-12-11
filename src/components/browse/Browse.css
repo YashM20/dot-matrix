@@ -105,6 +105,14 @@
   container: card slot / inline-size
 }
 
+/* far-offscreen slots (outside useWindow's ±100% margin): display-locked so whole-document style changes
+   (modal dialog inertness, scroll lock, theme switches) skip off-screen card rows and container queries,
+   while live near-screen slots stay visible so MORE menus and tooltips never clip (#683). */
+.browse-item--far {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 380px
+}
+
 .browse-item > .dot-card {
   width: 100%
 }

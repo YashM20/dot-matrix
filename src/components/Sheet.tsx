@@ -15,11 +15,11 @@ import { useModal } from './Modal'
  * entry, so Back closes it (src/site/history.ts, #38).
  */
 export function Sheet({ label, onClose, children, className = '' }: { label: string; onClose: () => void; children: ReactNode; className?: string }) {
+  // lock scroll before useModal calls showModal() so both root style changes batch into one pass (#683)
+  useLayoutEffect(() => lockScroll({ scrim: true }), [])
   const ref = useModal(onClose), close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => sheetEntry(() => close.current()), [])
-  // the shared lock; `scrim`: the scrollbar's room beside the page dims with it
-  useLayoutEffect(() => lockScroll({ scrim: true }), [])
   useEffect(() => {
     const d = ref.current
     if (!d) return
@@ -27,14 +27,18 @@ export function Sheet({ label, onClose, children, className = '' }: { label: str
     const sel = d.querySelector<HTMLElement>('[data-sheet-focus]')
     if (sel) { sel.focus({ preventScroll: true }); sel.scrollIntoView({ block: 'center' }) }
     // it arrives by scrolling from the closed stop to the open one (after scrollIntoView, which may have moved the
-    // dialog too): no transform, so the snap geometry never moves; at once under reduced motion
+    // dialog too): no transform, so the snap geometry never moves; at once under reduced motion, or on the next
+    // frame so reading scrollHeight doesn't force layout before the opening frame paints (#683)
     const end = () => d.scrollHeight - d.clientHeight
-    let armed = false
+    let armed = false, raf = 0
     if (reducedMotion()) { d.scrollTop = end(); armed = true }
-    else { d.scrollTop = 0; d.scrollTo({ top: end(), behavior: 'smooth' }) }
+    else {
+      if (sel) d.scrollTop = 0
+      raf = requestAnimationFrame(() => { raf = 0; d.scrollTo({ top: end(), behavior: 'smooth' }) })
+    }
     const onScroll = () => { if (!armed) armed = d.scrollTop >= end() - 2; else if (d.scrollTop < 2) close.current() }
     d.addEventListener('scroll', onScroll, { passive: true })
-    return () => d.removeEventListener('scroll', onScroll)
+    return () => { cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
   }, [ref])
   return <dialog ref={ref} className={`sheet ${className}`} aria-label={label}
     onClick={e => { if (e.target === e.currentTarget) onClose() }}>

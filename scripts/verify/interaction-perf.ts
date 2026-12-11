@@ -2,11 +2,124 @@
  * The palette, the shell and a card open without loading every board chunk (#683, #693), for `pnpm verify`.
  * On its own: `node_modules/.bin/tsx scripts/verify/interaction-perf.ts`.
  */
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { boardOfCard, cardBoardOf, paletteItems } from '../../src/components/palette/api'
+import { boardOfCard, cardBoardOf, PALETTE_GROUP_ORDER, paletteItems, sortedPaletteItems } from '../../src/components/palette/api'
+import { warmComponent } from '../../src/hooks/warmComponent'
+import { flag, setFlag } from '../../src/site/flags'
+import { lockScroll } from '../../src/site/scroll-lock'
 import { catalog } from '../../src/widgets/catalog'
 import { boardIds, cachedBoard, findPreset, loadBoard } from '../../src/widgets/manifest'
 import { checker, type Assert } from '../lib/check'
+
+async function checkWarmComponent(assert: Assert) {
+  let loads = 0
+  const Dummy = () => null
+  const ok = warmComponent(async () => { loads++; return Dummy })
+  assert('interaction: warmComponent starts null before warming', ok.get() === null)
+  const [a, b] = await Promise.all([ok.warm(), ok.warm()])
+  assert('interaction: warmComponent deduplicates concurrent loads and caches synchronously', a === Dummy && b === Dummy && ok.get() === Dummy && loads === 1, `loads=${loads}`)
+
+  let tries = 0
+  const flaky = warmComponent(async () => {
+    tries++
+    if (tries === 1) throw new Error('offline')
+    return Dummy
+  })
+  let threw = false
+  try { await flaky.warm() } catch { threw = true }
+  const recovered = await flaky.warm()
+  assert('interaction: warmComponent clears failed load so next open retries', threw && recovered === Dummy && flaky.get() === Dummy && tries === 2, `tries=${tries}`)
+}
+
+function checkSortedPaletteCache(assert: Assert) {
+  for (const [hovered, pro] of [[undefined, false], [undefined, true], ['timer', false], ['timer', true]] as const) {
+    const expected = paletteItems(hovered, pro)
+      .filter(item => pro || !item.pro)
+      .map((item, i) => ({ item, i }))
+      .sort((a, b) => PALETTE_GROUP_ORDER[a.item.group] - PALETTE_GROUP_ORDER[b.item.group] || a.i - b.i)
+      .map(x => x.item)
+    const got = sortedPaletteItems(hovered, pro)
+    const same = got.length === expected.length && got.every((it, i) => it.id === expected[i].id && it.text === expected[i].text && it.group === expected[i].group)
+    assert(`interaction: sortedPaletteItems(${hovered ?? 'none'}, pro=${pro}) matches unsorted reference`, same, `${got.length} vs ${expected.length}`)
+  }
+  const first = sortedPaletteItems(undefined, false)
+  const second = sortedPaletteItems(undefined, false)
+  assert('interaction: sortedPaletteItems caches the default sorted list across opens', first === second)
+
+  const wasSplit = flag('split')
+  setFlag('split', !wasSplit)
+  try {
+    const flipped = sortedPaletteItems(undefined, false)
+    assert('interaction: sortedPaletteItems invalidates when a release flag changes', flipped !== first)
+  } finally {
+    setFlag('split', wasSplit)
+  }
+}
+
+function checkScrollLockNoReflow(assert: Assert) {
+  const g = globalThis as unknown as Record<string, unknown>
+  const prevDoc = g.document, prevInner = g.innerWidth, prevCss = g.CSS, prevGcs = g.getComputedStyle
+  let rects = 0, appends = 0
+  const attrs = new Map<string, string>()
+  const rootStyle: Record<string, string> = {}
+  let bodyWidth = 1280
+  const root = {
+    dataset: { scheme: 'dark', contrast: '' },
+    style: rootStyle,
+    setAttribute(k: string, v: string) { attrs.set(k, v) },
+    removeAttribute(k: string) { attrs.delete(k) },
+  }
+  g.document = {
+    documentElement: root,
+    body: {
+      getBoundingClientRect() { rects++; return { width: bodyWidth } },
+      append() { appends++ },
+    },
+    createElement() { return { style: {}, remove() {} } },
+  }
+  g.CSS = { supports: () => true }
+  g.getComputedStyle = (el: unknown) => el === root
+    ? { getPropertyValue: (p: string) => (p === '--scrim' ? 'rgba(0, 0, 0, 0.55)' : '') }
+    : { backgroundColor: 'rgb(7, 8, 9)' }
+  try {
+    // 1) overlay scrollbar / headless (gutter = 0): one width read, zero post-attribute reflow, zero body append
+    g.innerWidth = 1280; bodyWidth = 1280; rects = 0; appends = 0
+    const u1 = lockScroll({ scrim: true })
+    assert('interaction: scroll-lock with no scrollbar skips post-lock reflow and body probe', rects === 1 && appends === 0 && attrs.has('data-scroll-lock') && !rootStyle.backgroundColor, `rects=${rects} appends=${appends}`)
+    u1()
+
+    // 2) classic desktop scrollbar where scrollbar-gutter: stable holds: caches dropsGutter=false so warm open does 1 read and tints root without appending a probe node
+    g.innerWidth = 1280; bodyWidth = 1265; rects = 0; appends = 0
+    const u2 = lockScroll({ scrim: true })
+    const coldRects = rects, coldTint = rootStyle.backgroundColor
+    u2()
+    rects = 0; appends = 0
+    const u3 = lockScroll({ scrim: true })
+    assert('interaction: scroll-lock with stable gutter skips post-lock reflow on warm opens and blends --scrim without body DOM mutation',
+      coldRects === 2 && rects === 1 && appends === 0 && coldTint === 'rgb(3, 4, 4)' && rootStyle.backgroundColor === 'rgb(3, 4, 4)',
+      `coldRects=${coldRects} warmRects=${rects} appends=${appends} tint=${rootStyle.backgroundColor}`)
+    u3()
+    assert('interaction: scroll-lock restores root styles on release', !attrs.has('data-scroll-lock') && rootStyle.backgroundColor === '')
+  } finally {
+    if (prevDoc === undefined) delete g.document; else g.document = prevDoc
+    if (prevInner === undefined) delete g.innerWidth; else g.innerWidth = prevInner
+    if (prevCss === undefined) delete g.CSS; else g.CSS = prevCss
+    if (prevGcs === undefined) delete g.getComputedStyle; else g.getComputedStyle = prevGcs
+  }
+}
+
+function checkMenuSourceInvariants(assert: Assert) {
+  const cmd = readFileSync('src/components/palette/CommandLayer.tsx', 'utf8')
+  const themeBtn = readFileSync('src/components/theme/ThemeButton.tsx', 'utf8')
+  const toolsCss = readFileSync('src/site/mobile/tools.css', 'utf8')
+  const browseCss = readFileSync('src/components/browse/Browse.css', 'utf8')
+  assert('interaction: CommandLayer avoids React.lazy/Suspense fallback throttle on its panels', !/\blazy\s*\(/.test(cmd) && !/<Suspense\b/.test(cmd))
+  assert('interaction: dock-help warms immediately on pointer/focus without 60 ms intent dwell', !/intent\s*\(\s*loadHelp/.test(cmd))
+  assert('interaction: ThemeButton avoids React.lazy/Suspense fallback throttle', !/\blazy\s*\(/.test(themeBtn) && !/<Suspense\b/.test(themeBtn))
+  assert('interaction: tools.css has no global html:has() modal watcher', !/html:has\(/.test(toolsCss))
+  assert('interaction: Browse.css display-locks far off-screen slots', /\.browse-item--far\s*\{[^}]*content-visibility:\s*auto/.test(browseCss))
+}
 
 export async function interactionPerfChecks(assert: Assert) {
   // the palette's cards come from the static catalog: every card, and no board chunk loaded to list them
@@ -30,6 +143,12 @@ export async function interactionPerfChecks(assert: Assert) {
   const found = await findPreset('timer')
   const now = boardIds.filter(id => cachedBoard(id)).sort()
   assert('interaction: findPreset loads the one board its card is on', found?.id === 'timer' && now.join() === ['components', 'henry'].sort().join(), now.join(', '))
+
+  // #683 menu open latency invariants: no Suspense fallback throttle, cached palette index, zero-reflow scroll lock, no html:has()
+  await checkWarmComponent(assert)
+  checkSortedPaletteCache(assert)
+  checkScrollLockNoReflow(assert)
+  checkMenuSourceInvariants(assert)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

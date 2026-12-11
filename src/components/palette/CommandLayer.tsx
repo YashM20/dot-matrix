@@ -6,8 +6,9 @@
  * fps meter and the boss fight. Every shortcut ignores keys typed into inputs and editors. X-ray (the keys, the dock
  * button, the TOOLS tile, the card's ⓘ and the inspector) only exists while the `xray` flag is on (src/site/flags.ts).
  */
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { warmComponent } from '../../hooks/warmComponent'
 import { getSkin, setSkin as setDisplaySkin } from '../skins/store'
 import { ringHeader } from '../dotRing'
 import { findPreset } from '../../widgets/manifest'
@@ -20,8 +21,7 @@ import { widgetPath } from '../../site/routes'
 import { BROWSE_PARAMS } from '../../site/browse'
 import { assign } from '../../site/safe-url'
 import { push } from '../../site/history'
-import { intent } from '../../site/prefetch'
-import { boardOfCard, type CommandApi } from './api'
+import { boardOfCard, warmPaletteItems, type CommandApi } from './api'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
 import { Modal } from '../Modal'
@@ -41,17 +41,21 @@ import { HelpIcon, SearchIcon } from '../icons'
 import { ProSwitch } from './ProSwitch'
 import type { WallStart } from '../wallpaper/WallpaperMaker'
 
-// the panels load on first use: first-load JS stays inside the site budget. X-ray's are left out of a build with
-// VITE_FLAG_XRAY=kill (the test stays inline at each import so the bundler sees a constant)
-const loadPalette = () => import('./Palette')
-const loadShell = () => import('./Shell')
-const loadHelp = () => import('./HelpSheet')
-const Inspector = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : lazy(() => import('../xray/Inspector').then(m => ({ default: m.Inspector })))
-const Palette = lazy(() => loadPalette().then(m => ({ default: m.Palette })))
-const Shell = lazy(() => loadShell().then(m => ({ default: m.Shell })))
-const HelpSheet = lazy(() => loadHelp().then(m => ({ default: m.HelpSheet })))
+// the panels load on first use via direct module cache (no React.lazy / Suspense fallback throttle, #683): first-load
+// JS stays inside the site budget. X-ray's is left out of a build with VITE_FLAG_XRAY=kill (inline test for bundler)
+const inspectorPanel = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : warmComponent(() => import('../xray/Inspector').then(m => m.Inspector))
+const palettePanel = warmComponent(() => import('./Palette').then(m => { warmPaletteItems(); return m.Palette }))
+const shellPanel = warmComponent(() => import('./Shell').then(m => m.Shell))
+const helpPanel = warmComponent(() => import('./HelpSheet').then(m => m.HelpSheet))
 // WALLPAPER (#133): a card's "Make wallpaper" and the palette row
-const WallpaperMaker = lazy(() => import('../wallpaper/WallpaperMaker').then(m => ({ default: m.WallpaperMaker })))
+const wallPanel = warmComponent(() => import('../wallpaper/WallpaperMaker').then(m => m.WallpaperMaker))
+const Inspector = inspectorPanel?.Component ?? null
+const Palette = palettePanel.Component
+const Shell = shellPanel.Component
+const HelpSheet = helpPanel.Component
+const WallpaperMaker = wallPanel.Component
+const warmHelp = () => { void helpPanel.warm().catch(() => {}) }
+const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp, onPointerDown: warmHelp }
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
 const editable = (t: EventTarget | null) => {
@@ -173,10 +177,10 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // the header's dotted pills: their ring code loads with this layer, not on first load (src/components/dotRing.ts)
   useEffect(ringHeader, [])
 
-  // the layer itself mounts once the page is idle: warm the palette / shell chunks now, so a ⌘K followed by
-  // quick typing finds the input already there instead of dropping the first keystrokes into the page. Help loads on
-  // intent (its button's hover, focus or press): a first load fetches no chunk nobody asked for (mobile-core)
-  useEffect(() => { void loadPalette(); void loadShell() }, [])
+  // the layer itself mounts once the page is idle: warm the palette / shell chunks (and the palette's cached index) now,
+  // so a ⌘K or click renders synchronously on frame 1. Help loads on intent (pointerenter, focus or pointerdown on its
+  // button, with no 60 ms dwell): a first load fetches no chunk nobody asked for (mobile-core, #683)
+  useEffect(() => { void palettePanel.warm().catch(() => {}); void shellPanel.warm().catch(() => {}) }, [])
   // X-ray on: warm the card overlay too, so the first X finds it loaded; X-ray switched off: nothing stays lit
   useEffect(() => {
     if (import.meta.env.VITE_FLAG_XRAY !== 'kill' && xray) void import('../xray/XRayOverlay')
@@ -363,21 +367,21 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   }, [api, togglePalette])
 
   return <>
-    {xray && anyXray && Inspector && <Suspense fallback={null}><Inspector onRemix={(id, data) => api.remix(id, data)} onStudio={id => api.studio(id)} onCopyLink={id => void api.copyLink(id)} /></Suspense>}
+    {xray && anyXray && Inspector && <Inspector onRemix={(id, data) => api.remix(id, data)} onStudio={id => api.studio(id)} onCopyLink={id => void api.copyLink(id)} />}
     <TimeMachine />
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
       <button onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
-      <button type="button" className="dock-help" {...intent(loadHelp)} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
+      <button type="button" className="dock-help" {...HELP_WARM} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
     </div>)}
     {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
     {fpsHud && <FpsHud />}
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
-    {palette && <Suspense fallback={null}><Palette api={api} hoveredCard={paletteHover} onClose={() => setPalette(false)} /></Suspense>}
-    {shell && <Suspense fallback={null}><Shell api={api} onClose={() => setShell(false)} /></Suspense>}
-    {help && <Suspense fallback={null}><HelpSheet onClose={() => setHelp(false)} /></Suspense>}
-    {wall && <Suspense fallback={null}><WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} /></Suspense>}
+    {palette && <Palette api={api} hoveredCard={paletteHover} onClose={() => setPalette(false)} />}
+    {shell && <Shell api={api} onClose={() => setShell(false)} />}
+    {help && <HelpSheet onClose={() => setHelp(false)} />}
+    {wall && <WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} />}
     {boss && <Modal className="pal-boss" aria-label="Boss fight: Level 07, the queen" onClose={() => setBoss(false)}>
       <div className="pal-boss-card">
         <p className="pal-boss-title">↑↑↓↓←→←→BA · LEVEL 07 · THE QUEEN</p>

@@ -106,8 +106,8 @@
   opacity: 1
 }
 
-/* one blur at a time: while a sheet or the palette is up, the bars under its scrim stop blurring */
-html:has(.sheet[open], .pal-backdrop) :is(.topbar, .tabbar) {
+/* one blur at a time: while a sheet or the palette is up, the bars under its scrim stop blurring (Modal.tsx, #683) */
+:is(.topbar, .tabbar)[data-under-layer] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important
 }

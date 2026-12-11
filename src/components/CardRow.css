@@ -88,7 +88,7 @@
 }
 
 /* ALL: a middle dot between the name and its board */
-.dot-card-row-name:has(+ a)::after {
+.dot-card-row-name--meta::after {
   content: " ·"
 }
 

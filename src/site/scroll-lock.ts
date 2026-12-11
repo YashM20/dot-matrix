@@ -10,20 +10,30 @@
  * release works once.
  */
 let holds = 0
+/** Cached once a classic scrollbar is seen: false when `scrollbar-gutter: stable` holds under `overflow: hidden`. */
+let dropsGutter: boolean | null = null
+let cachedTintKey = '', cachedTint: string | null = null
 
 const pageWidth = () => document.body.getBoundingClientRect().width
 const channels = (css: string) => /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/.exec(css)?.slice(1).map((v, i) => (v === undefined ? (i === 3 ? 1 : 0) : Number(v)))
 
-/** The scrim (`--scrim`) over the page's colour, opaque; null when it can't be read. */
-function dimmed(): string | null {
-  const probe = document.createElement('i')
-  probe.style.color = 'var(--scrim)'
-  document.body.append(probe)
-  const s = channels(getComputedStyle(probe).color), b = channels(getComputedStyle(document.body).backgroundColor)
-  probe.remove()
-  if (!s || !b) return null
+/** The scrim (`--scrim`) over the page's colour, opaque; null when it can't be read. Cached per scheme/contrast (#683). */
+function dimmed(root: HTMLElement): string | null {
+  const key = `${root.dataset.scheme ?? ''}|${root.dataset.contrast ?? ''}`
+  if (key === cachedTintKey) return cachedTint
+  let s = channels(getComputedStyle(root).getPropertyValue('--scrim'))
+  if (!s) {
+    const probe = document.createElement('i')
+    probe.style.color = 'var(--scrim)'
+    document.body.append(probe)
+    s = channels(getComputedStyle(probe).color)
+    probe.remove()
+  }
+  const b = channels(getComputedStyle(document.body).backgroundColor)
+  cachedTintKey = key
+  if (!s || !b) return (cachedTint = null)
   const a = s[3]
-  return `rgb(${[0, 1, 2].map(i => Math.round(s[i] * a + b[i] * (1 - a))).join(', ')})`
+  return (cachedTint = `rgb(${[0, 1, 2].map(i => Math.round(s[i] * a + b[i] * (1 - a))).join(', ')})`)
 }
 
 /** No scrim shows under reduced motion where the sheet's scrim rides a scroll timeline (src/site/mobile/sheet.css). */
@@ -31,15 +41,23 @@ const scrimShows = () => !(document.documentElement.dataset.motion === 'reduce' 
 
 export function lockScroll({ scrim = false }: { scrim?: boolean } = {}): () => void {
   const root = document.documentElement
+  let gutter = 0
   if (holds++ === 0) {
     const was = pageWidth()
+    gutter = innerWidth - was
     root.setAttribute('data-scroll-lock', '')
-    // a browser that drops the gutter under `overflow: hidden` widens the page: give that room back on the root
-    const grew = pageWidth() - was
-    if (grew > 0) root.style.paddingInlineEnd = `${grew}px`
+    // Only check for a dropped gutter when a classic scrollbar is present and this browser hasn't already proven
+    // `scrollbar-gutter: stable` holds under `overflow: hidden` (#576, #683).
+    if (gutter > 0 && dropsGutter !== false) {
+      const grew = pageWidth() - was
+      dropsGutter = grew > 0
+      if (grew > 0) root.style.paddingInlineEnd = `${grew}px`
+    }
+  } else if (scrim) {
+    gutter = innerWidth - pageWidth()
   }
   // the room beside the page (none with overlay scrollbars, as on phones) takes the scrim's colour
-  const tint = scrim && innerWidth - pageWidth() > 0 && scrimShows() ? dimmed() : null
+  const tint = scrim && gutter > 0 && scrimShows() ? dimmed(root) : null
   if (tint) root.style.backgroundColor = tint
   let held = true
   return () => {
