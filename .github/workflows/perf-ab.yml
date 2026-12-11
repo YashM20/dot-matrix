@@ -28,6 +28,9 @@ on:
       runs:
         description: 'Runs a side (1 to 15); each run measures base and head at 1x and 4x CPU'
         default: '9'
+      frame_cards:
+        description: 'Comma list of card ids the frames slice times (each on /widget/<id>/)'
+        default: 'ui-loaders,pond-koi,pond-murmur'
   # A dispatch needs a workflow GitHub already knows: one on main, or one that has run. Pushing this file to the
   # harness branch starts one run that skips every job, so the branch can be dispatched before the file is on main.
   push:
@@ -208,6 +211,7 @@ jobs:
           SLICE: ${{ matrix.slice }}
           RUNS: ${{ needs.plan.outputs.runs }}
           DOT_PROBE_DEADLINE_S: '1380'
+          PERF_FRAME_CARDS: ${{ inputs.frame_cards }}
         run: ./node_modules/.bin/tsx scripts/site/perf-compare.ts --ab ab/base/dist ab/head/dist --only "$SLICE" --runs "$RUNS"
 
       - name: Upload

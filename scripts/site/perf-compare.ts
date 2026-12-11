@@ -338,6 +338,8 @@ const sides: (Side & { url: string })[] = AB
 const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; report = s.report }
 const order = (i: number) => (i % 2 ? [...sides].reverse() : sides)
 const BLOCKS = Math.min(3, RUNS)
+/** The cards the frames slice times (`PERF_FRAME_CARDS`, a comma list of ids; perf-ab.yml's `frame_cards` input). */
+const FRAME_CARDS = (process.env.PERF_FRAME_CARDS || 'ui-loaders,pond-koi,pond-murmur').split(',').map(s => s.trim()).filter(s => /^[a-z0-9-]+$/.test(s))
 
 /** A/B: one unrecorded first visit to each side, so neither pays for Chrome's cold start or a cold disk in run 0. */
 async function warm() {
@@ -355,7 +357,7 @@ try {
   if (AB) await warm()
   for (const slice of only) {
     if (slice === 'frames') {
-      for (const id of ['ui-loaders', 'pond-koi', 'pond-murmur']) for (const rate of RATES) {
+      for (const id of FRAME_CARDS) for (const rate of RATES) {
         if (!AB) { await frames(rate, id, RUNS); continue }
         const per = Math.ceil(RUNS / BLOCKS)
         for (let b = 0; b * per < RUNS; b++) for (const s of order(b)) {
