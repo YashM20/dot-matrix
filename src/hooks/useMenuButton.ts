@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { TEST_HOOKS } from '../lib/testHooks'
 
 /** How the menu opened: on its first item (a click, Enter, Space, ↓), its last (↑), or with no focus (hover intent). */
 export type MenuOpen = false | 'first' | 'last' | 'hover'
@@ -11,7 +12,11 @@ export type MenuOpen = false | 'first' | 'last' | 'hover'
 // click): nobody can see what they would run (#605); if it fails to load the menu shows unplaced
 type Wiring = typeof import('./menuWiring')
 let wiring: Wiring | null = null, loading: Promise<Wiring> | null = null
-const loadWiring = () => (loading ??= import('./menuWiring').then(m => (wiring = m), (error: unknown) => { loading = null; throw error }))
+const loadWiring = () => (loading ??= import('./menuWiring').then(m => {
+  wiring = m
+  if (TEST_HOOKS) (globalThis as { __menuWiringReady?: boolean }).__menuWiringReady = true
+  return m
+}, (error: unknown) => { loading = null; throw error }))
 const warm = () => { void loadWiring().catch(() => {}) }
 
 /** Not `visibility: hidden`: a hidden menu can't hold focus, and the keys need it there before it shows. */
