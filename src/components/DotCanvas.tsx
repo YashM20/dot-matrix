@@ -81,6 +81,8 @@ export interface DotCanvasProps {
    * frame with the spring-interpolated value (no dissolve) until it settles. Opt-in per preset.
    */
   springKeys?: string[]
+  /** Demo-loop key handed over on first edit (`WidgetPreset.handover`): snapped immediately when a drag starts. */
+  handover?: string
   onMode?: (mode: RenderMode) => void
   className?: string
   /**
@@ -184,7 +186,7 @@ type Transient =
   | { kind: 'migrate'; t0: number | null; m: Migration; delay: number; duration: number; back: boolean; out: DotInstance[] }
 
 /** Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated. */
-export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, onMode, className, controls, onInput, onEngage, playing }: DotCanvasProps) {
+export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, onInput, onEngage, playing }: DotCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const svgRef = useRef<HTMLDivElement>(null)
   const reducedMotion = usePrefersReducedMotion()
@@ -290,8 +292,15 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const now = sharedClock().time()
     // reduced motion / not yet entered / mid-entrance: jump straight to the new values
     if (reducedMotion || !ready || change === false || transientRef.current?.kind === 'enter') { springsRef.current = new DataSprings(SPRING_HALFLIFE); springsRef.current.set(target, now); return }
-    springs.set(target, now)
-    if (!moved || live || !layers) return
+    // an active pointer drag owns its key and its demo handover directly until release
+    const drag = input.dragKeys.current
+    if (drag.size) {
+      const snap: Record<string, number> = {}, rest: Record<string, number> = {}
+      for (const k in target) (drag.has(k) || k === handover ? snap : rest)[k] = target[k]
+      springs.snap(snap, now)
+      springs.set(rest, now)
+    } else springs.set(target, now)
+    if (!moved || live || !layers || springs.settled(now)) return
     const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, t = animated ? 0 : tick
     const sample = (d: Record<string, number>) => sampleLayers(layers({ t, frame: 0, data: d, grid: g, ...input.ixRef.current }), g, style, theme)
     transientRef.current = { kind: 'spring', t0: null, sample, data: all }
@@ -438,9 +447,9 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       return tr.m.dots(p, tr.out)
     }
     if (tr.kind === 'spring') {
-      const springs = springsRef.current
-      if (!springs || springs.settled(t)) { transientRef.current = null; setTransient(null); return frame }
-      try { return tr.sample({ ...tr.data, ...springs.at(t) }) }
+      const springs = springsRef.current, now = sharedClock().time()
+      if (!springs || springs.settled(now)) { transientRef.current = null; setTransient(null); return frame }
+      try { return tr.sample({ ...tr.data, ...springs.at(now) }) }
       catch { transientRef.current = null; setTransient(null); return frame }
     }
     const p = ease.standard(elapsed / (CHANGE_MS / 1000))
@@ -495,7 +504,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const rm = play ? PLAYING : undefined
     let gpuNext = -Infinity
     const frameAt = (t: number, frame: number, sync: boolean) => {
-      const d = springKey && springsRef.current ? { ...frameData, ...springsRef.current.at(t) } : frameData
+      const d = springKey && springsRef.current ? { ...frameData, ...springsRef.current.at(sharedClock().time()) } : frameData
       // P5-A: GPU passes leave the CPU sample and are drawn by WebGL2 under the rest, on this thread (all CPU when WebGL2 is unavailable or lost)
       // a GPU frame that ran long spaces out the next ones, so drawing takes at most a third of the main thread (#626).
       // The frame that finds the GPU too slow draws nothing: sampling the whole card here held the main thread for

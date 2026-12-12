@@ -11,7 +11,7 @@
  */
 import { sharedClock, quantizeTime } from '../engine/clock'
 import { describe } from '../engine/describe'
-import { beginDrag, dragValue, keyValue, pick, releaseValue, toLocal, type ControlPatch, type DragStart } from '../engine/interaction/controls'
+import { beginDrag, dragValue, keyValue, keyYOf, pick, releaseValue, toLocal, type ControlPatch, type DragStart } from '../engine/interaction/controls'
 import { duration, ease } from '../engine/motion/easing'
 import { maskByName, type MaskName } from '../engine/motion/masks'
 import { revealDots } from '../engine/motion/reveal'
@@ -163,7 +163,14 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     if (!patch) return
     const before = baseData()
     local = { ...local, ...patch }
-    if (o.preset.springKeys?.length) springs.set(pickKeys(baseData(), o.preset.springKeys), reduced() ? -1e3 : now())
+    if (o.preset.springKeys?.length) {
+      const picked = pickKeys(baseData(), o.preset.springKeys), t = reduced() ? -1e3 : now()
+      if (drag && (drag.control.kind === 'slider' || drag.control.kind === 'knob' || drag.control.kind === 'crank' || drag.control.kind === 'xy')) {
+        const k = drag.control.key, ky = drag.control.kind === 'xy' ? keyYOf(drag.control) : '', snap: Record<string, number> = {}, rest: Record<string, number> = {}
+        for (const p in picked) (p === k || p === ky || p === o.preset.handover ? snap : rest)[p] = picked[p]
+        springs.snap(snap, t); springs.set(rest, t)
+      } else springs.set(picked, t)
+    }
     o.onInput?.(patch, baseData())
     if (JSON.stringify(before) !== JSON.stringify(baseData())) refresh()
   }

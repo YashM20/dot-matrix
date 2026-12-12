@@ -8,16 +8,16 @@ export interface SpringState { x: number; v: number }
 const LN2 = Math.LN2
 /** Critically damped spring toward `goal`; `halflife` (s) is the time to close half the distance. */
 export function criticalSpring(x0: number, v0: number, goal: number, halflife: number, tau: number): SpringState {
-  const y = (4 * LN2) / Math.max(1e-5, halflife) / 2
-  const j0 = x0 - goal, j1 = v0 + j0 * y, e = Math.exp(-y * Math.max(0, tau))
-  return { x: e * (j0 + j1 * tau) + goal, v: e * (v0 - j1 * y * tau) }
+  const dt = Math.max(0, tau), y = (4 * LN2) / Math.max(1e-5, halflife) / 2
+  const j0 = x0 - goal, j1 = v0 + j0 * y, e = Math.exp(-y * dt)
+  return { x: e * (j0 + j1 * dt) + goal, v: e * (v0 - j1 * y * dt) }
 }
 
 /** Under-damped spring (overshoots and settles): `frequency` in Hz, `damping` ratio in (0, 1). */
 export function underdampedSpring(x0: number, v0: number, goal: number, frequency: number, damping: number, tau: number): SpringState {
-  const w0 = 2 * Math.PI * frequency, z = Math.min(.999, Math.max(.01, damping)), wd = w0 * Math.sqrt(1 - z * z)
-  const j0 = x0 - goal, a = j0, b = (v0 + z * w0 * j0) / wd, e = Math.exp(-z * w0 * Math.max(0, tau))
-  const c = Math.cos(wd * tau), s = Math.sin(wd * tau)
+  const dt = Math.max(0, tau), w0 = 2 * Math.PI * frequency, z = Math.min(.999, Math.max(.01, damping)), wd = w0 * Math.sqrt(1 - z * z)
+  const j0 = x0 - goal, a = j0, b = (v0 + z * w0 * j0) / wd, e = Math.exp(-z * w0 * dt)
+  const c = Math.cos(wd * dt), s = Math.sin(wd * dt)
   return { x: goal + e * (a * c + b * s), v: e * ((b * wd - z * w0 * a) * c - (a * wd + z * w0 * b) * s) }
 }
 
@@ -37,6 +37,13 @@ export class DataSprings {
       if (cur.goal === goal) continue
       const { x, v } = criticalSpring(cur.x0, cur.v0, cur.goal, this.halflife, t - cur.t0)
       this.s.set(key, { x0: x, v0: v, goal, t0: t })
+    }
+  }
+  /** Jump keys straight to `target` with zero velocity, so a live drag owns them directly. */
+  snap(target: Record<string, number>, t: number): void {
+    for (const [key, goal] of Object.entries(target)) {
+      if (!Number.isFinite(goal)) continue
+      this.s.set(key, { x0: goal, v0: 0, goal, t0: t })
     }
   }
   at(t: number): Record<string, number> {

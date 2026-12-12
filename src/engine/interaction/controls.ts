@@ -16,6 +16,10 @@ export type ControlPatch = Record<string, number>
 /** Extra hit margin around every control, in card cells. */
 export const HIT_PAD = 2
 const TAU = Math.PI * 2
+/** Half-width of the hysteresis deadband on stepped drags, as a share of `step` (switch threshold = 0.5 + this). */
+const STEP_HYSTERESIS = .25
+/** Reversal deadband on continuous (`step = 0`) drags, as a share of the control's span (or `perTurn`). */
+const DRAG_DEADBAND = .005
 
 /** Client (CSS px) coordinates → card cells, for an element that shows the whole `grid`. */
 export function toLocal(clientX: number, clientY: number, rect: RectLike, grid: { cols: number; rows: number }): CellPoint {
@@ -75,7 +79,7 @@ export function settle(c: Control, v: number): number {
   return tidy(clamp(v, min, max))
 }
 
-/** Drag bookkeeping from press to release (`beginDrag`); cranks update `angle` / `raw` in place. */
+/** Drag bookkeeping from press to release (`beginDrag`); drags update `angle` / `raw` / `last` in place. */
 export interface DragStart {
   /** Pointer at press, card cells. */
   x: number; y: number
@@ -87,6 +91,69 @@ export interface DragStart {
   raw: number
   /** The card's data at press, for a `map` that reads another control's value. */
   data: Readonly<Record<string, number>>
+  /** Last emitted value during this drag (unwrapped for `wrap` controls), for hysteresis. */
+  last?: number
+  /** Last emitted Y value during an `xy` drag, for hysteresis. */
+  lastY?: number
+  /** Last travel direction on a continuous drag (-1, 0, 1). */
+  dir?: -1 | 0 | 1
+  /** Last Y travel direction on a continuous `xy` drag (-1, 0, 1). */
+  dirY?: -1 | 0 | 1
+}
+
+/**
+ * Settle a raw drag value with hysteresis so sub-pixel pointer jitter near a step boundary or
+ * while stopped never flips back and forth. The first sample of a drag settles directly (a tap
+ * lands on the nearest step); later moves require crossing the boundary by `STEP_HYSTERESIS`
+ * (or reversing past `DRAG_DEADBAND` on continuous controls).
+ */
+function dragSettle(c: Control, start: DragStart, raw: number, axis: 'x' | 'y' = 'x'): number {
+  const { min, max, step } = controlRange(c)
+  const prev = axis === 'y' ? start.lastY : start.last
+  if (!Number.isFinite(raw)) return settle(c, prev ?? (axis === 'y' ? start.valueY : start.value))
+  const finite = Number.isFinite(min) && Number.isFinite(max) && max > min
+  const wrap = !!c.wrap && finite
+  const v = wrap ? raw : clamp(raw, min, max)
+  let out: number
+  if (step > 0) {
+    const base = Number.isFinite(min) ? min : 0
+    if (prev === undefined) {
+      out = base + Math.round((v - base) / step) * step
+    } else {
+      const prevIdx = Math.round((prev - base) / step), u = (v - base) / step
+      let idx = prevIdx
+      if (u > prevIdx) idx = Math.max(prevIdx, Math.floor(u + .5 - STEP_HYSTERESIS))
+      else if (u < prevIdx) idx = Math.min(prevIdx, Math.ceil(u - .5 + STEP_HYSTERESIS))
+      out = base + idx * step
+      if (!wrap && finite && idx === prevIdx) {
+        if (v >= max && settle(c, max) !== settle(c, prev)) out = max
+        else if (v <= min && settle(c, min) !== settle(c, prev)) out = min
+      }
+    }
+  } else {
+    const span = finite ? max - min : (c.perTurn ?? 1)
+    const band = Math.abs(span) * DRAG_DEADBAND
+    const dir = (axis === 'y' ? start.dirY : start.dir) ?? 0
+    if (prev === undefined) {
+      out = v
+    } else {
+      const d = v - prev
+      if (dir === 0) {
+        if (Math.abs(d) < band) out = prev
+        else { out = v; if (axis === 'y') start.dirY = d > 0 ? 1 : -1; else start.dir = d > 0 ? 1 : -1 }
+      } else if (d * dir >= 0) {
+        out = v
+      } else if (Math.abs(d) < band) {
+        out = prev
+      } else {
+        out = v
+        if (axis === 'y') start.dirY = -dir as -1 | 1; else start.dir = -dir as -1 | 1
+      }
+    }
+  }
+  const stored = wrap ? out : clamp(out, min, max)
+  if (axis === 'y') start.lastY = stored; else start.last = stored
+  return settle(c, stored)
 }
 
 /** Data key of the vertical axis of an `xy` control. */
@@ -121,30 +188,30 @@ export function dragValue(c: Control, start: DragStart, pointer: CellPoint): Con
   const { min, max, step } = controlRange(c), [col, row, w, h] = c.box
   const span = Number.isFinite(max - min) ? max - min : 1
   const vertical = c.orientation === 'vertical'
-  if (c.map && c.kind !== 'xy') return { [c.key]: settle(c, c.map(pointer.x, pointer.y, start.value, start.data)) }
+  if (c.map && c.kind !== 'xy') return { [c.key]: dragSettle(c, start, c.map(pointer.x, pointer.y, start.value, start.data, start.last)) }
   switch (c.kind) {
     case 'slider': {
       const f = vertical ? (row + h - pointer.y) / (h || 1) : (pointer.x - col) / (w || 1)
-      return { [c.key]: settle(c, min + clamp(f) * span) }
+      return { [c.key]: dragSettle(c, start, min + clamp(f) * span) }
     }
     case 'knob': {
       const travel = (pointer.x - start.x) - (pointer.y - start.y)
-      return { [c.key]: settle(c, start.value + travel / (2 * Math.max(w, h, 1)) * span) }
+      return { [c.key]: dragSettle(c, start, start.value + travel / (2 * Math.max(w, h, 1)) * span) }
     }
     case 'crank': {
       const m = centre(c), a = Math.atan2(pointer.y - m.y, pointer.x - m.x)
       // ignore the jitter right at the axle, where the angle is meaningless
-      if (Math.hypot(pointer.x - m.x, pointer.y - m.y) < Math.min(w, h) * .06) return { [c.key]: settle(c, start.raw) }
+      if (Math.hypot(pointer.x - m.x, pointer.y - m.y) < Math.min(w, h) * .06) return { [c.key]: dragSettle(c, start, start.raw) }
       let d = a - start.angle
       if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU
       start.angle = a
       start.raw += d / TAU * (c.perTurn ?? 1)
       if (!c.wrap) start.raw = clamp(start.raw, min, max)
-      return { [c.key]: settle(c, start.raw) }
+      return { [c.key]: dragSettle(c, start, start.raw) }
     }
     case 'xy': {
       const fx = clamp((pointer.x - col) / (w || 1)), fy = clamp((row + h - pointer.y) / (h || 1))
-      return { [c.key]: settle(c, min + fx * span), [keyYOf(c)]: settle(c, min + fy * span) }
+      return { [c.key]: dragSettle(c, start, min + fx * span, 'x'), [keyYOf(c)]: dragSettle(c, start, min + fy * span, 'y') }
     }
     case 'stepper': {
       const up = vertical ? start.y < row + h / 2 : start.x >= col + w / 2
@@ -152,7 +219,12 @@ export function dragValue(c: Control, start: DragStart, pointer: CellPoint): Con
     }
     case 'segmented': {
       const n = Math.max(1, c.options ?? 2), f = vertical ? (pointer.y - row) / (h || 1) : (pointer.x - col) / (w || 1)
-      return { [c.key]: clamp(Math.floor(clamp(f) * n), 0, n - 1) }
+      if (start.last === undefined) {
+        const i = clamp(Math.floor(clamp(f) * n), 0, n - 1)
+        start.last = i
+        return { [c.key]: i }
+      }
+      return { [c.key]: dragSettle(c, start, clamp(f) * n - .5) }
     }
     case 'toggle': return { [c.key]: start.value >= (min + max) / 2 ? min : max }
     case 'button': return { [c.key]: max }
