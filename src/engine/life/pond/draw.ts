@@ -13,7 +13,7 @@ import {
 } from '../glyphTiles'
 import { GULP_SHOW, K_BEAT, K_GULP, K_HX, K_HY, K_PHASE, K_Z, KOI_LIGHT, KS, PEL_EATEN, PEL_FALLING, PEL_FLOATING, PEL_SINKING, type KoiPond } from './layout'
 import { pelletViews } from './views'
-import { body, grad, moonColumn, sgrad, stepDown, surfaceLine, tileOrder, WL, type KoiDrawOpts } from './paint'
+import { body, grad, moonDisc, sgrad, stepDown, surfaceLine, tileOrder, WL, type KoiDrawOpts } from './paint'
 import { drawKoiType } from './type'
 
 const sub16 = new Float32Array(16)
@@ -57,7 +57,7 @@ export function drawKoiPond(p: KoiPond, s: Float32Array, t: number, hour: number
     else if (surfaceLine(p.spec.seed, tx, ty, t * (p.spec.wind ?? 1))) putGlyph(r, tx, ty, edgeOfGradient(EDGE3, sgrad[0], sgrad[1]), T_FAINT, .6)
     else if (foam > .08 || flickerOn(tx, ty, t, night ? .07 : .035, .2)) putGlyph(r, tx, ty, DOT, T_FAINT, .6)
   }
-  if (nl > 0) moonColumn(p, s, t, hour, nl, r, DASH)
+  if (nl > 0) moonDisc(p, s, t, hour, nl, r, EDGE3, DASH)
   // koi tile lists (deepest first)
   tileOrder.length = 0
   for (let k = 0; k < K; k++) tileOrder.push(k)

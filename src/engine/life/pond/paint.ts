@@ -6,7 +6,7 @@ import { noise2 } from '../../noise'
 import { rippleGrad } from '../ripple'
 import { createBodyRaster } from '../body'
 import { moonAcross, nightTile } from '../sky'
-import { putGlyph, T_VALUE, type Glyph, type TileRaster } from '../glyphTiles'
+import { edgeOfTangent, putGlyph, T_VALUE, type Alphabet, type Glyph, type TileRaster } from '../glyphTiles'
 import type { KoiPond } from './layout'
 
 /** Water crest light (screen), ∇h·L > .12 → '='. */
@@ -37,24 +37,32 @@ export function surfaceLine(seed: number, tx: number, ty: number, t: number): bo
   return true
 }
 
+/** The moon's reflection (L3.3, #696): its centre's height in card cells and its radius on the DOTS tiles and on the TYPE font tiles. */
+export const MOON = { y: 64, r: 10, rType: 15 } as const
 /**
- * The moon's reflection at night (L3.3): a broken vertical column of `-` glyphs in `value` across the water, at the
- * moon's place on its arc (sky.ts `moonAcross`), each row pushed sideways by a slow wobble and by the water's slope
- * there (∇h, so ripples bend it). Rows thin out toward the ends; at dusk and dawn the STBN night dither thins it too.
- * Works on any tile grid of the scene's card (`water` and `shore` are that grid's).
+ * The moon's reflection at night (L3.3): the pond is seen from straight above, so the moon shows as its own small disc
+ * on the water. A ring of `value` line glyphs along its edge and `-` glyphs inside, at the moon's place on its arc
+ * (sky.ts `moonAcross`, so it crosses the pond from left to right through the night). The water's slope (∇h) at its
+ * centre sways the whole disc, so ripples move it; the dashes inside shimmer; at dusk and dawn the STBN night dither
+ * thins it. It used to be a long broken column of `-` glyphs (a glitter path), which only reads when you look across
+ * the water at a low angle; from above it read as a stray line (#696). Works on any tile grid of the scene's card
+ * (`water` and `shore` are that grid's); glyph centres come from the glyph size, ripple coordinates from the scene's tiles.
  */
-export function moonColumn(p: KoiPond, s: Float32Array, t: number, hour: number, nl: number, r: TileRaster, dash: Glyph, water = p.water, shore = p.shore, rx?: (tx: number, ty: number) => [number, number]) {
-  const g = r.grid, seed = p.spec.seed, mid = (moonAcross(hour) * 144 - g.ox - (g.pitch - 1) / 2) / g.pitch
-  for (let ty = 0; ty < g.rows; ty++) {
-    const u = ty / (g.rows - 1), gap = noise2(ty * .9, t * 1.1, seed + 12)
-    if (gap < -.3 + 1.1 * Math.abs(u - .45)) continue
-    const at = rx ? rx(Math.round(mid), ty) : [mid, ty] as [number, number]
-    rippleGrad(p.ripple, s, at[0], at[1], grad)
-    const x = Math.round(mid + 1.1 * noise2(ty * .55, t * .45, seed + 11) + (g.pitch === 4 ? 8 : 5) * grad[1])
-    for (let k = 0; k < (gap > .35 && u > .25 && u < .7 ? 2 : 1); k++) {
-      const tx = x + k * (grad[1] >= 0 ? 1 : -1), i = ty * g.cols + tx
-      if (tx < 0 || tx >= g.cols || !water[i] || shore[i] >= 0 || !nightTile(tx, ty, nl)) continue
-      putGlyph(r, tx, ty, dash, T_VALUE, k ? .8 : 1)
-    }
+export function moonDisc(p: KoiPond, s: Float32Array, t: number, hour: number, nl: number, r: TileRaster, a: Alphabet, dash: Glyph, water = p.water, shore = p.shore) {
+  const g = r.grid, py = g.pitchY ?? g.pitch, kt = p.spec.tiles, seed = p.spec.seed, R = g.pitch === 4 ? MOON.r : MOON.rType
+  const hx = (dash.w - 1) / 2, hy = (dash.h - 1) / 2, edge = .75 * Math.max(g.pitch, py)
+  let cx = moonAcross(hour) * p.spec.card.cols, cy: number = MOON.y
+  rippleGrad(p.ripple, s, (cx - kt.ox - 1.5) / kt.pitch, (cy - kt.oy - 1.5) / kt.pitch, grad)
+  const sway = (v: number) => Math.max(-R, Math.min(R, 24 * v))
+  cx += sway(grad[1]); cy += sway(grad[2])
+  const tx0 = Math.max(0, Math.floor((cx - R - g.ox) / g.pitch)), tx1 = Math.min(g.cols - 1, Math.ceil((cx + R - g.ox) / g.pitch))
+  const ty0 = Math.max(0, Math.floor((cy - R - g.oy) / py)), ty1 = Math.min(g.rows - 1, Math.ceil((cy + R - g.oy) / py))
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const i = ty * g.cols + tx
+    if (!water[i] || shore[i] >= 0 || !nightTile(tx, ty, nl)) continue
+    const qx = g.ox + tx * g.pitch + hx - cx, qy = g.oy + ty * py + hy - cy, d = Math.sqrt(qx * qx + qy * qy)
+    if (d > R) continue
+    if (d > R - edge) putGlyph(r, tx, ty, edgeOfTangent(a, -qy, qx), T_VALUE, .8)
+    else if (noise2(tx * .9 + ty * 1.7, t * 1.2, seed + 12) > -.35) putGlyph(r, tx, ty, dash, T_VALUE, 1)
   }
 }
