@@ -85,12 +85,13 @@ export const PROBES: Probe[] = [
     args: ['scripts/site/csp-browser.ts', '--slice', `${k + 1}/${CSP_SLICES}`],
   })),
 
-  // nav (5 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk)
+  // nav (6 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk + back to ALL from a card)
   { name: 'nav-routes-1', group: 'nav', secs: 43, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '1/2'] },
   { name: 'nav-routes-2', group: 'nav', secs: 46, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '2/2'] },
   { name: 'nav-tabs-desk', group: 'nav', secs: 57, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-desktop'] },
   { name: 'nav-hs', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets'] },
   { name: 'nav-tabs-phone', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-phone'] },
+  { name: 'nav-back-all', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'back-all'] },
 
   // essay (3 slices)
   { name: 'essay-desktop', group: 'essay', secs: 51, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },

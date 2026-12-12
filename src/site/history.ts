@@ -8,28 +8,34 @@
  *    entry keeps the scroll it was left at (`y`), written as the page scrolls and before each push. Back and Forward
  *    put it back once the old view has left and the new one is tall enough, holding it while the view mounts, until
  *    the reader scrolls, taps or types. A new entry has no `y`: the app puts a new view at the top.
+ *  - Group tab (#693): EXPLORE's picker names its open group tab (`showGroup`); each save writes it into the entry
+ *    with the scroll, and a push carries it on. A picker that mounts again (Back from a card) opens `entryGroup()`.
  */
 import { isLeaving, pushUrl, replaceUrl } from './safe-url'
 
 /** Where a card page was opened from in this tab (#693): `all` (ALL) or a board's id, and how many entries back that
  * is (1, plus one per PREV / NEXT). The card page's back pill goes back that far, so ALL keeps its filters and scroll. */
 export type Origin = { from: string; hops: number }
-type Entry = { sheet?: string; y?: number } & Partial<Origin>
+type Entry = { sheet?: string; y?: number; group?: string } & Partial<Origin>
 const entry = (): Entry => { const s: unknown = history.state; return s && typeof s === 'object' ? s as Entry : {} }
 export const entryOrigin = (): Origin | undefined => { const { from, hops } = entry(); return from && hops ? { from, hops } : undefined }
 /** The origin for a card page opened from this one (PREV / NEXT): the same place, one entry further. */
 export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); return o && { from: o.from, hops: o.hops + 1 } }
 
+/** The board group tab EXPLORE's picker had open on this entry (#693), so it opens the same one when it mounts again. */
+export const entryGroup = (): string | undefined => entry().group
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
-let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false
+let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, group: string | undefined
+/** The picker's open group tab, or none once it unmounts: each save writes it into the entry, and a push carries it on. */
+export const showGroup = (g?: string) => { group = g }
 
 /** Writes the scroll the reader left this entry at into it (the app only). Leaving the entry ends a hold on it. */
 function saveY(y?: number) {
   window.clearTimeout(saveTimer)
   if (!keeping) return
   stopHold()
-  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY) })
+  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY), group })
 }
 
 /**
@@ -37,7 +43,7 @@ function saveY(y?: number) {
  * entry it replaces that entry (the sheet closes as the view moves, and Back skips it).
  */
 export function push(to: string, origin?: Origin) {
-  const next = origin ? { ...origin } : null
+  const next = origin || group ? { ...origin, group } : null
   if (entry().sheet) return replaceUrl(to, next)
   saveY()
   pushUrl(to, next)
@@ -135,6 +141,9 @@ function hold(y: number) {
  * a wide screen fits the window, so that scroll is 0.
  */
 export const restoreScroll = (): boolean => { if (!step) return false; step(); return true }
+
+/** A card page opened in the app starts at the top (#693), held there while it mounts, as a Back to a new entry would. */
+export const toTop = () => { if (keeping) hold(0) }
 
 /**
  * The app keeps its own scroll per entry (above); a reload or a return from another page puts this entry's back.

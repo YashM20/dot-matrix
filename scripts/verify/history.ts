@@ -7,7 +7,10 @@
  *  - a sheet opened over another sheet's entry takes it over;
  *  - with `keepScroll`: `scrollRestoration` is manual, a push saves the scroll into the entry it leaves, and Back and
  *    Forward put each entry's scroll back once the page is tall enough (and not while the old view is leaving), and
- *    `restoreScroll` does it in the same task for a view transition's update (#693).
+ *    `restoreScroll` does it in the same task for a view transition's update (#693);
+ *  - #693: the picker's group tab rides in each entry (a card opened from ALL leaves it in ALL's entry, and Back reads
+ *    it), a card opened in the app starts at the top while ALL's entry keeps its scroll, and a card transition back to
+ *    ALL doesn't wait for a card that only mounts on a frame.
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
  * On its own: `npx tsx scripts/verify/history.ts`.
  */
@@ -84,7 +87,7 @@ function fakeBrowser() {
     requestAnimationFrame: (f: () => void) => schedule(f, FRAME_MS),
     cancelAnimationFrame: (id: number) => cancel(id),
     scrollTo: (o: { top: number }) => { page.y = Math.max(0, Math.min(o.top, page.height - page.inner)); fire('scroll') },
-    document: { documentElement: { get scrollHeight() { return page.height } } },
+    document: { documentElement: { dataset: {}, get scrollHeight() { return page.height } } },
   })
   // getters, so the page reads them live (Object.assign would copy today's value)
   Object.defineProperty(globalThis, 'scrollY', { get: () => page.y, configurable: true })
@@ -105,11 +108,11 @@ const sheetOf = (s: unknown) => (s as { sheet?: string } | null)?.sheet
 
 export async function historyChecks(assert: Assert) {
   const g = globalThis as Record<string, unknown>
-  const keep = ['window', 'location', 'history', 'addEventListener', 'removeEventListener', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'scrollTo', 'document', 'scrollY', 'innerHeight', 'performance']
+  const keep = ['window', 'location', 'history', 'addEventListener', 'removeEventListener', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'scrollTo', 'document', 'scrollY', 'innerHeight', 'performance', 'CSS']
     .map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
   const b = fakeBrowser()
   try {
-    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll } = await import('../../src/site/history')
+    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll, showGroup, entryGroup, toTop } = await import('../../src/site/history')
     const { assign } = await import('../../src/site/safe-url')
     b.useClock()
     let swapping = false
@@ -204,6 +207,46 @@ export async function historyChecks(assert: Assert) {
     removeEventListener('popstate', update)
     assert('history: Back puts the scroll back in the same task, for a view transition\'s update', held && atPop === 480, `held ${held}, scrollY ${atPop}`)
     b.advance(1200)
+
+    // ALL on the GAMES tab, far down; a card opens from it in the app, on a phone (its page is taller than the window)
+    b.reset('https://x/?tag=game')
+    b.page.height = 6000
+    showGroup('games'); b.scroll(2400); b.advance(200)
+    push('/widget/timer/', { from: 'all', hops: 1 }); toTop()
+    showGroup() // the picker leaves with ALL
+    b.page.height = 3000; b.advance(120)
+    const left = b.entries[0].state as { y?: number; group?: string } | null
+    assert('history: ALL\'s entry keeps its group tab and scroll when a card opens', left?.group === 'games' && left.y === 2400, JSON.stringify(left))
+    assert('history: a card opened in the app starts at the top', b.page.y === 0, `scrollY ${b.page.y}`)
+    // the card's back pill, or the browser's Back: ALL's entry, its filters, its group tab and its scroll
+    b.page.height = 6000
+    history.go(-(entryOrigin()?.hops ?? 1)); b.advance(120)
+    assert('history: Back to ALL reads its group tab, filters and scroll', entryGroup() === 'games' && location.search === '?tag=game' && b.page.y === 2400, `group ${entryGroup()}, ${location.search}, scrollY ${b.page.y}`)
+    b.advance(1200)
+    // a board picked under a group tab: the new entry carries the tab
+    showGroup('tools'); push('/lock/')
+    assert('history: a board picked under a group tab keeps it in its entry', entryGroup() === 'tools', JSON.stringify(history.state))
+    showGroup()
+
+    // a card transition back to ALL: ALL mounts its cards on a frame, and none runs while the update waits, so it
+    // doesn't wait for the card (it used to, ~450 ms, then cross-faded); a board's card still gets that wait
+    const { cardTransition } = await import('../../src/site/viewTransition')
+    let ended = false
+    Object.assign(document, {
+      hidden: false,
+      querySelectorAll: () => [],
+      startViewTransition(cb: () => Promise<void>) { return { finished: cb().then(() => { ended = true }) } },
+    })
+    g.CSS ??= { escape: (x: string) => x }
+    // `setImmediate` runs once the promises have, before any timer: the update ended there only if it set none
+    const turn = () => new Promise(r => setImmediate(r))
+    let swapped = 0
+    cardTransition('timer', () => swapped++, f => f(), true, true); await turn()
+    assert('history: a card transition back to ALL does not wait for its card', swapped === 1 && ended, `swapped ${swapped}, ended ${ended}`)
+    ended = false
+    cardTransition('timer', () => swapped++, f => f(), true); await turn()
+    assert('history: a card transition to a board still waits for its card', swapped === 2 && !ended, `ended ${ended}`)
+    b.advance(1000) // its wait ends (28 polls)
   } finally {
     for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }
   }

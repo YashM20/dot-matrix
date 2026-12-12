@@ -181,7 +181,7 @@ export const groups: Group[] = [
   // WALLPAPER (#133) sizes, the card on its new grid, the 4K budget, whole loops, the site's tokens, lazy
   { name: 'wallpaper', timing: true, ms: 8400, run: async a => (await import('./wallpaper')).wallpaperChecks(a) },
   // HISTORY (#38) Back closes an open sheet and leaves no entry behind; Back and Forward put each entry's scroll back
-  { name: 'history', ms: 2400, run: async a => (await import('./history')).historyChecks(a) },
+  { name: 'history', ms: 4800, run: async a => (await import('./history')).historyChecks(a) },
   // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus
   { name: 'dot-states', run: async a => (await import('./dot-states')).dotStateChecks(a) },
   // DOT LOOKS (#360) one switch, scrubber and label row switch look on every board

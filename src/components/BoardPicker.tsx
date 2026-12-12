@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useRoving } from '../hooks/useRoving'
 import { boardGroups, boardLabel, groupOf, nextBoard, prefetchBoard, type BoardGroupId } from '../widgets/manifest'
 import { useBlurbs } from './useBlurbs'
@@ -6,6 +6,7 @@ import { intent, prefetchBrowse } from '../site/prefetch'
 import { ChevronDownIcon, NextIcon, OpenIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
 import { inPlace } from '../site/inPlace'
+import { entryGroup, showGroup } from '../site/history'
 
 /** A group by id (every `BoardGroupId` names one; the fallback only satisfies the type). */
 const groupById = (g: BoardGroupId) => boardGroups.find(x => x.id === g) ?? boardGroups[0]
@@ -20,7 +21,8 @@ const homeGroup = (id: string): BoardGroupId => inGroup('start', id) ? 'start' :
  * BOARDS opens a sheet with every board. A board opened elsewhere (palette, shell, Back) opens its group.
  */
 export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board: string; all: boolean; onPick: (id: string) => void; onPickAll: () => void; onSheet?: () => void }) {
-  const [view, setView] = useState<{ board: string; group: BoardGroupId }>(() => ({ board, group: homeGroup(board) }))
+  // the group tab this history entry had open (Back from a card, #693), else the board's own
+  const [view, setView] = useState<{ board: string; group: BoardGroupId }>(() => { const g = entryGroup() as BoardGroupId; return { board, group: boardGroups.some(x => x.id === g) ? g : homeGroup(board) } })
   let group = view.group
   if (view.board !== board) { // adjust during render (no effect): keep the open group if it has the board
     group = inGroup(group, board) ? group : groupOf(board)
@@ -31,6 +33,8 @@ export function BoardPicker({ board, all, onPick, onPickAll, onSheet }: { board:
   const open = groupById(group)
   const root = useRef<HTMLDivElement>(null), ids = useId()
   const groupKey = useRoving({ items: '[role=tab]', pick: true })
+  // the history entry keeps the open group (src/site/history.ts); before App's effects, so a push carries the new one
+  useLayoutEffect(() => { showGroup(group); return () => showGroup() }, [group])
   // phones: bring the selected group and board into the strips (a no-op where the rows wrap)
   useEffect(() => {
     for (const el of root.current?.querySelectorAll<HTMLElement>('.selected') ?? []) {

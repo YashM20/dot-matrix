@@ -15,7 +15,7 @@ import { holdSettle, onSettled } from './site/settle'
 import { ABOUT_META, boardFromPath, setPageMeta, syncUrl } from './site/meta'
 import { flag } from './site/flags'
 import { replace } from './site/safe-url'
-import { entryOrigin, keepScroll, nextOrigin, push, type Origin } from './site/history'
+import { entryOrigin, keepScroll, nextOrigin, push, toTop, type Origin } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
@@ -286,7 +286,8 @@ export default function App() {
       const v = urlView(), was = shownWidget.current
       const apply = () => { setView(v.view); setBoard(v.board); setAll(v.all); setWidget(v.widget); if (v.view === 'MAKE') setMode(v.mode) }
       const slug = !v.widget !== !was ? (v.widget ?? was)?.key : undefined
-      if (slug) cardTransition(slug, apply, flushSync, !v.widget); else apply()
+      // ALL (or a view with no cards) mounts its cards on frames, which a transition's update can't wait for (#693)
+      if (slug) cardTransition(slug, apply, flushSync, !v.widget, !v.widget && v.all); else apply()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -308,11 +309,12 @@ export default function App() {
     setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
   }
   // widget page ⇄ boards / ALL: each move is a history entry. A card opened from ALL (or PREV / NEXT from there) keeps
-  // that origin, and its back pill goes back to ALL's entry with its filters and scroll (#693)
+  // that origin, and its back pill goes back to ALL's entry with its filters and scroll (#693). It opens at the top
   const openWidget = (slug: string, origin?: Origin) => {
     const q = new URLSearchParams(location.search); q.delete('card')
     for (const k of BROWSE_PARAMS) q.delete(k)
     push(widgetPath(slug) + (q.size ? `?${q}` : ''), origin)
+    toTop()
     setWidget({ key: slug, scope: '', via: 'path' })
   }
   const openFromAll = (slug: string) => openWidget(slug, { from: 'all', hops: 1 })
@@ -329,8 +331,10 @@ export default function App() {
     }
     window.setTimeout(find, 60)
   }
-  /** A card's page → ALL (a history entry, like leaving to its board). */
+  /** A card's page → ALL: back to ALL's own entry if the card came from there (#693), else a history entry, like
+   * leaving to its board. */
   const leaveToAll = () => {
+    if (entryOrigin()?.from === 'all') return backFromWidget()
     push(urlForView({ view: 'EXPLORE', mode, board, all: true }, location.search, location.pathname))
     setWidget(undefined); setView('EXPLORE'); setAll(true)
   }
