@@ -163,10 +163,10 @@ async function warm(p: Page, t: Target) {
       await p.key('Escape', 'Escape', 27)
       assert(`${n}: Escape closes the hover-opened menu`, await p.waitFor(`!document.querySelector(${q(t.menu)})`, 3000))
     } else {
-      // wait for its chunk, then a little for it to run on the slow CPU
-      const got = await p.waitFor(`performance.getEntriesByType('resource').some(e => ${WIRING}.test(e.name))`, 8000)
-      if (!got) console.log(`  ${n}: no menuWiring chunk seen in resource timing (renamed or preloaded?): waiting 2 s`)
-      await sleep(got ? 600 : 2000)
+      // wait until the lazy placement module has finished evaluating and populated useMenuButton's cache:
+      // resource timing fires when the fetch completes, before evaluation finishes on a 6x throttled CPU (#700)
+      const ran = await p.waitFor('window.__menuWiringReady === true', 8000)
+      assert(`${n}: pointing at the button loads the placement module`, ran)
     }
     await p.js(RECORD(t))
     await p.mouse('mousePressed', r.x, r.y); await p.mouse('mouseReleased', r.x, r.y)
