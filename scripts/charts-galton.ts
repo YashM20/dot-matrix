@@ -8,6 +8,8 @@
  * - The one red: at most one red ball in any frame, and red only while a red ball flies or its count flashes.
  * - The bell: the exact shares sum to 1 and the drawn curve holds the run (260 within 2 %); a tilt moves its peak.
  * - The corner readouts stay clear of the pegs and the funnel, at their widest text.
+ * - The count over a bin (picked, or a red ball's as it lands) is drawn whole at every pile height, the tallest late
+ *   in a run too: no peg, divider, ball, curve dot or focus ring hides a cell of it (#697).
  * - Play: a tap drops a red ball that lands and flashes its count; a hold pours; a sideways drag tilts; Enter drops and
  *   a held key pours; hovering a bin reads it; a t = 0 probe changes nothing; 15 s idle hands back after the run.
  * - Probes (a frame with no grid: `describe()`, an export, the goldens): a press, then `describe()`, then the lift drops
@@ -29,9 +31,9 @@ import type { DotInstance, Layer } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { describe } from '../src/engine/describe'
 import { BINS, CAP, COLS, EXIT_Y, PEG, PEGS, ROWS, HOLD, RUN, THROAT, TOUCH, ballAt, binX, expected, flightOf, share, slotAt } from '../src/widgets/boards/charts-galton-model'
-import { PERIOD, TIP_AT, addDrop, attractRun, emptyRun, landsAt, sceneAt, settledAt } from '../src/widgets/boards/charts-galton-run'
+import { FLASH, PERIOD, TIP_AT, addDrop, attractRun, emptyRun, landsAt, sceneAt, settledAt } from '../src/widgets/boards/charts-galton-run'
 import { SEEDS, attractAt, chartGalton as card, galtonMode, galtonState, resetGalton } from '../src/widgets/boards/charts-galton'
-import { HOPPER, WALL, drawGalton, readouts } from '../src/widgets/boards/charts-galton-draw'
+import { HOPPER, TAG_TOP, WALL, drawGalton, readouts, tagLayer, tagOf, type View } from '../src/widgets/boards/charts-galton-draw'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -124,6 +126,30 @@ export function galtonChecks(assert: Assert): void {
   const finished = lit(sampleLayers(drawGalton({ ...base, waiting: 0, pick: -1 }), card.grid, card.style, dot480))
   const held = finished.filter(d => d.r >= pitch * 1.05 && Math.abs(d.x / pitch - THROAT[0]) < 8 && d.y / pitch < THROAT[1] + 2).length
   assert('galton: with every ball dropped the funnel still holds a reserve of balls', held >= 6, `${held} balls in the funnel`)
+
+  // ── the count over a bin: every cell of its glyphs drawn, at every pile height, the tallest late in a run too (#697) ──
+  const at = (d: DotInstance) => `${Math.round(d.x / pitch - .5)},${Math.round(d.y / pitch - .5)}`
+  let counts = 0, hidden = 0, capped = 0, worst = ''
+  const look = (v: View, why: string) => {
+    const tg = tagOf(v)
+    if (!tg) return
+    const drawn = new Map(lit(sampleLayers(drawGalton(v), card.grid, card.style, dot480)).map(d => [at(d), d]))
+    const miss = lit(sampleLayers([tagLayer(tg)], card.grid, card.style, dot480)).filter(g => { const d = drawn.get(at(g)); return !d || d.color !== g.color || Math.abs(d.r - g.r) > 1e-6 })
+    counts++
+    if (tg.row === TAG_TOP && v.counts[tg.k] / COLS > 18) capped++
+    if (miss.length) { hidden++; if (!worst) worst = `${why}, bin ${tg.k + 1} count ${tg.n}: ${miss.length} cells hidden (${miss.slice(0, 4).map(at).join(' ')})` }
+  }
+  const quiet = { tilt: 0, clock: 0, focus: { drop: false, tilt: false, bin: false } }
+  for (const seed of SEEDS) {
+    const run = attractRun(seed, .5), end = settledAt(run) + .05
+    for (const now of [...Array.from({ length: 6 }, (_, i) => (end * (i + 1)) / 7), end]) {
+      const s = sceneAt(run, now)
+      for (let k = 0; k < BINS; k++) for (const bin of now === end ? [false, true] : [false]) look({ ...s, flash: null, p: .5, ...quiet, pick: k, focus: { drop: false, tilt: false, bin } }, `seed ${seed} at ${now.toFixed(1)} s${bin ? ', bins focused' : ''}`)
+    }
+    // every red ball's own count as it lands
+    for (const d of run.drops.filter(d => d.red)) for (const u of [.05, .4]) look({ ...sceneAt(run, landsAt(d) + u * FLASH), p: .5, ...quiet, pick: -1 }, `seed ${seed} red flash`)
+  }
+  assert('galton: a bin\'s count is drawn whole at every pile height (no peg, divider, ball or ring hides a cell)', hidden === 0 && capped > 0, `${hidden} of ${counts} counts cut, ${capped} over a pile of 19+ rows${worst ? `; first: ${worst}` : ''}`)
 
   // ── play ──
   resetGalton()
