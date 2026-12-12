@@ -10,7 +10,7 @@ import { DotCanvas } from './DotCanvas'
 import type { DotStyle, GridConfig } from '../engine/types'
 import { textAt, textSize } from '../engine/layout'
 import { LINE, nameLines } from './dotNameLines'
-import { layer } from '../widgets/types'
+import { layer } from '../widgets/chrome'
 import { useThemeTokens } from '../site/theme/useTheme'
 
 /** Quantized like every UI dot; radii are px, so they scale with the pitch (a full dot is ~84% of the pitch). */

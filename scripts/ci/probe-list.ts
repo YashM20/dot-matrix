@@ -128,7 +128,7 @@ export const PROBES: Probe[] = [
   { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
   { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
   { name: 'theme-picker', secs: 95, args: ['scripts/site/theme-picker.ts'] },
-  { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
+  { name: 'input', secs: 15, args: ['scripts/input-browser.ts', '$BASE'] },
   { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
   { name: 'lift', secs: 40, args: ['scripts/lift-browser.ts', '$BASE'] },
   // ambient mode (#667): enter and leave on a desktop and a phone; secs is an estimate until CI measures it

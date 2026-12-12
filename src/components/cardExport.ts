@@ -4,7 +4,8 @@
  * PNG, SVG and the wallpaper maker take the wide preset, its layers and its grid (at the pitch the card draws now).
  * A card without a phone form, or one shown in its wide form, passes through as is.
  */
-import { withChrome, type WidgetPreset } from '../widgets/types'
+import { withChrome } from '../widgets/chrome'
+import type { WidgetPreset } from '../widgets/types'
 import type { CardActionArgs } from './xray/store'
 
 /** `wide`: the card's preset before the screen picked a form. `sized`: a `size` override set the grid, so it stays. */

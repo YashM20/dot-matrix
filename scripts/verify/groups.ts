@@ -156,6 +156,8 @@ export const groups: Group[] = [
   { name: 'ride', run: async a => (await import('./ride')).rideChecks(a) },
   // card drawing fixes (#359): fine-face units, the lap knob, glyph transport, REC dot size
   { name: 'card-drawing', run: async a => (await import('./card-drawing')).cardDrawingChecks(a) },
+  // gauge and dial drag stability (#684): hysteresis under touchpad jitter, dead-zone pin, spring clamp and snap
+  { name: 'gauge-drag', run: async a => (await import('./gauge-drag')).gaugeDragChecks(a) },
   // MICRO MOTION (#238, #413): the pull hint clears the rows, the send placeholder and caret, drawn read ticks
   { name: 'motion', run: async a => (await import('./motion')).motionChecks(a) },
   // CARD LABELS (#413) every card's accessible name reads as words; describe() words the font's symbols

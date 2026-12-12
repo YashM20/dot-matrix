@@ -31,7 +31,7 @@ const ALL = 'all' as const
 const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // shared code and the CI itself: every probe
   ['src/engine/**', ALL], ['src/hooks/**', ALL], ['src/lib/*.ts', ALL], ['src/workers/**', ALL],
-  ['src/widgets/types*', ALL], ['src/widgets/manifest*', ALL],
+  ['src/widgets/types*', ALL], ['src/widgets/chrome*', ALL], ['src/widgets/manifest*', ALL],
   ['src/components/DotCanvas*', ALL], ['src/components/DotWidget*', ALL], ['src/components/firstDraw*', ALL],
   ['src/components/CardRow*', ALL], ['src/components/cardActs.ts', ALL], ['src/components/copyLink.ts', ALL],
   ['scripts/lib/**', ALL], ['scripts/ci/**', ALL], ['.github/workflows/probes.yml', ALL], ['.github/actions/**', ALL],
@@ -94,6 +94,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/widgets/boards/levels.ts', ['game', 'c10']], ['src/widgets/boards/levels-hud*', ['game']], ['src/widgets/boards/instrument.ts', ['audio']],
   ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']], ['src/widgets/boards/mirror-pond.ts', ['c6', 'life']],
   ['src/widgets/boards/mosaic.ts', ['skins']], ['src/widgets/boards/components*', ['skins', 'layout', 'layout-narrow']],
+  ['src/widgets/boards/dash*', ['input']],
   ['src/widgets/boards/deerflow12.ts', ['layout', 'layout-narrow']],
   ['src/widgets/boards/henry*', ['c10']], ['src/widgets/boards/ir.ts', ['c10', 'webgl']], ['src/widgets/boards/metro.ts', ['c10']],
 
