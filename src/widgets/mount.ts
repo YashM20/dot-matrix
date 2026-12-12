@@ -165,11 +165,8 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     local = { ...local, ...patch }
     if (o.preset.springKeys?.length) {
       const picked = pickKeys(baseData(), o.preset.springKeys), t = reduced() ? -1e3 : now()
-      if (drag && (drag.control.kind === 'slider' || drag.control.kind === 'knob' || drag.control.kind === 'crank' || drag.control.kind === 'xy')) {
-        const k = drag.control.key, ky = drag.control.kind === 'xy' ? keyYOf(drag.control) : '', snap: Record<string, number> = {}, rest: Record<string, number> = {}
-        for (const p in picked) (p === k || p === ky || p === o.preset.handover ? snap : rest)[p] = picked[p]
-        springs.snap(snap, t); springs.set(rest, t)
-      } else springs.set(picked, t)
+      const dk = drag && (drag.control.kind === 'slider' || drag.control.kind === 'knob' || drag.control.kind === 'crank' || drag.control.kind === 'xy') ? drag.control : null
+      springs.set(picked, t, dk ? p => p === dk.key || (dk.kind === 'xy' && p === keyYOf(dk)) || p === o.preset.handover : undefined)
     }
     o.onInput?.(patch, baseData())
     if (JSON.stringify(before) !== JSON.stringify(baseData())) refresh()

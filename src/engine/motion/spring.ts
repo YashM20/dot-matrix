@@ -29,23 +29,18 @@ export class DataSprings {
   private s = new Map<string, { x0: number; v0: number; goal: number; t0: number }>()
   halflife: number
   constructor(halflife = .18) { this.halflife = halflife }
-  set(target: Record<string, number>, t: number): void {
+  set(target: Record<string, number>, t: number, instant?: (key: string) => boolean): void {
     for (const [key, goal] of Object.entries(target)) {
       if (!Number.isFinite(goal)) continue
       const cur = this.s.get(key)
-      if (!cur) { this.s.set(key, { x0: goal, v0: 0, goal, t0: t }); continue }
+      if (!cur || instant?.(key)) { this.s.set(key, { x0: goal, v0: 0, goal, t0: t }); continue }
       if (cur.goal === goal) continue
       const { x, v } = criticalSpring(cur.x0, cur.v0, cur.goal, this.halflife, t - cur.t0)
       this.s.set(key, { x0: x, v0: v, goal, t0: t })
     }
   }
   /** Jump keys straight to `target` with zero velocity, so a live drag owns them directly. */
-  snap(target: Record<string, number>, t: number): void {
-    for (const [key, goal] of Object.entries(target)) {
-      if (!Number.isFinite(goal)) continue
-      this.s.set(key, { x0: goal, v0: 0, goal, t0: t })
-    }
-  }
+  snap(target: Record<string, number>, t: number): void { this.set(target, t, () => true) }
   at(t: number): Record<string, number> {
     const out: Record<string, number> = {}
     for (const [key, k] of this.s) out[key] = criticalSpring(k.x0, k.v0, k.goal, this.halflife, t - k.t0).x

@@ -160,6 +160,11 @@
           "target": "lib/matrix/engine/types.ts"
         },
         {
+          "path": "src/widgets/chrome.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/chrome.ts"
+        },
+        {
           "path": "src/widgets/mount.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/mount.ts"

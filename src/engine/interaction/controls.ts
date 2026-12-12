@@ -107,52 +107,26 @@ export interface DragStart {
  * lands on the nearest step); later moves require crossing the boundary by `STEP_HYSTERESIS`
  * (or reversing past `DRAG_DEADBAND` on continuous controls).
  */
-function dragSettle(c: Control, start: DragStart, raw: number, axis: 'x' | 'y' = 'x'): number {
+function dragSettle(c: Control, start: DragStart, raw: number, y?: boolean): number {
   const { min, max, step } = controlRange(c)
-  const prev = axis === 'y' ? start.lastY : start.last
-  if (!Number.isFinite(raw)) return settle(c, prev ?? (axis === 'y' ? start.valueY : start.value))
-  const finite = Number.isFinite(min) && Number.isFinite(max) && max > min
-  const wrap = !!c.wrap && finite
+  const prev = y ? start.lastY : start.last
+  if (!Number.isFinite(raw)) return settle(c, prev ?? (y ? start.valueY : start.value))
+  const finite = Number.isFinite(min) && Number.isFinite(max) && max > min, wrap = !!c.wrap && finite
   const v = wrap ? raw : clamp(raw, min, max)
-  let out: number
+  let out = v, dir = (y ? start.dirY : start.dir) ?? 0
   if (step > 0) {
-    const base = Number.isFinite(min) ? min : 0
-    if (prev === undefined) {
-      out = base + Math.round((v - base) / step) * step
-    } else {
-      const prevIdx = Math.round((prev - base) / step), u = (v - base) / step
-      let idx = prevIdx
-      if (u > prevIdx) idx = Math.max(prevIdx, Math.floor(u + .5 - STEP_HYSTERESIS))
-      else if (u < prevIdx) idx = Math.min(prevIdx, Math.ceil(u - .5 + STEP_HYSTERESIS))
-      out = base + idx * step
-      if (!wrap && finite && idx === prevIdx) {
-        if (v >= max && settle(c, max) !== settle(c, prev)) out = max
-        else if (v <= min && settle(c, min) !== settle(c, prev)) out = min
-      }
-    }
-  } else {
-    const span = finite ? max - min : (c.perTurn ?? 1)
-    const band = Math.abs(span) * DRAG_DEADBAND
-    const dir = (axis === 'y' ? start.dirY : start.dir) ?? 0
-    if (prev === undefined) {
-      out = v
-    } else {
-      const d = v - prev
-      if (dir === 0) {
-        if (Math.abs(d) < band) out = prev
-        else { out = v; if (axis === 'y') start.dirY = d > 0 ? 1 : -1; else start.dir = d > 0 ? 1 : -1 }
-      } else if (d * dir >= 0) {
-        out = v
-      } else if (Math.abs(d) < band) {
-        out = prev
-      } else {
-        out = v
-        if (axis === 'y') start.dirY = -dir as -1 | 1; else start.dir = -dir as -1 | 1
-      }
-    }
+    const base = Number.isFinite(min) ? min : 0, u = (v - base) / step
+    let idx = Math.round(((prev ?? v) - base) / step)
+    if (prev !== undefined) idx = u > idx ? Math.max(idx, Math.floor(u + .5 - STEP_HYSTERESIS)) : u < idx ? Math.min(idx, Math.ceil(u - .5 + STEP_HYSTERESIS)) : idx
+    out = !wrap && finite && (v >= max || v <= min) ? v : base + idx * step
+  } else if (prev !== undefined) {
+    const d = v - prev, band = Math.abs(finite ? max - min : (c.perTurn ?? 1)) * DRAG_DEADBAND
+    if (dir && d * dir >= 0) out = v
+    else if (Math.abs(d) < band) out = prev
+    else { out = v; dir = d > 0 ? 1 : -1 }
   }
   const stored = wrap ? out : clamp(out, min, max)
-  if (axis === 'y') start.lastY = stored; else start.last = stored
+  if (y) { start.lastY = stored; start.dirY = dir } else { start.last = stored; start.dir = dir }
   return settle(c, stored)
 }
 
@@ -211,20 +185,15 @@ export function dragValue(c: Control, start: DragStart, pointer: CellPoint): Con
     }
     case 'xy': {
       const fx = clamp((pointer.x - col) / (w || 1)), fy = clamp((row + h - pointer.y) / (h || 1))
-      return { [c.key]: dragSettle(c, start, min + fx * span, 'x'), [keyYOf(c)]: dragSettle(c, start, min + fy * span, 'y') }
+      return { [c.key]: dragSettle(c, start, min + fx * span), [keyYOf(c)]: dragSettle(c, start, min + fy * span, true) }
     }
     case 'stepper': {
       const up = vertical ? start.y < row + h / 2 : start.x >= col + w / 2
       return { [c.key]: settle(c, start.value + (up ? 1 : -1) * (step || span / 10)) }
     }
     case 'segmented': {
-      const n = Math.max(1, c.options ?? 2), f = vertical ? (pointer.y - row) / (h || 1) : (pointer.x - col) / (w || 1)
-      if (start.last === undefined) {
-        const i = clamp(Math.floor(clamp(f) * n), 0, n - 1)
-        start.last = i
-        return { [c.key]: i }
-      }
-      return { [c.key]: dragSettle(c, start, clamp(f) * n - .5) }
+      const n = Math.max(1, c.options ?? 2), f = clamp(vertical ? (pointer.y - row) / (h || 1) : (pointer.x - col) / (w || 1))
+      return { [c.key]: dragSettle(c, start, start.last === undefined ? Math.min(n - 1, Math.floor(f * n)) : f * n - .5) }
     }
     case 'toggle': return { [c.key]: start.value >= (min + max) / 2 ? min : max }
     case 'button': return { [c.key]: max }

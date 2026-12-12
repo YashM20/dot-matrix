@@ -215,7 +215,7 @@ export function gaugeDragChecks(assert: Assert) {
     assert('DotCanvas: live springs read sharedClock().time() instead of quantized frame t',
       /springsRef\.current\.at\(sharedClock\(\)\.time\(\)\)/.test(canvas))
     assert('DotCanvas: active drags snap their spring keys',
-      /springs\.snap\(/.test(canvas))
+      /input\.dragKeys\.current/.test(canvas) && /springs\.set\(target,\s*now,\s*drag\.size/.test(canvas))
   }
 }
 

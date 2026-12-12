@@ -294,12 +294,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     if (reducedMotion || !ready || change === false || transientRef.current?.kind === 'enter') { springsRef.current = new DataSprings(SPRING_HALFLIFE); springsRef.current.set(target, now); return }
     // an active pointer drag owns its key and its demo handover directly until release
     const drag = input.dragKeys.current
-    if (drag.size) {
-      const snap: Record<string, number> = {}, rest: Record<string, number> = {}
-      for (const k in target) (drag.has(k) || k === handover ? snap : rest)[k] = target[k]
-      springs.snap(snap, now)
-      springs.set(rest, now)
-    } else springs.set(target, now)
+    springs.set(target, now, drag.size ? k => drag.has(k) || k === handover : undefined)
     if (!moved || live || !layers || springs.settled(now)) return
     const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, t = animated ? 0 : tick
     const sample = (d: Record<string, number>) => sampleLayers(layers({ t, frame: 0, data: d, grid: g, ...input.ixRef.current }), g, style, theme)

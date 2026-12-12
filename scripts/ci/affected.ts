@@ -31,7 +31,7 @@ const ALL = 'all' as const
 const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // shared code and the CI itself: every probe
   ['src/engine/**', ALL], ['src/hooks/**', ALL], ['src/lib/*.ts', ALL], ['src/workers/**', ALL],
-  ['src/widgets/types*', ALL], ['src/widgets/manifest*', ALL],
+  ['src/widgets/types*', ALL], ['src/widgets/chrome*', ALL], ['src/widgets/manifest*', ALL],
   ['src/components/DotCanvas*', ALL], ['src/components/DotWidget*', ALL], ['src/components/firstDraw*', ALL],
   ['src/components/CardRow*', ALL], ['src/components/cardActs.ts', ALL], ['src/components/copyLink.ts', ALL],
   ['scripts/lib/**', ALL], ['scripts/ci/**', ALL], ['.github/workflows/probes.yml', ALL], ['.github/actions/**', ALL],

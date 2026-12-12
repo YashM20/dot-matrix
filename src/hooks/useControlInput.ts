@@ -199,8 +199,8 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     for (const c of candidates.current.values()) if (c.shown && c.key) key = c.key
     for (const d of drags.current.values()) {
       key = d.control.key
-      if (d.control.kind === 'slider' || d.control.kind === 'knob' || d.control.kind === 'crank' || d.control.kind === 'xy') {
-        dragKeys.current.add(d.control.key)
+      if (touchIntent(d.control) === 'drag') {
+        dragKeys.current.add(key)
         if (d.control.kind === 'xy') dragKeys.current.add(keyYOf(d.control))
       }
     }
