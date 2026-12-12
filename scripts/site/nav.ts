@@ -13,16 +13,20 @@
  *  - `hero-order:home@<width>` (1440 and 390, #43): the hero's Tab neighbours match where it stands. At 1440 it sits
  *    beside the intro and the picker, so Shift+Tab from it lands in the picker and Tab past it in ALL's filters; at
  *    390 it follows the cards, so Shift+Tab from it lands in the card grid and Tab past it in the tab bar or the footer.
+ *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, another group tab open, scrolled far
+ *    down; a card opens from there (at the top: `card-top:<how>@<width>`), then the card's `‹ ALL` pill (`pill`) or the
+ *    browser's Back (`back`) returns to ALL with the same URL, filters, group tab and ALL chip, and the same scroll (±40 px).
  * `KNOWN` lists today's failures: they print as known and don't fail the run (scripts/lib/check.ts `knownChecker`).
  *
  * Needs a server: `npx vite build && npx vite preview --port 4319` (or `pnpm dev`), then
- * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs]`. Chrome: $CHROME or the usual paths.
+ * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs,back-all]`. Chrome: $CHROME or the usual paths.
  */
 import { readFileSync } from 'node:fs'
 import { boardIds } from '../../src/widgets/manifest'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
 import { tabWalk } from '../lib/site-probe'
+import { ORDERED, TAG_OPTIONS, matches } from '../../src/components/browse/data'
 
 /**
  * Today's failures (docs/POLISH-PLAN.md §2). Each P1–P3 task deletes its ids when its fix lands, which makes the
@@ -223,6 +227,43 @@ async function heroOrder(p: Page, W: number) {
   check(`hero-order:home@${W}`, before === want[0] && (want[1] as readonly string[]).includes(after), `before the hero: ${before || 'nothing'}, after it: ${after || 'nothing'} (want ${want[0]}, then ${want[1].join(' or ')})`)
 }
 
+/** ALL's filters for `back-all`: the biggest tag, and a one-letter search that still leaves rows enough to scroll. */
+const TAG = [...TAG_OPTIONS].sort((a, b) => b[1] - a[1])[0][0]
+const Q = ['e', 'a', 'o', ''].find(q => ORDERED.filter(r => matches(r, { board: '', tag: TAG, q })).length >= 40) ?? ''
+/** What ALL shows: its URL, filters, open group tab, pressed chip and scroll. */
+const ALL_STATE = `({ url: location.pathname + location.search, q: document.querySelector('.browse-field--q input')?.value ?? '',
+  tag: document.querySelector('.browse-field select')?.value ?? '', group: document.querySelector('.board-group-tabs [aria-selected="true"]')?.textContent.trim() ?? '',
+  chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', y: Math.round(scrollY) })`
+type AllState = { url: string; q: string; tag: string; group: string; chip: string; y: number }
+
+/** #693: open a card from ALL, filtered, on another group tab and far down, then come back by the pill and by Back. */
+async function backAll(p: Page, W: number) {
+  console.log(`\nBack to ALL from a card (${W})`)
+  await p.cdp('Page.navigate', { url: `${base}?${new URLSearchParams({ tag: TAG, ...(Q ? { q: Q } : {}) })}` })
+  await settle(p); await sleep(1200)
+  // another group tab than the one ALL opens on
+  const tab = await p.js<number>(`(() => { const t = [...document.querySelectorAll('.board-group-tabs [role=tab]')]; return t.findLastIndex(e => e.getAttribute('aria-selected') !== 'true') + 1 })()`)
+  await press(p, `.board-group-tabs [role=tab]:nth-child(${tab})`); await sleep(300)
+  for (const how of ['pill', 'back'] as const) {
+    const id = `${how}@${W}`
+    await p.js('window.scrollTo({ top: Math.min(2400, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
+    const was = await p.js<AllState>(ALL_STATE)
+    // a card whose row is in view, opened by keyboard (a real gesture, so Chrome keeps the entry)
+    const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)
+    if (!slug || was.y < 600) { check(`back-all:${id}`, false, `nothing to open far down (scrollY ${was.y}, slot ${slug || 'none'})`); continue }
+    await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
+    const opened = await settle(p)
+    check(`card-top:${id}`, opened === `widget:${slug}` && await p.js<number>('Math.round(scrollY)') <= 8, `${opened || 'nothing'} at scrollY ${await p.js<number>('Math.round(scrollY)')}; want widget:${slug} at the top`)
+    if (how === 'pill') await press(p, '.wp-top a[href="/"]'); else await step(p, -1)
+    const v = await settle(p)
+    await sleep(1500) // ALL's cards mount; the scroll hold settles
+    const now = await p.js<AllState>(ALL_STATE)
+    const same = (['url', 'q', 'tag', 'group', 'chip'] as const).filter(k => now[k] !== was[k])
+    check(`back-all:${id}`, v === 'EXPLORE:all' && !same.length && Math.abs(now.y - was.y) <= 40,
+      `${v || 'nothing'}; ${same.map(k => `${k} ${JSON.stringify(now[k])}, was ${JSON.stringify(was[k])}`).join(', ') || 'same URL, filters, group and chip'}; scrollY ${now.y}, left at ${was.y}`)
+  }
+}
+
 if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
 const { check, done } = knownChecker(KNOWN, 'nav')
 // desktop first: touch emulation leaves `pointer: coarse` behind
@@ -237,12 +278,22 @@ if (runs('routes') || runs('history') || runs('tabs') || runs('tabs-desktop')) {
     await desk.close()
   }
 }
-if (runs('sheets') || runs('tabs') || runs('tabs-phone')) {
+if (runs('back-all')) {
+  const desk = await launch(1280, 900)
+  try {
+    await desk.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
+    await backAll(desk, 1280)
+  } finally {
+    await desk.close()
+  }
+}
+if (runs('sheets') || runs('tabs') || runs('tabs-phone') || runs('back-all')) {
   const phone = await launch(390, 844)
   try {
     await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
     await phone.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     if (runs('sheets')) await sheets(phone)
+    if (runs('back-all')) await backAll(phone, 390)
     if (runs('tabs') || runs('tabs-phone')) { console.log('\nTab order (390)'); await tabs(phone, 390, 844) }
   } finally {
     await phone.close()
