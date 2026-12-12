@@ -7,7 +7,7 @@
  * computed on the device from it (src/engine/astro). Red is the board's one accent: one live thing per face.
  */
 import { TILE, layer, type WidgetPreset } from '../types'
-import { CX, CY, T, circle, mod, states, style, ui, type Pt } from './watch-kit'
+import { CX, CY, T, caseShape, frameOf, mod, states, style, ui, type Pt } from './watch-kit'
 import { analogFace, digitalFace } from './watch-hands'
 import { complicationsFace, stepsFace } from './watch-life'
 import { moonFace, sunFace } from './watch-sky'
@@ -34,14 +34,14 @@ export const facesCard: WidgetPreset = {
     map: (x, _y, v) => v + (x >= CX ? 1 : -1), label: 'Watch face',
   }],
   layers: ctx => {
-    const i = faceIndex(ctx.data.face), f = WATCH_FACES[i], s = ui(ctx, 'face')
+    const i = faceIndex(ctx.data.face), f = WATCH_FACES[i], s = ui(ctx, 'face'), body = caseShape(frameOf(f.id))
     return [
       layer(T.text(f.name.toUpperCase(), 0, 0), 'idle'),
       layer(T.dots(PAGES.filter((_, k) => k !== i), 1.5), 'faint'),
       layer(T.dots([PAGES[i]], 2.6), 'value'),
       ...f.layers({ ...ctx, data: { ...f.defaults, ...ctx.data } }),
-      // hover lights the case (the glow lands between bezel and edge), focus marches just inside the bezel
-      ...states(s, ctx.t, circle(CX, CY, 58), circle(CX, CY, 58), 1.5),
+      // hover lights the face's own case (the glow lands on the bezel and just past it), focus marches just inside it
+      ...states(s, ctx.t, body, body, 1.5),
     ]
   },
 }
