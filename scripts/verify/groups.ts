@@ -142,6 +142,8 @@ export const groups: Group[] = [
   { name: 'heartbeat-living', run: async a => (await import('./heartbeat-living')).heartbeatLivingChecks(a) },
   // MIRROR (#242) refine fixes: the shadow on a 3-cell lattice with a crisp edge, the conduct ring off the text
   { name: 'mirror', run: async a => (await import('./mirror')).mirrorChecks(a) },
+  // the pond's moon (#696): a small disc at night, never a long straight column of bright dashes
+  { name: 'pond-moon', run: async a => (await import('./pond-moon')).pondMoonChecks(a) },
   // LEVELS (#233) refine fixes: no faint score rows, the leader's row leads, the blurb explains the missing level 03
   { name: 'levels', run: async a => (await import('./levels')).levelsChecks(a) },
   // card tags (#498): the data names real cards, the floor follows the release list, NEW wins
