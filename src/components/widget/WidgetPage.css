@@ -128,11 +128,11 @@
   margin: 0
 }
 
-/* the caption's renderer, as wide as the longest (CANVAS, in the mono caption): an in-app open fills it in after its
-   first frame (#651), and the caption never rewraps when it does */
+/* the caption's renderer, as wide as the longest (CANVAS: six mono characters and their tracking): an in-app open fills
+   it in after its first frame (#651), and the caption never rewraps when it does */
 .wp-renderer {
   display: inline-block;
-  min-width: 6ch
+  min-width: calc(6ch + 6 * var(--track-snug))
 }
 
 /* the pill bars carry the card's actions here */

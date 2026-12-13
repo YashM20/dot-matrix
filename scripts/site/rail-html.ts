@@ -51,7 +51,7 @@ export const RAIL_CSS = [
   `.${R}-stage{display:grid;place-items:center;min-width:0}`,
   `.${R}-fig{width:min(100%,var(--wp-max));margin:0}`,
   // .wp-renderer: the caption's renderer slot, as wide as CANVAS (#651)
-  `.${R}-renderer{display:inline-block;min-width:6ch}`,
+  `.${R}-renderer{display:inline-block;min-width:calc(6ch + 6 * var(--track-snug))}`,
   // .dot-card: a square frame on the page's surface, or a dark inset's (insetCss) (the card draws into it)
   `.${R}-card{aspect-ratio:1;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);box-shadow:var(--card-edge)}`,
   `.${R}-rail{container:${R}-rail/inline-size;min-width:0;padding:var(--space-1);color:var(--label);font:500 var(--fs-label-12)/var(--lh-loose) var(--mono);text-align:left}`,

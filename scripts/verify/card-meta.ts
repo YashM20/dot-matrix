@@ -77,7 +77,7 @@ export function cardMetaChecks(assert: Assert) {
   // the caption keeps a renderer slot as wide as the longest name from the first paint, so filling it in moves nothing
   assert('card meta: the caption holds its renderer slot before the card is sampled (no rewrap when it fills in)',
     /<span className="wp-renderer">\{sampled\(meta\) \? meta\.renderer\.toUpperCase\(\) : '…'\}<\/span>/.test(page)
-    && /\.wp-renderer \{\s*display: inline-block;\s*min-width: 6ch\s*\}/.test(readFileSync('src/components/widget/WidgetPage.css', 'utf8'))
+    && /\.wp-renderer \{\s*display: inline-block;\s*min-width: calc\(6ch \+ 6 \* var\(--track-snug\)\)\s*\}/.test(readFileSync('src/components/widget/WidgetPage.css', 'utf8'))
     && Math.max(...['svg', 'canvas', 'webgl'].map(r => r.length)) === 6)
 }
 
