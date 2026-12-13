@@ -450,12 +450,21 @@ try {
   const restHit = await js(`document.elementFromPoint(${restAt.x}, ${restAt.y})?.className ?? ''`) as string
   await press(restAt.x, restAt.y)
   check('a tap above the help panel closes the sheet (#726)', await waitFor(`!document.querySelector('${sheet}')`, 2000), `tapped ${restHit} at ${restAt.x},${restAt.y}`)
-  // #726: Back pressed while help is still opening closes it, and the page stays
+  // #726: Back pressed while help is still opening closes it, and the page stays. Back goes in once React has rendered
+  // the sheet (its microtask) but before the first frame, the window where a deferred history entry was still missing
   await sleep(300)
-  await js(`(window.__c10Stay = 1, document.querySelector('.pal-dock .dock-help').click(), history.back(), 1)`)
+  const opening = await js(`(async () => {
+    window.__c10Stay = 1
+    document.querySelector('.pal-dock .dock-help').click()
+    // one timer turn: after React's render and effects, still ahead of the timer a deferred entry queues in the first frame
+    await new Promise(r => setTimeout(r, 0))
+    const shown = !!document.querySelector('${sheet}')
+    history.back()
+    return shown
+  })()`).catch(() => false)
   await sleep(600)
   const stayed = await js(`window.__c10Stay === 1 && !document.querySelector('${sheet}')`).catch(() => false)
-  check('Back right after opening help closes it and stays on the page (#726)', stayed === true, String(await js('location.href').catch(() => '?')))
+  check('Back right after opening help closes it and stays on the page (#726)', opening === true && stayed === true, `sheet rendered before Back: ${opening}, ${String(await js('location.href').catch(() => '?'))}`)
   }
   // ── dot shell
   if (run('shell')) {
