@@ -133,7 +133,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "mirror-camera": ["Mirror", "camera halftone live"],
   "mirror-shadow": ["Shadow", "camera shadow live"],
   "mirror-conduct": ["Conduct", "camera hand control"],
-  "mirror-pond": ["Pond", "camera microphone pond koi ripples optical flow live control"],
+  "mirror-pond": ["Hand Pond", "camera microphone hand pond koi ripples optical flow live control"],
   "gpu-plasma": ["Plasma", "gpu plasma animated"],
   "gpu-starfield": ["Starfield", "gpu stars animated"],
   "surface-browser": ["Surface Browser", "surface display animated"],

@@ -25,7 +25,8 @@ const LOOKS: [string, WidgetPreset, Record<string, number>][] = [
   ['pond-koi', pondKoi, {}],
   ['pond-koi TYPE', pondKoi, { glyphs: 1 }],
   ['pond-koi day 411', pondKoi, { day: 411 }],
-  ['mirror-pond', mirrorPond, {}],
+  // with the camera live: at rest the card draws its hand and ripple rings over the pond (#694), long on purpose
+  ['mirror-pond', mirrorPond, { cam: 1, camState: 2 }],
 ]
 
 /** The card's bright dots as a cell mask. */

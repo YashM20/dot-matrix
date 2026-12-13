@@ -92,7 +92,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']],
   ['src/widgets/boards/departures-lift*', ['lift']], ['src/widgets/boards/arcade*', ['arcade']], ['src/game/mini/**', ['arcade', 'card-tap']], ['src/game/pinball/**', ['arcade', 'card-tap']],
   ['src/widgets/boards/levels.ts', ['game', 'c10']], ['src/widgets/boards/levels-hud*', ['game']], ['src/widgets/boards/instrument.ts', ['audio']],
-  ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']], ['src/widgets/boards/mirror-pond.ts', ['c6', 'life']],
+  ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']], ['src/widgets/boards/mirror-pond*', ['c6', 'life']],
   ['src/widgets/boards/mosaic.ts', ['skins']], ['src/widgets/boards/components*', ['skins', 'layout', 'layout-narrow']],
   ['src/widgets/boards/dash*', ['input']],
   ['src/widgets/boards/deerflow12.ts', ['layout', 'layout-narrow']],
