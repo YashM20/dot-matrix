@@ -92,7 +92,7 @@ function scene(look: Look) {
 function preset(id: string, name: string, look: Look, words: string): WidgetPreset {
   const layerAt = scene(look), memo = frameMemo(), label = caption(words)
   return {
-    id, name, label: 'MAPLE', numbered: true, ...tile, fps: 12, inset: 'dark', credit: KOI_MAPLE,
+    id, name, label: 'MAPLE', numbered: true, ...tile, inset: 'dark', credit: KOI_MAPLE,
     layers: (ctx: WidgetContext) => { const t = ctx.reducedMotion ? 0 : ctx.t; return memo(poseKey(t), () => [label, layerAt(t)]) },
   }
 }
