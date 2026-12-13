@@ -4,6 +4,7 @@
  */
 import { SKINS as SKIN_INFO, SKIN_NAMES } from '../../engine/display/names'
 import { boardLabel, boardManifest, boardMeta } from '../../widgets/manifest'
+import { categories, categoryOf } from '../../widgets/categories'
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
 import { MODE_LINES, PLACES, isMode, placeOpen } from '../../site/views'
@@ -35,6 +36,8 @@ export interface CommandApi {
   /** A view or MAKE mode by any name, old tab names too (`src/site/views.ts`). */
   openTab(tab: string): void
   openBoard(id: string): void
+  /** A category's page (#724). */
+  openCategory(id: string): void
   /** Open the board holding `cardId`, scroll to the card and flash it. */
   focusCard(cardId: string, opts?: { xray?: boolean }): void | Promise<void>
   remix(cardId: string, data?: Record<string, number>): void | Promise<void>
@@ -91,10 +94,13 @@ const getStaticBoards = (): PaletteItem[] => {
   if (staticBoards) return staticBoards
   const onBoard = new Map<string, string[]>()
   for (const [slug, , board] of catalog) { let n = onBoard.get(board); if (!n) onBoard.set(board, n = []); n.push(cardNames[slug]?.[0] ?? slug) }
-  staticBoards = boardManifest.map(m => {
+  // the categories first (#724), each with its boards' names to match on; then every board, its category named
+  const cats: PaletteItem[] = categories.map(c => ({ id: `k:${c.id}`, group: 'Board' as const, text: `${c.label} · category`, keywords: `${c.id} ${c.boards.map(boardLabel).join(' ').toLowerCase()}`,
+    hint: `${c.boards.length} boards`, boost: 45, run: a => a.openCategory(c.id) }))
+  staticBoards = [...cats, ...boardManifest.map(m => {
     const names = onBoard.get(m.id)
-    return { id: `b:${m.id}`, group: 'Board' as const, text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${names?.join(' ') ?? ''}`, hint: names ? `${names.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) }
-  })
+    return { id: `b:${m.id}`, group: 'Board' as const, text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${categoryOf(m.id).label.toLowerCase()} ${names?.join(' ') ?? ''}`, hint: names ? `${names.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) }
+  })]
   return staticBoards
 }
 

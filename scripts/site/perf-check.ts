@@ -22,7 +22,8 @@ import { checker } from '../lib/check'
 import { sourceRegex } from '../lib/vercel-source'
 import { boardChunks } from '../lib/board-chunks'
 import { checkSpeculation } from './speculation'
-import { BROWSE_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
+import { BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
+import { categories } from '../../src/widgets/categories'
 
 const argv = process.argv.slice(2)
 const DIST = argv.includes('--dist') ? argv[argv.indexOf('--dist') + 1] : 'dist'
@@ -113,6 +114,8 @@ else {
   assert(`perf: / preloads ALL's chunk and its first row's boards (${lead.join(', ')}), and nothing more`, lead.length > 0 && !homeDiff, homeDiff)
   const badBoards = [...mods].map(([id, mod]) => [id, diff(readFileSync(join(DIST, id, 'index.html'), 'utf8'), [mod])]).filter(([, d]) => d)
   assert('perf: each board page preloads its own chunk, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
+  const badCategories = categories.map(c => [c.id, diff(readFileSync(join(DIST, c.id, 'index.html'), 'utf8'), [CATEGORY_MODULE, mods.get(c.boards[0]) ?? c.boards[0]])]).filter(([, d]) => d)
+  assert('perf: each category page preloads its own chunk and its first board\'s, and nothing more (#724)', !badCategories.length, badCategories.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; '))
   // a widget page (#540): the card page's chunk and its board's closure; the board chunk the graph names must be one the
   // manifest's loader fetches (found by content, scripts/lib/board-chunks.ts), so the graph can't point at the wrong file
   const boardFiles = new Set(boardChunks(assets)), widgetPages = pages.filter(p => /^(widget\/[^/]+|[^/]+)\/index\.html$/.test(rel(p)) && widgetBoardOf(readFileSync(p, 'utf8')))
@@ -136,7 +139,7 @@ else {
   assert('perf: the How it’s made lines are a chunk of their own, outside the card page chunk and its preloads (#540)',
     !!madeFile && madeFile !== graph.modules[WIDGET_PAGE_MODULE] && !pageClosure.includes(madeFile) && existsSync(timer) && !modulePreloads(readFileSync(timer, 'utf8')).includes(madeFile),
     madeFile ?? 'no chunk for src/widgets/made')
-  const hinted = new Set(['index.html', ...[...mods.keys()].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
+  const hinted = new Set(['index.html', ...[...mods.keys(), ...categories.map(c => c.id)].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
   const others = pages.filter(p => !hinted.has(rel(p)) && extra(readFileSync(p, 'utf8')).length)
   assert('perf: no other page preloads a lazy chunk', !others.length, others.slice(0, 3).map(rel).join(', '))
   const missing = pages.flatMap(p => modulePreloads(readFileSync(p, 'utf8'))).filter(f => !existsSync(join(assets, f)))

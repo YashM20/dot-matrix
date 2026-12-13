@@ -15,7 +15,7 @@
 .topbar-blog,
 .topbar .view-tabs a,
 .topbar button:where(:not(.menu-row)),
-.board-groups button,
+.board-group-tabs a,
 .pal-dock button {
   min-height: var(--tap-min)
 }
@@ -54,7 +54,7 @@
 @media (pointer: coarse) {
   .topbar button:where(:not(.menu-row)),
   .topbar .view-tabs a,
-  .board-groups button,
+  .board-group-tabs a,
   .board-tabs a,
   .intro-line button,
   .pal-dock button,

@@ -7,12 +7,13 @@ import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
+import { categoryById } from './widgets/categories'
 import { watchCardLinks } from './site/prefetch'
 import { prefetching, reloadForStaleChunk } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
 import { holdSettle, onSettled } from './site/settle'
-import { ABOUT_META, boardFromPath, setPageMeta, syncUrl } from './site/meta'
+import { ABOUT_META, boardFromPath, categoryMeta, setPageMeta, syncUrl } from './site/meta'
 import { flag } from './site/flags'
 import { replace } from './site/safe-url'
 import { entryOrigin, keepScroll, nextOrigin, push, toTop, type Origin } from './site/history'
@@ -100,6 +101,8 @@ function SiteFooter({ onAbout }: { onAbout: () => void }) {
 const Editor = lazy(() => import('./components/editor/Editor').then(m => ({ default: m.Editor })))
 // ALL (#315, was BROWSE #182): EXPLORE's every-card grid on `/`, filtered and windowed; its data, styles and filters load with it
 const Browse = lazy(() => import('./components/browse/Browse').then(m => ({ default: m.Browse })))
+// a category's page (#724, `/<category>/`): its boards' cards under their headings, windowed like ALL; its own chunk
+const Category = lazy(() => import('./components/browse/Category').then(m => ({ default: m.Category })))
 // the single-widget page (docs/SHARE-PLAN.md §4): /widget/<slug|uid>/, /<uid>, ?card=; lazy like the views. A card link
 // prefetches it quietly (src/site/prefetch.ts); the open reloads for a stale chunk itself, in case a prefetch was in flight
 const WidgetPage = lazy(() => import('./components/widget/WidgetPage').then(m => ({ default: m.WidgetPage }), (e: unknown) => { reloadForStaleChunk(); throw e }))
@@ -192,25 +195,29 @@ function IntroLine() {
   </p>
 }
 interface PlaceViewProps {
-  /** The place on screen (a view or a MAKE mode) and its board, `*` for ALL: they trail the state during the exit swap. */
+  /** The place on screen (a view or a MAKE mode) and its board, `*` for ALL, `@<id>` for a category: they trail the
+   * state during the exit swap. */
   place: string; shownBoard: string; leaving: boolean
-  board: string; all: boolean; mode: Mode
-  onPick: (id: string) => void; onPickAll: () => void; onSheet: () => void; onOpen: (slug: string) => void; onExit: () => void
+  board: string; all: boolean; category?: string; mode: Mode
+  onPick: (id: string) => void; onPickAll: () => void; onPickCategory: (id: string) => void; onSheet: () => void
+  onOpen: (slug: string) => void; onOpenInCategory: (slug: string) => void; onExit: () => void
   /** An in-app link (the changelog's), opened in place. */
   onGo: (href: string) => void
 }
 /** The place on screen inside its load boundary: EXPLORE (ALL or one board), ABOUT, or MAKE's editor. */
-function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPickAll, onSheet, onOpen, onExit, onGo }: PlaceViewProps) {
-  const shownAll = shownBoard === '*', heroBeside = useHeroBeside()
+function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onPick, onPickAll, onPickCategory, onSheet, onOpen, onOpenInCategory, onExit, onGo }: PlaceViewProps) {
+  const shownAll = shownBoard === '*', shownCategory = shownBoard.startsWith('@') ? shownBoard.slice(1) : undefined, heroBeside = useHeroBeside()
+  const toBoard = (id: string) => { window.scrollTo(0, 0); onPick(id) }
   return <LoadBoundary key={place} fallback={viewFailed}>
     <Suspense fallback={<section className="view-loading" aria-busy="true" />}>
     {place === 'EXPLORE' ? (
       <section className={`boards-view${shownAll ? ' boards-view--hero' : ''}`} role="tabpanel" aria-labelledby="tab-EXPLORE">
         <IntroLine />
-        <BoardPicker board={board} all={all} onPick={onPick} onPickAll={onPickAll} onSheet={onSheet} />
+        <BoardPicker board={board} all={all} category={category} onPick={onPick} onPickAll={onPickAll} onPickCategory={onPickCategory} onSheet={onSheet} />
         {shownAll && heroBeside && <Hero />}
         {shownAll
-          ? <Browse onOpen={onOpen} cardPath={widgetPath} onBoard={id => { window.scrollTo(0, 0); onPick(id) }} />
+          ? <Browse onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} />
+          : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} />
           : <><Board key={shownBoard} id={shownBoard} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>}
         {shownAll && !heroBeside && <Hero />}
       </section>
@@ -240,8 +247,9 @@ export default function App() {
   const [view, setView] = useState<View>(() => urlView().view)
   const [mode, setMode] = useState<Mode>(() => urlView().mode)
   const [board, setBoard] = useState(() => urlView().board)
-  // EXPLORE's ALL (every card, on `/`) or the board above
+  // EXPLORE's ALL (every card, on `/`), a category's page (#724), or the board above
   const [all, setAll] = useState(() => urlView().all)
+  const [category, setCategory] = useState<string | undefined>(() => urlView().category)
   const [widget, setWidget] = useState<WidgetRoute | undefined>(() => urlView().widget)
   const [boards, setBoards] = useState(false) // the phone board sheet
   // MAKE is a tool, not a page to index
@@ -257,23 +265,24 @@ export default function App() {
   const first = useRef(true), lastView = useRef(view)
   useEffect(() => {
     if (widget) return // the widget page keeps its own URL and meta
-    const want = { view, mode, board, all }, url = urlForView(want, location.search, location.pathname)
-    // the home page (`/`, ALL) keeps the site's own title and canonical; ABOUT has its own; a board path gets the board's
-    setPageMeta(view === 'ABOUT' ? ABOUT_META : view === 'EXPLORE' && !all && boardFromPath(url.split('?')[0]) ? board : undefined)
+    const want = { view, mode, board, all, category }, url = urlForView(want, location.search, location.pathname)
+    // the home page (`/`, ALL) keeps the site's own title and canonical; ABOUT and a category have their own; a board path gets the board's
+    const one = view === 'EXPLORE' && !all
+    setPageMeta(view === 'ABOUT' ? ABOUT_META : one && category ? categoryMeta(category) : one && boardFromPath(url.split('?')[0]) ? board : undefined)
     const moved = !first.current && !sameView(urlView(mode), want)
     syncUrl(url, moved)
     // a new view starts at the top (Back and Forward put an entry's own scroll back: src/site/history.ts); a board
     // switch inside EXPLORE scrolls where its own control says
     if (moved && view !== lastView.current) window.scrollTo(0, 0)
     first.current = false; lastView.current = view
-  }, [view, mode, board, all, widget])
+  }, [view, mode, board, all, category, widget])
   // a card page's static rail (scripts/site/rail-html.ts, #617) leaves with the card page, even before that page drew
   useLayoutEffect(() => { if (!widget) document.querySelector('.dot-rail')?.remove() }, [widget])
   // a board page's static head (scripts/site/board-head-html.ts, #644) leaves once the place is not the board it was built for
   const firstBoard = useRef(board)
-  useLayoutEffect(() => { if (widget || all || view !== 'EXPLORE' || board !== firstBoard.current) document.querySelector('.dot-board')?.remove() }, [widget, all, view, board])
+  useLayoutEffect(() => { if (widget || all || category || view !== 'EXPLORE' || board !== firstBoard.current) document.querySelector('.dot-board')?.remove() }, [widget, all, category, view, board])
   // what this tab has opened, in memory, for DESK's printer receipt (#464)
-  useEffect(() => noteView(view === 'EXPLORE' && !all ? board : undefined, widget?.key), [view, board, all, widget])
+  useEffect(() => noteView(view === 'EXPLORE' && !all && !category ? board : undefined, widget?.key), [view, board, all, category, widget])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)
   const shownWidget = useRef(widget)
   useEffect(() => { shownWidget.current = widget })
@@ -284,10 +293,10 @@ export default function App() {
   useEffect(() => {
     const onPop = () => {
       const v = urlView(), was = shownWidget.current
-      const apply = () => { setView(v.view); setBoard(v.board); setAll(v.all); setWidget(v.widget); if (v.view === 'MAKE') setMode(v.mode) }
+      const apply = () => { setView(v.view); setBoard(v.board); setAll(v.all); setCategory(v.category); setWidget(v.widget); if (v.view === 'MAKE') setMode(v.mode) }
       const slug = !v.widget !== !was ? (v.widget ?? was)?.key : undefined
-      // ALL (or a view with no cards) mounts its cards on frames, which a transition's update can't wait for (#693)
-      if (slug) cardTransition(slug, apply, flushSync, !v.widget, !v.widget && v.all); else apply()
+      // ALL and a category page (or a view with no cards) mount their cards on frames, which a transition's update can't wait for (#693)
+      if (slug) cardTransition(slug, apply, flushSync, !v.widget, !v.widget && (v.all || !!v.category)); else apply()
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -299,14 +308,14 @@ export default function App() {
     const v = placeView(p, mode)
     if (v.view === 'MAKE' && !flag('make')) return
     // GALLERY was a board; EXPLORE by any other name (BROWSE, ALL, BOARDS) lands on ALL, the home view
-    if (name.toLowerCase() === 'gallery') { setBoard(GALLERY_BOARD); setAll(false) } else if (v.view === 'EXPLORE') setAll(true)
+    if (name.toLowerCase() === 'gallery') { setBoard(GALLERY_BOARD); setAll(false); setCategory(undefined) } else if (v.view === 'EXPLORE') { setAll(true); setCategory(undefined) }
     setMode(v.mode); setView(v.view); setWidget(undefined)
   }
   /** An in-app link (`?make=code`, `/departures/`) as view state: the URL sync makes it a history entry, no reload (#41, N9). */
   const goHref = (href: string) => {
     const v = linkView(href, mode)
     if (v.view === 'MAKE' && !flag('make')) return
-    setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setView(v.view)
+    setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setCategory(v.category); setView(v.view)
   }
   // widget page ⇄ boards / ALL: each move is a history entry. A card opened from ALL (or PREV / NEXT from there) keeps
   // that origin, and its back pill goes back to ALL's entry with its filters and scroll (#693). It opens at the top
@@ -318,11 +327,12 @@ export default function App() {
     setWidget({ key: slug, scope: '', via: 'path' })
   }
   const openFromAll = (slug: string) => openWidget(slug, { from: 'all', hops: 1 })
+  const openFromCategory = (slug: string) => openWidget(slug, category ? { from: category, hops: 1 } : undefined)
   const openSibling = (slug: string) => openWidget(slug, nextOrigin())
   const backFromWidget = () => history.go(-(entryOrigin()?.hops ?? 1))
   const leaveWidget = (id: string, slug?: string) => {
     push(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
-    const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false) }
+    const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false); setCategory(undefined) }
     if (!slug) return apply()
     cardTransition(slug, apply, flushSync, true)
     const t0 = performance.now(), find = () => {
@@ -331,28 +341,38 @@ export default function App() {
     }
     window.setTimeout(find, 60)
   }
+  /** A card's page → a category's page (its breadcrumb, #724): back to that entry if the card came from there, else a history entry. */
+  const leaveToCategory = (id: string) => {
+    const c = categoryById(id)
+    if (!c) return
+    if (entryOrigin()?.from === c.id) return backFromWidget()
+    push(urlForView({ view: 'EXPLORE', mode, board: c.boards[0], all: false, category: c.id }, location.search, location.pathname))
+    pickCategory(c.id)
+  }
   /** A card's page → ALL: back to ALL's own entry if the card came from there (#693), else a history entry, like
    * leaving to its board. */
   const leaveToAll = () => {
     if (entryOrigin()?.from === 'all') return backFromWidget()
     push(urlForView({ view: 'EXPLORE', mode, board, all: true }, location.search, location.pathname))
-    setWidget(undefined); setView('EXPLORE'); setAll(true)
+    setWidget(undefined); setView('EXPLORE'); setAll(true); setCategory(undefined)
   }
   /** One board in EXPLORE (leaves ALL); `showAll` is EXPLORE's ALL. The fetch starts now, under the exit dissolve
    * (the sheet and the palette pick through here too). */
-  const pickBoard = (id: string) => { prefetchBoard(id); setWidget(undefined); setBoard(id); setAll(false) }
-  const showAll = () => { setWidget(undefined); setAll(true); setView('EXPLORE') }
+  const pickBoard = (id: string) => { prefetchBoard(id); setWidget(undefined); setBoard(id); setAll(false); setCategory(undefined) }
+  const showAll = () => { setWidget(undefined); setAll(true); setCategory(undefined); setView('EXPLORE') }
+  /** A category's page (#724); `board` becomes its first board, as its URL reads. */
+  const pickCategory = (id: string) => { const c = categoryById(id); if (!c) return; setWidget(undefined); setBoard(c.boards[0]); setAll(false); setCategory(c.id); setView('EXPLORE') }
   const place = view === 'MAKE' ? mode : view
   // the old view dissolves out before the new one mounts and enters (instant under reduced motion)
   const reduced = reducedMotion()
-  // `*` is ALL in the swap key: ALL ⇄ a board dissolves like a board switch
-  const [shown, leaving] = useExitSwap(`${place}|${all ? '*' : board}`, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
+  // `*` is ALL and `@<id>` a category in the swap key: ALL ⇄ a category ⇄ a board dissolves like a board switch
+  const [shown, leaving] = useExitSwap(`${place}|${all ? '*' : category ? `@${category}` : board}`, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
     <main id="main" tabIndex={-1}>
-      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} /></Suspense></LoadBoundary>
+      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} /></Suspense></LoadBoundary>
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={pickBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
@@ -365,12 +385,14 @@ export default function App() {
     <TopBar view={view} mode={mode} all={all} board={board} onView={setView} onBoards={() => setBoards(true)} />
     <main id="main" tabIndex={-1}>
     <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
-    <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} mode={mode}
-      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openFromAll} onExit={() => setView('EXPLORE')} onGo={goHref} />
+    <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} category={category} mode={mode}
+      onPick={pickBoard} onPickAll={showAll} onPickCategory={pickCategory} onSheet={() => setBoards(true)} onOpen={openFromAll} onOpenInCategory={openFromCategory}
+      onExit={() => setView('EXPLORE')} onGo={goHref} />
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
-    <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
+    <CommandLayer tab={place} board={board} all={all} category={category} setTab={go} setBoard={pickBoard} setCategory={pickCategory} />
     </main>
-    {boards && <LoadBoundary fallback={null}><BoardSheet board={board} onClose={() => setBoards(false)} onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} /></LoadBoundary>}
+    {boards && <LoadBoundary fallback={null}><BoardSheet board={all || category ? undefined : board} category={category} onClose={() => setBoards(false)}
+      onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} onCategory={id => { window.scrollTo(0, 0); pickCategory(id) }} /></LoadBoundary>}
     <TabBar view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
     <SiteFooter onAbout={() => setView('ABOUT')} /><AmbientGate /></div>
 }

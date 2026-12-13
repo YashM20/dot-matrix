@@ -1,0 +1,63 @@
+/* A category's page (#724, ./Category.tsx): the category's name and line, then one section per board (its
+   subcategories), each a quiet heading that links to the board, the board's line, and its cards in ALL's grid
+   (./Browse.css). Loaded with the page's chunk. */
+.category-sub {
+  margin-top: var(--gap-section)
+}
+
+.category-sub:first-of-type {
+  margin-top: var(--gap-action)
+}
+
+.category-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-caps)
+}
+
+.category-head a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  color: var(--value);
+  font-weight: 600;
+  text-decoration: none
+}
+
+.category-head a:hover,
+.category-head a:focus-visible {
+  text-decoration: underline solid var(--value);
+  text-underline-offset: 3px
+}
+
+.category-count {
+  font-variant-numeric: tabular-nums
+}
+
+.category-blurb {
+  display: -webkit-box;
+  max-width: var(--measure);
+  margin: var(--space-1) 0 0;
+  overflow: hidden;
+  color: var(--label);
+  font: 400 var(--fs-copy-14)/var(--lh-body) var(--sans);
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2
+}
+
+.category .category-sub > .browse-grid {
+  margin-top: var(--gap-group)
+}
+
+@media (pointer: coarse) {
+  .category-head a {
+    min-height: var(--tap)
+  }
+}

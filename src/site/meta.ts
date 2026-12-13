@@ -7,6 +7,7 @@
  * loads their chunk (the one the first board fetches anyway) and fills them in once it lands.
  */
 import { boardIds, boardLabel, boardMeta, resolveBoardId } from '../widgets/manifest'
+import { categoryById, categoryIds, resolveCategoryId } from '../widgets/categories'
 import { replaceUrl } from './safe-url'
 import { push as pushEntry } from './history'
 
@@ -52,6 +53,23 @@ const defaultAlt = 'A dot-matrix card from MATRIX, drawn in lit dots on a dark p
 export function boardFromPath(path: string): string | undefined {
   const seg = path.split('/').filter(Boolean)[0], id = seg && resolveBoardId(seg)
   return id && boardIds.includes(id) ? id : undefined
+}
+
+/** The category a path like `/ui-kit/` names (#724), if any; an old category id resolves. */
+export function categoryFromPath(path: string): string | undefined {
+  const seg = path.split('/').filter(Boolean), id = seg.length === 1 ? resolveCategoryId(seg[0]) : undefined
+  return id && categoryIds.includes(id) ? id : undefined
+}
+
+/** Meta for a category page (#724): its own title and description from `src/widgets/categories.ts`, and the image of
+ * its first board. */
+export function categoryMeta(id: string): PageMeta {
+  const c = categoryById(id)
+  if (!c) return pageMeta()
+  return {
+    title: searchTitle(c.title, SITE_NAME), description: c.description, path: `/${c.id}/`,
+    image: `/og/${c.boards[0]}.png`, imageAlt: `A card from the ${c.label} category of MATRIX, drawn in dots.`,
+  }
 }
 
 /**
