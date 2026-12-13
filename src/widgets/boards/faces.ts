@@ -51,7 +51,11 @@ interface Character {
 }
 
 /** `f` moved to (ox, oy) in head space. */
-const shift = (f: Sdf, ox: number, oy: number): Sdf => (x, y) => f(x - ox, y - oy)
+const shift = (f: Sdf, ox: number, oy: number): Sdf => {
+  const g: Sdf = (x, y) => f(x - ox, y - oy), lo = f.floor
+  if (lo) g.floor = (x, y) => lo(x - ox, y - oy)
+  return g
+}
 const lerpPt = (p: Pt, to: number, k: number) => { p[0] = mix(p[0], to, k); p[1] = mix(p[1], to, k) }
 /** A yawn at age τ: the mouth opens tall, the lids sink, the head tips back. Returns its envelope. */
 function yawn(p: Pose, tau: number, k = 1): number {
