@@ -44,21 +44,36 @@ function shuffle<T>(list: readonly T[], rand: () => number): T[] {
  * `cards` shuffled so that no two from one board sit side by side, the first not on board `prev` either. Each step
  * picks a board other than the last one, weighted by the cards it has left, and a board holding half of what is left
  * goes first so it can't pile up at the end. Two from one board meet only when nothing else is left.
+ * It runs once as ALL's chunk loads, so it walks plain arrays with no copies (#650): the copying version took about
+ * 10 ms on a desktop before the grid could render, four times that on a phone. The deal is the same card for card
+ * (`scripts/verify/daily-order.ts` pins it).
  */
 function mix<T extends Card>(cards: readonly T[], rand: () => number, prev = ''): T[] {
-  const left = new Map<string, T[]>()
-  for (const c of shuffle(cards, rand)) left.set(c.board, [...(left.get(c.board) ?? []), c])
+  // each board's cards in shuffled order, the boards in the order they first turn up; `next[i]` is board i's next card
+  const index = new Map<string, number>(), names: string[] = [], queues: T[][] = []
+  for (const c of shuffle(cards, rand)) {
+    const i = index.get(c.board)
+    if (i === undefined) { index.set(c.board, names.length); names.push(c.board); queues.push([c]) } else queues[i].push(c)
+  }
+  const next = names.map(() => 0), left = (i: number) => queues[i].length - next[i]
   const out: T[] = []
   for (let n = cards.length; n > 0; n--) {
-    const open = [...left].filter(([b, q]) => q.length && b !== prev)
-    let board = open.find(([, q]) => 2 * q.length >= n + 1)?.[0]
-    if (!board && open.length) {
-      let r = rand() * open.reduce((s, [, q]) => s + q.length, 0)
-      board = open.find(([, q]) => (r -= q.length) < 0)?.[0] ?? open[open.length - 1][0]
+    // the open boards: cards left and not the last one's. The first holding half of what is left goes now
+    let pick = -1, total = 0, last = -1
+    for (let i = 0; i < names.length; i++) {
+      const k = left(i)
+      if (!k || names[i] === prev) continue
+      if (pick < 0 && 2 * k >= n + 1) pick = i
+      total += k; last = i
     }
-    board ??= prev
-    out.push(left.get(board)!.shift()!)
-    prev = board
+    if (pick < 0 && last >= 0) {
+      let r = rand() * total
+      for (let i = 0; i < names.length && pick < 0; i++) { const k = left(i); if (k && names[i] !== prev && (r -= k) < 0) pick = i }
+      if (pick < 0) pick = last
+    }
+    if (pick < 0) pick = index.get(prev)!
+    out.push(queues[pick][next[pick]++])
+    prev = names[pick]
   }
   return out
 }

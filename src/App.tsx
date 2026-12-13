@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 import { Board, VIEW_EXIT_MS } from './components/Board'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker, NextBoard } from './components/BoardPicker'
+import { BrowseView } from './components/browse/BrowseView'
+import { startBrowse } from './components/browse/chunk'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
@@ -99,8 +101,8 @@ function SiteFooter({ onAbout }: { onAbout: () => void }) {
 // MAKE is one editor (docs/EDITOR-PLAN.md): frames on an infinite canvas, layers, a contextual inspector.
 // The old modes (TUNE / COMPOSE / CODE / DRAW) are ways into it. Lazy: no other view loads the editor.
 const Editor = lazy(() => import('./components/editor/Editor').then(m => ({ default: m.Editor })))
-// ALL (#315, was BROWSE #182): EXPLORE's every-card grid on `/`, filtered and windowed; its data, styles and filters load with it
-const Browse = lazy(() => import('./components/browse/Browse').then(m => ({ default: m.Browse })))
+// ALL (#315, was BROWSE #182): EXPLORE's every-card grid on `/`, filtered and windowed; its data, styles and filters
+// load with it, in its own chunk. Not React.lazy: BrowseView renders it the moment the chunk lands (#650)
 // a category's page (#724, `/<category>/`): its boards' cards under their headings, windowed like ALL; its own chunk
 const Category = lazy(() => import('./components/browse/Category').then(m => ({ default: m.Category })))
 // the single-widget page (docs/SHARE-PLAN.md §4): /widget/<slug|uid>/, /<uid>, ?card=; lazy like the views. A card link
@@ -181,6 +183,8 @@ const urlView = (mode?: Mode) => { const v = viewFromUrl(location.search, locati
 // a prebuilt widget page names its board (postbuild's dot480:widget meta): fetch that chunk alongside the page's
 // and hold the idle-time chunks until the card page has drawn (#617), so they don't race the card for a slow phone's link
 { const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board; if (hint && urlView().widget) { prefetchBoard(hint); holdSettle() } }
+// ALL's chunk starts with the page on `/`, beside the entry, so the grid renders as soon as it lands (#650)
+{ const v = urlView(); if (v.view === 'EXPLORE' && v.all && !v.widget) startBrowse() }
 /** One line of intent above the boards (docs/UX-PLAN.md §5.1): dismissible, and it stays dismissed. */
 function IntroLine() {
   const [shown, setShown] = useState(() => { try { return localStorage.getItem('dot480:intro') !== 'off' } catch { return true } })
@@ -216,7 +220,7 @@ function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onP
         <BoardPicker board={board} all={all} category={category} onPick={onPick} onPickAll={onPickAll} onPickCategory={onPickCategory} onSheet={onSheet} />
         {shownAll && heroBeside && <Hero />}
         {shownAll
-          ? <Browse onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} />
+          ? <BrowseView onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} />
           : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} />
           : <><Board key={shownBoard} id={shownBoard} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>}
         {shownAll && !heroBeside && <Hero />}

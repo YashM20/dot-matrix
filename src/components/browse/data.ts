@@ -12,7 +12,7 @@ import { cardNames } from '../../widgets/names'
 import { boardIds, boardLabel, resolveBoardId, tourBoards } from '../../widgets/manifest'
 import { cardTag } from '../../widgets/fresh'
 
-export interface Row { slug: string; board: string; name: string; tags: readonly string[]; /** Lowercase search text: name, slug words, tags, board. */ hay: string }
+export interface Row { slug: string; board: string; name: string; tags: readonly string[] }
 /** `''` means any. */
 export interface Filters { board: string; tag: string; q: string }
 
@@ -29,8 +29,16 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,
 export const rowsAt = (since?: string): Row[] => catalog.map(([slug, , board]) => {
   const [name, tagText] = cardNames[slug] ?? [slug, ''], fresh = cardTag(slug, since)
   const tags = [...tagText.split(/\s+/).filter(Boolean), ...(fresh ? [fresh] : [])]
-  return { slug, board, name, tags, hay: fold(`${name} ${slug.replace(/-/g, ' ')} ${tags.join(' ')} ${board} ${boardLabel(board)}`) }
+  return { slug, board, name, tags }
 })
+/** A row's lowercase search text (name, slug words, tags, board), made on its first search: folding every name as ALL's
+ * chunk loads held up the grid's first render on a phone (#650). */
+const hays = new WeakMap<Row, string>()
+const hayOf = (r: Row) => {
+  let h = hays.get(r)
+  if (h === undefined) hays.set(r, (h = fold(`${r.name} ${r.slug.replace(/-/g, ' ')} ${r.tags.join(' ')} ${r.board} ${boardLabel(r.board)}`)))
+  return h
+}
 export const ROWS: readonly Row[] = rowsAt()
 
 /**
@@ -95,5 +103,5 @@ export function writeFilters(f: Filters, search: string): string {
 export function matches(r: Row, f: Filters): boolean {
   if (f.board && r.board !== f.board) return false
   if (f.tag && !r.tags.includes(f.tag)) return false
-  return fold(f.q).split(' ').every(w => !w || r.hay.includes(w))
+  return fold(f.q).split(' ').every(w => !w || hayOf(r).includes(w))
 }

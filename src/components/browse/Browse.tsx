@@ -54,10 +54,15 @@ const asked = () => { const t = wantedTag(); return t && tagCountOf(t) ? t : '' 
 
 /** The grid's column count, as laid out: its resolved tracks. */
 const colsOf = (el: HTMLElement) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length || 1
-/** Columns ALL's grid has (LARGE's three until it is measured). Read before paint, and again when the grid or its first
+/** The columns to build the first page at, before the grid is laid out: a phone too narrow for two standard cards
+ * shows one (two at COMPACT, `data-cards="s"`), anything wider starts at LARGE's three. A phone's first page is then
+ * built once at its 12 cards, where it was built at 24, laid out and cut back in the same task (#650). A wrong guess
+ * is put right before paint, as every guess was. */
+const firstCols = () => (window.innerWidth < 520 ? (document.documentElement.dataset.cards === 's' ? 2 : 1) : 3)
+/** Columns ALL's grid has (`firstCols` until it is measured). Read before paint, and again when the grid or its first
  * slot resizes: CARD SIZE changes the columns without changing the grid's width. */
 function useCols(grid: RefObject<HTMLUListElement | null>, first: string | undefined) {
-  const [cols, setCols] = useState(3)
+  const [cols, setCols] = useState(firstCols)
   useLayoutEffect(() => {
     const el = grid.current
     if (!el) return
