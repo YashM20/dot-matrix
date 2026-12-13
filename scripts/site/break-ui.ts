@@ -184,7 +184,7 @@ async function widget() {
         if (dt.textContent === 'Layers') dd.textContent = '9 · background_gradient_copy_final, ring, ساعة, 時計の針, 🎲, Q, ticks, glow, label'
         if (dt.textContent === 'Tags') dd.textContent = 'clock · サンライズ · northwind-industries-holdings-dashboard · 🌙'
         if (dt.textContent === 'Id') dd.querySelector('code').textContent = 'sq_ammann_beenker_octagonal_substitution_v2' }
-      document.querySelector('.fig-cap').lastChild.textContent = 'sq_ammann_beenker_octagonal_substitution_v2 · 216 × 108 dots · 4 px · WEBGL'
+      document.querySelector('.fig-cap').innerHTML = '<b>FIG 07</b>sq_ammann_beenker_octagonal_substitution_v2 · 216 × 108 dots · 4 px · <span class="wp-renderer">WEBGL</span>'
       return 1 })()`)
     await spill('widget-worst', '.wp-rail'); await spill('widget-cap', '.wp-stage'); await wide('widget-worst')
   }
