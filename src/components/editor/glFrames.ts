@@ -11,7 +11,8 @@
  * undefined, and the frame loop draws that frame on Canvas as before.
  *
  * Kept on Canvas even with GPU layers: a frame running a visitor program (it samples in the IR sandbox worker, and its
- * values land a frame later), and the ANIMATE timeline preview (its enter / change / exit masks work on CPU dots).
+ * values land a frame later), the ANIMATE timeline preview (its enter / change / exit masks work on CPU dots), and a
+ * frame in the middle of a prototype transition (E4, `firingOf`: the edge's mask works on CPU dots too).
  */
 import { compileCard, type CompiledCard, type StudioCard } from '../studio/doc'
 import { stateData } from '../studio/playback'
@@ -21,6 +22,7 @@ import type { Layer } from '../../engine/types'
 import { workerFrame } from '../../workers/editorFrames'
 import { dotGL, loadDotGL, subscribeDotGL } from '../glLoader'
 import { TEST_HOOKS } from '../../lib/testHooks'
+import { firingOf } from './machine'
 import { pitchOf, themeOf, type EditorFrame } from './doc'
 import type { FrameDraw } from './render'
 
@@ -47,10 +49,10 @@ export function gpuCard(card: StudioCard): boolean {
 /**
  * The renderer for a frame drawn with `o`, given whether WebGL2 can draw right now (`usable`: the renderer loaded, its
  * context alive, the GPU not timed too slow). Content decides, never convenience: WebGL only for a GPU card's live or
- * still frame; the timeline preview and every untagged card draw on Canvas.
+ * still frame; the timeline preview, a frame (`id`) mid prototype transition and every untagged card draw on Canvas.
  */
-export function frameRenderer(card: StudioCard, o: FrameDraw, usable: boolean): FrameRenderer {
-  return usable && !o.timeline && gpuCard(card) ? 'webgl' : 'canvas'
+export function frameRenderer(card: StudioCard, o: FrameDraw, usable: boolean, id?: string): FrameRenderer {
+  return usable && !o.timeline && !(id !== undefined && firingOf(id)) && gpuCard(card) ? 'webgl' : 'canvas'
 }
 
 /** WebGL2 can draw a frame now. Not loaded yet: start the fetch (frames draw on Canvas until it lands). */
@@ -69,7 +71,7 @@ export function whenGL(fn: (id: string) => void) {
 
 /** The frame loop asks before sending a frame to the sample worker: a frame WebGL2 draws stays on this thread. */
 export function onGPU(f: EditorFrame, o: FrameDraw): boolean {
-  if (o.timeline || !gpuCard(f.card)) return false
+  if (frameRenderer(f.card, o, true, f.id) !== 'webgl') return false
   const ok = usable()
   if (!ok && dotGL() === null) waiting.add(f.id)
   return ok

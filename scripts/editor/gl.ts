@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { presetCard, seedDoc, themeOf, type EditorFrame } from '../../src/components/editor/doc'
 import { frameDots } from '../../src/components/editor/render'
 import { frameLayers, frameRenderer, gpuCard } from '../../src/components/editor/glFrames'
+import { setRun } from '../../src/components/editor/machine'
 import { irLayer, textLayer, type StudioCard } from '../../src/components/studio/doc'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import { gpuTag } from '../../src/engine/renderer/webgl/tag'
@@ -29,6 +30,15 @@ export function editorGLChecks(assert: Assert) {
     picks(level) === 'canvas/canvas' && seedDoc().frames.every(f => picks(f.card) === 'canvas/canvas') && picks(withLayer(level, textLayer('HI'))) === 'canvas/canvas')
   assert('#19 webgl frames: the timeline preview, a GPU card with a visitor program, and one whose GPU layer is hidden draw on Canvas',
     picks(plasma, { t: .4, timeline: true }) === 'canvas/canvas' && picks(withLayer(plasma, irLayer('u'))) === 'canvas/canvas' && !gpuCard(hidden) && picks(hidden) === 'canvas/canvas')
+
+  // prototype mode (E4): a frame mid transition draws the edge's mask on CPU dots, so it keeps Canvas until the edge ends
+  const edge = { from: plasma.states[0]?.name ?? '', to: plasma.states[1]?.name ?? '', on: 'press', mask: 'wipe', ease: 'linear', ms: 400 } satisfies StudioCard['machine'][number]
+  const before = frameRenderer(plasma, live, true, 'fire')
+  setRun('fire', { state: edge.to, since: 400, firing: { edge, start: 0 } })
+  const during = frameRenderer(plasma, live, true, 'fire')
+  setRun('fire', undefined)
+  assert('#19 webgl frames: a GPU frame in the middle of a prototype transition draws on Canvas (its mask works on CPU dots), and WebGL2 again once the edge ends',
+    before === 'webgl' && during === 'canvas' && frameRenderer(plasma, live, true, 'fire') === 'webgl', `${before} ${during}`)
 
   // the GPU path draws the same frame: its layers sampled on the CPU are the Canvas path's dots (live, another state)
   const f = { id: 'g', x: 0, y: 0, card: plasma, theme: 'dot480' } as unknown as EditorFrame, theme = themeOf(f), grid = { ...plasma.grid, pitch: plasma.grid.pitch ?? 4 }
