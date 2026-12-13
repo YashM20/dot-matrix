@@ -30,6 +30,7 @@
 }
 
 .category-head a:hover,
+.category-head a:active,
 .category-head a:focus-visible {
   text-decoration: underline solid var(--value);
   text-underline-offset: 3px
@@ -54,6 +55,14 @@
 
 .category .category-sub > .browse-grid {
   margin-top: var(--gap-group)
+}
+
+/* narrow phones: the title and line step out as on ALL (./Browse.css), so the first board follows the picker one
+   group gap down, as ALL's filters do */
+@media (max-width: 359px) {
+  .category > .category-sub:first-of-type {
+    margin-top: 0
+  }
 }
 
 @media (pointer: coarse) {

@@ -248,6 +248,7 @@
 }
 
 .board-sheet .bs-category:hover,
+.board-sheet .bs-category:active,
 .board-sheet .bs-category:focus-visible,
 .board-sheet .bs-category.selected {
   color: var(--value)

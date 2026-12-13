@@ -246,6 +246,8 @@
 
   /* ALL and the category names (#724): plain text tabs, 44 px tall */
   .board-picker .board-group-tabs a {
+    justify-content: center;
+    min-width: var(--tap);
     min-height: var(--tap);
     padding: 0 var(--space-2);
     border-bottom: 0;

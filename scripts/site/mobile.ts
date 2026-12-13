@@ -216,13 +216,15 @@ try {
     await cdp('Page.navigate', { url: `${base}?board=mosaic&worker=1` })
     await waitFor(boardReady)
     check('?board=mosaic moves the address bar to /mosaic/ and keeps other params', await js(`location.pathname === '/mosaic/' && location.search === '?worker=1'`), await js('location.href'))
-    // the chip row lists the boards of the open board's category (#724): METRO sits beside MOSAIC in DASHBOARDS
-    await js(`[...document.querySelectorAll('.board-tabs a')].find(b => b.textContent === 'METRO').click()`)
-    check('picking a board updates path, title and og:image', await waitFor(`location.pathname === '/metro/' && document.title === ${title('metro')} && !!${metaIs('og:image')}?.endsWith('/og/metro.png')`), await js(`location.pathname + ' | ' + document.title`))
-    const og = await fetch(`${base}og/metro.png`)
-    check('dist/og/metro.png is served', og.ok && (og.headers.get('content-type') ?? '').includes('png'))
-    const crawl = await (await fetch(`${base}metro/`)).text()
-    check('crawler HTML for /metro/ carries its meta', crawl.includes(`<title>${pageMeta('metro').title}</title>`) && /<meta property="og:image" content="[^"]*\/og\/metro\.png"/.test(crawl), /<title>[^<]*<\/title>/.exec(crawl)?.[0])
+    // the chip row lists the open category's boards (#724): CINEMA is in ART, and CI renders only its OG image
+    await js(`document.querySelector('.board-group-tabs [data-category="art"]').click()`)
+    await waitFor(`!!document.querySelector('.board-tabs [data-board="cinema"]')`)
+    await js(`[...document.querySelectorAll('.board-tabs a')].find(b => b.textContent === 'CINEMA').click()`)
+    check('picking a board updates path, title and og:image', await waitFor(`location.pathname === '/cinema/' && document.title === ${title('cinema')} && !!${metaIs('og:image')}?.endsWith('/og/cinema.png')`), await js(`location.pathname + ' | ' + document.title`))
+    const og = await fetch(`${base}og/cinema.png`)
+    check('dist/og/cinema.png is served', og.ok && (og.headers.get('content-type') ?? '').includes('png'))
+    const crawl = await (await fetch(`${base}cinema/`)).text()
+    check('crawler HTML for /cinema/ carries its meta', crawl.includes(`<title>${pageMeta('cinema').title}</title>`) && /<meta property="og:image" content="[^"]*\/og\/cinema\.png"/.test(crawl), /<title>[^<]*<\/title>/.exec(crawl)?.[0])
   }
 
   // the views other than EXPLORE (docs/UX-PLAN.md §4.1): the four MAKE modes and ABOUT, by their canonical query
