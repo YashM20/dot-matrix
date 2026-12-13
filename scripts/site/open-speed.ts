@@ -133,6 +133,8 @@ async function timeOpen(p: Page, btn: string, ready: string): Promise<OpenTiming
   return { frameMs: raw.frameMs, domMs: raw.domMs, maxLongTaskMs, longTasksOver50 }
 }
 
+/** One display frame at 60 Hz: the most the next animation frame can wait for the vsync. */
+const FRAME_MS = 16.7
 const fmt = (t: OpenTiming) => `${t.frameMs} ms (dom ${t.domMs} ms, maxLT ${t.maxLongTaskMs} ms, >50ms ${t.longTasksOver50})`
 
 const p = await launch(1440, 900, { mouse: true })
@@ -177,8 +179,13 @@ try {
         const warm = await timeOpen(p, btn, ready)
         console.log(`  time ${pageLabel} ${rate}× ${name}: cold ${fmt(cold)} | warm ${fmt(warm)}`)
         if (checkBudget) {
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold opens under ${limitMs} ms`, cold.frameMs >= 0 && cold.frameMs < limitMs, fmt(cold))
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm opens under ${limitMs} ms`, warm.frameMs >= 0 && warm.frameMs < limitMs, fmt(warm))
+          // the work between pointerdown and the open state in the DOM is what the code controls, so it holds the
+          // budget. The next animation frame then lands up to one display frame later, wherever the vsync falls, so the
+          // first painted frame gets that frame on top (a runner's vsync phase alone moved it 2 to 8 ms between runs)
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold puts the open state in the DOM under ${limitMs} ms`, cold.domMs >= 0 && cold.domMs < limitMs, fmt(cold))
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm puts the open state in the DOM under ${limitMs} ms`, warm.domMs >= 0 && warm.domMs < limitMs, fmt(warm))
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold paints within one frame of that`, cold.frameMs >= 0 && cold.frameMs < limitMs + FRAME_MS, fmt(cold))
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm paints within one frame of that`, warm.frameMs >= 0 && warm.frameMs < limitMs + FRAME_MS, fmt(warm))
           assert(`open-speed: ${pageLabel} ${rate}× ${name} cold has no long task over 50 ms`, cold.longTasksOver50 === 0, fmt(cold))
           assert(`open-speed: ${pageLabel} ${rate}× ${name} warm has no long task over 50 ms`, warm.longTasksOver50 === 0, fmt(warm))
         }
