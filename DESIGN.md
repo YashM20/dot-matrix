@@ -453,6 +453,7 @@ A surface that wraps a rounded child with padding takes the child's radius plus 
 
 ### Photography / Field Geometry
 - **Halftone photo grid:** default 48×48 to 96×96 cells depending on card size; below ~32 cells, detail recognizability drops sharply (see Caveats in the engineering plan).
+- **Full colour pictures (#715, provisional):** a copied pixel-art picture may draw in its own colours. The layer brings them (`Layer.inks`, with one `inkOf` index per dot), they come after the theme's tones in the frame palette, and every theme draws them as they are. This is the one exception to the single accent, on the same footing as photo halftones skipping quantization, and it covers the picture only: the card's label, caption and chrome stay on the tones. Keep a picture to 48 inks so a frame fits WebGL's 64-colour palette (Canvas draws any number). `pond-maple` is the only such card. Its grey twin `pond-maple-mono` shows the same picture on the tones with the accent on the koi and the maple, and the owner picks which ships.
 - **Icon SDF canvas:** icons rasterize at 4× target grid resolution before distance-transform, then downsample — keeps edges clean at any density.
 - **Status dot:** one site dot about 7 card dots across, top-right of the label row — drawn by `cardChrome()` for `live` TILE cards.
 - **Card number:** a card marked `numbered: true` shows its place among the numbered cards on its board, from 01, in board order. `numberBoard()` (`src/widgets/numbered.ts`) sets it where the board array is exported, so a removed card leaves no gap. Never type the number. It joins an authored label with two spaces (`03  FLIP-DISC`) and a label taken from the name with one (`02 MUSIC`). CINEMA draws it on the poster and MOSAIC in red over the label, both from `number`. `scripts/verify/numbers.ts` checks every board.
@@ -754,7 +755,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
 
 ### Don't
 - Don't draw text in `{colors.dotFaint}`: on `{colors.surface}` it is about 1.4:1 and can't be read in either scheme. Header tags, captions and footer stats start at `{colors.dotMid}`. A tag that only prints a formula is dropped, not dimmed.
-- Don't introduce a second accent hue. `{colors.accentAmber}` exists only inside the `deerflowMosaic` hero preset's ambient lighting — never on flat `dot480` chrome, never on a CTA.
+- Don't introduce a second accent hue (a full colour picture is not an accent: see "Full colour pictures" under Photography). `{colors.accentAmber}` exists only inside the `deerflowMosaic` hero preset's ambient lighting — never on flat `dot480` chrome, never on a CTA.
 - Don't add drop shadows to cards. The only allowed depth effect is the ambient glow reserved for hero presets, and even that is a soft blur, not a directional shadow.
 - Don't render text with a rasterized TTF when the bitmap dot-font covers the glyph — the CJK/SDF fallback exists only for characters outside the curated set.
 - Don't skip quantization on UI widgets "for smoothness." Smooth gradients read as a bug in this system, not a feature — the chunkiness is the brand. The only exceptions are photo halftones and raster scenes (the levels board, `ev-charge`, `vision-camera`).

@@ -146,6 +146,8 @@ export const groups: Group[] = [
   { name: 'mirror', run: async a => (await import('./mirror')).mirrorChecks(a) },
   // the pond's moon (#696): a small disc at night, never a long straight column of bright dashes
   { name: 'pond-moon', run: async a => (await import('./pond-moon')).pondMoonChecks(a) },
+  // KOI BENEATH THE MAPLE (#715): both MAPLE cards at rest are the reference, pixel for pixel; the scenery never moves
+  { name: 'pond-maple', run: async a => (await import('./pond-maple')).pondMapleChecks(a) },
   // LEVELS (#233) refine fixes: no faint score rows, the leader's row leads, the blurb explains the missing level 03
   { name: 'levels', run: async a => (await import('./levels')).levelsChecks(a) },
   // card tags (#498): the data names real cards, the floor follows the release list, NEW wins

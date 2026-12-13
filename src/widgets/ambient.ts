@@ -105,6 +105,8 @@ export const ambientCards: readonly string[] = [
   "pond-plankton",
   "pond-turing",
   "pond-waterfall",
+  "pond-maple",
+  "pond-maple-mono",
   "mat-frost",
   "mat-ice",
   "mat-kintsugi",

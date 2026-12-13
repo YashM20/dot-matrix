@@ -1112,6 +1112,8 @@ var catalog = [
   ["pond-plankton", "d63h2m4r", "pond"],
   ["pond-turing", "1xtd4v7m", "pond"],
   ["pond-waterfall", "mh4g949v", "pond"],
+  ["pond-maple", "n66rpddr", "pond"],
+  ["pond-maple-mono", "57t73gvq", "pond"],
   ["mat-frost", "he1ed361", "workshop"],
   ["mat-ice", "zh4e45kf", "workshop"],
   ["mat-kintsugi", "b0b49j5n", "workshop"],
