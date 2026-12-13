@@ -56,8 +56,8 @@ export function doubledTitleChecks(assert: Assert, list = false) {
     seen.size > 200 && !bad.length, `${seen.size} cards; doubled: ${bad.join('; ')}`)
   assert('doubled titles: every listed repeat still repeats (the list is not stale)', !stale.length, stale.join(', '))
   // the matcher: whole words, any case and punctuation, never part of a longer word
-  const probe = (label: string, text: string) => repeatsOf({ id: 'x', name: label, chrome: 'dots', grid: { cols: 1, rows: 1 } as never,
-    layers: () => [{ field: Object.assign(() => 1, { text }), tone: 'value' as const }] }).length > 0
+  const probe = (label: string, text: string) => repeatsOf({ id: 'x', name: label, chrome: 'dots',
+    layers: () => [{ field: Object.assign(() => 1, { text }), tone: 'value' as const }] } as unknown as WidgetPreset).length > 0
   assert('doubled titles: the matcher finds a whole-word repeat and skips a longer word',
     probe('Steps', 'STEPS') && probe('ASCII', 'ASCII 1963') && probe('Knock', 'Listen, then knock') && !probe('Wave', 'WAVES') && !probe('', 'X'))
 }
