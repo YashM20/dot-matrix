@@ -12,3 +12,49 @@ html[data-scroll-lock] {
   overflow: hidden;
   overscroll-behavior: none
 }
+
+/* The site's one scrollbar (#681): thin, a quiet thumb (--dim) on a clear track, brighter (--mute) while its area is
+   hovered, pressed or keyboard-focused. --dim is at least 3:1 on every surface in every theme, and both roles rise
+   under prefers-contrast: more (themes.css), so the thumb stays easy to see; scripts/verify/scrollbar.ts checks it.
+   Areas that hide their bar on purpose (the shell log, the phone's board tabs and category chips, the sheet) set
+   `scrollbar-width: none` on a class, which wins over these. Forced colors keep the system scrollbar. */
+@media not (forced-colors: active) {
+  @supports (scrollbar-color: auto) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--dim) transparent
+    }
+
+    /* the root is hovered whenever the pointer is on the page, so its bar stays quiet. A swap, never a transition:
+       WebKit repaints the bar on every scrollbar-color change */
+    :not(html):is(:hover, :active, :focus-visible) {
+      scrollbar-color: var(--mute) transparent
+    }
+  }
+
+  /* browsers without scrollbar-color (Safari before 26.2): the same bar from the WebKit parts, no arrow buttons */
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+      background: transparent
+    }
+
+    ::-webkit-scrollbar-button,
+    ::-webkit-scrollbar-corner {
+      display: none
+    }
+
+    /* a 6 px thumb inset in a 10 px bar: the whole bar width still takes the pointer */
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: var(--radius-pill);
+      background: var(--dim) padding-box
+    }
+
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--mute)
+    }
+  }
+}
