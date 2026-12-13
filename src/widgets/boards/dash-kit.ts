@@ -6,7 +6,7 @@
 import { TILE, layoutFor, tileCircleStyle, type LatticeField, type WidgetPreset } from '../types'
 import { DASH_DEFAULTS } from './dash-drive'
 
-export { PRESS, at, circle, dimmed, glow, marching, rr, states, ui } from './components-kit'
+export { PRESS, at, circle, clear, dimmed, glow, marching, onCard, rr, states, ui } from './components-kit'
 export { angleOf, dialArc, dialLabels, dialMap, dialTicks, needle, polar, type Dial } from '../dials'
 export const T = layoutFor(TILE)
 export type Pt = [number, number]

@@ -198,6 +198,8 @@ export const groups: Group[] = [
   { name: 'daily-order', run: async a => (await import('./daily-order')).dailyOrderChecks(a) },
   // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus
   { name: 'dot-states', run: async a => (await import('./dot-states')).dotStateChecks(a) },
+  // HALO FIT (#736) every card's hover halo stays within reach of its control's box and on the card
+  { name: 'halo-fit', ms: 12000, run: async a => (await import('./halo-fit')).haloFitChecks(a) },
   // DOT LOOKS (#360) one switch, scrubber and label row switch look on every board
   { name: 'dot-looks', run: async a => (await import('./dot-looks')).dotLookChecks(a) },
   // FIRST DRAW (#312) grid cards draw their first frame one per task, near the screen only

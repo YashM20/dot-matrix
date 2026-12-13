@@ -5,4 +5,4 @@
  */
 /** The outline sites live in the engine's layout (`src/engine/layout.ts`); the state grammar in `../dot-controls.ts` (#358). */
 export { rrect, stadium } from '../../engine/layout'
-export { OUTLINE, PRESS, at, circle, clear, clock, dimmed, glow, marching, rr, states, ui, type Shape, type UiState } from '../dot-controls'
+export { OUTLINE, PRESS, at, circle, clear, clock, dimmed, glow, marching, onCard, rr, states, ui, type Shape, type UiState } from '../dot-controls'

@@ -12,7 +12,7 @@ import type { Control } from '../../engine/context'
 import { clamp } from '../../engine/math'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, tileCircleStyle, type WidgetContext, type WidgetPreset } from '../types'
-import { OUTLINE, PRESS, at, circle, dimmed, glow, marching, rr, states, ui } from './components-kit'
+import { OUTLINE, PRESS, at, circle, clear, dimmed, glow, marching, onCard, rr, states, ui } from './components-kit'
 
 const T = layoutFor(TILE)
 const style = tileCircleStyle
@@ -165,7 +165,7 @@ export const dateCard: WidgetPreset = {
       const x = CAL.nav[i], tone: Tone = (i ? m >= 11 : m <= 0) ? 'mid' : 'value', v = ms.pressed && over(i) ? PRESS : 1
       return [
         layer(at(T.dotTri(i ? x + 2.6 : x - 2.6, CAL.head, 4, { k: 1.9, dir: i ? 'right' : 'left', size: 1.5 }), v), tone),
-        ...(ms.hover && over(i) ? glow(circle(x, CAL.head, 7)) : []),
+        ...(ms.hover && over(i) ? glow(clear(circle(x, CAL.head, 7), onCard)) : []),
       ]
     }
     const [sx, sy] = dayXY(m, day), dv = ds.pressed ? PRESS : 1
