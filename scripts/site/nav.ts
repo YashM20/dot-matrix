@@ -13,9 +13,10 @@
  *  - `hero-order:home@<width>` (1440 and 390, #43): the hero's Tab neighbours match where it stands. At 1440 it sits
  *    beside the intro and the picker, so Shift+Tab from it lands in the picker and Tab past it in ALL's filters; at
  *    390 it follows the cards, so Shift+Tab from it lands in the card grid and Tab past it in the tab bar or the footer.
- *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, another group tab open, scrolled far
- *    down; a card opens from there (at the top: `card-top:<how>@<width>`), then the card's `‹ ALL` pill (`pill`) or the
- *    browser's Back (`back`) returns to ALL with the same URL, filters, group tab and ALL chip, and the same scroll (±40 px).
+ *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, another group tab open, a second page
+ *    shown by SHOW MORE (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then
+ *    the card's `‹ ALL` pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, group tab,
+ *    ALL chip and cards listed, and the same scroll (±40 px).
  * `KNOWN` lists today's failures: they print as known and don't fail the run (scripts/lib/check.ts `knownChecker`).
  *
  * Needs a server: `npx vite build && npx vite preview --port 4319` (or `pnpm dev`), then
@@ -215,7 +216,7 @@ async function tabs(p: Page, W: number, H: number) {
 
 /** Where focus goes from the hero's first stop (Shift+Tab) and its last one (Tab): its neighbours in the Tab order. */
 async function heroOrder(p: Page, W: number) {
-  const zone = `(() => { const a = document.activeElement; return !a ? '' : a.closest('.board-picker') ? 'picker' : a.closest('.browse-tools') ? 'filters' : a.closest('.browse-grid') ? 'cards' : a.closest('footer') ? 'footer' : a.closest('.tabbar') ? 'tab bar' : a.closest('.home-hero') ? 'hero' : a.tagName.toLowerCase() })()`
+  const zone = `(() => { const a = document.activeElement; return !a ? '' : a.closest('.board-picker') ? 'picker' : a.closest('.browse-tools') ? 'filters' : a.closest('.browse-grid, .browse-more') ? 'cards' : a.closest('footer') ? 'footer' : a.closest('.tabbar') ? 'tab bar' : a.closest('.home-hero') ? 'hero' : a.tagName.toLowerCase() })()`
   await p.js(`document.querySelector('.home-hero button')?.focus(), 1`)
   await p.key('Tab', 'Tab', 9, 8) // Shift+Tab
   const before = await p.js<string>(zone)
@@ -233,8 +234,8 @@ const Q = ['e', 'a', 'o', ''].find(q => ORDERED.filter(r => matches(r, { board: 
 /** What ALL shows: its URL, filters, open group tab, pressed chip and scroll. */
 const ALL_STATE = `({ url: location.pathname + location.search, q: document.querySelector('.browse-field--q input')?.value ?? '',
   tag: document.querySelector('.browse-field select')?.value ?? '', group: document.querySelector('.board-group-tabs [aria-selected="true"]')?.textContent.trim() ?? '',
-  chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', y: Math.round(scrollY) })`
-type AllState = { url: string; q: string; tag: string; group: string; chip: string; y: number }
+  chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', n: document.querySelectorAll('.browse-item').length, y: Math.round(scrollY) })`
+type AllState = { url: string; q: string; tag: string; group: string; chip: string; n: number; y: number }
 
 /** #693: open a card from ALL, filtered, on another group tab and far down, then come back by the pill and by Back. */
 async function backAll(p: Page, W: number) {
@@ -244,6 +245,8 @@ async function backAll(p: Page, W: number) {
   // another group tab than the one ALL opens on
   const tab = await p.js<number>(`(() => { const t = [...document.querySelectorAll('.board-group-tabs [role=tab]')]; return t.findLastIndex(e => e.getAttribute('aria-selected') !== 'true') + 1 })()`)
   await press(p, `.board-group-tabs [role=tab]:nth-child(${tab})`); await sleep(300)
+  // a second page (#691), so Back has a page count to bring back too
+  if (await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`)) { await press(p, '.browse-more .pill-btn'); await sleep(600) }
   for (const how of ['pill', 'back'] as const) {
     const id = `${how}@${W}`
     await p.js('window.scrollTo({ top: Math.min(2400, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
@@ -258,9 +261,9 @@ async function backAll(p: Page, W: number) {
     const v = await settle(p)
     await sleep(1500) // ALL's cards mount; the scroll hold settles
     const now = await p.js<AllState>(ALL_STATE)
-    const same = (['url', 'q', 'tag', 'group', 'chip'] as const).filter(k => now[k] !== was[k])
+    const same = (['url', 'q', 'tag', 'group', 'chip', 'n'] as const).filter(k => now[k] !== was[k])
     check(`back-all:${id}`, v === 'EXPLORE:all' && !same.length && Math.abs(now.y - was.y) <= 40,
-      `${v || 'nothing'}; ${same.map(k => `${k} ${JSON.stringify(now[k])}, was ${JSON.stringify(was[k])}`).join(', ') || 'same URL, filters, group and chip'}; scrollY ${now.y}, left at ${was.y}`)
+      `${v || 'nothing'}; ${same.map(k => `${k} ${JSON.stringify(now[k])}, was ${JSON.stringify(was[k])}`).join(', ') || 'same URL, filters, group, chip and cards listed'}; scrollY ${now.y}, left at ${was.y}`)
   }
 }
 

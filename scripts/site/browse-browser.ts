@@ -5,6 +5,10 @@
  *    or LAB, and the page keeps the site's title with `/` as its canonical; `/browse/` lands there too;
  *  - ALL lists every card in its curated order, mounts only the cards near the screen, and unmounts the top ones after
  *    a scroll to the bottom;
+ *  - paging (#691): ALL opens on one page of whole rows with SHOW MORE under it (`SHOW MORE · 24 OF 282`), the footer a
+ *    few screens down; SHOW MORE by keyboard adds a page and moves focus to the first new card; a card opened from page
+ *    two and Back bring back both pages and the scroll; SHOW MORE until it goes lists every card. The probe prints the
+ *    DOM element count and the JS heap on the first page and with every card listed, at 1280 and on a 390 phone;
  *  - a shared query (`?tag=&q=`) opens filtered, BROWSE's old `?in=<board>` opens that board, a hostile query is
  *    cleaned, typing updates the URL and the polite count; the filters are labelled and reachable with Tab;
  *  - the row under a card: Open (a link to its page), Copy link and More, named for the card and with tooltips; Open
@@ -26,6 +30,7 @@ import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 import { catalog } from '../../src/widgets/catalog'
 import { FEATURED } from '../../src/components/browse/data'
+import { pageSize } from '../../src/components/browse/paging'
 
 const { assert, done } = checker('browse')
 const args = process.argv.slice(2), shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : undefined
@@ -36,6 +41,30 @@ const ALL = catalog.length
 async function quiet(p: Page, base: string) {
   await p.cdp('Page.navigate', { url: `${base}robots.txt` }); await sleep(300)
   await p.js(`localStorage.setItem('dot480:intro', 'off'), 1`)
+}
+/** ALL's paging as shown: cards listed, the grid's columns, SHOW MORE's text (none once every card shows), where the
+ * footer starts in screens, and the scroll. */
+type Paged = { n: number; cols: number; more: string | null; footer: number; y: number }
+const paged = (p: Page) => p.js<Paged>(`(() => { const g = document.querySelector('.browse-grid'), m = document.querySelector('.browse-more .pill-btn'), f = document.querySelector('footer.bottom')
+  return { n: document.querySelectorAll('.browse-item').length, cols: g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+    more: m ? m.textContent.replace(/\\s+/g, ' ').trim() : null, footer: f ? Math.round((f.getBoundingClientRect().top + scrollY) / innerHeight * 10) / 10 : -1, y: Math.round(scrollY) } })()`)
+/** SHOW MORE by script until it goes (at most `max` presses); the cards listed after. */
+async function showAll(p: Page, max = 40) {
+  for (let i = 0; i < max && await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`); i++) { await p.js(`document.querySelector('.browse-more .pill-btn').click(), 1`); await sleep(120) }
+  await sleep(600)
+  return paged(p)
+}
+const mb = (b?: number) => (b ? (b / 1048576).toFixed(1) : '?')
+/** The cost of ALL as it stands (#691), printed for the CI log: elements in the document and the JS heap after a GC, at
+ * the top of the page once the window of mounted cards settles. */
+async function measure(p: Page, label: string) {
+  await p.js(`window.scrollTo({ top: 0, behavior: 'instant' }), 1`); await sleep(1500)
+  await p.cdp('HeapProfiler.collectGarbage').catch(() => null); await sleep(300)
+  const heap = (await p.cdp('Runtime.getHeapUsage').catch(() => null))?.result?.usedSize as number | undefined
+  const m = await p.js<{ items: number; nodes: number; mounted: number }>(`({ items: document.querySelectorAll('.browse-item').length, nodes: document.getElementsByTagName('*').length,
+    mounted: document.querySelectorAll('.browse-item > .dot-card:not(.browse-ghost)').length })`)
+  console.log(`measure (#691): ALL ${label}: ${m.items} cards listed, ${m.mounted} mounted, ${m.nodes} elements, JS heap ${mb(heap)} MB`)
+  return { ...m, heap }
 }
 const open = async (p: Page, url: string) => { await p.cdp('Page.navigate', { url }); return p.waitFor(`!!document.querySelector('.browse-count')`, 30000) }
 const count = (p: Page) => p.js<string>(`document.querySelector('.browse-count')?.textContent ?? ''`)
@@ -117,11 +146,44 @@ try {
       tabs: [...document.querySelectorAll('.view-tabs a[role=tab]')].map(a => a.textContent + ' ' + path(a)) } })()`)
   assert('browse: every board chip is a link to its board page (ALL to /), and the view tabs link their views (#540)',
     links.chips > 2 && !links.bad.length && links.tabs.includes('EXPLORE /') && links.tabs.includes('ABOUT /about/'), JSON.stringify(links))
-  assert(`browse: lists all ${ALL} cards`, await p.js<number>(`document.querySelectorAll('.browse-item').length`) === ALL && (await count(p)) === `${ALL} cards`, await count(p))
+  // paging (#691): one page of whole rows, SHOW MORE under it with the count, the footer a few screens down
+  const first = await paged(p), page = Math.min(ALL, pageSize(first.cols))
+  assert(`browse: ALL opens on one page (${page} cards at ${first.cols} columns) and counts all ${ALL}`, first.n === page && first.n % first.cols === 0 && (await count(p)) === `${ALL} cards`, `${first.n} listed, ${await count(p)}`)
+  assert('browse: SHOW MORE says how many of how many', first.more === `SHOW MORE · ${page} OF ${ALL}`, String(first.more))
+  assert('browse: the footer starts within 8 screens at 1280', first.footer > 0 && first.footer <= 8, `${first.footer} screens down`)
+  console.log(`paging: ${page} cards a page at ${first.cols} columns; the footer starts ${first.footer} screens down at 1280`)
   const near = await mountedCards(p)
   assert('browse: only the cards near the screen are mounted', near > 0 && near <= 24, `${near} mounted of ${ALL}`)
   await shot(p, 'browse-1280')
   await p.js(`document.querySelector('.topbar').scrollIntoView(), 1`); await shot(p, 'header-1280')
+  await p.js(`document.querySelector('.browse-more').scrollIntoView({ block: 'center' }), 1`); await sleep(400); await shot(p, 'show-more-1280')
+  const before = await measure(p, 'first page @1280')
+  // SHOW MORE by keyboard: a page more, focus on the first new card's Open
+  await p.js(`document.querySelector('.browse-more .pill-btn').focus(), 1`)
+  await p.key('Enter', 'Enter', 13); await sleep(600)
+  const two = await paged(p)
+  const focus = await p.js<{ slot: string; open: boolean; index: number; seen: boolean }>(`(() => { const a = document.activeElement, li = a?.closest('.browse-item'), r = a?.getBoundingClientRect()
+    return { slot: li?.dataset.slot ?? '', open: !!a?.classList.contains('dot-card-row-open'), index: li ? [...li.parentElement.children].indexOf(li) : -1, seen: !!r && r.top >= 0 && r.bottom <= innerHeight } })()`)
+  assert('browse: SHOW MORE adds a page', two.n === Math.min(ALL, 2 * page) && two.more === (two.n < ALL ? `SHOW MORE · ${two.n} OF ${ALL}` : null), `${two.n} listed, ${two.more}`)
+  assert('browse: SHOW MORE by keyboard moves focus to the first new card\'s Open, in view', focus.open && focus.index === page && focus.seen, JSON.stringify(focus))
+  // a card on page two, then Back: both pages and the scroll come back
+  const nth = `.browse-item:nth-child(${page + 2})`
+  await p.js(`document.querySelector('${nth}').scrollIntoView({ block: 'center' }), 1`); await sleep(800)
+  const left = await paged(p), far = await p.js<string>(`document.querySelector('${nth}').dataset.slot`)
+  await p.js(`document.querySelector('${nth} .dot-card-row-open').focus(), 1`)
+  await p.key('Enter', 'Enter', 13)
+  assert('browse: a card on page two opens its page', await p.waitFor(`location.pathname === '/widget/${far}/' && !!document.querySelector('.wp')`, 15000), await p.js<string>('location.href'))
+  await sleep(600)
+  await p.js('history.back(), 1')
+  await p.waitFor(`location.pathname === '/' && !!document.querySelector('.browse-count')`, 15000); await sleep(1800)
+  const back = await paged(p)
+  assert('browse: Back from a card on page two brings back both pages and the scroll', back.n === left.n && back.more === left.more && Math.abs(back.y - left.y) <= 40,
+    `${back.n} listed (was ${left.n}), scrollY ${back.y} (left at ${left.y})`)
+  // SHOW MORE until it goes: every card, and no button
+  const every = await showAll(p)
+  assert(`browse: SHOW MORE until it goes lists all ${ALL} cards`, every.n === ALL && every.more === null, `${every.n} listed, ${every.more}`)
+  const whole = await measure(p, 'every card @1280')
+  console.log(`measure (#691) @1280: first page ${before.nodes} elements, ${mb(before.heap)} MB; every card ${whole.nodes} elements, ${mb(whole.heap)} MB`)
   // a scroll to the bottom: the top cards leave, the bottom ones come, the total stays bounded
   const t0 = Date.now()
   for (let y = 0; y < 80 && await p.js<boolean>('innerHeight + scrollY < document.documentElement.scrollHeight - 4'); y++) { await p.js(`window.scrollBy(0, innerHeight * 1.2), 1`); await sleep(60) }
@@ -294,6 +356,16 @@ try {
       if (theme === 'light_signal' && w === 1280) await shot(p, 'browse-light-1280')
     }
     assert('browse: no horizontal overflow at 390, 768, 1280 and 1920 in dark, light and a second accent', !over.length, over.join(', '))
+    // a phone (#691): one page at one column, the footer a few screens down; the cost of the page and of every card
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
+    await open(p, base); await p.waitFor(`!!document.querySelector('.browse-item > .dot-card:not(.browse-ghost)')`, 15000); await sleep(1200)
+    const ph = await paged(p)
+    assert('browse: on a phone ALL opens on one page and the footer starts within 10 screens', ph.n === Math.min(ALL, pageSize(ph.cols)) && ph.footer > 0 && ph.footer <= 10, JSON.stringify(ph))
+    console.log(`paging: ${ph.n} cards a page at ${ph.cols} columns; the footer starts ${ph.footer} screens down at 390`)
+    const phFirst = await measure(p, 'first page @390')
+    await showAll(p)
+    const phAll = await measure(p, 'every card @390')
+    console.log(`measure (#691) @390: first page ${phFirst.nodes} elements, ${mb(phFirst.heap)} MB; every card ${phAll.nodes} elements, ${mb(phAll.heap)} MB`)
     assert('browse: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
   })()
   await Promise.all([mouseTask, sweepTask])

@@ -50,7 +50,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/wallpaper/**', ['wallpaper', 'chunks', 'header-steady']],
   ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper', 'header-steady', 'open-speed']],
   ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui']],
-  ['src/components/browse/**', ['browse', 'open-speed']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
+  ['src/components/browse/**', ['browse', 'open-speed', 'nav']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
   ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
   ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady']],
   ['src/site/theme/**', ['theme-picker', 'theme-speed', 'csp', 'layout', 'layout-narrow', 'a11y-contrast', 'a11y-accents', 'header-steady']],
