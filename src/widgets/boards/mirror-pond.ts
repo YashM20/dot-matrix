@@ -10,6 +10,8 @@
  * Both are input only and live only: nothing starts before its own tap, no sound plays, no frame or sample leaves the
  * page. Pokes are world input (`FrameInput.pokes`), so the pristine run, its loop and the goldens never see them.
  * `/pond/` never asks for the camera: this card lives on MIRROR only (owner decision 3 in X-advanced.md).
+ * Until the camera is live the card draws its rest state over the pond (`./mirror-pond-rest`, #694): a dotted open
+ * hand, ripple rings spreading from it and `TAP CAMERA`, so it reads as its own card next to pond-koi.
  */
 import { createKoiPond, createTileRaster, drawKoiPond, tileLayers } from '../../engine/life'
 import { ihash } from '../../engine/noise/dmath'
@@ -23,6 +25,7 @@ import { OneEuro } from '../../vision/oneEuro'
 import { ONSET } from '../../audio/onset'
 import { ELIAS_WATER } from '../creditSources'
 import { KOI_SPEC, KOI_TILES, koiSdf } from './pond/koi'
+import { drawRest } from './mirror-pond-rest'
 import { caption, frameOf, hourNow, labelLine, mainThread, T, tile, touch } from './pond/shared'
 
 /** The flow grid: FW × FH cells of FK × FK card cells from row FY (the pond's tiles: 144 × 132 cells). */
@@ -130,14 +133,14 @@ function labelRow(ctx: WidgetContext): Layer[] {
     else if (u.hover) out.push(layer(at(T.dots(pts, OUTLINE.size), .5), 'value'))
     if (u.focus) out.push(marching(() => pts, clock(u, ctx.t), 0))
   })
-  out.push(caption(note || 'POND', 0, 0, 'left', 'idle'))
+  out.push(caption(note || 'HAND POND', 0, 0, 'left', 'idle'))
   const s = ui(ctx, 'pond')
   if (s.focus) out.push(marching(() => labelLine(1, SW.xs[0] - 8), clock(s, ctx.t), 0))
   return out
 }
 
 export const mirrorPond: WidgetPreset = {
-  id: 'mirror-pond', name: 'Pond', label: '', ...tile, fps: 30, media: 'camera',
+  id: 'mirror-pond', name: 'Hand Pond', label: '', ...tile, fps: 30, media: 'camera',
   credit: [
     { by: ['Berthold K. P. Horn', 'Brian G. Schunck'], title: 'Determining optical flow (1981)', source: 'https://doi.org/10.1016/0004-3702(81)90024-2', note: 'the flow that steers the water' },
     { by: ['Dao Ho'], title: 'daoho.dev koi pond', source: 'https://www.daoho.dev/', note: 'the pond the koi card is after; none of its code' },
@@ -151,7 +154,9 @@ export const mirrorPond: WidgetPreset = {
     if (f && !pure) { const pk = sensePokes(ctx); if (pk) f.pokes = pk }
     const st = worldAt(pond.world, ctx.t, f, pure), d = sense.drift
     drawKoiPond(pond, st, ctx.t, hourNow(), raster, { tilt: d[0] || d[1] ? [d[0], d[1]] : undefined })
-    return [...labelRow(ctx), ...tileLayers(raster)]
+    // until the camera is live: the hand, its rings and the prompt (#694); with it live, the pond as it was
+    const cam = stateOf(ctx.data, 'cam'), rest = cam === 2 ? [] : drawRest(raster, ctx.t, !!ctx.reducedMotion, cam === 0)
+    return [...labelRow(ctx), ...tileLayers(raster), ...rest]
   },
 }
 
