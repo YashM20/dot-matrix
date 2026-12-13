@@ -43,7 +43,10 @@
 
 @supports (animation-timeline: scroll()) {
   .sheet {
-    background: transparent;
+    background: transparent
+  }
+
+  .sheet--ready {
     animation: sheet-scrim linear both;
     animation-timeline: scroll(self)
   }

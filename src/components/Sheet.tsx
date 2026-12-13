@@ -50,7 +50,7 @@ export function Sheet({ label, onClose, children, className = '', modal = true, 
     d.addEventListener('scroll', onScroll, { passive: true })
     return () => { if (raf) cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
   }, [ref, ready])
-  return <dialog ref={ref} open={!modal || undefined} aria-modal={!modal ? 'true' : undefined} className={`sheet ${className}`} aria-label={label}
+  return <dialog ref={ref} open={!modal || undefined} aria-modal={!modal ? 'true' : undefined} className={`sheet${ready ? ' sheet--ready' : ''} ${className}`} aria-label={label}
     onPointerDown={e => { downOnScrim.current = e.target === e.currentTarget }}
     onClick={e => { if ((downOnScrim.current || e.detail === 0) && e.target === e.currentTarget) onClose(); downOnScrim.current = false }}>
     <div className="sheet-rest" aria-hidden="true"

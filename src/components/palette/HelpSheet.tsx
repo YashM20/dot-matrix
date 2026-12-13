@@ -10,16 +10,13 @@ import { KeyTables } from '../KeyTables'
 import { useFlag } from '../../site/useFlag'
 import { ProSwitch } from './ProSwitch'
 
-function HelpBody() {
+function HelpTables() {
   const make = useFlag('make')
-  return <>
-    <div className="tools-grid"><ProSwitch /></div>
-    <div className="about-cols"><KeyTables make={make} /></div>
-  </>
+  return <div className="about-cols"><KeyTables make={make} /></div>
 }
 
 export function HelpSheet({ onClose, opener, deferFocus = false }: { onClose: () => void; opener?: HTMLElement | null; deferFocus?: boolean }) {
-  // Paint only the sheet frame on frame 1; mount ProSwitch and shortcut tables right after first paint before scroll-in (#683).
+  // Paint the sheet frame and Pro switch on frame 1; mount the shortcut tables right after first paint before scroll-in (#683).
   const [full, setFull] = useState(false)
   useEffect(() => {
     let timer = 0
@@ -27,6 +24,7 @@ export function HelpSheet({ onClose, opener, deferFocus = false }: { onClose: ()
     return () => { cancelAnimationFrame(id); if (timer) window.clearTimeout(timer) }
   }, [])
   return <Sheet label="HELP" onClose={onClose} className="help-sheet" modal={false} opener={opener} deferFocus={deferFocus} ready={full}>
-    {full && <HelpBody />}
+    <div className="tools-grid"><ProSwitch /></div>
+    {full && <HelpTables />}
   </Sheet>
 }

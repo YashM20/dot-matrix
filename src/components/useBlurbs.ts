@@ -7,6 +7,9 @@ const loadBlurbs = () => import('../widgets/blurbs').then(m => (blurbs = m))
 /** Preloads the board blurbs chunk during idle so the first command menu open already has them (#683). */
 export const warmBlurbs = () => { if (!blurbs) void loadBlurbs().catch(() => {}) }
 
+/** Synchronous read of already-loaded board blurbs (undefined until warmBlurbs/useBlurbs resolves). */
+export const peekBlurbs = () => blurbs
+
 /** The one-line board and group descriptions (`widgets/blurbs`): their own chunk, so `undefined` until it lands. */
 export function useBlurbs(): Blurbs | undefined {
   const [m, setM] = useState(blurbs)

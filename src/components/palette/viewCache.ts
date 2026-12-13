@@ -8,6 +8,8 @@ export const PALETTE_MAX_ROWS = 60
 export type GroupedRow = ReturnType<typeof byGroup<ReturnType<typeof rank<PaletteItem>>[number]>>[number]
 
 const emptyCache = new WeakMap<PaletteItem[], GroupedRow[]>()
+let warmEmpty: GroupedRow[] | null = null
+let warmPro: boolean | null = null
 
 /** Cached empty-query grouped palette results so repeated and idle-warmed opens skip fuzzy ranking (#683). */
 export function emptyPaletteResults(items: PaletteItem[]): GroupedRow[] {
@@ -16,8 +18,15 @@ export function emptyPaletteResults(items: PaletteItem[]): GroupedRow[] {
   return out
 }
 
+/** Fast O(1) read of the pre-warmed empty-query list for frame 1 when Pro state matches (#683). */
+export function peekEmptyPaletteResults(pro: boolean): GroupedRow[] | null {
+  return warmPro === pro ? warmEmpty : null
+}
+
 /** Pre-computes empty-query grouped results and preloads board blurbs during idle so cold open matches warm (#683). */
 export function warmPaletteView() {
-  emptyPaletteResults(sortedPaletteItems(undefined, isPro()))
+  const pro = isPro()
+  warmEmpty = emptyPaletteResults(sortedPaletteItems(undefined, pro))
+  warmPro = pro
   warmBlurbs()
 }
