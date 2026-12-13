@@ -8,9 +8,9 @@
  * Visitor text, so `docs/WRITING.md` applies and `scripts/site/prose-lint.ts` reads every `text` and `title`.
  */
 
-import { ESSAY_LEDE } from './lede'
+import { ESSAY_LEDE } from './lede.ts'
 /** The title and lede live in `./lede.ts`, so the blog's first chunk can draw them without this whole text (#644). */
-export { ESSAY_LEDE, ESSAY_TITLE } from './lede'
+export { ESSAY_LEDE, ESSAY_TITLE } from './lede.ts'
 
 /** The essay's live figures, one chunk each (`./Essay.tsx`). */
 export type FigId = 'resolution' | 'pipeline' | 'quantize' | 'lattice' | 'accent' | 'departures' | 'masks' | 'instrument' | 'light' | 'sim' | 'flicker' | 'mirror' | 'ir' | 'surfaces' | 'agents'
