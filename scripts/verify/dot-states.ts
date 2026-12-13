@@ -17,6 +17,7 @@ import type { Control } from '../../src/engine/context'
 import { LABEL_SWITCH, OUTLINE } from '../../src/widgets/dot-controls'
 import type { WidgetPreset } from '../../src/widgets/types'
 import { checker, type Assert } from '../lib/check'
+import { HALO_REACH, glowSites } from './halo-fit'
 
 /** Controls whose hover lifts the card's own surface instead of a halo (written down in each card), and touch surfaces. */
 const OWN_HOVER = new Set(['inst-xy/x', 'scope-mic/mic'])
@@ -68,14 +69,11 @@ export async function dotStateChecks(assert: Assert) {
   assert('dot states: every pond touch surface marches its focus along the line under the label (#393)', surfaces === 9 && !offRow.length, `${surfaces} surfaces, off the row: ${offRow.join(' ')}`)
 }
 
-/** How far a halo may reach past its control's box: the outer glow ring sits 5.2 cells out. */
-const HALO_REACH = 6
 /** Hover dots on the watch board (#698): inside the control's box plus `HALO_REACH`, and inside the watch body. */
 async function watchHaloChecks(assert: Assert, frame: (p: WidgetPreset, t: number, ix?: Partial<FrameContext>) => Layer[]) {
   const { facesCard, WATCH_FACES } = await import('../../src/widgets/boards/watch')
   const { CX, CY, ROUND, SQ, frameOf } = await import('../../src/widgets/boards/watch-kit')
   type Pt = [number, number]
-  const glowSites = (ls: Layer[]) => new Set(ls.filter(l => l.tone === 'value' && l.size === OUTLINE.size && l.sites).flatMap(l => l.sites!.map(p => p.join())))
   /** The body runs 3 cells past the bezel on both cases: the round case's edge, the squircle's crown line. */
   const inBody = (id: string, [x, y]: Pt) => frameOf(id) === 'round'
     ? Math.hypot(x - CX, y - CY) <= ROUND.edge
