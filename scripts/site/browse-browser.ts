@@ -54,6 +54,12 @@ async function showAll(p: Page, max = 40) {
   await sleep(600)
   return paged(p)
 }
+/** Enter on the focused control, with its text: a keyDown without it doesn't activate a button or follow a link. */
+async function enter(p: Page) {
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+  await sleep(120)
+}
 const mb = (b?: number) => (b ? (b / 1048576).toFixed(1) : '?')
 /** The cost of ALL as it stands (#691), printed for the CI log: elements in the document and the JS heap after a GC, at
  * the top of the page once the window of mounted cards settles. */
@@ -150,6 +156,8 @@ try {
   const first = await paged(p), page = Math.min(ALL, pageSize(first.cols))
   assert(`browse: ALL opens on one page (${page} cards at ${first.cols} columns) and counts all ${ALL}`, first.n === page && first.n % first.cols === 0 && (await count(p)) === `${ALL} cards`, `${first.n} listed, ${await count(p)}`)
   assert('browse: SHOW MORE says how many of how many', first.more === `SHOW MORE · ${page} OF ${ALL}`, String(first.more))
+  const name = await p.js<string>(`document.querySelector('.browse-more .pill-btn').getAttribute('aria-label') ?? ''`)
+  assert('browse: SHOW MORE\'s name is its visible words (no aria-label over them)', !name, name)
   assert('browse: the footer starts within 8 screens at 1280', first.footer > 0 && first.footer <= 8, `${first.footer} screens down`)
   console.log(`paging: ${page} cards a page at ${first.cols} columns; the footer starts ${first.footer} screens down at 1280`)
   const near = await mountedCards(p)
@@ -160,7 +168,7 @@ try {
   const before = await measure(p, 'first page @1280')
   // SHOW MORE by keyboard: a page more, focus on the first new card's Open
   await p.js(`document.querySelector('.browse-more .pill-btn').focus(), 1`)
-  await p.key('Enter', 'Enter', 13); await sleep(600)
+  await enter(p); await sleep(600)
   const two = await paged(p)
   const focus = await p.js<{ slot: string; open: boolean; index: number; seen: boolean }>(`(() => { const a = document.activeElement, li = a?.closest('.browse-item'), r = a?.getBoundingClientRect()
     return { slot: li?.dataset.slot ?? '', open: !!a?.classList.contains('dot-card-row-open'), index: li ? [...li.parentElement.children].indexOf(li) : -1, seen: !!r && r.top >= 0 && r.bottom <= innerHeight } })()`)
@@ -171,7 +179,7 @@ try {
   await p.js(`document.querySelector('${nth}').scrollIntoView({ block: 'center' }), 1`); await sleep(800)
   const left = await paged(p), far = await p.js<string>(`document.querySelector('${nth}').dataset.slot`)
   await p.js(`document.querySelector('${nth} .dot-card-row-open').focus(), 1`)
-  await p.key('Enter', 'Enter', 13)
+  await enter(p)
   assert('browse: a card on page two opens its page', await p.waitFor(`location.pathname === '/widget/${far}/' && !!document.querySelector('.wp')`, 15000), await p.js<string>('location.href'))
   await sleep(600)
   await p.js('history.back(), 1')

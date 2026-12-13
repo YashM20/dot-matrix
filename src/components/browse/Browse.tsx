@@ -202,8 +202,9 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
       </ul>
       : <div className="browse-empty"><p>No card matches these filters.</p><button type="button" className="browse-clear" onClick={clear}>CLEAR THE FILTERS</button></div>}
     {shown < rows.length && <div className="browse-more"><div className="pill">
-      <button type="button" className="pill-btn" onClick={more} aria-label={`Show more cards, ${shown} of ${rows.length} shown`}>
-        SHOW MORE{' '}<span className="browse-more-count" aria-hidden="true">· {moreLabel(shown, rows.length)}</span><ChevronDownIcon />
+      {/* the visible words are the name (WCAG 2.5.3): "SHOW MORE 24 OF 282", the dot between them left out */}
+      <button type="button" className="pill-btn" onClick={more}>
+        SHOW MORE <span className="browse-more-count"><span aria-hidden="true">· </span>{moreLabel(shown, rows.length)}</span><ChevronDownIcon />
       </button>
     </div></div>}
   </section>
