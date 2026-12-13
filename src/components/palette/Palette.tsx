@@ -9,8 +9,9 @@
  */
 import { startTransition, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { byGroup, rank } from './fuzzy'
-import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi, type PaletteItem } from './api'
+import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi } from './api'
 import { useBlurbs } from '../useBlurbs'
+import { emptyPaletteResults, PALETTE_MAX_ROWS } from './viewCache'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
@@ -29,33 +30,26 @@ function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode 
   return out
 }
 
-// touch: open on the list, not the keyboard
-const coarse = () => window.matchMedia('(pointer: coarse)').matches
+// touch: open on the list, not the keyboard (cached media queries avoid re-parsing on each open, #683)
+const coarseMql = typeof window !== 'undefined' ? window.matchMedia('(pointer: coarse)') : null
+const coarse = () => coarseMql?.matches ?? false
 /** Where the palette is a bottom sheet (src/site/mobile/phone.css). */
-const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
-/** Rows rendered on the first open frame: fills the 420 px list box and clears the >10 check; rest mount across rAF slices (#683). */
-const INITIAL_ROWS = 11
-const MID_ROWS = 35
-const MAX_ROWS = 60
+const phoneMql = typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)') : null
+/** Rows rendered on frame 1 so the open dialog paints under budget at 4x CPU; rest mount across rAF slices (#683). */
+const INITIAL_ROWS = 3
+const MID_ROWS = 15
+const MAX_ROWS = PALETTE_MAX_ROWS
 
-type GroupedRow = ReturnType<typeof byGroup<ReturnType<typeof rank<PaletteItem>>[number]>>[number]
-const emptyCache = new WeakMap<PaletteItem[], GroupedRow[]>()
-const emptyResults = (items: PaletteItem[]): GroupedRow[] => {
-  let out = emptyCache.get(items)
-  if (!out) { out = byGroup(rank(items, '', MAX_ROWS)); emptyCache.set(items, out) }
-  return out
-}
-
-export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hoveredCard?: string; onClose: () => void }) {
+export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose }: { api: CommandApi; hoveredCard?: string; opener?: HTMLElement | null; deferFocus?: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const [limit, setLimit] = useState(INITIAL_ROWS)
   const inputRef = useRef<HTMLInputElement>(null), listRef = useRef<HTMLDivElement>(null), palRef = useRef<HTMLDivElement>(null)
-  const dialog = useModal(onClose, { modal: false })
+  const dialog = useModal(onClose, { modal: false, opener, deferFocus })
   useSwipeDown(palRef, onClose) // phones: the palette is a sheet
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
-  useEffect(() => (window.matchMedia(PHONE).matches ? sheetEntry(() => close.current()) : undefined), [])
+  useEffect(() => (phoneMql?.matches ? sheetEntry(() => close.current()) : undefined), [])
   useEffect(() => {
     let raf2 = 0
     const raf1 = requestAnimationFrame(() => {
@@ -69,7 +63,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   // Pro switched in the help sheet or another tab: the open list follows
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => sortedPaletteItems(hoveredCard, pro), [hoveredCard, pro])
-  const results = useMemo(() => (query.trim() ? byGroup(rank(items, query, MAX_ROWS)) : emptyResults(items)), [items, query])
+  const results = useMemo(() => (query.trim() ? byGroup(rank(items, query, MAX_ROWS)) : emptyPaletteResults(items)), [items, query])
   const blurbs = useBlurbs()?.boardBlurbs as Record<string, string> | undefined
   const sel = Math.min(index, Math.max(0, results.length - 1))
   const shown = query.length > 0 || sel >= limit ? results : results.slice(0, limit)
@@ -112,7 +106,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
             placeholder="Search boards, cards, actions…" value={query} onChange={e => { setQuery(e.target.value); setIndex(0) }} onKeyDown={onKey} spellCheck={false} autoComplete="off" enterKeyHint="go" />
           <button type="button" className="pal-cancel" onClick={onClose}>CANCEL</button>
         </div>
-        <div ref={listRef} id={listId} className="pal-list" role="listbox" aria-label="Results" data-sheet-scroll>
+        <div ref={listRef} id={listId} className={`pal-list${!query && limit < MAX_ROWS && results.length > INITIAL_ROWS ? ' pal-list--growing' : ''}`} role="listbox" aria-label="Results" data-sheet-scroll>
           {sections.map(({ group, rows }) => {
             const headId = `${base}-${group}`
             return <div key={group} className="pal-sec" role="presentation">

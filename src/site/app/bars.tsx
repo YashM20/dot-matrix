@@ -49,7 +49,7 @@ const GHOST_KBD = typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.te
 function DockGhost() {
   'use no memo'
   const xray = useFlag('xray')
-  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button" className="dock-cmd"><span className="glyph-mark"><CommandMenuIcon /></span><kbd className="dock-kbd">{GHOST_KBD}</kbd></button>{/* help (#35): reuses the same 16 px mark so first load carries no second icon */}<button type="button" className="dock-help"><span className="glyph-mark"><CommandMenuIcon /></span></button></div>
+  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button"><span className="glyph-mark"><CommandMenuIcon /></span><kbd className="dock-kbd">{GHOST_KBD}</kbd></button>{/* help (#35): reuses the same 16 px mark so first load carries no second icon */}<button type="button"><span className="glyph-mark"><CommandMenuIcon /></span></button></div>
 }
 
 /** A 5×5 dot glyph for the tab bar: chrome, drawn as dots like everything else ('1' = a dot). */

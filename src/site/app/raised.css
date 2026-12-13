@@ -120,6 +120,10 @@
   overflow: auto
 }
 
+.pal-list--growing {
+  min-height: min(52vh, 420px)
+}
+
 /* a group of rows under its heading (Boards, Pages, Actions, Cards; #682) */
 .pal-sec + .pal-sec {
   margin-top: var(--space-2)

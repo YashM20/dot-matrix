@@ -14,35 +14,37 @@ import { useModal } from './Modal'
  * (the shared lock, src/site/scroll-lock.ts). Mounted only while open. While open it is a history entry, so Back
  * closes it (src/site/history.ts, #38).
  */
-export function Sheet({ label, onClose, children, className = '', modal = true }: { label: string; onClose: () => void; children: ReactNode; className?: string; modal?: boolean }) {
+export function Sheet({ label, onClose, children, className = '', modal = true, opener, deferFocus = false, ready = true }: { label: string; onClose: () => void; children: ReactNode; className?: string; modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean; ready?: boolean }) {
   // Defer scroll-lock measurement and root style updates until after the opening frame paints (#683).
   useEffect(() => {
     let unlock: (() => void) | undefined
     const raf = requestAnimationFrame(() => { unlock = lockScroll({ scrim: true }) })
     return () => { cancelAnimationFrame(raf); unlock?.() }
   }, [])
-  const ref = useModal(onClose, { modal }), close = useRef(onClose), downOnScrim = useRef(false)
+  const ref = useModal(onClose, { modal, opener, deferFocus }), close = useRef(onClose), downOnScrim = useRef(false)
+  const mountedReady = useRef(ready)
   useEffect(() => { close.current = onClose })
   useEffect(() => sheetEntry(() => close.current()), [])
   useEffect(() => {
     const d = ref.current
-    if (!d) return
+    if (!d || !ready) return
     // the marked row (the current board) takes focus and the middle of the list; else the dialog's default
     const sel = d.querySelector<HTMLElement>('[data-sheet-focus]')
     if (sel) { sel.focus({ preventScroll: true }); sel.scrollIntoView({ block: 'center' }) }
     // arrive on the next frame so reading scrollHeight never forces layout before the opening frame paints (#683)
     const end = () => d.scrollHeight - d.clientHeight
     let armed = false, raf = 0
-    if (sel && !reducedMotion()) d.scrollTop = 0
-    raf = requestAnimationFrame(() => {
-      raf = 0
+    const arrive = () => {
       if (reducedMotion()) { d.scrollTop = end(); armed = true }
       else d.scrollTo({ top: end(), behavior: 'smooth' })
-    })
+    }
+    if (sel && !reducedMotion()) d.scrollTop = 0
+    if (mountedReady.current) raf = requestAnimationFrame(() => { raf = 0; arrive() })
+    else arrive()
     const onScroll = () => { if (!armed) armed = d.scrollTop >= end() - 2; else if (d.scrollTop < 2) close.current() }
     d.addEventListener('scroll', onScroll, { passive: true })
-    return () => { cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
-  }, [ref])
+    return () => { if (raf) cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
+  }, [ref, ready])
   return <dialog ref={ref} open={!modal || undefined} aria-modal={!modal ? 'true' : undefined} className={`sheet ${className}`} aria-label={label}
     onPointerDown={e => { downOnScrim.current = e.target === e.currentTarget }}
     onClick={e => { if ((downOnScrim.current || e.detail === 0) && e.target === e.currentTarget) onClose(); downOnScrim.current = false }}>

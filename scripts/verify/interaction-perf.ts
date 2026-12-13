@@ -140,7 +140,7 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: CommandLayer opens top-bar command menu and help sheet on mouse pointerdown', /onPointerDown=\{openOnDown\(/.test(cmd))
   const pal = readFileSync('src/components/palette/Palette.tsx', 'utf8')
   const help = readFileSync('src/components/palette/HelpSheet.tsx', 'utf8')
-  assert('interaction: Palette and HelpSheet open without showModal full-document inert restyles', /useModal\(onClose,\s*\{\s*modal:\s*false\s*\}\)/.test(pal) && /modal=\{false\}/.test(help))
+  assert('interaction: Palette and HelpSheet open without showModal full-document inert restyles', /useModal\(onClose,\s*\{\s*modal:\s*false\b/.test(pal) && /modal=\{false\}/.test(help))
   assert('interaction: App staggers idle CommandLayer and BoardSheet warming across scheduleIdle callbacks', /scheduleIdle\(/.test(app) && !/void boardSheet\.warm\(\)[^;\n]*\n\s*if\s*\(!loaded\)\s*void commandLayer\.warm/.test(app))
   assert('interaction: dock-help warms immediately on pointer/focus without 60 ms intent dwell', !/intent\s*\(\s*loadHelp/.test(cmd))
   assert('interaction: ThemeButton avoids React.lazy/Suspense fallback throttle', !/\blazy\s*\(/.test(themeBtn) && !/<Suspense\b/.test(themeBtn))

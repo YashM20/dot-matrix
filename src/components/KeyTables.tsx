@@ -5,9 +5,8 @@
 import { keySections } from '../site/shortcuts'
 import { KeyWords } from './KeyWords'
 
-export function KeyTables({ make, count }: { make: boolean; count?: number }) {
-  const list = keySections(make), shown = count === undefined ? list : list.slice(0, count)
-  return <>{shown.map(s => <div key={s.title} className="about-keys">
+export function KeyTables({ make }: { make: boolean }) {
+  return <>{keySections(make).map(s => <div key={s.title} className="about-keys">
     <h3>{s.title}</h3>
     <dl>{s.rows.map(r => <div key={r.keys}><dt><kbd>{s.spoken ? <KeyWords keys={r.keys} /> : r.keys}</kbd></dt><dd>{r.does}</dd></div>)}</dl>
   </div>)}</>

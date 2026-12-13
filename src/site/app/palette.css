@@ -30,7 +30,8 @@
 
 /* dotted command menu and keyboard help icons sit at 14 px so the 5x5 dot grid stays crisp (#683) */
 .pal-dock .dock-cmd .icon,
-.pal-dock .dock-help .icon {
+.pal-dock .dock-help .icon,
+.dock-ghost .icon {
   width: 14px;
   height: 14px
 }
@@ -42,7 +43,7 @@
   border: 1px dotted var(--line-hover);
   border-radius: var(--radius-sm);
   color: inherit;
-  font: 500 var(--fs-tag-9)/var(--lh-snug) var(--mono);
+  font: 500 var(--fs-tag-9)/1 var(--mono);
   letter-spacing: var(--track-snug);
   text-transform: none;
   white-space: nowrap

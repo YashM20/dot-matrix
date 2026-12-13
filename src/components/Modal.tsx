@@ -21,16 +21,16 @@ function setBarsUnder(on: boolean) {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export function useModal(onClose: () => void, { modal = true }: { modal?: boolean } = {}) {
+export function useModal(onClose: () => void, { modal = true, opener, deferFocus = false }: { modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean } = {}) {
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useLayoutEffect(() => {
     const d = ref.current
     if (!d) return
-    const opener = document.activeElement as HTMLElement | null
+    const backTo = opener ?? (document.activeElement as HTMLElement | null)
     const dimBars = d.classList.contains('sheet') || d.classList.contains('pal-backdrop')
-    let barsDimmed = false, barsRaf = 0
+    let barsDimmed = false, barsRaf = 0, focusRaf = 0
     if (dimBars) {
       if (modal) { setBarsUnder(true); barsDimmed = true }
       else barsRaf = requestAnimationFrame(() => { barsRaf = 0; setBarsUnder(true); barsDimmed = true })
@@ -44,12 +44,16 @@ export function useModal(onClose: () => void, { modal = true }: { modal?: boolea
         d.removeEventListener('cancel', cancel)
         if (d.open) d.close()
         if (barsDimmed) setBarsUnder(false)
-        opener?.focus?.({ preventScroll: true })
+        backTo?.focus?.({ preventScroll: true })
       }
     }
     // Non-modal open dialog with aria-modal and a Tab focus trap: skips showModal()'s full-document inert restyle (#683)
-    const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
-    target?.focus({ preventScroll: true })
+    const focusTarget = () => {
+      const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
+      target?.focus({ preventScroll: true })
+    }
+    if (deferFocus) focusRaf = requestAnimationFrame(() => { focusRaf = 0; focusTarget() })
+    else focusTarget()
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (e.key === 'Escape') { e.preventDefault(); close.current(); return }
@@ -62,12 +66,13 @@ export function useModal(onClose: () => void, { modal = true }: { modal?: boolea
     }
     window.addEventListener('keydown', onKey)
     return () => {
+      if (focusRaf) cancelAnimationFrame(focusRaf)
       if (barsRaf) cancelAnimationFrame(barsRaf)
       window.removeEventListener('keydown', onKey)
       if (barsDimmed) setBarsUnder(false)
-      opener?.focus?.({ preventScroll: true })
+      backTo?.focus?.({ preventScroll: true })
     }
-  }, [modal])
+  }, [modal, opener, deferFocus])
   return ref
 }
 

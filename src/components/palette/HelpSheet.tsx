@@ -4,22 +4,22 @@
  * shell: `?`, the dock's help button or TOOLS › HELP open it. A bottom sheet on every pointer (`Sheet`): a modal
  * dialog, so focus stays inside, and Escape, DONE, Back, a tap above it or a drag down closes it.
  */
-import { startTransition, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Sheet } from '../Sheet'
 import { KeyTables } from '../KeyTables'
 import { useFlag } from '../../site/useFlag'
 import { ProSwitch } from './ProSwitch'
 
-export function HelpSheet({ onClose }: { onClose: () => void }) {
+export function HelpSheet({ onClose, opener, deferFocus = false }: { onClose: () => void; opener?: HTMLElement | null; deferFocus?: boolean }) {
   const make = useFlag('make')
-  // Paint the Pro switch and keyboard shortcuts on the first frame; mount URL and shell tables on the next frame (#683).
+  // Paint the sheet chrome and Pro switch on frame 1; mount the shortcut tables on frame 2 right before scroll-in (#683).
   const [full, setFull] = useState(false)
   useEffect(() => {
-    const id = requestAnimationFrame(() => startTransition(() => setFull(true)))
+    const id = requestAnimationFrame(() => setFull(true))
     return () => cancelAnimationFrame(id)
   }, [])
-  return <Sheet label="HELP" onClose={onClose} className="help-sheet" modal={false}>
+  return <Sheet label="HELP" onClose={onClose} className="help-sheet" modal={false} opener={opener} deferFocus={deferFocus} ready={full}>
     <div className="tools-grid"><ProSwitch /></div>
-    <div className="about-cols">{full ? <KeyTables make={make} /> : <KeyTables make={make} count={1} />}</div>
+    {full && <div className="about-cols"><KeyTables make={make} /></div>}
   </Sheet>
 }

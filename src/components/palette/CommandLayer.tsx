@@ -23,6 +23,7 @@ import { BROWSE_PARAMS } from '../../site/browse'
 import { assign } from '../../site/safe-url'
 import { push } from '../../site/history'
 import { boardOfCard, warmPaletteItems, type CommandApi } from './api'
+import { warmPaletteView } from './viewCache'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
 import { Modal } from '../Modal'
@@ -45,6 +46,8 @@ import type { WallStart } from '../wallpaper/WallpaperMaker'
 // the panels load on first use via direct module cache (no React.lazy / Suspense fallback throttle, #683): first-load
 // JS stays inside the site budget. X-ray's is left out of a build with VITE_FLAG_XRAY=kill (inline test for bundler)
 const inspectorPanel = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : warmComponent(() => import('../xray/Inspector').then(m => m.Inspector))
+let paletteWarmed = false
+let helpWarmed = false
 const palettePanel = warmComponent(() => import('./Palette').then(m => m.Palette))
 const shellPanel = warmComponent(() => import('./Shell').then(m => m.Shell))
 const helpPanel = warmComponent(() => import('./HelpSheet').then(m => m.HelpSheet))
@@ -55,17 +58,52 @@ const Palette = palettePanel.Component
 const Shell = shellPanel.Component
 const HelpSheet = helpPanel.Component
 const WallpaperMaker = wallPanel.Component
-const warmPalette = () => { palettePanel.prefetch(); void warmPaletteItems() }
+const warmPalette = () => {
+  if (paletteWarmed) return
+  palettePanel.prefetch()
+  void warmPaletteItems().then(() => { warmPaletteView(); paletteWarmed = true })
+}
 const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette }
-const warmHelp = helpPanel.prefetch
+const warmHelp = () => { if (!helpWarmed) helpPanel.prefetch() }
 const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp }
 /** Opens a top-bar dialog on primary mouse pointerdown so release latency stays off the open path; touch and keyboard use click (#683). */
-const openOnDown = (warm: () => void, open: () => void) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+const openOnDown = (warm: () => void, open: (opener: HTMLElement) => void) => (e: ReactPointerEvent<HTMLButtonElement>) => {
   warm()
   if (e.pointerType !== 'mouse' || e.button !== 0) return
   e.preventDefault()
-  e.currentTarget.focus({ preventScroll: true })
-  open()
+  open(e.currentTarget)
+}
+
+interface QuickState {
+  panel: 'palette' | 'help' | null
+  hovered?: string
+  opener?: HTMLElement | null
+  deferFocus?: boolean
+}
+interface QuickController {
+  openPalette: (hovered?: string, opener?: HTMLElement | null, deferFocus?: boolean) => void
+  togglePalette: (hovered?: string) => void
+  openHelp: (opener?: HTMLElement | null, deferFocus?: boolean) => void
+  close: () => void
+}
+let quickCtrl: QuickController | null = null
+/** Isolated host for command menu and help sheet so opening either never re-renders CommandLayer, TimeMachine or the dock portal (#683). */
+function QuickPanels({ api }: { api: CommandApi }) {
+  const [state, setState] = useState<QuickState>({ panel: null })
+  useLayoutEffect(() => {
+    const ctrl: QuickController = {
+      openPalette: (hovered, opener, deferFocus) => setState(s => (s.panel === 'palette' ? s : { panel: 'palette', hovered, opener, deferFocus })),
+      togglePalette: hovered => setState(s => (s.panel === 'palette' ? { panel: null } : { panel: 'palette', hovered })),
+      openHelp: (opener, deferFocus) => setState(s => (s.panel === 'help' ? s : { panel: 'help', opener, deferFocus })),
+      close: () => setState(s => (s.panel ? { panel: null } : s)),
+    }
+    quickCtrl = ctrl
+    return () => { if (quickCtrl === ctrl) quickCtrl = null }
+  }, [])
+  const close = useCallback(() => setState({ panel: null }), [])
+  if (state.panel === 'palette') return <Palette api={api} hoveredCard={state.hovered} opener={state.opener} deferFocus={state.deferFocus} onClose={close} />
+  if (state.panel === 'help') return <HelpSheet opener={state.opener} deferFocus={state.deferFocus} onClose={close} />
+  return null
 }
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
@@ -172,14 +210,14 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // left to React as is (#207): the command API uses getters, `this` and lazy import()s, which the React Compiler
   // can't compile yet, and this layer renders only when a palette, shell or X-ray switch changes
   'use no memo'
-  const [palette, setPalette] = useState(false), [shell, setShell] = useState(false), [boss, setBoss] = useState(false), [tools, setTools] = useState(false), [help, setHelp] = useState(false)
+  const [shell, setShell] = useState(false), [boss, setBoss] = useState(false), [tools, setTools] = useState(false)
   // track the hovered card in a ref so moving the pointer across cards never re-renders CommandLayer; snapshot it only when opening the palette
   const hoveredRef = useRef<string | undefined>(undefined)
-  const [paletteHover, setPaletteHover] = useState<string | undefined>()
-  const openPalette = useCallback(() => { setHelp(false); setShell(false); setPaletteHover(hoveredRef.current); setPalette(true) }, [])
-  const openPaletteFromBar = useCallback(() => { setHelp(false); setShell(false); setPaletteHover(undefined); setPalette(true) }, [])
-  const openHelp = useCallback(() => { setPalette(false); setShell(false); setHelp(true) }, [])
-  const togglePalette = useCallback(() => { setHelp(false); setPalette(p => { if (!p) setPaletteHover(hoveredRef.current); return !p }) }, [])
+  const openPalette = useCallback(() => { setShell(false); quickCtrl?.openPalette(hoveredRef.current) }, [])
+  const openPaletteFromBar = useCallback((opener: HTMLElement | null, deferFocus = false) => { quickCtrl?.openPalette(undefined, opener, deferFocus) }, [])
+  const openHelpFromBar = useCallback((opener: HTMLElement | null, deferFocus = false) => { quickCtrl?.openHelp(opener, deferFocus) }, [])
+  const openHelp = useCallback(() => { setShell(false); quickCtrl?.openHelp() }, [])
+  const togglePalette = useCallback(() => { quickCtrl?.togglePalette(hoveredRef.current) }, [])
   const [wall, setWall] = useState<WallStart | null>(null)
   const anyXray = useXR(s => s.global || s.on.size > 0), frozen = useXR(s => s.frozen), fpsHud = useXR(s => s.fpsHud), note = useXR(s => s.toast)
   const xray = useFlag('xray')
@@ -200,16 +238,19 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
         cancel = scheduleIdle(() => {
           void warmPaletteItems().then(() => {
             if (!live) return
+            warmPaletteView()
+            paletteWarmed = true
             cancel = scheduleIdle(() => {
               void prefetching(helpPanel.warm).then(() => {
+                helpWarmed = true
                 if (!live) return
                 cancel = scheduleIdle(shellPanel.prefetch, 2500)
               }, () => {})
-            }, 2000)
+            }, 800)
           })
-        }, 2000)
+        }, 800)
       }, () => {})
-    }, 1500)
+    }, 800)
     return () => { live = false; cancel() }
   }, [])
   // X-ray on: warm the card overlay too, so the first X finds it loaded; X-ray switched off: nothing stays lit
@@ -296,11 +337,11 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       toast(getSkin() === want ? `skin ${want}` : `unknown skin ${name}`)
     },
     toggleFps(force) { setXR(s => ({ fpsHud: force ?? !s.fpsHud })) },
-    openShell() { setPalette(false); setShell(true) },
-    openHelp() { setPalette(false); setShell(false); setHelp(true) },
+    openShell() { quickCtrl?.close(); setShell(true) },
+    openHelp() { setShell(false); quickCtrl?.openHelp() },
     // the hovered card, else the first card on the page
     wallpaper(cardId) { setWall({ id: cardId ?? document.querySelector<HTMLElement>('[data-card-id]')?.dataset.cardId ?? 'timer' }) },
-    boss() { setPalette(false); setShell(false); setBoss(true) },
+    boss() { quickCtrl?.close(); setShell(false); setBoss(true) },
   }), [setTab, setBoard, go, urlOf])
 
   // U2 card action strip (DotWidget): ⓘ opens this card's X-ray, REMIX goes to MAKE · CODE (IR card) or MAKE · COMPOSE, LINK, PNG
@@ -339,7 +380,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   }), [api])
 
   // the phone tab bar: TOOLS opens the tools sheet, SEARCH the palette (src/site/layer.ts)
-  useEffect(() => onLayerRequest(r => { setShell(false); setHelp(false); if (r === 'palette') { setTools(false); openPalette() } else { setPalette(false); setTools(true) } }), [openPalette])
+  useEffect(() => onLayerRequest(r => { setShell(false); if (r === 'palette') { setTools(false); openPalette() } else { quickCtrl?.close(); setTools(true) } }), [openPalette])
 
   // a frozen clock would stall the next view's entrance: a view change resumes it
   const viewKey = `${tab}|${board}`, lastView = useRef(viewKey)
@@ -362,7 +403,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const overlayOpen = document.querySelector('.pal-backdrop, .pal-shell, .pal-boss, .help-sheet')
       if (k === '`' && !overlayOpen) { e.preventDefault(); setShell(true); return }
       if (overlayOpen) return
-      if (k === '?') { e.preventDefault(); setHelp(true); return }
+      if (k === '?') { e.preventDefault(); quickCtrl?.openHelp(); return }
       if ((k === 'x' || k === 'X') && flag('xray')) {
         e.preventDefault()
         const el = hoveredCard()
@@ -405,15 +446,14 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
-      <button type="button" className="dock-cmd" {...PALETTE_WARM} onPointerDown={openOnDown(warmPalette, openPaletteFromBar)} onClick={openPaletteFromBar} data-tip="Command menu" data-kbd={modK} aria-label="Command menu" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark" aria-hidden="true"><CommandMenuIcon /></span><kbd className="dock-kbd" aria-hidden="true">{modK}</kbd></button>
-      <button type="button" className="dock-help" {...HELP_WARM} onPointerDown={openOnDown(warmHelp, openHelp)} onClick={openHelp} data-tip="Keyboard & command help" data-kbd="?" aria-label="Keyboard and command help" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark" aria-hidden="true"><KeyboardHelpIcon /></span></button>
+      <button type="button" className="dock-cmd" {...PALETTE_WARM} onPointerDown={openOnDown(warmPalette, opener => openPaletteFromBar(opener, true))} onClick={e => openPaletteFromBar(e.currentTarget, false)} data-tip="Command menu" data-kbd={modK} aria-label={`Command menu (${modK})`} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark" aria-hidden="true"><CommandMenuIcon /></span><kbd className="dock-kbd" aria-hidden="true">{modK}</kbd></button>
+      <button type="button" className="dock-help" {...HELP_WARM} onPointerDown={openOnDown(warmHelp, opener => openHelpFromBar(opener, true))} onClick={e => openHelpFromBar(e.currentTarget, false)} data-tip="Keyboard & command help" data-kbd="?" aria-label="Keyboard and command help" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark" aria-hidden="true"><KeyboardHelpIcon /></span></button>
     </div>)}
-    {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
+    {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={openHelp} />}
     {fpsHud && <FpsHud />}
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
-    {palette && <Palette api={api} hoveredCard={paletteHover} onClose={() => setPalette(false)} />}
+    <QuickPanels api={api} />
     {shell && <Shell api={api} onClose={() => setShell(false)} />}
-    {help && <HelpSheet onClose={() => setHelp(false)} />}
     {wall && <WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} />}
     {boss && <Modal className="pal-boss" aria-label="Boss fight: Level 07, the queen" onClose={() => setBoss(false)}>
       <div className="pal-boss-card">
