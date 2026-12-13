@@ -295,15 +295,17 @@ try {
   // #41: boards and places come first on a mouse too; renderer, worker and fps rows only in Pro; one label for the essay;
   // the dock has no shell button, so the palette must still offer the shell
   check('palette opens on the boards (every pointer)', (await text('.pal-head')) === 'Boards', await text('.pal-head'))
-  // #682: a heading names each group, each option has one name (its visitor label), counts are quiet text, no grab
+  // #682: a heading names each group (the empty query lists 60 rows: the boards, then the pages), each option has one name (its visitor label), counts are quiet text, no grab
   // handle on a desktop, and the arrows still move the active row across the groups
   const shape = await js(`(() => {
     const out = [], list = document.querySelector('.pal [role=listbox]'), groups = [...list.querySelectorAll('[role=group]')]
     const heads = groups.map(g => document.getElementById(g.getAttribute('aria-labelledby'))?.textContent ?? '')
-    if (groups.length < 3 || heads.some(h => !h) || new Set(heads).size !== heads.length) out.push('groups ' + heads.join('/'))
+    if (groups.length < 2 || heads.some(h => !h) || new Set(heads).size !== heads.length) out.push('groups ' + heads.join('/'))
     for (const o of list.querySelectorAll('[role=option]:not(.pal-empty)')) {
       const names = o.querySelectorAll('.pal-text'), name = names[0]?.textContent ?? ''
-      if (names.length !== 1 || o.getAttribute('aria-labelledby') !== names[0].id || !o.closest('[role=group]')) out.push('name ' + o.id)
+      // the name is the row's text: everything else in it is aria-hidden (and describes it)
+      const extra = [...o.children].flatMap(c => c.classList.contains('pal-main') ? [...c.children] : [c]).filter(c => c !== names[0] && c.getAttribute('aria-hidden') !== 'true')
+      if (names.length !== 1 || extra.length || !o.closest('[role=group]')) out.push('name ' + o.id)
       else if (/ · /.test(name) && o.closest('[role=group]') === groups[0]) out.push('two names: ' + name)
     }
     if (list.querySelector('.pal-group, .pal-meta kbd, kbd.pal-meta')) out.push('a type column or a count keycap')

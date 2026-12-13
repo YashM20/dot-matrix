@@ -106,16 +106,17 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
               <div role="group" aria-labelledby={headId}>
                 {rows.map(({ row: { item, hits }, i }) => {
                   const id = optionId(i), blurb = item.board && blurbs?.[item.board]
-                  // the name names the option; the blurb, the meta and the key describe it
+                  // the name is the option's text (no aria-labelledby, so axe's label-content-name-mismatch holds): the
+                  // blurb, the meta and the key are hidden from it and describe the option instead
                   const more = [blurb && `${id}-b`, item.meta && `${id}-m`, item.hint && `${id}-k`].filter(Boolean).join(' ')
-                  return <div key={item.id} id={id} role="option" aria-selected={i === sel} aria-labelledby={`${id}-n`} aria-describedby={more || undefined}
+                  return <div key={item.id} id={id} role="option" aria-selected={i === sel} aria-describedby={more || undefined}
                     className={`pal-item${i === sel ? ' pal-item--sel' : ''}`} onMouseMove={() => { if (i !== sel) setIndex(i) }} onMouseDown={e => e.preventDefault()} onClick={() => run(i)}>
                     <span className="pal-main">
                       <span className="pal-text" id={`${id}-n`}><Highlight text={item.text} hits={hits} /></span>
-                      {blurb && <span className="pal-sub" id={`${id}-b`}>{blurb}</span>}
+                      {blurb && <span className="pal-sub" id={`${id}-b`} aria-hidden="true">{blurb}</span>}
                     </span>
-                    {item.meta && <span className="pal-meta" id={`${id}-m`}>{item.meta}</span>}
-                    {item.hint && <kbd className="pal-hint" id={`${id}-k`}>{item.hint}</kbd>}
+                    {item.meta && <span className="pal-meta" id={`${id}-m`} aria-hidden="true">{item.meta}</span>}
+                    {item.hint && <kbd className="pal-hint" id={`${id}-k`} aria-hidden="true">{item.hint}</kbd>}
                   </div>
                 })}
               </div>
