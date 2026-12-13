@@ -9,7 +9,7 @@
  */
 import { startTransition, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { byGroup, rank } from './fuzzy'
-import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi, type PaletteItem } from './api'
+import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi } from './api'
 import { useBlurbs } from '../useBlurbs'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
@@ -81,11 +81,11 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
     else if (e.key === 'Escape') { e.preventDefault(); onClose() }
     else if (e.key === 'Tab') e.preventDefault()
   }
-  // the rows under their headings (byGroup made each group one run), with their index in `results`
-  const sections: { group: PaletteItem['group']; rows: { row: (typeof shown)[number]; i: number }[] }[] = []
+  // the rows under their headings (byGroup made each section one run, weak matches last), with their index in `results`
+  const sections: { group: keyof typeof PALETTE_GROUP_HEAD; rows: { row: (typeof shown)[number]; i: number }[] }[] = []
   shown.forEach((row, i) => {
-    const last = sections[sections.length - 1]
-    if (last?.group === row.item.group) last.rows.push({ row, i }); else sections.push({ group: row.item.group, rows: [{ row, i }] })
+    const last = sections[sections.length - 1], group = row.section as keyof typeof PALETTE_GROUP_HEAD
+    if (last?.group === group) last.rows.push({ row, i }); else sections.push({ group, rows: [{ row, i }] })
   })
   return (
     <dialog ref={dialog} className="pal-backdrop" aria-label="Command palette" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>

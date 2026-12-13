@@ -93,7 +93,7 @@ export const boardOfCard = async (cardId: string) => { const id = cardBoardOf(ca
 
 const GROUP_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
 /** The heading over each group of rows (#682). */
-export const PALETTE_GROUP_HEAD: Record<PaletteItem['group'], string> = { Board: 'Boards', View: 'Pages', Action: 'Actions', Card: 'Cards' }
+export const PALETTE_GROUP_HEAD: Record<PaletteItem['group'] | 'More', string> = { Board: 'Boards', View: 'Pages', Action: 'Actions', Card: 'Cards', More: 'More matches' }
 
 /** Static board, view and card items depend only on `pro`, `make`, and catalog/fresh metadata; cache them across opens (#683). */
 let staticBoards: PaletteItem[] | null = null

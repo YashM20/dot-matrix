@@ -7,7 +7,7 @@
  */
 import { pathToFileURL } from 'node:url'
 import { PALETTE_GROUP_HEAD, paletteItems, type PaletteItem } from '../../src/components/palette/api'
-import { byGroup, rank } from '../../src/components/palette/fuzzy'
+import { byGroup, rank, WEAK } from '../../src/components/palette/fuzzy'
 import { boardLabel, boardManifest } from '../../src/widgets/manifest'
 import { checker, type Assert } from '../lib/check'
 
@@ -31,18 +31,33 @@ export function paletteRowChecks(assert: Assert) {
   assert('palette rows: a card row\'s meta is its board\'s visitor label', cards.length > 200 && !lost.length, lost.slice(0, 4).map(r => `${r.id}: ${r.meta}`).join(', '))
   const chips = rows.filter(r => r.hint && /\d\s*[a-z]/i.test(r.hint) && !/^\d$/.test(r.hint))
   assert('palette rows: counts are quiet meta, not keycaps', !chips.length, chips.slice(0, 4).map(r => `${r.id}: ${r.hint}`).join(', '))
-  const heads = new Set(rows.map(r => r.group)), unnamed = [...heads].filter(g => !PALETTE_GROUP_HEAD[g])
+  const heads = new Set<keyof typeof PALETTE_GROUP_HEAD>([...rows.map(r => r.group), WEAK as 'More']), unnamed = [...heads].filter(g => !PALETTE_GROUP_HEAD[g])
   assert('palette rows: every group has a heading', !unnamed.length, unnamed.join(', '))
 
-  // grouping only moves rows under their heading: same rows, the same top hit, each group one run
+  // grouping only moves rows under their heading: same rows, the same top hit, each section one run, weak ones last
   const items = paletteItems(undefined, false), bad: string[] = []
-  for (const q of ['', 'essay', 'levels', 'queen', 'accent magenta', 'card size large', 'shell', 'deerflow', 'clock']) {
-    const ranked = rank(items, q, 60), grouped = byGroup(ranked)
-    const runs = grouped.map(r => r.item.group).filter((g, i, a) => i === 0 || a[i - 1] !== g)
-    const same = grouped.length === ranked.length && ranked.every(r => grouped.includes(r))
-    if (!same || grouped[0] !== ranked[0] || new Set(runs).size !== runs.length) bad.push(`"${q}"`)
+  for (const q of ['', 'essay', 'levels', 'queen', 'accent magenta', 'card size large', 'shell', 'deerflow', 'clock', 'dash', 'tgxr']) {
+    const ranked = rank(items, q, 60), grouped = byGroup(ranked), ids = new Set(grouped.map(r => r.item.id))
+    const runs = grouped.map(r => r.section).filter((g, i, a) => i === 0 || a[i - 1] !== g)
+    const same = grouped.length === ranked.length && ranked.every(r => ids.has(r.item.id))
+    const weakLast = grouped.every((r, i) => r.section !== WEAK || grouped.slice(i).every(x => x.section === WEAK))
+    if (!same || grouped[0].item !== ranked[0].item || new Set(runs).size !== runs.length || !weakLast) bad.push(`"${q}"`)
   }
-  assert('palette rows: grouping keeps every result and the top hit first, one run per group', !bad.length, bad.join(', '))
+  assert('palette rows: grouping keeps every result and the top hit first, one run per section, weak matches last', !bad.length, bad.join(', '))
+
+  // strong matches stay on top (#682 review): a board whose card names merely hold the letters in order ("dash" spread
+  // over WORLD's card names) sits under More matches, below every card that really matches
+  const first = (q: string, n: number) => byGroup(rank(items, q, 60)).slice(0, n)
+  const ids = (q: string, n: number) => first(q, n).map(r => r.item.id)
+  const dash = first('dash', 10)
+  assert('palette rows: "dash" opens on DASHBOARD and CAR, then the CAR cards', ids('dash', 2).join() === 'b:deerflow12,b:dash' && dash.slice(2).every(r => r.item.group === 'Card') && dash.slice(2, 8).every(r => r.item.meta === boardLabel('dash')),
+    dash.map(r => `${r.item.text} (${r.item.meta ?? r.section})`).join(', '))
+  assert('palette rows: "mosaic" opens on the MOSAIC board', ids('mosaic', 1)[0] === 'b:mosaic', ids('mosaic', 3).join(', '))
+  assert('palette rows: "deerflow" opens on DASHBOARD and MOSAIC', new Set(ids('deerflow', 2)).size === 2 && ids('deerflow', 2).every(id => id === 'b:deerflow12' || id === 'b:mosaic'), ids('deerflow', 3).join(', '))
+  const clock = first('clock', 6).filter(r => r.item.group === 'Card' && /clock/.test(r.item.keywords ?? ''))
+  assert('palette rows: "clock" lists clock cards in its first six rows', clock.length >= 3, first('clock', 6).map(r => r.item.text).join(', '))
+  const weakRows = byGroup(rank(items, 'dash', 60)).filter(r => r.section === WEAK).map(r => r.item.id)
+  assert('palette rows: "dash" puts the boards matched by scattered letters under More matches', ['b:world', 'b:audio', 'b:henry3', 'b:charts'].every(id => weakRows.includes(id)), weakRows.slice(0, 8).join(', '))
   const found = rank(items, 'deerflow', 60)[0]?.item
   assert('palette rows: a board is still found by its internal title (search unchanged)', found?.id === 'b:deerflow12', found?.id ?? 'nothing')
 }
