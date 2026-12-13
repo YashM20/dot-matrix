@@ -6,6 +6,7 @@
  *    src/components/browse/data.ts, and the day's pool `LEAD_POOL`, ./order.ts, #689): those cards mount at load on
  *    every screen size;
  *  - `/<board>/` needs that board's chunk;
+ *  - `/<category>/` needs the category page's chunk and its first board's (#724);
  *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540).
  * Each root brings the chunks it imports statically, minus what the entry already loads (Vite preloads those itself).
  * Nothing speculative: a board the visitor might open next is the runtime prefetch's job (#346).
@@ -39,6 +40,8 @@ export function boardModules(manifest = readFileSync('src/widgets/manifest.ts', 
 
 /** ALL's own chunk: the root of the `/` page's hints, with the boards of its first row. */
 export const BROWSE_MODULE = 'src/components/browse/Browse'
+/** A category page's own chunk (#724): a category page's hints are it and its first board. */
+export const CATEGORY_MODULE = 'src/components/browse/Category'
 /** The card page's own chunk (App.tsx's lazy WidgetPage): a widget page's hints are it and the card's board (#540). */
 export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
 /** The board a prebuilt widget page shows, from its `<meta name="dot480:widget" data-board>` (postbuild.ts). */

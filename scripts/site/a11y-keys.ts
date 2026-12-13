@@ -17,8 +17,8 @@
  *  - #352, one check per behaviour: the palette and the shell are modal dialogs (the page behind is inert) that give
  *    focus back; DISPLAY ▾ opens on the current skin with ↓; a card row's MORE opens on its last item with ↑, points
  *    at its menu (`aria-controls`), moves by first letter and closes on a press outside; the widget page's MORE opens
- *    with ↓; the pill bar and the accent swatches jump with Home and End; the board groups are tabs whose arrows
- *    open a group and whose boards row is the labelled panel.
+ *    with ↓; the pill bar and the accent swatches jump with Home and End; the categories are tabs whose arrows
+ *    move focus without opening a page (manual activation, #724).
  *  - `press` (#341, first mode only, in a second Chrome with a mouse): on the widget page a mouse press sinks MORE's
  *    one-button group to `--press-sink-fine`, a button among several (SVG) takes the press fill and doesn't sink, a held
  *    Space sinks nothing, and under reduced motion nothing sinks (`--press-sink` is 1 too).
@@ -311,14 +311,17 @@ async function desktop(withOnce = true) {
       await press(p, 'Escape')
       check(`display: ↓ opens on the current skin:${mode}`, skin && !(await p.js<boolean>(`!!document.querySelector('.skin-menu')`)) && (await is(p, '.skin-switch .skin-menu-btn')), await active(p))
 
-      // the board groups are tabs: → opens the next group (it takes focus and the one tab stop) and names the boards panel
+      // the categories are tabs with manual activation (#724): each one is a page, so → moves focus to the next
+      // without opening it (the address stays), the open tab keeps the one Tab stop, and ← comes back
       const g0 = await p.js<string>(`document.querySelector('.board-group-tabs [role=tab][aria-selected=true]')?.id ?? ''`)
+      const at0 = await p.js<string>('location.pathname')
       await p.js(`document.querySelector('.board-group-tabs [role=tab][aria-selected=true]')?.focus(); 1`)
       await press(p, 'ArrowRight')
-      const groups = await p.js<{ tab: boolean; stop: boolean; panel: boolean }>(`(() => { const a = document.activeElement, panel = document.querySelector('.board-tabs[role=tabpanel]')
-        return { tab: a?.getAttribute('role') === 'tab' && a.getAttribute('aria-selected') === 'true' && a.id !== ${q(g0)}, stop: a?.tabIndex === 0 && document.querySelectorAll('.board-group-tabs [tabindex="0"]').length === 1, panel: !!panel && panel.getAttribute('aria-labelledby') === a?.id } })()`)
+      await sleep(200)
+      const groups = await p.js<{ tab: boolean; stop: boolean; stay: boolean }>(`(() => { const a = document.activeElement
+        return { tab: a?.getAttribute('role') === 'tab' && a.getAttribute('aria-selected') === 'false' && a.id !== ${q(g0)} && !!a.dataset.category, stop: document.querySelectorAll('.board-group-tabs [tabindex="0"]').length === 1, stay: location.pathname === ${q(at0)} } })()`)
       await press(p, 'ArrowLeft')
-      check(`board groups: tabs and a panel:${mode}`, !!g0 && groups.tab && groups.stop && groups.panel && (await p.js<string>('document.activeElement?.id')) === g0, JSON.stringify(groups))
+      check(`categories: tabs, → moves focus only:${mode}`, !!g0 && groups.tab && groups.stop && groups.stay && (await p.js<string>('document.activeElement?.id')) === g0, JSON.stringify(groups))
 
       // the first card's row on ALL: a toolbar with one Tab stop (#43); → walks three named actions, then MORE's menu
       const names: string[] = []

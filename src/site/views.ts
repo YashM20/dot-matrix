@@ -2,12 +2,13 @@
  * The site's three views and MAKE's four modes, and their URLs (docs/UX-PLAN.md §4.1). Pure and DOM-free,
  * so `scripts/verify.ts` checks every old link in Node. Canonical: EXPLORE is `/` for ALL, every card in one grid
  * (its filters ride along as `?tag=&q=`, #315; it was BROWSE at `/browse/`, #182), and the board path for one board
- * (`/light/`, the first board too); MAKE is `?make` (the editor; `=compose|code|draw` open it on that tool, a DOTS
+ * (`/light/`, the first board too), and a category's path for its page (`/ui-kit/`, #724); MAKE is `?make` (the editor; `=compose|code|draw` open it on that tool, a DOTS
  * program keeps `&p=`, a frame or document link `&d=`), ABOUT is `/about/`. Old links (`?about` among them) resolve
  * through `TAB_ALIASES`, `?board=`, `boardAliases`, a bare `?p=`, and `/browse/` (ALL; its old `?in=<board>` opens that board).
  */
 import { boardIds, removedCardBoard, resolveBoardId } from '../widgets/manifest'
-import { ABOUT_PATH, boardFromPath, pageMeta } from './meta'
+import { ABOUT_PATH, boardFromPath, categoryFromPath, pageMeta } from './meta'
+import { categoryById } from '../widgets/categories'
 import { widgetRoute, type WidgetRoute } from './routes'
 import { flag } from './flags'
 import { BROWSE_PARAMS } from './browse'
@@ -40,8 +41,9 @@ export const placeFromName = (name: string): Place | undefined => TAB_ALIASES[na
 /**
  * `all`: EXPLORE shows every card (ALL, on `/`) instead of `board`, which then keeps the board the picker opens on.
  * `widget`: the single-widget page (`/widget/<key>/`, `/<uid>`, the old `?card=`; src/site/routes.ts), shown over EXPLORE.
+ * `category`: EXPLORE shows that category's page (`/<category>/`, #724) instead of `board`, which is then its first board.
  */
-export interface ViewState { view: View; mode: Mode; board: string; all: boolean; card?: string; widget?: WidgetRoute; essay?: boolean; legal?: 'privacy' | 'terms' }
+export interface ViewState { view: View; mode: Mode; board: string; all: boolean; category?: string; card?: string; widget?: WidgetRoute; essay?: boolean; legal?: 'privacy' | 'terms' }
 export const isMode = (s: string): s is Mode => (MODES as readonly string[]).includes(s)
 /** False for MAKE and its modes while the `make` flag is off (src/site/flags.ts): nothing offers them then. */
 export const placeOpen = (p: Place): boolean => (p !== 'MAKE' && !isMode(p)) || flag('make')
@@ -63,9 +65,11 @@ export function viewFromUrl(search: string, pathname: string, mode: Mode = 'TUNE
   const route = place === 'EXPLORE' ? widgetRoute(pathname, search) : undefined, retired = route && !route.scope ? removedCardBoard(route.key) : undefined
   const widget = retired ? undefined : route
   const named = retired ?? (boardIds.includes(b) ? b : tab === 'gallery' ? GALLERY_BOARD : filtered ?? (browse || ALL_NAMES.includes(tab) ? undefined : boardFromPath(pathname)))
-  const board = named ?? boardIds[0], all = !named
+  // a category's page (#724): its path names no board, so `board` is the category's first
+  const category = named || browse || widget ? undefined : categoryFromPath(pathname)
+  const board = named ?? (category ? categoryById(category)!.boards[0] : boardIds[0]), all = !named && !category
   return {
-    ...placeView(place, mode), board, all,
+    ...placeView(place, mode), board, all, ...(category && { category }),
     ...(q.get('card') && !retired && { card: q.get('card')! }), ...(tab === 'essay' && { essay: true }), ...(legal && { legal }),
     ...(widget && { widget }),
   }
@@ -79,15 +83,16 @@ export function linkView(href: string, mode: Mode = 'TUNE'): ViewState {
 }
 
 /** The canonical path + query for a view; params that aren't about the view (`?skin`, `?worker`, …) stay. */
-export function urlForView(v: Pick<ViewState, 'view' | 'mode' | 'board' | 'all'>, search: string, pathname: string): string {
+export function urlForView(v: Pick<ViewState, 'view' | 'mode' | 'board' | 'all' | 'category'>, search: string, pathname: string): string {
   const q = new URLSearchParams(search)
   for (const k of ['tab', 'board', 'make', 'about', 'card', 'in']) q.delete(k)
   const all = v.view === 'EXPLORE' && v.all
   if (!all) for (const k of BROWSE_PARAMS) q.delete(k) // the filters are ALL's alone
   if (v.view !== 'MAKE' || v.mode !== 'CODE') q.delete('p')
   if (v.view !== 'MAKE') q.delete('d') // a frame / document link (`?make&d=`, the editor's E5) is MAKE's alone
-  if (v.view !== 'EXPLORE' || all || v.board !== 'pond') q.delete('day') // the pond's day (X1), the pond's alone
-  if (v.view !== 'EXPLORE' || all || v.board !== 'kinetic') q.delete('word') // the kinetic board's word (#129), its alone
+  const one = v.view === 'EXPLORE' && !all && !v.category // one board on screen
+  if (!one || v.board !== 'pond') q.delete('day') // the pond's day (X1), the pond's alone
+  if (!one || v.board !== 'kinetic') q.delete('word') // the kinetic board's word (#129), its alone
   // the editor's default way in (TUNE) is plain `?make`
   const head = v.view === 'MAKE' ? (v.mode === 'TUNE' ? 'make' : `make=${v.mode.toLowerCase()}`) : ''
   const query = [head, q.toString()].filter(Boolean).join('&')
@@ -96,12 +101,12 @@ export function urlForView(v: Pick<ViewState, 'view' | 'mode' | 'board' | 'all'>
   // except the first board's off a board path, which stays `/`. Any other path (a widget page's, `/browse/`, an unknown
   // `/nope/`) is written back as `/`.
   const home = /^\/(index\.html)?$/.test(pathname) ? pathname : '/'
-  const path = v.view === 'EXPLORE' ? (all ? home : pageMeta(v.board).path)
+  const path = v.view === 'EXPLORE' ? (all ? home : v.category ? `/${v.category}/` : pageMeta(v.board).path)
     : v.board === boardIds[0] && boardFromPath(pathname) === undefined ? home : pageMeta(v.board).path
   return path + (query ? `?${query}` : '')
 }
 
-/** Same place: the view, its mode (MAKE only), and ALL or the board (EXPLORE). */
-type Spot = Pick<ViewState, 'view' | 'mode' | 'board' | 'all'>
+/** Same place: the view, its mode (MAKE only), and ALL, the category or the board (EXPLORE). */
+type Spot = Pick<ViewState, 'view' | 'mode' | 'board' | 'all' | 'category'>
 export const sameView = (a: Spot, b: Spot) =>
-  a.view === b.view && (a.view !== 'EXPLORE' || (a.all === b.all && (a.all || a.board === b.board))) && (a.view !== 'MAKE' || a.mode === b.mode)
+  a.view === b.view && (a.view !== 'EXPLORE' || (a.all === b.all && a.category === b.category && (a.all || !!a.category || a.board === b.board))) && (a.view !== 'MAKE' || a.mode === b.mode)

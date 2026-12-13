@@ -28,6 +28,8 @@ const once = (load: () => Promise<unknown>) => { let done = false; return () => 
 export const prefetchCardPage = once(() => import('../components/widget/WidgetPage'))
 /** ALL's chunk (Browse): the ALL chip on a board. */
 export const prefetchBrowse = once(() => import('../components/browse/Browse'))
+/** A category page's chunk (#724): a category tab. */
+export const prefetchCategory = once(() => import('../components/browse/Category'))
 /** ABOUT's chunk: the ABOUT tab. */
 export const prefetchAbout = once(() => import('../components/About'))
 

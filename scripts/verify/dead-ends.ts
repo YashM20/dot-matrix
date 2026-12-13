@@ -8,7 +8,7 @@
  *  - the card page's MATRIX crumb goes home (ALL), never to a board;
  *  - related boards never name each other and every board is someone's pick; the board page's static block names the
  *    next board as `NextBoard` does;
- *  - posts with boards list them, and the blog index and ABOUT link boards.
+ *  - posts with boards list them, the blog index links boards and ABOUT links every category (#724).
  * On its own: `node_modules/.bin/tsx scripts/verify/dead-ends.ts`.
  */
 import { readdirSync, readFileSync } from 'node:fs'
@@ -23,6 +23,7 @@ import { cardNames } from '../../src/widgets/names'
 import { catalog } from '../../src/widgets/catalog'
 import { boards } from '../../src/widgets'
 import { boardIds, boardLabel, nextBoard } from '../../src/widgets/manifest'
+import { categoryIds } from '../../src/widgets/categories'
 import { boardIntros } from '../../src/widgets/intros'
 import { titleCase } from '../../src/site/meta'
 import { widgetTitle } from '../../src/site/widget-meta'
@@ -30,7 +31,7 @@ import { widgetPath } from '../../src/site/routes'
 import { CardLinks } from '../../src/components/widget/CardLinks'
 import { NextBoard } from '../../src/components/BoardPicker'
 import { AboutBoards } from '../../src/components/AboutBoards'
-import { aboutBody, blogIndexBody, boardBody, postBody, startBoards, widgetBody, type WidgetRow } from '../site/seo-html'
+import { aboutBody, blogIndexBody, boardBody, postBody, widgetBody, type WidgetRow } from '../site/seo-html'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
 
@@ -134,9 +135,9 @@ export function deadEndChecks(assert: Assert) {
   }).map(p => p.slug)
   assert('dead ends: every post with boards lists them under "Boards in this post" in its static block', !noFoot.length, noFoot.join(', '))
   const blogIdx = blogIndexBody(), about = aboutBody(), aboutApp = renderToStaticMarkup(React.createElement(AboutBoards))
-  const missBlog = blogBoards().filter(b => !blogIdx.includes(`href="/${b}/"`)), missAbout = startBoards().filter(b => !about.includes(`href="/${b}/"`) || !aboutApp.includes(`href="/${b}/"`))
-  assert('dead ends: the blog index links every board a post explains, and ABOUT (app and static block) the START HERE boards',
-    blogBoards().length > 5 && !missBlog.length && startBoards().length > 3 && !missAbout.length, [...missBlog, ...missAbout].join(', '))
+  const missBlog = blogBoards().filter(b => !blogIdx.includes(`href="/${b}/"`)), missAbout = categoryIds.filter(c => !about.includes(`href="/${c}/"`) || !aboutApp.includes(`href="/${c}/"`))
+  assert('dead ends: the blog index links every board a post explains, and ABOUT (app and static block) every category (#724)',
+    blogBoards().length > 5 && !missBlog.length && categoryIds.length > 3 && !missAbout.length, [...missBlog, ...missAbout].join(', '))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

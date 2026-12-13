@@ -294,7 +294,9 @@ try {
   check('Ctrl-K opens the palette, focus in the combobox', await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 2000))
   // #41: boards and places come first on a mouse too; renderer, worker and fps rows only in Pro; one label for the essay;
   // the dock has no shell button, so the palette must still offer the shell
-  check('palette opens on the boards (every pointer)', (await text('.pal-head')) === 'Boards', await text('.pal-head'))
+  // #724: the categories head the list, the boards follow
+  const heads0 = await js(`[...document.querySelectorAll('.pal-head')].slice(0, 2).map(h => h.textContent).join(' / ')`) as string
+  check('palette opens on the categories, then the boards (every pointer)', heads0 === 'Categories / Boards', heads0)
   // #682: a heading names each group (the empty query lists 60 rows: the boards, then the pages), each option has one name (its visitor label), counts are quiet text, no grab
   // handle on a desktop, and the arrows still move the active row across the groups
   const shape = await js(`(() => {

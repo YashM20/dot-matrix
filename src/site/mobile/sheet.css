@@ -158,7 +158,7 @@
   outline-offset: var(--focus-in)
 }
 
-/* the boards sheet: every group, a row per board with its line; the current one carries the red dot */
+/* the boards sheet: every category, a row per board with its line; the current one carries the red dot */
 .board-sheet h3 {
   display: flex;
   flex-wrap: wrap;
@@ -238,25 +238,25 @@
   background: var(--red)
 }
 
-/* START HERE: a row of chips, the tour; each board's own row is in its group below (#41) */
-.board-sheet .bs-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: 0 var(--space-2)
-}
-
-.board-sheet .bs-chips button {
+/* a category's name opens its page (#724): a tap-sized text button, the open one in full strength */
+.board-sheet .bs-category {
   display: inline-flex;
   align-items: center;
-  width: auto;
   min-height: var(--tap);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--label);
-  font-weight: 600;
-  letter-spacing: var(--track-caps)
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer
+}
+
+.board-sheet .bs-category:hover,
+.board-sheet .bs-category:active,
+.board-sheet .bs-category:focus-visible,
+.board-sheet .bs-category.selected {
+  color: var(--value)
 }
 
 /* sheet rows (one look, the menu rows' look): a wash on hover, one step more on press, over the selected dots */

@@ -56,7 +56,7 @@ async function backOnAll(p: Page, what: string, wantY: number, phone: boolean) {
   await sleep(300)
   const at = await p.js<{ search: string; chip: string | null; y: number }>(`({
     search: location.search, y: Math.round(scrollY),
-    chip: document.querySelector('.board-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null,
+    chip: document.querySelector('.board-group-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null,
   })`)
   assert(what, ok && (phone || at.chip === 'page') && (wantY < 40 || Math.abs(at.y - wantY) <= 80), `wantY=${wantY} got=${JSON.stringify(at)}`)
 }
