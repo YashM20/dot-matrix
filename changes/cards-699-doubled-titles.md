@@ -1,0 +1,2 @@
+visitor: STEPS, ON AIR and ASCII no longer print their name twice: the small header is gone where the card already says it.
+engineering: Dropped the label row on watch-steps, light-on-air and sq-ascii, whose drawn text repeated it, and added scripts/verify/doubled-titles.ts (verify group doubled-titles), which fails when a card draws its header's word again unless listed with a reason (#699, PR #PR).
