@@ -18,10 +18,6 @@
   text-transform: none
 }
 
-.pal-foot kbd + kbd {
-  margin-left: var(--space-1)
-}
-
 /* ── tooltip (one component): data-tip names the control, data-kbd its key ─────────────────────────────
    One at a time (the hovered control only). In a group (the dock, a pill bar, a card's row) the first waits --dur-tip,
    the next ones show at once while the pointer stays in the group (a registered --tip-on that turns on
