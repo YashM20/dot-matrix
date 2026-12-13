@@ -13,7 +13,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import '../../src/engine/noise/ir'
 import { compileUntrusted } from '../../src/engine/ir'
 import { parse } from '../../src/blog/markdown'
-import { ALL_POSTS, nextRead, POSTS, READ_NEXT } from '../../src/blog/posts'
+import { ALL_POSTS, ESSAY_SLUG, groupedPosts, nextRead, POSTS, READ_NEXT } from '../../src/blog/posts'
+import { blogIndexBody } from '../site/seo-html'
 import { boardIds } from '../../src/widgets/manifest'
 import { THUMBS } from '../../src/blog/thumbs'
 import { goldenOf } from '../lib/golden-of'
@@ -79,6 +80,23 @@ export function blogPostChecks(assert: Assert) {
   const order = new Set(READ_NEXT), noNext = POSTS.filter(p => !order.has(p.slug) || nextRead(p.slug)?.slug === p.slug || (POSTS.length > 1 && !nextRead(p.slug)))
   assert('blog: every post is in the reading order and has another post to read next', order.size === ALL_POSTS.length && ALL_POSTS.every(p => order.has(p.slug)) && !noNext.length, noNext.map(p => p.slug).join(', '))
   assert('blog: the cookbook and the boards guide are listed as guides', guides.includes('field-ir-cookbook') && guides.includes('behind-the-boards'), guides.join(', '))
+  // #692: the index reads as four groups, each a heading with an id the jump row under the lede links, in the app and in
+  // the static HTML a crawler or a visitor with no script gets (scripts/site/seo-html.ts)
+  const groups = groupedPosts(ALL_POSTS), slugsOf = (id: string) => groups.find(g => g.id === id)?.posts.map(p => p.slug).join() ?? ''
+  assert('blog: the index groups are ESSAY, TUTORIALS, NOTES and GUIDES in that order, and every post sits in exactly one',
+    groups.map(g => g.id).join() === 'essay,tutorials,notes,guides' && groups.reduce((n, g) => n + g.posts.length, 0) === ALL_POSTS.length
+      && slugsOf('essay') === ESSAY_SLUG && slugsOf('tutorials') === 'build-your-own-dot-engine,a-tiny-language-for-dots,living-matter'
+      && slugsOf('notes') === 'faster-ci,card-pages-in-under-a-second', groups.map(g => `${g.id}: ${g.posts.map(p => p.slug).join(' ')}`).join('; '))
+  const index = blogIndexBody(), shown = groupedPosts()
+  const row = /<nav aria-label="Kinds of post"><ul>(.*?)<\/ul><\/nav>/.exec(index)?.[1] ?? ''
+  const rowLinks = [...row.matchAll(/<a href="#([a-z]+)">([A-Z]+)<\/a>/g)].map(m => `${m[1]}:${m[2]}`)
+  const noHeading = shown.filter(g => !index.includes(`<section id="${g.id}" aria-labelledby="${g.id}-h"><h2 id="${g.id}-h">${g.label}</h2>`)).map(g => g.id)
+  assert('blog: the static index HTML has the jump row (#essay, #tutorials, #notes, #guides) before the lists, and each group under its heading with that id',
+    rowLinks.join() === 'essay:ESSAY,tutorials:TUTORIALS,notes:NOTES,guides:GUIDES' && index.indexOf('Kinds of post') < index.indexOf('<section') && !noHeading.length,
+    `row ${rowLinks.join(' ')}; no heading for ${noHeading.join(', ') || 'none'}`)
+  const app = readFileSync('src/blog/Blog.tsx', 'utf8')
+  assert('blog: the app index renders the same jump row and group ids from groupedPosts() (Blog.tsx)',
+    app.includes('<JumpRow groups={groups} />') && app.includes('id={g.id} aria-labelledby={`${g.id}-h`}') && app.includes('href={`#${g.id}`}'))
   // the program figures carry an xy pointer control: without these rules Chrome draws its two range thumbs over the card
   const css = readFileSync('src/essay/essay.css', 'utf8'), rule = (sel: string) => css.split(sel)[1]?.split('}')[0] ?? ''
   assert('blog: essay.css hides the range thumbs of card controls (no native thumbs over a FigIR card)',

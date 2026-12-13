@@ -27,7 +27,7 @@ import { boardAliases, boardIds, boardManifest, cardAliases, nextBoard, removedC
 import { ABOUT_PATH, deShout, titleCase } from '../../src/site/meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { viewFromUrl } from '../../src/site/views'
-import { ESSAY_SLUG, FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
+import { ESSAY_SLUG, FLAGGED_POSTS, groupedPosts, POSTS, postPath } from '../../src/blog/posts'
 import { ESSAY_SECTIONS } from '../../src/essay/text'
 import { boardIntros, introPost } from '../../src/widgets/intros'
 import { parse } from '../../src/blog/markdown'
@@ -238,6 +238,9 @@ assert(`seo: the essay's page carries its whole text (${words(essay)} words, at 
   words(essay) >= ESSAY_WORDS && essaySections.length === ESSAY_SECTIONS.length && !noBoard.length && essay.includes(`has ${boardIds.length} <a href="/">boards</a>`),
   noBoard.length ? `no board link in ${noBoard.join(', ')}` : `${essaySections.length} of ${ESSAY_SECTIONS.length} sections`)
 assert('seo: the blog and lab indexes carry their static block', ['blog.html', 'blog/index.html'].every(f => rootBlock(read(f), 'blog').includes('<h1>')) && ['lab.html', 'lab/index.html'].every(f => rootBlock(read(f), 'lab').includes('<h1>')))
+// #692: the blog index's jump row and its group headings are in the built HTML, so they work with no script
+const jumpMiss = ['blog.html', 'blog/index.html'].flatMap(f => groupedPosts().filter(g => { const b = rootBlock(read(f), 'blog'); return !b.includes(`<a href="#${g.id}">${g.label}</a>`) || !b.includes(`<h2 id="${g.id}-h">`) || !b.includes(`<section id="${g.id}"`) }).map(g => `${f}: #${g.id}`))
+assert('seo: the built blog index has the jump row and a heading with its id for each group (essay, tutorials, notes, guides)', groupedPosts().length === 4 && !jumpMiss.length, jumpMiss.join(', '))
 
 // ── every built page: JSON-LD parses, no type twice, no display:none on the static block ──
 const walk = (d: string): string[] => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.html') ? [p] : [] })

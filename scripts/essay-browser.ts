@@ -5,8 +5,10 @@
  * section menu (#40) and THEME popover (#34, also on /privacy) work with a mouse and Escape at both widths. At 1440
  * (#405) the first Tab mounts every figure and Tab reaches each figure's controls, each with a name and a ring; under
  * reduced motion a focused control keeps its card still. The faster-ci post (#554, no flag) draws its CI figures in the
- * box they held while loading, narrow at 375. `ESSAY_ONLY=desktop|keys|phone|draft|reduced` runs one part (`draft` is
- * the faster-ci part; it kept the id it had while the post was a draft, the name probe-list.ts runs it by).
+ * box they held while loading, narrow at 375. On the blog index (#692, `index`) the jump row links each group, and
+ * each link lands its heading under the site bar at 1280 and 375. `ESSAY_ONLY=desktop|keys|phone|draft|index|reduced`
+ * runs one part (`draft` is the faster-ci part; it kept the id it had while the post was a draft, the name probe-list.ts
+ * runs it by).
  * Needs the dev server (`pnpm dev --port 5200`), then `npx tsx scripts/essay-browser.ts [baseUrl]`.
  * Screenshots go to `.snapshots/essay/`. Chrome path: $CHROME, else the usual install paths.
  */
@@ -326,6 +328,45 @@ try {
     check(`${w}: the faster-ci post opens with no flag set, and its CI figures draw ${cols} cells across in the box they held while loading`, opened && !bad.length, bad.join('; '))
     if (mobile) await shot('375-faster-ci')
     check(`${w}: faster-ci, no console errors or exceptions`, logs.length === 0, logs.slice(0, 5).join(' | '))
+  }
+  }
+  if (runs('index')) {
+  // ── the blog index (#692): the jump row under the lede links each group, and a click on each lands its heading in
+  // view just under the site bar, at 1280 and on a phone; ABOUT's /blog/#guides opens on the guides ──────
+  for (const [w, h, mobile] of [[1280, 900, false], [375, 812, true]] as const) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile })
+    logs.length = 0
+    await cdp('Page.navigate', { url: `${base}blog/` })
+    const opened = await waitFor(`document.readyState === 'complete' && !!document.querySelector('.post-jump a') && !!document.querySelector('.post-group .post-tile')`, 30000)
+    await js(`document.fonts.ready.then(() => 1)`); await sleep(500)
+    const row = await js(`[...document.querySelectorAll('.post-jump a')].map(a => a.getAttribute('href') + ':' + a.textContent)`) as string[]
+    const want = ['#essay:ESSAY', '#tutorials:TUTORIALS', '#notes:NOTES', '#guides:GUIDES']
+    await shot(`${w}-blog-index`)
+    const overflow = await js(`document.documentElement.scrollWidth - window.innerWidth`) as number
+    const rowLines = await js(`(() => { const t = [...document.querySelectorAll('.post-jump li')].map(li => Math.round(li.getBoundingClientRect().top)); return new Set(t).size })()`) as number
+    check(`${w}: the blog index has the jump row ${want.join(' ')} under the lede, on ${rowLines} line${rowLines === 1 ? '' : 's'}, with no sideways scroll`,
+      opened && row.join() === want.join() && overflow <= 0 && rowLines <= 2, `${row.join(' ')}; overflow ${overflow}px`)
+    const bad: string[] = []
+    for (const id of ['essay', 'tutorials', 'notes', 'guides']) {
+      // from the top of the page, with the row in view (on a phone the hero can push it under the fold)
+      await js(`window.scrollTo({ top: 0, behavior: 'instant' }); document.querySelector('.post-jump').scrollIntoView({ block: 'nearest', behavior: 'instant' }); 1`); await sleep(300)
+      await click(`.post-jump a[href="#${id}"]`)
+      // smooth scroll (essay.css): let it settle
+      let last = -1
+      for (let i = 0; i < 30; i++) { await sleep(100); const y = await js('Math.round(scrollY)') as number; if (y === last) break; last = y }
+      await sleep(200)
+      const [hash, top, bar, vh] = await js(`[location.hash, Math.round(document.getElementById('${id}-h').getBoundingClientRect().top), Math.round(Math.max(0, document.querySelector('.site-bar').getBoundingClientRect().bottom)), innerHeight]`) as [string, number, number, number]
+      if (hash !== `#${id}` || top < bar - 1 || top > Math.min(vh / 2, bar + 120)) bad.push(`${id}: hash ${hash}, heading top ${top}, bar ends ${bar}`)
+      if (mobile && id === 'guides') await shot('375-blog-guides')
+    }
+    check(`${w}: each jump link scrolls its group heading into view just under the site bar`, !bad.length, bad.join('; '))
+    // a fresh load (the same URL with a new hash would only scroll the page already open)
+    await cdp('Page.navigate', { url: 'about:blank' }); await sleep(300)
+    await cdp('Page.navigate', { url: `${base}blog/#guides` })
+    await waitFor(`document.readyState === 'complete' && !!document.querySelector('#guides .post-tile')`, 30000); await sleep(1500)
+    const [gTop, gBar] = await js(`[Math.round(document.getElementById('guides-h').getBoundingClientRect().top), Math.round(Math.max(0, document.querySelector('.site-bar').getBoundingClientRect().bottom))]`) as [number, number]
+    check(`${w}: /blog/#guides (ABOUT's link) opens with the GUIDES heading in view under the site bar`, gTop >= gBar - 1 && gTop < h / 2, `top ${gTop}, bar ends ${gBar}`)
+    check(`${w}: blog index, no console errors or exceptions`, logs.length === 0, logs.slice(0, 5).join(' | '))
   }
   }
   if (runs('reduced')) {
