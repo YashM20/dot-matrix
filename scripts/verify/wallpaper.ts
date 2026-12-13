@@ -4,6 +4,14 @@
  *    lattice of whole-px cells, nothing drawn off the edges;
  *  - the empty grid shows: an opaque `dotFaint` dot on every cell, the card's too (none under a big card dot), at least
  *    1.35:1 on the surface and `2 × EMPTY_R` of the pitch wide, in both schemes and every accent;
+ *  - DOT GRID (#678): off, nothing but the card's own dots on its surface colour (no pattern, every dot over the card's
+ *    cells), the same card dots as with it on; on, the output is the one from before the toggle, dot for dot (pinned
+ *    fingerprints of a fixed card);
+ *  - SIZE AND PLACE (#680): every pitch step is whole and fits, from the smallest legible to the largest; any offset
+ *    keeps the card on the wallpaper on whole px (whole pitches with the dot grid on); the drag preview's place
+ *    (`placeAxis`) is the committed plan's; a moved card is the same dots moved; FIT CONTENT centres the lit cells;
+ *  - LABEL (#680): off drops every layer tagged as the label row and nothing else (scripts/verify/label-row.ts keeps
+ *    the tags complete);
  *  - a typed custom size is made safe (whole, even, 240 to 7680 px a side, at most 4096² px);
  *  - a 4K wallpaper's frame samples within its budget (the PNG's encode is the browser's: scripts/site/wallpaper-browser.ts);
  *  - the video is a whole loop: a card with a known period gets a whole number of periods, its last frame leads back
@@ -19,7 +27,7 @@ import type { ClipSource } from '../../src/export/record'
 import { widgetById, withChrome } from '../../src/widgets'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
-import { EMPTY_R, FILLS, findLoop, frameSig, loopSource, planWall, rolesToTokens, wallSource, wallTheme, type WallCard } from '../../src/components/wallpaper/wall'
+import { EMPTY_R, FILLS, MIN_PITCH, fillPitch, findLoop, frameSig, litCells, loopSource, pitchRange, placeAxis, planWall, rolesToTokens, wallLayers, wallSource, wallTheme, type WallCard } from '../../src/components/wallpaper/wall'
 import { MAX_AREA, MAX_SIDE, MIN_SIDE, SIZES, customSize, gifSize } from '../../src/components/wallpaper/sizes'
 import { ACCENT_SPECS, customCss, generate, generateHue } from '../../src/site/theme/accents'
 import { wcag } from '../../src/site/theme/color'
@@ -94,6 +102,98 @@ export async function wallpaperChecks(assert: Assert) {
     }
     assert(`wallpaper: the empty grid shows in both schemes and every accent: opaque dotFaint at ≥ ${MIN_EMPTY}:1 on the surface, at least ${2 * EMPTY_R} of the pitch wide, on every cell but those under a big card dot`,
       !bad.length, `${bad.slice(0, 3).join('; ')} (lowest ${lowest.toFixed(2)}:1)`)
+  }
+
+  // ── DOT GRID (#678) ──
+  {
+    // on: today's output, pinned. A fixed card (not a catalogue one, which may change) with big dots, so the cleared
+    // cells under them count too; two sizes, two schemes. Fingerprints taken before the toggle existed.
+    const grid = { cols: 16, rows: 8, pitch: 4 }
+    const style = { shape: 'squircle', sizeMin: .2, sizeMax: 2.6, cornerRoundness: .1, opacityMode: 'fromValue', quantizeSteps: 5 } as const
+    const fixed: WallCard = { grid, style, data: {}, layers: ({ t }) => [{ field: (u, v) => (Math.abs(u - (t % 1)) < .2 ? 1 : v * .5) }] }
+    const PINNED = [
+      '288:1274732549 108:4253379569 156:1408117281', '1200:3906104917 108:3510980621 156:2486284669',
+      '288:887030981 108:3551996295 156:2474738135', '1200:1864275013 108:3025386727 156:748061239',
+    ]
+    const got: string[] = []
+    for (const theme of [dot480, wallTheme('light', 'signal')]) for (const size of [{ w: 640, h: 360 }, { w: 1080, h: 2400 }]) for (const look of [undefined, { grid: true }]) {
+      const src = wallSource(fixed, theme, planWall(grid, 4, size, FILLS.m), look), { back, card } = src.parts(.3)
+      got.push(`${frameSig(back)} ${frameSig(card)} ${frameSig(src.frame(.3))}${src.underlay ? '' : ' (no pattern)'}`)
+    }
+    assert('wallpaper: DOT GRID on draws what the maker drew before the toggle, dot for dot (and is what an unset look means)',
+      got.every((g, i) => g === PINNED[i >> 1]), got.filter((g, i) => g !== PINNED[i >> 1]).join(' | '))
+
+    // off: the card's dots alone on the surface, at every size the checks use, card shapes with big dots included
+    const bad: string[] = []
+    for (const [id, card] of [...cards, ['level-03', cardOf('level-03')] as const]) for (const size of [SIZES[0], SIZES.find(z => z.id === '1440p')!]) for (const s of SCHEMES) {
+      const theme = wallTheme(s, 'signal'), p = planWall(card.grid, card.grid.pitch ?? 4, size, FILLS.m), where = `${id}@${size.id}/${s}`
+      const off = wallSource(card, theme, p, { grid: false }), on = wallSource(card, theme, p, { grid: true })
+      const { back, card: own } = off.parts(1), drawn = off.frame(1), withGrid = on.frame(1)
+      if (back.length || off.underlay) bad.push(`${where}: ${back.length} backdrop dots${off.underlay ? ', a pattern' : ''}`)
+      if (off.background !== theme.surface || off.width !== size.w || off.height !== size.h) bad.push(`${where}: ${off.background} ${off.width}×${off.height}`)
+      if (frameSig(drawn) !== frameSig(own) || frameSig(own) !== frameSig(on.parts(1).card) || frameSig(withGrid.slice(withGrid.length - drawn.length)) !== frameSig(drawn)) bad.push(`${where}: the card's dots differ from the grid-on card`)
+      const out = drawn.find(d => d.x < p.x || d.y < p.y || d.x > p.x + p.cols * p.pitch || d.y > p.y + p.rows * p.pitch)
+      if (out) bad.push(`${where}: a dot outside the card at ${out.x},${out.y}`)
+      if (!Number.isInteger(p.pitch) || !Number.isInteger(p.x) || !Number.isInteger(p.y)) bad.push(`${where}: off whole px (${p.x},${p.y} pitch ${p.pitch})`)
+    }
+    assert('wallpaper: DOT GRID off draws only the card\'s own dots (the same as with it on, all over the card\'s cells) on its surface colour, on whole px, no pattern',
+      !bad.length, bad.slice(0, 4).join('; '))
+  }
+
+  // ── SIZE AND PLACE (#680) ──
+  {
+    const bad: string[] = []
+    let rnd = 7
+    const r = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647) * 2 - 1
+    for (const s of SIZES) for (const [id, card] of cards) {
+      const native = card.grid.pitch ?? dot480.gridPx, range = pitchRange(card.grid, s), where = `${id}@${s.id}`
+      if (!Number.isInteger(range.min) || !Number.isInteger(range.max) || range.min > range.max || (range.max >= MIN_PITCH && range.min < MIN_PITCH)
+        || card.grid.cols * range.max > s.w || card.grid.rows * range.max > s.h || card.grid.cols * (range.max + 1) <= s.w && card.grid.rows * (range.max + 1) <= s.h) bad.push(`${where}: range ${range.min}..${range.max}`)
+      // no place: the quick pick's plan, as before #680
+      const fill = planWall(card.grid, native, s, FILLS.m), none = planWall(card.grid, native, s, FILLS.m, {})
+      if (JSON.stringify(fill) !== JSON.stringify(none) || fill.pitch !== fillPitch(card.grid, native, s, FILLS.m) || fill.x !== fill.cx || fill.y !== fill.cy) bad.push(`${where}: the default plan moved`)
+      for (let pitch = range.min - 2; pitch <= range.max + 2; pitch++) for (const snap of [false, true]) for (let i = 0; i < 6; i++) {
+        const dx = r() * s.w, dy = r() * s.h, p = planWall(card.grid, native, s, FILLS.m, { pitch, dx, dy, snap }), cw = p.cols * p.pitch, ch = p.rows * p.pitch
+        const at = `${where} pitch ${pitch} ${snap ? 'snap' : ''} (${dx.toFixed(0)}, ${dy.toFixed(0)})`
+        if (p.pitch < range.min || p.pitch > range.max || !Number.isInteger(p.pitch)) bad.push(`${at}: pitch ${p.pitch}`)
+        if (!Number.isInteger(p.x) || !Number.isInteger(p.y) || p.x < 0 || p.y < 0 || p.x + cw > s.w || p.y + ch > s.h) bad.push(`${at}: card at ${p.x},${p.y} ${cw}×${ch} leaves the wallpaper`)
+        if (snap && ((p.x - p.cx) % p.pitch || (p.y - p.cy) % p.pitch)) bad.push(`${at}: off the grid by ${(p.x - p.cx) % p.pitch},${(p.y - p.cy) % p.pitch}`)
+        // the drag preview: from this plan, a move of (mx, my) lands where the plan committed with that offset puts it
+        const mx = r() * 200, my = r() * 200, live = [placeAxis(p.cx, p.x - p.cx + mx, s.w - cw, p.pitch, snap), placeAxis(p.cy, p.y - p.cy + my, s.h - ch, p.pitch, snap)]
+        const done = planWall(card.grid, native, s, FILLS.m, { pitch: p.pitch, dx: live[0] - p.cx, dy: live[1] - p.cy, snap })
+        if (done.x !== live[0] || done.y !== live[1]) bad.push(`${at}: the drag showed ${live} and committed ${done.x},${done.y}`)
+      }
+    }
+    assert('wallpaper: every card size is a whole pitch from the smallest legible to the largest that fits; any offset keeps the card on the wallpaper, on whole px (whole pitches with DOT GRID); the drag lands where the commit puts it; no place is the quick pick',
+      !bad.length, bad.slice(0, 4).join('; '))
+
+    // a moved card is the same dots, moved; the export reads the plan, so preview and export draw the same frame
+    const card = cards[0][1], size = SIZES[0], native = card.grid.pitch ?? 4, a = planWall(card.grid, native, size, FILLS.m), b = planWall(card.grid, native, size, FILLS.m, { dx: -97, dy: 311 })
+    const moved = wallSource(card, dot480, a, { grid: false }).frame(.5).map(d => ({ ...d, x: d.x + b.x - a.x, y: d.y + b.y - a.y }))
+    const there = wallSource(card, dot480, b, { grid: false })
+    assert('wallpaper: a moved card is the same dots moved, and its source is the one the download draws',
+      b.x - a.x === -97 && b.y - a.y === 311 && frameSig(there.frame(.5)) === frameSig(moved) && frameSig(there.frame(.5)) === frameSig(wallSource(card, dot480, planWall(card.grid, native, size, FILLS.m, { dx: -97, dy: 311 }), { grid: false }).frame(.5)),
+      `${b.x - a.x},${b.y - a.y}`)
+  }
+  // ── LABEL (#680) ──
+  {
+    const bad: string[] = []
+    for (const [id, card] of [...cards, ['afterlight', cardOf('afterlight')] as const]) {
+      const ctx = { t: 1, data: card.data, pure: true }, all = card.layers(ctx), kept = wallLayers(card, false)(ctx)
+      if (!all.some(l => l.part === 'label') || kept.some(l => l.part === 'label') || kept.length !== all.filter(l => l.part !== 'label').length) bad.push(`${id}: ${all.length} layers, ${kept.length} kept`)
+      const p = planWall(card.grid, card.grid.pitch ?? 4, SIZES[0], FILLS.m), on = wallSource(card, dot480, p, { grid: false }), unset = wallSource(card, dot480, p, { grid: false, label: true }), off = wallSource(card, dot480, p, { grid: false, label: false })
+      const want = sampleLayers(kept, { ...card.grid, pitch: p.pitch }, { ...card.style, sizeMin: card.style.sizeMin * p.k, sizeMax: card.style.sizeMax * p.k }, dot480).map(d => ({ ...d, x: d.x + p.x, y: d.y + p.y }))
+      if (frameSig(on.frame(1)) !== frameSig(unset.frame(1)) || frameSig(off.frame(1)) !== frameSig(want) || frameSig(off.frame(1)) === frameSig(on.frame(1))) bad.push(`${id}: the frame with LABEL off is not the card without its label`)
+      // FIT CONTENT: the lit cells' middle is the wallpaper's (to a pitch), and they stay on it
+      const lit = litCells(card, dot480, false), fit = lit && planWall(card.grid, card.grid.pitch ?? 4, SIZES[0], FILLS.m, { lit })
+      if (!lit || !fit) bad.push(`${id}: nothing lit`)
+      else {
+        const mx = fit.x + ((lit[0] + lit[2] + 1) / 2) * fit.pitch, my = fit.y + ((lit[1] + lit[3] + 1) / 2) * fit.pitch
+        if (Math.abs(mx - SIZES[0].w / 2) > fit.pitch || Math.abs(my - SIZES[0].h / 2) > fit.pitch) bad.push(`${id}: lit ${lit} centred at ${mx},${my}`)
+      }
+    }
+    assert('wallpaper: LABEL off drops the layers tagged as the label row and nothing else (unset keeps them); FIT CONTENT centres the lit cells',
+      !bad.length, bad.slice(0, 4).join('; '))
   }
 
   // ── custom sizes ──

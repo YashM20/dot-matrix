@@ -1,0 +1,2 @@
+visitor: At night the koi pond shows the moon as a small round reflection on the water, in place of the long dotted line that ran down the pond.
+engineering: The koi scene's night moon is a disc at the moon's place on its arc (`moonDisc` in life/pond/paint.ts, both the DOTS and TYPE looks, so pond-koi and mirror-pond both get it) in place of the top-to-bottom column of `-` glyphs; a new `pond-moon` verify check fails on any long vertical run of bright dots at night (#696).

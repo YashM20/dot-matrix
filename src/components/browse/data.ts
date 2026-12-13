@@ -9,10 +9,10 @@
  */
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
-import { boardGroups, boardIds, boardLabel, resolveBoardId } from '../../widgets/manifest'
+import { boardIds, boardLabel, resolveBoardId, tourBoards } from '../../widgets/manifest'
 import { cardTag } from '../../widgets/fresh'
 
-export interface Row { slug: string; board: string; name: string; tags: readonly string[]; /** Lowercase search text: name, slug words, tags, board. */ hay: string }
+export interface Row { slug: string; board: string; name: string; tags: readonly string[] }
 /** `''` means any. */
 export interface Filters { board: string; tag: string; q: string }
 
@@ -29,13 +29,21 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,
 export const rowsAt = (since?: string): Row[] => catalog.map(([slug, , board]) => {
   const [name, tagText] = cardNames[slug] ?? [slug, ''], fresh = cardTag(slug, since)
   const tags = [...tagText.split(/\s+/).filter(Boolean), ...(fresh ? [fresh] : [])]
-  return { slug, board, name, tags, hay: fold(`${name} ${slug.replace(/-/g, ' ')} ${tags.join(' ')} ${board} ${boardLabel(board)}`) }
+  return { slug, board, name, tags }
 })
+/** A row's lowercase search text (name, slug words, tags, board), made on its first search: folding every name as ALL's
+ * chunk loads held up the grid's first render on a phone (#650). */
+const hays = new WeakMap<Row, string>()
+const hayOf = (r: Row) => {
+  let h = hays.get(r)
+  if (h === undefined) hays.set(r, (h = fold(`${r.name} ${r.slug.replace(/-/g, ' ')} ${r.tags.join(' ')} ${r.board} ${boardLabel(r.board)}`)))
+  return h
+}
 export const ROWS: readonly Row[] = rowsAt()
 
 /**
  * ALL's opening order (#315): a first row of still, light cards (`STILL_LEAD`), then the quality-bar cards (LEVEL 03,
- * AFTERLIGHT), then the START HERE boards in picker order, then the components board, then every other card in catalog
+ * AFTERLIGHT), then the tour boards (`tourBoards`, the old START HERE tab) in order, then the components board, then every other card in catalog
  * (board) order. Stable: ties keep catalog order.
  *
  * The first row holds still and costs little to draw (each a few thousand dots at most, none `animated`), so the first
@@ -46,7 +54,7 @@ export const ROWS: readonly Row[] = rowsAt()
  */
 export const STILL_LEAD: readonly string[] = ['fitness-rings', 'codex-usage', 'home-clock', 'music']
 export const FEATURED: readonly string[] = [...STILL_LEAD, 'level-03', 'afterlight']
-const LEAD_BOARDS: readonly string[] = [...(boardGroups.find(g => g.id === 'start')?.boards ?? []), 'components']
+export const LEAD_BOARDS: readonly string[] = [...tourBoards, 'components']
 const rank = (r: Row) => { const f = FEATURED.indexOf(r.slug), b = LEAD_BOARDS.indexOf(r.board); return f >= 0 ? f : b >= 0 ? FEATURED.length + b : FEATURED.length + LEAD_BOARDS.length }
 export const ORDERED: readonly Row[] = ROWS.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([r]) => r)
 
@@ -95,5 +103,5 @@ export function writeFilters(f: Filters, search: string): string {
 export function matches(r: Row, f: Filters): boolean {
   if (f.board && r.board !== f.board) return false
   if (f.tag && !r.tags.includes(f.tag)) return false
-  return fold(f.q).split(' ').every(w => !w || r.hay.includes(w))
+  return fold(f.q).split(' ').every(w => !w || hayOf(r).includes(w))
 }

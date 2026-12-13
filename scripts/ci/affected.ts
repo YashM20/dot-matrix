@@ -31,7 +31,7 @@ const ALL = 'all' as const
 const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // shared code and the CI itself: every probe
   ['src/engine/**', ALL], ['src/hooks/**', ALL], ['src/lib/*.ts', ALL], ['src/workers/**', ALL],
-  ['src/widgets/types*', ALL], ['src/widgets/manifest*', ALL],
+  ['src/widgets/types*', ALL], ['src/widgets/chrome*', ALL], ['src/widgets/manifest*', ALL], ['src/widgets/categories.ts', ALL],
   ['src/components/DotCanvas*', ALL], ['src/components/DotWidget*', ALL], ['src/components/firstDraw*', ALL],
   ['src/components/CardRow*', ALL], ['src/components/cardActs.ts', ALL], ['src/components/copyLink.ts', ALL],
   ['scripts/lib/**', ALL], ['scripts/ci/**', ALL], ['.github/workflows/probes.yml', ALL], ['.github/actions/**', ALL],
@@ -48,9 +48,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/spec/**', ['editor', 'editor-phone', 'ir-worker']],
   ['src/export/**', ['editor', 'chunks', 'wallpaper']],
   ['src/components/wallpaper/**', ['wallpaper', 'chunks', 'header-steady']],
-  ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper', 'header-steady']],
-  ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui']],
-  ['src/components/browse/**', ['browse']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
+  ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper', 'header-steady', 'open-speed']],
+  ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui', 'open-speed']],
+  ['src/components/browse/**', ['browse', 'open-speed', 'nav']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
   ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
   ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady']],
   ['src/site/theme/**', ['theme-picker', 'theme-speed', 'csp', 'layout', 'layout-narrow', 'a11y-contrast', 'a11y-accents', 'header-steady']],
@@ -64,19 +64,21 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/light.ts', ['light']],
   ['src/site/motion.ts', ['theme-picker', 'a11y-zoom', 'light', 'essay']],
   ['src/site/stale-deploy.ts', ['chunks']], ['src/components/LoadBoundary.tsx', ['chunks']], ['src/site/prefetch.ts', ['chunks', 'nav', 'mobile']],
-  ['src/site/meta.ts', ['nav', 'mobile']],
+  ['src/site/meta.ts', ['nav', 'mobile']], ['src/site/widget-meta.ts', ['nav', 'mobile', 'layout', 'layout-narrow']], ['src/site/history.ts', ['open-speed', 'nav']],
   ['src/site/mobile/**', ['mobile', 'mobile-boards', 'layout-narrow', 'break-ui', 'a11y-keys', 'header-steady', 'menu-flash']],
-  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash']],
+  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
-  ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile']],
+  ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile', 'open-speed', 'header-steady']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them
   ['src/components/BoardPicker*', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'c10', 'chunks']],
-  ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady']],
+  ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady', 'open-speed']],
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
-  ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
+  ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'ambient']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
   ['src/components/Changelog.tsx', ['layout', 'mobile', 'a11y-keys']], ['src/site/app/views.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'editor']],
   ['src/site/app/log.css', ['layout', 'mobile', 'a11y-keys']],
+  // ambient mode (#667): the gate, the address, the view, the daily pick and its list
+  ['src/site/ambient*', ['ambient']], ['src/components/ambient/**', ['ambient']], ['src/site/daily.ts', ['ambient']], ['src/widgets/ambient.ts', ['ambient']],
   ['src/lab/**', ['csp']], ['src/legal/**', ['essay', 'layout', 'csp', 'a11y-phone']],
   ['privacy.html', ['essay', 'layout', 'csp', 'a11y-phone', 'header-steady']], ['terms.html', ['essay', 'layout', 'csp', 'a11y-phone', 'header-steady']],
   ['src/site/bar/**', ['essay', 'layout', 'layout-narrow', 'csp', 'a11y', 'a11y-phone', 'header-steady']], ['scripts/site/site-bar.ts', ['essay', 'layout', 'a11y-phone', 'header-steady']],
@@ -90,8 +92,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']],
   ['src/widgets/boards/departures-lift*', ['lift']], ['src/widgets/boards/arcade*', ['arcade']], ['src/game/mini/**', ['arcade', 'card-tap']], ['src/game/pinball/**', ['arcade', 'card-tap']],
   ['src/widgets/boards/levels.ts', ['game', 'c10']], ['src/widgets/boards/levels-hud*', ['game']], ['src/widgets/boards/instrument.ts', ['audio']],
-  ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']], ['src/widgets/boards/mirror-pond.ts', ['c6', 'life']],
+  ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']], ['src/widgets/boards/mirror-pond*', ['c6', 'life']],
   ['src/widgets/boards/mosaic.ts', ['skins']], ['src/widgets/boards/components*', ['skins', 'layout', 'layout-narrow']],
+  ['src/widgets/boards/dash*', ['input']],
   ['src/widgets/boards/deerflow12.ts', ['layout', 'layout-narrow']],
   ['src/widgets/boards/henry*', ['c10']], ['src/widgets/boards/ir.ts', ['c10', 'webgl']], ['src/widgets/boards/metro.ts', ['c10']],
 
@@ -100,7 +103,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['scripts/editor-browser/**', ['editor', 'editor-phone']],
 
   // nothing a probe loads
-  ['docs/**', []], ['changes/**', []], ['scripts/verify/wallpaper.ts', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],
+  ['docs/**', []], ['changes/**', []], ['scripts/verify/wallpaper.ts', []], ['scripts/verify/label-row.ts', []], ['scripts/verify/doubled-titles.ts', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],
   ['scripts/*.ts', []], ['scripts/*/**', []],
 ]
 

@@ -199,7 +199,8 @@ const frame = (() => {
   return T.dots(pts, 1.5)
 })()
 export const lightOnAir: WidgetPreset = {
-  id: 'light-on-air', name: 'On Air', group: 'composite', inset: 'dark', chrome: 'dots', animated: true, grid: TILE, style: tileStyle,
+  // no label row: the sign says ON AIR (#699)
+  id: 'light-on-air', name: 'On Air', label: '', group: 'composite', inset: 'dark', chrome: 'dots', animated: true, grid: TILE, style: tileStyle,
   layers: ({ t }) => [
     layer(frame, 'mid'),
     layer(SIGN_LAT.at(dim(GLOW, .78 + .14 * Math.sin(t * 1.7))), 'activeDim'),

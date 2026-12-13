@@ -5,7 +5,7 @@
  */
 import { hash01 } from '../../engine/math'
 import type { Layer } from '../../engine/types'
-import { TAU, TILE, layer, layoutFor, tileStyle, type LatticeField, type WidgetPreset } from '../types'
+import { TAU, TILE, asLabel, layer, layoutFor, tileStyle, type LatticeField, type WidgetPreset } from '../types'
 import { transportGlyph } from '../dot-controls'
 import { numberBoard } from '../numbered'
 
@@ -315,7 +315,7 @@ const bracket = (x: number, y: number, dx: number, dy: number) => [T.hrule(dx > 
 export const visionAI: WidgetPreset = {
   id: 'vision-ai', name: 'Vision AI', numbered: true, group: 'icon', animated: true, chrome: 'dots', grid: TILE, style: tileStyle,
   layers: ({ t }) => [
-    layer(T.dots([[118, 3]], 5), Math.sin(t * 3) > -.9 ? 'active' : 'faint'), layer(T.text('REC', 125, 0)),
+    asLabel(layer(T.dots([[118, 3]], 5), Math.sin(t * 3) > -.9 ? 'active' : 'faint')), asLabel(layer(T.text('REC', 125, 0))),
     ...[...bracket(2, 24, 1, 1), ...bracket(141, 24, -1, 1), ...bracket(2, 99, 1, -1), ...bracket(141, 99, -1, -1)].map(f => layer(f)),
     ...CUBE_FRONT.map(e => layer(path(e, 2.4, 1.15))), ...CUBE_BACK.map(e => layer(path(e, 2.4, 1), 'idle')),
     layer(T.text('OBJECTS', 4, 117), 'idle'), layer(T.big('3', 4, 128, { lattice: 1.6 })),

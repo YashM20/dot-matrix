@@ -147,9 +147,16 @@ const base = new Float32Array(W * H)
 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) base[y * W + x] = clamp(.74 + .2 * valueNoise2(x / 15, y / 9, 483) + .12 * smoothstep(50, H, y))
 /** Clear a disc of the fog at (x, y) to `k` (0 clear .. 1 fogged), with a one-cell soft edge. */
 function clearDisc(fog: Float32Array, x: number, y: number, r: number, k: number) {
-  for (let gy = Math.max(0, Math.floor(y - r - 1)); gy <= Math.min(H - 1, y + r + 1); gy++) for (let gx = Math.max(0, Math.floor(x - r - 1)); gx <= Math.min(W - 1, x + r + 1); gx++) {
-    const d = Math.sqrt((gx - x) ** 2 + (gy - y) ** 2), e = k + (1 - k) * clamp(d - r)
-    if (e < fog[gy * W + gx]) fog[gy * W + gx] = e
+  const r2 = r * r, r1 = r + 1, r12 = r1 * r1, y0 = Math.max(0, Math.floor(y - r1)), y1 = Math.min(H - 1, Math.floor(y + r1))
+  const x0 = Math.max(0, Math.floor(x - r1)), x1 = Math.min(W - 1, Math.floor(x + r1)), k1 = 1 - k
+  for (let gy = y0; gy <= y1; gy++) {
+    const dy = gy - y, dy2 = dy * dy, row = gy * W
+    for (let gx = x0; gx <= x1; gx++) {
+      const dx = gx - x, d2 = dx * dx + dy2
+      if (d2 >= r12) continue
+      const e = d2 <= r2 ? k : k + k1 * (Math.sqrt(d2) - r)
+      if (e < fog[row + gx]) fog[row + gx] = e
+    }
   }
 }
 export interface Wet { fog: Float32Array; drops: Drop[] }

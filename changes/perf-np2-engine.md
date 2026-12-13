@@ -1,0 +1,2 @@
+visitor: Heavy animated cards and the MAKE canvas draw faster, with every dot where it was.
+engineering: Field IR runs a row at a time without eval (vec.ts, vecRun.ts, the sampler's evalRow hook), the sample worker reuses equal theme copies, the SCENES, LEVELS, SQUARES, FRAMES and waterfall cards skip repeat work, joinOutline emits quadrants directly, and the MAKE pasteboard blits a cached base; the portable SVG writer moves to svgPortable.ts (#643, #434, #19, #703).

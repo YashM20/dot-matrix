@@ -43,10 +43,20 @@ export const CloseIcon = () => <Svg><path d="M18 6 6 18" /><path d="m6 6 12 12" 
 export const ThemeIcon = () => <Svg><circle cx="12" cy="12" r="10" /><path d="M12 18a6 6 0 0 0 0-12v12z" /></Svg>
 /** lucide: chevron-right (a closed twist, one frame forward) */
 export const ChevronRightIcon = () => <Svg><path d="m9 18 6-6-6-6" /></Svg>
-/** lucide: search (the dock's command palette button) */
-export const SearchIcon = () => <Svg><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></Svg>
-/** lucide: circle-help (the dock's `?` help sheet, #35) */
-export const HelpIcon = () => <Svg><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></Svg>
+const DotSvg = ({ children }: { children: ReactNode }) => <svg className="icon" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false">{children}</svg>
+
+/** dotted command menu (top bar and dock: input bar over two menu rows, 5x5 dot grid matching mark.svg, #683) */
+export const CommandMenuIcon = () => <DotSvg>
+  <circle cx="2" cy="2" r="1" /><circle cx="5" cy="2" r="1" /><circle cx="8" cy="2" r="1" /><circle cx="11" cy="2" r="1" /><circle cx="14" cy="2" r="1" />
+  <circle cx="2" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="11" cy="8" r="1" /><circle cx="14" cy="8" r="1" />
+  <circle cx="2" cy="14" r="1" /><circle cx="8" cy="14" r="1" /><circle cx="11" cy="14" r="1" />
+</DotSvg>
+/** dotted keyboard (dock keyboard and command help sheet: two key rows over modifiers and spacebar, #683) */
+export const KeyboardHelpIcon = () => <DotSvg>
+  <circle cx="2" cy="4" r="1" /><circle cx="5" cy="4" r="1" /><circle cx="8" cy="4" r="1" /><circle cx="11" cy="4" r="1" /><circle cx="14" cy="4" r="1" />
+  <circle cx="2" cy="8" r="1" /><circle cx="5" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="11" cy="8" r="1" /><circle cx="14" cy="8" r="1" />
+  <circle cx="2" cy="12" r="1" /><circle cx="6" cy="12" r=".95" /><circle cx="8" cy="12" r=".95" /><circle cx="10" cy="12" r=".95" /><circle cx="14" cy="12" r="1" />
+</DotSvg>
 /** lucide: heart (LIKE; filled with currentColor once liked, so it takes the control's colour and never an emoji red) */
 export const HeartIcon = ({ filled = false }: { filled?: boolean }) => <Svg fill={filled ? 'currentColor' : 'none'}><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" /></Svg>
 /** lucide: lock (the editor's locked layer or frame) */

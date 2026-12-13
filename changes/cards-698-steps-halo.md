@@ -1,0 +1,2 @@
+visitor: On WATCH FACES, the hover glow and focus ring on the face switcher now follow the square watch case on the Digital, Complications, World and Steps faces, and stay on the watch.
+engineering: caseShape() in watch-kit.ts gives the FACES switcher the current face's own case outline for its hover and focus states, in place of one circle sized for the round case; scripts/verify/dot-states.ts checks watch hover dots stay inside the control and the watch body (#698).

@@ -14,10 +14,15 @@ import { toBase64 } from '../../spec/codec'
 import type { LayerSpec } from '../../spec/types'
 import { TILE, widgetById } from '../../widgets'
 import { EXAMPLES } from '../dwitter/examples'
+import { machineIssue, normMachine } from './machine'
 import { compileCard, importDots, importPreset, irLayer, newCard, newId, normalizeZ, paintCells, paintLayer, stackOrder, textLayer, validateCard, type PaintLayer, type StudioCard, type StudioLayer } from '../studio/doc'
 
-/** v2 (E2): frames may carry `locked`, `locks` and `groups`. A v1 document is a valid v2 one (`migrateDoc`). */
-export const EDITOR_VERSION = 2
+/**
+ * v2 (E2): frames may carry `locked`, `locks` and `groups`. A v1 document is a valid v2 one.
+ * v3 (E4, #18): a card's machine edges trigger on press, release, after or manual (`machine.ts`). `migrateDoc` brings
+ * v1 and v2 up; a v2 edge's free word becomes a trigger (an unknown one `manual`).
+ */
+export const EDITOR_VERSION = 3
 export type ThemeName = keyof typeof presets
 export const THEMES = Object.keys(presets) as ThemeName[]
 /** Layers grouped inside a frame (E2): a run of adjacent layers in the stack, listed top → bottom. */
@@ -482,16 +487,24 @@ export const MAX_FRAMES = 48
 export const DOC_LIMITS = { px: 2 ** 30 } as const
 /**
  * Bring an older document up to `EDITOR_VERSION`. v1 → v2: frames gained the optional `locked`, `locks`
- * and `groups` (a v1 frame has none), so only the version changes. Anything else is returned as is.
+ * and `groups` (a v1 frame has none). v2 → v3: each card's machine edges get a trigger (`normMachine`, which
+ * `validateDoc` runs on every frame, so a link or a clip, which carry no version, open the same way). Anything else
+ * is returned as is.
  */
 export function migrateDoc(x: unknown): unknown {
   const d = x as EditorDoc
-  if (d && typeof d === 'object' && d.kind === 'dot480.editor' && d.v === 1) return { ...d, v: 2 }
+  if (d && typeof d === 'object' && d.kind === 'dot480.editor' && (d.v === 1 || d.v === 2)) return { ...d, v: EDITOR_VERSION }
   return x
 }
 const strs = (a: unknown, max: number) => Array.isArray(a) && a.length <= max && a.every(s => typeof s === 'string' && s.length <= 64)
-/** A frame's E2 fields: bad types throw; ids of layers the card no longer has are dropped (`tidyGroups`). */
+/**
+ * A frame's E2 and E4 fields: bad types throw; ids of layers the card no longer has are dropped (`tidyGroups`); machine
+ * edges get a trigger and lose a state the card does not have (`normMachine`).
+ */
 function validateExtras(f: EditorFrame, w: string): EditorFrame {
+  const card = normMachine(f.card), issue = machineIssue(card)
+  if (issue) throw new Error(`editor document: ${w}: ${issue}`)
+  if (card !== f.card) f = { ...f, card }
   if (f.locked !== undefined && typeof f.locked !== 'boolean') throw new Error(`editor document: ${w}.locked must be a boolean`)
   if (f.locks !== undefined && !strs(f.locks, 64)) throw new Error(`editor document: ${w}.locks must be an array of layer ids`)
   if (f.groups !== undefined) {

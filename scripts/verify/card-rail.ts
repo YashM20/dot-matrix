@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { ConceptCredit } from '../../src/components/ConceptCredit'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
 import { nameHeight, nameLines } from '../../src/components/dotNameLines'
-import { widgetTitle } from '../../src/site/meta'
+import { widgetTitle } from '../../src/site/widget-meta'
 import { darkInset } from '../../src/site/theme/polarity'
 import { THEME_TABLE } from '../../src/site/theme/table'
 import { FRAME_ROLES, NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, RAIL_FONT, SHORT_TOUCH, conceptHtml, insetCss, nameRules, railFont, railHtml } from '../site/rail-html'
@@ -31,7 +31,7 @@ Object.assign(globalThis, { React })
 const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
 const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 /** Every declaration of `sel`'s rules in `css` (all its blocks, back to back too), spaces dropped: `prop:value`. */
-function decls(css: string, sel: string): Set<string> {
+export function decls(css: string, sel: string): Set<string> {
   const out = new Set<string>(), at = new RegExp(`(?<=^|[{}\\s])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g')
   for (const m of css.matchAll(at)) for (const d of m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(';')) { const s = d.replace(/\s+/g, ''); if (s) out.add(s) }
   return out
@@ -86,6 +86,7 @@ export function cardRailChecks(assert: Assert) {
     [page_, '.wp', `.${RAIL}-wp`, ['display:grid', 'grid-template-columns:minmax(0,1fr)', 'row-gap:var(--gap-group)', 'display:flex', 'flex:11auto', 'flex-direction:column', 'min-height:0']],
     [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
     [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
+    [page_, '.wp-renderer', `.${RAIL}-renderer`],
     [explore, '.concept-credit', `.${RAIL}-concept`, ['margin:var(--space-2)00', 'text-wrap:pretty', 'margin:calc(-1*var(--space-2))0var(--space-4)']],
     [page_, '.wp-rail .concept-credit', `.${RAIL}-concept`, ['max-width:var(--measure)', 'color:var(--mute)', 'font:400var(--fs-label-12)/var(--lh-body)var(--sans)']],
     [chrome, '.dot-card', `.${RAIL}-card`, ['position:relative', 'display:flex', 'flex-direction:column', 'min-width:0', 'overflow:hidden', 'padding:var(--spacing-cardPad)']],

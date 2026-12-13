@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url'
 import { boards } from '../../src/widgets'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { deriveWidgetMeta, parseSampledFacts, sampleWidget } from '../../src/widgets/meta'
-import { widgetPageMeta } from '../../src/site/meta'
+import { widgetPageMeta } from '../../src/site/widget-meta'
 import { atClock, OTHER_CLOCK, pageFacts, sampledOf, widgetIndex } from '../widgets/meta'
 import { widgetHead } from '../site/postbuild'
 import { atPinnedClock } from '../lib/freeze'
@@ -67,12 +67,18 @@ export function cardMetaChecks(assert: Assert) {
   assert('card meta: a good value is taken as it is', JSON.stringify(parseSampledFacts(JSON.stringify(good))) === JSON.stringify(good))
 
   const page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
-  assert('card meta: the card page derives its metadata with the build\'s facts, for its own card only',
-    /built = builtFacts\(w\.slug\), meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
+  assert('card meta: the card page derives its metadata with the build\'s facts, for its own card only, and samples none before an in-app open paints',
+    /built = builtFacts\(w\.slug\)\n\s*const meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts \?\? UNSAMPLED\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
   const again = /function useFollowedFacts[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
-  assert('card meta: facts that follow the time are sampled again once the facts table is on screen, in a task after a frame',
-    /new IntersectionObserver\(/.test(again) && /requestAnimationFrame\(\(\) => \{ timer = window\.setTimeout\(/.test(again) && /deriveWidgetMeta\(preset, \{[^}]*\}, dot480\)\)/.test(again)
-    && /<dl className="wp-facts" ref=\{factsRef\}>/.test(page))
+  const idle = /function whenIdle[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
+  assert('card meta: facts that follow the time, or an in-app open\'s, are sampled again once the facts table is on screen, after a frame, in idle time',
+    /new IntersectionObserver\(/.test(again) && /requestAnimationFrame\(\(\) => \{ stop = whenIdle\(/.test(again) && /deriveWidgetMeta\(preset, \{[^}]*\}, dot480\)\)/.test(again)
+    && /requestIdleCallback\(fn, \{ timeout: \d+ \}\)/.test(idle) && /<dl className="wp-facts" ref=\{factsRef\}>/.test(page))
+  // the caption keeps a renderer slot as wide as the longest name from the first paint, so filling it in moves nothing
+  assert('card meta: the caption holds its renderer slot before the card is sampled (no rewrap when it fills in)',
+    /<span className="wp-renderer">\{sampled\(meta\) \? meta\.renderer\.toUpperCase\(\) : '…'\}<\/span>/.test(page)
+    && /\.wp-renderer \{\s*display: inline-block;\s*min-width: calc\(6ch \+ 6 \* var\(--track-snug\)\)\s*\}/.test(readFileSync('src/components/widget/WidgetPage.css', 'utf8'))
+    && Math.max(...['svg', 'canvas', 'webgl'].map(r => r.length)) === 6)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

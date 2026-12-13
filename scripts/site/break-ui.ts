@@ -152,8 +152,9 @@ async function rows() {
 }
 
 async function widget() {
-  // the real card with the longest name (from ALL's rows), so the title, the eyebrow and the pills see real data
-  await open('/', W, scheme, '!!document.querySelector(".browse-grid .dot-card-row")')
+  // the real card with the longest name (from ALL's rows), so the title, the eyebrow and the pills see real data. ALL
+  // builds its rows in batches (#650), so wait until every slot has its name before picking the longest one
+  await open('/', W, scheme, '(() => { const n = document.querySelectorAll(".browse-item").length; return n > 0 && document.querySelectorAll(".browse-item .dot-card-row-name").length === n })()')
   // the share-link opt-in: LINK's URL carries the theme too, the longest link the page copies
   await p.js(`localStorage.setItem('dot480:share-theme', '1'); 1`)
   const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item')].sort((a, b) => b.querySelector('.dot-card-row-name').textContent.length - a.querySelector('.dot-card-row-name').textContent.length)[0].dataset.slot`)
@@ -183,7 +184,7 @@ async function widget() {
         if (dt.textContent === 'Layers') dd.textContent = '9 · background_gradient_copy_final, ring, ساعة, 時計の針, 🎲, Q, ticks, glow, label'
         if (dt.textContent === 'Tags') dd.textContent = 'clock · サンライズ · northwind-industries-holdings-dashboard · 🌙'
         if (dt.textContent === 'Id') dd.querySelector('code').textContent = 'sq_ammann_beenker_octagonal_substitution_v2' }
-      document.querySelector('.fig-cap').lastChild.textContent = 'sq_ammann_beenker_octagonal_substitution_v2 · 216 × 108 dots · 4 px · WEBGL'
+      document.querySelector('.fig-cap').innerHTML = '<b>FIG 07</b>sq_ammann_beenker_octagonal_substitution_v2 · 216 × 108 dots · 4 px · <span class="wp-renderer">WEBGL</span>'
       return 1 })()`)
     await spill('widget-worst', '.wp-rail'); await spill('widget-cap', '.wp-stage'); await wide('widget-worst')
   }

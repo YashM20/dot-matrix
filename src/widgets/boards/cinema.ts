@@ -15,7 +15,7 @@ import { textAt } from '../../engine/layout'
 import { valueNoise2 } from '../../engine/noise/value'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import type { Field, Layer, Tone } from '../../engine/types'
-import { TILE, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
+import { TILE, asLabel, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
 import { caption } from '../captions'
 import { numberBoard, pad2 } from '../numbered'
 
@@ -193,7 +193,7 @@ function poster(s: Spec): WidgetPreset {
       const sceneField: Field = (u, v) => { const i = at(u, v); return cut[i] || ring[i] ? 0 : Math.max(base[i], moving?.[i] ?? 0) * g }
       const redField: Field = (u, v) => { const i = at(u, v); return cut[i] ? 0 : mark[i] * rg }
       return [
-        layer(T.text('AFTERLIGHT', 0, 0), 'idle'),
+        asLabel(layer(T.text('AFTERLIGHT', 0, 0), 'idle')),
         caption(s.genre),
         onLattice(sceneField, 'value'),
         onLattice(redField, 'active'),

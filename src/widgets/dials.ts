@@ -23,11 +23,18 @@ export interface Dial { cx: number; cy: number; r: number; start: number; sweep:
 export const LIT = 2.2
 export const angleOf = (d: Dial, f: number) => d.start + Math.max(0, Math.min(1, f)) * d.sweep
 /** A knob control's `map`: the pointer's angle on the dial → value, so a tap on the scale jumps there. */
-export const dialMap = (d: Dial) => (x: number, y: number, v: number): number => {
+export const dialMap = (d: Dial) => (x: number, y: number, v: number, _data?: Readonly<Record<string, number>>, cur?: number): number => {
   const dx = x - d.cx, dy = y - d.cy
-  if (Math.hypot(dx, dy) < 8) return v
+  if (Math.hypot(dx, dy) < 8) return cur ?? v
   const rel = mod(Math.atan2(dx, -dy) - d.start, TAU)
-  return rel <= d.sweep ? rel / d.sweep : rel - d.sweep < TAU - rel ? 1 : 0
+  if (rel <= d.sweep) {
+    const f = rel / d.sweep
+    // during a drag, crossing the bottom dead zone from one arc end to the other stays pinned at that end
+    if (cur !== undefined && Math.abs(f - cur) > .75) return cur >= .5 ? 1 : 0
+    return f
+  }
+  if (cur !== undefined) return cur >= .5 ? 1 : 0
+  return rel - d.sweep < TAU - rel ? 1 : 0
 }
 /**
  * The dial's dotted track, and the stretch from fraction `f0` to `f1` lit on the same sites. With `needleAt`, the

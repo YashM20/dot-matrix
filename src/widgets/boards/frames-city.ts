@@ -93,18 +93,28 @@ export { disc }
     p.lens = dilate(p.lens, 1)
   }
 }
+let swLt = NaN, sw0 = 0, sw1 = 0, sw2 = 0
+function sways(lt: number) {
+  if (swLt !== lt) { swLt = lt; sw0 = sway(0, lt); sw1 = sway(1, lt); sw2 = sway(2, lt) }
+}
+/** What a drop shows of the city at glass point (x, y): −1 for the red light, else brightness 0..1 (zero-alloc hot path). */
+export function lensVal(x: number, y: number, lt: number): number {
+  sways(lt)
+  const rx = RED_LIGHT.x + sw2, dx = x - rx, dy = y - RED_LIGHT.y
+  if (dx * dx + dy * dy < 6.5) return -1
+  const row = Math.round(y)
+  if (row < 0 || row >= H) return 0
+  const base = row * WW
+  let v = 0, c: number, q: number
+  c = Math.round(x - sw0) + M; if (c >= 0 && c < WW) { q = planes[0].lens.data[base + c]; if (q > v) v = q }
+  c = Math.round(x - sw1) + M; if (c >= 0 && c < WW) { q = planes[1].lens.data[base + c]; if (q > v) v = q }
+  c = Math.round(x - sw2) + M; if (c >= 0 && c < WW) { q = planes[2].lens.data[base + c]; if (q > v) v = q }
+  return v
+}
 /** What a drop shows of the city at glass point (x, y): the brightest plane there, and whether it is the red light. */
 export function lensAt(x: number, y: number, lt: number): [v: number, red: boolean] {
-  const r = RED_LIGHT, rx = r.x + sway(2, lt)
-  if ((x - rx) ** 2 + (y - r.y) ** 2 < 6.5) return [1, true]
-  const row = Math.round(y)
-  if (row < 0 || row >= H) return [0, false]
-  let v = 0
-  for (let d = 0; d < 3; d++) {
-    const c = Math.round(x - sway(d, lt)) + M
-    if (c >= 0 && c < WW) v = Math.max(v, planes[d].lens.data[row * WW + c])
-  }
-  return [v, false]
+  const v = lensVal(x, y, lt)
+  return v < 0 ? [1, true] : [v, false]
 }
 /** Window value at glass cell (x, y), with each plane at its whole-cell sway `off` (0 = no window). */
 export function windowAt(x: number, y: number, off: readonly number[]): number {

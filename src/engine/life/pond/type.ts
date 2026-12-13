@@ -12,7 +12,7 @@ import {
 } from '../glyphTiles'
 import { GULP_SHOW, K_BEAT, K_GULP, K_PHASE, K_Z, KOI_LIGHT, KS, PEL_EATEN, PEL_FALLING, PEL_FLOATING, PEL_SINKING, type KoiPond } from './layout'
 import { pelletViews } from './views'
-import { body, grad, moonColumn, sgrad, stepDown, surfaceLine, tileOrder, WL, type KoiDrawOpts } from './paint'
+import { body, grad, moonDisc, sgrad, stepDown, surfaceLine, tileOrder, WL, type KoiDrawOpts } from './paint'
 
 /** The TYPE look's tile grid: 24 × 16 tiles of 6 × 8 card cells (a 5×7 glyph + gutter) from card row 12. */
 export const KOI_TYPE_TILES: TileGrid = { cols: 24, rows: 16, pitch: 6, pitchY: 8, ox: 0, oy: 12 }
@@ -79,7 +79,7 @@ export function drawKoiType(p: KoiPond, s: Float32Array, t: number, hour: number
     else if (surfaceLine(p.spec.seed, bk.rx[i], bk.ry[i], t * (p.spec.wind ?? 1))) putGlyph(r, tx, ty, edgeOfGradient(FONT57, sgrad[0], sgrad[1]), T_FAINT, .6)
     else if (foam > .08 || flickerOn(tx, ty, t, night ? .07 : .035, .2)) putGlyph(r, tx, ty, F_DOT, T_FAINT, .6)
   }
-  if (nl > 0) moonColumn(p, s, t, hour, nl, r, F_DASH, bk.water, bk.shore, (tx, ty) => { const i = ty * cols + Math.max(0, Math.min(cols - 1, tx)); return [bk.rx[i], bk.ry[i]] })
+  if (nl > 0) moonDisc(p, s, t, hour, nl, r, FONT57, F_DASH, bk.water, bk.shore)
   // koi, deepest first: splat the body, then per font tile its cover, mean (s, v/B), shade and part
   tileOrder.length = 0
   for (let k = 0; k < K; k++) tileOrder.push(k)

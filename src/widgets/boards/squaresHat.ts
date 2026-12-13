@@ -96,9 +96,10 @@ export function hatFront(t: number, reach: number): number {
  * One frame's cells: value, tone (index into TONES) and join group per cell, and the same values on the card grid for
  * the sampler (`Field.cells`): `card` holds every value, `toneMask[k]` is 0 on the cells of tone k and -1 elsewhere.
  */
-export interface HatCells { value: Float32Array; tone: Uint8Array; group: Uint8Array; split: number; card: Float32Array; toneMask: Int8Array[] }
+export interface HatCells { value: Float32Array; tone: Uint8Array; group: Uint8Array; split: number; card: Float32Array; cardGroup: Uint8Array; toneMask: Int8Array[] }
 const TONES: Tone[] = ['faint', 'mid', 'idle', 'active']
 let byDist: Float32Array | undefined, lastCells: HatCells | undefined, kindTone: Uint8Array | undefined, kindLevel: Float64Array | undefined
+let scratchNh = 0, pieceBuf = new Int32Array(0), hvBuf = new Float64Array(0), htBuf = new Uint8Array(0), hgBuf = new Uint8Array(0)
 /**
  * The cells with every cluster nearer than `front` split into its hats, the rest fused. Cached by how many clusters
  * have split, so the hold and most frames of a sweep reuse the last arrays.
@@ -112,14 +113,15 @@ export function hatCells(front: number): HatCells {
   // alone), its value (a fused piece sits a level below its split hats, so the front reads as a change in tone, not
   // only in grout), its tone and its join group
   const nh = f.mirrored.length, KT = (kindTone ??= Uint8Array.from(f.kind, k => TONES.indexOf(KIND_TONE[k]))), KL = (kindLevel ??= Float64Array.from(f.kind, k => KIND_LEVEL[k]))
-  const piece = new Int32Array(nh), hv = new Float64Array(nh), ht = new Uint8Array(nh), hg = new Uint8Array(nh)
+  if (scratchNh < nh) { scratchNh = nh; pieceBuf = new Int32Array(nh); hvBuf = new Float64Array(nh); htBuf = new Uint8Array(nh); hgBuf = new Uint8Array(nh) }
+  const piece = pieceBuf, hv = hvBuf, ht = htBuf, hg = hgBuf
   for (let i = 0; i < nh; i++) {
     const s = f.clusterDist[f.cluster[i]] <= front, m = f.mirrored[i] === 1
     piece[i] = m || s ? i : -2 - f.cluster[i]
     hv[i] = m ? 1 : KL[i] - (s ? 0 : .25); ht[i] = m ? 3 : KT[i]; hg[i] = s ? f.hatGroup[i] : 128 + f.clusterGroup[f.cluster[i]]
   }
   const value = new Float32Array(W * H), tone = new Uint8Array(W * H), group = new Uint8Array(W * H)
-  const card = new Float32Array(TILE.cols * TILE.rows), toneMask = TONES.map(() => new Int8Array(TILE.cols * TILE.rows).fill(-1))
+  const card = new Float32Array(TILE.cols * TILE.rows), cardGroup = new Uint8Array(TILE.cols * TILE.rows), toneMask = TONES.map(() => new Int8Array(TILE.cols * TILE.rows).fill(-1))
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const j = r * W + c, i = f.hat[j]
     if (i < 0) continue
@@ -127,9 +129,9 @@ export function hatCells(front: number): HatCells {
     const p = piece[i], right = c + 1 < W ? f.hat[j + 1] : i, down = r + 1 < H ? f.hat[j + W] : i
     if ((right >= 0 && right !== i && piece[right] !== p) || (down >= 0 && down !== i && piece[down] !== p)) continue
     const k = (ORIGIN[1] + r) * TILE.cols + ORIGIN[0] + c
-    value[j] = card[k] = hv[i]; tone[j] = ht[i]; group[j] = hg[i]; toneMask[ht[i]][k] = 0
+    value[j] = card[k] = hv[i]; tone[j] = ht[i]; group[j] = cardGroup[k] = hg[i]; toneMask[ht[i]][k] = 0
   }
-  return (lastCells = { value, tone, group, split: lo, card, toneMask })
+  return (lastCells = { value, tone, group, split: lo, card, cardGroup, toneMask })
 }
 
 /**
@@ -143,13 +145,13 @@ export const sqHat: WidgetPreset = {
   layers: ctx => {
     const f = hatFloor(), front = hatFront(ctx.t, f.reach), h = hatCells(front)
     // one layer per tone, each also a raster on the card grid (`Field.cells`), so the sampler reads arrays and asks no
-    // callback for value or tone per cell. A cell is lit in one layer only: the dots are the ones a single layer gives
+    // callback for value, tone or group per cell. A cell is lit in one layer only: the dots are the ones a single layer gives
     // (scripts/verify/frame-cache.ts). Built inside `frame`, so a hold frame the memo hands back builds none
     const frame = () => [
       cite('SMITH 2023'),
       ...TONES.map((tone, k): Layer => {
         const l = cardCells(ORIGIN, W, H, (c, r) => (h.tone[r * W + c] === k ? h.value[r * W + c] : 0), { group: (c, r) => h.group[r * W + c], join: { accent: true } })
-        l.field.cells = { cols: TILE.cols, rows: TILE.rows, data: h.card, mask: h.toneMask[k] }
+        l.field.cells = { cols: TILE.cols, rows: TILE.rows, data: h.card, mask: h.toneMask[k], groups: h.cardGroup }
         return { ...l, tone }
       }),
       ...footer(Math.min(1, front / (f.reach + 1)), `HATS ${pad(f.shown, 3)}`, `MIRRORED ${pad(f.shownMirrored, 2)}`),

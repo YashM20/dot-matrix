@@ -45,10 +45,12 @@ export function bufferChecks(assert: Assert): void {
       const fills = renderCanvasBuffer(c2 as unknown as CanvasRenderingContext2D, b, () => new FakePath() as never)
       // one fill per (colour, opacity step) either way, and the same dots drawn
       if (c1.fills !== c2.fills || c1.ops !== c2.ops) fillsMatch = false
-      if (p.style.quantizeSteps && fills > worstFills) { worstFills = fills; worstId = `${p.id}@${t}` }
+      // a full colour picture (`Layer.inks`, #715) adds one fill per ink of its own to the tones' budget
+      const own = new Set(L.flatMap(l => (l.inks && l.inkOf ? [l.inks] : []))), over = fills - [...own].reduce((n, i) => n + i.length, 0)
+      if (p.style.quantizeSteps && over > worstFills) { worstFills = over; worstId = `${p.id}@${t}` }
     }
     assert('DotBuffer: sampleLayersInto ≡ sampleLayers for every preset (same order, colour, shape; float32 rounding only)', same === total, `${same}/${total} frames, max |Δ| ${maxErr.toExponential(1)}; goldens hash the float64 DotInstance path (a float32 toDots hash matches on ${hashSame}/${total}: toFixed ties)`)
-    assert('renderCanvasBuffer: same fills and sub-paths as renderCanvas; quantized UI cards ≤ 30 fills', fillsMatch && worstFills <= 30, `worst ${worstFills} fills (${worstId})`)
+    assert('renderCanvasBuffer: same fills and sub-paths as renderCanvas; quantized UI cards ≤ 30 fills (plus one per own ink)', fillsMatch && worstFills <= 30, `worst ${worstFills} fills (${worstId})`)
 
     // reuse: a buffer big enough is filled in place, the array path allocates per call
     const p = uniquePresets().find(x => x.id === 'silhouette') ?? uniquePresets()[0], L = withChrome(p)({ t: 0, data: { ...p.defaults } })

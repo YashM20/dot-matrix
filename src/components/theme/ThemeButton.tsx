@@ -1,10 +1,13 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { warmComponent } from '../../hooks/warmComponent'
 import { ChevronDownIcon } from '../icons'
 import { BusyDots, useSwitching } from './SwitchBusy'
 
-// the popover's content is its own chunk: warmed while the mouse rests on the button (the 100 ms of hover intent)
-const load = () => import('./ThemePicker')
-const ThemePopover = lazy(() => load().then(m => ({ default: m.ThemePopover })))
+// the popover's content is its own chunk: warmed on pointerenter / focus / pointerdown; cached directly so the first
+// open renders synchronously without tripping React 19's 300 ms Suspense fallback throttle (#683)
+const themePop = warmComponent(() => import('./ThemePicker').then(m => m.ThemePopover))
+const ThemePopover = themePop.Component
+const load = themePop.prefetch
 
 /**
  * The header's THEME button, next to DISPLAY ▾ (docs/LAYOUT-THEME-PLAN.md §4 Picker): its dot is the current
@@ -53,11 +56,12 @@ export function ThemeButton() {
     <div className="theme-switch" ref={wrap} onPointerEnter={e => intent(e, true)} onPointerLeave={e => intent(e, false)}
       onBlur={e => { if (open === 'click' && e.relatedTarget && !wrap.current?.contains(e.relatedTarget as Node)) close(false) }}>
       <button ref={btn} type="button" className="skin-menu-btn theme-menu-btn dot-ring" aria-haspopup="dialog" aria-expanded={!!open} aria-controls={open ? id : undefined}
+        onFocus={() => void load()} onPointerDown={() => void load()}
         onClick={() => { clearTimeout(timer.current); if (open === 'click') close(false); else setOpen('click') }}
         onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen('click') } }}>
         THEME<i className="status-dot" aria-hidden="true" />{busy ? <BusyDots /> : <span className="glyph-mark" aria-hidden="true"><ChevronDownIcon /></span>}
       </button>
-      {open && <Suspense fallback={null}><ThemePopover id={id} focus={open === 'click'} /></Suspense>}
+      {open && <ThemePopover id={id} focus={open === 'click'} />}
     </div>
   )
 }

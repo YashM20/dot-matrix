@@ -8,32 +8,57 @@
  *    entry keeps the scroll it was left at (`y`), written as the page scrolls and before each push. Back and Forward
  *    put it back once the old view has left and the new one is tall enough, holding it while the view mounts, until
  *    the reader scrolls, taps or types. A new entry has no `y`: the app puts a new view at the top.
+ *  - Category (#724): the picker's open category used to be a tab with no URL of its own (#693 kept it in the entry).
+ *    A category is a page now (`/<category>/`), and a board names its category, so the URL restores it. A card opened
+ *    from a category page keeps it as its origin (`from: '<category>'`), and its back pill goes back to that entry.
+ *  - Pages (#691): ALL names how many pages of cards it shows (`showPages`); each save writes that into the entry, and
+ *    SHOW MORE writes it at once. A push doesn't carry it on, since it belongs to ALL's own entry. ALL mounting again
+ *    (Back from a card, a reload) opens `entryPages()` pages, so the scroll it held is there to go back to.
  */
 import { isLeaving, pushUrl, replaceUrl } from './safe-url'
 
-type Entry = { sheet?: string; y?: number }
+/** Where a card page was opened from in this tab (#693): `all` (ALL), a category's id (#724) or a board's id, and how
+ * many entries back that is (1, plus one per PREV / NEXT). The card page's back pill goes back that far, so ALL keeps
+ * its filters and scroll, and a category its scroll. */
+export type Origin = { from: string; hops: number }
+type Entry = { sheet?: string; y?: number; pages?: number } & Partial<Origin>
 const entry = (): Entry => { const s: unknown = history.state; return s && typeof s === 'object' ? s as Entry : {} }
+export const entryOrigin = (): Origin | undefined => { const { from, hops } = entry(); return from && hops ? { from, hops } : undefined }
+/** The origin for a card page opened from this one (PREV / NEXT): the same place, one entry further. */
+export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); return o && { from: o.from, hops: o.hops + 1 } }
 
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
-let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false
+let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, pages: number | undefined
+
+/** How many pages of cards ALL showed on this entry (#691), if it named any. */
+export const entryPages = (): number | undefined => entry().pages
+/**
+ * ALL's page count, or none once it unmounts: each save writes it into the entry. `now` (SHOW MORE) writes it into
+ * this entry at once, so a reload keeps it too. Mounting only names it: the entry may still be the one being left.
+ */
+export const showPages = (n?: number, now = false) => {
+  pages = n
+  if (now && keeping && !entry().sheet) replaceUrl(location.href, { ...entry(), pages: n })
+}
 
 /** Writes the scroll the reader left this entry at into it (the app only). Leaving the entry ends a hold on it. */
 function saveY(y?: number) {
   window.clearTimeout(saveTimer)
   if (!keeping) return
   stopHold()
-  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY) })
+  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY), pages })
 }
 
 /**
  * A history entry: the scroll goes into the entry being left, then the new one is pushed. On top of an open sheet's
  * entry it replaces that entry (the sheet closes as the view moves, and Back skips it).
  */
-export function push(to: string) {
-  if (entry().sheet) return replaceUrl(to, null)
+export function push(to: string, origin?: Origin) {
+  const next = origin ? { ...origin } : null
+  if (entry().sheet) return replaceUrl(to, next)
   saveY()
-  pushUrl(to)
+  pushUrl(to, next)
 }
 
 /**
@@ -82,7 +107,7 @@ function listen() {
 }
 
 const INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-let stopHold = () => {}, swapping = () => false
+let stopHold = () => {}, swapping = () => false, step: (() => boolean) | undefined
 /**
  * Scrolls to `y` and holds it while the view mounts: each frame, once the old view has left (`swapping`) and the page
  * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types.
@@ -99,20 +124,38 @@ function hold(y: number) {
     holding = false
     lastY = scrollY
     stopHold = () => {}
+    step = undefined
+  }
+  /** One step of the hold: scrolls to `y` if it can; true once the page sits there. */
+  const go = () => {
+    const max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
+    if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
+    return !busy && Math.abs(scrollY - y) <= 1
   }
   const tick = () => {
-    const now = performance.now(), max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
-    if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
-    const there = !busy && Math.abs(scrollY - y) <= 1
+    const now = performance.now(), there = go()
     if (!there) since = -1; else if (since < 0) since = now
     if ((since >= 0 && now - since >= SETTLE) || now - t0 >= MAX) return stop()
     raf = requestAnimationFrame(tick)
   }
   for (const t of INPUT) addEventListener(t, stop, { capture: true, passive: true })
   stopHold = stop
+  step = go
   // from the next frame: by then the app has rendered the popped entry (and marked a view swap)
   raf = requestAnimationFrame(tick)
 }
+
+/**
+ * Back or Forward is putting an entry's scroll back: `restoreScroll` takes that step now instead of on the next frame,
+ * and says whether a hold is on (true even while the page is still too short; the hold keeps trying). A view
+ * transition calls it right after its update (./viewTransition.ts): the browser runs no frame while the update callback
+ * waits, and the new view would otherwise be shown, and snapshotted, at the old page's scroll (#693). The card page on
+ * a wide screen fits the window, so that scroll is 0.
+ */
+export const restoreScroll = (): boolean => { if (!step) return false; step(); return true }
+
+/** A card page opened in the app starts at the top (#693), held there while it mounts, as a Back to a new entry would. */
+export const toTop = () => { if (keeping) hold(0) }
 
 /**
  * The app keeps its own scroll per entry (above); a reload or a return from another page puts this entry's back.

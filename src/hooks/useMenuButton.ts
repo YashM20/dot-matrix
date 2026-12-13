@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { TEST_HOOKS } from '../lib/testHooks'
 
 /** How the menu opened: on its first item (a click, Enter, Space, ↓), its last (↑), or with no focus (hover intent). */
 export type MenuOpen = false | 'first' | 'last' | 'hover'
@@ -11,7 +12,11 @@ export type MenuOpen = false | 'first' | 'last' | 'hover'
 // click): nobody can see what they would run (#605); if it fails to load the menu shows unplaced
 type Wiring = typeof import('./menuWiring')
 let wiring: Wiring | null = null, loading: Promise<Wiring> | null = null
-const loadWiring = () => (loading ??= import('./menuWiring').then(m => (wiring = m), (error: unknown) => { loading = null; throw error }))
+const loadWiring = () => (loading ??= import('./menuWiring').then(m => {
+  wiring = m
+  if (TEST_HOOKS) (globalThis as { __menuWiringReady?: boolean }).__menuWiringReady = true
+  return m
+}, (error: unknown) => { loading = null; throw error }))
 const warm = () => { void loadWiring().catch(() => {}) }
 
 /** Not `visibility: hidden`: a hidden menu can't hold focus, and the keys need it there before it shows. */
@@ -85,7 +90,7 @@ export function useMenuButton() {
     open, setOpen, close,
     /** A click on the button: open on the first item, or close (focus stays on the button). */
     toggle: () => setOpen(o => (o ? false : 'first')),
-    button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm },
+    button: { ref: btn, 'aria-haspopup': 'menu' as const, 'aria-expanded': shown, 'aria-controls': shown ? id : undefined, onKeyDown: onButtonKey, onPointerEnter: warm, onFocus: warm, onPointerDown: warm },
     menu: { ref: menu, id, role: 'menu' as const, onKeyDown: onMenuKey, onClickCapture: onMenuClick, style: hold ? HOLD : undefined },
   }
 }

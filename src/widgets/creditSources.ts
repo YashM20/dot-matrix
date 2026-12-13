@@ -37,3 +37,8 @@ export const TINY_PROGRAMS: readonly WidgetCredit[] = [
   { by: ['Martin Kleppe'], title: 'tixy.land', source: 'https://tixy.land/', note: 'one small program drives the whole card; this program is our own' },
   { by: ['lionleaf'], title: 'Dwitter', source: 'https://www.dwitter.net/', note: 'demos in 140 characters' },
 ]
+/** The pixel art the two MAPLE cards on the pond board copy (#715). The owner adds the full credit later. */
+export const KOI_MAPLE: WidgetCredit = {
+  by: ['@BeyondTheBoxCN (黑箱之外)'], title: 'Koi Beneath the Maple', source: 'https://x.com/BeyondTheBoxCN',
+  note: 'step 06 of the six-step sheet, copied pixel for pixel; the koi swim',
+}

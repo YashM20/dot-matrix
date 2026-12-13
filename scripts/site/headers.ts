@@ -95,9 +95,10 @@ assert(`headers: require-trusted-types-for 'script' (${dir.has('require-trusted-
   ttDir.get('require-trusted-types-for')?.join(' ') === "'script'" && JSON.stringify([...(ttDir.get('trusted-types') ?? [])].sort()) === JSON.stringify(made) && made.length > 0, `${ttDir.get('trusted-types')?.join(' ')} vs ${made.join(' ')}`)
 const { checkSvg, sameOriginScript } = await import('../../src/lib/trusted')
 const { renderSVG } = await import('../../src/engine/renderer/svgRenderer')
+const { renderPortableSVG } = await import('../../src/engine/renderer/svgPortable')
 const dot = (shape: string, extra = {}) => ({ x: 4, y: 4, r: 1.5, shape, color: '#FF3B30', opacity: .5, ...extra })
 const three = [dot('circle'), dot('square'), dot('squircle', { roundness: .6 })] as never
-const svgs = [renderSVG(three, 16, 8), renderSVG(three, 16, 8, { portable: true }), renderSVG([], 4, 4)]
+const svgs = [renderSVG(three, 16, 8), renderPortableSVG(three, 16, 8), renderSVG([], 4, 4)]
 assert('headers: the dot480-svg policy passes the SVG renderer\'s output as it is', svgs.every(s => checkSvg(s) === s))
 const svg0 = svgs[0], warn = console.warn
 console.warn = () => {}

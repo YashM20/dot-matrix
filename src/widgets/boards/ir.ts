@@ -45,8 +45,9 @@ const DIAL_SRC = `// arc from 12 o'clock, clockwise to data.value
 let a = fract(atan(u - .5, .5 - v) / TAU);
 a < clamp(data.value, 0, 1) ? 1 : 0`
 const dial = program(DIAL_SRC)
-const C = 71.5, R = 50
-const dialControls: Control[] = [{ key: 'value', kind: 'knob', box: [C - R, C - R, 2 * R, 2 * R], min: 0, max: 1, step: .01, label: 'Value' }]
+/** The ring's centre and radius; `K` is the knob's outline, 2 cells outside the ring's dots: its box, hit circle and halo (#736). */
+const C = 71.5, R = 50, K = R + 2
+const dialControls: Control[] = [{ key: 'value', kind: 'knob', box: [C - K, C - K, 2 * K, 2 * K], min: 0, max: 1, step: .01, label: 'Value' }]
 export const irDial: WidgetPreset = {
   id: 'ir-dial', name: 'Dial', label: 'DIAL', ...tile,
   credit: TINY_PROGRAMS,
@@ -60,7 +61,7 @@ export const irDial: WidgetPreset = {
       layer(T.text('% FULL', C, 96, { align: 'center' }), 'idle'),
       footer(DIAL_SRC, dial),
       // the knob draws its own hover glow and focus ring (the CSS outline is off on card controls)
-      ...states(ui(ctx, 'value'), ctx.t, circle(C, C, R + 2)),
+      ...states(ui(ctx, 'value'), ctx.t, circle(C, C, K)),
     ]
   },
 }

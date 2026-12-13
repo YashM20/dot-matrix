@@ -40,13 +40,13 @@
   "mirror-pond": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "85c900f0",
-    "dots": 1902
+    "hash": "20822cf8",
+    "dots": 2040
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "a5cfb3f0",
-    "dots": 1922
+    "hash": "8bf19bbb",
+    "dots": 2138
    }
   }
  }

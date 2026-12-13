@@ -75,7 +75,7 @@
     background-color: color-mix(in srgb, var(--tint) 6%, transparent)
   }
 
-  .board-groups button:not(.selected):hover {
+  .board-group-tabs a:not(.selected):hover {
     color: var(--mute)
   }
 }

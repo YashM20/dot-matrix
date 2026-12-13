@@ -54,7 +54,8 @@ src/widgets/
   types.ts                        WidgetPreset { grid, style, chrome?, label?, bleed?, defaults?, layers(ctx) }, TILE/CARD grids, tileStyle, layoutFor() (big, dotRing, dotLine, dotDisc, dotBars, dots, lattice …), toneRamp, cardChrome/withChrome
   sprites.ts                      1-bit pixel art (invaders, bear, deer, pill …)
   boards/<board>.ts               one file per board (26), one export per card (+ optional `shared` keys, live `sources`)
-  manifest.ts                     boardManifest (id, title, columns, lazy `load()` = one chunk per board), loadBoard/prefetchBoard/findPreset, boardGroups/groupOf/boardLabel, liveBoards, boardAliases
+  manifest.ts                     boardManifest (id, title, columns, lazy `load()` = one chunk per board), loadBoard/prefetchBoard/findPreset, tourBoards, boardLabel, liveBoards, boardAliases
+  categories.ts                   the seven categories (id, label, blurb, boards); categoryOf, nextBoard
   registry.ts                     presets known to this page, filled as chunks load; workerIds (worker path) and the static-sample cache read it
   index.ts                        eager registry (boards[], widgetPresets, widgetById) for scripts, playground and the worker
   blurbs.ts                       one line per board and picker group (own lazy chunk)
@@ -249,7 +250,7 @@ Two post-sampler stages; neither changes palette roles, the one accent keeps its
 - **Display skins** (`src/engine/display/`, C7): a post-raster Canvas 2D stage over the card canvas (Nixie neon, VFD phosphor, CRT afterglow + bloom; LED, e-ink, flip-disc, LCD and grout were removed in #345); `oled` is the identity and loads nothing. App wiring is `src/components/skins/` (lazy `SkinOverlay`). DESIGN.md › Display skins; checks `scripts/display.ts`, `scripts/skins-browser.ts`.
 
 ## App shell and board loading
-`src/widgets/manifest.ts` is the only board import on first load: each board is its own chunk (`loadBoard`, `prefetchBoard` on tab hover), registered into `widgets/registry.ts` as it lands; `widgets/index.ts` is the eager twin for scripts, playground and the worker (`tsc` fails if they disagree). `BoardPicker` shows `boardGroups` (START HERE tour + INTERFACES / DATA / PLAY / ENGINE); one-line blurbs load lazily (`useBlurbs`). Heavy features load on demand: audio (`AudioCards`), HIVE and its start button, the hand tracker, the camera capture (`media/cameraCore`), the WebGL2 dot renderer (`components/glLoader`), the dot migration, skin overlays, essay figures. Budget: `scripts/site/size.ts`; plan: `docs/UX-PLAN.md`, `docs/WEB-PLAN.md`.
+`src/widgets/manifest.ts` is the only board import on first load: each board is its own chunk (`loadBoard`, `prefetchBoard` on tab hover), registered into `widgets/registry.ts` as it lands; `widgets/index.ts` is the eager twin for scripts, playground and the worker (`tsc` fails if they disagree). `BoardPicker` shows the seven categories of `widgets/categories.ts` as tabs, and the open category's boards as chips; one-line blurbs load lazily (`useBlurbs`). Heavy features load on demand: audio (`AudioCards`), HIVE and its start button, the hand tracker, the camera capture (`media/cameraCore`), the WebGL2 dot renderer (`components/glLoader`), the dot migration, skin overlays, essay figures. Budget: `scripts/site/size.ts`; plan: `docs/UX-PLAN.md`, `docs/WEB-PLAN.md`.
 
 ## Tokens
 See `DESIGN.md`; runtime values in `src/engine/theme/tokens.ts`.

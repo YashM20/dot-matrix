@@ -9,13 +9,15 @@
  * (vite.config.ts counts the words at build time).
  *
  * Guides (#77, `guide`) are markdown posts for visitors who want to use the site rather than build an engine; the index
- * lists them under GUIDES. A post with `flag` exists only while that release flag is on: off, it leaves the index, the
- * palette, the sitemap and the built pages, and its URL opens the index (like a MAKE URL opening the home board).
+ * lists them under GUIDES. Notes (`note`) are write-ups of work on the site itself (CI, page speed). The index groups
+ * the posts by `POST_GROUPS` (#692): the essay, the tutorials, the notes and the guides, each under a heading the jump
+ * row links. A post with `flag` exists only while that release flag is on: off, it leaves the index, the palette, the
+ * sitemap and the built pages, and its URL opens the index (like a MAKE URL opening the home board).
  */
 import { flag, type FlagId } from '../site/flags'
 
 export interface PostInfo {
-  slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string; guide?: boolean; flag?: FlagId
+  slug: string; title: string; dek: string; reader?: string; thumb: string; kind: 'essay' | 'md'; date: string; guide?: boolean; note?: boolean; flag?: FlagId
   /** The boards this post explains (#540): the one source for a board's or a card's "explained in" link. A board sits
    * in one post at most (`scripts/verify/blog-posts.ts` checks). */
   boards?: readonly string[]
@@ -32,17 +34,27 @@ export const ALL_POSTS: readonly PostInfo[] = [
   { slug: 'field-ir-cookbook', title: 'Field IR cookbook', dek: 'Nine short dot programs that run in the page, with the numbers worth changing.', thumb: 'gpu-plasma', kind: 'md', date: '2026-12-02', guide: true },
   { slug: 'behind-the-boards', title: 'Behind the boards', dek: 'How the koi pond, the joined squares and the workshop materials handle motion, shape and light.', thumb: 'sq-teletext', kind: 'md', date: '2026-12-02', guide: true, boards: ['pond', 'squares', 'workshop', 'scenes'] },
   // the CI speed work (#544, #554); the MICRO UI timer for wall time
-  { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'timer', kind: 'md', date: '2026-12-09' },
+  { slug: 'faster-ci', title: 'Faster CI on free runners', dek: 'How CI on a pull request went from 3 to 7 minutes to about 90 s, and the full browser probes from 7 to 12 minutes to about 4 to 5, with what did not work.', reader: 'Anyone with a slow CI', thumb: 'timer', kind: 'md', date: '2026-12-09', note: true },
   { slug: 'shadcn-registry', title: 'Matrix cards for shadcn', dek: 'Install the dot cards and controls from the @matrix registry into a React app, then wire their data and input.', reader: 'React developers', thumb: 'ui-knob', kind: 'md', date: '2026-12-09', guide: true },
   // the hosted MCP server (/mcp, PR #624): setup per app, the tools, limits, running it locally
   { slug: 'mcp-server', title: 'Matrix in your AI app', dek: 'Add the Matrix MCP server to Claude, ChatGPT, Cursor or VS Code, then ask the model to draw, score and fix dot cards.', reader: 'Anyone with an AI app', thumb: 'hb-agent', kind: 'md', date: '2026-12-09', guide: true },
   // the LIVE and WORLD boards' data (#619): sources, polling, fallbacks and how numbers become dots
   { slug: 'live-data', title: 'How the live cards get their data', dek: 'Where the weather, aurora, GitHub and earthquake cards get their numbers, how often they ask, what they show offline and how a number becomes dots.', thumb: 'live-aurora', kind: 'md', date: '2026-12-09', guide: true, boards: ['live', 'world'] },
   // card page LCP on phones (#617, #654): what Lighthouse simulates, the PRs that didn't move it and the one that did
-  { slug: 'card-pages-in-under-a-second', title: 'Card pages in under a second', dek: 'How the pond-koi card page on a phone went from 4.91 s to 0.91 s of LCP in Lighthouse, why less work on the main thread did not move it, and the text that now comes in the HTML.', reader: 'Front-end developers chasing LCP', thumb: 'weather', kind: 'md', date: '2026-12-10' },
+  { slug: 'card-pages-in-under-a-second', title: 'Card pages in under a second', dek: 'How the pond-koi card page on a phone went from 4.91 s to 0.91 s of LCP in Lighthouse, why less work on the main thread did not move it, and the text that now comes in the HTML.', reader: 'Front-end developers chasing LCP', thumb: 'weather', kind: 'md', date: '2026-12-10', note: true },
 ]
 /** The posts this build and browser show: a post behind a release flag is left out while the flag is off. */
 export const POSTS: readonly PostInfo[] = ALL_POSTS.filter(p => !p.flag || flag(p.flag))
+/** The index's groups, in page order (#692): each is a heading with this id, and the jump row under the lede links them. */
+export const POST_GROUPS = [
+  { id: 'essay', label: 'ESSAY' }, { id: 'tutorials', label: 'TUTORIALS' }, { id: 'notes', label: 'NOTES' }, { id: 'guides', label: 'GUIDES' },
+] as const
+export type PostGroup = (typeof POST_GROUPS)[number]['id']
+/** The group a post sits in on the index: the essay, a guide, a note, else a tutorial. */
+export const postGroup = (p: PostInfo): PostGroup => (p.kind === 'essay' ? 'essay' : p.guide ? 'guides' : p.note ? 'notes' : 'tutorials')
+/** The groups with at least one post in `posts`, each with its posts in list order. */
+export const groupedPosts = (posts: readonly PostInfo[] = POSTS) =>
+  POST_GROUPS.map(g => ({ ...g, posts: posts.filter(p => postGroup(p) === g.id) })).filter(g => g.posts.length > 0)
 /** Posts behind a release flag: vercel.json sends their paths to `blog.html`, so a flag turned on in the browser still
  * opens them when the build left them out (#540; seo-check keeps the rule in step with this list). */
 export const FLAGGED_POSTS: readonly string[] = ALL_POSTS.filter(p => p.flag).map(p => p.slug)

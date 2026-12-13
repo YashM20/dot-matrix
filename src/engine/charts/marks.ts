@@ -9,7 +9,17 @@ import type { HeroFace } from '../fields/heroFaces'
 import type { Scale } from './scale'
 
 export type Pt = [number, number]
-export interface Mark { sites: Pt[]; size: number; tone: Tone; /** Field value of every site (default 1); the sampler quantizes it to a size step. */ value?: number }
+export interface Mark {
+  sites: Pt[]; size: number; tone: Tone
+  /** Field value of every site (default 1); the sampler quantizes it to a size step. */
+  value?: number
+  /**
+   * Every site is a whole card cell, drawn as one card dot: `chartLayers` puts all such marks in one field on the card
+   * grid (a raster the sampler reads cell by cell) instead of site dots, far cheaper for a filled shape of thousands
+   * of cells. `size` is then the card dot's.
+   */
+  cells?: boolean
+}
 export interface Label {
   text: string; col: number; row: number; tone: Tone
   align?: 'left' | 'center' | 'right'

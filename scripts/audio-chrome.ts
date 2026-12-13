@@ -50,10 +50,10 @@ const click = (label: string) => evaluate(`(() => { const b = document.querySele
 let failures = 0
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); if (!ok) failures++ }
 const E = `window.dot480Audio.engine()`
-/** A board through the picker: its group's tab, then its chip (the phone strips and the desktop rows are the same buttons). */
-const openBoard = async (group: string, id: string) => {
-  await evaluate(`[...document.querySelectorAll('.board-groups button')].find(b => b.textContent === '${group}')?.click()`)
-  await sleep(200)
+/** A board through the picker: its category's tab (#724), then its chip (the phone strips and the desktop rows are the same links). */
+const openBoard = async (category: string, id: string) => {
+  await evaluate(`document.querySelector('.board-group-tabs [data-category="${category}"]')?.click()`)
+  await until(`!!document.querySelector('.board-tabs [data-board="${id}"]')`, 5000)
   await evaluate(`document.querySelector('.board-tabs [data-board="${id}"]')?.click()`)
 }
 
@@ -162,7 +162,7 @@ globalThis.__DOT_PROBE__ = true; { const o = URL.createObjectURL; URL.createObje
   check('PLAY resumes', await until(`${E}.playing`, 3000))
 
   // ── scope board, music still going; then the mic ──
-  await openBoard('PLAY', 'scope')
+  await openBoard('devices', 'scope')
   check('scope board mounts, transport keeps playing', await until(`!!document.querySelector('[aria-label="Listen to the microphone"]')`, 8000) && await until(`${E}.playing`, 3000))
   await sleep(2500)
   check('still playing after the board switch grace period', await evaluate(`${E}.playing`))
@@ -198,7 +198,7 @@ globalThis.__DOT_PROBE__ = true; { const o = URL.createObjectURL; URL.createObje
   check('mic: tapping a blocked mic resets it', await until(`${E}.micState === 'idle'`, 3000), await evaluate(`${E}.micState`))
 
   // leaving both audio boards stops the sound
-  await openBoard('INTERFACES', 'components')
+  await openBoard('ui-kit', 'components')
   check('leaving the audio boards stops the transport', await until(`!${E}.playing && !${E}.sound`, 6000))
   check('no exceptions or console errors', logs.length === 0, logs.slice(0, 5).join(' | '))
 } catch (e) {

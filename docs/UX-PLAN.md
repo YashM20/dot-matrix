@@ -82,7 +82,7 @@ Add display metadata in `src/widgets/manifest.ts`. The metadata is UI-only, and 
 - `group`.
 - `tags`: `touch`, `camera`, `audio`, `live-data`, `game`.
 
-**Groups as built in U1 (`boardGroups` in `src/widgets/manifest.ts`).** These are defaults; the user can still change names and membership in the taste session (§7).
+**Groups as built in U1.** Replaced in #724 by seven categories (`src/widgets/categories.ts`, DESIGN.md › Categories and the board picker); START HERE lives on as `tourBoards`, the head of ALL. The table below is the U1 history. These were defaults; the user can still change names and membership in the taste session (§7).
 
 | Group | Boards | One-liner (`src/widgets/blurbs.ts`) |
 |---|---|---|
@@ -228,7 +228,7 @@ U0 and U1 fix orientation (rung 0 of the ladder, §3) without moving any tool, s
 
 | Area | Change | Why | Files |
 |---|---|---|---|
-| Board picker | Five groups. Desktop shows the group tabs, the group's one-liner and the open group's chips. At ≤ 760 px a native `<select>` with optgroups lists every board: the phone shows its own picker sheet, and it costs a few hundred bytes with no custom dialog. A board opened from elsewhere (palette, shell, Back) opens its own group; that state is adjusted during render, not in an effect. | Hick's law and information scent (§1): 5 named choices instead of 25 opaque ones | `src/components/BoardPicker.tsx`; `src/widgets/manifest.ts` (`boardGroups`, `boardLabel`, `groupOf`); `src/App.css` (U1 block) |
+| Board picker | Five groups. Desktop shows the group tabs, the group's one-liner and the open group's chips. At ≤ 760 px a native `<select>` with optgroups lists every board: the phone shows its own picker sheet, and it costs a few hundred bytes with no custom dialog. A board opened from elsewhere (palette, shell, Back) opens its own group; that state is adjusted during render, not in an effect. | Hick's law and information scent (§1): 5 named choices instead of 25 opaque ones | `src/components/BoardPicker.tsx`; `src/widgets/categories.ts` (since #724: seven category tabs, each a page) |
 | Plain labels | Display names for the cryptic ids (§4.2). Ids, paths, OG pages and goldens are untouched. | Labels must say where they lead | `manifest.ts` (`LABELS`) |
 | Descriptions | One line per board (under its title, and as the chip tooltip) and per group | Explorable explanations: say what to try, in place | `src/widgets/blurbs.ts` (lazy chunk); `src/components/useBlurbs.ts`; `src/components/Board.tsx` |
 | Intent line | "Interfaces drawn entirely in dots…" with an essay link and ×. Dismissal is stored in `localStorage` (`dot480:intro` = `off`). It is HTML chrome like the board title, so the Field → Sampler → Renderer rule for card visuals is unaffected. | Rung 0: what is this, what can I do | `src/App.tsx` (`IntroLine`) |

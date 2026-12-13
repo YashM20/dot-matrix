@@ -7,12 +7,13 @@
 import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
 import meta from 'virtual:blog-meta'
 import { DotTitle } from '../essay/ui/DotTitle'
+import { EssayHead } from '../essay/EssayHead'
 import { SiteFoot } from '../essay/ui/SiteNav'
 import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
-import { BLOG, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
+import { BLOG, groupedPosts, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
@@ -67,10 +68,28 @@ function MorePosts({ current }: { current: PostInfo }) {
   )
 }
 
+/**
+ * Resolves once the first frame with the post's top (its hero, and the essay's lede) is on screen: two animation
+ * frames, or 300 ms in a tab that draws no frames. A post's own chunks start after it (#644). Lighthouse's phone LCP
+ * counts every script that ran before the largest paint, and a post's body chunk and its board links (about 20
+ * requests) used to land and run just before the hero painted, which put the posts' LCP at 2.6 to 2.8 s.
+ */
+let paintedOnce: Promise<void> | undefined
+const afterFirstPaint = () => paintedOnce ??= new Promise<void>(done => {
+  requestAnimationFrame(() => requestAnimationFrame(() => done()))
+  setTimeout(done, 300)
+})
+
 type Body = ComponentType<{ post: PostInfo; top: ReactNode }>
-// the essay and the markdown posts are their own chunks; a post fetches only its own
-const EssayBody = lazy(() => import('../essay/Essay').then(m => ({ default: (({ top }) => <m.Essay nav={top} />) as Body })))
-const DocBody = lazy(() => import('./Doc').then(m => ({ default: m.Doc as Body })))
+// the essay and the markdown posts are their own chunks; a post fetches only its own, after its first paint
+const EssayBody = lazy(() => afterFirstPaint().then(() => import('../essay/Essay')).then(m => ({ default: (({ top }) => <m.Essay nav={top} />) as Body })))
+const DocBody = lazy(() => afterFirstPaint().then(() => import('./Doc')).then(m => ({ default: m.Doc as Body })))
+// the board links (#540): names and blurbs in their own chunk, after the page. A chunk that fails to load shows nothing
+// (the page reads fine without them); no LoadBoundary here, so the blog doesn't share a chunk with the site's first load.
+const orNothing = <P,>(load: () => Promise<ComponentType<P>>) =>
+  lazy(() => load().then(c => ({ default: c }), () => ({ default: (() => null) as ComponentType<P> })))
+const PostBoards = orNothing(() => afterFirstPaint().then(() => import('./PostBoards')).then(m => m.PostBoards))
+const BlogBoards = orNothing(() => import('./PostBoards').then(m => m.BlogBoards))
 
 /**
  * Every blog page: SKIP TO CONTENT, the site bar (sticky; on a post it carries the section menu, #40), the page in
@@ -91,9 +110,12 @@ function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode 
 function PostPage({ post }: { post: PostInfo }) {
   const top = <><Crumbs post={post} /><PostLine post={post} /><Hero slug={post.slug} /></>
   const Body = post.kind === 'essay' ? EssayBody : DocBody
+  // while the post's chunk loads: its top, and on the essay its title's box and lede too (the largest text on a phone)
+  const wait = <div className="post-wait" aria-busy="true" />
   return (
     <Shell kind="post">
-      <Suspense fallback={<header className="hero">{top}<div className="post-wait" aria-busy="true" /></header>}><Body post={post} top={top} /></Suspense>
+      <Suspense fallback={post.kind === 'essay' ? <EssayHead top={top} art={false}>{wait}</EssayHead> : <header className="hero">{top}{wait}</header>}><Body post={post} top={top} /></Suspense>
+      {post.boards?.length ? <Suspense fallback={null}><PostBoards post={post} /></Suspense> : null}
       <NextRead current={post} />
       <MorePosts current={post} />
     </Shell>
@@ -129,9 +151,18 @@ function tile(p: PostInfo) {
   )
 }
 
+/** The jump row under the lede (#692): one plain link per group, so it works before (and without) the script. */
+function JumpRow({ groups }: { groups: readonly { id: string; label: string }[] }) {
+  return (
+    <nav className="post-jump" aria-label="Kinds of post">
+      <ul>{groups.map(g => <li key={g.id}><a href={`#${g.id}`}>{g.label}</a></li>)}</ul>
+    </nav>
+  )
+}
+
 function BlogIndex() {
-  const reads = POSTS.filter(p => !p.guide), guides = POSTS.filter(p => p.guide)
-  // a link to a list (ABOUT's GUIDES opens /blog/#guides): the page renders after load, so scroll once it is in
+  const groups = groupedPosts()
+  // a link to a group (ABOUT's GUIDES opens /blog/#guides): the page renders after load, so scroll once it is in
   useEffect(() => scrollToHash(), [])
   return (
     <Shell kind="blog">
@@ -140,14 +171,18 @@ function BlogIndex() {
         <DotTitle text="Blog" level={1} max={10} smooth />
         <p className="lede">
           Long reads on how the Dot/480 engine draws interfaces in dots. The essay is the tour of the whole engine. The three tutorials each
-          follow one small build from the first field to a working card, with code you can copy and run. The guides show what you can do on the site itself.
+          follow one small build from the first field to a working card, with code you can copy and run. The notes tell how parts of the site
+          got faster, and the guides show what you can do on the site itself.
         </p>
+        <JumpRow groups={groups} />
       </header>
-      <ol className="post-list">{reads.map(tile)}</ol>
-      {guides.length > 0 && <section className="post-group" id="guides" aria-labelledby="guides-h">
-        <h2 id="guides-h">GUIDES</h2>
-        <ol className="post-list">{guides.map(tile)}</ol>
-      </section>}
+      {groups.map(g => (
+        <section key={g.id} className="post-group" id={g.id} aria-labelledby={`${g.id}-h`}>
+          <h2 id={`${g.id}-h`}>{g.label}</h2>
+          <ol className="post-list">{g.posts.map(tile)}</ol>
+        </section>
+      ))}
+      <Suspense fallback={null}><BlogBoards /></Suspense>
     </Shell>
   )
 }

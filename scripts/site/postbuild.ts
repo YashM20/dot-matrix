@@ -6,7 +6,8 @@
  *    (keyed by uid, so a rename never breaks a cached preview).
  * 2. Crawler pages: `dist/<board>/index.html`, copies of `dist/index.html` with that board's `<title>`,
  *    description, canonical and OG/Twitter tags (`src/site/meta.ts`), so a shared `/light/` link previews
- *    the Light board without running JS. `dist/index.html` gets the default tags the same way.
+ *    the Light board without running JS; `dist/<category>/index.html` the same for each category (#724).
+ *    `dist/index.html` gets the default tags the same way.
  * 3. Widget pages (docs/SHARE-PLAN.md §3): `dist/widget/<slug>/index.html` plus two copies for the uid forms
  *    (`dist/widget/<uid>/`, `dist/<uid>/`), all with `rel=canonical` → `/widget/<slug>/`, the widget's OG tags,
  *    `<meta name="dot480:widget">` (uid, slug, board: the app loads only that board's chunk; `data-facts`, the card's
@@ -41,12 +42,14 @@ import type { Goldens } from '../lib/goldenKey'
 import { boards } from '../../src/widgets'
 import { BLOG, heroImage, POSTS, postPath, postSearchTitle, socialImage } from '../../src/blog/posts'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
-import { ABOUT_META, metaTags, pageMeta, widgetPageMeta, widgetTitle, type PageMeta } from '../../src/site/meta'
+import { ABOUT_META, categoryMeta, metaTags, pageMeta, type PageMeta } from '../../src/site/meta'
+import { categories } from '../../src/widgets/categories'
+import { widgetPageMeta, widgetTitle } from '../../src/site/widget-meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardLabel } from '../../src/widgets/manifest'
 import type { WidgetMeta } from '../../src/widgets/meta'
 import { pageFacts, widgetIndex, type PageFacts } from '../widgets/meta'
-import { BROWSE_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
+import { BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
 
 const DIST = 'dist'
 const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -150,9 +153,9 @@ export function labPage() {
  * Step 7: the hint tags for `/` (ALL's chunk and the boards of its first row) and for one board's page, from the build's
  * chunk graph. Without the graph (postbuild run on a build made elsewhere) no page gets hints; perf-check.ts fails then.
  */
-export function coldHints(html: string): { home: string[]; board: (id: string) => string[]; widget: (board: string) => string[] } {
+export function coldHints(html: string): { home: string[]; board: (id: string) => string[]; category: (first: string) => string[]; widget: (board: string) => string[] } {
   const entry = entryOf(html)
-  if (!existsSync(CHUNK_GRAPH) || !entry) { console.warn(`site: no ${CHUNK_GRAPH}, so no cold-load hints`); return { home: [], board: () => [], widget: () => [] } }
+  if (!existsSync(CHUNK_GRAPH) || !entry) { console.warn(`site: no ${CHUNK_GRAPH}, so no cold-load hints`); return { home: [], board: () => [], category: () => [], widget: () => [] } }
   const g = readGraph(), mods = boardModules(), mod = (id: string) => mods.get(id) ?? (() => { throw new Error(`preload: no loader for board ${id}`) })()
   const lead = leadBoards()
   const home = hintTags(pageHints(g, entry, [BROWSE_MODULE, ...lead.map(mod)]))
@@ -160,17 +163,19 @@ export function coldHints(html: string): { home: string[]; board: (id: string) =
   // a card's page: the card page's chunk and the card's board (one list per board, shared by its cards)
   const byBoard = new Map<string, string[]>()
   const widget = (id: string) => byBoard.get(id) ?? byBoard.set(id, hintTags(pageHints(g, entry, [WIDGET_PAGE_MODULE, mod(id)]))).get(id)!
-  return { home, board: id => hintTags(pageHints(g, entry, [mod(id)])), widget }
+  // a category's page (#724): its own chunk and its first board's, whose cards open the page
+  return { home, board: id => hintTags(pageHints(g, entry, [mod(id)])), category: first => hintTags(pageHints(g, entry, [CATEGORY_MODULE, mod(first)])), widget }
 }
 
 export function postbuild({ og = true } = {}) {
   const index = readFileSync(join(DIST, 'index.html'), 'utf8'), hints = coldHints(index)
   writeFileSync(join(DIST, 'index.html'), withHints(withMeta(index), hints.home))
   for (const b of boards) page(b.id, withHints(withMeta(index, b.id), hints.board(b.id)))
+  for (const c of categories) page(c.id, withHints(withMeta(index, categoryMeta(c.id)), hints.category(c.boards[0])))
   page('about', withMeta(index, ABOUT_META))
   blogPages()
   labPage()
-  console.log(`site: ${boards.length} board pages${origin ? ` (${origin})` : ' (relative URLs: set SITE_URL for absolute og:image)'}`)
+  console.log(`site: ${boards.length} board pages, ${categories.length} category pages${origin ? ` (${origin})` : ' (relative URLs: set SITE_URL for absolute og:image)'}`)
   const t0 = performance.now(), widgets = widgetIndex(), facts = pageFacts(widgets)
   for (const w of widgets) {
     const m = widgetPageMeta(w), html = withHints(withMeta(index, m, widgetHead(w, m, facts.get(w.slug))), hints.widget(w.board))

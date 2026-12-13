@@ -1,0 +1,2 @@
+visitor: On a phone, board pages and blog posts show their opening text sooner, and the board and category strips open already scrolled to where you are.
+engineering: The board picker puts its strips in place with an instant scroll on first render (a smooth one is a compositor scroll, and Chrome stopped recording LCP at it), and a blog post loads its body and board links after its first paint, with the essay's lede in its loading header and the font preloaded (#644, #735).

@@ -12,7 +12,7 @@
  * viewport, the row in its middle), `other-tab` (another tab saves the editor's document, so the two-tab note shows),
  * `display` (the header's DISPLAY ▾ menu), `theme` (the header's THEME popover), `bar-theme` (the site bar's THEME popover on
  * the blog, a post or a legal page, #34), `tools` (the phone TOOLS sheet,
- * scrolled to its skin list), `boards` (the BOARDS sheet, scrolled to its ENGINE group), `boards-top` (the same sheet at its
+ * scrolled to its skin list), `boards` (the BOARDS sheet, scrolled to its last category, LAB), `boards-top` (the same sheet at its
  * top) and `palette` (the ⌘K palette, opened as the header's search button does); `card-more`, `display`, `theme`,
  * `tools`, `boards`, `boards-top` and `palette` capture the viewport only, e.g. `/@1280@dark@display`, `/@390@light@tools`. `focus` puts the
  * keyboard focus ring on the page's first toolbar button, else the first card row action (the viewport, the control in
@@ -66,8 +66,8 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   theme: { press: '.theme-switch .theme-menu-btn', open: `!!document.querySelector('.theme-pop .theme-seg [role=radio]')` },
   'bar-theme': { press: '.site-bar .site-bar-theme', open: `!!document.querySelector('#bar-theme .theme-seg [role=radio]')` },
   tools: { press: '.tabbar button[aria-haspopup="dialog"]', open: `!!document.querySelector('.tools-sheet .skin-list [role=radio]')`, then: `document.querySelector('.tools-sheet .skin-list')?.scrollIntoView({ block: 'center' })` },
-  boards: { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')`, then: `document.querySelector('.board-sheet #bs-engine')?.scrollIntoView({ block: 'start' })` },
-  'boards-top': { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')` },
+  boards: { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-experiments')`, then: `document.querySelector('.board-sheet #bs-experiments')?.scrollIntoView({ block: 'start' })` },
+  'boards-top': { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-experiments')` },
   // the search button asks the command layer, which mounts once the page is idle (its dock is the sign)
   palette: { wait: `!!document.querySelector('.pal-dock:not(.dock-ghost)')`, press: '.topbar-search', open: `!!document.querySelector('.pal-item')` },
   // the dock's help button (hidden on phones, where TOOLS › HELP opens the same sheet; a script click still reaches it)

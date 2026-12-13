@@ -133,6 +133,25 @@
   margin: 0
 }
 
+/* SHOW MORE (#691): one toolbar group (src/site/app/pills.css), like NEXT BOARD under a board, centred under the grid.
+   The count is quieter than the words */
+.browse-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--gap-action)
+}
+
+.browse-more-count {
+  color: var(--mute);
+  font-variant-numeric: tabular-nums
+}
+
+.browse-more .pill-btn:hover .browse-more-count,
+.browse-more .pill-btn:focus-visible .browse-more-count,
+.browse-more .pill-btn:active .browse-more-count {
+  color: var(--label)
+}
+
 /* touch: a tap-sized CLEAR (the fields are .field, the row under each card sizes its own) */
 @media (pointer: coarse) {
   .browse-clear {

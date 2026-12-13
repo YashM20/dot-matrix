@@ -94,6 +94,8 @@ const ALL_PAGES = [
   { name: 'lock', path: 'lock/', kind: 'board' },
   { name: 'deerflow12', path: 'deerflow12/', kind: 'board' },
   { name: 'heal', path: 'heal/', kind: 'board' },
+  // a category page (#724): the board's blocks, then each board's heading and line above its cards
+  { name: 'category', path: 'ui-kit/', kind: 'category' },
   { name: 'about', path: 'about/', kind: 'about' },
   { name: 'make', path: '?make=tune', kind: 'make' },
   { name: 'widget', path: 'widget/timer/', kind: 'widget' },
@@ -105,9 +107,10 @@ const PAGES = ALL_PAGES.filter(p => !onlyPages || onlyPages.includes(p.name))
 /** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has no header: its own toolbar (#362). */
 const STICKY_PAGES = ['home', 'about', 'essay', 'privacy'], STICKY_WIDTHS = [1440, 768]
 /** `targets`: the chrome a mouse aims at (#44). Inline text links are exempt (WCAG 2.5.8), so only these. */
-const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-tabs a, .intro-line button'
+const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-group-tabs a, .board-tabs a, .intro-line button'
 const READY: Record<string, string> = {
   board: `!!document.querySelector('.board-grid canvas, .board-grid svg, .browse-grid canvas, .browse-grid svg') && !!document.querySelector('.live-band canvas, .live-band svg')`,
+  category: `!!document.querySelector('.category-sub .browse-grid canvas, .category-sub .browse-grid svg') && !!document.querySelector('.live-band canvas, .live-band svg')`,
   about: `!!document.querySelector('.log-view') && !!document.querySelector('.live-band canvas, .live-band svg')`,
   make: `!!document.querySelector('.ed-top')`,
   widget: `!!document.querySelector('.wp-stage canvas, .wp-stage svg')`,
@@ -136,15 +139,17 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const firstBtn = strip && (scrolls ? { getBoundingClientRect: () => ({ left: R(strip).left + parseFloat(getComputedStyle(strip).paddingLeft) }) } : [...strip.querySelectorAll(':scope > *, :scope > .board-group-tabs > *')].find(vis))
   // a board page, or ALL on / (#315): ALL's grid is .browse-grid, with its filter row between the header and the grid
   const G0 = q('.board-grid') || q('.browse-grid')
-  const edges = ${JSON.stringify(kind)} === 'board' ? { topbar: q('.topbar .brand'), intro: q('.intro-line'), picker: firstBtn, title: q('.board-title'), grid: G0, footer: q('.bottom-row') }
+  // the last grid on the page: a category page stacks one per board (#724), so the footer's gap is measured from it
+  const GL = [...document.querySelectorAll('.board-grid, .browse-grid')].filter(vis).at(-1) || G0
+  const edges = ['board', 'category'].includes(${JSON.stringify(kind)}) ? { topbar: q('.topbar .brand'), intro: q('.intro-line'), picker: firstBtn, title: q('.board-title'), section: q('.category-head'), grid: G0, footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'about' ? { topbar: q('.topbar .brand'), about: q('.about-lede'), keys: q('.about-cols'), log: q('.log-view'), footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'make' ? { topbar: q('.topbar .brand'), tools: q('.ed-top > :first-child') }
     : ${JSON.stringify(kind)} === 'widget' ? { top: q('.wp-top > .pill'), card: q('.wp-stagebox'), footer: q('.bottom-row') } : {}
   const left = {}
   for (const [k, el] of Object.entries(edges)) if (el) left[k] = Math.round(R(el).left * 10) / 10
   // vertical rhythm: each block's top against the lowest bottom above it
-  const blocks = ${JSON.stringify(kind)} === 'board'
-    ? [['topbar', q('.topbar')], ['hero', q('.home-hero')], ['intro', q('.intro-line')], ['picker', q('.board-picker')], ['header', q('.board-title'), q('.board-blurb')], ['tools', q('.browse-tools')], ['grid', G0], ['board intro', q('.board-intro')], ['next', q('.next-board')], ['footer', q('.bottom')]]
+  const blocks = ['board', 'category'].includes(${JSON.stringify(kind)})
+    ? [['topbar', q('.topbar')], ['hero', q('.home-hero')], ['intro', q('.intro-line')], ['picker', q('.board-picker')], ['header', q('.board-title'), q('.board-blurb')], ['tools', q('.browse-tools')], ['section', q('.category-head'), q('.category-blurb')], ['grid', G0, GL], ['more', q('.browse-more')], ['board intro', q('.board-intro')], ['next', q('.next-board')], ['footer', q('.bottom')]]
     : ${JSON.stringify(kind)} === 'about' ? [['topbar', q('.topbar')], ['about', q('.about-intro')], ['log', q('.log-view')], ['footer', q('.bottom')]]
     : ${JSON.stringify(kind)} === 'widget' ? [['top', q('.wp-top')], ['main', q('.wp-main')], ['footer', q('.bottom')]] : []
   // a block is one element, or [top element, bottom element] (the board header: title, then blurb)

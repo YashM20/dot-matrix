@@ -29,7 +29,7 @@ By Inigo Quilez.
 
 By Hugo Elias.
 
-- Pond (`mirror-pond`), board `/mirror/`: the ripple scheme
+- Hand Pond (`mirror-pond`), board `/mirror/`: the ripple scheme
 - Pond Koi (`pond-koi`), board `/pond/`: the ripple scheme
 
 ### [3D distance functions](https://iquilezles.org/articles/distfunctions/)
@@ -155,14 +155,14 @@ By LithiumFlash.
 
 By Dao Ho.
 
-- Pond (`mirror-pond`), board `/mirror/`: the pond the koi card is after; none of its code
+- Hand Pond (`mirror-pond`), board `/mirror/`: the pond the koi card is after; none of its code
 - Pond Koi (`pond-koi`), board `/pond/`: the pond this board is after; none of its code
 
 ### [Determining optical flow (1981)](https://doi.org/10.1016/0004-3702(81)90024-2)
 
 By Berthold K. P. Horn, Brian G. Schunck.
 
-- Pond (`mirror-pond`), board `/mirror/`: the flow that steers the water
+- Hand Pond (`mirror-pond`), board `/mirror/`: the flow that steers the water
 
 ### [Diffusion-limited aggregation, a kinetic critical phenomenon (1981)](https://doi.org/10.1103/PhysRevLett.47.1400)
 
@@ -203,8 +203,10 @@ By Henry Li.
 - Sundown (`cinema-sundown`), board `/cinema/`: grown from his Afterlight face
 - Upstairs (`cinema-upstairs`), board `/cinema/`: grown from his Afterlight face
 - Witness (`cinema-witness`), board `/cinema/`: grown from his Afterlight face
+- Bobble (`face-bobble`), board `/faces/`: grown from his Afterlight face
 - Calm (`face-calm`), board `/faces/`: grown from his Afterlight face
 - Curious (`face-curious`), board `/faces/`: grown from his Afterlight face
+- Grump (`face-grump`), board `/faces/`: grown from his Afterlight face
 - Pip (`face-pip`), board `/faces/`: grown from his Afterlight face
 - Sleepy (`face-sleepy`), board `/faces/`: grown from his Afterlight face
 - Level 01 (`lv-corridor`), board `/levels/`: grown from his LEVEL 03 screen
@@ -283,6 +285,13 @@ By Michele Ballerini, Andrea Cavagna, Irene Giardina.
 By wheretheiss.at.
 
 - ISS (`world-iss`), board `/world/`: data
+
+### [Koi Beneath the Maple](https://x.com/BeyondTheBoxCN)
+
+By @BeyondTheBoxCN (黑箱之外).
+
+- Pond Maple (`pond-maple`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel; the koi swim
+- Pond Maple Grey (`pond-maple-mono`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel; the koi swim
 
 ### [Kuramoto model](https://en.wikipedia.org/wiki/Kuramoto_model)
 
@@ -556,6 +565,12 @@ By Vera Molnár.
 By NASA Langley Research Center.
 
 - Wind Tunnel (`phys-tunnel`), board `/physics/`: mood: smoke rolling up into vortices
+
+### [Waterfall in 8 frames](https://x.com/SolutionB2u)
+
+By solutionb.
+
+- Pond Waterfall (`pond-waterfall`), board `/pond/`: the steps and the 8-frame timing; drawn again in dots
 
 ### [WaveFunctionCollapse (2016)](https://github.com/mxgmn/WaveFunctionCollapse)
 

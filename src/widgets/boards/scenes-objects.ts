@@ -3,13 +3,12 @@
  * that circles it, and TWIST, a star column extruded from a 2D hexagram and twisted, with a red ring riding up and
  * down it. Both pure functions of t.
  */
-import { dcos, dsin } from '../../engine/noise/dmath'
+import { dcos, dsin, tcos, tsin } from '../../engine/noise/dmath'
 import { sdCircle, sdTrapezoid } from '../../engine/sdf/basic'
 import { sdHexagram } from '../../engine/sdf/polygons'
 import { sminQuad } from '../../engine/sdf/smin'
 import type { V3 } from '../../engine/sdf3d/march'
-import { onion, opExtrusion, opRevolution, opRound, opTwist } from '../../engine/sdf3d/ops'
-import { sdTorus } from '../../engine/sdf3d/prims'
+import { onion, opRevolution } from '../../engine/sdf3d/ops'
 import type { Box, Scene } from '../../engine/sdf3d/render'
 import type { WidgetPreset } from '../types'
 import { ACCENT, CREDIT_SDF, FLOOR, GROUND, STONE, albedo, camera, caption, footer, pad, scenePlate, tile } from './scenes-kit'
@@ -28,14 +27,21 @@ const MOUTH = 1.4, WALL = .03
 const profile = (r: number, y: number) => sminQuad(sdCircle(r, y - .62, .5), sdTrapezoid(r, y - 1.15, .13, .3, .27), .06)
 const solid = opRevolution(profile, 0)
 const vase = (x: number, y: number, z: number) => Math.max(onion(solid(x, y, z), WALL), y - MOUTH)
+const LATHE_BOX: Box = [-.56, 0, -.56, .56, MOUTH + .01, .56]
+/**
+ * Exact lower-bound box for `vase`: both revolved 2D shapes lie inside `[-.5, .12, -.5, .5, 1.42, .5]`; `sminQuad(..., .06)`
+ * subtracts at most `.015` and `onion(..., .03)` subtracts `.03`, so expanding by `.045` (+ margin) keeps `vase(p) ≥ dist(p, box)` everywhere.
+ */
+const VASE_BOUND: Box[] = [[-.55, .07, -.55, .55, 1.47, .55]]
+const LATHE_MAT = (x: number, y: number, z: number, plane: number) => (plane >= 0 ? FLOOR : solid(x, y, z) < 0 ? ACCENT : STONE)
 export const scLathe: WidgetPreset = {
   id: 'sc-lathe', name: 'Lathe', label: 'LATHE', ...tile, credit: CREDIT_SDF,
   layers: ctx => {
     const az = ctx.t * (Math.PI * 2 / 14) - 2.8
     const plate = scenePlate(K, (rows): Scene => ({
-      ...room, sd: vase, box: [-.56, 0, -.56, .56, MOUTH + .01, .56],
+      ...room, sd: vase, box: LATHE_BOX, bound: VASE_BOUND,
       cam: camera([0, 2.75, -3.2], [0, .62, 0], 2.75, rows), sun: sunAt(az, .62),
-      material: (x, y, z, plane) => (plane >= 0 ? FLOOR : solid(x, y, z) < 0 ? ACCENT : STONE),
+      material: LATHE_MAT,
       shadow: { w: .08, maxt: 6 },
     }))
     return [
@@ -50,8 +56,6 @@ export const scLathe: WidgetPreset = {
 // steps at .55. A red torus rides up and down the column, tilted a little, and throws its soft shadow on it. The
 // eye sits above the column's top, so the star cap shows and the ring reads as a ring round the column, and the sun
 // stands higher and nearer the eye than a side light, so most faces are lit and the column reads as one solid (#254).
-const star = (a: number, b: number) => sdHexagram(a, b, .19)
-const prism = opRound(opExtrusion(star, .95), .035)
 // `Scene.bound`: the prism reads its exact distance, and the twist only turns each height round y, so the column
 // never reads under its distance to the box round the prism's cylinder (the star reaches 2 × .19, plus the .035
 // rounding; 1.05 ± (.95 + .035) high). The ring is a turned torus: its box is built per frame. PAD keeps rounding inside
@@ -62,9 +66,18 @@ const twistAt = (t: number) => ({ k: 2 * dsin(t * .4 + .3), ry: 1.05 + .62 * dsi
 /** TWIST's two solids at `t`, and the ring's height and tilt (cos, sin). */
 export function twistParts(t: number) {
   const { k, ry } = twistAt(t), tilt = .22 * dsin(t * .5)
-  const column = opTwist((x, y, z) => prism(x, z, y - 1.05), k)
+  const column = (x: number, y: number, z: number) => {
+    const c = tcos(k * y), s = tsin(k * y)
+    const wx = sdHexagram(c * x + s * z, -s * x + c * z, .19), wy = Math.abs(y - 1.05) - .95
+    const mx = wx > 0 ? wx : 0, my = wy > 0 ? wy : 0
+    return (wx > wy ? (wx < 0 ? wx : 0) : (wy < 0 ? wy : 0)) + Math.sqrt(mx * mx + my * my) - .035
+  }
   const ct = dcos(tilt), st = dsin(tilt)
-  const ring = (x: number, y: number, z: number) => { const yy = y - ry; return sdTorus(ct * x + st * yy, -st * x + ct * yy, z, .64, .06) }
+  const ring = (x: number, y: number, z: number) => {
+    const yy = y - ry, tx = ct * x + st * yy, ty = -st * x + ct * yy
+    const qx = Math.sqrt(tx * tx + z * z) - .64
+    return Math.sqrt(qx * qx + ty * ty) - .06
+  }
   return { column, ring, ry, ct, st }
 }
 /** TWIST's scene at `t` for a picture `rows` dots tall (scripts/verify/frame-cache.ts checks its `bound` and `sd`). */
@@ -74,8 +87,12 @@ export function twistScene(t: number, rows: number): Scene {
   // the column's box (the cylinder round y above, which the column never reads under), the column can't be the min:
   // the same value without reading it
   const sd = (x: number, y: number, z: number) => {
-    const r = ring(x, y, z), out = Math.max(Math.sqrt(x * x + z * z) - COL, COLUMN[1] - y, y - COLUMN[4])
-    return out > r + 1e-7 ? r : Math.min(column(x, y, z), r)
+    const r = ring(x, y, z)
+    if (COLUMN[1] - y > r + 1e-7 || y - COLUMN[4] > r + 1e-7) return r
+    const lim = COL + r + 1e-7
+    if (lim > 0 && x * x + z * z > lim * lim) return r
+    const c = column(x, y, z)
+    return c < r ? c : r
   }
   // the ring's box: |X| ≤ RING, |Y| ≤ TUBE in the tilted frame, turned back (x = ct·X − st·Y, y − ry = st·X + ct·Y)
   const bx = Math.abs(ct) * RING + Math.abs(st) * TUBE, by = Math.abs(st) * RING + Math.abs(ct) * TUBE

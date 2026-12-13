@@ -1,8 +1,9 @@
 /**
- * One plain line per board and per picker group (docs/UX-PLAN.md §4.2): what it is and what to try.
+ * One plain line per board (docs/UX-PLAN.md §4.2): what it is and what to try. The categories' lines are in
+ * `./categories.ts` (#724).
  * Its own chunk, fetched with the first board, so the words stay out of the first-load budget.
  */
-import type { BoardGroupId, BoardId } from './manifest'
+import type { BoardId } from './manifest'
 
 export const boardBlurbs: Record<BoardId, string> = {
   henry: 'A tiny OLED operating system: clock, music, timer, weather. Every glyph is sampled dots.',
@@ -17,7 +18,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   ir: 'Cards written as Field IR programs. The same code runs in MAKE · CODE.',
   cinema: 'Seven animated scenes from the Afterlight cycle: light, motion and silhouettes.',
   light: 'Lit dots: drag the torch across gloss, metal and fabric, or steer a boat into a lighthouse’s red sector.',
-  levels: 'HIVE, a dot-matrix game. Level 03 sits on the AUDIO board, where the game began. Press start and play with keys, a gamepad or touch. CREST is a driving game you play right on the card, and LOCK-ON looks down on a city through a machine’s round eye: hold on a drone to lock, let go to fire.',
+  levels: 'HIVE, a dot-matrix game. Level 03 sits on the AUDIO board, where the game began. Press start and play with keys, a gamepad or touch. CREST is a driving game you play right on the card, and LOCK-ON looks down on a city through a machine’s round eye: hold on a drone to lock, let go to fire. STACK and LANDER take one button each.',
   heartbeat: 'How an AI agent could show its state: thinking, running a tool, waiting, done.',
   sim: 'Fields that live: reaction-diffusion, falling sand and the Game of Life.',
   lock: 'Lock-screen moments: an hourglass, a long-press unlock, a notification, idle.',
@@ -25,7 +26,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   mirror: 'Your camera as halftone dots, a shadow puppet, a hand mode that drives every card, and a koi pond your hand stirs. Video stays on your device.',
   gpu: 'Up to half a million dots, each computed on the GPU: a plasma and a starfield.',
   surfaces: 'One field on three surfaces: browser, glyph matrix and flip-disc.',
-  components: 'The building blocks: toggles, sliders, knobs, tabs and a keypad. All of them work.',
+  components: 'The building blocks: toggles, sliders, knobs, tabs, a keypad and a date picker. All of them work.',
   type: 'A variable dot typeface: weight and width knobs, morphs, a marquee. Type your own.',
   physics: 'Dots you can touch: splash a word, stir ink, grab the flag, poke the jelly, throw a dot, tilt a wing in the wind tunnel until it stalls.',
   scope: 'The instrument seen as signal: oscilloscope, spectrum and your microphone.',
@@ -39,9 +40,9 @@ export const boardBlurbs: Record<BoardId, string> = {
   scenes: 'Small 3D scenes traced onto big dots: a turned vase, a twisted column, a walk through a field of posts and a swinging chain.',
   dash: 'A car dashboard that drives itself in a loop. Touch any control and the car is yours: gears, signals, speed, charge.',
   kinetic: 'One word in big dots, moved eight ways: flipped, melted, scrambled, waved, typed, pulled, blown apart and held up in cards by a stadium crowd. Tap a flap to change the word.',
-  faces: 'Four dot faces that watch your cursor, blink, react when you tap them and get sleepy at night.',
-  charts: 'Seven charts in dots that grow in and swap between two data sets, and a Galton board that draws a bell from falling balls. Hover or tap a chart to read the nearest point.',
-  motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh and chat. Tap a card to replay it.',
+  faces: 'Dot faces that watch your cursor, blink, react when you tap them and get sleepy at night.',
+  charts: 'Eight charts in dots that grow in and swap between two data sets, and a Galton board that draws a bell from falling balls. Hover or tap a chart to read the nearest point.',
+  motion: 'Small interface moments in dots: loaders, progress, skeletons, toasts, pull to refresh, chat and a voice note. Tap a card to replay it.',
   watch: 'Eight smartwatch faces in dots: hands, big digits, moon, tide, sun, world time and steps. The last card wears them all.',
   world: 'The Earth in dots, live: where the ISS is now, the past day’s earthquakes, and where it is day and night right now.',
   tree: 'A world tree in dots where every branch is a timeline. Tap a branch to split a new one and watch the old ones fall away.',
@@ -49,14 +50,6 @@ export const boardBlurbs: Record<BoardId, string> = {
   desk: 'Three desk machines in dots. A 9-pin printer prints a receipt of your visit, read on this device. An adding machine prints your sums on a paper tape. A label maker punches words into red tape.',
   optics: 'A film camera’s viewfinder in dots. Drag to rack the focus until the two halves of the split circle line up, then tap to fire the shutter and move on down the street.',
   frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, and a country railway crossing under a summer cloud: wipe the fog, pan the skyline, call a train.',
-}
-
-export const groupBlurbs: Record<BoardGroupId, string> = {
-  start: 'A short tour of what this dot matrix can do.',
-  ui: 'Whole interface kits drawn only with dots.',
-  data: 'Boards that show changing data: weather, transit, an agent’s state.',
-  play: 'Touch it, play it, hear it.',
-  engine: 'Engine demos: programs, light, simulation, half a million dots.',
 }
 
 /**

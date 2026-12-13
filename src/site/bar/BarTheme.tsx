@@ -3,11 +3,13 @@
  * panel mounted once it is wanted. The panel is a lazy chunk (the app's theme controls), so a reader who never opens
  * it never loads it: a hover or focus on the button starts it, and the first open mounts it.
  */
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { warmComponent } from '../../hooks/warmComponent'
 import { THEME_ID } from './items'
 import { ThemeShell } from './ThemeShell'
 
-const Panel = lazy(() => import('./ThemePanel').then(m => ({ default: m.ThemePanel })))
+const themePanel = warmComponent(() => import('./ThemePanel').then(m => m.ThemePanel))
+const Panel = themePanel.Component
 
 export function BarTheme() {
   const [on, setOn] = useState(false)
@@ -17,5 +19,5 @@ export function BarTheme() {
     pop?.addEventListener('beforetoggle', open)
     return () => pop?.removeEventListener('beforetoggle', open)
   }, [])
-  return <ThemeShell warm={() => setOn(true)}>{on && <Suspense fallback={null}><Panel /></Suspense>}</ThemeShell>
+  return <ThemeShell warm={() => { themePanel.prefetch(); setOn(true) }}>{on && <Panel />}</ThemeShell>
 }

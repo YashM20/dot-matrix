@@ -13,16 +13,27 @@
  *  - `hero-order:home@<width>` (1440 and 390, #43): the hero's Tab neighbours match where it stands. At 1440 it sits
  *    beside the intro and the picker, so Shift+Tab from it lands in the picker and Tab past it in ALL's filters; at
  *    390 it follows the cards, so Shift+Tab from it lands in the card grid and Tab past it in the tab bar or the footer.
+ *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, a second page
+ *    shown by SHOW MORE (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then
+ *    the card's `‹ ALL` pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, open
+ *    tab, ALL chip and cards listed, and the same scroll (±40 px).
+ *  - `cat-*@<width>` (1280 and 390, #724): from ALL, ArrowRight moves focus to the first category without opening it
+ *    (`cat-arrow`) and Enter opens its page (`cat-open`); the page shows that category's boards as chips and as headed
+ *    sections (`cat-chips`); Enter on a chip opens that board with its category still the open tab (`cat-sub`), Back
+ *    returns to the category (`cat-sub-back`); a card opened far down (`cat-card`) comes back by the pill or Back to
+ *    the category at the same scroll (`cat-back:<how>`).
  * `KNOWN` lists today's failures: they print as known and don't fail the run (scripts/lib/check.ts `knownChecker`).
  *
  * Needs a server: `npx vite build && npx vite preview --port 4319` (or `pnpm dev`), then
- * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs]`. Chrome: $CHROME or the usual paths.
+ * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs,back-all,categories]`. Chrome: $CHROME or the usual paths.
  */
 import { readFileSync } from 'node:fs'
 import { boardIds } from '../../src/widgets/manifest'
+import { categories } from '../../src/widgets/categories'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
 import { tabWalk } from '../lib/site-probe'
+import { ORDERED, TAG_OPTIONS, matches } from '../../src/components/browse/data'
 
 /**
  * Today's failures (docs/POLISH-PLAN.md §2). Each P1–P3 task deletes its ids when its fix lands, which makes the
@@ -40,7 +51,7 @@ const HOME = boardIds[0], ESSAY = '/blog/dot-matrix-essay/'
 const uid = (JSON.parse(readFileSync('src/widgets/ids.json', 'utf8')) as Record<string, string>).timer
 
 /**
- * What the page shows, or '' while it loads: `EXPLORE:<board>` (`EXPLORE:all` for ALL, #315), `MAKE`, `ABOUT`, `widget:<slug>`, `widget-missing`,
+ * What the page shows, or '' while it loads: `EXPLORE:<board>` (`EXPLORE:all` for ALL, #315; `EXPLORE:@<category>` for a category page, #724), `MAKE`, `ABOUT`, `widget:<slug>`, `widget-missing`,
  * `post` (a blog post: the URL says which), `privacy`, `terms`, `lab`, `crashed` (the root error boundary).
  */
 const VIEW = `(() => {
@@ -49,6 +60,8 @@ const VIEW = `(() => {
     if (document.querySelector('.view-loading')) return ''
     if (shell.classList.contains('shell--widget')) return document.querySelector('.wp-missing') ? 'widget-missing' : document.querySelector('.wp-ids code')?.textContent.trim().replace(/^/, 'widget:') ?? ''
     const v = shell.dataset.view
+    const cat = document.querySelector('.board-group-tabs [data-category][aria-current="page"]')
+    if (v === 'EXPLORE' && cat) return document.querySelector('.category-sub .dot-card') ? 'EXPLORE:@' + cat.dataset.category : ''
     if (v === 'EXPLORE') { const b = document.querySelector('.board-picker [data-board].selected'); return b && document.querySelector(b.dataset.board === 'all' ? '.browse-grid .dot-card' : '.board-grid .dot-card') ? 'EXPLORE:' + b.dataset.board : '' }
     if (v === 'MAKE') return document.querySelector('.ed-top, .ed-root') ? 'MAKE' : ''
     if (v === 'ABOUT') return document.querySelector('.log-view') ? 'ABOUT' : ''
@@ -72,6 +85,11 @@ const ROUTES: [string, string, string][] = [
   ['browse/', 'EXPLORE:all', '/'],
   ['browse/?in=lock', 'EXPLORE:lock', '/lock/'],
   ['lock/', 'EXPLORE:lock', '/lock/'],
+  // category pages (#724); `/live/` stays the LIVE board and `/lab/` the Lab page, so those two categories moved aside
+  ['ui-kit/', 'EXPLORE:@ui-kit', '/ui-kit/'],
+  ['live-data/', 'EXPLORE:@live-data', '/live-data/'],
+  ['experiments/', 'EXPLORE:@experiments', '/experiments/'],
+  ['live/', 'EXPLORE:live', '/live/'],
   ['glyph/', 'EXPLORE:lock', '/lock/'],
   ['?board=mosaic', 'EXPLORE:mosaic', '/mosaic/'],
   ['?about', 'ABOUT', '/about/'],
@@ -120,6 +138,12 @@ async function press(p: Page, selector: string) {
   await p.js(`document.querySelector(${JSON.stringify(selector)}).focus({ preventScroll: true })`)
   await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' })
   await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+}
+/** Presses one key on whatever has focus. */
+async function key(p: Page, k: 'ArrowRight' | 'Enter') {
+  const code = k === 'Enter' ? 13 : 39
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, ...(k === 'Enter' ? { text: '\r' } : {}) })
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code })
 }
 /** The browser's Back (-1) or Forward (+1). */
 async function step(p: Page, by: -1 | 1) {
@@ -211,7 +235,7 @@ async function tabs(p: Page, W: number, H: number) {
 
 /** Where focus goes from the hero's first stop (Shift+Tab) and its last one (Tab): its neighbours in the Tab order. */
 async function heroOrder(p: Page, W: number) {
-  const zone = `(() => { const a = document.activeElement; return !a ? '' : a.closest('.board-picker') ? 'picker' : a.closest('.browse-tools') ? 'filters' : a.closest('.browse-grid') ? 'cards' : a.closest('footer') ? 'footer' : a.closest('.tabbar') ? 'tab bar' : a.closest('.home-hero') ? 'hero' : a.tagName.toLowerCase() })()`
+  const zone = `(() => { const a = document.activeElement; return !a ? '' : a.closest('.board-picker') ? 'picker' : a.closest('.browse-tools') ? 'filters' : a.closest('.browse-grid, .browse-more') ? 'cards' : a.closest('footer') ? 'footer' : a.closest('.tabbar') ? 'tab bar' : a.closest('.home-hero') ? 'hero' : a.tagName.toLowerCase() })()`
   await p.js(`document.querySelector('.home-hero button')?.focus(), 1`)
   await p.key('Tab', 'Tab', 9, 8) // Shift+Tab
   const before = await p.js<string>(zone)
@@ -221,6 +245,86 @@ async function heroOrder(p: Page, W: number) {
   // a phone's tab bar comes after the page's content in the DOM, before the footer
   const want = W >= 1280 ? ['picker', ['filters']] as const : ['cards', ['tab bar', 'footer']] as const
   check(`hero-order:home@${W}`, before === want[0] && (want[1] as readonly string[]).includes(after), `before the hero: ${before || 'nothing'}, after it: ${after || 'nothing'} (want ${want[0]}, then ${want[1].join(' or ')})`)
+}
+
+/** ALL's filters for `back-all`: the biggest tag, and a one-letter search that still leaves rows enough to scroll. */
+const TAG = [...TAG_OPTIONS].sort((a, b) => b[1] - a[1])[0][0]
+const Q = ['e', 'a', 'o', ''].find(q => ORDERED.filter(r => matches(r, { board: '', tag: TAG, q })).length >= 40) ?? ''
+/** What ALL shows: its URL, filters, open tab, pressed chip and scroll. */
+const ALL_STATE = `({ url: location.pathname + location.search, q: document.querySelector('.browse-field--q input')?.value ?? '',
+  tag: document.querySelector('.browse-field select')?.value ?? '', group: document.querySelector('.board-group-tabs [aria-selected="true"]')?.textContent.trim() ?? '',
+  chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', n: document.querySelectorAll('.browse-item').length, y: Math.round(scrollY) })`
+type AllState = { url: string; q: string; tag: string; group: string; chip: string; n: number; y: number }
+
+/** #693: open a card from ALL, filtered and far down, then come back by the pill and by Back. */
+async function backAll(p: Page, W: number) {
+  console.log(`\nBack to ALL from a card (${W})`)
+  await p.cdp('Page.navigate', { url: `${base}?${new URLSearchParams({ tag: TAG, ...(Q ? { q: Q } : {}) })}` })
+  await settle(p); await sleep(1200)
+  // a second page (#691), so Back has a page count to bring back too
+  if (await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`)) { await press(p, '.browse-more .pill-btn'); await sleep(600) }
+  for (const how of ['pill', 'back'] as const) {
+    const id = `${how}@${W}`
+    await p.js('window.scrollTo({ top: Math.min(2400, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
+    const was = await p.js<AllState>(ALL_STATE)
+    // a card whose row is in view, opened by keyboard (a real gesture, so Chrome keeps the entry)
+    const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)
+    if (!slug || was.y < 600) { check(`back-all:${id}`, false, `nothing to open far down (scrollY ${was.y}, slot ${slug || 'none'})`); continue }
+    await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
+    const opened = await settle(p)
+    check(`card-top:${id}`, opened === `widget:${slug}` && await p.js<number>('Math.round(scrollY)') <= 8, `${opened || 'nothing'} at scrollY ${await p.js<number>('Math.round(scrollY)')}; want widget:${slug} at the top`)
+    if (how === 'pill') await press(p, '.wp-top a[href="/"]'); else await step(p, -1)
+    const v = await settle(p)
+    await sleep(1500) // ALL's cards mount; the scroll hold settles
+    const now = await p.js<AllState>(ALL_STATE)
+    const same = (['url', 'q', 'tag', 'group', 'chip', 'n'] as const).filter(k => now[k] !== was[k])
+    check(`back-all:${id}`, v === 'EXPLORE:all' && !same.length && Math.abs(now.y - was.y) <= 40,
+      `${v || 'nothing'}; ${same.map(k => `${k} ${JSON.stringify(now[k])}, was ${JSON.stringify(was[k])}`).join(', ') || 'same URL, filters, group, chip and cards listed'}; scrollY ${now.y}, left at ${was.y}`)
+  }
+}
+
+/** #724: a category by keyboard, its chips, a board inside it, and a card from it, with Back to the category each time. */
+async function categoryPath(p: Page, W: number) {
+  console.log(`\nCategories (${W})`)
+  const c = categories[0], url = `/${c.id}/`
+  await p.cdp('Page.navigate', { url: base })
+  await settle(p); await sleep(800)
+  // ALL is the tablist's one Tab stop; ArrowRight moves focus along without opening anything, Enter opens
+  await p.js(`document.querySelector('.board-group-tabs [aria-selected="true"]').focus({ preventScroll: true })`)
+  await key(p, 'ArrowRight'); await sleep(200)
+  const focused = await p.js<string>(`document.activeElement?.dataset.category ?? ''`)
+  check(`cat-arrow@${W}`, focused === c.id && await here(p) === '/', `focus on ${focused || 'nothing'} at ${await here(p)}; want ${c.id} at /`)
+  await key(p, 'Enter')
+  const v = await settle(p)
+  check(`cat-open@${W}`, v === `EXPLORE:@${c.id}` && await here(p) === url, `${v || 'nothing'} at ${await here(p)}; want EXPLORE:@${c.id} at ${url}`)
+  const shown = await p.js<{ chips: string[]; heads: string[]; title: string }>(`({ chips: [...document.querySelectorAll('.board-tabs [data-board]')].map(e => e.dataset.board),
+    heads: [...document.querySelectorAll('.category-head a')].map(e => e.getAttribute('href')), title: document.title })`)
+  const want = c.boards.join(',')
+  check(`cat-chips@${W}`, shown.chips.join(',') === want && shown.heads.join(',') === c.boards.map(b => `/${b}/`).join(','),
+    `chips ${shown.chips.join(',') || 'none'}, headings ${shown.heads.join(',') || 'none'}; want ${want}`)
+  // a subcategory: Enter on its chip opens the board, with the category still the open tab
+  const sub = c.boards[1]
+  await press(p, `.board-tabs [data-board="${sub}"]`)
+  const vs = await settle(p)
+  const open = await p.js<string>(`document.querySelector('.board-group-tabs [aria-selected="true"]')?.dataset.category ?? ''`)
+  check(`cat-sub@${W}`, vs === `EXPLORE:${sub}` && open === c.id && await here(p) === `/${sub}/`, `${vs || 'nothing'} at ${await here(p)}, open tab ${open || 'none'}; want EXPLORE:${sub} under ${c.id}`)
+  await step(p, -1)
+  check(`cat-sub-back@${W}`, await settle(p) === `EXPLORE:@${c.id}` && await here(p) === url, `${await p.js<string>(VIEW) || 'nothing'} at ${await here(p)}`)
+  await sleep(1200)
+  for (const how of ['pill', 'back'] as const) {
+    await p.js('window.scrollTo({ top: Math.min(1800, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
+    const y = await p.js<number>('Math.round(scrollY)')
+    const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)
+    if (!slug || y < 400) { check(`cat-card:${how}@${W}`, false, `nothing to open far down (scrollY ${y}, slot ${slug || 'none'})`); continue }
+    await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
+    const opened = await settle(p)
+    check(`cat-card:${how}@${W}`, opened === `widget:${slug}`, `${opened || 'nothing'}; want widget:${slug}`)
+    if (how === 'pill') await press(p, `.wp-top a[href="${url}"]`); else await step(p, -1)
+    const back = await settle(p)
+    await sleep(1500)
+    const at = await p.js<number>('Math.round(scrollY)')
+    check(`cat-back:${how}@${W}`, back === `EXPLORE:@${c.id}` && await here(p) === url && Math.abs(at - y) <= 40, `${back || 'nothing'} at ${await here(p)}; scrollY ${at}, left at ${y}`)
+  }
 }
 
 if (!findChrome()) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
@@ -237,12 +341,24 @@ if (runs('routes') || runs('history') || runs('tabs') || runs('tabs-desktop')) {
     await desk.close()
   }
 }
-if (runs('sheets') || runs('tabs') || runs('tabs-phone')) {
+if (runs('back-all') || runs('categories')) {
+  const desk = await launch(1280, 900)
+  try {
+    await desk.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
+    if (runs('back-all')) await backAll(desk, 1280)
+    if (runs('categories')) await categoryPath(desk, 1280)
+  } finally {
+    await desk.close()
+  }
+}
+if (runs('sheets') || runs('tabs') || runs('tabs-phone') || runs('back-all') || runs('categories')) {
   const phone = await launch(390, 844)
   try {
     await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
     await phone.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     if (runs('sheets')) await sheets(phone)
+    if (runs('back-all')) await backAll(phone, 390)
+    if (runs('categories')) await categoryPath(phone, 390)
     if (runs('tabs') || runs('tabs-phone')) { console.log('\nTab order (390)'); await tabs(phone, 390, 844) }
   } finally {
     await phone.close()

@@ -9,7 +9,7 @@ import type { Control } from '../../engine/context'
 import type { Field, Tone } from '../../engine/types'
 import { createRaster, type Raster } from '../../engine/raster'
 import { halftone, halftoneStream, type HalftoneStream } from '../../engine/halftone'
-import { LIVE_DOT, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { LIVE_DOT, TILE, asLabel, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import type { Layer } from '../../engine/types'
 import { splitFlapText } from '../../engine/motion/text'
 import { handAt, handPath } from '../../vision/synthetic'
@@ -150,14 +150,14 @@ const PROMPT: Record<number, string> = { [CAM.idle]: 'TAP TO START', [CAM.starti
 const cameraControl: Control = { key: 'cam', kind: 'toggle', box: [0, 0, 144, 144], label: 'Camera mirror: start or stop the webcam' }
 
 /** A REC or LIVE word with the chrome's live dot (same size and column), both on the inset label row. */
-const liveTag = (word: string) => [layer(T.text(word, 132, 1, { align: 'right' }), 'idle'), layer(T.dots([[TILE.cols - 4, 4]], LIVE_DOT), 'active')]
+const liveTag = (word: string) => [layer(T.text(word, 132, 1, { align: 'right' }), 'idle'), layer(T.dots([[TILE.cols - 4, 4]], LIVE_DOT), 'active')].map(asLabel)
 /** Live: REC + the board's one red dot, top right. */
 const REC = liveTag('REC')
 /**
  * The label of a bleed card (no padding): drawn one cell in from the top and left edges, on REC's row, instead of
  * the chrome label at (0, 0), which would sit on the card's edge.
  */
-const insetLabel = (s: string) => layer(T.text(s, 1, 1), 'idle')
+const insetLabel = (s: string) => asLabel(layer(T.text(s, 1, 1), 'idle'))
 const MIRROR_LABEL = insetLabel('MIRROR')
 const prompts = new Map<string, Layer>()
 const promptLayer = (s: string) => { let l = prompts.get(s); if (!l) prompts.set(s, (l = layer(T.text(s, 72, 130, { align: 'center' }), 'value'))); return l }
@@ -346,7 +346,7 @@ export const mirrorConduct: WidgetPreset = {
       layer(T.dots(stirred, 1.5), 'value'),
       // the pointer ring, only inside the field's rows: clear of the WAVE / PINCH line and the bottom plate (#242)
       ...(p && p.y - ringR(p.down) >= FIELD.y0 - 4 && p.y + ringR(p.down) <= FIELD.y1 + 4 ? [layer(T.dotRing(p.x, p.y, ringR(p.down), { spacing: 3, size: 1 }), p.down ? 'value' : 'idle')] : []),
-      ...(on && hs === 2 ? liveTag(mode === 'HAND' ? 'HAND' : 'LIVE') : [layer(T.text(mode, 143, 1, { align: 'right' }), 'mid')]),
+      ...(on && hs === 2 ? liveTag(mode === 'HAND' ? 'HAND' : 'LIVE') : [asLabel(layer(T.text(mode, 143, 1, { align: 'right' }), 'mid'))]),
       ...(pulse ? [cta(status)] : []),
       PRIVACY,
     ]

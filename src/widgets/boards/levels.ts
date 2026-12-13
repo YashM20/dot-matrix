@@ -18,20 +18,16 @@ import { TILE, baked, layer, layoutFor, tileStyle, type LatticeField, type Widge
 import { SHIP } from '../sprites'
 import { lvCrest } from './levels-crest'
 import { lvLock } from './levels-hud'
+import { lift, scene, score, title, valued } from './levels-kit'
+import { lvLander } from './levels-lander'
+import { lvStack } from './levels-stack'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
 type V3 = [number, number, number]
 const N = TILE.cols - 1
 const frac = (x: number) => x - Math.floor(x)
-/**
- * Scene value → dot value. A scene dot's size *and* opacity follow its value, so mid greys read far
- * darker than their number; lift the mids and keep the voids (seams, mortar) void.
- */
-export const lift = (v: number) => (v < .1 ? v * .4 : v ** .6)
-/** Procedural scenes: continuous dot size is the luminance (the level-03 precedent, MASTER-PLAN §11.2). */
-const sceneStyle = { ...tileStyle, sizeMin: 0, sizeMax: 1, quantizeSteps: 0 }
-const scene = { group: 'scatter', chrome: 'dots', bleed: true, label: '', grid: TILE, style: sceneStyle } as const
+export { lift }
 
 /** A field written in card cells (x,y ∈ 0..143). */
 const cells = (f: (x: number, y: number) => number): Field => (u, v) => f(u * N, v * N)
@@ -40,27 +36,7 @@ const onLattice = (k: number, ox: number, oy: number, f: (c: number, r: number) 
   const g = latticeGrid(TILE, k, [ox, oy])
   return { field: (u, v) => f(Math.round(u * (g.cols - 1)), Math.round(v * (g.rows - 1))), lattice: k, origin: [ox, oy] }
 }
-const keyOf = (x: number, y: number) => Math.round(x * 100) * 1e5 + Math.round(y * 100)
-/** Dot sites that each carry their own value (stars, flames, motes): `[x, y, value]` in card cells. */
-const valued = (pts: V3[], size: number): LatticeField => {
-  const m = new Map<number, number>()
-  for (const [x, y, v] of pts) { const k = keyOf(x, y); if (!((m.get(k) ?? -1) >= v)) m.set(k, v) }
-  const field: Field = (u, v) => {
-    const x = u * N, y = v * N, hit = m.get(keyOf(x, y))
-    if (hit !== undefined) return hit
-    // off-site reads (thumbnails): the brightest site within a cell
-    let best = 0
-    for (const [sx, sy, sv] of pts) if (Math.abs(sx - x) <= 1 && Math.abs(sy - y) <= 1 && sv > best) best = sv
-    return best
-  }
-  return { field, sites: pts.map(([x, y]) => [x, y] as Pt), size }
-}
 const sprite = (rows: string[], k: number, x: number, y: number): LatticeField => { const g = T.lattice(k, x, y); return g.at(g.sprite(rows, 0, 0)) }
-
-// ── shared chrome: level name top-left, the running score top-right (both 1-tier, in-scene) ────
-const LABEL = .92
-const title = (s: string) => layer(T.big(s, 5, 5, { lattice: LABEL }), 'idle')
-const score = (s: string) => layer(T.big(s, 139, 5, { lattice: LABEL, align: 'right' }), 'idle')
 
 // ── ray-plane hall: the engine's scene3d (`src/engine/scene`) ─────────────────────────────────
 const FLOOR = HALL_FLOOR, CEIL = HALL_CEIL
@@ -80,9 +56,102 @@ const torches = (s: number, t: number) => {
 }
 /** HALL1's hits and fog per card cell: the walk only shifts `zw`, so a frame only re-lights them. */
 const HALL1_AT = hallCells(HALL1, TILE.cols, TILE.rows, 1.2)
+interface Hall1Grid {
+  s: Int8Array; x: Float64Array; y: Float64Array; z: Float64Array; fog: Float64Array
+  thr1: Float64Array; thr2: Float64Array; course: Int32Array
+}
+let hall1Grid: Hall1Grid | undefined
+function getHall1Grid(): Hall1Grid {
+  if (hall1Grid) return hall1Grid
+  const cols = TILE.cols, rows = TILE.rows, total = cols * rows
+  const s = new Int8Array(total), x = new Float64Array(total), y = new Float64Array(total), z = new Float64Array(total)
+  const fg = new Float64Array(total), thr1 = new Float64Array(total), thr2 = new Float64Array(total), course = new Int32Array(total)
+  for (let r = 0; r < rows; r++) {
+    const py = (r / N) * N
+    for (let c = 0; c < cols; c++) {
+      const px = (c / N) * N, i = r * cols + c
+      const at = HALL1_AT.at(px, py), h = at < 0 ? cast(HALL1, px, py) : HALL1_AT.hit[at]
+      if (!h) { s[i] = -1; continue }
+      x[i] = h.x; y[i] = h.y; z[i] = h.z; fg[i] = at < 0 ? fog(h.z, HALL1.far, 1.2) : HALL1_AT.fog[at]
+      if (h.s === FLOOR) {
+        s[i] = FLOOR; thr1[i] = Math.max(.05, h.fz * .8); thr2[i] = Math.max(.08, (h.fp / .55) * .8)
+      } else if (h.s === CEIL) {
+        s[i] = CEIL; thr1[i] = Math.max(.3, h.fz * .8)
+      } else {
+        const yOff = h.y + 1.15
+        if (seam(yOff, .43, .05, h.fp)) { s[i] = -2; continue }
+        s[i] = h.s; course[i] = Math.floor(yOff / .43); thr1[i] = Math.max(.06, (h.fz / .9) * .8)
+      }
+    }
+  }
+  return (hall1Grid = { s, x, y, z, fog: fg, thr1, thr2, course })
+}
+const HALL1_BUF = new Float64Array(TILE.cols * TILE.rows)
+const HALL1_CELLS = { cols: TILE.cols, rows: TILE.rows, data: HALL1_BUF }
+let hall1BufT = NaN
+function fillHall1(t: number): void {
+  const g = getHall1Grid(), s = t * .8, lights = torches(s, t), nl = lights.length
+  // the torches' x, z and intensity (their y is the same -.2 for all, folded into each surface's ay²)
+  const L = new Float64Array(nl * 3)
+  for (let k = 0; k < nl; k++) { L[k * 3] = lights[k].p[0]; L[k * 3 + 1] = lights[k].p[2]; L[k * 3 + 2] = lights[k].i }
+  // `lamp` on a hall hit: Lambert term over d (a constant on the floor and ceiling, ±dx on a wall), soft falloff over 1.7
+  const lit = (hx: number, hz: number, ay2: number, dot: number, wall: number) => {
+    let light = .06
+    for (let k = 0; k < nl * 3; k += 3) {
+      const dx = L[k] - hx, dz = L[k + 1] - hz, d = Math.sqrt(dx * dx + ay2 + dz * dz), q = d / 1.7
+      light += (L[k + 2] * ((wall ? wall * dx : dot) / d)) / (1 + q * q)
+    }
+    return light
+  }
+  const cols = TILE.cols, rows = TILE.rows
+  const gs = g.s, gx = g.x, gy = g.y, gz = g.z, gf = g.fog, gt1 = g.thr1, gt2 = g.thr2, gc = g.course
+  // neighbouring cells on one brick share its albedo hash
+  let lastBc = 0x7fffffff, lastBr = 0x7fffffff, lastBs = -1, lastAlb = 0
+  for (let r = 0; r < rows; r++) {
+    const hud = r < 13 ? .35 : 1, base = r * cols
+    for (let c = 0; c < cols; c++) {
+      const i = base + c, surf = gs[i]
+      if (surf < 0) { HALL1_BUF[i] = surf === -2 ? .03 : 0; continue }
+      const hx = gx[i], hz = gz[i], zw = hz + s
+      let v: number
+      if (surf === FLOOR) {
+        const zf = zw / .7
+        if ((zf - Math.floor(zf)) * .7 < gt1[i]) { HALL1_BUF[i] = .03; continue }
+        const row = Math.floor(zf), col = hx / .55 + (row % 2) * .5
+        if (col - Math.floor(col) < gt2[i]) { HALL1_BUF[i] = .03; continue }
+        const bc = Math.floor(col)
+        if (bc !== lastBc || row !== lastBr || lastBs !== FLOOR) { lastBc = bc; lastBr = row; lastBs = FLOOR; lastAlb = .5 + .25 * hash01(bc * 7 + 3, row) }
+        // floor normal (0, -1, 0): ay = -.2 - 1
+        v = lastAlb * lit(hx, hz, 1.44, 1.2, 0) * gf[i]
+      } else if (surf === CEIL) {
+        const zf = zw / 1.6
+        if ((zf - Math.floor(zf)) * 1.6 >= gt1[i]) { HALL1_BUF[i] = .025; continue }
+        // ceiling normal (0, 1, 0): ay = -.2 + 1.15
+        v = .7 * lit(hx, hz, .9025, .95, 0) * gf[i]
+      } else {
+        const crs = gc[i], along = zw / .9 + (crs % 2) * .5
+        if (along - Math.floor(along) < gt1[i]) { HALL1_BUF[i] = .03; continue }
+        const ba = Math.floor(along)
+        if (ba !== lastBc || crs !== lastBr || lastBs !== surf) { lastBc = ba; lastBr = crs; lastBs = surf; lastAlb = .55 + .35 * hash01(crs * 31 + ba, surf) }
+        // wall normal: WALL_L (+1, 0, 0) at x = -1.1, WALL_R (-1, 0, 0) at x = +1.1
+        const ay = -.2 - gy[i]
+        v = lastAlb * lit(hx, hz, ay * ay, 0, surf === 2 ? 1 : -1) * gf[i]
+      }
+      HALL1_BUF[i] = (v < .95 ? v : .95) * hud
+    }
+  }
+  hall1BufT = t
+}
 const hall1 = (t: number): Field => {
-  const s = t * .8, lights = torches(s, t)
-  return cells((px, py) => {
+  const s = t * .8
+  let lights: { p: V3; i: number }[] | undefined
+  const f: Field = (u, v) => {
+    const px = u * N, py = v * N
+    const c = Math.round(px), r = Math.round(py)
+    if (c >= 0 && r >= 0 && c < TILE.cols && r < TILE.rows && Math.abs(px - c) < 1e-9 && Math.abs(py - r) < 1e-9) {
+      if (hall1BufT !== t) fillHall1(t)
+      return HALL1_BUF[r * TILE.cols + c]
+    }
     const at = HALL1_AT.at(px, py), h = at < 0 ? cast(HALL1, px, py) : HALL1_AT.hit[at]
     if (!h) return 0
     const zw = h.z + s
@@ -99,11 +168,13 @@ const hall1 = (t: number): Field => {
       if (seam(h.y + 1.15, .43, .05, h.fp) || seam(along, 1, .06, h.fz / .9)) return .03
       alb = .55 + .35 * hash01(course * 31 + Math.floor(along), h.s)
     }
+    lights ??= torches(s, t)
     let light = .06
     for (let k = 0; k < lights.length; k++) light += lamp(h, lights[k].p, 1.7, lights[k].i)
-    // the HUD strip stays dim so the label and score read over the ceiling
     return Math.min(.95, alb * light * (at < 0 ? fog(h.z, HALL1.far, 1.2) : HALL1_AT.fog[at])) * (py < 13 ? .35 : 1)
-  })
+  }
+  Object.defineProperty(f, 'cells', { get: () => { if (hall1BufT !== t) fillHall1(t); return HALL1_CELLS } })
+  return f
 }
 const flames = (t: number) => torches(t * .8, t).flatMap(({ p }): V3[] => {
   // the flame sits on the wall; its light (above) hangs a little in front of it
@@ -567,5 +638,5 @@ export const lvScores: WidgetPreset = {
   },
 }
 
-// CREST (#311) is a second game, playable on its card: after HIVE's screens
-export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores, lvCrest, lvLock]
+// CREST (#311), LOCK-ON (#462), STACK and LANDER (#653) are games of their own, playable on their cards: after HIVE's screens
+export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores, lvCrest, lvLock, lvStack, lvLander]

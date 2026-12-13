@@ -9,10 +9,11 @@ import type { Control } from '../../engine/context'
 import { clamp } from '../../engine/math'
 import type { Layer, Tone } from '../../engine/types'
 import { TAU, TILE, dim, layer, layoutFor, tileCircleStyle, type LatticeField, type WidgetContext, type WidgetPreset } from '../types'
-import { OUTLINE, PRESS, at, circle, dimmed, glow, marching, rr, rrect, stadium, states, ui } from './components-kit'
+import { OUTLINE, PRESS, at, circle, clear, dimmed, glow, marching, onCard, rr, rrect, stadium, states, ui } from './components-kit'
 import { scrubber, switchTrack, type SwitchSpec } from '../dot-controls'
 import { dialArc, polar } from '../dials'
 import { divider } from '../captions'
+import { pickerCards } from './components-pickers'
 // the primitives live in components-kit.ts; other boards import them from there
 export { OUTLINE, PRESS, at, circle, dimmed, glow, marching, rr, rrect, stadium, states, ui, type Shape, type UiState } from './components-kit'
 
@@ -122,7 +123,8 @@ export const iconButtonCard: WidgetPreset = {
       layer(at(T.dots(heart(b, y, .58, 2), 1.2), v('like'))),
       ...(liked ? [layer(at(T.dots(heartFill(b, y), 1.2), v('like')))] : []),
       layer(at(T.dots([[c - 6, y], [c, y], [c + 6, y]], 3.4), v('more'))),
-      ...(['add', 'like', 'more'] as const).flatMap((k, i) => states(ui(ctx, k), ctx.t, circle(BTN.xs[i], y, BTN.r), circle(BTN.xs[i], y, BTN.r), 3)),
+      // the outer buttons sit 3 cells from the edge: their glow drops the sites the card would cut (#736)
+      ...(['add', 'like', 'more'] as const).flatMap((k, i) => states(ui(ctx, k), ctx.t, clear(circle(BTN.xs[i], y, BTN.r), onCard), circle(BTN.xs[i], y, BTN.r), 3)),
     ]
   },
 }
@@ -246,7 +248,7 @@ export const stepperCard: WidgetPreset = {
       return [
         layer(at(T.dotRing(x, y, r, { spacing: 2.6, size: 1.3 }), v), tone),
         layer(at(cross(x, y, 7.8, i === 1), v), tone),
-        ...(s.hover && over(i) ? glow(circle(x, y, r)) : []),
+        ...(s.hover && over(i) ? glow(clear(circle(x, y, r), onCard)) : []),
       ]
     }
     return [
@@ -343,13 +345,14 @@ export const progressCard: WidgetPreset = {
     const span = PROG.x1 - PROG.x0, big = { lattice: 2.5, smooth: true }, pctOpts = { lattice: 1.6 }
     const hw = T.bigSize(String(pct), big)[0], pw = T.bigSize('%', pctOpts)[0], left = 72 - (hw + 3 + pw) / 2, pv = s.pressed ? PRESS : 1
     const bar = rr(PROG.x0 - 3, PROG.y - 3, span + 6, 6, 3)
+    // the bar runs to 3 cells from each edge: its glow drops the sites the card would cut (#736)
     return [
       layer(T.big(String(pct), left, PROG.top, big), 'value'),
       layer(T.heroUnit(String(pct), '%', left, PROG.top, big, pctOpts), 'idle'),
       ...scrubber(PROG, v, ['value', 'faint', 'active'], pv),
       layer(T.text('SYNC', PROG.x0, PROG.y + 12), 'idle'),
       layer(T.text(`${(PROG.total * v).toFixed(1)}/${PROG.total} GB`, PROG.x1, PROG.y + 12, { align: 'right' }), 'mid'),
-      ...states(s, ctx.t, bar, bar, 5),
+      ...states(s, ctx.t, clear(bar, onCard), bar, 5),
     ]
   },
 }
@@ -387,7 +390,7 @@ export const loadersCard: WidgetPreset = {
     return [
       ...(s.pressed ? all.map(l => ({ ...l, field: dim(l.field, PRESS) })) : all),
       ...LOAD.names.map((name, i) => layer(T.text(name, LOAD.xs[i], y + 32, { align: 'center' }), 'mid')),
-      ...states(s, ctx.t, area, area, 0),
+      ...states(s, ctx.t, clear(area, onCard), area, 0),
     ]
   },
 }
@@ -520,6 +523,6 @@ export const componentsBoard = [
   toggleCard, pillCard, sliderCard, iconButtonCard, statusDotCard,
   segmentedCard, steppedSliderCard, knobCard, stepperCard, checkCard,
   tabsCard, progressCard, loadersCard, keypadCard, textFieldCard,
-  chipsCard, toastCard,
+  chipsCard, toastCard, ...pickerCards,
 ]
 

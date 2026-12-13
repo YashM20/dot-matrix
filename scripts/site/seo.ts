@@ -6,9 +6,10 @@
  * 1. Crawlable roots: every board page, widget page, the home page, the blog and the lab get a static block inside
  *    their root `<div>` (`./seo-html.ts`): headings, blurbs and links. The app's `createRoot` replaces it on mount.
  *    Every post carries its whole text: a markdown post's, and the essay's from `src/essay/text.ts` (its page reads it too).
- * 2. JSON-LD: `WebSite` on the home page, a `CollectionPage` per board with its cards as `hasPart`. Widget, blog and
- *    lab pages already have theirs from postbuild.
- * 3. `dist/sitemap.xml` (home, boards, ABOUT, canonical widget slugs, blog, the lab while its flag is on, privacy, terms) and `dist/robots.txt`.
+ * 2. JSON-LD: `WebSite` on the home page, a `CollectionPage` per board with its cards as `hasPart` and per category
+ *    with its boards (#724), and a `BreadcrumbList` on category, board and card pages (`Matrix > UI KIT > Mosaic`).
+ *    Widget, blog and lab pages already have the rest of theirs from postbuild.
+ * 3. `dist/sitemap.xml` (home, categories, boards, ABOUT, canonical widget slugs, blog, the lab while its flag is on, privacy, terms) and `dist/robots.txt`.
  * 4. A `rel=canonical` and the OG and Twitter tags on the legal pages, which have none in their source.
  * 5. `dist/404.html` (`./notfound.ts`): what Vercel serves for a path no file or rewrite matches.
  *
@@ -21,14 +22,17 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
+import { categories, categoryById, categoryOf } from '../../src/widgets/categories'
 import { boardBlurbs } from '../../src/widgets/blurbs'
-import { ABOUT_META, ABOUT_PATH, metaTags, SITE_DESCRIPTION, SITE_NAME, widgetTitle } from '../../src/site/meta'
+import { ABOUT_META, ABOUT_PATH, metaTags, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
+import { widgetTitle } from '../../src/site/widget-meta'
 import { POSTS, postPath } from '../../src/blog/posts'
 import { LAB } from '../../src/lab/experiments'
 import { flag } from '../../src/site/flags'
-import { aboutBody, blogIndexBody, boardBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
+import { aboutBody, blogIndexBody, boardBody, categoryBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
 import { notFoundPage } from './notfound'
 import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
+import { BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml } from './board-head-html'
 import { boards } from '../../src/widgets'
 
 const DIST = 'dist'
@@ -44,7 +48,7 @@ export interface SitemapEntry { path: string; lastmod?: string }
 /** Every page the sitemap lists, by path: one per canonical URL. */
 export function sitemapEntries(widgets: readonly WidgetRow[]): SitemapEntry[] {
   return [
-    { path: '/' }, ...boardIds.map(id => ({ path: `/${id}/` })), { path: ABOUT_PATH }, ...widgets.map(w => ({ path: w.url })),
+    { path: '/' }, ...categories.map(c => ({ path: `/${c.id}/` })), ...boardIds.map(id => ({ path: `/${id}/` })), { path: ABOUT_PATH }, ...widgets.map(w => ({ path: w.url })),
     { path: postPath(), lastmod: POSTS.map(p => p.date).sort().at(-1) }, ...POSTS.map(p => ({ path: postPath(p.slug), lastmod: p.date })),
     ...(flag('lab') ? [{ path: LAB.path }] : []), { path: '/privacy' }, { path: '/terms' },
   ]
@@ -85,6 +89,17 @@ export const crumbsLd = (...steps: [name: string, path: string][]): object => ({
   '@context': 'https://schema.org', '@type': 'BreadcrumbList',
   itemListElement: [[SITE_NAME, '/'] as [string, string], ...steps].map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: origin + path })),
 })
+/** The trail down to a board (#724): its category, then the board. */
+export const boardCrumbs = (id: string): [name: string, path: string][] => { const c = categoryOf(id); return [[c.label, `/${c.id}/`], [boardLabel(id), `/${id}/`]] }
+/** A category page's CollectionPage (#724): its boards as `hasPart`. */
+export function categoryLd(id: string): object {
+  const c = categoryById(id)!
+  return {
+    '@context': 'https://schema.org', '@type': 'CollectionPage', name: c.label, description: c.description, url: `${origin}/${c.id}/`,
+    image: `${origin}/og/${c.boards[0]}.png`, isPartOf: site,
+    hasPart: c.boards.map(b => ({ '@type': 'CollectionPage', name: boardManifest.find(x => x.id === b)!.title, description: boardBlurbs[b], url: `${origin}/${b}/` })),
+  }
+}
 export const aboutLd = (): object => ({ '@context': 'https://schema.org', '@type': 'AboutPage', name: ABOUT_META.title, description: ABOUT_META.description, url: origin + ABOUT_PATH, isPartOf: site })
 export const homeLd = (): object => ({ '@context': 'https://schema.org', ...site, description: SITE_DESCRIPTION, inLanguage: 'en' })
 
@@ -138,21 +153,31 @@ export function seo() {
   const fill = (file: string, rootId: string, body: string, head?: string[], tail?: string) => { if (edit(file, h => inject(h, rootId, body, head, tail))) pages++ }
 
   fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd())])
-  for (const id of boardIds) { const cards = cardsOf(id, widgets); fill(join(id, 'index.html'), 'root', boardBody(id, cards), [jsonLd(boardLd(id, cards))]) }
+  // a board page paints its blurb from the HTML on a phone (#644): the overlay, its rules and the same face and preload as a card page's rail
+  const fontHead = railFontHead()
+  const boardHead = [`<style>${BOARD_HEAD_CSS}</style><noscript><style>.${BOARD_HEAD}{display:none!important}</style></noscript>`, ...fontHead]
+  for (const c of categories) fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`]))])
+  for (const id of boardIds) {
+    const cards = cardsOf(id, widgets), head = boardHeadHtml(id), ld = [jsonLd(boardLd(id, cards)), jsonLd(crumbsLd(...boardCrumbs(id)))]
+    fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [...ld, ...boardHead, head.head] : ld, head?.body)
+  }
   fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
   // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
-  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...railFontHead()]
+  const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontHead]
   for (const w of widgets) {
-    const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd([boardLabel(w.board), `/${w.board}/`], [widgetTitle(w.name), w.url]))
+    const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd(...boardCrumbs(w.board), [widgetTitle(w.name), w.url]))
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
     const rail = preset && railHtml(w, preset, items)
     for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, rail ? [crumbs, ...railHead, rail.head] : [crumbs], rail?.body)
   }
   // blog.html is what `/blog/<anything>` falls back to: it carries the index, like postbuild's copy
   for (const file of ['blog.html', join('blog', 'index.html')]) fill(file, 'blog', blogIndexBody())
+  // a post paints its top (the hero, the essay's lede) before its chunks load (#644): the page's Oxanium file comes with
+  // the HTML, so that text paints in its own face and the post's text later lands in the same box
+  const fontPreload = fontHead.filter(tag => tag.startsWith('<link'))
   for (const p of POSTS) {
     const md = join('docs', 'blog', `${p.slug}.md`)
-    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)]))])
+    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)])), ...fontPreload])
   }
   for (const file of ['lab.html', join('lab', 'index.html')]) fill(file, 'lab', labBody())
 

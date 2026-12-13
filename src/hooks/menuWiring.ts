@@ -16,9 +16,11 @@ const EDGE = 8, GAP = 4
  * the page scrolls or resizes, and when the menu's own size changes. Returns the cleanup.
  */
 export function place(m: HTMLElement, b: HTMLElement): () => void {
+  let lastW = -1, lastH = -1
   const at = () => {
-    m.style.transform = 'none'
+    if (m.style.transform && m.style.transform !== 'none') m.style.transform = 'none'
     const o = m.getBoundingClientRect(), r = b.getBoundingClientRect()
+    lastW = o.width; lastH = o.height
     const x = Math.max(EDGE, Math.min(r.right - o.width, innerWidth - o.width - EDGE))
     let y = r.bottom + GAP
     if (y + o.height > innerHeight - EDGE && r.top - GAP - o.height >= EDGE) y = r.top - GAP - o.height
@@ -34,8 +36,12 @@ export function place(m: HTMLElement, b: HTMLElement): () => void {
   }
   addEventListener('resize', queue); addEventListener('scroll', queue, true)
   // the menu's own size can change after it opens (a font, a label): its callback runs after layout and before
-  // paint, so place right there and the frame paints placed (moving it changes no size, so this can't loop)
-  const ro = new ResizeObserver(at)
+  // paint, so place right there and the frame paints placed (skip the initial fire when size matches `at()`, #683)
+  const ro = new ResizeObserver(entries => {
+    const box = entries[0]?.borderBoxSize?.[0]
+    if (box && Math.abs(box.inlineSize - lastW) <= 0.5 && Math.abs(box.blockSize - lastH) <= 0.5) return
+    at()
+  })
   ro.observe(m)
   return () => { cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('resize', queue); removeEventListener('scroll', queue, true) }
 }
