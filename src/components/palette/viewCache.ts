@@ -47,15 +47,33 @@ export function warmDialogStyles() {
   box.className = 'pal'
   const field = document.createElement('div')
   field.className = 'pal-field'
+  const prompt = document.createElement('span')
+  prompt.className = 'pal-prompt'
+  prompt.textContent = 'Ctrl K'
   const input = document.createElement('input')
   input.className = 'pal-input'
+  const cancel = document.createElement('button')
+  cancel.className = 'pal-cancel'
+  cancel.textContent = 'CANCEL'
   const list = document.createElement('div')
   list.className = 'pal-list pal-list--growing'
+  const sec = document.createElement('div')
+  sec.className = 'pal-sec'
+  const palHead = document.createElement('div')
+  palHead.className = 'pal-head'
+  palHead.textContent = 'Boards'
   const item = document.createElement('div')
   item.className = 'pal-item pal-item--sel'
-  item.textContent = 'A'
-  field.append(input)
-  list.append(item)
+  const main = document.createElement('span')
+  main.className = 'pal-main'
+  const txt = document.createElement('span')
+  txt.className = 'pal-text'
+  txt.textContent = 'A'
+  main.append(txt)
+  item.append(main)
+  sec.append(palHead, item)
+  field.append(prompt, input, cancel)
+  list.append(sec)
   box.append(field, list)
   pal.append(box)
   const sheet = document.createElement('dialog')
