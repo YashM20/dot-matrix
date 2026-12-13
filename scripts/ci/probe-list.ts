@@ -92,6 +92,8 @@ export const PROBES: Probe[] = [
   { name: 'nav-hs', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets'] },
   { name: 'nav-tabs-phone', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-phone'] },
   { name: 'nav-back-all', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'back-all'] },
+  // #724: a category by keyboard, its chips, a board inside it, a card from it, and Back to the category
+  { name: 'nav-categories', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'categories'] },
 
   // essay (3 slices)
   { name: 'essay-desktop', group: 'essay', secs: 51, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },

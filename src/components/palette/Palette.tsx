@@ -2,7 +2,7 @@
  * ⌘K / Ctrl-K command palette: fuzzy search over actions, views, boards and cards. Keyboard-first
  * (↑ ↓ Home End, Enter runs, Esc closes) and an ARIA combobox: the input owns a listbox and points
  * at the highlighted option with `aria-activedescendant`, so focus never leaves the input. Rows sit under a heading per
- * group (Boards, Pages, Actions, Cards; ARIA groups named by it), each with one name, a quiet line for a board's blurb
+ * group (Categories, Boards, Pages, Actions, Cards; ARIA groups named by it), each with one name, a quiet line for a board's blurb
  * and quiet meta at the right (#682). The scrim is a modal
  * `<dialog>` (`useModal`, #352): the page behind is inert, and focus goes back to the opener on close. On phones it
  * is a sheet, and a history entry while open, so Back closes it (src/site/history.ts, #38).
@@ -105,7 +105,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
               <div className="pal-head" id={headId} aria-hidden="true">{PALETTE_GROUP_HEAD[group]}</div>
               <div role="group" aria-labelledby={headId}>
                 {rows.map(({ row: { item, hits }, i }) => {
-                  const id = optionId(i), blurb = item.board && blurbs?.[item.board]
+                  const id = optionId(i), blurb = item.blurb ?? (item.board && blurbs?.[item.board])
                   // the name is the option's text (no aria-labelledby, so axe's label-content-name-mismatch holds): the
                   // blurb, the meta and the key are hidden from it and describe the option instead
                   const more = [blurb && `${id}-b`, item.meta && `${id}-m`, item.hint && `${id}-k`].filter(Boolean).join(' ')

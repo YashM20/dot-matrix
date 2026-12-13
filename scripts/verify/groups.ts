@@ -123,6 +123,8 @@ export const groups: Group[] = [
   { name: 'theme', ms: 2500, run: async a => (await import('../site/theme')).themeChecks(a) },
   // UX U1, U3) board picker groups, labels and old paths; views and canonical URLs
   { name: 'ux', run: async a => (await import('./ux')).uxChecks(a) },
+  // the categories (#724): one list, every board in one, slugs that clash with nothing, old URLs still open
+  { name: 'categories', run: async a => (await import('./categories')).categoryChecks(a) },
   // credits live on each card's page: every card on a concept-credited board resolves to one
   { name: 'credits', run: async a => (await import('./credits')).creditChecks(a) },
   // card numbers (#383): every board runs 01..N from its order, none typed by hand

@@ -9,7 +9,7 @@
  */
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
-import { boardGroups, boardIds, boardLabel, resolveBoardId } from '../../widgets/manifest'
+import { boardIds, boardLabel, resolveBoardId, tourBoards } from '../../widgets/manifest'
 import { cardTag } from '../../widgets/fresh'
 
 export interface Row { slug: string; board: string; name: string; tags: readonly string[]; /** Lowercase search text: name, slug words, tags, board. */ hay: string }
@@ -35,7 +35,7 @@ export const ROWS: readonly Row[] = rowsAt()
 
 /**
  * ALL's opening order (#315): a first row of still, light cards (`STILL_LEAD`), then the quality-bar cards (LEVEL 03,
- * AFTERLIGHT), then the START HERE boards in picker order, then the components board, then every other card in catalog
+ * AFTERLIGHT), then the tour boards (`tourBoards`, the old START HERE tab) in order, then the components board, then every other card in catalog
  * (board) order. Stable: ties keep catalog order.
  *
  * The first row holds still and costs little to draw (each a few thousand dots at most, none `animated`), so the first
@@ -46,7 +46,7 @@ export const ROWS: readonly Row[] = rowsAt()
  */
 export const STILL_LEAD: readonly string[] = ['fitness-rings', 'codex-usage', 'home-clock', 'music']
 export const FEATURED: readonly string[] = [...STILL_LEAD, 'level-03', 'afterlight']
-const LEAD_BOARDS: readonly string[] = [...(boardGroups.find(g => g.id === 'start')?.boards ?? []), 'components']
+export const LEAD_BOARDS: readonly string[] = [...tourBoards, 'components']
 const rank = (r: Row) => { const f = FEATURED.indexOf(r.slug), b = LEAD_BOARDS.indexOf(r.board); return f >= 0 ? f : b >= 0 ? FEATURED.length + b : FEATURED.length + LEAD_BOARDS.length }
 export const ORDERED: readonly Row[] = ROWS.map((r, i) => [r, i] as const).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([r]) => r)
 
