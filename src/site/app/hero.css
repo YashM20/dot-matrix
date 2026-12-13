@@ -129,6 +129,13 @@
   font-weight: 500
 }
 
+/* below 1200 px keep the top bar's end column inside the 1100 px 3-column budget (header-steady.ts, #683) */
+@media (max-width: 1199px) {
+  .topbar-dock .dock-kbd {
+    display: none
+  }
+}
+
 /* its stand-in until the real dock arrives: it holds the dock's room, unseen, then steps out (App.tsx DockGhost) */
 .dock-ghost {
   visibility: hidden

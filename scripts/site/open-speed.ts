@@ -164,7 +164,7 @@ try {
   ]
   for (const [pageLabel, path, readyExpr, checkBudget] of [
     ['components', 'components/', `!!document.querySelector('.board-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, true],
-    ['home', '', `!!document.querySelector('.browse-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, false],
+    ['home', '', `!!document.querySelector('.browse-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, true],
   ] as const) {
     for (const rate of [1, 4] as const) {
       const limitMs = rate === 1 ? 10 : 16

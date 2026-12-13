@@ -190,7 +190,7 @@ try {
     // like any board since T4b took the widget registry off first load
     // A deferred chunk brings its own static imports (shared chunks named after a module: `text`, `ops`, `posts`, …),
     // so those count too when dist/ is here to read them from
-    const deferred = new RegExp(`^(sampleWorker|blurbs|CommandLayer|Palette|Shell|fuzzy|describe|BoardSheet|Sheet|SkinList|useSwipeDown|home|halftone|mask|Browse|names|catalog|${boardIds.join('|')})-`)
+    const deferred = new RegExp(`^(sampleWorker|blurbs|CommandLayer|Palette|HelpSheet|Shell|fuzzy|describe|BoardSheet|Sheet|SkinList|useSwipeDown|home|halftone|mask|Browse|names|catalog|${boardIds.join('|')})-`)
     const extraOf = (files: string[]) => {
       const allowed = staticClosure([...preload, ...files.filter(f => deferred.test(f))])
       return files.filter(f => !preload.has(f) && !deferred.test(f) && !allowed.has(f))

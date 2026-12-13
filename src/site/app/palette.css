@@ -14,6 +14,10 @@
 }
 
 .pal-dock button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-ctl);
@@ -22,6 +26,26 @@
   letter-spacing: var(--track-caps);
   padding: var(--space-1) var(--space-2);
   cursor: pointer
+}
+
+/* dotted command menu and keyboard help icons sit at 14 px so the 5x5 dot grid stays crisp (#683) */
+.pal-dock .dock-cmd .icon,
+.pal-dock .dock-help .icon {
+  width: 14px;
+  height: 14px
+}
+
+/* compact muted shortcut hint beside the command menu icon (Ctrl K / ⌘K) */
+.dock-kbd {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px dotted var(--line-hover);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  font: 500 var(--fs-tag-9)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-snug);
+  text-transform: none;
+  white-space: nowrap
 }
 
 .pal-dock button:hover,

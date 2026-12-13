@@ -6,7 +6,7 @@
  * fps meter and the boss fight. Every shortcut ignores keys typed into inputs and editors. X-ray (the keys, the dock
  * button, the TOOLS tile, the card's ⓘ and the inspector) only exists while the `xray` flag is on (src/site/flags.ts).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { scheduleIdle, warmComponent } from '../../hooks/warmComponent'
 import { prefetching } from '../../site/stale-deploy'
@@ -38,7 +38,7 @@ import { AnalyticsButton } from './analyticsUi'
 import { useTrackEvents } from './useTrackEvents'
 import { scrollBehavior, setReducedMotion } from '../../site/motion'
 import { forPlatform } from '../../site/keys'
-import { HelpIcon, SearchIcon } from '../icons'
+import { CommandMenuIcon, KeyboardHelpIcon } from '../icons'
 import { ProSwitch } from './ProSwitch'
 import type { WallStart } from '../wallpaper/WallpaperMaker'
 
@@ -56,9 +56,17 @@ const Shell = shellPanel.Component
 const HelpSheet = helpPanel.Component
 const WallpaperMaker = wallPanel.Component
 const warmPalette = () => { palettePanel.prefetch(); void warmPaletteItems() }
-const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette, onPointerDown: warmPalette }
+const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette }
 const warmHelp = helpPanel.prefetch
-const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp, onPointerDown: warmHelp }
+const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp }
+/** Opens a top-bar dialog on primary mouse pointerdown so release latency stays off the open path; touch and keyboard use click (#683). */
+const openOnDown = (warm: () => void, open: () => void) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+  warm()
+  if (e.pointerType !== 'mouse' || e.button !== 0) return
+  e.preventDefault()
+  e.currentTarget.focus({ preventScroll: true })
+  open()
+}
 
 const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
 const editable = (t: EventTarget | null) => {
@@ -168,8 +176,10 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // track the hovered card in a ref so moving the pointer across cards never re-renders CommandLayer; snapshot it only when opening the palette
   const hoveredRef = useRef<string | undefined>(undefined)
   const [paletteHover, setPaletteHover] = useState<string | undefined>()
-  const openPalette = useCallback(() => { setPaletteHover(hoveredRef.current); setPalette(true) }, [])
-  const togglePalette = useCallback(() => { setPalette(p => { if (!p) setPaletteHover(hoveredRef.current); return !p }) }, [])
+  const openPalette = useCallback(() => { setHelp(false); setShell(false); setPaletteHover(hoveredRef.current); setPalette(true) }, [])
+  const openPaletteFromBar = useCallback(() => { setHelp(false); setShell(false); setPaletteHover(undefined); setPalette(true) }, [])
+  const openHelp = useCallback(() => { setPalette(false); setShell(false); setHelp(true) }, [])
+  const togglePalette = useCallback(() => { setHelp(false); setPalette(p => { if (!p) setPaletteHover(hoveredRef.current); return !p }) }, [])
   const [wall, setWall] = useState<WallStart | null>(null)
   const anyXray = useXR(s => s.global || s.on.size > 0), frozen = useXR(s => s.frozen), fpsHud = useXR(s => s.fpsHud), note = useXR(s => s.toast)
   const xray = useFlag('xray')
@@ -180,9 +190,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   // the header's dotted pills: their ring code loads with this layer, not on first load (src/components/dotRing.ts)
   useEffect(ringHeader, [])
 
-  // the layer itself mounts once the page is idle: stagger palette chunk, sliced palette index and shell chunk across
-  // separate idle callbacks so evaluation never piles into a long task at 4× CPU; intent warms the palette sooner.
-  // Help loads on intent only (pointerenter, focus or pointerdown on its button, no 60 ms dwell, #683).
+  // the layer itself mounts once the page is idle: stagger palette chunk, sliced palette index, help sheet chunk and
+  // shell chunk across separate idle callbacks so evaluation never piles into a long task at 4x CPU; intent warms sooner (#683).
   useEffect(() => {
     let live = true
     let cancel = scheduleIdle(() => {
@@ -191,7 +200,12 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
         cancel = scheduleIdle(() => {
           void warmPaletteItems().then(() => {
             if (!live) return
-            cancel = scheduleIdle(shellPanel.prefetch, 2500)
+            cancel = scheduleIdle(() => {
+              void prefetching(helpPanel.warm).then(() => {
+                if (!live) return
+                cancel = scheduleIdle(shellPanel.prefetch, 2500)
+              }, () => {})
+            }, 2000)
           })
         }, 2000)
       }, () => {})
@@ -345,7 +359,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       if (konami === KONAMI.length) { konami = 0; api.boss(); return }
       if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); setShell(false); togglePalette(); return }
       if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return
-      const overlayOpen = document.querySelector('.pal-backdrop, .pal-shell, .pal-boss')
+      const overlayOpen = document.querySelector('.pal-backdrop, .pal-shell, .pal-boss, .help-sheet')
       if (k === '`' && !overlayOpen) { e.preventDefault(); setShell(true); return }
       if (overlayOpen) return
       if (k === '?') { e.preventDefault(); setHelp(true); return }
@@ -384,14 +398,15 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); window.removeEventListener('blur', onBlur); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerover', onHover) }
   }, [api, togglePalette])
 
+  const modK = forPlatform('Ctrl K')
   return <>
     {xray && anyXray && Inspector && <Inspector onRemix={(id, data) => api.remix(id, data)} onStudio={id => api.studio(id)} onCopyLink={id => void api.copyLink(id)} />}
     <TimeMachine />
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
-      <button {...PALETTE_WARM} onClick={openPalette} data-tip="Command palette" data-kbd={forPlatform('Ctrl K')} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark"><SearchIcon /></span></button>
-      <button type="button" className="dock-help" {...HELP_WARM} onClick={() => setHelp(true)} data-tip="Keys and Pro" data-kbd="?" aria-label="Help: keys, links and the Pro switch" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark"><HelpIcon /></span></button>
+      <button type="button" className="dock-cmd" {...PALETTE_WARM} onPointerDown={openOnDown(warmPalette, openPaletteFromBar)} onClick={openPaletteFromBar} data-tip="Command menu" data-kbd={modK} aria-label="Command menu" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark" aria-hidden="true"><CommandMenuIcon /></span><kbd className="dock-kbd" aria-hidden="true">{modK}</kbd></button>
+      <button type="button" className="dock-help" {...HELP_WARM} onPointerDown={openOnDown(warmHelp, openHelp)} onClick={openHelp} data-tip="Keyboard & command help" data-kbd="?" aria-label="Keyboard and command help" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark" aria-hidden="true"><KeyboardHelpIcon /></span></button>
     </div>)}
     {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={() => setHelp(true)} />}
     {fpsHud && <FpsHud />}

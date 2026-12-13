@@ -19,7 +19,9 @@ function setBarsUnder(on: boolean) {
   }
 }
 
-export function useModal(onClose: () => void) {
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+export function useModal(onClose: () => void, { modal = true }: { modal?: boolean } = {}) {
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
@@ -28,18 +30,44 @@ export function useModal(onClose: () => void) {
     if (!d) return
     const opener = document.activeElement as HTMLElement | null
     const dimBars = d.classList.contains('sheet') || d.classList.contains('pal-backdrop')
-    if (dimBars) setBarsUnder(true)
-    if (!d.open) d.showModal()
-    d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
-    const cancel = (e: Event) => { e.preventDefault(); close.current() }
-    d.addEventListener('cancel', cancel)
+    let barsDimmed = false, barsRaf = 0
+    if (dimBars) {
+      if (modal) { setBarsUnder(true); barsDimmed = true }
+      else barsRaf = requestAnimationFrame(() => { barsRaf = 0; setBarsUnder(true); barsDimmed = true })
+    }
+    if (modal) {
+      if (!d.open) d.showModal()
+      d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
+      const cancel = (e: Event) => { e.preventDefault(); close.current() }
+      d.addEventListener('cancel', cancel)
+      return () => {
+        d.removeEventListener('cancel', cancel)
+        if (d.open) d.close()
+        if (barsDimmed) setBarsUnder(false)
+        opener?.focus?.({ preventScroll: true })
+      }
+    }
+    // Non-modal open dialog with aria-modal and a Tab focus trap: skips showModal()'s full-document inert restyle (#683)
+    const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
+    target?.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      if (e.key === 'Escape') { e.preventDefault(); close.current(); return }
+      if (e.key !== 'Tab') return
+      const list = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => el.offsetParent !== null)
+      if (!list.length) { e.preventDefault(); return }
+      const first = list[0], last = list[list.length - 1], cur = document.activeElement as HTMLElement | null
+      if (e.shiftKey) { if (!cur || cur === first || !d.contains(cur)) { e.preventDefault(); last.focus({ preventScroll: true }) } }
+      else if (!cur || cur === last || !d.contains(cur)) { e.preventDefault(); first.focus({ preventScroll: true }) }
+    }
+    window.addEventListener('keydown', onKey)
     return () => {
-      d.removeEventListener('cancel', cancel)
-      if (d.open) d.close()
-      if (dimBars) setBarsUnder(false)
+      if (barsRaf) cancelAnimationFrame(barsRaf)
+      window.removeEventListener('keydown', onKey)
+      if (barsDimmed) setBarsUnder(false)
       opener?.focus?.({ preventScroll: true })
     }
-  }, [])
+  }, [modal])
   return ref
 }
 

@@ -9,7 +9,7 @@
  */
 import { startTransition, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import { byGroup, rank } from './fuzzy'
-import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi } from './api'
+import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi, type PaletteItem } from './api'
 import { useBlurbs } from '../useBlurbs'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
@@ -33,32 +33,46 @@ function Highlight({ text, hits }: { text: string; hits: number[] }): ReactNode 
 const coarse = () => window.matchMedia('(pointer: coarse)').matches
 /** Where the palette is a bottom sheet (src/site/mobile/phone.css). */
 const PHONE = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)'
-/** Rows rendered on the first open frame: more than fills the 420 px list box (~12 rows), rest fill on the next frame (#683). */
-const INITIAL_ROWS = 16
+/** Rows rendered on the first open frame: fills the 420 px list box and clears the >10 check; rest mount across rAF slices (#683). */
+const INITIAL_ROWS = 11
+const MID_ROWS = 35
+const MAX_ROWS = 60
+
+type GroupedRow = ReturnType<typeof byGroup<ReturnType<typeof rank<PaletteItem>>[number]>>[number]
+const emptyCache = new WeakMap<PaletteItem[], GroupedRow[]>()
+const emptyResults = (items: PaletteItem[]): GroupedRow[] => {
+  let out = emptyCache.get(items)
+  if (!out) { out = byGroup(rank(items, '', MAX_ROWS)); emptyCache.set(items, out) }
+  return out
+}
 
 export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hoveredCard?: string; onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
-  const [expanded, setExpanded] = useState(false)
+  const [limit, setLimit] = useState(INITIAL_ROWS)
   const inputRef = useRef<HTMLInputElement>(null), listRef = useRef<HTMLDivElement>(null), palRef = useRef<HTMLDivElement>(null)
-  const dialog = useModal(onClose)
+  const dialog = useModal(onClose, { modal: false })
   useSwipeDown(palRef, onClose) // phones: the palette is a sheet
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => (window.matchMedia(PHONE).matches ? sheetEntry(() => close.current()) : undefined), [])
   useEffect(() => {
-    const id = requestAnimationFrame(() => startTransition(() => setExpanded(true)))
-    return () => cancelAnimationFrame(id)
+    let raf2 = 0
+    const raf1 = requestAnimationFrame(() => {
+      startTransition(() => setLimit(MID_ROWS))
+      raf2 = requestAnimationFrame(() => startTransition(() => setLimit(MAX_ROWS)))
+    })
+    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2) }
   }, [])
   const listId = useId(), base = useId()
   const [touch] = useState(coarse)
   // Pro switched in the help sheet or another tab: the open list follows
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => sortedPaletteItems(hoveredCard, pro), [hoveredCard, pro])
-  const results = useMemo(() => byGroup(rank(items, query, 60)), [items, query])
+  const results = useMemo(() => (query.trim() ? byGroup(rank(items, query, MAX_ROWS)) : emptyResults(items)), [items, query])
   const blurbs = useBlurbs()?.boardBlurbs as Record<string, string> | undefined
   const sel = Math.min(index, Math.max(0, results.length - 1))
-  const shown = expanded || query.length > 0 || sel >= INITIAL_ROWS ? results : results.slice(0, INITIAL_ROWS)
+  const shown = query.length > 0 || sel >= limit ? results : results.slice(0, limit)
   const optionId = (i: number) => `${base}-o${i}`
 
   // focus is placed by useModal via data-autofocus in its layout effect; skip scrollIntoView on initial mount (already at top)
@@ -88,7 +102,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
     if (last?.group === group) last.rows.push({ row, i }); else sections.push({ group, rows: [{ row, i }] })
   })
   return (
-    <dialog ref={dialog} className="pal-backdrop" aria-label="Command palette" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+    <dialog ref={dialog} open aria-modal="true" className="pal-backdrop" aria-label="Command menu" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={palRef} className="pal" tabIndex={-1} data-autofocus={touch ? '' : undefined}>
         <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
         <div className="pal-field">

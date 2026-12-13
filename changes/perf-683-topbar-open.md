@@ -1,0 +1,2 @@
+visitor: The top bar now uses dotted command menu and keyboard help icons with a Ctrl K shortcut hint, and both panels open straight away on press.
+engineering: Replaced top-bar search and help glyphs with dotted CommandMenuIcon and KeyboardHelpIcon plus a compact Ctrl K hint, moved HelpSheet idle warm-up and non-modal focus-trapped opening off the pointerdown path, and gated open latency in open-speed.ts (#683, #726).

@@ -292,7 +292,7 @@ async function desktop(withOnce = true) {
 
       await press(p, 'k', 2) // Ctrl
       await p.waitFor(`!!document.querySelector('.pal [role=combobox]') && document.activeElement?.matches('.pal-input')`, 20000) // the first Ctrl-K loads the command layer
-      check(`palette: Ctrl-K, focus in the field of a modal dialog:${mode}`, (await is(p, '.pal-input')) && (await p.js<boolean>(`!!document.querySelector('dialog.pal-backdrop:modal')`)), await active(p))
+      check(`palette: Ctrl-K, focus in the field of a modal dialog:${mode}`, (await is(p, '.pal-input')) && (await p.js<boolean>(`!!document.querySelector('dialog.pal-backdrop:is(:modal, [open][aria-modal="true"])')`)), await active(p))
       await press(p, 'Escape')
       await sleep(200)
       check(`palette: Escape back:${mode}`, !(await p.js<boolean>(`!!document.querySelector('.pal')`)) && (await is(p, '.theme-menu-btn')), await active(p))
@@ -387,7 +387,7 @@ async function phone() {
     const SHEETS: [name: string, opener: string, open: string][] = [
       ['tools', '.tabbar button[aria-haspopup=dialog]', 'dialog.tools-sheet:modal'],
       ['boards', '.topbar-place', 'dialog.board-sheet:modal'],
-      ['search', '.topbar-search', 'dialog.pal-backdrop:modal'],
+      ['search', '.topbar-search', 'dialog.pal-backdrop:is(:modal, [open][aria-modal="true"])'],
     ]
     for (const [name, opener, open] of SHEETS) {
       await load(p, base, ALL_READY)
