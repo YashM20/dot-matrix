@@ -6,7 +6,8 @@
  * the native range thumbs of card controls, and the index shows every post's card as still PNGs of the recorded size,
  * drawn from the card's current golden (no live card on `/blog/`, #540), no two posts share a thumbnail, and the
  * faster-ci figures (#554) are wired and drawn inside their grids in glyphs the font has, wide and narrow (a phone's
- * layout) with no word over another, and hold their grid's ratio while they load. On its own:
+ * layout) with no word over another, and hold their grid's ratio while they load. A post's chunks load after its first
+ * paint, the essay waits on its own head with the lede, and post pages preload their font (#644). On its own:
  * `npx tsx scripts/verify/blog-posts.ts`.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -160,6 +161,13 @@ export function blogPostChecks(assert: Assert) {
   const noArt = ALL_POSTS.map(p => p.slug)
     .filter(s => !existsSync(`public/og/blog/${s}-social.png`) || !existsSync(`public/og/blog/${s}-hero.png`) || !alts[s]?.social || !alts[s]?.hero)
   assert('blog: every post, flagged ones too, has a social image and hero with alt text in public/og/blog (add the post to ART in scripts/og-blog.ts, then run it)', !noArt.length, noArt.join(', '))
+  // a post's top paints before its chunks run (#644): its body and board links load after the first paint, the essay's
+  // loading header is the essay's own head with the lede (its largest text on a phone), and the page preloads its font
+  const page = readFileSync('src/blog/Blog.tsx', 'utf8'), lazies = [...page.matchAll(/^const (EssayBody|DocBody|PostBoards) = .*$/gm)]
+  assert('blog: a post\'s body and board links start loading after its first paint (#644)', lazies.length === 3 && lazies.every(m => /afterFirstPaint\(\)\.then\(\(\) => import\(/.test(m[0])), lazies.map(m => m[1]).join(', '))
+  assert('blog: the essay waits on its own head with the lede, and draws the same head (#644)',
+    /<EssayHead top=\{top\} art=\{false\}>/.test(page) && /<EssayHead top=\{nav\}>/.test(readFileSync('src/essay/Essay.tsx', 'utf8')) && readFileSync('src/essay/EssayHead.tsx', 'utf8').includes('<p className="lede">{ESSAY_LEDE.text}</p>'))
+  assert('blog: every post page preloads its font with the HTML (#644)', /fill\(join\('blog', p\.slug, 'index\.html'\)[^\n]*\.\.\.fontPreload\]\)/.test(readFileSync('scripts/site/seo.ts', 'utf8')))
   const gated = POSTS.filter(p => p.flag && !flag(p.flag)).map(p => p.slug)
   assert(`blog: a post behind a flag that is off stays out of the list (MAKE is ${flag('make') ? 'on' : 'off'} here)`, !gated.length && POSTS.some(p => p.slug === 'make-your-first-card') === flag('make'), gated.join(', '))
 }

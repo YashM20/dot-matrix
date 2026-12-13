@@ -23,7 +23,11 @@ function wrap(text: string, max: number): string[] {
  * (static and sparse, so it lands on the SVG renderer). The section number is the one red element.
  * The real text sits in the heading for screen readers and search; the dots are presentational.
  */
-export function DotTitle({ text, num, level = 2, max = 22, smooth = false, id }: { text: string; num?: string; level?: 1 | 2; max?: number; smooth?: boolean; id?: string }) {
+export function DotTitle({ text, num, level = 2, max = 22, smooth = false, id, art = true }: {
+  text: string; num?: string; level?: 1 | 2; max?: number; smooth?: boolean; id?: string
+  /** False: only the title's box, its size held, with no dots (a post's top while its chunk loads, src/essay/EssayHead.tsx). */
+  art?: boolean
+}) {
   const lines = useMemo(() => wrap(text.toUpperCase(), max), [text, max])
   const { grid, layers } = useMemo(() => {
     const opts = { smooth }, [, h] = textSize('A', opts), lead = num ? textSize(`${num} `, opts)[0] + 1 : 0
@@ -52,7 +56,7 @@ export function DotTitle({ text, num, level = 2, max = 22, smooth = false, id }:
     <Tag ref={ref} className={`dot-title dot-title--${level}`} id={id}>
       <span className="sr-only">{num ? `${num}. ` : ''}{text}</span>
       <span className="dot-title-art" style={{ maxWidth: grid.cols * grid.pitch!, aspectRatio: `${grid.cols} / ${grid.rows}` }} aria-hidden="true">
-        {near && <DotCanvas layers={source} grid={grid} style={STYLE} theme={theme} renderer={level === 1 ? undefined : 'svg'} change={false} enter={level === 1 ? { delay: 150, mask: 'bayer', duration: 1100 } : undefined} />}
+        {art && near && <DotCanvas layers={source} grid={grid} style={STYLE} theme={theme} renderer={level === 1 ? undefined : 'svg'} change={false} enter={level === 1 ? { delay: 150, mask: 'bayer', duration: 1100 } : undefined} />}
       </span>
     </Tag>
   )

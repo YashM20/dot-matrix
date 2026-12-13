@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from 'react'
+import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { useRoving } from '../hooks/useRoving'
 import { boardLabel, nextBoard, prefetchBoard, type BoardId } from '../widgets/manifest'
 import { categories, categoryById, categoryOf } from '../widgets/categories'
@@ -33,13 +33,19 @@ export function BoardPicker({ board, all, category, onPick, onPickAll, onPickCat
     if (e.key === ' ' && (e.target as HTMLElement).getAttribute('role') === 'tab') { e.preventDefault(); (e.target as HTMLElement).click(); return }
     move(e)
   }
-  // phones: bring the open tab and board into the strips (a no-op where the rows wrap)
-  useEffect(() => {
+  // phones: bring the open tab and board into the strips (a no-op where the rows wrap). The first time, they jump into
+  // place before the first paint. A smooth scroll runs on the compositor, and Chrome stops looking for the page's
+  // largest paint at the first compositor scroll: on a page load that one often came before the first paint, so the
+  // page had no LCP until much later (#644). Later moves still slide.
+  const placed = useRef(false)
+  useLayoutEffect(() => {
+    const behavior: ScrollBehavior = placed.current ? scrollBehavior() : 'instant'
+    placed.current = true
     for (const el of root.current?.querySelectorAll<HTMLElement>('.selected') ?? []) {
       const strip = el.closest<HTMLElement>('.board-groups, .board-tabs')
       if (!strip) continue
       if (strip.scrollWidth <= strip.clientWidth) continue
-      strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: scrollBehavior() })
+      strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior })
     }
   }, [board, category, all])
   const tab = (id: string, on: boolean, page: boolean) => ({
