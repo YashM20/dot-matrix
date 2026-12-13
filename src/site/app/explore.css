@@ -98,13 +98,14 @@
   border-right: 1px solid var(--line)
 }
 
-/* the open section: a chip's size and type, no frame until it is pointed at or open (DISPLAY ▾'s manner) */
+/* the open section: a chip's size, frame and type, its name at full strength and a caret; the frame steps up when it
+   is pointed at or open */
 .board-section-btn {
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid transparent;
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: none;
   color: var(--value);

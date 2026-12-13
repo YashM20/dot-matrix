@@ -77,7 +77,7 @@
 
   /* a tap leaves no hover frame on the section (BoardPicker.tsx) */
   .board-section-btn:not([aria-expanded="true"]):hover:not(:focus-visible) {
-    border-color: transparent
+    border-color: var(--line)
   }
 }
 
