@@ -25,7 +25,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
-  scrollbar-width: none
+  scrollbar-width: none;
+  contain: layout style
 }
 
 .sheet::-webkit-scrollbar {

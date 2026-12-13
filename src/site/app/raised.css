@@ -4,17 +4,23 @@
    hairline. The site's menus, popovers and sheets are the solid popover below. */
 .ed-menu,
 .pal {
-  background: var(--glass);
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-raised)
+}
+
+/* glass blur applies to .ed-menu immediately and to .pal right after frame 1 paints so cold open skips blur shader setup (#683) */
+.ed-menu,
+.pal--glass {
+  background: var(--glass);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur)
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .ed-menu,
-  .pal {
+  .pal--glass {
     background: var(--raised)
   }
 }

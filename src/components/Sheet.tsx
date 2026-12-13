@@ -15,16 +15,21 @@ import { useModal } from './Modal'
  * closes it (src/site/history.ts, #38).
  */
 export function Sheet({ label, onClose, children, className = '', modal = true, opener, deferFocus = false, ready = true }: { label: string; onClose: () => void; children: ReactNode; className?: string; modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean; ready?: boolean }) {
-  // Defer scroll-lock measurement and root style updates until after the opening frame paints (#683).
-  useEffect(() => {
-    let unlock: (() => void) | undefined, timer = 0
-    const raf = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; unlock = lockScroll({ scrim: true }) }, 0) })
-    return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer); unlock?.() }
-  }, [])
   const ref = useModal(onClose, { modal, opener, deferFocus }), close = useRef(onClose), downOnScrim = useRef(false)
   const mountedReady = useRef(ready)
   useEffect(() => { close.current = onClose })
-  useEffect(() => sheetEntry(() => close.current()), [])
+  // Defer scroll-lock measurement, root style updates and history entry until after the opening frame paints (#683).
+  useEffect(() => {
+    let unlock: (() => void) | undefined, dropEntry: (() => void) | undefined, timer = 0
+    const raf = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        timer = 0
+        unlock = lockScroll({ scrim: true })
+        dropEntry = sheetEntry(() => close.current())
+      }, 0)
+    })
+    return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer); dropEntry?.(); unlock?.() }
+  }, [])
   useEffect(() => {
     const d = ref.current
     if (!d || !ready) return

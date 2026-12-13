@@ -35,18 +35,20 @@ const coarseMql = typeof window !== 'undefined' ? window.matchMedia('(pointer: c
 const coarse = () => coarseMql?.matches ?? false
 /** Where the palette is a bottom sheet (src/site/mobile/phone.css). */
 const phoneMql = typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px), (max-height: 500px) and (pointer: coarse)') : null
-/** Rows rendered on frame 1 so the open dialog paints under budget at 4x CPU; rest mount across rAF slices (#683). */
-const INITIAL_ROWS = 3
+/** Rows rendered on frame 1 so the open dialog paints under budget at 4x CPU; rest mount right after first paint (#683). */
+const INITIAL_ROWS = 1
 const MID_ROWS = 15
 const MAX_ROWS = PALETTE_MAX_ROWS
+const NO_REF = { current: null }
 
 export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose }: { api: CommandApi; hoveredCard?: string; opener?: HTMLElement | null; deferFocus?: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const [limit, setLimit] = useState(INITIAL_ROWS)
+  const [touch] = useState(coarse)
   const inputRef = useRef<HTMLInputElement>(null), listRef = useRef<HTMLDivElement>(null), palRef = useRef<HTMLDivElement>(null)
   const dialog = useModal(onClose, { modal: false, opener, deferFocus })
-  useSwipeDown(palRef, onClose) // phones: the palette is a sheet
+  useSwipeDown(touch ? palRef : NO_REF, onClose) // phones: the palette is a sheet
   const close = useRef(onClose)
   useEffect(() => { close.current = onClose })
   useEffect(() => (phoneMql?.matches ? sheetEntry(() => close.current()) : undefined), [])
@@ -62,7 +64,6 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
     return () => { cancelAnimationFrame(raf1); if (timer) window.clearTimeout(timer); cancelAnimationFrame(raf2) }
   }, [])
   const listId = useId(), base = useId()
-  const [touch] = useState(coarse)
   // Pro switched in the help sheet or another tab: the open list follows
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => sortedPaletteItems(hoveredCard, pro), [hoveredCard, pro])
@@ -100,7 +101,7 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
   })
   return (
     <dialog ref={dialog} open aria-modal="true" className="pal-backdrop" aria-label="Command menu" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div ref={palRef} className="pal" tabIndex={-1} data-autofocus={touch ? '' : undefined}>
+      <div ref={palRef} className={limit > INITIAL_ROWS ? 'pal pal--glass' : 'pal'} tabIndex={-1} data-autofocus={touch ? '' : undefined}>
         <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
         <div className="pal-field">
           <span className="pal-prompt" aria-hidden="true">{forPlatform('Ctrl K')}</span>

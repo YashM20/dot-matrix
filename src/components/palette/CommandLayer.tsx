@@ -6,7 +6,7 @@
  * fps meter and the boss fight. Every shortcut ignores keys typed into inputs and editors. X-ray (the keys, the dock
  * button, the TOOLS tile, the card's ⓘ and the inspector) only exists while the `xray` flag is on (src/site/flags.ts).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { scheduleIdle, warmComponent } from '../../hooks/warmComponent'
 import { prefetching } from '../../site/stale-deploy'
@@ -89,6 +89,7 @@ interface QuickController {
 let quickCtrl: QuickController | null = null
 /** Isolated host for command menu and help sheet so opening either never re-renders CommandLayer, TimeMachine or the dock portal (#683). */
 function QuickPanels({ api }: { api: CommandApi }) {
+  'use no memo'
   const [state, setState] = useState<QuickState>({ panel: null })
   useLayoutEffect(() => {
     const ctrl: QuickController = {
@@ -101,8 +102,12 @@ function QuickPanels({ api }: { api: CommandApi }) {
     return () => { if (quickCtrl === ctrl) quickCtrl = null }
   }, [])
   const close = useCallback(() => setState({ panel: null }), [])
-  if (state.panel === 'palette') return <Palette api={api} hoveredCard={state.hovered} opener={state.opener} deferFocus={state.deferFocus} onClose={close} />
-  if (state.panel === 'help') return <HelpSheet opener={state.opener} deferFocus={state.deferFocus} onClose={close} />
+  if (state.panel === 'palette') {
+    return createPortal(createElement(palettePanel.get() ?? Palette, { api, hoveredCard: state.hovered, opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
+  }
+  if (state.panel === 'help') {
+    return createPortal(createElement(helpPanel.get() ?? HelpSheet, { opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
+  }
   return null
 }
 
