@@ -382,7 +382,7 @@ export default function App() {
   </div>
   return <div className="shell" data-view={view}>
     <SkipLink />
-    <TopBar view={view} mode={mode} all={all} board={board} onView={setView} onBoards={() => setBoards(true)} />
+    <TopBar view={view} mode={mode} all={all} board={board} category={category} onView={setView} onBoards={() => setBoards(true)} />
     <main id="main" tabIndex={-1}>
     <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
     <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} category={category} mode={mode}
