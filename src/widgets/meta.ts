@@ -71,7 +71,7 @@ export interface WidgetMeta {
 /** The card strip's hint verb (same rule as `DotWidget`): what a visitor can do to the card, read off its controls. */
 export function hintVerb(p: Pick<WidgetPreset, 'media'>, cs: readonly Control[]): string {
   const has = (re: RegExp) => cs.some(c => re.test(c.key) || re.test(c.label))
-  return p.media === 'camera' || has(/^(cam|hand)$|camera/i) ? 'CAMERA' : has(/scratch/i) ? 'SCRATCH' : has(/^hold/i) ? 'HOLD'
+  return p.media === 'camera' || has(/^(cam|hand)$|camera/i) ? 'CAMERA' : cs.some(c => c.text) ? 'TYPE' : has(/scratch/i) ? 'SCRATCH' : has(/^hold/i) ? 'HOLD'
     : has(/^(mic|sound|audio)$/i) ? 'SOUND' : cs.some(c => /slider|knob|crank|xy/.test(c.kind)) || has(/^(grab|stir|throw|drag)/i) ? 'DRAG' : 'TAP'
 }
 
@@ -466,6 +466,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   // desk (#618): a printing calculator and a label maker, a demo of their own until the first press
   'desk-calc': ['An adding machine with a paper tape. Type a number and press + or -; TOTAL prints the sum in red and starts again.', 'calculator adding machine tape paper print sum keypad keyboard control animated'],
   'desk-label': ['A label maker that punches white letters into red tape. Turn the wheel to a letter and press PUNCH, or type a word.', 'label maker embossing tape wheel letters punch typing keyboard control animated'],
+  // desk (#673): a typewriter, a letter typed a line a loop until the first key
+  'desk-type': ['A typewriter. Type and each key swings its typebar up to strike the page; Enter or the end of a line rings the bell.', 'typewriter typing keys typebar carriage bell paper ribbon keyboard control animated'],
   // optics: a film camera viewfinder (#459), the focus drifts in until the first touch
   'optics-finder': ['A camera viewfinder. Drag or use the arrow keys until the split circle lines up; tap or Space fires the shutter.', 'camera viewfinder focus split prism lens halftone street photo animated control'],
   'arc-pinball': ['A pinball table. Hold the bottom right corner to pull the plunger, then tap either half of the card to flip.', 'game pinball flipper bumper plunger ball physics keyboard control animated'],

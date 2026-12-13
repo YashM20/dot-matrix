@@ -3,6 +3,7 @@ import { HIT_PAD, controlRange, keyValue, keyYOf, settle, touchIntent } from '..
 import { controlValueText } from '../engine/controlText'
 import type { Control, GridConfig } from '../engine'
 import type { ControlInput } from '../hooks/useControlInput'
+import { TypingField } from './TypingField'
 
 /**
  * Accessibility overlay (P2): one real, visually transparent element per control, placed over its
@@ -13,6 +14,8 @@ import type { ControlInput } from '../hooks/useControlInput'
  * because arrows change its value. Pointer input is handled by the card itself (`useControlInput`);
  * these elements ignore the pointer, except the aria-hidden hit pads, which only set `touch-action`: tap pads
  * `manipulation`, drag pads `pan-y` (`none` once the card is engaged; touch.css), so a vertical swipe scrolls the page.
+ * A typing surface (`Control.text`, #673) is a text field instead of a button (`./TypingField.tsx`), and its pad's
+ * click focuses it.
  */
 export function ControlOverlay({ controls: all, grid, data, input }: { controls: Control[]; grid: GridConfig; data: Record<string, number>; input: ControlInput }) {
   // a card from a link or a file is checked before it gets here; these caps keep a bad one from allocating a flood of elements
@@ -102,6 +105,12 @@ export function ControlOverlay({ controls: all, grid, data, input }: { controls:
     const box = place(c.box, grid), { min, max } = controlRange(c), on = val(c.key, c) >= (min + max) / 2
     switch (c.kind) {
       case 'button':
+        // a typing surface (#673): a text field that sends what is typed to `data[text]`; the card reads its presses as before
+        if (c.text) {
+          const text = c.text
+          return <TypingField key={c.key} ckey={c.key} label={c.label} style={box} tabIndex={c.key === stop ? 0 : -1} onFocus={onFocus(c.key)} onBlur={onBlur}
+            onRove={roveKeys(c.key)} onKeys={v => { input.focus(c.key, true); input.set({ [text]: v }) }} />
+        }
         return <button key={c.key} type="button" className="dot-a11y-ctl" style={box} aria-label={c.label} data-dot-focus={c.key} tabIndex={c.key === stop ? 0 : -1}
           onClick={() => input.press(c)} onFocus={onFocus(c.key)} onBlur={() => { input.press(c, 0); onBlur() }}
           onKeyDown={e => { if (!own(e)) return roveKeys(c.key)(e); e.preventDefault(); if (!e.repeat) input.press(c, 1) }}
@@ -143,8 +152,10 @@ export function ControlOverlay({ controls: all, grid, data, input }: { controls:
     <div className="dot-a11y" ref={root}>
       {controls.map(c => {
         const [col, row, w, h] = c.box
+        // a typing surface's pad focuses its field inside the click, so a tap on a phone opens the on-screen keyboard
+        const typing = c.text ? () => root.current?.querySelector<HTMLElement>(`input[data-dot-focus="${CSS.escape(c.key)}"]`)?.focus({ preventScroll: true }) : undefined
         return <div key={`hit:${c.key}`} className={`dot-a11y-hit dot-a11y-hit--${touchIntent(c)}`}
-          data-dot-hit={c.key} aria-hidden="true" style={place([col - HIT_PAD, row - HIT_PAD, w + 2 * HIT_PAD, h + 2 * HIT_PAD], grid, true)} />
+          data-dot-hit={c.key} aria-hidden="true" style={place([col - HIT_PAD, row - HIT_PAD, w + 2 * HIT_PAD, h + 2 * HIT_PAD], grid, true)} onClick={typing} />
       })}
       {controls.map(one)}
     </div>

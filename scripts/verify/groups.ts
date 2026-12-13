@@ -244,6 +244,8 @@ export const groups: Group[] = [
   { name: 'desk', timing: true, run: async a => (await import('../desk')).deskChecks(a) },
   // desk calculator and label maker (#618): sums on the tape, one press per tap, the wheel and PUNCH, typed words
   { name: 'desk-tools', timing: true, run: async a => (await import('../desk-tools')).deskToolChecks(a) },
+  // desk typewriter (#673): the key stream, strikes, Backspace over, Enter and the end of a line, pure draws, the still
+  { name: 'desk-type', timing: true, run: async a => (await import('../desk-type')).deskTypeChecks(a) },
   // optimal-transport dot migration (#668): exact and sliced pairing, frames, the MOTION voice note card
   { name: 'transport', timing: true, run: async a => (await import('../transport')).transportChecks(a) },
   // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion

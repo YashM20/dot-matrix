@@ -1215,7 +1215,8 @@ var catalog = [
   ["optics-finder", "3fvkdnj9", "optics"],
   ["desk-printer", "3ccm07tg", "desk"],
   ["desk-calc", "k66n6xhx", "desk"],
-  ["desk-label", "a2fsnyh0", "desk"]
+  ["desk-label", "a2fsnyh0", "desk"],
+  ["desk-type", "e9mc3h29", "desk"]
 ];
 
 // src/lib/likes/site.ts

@@ -59,6 +59,12 @@ export interface Control {
    * along it change the value. E.g. a row of split-flap modules.
    */
   group?: string
+  /**
+   * `button` only: a typing surface (#673). The host's element for it is a text field, so focus (Tab, or the card's own
+   * tap, which opens the on-screen keyboard on a phone) takes typed keys, and each one goes to `data[text]` (a data key
+   * of its own; `key` still reads presses). See `src/data/keystrokes.ts` for how the keys are written there.
+   */
+  text?: string
   /** Accessible name, e.g. "Volume". */
   label: string
   /**

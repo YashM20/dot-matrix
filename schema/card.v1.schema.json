@@ -1501,6 +1501,9 @@
     "group": {
      "$ref": "#/$defs/key"
     },
+    "text": {
+     "$ref": "#/$defs/key"
+    },
     "label": {
      "type": "string",
      "minLength": 1,

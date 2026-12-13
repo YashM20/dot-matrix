@@ -230,7 +230,7 @@ function rules(fail: Fail) {
   }
 
   const control = (c: unknown, path: string) => {
-    if (!obj(c, path, ['key', 'kind', 'box', 'min', 'max', 'step', 'orientation', 'keyY', 'options', 'optionLabels', 'perTurn', 'wrap', 'gesture', 'group', 'label'], ['key', 'kind', 'box', 'label'])) return
+    if (!obj(c, path, ['key', 'kind', 'box', 'min', 'max', 'step', 'orientation', 'keyY', 'options', 'optionLabels', 'perTurn', 'wrap', 'gesture', 'group', 'text', 'label'], ['key', 'kind', 'box', 'label'])) return
     if ('key' in c) str(c.key, `${path}.key`, { pattern: KEY })
     if ('kind' in c) oneOf(c.kind, `${path}.kind`, CONTROL_KINDS)
     if ('box' in c) tuple(c.box, `${path}.box`, 4)
@@ -243,6 +243,7 @@ function rules(fail: Fail) {
     if ('wrap' in c) bool(c.wrap, `${path}.wrap`)
     if ('gesture' in c) oneOf(c.gesture, `${path}.gesture`, ['surface'])
     if ('group' in c) str(c.group, `${path}.group`, { pattern: KEY })
+    if ('text' in c) str(c.text, `${path}.text`, { pattern: KEY })
     if ('label' in c) str(c.label, `${path}.label`, { min: 1, max: SPEC_LIMITS.text })
   }
   const transition = (x: unknown, path: string) => {

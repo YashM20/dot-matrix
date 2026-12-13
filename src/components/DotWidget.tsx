@@ -24,7 +24,7 @@ import { cardScheme } from '../site/theme/polarity'
 /** U2 header hint: what a visitor can do to the card, read off its controls (grey, never the accent). */
 function hintVerb(p: WidgetPreset, cs: Control[]) {
   const has = (re: RegExp) => cs.some(c => re.test(c.key) || re.test(c.label))
-  return p.media === 'camera' || has(/^(cam|hand)$|camera/i) ? 'CAMERA' : has(/scratch/i) ? 'SCRATCH' : has(/^hold/i) ? 'HOLD'
+  return p.media === 'camera' || has(/^(cam|hand)$|camera/i) ? 'CAMERA' : cs.some(c => c.text) ? 'TYPE' : has(/scratch/i) ? 'SCRATCH' : has(/^hold/i) ? 'HOLD'
     : has(/^(mic|sound|audio)$/i) ? 'SOUND' : cs.some(c => /slider|knob|crank|xy/.test(c.kind)) || has(/^(grab|stir|throw|drag)/i) ? 'DRAG' : 'TAP'
 }
 /** The same hint on touch, where a drag that has to go up or down starts with a hold (a vertical swipe scrolls the page). */
