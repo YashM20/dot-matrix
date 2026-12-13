@@ -17,8 +17,9 @@
  *  - #352, one check per behaviour: the palette and the shell are modal dialogs (the page behind is inert) that give
  *    focus back; DISPLAY ▾ opens on the current skin with ↓; a card row's MORE opens on its last item with ↑, points
  *    at its menu (`aria-controls`), moves by first letter and closes on a press outside; the widget page's MORE opens
- *    with ↓; the pill bar and the accent swatches jump with Home and End; the board groups are tabs whose arrows
- *    open a group and whose boards row is the labelled panel.
+ *    with ↓; the pill bar and the accent swatches jump with Home and End; EXPLORE's section menu opens on the open
+ *    section with ↓, a pick by ↓ and Enter swaps the boards (their group named for it) with focus back on the button, and
+ *    Escape closes it with focus back (#688).
  *  - `press` (#341, first mode only, in a second Chrome with a mouse): on the widget page a mouse press sinks MORE's
  *    one-button group to `--press-sink-fine`, a button among several (SVG) takes the press fill and doesn't sink, a held
  *    Space sinks nothing, and under reduced motion nothing sinks (`--press-sink` is 1 too).
@@ -35,6 +36,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 import { releases } from '../../src/changelog'
 
 const KNOWN: readonly string[] = []
@@ -311,14 +313,27 @@ async function desktop(withOnce = true) {
       await press(p, 'Escape')
       check(`display: ↓ opens on the current skin:${mode}`, skin && !(await p.js<boolean>(`!!document.querySelector('.skin-menu')`)) && (await is(p, '.skin-switch .skin-menu-btn')), await active(p))
 
-      // the board groups are tabs: → opens the next group (it takes focus and the one tab stop) and names the boards panel
-      const g0 = await p.js<string>(`document.querySelector('.board-group-tabs [role=tab][aria-selected=true]')?.id ?? ''`)
-      await p.js(`document.querySelector('.board-group-tabs [role=tab][aria-selected=true]')?.focus(); 1`)
-      await press(p, 'ArrowRight')
-      const groups = await p.js<{ tab: boolean; stop: boolean; panel: boolean }>(`(() => { const a = document.activeElement, panel = document.querySelector('.board-tabs[role=tabpanel]')
-        return { tab: a?.getAttribute('role') === 'tab' && a.getAttribute('aria-selected') === 'true' && a.id !== ${q(g0)}, stop: a?.tabIndex === 0 && document.querySelectorAll('.board-group-tabs [tabindex="0"]').length === 1, panel: !!panel && panel.getAttribute('aria-labelledby') === a?.id } })()`)
-      await press(p, 'ArrowLeft')
-      check(`board groups: tabs and a panel:${mode}`, !!g0 && groups.tab && groups.stop && groups.panel && (await p.js<string>('document.activeElement?.id')) === g0, JSON.stringify(groups))
+      // the section menu (#688): ↓ opens it on the open section; ↓ and Enter pick the next one, which swaps the boards and
+      // names their group, with focus back on the button; Escape closes it with focus back too
+      const SECTION = `(() => { const b = document.querySelector('.board-section-btn'), g = document.querySelector('.board-tabs[role=group]')
+        return { group: b?.dataset.group ?? '', boards: [...document.querySelectorAll('.board-tabs a[data-board]')].map(a => a.dataset.board).join(), label: g?.getAttribute('aria-label') ?? '', focused: document.activeElement === b } })()`
+      type Section = { group: string; boards: string; label: string; focused: boolean }
+      const s0 = await p.js<Section>(SECTION)
+      await p.js(`document.querySelector('.board-section-btn')?.focus(); 1`)
+      await press(p, 'ArrowDown')
+      await p.waitFor(menuShown('.board-section-menu'), 5000)
+      const opened = await p.js<boolean>(`(() => { const a = document.activeElement, m = document.querySelector('.board-section-menu[role=menu]')
+        return !!m?.contains(a) && a.getAttribute('role') === 'menuitemradio' && a.getAttribute('aria-checked') === 'true' && a.dataset.group === ${q(s0.group)} && document.querySelector('.board-section-btn').getAttribute('aria-controls') === m.id })()`)
+      await press(p, 'ArrowDown')
+      await press(p, 'Enter', 0, 300)
+      const s1 = await p.js<Section>(SECTION), shut = !(await p.js<boolean>(`!!document.querySelector('.board-section-menu')`))
+      check(`sections: ↓ opens on the open section, a pick swaps the boards, focus back:${mode}`, opened && shut && s1.focused && !!s1.group && s1.group !== s0.group && s1.boards !== s0.boards && s1.label !== s0.label && / boards$/.test(s1.label),
+        `opened ${opened}, closed ${shut}, ${s0.group} → ${s1.group}, focus back ${s1.focused}, boards "${s1.label}"`)
+      await press(p, 'Enter')
+      await p.waitFor(menuShown('.board-section-menu'), 5000)
+      await press(p, 'Escape')
+      const s2 = await p.js<Section>(SECTION)
+      check(`sections: Escape closes, focus back:${mode}`, !(await p.js<boolean>(`!!document.querySelector('.board-section-menu')`)) && s2.focused && s2.group === s1.group, await active(p))
 
       // the first card's row on ALL: a toolbar with one Tab stop (#43); → walks three named actions, then MORE's menu
       const names: string[] = []

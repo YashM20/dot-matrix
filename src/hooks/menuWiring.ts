@@ -11,17 +11,17 @@ import { menuItems } from './useMenuButton'
 const EDGE = 8, GAP = 4
 
 /**
- * Under the button with the right edges lined up, above it when there is no room below, kept 8 px inside the
- * viewport. The menu's own CSS gives its resting place; this moves it with one transform, read again each frame while
- * the page scrolls or resizes, and when the menu's own size changes. Returns the cleanup.
+ * Under the button with the right edges lined up (the left edges with `start`), above it when there is no room
+ * below, kept 8 px inside the viewport. The menu's own CSS gives its resting place; this moves it with one transform,
+ * read again each frame while the page scrolls or resizes, and when the menu's own size changes. Returns the cleanup.
  */
-export function place(m: HTMLElement, b: HTMLElement): () => void {
+export function place(m: HTMLElement, b: HTMLElement, start = false): () => void {
   let lastW = -1, lastH = -1
   const at = () => {
     if (m.style.transform && m.style.transform !== 'none') m.style.transform = 'none'
     const o = m.getBoundingClientRect(), r = b.getBoundingClientRect()
     lastW = o.width; lastH = o.height
-    const x = Math.max(EDGE, Math.min(r.right - o.width, innerWidth - o.width - EDGE))
+    const x = Math.max(EDGE, Math.min(start ? r.left : r.right - o.width, innerWidth - o.width - EDGE))
     let y = r.bottom + GAP
     if (y + o.height > innerHeight - EDGE && r.top - GAP - o.height >= EDGE) y = r.top - GAP - o.height
     y = Math.max(EDGE, Math.min(y, innerHeight - o.height - EDGE))

@@ -13,10 +13,11 @@
  *  - `hero-order:home@<width>` (1440 and 390, #43): the hero's Tab neighbours match where it stands. At 1440 it sits
  *    beside the intro and the picker, so Shift+Tab from it lands in the picker and Tab past it in ALL's filters; at
  *    390 it follows the cards, so Shift+Tab from it lands in the card grid and Tab past it in the tab bar or the footer.
- *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, another group tab open, a second page
- *    shown by SHOW MORE (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then
- *    the card's `‹ ALL` pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, group tab,
- *    ALL chip and cards listed, and the same scroll (±40 px).
+ *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, another section open (picked in the
+ *    section menu by keyboard, focus back on its button: `section-pick@<width>`, #688), a second page shown by SHOW MORE
+ *    (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then the card's `‹ ALL`
+ *    pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, section, ALL chip and cards
+ *    listed, and the same scroll (±40 px).
  * `KNOWN` lists today's failures: they print as known and don't fail the run (scripts/lib/check.ts `knownChecker`).
  *
  * Needs a server: `npx vite build && npx vite preview --port 4319` (or `pnpm dev`), then
@@ -27,6 +28,7 @@ import { boardIds } from '../../src/widgets/manifest'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
 import { tabWalk } from '../lib/site-probe'
+import { menuShown } from '../lib/menu'
 import { ORDERED, TAG_OPTIONS, matches } from '../../src/components/browse/data'
 
 /**
@@ -231,20 +233,26 @@ async function heroOrder(p: Page, W: number) {
 /** ALL's filters for `back-all`: the biggest tag, and a one-letter search that still leaves rows enough to scroll. */
 const TAG = [...TAG_OPTIONS].sort((a, b) => b[1] - a[1])[0][0]
 const Q = ['e', 'a', 'o', ''].find(q => ORDERED.filter(r => matches(r, { board: '', tag: TAG, q })).length >= 40) ?? ''
-/** What ALL shows: its URL, filters, open group tab, pressed chip and scroll. */
+/** What ALL shows: its URL, filters, open section (#688), pressed chip and scroll. */
 const ALL_STATE = `({ url: location.pathname + location.search, q: document.querySelector('.browse-field--q input')?.value ?? '',
-  tag: document.querySelector('.browse-field select')?.value ?? '', group: document.querySelector('.board-group-tabs [aria-selected="true"]')?.textContent.trim() ?? '',
+  tag: document.querySelector('.browse-field select')?.value ?? '', group: document.querySelector('.board-section-btn')?.dataset.group ?? '',
   chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', n: document.querySelectorAll('.browse-item').length, y: Math.round(scrollY) })`
 type AllState = { url: string; q: string; tag: string; group: string; chip: string; n: number; y: number }
 
-/** #693: open a card from ALL, filtered, on another group tab and far down, then come back by the pill and by Back. */
+/** #693: open a card from ALL, filtered, on another section and far down, then come back by the pill and by Back. */
 async function backAll(p: Page, W: number) {
   console.log(`\nBack to ALL from a card (${W})`)
   await p.cdp('Page.navigate', { url: `${base}?${new URLSearchParams({ tag: TAG, ...(Q ? { q: Q } : {}) })}` })
   await settle(p); await sleep(1200)
-  // another group tab than the one ALL opens on
-  const tab = await p.js<number>(`(() => { const t = [...document.querySelectorAll('.board-group-tabs [role=tab]')]; return t.findLastIndex(e => e.getAttribute('aria-selected') !== 'true') + 1 })()`)
-  await press(p, `.board-group-tabs [role=tab]:nth-child(${tab})`); await sleep(300)
+  // another section than the one ALL opens on, picked in the section menu (#688) by keyboard
+  const g0 = await p.js<string>(`document.querySelector('.board-section-btn')?.dataset.group ?? ''`)
+  await press(p, '.board-section-btn')
+  await p.waitFor(menuShown('.board-section-menu'), 5000)
+  const g1 = await p.js<string>(`[...document.querySelectorAll('.board-section-menu [role=menuitemradio]')].findLast(e => e.getAttribute('aria-checked') !== 'true')?.dataset.group ?? ''`)
+  if (g1) await press(p, `.board-section-menu [data-group="${g1}"]`)
+  await sleep(300)
+  const picked = await p.js<{ group: string; back: boolean }>(`({ group: document.querySelector('.board-section-btn')?.dataset.group ?? '', back: document.activeElement === document.querySelector('.board-section-btn') })`)
+  check(`section-pick@${W}`, !!g1 && picked.group === g1 && g1 !== g0 && picked.back, `${g0} → ${picked.group} (want ${g1 || 'another'}), focus back on the button ${picked.back}`)
   // a second page (#691), so Back has a page count to bring back too
   if (await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`)) { await press(p, '.browse-more .pill-btn'); await sleep(600) }
   for (const how of ['pill', 'back'] as const) {

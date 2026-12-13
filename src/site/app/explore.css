@@ -81,47 +81,102 @@
   margin-top: var(--gap-group)
 }
 
-.board-groups {
+/* the picker is one row (BoardPicker.tsx, #688): the section menu button, a hairline, then ALL and the section's
+   boards, which wrap beside it on a wide screen; text baselines line up across the row */
+.board-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-2)
+  gap: var(--space-3)
 }
 
-/* the group tabs' tablist (BoardPicker.tsx) adds no box: its tabs stay items of the row, beside BOARDS and the blurb */
-.board-group-tabs {
-  display: contents
+.board-section {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  padding-right: var(--space-3);
+  border-right: 1px solid var(--line)
 }
 
-.board-groups button {
-  padding: var(--space-1) 0;
-  border: 0;
-  border-bottom: 1px solid transparent;
+/* the open section: a chip's size and type, no frame until it is pointed at or open (DISPLAY ▾'s manner) */
+.board-section-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
   background: none;
-  color: var(--mute);
+  color: var(--value);
   font: 500 var(--fs-label-12) var(--mono);
   letter-spacing: var(--track-caps);
   cursor: pointer
 }
 
-.board-groups button:hover,
-.board-groups button:focus-visible {
-  color: var(--label)
+.board-section-btn:hover,
+.board-section-btn:focus-visible,
+.board-section-btn[aria-expanded="true"] {
+  border-color: var(--line-hover)
 }
 
-.board-groups button:active {
-  color: var(--value)
+.board-section-btn:active {
+  background-color: var(--wash-press)
 }
 
-.board-groups button.selected {
-  color: var(--value);
-  border-bottom-color: var(--value)
-}
-
-.board-group-blurb {
+/* menus open with no motion: the caret flips at once */
+.board-section-btn .glyph-mark {
+  align-self: center;
   color: var(--mute);
-  font: 400 var(--fs-copy-14) var(--sans)
+  font-size: var(--fs-tag-9)
+}
+
+.board-section-btn[aria-expanded="true"] .glyph-mark {
+  transform: rotate(180deg)
+}
+
+/* the solid popover (src/site/app/raised.css); its resting place under the button (useMenuButton lines the left
+   edges up), each row a dot, the section's name and its one-line description under it */
+.board-section-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: var(--z-app);
+  display: grid;
+  width: min(320px, calc(100vw - 24px));
+  padding: var(--space-1)
+}
+
+.board-section-menu .menu-row {
+  display: grid;
+  grid-template-columns: 4px 1fr;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2);
+  white-space: normal
+}
+
+.board-section-menu .menu-row b {
+  font-weight: inherit
+}
+
+.board-section-menu .menu-row span {
+  grid-column: 2;
+  color: var(--mute);
+  letter-spacing: var(--track-snug);
+  text-transform: none;
+  line-height: var(--lh-snug)
+}
+
+.board-section-menu .menu-row i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .35
+}
+
+.board-section-menu [aria-checked="true"] i {
+  opacity: 1
 }
 
 .board-view .board-blurb {
@@ -157,15 +212,9 @@
   text-decoration: underline solid var(--value)
 }
 
-@media(max-width:760px) {
-  .board-picker .board-groups,
-  .board-picker .board-tabs {
-    display: none
-  }
-
-}
-
 .board-tabs {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap

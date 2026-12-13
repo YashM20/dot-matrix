@@ -7,7 +7,7 @@
   min-height: 100svh
 }
 
-/* every pointer (#44): the header's links and tabs, the tool dock and the group tabs are at least --tap-min (24 px,
+/* every pointer (#44): the header's links and tabs, the tool dock and the section button are at least --tap-min (24 px,
    WCAG 2.5.8). The box grows around the type, which keeps its size and its place: the header row is 24 px tall
    already (DISPLAY, THEME), so the bar stays 48 px. Phones take their bigger sizes from the rules below and
    src/site/mobile/ (the brand's :where() keeps its specificity under theirs). Checked by scripts/site/layout.ts `targets` */
@@ -15,7 +15,7 @@
 .topbar-blog,
 .topbar .view-tabs a,
 .topbar button:where(:not(.menu-row)),
-.board-groups button,
+.board-section-btn,
 .pal-dock button {
   min-height: var(--tap-min)
 }
@@ -54,7 +54,7 @@
 @media (pointer: coarse) {
   .topbar button:where(:not(.menu-row)),
   .topbar .view-tabs a,
-  .board-groups button,
+  .board-section-btn,
   .board-tabs a,
   .intro-line button,
   .pal-dock button,

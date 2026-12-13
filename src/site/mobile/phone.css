@@ -216,54 +216,55 @@
   }
 
 
-  /* board picker: both rows are edge-to-edge strips that scroll sideways under the thumb */
-  .board-picker .board-groups,
+  /* board picker (#688): one 44 px row, the section and a hairline, then the boards as a strip that scrolls sideways
+     under the thumb out to the screen's right edge */
+  .board-picker .board-row {
+    align-items: center;
+    gap: 0;
+    margin-right: calc(-1 * var(--gutter))
+  }
+
+  .board-picker .board-section {
+    align-self: stretch;
+    align-items: center;
+    padding-right: var(--space-1);
+    margin-right: var(--space-1)
+  }
+
+  /* the section: plain text and its caret, 44 px tall, the hairline after it marks the strip's start */
+  .board-picker .board-section-btn {
+    align-items: center;
+    min-height: var(--tap);
+    padding: 0 var(--space-2);
+    border: 0;
+    white-space: nowrap
+  }
+
+  .board-picker .board-section-btn[aria-expanded="true"] {
+    background-color: var(--wash-press)
+  }
+
   .board-picker .board-tabs {
-    display: flex;
     flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-1);
-    margin: 0 calc(-1 * var(--gutter));
-    padding: 0 var(--gutter);
+    padding-right: var(--gutter);
     overflow-x: auto;
     overscroll-behavior-x: contain;
-    scroll-padding-inline: var(--gutter);
+    scroll-padding-inline: 0 var(--gutter);
     scroll-snap-type: x proximity;
     scrollbar-width: none
   }
 
-  .board-picker .board-groups::-webkit-scrollbar,
   .board-picker .board-tabs::-webkit-scrollbar {
     display: none
   }
 
-  .board-picker .board-groups button,
+  /* pills are 36 px to the eye and 44 px to the finger: the border is the transparent hit pad */
   .board-picker .board-tabs a {
     flex: none;
     scroll-snap-align: start;
-    white-space: nowrap
-  }
-
-  /* group names: plain text tabs, 44 px tall */
-  .board-picker .board-groups button {
-    min-height: var(--tap);
-    padding: 0 var(--space-2);
-    border-bottom: 0;
-    font-size: var(--fs-label-12)
-  }
-
-  /* the open group: a 1 px rule under its word, not under its padding */
-  .board-picker .board-groups button.selected {
-    background: linear-gradient(var(--value), var(--value)) center bottom 9px / calc(100% - 18px) 1px no-repeat
-  }
-
-  .board-group-blurb {
-    display: none
-  }
-
-  /* pills are 36 px to the eye and 44 px to the finger: the border is the transparent hit pad */
-  .board-picker .board-groups .board-all,
-  .board-picker .board-tabs a {
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     min-height: var(--tap);
@@ -278,19 +279,9 @@
     letter-spacing: var(--track-caps)
   }
 
-  /* ALL leads the group strip and scrolls with it (it used to stick and cover the first group); the edge fades
-     below say there is more */
-  .board-picker .board-groups .board-all {
-    margin-right: var(--space-2);
-    color: var(--value);
-    font-weight: 600;
-    cursor: pointer
-  }
-
-  /* scroll edge fades (T3, §1c #8): a strip fades out at an edge only while there is more to scroll that way.
+  /* scroll edge fades (T3, §1c #8): the strip fades out at an edge only while there is more to scroll that way.
      A scroll-driven animation moves the two fade lengths; a strip that fits has no timeline, so no fade */
   @supports (animation-timeline: scroll()) {
-    .board-picker .board-groups,
     .board-picker .board-tabs {
       --fade: var(--space-6);
       -webkit-mask-image: linear-gradient(90deg, transparent, var(--tint) var(--fade-l), var(--tint) calc(100% - var(--fade-r)), transparent);

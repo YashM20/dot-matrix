@@ -195,19 +195,19 @@ interface PlaceViewProps {
   /** The place on screen (a view or a MAKE mode) and its board, `*` for ALL: they trail the state during the exit swap. */
   place: string; shownBoard: string; leaving: boolean
   board: string; all: boolean; mode: Mode
-  onPick: (id: string) => void; onPickAll: () => void; onSheet: () => void; onOpen: (slug: string) => void; onExit: () => void
+  onPick: (id: string) => void; onPickAll: () => void; onOpen: (slug: string) => void; onExit: () => void
   /** An in-app link (the changelog's), opened in place. */
   onGo: (href: string) => void
 }
 /** The place on screen inside its load boundary: EXPLORE (ALL or one board), ABOUT, or MAKE's editor. */
-function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPickAll, onSheet, onOpen, onExit, onGo }: PlaceViewProps) {
+function PlaceView({ place, shownBoard, leaving, board, all, mode, onPick, onPickAll, onOpen, onExit, onGo }: PlaceViewProps) {
   const shownAll = shownBoard === '*', heroBeside = useHeroBeside()
   return <LoadBoundary key={place} fallback={viewFailed}>
     <Suspense fallback={<section className="view-loading" aria-busy="true" />}>
     {place === 'EXPLORE' ? (
       <section className={`boards-view${shownAll ? ' boards-view--hero' : ''}`} role="tabpanel" aria-labelledby="tab-EXPLORE">
         <IntroLine />
-        <BoardPicker board={board} all={all} onPick={onPick} onPickAll={onPickAll} onSheet={onSheet} />
+        <BoardPicker board={board} all={all} onPick={onPick} onPickAll={onPickAll} />
         {shownAll && heroBeside && <Hero />}
         {shownAll
           ? <Browse onOpen={onOpen} cardPath={widgetPath} onBoard={id => { window.scrollTo(0, 0); onPick(id) }} />
@@ -366,7 +366,7 @@ export default function App() {
     <main id="main" tabIndex={-1}>
     <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
     <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} mode={mode}
-      onPick={pickBoard} onPickAll={showAll} onSheet={() => setBoards(true)} onOpen={openFromAll} onExit={() => setView('EXPLORE')} onGo={goHref} />
+      onPick={pickBoard} onPickAll={showAll} onOpen={openFromAll} onExit={() => setView('EXPLORE')} onGo={goHref} />
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     <CommandLayer tab={place} board={board} all={all} setTab={go} setBoard={pickBoard} />
     </main>

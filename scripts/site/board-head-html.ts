@@ -8,7 +8,7 @@
  * - It sits where the page will put the same text: phones only (`max-width: 760px`), an absolute overlay that mirrors
  *   the boxes above the blurb (src/site/mobile/phone.css, src/site/app/explore.css): the top bar (`--app-top`), the
  *   view's top step, the intro line (one line on a phone; gone below 360 px, and gone when the visitor closed it: the
- *   theme boot sets `data-intro="off"` from the same store, src/site/theme/boot.ts), the picker's two 44 px strips,
+ *   theme boot sets `data-intro="off"` from the same store, src/site/theme/boot.ts), the picker's 44 px row,
  *   the board's group step, then the title row and the blurb.
  * - The title row is a flex wrap like `.board-title`: the dot name's box (its width and height from DotName's own wrap,
  *   src/components/dotNameLines.ts, as container queries) and the subtitle as text, so the browser wraps it.
@@ -46,8 +46,8 @@ export const BOARD_HEAD_CSS = [
   // .intro-line on a phone: one line of the label size at the body's leading (its link and × overhang it)
   `.${H}-intro{height:calc(var(--fs-label-12) * var(--lh-body))}`,
   `.${H}-intro + .${H}-picker{margin-top:var(--gap-group)}`,
-  // the picker: the group strip and the board strip, each a row of 44 px targets
-  `.${H}-picker{height:calc(2 * var(--tap))}`,
+  // the picker: one row of 44 px targets, the section and the board strip (#688)
+  `.${H}-picker{height:var(--tap)}`,
   `.${H}-board{container:${H}-board/inline-size;margin-top:var(--gap-group)}`,
   // .board-title: the dot name's box and the subtitle in a flex wrap; .board-title-sub
   `.${H}-title{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-4);margin:0;color:var(--mute);font:500 var(--fs-label-12)/1 var(--mono);letter-spacing:var(--track-caps)}`,

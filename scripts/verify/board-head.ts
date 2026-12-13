@@ -83,20 +83,19 @@ export function boardHeadChecks(assert: Assert) {
     ...has(explore, '.boards-view', 'padding-top: var(--gap-action)'),
     ...has(phoneAt, '.intro-line', 'font-size: var(--fs-label-12)'), ...has(phoneAt, '.intro-line .intro-short', 'white-space: nowrap'),
     ...has(explore, '.intro-line', 'font: 400 var(--fs-copy-14)/var(--lh-body) var(--sans)'), ...has(explore, '.intro-line + .board-picker', 'margin-top: var(--gap-group)'),
-    ...has(phoneAt, '.board-picker .board-groups, .board-picker .board-tabs', 'margin: 0 calc(-1 * var(--gutter))', 'flex-wrap: nowrap'),
-    ...has(phoneAt, '.board-picker .board-groups button', 'min-height: var(--tap)'), ...has(phoneAt, '.board-group-blurb', 'display: none'),
-    ...has(phoneAt, '.board-picker .board-groups .board-all, .board-picker .board-tabs a', 'min-height: var(--tap)'),
+    ...has(phoneAt, '.board-picker .board-tabs', 'flex-wrap: nowrap'),
+    ...has(phoneAt, '.board-picker .board-section-btn', 'min-height: var(--tap)'), ...has(phoneAt, '.board-picker .board-tabs a', 'min-height: var(--tap)'),
     ...has(explore, '.board-view', 'margin-top: var(--gap-group)'),
     ...has(narrow, '.intro-line', 'display: none'), ...has(narrow, '.boards-view', 'padding-top: var(--gap-group)'), ...has(narrow, '.intro-line + .board-picker', 'margin-top: 0'),
   ]
   const copy = [
     ...has(css, `.${HEAD}-view`, 'padding-top: calc(var(--app-top) + var(--gap-action))'), ...has(css, `.${HEAD}-intro`, 'height: calc(var(--fs-label-12) * var(--lh-body))'),
-    ...has(css, `.${HEAD}-picker`, 'height: calc(2 * var(--tap))'), ...has(css, `.${HEAD}-intro + .${HEAD}-picker`, 'margin-top: var(--gap-group)'),
+    ...has(css, `.${HEAD}-picker`, 'height: var(--tap)'), ...has(css, `.${HEAD}-intro + .${HEAD}-picker`, 'margin-top: var(--gap-group)'),
     ...(css.includes(`@media (max-width:359px){.${HEAD}-intro{display:none}.${HEAD}-view{padding-top:calc(var(--app-top) + var(--gap-group))}.${HEAD}-intro + .${HEAD}-picker{margin-top:0}}`) ? [] : ['the 359 px block']),
     ...(css.includes(`[data-intro=off] .${HEAD}-intro{display:none}[data-intro=off] .${HEAD}-picker{margin-top:0}`) ? [] : ['the closed intro']),
     ...(/--app-top: calc\(52px \+ env\(safe-area-inset-top\)\)/.test(tokens) ? [] : ['tokens --app-top']),
   ]
-  assert('board head: the boxes above the blurb (top bar, view step, intro line, picker strips, board step) are the page\'s phone rules', !lean.length && !copy.length, [...lean, ...copy].join('; '))
+  assert('board head: the boxes above the blurb (top bar, view step, intro line, picker row, board step) are the page\'s phone rules', !lean.length && !copy.length, [...lean, ...copy].join('; '))
   const touch = read('src/site/mobile/touch.css'), shellAt = rules(block(touch, `${SHORT_TOUCH} {`), '.shell')
   const headAt = decls(`${BOARD_HEAD_CSS.slice(BOARD_HEAD_CSS.indexOf(`${SHORT_TOUCH}{`) + SHORT_TOUCH.length + 1).split('}}')[0]}}`, `.${HEAD}`)
   assert('board head: on a short touch screen the overlay\'s sides follow the shell\'s safe-area padding', shellAt.size > 0 && shellAt.size === headAt.size && [...shellAt].every(d => headAt.has(d)), `shell ${[...shellAt].join(' ')} / head ${[...headAt].join(' ')}`)

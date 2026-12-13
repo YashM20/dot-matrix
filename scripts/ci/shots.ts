@@ -10,10 +10,10 @@
  * xray flag on), `make` (the make flag on: MAKE and its blog guide, #77), `lab` (the lab flag on); every other flag keeps the visitor's
  * value (scripts/ci/shot-flags.ts, #524), `more` (click the widget page's MORE), `card-more` (click the first card row's MORE; the shot is the
  * viewport, the row in its middle), `other-tab` (another tab saves the editor's document, so the two-tab note shows),
- * `display` (the header's DISPLAY ▾ menu), `theme` (the header's THEME popover), `bar-theme` (the site bar's THEME popover on
+ * `display` (the header's DISPLAY ▾ menu), `sections` (EXPLORE's section menu, #688), `theme` (the header's THEME popover), `bar-theme` (the site bar's THEME popover on
  * the blog, a post or a legal page, #34), `tools` (the phone TOOLS sheet,
  * scrolled to its skin list), `boards` (the BOARDS sheet, scrolled to its ENGINE group), `boards-top` (the same sheet at its
- * top) and `palette` (the ⌘K palette, opened as the header's search button does); `card-more`, `display`, `theme`,
+ * top) and `palette` (the ⌘K palette, opened as the header's search button does); `card-more`, `display`, `sections`, `theme`,
  * `tools`, `boards`, `boards-top` and `palette` capture the viewport only, e.g. `/@1280@dark@display`, `/@390@light@tools`. `focus` puts the
  * keyboard focus ring on the page's first toolbar button, else the first card row action (the viewport, the control in
  * its middle); `press` holds a mouse press on the page's first toolbar button (the viewport, the button in its middle, in a
@@ -55,19 +55,20 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'sections', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log'] as const
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'sections', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
 
 /** UI states opened by a script click: what must be there first, the control to press, then what shows it is open. */
 const STATES: Partial<Record<Option, { wait?: string; press: string; open: string; then?: string }>> = {
   display: { press: '.skin-switch .skin-menu-btn', open: `!!document.querySelector('.skin-menu [role=menuitemradio]')` },
+  sections: { press: '.board-section-btn', open: `!!document.querySelector('.board-section-menu [role=menuitemradio]') && ${menuShown('.board-section-menu')}` },
   theme: { press: '.theme-switch .theme-menu-btn', open: `!!document.querySelector('.theme-pop .theme-seg [role=radio]')` },
   'bar-theme': { press: '.site-bar .site-bar-theme', open: `!!document.querySelector('#bar-theme .theme-seg [role=radio]')` },
   tools: { press: '.tabbar button[aria-haspopup="dialog"]', open: `!!document.querySelector('.tools-sheet .skin-list [role=radio]')`, then: `document.querySelector('.tools-sheet .skin-list')?.scrollIntoView({ block: 'center' })` },
-  boards: { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')`, then: `document.querySelector('.board-sheet #bs-engine')?.scrollIntoView({ block: 'start' })` },
-  'boards-top': { press: '.board-all', open: `!!document.querySelector('.board-sheet #bs-engine')` },
+  boards: { press: '.topbar-place', open: `!!document.querySelector('.board-sheet #bs-engine')`, then: `document.querySelector('.board-sheet #bs-engine')?.scrollIntoView({ block: 'start' })` },
+  'boards-top': { press: '.topbar-place', open: `!!document.querySelector('.board-sheet #bs-engine')` },
   // the search button asks the command layer, which mounts once the page is idle (its dock is the sign)
   palette: { wait: `!!document.querySelector('.pal-dock:not(.dock-ghost)')`, press: '.topbar-search', open: `!!document.querySelector('.pal-item')` },
   // the dock's help button (hidden on phones, where TOOLS › HELP opens the same sheet; a script click still reaches it)

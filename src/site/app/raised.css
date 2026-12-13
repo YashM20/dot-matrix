@@ -20,13 +20,15 @@
 }
 
 /* ── popover (one look): the two MORE menus (MoreMenu.tsx, CardRow.tsx), the header's DISPLAY ▾ menu (SkinSwitcher.tsx)
-   and THEME popover (ThemePicker.tsx), and on a phone the sheets that hold them (Sheet.tsx) ────────────────────────
+   and THEME popover (ThemePicker.tsx), EXPLORE's section menu (BoardPicker.tsx), and on a phone the sheets that hold
+   them (Sheet.tsx) ──────────────────────────────────────────────────────────────────────────────────────────────────
    Solid raised, a hairline, a small radius, a short soft shadow; no blur, no motion. Its rows are .menu-row
    (src/site/controls.css); a hairline edge to edge starts a group. Each menu's own file places it (and a sheet keeps
    its own corners). */
 .wp-more,
 .dot-card-menu,
 .skin-menu,
+.board-section-menu,
 .theme-pop,
 .sheet-panel {
   background: var(--raised);
@@ -38,6 +40,7 @@
 .wp-more,
 .dot-card-menu,
 .skin-menu,
+.board-section-menu,
 .theme-pop {
   border-radius: var(--radius-ctl)
 }

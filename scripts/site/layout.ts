@@ -105,7 +105,7 @@ const PAGES = ALL_PAGES.filter(p => !onlyPages || onlyPages.includes(p.name))
 /** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has no header: its own toolbar (#362). */
 const STICKY_PAGES = ['home', 'about', 'essay', 'privacy'], STICKY_WIDTHS = [1440, 768]
 /** `targets`: the chrome a mouse aims at (#44). Inline text links are exempt (WCAG 2.5.8), so only these. */
-const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-tabs a, .intro-line button'
+const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-section-btn, .board-tabs a, .intro-line button'
 const READY: Record<string, string> = {
   board: `!!document.querySelector('.board-grid canvas, .board-grid svg, .browse-grid canvas, .browse-grid svg') && !!document.querySelector('.live-band canvas, .live-band svg')`,
   about: `!!document.querySelector('.log-view') && !!document.querySelector('.live-band canvas, .live-band svg')`,
@@ -131,9 +131,8 @@ const MEASURE = (kind: string, H: number) => `(() => {
   // the rhythm tokens as computed at this width
   const tok = {}
   for (const n of ['gap-group', 'gap-action', 'gap-section']) { const d = document.createElement('div'); d.style.cssText = 'position:absolute;visibility:hidden;width:0;height:var(--' + n + ')'; document.body.append(d); tok[n] = d.getBoundingClientRect().height; d.remove() }
-  // the picker's edge: its first tab (the tabs sit in a box-less tablist), or (a phone strip that scrolls) the strip's content edge
-  const strip = q('.board-groups'), scrolls = strip && strip.scrollWidth > strip.clientWidth + 1
-  const firstBtn = strip && (scrolls ? { getBoundingClientRect: () => ({ left: R(strip).left + parseFloat(getComputedStyle(strip).paddingLeft) }) } : [...strip.querySelectorAll(':scope > *, :scope > .board-group-tabs > *')].find(vis))
+  // the picker's edge: the section menu button that starts its one row (#688); the boards strip after it may scroll
+  const strip = q('.board-picker .board-tabs'), firstBtn = q('.board-section-btn')
   // a board page, or ALL on / (#315): ALL's grid is .browse-grid, with its filter row between the header and the grid
   const G0 = q('.board-grid') || q('.browse-grid')
   const edges = ${JSON.stringify(kind)} === 'board' ? { topbar: q('.topbar .brand'), intro: q('.intro-line'), picker: firstBtn, title: q('.board-title'), grid: G0, footer: q('.bottom-row') }
@@ -181,7 +180,8 @@ const MEASURE = (kind: string, H: number) => `(() => {
     orphan = (centre ? 'centred ' : 'on the columns ') + last.length + '/' + cols + (ok ? '' : ' (off: ' + Math.round(l) + ' | ' + Math.round(rt) + ')')
     if (!ok) orphan = '✗ ' + orphan
   }
-  // T3 phone header: intro top → picker bottom; overlapping buttons in the group strip at either end of its scroll
+  // T3 phone header: intro top → picker bottom; at either end of the boards strip's scroll, the section button and the
+  // boards as shown (each clipped to the strip) overlap nowhere
   const intro = q('.intro-line'), picker = q('.board-picker')
   const head = picker ? Math.round((R(picker).bottom - (intro ? R(intro).top : R(picker).top)) * 10) / 10 : 0
   const overlaps = []
@@ -189,7 +189,8 @@ const MEASURE = (kind: string, H: number) => `(() => {
     const x0 = strip.scrollLeft
     for (const pos of [0, strip.scrollWidth]) {
       strip.style.scrollSnapType = 'none'; strip.style.scrollBehavior = 'auto'; strip.scrollLeft = pos
-      const bs = [...strip.querySelectorAll('button')].filter(vis).map(b => [b.textContent.trim(), R(b)])
+      const S = R(strip), clip = r => ({ left: Math.max(r.left, S.left), right: Math.min(r.right, S.right), top: Math.max(r.top, S.top), bottom: Math.min(r.bottom, S.bottom) })
+      const bs = [firstBtn, ...strip.querySelectorAll('a')].filter(vis).map(b => [b.textContent.trim(), b === firstBtn ? R(b) : clip(R(b))]).filter(([, r]) => r.right - r.left > 1 && r.bottom - r.top > 1)
       for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
         const [an, a] = bs[i], [bn, b] = bs[j]
         if (a.right - 1 > b.left && b.right - 1 > a.left && a.bottom - 1 > b.top && b.bottom - 1 > a.top) overlaps.push(an + ' × ' + bn + ' @' + (pos ? 'end' : 'start'))

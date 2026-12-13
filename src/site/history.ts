@@ -8,7 +8,7 @@
  *    entry keeps the scroll it was left at (`y`), written as the page scrolls and before each push. Back and Forward
  *    put it back once the old view has left and the new one is tall enough, holding it while the view mounts, until
  *    the reader scrolls, taps or types. A new entry has no `y`: the app puts a new view at the top.
- *  - Group tab (#693): EXPLORE's picker names its open group tab (`showGroup`); each save writes it into the entry
+ *  - Section (#693, #688): EXPLORE's picker names its open section (`showGroup`); each save writes it into the entry
  *    with the scroll, and a push carries it on. A picker that mounts again (Back from a card) opens `entryGroup()`.
  *  - Pages (#691): ALL names how many pages of cards it shows (`showPages`); each save writes that into the entry, and
  *    SHOW MORE writes it at once. A push doesn't carry it on, since it belongs to ALL's own entry. ALL mounting again
@@ -25,12 +25,12 @@ export const entryOrigin = (): Origin | undefined => { const { from, hops } = en
 /** The origin for a card page opened from this one (PREV / NEXT): the same place, one entry further. */
 export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); return o && { from: o.from, hops: o.hops + 1 } }
 
-/** The board group tab EXPLORE's picker had open on this entry (#693), so it opens the same one when it mounts again. */
+/** The section EXPLORE's picker had open on this entry (#693), so it opens the same one when it mounts again. */
 export const entryGroup = (): string | undefined => entry().group
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
 let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, group: string | undefined, pages: number | undefined
-/** The picker's open group tab, or none once it unmounts: each save writes it into the entry, and a push carries it on. */
+/** The picker's open section, or none once it unmounts: each save writes it into the entry, and a push carries it on. */
 export const showGroup = (g?: string) => { group = g }
 
 /** How many pages of cards ALL showed on this entry (#691), if it named any. */

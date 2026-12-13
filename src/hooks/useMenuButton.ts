@@ -36,8 +36,9 @@ export const menuItems = (m: HTMLElement | null) => [...(m?.querySelectorAll<HTM
  *    8 px inside the viewport, read again each frame while the page scrolls or resizes. It opens with no motion
  *    (DESIGN.md › Chrome states).
  * Spread `button` on the button and `menu` on the menu; the menu's items are `[role^=menuitem]` with `tabIndex={-1}`.
+ * `start`: the menu lines up with the button's left edge instead (a button at the start of a row, EXPLORE's section).
  */
-export function useMenuButton() {
+export function useMenuButton({ start = false }: { start?: boolean } = {}) {
   const [open, setOpen] = useState<MenuOpen>(false)
   // the state only re-renders when the module arrives; read the module itself, so a menu whose button warmed it
   // (pointed at, focused) is placed on its first frame, not one render later
@@ -53,8 +54,8 @@ export function useMenuButton() {
   useEffect(() => { if (shown && !w) loadWiring().then(setLoaded, () => setFailed(true)) }, [shown, w])
   useLayoutEffect(() => {
     const m = menu.current, b = btn.current
-    if (shown && w && m && b) return w.place(m, b)
-  }, [shown, w])
+    if (shown && w && m && b) return w.place(m, b, start)
+  }, [shown, w, start])
   // a layout effect, as placement is: the frame that shows the menu already has its focus, Escape and press-outside
   // wired. A hover-opened menu opens from a timer, and React runs that update's passive effects after the paint, so
   // an Escape right after it showed found no listener and left it open (#642)

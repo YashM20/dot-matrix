@@ -5,7 +5,7 @@
  * `KNOWN` holds the serious and critical findings already listed on #187 with an owner issue: they print as known
  * and don't fail the run (scripts/lib/check.ts `knownChecker`). A summary table closes the run.
  *
- * Routes: home (ALL, #315), four boards (the first; mirror for the card row's target size), a widget page, MAKE, about, a blog post, the essay and the
+ * Routes: home (ALL, #315), home with EXPLORE's section menu open (`sections`, #688), four boards (the first; mirror for the card row's target size), a widget page, MAKE, about, a blog post, the essay and the
  * privacy page (`--all` adds every board, the blog index, the terms page and the 404 page). On the blog and legal pages
  * it also checks the shell (#187): SKIP TO CONTENT is the first stop and points at `<main>`, and the site nav and
  * footer sit outside `<main>`. Modes: the default dark theme and light (`--modes` takes any of
@@ -24,6 +24,7 @@ import { boardIds } from '../../src/widgets/manifest'
 import { ACCENTS } from '../../src/site/theme/names'
 import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
+import { menuShown } from '../lib/menu'
 
 /** Serious or critical findings listed on #187 with the issue that owns the fix. Delete an id when its fix lands. */
 const KNOWN: readonly string[] = []
@@ -59,6 +60,7 @@ const APP_READY = `!document.querySelector('.view-loading') && !!document.queryS
 const ALL_READY = `!document.querySelector('.view-loading') && !!document.querySelector('.browse-grid .dot-card')`
 const ALL_ROUTES: [string, string, string][] = [
   ['home', '', ALL_READY],
+  ['sections', '', ALL_READY],
   [boardIds[0], `${boardIds[0]}/`, APP_READY],
   ['mosaic', 'mosaic/', APP_READY],
   ['components', 'components/', APP_READY],
@@ -76,6 +78,9 @@ const ALL_ROUTES: [string, string, string][] = [
     ['404', '404.html', `!!document.querySelector('main')`] as [string, string, string],
   ] : []),
 ]
+
+/** Routes audited with a menu open: the button a script click opens it with, and the menu that must show. */
+const OPEN: Record<string, [button: string, menu: string]> = { sections: ['.board-section-btn', '.board-section-menu'] }
 
 const pick = flag('--routes')?.split(',')
 const ROUTES = pick ? ALL_ROUTES.filter(r => pick.includes(r[0])) : ALL_ROUTES
@@ -95,8 +100,13 @@ async function audit(p: Page, base: string, mode: string, route: [string, string
   await p.cdp('Emulation.setEmulatedMedia', { features: mediaOf(mode).map(([n, value]) => ({ name: n, value })) })
   await p.cdp('Page.navigate', { url: base + path })
   await sleep(400)
-  const ok = await p.waitFor(`document.readyState === 'complete' && (${ready})`, 30000)
+  let ok = await p.waitFor(`document.readyState === 'complete' && (${ready})`, 30000)
   await sleep(1500) // entrance animations and lazy chunks settle
+  const menu = OPEN[name]
+  if (menu) {
+    await p.js(`document.querySelector(${JSON.stringify(menu[0])})?.click(), 1`)
+    ok = (await p.waitFor(menuShown(menu[1]), 5000)) && ok
+  }
   if (!(await p.js<boolean>('typeof axe === "object"'))) await p.js(AXE)
   const found = await p.js<Finding[]>(RUN, 60000)
   if (shots) await p.shot(join(shots, `${name}-${mode}.png`))

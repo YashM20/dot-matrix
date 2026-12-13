@@ -75,8 +75,9 @@
     background-color: color-mix(in srgb, var(--tint) 6%, transparent)
   }
 
-  .board-groups button:not(.selected):hover {
-    color: var(--mute)
+  /* a tap leaves no hover frame on the section (BoardPicker.tsx) */
+  .board-section-btn:not([aria-expanded="true"]):hover:not(:focus-visible) {
+    border-color: transparent
   }
 }
 
@@ -121,7 +122,6 @@
 
 /* the edge fades follow the scroll position, not time: they are not motion, and a 0 s duration would pin them
    to their end state */
-:where([data-motion="reduce"]) .board-picker .board-groups,
 :where([data-motion="reduce"]) .board-picker .board-tabs {
   animation-duration: auto !important
 }

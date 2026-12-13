@@ -70,7 +70,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them
-  ['src/components/BoardPicker*', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'c10', 'chunks']],
+  ['src/components/BoardPicker*', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y', 'a11y-phone', 'a11y-keys', 'c10', 'chunks', 'audio']],
   ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady']],
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)

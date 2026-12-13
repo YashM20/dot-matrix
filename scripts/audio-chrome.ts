@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pageSocket, startChrome } from './lib/chrome'
+import { menuShown } from './lib/menu'
 
 const root = resolve(import.meta.dirname, '..'), outDir = join(root, '.snapshots', 'c5')
 mkdirSync(join(outDir, 'rec'), { recursive: true })
@@ -50,9 +51,12 @@ const click = (label: string) => evaluate(`(() => { const b = document.querySele
 let failures = 0
 const check = (name: string, ok: boolean, detail = '') => { console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`); if (!ok) failures++ }
 const E = `window.dot480Audio.engine()`
-/** A board through the picker: its group's tab, then its chip (the phone strips and the desktop rows are the same buttons). */
+/** A board through the picker: its section in the section menu (#688), then its chip (phones and desktops alike). */
 const openBoard = async (group: string, id: string) => {
-  await evaluate(`[...document.querySelectorAll('.board-groups button')].find(b => b.textContent === '${group}')?.click()`)
+  await evaluate(`document.querySelector('.board-section-btn')?.click()`)
+  // the menu's items run nothing until its placement module has shown it (src/hooks/useMenuButton.ts, #605)
+  await until(menuShown('.board-section-menu'), 3000)
+  await evaluate(`[...document.querySelectorAll('.board-section-menu [role=menuitemradio]')].find(b => b.querySelector('b')?.textContent === '${group}')?.click()`)
   await sleep(200)
   await evaluate(`document.querySelector('.board-tabs [data-board="${id}"]')?.click()`)
 }
