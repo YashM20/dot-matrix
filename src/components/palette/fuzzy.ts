@@ -26,14 +26,31 @@ export function fuzzy(query: string, text: string): Match | null {
   return j === q.length ? { score: score - text.length * .1, hits } : null
 }
 
-/** Rank `items` by the best match over their `text` (and optional `keywords`, matched but not highlighted). */
-export function rank<T extends { text: string; keywords?: string; boost?: number }>(items: T[], query: string, limit = 50): { item: T; hits: number[] }[] {
+/**
+ * Rank `items` by the best match over their `text`, an optional `alias` (scored like the text but never shown, so not
+ * highlighted: a board's internal title, #682) and optional `keywords` (matched, a step lower, not highlighted).
+ */
+export function rank<T extends { text: string; alias?: string; keywords?: string; boost?: number }>(items: T[], query: string, limit = 50): { item: T; hits: number[] }[] {
   if (!query.trim()) return items.slice(0, limit).map(item => ({ item, hits: [] }))
   const out: { item: T; hits: number[]; score: number }[] = []
   for (const item of items) {
-    const m = fuzzy(query, item.text), k = item.keywords ? fuzzy(query, item.keywords) : null
-    const best = m && (!k || m.score >= k.score - 50) ? m : k ? { score: k.score - 50, hits: [] } : null
+    const m = fuzzy(query, item.text), a = item.alias ? fuzzy(query, item.alias) : null, k = item.keywords ? fuzzy(query, item.keywords) : null
+    const hidden = Math.max(a?.score ?? -Infinity, k ? k.score - 50 : -Infinity)
+    const best = m && m.score >= hidden ? m : hidden > -Infinity ? { score: hidden, hits: [] } : null
     if (best) out.push({ item, hits: best.hits, score: best.score + (item.boost ?? 0) })
   }
   return out.sort((a, b) => b.score - a.score).slice(0, limit)
+}
+
+/**
+ * Ranked rows gathered under their group heading (#682): a group sits where its best row ranked, and rows keep their
+ * rank order inside it. The top hit stays first, so Enter still runs what it ran before.
+ */
+export function byGroup<T extends { item: { group: string } }>(rows: T[]): T[] {
+  const groups = new Map<string, T[]>()
+  for (const r of rows) {
+    const g = groups.get(r.item.group)
+    if (g) g.push(r); else groups.set(r.item.group, [r])
+  }
+  return [...groups.values()].flat()
 }

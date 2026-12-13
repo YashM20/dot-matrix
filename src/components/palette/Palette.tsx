@@ -1,13 +1,16 @@
 /**
  * ⌘K / Ctrl-K command palette: fuzzy search over actions, views, boards and cards. Keyboard-first
  * (↑ ↓ Home End, Enter runs, Esc closes) and an ARIA combobox: the input owns a listbox and points
- * at the highlighted option with `aria-activedescendant`, so focus never leaves the input. The scrim is a modal
+ * at the highlighted option with `aria-activedescendant`, so focus never leaves the input. Rows sit under a heading per
+ * group (Boards, Pages, Actions, Cards; ARIA groups named by it), each with one name, a quiet line for a board's blurb
+ * and quiet meta at the right (#682). The scrim is a modal
  * `<dialog>` (`useModal`, #352): the page behind is inert, and focus goes back to the opener on close. On phones it
  * is a sheet, and a history entry while open, so Back closes it (src/site/history.ts, #38).
  */
 import { startTransition, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
-import { rank } from './fuzzy'
-import { sortedPaletteItems, type CommandApi } from './api'
+import { byGroup, rank } from './fuzzy'
+import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi, type PaletteItem } from './api'
+import { useBlurbs } from '../useBlurbs'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
@@ -37,7 +40,7 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const [expanded, setExpanded] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null), listRef = useRef<HTMLUListElement>(null), palRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null), listRef = useRef<HTMLDivElement>(null), palRef = useRef<HTMLDivElement>(null)
   const dialog = useModal(onClose)
   useSwipeDown(palRef, onClose) // phones: the palette is a sheet
   const close = useRef(onClose)
@@ -52,7 +55,8 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
   // Pro switched in the help sheet or another tab: the open list follows
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => sortedPaletteItems(hoveredCard, pro), [hoveredCard, pro])
-  const results = useMemo(() => rank(items, query, 60), [items, query])
+  const results = useMemo(() => byGroup(rank(items, query, 60)), [items, query])
+  const blurbs = useBlurbs()?.boardBlurbs as Record<string, string> | undefined
   const sel = Math.min(index, Math.max(0, results.length - 1))
   const shown = expanded || query.length > 0 || sel >= INITIAL_ROWS ? results : results.slice(0, INITIAL_ROWS)
   const optionId = (i: number) => `${base}-o${i}`
@@ -77,8 +81,12 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
     else if (e.key === 'Escape') { e.preventDefault(); onClose() }
     else if (e.key === 'Tab') e.preventDefault()
   }
-  // a group's first row gets the separator gap
-  const heads = shown.map((r, i) => i === 0 || shown[i - 1].item.group !== r.item.group)
+  // the rows under their headings (byGroup made each group one run), with their index in `results`
+  const sections: { group: PaletteItem['group']; rows: { row: (typeof shown)[number]; i: number }[] }[] = []
+  shown.forEach((row, i) => {
+    const last = sections[sections.length - 1]
+    if (last?.group === row.item.group) last.rows.push({ row, i }); else sections.push({ group: row.item.group, rows: [{ row, i }] })
+  })
   return (
     <dialog ref={dialog} className="pal-backdrop" aria-label="Command palette" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={palRef} className="pal" tabIndex={-1} data-autofocus={touch ? '' : undefined}>
@@ -90,19 +98,33 @@ export function Palette({ api, hoveredCard, onClose }: { api: CommandApi; hovere
             placeholder="Search boards, cards, actions…" value={query} onChange={e => { setQuery(e.target.value); setIndex(0) }} onKeyDown={onKey} spellCheck={false} autoComplete="off" enterKeyHint="go" />
           <button type="button" className="pal-cancel" onClick={onClose}>CANCEL</button>
         </div>
-        <ul ref={listRef} id={listId} className="pal-list" role="listbox" aria-label="Results" data-sheet-scroll>
-          {shown.map(({ item, hits }, i) => {
-            const head = heads[i] ? item.group : ''
-            return <li key={item.id} id={optionId(i)} role="option" aria-selected={i === sel} className={`pal-item${i === sel ? ' pal-item--sel' : ''}`}
-              data-group={head || undefined} onMouseMove={() => { if (i !== sel) setIndex(i) }} onMouseDown={e => e.preventDefault()} onClick={() => run(i)}>
-              <span className="pal-group">{item.group.toUpperCase()}</span>
-              <span className="pal-text"><Highlight text={item.text} hits={hits} /></span>
-              {item.hint && <kbd className="pal-hint">{item.hint}</kbd>}
-            </li>
+        <div ref={listRef} id={listId} className="pal-list" role="listbox" aria-label="Results" data-sheet-scroll>
+          {sections.map(({ group, rows }) => {
+            const headId = `${base}-${group}`
+            return <div key={group} className="pal-sec" role="presentation">
+              <div className="pal-head" id={headId} aria-hidden="true">{PALETTE_GROUP_HEAD[group]}</div>
+              <div role="group" aria-labelledby={headId}>
+                {rows.map(({ row: { item, hits }, i }) => {
+                  const id = optionId(i), blurb = item.board && blurbs?.[item.board]
+                  // the name names the option; the blurb, the meta and the key describe it
+                  const more = [blurb && `${id}-b`, item.meta && `${id}-m`, item.hint && `${id}-k`].filter(Boolean).join(' ')
+                  return <div key={item.id} id={id} role="option" aria-selected={i === sel} aria-labelledby={`${id}-n`} aria-describedby={more || undefined}
+                    className={`pal-item${i === sel ? ' pal-item--sel' : ''}`} onMouseMove={() => { if (i !== sel) setIndex(i) }} onMouseDown={e => e.preventDefault()} onClick={() => run(i)}>
+                    <span className="pal-main">
+                      <span className="pal-text" id={`${id}-n`}><Highlight text={item.text} hits={hits} /></span>
+                      {blurb && <span className="pal-sub" id={`${id}-b`}>{blurb}</span>}
+                    </span>
+                    {item.meta && <span className="pal-meta" id={`${id}-m`}>{item.meta}</span>}
+                    {item.hint && <kbd className="pal-hint" id={`${id}-k`}>{item.hint}</kbd>}
+                  </div>
+                })}
+              </div>
+            </div>
           })}
-          {!results.length && <li className="pal-empty" role="option" aria-selected="false" aria-disabled="true">No match. Try a board (“levels”), a card (“queen”) or an action (“{flag('xray') ? 'xray' : 'skin'}”).</li>}
-        </ul>
-        <footer className="pal-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>ENTER</kbd> run</span><span><kbd>ESC</kbd> close</span><span><kbd>`</kbd> dot shell</span></footer>
+          {!results.length && <div className="pal-empty" role="option" aria-selected="false" aria-disabled="true">No match. Try a board (“levels”), a card (“queen”) or an action (“{flag('xray') ? 'xray' : 'skin'}”).</div>}
+        </div>
+        {/* one quiet line of keys, words and no keycaps (#682): the rows' own keys keep theirs */}
+        <footer className="pal-foot" aria-hidden="true"><span><b>↑ ↓</b> move</span><span><b>ENTER</b> run</span><span><b>ESC</b> close</span><span><b>`</b> dot shell</span></footer>
         <div className="sr-only" aria-live="polite">{results.length} results</div>
       </div>
     </dialog>

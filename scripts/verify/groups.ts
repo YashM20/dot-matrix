@@ -250,6 +250,8 @@ export const groups: Group[] = [
   { name: 'settle', run: async a => (await import('./settle')).settleChecks(a) },
   // the palette, the shell and a card page open with no board-chunk storm (#683, #693)
   { name: 'interaction-perf', run: async a => (await import('./interaction-perf')).interactionPerfChecks(a) },
+  // the command menu's rows (#682): one visitor name per row, no internal board title, counts as meta, grouping keeps the top hit
+  { name: 'palette-rows', run: async a => (await import('./palette-rows')).paletteRowChecks(a) },
   // card page facts (#651): the build's sampled facts on each prebuilt card page, the same metadata either way, time-of-day cards marked
   { name: 'card-meta', ms: 20000, run: async a => (await import('./card-meta')).cardMetaChecks(a) },
   // card Try lines (#540): every card you can play with has one, the same on the card page and in the static block

@@ -1,0 +1,2 @@
+visitor: The Ctrl K menu is calmer: results sit under Boards, Pages, Actions and Cards headings, each row shows one name with a short line for boards, counts are plain text, and the highlighted row no longer turns red.
+engineering: The command menu groups its ranked rows under ARIA group headings, shows each board's boardLabel once (internal titles stay searchable through a hidden alias), moves counts to quiet meta, hides the grab handle on desktop, and scripts/verify/palette-rows.ts plus the c10 probe guard it (#682, #722).

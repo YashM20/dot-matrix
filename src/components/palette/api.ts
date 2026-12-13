@@ -63,9 +63,17 @@ export interface CommandApi {
 export interface PaletteItem {
   id: string
   group: 'Action' | 'Board' | 'Card' | 'View'
+  /** The one name the row shows: what visitors see (a board's `boardLabel`, a card's name), never an internal title. */
   text: string
+  /** Matched like `text` but never shown: a board's internal title, so a search for it ranks as it did (#682). */
+  alias?: string
   keywords?: string
+  /** A key that runs it, shown as a keycap (`⇧X`, `T`). */
   hint?: string
+  /** Quiet text at the row's right: a count, or the board a card sits on (#682). */
+  meta?: string
+  /** A board row's id: the palette shows the board's one-line blurb under its name. */
+  board?: string
   /** Rank bonus over an equal fuzzy score (boards before the cards on them). */
   boost?: number
   /** An engine diagnostic: the palette lists it only in Pro mode (the shell always can run it). */
@@ -84,6 +92,8 @@ export const cardBoardOf = (cardId: string): string | undefined => catalog.find(
 export const boardOfCard = async (cardId: string) => { const id = cardBoardOf(cardId); return id ? boardMeta(id) : undefined }
 
 const GROUP_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
+/** The heading over each group of rows (#682). */
+export const PALETTE_GROUP_HEAD: Record<PaletteItem['group'], string> = { Board: 'Boards', View: 'Pages', Action: 'Actions', Card: 'Cards' }
 
 /** Static board, view and card items depend only on `pro`, `make`, and catalog/fresh metadata; cache them across opens (#683). */
 let staticBoards: PaletteItem[] | null = null
@@ -93,7 +103,8 @@ const getStaticBoards = (): PaletteItem[] => {
   for (const [slug, , board] of catalog) { let n = onBoard.get(board); if (!n) onBoard.set(board, n = []); n.push(cardNames[slug]?.[0] ?? slug) }
   staticBoards = boardManifest.map(m => {
     const names = onBoard.get(m.id)
-    return { id: `b:${m.id}`, group: 'Board' as const, text: `${boardLabel(m.id)} · ${m.title}`, keywords: `${m.id} ${names?.join(' ') ?? ''}`, hint: names ? `${names.length} cards` : undefined, boost: 40, run: a => a.openBoard(m.id) }
+    // one name, the one visitors see; the internal title stays searchable but is never shown (#682)
+    return { id: `b:${m.id}`, group: 'Board' as const, text: boardLabel(m.id), board: m.id, alias: m.title, keywords: `${m.id} ${names?.join(' ') ?? ''}`, meta: names ? `${names.length} card${names.length === 1 ? '' : 's'}` : undefined, boost: 40, run: a => a.openBoard(m.id) }
   })
   return staticBoards
 }
@@ -117,7 +128,7 @@ function stepStaticCards(pro: boolean, limit: number): boolean {
     const [name, tags] = cardNames[slug] ?? [slug, '']
     // a recent card says so after its name ("Crest · NEW", #498)
     const tag = cardTag(slug), word = tag && TAG_TEXT[tag]
-    b.out.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, hint: board.toUpperCase(), run: a => a.focusCard(slug) })
+    b.out.push({ id: `c:${slug}`, group: 'Card', text: [name, word, pro && slug].filter(Boolean).join(' · '), keywords: `${slug} ${board} ${tags}${tag ? ` ${tag}` : ''}`, meta: boardLabel(board), run: a => a.focusCard(slug) })
   }
   if (b.index >= catalog.length) {
     staticCards[k] = b.out
@@ -140,7 +151,7 @@ function viewItems(): PaletteItem[] {
   const items: PaletteItem[] = []
   for (const p of PLACES.filter(placeOpen)) items.push({ id: `v:${p}`, group: 'View', text: isMode(p) ? `Go to MAKE · ${p}: ${MODE_LINES[p]}` : `Go to ${p}`, run: a => a.openTab(p), keywords: `${p.toLowerCase()} ${PLACE_WORDS[p]}`, boost: 30 })
   // the blog is its own page (blog.html, src/blog): the index, then each post
-  items.push({ id: 'v:blog', group: 'View', text: 'Blog', hint: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 })
+  items.push({ id: 'v:blog', group: 'View', text: 'Blog', meta: `${POSTS.length} posts`, run: () => assign(postPath()), keywords: 'blog posts essay guides tutorials articles read learn how it works', boost: 30 })
   // the essay goes by one label wherever a link points at it (#41, X2): HOW IT WORKS, first for "essay"
   for (const p of POSTS) items.push(p.kind === 'essay'
     ? { id: `v:blog-${p.slug}`, group: 'View', text: 'HOW IT WORKS', run: () => assign(postPath(p.slug)), keywords: `essay how it works ${p.title} blog post ${p.dek}`, boost: 45 }
@@ -148,10 +159,10 @@ function viewItems(): PaletteItem[] {
       ? { id: `v:blog-${p.slug}`, group: 'View', text: `Guide: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `guide how to help learn blog post ${p.title} ${p.dek}`, boost: 30 }
       : { id: `v:blog-${p.slug}`, group: 'View', text: `Blog: ${p.title}`, run: () => assign(postPath(p.slug)), keywords: `blog post tutorial guide ${p.dek}`, boost: 25 })
   // the guides as a list (#77): the same place ABOUT's GUIDES link opens
-  items.push({ id: 'v:guides', group: 'View', text: 'Guides', hint: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
+  items.push({ id: 'v:guides', group: 'View', text: 'Guides', meta: `${POSTS.filter(p => p.guide).length} guides`, run: () => assign(`${postPath()}#guides`), keywords: 'guides guide how to help learn tutorials blog', boost: 30 })
   // NEW cards (#498): ALL filtered to them, while a recent release added any
   const fresh = getFreshCount()
-  if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', hint: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
+  if (fresh) items.push({ id: 'v:new', group: 'View', text: 'New cards', meta: `${fresh} cards`, run: a => { wantTag('new'); a.openTab('EXPLORE') }, keywords: 'new cards latest recent fresh release added whats new all filter', boost: 30 })
   return items
 }
 

@@ -13,7 +13,7 @@
  *   pnpm dev --port 5201 (or `vite build` + `vite preview`), then `npx tsx scripts/c10-browser.ts [baseUrl]`
  *   "OPEN IN CODE" lands in the editor's CODE inspector (`.dw-code textarea`); "OPEN IN COMPOSE" adds a frame.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beginWait, pageSocket, startChrome } from './lib/chrome'
 import { SHELL_KEYS, SHORTCUTS, URL_PARAMS } from '../src/site/shortcuts'
@@ -84,7 +84,7 @@ const waitFor = async (expr: string, ms = 8000) => {
 }
 const count = (sel: string) => js(`document.querySelectorAll(${JSON.stringify(sel)}).length`) as Promise<number>
 const text = (sel: string) => js(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ''`) as Promise<string>
-const KEYS: Record<string, { code: string; vk: number }> = { ' ': { code: 'Space', vk: 32 }, Enter: { code: 'Enter', vk: 13 }, Escape: { code: 'Escape', vk: 27 }, '`': { code: 'Backquote', vk: 192 }, ArrowUp: { code: 'ArrowUp', vk: 38 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, Tab: { code: 'Tab', vk: 9 }, PageUp: { code: 'PageUp', vk: 33 }, Home: { code: 'Home', vk: 36 }, '?': { code: 'Slash', vk: 191 } }
+const KEYS: Record<string, { code: string; vk: number }> = { ' ': { code: 'Space', vk: 32 }, Enter: { code: 'Enter', vk: 13 }, Escape: { code: 'Escape', vk: 27 }, '`': { code: 'Backquote', vk: 192 }, ArrowUp: { code: 'ArrowUp', vk: 38 }, ArrowDown: { code: 'ArrowDown', vk: 40 }, ArrowLeft: { code: 'ArrowLeft', vk: 37 }, ArrowRight: { code: 'ArrowRight', vk: 39 }, Tab: { code: 'Tab', vk: 9 }, PageUp: { code: 'PageUp', vk: 33 }, PageDown: { code: 'PageDown', vk: 34 }, Home: { code: 'Home', vk: 36 }, '?': { code: 'Slash', vk: 191 } }
 /** A real key press (keyDown + keyUp). `mods`: 2 ctrl, 8 shift. */
 async function key(k: string, mods = 0, holdMs = 0) {
   const known = KEYS[k], ch = k.length === 1 ? k : ''
@@ -294,7 +294,36 @@ try {
   check('Ctrl-K opens the palette, focus in the combobox', await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 2000))
   // #41: boards and places come first on a mouse too; renderer, worker and fps rows only in Pro; one label for the essay;
   // the dock has no shell button, so the palette must still offer the shell
-  check('palette opens on the boards (every pointer)', (await text('.pal-item .pal-group')) === 'BOARD', await text('.pal-item .pal-group'))
+  check('palette opens on the boards (every pointer)', (await text('.pal-head')) === 'Boards', await text('.pal-head'))
+  // #682: a heading names each group, each option has one name (its visitor label), counts are quiet text, no grab
+  // handle on a desktop, and the arrows still move the active row across the groups
+  const shape = await js(`(() => {
+    const out = [], list = document.querySelector('.pal [role=listbox]'), groups = [...list.querySelectorAll('[role=group]')]
+    const heads = groups.map(g => document.getElementById(g.getAttribute('aria-labelledby'))?.textContent ?? '')
+    if (groups.length < 3 || heads.some(h => !h) || new Set(heads).size !== heads.length) out.push('groups ' + heads.join('/'))
+    for (const o of list.querySelectorAll('[role=option]:not(.pal-empty)')) {
+      const names = o.querySelectorAll('.pal-text'), name = names[0]?.textContent ?? ''
+      if (names.length !== 1 || o.getAttribute('aria-labelledby') !== names[0].id || !o.closest('[role=group]')) out.push('name ' + o.id)
+      else if (/ · /.test(name) && o.closest('[role=group]') === groups[0]) out.push('two names: ' + name)
+    }
+    if (list.querySelector('.pal-group, .pal-meta kbd, kbd.pal-meta')) out.push('a type column or a count keycap')
+    if (getComputedStyle(document.querySelector('.pal-grab')).display !== 'none') out.push('grab handle shown')
+    return out.join('; ')
+  })()`) as string
+  check('palette: a heading per group, one name per option, no type column, no desktop grab handle (#682)', !shape, shape)
+  const active = () => js(`(() => { const id = document.activeElement?.getAttribute('aria-activedescendant'); const o = id && document.getElementById(id); return o?.getAttribute('aria-selected') === 'true' && o.classList.contains('pal-item--sel') ? [...document.querySelectorAll('.pal [role=option]')].indexOf(o) : -1 })()`) as Promise<number>
+  const a0 = await active(); await key('ArrowDown'); const a1 = await active(); await key('ArrowUp'); const a2 = await active()
+  check('palette: ↓ and ↑ move the active row (aria-activedescendant, aria-selected)', a0 === 0 && a1 === 1 && a2 === 0, `${a0} → ${a1} → ${a2}`)
+  // past the boards into the next group: the active row crosses the heading
+  await key('PageDown'); for (let i = 0; i < 6 && (await js(`document.querySelector('.pal-item--sel')?.closest('[role=group]') === document.querySelector('.pal [role=group]')`)); i++) await key('PageDown')
+  check('palette: the arrows cross from one group into the next', !(await js(`document.querySelector('.pal-item--sel')?.closest('[role=group]') === document.querySelector('.pal [role=group]')`)), await text('.pal-item--sel .pal-text'))
+  // axe on the open palette only (the page behind is inert): serious or critical findings fail
+  await cdp('Runtime.evaluate', { expression: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') })
+  const axe = await js(`axe.run(document.querySelector('.pal-backdrop'), { resultTypes: ['violations'], runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })
+    .then(r => r.violations.filter(v => v.impact === 'serious' || v.impact === 'critical').map(v => v.id + ' (' + v.nodes.slice(0, 2).map(n => n.target.join(' ')).join(', ') + ')').join('; '))`) as string
+  check('palette: axe finds nothing serious or critical in the open menu', !axe, axe)
+  await shot('05-palette-groups')
+  await reopen()
   await typeText('renderer')
   check('palette lists no renderer, worker or fps rows outside Pro', !(await rows()).some(t => /^Renderer:|fps meter/.test(t)), (await rows()).slice(0, 4).join(' | '))
   await reopen(); await typeText('essay')
