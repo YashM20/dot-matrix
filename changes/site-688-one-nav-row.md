@@ -1,2 +1,2 @@
 visitor: EXPLORE has one row of navigation: pick a section from the menu at its start, and its boards sit right beside it.
-engineering: BoardPicker's section tabs become a menu button (useMenuButton, menuitemradio rows that carry each section's one-line description) at the start of the boards row, one 44 px row on phones; history still keeps the open section, and the a11y, a11y-keys, nav, layout and audio probes follow it (#688, #PR).
+engineering: BoardPicker's section tabs become a menu button (useMenuButton, menuitemradio rows that carry each section's one-line description) at the start of the boards row, one 44 px row on phones; history still keeps the open section, and the a11y, a11y-keys, nav, layout and audio probes follow it (#688, #722).
