@@ -1,0 +1,2 @@
+visitor: Opening a card from a board no longer stalls a tap while the page counts the card's dots, and the caption under the card stays put when the count comes in.
+engineering: Card page facts in idle time (#651, PR to follow #656): the resample for time-of-day cards and in-app opens runs in requestIdleCallback after a frame (a short timer on Safari), and the caption's renderer is an inline-block slot as wide as CANVAS from the first paint, mirrored in the static rail, so filling it in never rewraps the caption. card-meta and card-rail pin both.

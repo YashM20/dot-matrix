@@ -194,7 +194,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
       <div className="wp-stagebox"><figure className="wp-stage" ref={stage} style={{ '--wp-max': `${preset.grid.cols * pitch + 32}px`, '--wp-ar': preset.grid.cols / preset.grid.rows } as CSSProperties}>
         <DotWidget type={preset.id} preset={preset} density={pitch} data={cardData} />
         {/* the figure legend (docs/LAYOUT-THEME-PLAN.md §1c #14) */}
-        <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px{sampled(meta) && ` · ${meta.renderer.toUpperCase()}`}</figcaption>
+        <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px · <span className="wp-renderer">{sampled(meta) ? meta.renderer.toUpperCase() : '…'}</span></figcaption>
       </figure></div>
       <aside className="wp-rail" aria-label="About this card">
         {/* the card's number, then NEW or UPDATED when a recent release added or reworked it (#498) */}
@@ -232,29 +232,36 @@ function CardMade({ slug }: { slug: string }) {
 
 /**
  * Facts that follow the time of day (#651): the page shows the build's, sampled at a pinned time, and samples the card
- * again at the visitor's time once the facts table comes on screen, in a task after a frame. So the second draw never
- * sits in front of a paint, and a phone that never scrolls down to the table never pays for it. The rows keep their
- * shape, so nothing moves; "Dots lit" may change by a few dots. An in-app open (`now`) samples in that same task after
- * its first frame, wherever the table is. Undefined until then (and for every other card).
+ * again at the visitor's time once the facts table comes on screen, after a frame, when the main thread is idle. So the
+ * second draw never sits in front of a paint or a tap, and a phone that never scrolls down to the table never pays for
+ * it. The rows keep their shape, so nothing moves; "Dots lit" may change by a few dots. An in-app open (`now`) has no
+ * built facts: it samples the same way after its first frame, wherever the table is. Undefined until then (and for
+ * every other card).
  */
 function useFollowedFacts(follows: Loaded['follows'], table: RefObject<HTMLElement | null>, preset: WidgetPreset, w: ResolvedWidget): WidgetMeta | undefined {
   const [fresh, setFresh] = useState<WidgetMeta>()
   useEffect(() => {
     if (!follows) return
-    let frame = 0, timer = 0, done = false
+    let frame = 0, stop: (() => void) | undefined, done = false
     const el = table.current, io = follows === 'table' && el && typeof IntersectionObserver === 'function'
       ? new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) run() }) : undefined
     function run() {
       if (done) return
       done = true
       io?.disconnect()
-      frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480))) })
+      frame = requestAnimationFrame(() => { stop = whenIdle(() => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480))) })
     }
     if (io && el) io.observe(el)
     else run()
-    return () => { done = true; io?.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer) }
+    return () => { done = true; io?.disconnect(); cancelAnimationFrame(frame); stop?.() }
   }, [follows, table, preset, w])
   return fresh
+}
+
+/** Run `fn` when the main thread is idle, at most 2 s on (a short timer where requestIdleCallback is missing: Safari). */
+function whenIdle(fn: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(fn, { timeout: 2000 }); return () => cancelIdleCallback(id) }
+  const id = window.setTimeout(fn, 50); return () => clearTimeout(id)
 }
 
 /** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */
