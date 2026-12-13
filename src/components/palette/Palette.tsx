@@ -12,6 +12,7 @@ import { byGroup, rank } from './fuzzy'
 import { PALETTE_GROUP_HEAD, sortedPaletteItems, type CommandApi } from './api'
 import { peekBlurbs, useBlurbs } from '../useBlurbs'
 import { emptyPaletteResults, PALETTE_MAX_ROWS, peekEmptyPaletteResults } from './viewCache'
+import { navStart, navStep } from './nav'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
 import { useModal } from '../Modal'
 import { flag } from '../../site/flags'
@@ -60,12 +61,12 @@ interface NavHandler {
 }
 
 /** Full grouped results, footer and live region: mounted right after frame 1 paints so the click frame stays minimal (#683). */
-function PaletteBody({ api, hoveredCard, query, listId, base, palRef, touch, navRef, onActiveId, onClose }: {
+function PaletteBody({ api, hoveredCard, query, listId, base, palRef, touch, navRef, startKeys, onActiveId, onClose }: {
   api: CommandApi; hoveredCard?: string; query: string; listId: string; base: string
   palRef: RefObject<HTMLDivElement | null>; touch: boolean
-  navRef: RefObject<NavHandler | null>; onActiveId: (id: string | undefined) => void; onClose: () => void
+  /** Arrow keys pressed before this list mounted: it starts where they lead (#726). */
+  navRef: RefObject<NavHandler | null>; startKeys: readonly string[]; onActiveId: (id: string | undefined) => void; onClose: () => void
 }) {
-  const [index, setIndex] = useState(0)
   const [limit, setLimit] = useState(MID_ROWS)
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -76,6 +77,7 @@ function PaletteBody({ api, hoveredCard, query, listId, base, palRef, touch, nav
   const pro = useSyncExternalStore(subscribePro, isPro, () => false)
   const items = useMemo(() => sortedPaletteItems(hoveredCard, pro), [hoveredCard, pro])
   const results = useMemo(() => (query.trim() ? byGroup(rank(items, query, MAX_ROWS)) : emptyPaletteResults(items)), [items, query])
+  const [index, setIndex] = useState(() => navStart(startKeys, results.length))
   const [loadedBlurbs, setLoadedBlurbs] = useState<Record<string, string> | undefined>(() => peekBlurbs()?.boardBlurbs as Record<string, string> | undefined)
   const blurbs = loadedBlurbs ?? (peekBlurbs()?.boardBlurbs as Record<string, string> | undefined)
   const sel = Math.min(index, Math.max(0, results.length - 1))
@@ -102,13 +104,8 @@ function PaletteBody({ api, hoveredCard, query, listId, base, palRef, touch, nav
     navRef.current = {
       reset: () => setIndex(0),
       onKey: (e: KeyboardEvent) => {
-        const n = results.length
-        if (e.key === 'ArrowDown') { e.preventDefault(); setIndex((sel + 1) % Math.max(1, n)) }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex((sel - 1 + n) % Math.max(1, n)) }
-        else if (e.key === 'Home' && e.ctrlKey) { e.preventDefault(); setIndex(0) }
-        else if (e.key === 'End' && e.ctrlKey) { e.preventDefault(); setIndex(n - 1) }
-        else if (e.key === 'PageDown') { e.preventDefault(); setIndex(Math.min(n - 1, sel + 8)) }
-        else if (e.key === 'PageUp') { e.preventDefault(); setIndex(Math.max(0, sel - 8)) }
+        const step = navStep(e.key, e.ctrlKey, sel, results.length)
+        if (step !== null) { e.preventDefault(); setIndex(step) }
         else if (e.key === 'Enter') { e.preventDefault(); run(sel) }
         else if (e.key === 'Escape') { e.preventDefault(); onClose() }
         else if (e.key === 'Tab') e.preventDefault()
@@ -160,6 +157,7 @@ function PaletteBody({ api, hoveredCard, query, listId, base, palRef, touch, nav
 export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose }: { api: CommandApi; hoveredCard?: string; opener?: HTMLElement | null; deferFocus?: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [full, setFull] = useState(false)
+  const [startKeys, setStartKeys] = useState<readonly string[]>([])
   const palRef = useRef<HTMLDivElement>(null), navRef = useRef<NavHandler | null>(null)
   const base = useId()
   const listId = `${base}-l`, firstId = `${base}-o0`
@@ -178,7 +176,8 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
     if (e.key === 'Escape') { e.preventDefault(); onClose() }
     else if (e.key === 'Enter' && first) { e.preventDefault(); onClose(); track('palette_command', { id: first.item.id }); first.item.run(api) }
     else if (e.key === 'Tab') e.preventDefault()
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setFull(true) }
+    // an arrow before the full list is in: it mounts now and starts from this key, so the key still moves the row (#726)
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setStartKeys(k => [...k, e.key]); setFull(true) }
   }
   return (
     <dialog ref={dialog} open aria-modal="true" className="pal-backdrop" aria-label="Command menu" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -192,7 +191,7 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
           <button type="button" className="pal-cancel" onClick={onClose}>CANCEL</button>
         </div>
         {showFull ? (
-          <PaletteBody api={api} hoveredCard={hoveredCard} query={query} listId={listId} base={base} palRef={palRef} touch={touch} navRef={navRef} onActiveId={setActiveId} onClose={onClose} />
+          <PaletteBody api={api} hoveredCard={hoveredCard} query={query} listId={listId} base={base} palRef={palRef} touch={touch} navRef={navRef} startKeys={startKeys} onActiveId={setActiveId} onClose={onClose} />
         ) : (
           <div id={listId} className="pal-list pal-list--growing" role="listbox" aria-label="Results" data-sheet-scroll>
             {first && (

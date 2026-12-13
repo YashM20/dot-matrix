@@ -5,12 +5,22 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { boardOfCard, cardBoardOf, PALETTE_GROUP_ORDER, paletteItems, resetPaletteCache, sortedPaletteItems, warmPaletteItems } from '../../src/components/palette/api'
+import { navStart, navStep } from '../../src/components/palette/nav'
 import { warmComponent } from '../../src/hooks/warmComponent'
 import { flag, setFlag } from '../../src/site/flags'
 import { lockScroll } from '../../src/site/scroll-lock'
 import { catalog } from '../../src/widgets/catalog'
 import { boardIds, cachedBoard, findPreset, loadBoard } from '../../src/widgets/manifest'
 import { checker, type Assert } from '../lib/check'
+
+/** An arrow pressed before the palette's full list mounts still moves the row (#726). */
+function checkPaletteNavReplay(assert: Assert) {
+  assert('interaction: a palette opened with no key starts on the first row', navStart([], 60) === 0)
+  assert('interaction: an early ArrowDown starts the palette on the second row', navStart(['ArrowDown'], 60) === 1, String(navStart(['ArrowDown'], 60)))
+  assert('interaction: an early ArrowUp wraps to the last row', navStart(['ArrowUp'], 60) === 59, String(navStart(['ArrowUp'], 60)))
+  assert('interaction: two early ArrowDowns start on the third row', navStart(['ArrowDown', 'ArrowDown'], 60) === 2)
+  assert('interaction: the palette step leaves other keys alone and never goes below 0', navStep('Enter', false, 3, 60) === null && navStep('PageDown', false, 0, 0) === 0 && navStep('End', true, 0, 0) === 0)
+}
 
 async function checkWarmComponent(assert: Assert) {
   let loads = 0
@@ -137,12 +147,14 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: CommandLayer does not call warmPaletteItems synchronously inside the Palette chunk loader', !/import\(['"]\.\/Palette['"]\)\.then\([^)]*warmPaletteItems/.test(cmd))
   assert('interaction: CommandLayer staggers idle panel warming across scheduleIdle callbacks', /scheduleIdle\(/.test(cmd) && !/useEffect\(\(\)\s*=>\s*\{\s*void palettePanel\.warm\(\)/.test(cmd))
   assert('interaction: CommandLayer warms HelpSheet on idle through prefetching', /prefetching\(helpPanel\.warm\)/.test(cmd))
-  assert('interaction: CommandLayer opens top-bar command menu and help sheet on mouse pointerdown', /onPointerDown=\{openOnDown\(/.test(cmd))
+  assert('interaction: CommandLayer opens top-bar command menu and help sheet on mouse pointerdown', /onPointerDown=\{e => openOnDown\(e, /.test(cmd))
   const pal = readFileSync('src/components/palette/Palette.tsx', 'utf8')
   const help = readFileSync('src/components/palette/HelpSheet.tsx', 'utf8')
   assert('interaction: Palette and HelpSheet open without showModal full-document inert restyles', /useModal\(onClose,\s*\{\s*modal:\s*false\b/.test(pal) && /modal=\{false\}/.test(help))
   assert('interaction: App staggers idle CommandLayer and BoardSheet warming across scheduleIdle callbacks', /scheduleIdle\(/.test(app) && !/void boardSheet\.warm\(\)[^;\n]*\n\s*if\s*\(!loaded\)\s*void commandLayer\.warm/.test(app))
   assert('interaction: dock-help warms immediately on pointer/focus without 60 ms intent dwell', !/intent\s*\(\s*loadHelp/.test(cmd))
+  // a hover warms the palette again after a Pro switch: warmPaletteItems() keeps its own cache key, no once-only flag skips it (#726)
+  assert('interaction: the palette hover warm has no once-only flag', /const warmPalette = \(\) => \{\s*palettePanel\.prefetch\(\)\s*void warmPaletteItems\(\)/.test(cmd) && !/paletteWarmed/.test(cmd))
   assert('interaction: ThemeButton avoids React.lazy/Suspense fallback throttle', !/\blazy\s*\(/.test(themeBtn) && !/<Suspense\b/.test(themeBtn))
   assert('interaction: tools.css has no global html:has() modal watcher', !/html:has\(/.test(toolsCss))
   // no display lock on ALL's off-screen slots: a lock on the whole slot moved the layout (layout probe, #705) and one on
@@ -185,6 +197,7 @@ export async function interactionPerfChecks(assert: Assert) {
   assert('interaction: findPreset loads the one board its card is on', found?.id === 'timer' && now.join() === ['components', 'henry'].sort().join(), now.join(', '))
 
   // #683 menu open latency invariants: no Suspense fallback throttle, sliced idle warm-up, cached palette index, zero-reflow scroll lock, no html:has()
+  checkPaletteNavReplay(assert)
   await checkWarmComponent(assert)
   await checkWarmPaletteSliced(assert)
   checkSortedPaletteCache(assert)

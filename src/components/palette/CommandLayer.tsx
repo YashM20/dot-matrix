@@ -46,7 +46,6 @@ import type { WallStart } from '../wallpaper/WallpaperMaker'
 // the panels load on first use via direct module cache (no React.lazy / Suspense fallback throttle, #683): first-load
 // JS stays inside the site budget. X-ray's is left out of a build with VITE_FLAG_XRAY=kill (inline test for bundler)
 const inspectorPanel = import.meta.env.VITE_FLAG_XRAY === 'kill' ? null : warmComponent(() => import('../xray/Inspector').then(m => m.Inspector))
-let paletteWarmed = false
 let helpWarmed = false
 const palettePanel = warmComponent(() => import('./Palette').then(m => m.Palette))
 const shellPanel = warmComponent(() => import('./Shell').then(m => m.Shell))
@@ -58,24 +57,29 @@ const Palette = palettePanel.Component
 const Shell = shellPanel.Component
 const HelpSheet = helpPanel.Component
 const WallpaperMaker = wallPanel.Component
+// no once-only flag: warmPaletteItems() answers at once while its cache key (Pro, the flags) holds, and builds again
+// in slices after a Pro switch, so a hover after one still keeps the catalog off the opening path (#726)
 const warmPalette = () => {
-  if (paletteWarmed) return
   palettePanel.prefetch()
-  void warmPaletteItems().then(() => { warmPaletteView(); paletteWarmed = true })
+  void warmPaletteItems().then(warmPaletteView)
 }
 const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette }
 const warmHelp = () => { if (!helpWarmed) helpPanel.prefetch() }
 const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp }
 /** Opens a top-bar dialog on primary mouse pointerdown so release latency stays off the open path; touch and keyboard use click (#683). */
-const openOnDown = (warm: () => void, open: (opener: HTMLElement) => void) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+const openOnDown = (e: ReactPointerEvent<HTMLButtonElement>, warm: () => void, open: (opener: HTMLElement) => void) => {
   warm()
   if (e.pointerType !== 'mouse' || e.button !== 0) return
   e.preventDefault()
   open(e.currentTarget)
 }
 
+/** One open panel. `Palette` / `Help` is the component picked as it opened (the loaded one, or the wrapper that waits
+ * for it) and kept for that open: switching to the loaded one mid-open would remount it and drop the typed query (#726). */
 interface QuickState {
   panel: 'palette' | 'help' | null
+  Palette?: typeof Palette
+  Help?: typeof HelpSheet
   hovered?: string
   opener?: HTMLElement | null
   deferFocus?: boolean
@@ -93,20 +97,20 @@ function QuickPanels({ api }: { api: CommandApi }) {
   const [state, setState] = useState<QuickState>({ panel: null })
   useLayoutEffect(() => {
     const ctrl: QuickController = {
-      openPalette: (hovered, opener, deferFocus) => setState(s => (s.panel === 'palette' ? s : { panel: 'palette', hovered, opener, deferFocus })),
-      togglePalette: hovered => setState(s => (s.panel === 'palette' ? { panel: null } : { panel: 'palette', hovered })),
-      openHelp: (opener, deferFocus) => setState(s => (s.panel === 'help' ? s : { panel: 'help', opener, deferFocus })),
+      openPalette: (hovered, opener, deferFocus) => setState(s => (s.panel === 'palette' ? s : { panel: 'palette', Palette: palettePanel.get() ?? Palette, hovered, opener, deferFocus })),
+      togglePalette: hovered => setState(s => (s.panel === 'palette' ? { panel: null } : { panel: 'palette', Palette: palettePanel.get() ?? Palette, hovered })),
+      openHelp: (opener, deferFocus) => setState(s => (s.panel === 'help' ? s : { panel: 'help', Help: helpPanel.get() ?? HelpSheet, opener, deferFocus })),
       close: () => setState(s => (s.panel ? { panel: null } : s)),
     }
     quickCtrl = ctrl
     return () => { if (quickCtrl === ctrl) quickCtrl = null }
   }, [])
   const close = useCallback(() => setState({ panel: null }), [])
-  if (state.panel === 'palette') {
-    return createPortal(createElement(palettePanel.get() ?? Palette, { api, hoveredCard: state.hovered, opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
+  if (state.panel === 'palette' && state.Palette) {
+    return createPortal(createElement(state.Palette, { api, hoveredCard: state.hovered, opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
   }
-  if (state.panel === 'help') {
-    return createPortal(createElement(helpPanel.get() ?? HelpSheet, { opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
+  if (state.panel === 'help' && state.Help) {
+    return createPortal(createElement(state.Help, { opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
   }
   return null
 }
@@ -222,7 +226,8 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
   // track the hovered card in a ref so moving the pointer across cards never re-renders CommandLayer; snapshot it only when opening the palette
   const hoveredRef = useRef<string | undefined>(undefined)
   const openPalette = useCallback(() => { setShell(false); quickCtrl?.openPalette(hoveredRef.current) }, [])
-  const openPaletteFromBar = useCallback((opener: HTMLElement | null, deferFocus = false) => { quickCtrl?.openPalette(undefined, opener, deferFocus) }, [])
+  // the button keeps the hovered card too, as ⌘K does, so its copy-link and MAKE rows are listed (#726)
+  const openPaletteFromBar = useCallback((opener: HTMLElement | null, deferFocus = false) => { quickCtrl?.openPalette(hoveredRef.current, opener, deferFocus) }, [])
   const openHelpFromBar = useCallback((opener: HTMLElement | null, deferFocus = false) => { quickCtrl?.openHelp(opener, deferFocus) }, [])
   const openHelp = useCallback(() => { setShell(false); quickCtrl?.openHelp() }, [])
   const togglePalette = useCallback(() => { quickCtrl?.togglePalette(hoveredRef.current) }, [])
@@ -247,7 +252,6 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
           void warmPaletteItems().then(() => {
             if (!live) return
             warmPaletteView()
-            paletteWarmed = true
             cancel = scheduleIdle(() => {
               void prefetching(helpPanel.warm).then(() => {
                 helpWarmed = true
@@ -461,8 +465,8 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
     {dockIn(<div className="pal-dock" role="toolbar" aria-label="Explore">
       {xray && <button type="button" role="switch" aria-checked={anyXray} onClick={() => toggleGlobal()} data-tip="X-ray every card · ⇧X all" data-kbd="X" aria-keyshortcuts="X Shift+X">X-RAY</button>}
       <button type="button" role="switch" aria-checked={frozen} onClick={() => (frozen ? resume() : api.freeze())} data-tip="Time machine · hold" data-kbd="T" aria-keyshortcuts="T">TIME</button>
-      <button type="button" className="dock-cmd" {...PALETTE_WARM} onPointerDown={openOnDown(warmPalette, opener => openPaletteFromBar(opener, true))} onClick={e => openPaletteFromBar(e.currentTarget, false)} data-tip="Command menu" data-kbd={modK} aria-label={`Command menu, ${modK}`} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark" aria-hidden="true"><CommandMenuIcon /></span><kbd className="dock-kbd" aria-hidden="true">{modK}</kbd></button>
-      <button type="button" className="dock-help" {...HELP_WARM} onPointerDown={openOnDown(warmHelp, opener => openHelpFromBar(opener, true))} onClick={e => openHelpFromBar(e.currentTarget, false)} data-tip="Keyboard & command help" data-kbd="?" aria-label="Keyboard and command help" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark" aria-hidden="true"><KeyboardHelpIcon /></span></button>
+      <button type="button" className="dock-cmd" {...PALETTE_WARM} onPointerDown={e => openOnDown(e, warmPalette, opener => openPaletteFromBar(opener, true))} onClick={e => openPaletteFromBar(e.currentTarget, false)} data-tip="Command menu" data-kbd={modK} aria-label={`Command menu, ${modK}`} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"><span className="glyph-mark" aria-hidden="true"><CommandMenuIcon /></span><kbd className="dock-kbd" aria-hidden="true">{modK}</kbd></button>
+      <button type="button" className="dock-help" {...HELP_WARM} onPointerDown={e => openOnDown(e, warmHelp, opener => openHelpFromBar(opener, true))} onClick={e => openHelpFromBar(e.currentTarget, false)} data-tip="Keyboard & command help" data-kbd="?" aria-label="Keyboard and command help" aria-haspopup="dialog" aria-keyshortcuts="?"><span className="glyph-mark" aria-hidden="true"><KeyboardHelpIcon /></span></button>
     </div>)}
     {tools && <ToolsSheet api={api} xray={xray ? anyXray : undefined} frozen={frozen} pond={tab === 'EXPLORE' && board === 'pond'} onClose={() => setTools(false)} onPalette={openPalette} onShell={() => setShell(true)} onHelp={openHelp} />}
     {fpsHud && <FpsHud />}
