@@ -77,31 +77,63 @@ async function checkBackToAll(p: Page, label: string, phone: boolean) {
   await backOnAll(p, `${label}: browser Back brings back ALL, its filter and scroll`, wantY, phone)
 }
 
+interface OpenTiming {
+  frameMs: number
+  domMs: number
+  maxLongTaskMs: number
+  longTasksOver50: number
+}
+
 /**
- * Click → first frame with the panel in the page, in ms: the clock starts in a capture `click` listener, and stops at
- * the first rAF after `ready` turns true (a MutationObserver watches). A real press and release over CDP. -1: no panel.
+ * Pointerdown to first frame with the panel in the page, in ms: the clock starts in a capture `pointerdown` listener,
+ * records when `ready` turns true (via MutationObserver) and stops at the next rAF, while a PerformanceObserver
+ * watches for any long task over 50 ms through the open and 200 ms after. A real press and release over CDP.
  */
-async function timeOpen(p: Page, btn: string, ready: string): Promise<number> {
+async function timeOpen(p: Page, btn: string, ready: string): Promise<OpenTiming> {
   const at = await p.js<{ x: number; y: number } | null>(`(() => {
     const el = document.querySelector(${JSON.stringify(btn)}); if (!el) return null
     el.scrollIntoView({ block: 'center', behavior: 'instant' })
     const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   })()`)
-  if (!at) return -1
+  if (!at) return { frameMs: -1, domMs: -1, maxLongTaskMs: 0, longTasksOver50: 0 }
   await p.js(`(() => {
-    const s = window.__open = { t0: 0, ms: -1 }, ready = () => Boolean(${ready})
-    const mo = new MutationObserver(() => { if (s.t0 && ready()) { mo.disconnect(); requestAnimationFrame(() => { s.ms = +(performance.now() - s.t0).toFixed(1) }) } })
-    addEventListener('click', () => { s.t0 = performance.now(); mo.observe(document.body, { childList: true, subtree: true, attributes: true }) }, { capture: true, once: true })
+    const s = window.__open = { t0: 0, domMs: -1, frameMs: -1, longTasks: [], done: false }
+    const ready = () => Boolean(${ready})
+    const po = new PerformanceObserver(list => {
+      for (const e of list.getEntries()) {
+        if (s.t0 && e.startTime + e.duration >= s.t0) s.longTasks.push(+e.duration.toFixed(1))
+      }
+    })
+    try { po.observe({ type: 'longtask', buffered: false }) } catch {}
+    const finish = () => {
+      if (s.domMs >= 0) return
+      s.domMs = +(performance.now() - s.t0).toFixed(1)
+      mo.disconnect()
+      requestAnimationFrame(() => {
+        s.frameMs = +(performance.now() - s.t0).toFixed(1)
+        setTimeout(() => { po.disconnect(); s.done = true }, 200)
+      })
+    }
+    const mo = new MutationObserver(() => { if (s.t0 && ready()) finish() })
+    addEventListener('pointerdown', () => {
+      s.t0 = performance.now()
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true })
+      if (ready()) finish()
+    }, { capture: true, once: true })
     return 1
   })()`)
   await p.mouse('mousePressed', at.x, at.y, 1)
   await p.mouse('mouseReleased', at.x, at.y, 0)
-  await p.waitFor('window.__open.ms >= 0', 5000)
-  const ms = await p.js<number>('window.__open.ms')
+  await p.waitFor('window.__open.done', 5000)
+  const raw = await p.js<{ frameMs: number; domMs: number; longTasks: number[] }>('({ frameMs: window.__open.frameMs, domMs: window.__open.domMs, longTasks: window.__open.longTasks })')
   await p.key('Escape', 'Escape', 27)
-  await sleep(200)
-  return ms
+  await sleep(250)
+  const maxLongTaskMs = raw.longTasks.length ? Math.max(...raw.longTasks) : 0
+  const longTasksOver50 = raw.longTasks.filter(d => d > 50).length
+  return { frameMs: raw.frameMs, domMs: raw.domMs, maxLongTaskMs, longTasksOver50 }
 }
+
+const fmt = (t: OpenTiming) => `${t.frameMs} ms (dom ${t.domMs} ms, maxLT ${t.maxLongTaskMs} ms, >50ms ${t.longTasksOver50})`
 
 const p = await launch(1440, 900, { mouse: true })
 try {
@@ -120,22 +152,47 @@ try {
   assert('palette: opens with its list and fetches no board chunk', listed && boards.length === 0, boards.join(', '))
   await p.key('Escape', 'Escape', 27)
 
-  // timings, logged only: each panel cold (its first open in the page) and warm, at 1× and 4× CPU
-  const PANELS: [string, string, string][] = [
+  // top-bar command menu and help sheet budgets (#683): < 10 ms at 1x, < 16 ms at 4x, no long task > 50 ms
+  const TOPBAR_PANELS: [string, string, string][] = [
     ['palette', '.pal-dock button[aria-keyshortcuts^="Meta+K"]', `!!document.querySelector('.pal [role=option]')`],
-    ['help', '.pal-dock .dock-help', `!!document.querySelector('dialog.help-sheet[open]')`],
+    ['help', '.pal-dock .dock-help', `!!document.querySelector('dialog.help-sheet[open] .sheet-panel')`],
+  ]
+  const OTHER_PANELS: [string, string, string][] = [
     ['display', '.skin-switch > .skin-menu-btn', menuShown('.skin-menu')],
     ['theme', '.theme-menu-btn', `!!document.querySelector('.theme-pop [role=option]')`],
     ['card more', '.dot-card-row-more', menuShown('.dot-card-menu')],
   ]
-  for (const rate of [1, 4]) {
-    await p.cdp('Page.navigate', { url: `${base}components/` })
-    await p.waitFor(`!!document.querySelector('.board-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, 30000)
-    await sleep(1500)
-    await p.cdp('Emulation.setCPUThrottlingRate', { rate })
-    for (const [name, btn, ready] of PANELS) console.log(`  time ${rate}× ${name}: cold ${await timeOpen(p, btn, ready)} ms, warm ${await timeOpen(p, btn, ready)} ms`)
-    console.log(`  time ${rate}× card open from its board: ${await timeOpen(p, '.board-grid .dot-card-row-open', `!!document.querySelector('.shell--widget .wp-stage')`)} ms`)
-    await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
+  for (const [pageLabel, path, readyExpr, checkBudget] of [
+    ['components', 'components/', `!!document.querySelector('.board-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, true],
+    ['home', '', `!!document.querySelector('.browse-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, false],
+  ] as const) {
+    for (const rate of [1, 4] as const) {
+      const limitMs = rate === 1 ? 10 : 16
+      await p.cdp('Page.navigate', { url: `${base}${path}` })
+      await p.waitFor(readyExpr, 30000)
+      await sleep(2000)
+      await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+      for (const [name, btn, ready] of TOPBAR_PANELS) {
+        const cold = await timeOpen(p, btn, ready)
+        const warm = await timeOpen(p, btn, ready)
+        console.log(`  time ${pageLabel} ${rate}× ${name}: cold ${fmt(cold)} | warm ${fmt(warm)}`)
+        if (checkBudget) {
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold opens under ${limitMs} ms`, cold.frameMs >= 0 && cold.frameMs < limitMs, fmt(cold))
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm opens under ${limitMs} ms`, warm.frameMs >= 0 && warm.frameMs < limitMs, fmt(warm))
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold has no long task over 50 ms`, cold.longTasksOver50 === 0, fmt(cold))
+          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm has no long task over 50 ms`, warm.longTasksOver50 === 0, fmt(warm))
+        }
+      }
+      if (pageLabel === 'components') {
+        for (const [name, btn, ready] of OTHER_PANELS) {
+          const cold = await timeOpen(p, btn, ready), warm = await timeOpen(p, btn, ready)
+          console.log(`  time ${pageLabel} ${rate}× ${name}: cold ${fmt(cold)} | warm ${fmt(warm)}`)
+        }
+        const cardOpen = await timeOpen(p, '.board-grid .dot-card-row-open', `!!document.querySelector('.shell--widget .wp-stage')`)
+        console.log(`  time ${pageLabel} ${rate}× card open from its board: ${fmt(cardOpen)}`)
+      }
+      await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
+    }
   }
 
   // 2) Back to ALL (#693)
