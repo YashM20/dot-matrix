@@ -114,7 +114,7 @@ export async function historyChecks(assert: Assert) {
     .map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
   const b = fakeBrowser()
   try {
-    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll, showGroup, entryGroup, toTop, showPages, entryPages } = await import('../../src/site/history')
+    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll, toTop, showPages, entryPages } = await import('../../src/site/history')
     const { assign } = await import('../../src/site/safe-url')
     b.useClock()
     let swapping = false
@@ -210,30 +210,45 @@ export async function historyChecks(assert: Assert) {
     assert('history: Back puts the scroll back in the same task, for a view transition\'s update', held && atPop === 480, `held ${held}, scrollY ${atPop}`)
     b.advance(1200)
 
-    // ALL on the GAMES tab, far down; a card opens from it in the app, on a phone (its page is taller than the window)
+    // ALL, filtered and far down; a card opens from it in the app, on a phone (its page is taller than the window)
     b.reset('https://x/?tag=game')
     b.page.height = 6000
-    showGroup('games'); showPages(1); b.scroll(2400); b.advance(200)
+    showPages(1); b.scroll(2400); b.advance(200)
     // SHOW MORE twice (#691): each writes the page count into ALL's entry at once
     showPages(2, true); showPages(3, true)
     assert('history: SHOW MORE writes the page count into ALL\'s entry at once', entryPages() === 3, JSON.stringify(history.state))
     push('/widget/timer/', { from: 'all', hops: 1 }); toTop()
-    showGroup(); showPages() // the picker and the grid leave with ALL
+    showPages() // the grid leaves with ALL
     assert('history: a card\'s entry does not carry ALL\'s page count', entryPages() === undefined, JSON.stringify(history.state))
     b.page.height = 3000; b.advance(120)
-    const left = b.entries[0].state as { y?: number; group?: string; pages?: number } | null
-    assert('history: ALL\'s entry keeps its group tab, page count and scroll when a card opens', left?.group === 'games' && left.pages === 3 && left.y === 2400, JSON.stringify(left))
+    const left = b.entries[0].state as { y?: number; pages?: number } | null
+    assert('history: ALL\'s entry keeps its page count and scroll when a card opens', left?.pages === 3 && left.y === 2400, JSON.stringify(left))
     assert('history: a card opened in the app starts at the top', b.page.y === 0, `scrollY ${b.page.y}`)
-    // the card's back pill, or the browser's Back: ALL's entry, its filters, its group tab and its scroll
+    // the card's back pill, or the browser's Back: ALL's entry, its filters, its page count and its scroll
     b.page.height = 6000
     history.go(-(entryOrigin()?.hops ?? 1)); b.advance(120)
-    assert('history: Back to ALL reads its group tab, page count, filters and scroll', entryGroup() === 'games' && entryPages() === 3 && location.search === '?tag=game' && b.page.y === 2400,
-      `group ${entryGroup()}, pages ${entryPages()}, ${location.search}, scrollY ${b.page.y}`)
+    assert('history: Back to ALL reads its page count, filters and scroll', entryPages() === 3 && location.search === '?tag=game' && b.page.y === 2400,
+      `pages ${entryPages()}, ${location.search}, scrollY ${b.page.y}`)
     b.advance(1200)
-    // a board picked under a group tab: the new entry carries the tab
-    showGroup('tools'); push('/lock/')
-    assert('history: a board picked under a group tab keeps it in its entry', entryGroup() === 'tools', JSON.stringify(history.state))
-    showGroup()
+
+    // #724: a category page far down; a card opens from it (its origin names the category), then NEXT; the back pill
+    // (the origin's hops) or Back lands on the category's own URL at its scroll. The category is the URL now, so no
+    // entry carries a picker tab any more
+    b.reset('https://x/ui-kit/')
+    b.page.height = 6000
+    b.scroll(1800); b.advance(200)
+    push('/widget/timer/', { from: 'ui-kit', hops: 1 }); toTop(); push('/widget/music/', nextOrigin())
+    const fromCat = entryOrigin()
+    assert('history: a card opened from a category keeps it as its origin, through NEXT', fromCat?.from === 'ui-kit' && fromCat.hops === 2, JSON.stringify(fromCat))
+    assert('history: no entry carries a picker tab (the category is the URL)', b.entries.every(e => !(e.state && typeof e.state === 'object' && 'group' in e.state)), JSON.stringify(b.entries.map(e => e.state)))
+    b.page.height = 3000; b.advance(120)
+    b.page.height = 6000
+    history.go(-(fromCat?.hops ?? 1)); b.advance(120)
+    assert('history: the back pill from a card lands on the category page at its scroll', location.pathname === '/ui-kit/' && b.page.y === 1800, `${location.pathname}, scrollY ${b.page.y}`)
+    b.advance(1200)
+    // a board picked from a category: a plain entry (the board's path names its category)
+    push('/lock/')
+    assert('history: a board picked from a category is a plain entry', history.state === null || !('group' in (history.state as object)), JSON.stringify(history.state))
 
     // a card transition back to ALL: ALL mounts its cards on a frame, and none runs while the update waits, so it
     // doesn't wait for the card (it used to, ~450 ms, then cross-faded); a board's card still gets that wait

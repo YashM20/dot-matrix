@@ -1,5 +1,6 @@
 /** UX checks for `pnpm verify` (scripts/verify.ts): the board picker (U1), the EXPLORE / MAKE / ABOUT views (U3) and ALL's filters and order (#182, #315). */
-import { boardGroups, boardIds, boardLabel, groupOf } from '../../src/widgets/manifest'
+import { boardIds, boardLabel, tourBoards } from '../../src/widgets/manifest'
+import { categoryOf } from '../../src/widgets/categories'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardFromPath } from '../../src/site/meta'
 import { PLACES, linkView, placeView, urlForView, viewFromUrl, type ViewState } from '../../src/site/views'
@@ -10,11 +11,9 @@ import { SHELL_KEYS, SHORTCUTS, URL_PARAMS, keySections } from '../../src/site/s
 import type { Assert } from '../lib/check'
 
 export function uxChecks(assert: Assert) {
-  // UX U1) board picker (docs/UX-PLAN.md §4.2): every board in exactly one group after START HERE, a label and a blurb; old paths still open
+  // UX U1) board picker (docs/UX-PLAN.md §4.2): every board in one category (scripts/verify/categories.ts has the rest), a label and a blurb; old paths still open
   {
-    const homes = boardIds.map(id => boardGroups.filter(g => g.id !== 'start' && (g.boards as readonly string[]).includes(id)).length)
-    assert('ux: every board sits in exactly one picker group (START HERE aside)', homes.every(n => n === 1), boardIds.filter((_, i) => homes[i] !== 1).join(', '))
-    assert('ux: START HERE lists only real boards, each also in its own group', boardGroups[0].boards.every(id => boardIds.includes(id) && groupOf(id) !== 'start'))
+    assert('ux: the tour (ALL\'s lead boards) lists only real boards, each in a category', tourBoards.every(id => boardIds.includes(id) && (categoryOf(id).boards as readonly string[]).includes(id)))
     const labels = boardIds.map(boardLabel)
     assert('ux: board labels are unique and every board has a blurb', new Set(labels).size === labels.length && boardIds.every(id => (boardBlurbs as Record<string, string>)[id]?.length > 10))
     assert('ux: old board paths still resolve (/light/, /glyph/ → lock)', boardFromPath('/light/') === 'light' && boardFromPath('/glyph/') === 'lock' && boardFromPath('/') === undefined)
@@ -48,7 +47,7 @@ export function uxChecks(assert: Assert) {
     assert('ux: ?card= and ?tab=essay are recognised', at('/?card=music').card === 'music' && at('/?tab=essay').essay === true && !at('/?tab=log').essay)
     assert('ux: /privacy and /terms hand over to their static pages', at('/privacy').legal === 'privacy' && at('/terms/').legal === 'terms' && !at('/').legal && !at('/privacy-x').legal)
     // canonical URLs: every place on the first board and on another, with other params kept and old ones folded away
-    type V = Pick<ViewState, 'view' | 'mode' | 'board' | 'all'>
+    type V = Pick<ViewState, 'view' | 'mode' | 'board' | 'all' | 'category'>
     const canon = (u: string, v: V) => { const x = new URL(u, 'https://x'); return urlForView(v, x.search, x.pathname) }
     const E = (board: string, all = false): V => ({ view: 'EXPLORE', mode: 'TUNE', board, all })
     const M = (mode: ViewState['mode'], board = first): V => ({ view: 'MAKE', mode, board, all: true })
@@ -84,8 +83,8 @@ export function uxChecks(assert: Assert) {
     assert('ux: browse writes its filters and keeps other params', writeFilters({ board: 'metro', tag: '', q: 'a b' }, '?skin=crt&tag=old') === '?skin=crt&in=metro&q=a+b')
     const all = ROWS.filter(r => matches(r, { board: '', tag: '', q: '' })).length, clocks = ROWS.filter(r => matches(r, { board: '', tag: 'clock', q: '' }))
     assert('ux: browse lists every widget once, and a tag filter keeps only cards with that tag', all === ROWS.length && new Set(ROWS.map(r => r.slug)).size === ROWS.length && clocks.length > 0 && clocks.every(r => r.tags.includes('clock')), `${all} cards, ${clocks.length} clocks`)
-    const start = boardGroups[0].boards as readonly string[], lead = ORDERED.slice(FEATURED.length, FEATURED.length + 5).map(r => r.board)
-    assert('ux: ALL opens on the still lead row and the quality-bar cards, then the START HERE boards, and lists every card once', ORDERED.slice(0, FEATURED.length).every((r, i) => r.slug === FEATURED[i]) && lead.every(b => b === start[0]) && ORDERED.length === ROWS.length && new Set(ORDERED.map(r => r.slug)).size === ROWS.length, ORDERED.slice(0, FEATURED.length).map(r => r.slug).join(', '))
+    const start = tourBoards as readonly string[], lead = ORDERED.slice(FEATURED.length, FEATURED.length + 5).map(r => r.board)
+    assert('ux: ALL opens on the still lead row and the quality-bar cards, then the tour boards, and lists every card once', ORDERED.slice(0, FEATURED.length).every((r, i) => r.slug === FEATURED[i]) && lead.every(b => b === start[0]) && ORDERED.length === ROWS.length && new Set(ORDERED.map(r => r.slug)).size === ROWS.length, ORDERED.slice(0, FEATURED.length).map(r => r.slug).join(', '))
     assert('ux: browse search finds a card by its name', ROWS.some(r => r.slug === 'home-clock' && matches(r, { board: '', tag: '', q: 'HOME' })))
   }
 

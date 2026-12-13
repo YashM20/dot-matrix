@@ -1,6 +1,6 @@
 /**
- * The card page's sideways links (#540 Phase B): a breadcrumb (MATRIX / board / card, the trail the page's
- * BreadcrumbList names; MATRIX goes home, to ALL), the previous and next cards by name (on a one-card board, the next
+ * The card page's sideways links (#540 Phase B): a breadcrumb (MATRIX / category / board / card, the trail the page's
+ * BreadcrumbList names, #724; MATRIX goes home, to ALL), the previous and next cards by name (on a one-card board, the next
  * board instead), up to three related cards, picked by `cardLinks` (`src/widgets/related.ts`), and a Read line: the post
  * that shows the card, else the one that explains its board, else the essay's part for it (`readFor`,
  * `src/blog/post-cards.ts`). Loads with the card page, never in the first load.
@@ -8,6 +8,7 @@
  */
 import type { MouseEvent } from 'react'
 import { boardLabel, nextBoard } from '../../widgets/manifest'
+import { categoryOf } from '../../widgets/categories'
 import { boardCards, cardLinks, catalogCards } from '../../widgets/related'
 import { readFor } from '../../blog/post-cards'
 import { widgetPath } from '../../site/routes'
@@ -24,20 +25,24 @@ export interface CardLinksProps {
   onOpen: (slug: string) => void; onBoard: (board: string, slug?: string) => void
   /** Home (ALL); without it the MATRIX link loads `/`. */
   onHome?: () => void
+  /** A category's page (#724); without it the category link loads it. */
+  onCategory?: (id: string) => void
 }
 
 const STEP = { prev: 'Previous', next: 'Next' } as const
 
-export function CardLinks({ slug, board, name, items, onOpen, onBoard, onHome }: CardLinksProps) {
+export function CardLinks({ slug, board, name, items, onOpen, onBoard, onHome, onCategory }: CardLinksProps) {
   const all = catalogCards()
   const self = all.find(c => c.slug === slug) ?? { slug, board, name, tags: [] }
   const { steps, related } = cardLinks(self, boardCards(board, items), all)
   const read = readFor(slug, board), next = steps.length ? undefined : nextBoard(board)
   const card = (id: string, label: string) => <a className="wp-link" href={widgetPath(id)} onClick={inApp(() => onOpen(id))}>{widgetTitle(label)}</a>
+  const cat = categoryOf(board)
   return <>
     <nav className="wp-crumbs" aria-label="Breadcrumb">
       <ol>
         <li><a className="wp-link" href="/" onClick={onHome && inApp(onHome)}>{SITE_NAME}</a></li>
+        <li><a className="wp-link" href={`/${cat.id}/`} onClick={onCategory && inApp(() => onCategory(cat.id))}>{cat.label}</a></li>
         <li><a className="wp-link" href={`/${board}/`} onClick={inApp(() => onBoard(board, slug))}>{boardLabel(board)}</a></li>
         <li aria-current="page">{widgetTitle(name)}</li>
       </ol>

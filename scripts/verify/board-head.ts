@@ -84,7 +84,7 @@ export function boardHeadChecks(assert: Assert) {
     ...has(phoneAt, '.intro-line', 'font-size: var(--fs-label-12)'), ...has(phoneAt, '.intro-line .intro-short', 'white-space: nowrap'),
     ...has(explore, '.intro-line', 'font: 400 var(--fs-copy-14)/var(--lh-body) var(--sans)'), ...has(explore, '.intro-line + .board-picker', 'margin-top: var(--gap-group)'),
     ...has(phoneAt, '.board-picker .board-groups, .board-picker .board-tabs', 'margin: 0 calc(-1 * var(--gutter))', 'flex-wrap: nowrap'),
-    ...has(phoneAt, '.board-picker .board-groups button', 'min-height: var(--tap)'), ...has(phoneAt, '.board-group-blurb', 'display: none'),
+    ...has(phoneAt, '.board-picker .board-group-tabs a', 'min-height: var(--tap)'), ...has(phoneAt, '.board-group-blurb', 'display: none'),
     ...has(phoneAt, '.board-picker .board-groups .board-all, .board-picker .board-tabs a', 'min-height: var(--tap)'),
     ...has(explore, '.board-view', 'margin-top: var(--gap-group)'),
     ...has(narrow, '.intro-line', 'display: none'), ...has(narrow, '.boards-view', 'padding-top: var(--gap-group)'), ...has(narrow, '.intro-line + .board-picker', 'margin-top: 0'),

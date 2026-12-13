@@ -9,6 +9,7 @@ import { SkinSwitcher } from '../../components/skins/SkinSwitcher'
 import { ThemeButton } from '../../components/theme/ThemeButton'
 import { useXR } from '../../components/xray/store'
 import { boardLabel, liveBoards } from '../../widgets/manifest'
+import { categoryById } from '../../widgets/categories'
 import { requestLayer, wakeLayer } from '../layer'
 import { useFlag } from '../useFlag'
 import { urlForView, VIEWS, type Mode, type View } from '../views'
@@ -63,11 +64,12 @@ const GLYPHS: Record<View | 'TOOLS' | 'SEARCH', string> = {
 const toTop = () => window.scrollTo({ top: 0, behavior: scrollBehavior() })
 
 /** The place's name in the top bar: MAKE, ALL, the board's label, or the view. */
-const placeTitle = (view: View, all: boolean, board: string) => view === 'MAKE' ? 'MAKE' : view === 'EXPLORE' ? (all ? 'ALL' : boardLabel(board)) : view
+/** The place's name in the phone's top bar: ALL, a category page's label (#724), the board's, or the view's. */
+const placeTitle = (view: View, all: boolean, board: string, category?: string) => view === 'MAKE' ? 'MAKE' : view === 'EXPLORE' ? (all ? 'ALL' : categoryById(category ?? '')?.label ?? boardLabel(board)) : view
 
-interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; onView: (v: View) => void; onBoards: () => void }
-export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps) {
-  const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board)
+interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; category?: string; onView: (v: View) => void; onBoards: () => void }
+export function TopBar({ view, mode, all, board, category, onView, onBoards }: TopBarProps) {
+  const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board, category)
   return <header className="topbar">
     {/* the start: the brand, and LIVE DATA (red means live: only while a board streams real data) beside it, so the end
         keeps its width on a live board and the nav doesn't move (src/site/bar/bar-layout.css, #577) */}

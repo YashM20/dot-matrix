@@ -126,28 +126,17 @@ export const removedCardBoard = (key: string): string | undefined => {
 }
 
 /**
- * The board picker (docs/UX-PLAN.md §4.2): plain names and groups. UI only: ids, paths, OG pages and goldens
- * don't depend on them. Every board sits in exactly one group after START HERE, the curated tour
- * (`scripts/verify.ts` checks). One-line descriptions are in `./blurbs.ts`, lazy.
+ * The board picker's names (docs/UX-PLAN.md §4.2). UI only: ids, paths, OG pages and goldens don't depend on them. The
+ * picker groups boards into categories (`./categories.ts`, #724); one-line descriptions are in `./blurbs.ts`, lazy.
  */
 const LABELS: Partial<Record<BoardId, string>> = { henry: 'MICRO UI', deerflow12: 'DASHBOARD', henry3: 'PERSONAL', ir: 'PROGRAMS', sim: 'LIVING', gpu: '500K DOTS', dash: 'CAR', kinetic: 'KINETIC TYPE', motion: 'MICRO MOTION', charts: 'CHARTS', watch: 'WATCH FACES', tree: 'WORLD TREE', frames: 'FRAMES' }
 export const boardLabel = (id: string): string => LABELS[id as BoardId] ?? id.toUpperCase()
-export const boardGroups = [
-  { id: 'start', label: 'START HERE', boards: ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema'] },
-  { id: 'ui', label: 'INTERFACES', boards: ['henry', 'deerflow12', 'mosaic', 'henry3', 'metro', 'ride', 'audio', 'lock', 'components', 'surfaces', 'dash', 'motion', 'watch'] },
-  { id: 'data', label: 'DATA', boards: ['live', 'world', 'departures', 'heartbeat', 'charts'] },
-  { id: 'play', label: 'PLAY', boards: ['levels', 'arcade', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree', 'frames', 'optics', 'desk'] },
-  { id: 'engine', label: 'ENGINE', boards: ['ir', 'sim', 'algorithms', 'squares', 'light', 'gpu', 'type', 'cinema', 'fractals', 'oldschool', 'scenes'] },
-] as const satisfies readonly { id: string; label: string; boards: readonly BoardId[] }[]
-export type BoardGroupId = typeof boardGroups[number]['id']
-/** The group a board lives in (START HERE is a tour, not a home). */
-export const groupOf = (id: string): BoardGroupId => boardGroups.find(g => g.id !== 'start' && (g.boards as readonly string[]).includes(id))?.id ?? 'start'
-/** The board after `id` in its picker group (START HERE for a tour board), wrapping: the "Next board" link at the end
- * of a board (`NextBoard`), in its static block and on the card page of a one-card board (#540). */
-export function nextBoard(id: string): string {
-  const list = boardGroups.find(g => g.id === 'start' && (g.boards as readonly string[]).includes(id))?.boards ?? boardGroups.find(g => g.id === groupOf(id))!.boards
-  return (list as readonly string[])[((list as readonly string[]).indexOf(id) + 1) % list.length]
-}
+/**
+ * The short tour (it was the START HERE tab): ALL's fixed order leads with these boards' cards (`ORDERED`,
+ * src/components/browse/data.ts), so the probes and goldens see the same grid they always did.
+ */
+export const tourBoards: readonly BoardId[] = ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema']
+export { nextBoard } from './categories'
 /** Boards that stream live data: the header shows LIVE while one is open. */
 export const liveBoards: readonly string[] = ['live', 'world', 'surfaces'] satisfies BoardId[]
 

@@ -87,6 +87,7 @@
     { "source": "/terms", "destination": "/terms.html" },
     { "source": "/terms/", "destination": "/terms.html" },
     { "source": "/:board(henry|deerflow12|mosaic|henry3|metro|ride|audio|departures|instrument|ir|cinema|light|levels|heartbeat|sim|lock|live|mirror|gpu|surfaces|components|type|physics|scope|heal|algorithms|pond|workshop|squares|fractals|oldschool|scenes|dash|kinetic|faces|charts|motion|watch|world|tree|frames|arcade|optics|desk)", "destination": "/:board/index.html" },
+    { "source": "/:category(ui-kit|dashboards|devices|live-data|play|art|experiments)", "destination": "/:category/index.html" },
     { "source": "/:about([Aa][Bb][Oo][Uu][Tt])", "destination": "/about/index.html" },
     { "source": "/:about([Aa][Bb][Oo][Uu][Tt])/", "destination": "/about/index.html" },
     { "source": "/widget/:key([^/A-Z]+)", "destination": "/widget/:key/index.html" },

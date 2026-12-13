@@ -1,8 +1,9 @@
 /**
- * One plain line per board and per picker group (docs/UX-PLAN.md §4.2): what it is and what to try.
+ * One plain line per board (docs/UX-PLAN.md §4.2): what it is and what to try. The categories' lines are in
+ * `./categories.ts` (#724).
  * Its own chunk, fetched with the first board, so the words stay out of the first-load budget.
  */
-import type { BoardGroupId, BoardId } from './manifest'
+import type { BoardId } from './manifest'
 
 export const boardBlurbs: Record<BoardId, string> = {
   henry: 'A tiny OLED operating system: clock, music, timer, weather. Every glyph is sampled dots.',
@@ -49,14 +50,6 @@ export const boardBlurbs: Record<BoardId, string> = {
   desk: 'Three desk machines in dots. A 9-pin printer prints a receipt of your visit, read on this device. An adding machine prints your sums on a paper tape. A label maker punches words into red tape.',
   optics: 'A film camera’s viewfinder in dots. Drag to rack the focus until the two halves of the split circle line up, then tap to fire the shutter and move on down the street.',
   frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, and a country railway crossing under a summer cloud: wipe the fog, pan the skyline, call a train.',
-}
-
-export const groupBlurbs: Record<BoardGroupId, string> = {
-  start: 'A short tour of what this dot matrix can do.',
-  ui: 'Whole interface kits drawn only with dots.',
-  data: 'Boards that show changing data: weather, transit, an agent’s state.',
-  play: 'Touch it, play it, hear it.',
-  engine: 'Engine demos: programs, light, simulation, half a million dots.',
 }
 
 /**

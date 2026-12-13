@@ -72,9 +72,12 @@ export interface CommandLayerProps {
   board: string
   /** EXPLORE shows ALL (every card, on `/`) rather than `board`. */
   all?: boolean
+  /** EXPLORE shows this category's page (#724) rather than `board`. */
+  category?: string
   /** Absent in single-card mode: navigation then reloads into the requested view. */
   setTab?: (tab: string) => void
   setBoard?: (id: string) => void
+  setCategory?: (id: string) => void
 }
 
 /** The dock sits in the top bar's slot when the page has one (T2: never over the cards), else it floats bottom right. */
@@ -160,7 +163,7 @@ function ToolsSheet({ api, xray, frozen, pond, onClose, onPalette, onShell, onHe
   </Sheet>
 }
 
-export function CommandLayer({ tab, board, all = false, setTab, setBoard }: CommandLayerProps) {
+export function CommandLayer({ tab, board, all = false, category, setTab, setBoard, setCategory }: CommandLayerProps) {
   // left to React as is (#207): the command API uses getters, `this` and lazy import()s, which the React Compiler
   // can't compile yet, and this layer renders only when a palette, shell or X-ray switch changes
   'use no memo'
@@ -174,8 +177,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
   const anyXray = useXR(s => s.global || s.on.size > 0), frozen = useXR(s => s.frozen), fpsHud = useXR(s => s.fpsHud), note = useXR(s => s.toast)
   const xray = useFlag('xray')
   // the latest view for the command API and handlers, written after commit (never during render)
-  const view = useRef({ tab, board, all })
-  useLayoutEffect(() => { view.current = { tab, board, all } })
+  const view = useRef({ tab, board, all, category })
+  useLayoutEffect(() => { view.current = { tab, board, all, category } })
   useTrackEvents(board)
   // the header's dotted pills: their ring code loads with this layer, not on first load (src/components/dotRing.ts)
   useEffect(ringHeader, [])
@@ -206,7 +209,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
 
   const go = useCallback((query: string) => { assign(`${location.pathname}${query}`) }, [])
   // a place's canonical URL on this board (src/site/views.ts): reloads in single-card mode, links, remix
-  const urlOf = useCallback((p: Place, search = location.search) => urlForView({ ...placeView(p), board: view.current.board, all: view.current.all }, search, location.pathname), [])
+  const urlOf = useCallback((p: Place, search = location.search) => urlForView({ ...placeView(p), board: view.current.board, all: view.current.all, category: view.current.category }, search, location.pathname), [])
   const api: CommandApi = useMemo(() => ({
     get tab() { return view.current.tab },
     get board() { return view.current.board },
@@ -218,6 +221,10 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     openBoard(id) {
       if (!setTab || !setBoard) return go(`?board=${id}`)
       setTab('EXPLORE'); setBoard(id)
+    },
+    openCategory(id) {
+      if (!setTab || !setCategory) return assign(`/${id}/`)
+      setTab('EXPLORE'); setCategory(id)
     },
     async focusCard(cardId, opts) {
       const b = await boardOfCard(cardId)
@@ -259,10 +266,10 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       }, e => toast(`editor failed: ${(e as Error).message}`))
     },
     copyLink(cardId, opts) {
-      const { tab: t, board: b, all: a } = view.current
+      const { tab: t, board: b, all: a, category: c } = view.current
       // a card's own page (canonical /widget/<slug>/, docs/SHARE-PLAN.md §3), or this view's canonical link (a CODE program keeps its ?p=)
       if (cardId) return copyLink(widgetPath(cardId), { card: cardId, ...opts })
-      return copyLink(urlForView({ ...placeView(placeFromName(t) ?? 'EXPLORE'), board: b, all: a }, location.search, location.pathname), { view: t, pond: b === 'pond' && t === 'EXPLORE' && !a, ...opts })
+      return copyLink(urlForView({ ...placeView(placeFromName(t) ?? 'EXPLORE'), board: b, all: a, category: c }, location.search, location.pathname), { view: t, pond: b === 'pond' && t === 'EXPLORE' && !a && !c, ...opts })
     },
     toggleXray(force) { if (flag('xray')) toggleGlobal(force) },
     freeze() { freeze(); toast(matchMedia('(pointer: coarse)').matches ? 'time machine: drag the scrubber, RESUME plays' : 'time machine: drag the scrubber, ← → step, space resumes') },
@@ -287,7 +294,7 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
     // the hovered card, else the first card on the page
     wallpaper(cardId) { setWall({ id: cardId ?? document.querySelector<HTMLElement>('[data-card-id]')?.dataset.cardId ?? 'timer' }) },
     boss() { setPalette(false); setShell(false); setBoss(true) },
-  }), [setTab, setBoard, go, urlOf])
+  }), [setTab, setBoard, setCategory, go, urlOf])
 
   // U2 card action strip (DotWidget): ⓘ opens this card's X-ray, REMIX goes to MAKE · CODE (IR card) or MAKE · COMPOSE, LINK, PNG
   useEffect(() => onCardAction((action, { key, preset, data, layers, grid, style, theme, animated }) => {
@@ -305,8 +312,8 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
       const go = () => {
         const q = new URLSearchParams(location.search); q.delete('card')
         for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
-        // the back pill names the place it came from: ALL, or the board on screen (a card can sit on several)
-        const v = view.current, from = v.tab !== 'EXPLORE' ? undefined : v.all ? 'all' : v.board
+        // the back pill names the place it came from: ALL, a category, or the board on screen (a card can sit on several)
+        const v = view.current, from = v.tab !== 'EXPLORE' ? undefined : v.all ? 'all' : v.category ?? v.board
         push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), from ? { from, hops: 1 } : undefined)
         dispatchEvent(new PopStateEvent('popstate'))
       }

@@ -89,12 +89,15 @@
   margin-bottom: var(--space-2)
 }
 
-/* the group tabs' tablist (BoardPicker.tsx) adds no box: its tabs stay items of the row, beside BOARDS and the blurb */
+/* the category tabs' tablist (BoardPicker.tsx, #724) adds no box: its tabs stay items of the row, beside BOARDS and the
+   blurb. Each tab is a link to its page: ALL, then the categories */
 .board-group-tabs {
   display: contents
 }
 
-.board-groups button {
+.board-group-tabs a {
+  display: inline-flex;
+  align-items: center;
   padding: var(--space-1) 0;
   border: 0;
   border-bottom: 1px solid transparent;
@@ -102,19 +105,20 @@
   color: var(--mute);
   font: 500 var(--fs-label-12) var(--mono);
   letter-spacing: var(--track-caps);
+  text-decoration: none;
   cursor: pointer
 }
 
-.board-groups button:hover,
-.board-groups button:focus-visible {
+.board-group-tabs a:hover,
+.board-group-tabs a:focus-visible {
   color: var(--label)
 }
 
-.board-groups button:active {
+.board-group-tabs a:active {
   color: var(--value)
 }
 
-.board-groups button.selected {
+.board-group-tabs a.selected {
   color: var(--value);
   border-bottom-color: var(--value)
 }

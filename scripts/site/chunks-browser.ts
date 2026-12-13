@@ -103,7 +103,7 @@ try {
           await sleep(2500) // the idle parts (hero, live band, command layer) load while online
           await p.cdp('Network.enable')
           await p.cdp('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
-          await p.js(`(document.querySelector('.board-tabs [data-board="all"]').click(), 1)`)
+          await p.js(`(document.querySelector('.board-group-tabs [data-board="all"]').click(), 1)`)
         }
         const shown = await p.waitFor(viewFailed, 20000)
         assert(`missing view chunk, ${how}: ALL shows its error state inside the page (header kept, no crash screen)`, shown)

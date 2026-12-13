@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { PALETTE_GROUP_HEAD, paletteItems, type PaletteItem } from '../../src/components/palette/api'
 import { byGroup, rank, WEAK } from '../../src/components/palette/fuzzy'
 import { boardLabel, boardManifest } from '../../src/widgets/manifest'
+import { categories } from '../../src/widgets/categories'
 import { checker, type Assert } from '../lib/check'
 
 /** Every row the menu can show: plain and Pro, with and without a card under the pointer. */
@@ -49,7 +50,8 @@ export function paletteRowChecks(assert: Assert) {
   // over WORLD's card names) sits under More matches, below every card that really matches
   const first = (q: string, n: number) => byGroup(rank(items, q, 60)).slice(0, n)
   const ids = (q: string, n: number) => first(q, n).map(r => r.item.id)
-  const dash = first('dash', 10)
+  // the DASHBOARDS category (#724) matches too: it sits under its own heading, after the boards
+  const dash = first('dash', 11).filter(r => r.item.group !== 'Category').slice(0, 10)
   assert('palette rows: "dash" opens on DASHBOARD and CAR, then the CAR cards', ids('dash', 2).join() === 'b:deerflow12,b:dash' && dash.slice(2).every(r => r.item.group === 'Card') && dash.slice(2, 8).every(r => r.item.meta === boardLabel('dash')),
     dash.map(r => `${r.item.text} (${r.item.meta ?? r.section})`).join(', '))
   assert('palette rows: "mosaic" opens on the MOSAIC board', ids('mosaic', 1)[0] === 'b:mosaic', ids('mosaic', 3).join(', '))
@@ -58,6 +60,11 @@ export function paletteRowChecks(assert: Assert) {
   assert('palette rows: "clock" lists clock cards in its first six rows', clock.length >= 3, first('clock', 6).map(r => r.item.text).join(', '))
   const weakRows = byGroup(rank(items, 'dash', 60)).filter(r => r.section === WEAK).map(r => r.item.id)
   assert('palette rows: "dash" puts the boards matched by scattered letters under More matches', ['b:world', 'b:audio', 'b:henry3', 'b:charts'].every(id => weakRows.includes(id)), weakRows.slice(0, 8).join(', '))
+  // #724: every category is a row of its own under Categories, by its label, opening its page
+  const cats = rows.filter(r => r.group === 'Category'), labRows = byGroup(rank(items, 'lab', 60))
+  assert('palette rows: each category is one row under Categories, named by its label, with its line', categories.every(c => cats.some(r => r.id === `k:${c.id}` && r.text === c.label && r.blurb === c.blurb)) && PALETTE_GROUP_HEAD.Category === 'Categories',
+    cats.map(r => r.text).join(', '))
+  assert('palette rows: "lab" finds the LAB category first', labRows[0]?.item.id === 'k:experiments', labRows.slice(0, 3).map(r => r.item.id).join(', '))
   const found = rank(items, 'deerflow', 60)[0]?.item
   assert('palette rows: a board is still found by its internal title (search unchanged)', found?.id === 'b:deerflow12', found?.id ?? 'nothing')
 }
