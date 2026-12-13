@@ -1,8 +1,10 @@
 /**
  * ALL (#315, was BROWSE #182): every card from every board in one grid, EXPLORE's view on `/`, under the board picker
- * (whose board chips are the board filter), with a tag filter and a name search. It opens in a curated order
- * (`ORDERED`, ./data.ts). Lazy (its own chunk with its data and styles). The filters live in the URL query, so a
- * filtered view can be shared. The grid is windowed (`./useWindow.ts`): every result has a slot (a square placeholder
+ * (whose board chips are the board filter), with a tag filter and a name search. Unfiltered, it opens in the order
+ * of the day (#689, ./order.ts), read once when this chunk loads, so Back from a card and a page left open past
+ * midnight keep the order they showed; a search or a tag lists in the fixed order (`ORDERED`, ./data.ts), and so does
+ * a probe's page, so the probes see the same grid every day. Lazy (its own chunk with its data and styles). The
+ * filters live in the URL query, so a filtered view can be shared. The grid is windowed (`./useWindow.ts`): every result has a slot (a square placeholder
  * and the card's row: OPEN →, its board, LINK, MORE), and only slots near the screen mount their card, through the
  * same `DotWidget` and `CardRow` the boards use, so the actions behave the same. The result count is announced politely.
  * The rows come in batches (#650): the first `FIRST` slots get their row at once, the rest `STEP` at a time in transitions
@@ -23,6 +25,9 @@ import { WANT_TAG_EVENT, clearWantedTag, wantedTag } from '../../site/browse'
 import { intent } from '../../site/prefetch'
 import { ORDERED, ROWS, TAG_OPTIONS, cleanQuery, matches, readFilters, tagCountOf, tagLabel, writeFilters, type Filters, type Row } from './data'
 import { useWindow } from './useWindow'
+import { dailyOrder } from './order'
+import { dayNumber } from '../../site/daily'
+import { PROBE } from '../../lib/testHooks'
 import { moreLabel, pageKey, pagingFor, readPages, shownCount, type Paging } from './paging'
 import { entryPages, showPages } from '../../site/history'
 import { ChevronDownIcon } from '../icons'
@@ -44,6 +49,10 @@ const ENTER = { delay: 0, mask: 'bayer' } as const
 const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 /** ALL's own address: `/` (or `/index.html`); a widget page shown over it keeps its own. */
 const home = () => /^\/(index\.html)?$/.test(location.pathname)
+
+/** The local day ALL deals its order for, once per page load (none on a probe's page), and that order. */
+const DAY = PROBE ? undefined : dayNumber(new Date())
+const OPENING: readonly Row[] = DAY === undefined ? ORDERED : dailyOrder(ROWS, DAY)
 
 /** A tag asked for from outside ALL (the palette's "New cards", #498), if the cards carry it. */
 const asked = () => { const t = wantedTag(); return t && tagCountOf(t) ? t : '' }
@@ -146,7 +155,8 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     const want = location.pathname + writeFilters(f, location.search) + location.hash
     if (want !== location.pathname + location.search + location.hash) replaceUrl(want)
   }, [f])
-  const rows = useMemo(() => ORDERED.filter(r => matches(r, f)), [f])
+  const any = !!(f.tag || f.q)
+  const rows = useMemo(() => (any ? ORDERED.filter(r => matches(r, f)) : OPENING), [any, f])
   // the pages open: this entry's own on a return (Back from a card, a reload); page one again once the filters change
   const [paging, setPaging] = useState<Paging>(() => ({ key: pageKey(f), pages: readPages(entryPages()) }))
   const pg = pagingFor(paging, pageKey(f))
@@ -173,7 +183,6 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     focusAt.current = null
     grid.current?.children[at.i]?.querySelector<HTMLElement>('.dot-card-row-open')?.focus({ preventScroll: !at.scroll })
   }, [shown])
-  const any = !!(f.tag || f.q)
   const clear = () => { setTyped(''); setF({ board: '', tag: '', q: '' }); search.current?.focus() }
   const tags = f.tag && !TAG_OPTIONS.some(([t]) => t === f.tag) ? [...TAG_OPTIONS, [f.tag, tagCountOf(f.tag)] as const] : TAG_OPTIONS
 
@@ -196,7 +205,7 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
       <p className="browse-count" id={countId} role="status">{rows.length === ROWS.length ? `${rows.length} cards` : `${rows.length} of ${ROWS.length} cards`}</p>
     </search>
     {rows.length
-      ? <ul ref={grid} className="browse-grid" data-density="standard" aria-labelledby={titleId}>
+      ? <ul ref={grid} className="browse-grid" data-density="standard" data-day={any ? undefined : DAY} aria-labelledby={titleId}>
         {page.map((r, i) => { const live = mounted.has(r.slug)
           return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>

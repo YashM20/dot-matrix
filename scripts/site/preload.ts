@@ -3,7 +3,8 @@
  * `<link rel="modulepreload">` (and their CSS as `<link rel="preload" as="style">`), so the browser fetches them beside
  * the main bundle instead of one round trip after it runs:
  *  - `/` (ALL) needs the grid's chunk and the chunks of the boards its first row draws (`STILL_LEAD`,
- *    src/components/browse/data.ts): those cards mount at load on every screen size;
+ *    src/components/browse/data.ts, and the day's pool `LEAD_POOL`, ./order.ts, #689): those cards mount at load on
+ *    every screen size;
  *  - `/<board>/` needs that board's chunk;
  *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540).
  * Each root brings the chunks it imports statically, minus what the entry already loads (Vite preloads those itself).
@@ -14,6 +15,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { STILL_LEAD } from '../../src/components/browse/data'
+import { LEAD_POOL } from '../../src/components/browse/order'
 import { catalog } from '../../src/widgets/catalog'
 import { CHUNK_GRAPH, type ChunkGraph } from './chunk-graph'
 
@@ -41,8 +43,8 @@ export const BROWSE_MODULE = 'src/components/browse/Browse'
 export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
 /** The board a prebuilt widget page shows, from its `<meta name="dot480:widget" data-board>` (postbuild.ts). */
 export const widgetBoardOf = (html: string) => /<meta name="dot480:widget"[^>]*data-board="([\w-]+)"/.exec(html)?.[1]
-/** The boards ALL's first row draws (`STILL_LEAD`), in order. */
-export const leadBoards = (): string[] => [...new Set(STILL_LEAD.map(slug => catalog.find(r => r[0] === slug)?.[2] ?? ''))].filter(Boolean)
+/** The boards ALL's first row draws: the fixed order's (`STILL_LEAD`) in order, then any other the day's pool uses. */
+export const leadBoards = (): string[] => [...new Set([...STILL_LEAD.map(slug => catalog.find(r => r[0] === slug)?.[2] ?? ''), ...Object.keys(LEAD_POOL)])].filter(Boolean)
 
 /** The chunks (and their CSS) a page needs beyond its entry: `roots` are source modules (`BROWSE_MODULE`, a board's). */
 export function pageHints(g: ChunkGraph, entry: string, roots: readonly string[]): { js: string[]; css: string[] } {

@@ -1,0 +1,2 @@
+visitor: ALL opens in a new order every day, starting on a still row from MOSAIC and MICRO UI and then the strongest cards with no two from one board side by side; search and tags keep their order.
+engineering: ALL's unfiltered order is dealt per local date from the same date seed as today's card (src/components/browse/order.ts), fixed once per page load, with probes, goldens and the build on the fixed order, checked by scripts/verify/daily-order.ts (#689).

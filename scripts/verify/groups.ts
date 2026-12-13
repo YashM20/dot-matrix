@@ -186,6 +186,8 @@ export const groups: Group[] = [
   { name: 'history', ms: 4800, run: async a => (await import('./history')).historyChecks(a) },
   // ALL's paging (#691): whole-row pages, a filter change starts at page one, a page count from history is in range
   { name: 'paging', run: async a => (await import('./paging')).pagingChecks(a) },
+  // ALL's order of the day (#689): the same all day, new the next, every card once, a strong and mixed first page
+  { name: 'daily-order', run: async a => (await import('./daily-order')).dailyOrderChecks(a) },
   // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus
   { name: 'dot-states', run: async a => (await import('./dot-states')).dotStateChecks(a) },
   // DOT LOOKS (#360) one switch, scrubber and label row switch look on every board
