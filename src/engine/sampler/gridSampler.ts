@@ -190,6 +190,41 @@ const toneOf = (layers: Layer[], owner: number, value: number, u: number, v: num
   const l = layers[owner - 1]
   return l.toneOf ? l.toneOf(value, u, v) : l.tone
 }
+/** Where each inked layer's colours start in the frame palette (`Layer.inks`), or null on a frame without inks. */
+type Inks = Map<Layer, number> | null
+/** Palette index of the cell's dot: the winning layer's ink when it has one, else its tone (`toneIndex`). */
+function toneAt(layers: Layer[], owner: number, value: number, u: number, v: number, inks: Inks): number {
+  const at = inks && owner ? inks.get(layers[owner - 1]) : undefined
+  if (at !== undefined) {
+    const l = layers[owner - 1], k = l.inkOf!(value, u, v)
+    if (k >= 0 && k < l.inks!.length && at + k < 256) return at + k
+  }
+  return toneIndex(toneOf(layers, owner, value, u, v), value)
+}
+/** Each frame palette made for a theme, by the ink lists it appends (a card hands back the same lists every frame). */
+const inkPalettes = new WeakMap<readonly string[], { lists: (readonly string[])[]; palette: readonly string[] }[]>()
+/**
+ * The frame's palette and ink offsets: the theme's tones (`paletteOf`), then the colours of each inked layer in layer
+ * order (layers sharing one `inks` array share its entries). Without inked layers: the theme's palette and no offsets.
+ */
+function framePalette(theme: ThemeTokens, layers: Layer[]): { palette: readonly string[]; inks: Inks } {
+  const base = paletteOf(theme)
+  let inks: Inks = null, lists: (readonly string[])[] | undefined
+  for (const l of layers) {
+    if (!l.inks || !l.inkOf) continue
+    inks ??= new Map(); lists ??= []
+    let i = lists.indexOf(l.inks)
+    if (i < 0) { i = lists.length; lists.push(l.inks) }
+    let at = base.length
+    for (let k = 0; k < i; k++) at += lists[k].length
+    inks.set(l, at)
+  }
+  if (!lists) return { palette: base, inks }
+  const made = inkPalettes.get(base) ?? []
+  let hit = made.find(m => m.lists.length === lists!.length && m.lists.every((x, i) => x === lists![i]))
+  if (!hit) { hit = { lists, palette: [...base, ...lists.flat()] }; made.push(hit); if (made.length > 8) made.shift(); inkPalettes.set(base, made) }
+  return { palette: hit.palette, inks }
+}
 
 /**
  * Sample several layers onto one grid. Per cell the layer with the highest value wins
@@ -201,9 +236,9 @@ export function sampleLayers(layers: Layer[], grid: GridConfig, style: DotStyle,
   // a card frame that did not change (repeat.ts): the dots it drew last time
   const again = repeatDots(layers, grid, style, theme)
   if (again) return again
-  const out = sinkOf([], null, paletteOf(theme), style, grid.pitch ?? theme.gridPx)
+  const { palette, inks } = framePalette(theme, layers), out = sinkOf([], null, palette, style, grid.pitch ?? theme.gridPx)
   scratch.enter()
-  try { sampleLayersOnce(out, layers, grid, style, theme) } finally { scratch.leave() }
+  try { sampleLayersOnce(out, layers, grid, style, theme, inks) } finally { scratch.leave() }
   keepDots(layers, grid, style, theme, out.dots!)
   return out.dots!
 }
@@ -214,12 +249,13 @@ export function sampleLayers(layers: Layer[], grid: GridConfig, style: DotStyle,
  * (float32-rounded). Shape, roundness and palette are stamped from `style` / `theme`.
  */
 export function sampleLayersInto(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, buf: DotBuffer = acquireDotBuffer(grid.cols * grid.rows)): DotBuffer {
-  buf.n = 0; buf.palette = paletteOf(theme); buf.shape = style.shape; buf.roundness = style.cornerRoundness; buf.pitch = grid.pitch ?? theme.gridPx; buf.joints = undefined
+  const { palette, inks } = framePalette(theme, layers)
+  buf.n = 0; buf.palette = palette; buf.shape = style.shape; buf.roundness = style.cornerRoundness; buf.pitch = grid.pitch ?? theme.gridPx; buf.joints = undefined
   // a buffer that carried squares channels before: back to "plain dot, frame style" for every slot
   if (buf.join) { buf.join.fill(NO_JOIN); buf.form!.fill(NO_FORM); buf.aspect!.fill(0) }
   if (repeatInto(layers, grid, style, theme, buf)) return buf
   scratch.enter()
-  try { sampleLayersOnce(sinkOf(null, buf, buf.palette, style, grid.pitch ?? theme.gridPx), layers, grid, style, theme) } finally { scratch.leave() }
+  try { sampleLayersOnce(sinkOf(null, buf, buf.palette, style, grid.pitch ?? theme.gridPx), layers, grid, style, theme, inks) } finally { scratch.leave() }
   keepInto(layers, grid, style, theme, buf)
   return buf
 }
@@ -279,7 +315,7 @@ function siteIndex(s: SiteTable, x: number, y: number): number {
   }
 }
 
-function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens): void {
+function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, inks: Inks): void {
   const pitch = grid.pitch ?? theme.gridPx
   const base: Layer[] = [], lattices = new Map<string, Layer[]>(), sited: Layer[] = []
   for (const layer of layers) {
@@ -306,7 +342,7 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
       // a dot that quantizes to nothing is not drawn, so it must not punch a hole in the card either
       const sv = value > 0 ? shown(value, style) : 0
       if (sv <= 0) continue
-      emit(dots, sv, J ? J.tone[j] : toneIndex(toneOf(group, owner[j], value, us[col], vs[row]), value), (ox + (col + .5) * k) * pitch, (oy + (row + .5) * ky) * pitch, 1e6 + row * sub.cols + col, style, k,
+      emit(dots, sv, J ? J.tone[j] : toneAt(group, owner[j], value, us[col], vs[row], inks), (ox + (col + .5) * k) * pitch, (oy + (row + .5) * ky) * pitch, 1e6 + row * sub.cols + col, style, k,
         J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM, rect, axis)
       // card cells whose centre falls inside this lattice cell (per axis on a rect lattice)
       const c0 = Math.ceil(ox + col * k - .5), c1 = Math.ceil(ox + (col + 1) * k - .5), r0 = Math.ceil(oy + row * ky - .5), r1 = Math.ceil(oy + (row + 1) * ky - .5)
@@ -361,7 +397,7 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
     if (value <= 0 && !background) continue
     const sv = shown(value, style)
     if (sv <= 0 && !background) continue
-    emit(dots, sv, J ? J.tone[j] : toneIndex(toneOf(base, owner[j], value, us[col], vs[row]), value), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
+    emit(dots, sv, J ? J.tone[j] : toneAt(base, owner[j], value, us[col], vs[row], inks), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
       J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM)
   }
 }

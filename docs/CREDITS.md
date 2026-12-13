@@ -286,6 +286,13 @@ By wheretheiss.at.
 
 - ISS (`world-iss`), board `/world/`: data
 
+### [Koi Beneath the Maple](https://x.com/BeyondTheBoxCN)
+
+By @BeyondTheBoxCN (黑箱之外).
+
+- Pond Maple (`pond-maple`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel; the koi swim
+- Pond Maple Grey (`pond-maple-mono`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel; the koi swim
+
 ### [Kuramoto model](https://en.wikipedia.org/wiki/Kuramoto_model)
 
 By Yoshiki Kuramoto.

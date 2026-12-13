@@ -358,6 +358,8 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'pond-marble': ['Suminagashi: the day\'s ink is combed by the koi swimming under it; tap to drop ink, drag to comb it.', 'life marbling ink suminagashi koi control animated'],
   'pond-plankton': ['Every dot is a particle; clumps pull themselves into creatures (Particle Lenia). Tap one to burst it, watch it re-form.', 'life lenia particles creature control animated'],
   'pond-waterfall': ['A pixel-art waterfall in 8 frames: streaks slide down at three speeds, the foam rolls and rings cross the pool.', 'water waterfall pixel art loop foam rocks animated'],
+  'pond-maple': ['Koi Beneath the Maple, copied pixel for pixel in its own 48 colours: three koi swim under the maple, their shadows on the stones.', 'water koi maple pixel art colour pond animated'],
+  'pond-maple-mono': ['Koi Beneath the Maple in the board\'s greys, with only the koi\'s red and the maple in the accent: three koi swim, their shadows follow.', 'water koi maple pixel art grey pond animated'],
   'pond-turing': ['A fish whose spots split in two as it grows (Turing reaction-diffusion). Tap a spot to scratch it off.', 'life turing reaction-diffusion pattern creature control animated'],
   'sq-stack': ['A falling-blocks game played by a greedy AI, each settled piece fused into one joined block.', 'squares join stack blocks game animated'],
   'sq-quads': ['A portrait found by splitting the worst square into four until 1,201 squares remain (after Fogleman’s Quads).', 'squares join quadtree portrait animated'],

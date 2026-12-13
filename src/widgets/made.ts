@@ -220,6 +220,8 @@ export const cardMade: Readonly<Record<string, string>> = {
 
   // ── POND ──
   'pond-waterfall': 'Each pixel is one card cell, 144 across and 132 down. The rocks are stacked rounded stones. Streaks slide down the fall 8, 10 and 14 dots a frame, and four foam drawings take turns. The loop is 8 frames of 100 ms.',
+  'pond-maple': 'Each pixel of the picture is one card cell, 129 across and 132 down, in the art’s own 48 colours. The three koi are cut out of it and swim along their headings at 1.6 to 3 cells a second; each shadow is the same body 5 to 10 cells down and 2 or 3 right, drawn a shade darker on the stones.',
+  'pond-maple-mono': 'The same 129 by 132 picture, each colour placed on an eight-step ladder of grey tone and dot size by its lightness. The koi’s red and the maple’s red leaves take the accent, and a koi’s pale body draws white so the fish lead.',
   // ── MIRROR ──
   'mirror-pond': 'The koi card’s scene in 36×33 glyph tiles. With the camera on, each frame becomes a 48×44 grid of 3×3 cells, and optical flow finds which way it moved; up to 3 ripples a frame follow. Until then, a dotted hand and rings show where it will stir.',
 

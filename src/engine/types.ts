@@ -126,6 +126,17 @@ export interface Layer extends Omit<DotForm, 'join' | 'joint' | 'aspect' | 'rot'
    */
   toneOf?: (value: number, u: number, v: number) => Tone | undefined
   /**
+   * Own colours for a full colour picture, the one documented exception to the single accent (DESIGN.md "Full colour
+   * pictures", #715). With `inkOf`, a dot this layer wins is drawn in `inks[inkOf(value, u, v)]` instead of a tone; an
+   * index outside `inks` falls back to `toneOf` / `tone`. The colours are literal: every theme draws them the same.
+   * The frame's palette is the theme's tones followed by each inked layer's colours (a dot's tone byte indexes it, so
+   * keep a frame under 250 colours; WebGL draws a frame of up to 64 distinct colours, Canvas any more). Base and lattice layers only:
+   * `sites` and `join` cells keep their tones.
+   */
+  inks?: readonly string[]
+  /** The ink of a dot this layer wins (see `inks`). */
+  inkOf?: (value: number, u: number, v: number) => number
+  /**
    * Sample this layer on its own coarser lattice: dots `lattice`× the card pitch apart and
    * `lattice`× bigger (hero numerals in the references sit on ~2–4× the label pitch).
    * The field sees u/v over that lattice, which starts at `origin` (card cells).
