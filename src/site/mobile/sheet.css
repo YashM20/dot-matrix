@@ -91,8 +91,10 @@
   padding: var(--space-2) 0 var(--space-1)
 }
 
-/* the palette's handle drives its own drag (useSwipeDown) */
+/* the palette's handle drives its own drag (useSwipeDown). Hidden here, after .sheet-grab's display: flex, so a
+   desktop palette shows none (#682); the phone sheet shows it (phone.css) */
 .pal-grab {
+  display: none;
   touch-action: none
 }
 

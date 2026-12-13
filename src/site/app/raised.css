@@ -120,51 +120,79 @@
   overflow: auto
 }
 
+/* a group of rows under its heading (Boards, Pages, Actions, Cards; #682) */
+.pal-sec + .pal-sec {
+  margin-top: var(--space-2)
+}
+
+.pal-head {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--mute);
+  font: 600 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  -webkit-user-select: none;
+  user-select: none
+}
+
+/* a row: one name (and a board's blurb under it), quiet meta and a row's own key at the right */
 .pal-item {
-  display: grid;
-  grid-template-columns: 58px 1fr auto;
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2);
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-ctl);
   color: var(--label);
-  font: 500 var(--fs-label-12) var(--mono);
+  font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-snug);
   cursor: pointer
 }
 
-.pal-item[data-group] {
-  margin-top: var(--space-1)
-}
-
-/* the highlighted row (pointer or arrows, one at a time): in at once, out over --dur-out */
+/* the highlighted row (pointer or arrows, one at a time): a raised wash and a hairline ring, no accent, no motion */
 .pal-item--sel {
-  background: var(--wash-press);
-  color: var(--value);
-  box-shadow: inset 2px 0 0 var(--red);
-  transition-duration: var(--dur-in)
+  background-color: var(--wash-hover);
+  box-shadow: inset 0 0 0 1px var(--line-hover);
+  color: var(--value)
 }
 
-.pal-group {
-  color: var(--mute);
-  font-size: var(--fs-label-12);
-  letter-spacing: var(--track-wide)
+.pal-item:active {
+  background-color: var(--wash-press)
 }
 
-.pal-text {
+.pal-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0
+}
+
+.pal-text,
+.pal-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap
 }
 
+/* the matched letters: the accent's text colour, the palette's one accent besides the caret */
 .pal-text mark {
   background: none;
   color: var(--red-text)
 }
 
-.pal-hint {
-  font: 500 var(--fs-label-12) var(--mono);
+.pal-sub {
+  color: var(--mute)
+}
+
+.pal-meta {
+  flex: none;
   color: var(--mute);
-  letter-spacing: var(--track-caps)
+  letter-spacing: var(--track-label);
+  white-space: nowrap
+}
+
+.pal-hint {
+  flex: none
 }
 
 .pal-empty {
@@ -173,15 +201,22 @@
   font: 500 var(--fs-label-12) var(--mono)
 }
 
+/* the keys, one quiet line under the list: words, no keycaps */
 .pal-foot {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--line);
   border-image: var(--hair-x) 1;
   color: var(--mute);
-  font: 500 var(--fs-label-12) var(--mono);
-  letter-spacing: var(--track-caps)
+  font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-label)
+}
+
+.pal-foot b {
+  color: var(--label);
+  font-weight: 600
 }
 
 .pal-shell {
@@ -305,11 +340,4 @@
     flex-wrap: wrap
   }
 
-  .pal-item {
-    grid-template-columns: 1fr auto
-  }
-
-  .pal-group {
-    display: none
-  }
 }
