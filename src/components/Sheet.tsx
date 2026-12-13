@@ -1,48 +1,72 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { sheetEntry } from '../site/history'
 import { lockScroll } from '../site/scroll-lock'
 import { reducedMotion } from '../site/motion'
 import { useModal } from './Modal'
 
 /**
- * A bottom sheet (phones): a native modal `<dialog>`, so the page behind is inert (focus stays inside),
- * Escape closes it and focus returns to the opener. It is a scroll-snap sheet (src/site/mobile/sheet.css): the
- * dialog scrolls between two stops, "closed" (an empty screen above the panel) and "open" (the panel's
- * end), so dragging it down is the browser's own scroll, with no gesture code. It opens at the open stop; a
- * drag or flick that settles on the closed stop closes it, as do DONE, Escape and a tap above or beside the
- * panel. The scrim follows the scroll. The page under it doesn't scroll (the shared lock, src/site/scroll-lock.ts). Mounted only while open. The modal part
- * (open, Escape, focus back to the opener) is `useModal` (#352); this adds the snap scroll. While open it is a history
- * entry, so Back closes it (src/site/history.ts, #38).
+ * A bottom sheet (phones): a native `<dialog>` (modal by default, or non-modal with focus trap when `modal={false}`
+ * to avoid full-document inert restyles on open, #683), so focus stays inside, Escape closes it and focus returns to
+ * the opener. It is a scroll-snap sheet (src/site/mobile/sheet.css): the dialog scrolls between two stops, "closed"
+ * (an empty screen above the panel) and "open" (the panel's end), so dragging it down is the browser's own scroll,
+ * with no gesture code. It opens at the open stop; a drag or flick that settles on the closed stop closes it, as do
+ * DONE, Escape and a tap above or beside the panel. The scrim follows the scroll. The page under it doesn't scroll
+ * (the shared lock, src/site/scroll-lock.ts). Mounted only while open. While open it is a history entry, so Back
+ * closes it (src/site/history.ts, #38).
+ * A sheet that mounts before its content (`ready` false at first, the help sheet) has a third stop while it opens,
+ * the peek: its head shows on the first frame, and it slides on up once the content is in (#683, #726).
  */
-export function Sheet({ label, onClose, children, className = '' }: { label: string; onClose: () => void; children: ReactNode; className?: string }) {
-  // lock scroll before useModal calls showModal() so both root style changes batch into one pass (#683)
-  useLayoutEffect(() => lockScroll({ scrim: true }), [])
-  const ref = useModal(onClose), close = useRef(onClose)
+export function Sheet({ label, onClose, children, className = '', modal = true, opener, deferFocus = false, ready = true }: { label: string; onClose: () => void; children: ReactNode; className?: string; modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean; ready?: boolean }) {
+  const ref = useModal(onClose, { modal, opener, deferFocus }), close = useRef(onClose), downOnScrim = useRef(false)
+  const mountedReady = useRef(ready), peekRef = useRef<HTMLElement>(null)
+  const [peeks] = useState(!ready)
   useEffect(() => { close.current = onClose })
-  useEffect(() => sheetEntry(() => close.current()), [])
+  // the history entry goes in at mount, so Back in the opening frames closes the sheet and stays on the page (#726);
+  // only the scroll lock (a measurement and root style writes) waits until the opening frame has painted (#683)
+  useEffect(() => {
+    const dropEntry = sheetEntry(() => close.current())
+    let unlock: (() => void) | undefined, timer = 0
+    const raf = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; unlock = lockScroll({ scrim: true }) }, 0) })
+    return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer); dropEntry(); unlock?.() }
+  }, [])
+  // the peek, in the first frame's animation callback: the layout read there is the one that frame does anyway
+  useEffect(() => {
+    if (!peeks) return
+    const raf = requestAnimationFrame(() => {
+      const d = ref.current, p = peekRef.current
+      if (d && p && d.scrollTop < 1) d.scrollTop = p.offsetTop + p.offsetHeight - d.clientHeight
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [ref, peeks])
   useEffect(() => {
     const d = ref.current
-    if (!d) return
+    if (!d || !ready) return
     // the marked row (the current board) takes focus and the middle of the list; else the dialog's default
     const sel = d.querySelector<HTMLElement>('[data-sheet-focus]')
     if (sel) { sel.focus({ preventScroll: true }); sel.scrollIntoView({ block: 'center' }) }
-    // it arrives by scrolling from the closed stop to the open one (after scrollIntoView, which may have moved the
-    // dialog too): no transform, so the snap geometry never moves; at once under reduced motion, or on the next
-    // frame so reading scrollHeight doesn't force layout before the opening frame paints (#683)
+    // arrive on the next frame so reading scrollHeight never forces layout before the opening frame paints (#683)
     const end = () => d.scrollHeight - d.clientHeight
     let armed = false, raf = 0
-    if (reducedMotion()) { d.scrollTop = end(); armed = true }
-    else {
-      if (sel) d.scrollTop = 0
-      raf = requestAnimationFrame(() => { raf = 0; d.scrollTo({ top: end(), behavior: 'smooth' }) })
+    // once at the open stop the peek stop goes, so a drag down runs all the way to the closed stop
+    const settle = () => { armed = true; peekRef.current?.style.setProperty('scroll-snap-align', 'none') }
+    const arrive = () => {
+      if (reducedMotion()) { d.scrollTop = end(); settle() }
+      else d.scrollTo({ top: end(), behavior: 'smooth' })
     }
-    const onScroll = () => { if (!armed) armed = d.scrollTop >= end() - 2; else if (d.scrollTop < 2) close.current() }
+    if (sel && !reducedMotion()) d.scrollTop = 0
+    if (mountedReady.current) raf = requestAnimationFrame(() => { raf = 0; arrive() })
+    else arrive()
+    const onScroll = () => { if (!armed) { if (d.scrollTop >= end() - 2) settle() } else if (d.scrollTop < 2) close.current() }
     d.addEventListener('scroll', onScroll, { passive: true })
-    return () => { cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
-  }, [ref])
-  return <dialog ref={ref} className={`sheet ${className}`} aria-label={label}
-    onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-    <div className="sheet-rest" aria-hidden="true" onClick={onClose} />
+    return () => { if (raf) cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
+  }, [ref, ready])
+  // a press that starts on the dialog itself or on the rest above the panel is a tap on the scrim (#726)
+  return <dialog ref={ref} open={!modal || undefined} aria-modal={!modal ? 'true' : undefined} className={`sheet${ready ? ' sheet--ready' : ''} ${className}`} aria-label={label}
+    onPointerDown={e => { downOnScrim.current = e.target === e.currentTarget || (e.target as Element).classList.contains('sheet-rest') }}
+    onClick={e => { if ((downOnScrim.current || e.detail === 0) && e.target === e.currentTarget) onClose(); downOnScrim.current = false }}>
+    <div className="sheet-rest" aria-hidden="true"
+      onClick={e => { if (downOnScrim.current || e.detail === 0) onClose(); downOnScrim.current = false }} />
+    {peeks && <i ref={peekRef} className="sheet-peek" aria-hidden="true" />}
     <div className="sheet-panel">
       <div className="sheet-grab" aria-hidden="true"><i /></div>
       <header className="sheet-head"><h2>{label}</h2><button type="button" className="sheet-done" onClick={onClose}>DONE</button></header>

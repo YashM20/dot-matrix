@@ -170,6 +170,8 @@ export const groups: Group[] = [
   { name: 'label-row', run: async a => (await import('./label-row')).labelRowChecks(a) },
   // DOUBLED TITLES (#699) no card draws its header's word again, unless listed as an intended repeat
   { name: 'doubled-titles', run: async a => (await import('./doubled-titles')).doubledTitleChecks(a) },
+  // SCROLLBAR (#681) the one bar style: thumb contrast in every theme, the forced-colors guard, the bars hidden on purpose
+  { name: 'scrollbar', run: async a => (await import('./scrollbar')).scrollbarChecks(a) },
   // DOT FONT (#412) every card's text has its glyphs; MAKE text folds to the font in the TEXT field, on the canvas, in imports
   { name: 'glyphs', ms: 15600, run: async a => { (await import('./glyphs')).glyphChecks(a); (await import('./make-text')).makeTextChecks(a) } },
   // FLAGS (#144, #145) every release flag documented; the URL sets none; with xray off no palette, shell or shortcut entry
