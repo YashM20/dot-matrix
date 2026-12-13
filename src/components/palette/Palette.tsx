@@ -51,12 +51,15 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
   useEffect(() => { close.current = onClose })
   useEffect(() => (phoneMql?.matches ? sheetEntry(() => close.current()) : undefined), [])
   useEffect(() => {
-    let raf2 = 0
+    let timer = 0, raf2 = 0
     const raf1 = requestAnimationFrame(() => {
-      startTransition(() => setLimit(MID_ROWS))
-      raf2 = requestAnimationFrame(() => startTransition(() => setLimit(MAX_ROWS)))
+      timer = window.setTimeout(() => {
+        timer = 0
+        startTransition(() => setLimit(MID_ROWS))
+        raf2 = requestAnimationFrame(() => startTransition(() => setLimit(MAX_ROWS)))
+      }, 0)
     })
-    return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2) }
+    return () => { cancelAnimationFrame(raf1); if (timer) window.clearTimeout(timer); cancelAnimationFrame(raf2) }
   }, [])
   const listId = useId(), base = useId()
   const [touch] = useState(coarse)

@@ -17,9 +17,9 @@ import { useModal } from './Modal'
 export function Sheet({ label, onClose, children, className = '', modal = true, opener, deferFocus = false, ready = true }: { label: string; onClose: () => void; children: ReactNode; className?: string; modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean; ready?: boolean }) {
   // Defer scroll-lock measurement and root style updates until after the opening frame paints (#683).
   useEffect(() => {
-    let unlock: (() => void) | undefined
-    const raf = requestAnimationFrame(() => { unlock = lockScroll({ scrim: true }) })
-    return () => { cancelAnimationFrame(raf); unlock?.() }
+    let unlock: (() => void) | undefined, timer = 0
+    const raf = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; unlock = lockScroll({ scrim: true }) }, 0) })
+    return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer); unlock?.() }
   }, [])
   const ref = useModal(onClose, { modal, opener, deferFocus }), close = useRef(onClose), downOnScrim = useRef(false)
   const mountedReady = useRef(ready)

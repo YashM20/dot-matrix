@@ -30,12 +30,8 @@ export function useModal(onClose: () => void, { modal = true, opener, deferFocus
     if (!d) return
     const backTo = opener ?? (document.activeElement as HTMLElement | null)
     const dimBars = d.classList.contains('sheet') || d.classList.contains('pal-backdrop')
-    let barsDimmed = false, barsRaf = 0, focusRaf = 0
-    if (dimBars) {
-      if (modal) { setBarsUnder(true); barsDimmed = true }
-      else barsRaf = requestAnimationFrame(() => { barsRaf = 0; setBarsUnder(true); barsDimmed = true })
-    }
     if (modal) {
+      if (dimBars) setBarsUnder(true)
       if (!d.open) d.showModal()
       d.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true })
       const cancel = (e: Event) => { e.preventDefault(); close.current() }
@@ -43,17 +39,15 @@ export function useModal(onClose: () => void, { modal = true, opener, deferFocus
       return () => {
         d.removeEventListener('cancel', cancel)
         if (d.open) d.close()
-        if (barsDimmed) setBarsUnder(false)
+        if (dimBars) setBarsUnder(false)
         backTo?.focus?.({ preventScroll: true })
       }
     }
     // Non-modal open dialog with aria-modal and a Tab focus trap: skips showModal()'s full-document inert restyle (#683)
-    const focusTarget = () => {
+    if (!deferFocus) {
       const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
       target?.focus({ preventScroll: true })
     }
-    if (deferFocus) focusRaf = requestAnimationFrame(() => { focusRaf = 0; focusTarget() })
-    else focusTarget()
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (e.key === 'Escape') { e.preventDefault(); close.current(); return }
@@ -66,13 +60,35 @@ export function useModal(onClose: () => void, { modal = true, opener, deferFocus
     }
     window.addEventListener('keydown', onKey)
     return () => {
-      if (focusRaf) cancelAnimationFrame(focusRaf)
-      if (barsRaf) cancelAnimationFrame(barsRaf)
       window.removeEventListener('keydown', onKey)
-      if (barsDimmed) setBarsUnder(false)
       backTo?.focus?.({ preventScroll: true })
     }
   }, [modal, opener, deferFocus])
+  // For non-modal pointer opens, defer bar blur toggle and focus past the opening frame's paint so neither forces layout
+  // inside frame 1's rAF turn (#683).
+  useEffect(() => {
+    if (modal) return
+    const d = ref.current
+    if (!d) return
+    const dimBars = d.classList.contains('sheet') || d.classList.contains('pal-backdrop')
+    if (!dimBars && !deferFocus) return
+    let barsDimmed = false, timer = 0
+    const raf = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        timer = 0
+        if (dimBars) { setBarsUnder(true); barsDimmed = true }
+        if (deferFocus) {
+          const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
+          target?.focus({ preventScroll: true })
+        }
+      }, 0)
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      if (timer) window.clearTimeout(timer)
+      if (barsDimmed) setBarsUnder(false)
+    }
+  }, [modal, deferFocus])
   return ref
 }
 

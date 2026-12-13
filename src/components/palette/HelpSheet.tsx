@@ -15,8 +15,9 @@ export function HelpSheet({ onClose, opener, deferFocus = false }: { onClose: ()
   // Paint the sheet chrome and Pro switch on frame 1; mount the shortcut tables on frame 2 right before scroll-in (#683).
   const [full, setFull] = useState(false)
   useEffect(() => {
-    const id = requestAnimationFrame(() => setFull(true))
-    return () => cancelAnimationFrame(id)
+    let timer = 0
+    const id = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; setFull(true) }, 0) })
+    return () => { cancelAnimationFrame(id); if (timer) window.clearTimeout(timer) }
   }, [])
   return <Sheet label="HELP" onClose={onClose} className="help-sheet" modal={false} opener={opener} deferFocus={deferFocus} ready={full}>
     <div className="tools-grid"><ProSwitch /></div>
