@@ -13,8 +13,11 @@ import type { Layer, Tone } from '../../engine/types'
 import { clamp, hash01, smoothstep } from '../../engine/math'
 
 export type Pt = [number, number]
-/** Signed distance in head space (cells, origin at the head centre, y down), negative inside. */
-export type Sdf = (x: number, y: number) => number
+/**
+ * Signed distance in head space (cells, origin at the head centre, y down), negative inside. `floor`, when a shape has
+ * one, is a cheap value the distance never goes under, so a smooth union can skip a shape too far off to matter.
+ */
+export type Sdf = ((x: number, y: number) => number) & { floor?: (x: number, y: number) => number }
 
 /** Site pitch and dot size (card cells): about the afterlight face's 2.52 × 2.72. */
 export const PITCH = 2.6, SIZE = 2.5
@@ -82,11 +85,22 @@ export const restPose = (): Pose => ({
 })
 
 // ── SDF helpers ─────────────────────────────────────────────────────────────
-export const sdCircle = (cx: number, cy: number, r: number): Sdf => (x, y) => Math.hypot(x - cx, y - cy) - r
+/**
+ * Length of (x, y). Math.hypot guards against overflow these sizes never reach and costs about twice a square root, and a
+ * frame runs several of these at every site (#729).
+ */
+const len = (x: number, y: number) => Math.sqrt(x * x + y * y)
+
+export const sdCircle = (cx: number, cy: number, r: number): Sdf => (x, y) => len(x - cx, y - cy) - r
 /** Superellipse (n = 2 is an ellipse), distance approximated by the scaled norm. */
 export const sdBlob = (a: number, b: number, n = 2): Sdf => {
-  const m = Math.min(a, b)
-  if (n === 2) return (x, y) => (Math.hypot(x / a, y / b) - 1) * m
+  const m = Math.min(a, b), f = blob(a, b, n, m)
+  // the n-norm is never under the largest coordinate
+  f.floor = (x, y) => (Math.max(Math.abs(x / a), Math.abs(y / b)) - 1) * m
+  return f
+}
+const blob = (a: number, b: number, n: number, m: number): Sdf => {
+  if (n === 2) return (x, y) => (len(x / a, y / b) - 1) * m
   // the head runs three times a site every frame, and Math.pow costs several times a product or a root, so the
   // exponents the faces use are written out (#729: GRUMP's two blobs made it the slowest face)
   if (n === 3) return (x, y) => { const u = Math.abs(x / a), v = Math.abs(y / b); return (Math.cbrt(u * u * u + v * v * v) - 1) * m }
@@ -95,10 +109,16 @@ export const sdBlob = (a: number, b: number, n = 2): Sdf => {
 }
 /** Smooth union (polynomial smin), `k` cells of blend. */
 export const smooth = (k: number, ...fs: Sdf[]): Sdf => {
-  // two shapes (most heads) skip the loop: the same sum, one call fewer per site
+  // two shapes (most heads) skip the loop, and the second shape where its floor sits a whole blend past the first: the
+  // union is the first shape there (#729)
   if (fs.length === 2) {
-    const [f, g] = fs
-    return (x, y) => { const d = f(x, y), e = g(x, y), h = clamp(.5 + .5 * (e - d) / k); return e + (d - e) * h - k * h * (1 - h) }
+    const [f, g] = fs, lo = g.floor
+    return (x, y) => {
+      const d = f(x, y)
+      if (lo && lo(x, y) - d >= k) return d
+      const e = g(x, y), h = clamp(.5 + .5 * (e - d) / k)
+      return e + (d - e) * h - k * h * (1 - h)
+    }
   }
   return (x, y) => {
     let d = fs[0](x, y)
@@ -145,11 +165,22 @@ const keyOf = (x: number, y: number) => Math.round(x * 20) * 4096 + Math.round(y
 const inside = (d: number) => 1 - smoothstep(-SOFT, SOFT, d)
 /** A bright feature's coverage snapped to on or off, so a stroke is one dot size and one tone end to end (#255). */
 const solid = (c: number) => (c >= .5 ? 1 : 0)
-/** Skin tone by value; each site's band edge is jittered by its own hash, so neighbouring bands dither into each other. */
-function skinTone(skin: Look['skin'], v: number, x: number, y: number): Tone {
-  const h = hash01(Math.round(x * 10), Math.round(y * 10), 5)
+/** Skin tone by value; each site's band edge is jittered by its own hash `h`, so neighbouring bands dither into each other. */
+function skinTone(skin: Look['skin'], v: number, h: number): Tone {
   if (skin === 'grey') return v >= .36 + .1 * h ? 'idle' : 'mid'
   return v >= .5 + .12 * h ? 'value' : v >= .26 + .08 * h ? 'idle' : 'mid'
+}
+
+/** What a site list keeps between frames: each site's dither hash, and its index by lookup key (#729). */
+interface SiteInfo { jitter: Float64Array; index: Map<number, number> }
+const siteInfo = new WeakMap<Pt[], SiteInfo>()
+function infoOf(sites: Pt[]): SiteInfo {
+  let info = siteInfo.get(sites)
+  if (info) return info
+  info = { jitter: new Float64Array(sites.length), index: new Map() }
+  sites.forEach(([x, y], i) => { info!.jitter[i] = hash01(Math.round(x * 10), Math.round(y * 10), 5); info!.index.set(keyOf(x, y), i) })
+  siteInfo.set(sites, info)
+  return info
 }
 
 interface Eye { cx: number; cy: number; rx: number; ry: number; pr: number; px: number; py: number; lid: number; curve: number }
@@ -194,8 +225,8 @@ export function faceLayers(look: Look, pose: Pose, sites: Pt[]): Layer[] {
   const mw = look.mouth.half * pose.mouthW, mcx = pose.mouthX + fx, mcy = look.mouth.y + fy
 
   let value = 0, tone: Tone | undefined
-  /** Shade card cell (x, y): sets `value` and `tone`. */
-  const shade = (x: number, y: number) => {
+  /** Shade card cell (x, y), a site with dither hash `h`: sets `value` and `tone`. */
+  const shade = (x: number, y: number, h: number) => {
     value = 0; tone = undefined
     const dx = x - hx, dy = y - hy, lx = (dx * ct + dy * st) * sx, ly = (-dx * st + dy * ct) / sq
     // a site the table puts clearly off the head this frame is skipped (the head below would return the same)
@@ -206,26 +237,26 @@ export function faceLayers(look: Look, pose: Pose, sites: Pt[]): Layer[] {
     const e = .6, gx = (head(lx + e, ly) - d) / e, gy = (head(lx, ly + e) - d) / e
     const k0 = clamp(-d, 0, R), H = Math.sqrt(k0 * (2 * R - k0)), k = (R - k0) / Math.max(H, .5)
     let nx = gx * k, ny = gy * k
-    const nl = Math.hypot(nx, ny, 1); nx /= nl; ny /= nl
+    const nl = Math.sqrt(nx * nx + ny * ny + 1); nx /= nl; ny /= nl
     const nz = 1 / nl, lam = Math.max(0, nx * Lx + ny * Ly + nz * Lz), spec = Math.max(0, nx * Hx + ny * Hy + nz * Hz) ** 30
     let skin = clamp(pose.light * (amb + (1 - amb) * lam + look.gloss * spec) * inside(d - PITCH * .1)), lit = 0
-    if (look.nose) { const n = Math.hypot((lx - fx + 1.5) / 1.4, ly - fy - look.nose.y) / look.nose.r; skin *= 1 - .4 * (1 - smoothstep(.3, 1, n)) }
+    if (look.nose) { const n = len((lx - fx + 1.5) / 1.4, ly - fy - look.nose.y) / look.nose.r; skin *= 1 - .4 * (1 - smoothstep(.3, 1, n)) }
     if (look.patches) for (const [px, py, pr, pk, w = 1] of look.patches) {
-      const c = inside(Math.hypot(lx - fx * w - px, ly - fy * w - py) - pr)
+      const c = inside(len(lx - fx * w - px, ly - fy * w - py) - pr)
       if (c > 0) skin *= 1 + (pk - 1) * c
     }
     // eyes: the open part (grown by LINE, so a shut eye is a line) is white with a pupil and ringed in dark, or one dark dot
     for (const v of eyes) {
       const ex = lx - v.cx, ey = ly - v.cy
       if (Math.abs(ex) > v.rx + 6 || Math.abs(ey) > v.ry + 6) continue
-      const dE = (Math.hypot(ex / v.rx, ey / v.ry) - 1) * Math.min(v.rx, v.ry), s = clamp(ex / v.rx, -1, 1)
+      const dE = (len(ex / v.rx, ey / v.ry) - 1) * Math.min(v.rx, v.ry), s = clamp(ex / v.rx, -1, 1)
       const shut = .22 * v.ry - v.curve * .55 * v.ry * (1 - s * s), yL = v.ry * 1.05 + (shut - v.ry * 1.05) * v.lid
       const dOpen = Math.max(dE, lidLine(v, ex) - ey, ey - yL), reach = bright ? LINE + RING : LINE
       if (dOpen > reach + SOFT) { if (dE < 0) skin *= .9; continue }
-      if (!bright) { value = skin * (1 - inside(dOpen - LINE)); tone = skinTone(look.skin, value, x, y); return }
-      const hole = inside(Math.hypot(lx - v.px, ly - v.py) - v.pr) * inside(dOpen + .8)
+      if (!bright) { value = skin * (1 - inside(dOpen - LINE)); tone = skinTone(look.skin, value, h); return }
+      const hole = inside(len(lx - v.px, ly - v.py) - v.pr) * inside(dOpen + .8)
       const w = solid(inside(dOpen - LINE) * (1 - hole)) * ink, beyond = smoothstep(reach - SOFT, reach + SOFT, dOpen) * skin
-      value = Math.max(w, beyond); tone = w >= beyond ? 'value' : skinTone(look.skin, beyond, x, y)
+      value = Math.max(w, beyond); tone = w >= beyond ? 'value' : skinTone(look.skin, beyond, h)
       return
     }
     // brows: short arched strokes
@@ -252,23 +283,24 @@ export function faceLayers(look: Look, pose: Pose, sites: Pt[]): Layer[] {
     skin = clamp(skin)
     const sv = skin * (1 - lit), lv = lit * ink
     if (lv > sv) { value = lv; tone = 'value'; return }
-    value = sv; tone = skinTone(look.skin, sv, x, y)
+    value = sv; tone = skinTone(look.skin, sv, h)
     if (pose.blush > 0 && sv > .05) {
       const C = look.cheek, r = C.r * Math.sqrt(pose.blush), bx = Math.abs(lx - fx) - C.dx
-      if (Math.hypot(bx / 1.3, ly - fy - C.y) < r) { value = Math.max(sv, .5); tone = 'active' }
+      if (len(bx / 1.3, ly - fy - C.y) < r) { value = Math.max(sv, .5); tone = 'active' }
     }
   }
 
   // shade every site once, then one site layer per tone; the sampler reads each site's value back by position
-  const values = new Map<number, number>(), byTone = new Map<Tone, Pt[]>()
-  for (const s of sites) {
-    shade(s[0], s[1])
+  const { jitter, index } = infoOf(sites), values = new Float64Array(sites.length), byTone = new Map<Tone, Pt[]>()
+  for (let i = 0; i < sites.length; i++) {
+    const s = sites[i]
+    shade(s[0], s[1], jitter[i])
     if (value < .1 || !tone) continue
-    values.set(keyOf(s[0], s[1]), value)
+    values[i] = value
     const g = byTone.get(tone)
     if (g) g.push(s); else byTone.set(tone, [s])
   }
-  const field = (u: number, v: number) => values.get(keyOf(u * SPAN, v * SPAN)) ?? 0
+  const field = (u: number, v: number) => { const i = index.get(keyOf(u * SPAN, v * SPAN)); return i === undefined ? 0 : values[i] }
   const out: Layer[] = [...byTone].map(([t, s]) => ({ field, sites: s, size: SIZE, tone: t }))
   // a glint on each open eye, up toward the light: one free dot, so it follows the gaze smoothly
   const glints: Pt[] = []
