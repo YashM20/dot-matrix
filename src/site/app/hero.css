@@ -23,9 +23,9 @@
 @media (min-width: 1280px) {
   .boards-view--hero {
     display: grid;
-    grid-template-areas: "intro hero" "picker hero" "title hero" "blurb hero" "tools hero" "cards cards";
+    grid-template-areas: "intro hero" "picker hero" "title hero" "blurb hero" "tools hero" "cards cards" "more more";
     grid-template-columns: minmax(0, 1fr) 468px;
-    grid-template-rows: auto auto auto auto 1fr auto;
+    grid-template-rows: auto auto auto auto 1fr auto auto;
     align-items: start;
     column-gap: var(--gap-action)
   }
@@ -68,6 +68,11 @@
     grid-area: cards
   }
 
+  /* SHOW MORE (#691) under the cards, across the page */
+  .boards-view--hero > .browse > .browse-more {
+    grid-area: more
+  }
+
   .home-hero-slot {
     width: 216px
   }
@@ -79,7 +84,10 @@
     flex-direction: column
   }
 
+  /* no taller than a card may be (--card-max: ~62% of the screen), so a short or zoomed window shows it whole between
+     the pinned bars when it takes focus (#691: paging brought it within the zoom probe's first 40 Tab stops) */
   .home-hero {
+    width: min(100%, 420px, var(--card-max));
     margin-top: var(--gap-section)
   }
 }

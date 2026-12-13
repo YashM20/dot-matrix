@@ -10,7 +10,9 @@
  *    `restoreScroll` does it in the same task for a view transition's update (#693);
  *  - #693: the picker's group tab rides in each entry (a card opened from ALL leaves it in ALL's entry, and Back reads
  *    it), a card opened in the app starts at the top while ALL's entry keeps its scroll, and a card transition back to
- *    ALL doesn't wait for a card that only mounts on a frame.
+ *    ALL doesn't wait for a card that only mounts on a frame;
+ *  - #691: ALL's page count rides in its entry too: SHOW MORE writes it at once, a card opened from ALL leaves it in
+ *    ALL's entry (and the card's entry doesn't carry it), and Back reads it.
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
  * On its own: `npx tsx scripts/verify/history.ts`.
  */
@@ -112,7 +114,7 @@ export async function historyChecks(assert: Assert) {
     .map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
   const b = fakeBrowser()
   try {
-    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll, showGroup, entryGroup, toTop } = await import('../../src/site/history')
+    const { sheetEntry, push, keepScroll, entryOrigin, nextOrigin, restoreScroll, showGroup, entryGroup, toTop, showPages, entryPages } = await import('../../src/site/history')
     const { assign } = await import('../../src/site/safe-url')
     b.useClock()
     let swapping = false
@@ -211,17 +213,22 @@ export async function historyChecks(assert: Assert) {
     // ALL on the GAMES tab, far down; a card opens from it in the app, on a phone (its page is taller than the window)
     b.reset('https://x/?tag=game')
     b.page.height = 6000
-    showGroup('games'); b.scroll(2400); b.advance(200)
+    showGroup('games'); showPages(1); b.scroll(2400); b.advance(200)
+    // SHOW MORE twice (#691): each writes the page count into ALL's entry at once
+    showPages(2, true); showPages(3, true)
+    assert('history: SHOW MORE writes the page count into ALL\'s entry at once', entryPages() === 3, JSON.stringify(history.state))
     push('/widget/timer/', { from: 'all', hops: 1 }); toTop()
-    showGroup() // the picker leaves with ALL
+    showGroup(); showPages() // the picker and the grid leave with ALL
+    assert('history: a card\'s entry does not carry ALL\'s page count', entryPages() === undefined, JSON.stringify(history.state))
     b.page.height = 3000; b.advance(120)
-    const left = b.entries[0].state as { y?: number; group?: string } | null
-    assert('history: ALL\'s entry keeps its group tab and scroll when a card opens', left?.group === 'games' && left.y === 2400, JSON.stringify(left))
+    const left = b.entries[0].state as { y?: number; group?: string; pages?: number } | null
+    assert('history: ALL\'s entry keeps its group tab, page count and scroll when a card opens', left?.group === 'games' && left.pages === 3 && left.y === 2400, JSON.stringify(left))
     assert('history: a card opened in the app starts at the top', b.page.y === 0, `scrollY ${b.page.y}`)
     // the card's back pill, or the browser's Back: ALL's entry, its filters, its group tab and its scroll
     b.page.height = 6000
     history.go(-(entryOrigin()?.hops ?? 1)); b.advance(120)
-    assert('history: Back to ALL reads its group tab, filters and scroll', entryGroup() === 'games' && location.search === '?tag=game' && b.page.y === 2400, `group ${entryGroup()}, ${location.search}, scrollY ${b.page.y}`)
+    assert('history: Back to ALL reads its group tab, page count, filters and scroll', entryGroup() === 'games' && entryPages() === 3 && location.search === '?tag=game' && b.page.y === 2400,
+      `group ${entryGroup()}, pages ${entryPages()}, ${location.search}, scrollY ${b.page.y}`)
     b.advance(1200)
     // a board picked under a group tab: the new entry carries the tab
     showGroup('tools'); push('/lock/')

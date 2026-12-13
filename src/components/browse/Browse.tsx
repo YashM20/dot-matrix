@@ -7,8 +7,11 @@
  * same `DotWidget` and `CardRow` the boards use, so the actions behave the same. The result count is announced politely.
  * The rows come in batches (#650): the first `FIRST` slots get their row at once, the rest `STEP` at a time in transitions
  * after it, so a phone's first load builds a few hundred elements per task instead of six thousand in one.
+ * The grid is paged (#691, ./paging.ts): a page of whole rows, then SHOW MORE adds the next, so the footer stays a few
+ * screens down. A filter change starts at page one; the page count rides in ALL's history entry, so Back from a card
+ * opens as many pages as were open. SHOW MORE hands focus to the first card it added.
  */
-import { memo, startTransition, Suspense, use, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, startTransition, Suspense, use, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { DotWidget } from '../DotWidget'
 import { CardRow } from '../CardRow'
 import { BoardTitle } from '../DotName'
@@ -20,6 +23,9 @@ import { WANT_TAG_EVENT, clearWantedTag, wantedTag } from '../../site/browse'
 import { intent } from '../../site/prefetch'
 import { ORDERED, ROWS, TAG_OPTIONS, cleanQuery, matches, readFilters, tagCountOf, tagLabel, writeFilters, type Filters, type Row } from './data'
 import { useWindow } from './useWindow'
+import { moreLabel, pageKey, pagingFor, readPages, shownCount, type Paging } from './paging'
+import { entryPages, showPages } from '../../site/history'
+import { ChevronDownIcon } from '../icons'
 import './Browse.css'
 
 export interface BrowseProps {
@@ -57,7 +63,8 @@ const FIRST = 24
 /** Rows added per batch after that, one transition each, until every slot has its row. */
 const STEP = 24
 /** How many slots have their row so far: `FIRST`, then `STEP` more after each commit until `total`. A transition
- * yields to the browser while it renders, and the next batch waits for a new task, so no batch blocks input for long. */
+ * yields to the browser while it renders, and the next batch waits for a new task, so no batch blocks input for long.
+ * `raise(n)`: the first `n` get their row in the next render (SHOW MORE's page, so focus has a row to land in). */
 function useRowLimit(total: number) {
   const [limit, setLimit] = useState(FIRST)
   useEffect(() => {
@@ -65,7 +72,27 @@ function useRowLimit(total: number) {
     const id = window.setTimeout(() => startTransition(() => setLimit(l => l + STEP)), 0)
     return () => window.clearTimeout(id)
   }, [limit, total])
-  return limit
+  return [limit, (n: number) => setLimit(l => Math.max(l, n))] as const
+}
+
+/** The grid's column count, as laid out: its resolved tracks. */
+const colsOf = (el: HTMLElement) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length || 1
+/** Columns ALL's grid has (LARGE's three until it is measured). Read before paint, and again when the grid or its first
+ * slot resizes: CARD SIZE changes the columns without changing the grid's width. */
+function useCols(grid: RefObject<HTMLUListElement | null>, first: string | undefined) {
+  const [cols, setCols] = useState(3)
+  useLayoutEffect(() => {
+    const el = grid.current
+    if (!el) return
+    const read = () => setCols(colsOf(el))
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  }, [grid, first])
+  return cols
 }
 
 interface SlotProps {
@@ -120,8 +147,32 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     if (want !== location.pathname + location.search + location.hash) replaceUrl(want)
   }, [f])
   const rows = useMemo(() => ORDERED.filter(r => matches(r, f)), [f])
+  // the pages open: this entry's own on a return (Back from a card, a reload); page one again once the filters change
+  const [paging, setPaging] = useState<Paging>(() => ({ key: pageKey(f), pages: readPages(entryPages()) }))
+  const pg = pagingFor(paging, pageKey(f))
+  if (pg !== paging) setPaging(pg) // adjust during render (no effect)
+  const grid = useRef<HTMLUListElement>(null), cols = useCols(grid, rows[0]?.slug)
+  const shown = shownCount(pg.pages, rows.length, cols), page = rows.slice(0, shown)
+  // the entry keeps the page count (src/site/history.ts); a change after the first is written at once (a reload keeps it)
+  const named = useRef(false)
+  useLayoutEffect(() => { showPages(pg.pages, named.current); named.current = true }, [pg.pages])
+  useLayoutEffect(() => () => showPages(), [])
   const { mounted, slot } = useWindow()
-  const tick = useMinuteTick(), limit = useRowLimit(rows.length)
+  const tick = useMinuteTick(), [limit, raise] = useRowLimit(shown)
+  // SHOW MORE: the next page, and focus on its first card's OPEN (the row's tab stop). A key press scrolls it into view;
+  // a pointer leaves the page where it is (the new card opens where the button was)
+  const focusAt = useRef<{ i: number; scroll: boolean } | null>(null)
+  const more = (e: MouseEvent) => {
+    focusAt.current = { i: shown, scroll: e.detail === 0 }
+    raise(shownCount(pg.pages + 1, rows.length, cols))
+    setPaging({ key: pg.key, pages: pg.pages + 1 })
+  }
+  useEffect(() => {
+    const at = focusAt.current
+    if (!at) return
+    focusAt.current = null
+    grid.current?.children[at.i]?.querySelector<HTMLElement>('.dot-card-row-open')?.focus({ preventScroll: !at.scroll })
+  }, [shown])
   const any = !!(f.tag || f.q)
   const clear = () => { setTyped(''); setF({ board: '', tag: '', q: '' }); search.current?.focus() }
   const tags = f.tag && !TAG_OPTIONS.some(([t]) => t === f.tag) ? [...TAG_OPTIONS, [f.tag, tagCountOf(f.tag)] as const] : TAG_OPTIONS
@@ -145,10 +196,16 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
       <p className="browse-count" id={countId} role="status">{rows.length === ROWS.length ? `${rows.length} cards` : `${rows.length} of ${ROWS.length} cards`}</p>
     </search>
     {rows.length
-      ? <ul className="browse-grid" data-density="standard" aria-labelledby={titleId}>
-        {rows.map((r, i) => { const live = mounted.has(r.slug)
+      ? <ul ref={grid} className="browse-grid" data-density="standard" aria-labelledby={titleId}>
+        {page.map((r, i) => { const live = mounted.has(r.slug)
           return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>
       : <div className="browse-empty"><p>No card matches these filters.</p><button type="button" className="browse-clear" onClick={clear}>CLEAR THE FILTERS</button></div>}
+    {shown < rows.length && <div className="browse-more"><div className="pill">
+      {/* the visible words are the name (WCAG 2.5.3): "SHOW MORE 24 OF 282", the dot between them left out */}
+      <button type="button" className="pill-btn" onClick={more}>
+        SHOW MORE <span className="browse-more-count"><span aria-hidden="true">· </span>{moreLabel(shown, rows.length)}</span><ChevronDownIcon />
+      </button>
+    </div></div>}
   </section>
 }

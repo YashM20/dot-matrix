@@ -10,13 +10,16 @@
  *    the reader scrolls, taps or types. A new entry has no `y`: the app puts a new view at the top.
  *  - Group tab (#693): EXPLORE's picker names its open group tab (`showGroup`); each save writes it into the entry
  *    with the scroll, and a push carries it on. A picker that mounts again (Back from a card) opens `entryGroup()`.
+ *  - Pages (#691): ALL names how many pages of cards it shows (`showPages`); each save writes that into the entry, and
+ *    SHOW MORE writes it at once. A push doesn't carry it on, since it belongs to ALL's own entry. ALL mounting again
+ *    (Back from a card, a reload) opens `entryPages()` pages, so the scroll it held is there to go back to.
  */
 import { isLeaving, pushUrl, replaceUrl } from './safe-url'
 
 /** Where a card page was opened from in this tab (#693): `all` (ALL) or a board's id, and how many entries back that
  * is (1, plus one per PREV / NEXT). The card page's back pill goes back that far, so ALL keeps its filters and scroll. */
 export type Origin = { from: string; hops: number }
-type Entry = { sheet?: string; y?: number; group?: string } & Partial<Origin>
+type Entry = { sheet?: string; y?: number; group?: string; pages?: number } & Partial<Origin>
 const entry = (): Entry => { const s: unknown = history.state; return s && typeof s === 'object' ? s as Entry : {} }
 export const entryOrigin = (): Origin | undefined => { const { from, hops } = entry(); return from && hops ? { from, hops } : undefined }
 /** The origin for a card page opened from this one (PREV / NEXT): the same place, one entry further. */
@@ -26,16 +29,27 @@ export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); r
 export const entryGroup = (): string | undefined => entry().group
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
-let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, group: string | undefined
+let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, group: string | undefined, pages: number | undefined
 /** The picker's open group tab, or none once it unmounts: each save writes it into the entry, and a push carries it on. */
 export const showGroup = (g?: string) => { group = g }
+
+/** How many pages of cards ALL showed on this entry (#691), if it named any. */
+export const entryPages = (): number | undefined => entry().pages
+/**
+ * ALL's page count, or none once it unmounts: each save writes it into the entry. `now` (SHOW MORE) writes it into
+ * this entry at once, so a reload keeps it too. Mounting only names it: the entry may still be the one being left.
+ */
+export const showPages = (n?: number, now = false) => {
+  pages = n
+  if (now && keeping && !entry().sheet) replaceUrl(location.href, { ...entry(), pages: n })
+}
 
 /** Writes the scroll the reader left this entry at into it (the app only). Leaving the entry ends a hold on it. */
 function saveY(y?: number) {
   window.clearTimeout(saveTimer)
   if (!keeping) return
   stopHold()
-  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY), group })
+  replaceUrl(location.href, { ...entry(), y: Math.round(y ?? lastY), group, pages })
 }
 
 /**

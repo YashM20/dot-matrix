@@ -14,6 +14,12 @@
     padding-bottom: var(--tabbar-h)
   }
 
+  /* the home hero card fits the band the scroll padding above leaves between the bars, so when it takes focus it shows
+     whole (#691: at 320 x 256, a 400% zoom, that band is shorter than --card-max) */
+  .home-hero {
+    width: min(100%, 420px, var(--card-max), 100svh - var(--app-top) - var(--tabbar-h) - 2 * var(--space-2))
+  }
+
   /* chrome is not text: no selection, no callout on long press */
   .topbar,
   .tabbar,
