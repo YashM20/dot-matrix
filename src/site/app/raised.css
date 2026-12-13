@@ -4,9 +4,15 @@
    hairline. The site's menus, popovers and sheets are the solid popover below. */
 .ed-menu,
 .pal {
-  background: var(--glass);
+  background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-panel)
+}
+
+/* glass blur and raised shadow apply to .ed-menu immediately and to .pal right after frame 1 paints so cold open skips blur shader setup (#683) */
+.ed-menu,
+.pal--glass {
+  background: var(--glass);
   box-shadow: var(--shadow-raised);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur)
@@ -14,7 +20,7 @@
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .ed-menu,
-  .pal {
+  .pal--glass {
     background: var(--raised)
   }
 }
@@ -74,7 +80,7 @@
 }
 
 .pal {
-  width: min(620px, calc(100cqi - 24px));
+  width: min(620px, calc(100% - 24px));
   overflow: hidden;
   text-align: left
 }
@@ -118,6 +124,10 @@
   padding: var(--space-2);
   max-height: min(52vh, 420px);
   overflow: auto
+}
+
+.pal-list--growing {
+  min-height: min(52vh, 420px)
 }
 
 /* a group of rows under its heading (Boards, Pages, Actions, Cards; #682) */

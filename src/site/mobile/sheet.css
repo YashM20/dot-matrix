@@ -10,6 +10,7 @@
 .sheet {
   position: fixed;
   inset: 0;
+  z-index: var(--z-sheet);
   width: 100%;
   height: 100%;
   max-width: none;
@@ -24,7 +25,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
-  scrollbar-width: none
+  scrollbar-width: none;
+  contain: layout style
 }
 
 .sheet::-webkit-scrollbar {
@@ -41,7 +43,10 @@
 
 @supports (animation-timeline: scroll()) {
   .sheet {
-    background: transparent;
+    background: transparent
+  }
+
+  .sheet--ready {
     animation: sheet-scrim linear both;
     animation-timeline: scroll(self)
   }
@@ -57,6 +62,16 @@
 .sheet-rest {
   height: 100%;
   scroll-snap-align: start
+}
+
+/* the peek stop of a sheet that mounts before its content (Sheet.tsx): its end sits a head's height into the panel,
+   so the first frame shows the grab and the head, then the sheet slides on up to the open stop (#683, #726) */
+.sheet-peek {
+  display: block;
+  height: var(--space-8);
+  margin-bottom: calc(-1 * var(--space-8));
+  pointer-events: none;
+  scroll-snap-align: end
 }
 
 .sheet-panel {
