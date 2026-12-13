@@ -11,6 +11,7 @@ import { DotName } from '../DotName'
 import { dot480 } from '../../engine/theme/tokens'
 import { boardIds, boardLabel, cachedBoard, loadBoard, resolveCardId, type BoardDef } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
+import { categoryById } from '../../widgets/categories'
 import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
 import { creditsOf, type WidgetPreset } from '../../widgets/types'
 import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, type WidgetRoute } from '../../site/routes'
@@ -50,6 +51,8 @@ export interface WidgetPageProps {
   onBack?: () => void
   /** Home (ALL), for the breadcrumb's first step; without it that link loads `/`. */
   onHome?: () => void
+  /** A category's page (#724: the breadcrumb's category). */
+  onCategory?: (id: string) => void
 }
 
 /** `follows`: `meta` is sampled again after the first paint, once the facts table shows (`table`: a time-of-day card's
@@ -84,7 +87,7 @@ function buildState(w: ResolvedWidget, b: BoardDef): State {
   return { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: !built ? 'now' : built.follows ? 'table' : undefined }
 }
 
-export function WidgetPage({ route, onOpen, onBoard, onBack, onHome }: WidgetPageProps) {
+export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory }: WidgetPageProps) {
   const { key, scope } = route
   const w = useMemo(() => resolveWidget({ key, scope }, catalog, resolveCardId), [key, scope])
   // the card's board already loaded (an open from a board or ALL, PREV / NEXT): the page draws on its first render, with
@@ -129,10 +132,10 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome }: WidgetPag
       ? <div className="wp-missing"><LoadFailed what="This card" /></div>
       : <div className="wp-missing"><h1>No widget “{route.key}”</h1><p>It may have been renamed or removed. Every card is on one of the boards.</p></div>}
   </section>
-  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} onBack={onBack} onHome={onHome} />
+  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} onBack={onBack} onHome={onHome} onCategory={onCategory} />
 }
 
-function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard, onBack, onHome }: Loaded & Omit<WidgetPageProps, 'route'>) {
+function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard, onBack, onHome, onCategory }: Loaded & Omit<WidgetPageProps, 'route'>) {
   const live = useLiveData(sources)
   const factsRef = useRef<HTMLDListElement>(null), meta = useFollowedFacts(follows, factsRef, preset, w) ?? built
   // a card that sets words (`typing`): the field's text, as card data
@@ -169,12 +172,12 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   // the concept credit lives on each card's page (the board view shows none): the card's own `concept`, else its board's
   // default. The blurbs chunk comes with this page's (a static import, so the page's preload hints fetch it beside the
   // board): the credit is a phone's largest text in the first screen, and it used to wait one more round trip (#617)
-  // opened in the app from ALL or a board (#693): the back pill names that place and goes back to its history entry, so
-  // ALL keeps its filters and scroll. Else it goes to the card's board
-  const from = entryOrigin()?.from, fromAll = from === 'all', back = from && boardIds.includes(from) ? from : w.board
-  const canPop = !!onBack && (fromAll || back === from)
-  const backLabel = fromAll ? 'ALL' : boardLabel(back), backHref = fromAll ? '/' : `/${back}/`
-  const backTitle = fromAll ? 'Back to all cards' : `Back to the ${boardLabel(back)} board`
+  // opened in the app from ALL, a category (#724) or a board (#693): the back pill names that place and goes back to its
+  // history entry, so ALL keeps its filters and scroll and a category its scroll. Else it goes to the card's board
+  const from = entryOrigin()?.from, fromAll = from === 'all', cat = from ? categoryById(from) : undefined, back = from && boardIds.includes(from) ? from : w.board
+  const canPop = !!onBack && (fromAll || !!cat || back === from)
+  const backLabel = fromAll ? 'ALL' : cat ? cat.label : boardLabel(back), backHref = fromAll ? '/' : cat ? `/${cat.id}/` : `/${back}/`
+  const backTitle = fromAll ? 'Back to all cards' : cat ? `Back to ${cat.label}` : `Back to the ${boardLabel(back)} board`
   const concept = hasConcept(w.board, preset) ? conceptCredit : undefined
   return <section className="wp" aria-labelledby="wp-title">
     <PillBar label="Navigation" className="wp-top">
@@ -204,7 +207,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
         {concept && <ConceptCredit credit={concept} />}
         <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
         <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} factsRef={factsRef} />
-        <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} onHome={onHome} />
+        <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
         <CardMade key={w.slug} slug={w.slug} />
       </aside>
     </div>

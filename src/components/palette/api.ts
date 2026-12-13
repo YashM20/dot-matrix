@@ -4,6 +4,7 @@
  */
 import { SKINS as SKIN_INFO, SKIN_NAMES } from '../../engine/display/names'
 import { boardLabel, boardManifest, boardMeta } from '../../widgets/manifest'
+import { categories } from '../../widgets/categories'
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
 import { MODE_LINES, PLACES, isMode, placeOpen } from '../../site/views'
@@ -35,6 +36,8 @@ export interface CommandApi {
   /** A view or MAKE mode by any name, old tab names too (`src/site/views.ts`). */
   openTab(tab: string): void
   openBoard(id: string): void
+  /** A category's page (#724). */
+  openCategory(id: string): void
   /** Open the board holding `cardId`, scroll to the card and flash it. */
   focusCard(cardId: string, opts?: { xray?: boolean }): void | Promise<void>
   remix(cardId: string, data?: Record<string, number>): void | Promise<void>
@@ -62,7 +65,7 @@ export interface CommandApi {
 
 export interface PaletteItem {
   id: string
-  group: 'Action' | 'Board' | 'Card' | 'View'
+  group: 'Action' | 'Category' | 'Board' | 'Card' | 'View'
   /** The one name the row shows: what visitors see (a board's `boardLabel`, a card's name), never an internal title. */
   text: string
   /** Matched like `text` but never shown: a board's internal title, so a search for it ranks as it did (#682). */
@@ -74,6 +77,8 @@ export interface PaletteItem {
   meta?: string
   /** A board row's id: the palette shows the board's one-line blurb under its name. */
   board?: string
+  /** A line under the name that needs no lazy chunk (a category's, #724). */
+  blurb?: string
   /** Rank bonus over an equal fuzzy score (boards before the cards on them). */
   boost?: number
   /** An engine diagnostic: the palette lists it only in Pro mode (the shell always can run it). */
@@ -91,9 +96,9 @@ const PLACE_WORDS: Record<(typeof PLACES)[number], string> = {
 export const cardBoardOf = (cardId: string): string | undefined => catalog.find(r => r[0] === cardId)?.[2]
 export const boardOfCard = async (cardId: string) => { const id = cardBoardOf(cardId); return id ? boardMeta(id) : undefined }
 
-const GROUP_ORDER: Record<PaletteItem['group'], number> = { Board: 0, View: 1, Action: 2, Card: 3 }
+const GROUP_ORDER: Record<PaletteItem['group'], number> = { Category: 0, Board: 1, View: 2, Action: 3, Card: 4 }
 /** The heading over each group of rows (#682). */
-export const PALETTE_GROUP_HEAD: Record<PaletteItem['group'] | 'More', string> = { Board: 'Boards', View: 'Pages', Action: 'Actions', Card: 'Cards', More: 'More matches' }
+export const PALETTE_GROUP_HEAD: Record<PaletteItem['group'] | 'More', string> = { Category: 'Categories', Board: 'Boards', View: 'Pages', Action: 'Actions', Card: 'Cards', More: 'More matches' }
 
 /** Static board, view and card items depend only on `pro`, `make`, and catalog/fresh metadata; cache them across opens (#683). */
 let staticBoards: PaletteItem[] | null = null
@@ -101,11 +106,15 @@ const getStaticBoards = (): PaletteItem[] => {
   if (staticBoards) return staticBoards
   const onBoard = new Map<string, string[]>()
   for (const [slug, , board] of catalog) { let n = onBoard.get(board); if (!n) onBoard.set(board, n = []); n.push(cardNames[slug]?.[0] ?? slug) }
-  staticBoards = boardManifest.map(m => {
+  // the categories first (#724), under their own heading, each with its line; a step less boost than a board, so a
+  // board named by the query still leads (DASHBOARD before DASHBOARDS for "dash")
+  const cats: PaletteItem[] = categories.map(c => ({ id: `k:${c.id}`, group: 'Category' as const, text: c.label, blurb: c.blurb, keywords: `${c.id} category`,
+    meta: `${c.boards.length} boards`, boost: 30, run: a => a.openCategory(c.id) }))
+  staticBoards = [...cats, ...boardManifest.map((m): PaletteItem => {
     const names = onBoard.get(m.id)
     // one name, the one visitors see; the internal title stays searchable but is never shown (#682)
     return { id: `b:${m.id}`, group: 'Board' as const, text: boardLabel(m.id), board: m.id, alias: m.title, keywords: `${m.id} ${names?.join(' ') ?? ''}`, meta: names ? `${names.length} card${names.length === 1 ? '' : 's'}` : undefined, boost: 40, run: a => a.openBoard(m.id) }
-  })
+  })]
   return staticBoards
 }
 
@@ -230,7 +239,7 @@ let cachedBaseSorted: PaletteItem[] = []
 const stateKey = (pro: boolean) => `${pro ? 1 : 0}|${flag('xray') ? 1 : 0}|${flag('make') ? 1 : 0}|${flag('ambient') ? 1 : 0}|${flag('split') ? 1 : 0}|${analyticsState()}`
 
 /**
- * Palette items filtered for `pro` and pre-sorted in display order (Board → View → Action → Card).
+ * Palette items filtered for `pro` and pre-sorted in display order (Category → Board → View → Action → Card).
  * Cached by state key so repeated and idle-warmed opens skip rebuilding ~390 items and sorting them (#683).
  */
 export function sortedPaletteItems(hoveredCard?: string, pro = false): PaletteItem[] {
@@ -240,7 +249,7 @@ export function sortedPaletteItems(hoveredCard?: string, pro = false): PaletteIt
     cachedViews = viewItems()
     const actions = actionItems(undefined).filter(item => pro || !item.pro)
     cachedBaseSorted = [...getStaticBoards(), ...cachedViews, ...actions, ...getStaticCards(pro)]
-    // invariant check via GROUP_ORDER is guaranteed by construction: Board(0), View(1), Action(2), Card(3)
+    // invariant check via GROUP_ORDER is guaranteed by construction: Category(0) and Board(1) from getStaticBoards, View(2), Action(3), Card(4)
   }
   if (!hoveredCard) return cachedBaseSorted
   const actions = actionItems(hoveredCard).filter(item => pro || !item.pro)
