@@ -3,8 +3,10 @@
  * the lab off):
  *  - `/` is EXPLORE's ALL: the ALL chip is pressed, the header and the phone tab bar offer EXPLORE and no BROWSE, MAKE
  *    or LAB, and the page keeps the site's title with `/` as its canonical; `/browse/` lands there too;
- *  - ALL lists every card in its curated order, mounts only the cards near the screen, and unmounts the top ones after
- *    a scroll to the bottom;
+ *  - ALL lists every card in the order of the day (#689; a visitor's page, so not the probes' fixed order): the grid
+ *    names its day, and its first cards are the ones src/components/browse/order.ts deals for that day; Back from a
+ *    card keeps that order. It mounts only the cards near the screen, and unmounts the top ones after a scroll to the
+ *    bottom;
  *  - paging (#691): ALL opens on one page of whole rows with SHOW MORE under it (`SHOW MORE · 24 OF 282`), the footer a
  *    few screens down; SHOW MORE by keyboard adds a page and moves focus to the first new card; a card opened from page
  *    two and Back bring back both pages and the scroll; SHOW MORE until it goes lists every card. The probe prints the
@@ -29,7 +31,9 @@ import { join } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 import { catalog } from '../../src/widgets/catalog'
-import { FEATURED } from '../../src/components/browse/data'
+import { FEATURED, ROWS as CARDS } from '../../src/components/browse/data'
+import { dailyOrder } from '../../src/components/browse/order'
+import { dayNumber } from '../../src/site/daily'
 import { pageSize } from '../../src/components/browse/paging'
 
 const { assert, done } = checker('browse')
@@ -138,12 +142,16 @@ try {
   await p.js(`localStorage.setItem('dot480:share-theme', '1'), 1`)
   assert('browse: / opens ALL', await open(p, base))
   await p.waitFor(`document.querySelectorAll('.browse-item > .dot-card:not(.browse-ghost)').length > 2`, 20000); await sleep(1500)
-  const head = await p.js<{ tabs: string[]; title: string; canonical: string; lab: boolean; chip: string | null; first: string[] }>(`({ tabs: [...document.querySelectorAll('.view-tabs [role=tab]')].map(t => t.textContent), title: document.title,
+  const head = await p.js<{ tabs: string[]; title: string; canonical: string; lab: boolean; chip: string | null; first: string[]; day: string }>(`({ tabs: [...document.querySelectorAll('.view-tabs [role=tab]')].map(t => t.textContent), title: document.title,
     canonical: document.querySelector('link[rel=canonical]')?.href ?? '', lab: !!document.querySelector('.topbar a[href="/lab/"]'),
-    chip: document.querySelector('.board-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null, first: [...document.querySelectorAll('.browse-item')].slice(0, ${FEATURED.length}).map(li => li.dataset.slot) })`)
+    chip: document.querySelector('.board-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null, first: [...document.querySelectorAll('.browse-item')].slice(0, ${FEATURED.length}).map(li => li.dataset.slot),
+    day: document.querySelector('.browse-grid')?.dataset.day ?? '' })`)
   assert('browse: the header has EXPLORE, selected here, and no BROWSE, MAKE or LAB', head.tabs.includes('EXPLORE') && !head.tabs.includes('BROWSE') && !head.tabs.includes('MAKE') && !head.lab
     && await p.js<boolean>(`document.querySelector('#tab-EXPLORE')?.getAttribute('aria-selected') === 'true'`), head.tabs.join(' '))
-  assert('browse: the ALL chip is the current page and ALL opens on the quality-bar cards', head.chip === 'page' && head.first.join() === FEATURED.join(), `${head.chip} | ${head.first.join()}`)
+  // a visitor's ALL deals the order of the day (#689): the grid names its local day, and opens on that day's cards
+  const day = Number(head.day), want = dailyOrder(CARDS, day).slice(0, FEATURED.length).map(r => r.slug)
+  assert('browse: the ALL chip is the current page and ALL opens on the order of the day', head.chip === 'page' && Math.abs(day - dayNumber(new Date())) <= 1 && head.first.join() === want.join(),
+    `${head.chip} | day ${head.day} | ${head.first.join()} (want ${want.join()})`)
   assert('browse: / keeps the site title and its own canonical', /^Matrix/i.test(head.title) && new URL(head.canonical).pathname === '/', `${head.title} | ${head.canonical}`)
   // board and view navigation are real links (#540): each chip and view tab carries its page's URL for crawlers and new tabs
   const links = await p.js<{ chips: number; bad: string[]; tabs: string[] }>(`(() => {
@@ -177,16 +185,17 @@ try {
   // a card on page two, then Back: both pages and the scroll come back
   const nth = `.browse-item:nth-child(${page + 2})`
   await p.js(`document.querySelector('${nth}').scrollIntoView({ block: 'center' }), 1`); await sleep(800)
-  const left = await paged(p), far = await p.js<string>(`document.querySelector('${nth}').dataset.slot`)
+  const slots = `[...document.querySelectorAll('.browse-item')].map(li => li.dataset.slot).join()`
+  const left = await paged(p), far = await p.js<string>(`document.querySelector('${nth}').dataset.slot`), leftOrder = await p.js<string>(slots)
   await p.js(`document.querySelector('${nth} .dot-card-row-open').focus(), 1`)
   await enter(p)
   assert('browse: a card on page two opens its page', await p.waitFor(`location.pathname === '/widget/${far}/' && !!document.querySelector('.wp')`, 15000), await p.js<string>('location.href'))
   await sleep(600)
   await p.js('history.back(), 1')
   await p.waitFor(`location.pathname === '/' && !!document.querySelector('.browse-count')`, 15000); await sleep(1800)
-  const back = await paged(p)
-  assert('browse: Back from a card on page two brings back both pages and the scroll', back.n === left.n && back.more === left.more && Math.abs(back.y - left.y) <= 40,
-    `${back.n} listed (was ${left.n}), scrollY ${back.y} (left at ${left.y})`)
+  const back = await paged(p), backOrder = await p.js<string>(slots)
+  assert('browse: Back from a card on page two brings back both pages, the same order and the scroll', back.n === left.n && back.more === left.more && backOrder === leftOrder && Math.abs(back.y - left.y) <= 40,
+    `${back.n} listed (was ${left.n}), ${backOrder === leftOrder ? 'same order' : 'another order'}, scrollY ${back.y} (left at ${left.y})`)
   // SHOW MORE until it goes: every card, and no button
   const every = await showAll(p)
   assert(`browse: SHOW MORE until it goes lists all ${ALL} cards`, every.n === ALL && every.more === null, `${every.n} listed, ${every.more}`)

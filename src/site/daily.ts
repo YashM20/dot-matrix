@@ -10,8 +10,8 @@
 /** The local calendar date as a day count from 1970-01-01, so the same date is the same day in every time zone. */
 export const dayNumber = (d: Date): number => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000)
 
-/** mulberry32: a small seeded generator, the same numbers on every engine. */
-function seeded(seed: number) {
+/** mulberry32: a small seeded generator, the same numbers on every engine (ALL's order of the day uses it too, #689). */
+export function seeded(seed: number) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0

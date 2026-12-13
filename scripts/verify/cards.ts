@@ -9,6 +9,7 @@ import { touchingPairs } from '../touching'
 import { theme, visible } from '../lib/stats'
 import type { Assert } from '../lib/check'
 import { STILL_LEAD } from '../../src/components/browse/data'
+import { LEAD_POOL } from '../../src/components/browse/order'
 import { describe } from '../../src/engine/describe'
 import { liftChecks } from './departures-lift'
 
@@ -84,10 +85,10 @@ export function cardChecks(assert: Assert) {
     assert('cards: sim-sand draws at most 3 red grains (one per falling column)', red.length > 0 && red.length <= 3, `${red.length} red dots`)
   }
   // ALL's first row on `/` (#315) holds still and draws light, so a phone's first screen settles fast (leading with
-  // LEVEL 03, 20,000 dots, tripled the phone's Total Blocking Time)
+  // LEVEL 03, 20,000 dots, tripled the phone's Total Blocking Time). The order of the day (#689) deals it from LEAD_POOL
   {
-    const heavy = STILL_LEAD.flatMap(id => { const p = widgetById(id); if (!p) return [`${id} missing`]; const n = dotsAt(p, 0).length; return p.animated || n > 4000 ? [`${id}: ${p.animated ? 'animated' : ''} ${n} dots`] : [] })
-    assert("cards: ALL's first row is still and light (no animated card, at most 4,000 dots each)", STILL_LEAD.length >= 4 && !heavy.length, heavy.join(', '))
+    const heavy = [...new Set([...STILL_LEAD, ...Object.values(LEAD_POOL).flat()])].flatMap(id => { const p = widgetById(id); if (!p) return [`${id} missing`]; const n = dotsAt(p, 0).length; return p.animated || n > 4000 ? [`${id}: ${p.animated ? 'animated' : ''} ${n} dots`] : [] })
+    assert("cards: ALL's first row and the day's first-row pool are still and light (no animated card, at most 4,000 dots each)", STILL_LEAD.length >= 4 && !heavy.length, heavy.join(', '))
   }
   // MICRO UI settings (#247): the Bluetooth and Sound switches are toggles; the resting frame is the reference's (off, on)
   {
