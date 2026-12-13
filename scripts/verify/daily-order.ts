@@ -60,6 +60,13 @@ export async function dailyOrderChecks(assert: Assert) {
   // pinned, so a change to the deal (which moves everyone's order) is a decision, not an accident
   const pinned = slugs(dailyOrder(ROWS, 20800).slice(0, 6))
   assert('daily-order: the deal is pinned (day 20800 opens on these six)', pinned === 'fitness-rings,fitness,henry-sleep,settings,lv-crest,ui-select', pinned)
+  // the whole deal, card for card, on a made-up deck that card changes don't touch: the faster deal (#650) deals exactly
+  // what the first one did. A change to LEAD_POOL or the strong lists moves it too; then repin it on purpose
+  const counts: Record<string, number> = { components: 9, mosaic: 3, faces: 6, levels: 4, henry: 2, motion: 40, desk: 12, pond: 5, lock: 1 }
+  const deck = [...Object.entries(LEAD_POOL).flatMap(([board, s]) => s.map(slug => ({ slug, board }))), ...Object.entries(counts).flatMap(([board, n]) => Array.from({ length: n }, (_, i) => ({ slug: `${board}-${i}`, board })))]
+  const fnv = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return (h >>> 0).toString(16) }
+  const dealt = fnv(Array.from({ length: 30 }, (_, d) => slugs(dailyOrder(deck, d))).join('\n'))
+  assert('daily-order: 30 days of a fixed deck deal the pinned order, card for card', dealt === 'b0f066c1', dealt)
 
   // the fixed order is what a search, a tag, a probe and the build see
   assert('daily-order: the fixed order still opens on the still row and the quality-bar cards', slugs(ORDERED.slice(0, FEATURED.length)) === FEATURED.join())

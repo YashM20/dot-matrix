@@ -68,6 +68,11 @@
     grid-area: cards
   }
 
+  /* ALL's placeholder while its chunk loads (BrowseView, #650) holds the cards' place */
+  .boards-view--hero > .browse-loading {
+    grid-area: cards
+  }
+
   /* SHOW MORE (#691) under the cards, across the page */
   .boards-view--hero > .browse > .browse-more {
     grid-area: more
