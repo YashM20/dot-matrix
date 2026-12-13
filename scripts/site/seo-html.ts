@@ -9,7 +9,7 @@ import { boardBlurbs, conceptCredit, groupBlurbs } from '../../src/widgets/blurb
 import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { releases } from '../../src/changelog'
-import { BLOG, ESSAY_SLUG, nextRead, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
+import { BLOG, ESSAY_SLUG, groupedPosts, nextRead, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
 import { blogBoards, openCardText, readFor } from '../../src/blog/post-cards'
 import { cardLinks } from '../../src/widgets/related'
 import { tryLine } from '../../src/widgets/try'
@@ -117,10 +117,15 @@ export const startBoards = (): readonly string[] => boardGroups.find(g => g.id =
 /** Boards as a list: each by name, with its blurb (the blog's board lists and ABOUT's). */
 const boardList = (ids: readonly string[]) => `<ul>${ids.map(id => `<li>${boardLink(id)}: ${esc(boardBlurbs[id as keyof typeof boardBlurbs] ?? '')}</li>`).join('')}</ul>`
 
-/** The blog index: every post with its line and date, then the boards the posts explain (`BlogBoards`, src/blog/PostBoards.tsx). */
+/** The blog index as the app shows it (#692): the jump row to each group, then every group under its heading with each
+ * post's line and date, then the boards the posts explain (`BlogBoards`, src/blog/PostBoards.tsx). */
 export function blogIndexBody(): string {
-  const list = POSTS.map(p => `<li><a href="${postPath(p.slug)}">${esc(p.title)}</a>: ${esc(p.dek)} <time datetime="${p.date}">${p.date}</time></li>`).join('')
-  return wrap(`${siteNav(`<a href="${postPath()}">Blog</a>`)}<h1>Blog</h1><p>${esc(BLOG.dek)}</p><ul>${list}</ul>`
+  const groups = groupedPosts()
+  // one line of links, like the breadcrumb, so the row reads as a row with no stylesheet
+  const jump = `<nav aria-label="Kinds of post">${groups.map(g => `<a href="#${g.id}">${g.label}</a>`).join(' · ')}</nav>`
+  const post = (p: PostInfo) => `<li><a href="${postPath(p.slug)}">${esc(p.title)}</a>: ${esc(p.dek)} <time datetime="${p.date}">${p.date}</time></li>`
+  const lists = groups.map(g => `<section id="${g.id}" aria-labelledby="${g.id}-h"><h2 id="${g.id}-h">${g.label}</h2><ul>${g.posts.map(post).join('')}</ul></section>`).join('')
+  return wrap(`${siteNav(`<a href="${postPath()}">Blog</a>`)}<h1>Blog</h1><p>${esc(BLOG.dek)}</p>${jump}${lists}`
     + `<h2>Explore the boards</h2><p>The posts explain these boards. Each one is a page of live cards.</p>${boardList(blogBoards())}<p><a href="/">All boards</a></p>`)
 }
 

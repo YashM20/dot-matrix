@@ -12,7 +12,7 @@ import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
-import { BLOG, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
+import { BLOG, groupedPosts, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
@@ -136,9 +136,18 @@ function tile(p: PostInfo) {
   )
 }
 
+/** The jump row under the lede (#692): one plain link per group, so it works before (and without) the script. */
+function JumpRow({ groups }: { groups: readonly { id: string; label: string }[] }) {
+  return (
+    <nav className="post-jump" aria-label="Kinds of post">
+      <ul>{groups.map(g => <li key={g.id}><a href={`#${g.id}`}>{g.label}</a></li>)}</ul>
+    </nav>
+  )
+}
+
 function BlogIndex() {
-  const reads = POSTS.filter(p => !p.guide), guides = POSTS.filter(p => p.guide)
-  // a link to a list (ABOUT's GUIDES opens /blog/#guides): the page renders after load, so scroll once it is in
+  const groups = groupedPosts()
+  // a link to a group (ABOUT's GUIDES opens /blog/#guides): the page renders after load, so scroll once it is in
   useEffect(() => scrollToHash(), [])
   return (
     <Shell kind="blog">
@@ -147,14 +156,17 @@ function BlogIndex() {
         <DotTitle text="Blog" level={1} max={10} smooth />
         <p className="lede">
           Long reads on how the Dot/480 engine draws interfaces in dots. The essay is the tour of the whole engine. The three tutorials each
-          follow one small build from the first field to a working card, with code you can copy and run. The guides show what you can do on the site itself.
+          follow one small build from the first field to a working card, with code you can copy and run. The notes tell how parts of the site
+          got faster, and the guides show what you can do on the site itself.
         </p>
+        <JumpRow groups={groups} />
       </header>
-      <ol className="post-list">{reads.map(tile)}</ol>
-      {guides.length > 0 && <section className="post-group" id="guides" aria-labelledby="guides-h">
-        <h2 id="guides-h">GUIDES</h2>
-        <ol className="post-list">{guides.map(tile)}</ol>
-      </section>}
+      {groups.map(g => (
+        <section key={g.id} className="post-group" id={g.id} aria-labelledby={`${g.id}-h`}>
+          <h2 id={`${g.id}-h`}>{g.label}</h2>
+          <ol className="post-list">{g.posts.map(tile)}</ol>
+        </section>
+      ))}
       <Suspense fallback={null}><BlogBoards /></Suspense>
     </Shell>
   )
