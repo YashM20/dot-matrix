@@ -48,7 +48,8 @@ export const complicationsFace = face('watch-complications', 'Complications', 's
 const RING = { cx: 72, cy: 68, r: 44, spacing: 4.4, size: 2.1 }
 const BARS = { base: 133, gap: 3.3, pitch: 2, dots: 7 }
 export const stepsFace = face('watch-steps', 'Steps', 'squircle', {
-  group: 'chart',
+  // no label row: STEPS is drawn over the count (#699)
+  group: 'chart', label: '',
   layers: () => {
     const now = wallNow(), hours = hourlySteps(now), total = hours.reduce((s, x) => s + x, 0), f = Math.min(1, total / STEP_GOAL)
     // the ring leaves out the sites under the red head, so no grey or white dot shows half under it

@@ -160,13 +160,13 @@
   "sq-ascii": {
    "t=0": {
     "style": "square:2.00",
-    "hash": "334f1bac",
-    "dots": 12290
+    "hash": "1a4a5dfc",
+    "dots": 12222
    },
    "t=1.3": {
     "style": "square:2.00",
-    "hash": "389c5c17",
-    "dots": 12287
+    "hash": "d24f5fc3",
+    "dots": 12219
    }
   }
  }

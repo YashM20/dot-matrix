@@ -168,6 +168,8 @@ export const groups: Group[] = [
   { name: 'card-labels', run: async a => (await import('./card-labels')).cardLabelChecks(a) },
   // LABEL ROW (#680) every card's text on its label row is tagged as the label (the wallpaper's LABEL option) or listed as content
   { name: 'label-row', run: async a => (await import('./label-row')).labelRowChecks(a) },
+  // DOUBLED TITLES (#699) no card draws its header's word again, unless listed as an intended repeat
+  { name: 'doubled-titles', run: async a => (await import('./doubled-titles')).doubledTitleChecks(a) },
   // DOT FONT (#412) every card's text has its glyphs; MAKE text folds to the font in the TEXT field, on the canvas, in imports
   { name: 'glyphs', ms: 15600, run: async a => { (await import('./glyphs')).glyphChecks(a); (await import('./make-text')).makeTextChecks(a) } },
   // FLAGS (#144, #145) every release flag documented; the URL sets none; with xray off no palette, shell or shortcut entry
