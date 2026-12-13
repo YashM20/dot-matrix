@@ -88,7 +88,7 @@ export function blogPostChecks(assert: Assert) {
       && slugsOf('essay') === ESSAY_SLUG && slugsOf('tutorials') === 'build-your-own-dot-engine,a-tiny-language-for-dots,living-matter'
       && slugsOf('notes') === 'faster-ci,card-pages-in-under-a-second', groups.map(g => `${g.id}: ${g.posts.map(p => p.slug).join(' ')}`).join('; '))
   const index = blogIndexBody(), shown = groupedPosts()
-  const row = /<nav aria-label="Kinds of post"><ul>(.*?)<\/ul><\/nav>/.exec(index)?.[1] ?? ''
+  const row = /<nav aria-label="Kinds of post">(.*?)<\/nav>/.exec(index)?.[1] ?? ''
   const rowLinks = [...row.matchAll(/<a href="#([a-z]+)">([A-Z]+)<\/a>/g)].map(m => `${m[1]}:${m[2]}`)
   const noHeading = shown.filter(g => !index.includes(`<section id="${g.id}" aria-labelledby="${g.id}-h"><h2 id="${g.id}-h">${g.label}</h2>`)).map(g => g.id)
   assert('blog: the static index HTML has the jump row (#essay, #tutorials, #notes, #guides) before the lists, and each group under its heading with that id',

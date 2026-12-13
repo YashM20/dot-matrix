@@ -121,7 +121,8 @@ const boardList = (ids: readonly string[]) => `<ul>${ids.map(id => `<li>${boardL
  * post's line and date, then the boards the posts explain (`BlogBoards`, src/blog/PostBoards.tsx). */
 export function blogIndexBody(): string {
   const groups = groupedPosts()
-  const jump = `<nav aria-label="Kinds of post"><ul>${groups.map(g => `<li><a href="#${g.id}">${g.label}</a></li>`).join('')}</ul></nav>`
+  // one line of links, like the breadcrumb, so the row reads as a row with no stylesheet
+  const jump = `<nav aria-label="Kinds of post">${groups.map(g => `<a href="#${g.id}">${g.label}</a>`).join(' · ')}</nav>`
   const post = (p: PostInfo) => `<li><a href="${postPath(p.slug)}">${esc(p.title)}</a>: ${esc(p.dek)} <time datetime="${p.date}">${p.date}</time></li>`
   const lists = groups.map(g => `<section id="${g.id}" aria-labelledby="${g.id}-h"><h2 id="${g.id}-h">${g.label}</h2><ul>${g.posts.map(post).join('')}</ul></section>`).join('')
   return wrap(`${siteNav(`<a href="${postPath()}">Blog</a>`)}<h1>Blog</h1><p>${esc(BLOG.dek)}</p>${jump}${lists}`
