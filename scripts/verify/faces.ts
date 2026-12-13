@@ -5,6 +5,7 @@
  * board's rules: the blush only while a face reacts, no reaction under reduced motion, a reaction that settles.
  */
 import { facesBoard, faceCharacters, facePreset } from '../../src/widgets/boards/faces'
+import { headFloor } from '../../src/widgets/boards/faces-kit'
 import type { Layer } from '../../src/engine/types'
 import type { WidgetPreset } from '../../src/widgets/types'
 import { checker, type Assert } from '../lib/check'
@@ -73,6 +74,19 @@ export function facesChecks(assert: Assert) {
     if (red(at(r, 3001.2, 9.7, 1, true))) rules.push(`${id}: reacts under reduced motion`)
   }
   assert('faces: GRUMP and BOBBLE blush only while reacting, settle by themselves, and keep still under reduced motion', !rules.length, rules.join('; '))
+
+  // #729: a frame skips the sites the head's distance table puts off the head; a head shape that changes faster than a
+  // cell per cell would make the table skip sites the head reaches, and dots would go missing from the rim
+  const over: string[] = []
+  for (const c of Object.values(faceCharacters)) {
+    let worst = -Infinity, wx = 0, wy = 0
+    for (let y = -95; y <= 95; y += .37) for (let x = -95; x <= 95; x += .37) {
+      const e = headFloor(c.look.head, x, y) - c.look.head(x, y)
+      if (e > worst) { worst = e; wx = x; wy = y }
+    }
+    if (worst > 0) over.push(`${c.id}: the table's floor is ${worst.toFixed(3)} over the head at (${wx.toFixed(1)}, ${wy.toFixed(1)})`)
+  }
+  assert('faces: the head distance table never skips a site the head reaches (#729)', !over.length, over.join('; '))
 }
 
 // standalone: pnpm exec tsx scripts/verify/faces.ts

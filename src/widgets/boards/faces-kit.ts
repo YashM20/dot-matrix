@@ -86,13 +86,46 @@ export const sdCircle = (cx: number, cy: number, r: number): Sdf => (x, y) => Ma
 /** Superellipse (n = 2 is an ellipse), distance approximated by the scaled norm. */
 export const sdBlob = (a: number, b: number, n = 2): Sdf => {
   const m = Math.min(a, b)
-  return n === 2 ? (x, y) => (Math.hypot(x / a, y / b) - 1) * m : (x, y) => (Math.pow(Math.abs(x / a) ** n + Math.abs(y / b) ** n, 1 / n) - 1) * m
+  if (n === 2) return (x, y) => (Math.hypot(x / a, y / b) - 1) * m
+  // the head runs three times a site every frame, and Math.pow costs several times a product or a root, so the
+  // exponents the faces use are written out (#729: GRUMP's two blobs made it the slowest face)
+  if (n === 3) return (x, y) => { const u = Math.abs(x / a), v = Math.abs(y / b); return (Math.cbrt(u * u * u + v * v * v) - 1) * m }
+  if (n === 2.5) return (x, y) => { const u = Math.abs(x / a), v = Math.abs(y / b); return ((u * u * Math.sqrt(u) + v * v * Math.sqrt(v)) ** .4 - 1) * m }
+  return (x, y) => (Math.pow(Math.abs(x / a) ** n + Math.abs(y / b) ** n, 1 / n) - 1) * m
 }
 /** Smooth union (polynomial smin), `k` cells of blend. */
-export const smooth = (k: number, ...fs: Sdf[]): Sdf => (x, y) => {
-  let d = fs[0](x, y)
-  for (let i = 1; i < fs.length; i++) { const e = fs[i](x, y), h = clamp(.5 + .5 * (e - d) / k); d = e + (d - e) * h - k * h * (1 - h) }
-  return d
+export const smooth = (k: number, ...fs: Sdf[]): Sdf => {
+  // two shapes (most heads) skip the loop: the same sum, one call fewer per site
+  if (fs.length === 2) {
+    const [f, g] = fs
+    return (x, y) => { const d = f(x, y), e = g(x, y), h = clamp(.5 + .5 * (e - d) / k); return e + (d - e) * h - k * h * (1 - h) }
+  }
+  return (x, y) => {
+    let d = fs[0](x, y)
+    for (let i = 1; i < fs.length; i++) { const e = fs[i](x, y), h = clamp(.5 + .5 * (e - d) / k); d = e + (d - e) * h - k * h * (1 - h) }
+    return d
+  }
+}
+
+/**
+ * A coarse table of a head's distance, so a frame skips the sites its head can't reach without running the head
+ * there (#729). Every head here (circles, blobs, their smooth unions, moved) changes by at most a cell per cell, so a
+ * node's value less the farthest a point in its square can be from it (NODE · √½) is a floor for the distance there.
+ */
+const NODE = 3, REACH = NODE * .71, TABLE = 30, SIDE = 2 * TABLE + 1
+const reaches = new WeakMap<Sdf, Float64Array>()
+function reachOf(head: Sdf): Float64Array {
+  let r = reaches.get(head)
+  if (r) return r
+  r = new Float64Array(SIDE * SIDE)
+  for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) r[j * SIDE + i] = head((i - TABLE) * NODE, (j - TABLE) * NODE) - REACH
+  reaches.set(head, r)
+  return r
+}
+/** The table's floor for the head's distance at (lx, ly), head space; -Infinity off the table. */
+export function headFloor(head: Sdf, lx: number, ly: number): number {
+  const r = reachOf(head), i = Math.round(lx / NODE) + TABLE, j = Math.round(ly / NODE) + TABLE
+  return i >= 0 && j >= 0 && i < SIDE && j < SIDE ? r[j * SIDE + i] : -Infinity
 }
 
 /** Every lattice site the head can reach (rest outline + `margin`: bob, turn, tilt, a hop), below the label row. */
@@ -165,6 +198,8 @@ export function faceLayers(look: Look, pose: Pose, sites: Pt[]): Layer[] {
   const shade = (x: number, y: number) => {
     value = 0; tone = undefined
     const dx = x - hx, dy = y - hy, lx = (dx * ct + dy * st) * sx, ly = (-dx * st + dy * ct) / sq
+    // a site the table puts clearly off the head this frame is skipped (the head below would return the same)
+    if (headFloor(head, lx, ly) > PITCH * .6) return
     const d = head(lx, ly)
     if (d > PITCH * .6) return
     // inflate the outline into a dome; the normal comes from the SDF gradient
