@@ -29,7 +29,8 @@
  * Consistency rules (docs/LAYOUT-THEME-PLAN.md §1b, §1c #15, §6; DESIGN.md › Chrome states):
  *   four-state  every selector with `:hover` has the same selector with `:active` and with `:focus-visible` (or
  *               `:focus-within`, `:has(:focus-visible)`) in the same stylesheet. Hover resets inside
- *               `@media (hover: none)` are exempt.
+ *               `@media (hover: none)` are exempt. A scrollbar part
+ *               (`::-webkit-scrollbar-thumb:hover`) takes no focus and needs only its `:active` twin.
  *   glow        `var(--glow…)` (the one signature effect) only on active, focus and live selectors.
  *   outline     no `outline: none` / `outline: 0` without a replacement (allowlist it with the reason).
  *   transition  no `transition: all` (name the properties).
@@ -215,7 +216,9 @@ for (const file of files) {
       if (sel.includes(':hover') && !(sel.includes(':active') && sel.includes(':focus-visible')) && !/hover:\s*none/.test(r.media)) {
         const s = norm(sel), act = s.replaceAll(':hover', ':active')
         const foc = [':focus-visible', ':focus-within', ':has(:focus-visible)'].map(f => s.replaceAll(':hover', f))
-        const miss = [!have.has(act) && ':active', !foc.some(f => have.has(f)) && ':focus-visible'].filter(Boolean)
+        // a scrollbar part (::-webkit-scrollbar-thumb) can't take focus: its pair is :active (the drag) only
+        const part = /::-webkit-scrollbar/.test(s)
+        const miss = [!have.has(act) && ':active', !part && !foc.some(f => have.has(f)) && ':focus-visible'].filter(Boolean)
         if (miss.length) fail(file, r.line, `four-state  "${s}" has no ${miss.join(' / ')} twin`)
       }
     }
