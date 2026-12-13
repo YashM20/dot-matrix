@@ -128,3 +128,12 @@
   background: var(--scrim);
   contain: layout style
 }
+
+/* hidden scratch host used once during idle to pre-warm dialog selector and input caches, removed synchronously (#683) */
+.warm-probe {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict
+}

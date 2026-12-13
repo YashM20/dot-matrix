@@ -23,7 +23,7 @@ import { BROWSE_PARAMS } from '../../site/browse'
 import { assign } from '../../site/safe-url'
 import { push } from '../../site/history'
 import { boardOfCard, warmPaletteItems, type CommandApi } from './api'
-import { warmPaletteView } from './viewCache'
+import { warmDialogStyles, warmPaletteView } from './viewCache'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
 import { Modal } from '../Modal'
@@ -249,13 +249,16 @@ export function CommandLayer({ tab, board, all = false, setTab, setBoard }: Comm
               void prefetching(helpPanel.warm).then(() => {
                 helpWarmed = true
                 if (!live) return
-                cancel = scheduleIdle(shellPanel.prefetch, 2500)
+                cancel = scheduleIdle(() => {
+                  warmDialogStyles()
+                  cancel = scheduleIdle(shellPanel.prefetch, 2500)
+                }, 200)
               }, () => {})
-            }, 800)
+            }, 200)
           })
-        }, 800)
+        }, 200)
       }, () => {})
-    }, 800)
+    }, 200)
     return () => { live = false; cancel() }
   }, [])
   // X-ray on: warm the card overlay too, so the first X finds it loaded; X-ray switched off: nothing stays lit

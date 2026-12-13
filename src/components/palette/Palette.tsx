@@ -120,7 +120,7 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
   return (
     <dialog ref={dialog} open aria-modal="true" className="pal-backdrop" aria-label="Command menu" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <div ref={palRef} className={full ? 'pal pal--glass' : 'pal'} tabIndex={-1} data-autofocus={touch ? '' : undefined}>
-        {touch && <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>}
+        <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
         <div className="pal-field">
           <span className="pal-prompt" aria-hidden="true">{MOD_K}</span>
           <input ref={inputRef} className="pal-input" data-autofocus={touch ? undefined : ''} role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"

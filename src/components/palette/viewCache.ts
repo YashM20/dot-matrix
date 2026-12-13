@@ -30,3 +30,55 @@ export function warmPaletteView() {
   warmPro = pro
   warmBlurbs()
 }
+
+let stylesWarmed = false
+/** Pre-warms Blink style-matching, font shaping and UA dialog/input caches once during idle; removed synchronously before paint (#683). */
+export function warmDialogStyles() {
+  if (stylesWarmed || typeof document === 'undefined' || !document.body) return
+  stylesWarmed = true
+  const host = document.createElement('div')
+  host.className = 'warm-probe'
+  host.setAttribute('aria-hidden', 'true')
+  host.inert = true
+  const pal = document.createElement('dialog')
+  pal.open = true
+  pal.className = 'pal-backdrop'
+  const box = document.createElement('div')
+  box.className = 'pal'
+  const field = document.createElement('div')
+  field.className = 'pal-field'
+  const input = document.createElement('input')
+  input.className = 'pal-input'
+  const list = document.createElement('div')
+  list.className = 'pal-list pal-list--growing'
+  const item = document.createElement('div')
+  item.className = 'pal-item pal-item--sel'
+  item.textContent = 'A'
+  field.append(input)
+  list.append(item)
+  box.append(field, list)
+  pal.append(box)
+  const sheet = document.createElement('dialog')
+  sheet.open = true
+  sheet.className = 'sheet help-sheet'
+  const panel = document.createElement('div')
+  panel.className = 'sheet-panel'
+  const head = document.createElement('header')
+  head.className = 'sheet-head'
+  const done = document.createElement('button')
+  done.className = 'sheet-done'
+  done.textContent = 'DONE'
+  const grid = document.createElement('div')
+  grid.className = 'tools-grid'
+  const pro = document.createElement('button')
+  pro.className = 'tool-pro'
+  pro.textContent = 'PRO'
+  head.append(done)
+  grid.append(pro)
+  panel.append(head, grid)
+  sheet.append(panel)
+  host.append(pal, sheet)
+  document.body.append(host)
+  void host.offsetHeight
+  host.remove()
+}

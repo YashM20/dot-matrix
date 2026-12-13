@@ -6,14 +6,14 @@
 .pal {
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-raised)
+  border-radius: var(--radius-panel)
 }
 
-/* glass blur applies to .ed-menu immediately and to .pal right after frame 1 paints so cold open skips blur shader setup (#683) */
+/* glass blur and raised shadow apply to .ed-menu immediately and to .pal right after frame 1 paints so cold open skips blur shader setup (#683) */
 .ed-menu,
 .pal--glass {
   background: var(--glass);
+  box-shadow: var(--shadow-raised);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur)
 }
@@ -80,7 +80,7 @@
 }
 
 .pal {
-  width: min(620px, calc(100cqi - 24px));
+  width: min(620px, calc(100% - 24px));
   overflow: hidden;
   text-align: left
 }
