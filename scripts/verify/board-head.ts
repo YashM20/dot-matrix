@@ -2,7 +2,8 @@
  * The board page's static head (#644, scripts/site/board-head-html.ts) for `pnpm verify`: every board page's overlay
  * carries the board's blurb and subtitle as the page draws them, the dot name's box follows DotName's wrap, the rules
  * it mirrors still match the page's CSS (with the card rail's `decls`, scripts/verify/card-rail.ts), the theme boot
- * marks a closed intro line, the app removes the same class it is built with, and `seo.ts` injects it after the root.
+ * marks a closed intro line, the app removes the same class it is built with, `seo.ts` injects it after the root, and the
+ * board picker's first strip move is instant (a smooth one ends Chrome's LCP).
  * Where the boxes land in a browser is not checked here: Lighthouse's LCP element on a board page shows it.
  * On its own: `node_modules/.bin/tsx scripts/verify/board-head.ts`.
  */
@@ -107,6 +108,9 @@ export function boardHeadChecks(assert: Assert) {
   // the app removes the class the overlay is built with; seo.ts injects it on board pages
   const removes = ['src/App.tsx', 'src/components/Board.tsx'].filter(f => !read(f).includes(`document.querySelector('.${HEAD}')?.remove()`))
   assert('board head: App and the board remove the overlay by its class', !removes.length, removes.join(', '))
+  // the picker's first strip move is instant: a smooth one is a compositor scroll, and Chrome stops looking for the LCP at
+  // the first one, so a board page that scrolled before its first paint had no LCP until seconds later
+  assert('board head: the picker puts its strips in place without a smooth scroll the first time (#644)', /placed\.current \? scrollBehavior\(\) : 'instant'/.test(read('src/components/BoardPicker.tsx')))
   assert('board head: seo.ts puts the overlay after the root of every board page', /fill\(join\(id, 'index\.html'\), 'root', [^\n]*head\?\.body\)/.test(read('scripts/site/seo.ts')))
 }
 

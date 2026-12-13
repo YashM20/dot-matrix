@@ -5,7 +5,8 @@ import { flag } from '../site/flags'
 import { usePublishSections, type BarSection } from '../site/bar/sections'
 import { boardIds } from '../widgets/manifest'
 import { inline, type Inline } from '../blog/markdown'
-import { ESSAY_LEDE, ESSAY_SECTIONS, essayOutro, type EssayBlock, type FigId } from './text'
+import { ESSAY_SECTIONS, essayOutro, type EssayBlock, type FigId } from './text'
+import { EssayHead } from './EssayHead'
 
 // one chunk per figure, fetched when the figure scrolls near the viewport (module-level: stable identities)
 const fig = {
@@ -66,14 +67,11 @@ export function Essay({ nav }: { nav: ReactNode }) {
   usePublishSections(SECTIONS)
   return (
     <>
-      <header className="hero">
-        {nav}
-        <DotTitle text="Ditherpunk for UI" level={1} max={10} smooth />
-        <p className="lede">{ESSAY_LEDE.text}</p>
+      <EssayHead top={nav}>
         <nav className="toc" aria-label="Sections">
           <ol>{ESSAY_SECTIONS.map(({ id, toc }, i) => <li key={id}><a href={`#${id}`}><span>{String(i + 1).padStart(2, '0')}</span>{toc}</a></li>)}</ol>
         </nav>
-      </header>
+      </EssayHead>
       {ESSAY_SECTIONS.map(s => (
         <Sec key={s.id} id={s.id} num={s.num} title={s.title}>
           {s.blocks.map((b, i) => <Block key={i} b={b} />)}

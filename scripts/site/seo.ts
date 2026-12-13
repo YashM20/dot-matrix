@@ -172,9 +172,12 @@ export function seo() {
   }
   // blog.html is what `/blog/<anything>` falls back to: it carries the index, like postbuild's copy
   for (const file of ['blog.html', join('blog', 'index.html')]) fill(file, 'blog', blogIndexBody())
+  // a post paints its top (the hero, the essay's lede) before its chunks load (#644): the page's Oxanium file comes with
+  // the HTML, so that text paints in its own face and the post's text later lands in the same box
+  const fontPreload = fontHead.filter(tag => tag.startsWith('<link'))
   for (const p of POSTS) {
     const md = join('docs', 'blog', `${p.slug}.md`)
-    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)]))])
+    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)])), ...fontPreload])
   }
   for (const file of ['lab.html', join('lab', 'index.html')]) fill(file, 'lab', labBody())
 

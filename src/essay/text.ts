@@ -1,12 +1,16 @@
 /**
  * The essay's words (#540): one source for the page (`./Essay.tsx` renders them around its live figures) and the static
- * HTML a crawler reads (`scripts/site/seo-html.ts`), so the two can't drift. Pure data with no imports: vite.config.ts
- * counts its words for the reading time.
+ * HTML a crawler reads (`scripts/site/seo-html.ts`), so the two can't drift. Pure data (its one import is the lede,
+ * `./lede.ts`): vite.config.ts counts its words for the reading time.
  *
  * Prose uses the blog's inline markdown (`src/blog/markdown.ts` `inline`): `code`, **bold**, *italics* and
  * [links](/board/). Every section links at least one board (`scripts/site/seo-check.ts` checks the built page).
  * Visitor text, so `docs/WRITING.md` applies and `scripts/site/prose-lint.ts` reads every `text` and `title`.
  */
+
+import { ESSAY_LEDE } from './lede'
+/** The title and lede live in `./lede.ts`, so the blog's first chunk can draw them without this whole text (#644). */
+export { ESSAY_LEDE, ESSAY_TITLE } from './lede'
 
 /** The essay's live figures, one chunk each (`./Essay.tsx`). */
 export type FigId = 'resolution' | 'pipeline' | 'quantize' | 'lattice' | 'accent' | 'departures' | 'masks' | 'instrument' | 'light' | 'sim' | 'flicker' | 'mirror' | 'ir' | 'surfaces' | 'agents'
@@ -21,10 +25,6 @@ export type EssayBlock =
   | { credits: readonly { text: string }[] }
 /** `toc` is the shorter name in the contents list and the site bar's section menu. */
 export interface EssaySection { id: string; num: string; title: string; toc: string; blocks: readonly EssayBlock[] }
-
-export const ESSAY_LEDE = {
-  text: 'Notes from building a dot-matrix renderer for interfaces. It started as a hobby and kept growing. A field goes in and is sampled onto a grid. Each sample is rounded to one of a few dot sizes, and the result comes out grey with one red. Every figure on this page is the real engine running in your browser, so poke at them. Nothing here is for sale.',
-}
 
 const TD = 'https://teenage.engineering/', DITHERPUNK = 'https://surma.dev/things/ditherpunk/', STBN = 'https://developer.nvidia.com/blog/rendering-in-real-time-with-spatiotemporal-blue-noise-textures-part-1/'
 const SPLITFLAP = 'https://github.com/scottbez1/splitflap', RD = 'https://www.karlsims.com/rd.html', DWITTER = 'https://www.dwitter.net/', TIXY = 'https://tixy.land/'
