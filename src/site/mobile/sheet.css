@@ -10,6 +10,7 @@
 .sheet {
   position: fixed;
   inset: 0;
+  z-index: var(--z-sheet);
   width: 100%;
   height: 100%;
   max-width: none;
@@ -24,7 +25,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
-  scrollbar-width: none
+  scrollbar-width: none;
+  contain: layout style
 }
 
 .sheet::-webkit-scrollbar {
@@ -41,7 +43,10 @@
 
 @supports (animation-timeline: scroll()) {
   .sheet {
-    background: transparent;
+    background: transparent
+  }
+
+  .sheet--ready {
     animation: sheet-scrim linear both;
     animation-timeline: scroll(self)
   }
@@ -57,6 +62,16 @@
 .sheet-rest {
   height: 100%;
   scroll-snap-align: start
+}
+
+/* the peek stop of a sheet that mounts before its content (Sheet.tsx): its end sits a head's height into the panel,
+   so the first frame shows the grab and the head, then the sheet slides on up to the open stop (#683, #726) */
+.sheet-peek {
+  display: block;
+  height: var(--space-8);
+  margin-bottom: calc(-1 * var(--space-8));
+  pointer-events: none;
+  scroll-snap-align: end
 }
 
 .sheet-panel {
@@ -91,8 +106,10 @@
   padding: var(--space-2) 0 var(--space-1)
 }
 
-/* the palette's handle drives its own drag (useSwipeDown) */
+/* the palette's handle drives its own drag (useSwipeDown). Hidden here, after .sheet-grab's display: flex, so a
+   desktop palette shows none (#682); the phone sheet shows it (phone.css) */
 .pal-grab {
+  display: none;
   touch-action: none
 }
 
@@ -151,7 +168,7 @@
   outline-offset: var(--focus-in)
 }
 
-/* the boards sheet: every group, a row per board with its line; the current one carries the red dot */
+/* the boards sheet: every category, a row per board with its line; the current one carries the red dot */
 .board-sheet h3 {
   display: flex;
   flex-wrap: wrap;
@@ -231,25 +248,25 @@
   background: var(--red)
 }
 
-/* START HERE: a row of chips, the tour; each board's own row is in its group below (#41) */
-.board-sheet .bs-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: 0 var(--space-2)
-}
-
-.board-sheet .bs-chips button {
+/* a category's name opens its page (#724): a tap-sized text button, the open one in full strength */
+.board-sheet .bs-category {
   display: inline-flex;
   align-items: center;
-  width: auto;
   min-height: var(--tap);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--label);
-  font-weight: 600;
-  letter-spacing: var(--track-caps)
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer
+}
+
+.board-sheet .bs-category:hover,
+.board-sheet .bs-category:active,
+.board-sheet .bs-category:focus-visible,
+.board-sheet .bs-category.selected {
+  color: var(--value)
 }
 
 /* sheet rows (one look, the menu rows' look): a wash on hover, one step more on press, over the selected dots */

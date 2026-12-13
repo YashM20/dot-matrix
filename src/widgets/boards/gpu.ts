@@ -19,17 +19,24 @@ const ORIGIN: [number, number] = [0, 10], ROWS = 120, FOOT = 134, SUB_ROWS = lat
 export const kilo = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n))
 /** The dots a GPU layer draws: its pass's instances, from the same `layerPass` the WebGL2 renderer runs (#241). */
 export const fineDots = (l: Layer) => { const p = layerPass(l, TILE, tileStyle, TILE.pitch ?? 2.25); return p ? p.cols * p.rows : 0 }
-const counted = new Map<string, number>()
+const counted = new Map<string, number>(), footers = new Map<string, Layer>()
 /** One GPU field over the IR window, plus a footer naming the dots it draws and the program's size. */
 function gpuCard(src: string, density: number, tone: Tone, ctx: WidgetContext): Layer[] {
   const program = irProgram(src, { mode: 'function' })
   const ir = gpuIR(src, { t: ctx.t, data: ctx.data }, { density, program, bounds: [0, 0, TILE.cols - 1, ROWS - 1] })
+  const evalRow = ir.evalRow ? (us: Float64Array, c0: number, c1: number, v: number, out: Float64Array) => {
+    if (v * (SUB_ROWS - 1) <= ROWS - .5) ir.evalRow!(us, c0, c1, v, out); else out.fill(0, 0, c1 - c0 + 1)
+  } : undefined
   // zero below the window, so `bounds` stays a pure hint (the GPU pass only covers the bounds anyway)
-  const field: GPUField = Object.assign((u: number, v: number) => (v * (SUB_ROWS - 1) <= ROWS - .5 ? ir(u, v) : 0), { bounds: ir.bounds, gpu: ir.gpu })
+  const field: GPUField = Object.assign((u: number, v: number) => (v * (SUB_ROWS - 1) <= ROWS - .5 ? ir(u, v) : 0), { bounds: ir.bounds, gpu: ir.gpu, evalRow })
   const gpu: Layer = { field, lattice: 1, origin: ORIGIN, tone }
-  let dots = counted.get(src)
-  if (dots === undefined) counted.set(src, (dots = fineDots(gpu)))
-  return [gpu, layer(T.text(`${kilo(dots)} DOTS  ${program.info.nodes} NODES`, 0, FOOT), 'idle')]
+  let foot = footers.get(src)
+  if (!foot) {
+    let dots = counted.get(src)
+    if (dots === undefined) counted.set(src, (dots = fineDots(gpu)))
+    footers.set(src, (foot = layer(T.text(`${kilo(dots)} DOTS  ${program.info.nodes} NODES`, 0, FOOT), 'idle')))
+  }
+  return [gpu, foot]
 }
 
 // ── PLASMA ── half a million dots: four interfering sines folded into contour bands.

@@ -23,7 +23,7 @@ export const squareLike = (n: number): boolean => n >= 8
  * A rotated non-circle reaches up to R·√2 along an axis: callers scanning a cell box widen it.
  */
 export function hides(dx: number, dy: number, R: number, n: number, rot = 0): boolean {
-  if (n <= 2.5) return Math.hypot(dx, dy) <= R
+  if (n <= 2.5) return dx * dx + dy * dy <= R * R
   // the shape has the square's symmetries, so a multiple of π/2 is no rotation (cos 1, sin 0: exact) and an odd
   // multiple of π/4 is the diamond (cos = sin = √½); only other angles go through Math.cos / Math.sin
   const q = rot / (Math.PI / 4), k = Math.round(q), exact = Math.abs(q - k) < 1e-9

@@ -20,7 +20,7 @@ import { boardLabel } from '../../src/widgets/manifest'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
 import { cardTag, TAG_TEXT } from '../../src/widgets/fresh'
 import { creditsOf, type WidgetPreset } from '../../src/widgets/types'
-import { widgetTitle } from '../../src/site/meta'
+import { widgetTitle } from '../../src/site/widget-meta'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { nameHeight, nameLines } from '../../src/components/dotNameLines'
 import { darkInset } from '../../src/site/theme/polarity'
@@ -50,6 +50,8 @@ export const RAIL_CSS = [
   `.${R}-wp{display:grid;grid-template-columns:minmax(0,1fr);row-gap:var(--gap-group);padding-top:calc(2 * var(--gap-group) + var(--pillbar-h) + env(safe-area-inset-top))}`,
   `.${R}-stage{display:grid;place-items:center;min-width:0}`,
   `.${R}-fig{width:min(100%,var(--wp-max));margin:0}`,
+  // .wp-renderer: the caption's renderer slot, as wide as CANVAS (#651)
+  `.${R}-renderer{display:inline-block;min-width:calc(6ch + 6 * var(--track-snug))}`,
   // .dot-card: a square frame on the page's surface, or a dark inset's (insetCss) (the card draws into it)
   `.${R}-card{aspect-ratio:1;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);box-shadow:var(--card-edge)}`,
   `.${R}-rail{container:${R}-rail/inline-size;min-width:0;padding:var(--space-1);color:var(--label);font:500 var(--fs-label-12)/var(--lh-loose) var(--mono);text-align:left}`,
@@ -139,7 +141,7 @@ export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { i
   const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = cardTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2, max = preset.grid.cols * pitch + 32
   const grid = w.grid ?? { cols: preset.grid.cols, rows: preset.grid.rows, pitch: preset.grid.pitch ?? dot480.gridPx }
-  const cap = `<b>FIG ${num}</b>${esc(w.slug)} · ${grid.cols} × ${grid.rows} dots · ${grid.pitch} px · ${esc((w.renderer ?? '').toUpperCase())}`
+  const cap = `<b>FIG ${num}</b>${esc(w.slug)} · ${grid.cols} × ${grid.rows} dots · ${grid.pitch} px · <span class="${R}-renderer">${esc((w.renderer ?? '').toUpperCase())}</span>`
   const credits = preset.typing ? '' : creditsOf(preset).map(c => `<p class="${R}-credit">by ${esc(c.by.join(', '))} · <span class="${R}-a">${esc(c.title)}</span>${c.note ? ` · ${esc(c.note)}` : ''}</p>`).join('')
   const concept = !preset.typing && hasConcept(w.board, preset) ? `<p class="${R}-concept">${conceptHtml()}</p>` : ''
   // the eyebrow's tag is a dot and the word a step after the number, as the card page draws it (#641: the copy had the word only)

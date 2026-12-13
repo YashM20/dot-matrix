@@ -32,6 +32,15 @@ export const rr = (x: number, y: number, w: number, h: number, r: number): Shape
 export const circle = (cx: number, cy: number, r: number): Shape => rr(cx - r, cy - r, 2 * r, 2 * r, r)
 /** `shape` without the sites `keep` rejects: a halo gives way to a neighbour that sits closer than its reach. */
 export const clear = (shape: Shape, keep: (p: Pt) => boolean): Shape => (d, sp) => shape(d, sp).filter(keep)
+/**
+ * How far past the card's outer sites (rows and columns 0 and 143 on a TILE card) a halo site may sit and still count
+ * as on the card. The card's edge is half a cell past those sites. A full-width control from 6 to 138 puts its outer
+ * halo ring at 0.8 and 143.2, inside this.
+ */
+export const CARD_EDGE = .25
+/** Is a site on the TILE card? Pass to `clear` so a halo near the edge drops the sites the card would cut in half (#736). */
+export const onCard = ([x, y]: Pt): boolean =>
+  x >= -CARD_EDGE && y >= -CARD_EDGE && x <= TILE.cols - 1 + CARD_EDGE && y <= TILE.rows - 1 + CARD_EDGE
 
 /** Hover glow: two halo outlines in `value`, fading outward. */
 const GLOW = [{ d: 2.6, v: .5 }, { d: 5.2, v: .25 }]

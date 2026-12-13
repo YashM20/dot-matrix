@@ -11,6 +11,7 @@
  * the street that fades up into the lower towers, the clouds' underside, and the river's streaks. Every red choice
  * scales with `look.red`, so the lighter-red look shows about half as much.
  */
+import { toneIndex } from '../../engine/buffer/dotBuffer'
 import type { Field, GridConfig, Layer, Tone } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
 import { clamp, hash01, smoothstep } from '../../engine/math'
@@ -30,7 +31,8 @@ const FAINT = 1, GREY = 2, IDLE = 3, VALUE = 4, DIM = 5, RED = 6
 const DOWN = [0, 0, FAINT, GREY, IDLE, DIM, DIM]
 export const K = 2
 const LC = COLS / K, LR = Math.floor((ROWS - Y0) / K)
-const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS), lat = new Float32Array(LC * LR), occ = new Uint8Array(W * H)
+const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS), fineTones = new Int8Array(COLS * ROWS).fill(-1), lat = new Float32Array(LC * LR), occ = new Uint8Array(W * H)
+const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
 type Pt = [number, number]
 const big: Record<'v' | 'i' | 'r' | 'd', Pt[]> = { v: [], i: [], r: [], d: [] }
 /** Light sources the river mirrors this frame: x, value, tone, streak length (rows). */
@@ -103,18 +105,19 @@ function sky(lt: number, off: readonly number[], look: Look) {
     return [fx + off[FAR], dsin(th), -dcos(th)]
   })
   roofline(look.bridge)
+  const nBeams = beams.length
   for (let y = 0; y < STREET; y++) {
-    const row = y * W
+    const row = y * W, gY = smoothstep(2, 42, y), underY = smoothstep(14, 30, y) * look.red, hasCloud = y < CLOUD_ROWS, cloudRow = y * CW - drift + CM
     for (let x = 0; x < W; x++) {
       if (occ[row + x] !== SKY || (y > 40 && slit(x, y))) continue
       // the glow: dark up high, rising smoothly to its brightest just above the roofline, fading out below it
-      const g = smoothstep(2, 42, y) * (1 - look.fade * smoothstep(roof[x] - 4, roof[x] + 8, y))
+      const g = gY * (1 - look.fade * smoothstep(roof[x] - 4, roof[x] + 8, y))
       // the cloud band catches the glow from below
-      const cl = y < CLOUD_ROWS ? CLOUD[y * CW + x - drift + CM] : 0
+      const cl = hasCloud ? CLOUD[cloudRow + x] : 0
       let v = (.08 + .95 * g) * look.sky + .22 * cl, dens = .35 * cl
       // the searchlights: thin cones that widen and fade with distance from their foot
-      for (const [fx, ux, uy] of beams) {
-        const dx = x - fx, dy = y - 78, along = dx * ux + dy * uy
+      for (let b = 0; b < nBeams; b++) {
+        const bm = beams[b], dx = x - bm[0], dy = y - 78, ux = bm[1], uy = bm[2], along = dx * ux + dy * uy
         if (along <= 0) continue
         const perp = Math.abs(dx * uy - dy * ux), w = 1.2 + along * .09
         if (perp < w) { const s = (1 - perp / w) * (1 - smoothstep(40, 110, along)); v += .18 * s; dens += .25 * s }
@@ -123,7 +126,7 @@ function sky(lt: number, off: readonly number[], look: Look) {
       const size = clamp(v * (.85 + .3 * SKY_S[row + x]))
       // the cloud's underside takes the city's red: a soft patch low in the band, solid in its core and dithered
       // over a wide edge, so it fades out as a glow instead of scattering specks
-      const under = cl * smoothstep(14, 30, y) * look.red
+      const under = cl * underY
       set(x, y, size, under > .32 + .36 * HAZE_T[row + x] ? DIM : v > .75 ? IDLE : v > .4 ? GREY : FAINT)
     }
   }
@@ -138,10 +141,10 @@ function sky(lt: number, off: readonly number[], look: Look) {
 function haze(look: Look) {
   const y0 = STREET - Math.round(14 * look.red * look.haze)
   for (let y = y0; y < STREET; y++) {
-    const row = y * W
+    const row = y * W, fy = smoothstep(y0 - 1, STREET - 2, y)
     for (let x = 0; x < W; x++) {
       if (occ[row + x] > MID) continue
-      const f = smoothstep(y0 - 1, STREET - 2, y) * (.75 + .5 * HAZE_N[x])
+      const f = fy * (.75 + .5 * HAZE_N[x])
       if (HAZE_T[row + x] < .8 * f * f && f > .3) set(x, y, .12 + .3 * Math.min(1, f), DIM)
     }
   }
@@ -151,6 +154,7 @@ const nearMid = (x: number, y: number) => { const row = y * W; for (let k = -2; 
 
 function windows(lt: number, off: readonly number[], switches: ReadonlyMap<string, Switch>, now: number, look: Look): [number, number] {
   let lit = 0, all = 0
+  const hasSw = switches.size > 0
   for (let d = 0; d < 3; d++) {
     const p = planes[d], code = depthOf(d), o = off[code]
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -158,7 +162,7 @@ function windows(lt: number, off: readonly number[], switches: ReadonlyMap<strin
       const c = cellOf(p, x - o, y)
       if (!p.win[c]) continue
       all++
-      if (!litAt(p, d, c, x - o, y, lt, switches.get(`${d}:${p.mask[c] - 1}`), now, look)) {
+      if (!litAt(p, d, c, x - o, y, lt, hasSw ? switches.get(`${d}:${p.mask[c] - 1}`) : undefined, now, look)) {
         // a far tower's dark windows still show faintly, so the far plane reads lighter than the mid one; they stay
         // dark next to a mid tower, which gives the mid towers a dark rim against the far ones
         if (d === 0 && !nearMid(x, y)) set(x, y, .36, GREY)
@@ -300,6 +304,8 @@ export function paintCity(lt: number, pan: number, switches: ReadonlyMap<string,
   const [lit, all] = windows(lt, off, switches, now, look)
   edges(lt, off, look); street(lt, off, look); lights(lt, off, look); river(lt)
   for (const [x, y, r, v] of bokeh) bokehInto(lat, LC, LR, K, x + (pan + drift) * FG, y, r, v * look.bokeh)
+  for (let i = 0; i < lat.length; i++) if (lat[i] < .12) lat[i] = 0
+  for (let i = Y0 * COLS; i < fineTone.length; i++) fineTones[i] = TONE_IDX[fineTone[i]]
   return all ? lit / all : 0
 }
 
@@ -311,8 +317,12 @@ function view(crop: Crop) {
   const lc = Math.floor(cols / K), lx = x0 / K
   const latAt = (u: number, v: number) => Math.round(v * (LR - 1)) * LC + lx + Math.round(u * (lc - 1))
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
-  const latField: Field = (u, v) => { const x = lat[latAt(u, v)] ?? 0; return x < .12 ? 0 : x }
+  const latField: Field = (u, v) => lat[latAt(u, v)] ?? 0
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[fineAt(u, v)] ?? 0]
+  if (x0 === 0 && cols === COLS) {
+    latField.cells = { cols: LC, rows: LR, data: lat }
+    fineField.cells = { cols: COLS, rows: ROWS, data: fine, tones: fineTones }
+  }
   const shift = (sites: Pt[]) => cropSites(crop, sites)
   return (): Layer[] => [
     { field: latField, lattice: K, origin: [0, Y0], toneOf: latTone },

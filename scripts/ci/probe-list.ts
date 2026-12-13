@@ -85,17 +85,20 @@ export const PROBES: Probe[] = [
     args: ['scripts/site/csp-browser.ts', '--slice', `${k + 1}/${CSP_SLICES}`],
   })),
 
-  // nav (5 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk)
+  // nav (6 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk + back to ALL from a card)
   { name: 'nav-routes-1', group: 'nav', secs: 43, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '1/2'] },
   { name: 'nav-routes-2', group: 'nav', secs: 46, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '2/2'] },
   { name: 'nav-tabs-desk', group: 'nav', secs: 57, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-desktop'] },
   { name: 'nav-hs', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets'] },
   { name: 'nav-tabs-phone', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-phone'] },
+  { name: 'nav-back-all', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'back-all'] },
+  // #724: a category by keyboard, its chips, a board inside it, a card from it, and Back to the category
+  { name: 'nav-categories', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'categories'] },
 
   // essay (3 slices)
   { name: 'essay-desktop', group: 'essay', secs: 51, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'desktop' } },
   { name: 'essay-keys', group: 'essay', secs: 46, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'keys,reduced' } },
-  { name: 'essay-phone', group: 'essay', secs: 40, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'phone,draft' } },
+  { name: 'essay-phone', group: 'essay', secs: 52, args: ['scripts/essay-browser.ts', '$BASE'], env: { ESSAY_ONLY: 'phone,draft,index' } },
 
   // a11y (split by colour mode / accent group / page subset, 19-69 s each, sharing $BASE)
   { name: 'a11y-dark', group: 'a11y', secs: 37, args: ['scripts/site/a11y.ts', '$BASE', '--modes', 'dark'] },
@@ -127,9 +130,11 @@ export const PROBES: Probe[] = [
   { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
   { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
   { name: 'theme-picker', secs: 95, args: ['scripts/site/theme-picker.ts'] },
-  { name: 'input', secs: 5, args: ['scripts/input-browser.ts', '$BASE'] },
+  { name: 'input', secs: 15, args: ['scripts/input-browser.ts', '$BASE'] },
   { name: 'arcade', secs: 12, args: ['scripts/arcade-browser.ts', '$BASE'] },
   { name: 'lift', secs: 40, args: ['scripts/lift-browser.ts', '$BASE'] },
+  // ambient mode (#667): enter and leave on a desktop and a phone; secs is an estimate until CI measures it
+  { name: 'ambient', secs: 45, args: ['scripts/ambient-browser.ts', '$BASE'] },
   // the header and the page stay put: menus and sheets, and from page to page (#576, #577)
   { name: 'header-steady', secs: 45, args: ['scripts/site/header-steady.ts', '$BASE'] },
 
@@ -144,6 +149,8 @@ export const PROBES: Probe[] = [
   // the menu buttons (widget MORE, card MORE, DISPLAY) place their menu on the first frame it shows, on a CPU
   // throttled 6× (#598, #605); secs is an estimate (three times the old one-menu run) until CI measures it
   { name: 'menu-flash', secs: 60, exclusive: true, args: ['scripts/site/menu-flash.ts', '$BASE'] },
+  // the palette and help open under budget (#683), Back to ALL keeps its filter and scroll (#693); exclusive for timing stability
+  { name: 'open-speed', secs: 60, exclusive: true, args: ['scripts/site/open-speed.ts', '$BASE'] },
   { name: 'life-desktop', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop,touch'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-x1', group: 'life', secs: 58, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },

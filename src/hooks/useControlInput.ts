@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, pick, releaseValue, toLocal, touchIntent } from '../engine/interaction'
+import { TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, keyYOf, pick, releaseValue, toLocal, touchIntent } from '../engine/interaction'
 import { quantizeTime, sharedClock } from '../engine/clock'
 import type { ClockSubscriber, Control, ControlPatch, DragStart, GridConfig, Pointer, TouchIntent } from '../engine'
 import type { InteractionContext } from './useDotField'
@@ -62,6 +62,8 @@ export interface ControlInput {
   ixRef: { readonly current: InteractionContext | undefined }
   /** `performance.now()` of the last input-driven commit: frames it causes cut instead of dissolving. */
   inputAt: { readonly current: number }
+  /** Data keys currently owned by an active pointer drag on a range control (springs snap while held). */
+  dragKeys: { readonly current: ReadonlySet<string> }
   /** Register the live clock subscriber (invalidated on input so feedback does not wait for the card's fps tick); returns the unbind. */
   bindLive(sub: ClockSubscriber): () => void
   /** Pointer handlers (and the ref / state attribute) for the element that shows the whole grid (pointer capture lands on it). */
@@ -122,6 +124,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
 
   const pointers = useRef(new Map<number, Pointer>()), stamps = useRef(new Map<number, number>())
   const drags = useRef(new Map<number, Drag>())
+  const dragKeys = useRef(new Set<string>())
   const live = useRef<Live>({}), committed = useRef<Live>({})
   const pending = useRef<ControlPatch | null>(null), moved = useRef(false), keyPress = useRef<string | undefined>(undefined)
   const raf = useRef(0), keyTimer = useRef(0)
@@ -191,9 +194,16 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
 
   const syncPressed = () => {
     let key = keyPress.current
+    dragKeys.current.clear()
     // a still candidate on a tap control shows its press after the press delay (no value change yet)
     for (const c of candidates.current.values()) if (c.shown && c.key) key = c.key
-    for (const d of drags.current.values()) key = d.control.key
+    for (const d of drags.current.values()) {
+      key = d.control.key
+      if (touchIntent(d.control) === 'drag') {
+        dragKeys.current.add(key)
+        if (d.control.kind === 'xy') dragKeys.current.add(keyYOf(d.control))
+      }
+    }
     live.current.pressed = key
   }
 
@@ -465,7 +475,7 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
   // controls removed (e.g. preset swap): drop stale state
   const controlKey = controls?.map(c => c.key).join(',') ?? ''
   useEffect(() => {
-    drags.current.clear(); claimed.current.clear(); live.current = {}
+    drags.current.clear(); dragKeys.current.clear(); claimed.current.clear(); live.current = {}
     for (const c of candidates.current.values()) window.clearTimeout(c.timer)
     candidates.current.clear()
     schedule()
@@ -478,5 +488,5 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
 
   const drawn = useCallback((d: Record<string, number>) => { draws.current++; if (LATENCY_PROBE) resolveMarks(marks.current, d) }, [])
 
-  return { ix, ixRef, inputAt, bindLive, handlers, engaged, disengage, value, set, press, focus, drawn }
+  return { ix, ixRef, inputAt, dragKeys, bindLive, handlers, engaged, disengage, value, set, press, focus, drawn }
 }

@@ -71,6 +71,8 @@ export const groups: Group[] = [
   { name: 'crest', timing: true, ms: 4600, run: async a => (await import('../crest')).crestChecks(a) },
   // #462) LOCK-ON: attract purity, the one red, corners off the ring, hold to lock and release to fire, tap to mark, keys
   { name: 'levels-hud', timing: true, run: async a => (await import('../levels-hud')).lockChecks(a) },
+  // levels one-button games (#653): STACK and LANDER replays, rules, attract purity, a pure draw changes nothing, one red
+  { name: 'levels-play', timing: true, run: async a => (await import('../levels-play')).levelsPlayChecks(a) },
   // #533) SECTOR LIGHT: attract purity, the one red and the red lamp, the flash characters, the still's cone, boat and lantern input, reduced motion, frame budget
   { name: 'light-sector', timing: true, run: async a => (await import('../light-sector')).sectorChecks(a) },
   // #532) AURORA: the Kp feed's shapes and limits, readouts, the one red only from Kp 6-, the quiet arc, scrub keys, tap for now, describe and stale frames keep state, reduced motion, frame budget
@@ -91,6 +93,8 @@ export const groups: Group[] = [
   { name: 'editor-links', run: async a => (await import('../editor/links')).editorLinkChecks(a) },
   // editor #33: a double-click selects a word, text of several lines typed in place, the arc start handle, the tip after a link
   { name: 'editor-text', run: async a => (await import('../editor/text')).editorTextChecks(a) },
+  // editor #18 (E4 animate): machines in the document (v3, migration, links, Studio JSON), runs, transitions, prototype mode
+  { name: 'editor-animate', run: async a => (await import('../editor/animate')).editorAnimateChecks(a) },
   // editor #33: a ring's centre on its own, handles for spec generator params and raster windows, one undo step a drag
   { name: 'editor-handles', run: async a => (await import('../editor/handles')).editorHandleChecks(a) },
   // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path
@@ -119,6 +123,8 @@ export const groups: Group[] = [
   { name: 'theme', ms: 2500, run: async a => (await import('../site/theme')).themeChecks(a) },
   // UX U1, U3) board picker groups, labels and old paths; views and canonical URLs
   { name: 'ux', run: async a => (await import('./ux')).uxChecks(a) },
+  // the categories (#724): one list, every board in one, slugs that clash with nothing, old URLs still open
+  { name: 'categories', run: async a => (await import('./categories')).categoryChecks(a) },
   // credits live on each card's page: every card on a concept-credited board resolves to one
   { name: 'credits', run: async a => (await import('./credits')).creditChecks(a) },
   // card numbers (#383): every board runs 01..N from its order, none typed by hand
@@ -131,12 +137,17 @@ export const groups: Group[] = [
   { name: 'scope', run: async a => (await import('./scope')).scopeChecks(a) },
   { name: 'gpu', ms: 3900, run: async a => (await import('./gpu')).gpuChecks(a) },
   { name: 'frame-cache', run: async a => (await import('./frame-cache')).frameCacheChecks(a) },
+  { name: 'engine-perf', run: async a => (await import('./engine-perf')).enginePerfChecks(a) },
   // METRO (#257) and DASHBOARD (#250) refine fixes
   { name: 'metro-dashboard', run: async a => (await import('./metro-dashboard')).metroDashboardChecks(a) },
   // HEARTBEAT (#230) and LIVING (#229) refine fixes
   { name: 'heartbeat-living', run: async a => (await import('./heartbeat-living')).heartbeatLivingChecks(a) },
   // MIRROR (#242) refine fixes: the shadow on a 3-cell lattice with a crisp edge, the conduct ring off the text
   { name: 'mirror', run: async a => (await import('./mirror')).mirrorChecks(a) },
+  // the pond's moon (#696): a small disc at night, never a long straight column of bright dashes
+  { name: 'pond-moon', run: async a => (await import('./pond-moon')).pondMoonChecks(a) },
+  // KOI BENEATH THE MAPLE (#715): both MAPLE cards at rest are the reference, pixel for pixel; the scenery never moves
+  { name: 'pond-maple', run: async a => (await import('./pond-maple')).pondMapleChecks(a) },
   // LEVELS (#233) refine fixes: no faint score rows, the leader's row leads, the blurb explains the missing level 03
   { name: 'levels', run: async a => (await import('./levels')).levelsChecks(a) },
   // card tags (#498): the data names real cards, the floor follows the release list, NEW wins
@@ -149,13 +160,23 @@ export const groups: Group[] = [
   { name: 'ride', run: async a => (await import('./ride')).rideChecks(a) },
   // card drawing fixes (#359): fine-face units, the lap knob, glyph transport, REC dot size
   { name: 'card-drawing', run: async a => (await import('./card-drawing')).cardDrawingChecks(a) },
+  // gauge and dial drag stability (#684): hysteresis under touchpad jitter, dead-zone pin, spring clamp and snap
+  { name: 'gauge-drag', run: async a => (await import('./gauge-drag')).gaugeDragChecks(a) },
   // MICRO MOTION (#238, #413): the pull hint clears the rows, the send placeholder and caret, drawn read ticks
   { name: 'motion', run: async a => (await import('./motion')).motionChecks(a) },
   // CARD LABELS (#413) every card's accessible name reads as words; describe() words the font's symbols
   { name: 'card-labels', run: async a => (await import('./card-labels')).cardLabelChecks(a) },
+  // LABEL ROW (#680) every card's text on its label row is tagged as the label (the wallpaper's LABEL option) or listed as content
+  { name: 'label-row', run: async a => (await import('./label-row')).labelRowChecks(a) },
+  // DOUBLED TITLES (#699) no card draws its header's word again, unless listed as an intended repeat
+  { name: 'doubled-titles', run: async a => (await import('./doubled-titles')).doubledTitleChecks(a) },
+  // SCROLLBAR (#681) the one bar style: thumb contrast in every theme, the forced-colors guard, the bars hidden on purpose
+  { name: 'scrollbar', run: async a => (await import('./scrollbar')).scrollbarChecks(a) },
   // DOT FONT (#412) every card's text has its glyphs; MAKE text folds to the font in the TEXT field, on the canvas, in imports
   { name: 'glyphs', ms: 15600, run: async a => { (await import('./glyphs')).glyphChecks(a); (await import('./make-text')).makeTextChecks(a) } },
   // FLAGS (#144, #145) every release flag documented; the URL sets none; with xray off no palette, shell or shortcut entry
+  // ambient mode and today's card (#667): the list, the pick, the size, the address, first load
+  { name: 'ambient', run: async a => (await import('./ambient')).ambientChecks(a) },
   { name: 'flags', run: async a => (await import('./flags')).flagChecks(a) },
   // OG KEY (#103) widget OG images cache on each card's golden rows in goldens/<board>.json; no hashes.json index
   { name: 'og-key', run: async a => (await import('./og-key')).ogKeyChecks(a) },
@@ -170,9 +191,15 @@ export const groups: Group[] = [
   // WALLPAPER (#133) sizes, the card on its new grid, the 4K budget, whole loops, the site's tokens, lazy
   { name: 'wallpaper', timing: true, ms: 8400, run: async a => (await import('./wallpaper')).wallpaperChecks(a) },
   // HISTORY (#38) Back closes an open sheet and leaves no entry behind; Back and Forward put each entry's scroll back
-  { name: 'history', ms: 2400, run: async a => (await import('./history')).historyChecks(a) },
+  { name: 'history', ms: 4800, run: async a => (await import('./history')).historyChecks(a) },
+  // ALL's paging (#691): whole-row pages, a filter change starts at page one, a page count from history is in range
+  { name: 'paging', run: async a => (await import('./paging')).pagingChecks(a) },
+  // ALL's order of the day (#689): the same all day, new the next, every card once, a strong and mixed first page
+  { name: 'daily-order', run: async a => (await import('./daily-order')).dailyOrderChecks(a) },
   // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus
   { name: 'dot-states', run: async a => (await import('./dot-states')).dotStateChecks(a) },
+  // HALO FIT (#736) every card's hover halo stays within reach of its control's box and on the card
+  { name: 'halo-fit', ms: 12000, run: async a => (await import('./halo-fit')).haloFitChecks(a) },
   // DOT LOOKS (#360) one switch, scrubber and label row switch look on every board
   { name: 'dot-looks', run: async a => (await import('./dot-looks')).dotLookChecks(a) },
   // FIRST DRAW (#312) grid cards draw their first frame one per task, near the screen only
@@ -203,6 +230,8 @@ export const groups: Group[] = [
   { name: 'charts', timing: true, run: async a => (await import('../charts')).chartsChecks(a) },
   // #531) GALTON: attract purity, swept paths clear of the pegs, the one red, the bell, tap, pour, tilt, keys, hover, reduced motion, frame budget
   { name: 'galton', timing: true, run: async a => (await import('../charts-galton')).galtonChecks(a) },
+  // charts sankey (#674): the flows add up, ribbons tile their nodes, picking, moving dots, reduced motion, the one red
+  { name: 'sankey', timing: true, run: async a => (await import('../charts-sankey')).sankeyChecks(a) },
   // watch faces (#126): moon phase, sunrise before sunset all year, summer time, the tide model, the hands, one red per face
   { name: 'watch', timing: true, run: async a => (await import('../watch')).watchChecks(a) },
   // world board (#130): hostile ISS and USGS payloads, polling and pausing, the Sun's point, the globe, the ground track
@@ -219,6 +248,8 @@ export const groups: Group[] = [
   { name: 'desk-tools', timing: true, run: async a => (await import('../desk-tools')).deskToolChecks(a) },
   // desk typewriter (#673): strikes, backspace over, the bell and the return, the queue, RED, the text field
   { name: 'desk-typewriter', timing: true, run: async a => (await import('../desk-typewriter')).deskTypewriterChecks(a) },
+  // optimal-transport dot migration (#668): exact and sliced pairing, frames, the MOTION voice note card
+  { name: 'transport', timing: true, run: async a => (await import('../transport')).transportChecks(a) },
   // arcade mini games (#131): seeded replays land on pinned scores, the rules, input, pausing and reduced motion
   { name: 'arcade', timing: true, run: async a => (await import('../arcade')).arcadeChecks(a) },
   // arcade pinball (#463): swept collisions never tunnel, flipper feel, plunger and gate, replays, input, reduced motion
@@ -231,6 +262,10 @@ export const groups: Group[] = [
   { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
   // card page LCP (#617): a cold card page holds the idle-time chunks until its card and text are up
   { name: 'settle', run: async a => (await import('./settle')).settleChecks(a) },
+  // the palette, the shell and a card page open with no board-chunk storm (#683, #693)
+  { name: 'interaction-perf', run: async a => (await import('./interaction-perf')).interactionPerfChecks(a) },
+  // the command menu's rows (#682): one visitor name per row, no internal board title, counts as meta, grouping keeps the top hit
+  { name: 'palette-rows', run: async a => (await import('./palette-rows')).paletteRowChecks(a) },
   // card page facts (#651): the build's sampled facts on each prebuilt card page, the same metadata either way, time-of-day cards marked
   { name: 'card-meta', ms: 20000, run: async a => (await import('./card-meta')).cardMetaChecks(a) },
   // card Try lines (#540): every card you can play with has one, the same on the card page and in the static block
@@ -239,8 +274,12 @@ export const groups: Group[] = [
   { name: 'card-made', run: async a => (await import('./card-made')).cardMadeChecks(a) },
   // card page static rail (#617): the overlay's words, name height and mirrored rules match the card page
   { name: 'card-rail', run: async a => (await import('./card-rail')).cardRailChecks(a) },
+  // board page static head (#644): the overlay's words, name box and mirrored rules match the board page
+  { name: 'board-head', run: async a => (await import('./board-head')).boardHeadChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
+  // dead ends (#540 part 2): a Read line on every card page, named card links in posts, one-card boards, the home crumb, board links
+  { name: 'dead-ends', run: async a => (await import('./dead-ends')).deadEndChecks(a) },
   // shaping pack (IQ3, #64): remaps, smoothsteps and sigmoids against references, inverses, derivatives
   { name: 'shape', run: async a => (await import('../shape')).shapeChecks(a) },
   // 2D SDF library and operators (IQ1 #62, IQ2 #63): primitives, gradients, smooth minimums, repetition, xor

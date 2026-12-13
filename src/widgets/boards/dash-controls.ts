@@ -8,7 +8,7 @@ import type { Layer, Tone } from '../../engine/types'
 import { layer } from '../types'
 import { divider } from '../captions'
 import { GEARS, GEAR_NAMES, LEFT, OFF, RIGHT, dashOf, indicators, rangeKm } from './dash-drive'
-import { BODY, LINE, PRESS, SIGNAL_ARROW, T, at, card, dimmed, hero, heroOpts, mirror, mod, rr, spriteAt, spriteW, states, ui, type Pt } from './dash-kit'
+import { BODY, LINE, PRESS, SIGNAL_ARROW, T, at, card, clear, dimmed, hero, heroOpts, mirror, mod, onCard, rr, spriteAt, spriteW, states, ui, type Pt } from './dash-kit'
 
 // ── BATTERY ─────────────────────────────────────────────────────────────────
 /**
@@ -63,13 +63,14 @@ function fullIn(soc: number): string {
 // ── GEAR ────────────────────────────────────────────────────────────────────
 /**
  * P R N D in a dotted slot, a ring of sites as the selector. `gear` is a spring key here, so the ring glides
- * from one gear to the next; the gear you are in is the red letter, repeated large on the right.
+ * from one gear to the next; the gear you are in is the red letter, repeated large on the right. The control's box
+ * is the slot with 2 cells either side, so the halo round the slot stays within its reach of the box (#736).
  */
 const SEL = { x: 36, y0: 32, dy: 28, ring: 13, slot: [18, 16, 36, 116] as const }
 const GEAR_NOTES = ['WHEELS LOCKED', 'UP TO 20 KM/H', 'COASTING', 'READY'] as const
 export const gearCard = card('dash-gear', 'Gear', {
   springKeys: ['drive', 'speed', 'gear'],
-  controls: [{ key: 'gear', kind: 'segmented', options: 4, optionLabels: ['Park', 'Reverse', 'Neutral', 'Drive'], orientation: 'vertical', box: [16, SEL.y0 - SEL.dy / 2, 40, SEL.dy * 4], label: 'Gear' }],
+  controls: [{ key: 'gear', kind: 'segmented', options: 4, optionLabels: ['Park', 'Reverse', 'Neutral', 'Drive'], orientation: 'vertical', box: [SEL.slot[0] - 2, SEL.slot[1], SEL.slot[2] + 4, SEL.slot[3]], label: 'Gear' }],
   layers: ctx => {
     const d = dashOf(ctx), s = ui(ctx, 'gear'), g = Math.max(0, Math.min(3, d.gear)), sel = Math.round(g)
     const [x, y, w, h] = SEL.slot, slot = rr(x, y, w, h, w / 2)
@@ -130,7 +131,8 @@ export const signalsCard = card('dash-signals', 'Signals', {
       layer(at(T.dots(TRI_OUT, 1.8), hv), tri), layer(at(T.dots(TRI_IN, 1.8), hv), tri),
       layer(T.text('HAZARD', 72, 124, { align: 'center' }), d.hazard ? 'value' : 'idle'),
       layer(T.text(d.hazard || d.signal !== OFF ? '92 / MIN' : 'STALK', 72, 135, { align: 'center' }), 'mid'),
-      ...states(ss, ctx.t, stalk, stalk, 0), ...states(hs, ctx.t, button, button, 3),
+      // the stalk spans the card to 2 cells from each edge: its glow drops the sites the card would cut (#736)
+      ...states(ss, ctx.t, clear(stalk, onCard), stalk, 0), ...states(hs, ctx.t, button, button, 3),
     ]
   },
 })

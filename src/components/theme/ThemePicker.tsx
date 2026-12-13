@@ -35,10 +35,15 @@ const SCHEME_PREFS: readonly SchemePref[] = ['system', 'light', 'dark']
 const ACCENT_LINES: Record<AccentId, string> = {
   signal: 'red, the default', amber: 'warm VFD amber', phosphor: 'green CRT phosphor', cyan: 'VFD cyan', cobalt: 'cobalt blue', vite: "vite.dev's purple", magenta: 'magenta pink',
 }
-// the swatch glyph: a 7×7 dot disc ('1' = a dot)
-const DISC = [...'0011100 0111110 1111111 1111111 1111111 0111110 0011100'.replace(/\s/g, '')]
+// the swatch glyph: a 7×7 dot disc ('1' = a dot), packed as one <path> per swatch instead of 37 <circle> nodes (#683)
+const dotsPath = (bits: string) => [...bits.replace(/\s/g, '')].flatMap((c, i) => {
+  if (c !== '1') return []
+  const x = +((i % 7) + .14).toFixed(2), y = Math.floor(i / 7) + .5
+  return [`M${x} ${y}a.36 .36 0 1 0 .72 0a.36 .36 0 1 0-.72 0`]
+}).join('')
+const DISC_D = dotsPath('0011100 0111110 1111111 1111111 1111111 0111110 0011100')
 // the custom swatch before any hue is set: the disc's rim only
-const RING = [...'0011100 0100010 1000001 1000001 1000001 0100010 0011100'.replace(/\s/g, '')]
+const RING_D = dotsPath('0011100 0100010 1000001 1000001 1000001 0100010 0011100')
 const prefersLight = () => matchMedia('(prefers-color-scheme: light)').matches
 const isMouse = (e: ReactPointerEvent) => e.pointerType === 'mouse'
 type CustomMod = typeof import('../../site/theme/custom')
@@ -57,7 +62,7 @@ export function usePickedTheme(): ThemeState {
 
 function Swatch({ ring = false }: { ring?: boolean }) {
   return <svg className={`theme-disc${ring ? ' theme-disc--ring' : ''}`} viewBox="0 0 7 7" aria-hidden="true">
-    {(ring ? RING : DISC).map((c, i) => c === '1' && <circle key={i} cx={(i % 7) + .5} cy={Math.floor(i / 7) + .5} r={.36} />)}
+    <path d={ring ? RING_D : DISC_D} />
   </svg>
 }
 

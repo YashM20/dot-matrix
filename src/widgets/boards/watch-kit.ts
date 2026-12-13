@@ -9,6 +9,7 @@ import { MINUTE, partsOf, type WallParts } from '../../engine/astro/calendar'
 import { TAU, TILE, layer, layoutFor, tileCircleStyle, type WidgetPreset } from '../types'
 import { polar as clockPoint } from '../dials'
 
+import { circle, type Shape } from './components-kit'
 export { PRESS, at, circle, rr, states, ui } from './components-kit'
 export const T = layoutFor(TILE)
 export type Pt = [number, number]
@@ -77,6 +78,23 @@ export const caseOf = (kind: FrameKind): Layer[] => CASES[kind]
 const KINDS = new Map<string, FrameKind>()
 /** The case a face was made with (scripts/watch.ts checks the face stays on its screen). */
 export const frameOf = (id: string): FrameKind => KINDS.get(id) ?? 'round'
+
+/**
+ * The case as a control outline, 3 cells inside the bezel: grown by the hover glow (2.6 and 5.2) it lands on the bezel
+ * and just past it, and the focus ring (1.5) marches just inside it. The squircle grows both half sizes by `d`, so a
+ * switcher on a squircle face keeps its halo inside the case (#698). Squircle sites are cached by size and spacing.
+ */
+const SQ_SITES = new Map<string, Pt[]>()
+const CASE_SHAPES: Record<FrameKind, Shape> = {
+  round: circle(CX, CY, ROUND.bezel - 3),
+  squircle: (d, spacing) => {
+    const key = `${d}/${spacing}`
+    let sites = SQ_SITES.get(key)
+    if (!sites) SQ_SITES.set(key, sites = squircleSites(SQ.a - 3 + d, SQ.b - 3 + d, { spacing }))
+    return sites
+  },
+}
+export const caseShape = (kind: FrameKind): Shape => CASE_SHAPES[kind]
 
 /** What every face shares: TILE grid, dot label, round dots, its case drawn under the face. */
 export function face(id: string, name: string, kind: FrameKind, extra: Partial<WidgetPreset> & Pick<WidgetPreset, 'layers'>): WidgetPreset {

@@ -1,0 +1,2 @@
+visitor: none
+engineering: scripts/ci/lh-trace.ts reads a saved Lighthouse trace and lists each long main-thread task with its counted ms, its wait on the GPU process, its GC count and the page code inside it (#643). It shows the 1.7 s TBT on /widget/gpu-starfield/ came from a build without #648: one 433 ms task made of the WebGL timing draws (281 ms on the GPU process) and the whole-card CPU sample after them, the two costs #648 removed.

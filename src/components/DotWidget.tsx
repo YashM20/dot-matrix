@@ -1,7 +1,8 @@
 import type { Control, ControlPatch, DotStyle, Layer, ThemeTokens } from '../engine'
 import { needsHold } from '../engine/interaction'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { narrowForm, withChrome, type WidgetContext, type WidgetPreset } from '../widgets/types'
+import { narrowForm, withChrome } from '../widgets/chrome'
+import type { WidgetContext, WidgetPreset } from '../widgets/types'
 import { registeredPreset } from '../widgets/registry'
 import { findPreset } from '../widgets/manifest'
 import { cardFps, fpsTier } from '../widgets/fps'
@@ -238,7 +239,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
       {/* the hint on a dots-only card and DONE; the card's actions are in the row under it (CardRow) */}
       <DotWidgetBar name={preset.name} cardKey={xr.key} hint={preset.chrome === 'dots' ? hint : undefined} touchHint={touchHint} letGo={letGo} xrOn={xr.on} xray={xray} make={make} onAct={onAct} />
       <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label}>
-        <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys}
+        <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys} handover={preset.handover}
           playing={preset.playing} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}

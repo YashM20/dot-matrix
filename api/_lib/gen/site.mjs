@@ -808,6 +808,9 @@ function parse(src) {
   return ast;
 }
 
+// src/engine/ir/vec.ts
+var INV24 = 1 / 16777216;
+
 // src/engine/ir/compile.ts
 var CAN_EVAL = typeof document === "undefined" && typeof globalThis.WorkerGlobalScope === "undefined";
 
@@ -1030,6 +1033,8 @@ var catalog = [
   ["lv-scores", "f2s8azzx", "levels"],
   ["lv-crest", "a9ed4say", "levels"],
   ["lv-lock", "78a79t1b", "levels"],
+  ["lv-stack", "sr782c34", "levels"],
+  ["lv-lander", "1ztmc443", "levels"],
   ["hb-thinking", "ftgrp47h", "heartbeat"],
   ["hb-tool-running", "4wm57gw8", "heartbeat"],
   ["hb-awaiting-approval", "rrr4w1wr", "heartbeat"],
@@ -1073,6 +1078,9 @@ var catalog = [
   ["ui-text-field", "kggb6y10", "components"],
   ["ui-chips", "xecgmr70", "components"],
   ["ui-toast", "f9zvssh9", "components"],
+  ["ui-range", "pp8sx0cw", "components"],
+  ["ui-select", "a8bkdem6", "components"],
+  ["ui-date", "6yy3yqvq", "components"],
   ["type-axes", "j155zxe0", "type"],
   ["type-morph", "cag3k44d", "type"],
   ["type-marquee", "p81rwvk0", "type"],
@@ -1103,6 +1111,9 @@ var catalog = [
   ["pond-marble", "2x6cgw55", "pond"],
   ["pond-plankton", "d63h2m4r", "pond"],
   ["pond-turing", "1xtd4v7m", "pond"],
+  ["pond-waterfall", "mh4g949v", "pond"],
+  ["pond-maple", "n66rpddr", "pond"],
+  ["pond-maple-mono", "57t73gvq", "pond"],
   ["mat-frost", "he1ed361", "workshop"],
   ["mat-ice", "zh4e45kf", "workshop"],
   ["mat-kintsugi", "b0b49j5n", "workshop"],
@@ -1157,6 +1168,8 @@ var catalog = [
   ["face-curious", "7vy41c10", "faces"],
   ["face-sleepy", "653xvzq2", "faces"],
   ["face-pip", "t3w5khed", "faces"],
+  ["face-grump", "yeda72f6", "faces"],
+  ["face-bobble", "p238z2y7", "faces"],
   ["chart-bar", "rdymnh37", "charts"],
   ["chart-line", "b4zdd85w", "charts"],
   ["chart-area", "acra9f81", "charts"],
@@ -1165,6 +1178,7 @@ var catalog = [
   ["chart-spark", "k0a5t3zf", "charts"],
   ["chart-candle", "01r8sjjh", "charts"],
   ["chart-galton", "h4ch6m34", "charts"],
+  ["chart-sankey", "rb5vq8y0", "charts"],
   ["mo-spinner", "ybtq29dt", "motion"],
   ["mo-bounce", "fhqc4dg3", "motion"],
   ["mo-scan", "b140qw1d", "motion"],
@@ -1176,6 +1190,7 @@ var catalog = [
   ["mo-pull", "4a974spv", "motion"],
   ["mo-typing", "2d2am377", "motion"],
   ["mo-send", "6z5z2r65", "motion"],
+  ["mo-voice", "3ttgga1c", "motion"],
   ["watch-analog", "k1bm7khp", "watch"],
   ["watch-digital", "g3176hwt", "watch"],
   ["watch-complications", "0ftpw5z0", "watch"],

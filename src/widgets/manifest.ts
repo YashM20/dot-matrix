@@ -126,26 +126,23 @@ export const removedCardBoard = (key: string): string | undefined => {
 }
 
 /**
- * The board picker (docs/UX-PLAN.md §4.2): plain names and groups. UI only: ids, paths, OG pages and goldens
- * don't depend on them. Every board sits in exactly one group after START HERE, the curated tour
- * (`scripts/verify.ts` checks). One-line descriptions are in `./blurbs.ts`, lazy.
+ * The board picker's names (docs/UX-PLAN.md §4.2). UI only: ids, paths, OG pages and goldens don't depend on them. The
+ * picker groups boards into categories (`./categories.ts`, #724); one-line descriptions are in `./blurbs.ts`, lazy.
  */
 const LABELS: Partial<Record<BoardId, string>> = { henry: 'MICRO UI', deerflow12: 'DASHBOARD', henry3: 'PERSONAL', ir: 'PROGRAMS', sim: 'LIVING', gpu: '500K DOTS', dash: 'CAR', kinetic: 'KINETIC TYPE', motion: 'MICRO MOTION', charts: 'CHARTS', watch: 'WATCH FACES', tree: 'WORLD TREE', frames: 'FRAMES' }
 export const boardLabel = (id: string): string => LABELS[id as BoardId] ?? id.toUpperCase()
-export const boardGroups = [
-  { id: 'start', label: 'START HERE', boards: ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema'] },
-  { id: 'ui', label: 'INTERFACES', boards: ['henry', 'deerflow12', 'mosaic', 'henry3', 'metro', 'ride', 'audio', 'lock', 'components', 'surfaces', 'dash', 'motion', 'watch'] },
-  { id: 'data', label: 'DATA', boards: ['live', 'world', 'departures', 'heartbeat', 'charts'] },
-  { id: 'play', label: 'PLAY', boards: ['levels', 'arcade', 'physics', 'instrument', 'scope', 'mirror', 'heal', 'pond', 'workshop', 'kinetic', 'faces', 'tree', 'frames', 'optics', 'desk'] },
-  { id: 'engine', label: 'ENGINE', boards: ['ir', 'sim', 'algorithms', 'squares', 'light', 'gpu', 'type', 'cinema', 'fractals', 'oldschool', 'scenes'] },
-] as const satisfies readonly { id: string; label: string; boards: readonly BoardId[] }[]
-export type BoardGroupId = typeof boardGroups[number]['id']
-/** The group a board lives in (START HERE is a tour, not a home). */
-export const groupOf = (id: string): BoardGroupId => boardGroups.find(g => g.id !== 'start' && (g.boards as readonly string[]).includes(id))?.id ?? 'start'
+/**
+ * The short tour (it was the START HERE tab): ALL's fixed order leads with these boards' cards (`ORDERED`,
+ * src/components/browse/data.ts), so the probes and goldens see the same grid they always did.
+ */
+export const tourBoards: readonly BoardId[] = ['henry', 'mosaic', 'physics', 'heal', 'levels', 'instrument', 'cinema']
+export { nextBoard } from './categories'
 /** Boards that stream live data: the header shows LIVE while one is open. */
 export const liveBoards: readonly string[] = ['live', 'world', 'surfaces'] satisfies BoardId[]
 
 const loaded = new Map<string, Promise<BoardDef>>()
+/** The boards whose chunks have landed: a card page opened in the app draws on its first frame (`cachedBoard`). */
+const resolved = new Map<string, BoardDef>()
 /** Waits between tries of a board chunk: a network blip heals, a chunk gone with an old deploy fails in about 2 s. */
 const RETRY_MS = [500, 1500]
 /** A failed board stays failed this long, so a re-render (React's `use()`, the next worker frame) fetches nothing. */
@@ -156,6 +153,8 @@ async function tryLoad(load: () => Promise<BoardContents>): Promise<BoardContent
     try { return await load() } catch (e) { if (i >= RETRY_MS.length) throw e; await pause(RETRY_MS[i]) }
   }
 }
+/** A board whose chunk has already landed, else undefined. */
+export const cachedBoard = (id: string): BoardDef | undefined => resolved.get(id)
 /**
  * The board's definition, loading its chunk on first call (an unknown id loads the first board).
  * Returns the same promise for the same id, so React's `use()` can suspend on it. A failed fetch is tried three
@@ -168,7 +167,12 @@ export function loadBoard(id: string): Promise<BoardDef> {
   let p = loaded.get(entry.id)
   if (!p) {
     const { load, ...meta } = entry
-    const q: Promise<BoardDef> = tryLoad(load).then((contents: BoardContents) => { registerPresets(contents.items); return { ...meta, ...contents } })
+    const q: Promise<BoardDef> = tryLoad(load).then((contents: BoardContents) => {
+      registerPresets(contents.items)
+      const def = { ...meta, ...contents }
+      resolved.set(entry.id, def)
+      return def
+    })
     q.catch(() => setTimeout(() => { if (loaded.get(entry.id) === q) loaded.delete(entry.id) }, FAILED_HOLD_MS))
     loaded.set(entry.id, p = q)
   }
@@ -182,8 +186,12 @@ export const prefetchBoard = (id: string) => {
   const entry = boardManifest.find(b => b.id === id) ?? boardManifest[0]
   if (!loaded.has(entry.id)) prefetching(entry.load).then(() => loadBoard(entry.id), () => {}).catch(() => {})
 }
-/** A preset by id from any board, loading every board chunk if needed (gallery, `?card=`). */
+/** A preset by id from any board (gallery, `?card=`): the catalog names its board, so one chunk loads. An id the
+ * catalog doesn't list loads every board chunk. */
 export async function findPreset(id: string): Promise<WidgetPreset | undefined> {
+  const { catalog } = await import('./catalog')
+  const want = resolveCardId(id), row = catalog.find(r => r[0] === id || r[0] === want)
+  if (row) return (await loadBoard(row[2])).items.find(i => i.id === row[0])
   const all = await Promise.all(boardManifest.map(b => loadBoard(b.id)))
   for (const b of all) { const p = b.items.find(i => i.id === id); if (p) return p }
 }

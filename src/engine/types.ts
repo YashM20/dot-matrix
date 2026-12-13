@@ -20,14 +20,23 @@ export interface Field {
    * sampler then reads the array on that grid instead of calling the field per cell (`sample`, `tileLayers`).
    */
   cells?: FieldCells
+  /**
+   * Optional row-vectorized evaluator (speed hint, same values as calling `f(us[c], v)` for `c` in `[c0, c1]`).
+   * Writes values for columns `c0..c1` into `out[0 .. c1 - c0]`.
+   */
+  evalRow?: (us: Float64Array, c0: number, c1: number, v: number, out: Float64Array) => void
   /** The string a text helper (`textAt`) drew — metadata for `describe()`, never read by the sampler. */
   text?: string
   /** How a helper built this field (IR source, a named layout generator) — metadata for spec export (`src/spec`), never read by the sampler. */
   from?: FieldOrigin
 }
 /** Provenance of a field: compiled from Field IR `src`, or made by layout generator `gen` on `grid` with JSON-able `args` (`place` also keeps its `inner` field). */
-/** See `Field.cells`: live arrays (the field reads the same ones). */
-export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number> }
+/**
+ * See `Field.cells`: live arrays (the field reads the same ones). `tones` / `groups` / `forms`: optional per-cell
+ * channels that only the squares join pass reads, in place of calling the layer's `toneOf` / `join.group` / form
+ * per cell; they must hold the same answers (`scripts/verify/engine-perf.ts` compares a card with and without them).
+ */
+export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number>; tones?: ArrayLike<number>; groups?: ArrayLike<number>; forms?: ArrayLike<number> }
 
 export type FieldOrigin =
   | { ir: string; raw?: boolean }
@@ -117,6 +126,17 @@ export interface Layer extends Omit<DotForm, 'join' | 'joint' | 'aspect' | 'rot'
    */
   toneOf?: (value: number, u: number, v: number) => Tone | undefined
   /**
+   * Own colours for a full colour picture, the one documented exception to the single accent (DESIGN.md "Full colour
+   * pictures", #715). With `inkOf`, a dot this layer wins is drawn in `inks[inkOf(value, u, v)]` instead of a tone; an
+   * index outside `inks` falls back to `toneOf` / `tone`. The colours are literal: every theme draws them the same.
+   * The frame's palette is the theme's tones followed by each inked layer's colours (a dot's tone byte indexes it, so
+   * keep a frame under 250 colours; WebGL draws a frame of up to 64 distinct colours, Canvas any more). Base and lattice layers only:
+   * `sites` and `join` cells keep their tones.
+   */
+  inks?: readonly string[]
+  /** The ink of a dot this layer wins (see `inks`). */
+  inkOf?: (value: number, u: number, v: number) => number
+  /**
    * Sample this layer on its own coarser lattice: dots `lattice`× the card pitch apart and
    * `lattice`× bigger (hero numerals in the references sit on ~2–4× the label pitch).
    * The field sees u/v over that lattice, which starts at `origin` (card cells).
@@ -168,4 +188,10 @@ export interface Layer extends Omit<DotForm, 'join' | 'joint' | 'aspect' | 'rot'
    * 'stitch' the cell drawn as an X (cross-stitch). Motif dots never join; rect cells ignore it. Needs `installSquares()`.
    */
   motif?: 'bead' | 'stud' | 'stitch'
+  /**
+   * Which part of the card this layer is. Metadata only: the sampler and the renderers never read it, so it never
+   * changes a pixel. `label`: the card's label row (the chrome's name and live dot, a kit's caption on that row), which
+   * the wallpaper maker leaves out when its LABEL option is off (#680).
+   */
+  part?: 'label'
 }

@@ -4,7 +4,9 @@
  *  - B4-1: the window loses focus mid drag (another tab comes to the front) and the button comes up outside the page,
  *    so the page never sees the release. When the mouse comes back with no button down, the control must not follow it;
  *  - #524: a held Space on a card button (PILL's ACTION) keeps it down until the key comes up, then lets go at once (no
- *    click follows the key), and a tap then a hold inside the tap's 140 ms stays down.
+ *    click follows the key), and a tap then a hold inside the tap's 140 ms stays down;
+ *  - #684: dragging the car dashboard gauges (SPEED, RANGE, and POWER driven by SPEED) with fractional touchpad-like
+ *    steps moves the value and drawn red indicator only forward and holds still when the pointer stops.
  * PNGs in `.snapshots/input/`.
  *
  *   npx vite build && npx vite preview --port 4173 & npx tsx scripts/input-browser.ts http://localhost:4173/
@@ -73,6 +75,102 @@ try {
   assert('B4-1: a drag whose release happened outside the page (window blurred mid drag) lets go: the control does not follow a mouse with no button down',
     v4 === v3, `${blurred}; ${v3} → ${v4}`)
   await p.mouse('mouseReleased', ...path(0)) // tidy up either way
+
+  // #684: car dashboard gauges (SPEED, RANGE, and POWER following SPEED) under fractional touchpad-like drags
+  await p.cdp('Page.navigate', { url: new URL('dash/', base.replace(/\/?$/, '/')).href })
+  const hasDash = await p.waitFor(`!!document.querySelector('[data-card-id="dash-speed"] canvas') && !!document.querySelector('[data-card-id="dash-power"] canvas') && !!document.querySelector('[data-card-id="dash-range"] canvas')`, 60000)
+  assert('#684: the dash board shows SPEED, POWER and RANGE canvases', hasDash)
+  if (hasDash) {
+    await p.js(`document.querySelector('[data-card-id="dash-speed"]').scrollIntoView({ block: 'center' }), 1`)
+    // wait for the board's staggered entrance to finish so all three gauges have drawn their red indicators
+    await sleep(1200)
+    const TAU = Math.PI * 2
+    const DIALS = {
+      'dash-speed': { cx: 72, cy: 78, r: 52, start: (TAU * 5) / 8, sweep: (TAU * 3) / 4 },
+      'dash-power': { cx: 72, cy: 80, r: 52, start: (TAU * 2) / 3, sweep: (TAU * 2) / 3 },
+      'dash-range': { cx: 72, cy: 82, r: 54, start: TAU * .7, sweep: TAU * .6 },
+    } as const
+    type DialId = keyof typeof DIALS
+    const rectOf = (id: DialId) => p.js<{ left: number; top: number; width: number; height: number }>(
+      `(() => { const r = document.querySelector('[data-card-id="${id}"] .dot-a11y-root').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height } })()`,
+    )
+    const valOf = (id: DialId) => p.js<number>(`+document.querySelector('[data-card-id="${id}"] input[type=range]').getAttribute('aria-valuenow')`)
+    const drawnOf = (id: DialId) => p.js<number | null>(`(() => {
+      const c = document.querySelector('[data-card-id="${id}"] canvas')
+      if (!c || !c.width || !c.height) return null
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let sx = 0, sy = 0, n = 0
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4
+        if (d[i + 3] > 128 && d[i] - Math.max(d[i + 1], d[i + 2]) > 50) {
+          sx += ((x + .5) / c.width) * 144 - .5; sy += ((y + .5) / c.height) * 144 - .5; n++
+        }
+      }
+      if (!n) return null
+      const dial = ${JSON.stringify(DIALS)}[${JSON.stringify(id)}], T = Math.PI * 2
+      const rel = (((Math.atan2(sx / n - dial.cx, -(sy / n - dial.cy)) - dial.start) % T) + T) % T
+      return rel / dial.sweep
+    })()`)
+    const ptOn = (r: { left: number; top: number; width: number; height: number }, id: DialId, f: number, jx = 0, jy = 0): [number, number] => {
+      const d = DIALS[id], a = d.start + f * d.sweep
+      const x = d.cx + d.r * Math.sin(a), y = d.cy - d.r * Math.cos(a)
+      return [r.left + ((x + .5) / 144) * r.width + jx, r.top + ((y + .5) / 144) * r.height + jy]
+    }
+    const raf2 = () => p.js('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))')
+    const dragGauge = async (id: 'dash-speed' | 'dash-range', follow?: 'dash-power') => {
+      const r = await rectOf(id)
+      const [x0, y0] = ptOn(r, id, .18)
+      await hover(x0, y0); await p.mouse('mousePressed', x0, y0); await raf2()
+      // let a follower card's spring settle to the new press point before starting the forward drag
+      if (follow) { await sleep(700); await raf2() }
+      const vals: number[] = [await valOf(id)]
+      const drawn: number[] = [], followed: number[] = []
+      const d0 = await drawnOf(id); if (d0 !== null) drawn.push(d0)
+      if (follow) { const f0 = await drawnOf(follow); if (f0 !== null) followed.push(f0) }
+      const steps = 28
+      for (let i = 1; i <= steps; i++) {
+        const f = .18 + (.68 * i) / steps
+        const jx = (i & 1 ? .35 : -.35), jy = (i & 1 ? -.35 : .35)
+        await p.mouse('mouseMoved', ...ptOn(r, id, f, jx, jy)); await sleep(24); await raf2()
+        vals.push(await valOf(id))
+        const di = await drawnOf(id); if (di !== null) drawn.push(di)
+        if (follow) { const fi = await drawnOf(follow); if (fi !== null) followed.push(fi) }
+      }
+      // Hold at the end with sub-pixel touchpad jitter: value and drawn end never flicker back and forth
+      const [xe, ye] = ptOn(r, id, .86)
+      await p.mouse('mouseMoved', xe, ye); await sleep(24); await raf2()
+      const stopVals: number[] = [], stopDrawn: number[] = []
+      for (let i = 0; i < 6; i++) {
+        await p.mouse('mouseMoved', xe + (i & 1 ? .35 : -.35), ye + (i & 1 ? -.35 : .35)); await sleep(24); await raf2()
+        stopVals.push(await valOf(id))
+        const di = await drawnOf(id); if (di !== null) stopDrawn.push(di)
+      }
+      await p.mouse('mouseReleased', xe, ye); await sleep(120)
+      const allVals = [...vals, ...stopVals], allDrawn = [...drawn, ...stopDrawn]
+      let valBack = 0, drawnBack = 0, followBack = 0
+      for (let i = 1; i < allVals.length; i++) if (allVals[i] < allVals[i - 1] - 1e-9) valBack++
+      for (let i = 1; i < allDrawn.length; i++) if (allDrawn[i] < allDrawn[i - 1] - .008) drawnBack++
+      for (let i = 1; i < followed.length; i++) if (followed[i] < followed[i - 1] - .008) followBack++
+      const stopFlips = stopVals.slice(2).filter((v, i) => v !== stopVals[1 + i]).length
+      const stopDrift = stopDrawn.length > 2 ? Math.max(...stopDrawn.slice(2).map(d => Math.abs(d - stopDrawn[1]))) : 0
+      assert(`#684: ${id} fractional drag moves forward only and stays put when stopped`,
+        valBack === 0 && drawnBack === 0 && stopFlips === 0 && stopDrift < .01 && vals[vals.length - 1] > .75 && drawn.length > 10,
+        `valBack=${valBack}, drawnBack=${drawnBack}, stopFlips=${stopFlips}, stopDrift=${stopDrift.toFixed(4)}, end=${vals[vals.length - 1].toFixed(3)}`)
+      if (follow) {
+        assert(`#684: ${follow} follows ${id} drag forward without flickering backwards`,
+          followBack === 0 && followed.length > 10 && followed[followed.length - 1] > followed[0] + .15,
+          `followBack=${followBack}, ${followed[0]?.toFixed(3)} -> ${followed[followed.length - 1]?.toFixed(3)}`)
+      }
+    }
+    await dragGauge('dash-speed')
+    await dragGauge('dash-range')
+    // Once handed over (drive = 0 settled), drag SPEED again and check POWER follows forward only
+    await sleep(600)
+    await dragGauge('dash-speed', 'dash-power')
+    // Return to components/ for the #524 PILL check below
+    await p.cdp('Page.navigate', { url: new URL('components/', base.replace(/\/?$/, '/')).href })
+    await p.waitFor(`!!document.querySelector('[data-card-id="ui-pill"] button[data-dot-focus="action"]')`, 60000)
+  }
 
   // #524: a held Space on a card button keeps it down until the key comes up, as a held pointer does (LOCK-ON's hold to
   // lock). PILL's ACTION drops while pressed; read as a hash of what the card draws, under reduced motion

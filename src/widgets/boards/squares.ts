@@ -22,6 +22,9 @@ import { quantize } from '../../engine/sampler/quantize'
 import { EMPTY, GARBAGE, tetris, ROTATIONS, type TetrisHistory } from '../../engine/squares/tetris'
 import { tsin } from '../../engine/noise/trig'
 import { glyph } from '../../engine/fields/bitmapFont'
+import { TONE } from '../../engine/buffer/dotBuffer'
+import { frameMemo } from '../../engine/sampler/repeat'
+import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { clamp, hash01 } from '../../engine/math'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, layer, stack, type WidgetPreset } from '../types'
@@ -105,7 +108,7 @@ export const sqStack: WidgetPreset = {
 // one joined square on a 2× lattice (its own group), so the grout between quads stays one gutter wide at every
 // size. Tone is the quad's mean luma, a band low (faint, faint, mid, idle at the 40/80/94% quantiles). The red is the four children of the newest split.
 const Q_SIZE = 128, Q_ORIGIN: Pt = [8, 8], QK = 2, Q_SPLITS = 400, Q_LOOP = 16, Q_GROW = 12, Q_BACK = 13, Q_OFF = 12.5
-interface Quads { x: Int16Array; y: Int16Array; size: Int16Array; mean: Float32Array; killed: Int32Array; rms: Float32Array; splits: number; cuts: number[] }
+interface Quads { x: Int16Array; y: Int16Array; size: Int16Array; mean: Float32Array; killed: Int32Array; rms: Float32Array; group: Uint8Array; tone: Int8Array; splits: number; cuts: number[] }
 let quads: Quads | undefined
 /** The split history, built once: integral images of v and v², a max-heap by RMS × area^¼ (ties: lower quad id). */
 function quadTree(): Quads {
@@ -117,11 +120,16 @@ function quadTree(): Quads {
   }
   const box = (S: Float64Array, x: number, y: number, s: number) => S[(y + s) * W + x + s] - S[y * W + x + s] - S[(y + s) * W + x] + S[y * W + x]
   const max = 1 + 4 * Q_SPLITS
-  const q: Quads = { x: new Int16Array(max), y: new Int16Array(max), size: new Int16Array(max), mean: new Float32Array(max), killed: new Int32Array(max).fill(0x7fffffff), rms: new Float32Array(max), splits: 0, cuts: [] }
+  const q: Quads = {
+    x: new Int16Array(max), y: new Int16Array(max), size: new Int16Array(max), mean: new Float32Array(max),
+    killed: new Int32Array(max).fill(0x7fffffff), rms: new Float32Array(max), group: new Uint8Array(max), tone: new Int8Array(max),
+    splits: 0, cuts: [],
+  }
   let n = 0
   const add = (x: number, y: number, s: number) => {
     const a = s * s, m = box(S1, x, y, s) / a
     q.x[n] = x; q.y[n] = y; q.size[n] = s; q.mean[n] = m; q.rms[n] = Math.sqrt(Math.max(0, box(S2, x, y, s) / a - m * m))
+    q.group[n] = 4 * Math.log2(s / QK) + ((x / s) & 1) + 2 * ((y / s) & 1)
     return n++
   }
   const score = (i: number) => q.rms[i] * Math.sqrt(Math.sqrt(q.size[i] * q.size[i]))
@@ -146,9 +154,34 @@ function quadTree(): Quads {
   for (let i = 0; i < n; i++) if (q.killed[i] >= q.splits) leaf.push(q.mean[i])
   leaf.sort((a, b) => a - b)
   q.cuts = [.4, .8, .94].map(f => leaf[Math.floor(f * (leaf.length - 1))])
+  const qt = [TONE.faint, TONE.faint, TONE.mid, TONE.idle]
+  for (let i = 0; i < n; i++) { const m = q.mean[i]; q.tone[i] = qt[m < q.cuts[0] ? 0 : m < q.cuts[1] ? 1 : m < q.cuts[2] ? 2 : 3] }
   return (quads = q)
 }
 const Q_TONES: Tone[] = ['faint', 'faint', 'mid', 'idle']
+const Q_SUB = latticeGrid(TILE, QK, Q_ORIGIN), Q_SIDE = Q_SIZE / QK
+const qMainVal = new Float32Array(Q_SUB.cols * Q_SUB.rows), qMainTone = new Int8Array(Q_SUB.cols * Q_SUB.rows).fill(-1)
+const qRedVal = new Float32Array(Q_SUB.cols * Q_SUB.rows), qGrp = new Uint8Array(Q_SUB.cols * Q_SUB.rows)
+const qMainCells = { cols: Q_SUB.cols, rows: Q_SUB.rows, data: qMainVal, tones: qMainTone, groups: qGrp }
+const qRedCells = { cols: Q_SUB.cols, rows: Q_SUB.rows, data: qRedVal, groups: qGrp }
+let qBakedKey = ''
+function fillQuadsCells(q: Quads, k: number, live: boolean, key: string): void {
+  if (qBakedKey === key) return
+  qBakedKey = key
+  const subCols = Q_SUB.cols, nLo = live ? 4 * k - 3 : 1e9, nHi = live ? 4 * k : -1
+  qMainVal.fill(0); qMainTone.fill(-1); qRedVal.fill(0); qGrp.fill(0)
+  for (let i = 0; i <= 4 * k && i < q.x.length; i++) {
+    if (q.killed[i] < k || q.size[i] === 0) continue
+    const s = q.size[i], x0 = q.x[i] / QK, y0 = q.y[i] / QK, hs = s / QK, isNew = i >= nLo && i <= nHi, g = q.group[i], tn = q.tone[i]
+    for (let y = y0; y < y0 + hs; y++) {
+      const dst0 = y * subCols + x0, dst1 = dst0 + hs
+      qGrp.fill(g, dst0, dst1)
+      if (isNew) qRedVal.fill(1, dst0, dst1)
+      else { qMainVal.fill(1, dst0, dst1); qMainTone.fill(tn, dst0, dst1) }
+    }
+  }
+}
+const qMemo = frameMemo()
 /** Splits shown at t: they grow over 12 s, hold, then play back over the last 3 s, so the seam never cuts the face to one square. */
 function quadsAt(t: number, splits: number): { k: number; live: boolean } {
   const p = mod(t + Q_OFF, Q_LOOP), grow = p < Q_BACK ? clamp(p / Q_GROW) : 1 - (p - Q_BACK) / (Q_LOOP - Q_BACK)
@@ -158,27 +191,38 @@ export const sqQuads: WidgetPreset = {
   id: 'sq-quads', name: 'Quads', label: 'QUADS', ...tile, inset: 'dark',
   credit: { by: ['Michael Fogleman'], title: 'Quads', source: 'https://www.michaelfogleman.com/projects/quads/', note: 'split the worst quad, again and again' },
   layers: ctx => {
-    const q = quadTree(), { k, live } = quadsAt(ctx.t, q.splits)
-    const side = Q_SIZE / QK, id = new Int16Array(side * side).fill(-1)
-    for (let i = 0; i <= 4 * k && i < q.x.length; i++) {
-      if (q.killed[i] < k || q.size[i] === 0) continue
-      const x0 = q.x[i] / QK, y0 = q.y[i] / QK, s = q.size[i] / QK
-      for (let y = y0; y < y0 + s; y++) id.fill(i, y * side + x0, y * side + x0 + s)
-    }
-    const newest = live ? new Set([4 * k - 3, 4 * k - 2, 4 * k - 1, 4 * k]) : new Set<number>()
-    const band = (m: number) => (m < q.cuts[0] ? 0 : m < q.cuts[1] ? 1 : m < q.cuts[2] ? 2 : 3)
-    // group: size level × position parity, so two touching quads never share one
-    const group = (c: number, r: number) => { const i = id[r * side + c], s = q.size[i] / QK; return 4 * Math.log2(s) + ((q.x[i] / q.size[i]) & 1) + 2 * ((q.y[i] / q.size[i]) & 1) }
-    const at = (c: number, r: number) => id[r * side + c]
-    let err = 0
-    for (let i = 0; i <= 4 * k && i < q.x.length; i++) if (q.killed[i] >= k && q.size[i]) err += q.rms[i] * q.size[i] * q.size[i]
-    return [
-      cite('FOGLEMAN 2012'),
-      cells(QK, Q_ORIGIN, side, side, (c, r) => (at(c, r) >= 0 && !newest.has(at(c, r)) ? 1 : 0), { toneOf: (c, r) => Q_TONES[band(q.mean[at(c, r)])], group, join: true }),
-      cells(QK, Q_ORIGIN, side, side, (c, r) => (newest.has(at(c, r)) ? 1 : 0), { tone: 'active', group, join: { accent: true } }),
-      layer(T.text(`SQUARES ${thousands(1 + 3 * k).padStart(5, " ")}`, 0, FOOT), "idle"),
-      layer(T.text(`RMS ${(err / (Q_SIZE * Q_SIZE)).toFixed(3).slice(1)}`, 143, FOOT, { align: 'right' }), 'mid'),
-    ]
+    const q = quadTree(), { k, live } = quadsAt(ctx.t, q.splits), key = `${k}:${live ? 1 : 0}`
+    return qMemo(key, () => {
+      const side = Q_SIDE, nLo = live ? 4 * k - 3 : 1e9, nHi = live ? 4 * k : -1
+      let err = 0
+      for (let i = 0; i <= 4 * k && i < q.x.length; i++) if (q.killed[i] >= k && q.size[i]) err += q.rms[i] * q.size[i] * q.size[i]
+      let idCache: Int16Array | undefined
+      const idAt = (c: number, r: number) => {
+        if (!idCache) {
+          idCache = new Int16Array(side * side).fill(-1)
+          for (let i = 0; i <= 4 * k && i < q.x.length; i++) {
+            if (q.killed[i] < k || q.size[i] === 0) continue
+            const x0 = q.x[i] / QK, y0 = q.y[i] / QK, s = q.size[i] / QK
+            for (let y = y0; y < y0 + s; y++) idCache.fill(i, y * side + x0, y * side + x0 + s)
+          }
+        }
+        return idCache[r * side + c]
+      }
+      const isNew = (i: number) => i >= nLo && i <= nHi
+      const band = (m: number) => (m < q.cuts[0] ? 0 : m < q.cuts[1] ? 1 : m < q.cuts[2] ? 2 : 3)
+      const group = (c: number, r: number) => q.group[idAt(c, r)]
+      const mainLayer = cells(QK, Q_ORIGIN, side, side, (c, r) => (idAt(c, r) >= 0 && !isNew(idAt(c, r)) ? 1 : 0), { toneOf: (c, r) => Q_TONES[band(q.mean[idAt(c, r)])], group, join: true })
+      const redLayer = cells(QK, Q_ORIGIN, side, side, (c, r) => (isNew(idAt(c, r)) ? 1 : 0), { tone: 'active', group, join: { accent: true } })
+      Object.defineProperty(mainLayer.field, 'cells', { get: () => { fillQuadsCells(q, k, live, key); return qMainCells } })
+      Object.defineProperty(redLayer.field, 'cells', { get: () => { fillQuadsCells(q, k, live, key); return qRedCells } })
+      return [
+        cite('FOGLEMAN 2012'),
+        mainLayer,
+        redLayer,
+        layer(T.text(`SQUARES ${thousands(1 + 3 * k).padStart(5, " ")}`, 0, FOOT), "idle"),
+        layer(T.text(`RMS ${(err / (Q_SIZE * Q_SIZE)).toFixed(3).slice(1)}`, 143, FOOT, { align: 'right' }), 'mid'),
+      ]
+    })
   },
 }
 

@@ -8,7 +8,8 @@ import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import { renderSVG } from '../../src/engine/renderer/svgRenderer'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { DotStyle, Field, Layer } from '../../src/engine/types'
-import { boardGroups, boardLabel } from '../../src/widgets/manifest'
+import { boardLabel } from '../../src/widgets/manifest'
+import { categories } from '../../src/widgets/categories'
 import { SITE_NAME, searchTitle } from '../../src/site/meta'
 import { esc } from './seo-html'
 
@@ -31,10 +32,11 @@ export function notFoundSvg(): string {
     .replace('<svg ', '<svg aria-hidden="true" ')
 }
 
-/** The whole page: the dot 404, a line, and links home and to every board. */
+/** The whole page: the dot 404, a line, and links home, to every category (#724) and to every board. */
 export function notFoundPage(): string {
-  const boards = boardGroups.filter(g => g.id !== 'start').flatMap(g => g.boards as readonly string[])
+  const boards = categories.flatMap(c => c.boards as readonly string[])
   const links = boards.map(id => `<li><a href="/${id}/">${esc(boardLabel(id))}</a></li>`).join('')
+  const cats = categories.map(c => `<li><a href="/${c.id}/">${esc(c.label)}</a></li>`).join('')
   const css = [
     ':root{color-scheme:dark;--bg:#070809;--value:#F2F3F5;--mute:#81858B;--a:#FF3B30;--i:#8A8F98;--f:#2E3033}',
     '@media (prefers-color-scheme: light){:root{color-scheme:light;--bg:#F2EFEF;--value:#1C1A1A;--mute:#676261;--a:#E43226;--i:#484846;--f:#D1D1CF}}',
@@ -62,6 +64,8 @@ export function notFoundPage(): string {
       <h1>${notFoundSvg()}<span class="vh">404, not found</span></h1>
       <p>There is no page at this address. It may have moved, or the link has a typo.</p>
       <p><a href="/">Go to the home board</a> or <a href="/blog/">read the blog</a>.</p>
+      <h2>CATEGORIES</h2>
+      <ul>${cats}</ul>
       <h2>BOARDS</h2>
       <ul>${links}</ul>
     </main>

@@ -8,10 +8,15 @@ let handler: ((r: LayerRequest) => void) | null = null
 let pending: LayerRequest | null = null
 const wakers = new Set<() => void>()
 
+/** Starts loading the command layer before a click (hover, focus or press on the top bar's controls before idle, #683). */
+export function wakeLayer() {
+  if (handler) return
+  for (const w of wakers) w()
+}
 export function requestLayer(r: LayerRequest) {
   if (handler) return handler(r)
   pending = r
-  for (const w of wakers) w()
+  wakeLayer()
 }
 /** The command layer listens; a request that came before it mounted runs now. */
 export function onLayerRequest(h: (r: LayerRequest) => void): () => void {

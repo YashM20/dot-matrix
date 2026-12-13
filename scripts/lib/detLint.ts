@@ -34,6 +34,7 @@ export const DET_PATHS = [
   'src/widgets/boards/frames', // #457: the rain window's city, rain schedule and glass, so its loop hashes the same in every engine
   'src/widgets/boards/optics', // #459: the viewfinder's scenes, bake and focus, same reason
   'src/widgets/boards/desk', // #464: the printer's paper, print plan and tear, same reason
+  'src/widgets/boards/pond/waterfall', // #634: the waterfall's 8 frames, same reason
 ] as const
 
 const BANNED = /\bMath\.(random|sin|cos|tan|asin|acos|atan|atan2|hypot|exp|expm1|log|log1p|log2|log10|pow|cbrt|sinh|cosh|tanh)(?![\w$])/

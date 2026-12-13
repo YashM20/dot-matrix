@@ -7,6 +7,8 @@ import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import type { Layer } from '../../src/engine/types'
 import { TILE, type WidgetContext, type WidgetPreset } from '../../src/widgets/types'
 import { mirrorConduct, mirrorShadow } from '../../src/widgets/boards/mirror'
+import { mirrorPond } from '../../src/widgets/boards/mirror-pond'
+import { pondKoi } from '../../src/widgets/boards/pond/koi'
 import { pitchOf, theme, visible } from '../lib/stats'
 import { checker, type Assert } from '../lib/check'
 
@@ -57,6 +59,24 @@ export function mirrorChecks(assert: Assert) {
       if (inGap({ pointers }, 1)) hits.push(`pointer y = ${y}${down ? ' down' : ''}`)
     }
     assert('mirror: mirror-conduct keeps the rows round the WAVE / PINCH line and the bottom plate clear (pointer ring included)', !hits.length, hits.slice(0, 6).join(', '))
+  }
+
+  // mirror-pond at rest (#694): before the camera is on it draws a dotted hand, rings and TAP CAMERA over the pond, so
+  // it is not pond-koi again. On the tile rows (from row 11) at least a fifth of the lit dots differ at every t checked
+  // (none did before; it is about 40 % now). With the camera live the overlay is gone: pond-koi's scene dot for dot
+  {
+    const scene = (p: WidgetPreset, t: number, data: Record<string, number> = {}) => new Set(sampleLayers(p.layers({ t, pure: true, data: { ...p.defaults, ...data } }), p.grid, p.style, theme)
+      .filter(d => visible(d) && d.y / pitchOf(p) > 11).map(d => `${d.x.toFixed(1)},${d.y.toFixed(1)},${d.r.toFixed(2)},${d.color}`))
+    const share = (a: Set<string>, b: Set<string>) => { let same = 0; for (const k of a) if (b.has(k)) same++; return 1 - same / (a.size + b.size - same) }
+    const rest: string[] = [], live: string[] = []
+    for (const t of [0, 1.3, 2.7, 9]) {
+      const koi = scene(pondKoi, t), d = share(scene(mirrorPond, t), koi)
+      if (d < .2) rest.push(`t = ${t}: ${(100 * d).toFixed(1)} %`)
+      const dl = share(scene(mirrorPond, t, { cam: 1, camState: 2 }), koi)
+      if (dl > 0) live.push(`t = ${t}: ${(100 * dl).toFixed(1)} %`)
+    }
+    assert('mirror: mirror-pond at rest differs from pond-koi in at least 20 % of its lit dots (#694)', !rest.length, rest.join(', '))
+    assert('mirror: mirror-pond with the camera live draws pond-koi\'s scene with no rest overlay (#694)', !live.length, live.join(', '))
   }
 }
 

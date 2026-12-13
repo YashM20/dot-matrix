@@ -71,10 +71,10 @@ export function inkOf(r: number, form: number, shape: DotStyle['shape'], roundne
 export type FormSink = OutlineSink & { bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): void }
 
 const C = Math.SQRT1_2
-/** A sink that turns everything by π/4 about (x, y) (y down: clockwise on screen); a rect becomes a 4-point polygon. */
+/** A reusable sink that turns everything by π/4 about (x, y) (y down: clockwise on screen); a rect becomes a 4-point polygon. */
 class Turned implements FormSink {
-  private p: FormSink; private x: number; private y: number
-  constructor(p: FormSink, x: number, y: number) { this.p = p; this.x = x; this.y = y }
+  p!: FormSink; x = 0; y = 0
+  set(p: FormSink, x: number, y: number) { this.p = p; this.x = x; this.y = y; return this }
   private tx(px: number, py: number) { return this.x + C * (px - this.x - (py - this.y)) }
   private ty(px: number, py: number) { return this.y + C * (px - this.x + (py - this.y)) }
   moveTo(x: number, y: number) { this.p.moveTo(this.tx(x, y), this.ty(x, y)) }
@@ -84,6 +84,7 @@ class Turned implements FormSink {
   rect(x: number, y: number, w: number, h: number) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath() }
   closePath() { this.p.closePath() }
 }
+const turnedSink = new Turned()
 /** A full circle as two half arcs (an SVG arc can't start and end at one point); counter-clockwise for a hole. */
 function circle(p: OutlineSink, x: number, y: number, r: number, ccw: boolean): void {
   const s = ccw ? -1 : 1
@@ -95,9 +96,10 @@ function circle(p: OutlineSink, x: number, y: number, r: number, ccw: boolean): 
 /** The X of a cross-stitch: two diagonal bars (|y − x| ≤ t, |y + x| ≤ t) clipped to the box of half side s, clockwise. */
 function stitch(p: OutlineSink, x: number, y: number, s: number): void {
   const t = STITCH_ARM * s, a = s - t
-  const pts = [[-s, -s], [-a, -s], [0, -t], [a, -s], [s, -s], [s, -a], [t, 0], [s, a], [s, s], [a, s], [0, t], [-a, s], [-s, s], [-s, a], [-t, 0], [-s, -a]]
-  p.moveTo(x + pts[0][0], y + pts[0][1])
-  for (let i = 1; i < pts.length; i++) p.lineTo(x + pts[i][0], y + pts[i][1])
+  p.moveTo(x - s, y - s); p.lineTo(x - a, y - s); p.lineTo(x, y - t); p.lineTo(x + a, y - s)
+  p.lineTo(x + s, y - s); p.lineTo(x + s, y - a); p.lineTo(x + t, y); p.lineTo(x + s, y + a)
+  p.lineTo(x + s, y + s); p.lineTo(x + a, y + s); p.lineTo(x, y + t); p.lineTo(x - a, y + s)
+  p.lineTo(x - s, y + s); p.lineTo(x - s, y + a); p.lineTo(x - t, y); p.lineTo(x - s, y - a)
   p.closePath()
 }
 /**
@@ -105,7 +107,7 @@ function stitch(p: OutlineSink, x: number, y: number, s: number): void {
  * counter-clockwise. A circle (n ≤ 2) turns only its stitch.
  */
 export function formOutline(p: FormSink, x: number, y: number, s: number, n: number, rot45: boolean, motif: number): void {
-  const q: FormSink = rot45 && (n > 2 || motif === STITCH) ? new Turned(p, x, y) : p
+  const q: FormSink = rot45 && (n > 2 || motif === STITCH) ? turnedSink.set(p, x, y) : p
   if (motif === STITCH) { stitch(q, x, y, s); return }
   if (n <= 2) circle(p, x, y, s, false)
   // a square (n = ∞) comes back closed: a rect, or a turned rect's polygon

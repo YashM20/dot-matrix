@@ -7,10 +7,9 @@
  * loads their chunk (the one the first board fetches anyway) and fills them in once it lands.
  */
 import { boardIds, boardLabel, boardMeta, resolveBoardId } from '../widgets/manifest'
-import { widgetPath } from './routes'
+import { categoryById, categoryIds, resolveCategoryId } from '../widgets/categories'
 import { replaceUrl } from './safe-url'
 import { push as pushEntry } from './history'
-import { cardHead } from './card-kind'
 
 export const SITE_NAME = 'MATRIX'
 
@@ -56,6 +55,23 @@ export function boardFromPath(path: string): string | undefined {
   return id && boardIds.includes(id) ? id : undefined
 }
 
+/** The category a path like `/ui-kit/` names (#724), if any; an old category id resolves. */
+export function categoryFromPath(path: string): string | undefined {
+  const seg = path.split('/').filter(Boolean), id = seg.length === 1 ? resolveCategoryId(seg[0]) : undefined
+  return id && categoryIds.includes(id) ? id : undefined
+}
+
+/** Meta for a category page (#724): its own title and description from `src/widgets/categories.ts`, and the image of
+ * its first board. */
+export function categoryMeta(id: string): PageMeta {
+  const c = categoryById(id)
+  if (!c) return pageMeta()
+  return {
+    title: searchTitle(c.title, SITE_NAME), description: c.description, path: `/${c.id}/`,
+    image: `/og/${c.boards[0]}.png`, imageAlt: `A card from the ${c.label} category of MATRIX, drawn in dots.`,
+  }
+}
+
 /**
  * A board's name in its search title (#540): the manifest's descriptive title (`LIGHT: RASTER LIGHT STACK`), or this
  * name where that title is too short to say what the board is (seo-check wants 30 to 65 characters with the suffix).
@@ -87,29 +103,6 @@ export const ABOUT_META: PageMeta = {
   title: searchTitle('About: Credits, Shortcuts and What Changed', SITE_NAME),
   description: 'What Matrix is and how it draws everything in dots, who it credits, the keyboard shortcuts and URL options, and a log of what changed.',
   path: ABOUT_PATH, image: '/og/default.png', imageAlt: defaultAlt,
-}
-
-/** What a widget page's meta needs (a subset of `WidgetMeta`, src/widgets/meta.ts). */
-export interface WidgetPageInfo { slug: string; uid: string; name: string; blurb: string; board: string; scope?: string; tags?: readonly string[] }
-/** A card's name without its board numbering (`01 Home` → `Home`). */
-export const widgetTitle = (name: string): string => name.replace(/^\d{2}\s+/, '').trim() || name
-
-/**
- * Meta for a widget page: canonical `/widget/<slug>/`, OG image `/og/widget/<uid>.png` (keyed by uid, so a rename keeps
- * cached previews). The title is the card's name, with a kind noun when the name is one vague word (`Home Clock`,
- * ./card-kind.ts), `in Dots`, then the board, since a card name can repeat across boards (`Weather` on MICRO UI and
- * LIVE), in title case like every search title. The description leads with the blurb and keeps the board line short,
- * so search snippets show the blurb.
- */
-export function widgetPageMeta(w: WidgetPageInfo): PageMeta {
-  const name = widgetTitle(w.name), label = titleCase(boardLabel(w.board))
-  return {
-    title: searchTitle(`${cardHead(name, w.tags)} in Dots`, label, SITE_NAME),
-    description: w.blurb ? `${deShout(w.blurb)} A live dot-matrix card from the ${label} board of Matrix.` : `A dot-matrix card from the ${label} board of Matrix: a field sampled onto a quantized dot grid and rendered live.`,
-    path: widgetPath(w.slug, w.scope),
-    image: `/og/widget/${w.uid}.png`,
-    imageAlt: `${titleCase(name)}, a dot-matrix card from the ${label} board of Matrix.`,
-  }
 }
 
 /** `[attribute, key, content]` for every meta tag a page carries; `origin` makes URLs absolute (OG needs that). */

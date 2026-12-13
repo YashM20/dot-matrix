@@ -15,23 +15,26 @@
  *    cards), one h1, and OG / Twitter images that are built 1200×630 PNGs; redirects take one hop; no HTML comment holds
  *    `--` (the W3C checker flags it);
  *  - floors (#540 Phase B): card pages carry enough words and internal links, and the essay its whole text with a
- *    board link in every section.
+ *    board link in every section; no dead ends (#540 part 2): every card page reads a post, boards name the next one,
+ *    posts link their cards by name and their boards, and the blog index and ABOUT link boards.
  *
  *   npx tsx scripts/site/seo-check.ts   → exit 1 on a failure
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { checker } from '../lib/check'
-import { boardAliases, boardIds, boardManifest, cardAliases, removedCards } from '../../src/widgets/manifest'
+import { boardAliases, boardIds, boardManifest, cardAliases, nextBoard, removedCards } from '../../src/widgets/manifest'
+import { categories, categoryAliases, categoryIds, categoryOf } from '../../src/widgets/categories'
 import { ABOUT_PATH, deShout, titleCase } from '../../src/site/meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { viewFromUrl } from '../../src/site/views'
-import { ESSAY_SLUG, FLAGGED_POSTS, POSTS, postPath } from '../../src/blog/posts'
+import { ESSAY_SLUG, FLAGGED_POSTS, groupedPosts, POSTS, postPath } from '../../src/blog/posts'
 import { ESSAY_SECTIONS } from '../../src/essay/text'
 import { boardIntros, introPost } from '../../src/widgets/intros'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
+import { blogBoards } from '../../src/blog/post-cards'
 import { flag } from '../../src/site/flags'
 import { readVercel, route as routeIn, show } from './vercel-routes'
 
@@ -48,6 +51,9 @@ const widgets = readWidgets(), sample = widgets[0], lock = widgets.find(w => w.s
 const CASES: [path: string, want: string, view?: (v: ReturnType<typeof viewFromUrl>) => boolean][] = [
   ['/', 'index.html', v => v.view === 'EXPLORE' && v.all], ['/index.html', 'index.html'], ['/browse', '→ /'], ['/browse/', '→ /'], ['/about', 'about/index.html', v => v.view === 'ABOUT'], ['/about/', 'about/index.html', v => v.view === 'ABOUT'], ['/About/', 'about/index.html', v => v.view === 'ABOUT'], ['/ABOUT', 'about/index.html', v => v.view === 'ABOUT'], ['/?about', '→ /about/'], ['/index.html?about', '→ /about/'], ['/?skin=crt', 'index.html'],
   ...boardIds.flatMap(id => [[`/${id}/`, `${id}/index.html`], [`/${id}`, `${id}/index.html`]] as [string, string][]),
+  // the category pages (#724): their own built page, and the app opens the category; an old category id (an alias) too
+  ...categoryIds.flatMap(id => [`/${id}/`, `/${id}`].map(p => [p, `${id}/index.html`, v => v.view === 'EXPLORE' && v.category === id && !v.all]) as typeof CASES),
+  ...Object.entries(categoryAliases).flatMap(([a, to]) => [`/${a}/`, `/${a}`].map(p => [p, `→ /${to}/`]) as typeof CASES),
   ...Object.entries(boardAliases).flatMap(([a, to]) => [[`/${a}`, `→ /${to}/`], [`/${a}/`, `→ /${to}/`]] as [string, string][]),
   // every card's page, by slug and uid, with and without the trailing slash, and its short link: each serves its own
   // built page (#540, #597)
@@ -92,6 +98,8 @@ for (const exact of [true, false]) {
 }
 const boardRule = vercel.rewrites.find(r => r.source.startsWith('/:board('))?.source ?? ''
 assert('seo: the board rewrite in vercel.json lists every board id (add a new board there)', boardRule === `/:board(${boardIds.join('|')})`, boardRule)
+const categoryRule = vercel.rewrites.find(r => r.source.startsWith('/:category('))?.source ?? ''
+assert('seo: the category rewrite in vercel.json lists every category id (#724: add a new or renamed category there)', categoryRule === `/:category(${categoryIds.join('|')})`, categoryRule)
 const uidRule = vercel.rewrites.find(r => r.source.startsWith('/:uid('))
 assert('seo: the lowercase short-link rewrite goes to the card page the build wrote, so an unknown id gets the 404 page (#597)', uidRule?.destination === '/:uid/index.html', JSON.stringify(uidRule))
 const flagged = vercel.rewrites.filter(r => r.destination === '/blog.html').map(r => r.source)
@@ -99,8 +107,10 @@ assert('seo: vercel.json sends exactly the flagged posts (FLAGGED_POSTS) to blog
 
 // ── sitemap + robots ──
 const xml = readFileSync(join(DIST, 'sitemap.xml'), 'utf8'), locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].replace(/&amp;/g, '&'))
-const expected = 1 + boardIds.length + 1 + widgets.length + 1 + POSTS.length + (flag('lab') ? 3 : 2)
-assert(`seo: sitemap.xml lists ${expected} URLs (home, boards, about, widgets, blog, posts, lab, privacy, terms), none twice`, locs.length === expected && new Set(locs).size === locs.length, `${locs.length} URLs`)
+const expected = 1 + categoryIds.length + boardIds.length + 1 + widgets.length + 1 + POSTS.length + (flag('lab') ? 3 : 2)
+assert(`seo: sitemap.xml lists ${expected} URLs (home, categories, boards, about, widgets, blog, posts, lab, privacy, terms), none twice`, locs.length === expected && new Set(locs).size === locs.length, `${locs.length} URLs`)
+const noCategory = categoryIds.filter(id => !locs.includes(`${origin}/${id}/`))
+assert(`seo: the sitemap lists all ${categoryIds.length} category pages (#724)`, !noCategory.length, noCategory.join(', '))
 const strayWidget = locs.filter(l => l.includes('/widget/') && !widgets.some(w => l === origin + w.url))
 assert('seo: the sitemap lists widgets by their canonical slug URL only (no uid or alias forms)', !strayWidget.length, strayWidget.slice(0, 3).join(', '))
 if (origin) assert(`seo: every sitemap URL is absolute on ${origin}`, locs.every(l => l.startsWith(`${origin}/`)))
@@ -180,6 +190,22 @@ const boardGaps = boardIds.flatMap(id => {
   return !b.includes(`<h1>${esc(title)}</h1>`) || !b.includes(esc(boardBlurbs[id as keyof typeof boardBlurbs])) || miss.length ? [`${id}${miss.length ? ` (no link to ${miss.slice(0, 3).join(', ')})` : ''}`] : []
 })
 assert(`seo: all ${boardIds.length} board pages carry their h1, blurb and a link to every card in the root`, !boardGaps.length, boardGaps.slice(0, 6).join('; '))
+// #724: a category page's static block has its h1, its line, a heading link to each of its boards and a link to every
+// card on them; a board page's breadcrumb names its category, and so does a card page's
+const categoryGaps = categories.flatMap(c => {
+  const b = rootBlock(read(`${c.id}/index.html`), 'root')
+  const miss = [!b.includes(`<h1>${esc(c.label)}</h1>`) && 'h1', !b.includes(esc(c.blurb)) && 'blurb',
+    ...c.boards.filter(id => !b.includes(`<h2><a href="/${id}/">`)).map(id => `no heading for ${id}`),
+    ...c.boards.flatMap(id => cardsOf(id, widgets)).filter(w => !b.includes(`href="${w.url}"`)).slice(0, 2).map(w => `no link to ${w.slug}`)].filter(Boolean)
+  return miss.length ? [`${c.id}: ${miss.join(', ')}`] : []
+})
+assert(`seo: all ${categories.length} category pages carry their h1, line, a heading per board and a link to every card`, !categoryGaps.length, categoryGaps.slice(0, 6).join('; '))
+const crumbOf = (html: string) => /<nav aria-label="Breadcrumb">([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+const crumbGaps = [
+  ...boardIds.filter(id => !crumbOf(rootBlock(read(`${id}/index.html`), 'root')).includes(`<a href="/${categoryOf(id).id}/">`)).map(id => `/${id}/`),
+  ...widgets.filter(w => !crumbOf(rootBlock(read(`widget/${w.slug}/index.html`), 'root')).includes(`<a href="/${categoryOf(w.board).id}/">`)).slice(0, 3).map(w => w.url),
+]
+assert('seo: every board and card page\'s breadcrumb names its category (#724)', !crumbGaps.length, crumbGaps.slice(0, 6).join(', '))
 const widgetGaps = widgets.filter(w => [`widget/${w.slug}`, `widget/${w.uid}`, w.uid].some(d => { const b = rootBlock(read(`${d}/index.html`), 'root'); return !b.includes('<h1>') || !b.includes(`href="/${w.board}/"`) })).map(w => w.slug)
 assert(`seo: all ${widgets.length * 3} widget pages carry the card's h1 and a link to its board`, !widgetGaps.length, widgetGaps.slice(0, 6).join(', '))
 // #540 Phase B item 14: a card page's static block mirrors what the page shows (blurb, facts, sideways links, the Try
@@ -203,9 +229,23 @@ const introGaps = boardIds.flatMap(id => {
   return miss.length ? [`${id}: ${miss.join(', ')}`] : []
 })
 assert(`seo: all ${boardIds.length} board pages carry an intro of at least ${INTRO_WORDS} words with a related board and its post`, !introGaps.length, introGaps.slice(0, 6).join('; '))
+// #540 part 2 (dead ends): every card page reads a post (the one that shows it, its board's, or the essay's part for its
+// board), a one-card board's page steps to the next board, every board page names its next board, a post names each
+// live card it links, and posts with boards, the blog index and ABOUT link boards (scripts/verify/dead-ends.ts: the rules)
+const deadEnds = [
+  ...widgets.filter(w => !/<li>Read: <a href="\/blog\/[a-z0-9-]+\/(#[a-z0-9-]+)?">/.test(rootBlock(read(`widget/${w.slug}/index.html`), 'root'))).map(w => `${w.slug}: no Read line`),
+  ...widgets.filter(w => cardsOf(w.board, widgets).length === 1 && !rootBlock(read(`widget/${w.slug}/index.html`), 'root').includes(`<li>Next board: <a href="/${nextBoard(w.board)}/">`)).map(w => `${w.slug}: no next board`),
+  ...boardIds.filter(id => !rootBlock(read(`${id}/index.html`), 'root').includes(`Next board: <a href="/${nextBoard(id)}/">`)).map(id => `/${id}/: no next board`),
+  ...POSTS.filter(p => rootBlock(read(`blog/${p.slug}/index.html`), 'blog').includes('>Open the card<')).map(p => `${p.slug}: "Open the card"`),
+  ...POSTS.filter(p => p.boards?.length && !rootBlock(read(`blog/${p.slug}/index.html`), 'blog').includes('<h2>Boards in this post</h2>')).map(p => `${p.slug}: no boards list`),
+  ...blogBoards().filter(b => !rootBlock(read('blog/index.html'), 'blog').includes(`href="/${b}/"`)).map(b => `/blog/: no link to /${b}/`),
+  ...categoryIds.filter(c => !rootBlock(read('about/index.html'), 'root').includes(`href="/${c}/"`)).map(c => `/about/: no link to /${c}/`),
+]
+assert(`seo: no dead ends: all ${widgets.length} card pages read a post, one-card boards and every board page name the next board, posts name their cards and list their boards, the blog index links boards and ABOUT every category`,
+  !deadEnds.length, deadEnds.slice(0, 6).join('; '))
 // the home page is ALL (#315): it links every board and every card (BROWSE's page is gone)
-const home = rootBlock(read('index.html'), 'root'), homeMiss = [...boardIds.map(id => `/${id}/`), ...widgets.map(w => w.url)].filter(u => !home.includes(`href="${esc(u)}"`))
-assert(`seo: the home page links every board and all ${widgets.length} cards`, home.includes('<h1>') && !homeMiss.length, homeMiss.slice(0, 3).join(', '))
+const home = rootBlock(read('index.html'), 'root'), homeMiss = [...categoryIds.map(id => `/${id}/`), ...boardIds.map(id => `/${id}/`), ...widgets.map(w => w.url)].filter(u => !home.includes(`href="${esc(u)}"`))
+assert(`seo: the home page links every category, every board and all ${widgets.length} cards`, home.includes('<h1>') && !homeMiss.length, homeMiss.slice(0, 3).join(', '))
 assert('seo: no browse page is built (/browse/ redirects to /)', !existsSync(join(DIST, 'browse', 'index.html')))
 const postGaps = POSTS.filter(p => {
   const b = rootBlock(read(`blog/${p.slug}/index.html`), 'blog'), md = join('docs', 'blog', `${p.slug}.md`)
@@ -222,6 +262,9 @@ assert(`seo: the essay's page carries its whole text (${words(essay)} words, at 
   words(essay) >= ESSAY_WORDS && essaySections.length === ESSAY_SECTIONS.length && !noBoard.length && essay.includes(`has ${boardIds.length} <a href="/">boards</a>`),
   noBoard.length ? `no board link in ${noBoard.join(', ')}` : `${essaySections.length} of ${ESSAY_SECTIONS.length} sections`)
 assert('seo: the blog and lab indexes carry their static block', ['blog.html', 'blog/index.html'].every(f => rootBlock(read(f), 'blog').includes('<h1>')) && ['lab.html', 'lab/index.html'].every(f => rootBlock(read(f), 'lab').includes('<h1>')))
+// #692: the blog index's jump row and its group headings are in the built HTML, so they work with no script
+const jumpMiss = ['blog.html', 'blog/index.html'].flatMap(f => groupedPosts().filter(g => { const b = rootBlock(read(f), 'blog'); return !b.includes(`<a href="#${g.id}">${g.label}</a>`) || !b.includes(`<h2 id="${g.id}-h">`) || !b.includes(`<section id="${g.id}"`) }).map(g => `${f}: #${g.id}`))
+assert('seo: the built blog index has the jump row and a heading with its id for each group (essay, tutorials, notes, guides)', groupedPosts().length === 4 && !jumpMiss.length, jumpMiss.join(', '))
 
 // ── every built page: JSON-LD parses, no type twice, no display:none on the static block ──
 const walk = (d: string): string[] => readdirSync(d).flatMap(n => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.html') ? [p] : [] })
@@ -244,6 +287,16 @@ assert('seo: the about page has AboutPage JSON-LD and its static block (h1 and t
 assert('seo: the home page has WebSite JSON-LD', lds('index.html').some(o => o['@type'] === 'WebSite'))
 const ldGaps = boardIds.filter(id => lds(`${id}/index.html`).find(o => o['@type'] === 'CollectionPage')?.hasPart?.length !== cardsOf(id, widgets).length)
 assert('seo: every board page has a CollectionPage with its cards as hasPart', !ldGaps.length, ldGaps.join(', '))
+// #724: the breadcrumb trail as JSON-LD: Matrix > UI KIT on a category, Matrix > UI KIT > Mosaic on a board, and the card after that on a card page
+type Crumbs = { itemListElement?: { name: string; item: string }[] }
+const trail = (f: string) => ((lds(f).find(o => o['@type'] === 'BreadcrumbList') ?? {}) as Crumbs).itemListElement?.map(x => x.item.slice(origin.length)).join(' > ') ?? 'none'
+const trailBad = [
+  ...categoryIds.filter(id => trail(`${id}/index.html`) !== `/ > /${id}/`).map(id => `/${id}/: ${trail(`${id}/index.html`)}`),
+  ...boardIds.filter(id => trail(`${id}/index.html`) !== `/ > /${categoryOf(id).id}/ > /${id}/`).map(id => `/${id}/: ${trail(`${id}/index.html`)}`),
+  ...widgets.filter(w => trail(`widget/${w.slug}/index.html`) !== `/ > /${categoryOf(w.board).id}/ > /${w.board}/ > ${w.url}`).slice(0, 3).map(w => `${w.url}: ${trail(`widget/${w.slug}/index.html`)}`),
+]
+assert('seo: category, board and card pages carry a BreadcrumbList through the category (#724)', !trailBad.length, trailBad.slice(0, 4).join('; '))
+assert('seo: every category page has a CollectionPage with its boards as hasPart', categories.every(c => lds(`${c.id}/index.html`).find(o => o['@type'] === 'CollectionPage')?.hasPart?.length === c.boards.length))
 
 // ── posts behind a release flag that is off in this build (#597): out of the sitemap and the index, and the page their
 // URL falls back to (blog.html) is noindex, while no page a sitemap URL is served from is ──
@@ -258,6 +311,6 @@ assert('seo: blog.html (what the URL of a hidden post serves) is noindex, and no
 const nf = existsSync(join(DIST, '404.html')) ? read('404.html') : ''
 // the h1 holds text, not only the drawing (the W3C checker calls an svg-only heading empty)
 const nfH1 = /<h1>([\s\S]*?)<\/h1>/.exec(nf)?.[1] ?? '', nfH1Text = nfH1.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').trim()
-assert('seo: dist/404.html is a noindex page with the dot 404 and a text h1, links home and to the boards, and no script', nf.includes('content="noindex"') && nfH1.startsWith('<svg') && !!nfH1Text && nf.includes('href="/"') && boardIds.every(id => nf.includes(`href="/${id}/"`)) && !/<script/i.test(nf))
+assert('seo: dist/404.html is a noindex page with the dot 404 and a text h1, links home, the categories and the boards, and no script', nf.includes('content="noindex"') && nfH1.startsWith('<svg') && !!nfH1Text && nf.includes('href="/"') && [...categoryIds, ...boardIds].every(id => nf.includes(`href="/${id}/"`)) && !/<script/i.test(nf))
 
 done('all seo checks passed')

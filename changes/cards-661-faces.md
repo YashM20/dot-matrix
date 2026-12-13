@@ -1,0 +1,2 @@
+visitor: FACES has two new faces. Grump side-eyes you and turns away in a huff when you tap it, then peeks back. Bobble cocks its head to follow you and wobbles on its spring when tapped.
+engineering: face-grump and face-bobble join the FACES board as new Character entries in faces.ts (optional per-eye resting lids and an idle caption by hour; the kit and the four faces are unchanged), with scripts/verify/faces.ts checking their blush, settling and reduced motion (#661).

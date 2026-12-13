@@ -5,19 +5,18 @@
  */
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { IR_LIMITS } from '../../engine/ir'
-import { ease, masks, type EaseName, type MaskName } from '../../engine/motion'
 import { encodeShare, programHash, shareUrl, type SharedProgram } from '../../lib/share'
 import type { ClipFormat } from '../../export'
 import { More } from '../More'
 import { CodeEditor } from '../dwitter/CodeEditor'
 import { EXAMPLES } from '../dwitter/examples'
 import { specV1 } from '../studio/adapter'
-import type { IRLayer, Motion, SitesLayer, StudioLayer } from '../studio/doc'
-import { trackSpans, type Track } from '../studio/playback'
+import type { IRLayer, SitesLayer, StudioLayer } from '../studio/doc'
 import { newIRLayer, shareable, topDown, type EditorFrame, type Sel } from './doc'
 import { copyText, framesLink, knownParent, programLink } from './actions'
 import { canShareLink, isPhone, shareLink } from './phone'
 import { Design } from './DesignPanels'
+import { Animate } from './Animate'
 import { LinkLineage, RemixGraph } from './Lineage'
 import { exporters, recordFrame } from './exporters'
 import { selFrames } from './select'
@@ -25,7 +24,7 @@ import { compiledOf } from './render'
 import { getEditor, useEditor, type RightTab } from './store'
 import { useTarget } from './target'
 import { attempt } from './attempt'
-import { MiniDots, Num, Pick, Section, Slider, useCurve, useMask } from './ui'
+import { Pick, Section, Slider } from './ui'
 
 // EXPORT's review folds load with the fold, not with the editor (device simulators, the fidelity scorecard)
 const Devices = lazy(() => import('./Review').then(m => ({ default: m.Devices })))
@@ -41,53 +40,6 @@ export function InspectorBody() {
   return <div className="ed-insp" id="ed-insp" role="tabpanel" aria-labelledby={`ed-tab-${right}`}>
     {right === 'design' ? <Design /> : right === 'animate' ? <Animate /> : right === 'code' ? <Code /> : <Export />}
   </div>
-}
-
-// ── ANIMATE ────────────────────────────────────────────────────────────────
-const MASKS = Object.keys(masks) as MaskName[], EASES = Object.keys(ease) as EaseName[], LENGTHS = [1.5, 2, 3, 4, 6, 8, 12]
-function Track({ f, track, motion, t0, t1 }: { f: EditorFrame; track: Track; motion: Motion; t0: number; t1: number }) {
-  const { card } = useTarget(), L = f.card.timeline.length
-  const set = (p: Partial<Motion>, tag?: string) => card(c => ({ ...c, transitions: { ...c.transitions, [track]: { ...c.transitions[track], ...p } } }), tag)
-  const curve = useCurve(motion.ease), mask = useMask(motion.mask)
-  return <div className="ed-track" role="group" aria-label={`${track} track`}>
-    <div className="ed-track-head"><b>{track.toUpperCase()}</b><div className="ed-lane" aria-hidden="true"><i style={{ left: `${(t0 / L) * 100}%`, width: `${Math.max(1, ((t1 - t0) / L) * 100)}%` }} /></div></div>
-    <div className="ed-grid2">
-      <Pick label="MASK" value={motion.mask} options={MASKS} onChange={m => set({ mask: m })} />
-      <Pick label="EASE" value={motion.ease} options={EASES} onChange={e => set({ ease: e })} />
-      <Num label="MS" value={motion.ms} min={0} max={5000} step={10} onChange={ms => set({ ms }, `ms:${track}`)} />
-      {track === 'change' ? <Num label="AT S" value={f.card.timeline.changeAt} min={0} max={L} step={.05} onChange={changeAt => card(c => ({ ...c, timeline: { ...c.timeline, changeAt } }), 'changeAt')} /> : <span />}
-    </div>
-    <div className="ed-track-viz"><MiniDots layers={mask} label={`${motion.mask} mask order`} /><MiniDots layers={curve} label={`${motion.ease} ease curve`} /></div>
-  </div>
-}
-function Animate() {
-  const { f, card } = useTarget(), play = useEditor(s => s.play), preview = useEditor(s => s.preview), { setPlay, setPreview } = getEditor()
-  if (!f) return <p className="ed-hint">Select a frame to animate it: enter, change and exit tracks with the engine's masks and eases, and the states it moves between.</p>
-  const c = f.card, L = c.timeline.length, cur = preview[f.id] ?? c.states[0]?.name
-  const state = c.states.find(s => s.name === cur) ?? c.states[0]
-  const keys = [...new Set([...Object.keys(c.data), ...c.bindings.map(b => b.key), ...compiledOf(c).keys])]
-  return <>
-    <Section title="TIMELINE" aside={`${f.card.name}`}>
-      <div className="ed-transport">
-        <button type="button" className="ed-play" aria-label={play.playing ? 'Pause timeline' : 'Play timeline'} onClick={() => setPlay({ playing: !play.playing })}>{play.playing ? 'PAUSE' : 'PLAY'}</button>
-        <input type="range" min={0} max={L} step={.01} value={Math.min(play.t, L)} aria-label="Timeline time t (seconds)" onChange={e => setPlay({ playing: false, t: Number(e.target.value) })} />
-        <output className="ed-t">t {Math.min(play.t, L).toFixed(2)} s</output>
-      </div>
-      <div className="ed-grid2">
-        <Pick label="LENGTH" value={L} options={LENGTHS} fmt={x => `${x} s`} onChange={length => card(x => ({ ...x, timeline: { ...x.timeline, length, changeAt: Math.min(x.timeline.changeAt, length) } }))} />
-        <label className="ed-check"><input type="checkbox" checked={c.animated} onChange={e => card(x => ({ ...x, animated: e.target.checked }))} /> ANIMATED</label>
-      </div>
-      <p className="ed-hint">While this tab is open the frame previews the timeline at t; elsewhere it runs live.</p>
-    </Section>
-    <Section title="TRACKS">{trackSpans(c).map(s => <Track key={s.track} f={f} track={s.track} motion={s.motion} t0={s.t0} t1={s.t1} />)}</Section>
-    <Section title="STATES" aside={`${c.states.length}`}>
-      <div className="ed-chips" role="radiogroup" aria-label="Preview state">{c.states.map(s => <button key={s.name} type="button" role="radio" aria-checked={s.name === state?.name} onClick={() => setPreview(f.id, s.name)}>{s.name}</button>)}
-        <button type="button" onClick={() => { const name = `s${c.states.length}`; card(x => ({ ...x, states: [...x.states, { name, data: { ...(state?.data ?? x.data) } }] })); setPreview(f.id, name) }}>+ STATE</button></div>
-      {state && keys.map(k => <Num key={k} label={`DATA.${k}`} value={state.data[k] ?? c.data[k] ?? 0} step={.05} onChange={v => card(x => ({ ...x, states: x.states.map(s => (s.name === state.name ? { ...s, data: { ...s.data, [k]: v } } : s)) }), `state:${state.name}:${k}`)} />)}
-      {state && c.states.length > 1 && <div className="ed-row-btns"><button type="button" className="ed-danger" onClick={() => { card(x => ({ ...x, states: x.states.filter(s => s.name !== state.name), machine: x.machine.filter(m => m.from !== state.name && m.to !== state.name) })); setPreview(f.id, c.states[0].name) }}>REMOVE {state.name.toUpperCase()}</button></div>}
-      <p className="ed-hint">The change track goes from the first state to the second{c.machine.length ? ' (the first machine edge)' : ''}.</p>
-    </Section>
-  </>
 }
 
 // ── CODE ───────────────────────────────────────────────────────────────────

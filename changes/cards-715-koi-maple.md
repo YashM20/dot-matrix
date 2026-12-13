@@ -1,0 +1,2 @@
+visitor: Two new pond cards copy "Koi Beneath the Maple" by @BeyondTheBoxCN pixel for pixel, one in the picture's own colours and one in greys with red koi, and their three koi swim.
+engineering: pond-maple and pond-maple-mono draw the reference at one dot a pixel from palette data, with the koi cut out to swim over a clean floor; Layer.inks lets a full colour picture bring its own palette, and scripts/verify/pond-maple.ts holds both cards to the reference (#715, #728).

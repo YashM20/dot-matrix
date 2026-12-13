@@ -6,7 +6,7 @@
  */
 import { clamp, hash01, len, smoothstep } from '../../engine/math'
 import type { Field } from '../../engine/types'
-import { TAU, TILE, baked, layer, layoutFor, tileStyle, toneRamp, type LatticeField, type WidgetPreset } from '../types'
+import { TAU, TILE, asLabel, baked, layer, layoutFor, tileStyle, toneRamp, type LatticeField, type WidgetPreset } from '../types'
 import { numberBoard, pad2 } from '../numbered'
 import { HEART, INVADER } from '../sprites'
 import { xrayControls, xrayLayers, xrayPlaying } from './mosaic-xray'
@@ -72,7 +72,7 @@ const tagW = (text: string) => Math.round(capW(text)) + 8
 const tag = (x: number, y: number, text: string) => [layer(T.box(x, y, tagW(text), TAG_H, 2), 'idle'), layer(cap(text, x + 4, y + 3), 'value')]
 
 // ── header: "NN  TITLE" label (the board number, numberBoard, in red over the chrome label) + a grey glyph top-right ──────
-const num = (p: WidgetPreset) => layer(T.text(pad2(p.number ?? 0), 0, 0), 'active')
+const num = (p: WidgetPreset) => asLabel(layer(T.text(pad2(p.number ?? 0), 0, 0), 'active'))
 /** The ⁘ menu glyph: two columns of three dots with two small dots between the rows. */
 const menuGlyph = [layer(T.dots([[137, .5], [142, .5], [137, 3.5], [142, 3.5], [137, 6.5], [142, 6.5]], 1.35), 'idle'), layer(T.dots([[139.5, 2], [139.5, 5]], 1), 'idle')]
 // the bolt as sites 1.5 apart, so its dots read like the menu glyph's instead of a fine-grid cluster

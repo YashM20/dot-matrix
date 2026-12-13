@@ -63,25 +63,28 @@ export const abArea = (t: AbTile) => Math.abs(E[t.j][0] * E[t.k][1] - E[t.j][1] 
  * `keep[cell]` is set are written (all when omitted). Tiles are tested inside their bounding boxes only.
  */
 export function abRaster(tiles: readonly AbTile[], o: { w: number; h: number; s: number; cx: number; cy: number }, id: Int32Array, depth: Float32Array, keep?: Uint8Array): void {
-  const { w, h, s, cx, cy } = o, reach = s * 1.5
+  const { w, h, s, cx, cy } = o, reach = s * 1.5, invS = 1 / s
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i], mx = cx + t.centre[0] * s, my = cy - t.centre[1] * s
     // a tile reaches at most √(1 + √½) < 1.5 edges from its centre
     if (mx < -reach || mx > w + reach || my < -reach || my > h + reach) continue
-    const a = E[t.j], b = E[t.k], det = a[0] * b[1] - a[1] * b[0], hgt = Math.abs(det) * s
-    const ax = a[0] * s, ay = -a[1] * s, bx = b[0] * s, by = -b[1] * s, x = cx + t.corner[0] * s - .5, y = cy - t.corner[1] * s - .5
+    const a = E[t.j], b = E[t.k], a0 = a[0], a1 = a[1], b0 = b[0], b1 = b[1], det = a0 * b1 - a1 * b0, invDet = 1 / det, hgt = Math.abs(det) * s
+    const ax = a0 * s, ay = -a1 * s, bx = b0 * s, by = -b1 * s, x = cx + t.corner[0] * s - .5, y = cy - t.corner[1] * s - .5
     const c0 = Math.max(0, Math.ceil(x + Math.min(0, ax) + Math.min(0, bx))), c1 = Math.min(w - 1, Math.floor(x + Math.max(0, ax) + Math.max(0, bx)))
     const r0 = Math.max(0, Math.ceil(y + Math.min(0, ay) + Math.min(0, by))), r1 = Math.min(h - 1, Math.floor(y + Math.max(0, ay) + Math.max(0, by)))
     const kx = t.corner[0], ky = t.corner[1]
+    const du = b1 * invDet * invS, dv = -a1 * invDet * invS
+    const b0d = b0 * invDet, b1d = b1 * invDet, a0d = a0 * invDet, a1d = a1 * invDet
+    const px0 = (c0 + .5 - cx) * invS - kx
     for (let r = r0; r <= r1; r++) {
-      const py = (cy - r - .5) / s - ky
-      for (let c = c0, cell = r * w + c0; c <= c1; c++, cell++) {
+      const py = (cy - r - .5) * invS - ky
+      let u = px0 * b1d - py * b0d, v = a0d * py - a1d * px0
+      for (let c = c0, cell = r * w + c0; c <= c1; c++, cell++, u += du, v += dv) {
         if (keep && !keep[cell]) continue
-        // the cell centre in tiling units, relative to the corner, then in the (e_j, e_k) basis
-        const px = (c + .5 - cx) / s - kx, u = (px * b[1] - py * b[0]) / det, v = (a[0] * py - a[1] * px) / det
         // a hair of slack: a centre on a shared edge must land in one of the two tiles, whatever the rounding
         if (u < -1e-9 || u > 1 + 1e-9 || v < -1e-9 || v > 1 + 1e-9) continue
-        id[cell] = i; depth[cell] = Math.min(u, 1 - u, v, 1 - v) * hgt
+        const um = u < 1 - u ? u : 1 - u, vm = v < 1 - v ? v : 1 - v
+        id[cell] = i; depth[cell] = (um < vm ? um : vm) * hgt
       }
     }
   }

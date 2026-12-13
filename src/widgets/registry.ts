@@ -4,7 +4,8 @@
  * what the sampler sees: the static-sample cache (`useDotField`) and the worker path (`workers/client`)
  * read this instead of importing every board.
  */
-import { withChrome, type WidgetPreset } from './types'
+import { withChrome } from './chrome'
+import type { WidgetPreset } from './types'
 
 /** Layers functions of static presets (not `animated`, no `clock`): safe to cache by key. */
 export const staticLayers = new WeakSet<object>()

@@ -41,7 +41,8 @@ function screen(count: number): { r: TileRaster; f: AsciiFrame } {
 }
 
 export const sqAscii: WidgetPreset = {
-  id: 'sq-ascii', name: 'ASCII', label: 'ASCII', ...tile,
+  // no label row: the cite on its right (ASCII 1963) names the card (#699)
+  id: 'sq-ascii', name: 'ASCII', label: '', ...tile,
   layers: ctx => {
     const { r, f } = screen(asciiCount(S, ctx.t, OFF)), cx = f.cursor % S.cols, cy = (f.cursor - cx) / S.cols
     const at: Pt = [ORIGIN[0] + cx * S.pitch, ORIGIN[1] + cy * S.pitchY]

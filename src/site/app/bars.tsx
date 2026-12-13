@@ -4,17 +4,20 @@
  */
 import type { KeyboardEvent } from 'react'
 import { useRoving } from '../../hooks/useRoving'
-import { ChevronDownIcon, SearchIcon } from '../../components/icons'
+import { ChevronDownIcon, CommandMenuIcon } from '../../components/icons'
 import { SkinSwitcher } from '../../components/skins/SkinSwitcher'
 import { ThemeButton } from '../../components/theme/ThemeButton'
 import { useXR } from '../../components/xray/store'
 import { boardLabel, liveBoards } from '../../widgets/manifest'
-import { requestLayer } from '../layer'
+import { categoryById } from '../../widgets/categories'
+import { requestLayer, wakeLayer } from '../layer'
 import { useFlag } from '../useFlag'
 import { urlForView, VIEWS, type Mode, type View } from '../views'
 import { scrollBehavior } from '../motion'
 import { inPlace } from '../inPlace'
+import { intent, prefetchAbout } from '../prefetch'
 
+const WAKE = { onPointerEnter: wakeLayer, onFocus: wakeLayer, onPointerDown: wakeLayer }
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
 
@@ -34,17 +37,20 @@ function Tabs({ label, items, value, onPick, className, href }: { label: string;
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === ' ' && (e.target as HTMLElement).getAttribute('role') === 'tab') { e.preventDefault(); (e.target as HTMLElement).click() } else onRove(e)
   }
-  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))}>{t}</a>)}</div>
+  return <div className={className} role="tablist" aria-label={label} onKeyDown={onKey}>{items.map(t => <a key={t} href={href(t)} role="tab" id={`tab-${t}`} aria-selected={value === t} tabIndex={value === t ? 0 : -1} className={value === t ? 'selected' : ''} onClick={inPlace(() => onPick(t))} {...(t === 'ABOUT' ? intent(prefetchAbout) : undefined)}>{t}</a>)}</div>
 }
 
 /**
  * The tool dock's place in the top bar, held from first paint: a hidden, inert copy with the same buttons, so the real
  * dock (CommandLayer portals it in once the page is idle) takes the room it left and the bar doesn't jump (#198).
  */
+/** Matches the real command button's shortcut hint width before CommandLayer portals in, without loading keys.ts. */
+const GHOST_KBD = typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.userAgent) ? '\u2318K' : 'Ctrl K'
+
 function DockGhost() {
   'use no memo'
   const xray = useFlag('xray')
-  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button"><span className="glyph-mark"><SearchIcon /></span></button>{/* help (#35): the same 16 px mark, so first load carries no second icon */}<button type="button"><span className="glyph-mark"><SearchIcon /></span></button></div>
+  return <div className="pal-dock dock-ghost" aria-hidden="true" inert>{xray && <button type="button">X-RAY</button>}<button type="button">TIME</button><button type="button"><span className="glyph-mark"><CommandMenuIcon /></span><kbd className="dock-kbd">{GHOST_KBD}</kbd></button>{/* help (#35): reuses the same 16 px mark so first load carries no second icon */}<button type="button"><span className="glyph-mark"><CommandMenuIcon /></span></button></div>
 }
 
 /** A 5×5 dot glyph for the tab bar: chrome, drawn as dots like everything else ('1' = a dot). */
@@ -56,16 +62,17 @@ const GLYPHS: Record<View | 'TOOLS' | 'SEARCH', string> = {
   MAKE: '00100 00100 11111 00100 00100',
   ABOUT: '00100 00000 00100 00100 00100',
   TOOLS: '10001 01010 00100 01010 10001',
-  SEARCH: '01110 10001 10001 01110 00001',
+  SEARCH: '11111 00000 10111 00000 10110',
 }
 const toTop = () => window.scrollTo({ top: 0, behavior: scrollBehavior() })
 
 /** The place's name in the top bar: MAKE, ALL, the board's label, or the view. */
-const placeTitle = (view: View, all: boolean, board: string) => view === 'MAKE' ? 'MAKE' : view === 'EXPLORE' ? (all ? 'ALL' : boardLabel(board)) : view
+/** The place's name in the phone's top bar: ALL, a category page's label (#724), the board's, or the view's. */
+const placeTitle = (view: View, all: boolean, board: string, category?: string) => view === 'MAKE' ? 'MAKE' : view === 'EXPLORE' ? (all ? 'ALL' : categoryById(category ?? '')?.label ?? boardLabel(board)) : view
 
-interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; onView: (v: View) => void; onBoards: () => void }
-export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps) {
-  const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board)
+interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; category?: string; onView: (v: View) => void; onBoards: () => void }
+export function TopBar({ view, mode, all, board, category, onView, onBoards }: TopBarProps) {
+  const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board, category)
   return <header className="topbar">
     {/* the start: the brand, and LIVE DATA (red means live: only while a board streams real data) beside it, so the end
         keeps its width on a live board and the nav doesn't move (src/site/bar/bar-layout.css, #577) */}
@@ -87,9 +94,9 @@ export function TopBar({ view, mode, all, board, onView, onBoards }: TopBarProps
     <div className="bar-end">
       <SkinSwitcher />
       <ThemeButton />
-      {/* the tool dock (CommandLayer portals it here on desktop) */}
-      <div className="topbar-dock"><DockGhost /></div>
-      <button type="button" className="topbar-search" aria-label="Search boards, cards and actions" aria-haspopup="dialog" onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
+      {/* the tool dock (CommandLayer portals it here on desktop); pointing at it or the search wakes the layer early (#683) */}
+      <div className="topbar-dock" {...WAKE}><DockGhost /></div>
+      <button type="button" className="topbar-search" aria-label="Command menu: search boards, cards and actions" aria-haspopup="dialog" {...WAKE} onClick={() => requestLayer('palette')}><Glyph rows={GLYPHS.SEARCH} /></button>
     </div></header>
 }
 

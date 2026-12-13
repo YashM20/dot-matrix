@@ -12,10 +12,11 @@
  *
  * Values and tones go into flat tables once a frame; the layer fields only look them up.
  */
+import { toneIndex } from '../../engine/buffer/dotBuffer'
 import type { Field, GridConfig, Layer, Tone } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
 import { clamp } from '../../engine/math'
-import { H, MULLION, SILL, W, Y0, beacons, builtAt, disc, lensAt, lightAt, lights, onPane, skyGlow, swayCell, windowAt } from './frames-city'
+import { H, MULLION, SILL, W, Y0, beacons, builtAt, disc, lensVal, lightAt, lights, onPane, skyGlow, swayCell, windowAt } from './frames-city'
 import type { Drop, Wet } from './frames-rain'
 import { FULL, checkCrop, cropSites, type Crop } from './frames-skyline'
 
@@ -40,10 +41,16 @@ const FOG_SKY = .16, FOG_TOWER = .015
 export interface Look { fog: number; bokeh: number; lens: number; edges: 0 | 1 | 2 }
 export const LOOK: Look = { fog: 1, bokeh: 1, lens: 1, edges: 2 }
 
-const lat = new Float32Array(LC * LR), latTone = new Uint8Array(LC * LR), red = new Float32Array(LC * LR), clear = new Uint8Array(LC * LR)
+const lat = new Float32Array(LC * LR), latTone = new Uint8Array(LC * LR), latTones = new Int8Array(LC * LR).fill(-1), red = new Float32Array(LC * LR), clear = new Uint8Array(LC * LR)
 /** 1: a site on a tower's edge (part tower, part sky): its glow goes on the card cells, so the edge is exact. */
 const edge = new Uint8Array(LC * LR)
-const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS)
+const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS), fineTones = new Int8Array(COLS * ROWS).fill(-1)
+/** Tone code (0..5) → DotBuffer tone index (−1 = none/auto). */
+const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
+/** Pre-baked blue-noise and sky-glow tables (static across frames). */
+const STBN_LAT = Float32Array.from({ length: LC * LR }, (_, o) => stbn(o % LC, (o / LC) | 0, 7))
+const STBN_FINE = Float32Array.from({ length: W * H }, (_, g) => stbn(g % W, (g / W) | 0))
+const SKY_GLOW = Float32Array.from({ length: H }, (_, y) => skyGlow(y))
 /** 3: a drop's cell; 2: a big drop's dark moat (the bokeh site over it is cut too); 1: a small drop's moat (no fog). */
 const wet = new Uint8Array(W * H)
 /** Small drops as round dots, by size and brightness. */
@@ -85,7 +92,7 @@ function drop(d: Drop, lt: number, look: Look) {
   if (d.r < 1.95) {
     // a small drop: one round dot, bright when a light is behind it, with a moat
     if (d.r < .6 || !onPane(Math.round(d.x), Math.round(d.y))) return
-    const lit = lensAt(d.x, d.y, lt)[0] > .35 || d.glow > 0, big = d.r > 1.45
+    const lv0 = lensVal(d.x, d.y, lt), lit = (lv0 < 0 ? 1 : lv0) > .35 || d.glow > 0, big = d.r > 1.45
     small[lit ? (big ? 'B' : 'b') : big ? 'S' : 's'].push([d.x, d.y + Y0])
     moat(d.x, d.y, d.r * .7, d.r * .7, 1)
     return
@@ -100,8 +107,8 @@ function drop(d: Drop, lt: number, look: Look) {
       else if (onPane(x, y)) wet[y * W + x] = 3
       continue
     }
-    const [lv, isRed] = lensAt(d.x - (x - d.x) * M, d.y - (y - d.y) * M, lt)
-    if (isRed) { put(x, y, .9, RED); continue }
+    const lv = lensVal(d.x - (x - d.x) * M, d.y - (y - d.y) * M, lt)
+    if (lv < 0) { put(x, y, .9, RED); continue }
     // the body: a mid-grey lens, the flipped city's lights bright in it, lighter toward the bottom where light gathers
     const v = clamp(.56 + .1 * dy + .45 * lv)
     put(x, y, v, toneByValue(v))
@@ -130,7 +137,7 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
   // the lattice: fog dims each disc; a site over a drop or its moat, or off the panes, is cut; clear glass drops it
   for (let j = 0; j < LR; j++) for (let i = 0; i < LC; i++) {
     const o = j * LC + i, x = i * K, y = j * K, f = Math.min(1, fog[Math.min(H - 1, y) * W + x] * look.fog)
-    clear[o] = f < .3 + .3 * stbn(i, j, 7) ? 1 : 0
+    clear[o] = f < .3 + .3 * STBN_LAT[o] ? 1 : 0
     let cut = !onPane(x, y) || !onPane(x + 1, Math.min(H - 1, y + 1))
     for (let yy = y; yy <= y + 1 && yy < H && !cut; yy++) for (let xx = x; xx <= x + 1; xx++) if (wet[yy * W + xx] >= 2) { cut = true; break }
     // the sky glows behind the skyline as a halftone ramp, the towers cut out of it dark; fog lifts it a little. A
@@ -138,9 +145,10 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
     const yb = Math.min(H - 1, y + 1), built = +builtAt(x, y, off) + +builtAt(x + 1, y, off) + +builtAt(x, yb, off) + +builtAt(x + 1, yb, off)
     edge[o] = !cut && look.edges === 1 && built > 0 && built < 4 ? 1 : 0
     const part = look.edges === 2 ? Math.sqrt(1 - built / 4) : 1
-    const sky = built === 4 || edge[o] || (!look.edges && builtAt(x, y, off)) ? 0 : part * skyGlow(y) * (.75 + .3 * f), b = clear[o] ? 0 : lat[o] * (1.2 - .3 * f) * look.bokeh
+    const sky = built === 4 || edge[o] || (!look.edges && builtAt(x, y, off)) ? 0 : part * SKY_GLOW[y] * (.75 + .3 * f), b = clear[o] ? 0 : lat[o] * (1.2 - .3 * f) * look.bokeh
     const v = cut ? 0 : clear[o] ? sky * .2 : 1 - (1 - b) * (1 - sky), rv = cut || clear[o] ? 0 : red[o] * (1.05 - .2 * f)
     if (rv > .15 && rv >= v * .6) { lat[o] = Math.min(1, rv); latTone[o] = RED } else { lat[o] = v < .1 ? 0 : Math.min(1, v); latTone[o] = b < sky ? (v > .42 ? MID : FAINT) : v > .7 ? VALUE : toneByValue(v) }
+    latTones[o] = TONE_IDX[latTone[o]]
   }
   // the card cells: windows, then the calm fog dither (thicker over the sky glow than over the towers)
   for (let y = 0; y < SILL - 1; y++) for (let x = 0; x < W; x++) {
@@ -149,10 +157,10 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
     const f = Math.min(1, fog[g] * look.fog), win = windowAt(x, y, off)
     if (win > 0) { const v = win * (1 - .2 * f); fine[c] = v; fineTone[c] = v > .88 ? VALUE : v > .5 ? IDLE : MID; continue }
     const inTower = builtAt(x, y, off), density = inTower ? f * FOG_TOWER : f * FOG_SKY
-    if (stbn(x, y) < density) { fine[c] = .42; fineTone[c] = FAINT }
+    if (STBN_FINE[g] < density) { fine[c] = .42; fineTone[c] = FAINT }
     // the glow beside a tower's edge: one dot a cell, half the lattice dot's size, so it carries the same light
     if (!inTower && edge[siteOf(x, y)]) {
-      const o = siteOf(x, y), v = skyGlow(y) * (.75 + .3 * f) * (clear[o] ? .2 : 1)
+      const o = siteOf(x, y), v = SKY_GLOW[y] * (.75 + .3 * f) * (clear[o] ? .2 : 1)
       if (v >= .1 && v > fine[c]) { fine[c] = v; fineTone[c] = v > .42 ? MID : FAINT }
     }
   }
@@ -170,6 +178,7 @@ export function paint(lt: number, w: Wet, look: Look = LOOK) {
     if (((lt + ph) % 2.5) < .5 && bx >= 0 && bx < W && y >= 0 && onPane(bx, y) && !wet[y * W + bx]) { fine[(y + Y0) * COLS + bx] = .95; fineTone[(y + Y0) * COLS + bx] = VALUE }
   }
   frame()
+  for (let i = Y0 * COLS; i < fineTone.length; i++) fineTones[i] = TONE_IDX[fineTone[i]]
 }
 
 const dots = (sites: Pt[], size: number, v: number, tone: Tone): Layer => ({ field: () => v, sites, size, tone })
@@ -182,6 +191,10 @@ function view(crop: Crop) {
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
   const latField: Field = (u, v) => lat[latAt(u, v)] ?? 0, latToneOf = (_: number, u: number, v: number) => TONES[latTone[latAt(u, v)] ?? 0]
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[fineAt(u, v)] ?? 0]
+  if (x0 === 0 && cols === COLS) {
+    latField.cells = { cols: LC, rows: LR, data: lat, tones: latTones }
+    fineField.cells = { cols: COLS, rows: ROWS, data: fine, tones: fineTones }
+  }
   const shift = (sites: Pt[]) => cropSites(crop, sites)
   return (): Layer[] => [
     { field: latField, lattice: K, origin: ORIGIN, toneOf: latToneOf },

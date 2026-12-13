@@ -1,0 +1,2 @@
+visitor: Boards now sit in seven categories (UI KIT, DASHBOARDS, DEVICES, LIVE, PLAY, ART, LAB), each with its own page that shows its cards grouped by board.
+engineering: One category list in src/widgets/categories.ts drives the picker's tabs, the category pages at /<category>/, their static HTML, sitemap entries and breadcrumbs, and a Categories group in the command menu; /live/ and /lab/ keep their pages, so those categories live at /live-data/ and /experiments/ (#724, #725).

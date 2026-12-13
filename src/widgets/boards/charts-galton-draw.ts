@@ -9,8 +9,8 @@ import { knockBoxes, knockSites } from '../../engine/layout'
 import { along, type Label } from '../../engine/charts/marks'
 import { labelLayer } from '../../engine/charts/paint'
 import { TILE, layer, layoutFor } from '../types'
-import { marching, rr } from '../dot-controls'
-import { BALL, BINS, COLS, CX, D, FLOOR, PEG, PEGS, PITCH, RUN, THROAT, binX, expected, type Pt } from './charts-galton-model'
+import { clear, marching, rr } from '../dot-controls'
+import { BALL, BINS, COLS, CX, D, DY, FLOOR, PEG, PEGS, PITCH, ROWS, RUN, THROAT, Y0, binX, expected, type Pt } from './charts-galton-model'
 import type { Scene } from './charts-galton-run'
 
 const T = layoutFor(TILE)
@@ -25,6 +25,7 @@ export const UPPER: [number, number, number, number] = [0, 8, 144, 72], LOWER: [
 
 export interface View extends Scene { p: number; tilt: number; pick: number; focus: { drop: boolean; tilt: boolean; bin: boolean }; clock: number }
 
+const inBox = ([x0, y0, x1, y1]: [number, number, number, number], x: number, y: number, pad: number) => x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad
 const sites = (pts: Pt[], size: number, tone: Tone): Layer => ({ field: () => 1, sites: pts, size, tone })
 /** The hopper: the waiting balls packed in rows of 1 to 5 over the throat (throat first, so it empties from the top). */
 const ROW_H = PITCH * .87
@@ -72,26 +73,48 @@ function underStacks(pts: Pt[], stacked: Pt[]): Pt[] {
   return knockSites(kept, stacked, BALL / 2 + .9)
 }
 
+/**
+ * The count over a bin (the red ball's as it lands, once, else the picked bin's), in the kit's text on whole cells.
+ * It stands a few rows over its pile, but never higher than TAG_TOP, a row of air under the bottom pegs. A pile tall
+ * enough to reach it sits under the count, and the balls behind the count give way (#697).
+ */
+export interface Tag { k: number; n: number; tone: Tone; row: number; box: [number, number, number, number] }
+/** The highest row a count's top may take: the bottom pegs hide card cells down to row 78, then one row of air. */
+export const TAG_TOP = Math.floor(Y0 + (ROWS - 1) * DY + PEG / 2 + .25) + 2
+export function tagOf(v: View): Tag | null {
+  const t = v.flash && v.flash.u < .7 ? { k: v.flash.bin, n: v.flash.n, tone: 'active' as Tone } : v.pick >= 0 ? { k: v.pick, n: v.counts[v.pick], tone: 'value' as Tone } : null
+  if (!t) return null
+  const [w, h] = T.size(String(t.n)), row = Math.max(TAG_TOP, Math.ceil(FLOOR - Math.ceil(Math.max(1, v.counts[t.k]) / COLS) * PITCH - 8))
+  const x0 = Math.round(binX(t.k) - w / 2)
+  return { ...t, row, box: [x0, row, x0 + w - 1, row + h - 1] }
+}
+export const tagLayer = (tag: Tag): Layer => layer(T.text(String(tag.n), binX(tag.k), tag.row, { align: 'center' }), tag.tone)
+/** `pts` without the sites of size `size` that would hide a cell of the count, or touch it from above or below. */
+const clearOfTag = (pts: Pt[], size: number, tag: Tag | null): Pt[] => {
+  if (!tag) return pts
+  const [x0, y0, x1, y1] = tag.box
+  return knockBoxes(pts, [[x0, y0 - 1, x1, y1 + 1]], size / 2 + .3)
+}
+
 export function drawGalton(v: View): Layer[] {
-  const out: Layer[] = [], top = (k: number) => FLOOR - Math.ceil(Math.max(1, v.counts[k]) / COLS) * PITCH - 8
-  // the count over a bin: the red ball's as it lands (once), else the picked bin's
-  const tag = v.flash && v.flash.u < .7 ? { k: v.flash.bin, n: v.flash.n, tone: 'active' as Tone } : v.pick >= 0 ? { k: v.pick, n: v.counts[v.pick], tone: 'value' as Tone } : null
-  const tagBox: [number, number, number, number][] = tag ? [[binX(tag.k) - 6, top(tag.k), binX(tag.k) + 6, top(tag.k) + 6]] : []
+  const out: Layer[] = [], tag = tagOf(v)
   const lit = new Set(v.red?.pegs.map(q => `${q[0]},${q[1]}`))
   out.push(sites(PEGS.filter(q => !lit.has(`${q[0]},${q[1]}`)), PEG, 'idle'), sites(WALL, 2, 'idle'))
   if (v.red) out.push(sites(v.red.pegs, PEG, 'active'))
   // the hopper drains with the run but keeps a reserve, so there is always a next ball to drop and the funnel reads
   out.push(sites(HOPPER.slice(0, Math.min(HOPPER.length, v.waiting + RESERVE)), BALL, 'value'))
   // the curve gives way where the stacks reach it, so it reads as the target over them; the dividers give way to the curve
-  const bell = knockBoxes(underStacks(curve(v.p), v.stacked), tagBox, 2)
-  out.push(sites(FLOOR_DOTS, 1.2, 'mid'), sites(knockSites(dividers(v.p), bell, 1.8), 1.2, 'faint'), sites(bell, 1.5, 'mid'))
-  out.push(sites(v.stacked, BALL, 'value'), sites(v.flying, BALL, 'value'))
-  if (v.red) out.push(sites([v.red.at], BALL, 'active'))
-  if (tag) out.push(layer(T.text(String(tag.n), binX(tag.k), top(tag.k), { align: 'center' }), tag.tone))
+  const bell = knockBoxes(underStacks(curve(v.p), v.stacked), tag ? [tag.box] : [], 2)
+  out.push(sites(FLOOR_DOTS, 1.2, 'mid'), sites(clearOfTag(knockSites(dividers(v.p), bell, 1.8), 1.2, tag), 1.2, 'faint'), sites(bell, 1.5, 'mid'))
+  // balls pass behind the count, and a pile that reaches it stands under it
+  out.push(sites(clearOfTag(v.stacked, BALL, tag), BALL, 'value'), sites(clearOfTag(v.flying, BALL, tag), BALL, 'value'))
+  if (v.red) out.push(sites(clearOfTag([v.red.at], BALL, tag), BALL, 'active'))
+  if (tag) out.push(tagLayer(tag))
   out.push(...readouts(v))
   if (v.focus.drop) out.push(marching(rr(CX - 14, 2, 28, 19, 4), v.clock, 0))
   if (v.focus.tilt) out.push(marching(rr(...GAUGE_RING, 4), v.clock, 0))
-  if (v.focus.bin) out.push(marching(rr(3, 82, 138, 61, 4), v.clock, 0))
+  // the bins' focus ring runs along row 82, so it gives way round a count that stands at the top of a tall pile
+  if (v.focus.bin) out.push(marching(tag ? clear(rr(3, 82, 138, 61, 4), ([x, y]) => !inBox(tag.box, x, y, 2)) : rr(3, 82, 138, 61, 4), v.clock, 0))
   return out
 }
 

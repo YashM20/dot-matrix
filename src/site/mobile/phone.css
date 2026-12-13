@@ -14,6 +14,12 @@
     padding-bottom: var(--tabbar-h)
   }
 
+  /* the home hero card fits the band the scroll padding above leaves between the bars, so when it takes focus it shows
+     whole (#691: at 320 x 256, a 400% zoom, that band is shorter than --card-max) */
+  .home-hero {
+    width: min(100%, 420px, var(--card-max), 100svh - var(--app-top) - var(--tabbar-h) - 2 * var(--space-2))
+  }
+
   /* chrome is not text: no selection, no callout on long press */
   .topbar,
   .tabbar,
@@ -231,23 +237,25 @@
     display: none
   }
 
-  .board-picker .board-groups button,
+  .board-picker .board-groups :is(button, a),
   .board-picker .board-tabs a {
     flex: none;
     scroll-snap-align: start;
     white-space: nowrap
   }
 
-  /* group names: plain text tabs, 44 px tall */
-  .board-picker .board-groups button {
+  /* ALL and the category names (#724): plain text tabs, 44 px tall */
+  .board-picker .board-group-tabs a {
+    justify-content: center;
+    min-width: var(--tap);
     min-height: var(--tap);
     padding: 0 var(--space-2);
     border-bottom: 0;
     font-size: var(--fs-label-12)
   }
 
-  /* the open group: a 1 px rule under its word, not under its padding */
-  .board-picker .board-groups button.selected {
+  /* the open tab: a 1 px rule under its word, not under its padding */
+  .board-picker .board-group-tabs a.selected {
     background: linear-gradient(var(--value), var(--value)) center bottom 9px / calc(100% - 18px) 1px no-repeat
   }
 
@@ -272,8 +280,7 @@
     letter-spacing: var(--track-caps)
   }
 
-  /* ALL leads the group strip and scrolls with it (it used to stick and cover the first group); the edge fades
-     below say there is more */
+  /* BOARDS (the sheet of every board) leads the strip and scrolls with it; the edge fades below say there is more */
   .board-picker .board-groups .board-all {
     margin-right: var(--space-2);
     color: var(--value);

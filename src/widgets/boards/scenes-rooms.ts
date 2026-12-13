@@ -5,8 +5,7 @@
  */
 import { dcos, dsin } from '../../engine/noise/dmath'
 import { normalize, type V3 } from '../../engine/sdf3d/march'
-import { opElongate, opLimitedRepetition } from '../../engine/sdf3d/ops'
-import { sdBox, sdSphere, sdTorus, sdVerticalCapsule } from '../../engine/sdf3d/prims'
+import { sdBox, sdSphere } from '../../engine/sdf3d/prims'
 import type { Box, Scene } from '../../engine/sdf3d/render'
 import type { WidgetPreset } from '../types'
 import { ACCENT, CREDIT_FOG, CREDIT_SHADOW, FLOOR, GROUND, STONE, albedo, camera, caption, footer, pad, phase, scenePlate, tile } from './scenes-kit'
@@ -20,17 +19,67 @@ const K = 2
 // The eye stands at 1.7, a little under the post tops, and looks a touch down, so the sun sits on the horizon, the
 // far post tops show and the sky above is quiet (#254). A shadow ray looks 10 ahead: further back the fog has eaten the penumbra.
 const ROW = 1.6, PACE = .35
-const post = (x: number, y: number, z: number) => sdVerticalCapsule(x, y, z, 2, .13)
-const posts = opLimitedRepetition(post, ROW, 4, 0, 40)
+/** Inlined `opLimitedRepetition(sdVerticalCapsule(2, .13), 1.6, 4, 0, 40)`: exact bit-for-bit match without closures. */
+function posts(x: number, y: number, z: number): number {
+  let ix = Math.round(x / ROW); if (ix < -4) ix = -4; else if (ix > 4) ix = 4
+  let iz = Math.round(z / ROW); if (iz < -40) iz = -40; else if (iz > 40) iz = 40
+  const dx = x - ROW * ix, dz = z - ROW * iz, dy = y < 0 ? y : y > 2 ? y - 2 : 0
+  return Math.sqrt(dx * dx + dy * dy + dz * dz) - .13
+}
+/**
+ * Exact 2D X-Z skip for `posts`: every post is a vertical capsule at `(1.6·ix, [0..2], 1.6·iz)` with radius .13.
+ * A primary ray over `[t0, t1]` can hit only if it passes within `R = .13 + eps·t1 + 1e-6` of some post column
+ * (`|ix| ≤ 4, 0 ≤ iz ≤ 40`). Testing the at most 9 X-columns takes ~9 arithmetic ops instead of 120 march steps.
+ */
+function postsRaySkip(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t0: number, t1: number, eps: number): boolean {
+  const R = .13 + eps * t1 + 1e-6, R2 = R * R
+  const xa = ox + dx * t0, xb = ox + dx * t1
+  const xMin = xa < xb ? xa : xb, xMax = xa < xb ? xb : xa
+  const ix0 = Math.max(-4, Math.ceil((xMin - R) / ROW)), ix1 = Math.min(4, Math.floor((xMax + R) / ROW))
+  if (ix0 > ix1) return true
+  const adx = Math.abs(dx)
+  if (adx < 1e-9) {
+    // ray nearly parallel to Z (middle lane!): only columns within R of ox can ever be hit
+    for (let ix = ix0; ix <= ix1; ix++) {
+      const ex = ox - ix * ROW
+      if (ex * ex <= R2) return false
+    }
+    return true
+  }
+  const invDx = 1 / dx, halfT = R / adx
+  for (let ix = ix0; ix <= ix1; ix++) {
+    const px = ix * ROW, tc = (px - ox) * invDx
+    const ta = tc - halfT > t0 ? tc - halfT : t0, tb = tc + halfT < t1 ? tc + halfT : t1
+    if (ta > tb) continue
+    // check height slab [−R, 2 + R] over [ta, tb]
+    const ya = oy + dy * ta, yb = oy + dy * tb
+    if ((ya > 2 + R && yb > 2 + R) || (ya < -R && yb < -R)) continue
+    const za = oz + dz * ta, zb = oz + dz * tb
+    const zMin = za < zb ? za : zb, zMax = za < zb ? zb : za
+    const iz0 = Math.max(-40, Math.ceil((zMin - R) / ROW)), iz1 = Math.min(40, Math.floor((zMax + R) / ROW))
+    for (let iz = iz0; iz <= iz1; iz++) {
+      // closest approach in XZ on segment [ta, tb] to (px, pz)
+      const pz = iz * ROW, rx = ox - px, rz = oz - pz
+      const den = dx * dx + dz * dz
+      let ts = den > 0 ? -(rx * dx + rz * dz) / den : ta
+      if (ts < ta) ts = ta; else if (ts > tb) ts = tb
+      const ex = rx + dx * ts, ez = rz + dz * ts
+      if (ex * ex + ez * ez <= R2) return false
+    }
+  }
+  return true
+}
 const POSTS_SUN = normalize([0, .07, 1]) as V3
+const POSTS_MAT = (_x: number, _y: number, _z: number, plane: number) => (plane >= 0 ? FLOOR : STONE)
+const POSTS_BOX: Box = [-6.6, 0, -2, 6.6, 2.15, 66]
 export const scPosts: WidgetPreset = {
   id: 'sc-posts', name: 'Posts', label: 'POSTS', ...tile, credit: CREDIT_FOG,
   layers: ctx => {
     const walked = ctx.t * PACE, z = phase(walked, ROW) * ROW
     const plate = scenePlate(K, (r): Scene => ({
-      sd: posts, box: [-6.6, 0, -2, 6.6, 2.15, 66], planes: [GROUND], tmax: 60, steps: 120,
+      sd: posts, box: POSTS_BOX, planes: [GROUND], tmax: 60, steps: 120, raySkip: postsRaySkip,
       cam: camera([.8, 1.7, z], [.8, 1.4, z + 10], 1.9, r), sun: POSTS_SUN, sunDisc: dcos(.065),
-      material: (_x, _y, _z, plane) => (plane >= 0 ? FLOOR : STONE), albedo, shadow: { w: .05, maxt: 10 }, occ: .25,
+      material: POSTS_MAT, albedo, shadow: { w: .05, maxt: 10 }, occ: .25,
       fog: { b: .085, base: [.002, .0025, .003], sun: [.15, .12, .085], height: [.03, 1.4] }, gain: [2.4, 2, 1.5], exposure: 1.6,
     }))
     return [
@@ -47,7 +96,12 @@ export const scPosts: WidgetPreset = {
 // comes from front left, so the shadow falls on the wall behind, sharp where the chain is near the wall and soft
 // further out (Aaltonen's soft shadow). The box spans the swing's reach (about ±.9), and 80 steps reach every surface it holds.
 const R = .21, TUBE = .062, LE = .13, PITCH = 2 * (LE + R - TUBE) + .006, LINKS = 4, PIVOT = 3, WALL_Z = .95
-const link = opElongate((x, y, z) => sdTorus(x, z, y, R, TUBE), 0, LE, 0)
+/** Inlined `opElongate((x, y, z) => sdTorus(x, z, y, R, TUBE), 0, LE, 0)`: exact bit-for-bit match. */
+const link = (x: number, y: number, z: number) => {
+  const ey = y < -LE ? y + LE : y > LE ? y - LE : 0
+  const rx = Math.sqrt(x * x + ey * ey) - R
+  return Math.sqrt(rx * rx + z * z) - TUBE
+}
 // turned against the spin: at t = 0 and 1.3 s every link sits within 45 degrees of facing the eye
 const TURN = -Math.PI / 3, TURN_C = dcos(TURN), TURN_S = dsin(TURN)
 const CHAIN_SUN = normalize([-.72, .5, -.48]) as V3
@@ -78,12 +132,20 @@ export function chainScene(t: number, rows: number): Scene {
   const q: V3 = new Float64Array(3)
   // the chain and the bob read the point in chain space, `q` (`local` fills it)
   const chainQ = () => {
-    // the links near this height only (each link is one PITCH long), the bob below the last
-    const i = Math.min(LINKS - 1, Math.max(0, Math.floor(-q[1] / PITCH)))
-    let d = 1e9
-    for (let n = Math.max(0, i - 1); n <= Math.min(LINKS - 1, i + 1); n++) {
-      const ly = q[1] + (n + .5) * PITCH
-      d = Math.min(d, n % 2 ? link(TURN_C * q[0] + TURN_S * q[2], ly, TURN_C * q[2] - TURN_S * q[0]) : link(q[0], ly, q[2]))
+    const q0 = q[0], q1 = q[1], q2 = q[2]
+    const i = Math.min(LINKS - 1, Math.max(0, Math.floor(-q1 / PITCH)))
+    const n0 = i > 0 ? i - 1 : 0, n1 = i < LINKS - 1 ? i + 1 : LINKS - 1
+    let d = 1e9, tx = 0, tz = 0, turned = false
+    for (let n = n0; n <= n1; n++) {
+      const ly = q1 + (n + .5) * PITCH
+      // exact lower bound: a link lies within HY of its centre along y
+      if (Math.abs(ly) - HY >= d) continue
+      let v: number
+      if (n & 1) {
+        if (!turned) { tx = TURN_C * q0 + TURN_S * q2; tz = TURN_C * q2 - TURN_S * q0; turned = true }
+        v = link(tx, ly, tz)
+      } else v = link(q0, ly, q2)
+      if (v < d) d = v
     }
     return d
   }
@@ -91,8 +153,14 @@ export function chainScene(t: number, rows: number): Scene {
   const chain = (x: number, y: number, z: number) => { local(x, y, z, q); return chainQ() }
   const bob = (x: number, y: number, z: number) => { local(x, y, z, q); return bobQ() }
   const bracket = (x: number, y: number, z: number) => sdBox(x, y - PIVOT - .1, z - .47, .14, .07, .49)
-  // one turn into chain space per read, for the chain and the bob alike
-  const sd = (x: number, y: number, z: number) => { local(x, y, z, q); return Math.min(chainQ(), bobQ(), bracket(x, y, z)) }
+  // one turn into chain space per read, skipping bob / bracket when their exact box lower bound cannot beat `d`
+  const sd = (x: number, y: number, z: number) => {
+    local(x, y, z, q)
+    let d = chainQ()
+    if (Math.abs(q[1] - BOB_Y) - .26 < d) { const b = bobQ(); if (b < d) d = b }
+    if (PIVOT + .03 - y < d && y - (PIVOT + .17) < d) { const br = bracket(x, y, z); if (br < d) d = br }
+    return d
+  }
   return {
     sd, box: [-1, 0, -.6, 1, PIVOT + .2, WALL_Z], bound: [...PARTS.map(([y0, y1]) => swungBox(cs, ss, y0, y1)), BRACKET], planes: [GROUND, [0, 0, -1, WALL_Z]],
     cam: camera([0, 1.6, -4.3], [.15, 1.55, 0], 2.15, rows), sun: CHAIN_SUN, tmax: 14, steps: 80,

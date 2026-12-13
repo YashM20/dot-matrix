@@ -26,7 +26,7 @@ import { all, FILE_RULES, RULES, type Block, type Hit, type Kind, type Severity 
 const ROOT = join(import.meta.dirname, '../..')
 const mdIn = (dir: string) => existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.md')).map(f => `${dir}/${f}`) : []
 const DEFAULT_FILES = [
-  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/widgets/try.ts', 'src/widgets/made.ts', 'src/blog/posts.ts',
+  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/essay/lede.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/widgets/try.ts', 'src/widgets/made.ts', 'src/blog/posts.ts',
   'privacy.html', 'terms.html', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...mdIn('docs/blog'),
 ]
 /** .ts files where every string value in an object literal is visitor text (the blurb tables) */
@@ -34,7 +34,7 @@ const ALL_STRINGS = new Set(['src/widgets/blurbs.ts', 'src/widgets/try.ts', 'src
 /** in other .ts files, only these keys hold visitor text (changelog rows, post deks) */
 const TEXT_KEYS = new Set(['text', 'summary', 'title', 'dek'])
 /** .ts files whose text uses the blog's inline markdown (code spans, bold, links): read like a .md paragraph */
-const MD_STRINGS = new Set(['src/essay/text.ts'])
+const MD_STRINGS = new Set(['src/essay/text.ts', 'src/essay/lede.ts'])
 
 // ---- extraction: every block keeps a map from its collapsed text back to source offsets --------------------------
 /** markup is masked with MASK, which is dropped from the text (unlike whitespace), so offsets stay 1:1 with the source */

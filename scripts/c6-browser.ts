@@ -97,6 +97,9 @@ try {
   const m0 = await evaluate<number[][]>('window.__c6.obs'), mirrorFps = m0.length > 30 ? (m0.length - 31) / ((m0[m0.length - 1][0] - m0[30][0]) / 1000) : 0
   report.mirrorBoardTrackerFps = +mirrorFps.toFixed(1)
   await evaluate('window.scrollTo(0, 0)'); await sleep(300)
+  // INSTRUMENT is in DEVICES (#724), MIRROR in PLAY: its category's tab first, then its chip
+  await evaluate(`document.querySelector('.board-group-tabs [data-category="devices"]')?.click()`)
+  for (let i = 0; i < 20 && !(await rectOf('.board-tabs [data-board="instrument"]')); i++) await sleep(200)
   const tab = await evaluate<Rect | null>(`(() => { const b = document.querySelector('.board-tabs [data-board="instrument"]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height } })()`)
   if (!tab) throw new Error('INSTRUMENT tab not found')
   await click(tab.x + tab.w / 2, tab.y + tab.h / 2)

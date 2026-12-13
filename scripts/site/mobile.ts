@@ -190,7 +190,7 @@ try {
     // like any board since T4b took the widget registry off first load
     // A deferred chunk brings its own static imports (shared chunks named after a module: `text`, `ops`, `posts`, …),
     // so those count too when dist/ is here to read them from
-    const deferred = new RegExp(`^(sampleWorker|blurbs|CommandLayer|Palette|Shell|fuzzy|describe|BoardSheet|Sheet|SkinList|useSwipeDown|home|halftone|mask|Browse|names|catalog|${boardIds.join('|')})-`)
+    const deferred = new RegExp(`^(sampleWorker|blurbs|CommandLayer|Palette|HelpSheet|Shell|fuzzy|describe|BoardSheet|Sheet|SkinList|useSwipeDown|home|halftone|mask|Browse|Category|Slot|useRowLimit|names|catalog|${boardIds.join('|')})-`)
     const extraOf = (files: string[]) => {
       const allowed = staticClosure([...preload, ...files.filter(f => deferred.test(f))])
       return files.filter(f => !preload.has(f) && !deferred.test(f) && !allowed.has(f))
@@ -201,11 +201,12 @@ try {
     let first = await jsFiles(), extra = extraOf(first)
     for (let i = 0; i < 10 && extra.length; i++) { await sleep(300); first = await jsFiles(); extra = extraOf(first) }
     check('first load fetches only the entry and its static imports', extra.length === 0, `${first.length} JS files${extra.length ? `; lazy: ${extra.join(', ')}` : ''}`)
-    await js(`document.querySelector('.board-tabs [data-board="${boardIds[2]}"]').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))`)
-    await js(`document.querySelector('.board-tabs [data-board="${boardIds[2]}"]').dispatchEvent(new PointerEvent('pointerenter'))`)
+    // ALL shows the category row only (#724): hovering a category tab prefetches the category page's chunk
+    await js(`document.querySelector('.board-group-tabs [data-category="dashboards"]').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))`)
+    await js(`document.querySelector('.board-group-tabs [data-category="dashboards"]').dispatchEvent(new PointerEvent('pointerenter'))`)
     await sleep(1500)
     const after = await jsFiles()
-    check(`hovering the ${boardIds[2]} tab prefetches its chunk`, after.some(f => f.startsWith(`${boardIds[2]}-`)), after.filter(f => !first.includes(f)).join(', '))
+    check('hovering the DASHBOARDS tab prefetches the category page\'s chunk', after.some(f => f.startsWith('Category-')), after.filter(f => !first.includes(f)).join(', '))
     // deep links
     await cdp('Page.navigate', { url: `${base}light/` })
     check('/light/ opens the light board', await waitFor(`document.querySelector('.board-tabs .selected')?.textContent === 'LIGHT' && ${boardReady}`))
@@ -215,6 +216,9 @@ try {
     await cdp('Page.navigate', { url: `${base}?board=mosaic&worker=1` })
     await waitFor(boardReady)
     check('?board=mosaic moves the address bar to /mosaic/ and keeps other params', await js(`location.pathname === '/mosaic/' && location.search === '?worker=1'`), await js('location.href'))
+    // the chip row lists the open category's boards (#724): CINEMA is in ART, and CI renders only its OG image
+    await js(`document.querySelector('.board-group-tabs [data-category="art"]').click()`)
+    await waitFor(`!!document.querySelector('.board-tabs [data-board="cinema"]')`)
     await js(`[...document.querySelectorAll('.board-tabs a')].find(b => b.textContent === 'CINEMA').click()`)
     check('picking a board updates path, title and og:image', await waitFor(`location.pathname === '/cinema/' && document.title === ${title('cinema')} && !!${metaIs('og:image')}?.endsWith('/og/cinema.png')`), await js(`location.pathname + ' | ' + document.title`))
     const og = await fetch(`${base}og/cinema.png`)
