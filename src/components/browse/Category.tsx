@@ -16,7 +16,8 @@ import { inPlace } from '../../site/inPlace'
 import { NextIcon } from '../icons'
 import { ROWS } from './data'
 import { useWindow } from './useWindow'
-import { Slot, useRowLimit } from './Slot'
+import { Slot } from './Slot'
+import { useRowLimit } from './useRowLimit'
 import './Browse.css'
 import './Category.css'
 
@@ -33,10 +34,10 @@ export interface CategoryProps {
 export function Category({ id, onBoard, onOpen, cardPath }: CategoryProps) {
   const c = categoryById(id)
   // each board's cards, and where its first sits in the page's order (the row batches count across sections)
-  const sections = useMemo(() => {
-    let start = 0
-    return (c?.boards ?? []).map(board => { const rows = ROWS.filter(r => r.board === board), s = { board, rows, start }; start += rows.length; return s })
-  }, [c])
+  const sections = useMemo(() => (c?.boards ?? []).reduce<{ board: string; rows: typeof ROWS; start: number }[]>((out, board) => {
+    const last = out.at(-1)
+    return [...out, { board, rows: ROWS.filter(r => r.board === board), start: last ? last.start + last.rows.length : 0 }]
+  }, []), [c])
   const total = sections.reduce((n, s) => n + s.rows.length, 0)
   const ids = useId(), titleId = `${ids}t`
   const b = useBlurbs()

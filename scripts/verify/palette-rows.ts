@@ -61,10 +61,10 @@ export function paletteRowChecks(assert: Assert) {
   const weakRows = byGroup(rank(items, 'dash', 60)).filter(r => r.section === WEAK).map(r => r.item.id)
   assert('palette rows: "dash" puts the boards matched by scattered letters under More matches', ['b:world', 'b:audio', 'b:henry3', 'b:charts'].every(id => weakRows.includes(id)), weakRows.slice(0, 8).join(', '))
   // #724: every category is a row of its own under Categories, by its label, opening its page
-  const cats = rows.filter(r => r.group === 'Category'), heads = byGroup(rank(items, 'lab', 60))
+  const cats = rows.filter(r => r.group === 'Category'), labRows = byGroup(rank(items, 'lab', 60))
   assert('palette rows: each category is one row under Categories, named by its label, with its line', categories.every(c => cats.some(r => r.id === `k:${c.id}` && r.text === c.label && r.blurb === c.blurb)) && PALETTE_GROUP_HEAD.Category === 'Categories',
     cats.map(r => r.text).join(', '))
-  assert('palette rows: "lab" finds the LAB category first', heads[0]?.item.id === 'k:experiments', heads.slice(0, 3).map(r => r.item.id).join(', '))
+  assert('palette rows: "lab" finds the LAB category first', labRows[0]?.item.id === 'k:experiments', labRows.slice(0, 3).map(r => r.item.id).join(', '))
   const found = rank(items, 'deerflow', 60)[0]?.item
   assert('palette rows: a board is still found by its internal title (search unchanged)', found?.id === 'b:deerflow12', found?.id ?? 'nothing')
 }

@@ -4,7 +4,7 @@
  */
 import { SKINS as SKIN_INFO, SKIN_NAMES } from '../../engine/display/names'
 import { boardLabel, boardManifest, boardMeta } from '../../widgets/manifest'
-import { categories, categoryOf } from '../../widgets/categories'
+import { categories } from '../../widgets/categories'
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
 import { MODE_LINES, PLACES, isMode, placeOpen } from '../../site/views'
@@ -110,10 +110,10 @@ const getStaticBoards = (): PaletteItem[] => {
   // board named by the query still leads (DASHBOARD before DASHBOARDS for "dash")
   const cats: PaletteItem[] = categories.map(c => ({ id: `k:${c.id}`, group: 'Category' as const, text: c.label, blurb: c.blurb, keywords: `${c.id} category`,
     meta: `${c.boards.length} boards`, boost: 30, run: a => a.openCategory(c.id) }))
-  staticBoards = [...cats, ...boardManifest.map(m => {
+  staticBoards = [...cats, ...boardManifest.map((m): PaletteItem => {
     const names = onBoard.get(m.id)
-    // one name, the one visitors see; the internal title stays searchable but is never shown (#682); its category is a keyword
-    return { id: `b:${m.id}`, group: 'Board' as const, text: boardLabel(m.id), board: m.id, alias: m.title, keywords: `${m.id} ${categoryOf(m.id).label.toLowerCase()} ${names?.join(' ') ?? ''}`, meta: names ? `${names.length} card${names.length === 1 ? '' : 's'}` : undefined, boost: 40, run: a => a.openBoard(m.id) }
+    // one name, the one visitors see; the internal title stays searchable but is never shown (#682)
+    return { id: `b:${m.id}`, group: 'Board' as const, text: boardLabel(m.id), board: m.id, alias: m.title, keywords: `${m.id} ${names?.join(' ') ?? ''}`, meta: names ? `${names.length} card${names.length === 1 ? '' : 's'}` : undefined, boost: 40, run: a => a.openBoard(m.id) }
   })]
   return staticBoards
 }

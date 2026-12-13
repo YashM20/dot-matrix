@@ -3,7 +3,7 @@
  * is a square placeholder and the card's row; the card itself mounts only while the slot is near the screen
  * (`./useWindow.ts`), through the same `DotWidget` and `CardRow` the boards use, so the actions behave the same.
  */
-import { memo, startTransition, Suspense, use, useEffect, useState, type MouseEvent } from 'react'
+import { memo, Suspense, use, type MouseEvent } from 'react'
 import { DotWidget } from '../DotWidget'
 import { CardRow } from '../CardRow'
 import { LoadBoundary, LoadFailed } from '../LoadBoundary'
@@ -22,23 +22,6 @@ const Failed = () => <LoadFailed what="This card" className="dot-card browse-gho
 function Card({ row, tick }: { row: Row; tick: number }) {
   const preset = use(loadBoard(row.board)).items.find(p => p.id === row.slug)
   return preset ? <DotWidget type={preset.id} preset={preset} tick={preset.clock ? tick : undefined} enter={ENTER} /> : <Ghost />
-}
-
-/** Slots whose row (CardRow) is built with the first render: more than any screen shows above the fold. */
-const FIRST = 24
-/** Rows added per batch after that, one transition each, until every slot has its row. */
-const STEP = 24
-/** How many slots have their row so far: `FIRST`, then `STEP` more after each commit until `total`. A transition
- * yields to the browser while it renders, and the next batch waits for a new task, so no batch blocks input for long.
- * `raise(n)`: the first `n` get their row in the next render (SHOW MORE's page, so focus has a row to land in). */
-export function useRowLimit(total: number) {
-  const [limit, setLimit] = useState(FIRST)
-  useEffect(() => {
-    if (limit >= total) return
-    const id = window.setTimeout(() => startTransition(() => setLimit(l => l + STEP)), 0)
-    return () => window.clearTimeout(id)
-  }, [limit, total])
-  return [limit, (n: number) => setLimit(l => Math.max(l, n))] as const
 }
 
 interface SlotProps {

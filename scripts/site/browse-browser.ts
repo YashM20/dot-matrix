@@ -144,7 +144,7 @@ try {
   await p.waitFor(`document.querySelectorAll('.browse-item > .dot-card:not(.browse-ghost)').length > 2`, 20000); await sleep(1500)
   const head = await p.js<{ tabs: string[]; title: string; canonical: string; lab: boolean; chip: string | null; first: string[]; day: string }>(`({ tabs: [...document.querySelectorAll('.view-tabs [role=tab]')].map(t => t.textContent), title: document.title,
     canonical: document.querySelector('link[rel=canonical]')?.href ?? '', lab: !!document.querySelector('.topbar a[href="/lab/"]'),
-    chip: document.querySelector('.board-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null, first: [...document.querySelectorAll('.browse-item')].slice(0, ${FEATURED.length}).map(li => li.dataset.slot),
+    chip: document.querySelector('.board-group-tabs [data-board="all"]')?.getAttribute('aria-current') ?? null, first: [...document.querySelectorAll('.browse-item')].slice(0, ${FEATURED.length}).map(li => li.dataset.slot),
     day: document.querySelector('.browse-grid')?.dataset.day ?? '' })`)
   assert('browse: the header has EXPLORE, selected here, and no BROWSE, MAKE or LAB', head.tabs.includes('EXPLORE') && !head.tabs.includes('BROWSE') && !head.tabs.includes('MAKE') && !head.lab
     && await p.js<boolean>(`document.querySelector('#tab-EXPLORE')?.getAttribute('aria-selected') === 'true'`), head.tabs.join(' '))
@@ -153,13 +153,14 @@ try {
   assert('browse: the ALL chip is the current page and ALL opens on the order of the day', head.chip === 'page' && Math.abs(day - dayNumber(new Date())) <= 1 && head.first.join() === want.join(),
     `${head.chip} | day ${head.day} | ${head.first.join()} (want ${want.join()})`)
   assert('browse: / keeps the site title and its own canonical', /^Matrix/i.test(head.title) && new URL(head.canonical).pathname === '/', `${head.title} | ${head.canonical}`)
-  // board and view navigation are real links (#540): each chip and view tab carries its page's URL for crawlers and new tabs
-  const links = await p.js<{ chips: number; bad: string[]; tabs: string[] }>(`(() => {
-    const chips = [...document.querySelectorAll('.board-tabs a[data-board]')], path = a => new URL(a.href, location.href).pathname
-    return { chips: chips.length, bad: chips.filter(a => path(a) !== (a.dataset.board === 'all' ? '/' : '/' + a.dataset.board + '/')).map(a => a.dataset.board),
-      tabs: [...document.querySelectorAll('.view-tabs a[role=tab]')].map(a => a.textContent + ' ' + path(a)) } })()`)
-  assert('browse: every board chip is a link to its board page (ALL to /), and the view tabs link their views (#540)',
-    links.chips > 2 && !links.bad.length && links.tabs.includes('EXPLORE /') && links.tabs.includes('ABOUT /about/'), JSON.stringify(links))
+  // picker and view navigation are real links (#540): ALL and each category tab (#724) carry their page's URL for
+  // crawlers and new tabs; ALL has no boards row
+  const links = await p.js<{ chips: number; bad: string[]; rows: number; tabs: string[] }>(`(() => {
+    const chips = [...document.querySelectorAll('.board-group-tabs a[role=tab]')], path = a => new URL(a.href, location.href).pathname
+    return { chips: chips.length, bad: chips.filter(a => path(a) !== (a.dataset.board === 'all' ? '/' : '/' + a.dataset.category + '/')).map(a => a.textContent),
+      rows: document.querySelectorAll('.board-picker .board-tabs').length, tabs: [...document.querySelectorAll('.view-tabs a[role=tab]')].map(a => a.textContent + ' ' + path(a)) } })()`)
+  assert('browse: ALL and every category tab link their page (ALL to /), ALL shows no boards row, and the view tabs link their views (#540, #724)',
+    links.chips === 8 && !links.bad.length && links.rows === 0 && links.tabs.includes('EXPLORE /') && links.tabs.includes('ABOUT /about/'), JSON.stringify(links))
   // paging (#691): one page of whole rows, SHOW MORE under it with the count, the footer a few screens down
   const first = await paged(p), page = Math.min(ALL, pageSize(first.cols))
   assert(`browse: ALL opens on one page (${page} cards at ${first.cols} columns) and counts all ${ALL}`, first.n === page && first.n % first.cols === 0 && (await count(p)) === `${ALL} cards`, `${first.n} listed, ${await count(p)}`)
