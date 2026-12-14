@@ -187,10 +187,11 @@ try {
     // and the phone sheets it warms (the board sheet, the sheet itself, the display list); the home's hero card and
     // live number band (T2: the `home` chunk and the halftone it draws with), mounted once the page is idle; and ALL
     // (#315: its `Browse` chunk and its card names) with the board chunks of the cards it mounts on screen, which load
-    // like any board since T4b took the widget registry off first load
+    // like any board since T4b took the widget registry off first load; and the TRENDING list (#742: `trendingLoad`),
+    // read once the page has settled and gone idle, which on a slow runner can land inside this window
     // A deferred chunk brings its own static imports (shared chunks named after a module: `text`, `ops`, `posts`, …),
     // so those count too when dist/ is here to read them from
-    const deferred = new RegExp(`^(sampleWorker|blurbs|CommandLayer|Palette|HelpSheet|Shell|fuzzy|describe|BoardSheet|Sheet|SkinList|useSwipeDown|home|halftone|mask|Browse|Category|Slot|useRowLimit|names|catalog|${boardIds.join('|')})-`)
+    const deferred = new RegExp(`^(sampleWorker|blurbs|CommandLayer|Palette|HelpSheet|Shell|fuzzy|describe|BoardSheet|Sheet|SkinList|useSwipeDown|home|halftone|mask|Browse|Category|Slot|useRowLimit|names|catalog|trendingLoad|${boardIds.join('|')})-`)
     const extraOf = (files: string[]) => {
       const allowed = staticClosure([...preload, ...files.filter(f => deferred.test(f))])
       return files.filter(f => !preload.has(f) && !deferred.test(f) && !allowed.has(f))
