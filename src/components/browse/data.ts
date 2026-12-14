@@ -5,7 +5,9 @@
  * (`?in=<board>&tag=<tag>&q=<words>`, `BROWSE_PARAMS`), and the query is hostile input: a board must be a real
  * id (aliases resolve), a tag must be one the cards carry, the words are stripped of control characters and capped.
  * A card's NEW or UPDATED tag (#498, src/widgets/fresh.ts) joins its tags, so `?tag=new` and `?tag=updated` filter by
- * it and the TAG menu lists both first. Pure and DOM-free.
+ * it and the TAG menu lists both first. TRENDING (#690, src/site/trending.ts) is live, so it isn't in a row's tags: the
+ * view passes the current list to `matches` and `tagOptions`, `?tag=trending` filters by it, and the menu lists it
+ * after NEW and UPDATED while the list holds a card. Pure and DOM-free.
  */
 import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
@@ -23,6 +25,8 @@ const TAG_MIN = 3
 
 /** The tag filters for NEW and UPDATED cards: first in the TAG menu, listed while any card carries them. */
 const FRESH: readonly string[] = ['new', 'updated']
+/** The live tag filter (#690): every card on the trending list, whatever tag it shows. */
+export const TRENDING = 'trending'
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
 
 /** One row per card, its NEW or UPDATED tag taken at release floor `since` (the build's by default; the checks pass others). */
@@ -76,9 +80,16 @@ export function tagMenu(rows: readonly Row[]): (readonly [tag: string, count: nu
   ]
 }
 export const TAG_OPTIONS: readonly (readonly [tag: string, count: number])[] = tagMenu(ROWS)
+/** The TAG menu with TRENDING after NEW and UPDATED while `trending` (the live list) holds a card. */
+export function tagOptions(trending: readonly string[], options = TAG_OPTIONS): readonly (readonly [tag: string, count: number])[] {
+  if (!trending.length) return options
+  const at = options.findIndex(([t]) => !FRESH.includes(t))
+  const i = at < 0 ? options.length : at
+  return [...options.slice(0, i), [TRENDING, trending.length] as const, ...options.slice(i)]
+}
 export const tagCountOf = (t: string) => tagCount.get(t) ?? 0
-/** How the TAG menu names a tag: NEW and UPDATED as the cards show them, the rest as they are. */
-export const tagLabel = (t: string) => (FRESH.includes(t) ? t.toUpperCase() : t)
+/** How the TAG menu names a tag: NEW, UPDATED and TRENDING as the cards show them, the rest as they are. */
+export const tagLabel = (t: string) => (FRESH.includes(t) || t === TRENDING ? t.toUpperCase() : t)
 
 /** Search text as typed: control characters become spaces, runs of space collapse, capped at `MAX_QUERY`. */
 export const cleanQuery = (s: string) => [...s].map(c => { const n = c.charCodeAt(0); return n < 32 || (n >= 127 && n < 160) ? ' ' : c }).join('').replace(/\s+/g, ' ').trimStart().slice(0, MAX_QUERY)
@@ -88,7 +99,7 @@ export function readFilters(search: string): Filters {
   let p: URLSearchParams
   try { p = new URLSearchParams(search) } catch { return { board: '', tag: '', q: '' } }
   const board = resolveBoardId((p.get('in') ?? '').trim().toLowerCase()), tag = (p.get('tag') ?? '').trim().toLowerCase()
-  return { board: boardIds.includes(board) ? board : '', tag: tagCount.has(tag) ? tag : '', q: cleanQuery(p.get('q') ?? '').trim() }
+  return { board: boardIds.includes(board) ? board : '', tag: tagCount.has(tag) || tag === TRENDING ? tag : '', q: cleanQuery(p.get('q') ?? '').trim() }
 }
 
 /** `search` with the filters written in (empty ones removed) and every other param kept: `?…`, or '' when none is left. */
@@ -99,9 +110,10 @@ export function writeFilters(f: Filters, search: string): string {
   return s ? `?${s}` : ''
 }
 
-/** True when the row passes every filter; every search word must appear somewhere in its search text. */
-export function matches(r: Row, f: Filters): boolean {
+/** True when the row passes every filter; every search word must appear somewhere in its search text. `trending`: the
+ * live list, for `?tag=trending`. */
+export function matches(r: Row, f: Filters, trending: readonly string[] = []): boolean {
   if (f.board && r.board !== f.board) return false
-  if (f.tag && !r.tags.includes(f.tag)) return false
+  if (f.tag && !(f.tag === TRENDING ? trending.includes(r.slug) : r.tags.includes(f.tag))) return false
   return fold(f.q).split(' ').every(w => !w || hayOf(r).includes(w))
 }

@@ -23,7 +23,7 @@ export function world(env: Record<string, string> = {}): World {
   return { d, store, clock, botty, advance: h => { clock.t += h * 36e5 } }
 }
 
-export const PATHS: Record<Route, string> = { like: '/api/like', visit: '/api/visit', forget: '/api/forget', widgets: '/api/likes/widgets', program: '/api/likes/p/', cron: '/api/likes/cron' }
+export const PATHS: Record<Route, string> = { like: '/api/like', visit: '/api/visit', forget: '/api/forget', widgets: '/api/likes/widgets', program: '/api/likes/p/', trending: '/api/likes/trending', cron: '/api/likes/cron' }
 
 export interface Opts { method?: string; body?: unknown; raw?: string; headers?: Record<string, string>; ip?: string; cookie?: string; path?: string }
 

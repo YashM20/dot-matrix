@@ -4,7 +4,7 @@
  * released on every like, on uncached count reads and by the daily job. A visitor never learns a like was flagged.
  */
 import type { Limits, LikesConfig } from './config.js'
-import { active, decode, encode, HOLD, K, member, moveTotals, ONCE_KEEP_S, RESTORE_S, splitMember, WEIGHT, type Entry, type Tier } from './ledger.js'
+import { active, decode, encode, HOLD, K, member, moveTotals, ONCE_KEEP_S, RESTORE_S, splitMember, trendOp, WEIGHT, type Entry, type Status, type Tier } from './ledger.js'
 import { hashOf, int, str, type Cmd, type Guard, type LikeStore, type Op, type Tx } from './store.js'
 
 export interface Site {
@@ -84,6 +84,11 @@ export async function like(d: Deps, a: LikeArgs, retry = true): Promise<Outcome>
 
   const m = member(a.item, field), pend = (x: Entry | null) => x?.s === 'p' || x?.s === 'b'
   ops.push({ o: 'hset', key: ledger, field, value: encode(to) }, ...moveTotals(a.item, to.t, entry?.s ?? null, to.s))
+  // TRENDING (#690): a like into pending or counted adds to today, an unlike of one takes from today; a burst or flagged
+  // like never counts there
+  const trends = (x: Status | undefined) => x === 'p' || x === 'c'
+  const trend = a.on ? trends(to.s) && trendOp(a.item, s, 1) : trends(entry?.s) && trendOp(a.item, s, -1)
+  if (trend) ops.push(trend)
   if (pend(to)) ops.push({ o: 'zadd', key: K.pending, score: to.at + HOLD[to.t], member: m })
   else if (pend(entry)) ops.push({ o: 'zrem', key: K.pending, member: m })
   if (fresh) {
@@ -158,23 +163,25 @@ export async function mayIssue(d: Deps, net: string): Promise<'ok' | 'limit' | '
 
 export const isRevoked = async (d: Deps, voterField: string) => int((await d.store.read([['SISMEMBER', K.revoked, voterField]]))[0]) === 1
 
-/** A count read: one pipeline (budget, due likes, the data, the budget charge); releases due likes after. */
-async function countRead(d: Deps, data: Cmd): Promise<unknown | 'paused'> {
+/** A count read: one pipeline (budget, due likes, the data, the budget charge); releases due likes after. Returns
+ * the data commands' replies in order. */
+export async function countRead(d: Deps, data: Cmd[]): Promise<unknown[] | 'paused'> {
   const s = sec(d), today = Math.floor(s / 86400), L = d.cfg.limits
   if (d.memo.read === today) return 'paused'
-  const reads: Cmd[] = [['GET', K.budget(s)], ['ZRANGEBYSCORE', K.pending, '-inf', s, 'LIMIT', 0, RELEASE_PER_REQUEST], data]
+  const reads: Cmd[] = [['GET', K.budget(s)], ['ZRANGEBYSCORE', K.pending, '-inf', s, 'LIMIT', 0, RELEASE_PER_REQUEST], ...data]
   // the day's key gets its expiry from the next commit (a like, a release or the daily job)
-  const [budget, due, value] = await d.store.read([...reads, ['INCRBY', K.budget(s), reads.length + 1]])
+  const [budget, due, ...values] = await d.store.read([...reads, ['INCRBY', K.budget(s), reads.length + 1]])
   if (int(budget) >= L.hard) d.memo.read = today
   const dueList = (Array.isArray(due) ? due : []).map(String)
   if (dueList.length && int(budget) < L.budget) await release(d, dueList).catch(() => 0)
-  return value
+  return values.slice(0, data.length)
 }
 
 /** Every widget's public count, `{ uid: n }`. */
 export async function widgetCounts(d: Deps): Promise<Record<string, number> | 'paused'> {
-  const v = await countRead(d, ['HGETALL', K.pub])
-  if (v === 'paused') return v
+  const r = await countRead(d, [['HGETALL', K.pub]])
+  if (r === 'paused') return r
+  const v = r[0]
   const out: Record<string, number> = {}
   for (const [item, n] of Object.entries(hashOf(v))) if (item.startsWith('w:') && int(n) > 0) out[item.slice(2)] = int(n)
   return out
@@ -182,8 +189,8 @@ export async function widgetCounts(d: Deps): Promise<Record<string, number> | 'p
 
 /** One program's public count. */
 export async function programCount(d: Deps, hex: string): Promise<number | 'paused'> {
-  const v = await countRead(d, ['HGET', K.totals(`p:${hex}`), 'w'])
-  return v === 'paused' ? v : Math.floor((int(v) + 2) / 4)
+  const r = await countRead(d, [['HGET', K.totals(`p:${hex}`), 'w']])
+  return r === 'paused' ? r : Math.floor((int(r[0]) + 2) / 4)
 }
 
 /** The daily job: release every due like, drop Once records past 30 days, expire and cap program keys. */

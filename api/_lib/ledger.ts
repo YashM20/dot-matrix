@@ -7,6 +7,10 @@
  * The totals `lk:c:<item>` hold `w` (counted weight in quarters, so the maths stays in integers), `raw` (counted
  * likes), `pend` and `flag`. The public count is round(w / 4): `lk:pub` (widgets, one hash for one read) or the
  * program index `lk:idx:p`.
+ * TRENDING (#690): `lk:t:<UTC day>` holds each widget's likes that day (`w:<uid>` → n). A like into pending or
+ * counted adds 1 to today's hash, an unlike of one takes 1 from today's (never below 0), and each day's hash expires
+ * `TREND_KEEP_DAYS` after its day starts. It only changes inside a like's commit, past every limit there, so a day holds
+ * at most the site cap's likes over the fixed widget list.
  */
 import type { Op } from './store.js'
 
@@ -44,7 +48,13 @@ export const K = {
   voter: (voter: string) => `lk:v:${voter}`,
   idem: (who: string, key: string) => `lk:idem:${who}:${key}`,
   rate: (name: string, ...parts: (string | number)[]) => `lk:rl:${name}:${parts.join(':')}`,
+  trend: (d: number) => `lk:t:${d}`,
 }
+/** TRENDING (#690): the window in UTC days (today and the 6 before it), and how long a day's hash is kept. */
+export const TREND_DAYS = 7, TREND_KEEP_DAYS = 9
+/** The op that adds `by` (1 or -1) to `item`'s likes today; null for a program (TRENDING is cards only). */
+export const trendOp = (item: string, s: number, by: 1 | -1): Op | null =>
+  item.startsWith('w:') ? { o: 'tally', key: K.trend(day(s)), field: item, by, at: (day(s) + TREND_KEEP_DAYS) * 86400 } : null
 /** A pending-set member: the item and the ledger field. */
 export const member = (item: string, who: string) => `${item}|${who}`
 export const splitMember = (m: string): [string, string] | null => { const i = m.indexOf('|'); return i > 0 ? [m.slice(0, i), m.slice(i + 1)] : null }

@@ -1,0 +1,2 @@
+visitor: The week's most liked cards now carry a TRENDING tag beside NEW and UPDATED, and the TAG filter on ALL can show just those.
+engineering: A card like also counts toward a per-day bucket (UTC day, kept 9 days, inside the like's own capped commit), GET /api/likes/trending answers the top 4 cards with at least 3 likes over 7 days from a 10 minute CDN cache, and the site reads it once the page is idle and keeps the last list in localStorage (#690).

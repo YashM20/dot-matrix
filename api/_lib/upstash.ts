@@ -45,6 +45,9 @@ for i = ng + 1, ng + no do
     local n = math.floor((tonumber(c('HGET', k, 'w') or '0') + 2) / 4)
     local t = KEYS[tonumber(x)]
     if z == '1' then c('ZADD', t, n, y) elseif n > 0 then c('HSET', t, y, n) else c('HDEL', t, y) end
+  elseif o == 'tally' then
+    local n = c('HINCRBY', k, x, y)
+    if n <= 0 then c('HDEL', k, x) elseif n == tonumber(y) then c('EXPIREAT', k, z) end
   end
 end
 spend()
@@ -69,6 +72,7 @@ export function evalArgs(tx: Tx): (string | number)[] {
       case 'setex': return slot('setex', o.key, o.value, o.ttl)
       case 'del': return slot('del', o.key)
       case 'pub': return slot('pub', o.totals, k(o.target), o.member, o.zset ? 1 : 0)
+      case 'tally': return slot('tally', o.key, o.field, o.by, o.at)
     }
   }
   const entries = [...tx.guards.map(guard), ...tx.ops.map(op)].flat()

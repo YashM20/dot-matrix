@@ -26,6 +26,8 @@
  * then captures the viewport (#74), e.g. `/widget/sq-lines/@1280@dark@xray-dot`.
  * `help` opens the `?` help sheet from the dock's help button (the viewport) and `pro` turns Pro mode on before the page
  * loads (`localStorage['dot480:pro']`, src/site/pro.ts; off otherwise), e.g. `/@390@light@help@pro` (#35).
+ * `trending` keeps a TRENDING list (`TREND_SEED`) as a visit would (`localStorage['dot480:trending']`, src/site/trending.ts;
+ * cleared otherwise), so the CI build, which has no likes API, shows the tag, e.g. `/@1280@dark@trending` (#690).
  * `q=<word>` (letters and digits) types the word into the open palette, e.g. `/@1280@dark@palette@q=new` (#498), or
  * with no palette into the card page's word field, e.g. `/widget/kt-crowd/@390@dark@q=GOAL` (#460).
  * `log` follows ABOUT's CHANGELOG jump link and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
@@ -55,7 +57,9 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log', 'trending'] as const
+/** `trending`: the cards it tags, ALL's opening cards and the timer (none of them NEW or UPDATED). */
+const TREND_SEED = ['music', 'level-03', 'afterlight', 'timer']
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
 const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
@@ -237,6 +241,7 @@ try {
         await page.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme: it.scheme, accent: it.accent }))})`).catch(() => {})
         await page.setFlags(shotFlags(it.opts)).catch(() => {})
         await page.js(it.opts.includes('pro') ? `localStorage.setItem('dot480:pro', 'on')` : `localStorage.removeItem('dot480:pro')`).catch(() => {})
+        await page.js(it.opts.includes('trending') ? `localStorage.setItem('dot480:trending', JSON.stringify({ at: Date.now(), t: ${JSON.stringify(TREND_SEED)} }))` : `localStorage.removeItem('dot480:trending')`).catch(() => {})
         await page.js('window.__shotOld = 1').catch(() => {})
         if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })
         await page.cdp('Page.navigate', { url: new URL(it.route.slice(1), server.url).href })

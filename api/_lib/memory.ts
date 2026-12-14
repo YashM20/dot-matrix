@@ -49,6 +49,7 @@ export class MemoryStore implements LikeStore {
       case 'DEL': { const had = this.get(a[0]) ? 1 : 0; this.data.delete(a[0]); return had }
       case 'TTL': { const s = this.get(a[0]); return !s ? -2 : s.exp === undefined ? -1 : Math.ceil((s.exp - this.now()) / 1000) }
       case 'EXPIRE': { const s = this.get(a[0]); if (!s) return 0; s.exp = this.now() + Number(a[1]) * 1000; return 1 }
+      case 'EXPIREAT': { const s = this.get(a[0]); if (!s) return 0; s.exp = Number(a[1]) * 1000; return 1 }
       case 'SET': {
         const nx = a.includes('NX'), ex = a.indexOf('EX')
         if (nx && this.get(a[0])) return null
@@ -122,6 +123,12 @@ export class MemoryStore implements LikeStore {
           if (op.zset) r(['ZADD', op.target, n, op.member])
           else if (n > 0) r(['HSET', op.target, op.member, n])
           else r(['HDEL', op.target, op.member])
+          break
+        }
+        case 'tally': {
+          const n = Number(r(['HINCRBY', op.key, op.field, op.by]))
+          if (n <= 0) r(['HDEL', op.key, op.field])
+          else if (n === op.by) r(['EXPIREAT', op.key, op.at])
           break
         }
       }

@@ -14,7 +14,11 @@ export type Guard =
   | { g: 'cap'; key: string; max: number }
   | { g: 'absent'; key: string }
 
-/** An op. `ttl` in seconds. `pub` rewrites an item's public count (round(weight / 4)) from its totals hash. */
+/**
+ * An op. `ttl` in seconds. `pub` rewrites an item's public count (round(weight / 4)) from its totals hash. `tally` adds
+ * `by` to a hash field and drops the field at 0 or below, so it never goes negative; a field it creates sets the
+ * key to expire at `at` (Unix seconds).
+ */
 export type Op =
   | { o: 'incr'; key: string; ttl: number }
   | { o: 'hincr'; key: string; field: string; by: number }
@@ -27,6 +31,7 @@ export type Op =
   | { o: 'setex'; key: string; value: string; ttl: number }
   | { o: 'del'; key: string }
   | { o: 'pub'; totals: string; target: string; member: string; zset?: boolean }
+  | { o: 'tally'; key: string; field: string; by: number; at: number }
 
 export interface Tx {
   guards: Guard[]

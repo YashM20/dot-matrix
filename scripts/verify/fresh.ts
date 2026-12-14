@@ -6,14 +6,18 @@
  *  - at the build floor a card listed only under an older release has no tag; the current release lists its new
  *    cards under ADDED, and each is NEW;
  *  - ALL lists NEW and UPDATED first in its TAG menu and takes `?tag=new` from the address; UPDATED is listed exactly
- *    while a card at the floor is UPDATED (#524).
+ *    while a card at the floor is UPDATED (#524);
+ *  - TRENDING (#690): one tag per card in the order NEW, UPDATED, TRENDING; ALL filters `?tag=trending` by the live list
+ *    and lists it after NEW and UPDATED only while the list holds a card; a kept list is dropped when broken, too old
+ *    or from the future, and never holds more than 4 cards.
  * Run alone: `pnpm exec tsx scripts/verify/fresh.ts`.
  */
 import { readFileSync } from 'node:fs'
 import { releases } from '../../src/changelog'
 import { catalog } from '../../src/widgets/catalog'
-import { addedIn, cardTag, compareVersions, taggedSlugs, tagSince, updatedIn } from '../../src/widgets/fresh'
-import { ROWS, TAG_OPTIONS, readFilters, rowsAt, tagMenu } from '../../src/components/browse/data'
+import { addedIn, cardTag, compareVersions, shownTag, taggedSlugs, tagSince, updatedIn } from '../../src/widgets/fresh'
+import { MAX_AGE_MS, parseTrending } from '../../src/site/trending'
+import { ROWS, TAG_OPTIONS, matches, readFilters, rowsAt, tagLabel, tagMenu, tagOptions } from '../../src/components/browse/data'
 import { checker, type Assert } from '../lib/check'
 
 const VERSION = /^\d+\.\d+$/
@@ -67,6 +71,21 @@ export function freshChecks(assert: Assert) {
   // 0.22's reworks were added in 0.20 and 0.21, so at today's build floor they show NEW (NEW wins); once 0.22 is the
   // current release (floor 0.21), CREST shows UPDATED and the menu lists it again
   assert('fresh: a 0.22 rework of a card added before the next floor brings UPDATED back (CREST at floor 0.21)', cardTag('lv-crest', '0.21') === 'updated' && lists('0.21'))
+
+  // TRENDING (#690): one tag per card, NEW then UPDATED then TRENDING
+  const trend = ['lv-crest', 'camera', 'home-clock']
+  assert('trending: a card shows one tag, NEW before UPDATED before TRENDING', shownTag('lv-crest', trend, '0.19') === 'new' && shownTag('camera', trend, '0.19') === 'updated'
+    && shownTag('home-clock', trend, '0.19') === 'trending' && shownTag('camera', trend, '0.20') === 'trending' && shownTag('home-clock', [], '0.19') === undefined)
+  const opts = tagOptions(['home-clock', 'music']), fresh0 = TAG_OPTIONS.filter(([t]) => t === 'new' || t === 'updated').length
+  assert('trending: ALL lists TRENDING right after NEW and UPDATED, with its count, only while the list holds a card', opts[fresh0]?.[0] === 'trending' && opts[fresh0]?.[1] === 2 && opts.length === TAG_OPTIONS.length + 1
+    && tagOptions([]) === TAG_OPTIONS && tagLabel('trending') === 'TRENDING', opts.slice(0, 4).map(([t]) => t).join(', '))
+  const home = ROWS.find(r => r.slug === 'home-clock')!, other = ROWS.find(r => r.slug === 'music')!, f = readFilters('?tag=trending')
+  assert('trending: ALL reads ?tag=trending and filters by the live list (a NEW card on the list counts too)', f.tag === 'trending' && matches(home, f, ['home-clock']) && !matches(other, f, ['home-clock']) && !matches(home, f, [])
+    && matches(crest!, f, ['lv-crest']))
+  const now = Date.UTC(2026, 11, 14), kept = (at: number, t: unknown) => parseTrending(JSON.stringify({ at, t }), now)
+  assert('trending: a kept list shows while fresh, at most 4 cards, junk slugs dropped', JSON.stringify(kept(now - 3600_000, ['a', 'b', 'c', 'd', 'e'])) === '["a","b","c","d"]' && JSON.stringify(kept(now, ['ok', 'Bad Slug', 3, '../x'])) === '["ok"]')
+  assert('trending: a kept list too old, from the future or broken shows nothing', !kept(now - MAX_AGE_MS - 1, ['a']).length && !kept(now + 3600_000, ['a']).length
+    && !parseTrending('{', now).length && !parseTrending(null, now).length && !parseTrending('{"at":"x","t":["a"]}', now).length)
 }
 
 if (/verify[\\/]fresh\.ts$/.test(process.argv[1] ?? '')) {

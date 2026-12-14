@@ -33,7 +33,7 @@ import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { WidgetLike } from '../likes/slot'
 import { TypeField } from './TypeField'
 import { CardTagMark } from '../CardTag'
-import { cardTag } from '../../widgets/fresh'
+import { useCardTag } from '../useCardTag'
 import { useHeldKeys } from './heldKeys'
 import { noteHeldKey } from '../../hooks/useControlInput'
 import { CardActions } from './WidgetActions'
@@ -149,7 +149,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   const xrayOn = useFlag('xray')
   const xray = useXR(s => s.global || s.on.size > 0)
   const i = items.findIndex(p => p.id === preset.id), prev = items[(i - 1 + items.length) % items.length], next = items[(i + 1) % items.length]
-  const name = widgetTitle(preset.name), tag = cardTag(preset.id)
+  const name = widgetTitle(preset.name), tag = useCardTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2
   // the data the card shows now (live values, typed words, held keys), so the stage, exports and REMIX match
   const cardData = sources || typed || held ? { ...(sources ? pick(live, preset.defaults) : {}), ...typed, ...held } : undefined
