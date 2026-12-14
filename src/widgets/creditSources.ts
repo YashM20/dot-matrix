@@ -40,5 +40,5 @@ export const TINY_PROGRAMS: readonly WidgetCredit[] = [
 /** The pixel art the two MAPLE cards on the pond board copy (#715). The owner adds the full credit later. */
 export const KOI_MAPLE: WidgetCredit = {
   by: ['@BeyondTheBoxCN (黑箱之外)'], title: 'Koi Beneath the Maple', source: 'https://x.com/BeyondTheBoxCN',
-  note: 'step 06 of the six-step sheet, copied pixel for pixel; the koi swim',
+  note: 'step 06 of the six-step sheet, copied pixel for pixel, with the koi set swimming',
 }

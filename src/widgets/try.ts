@@ -154,7 +154,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'type-anything': 'Type up to 40 characters in the YOUR WORDS field on this page. A moment after you stop, the dots fly from the old words into yours, set in capitals.',
 
   // ── WATCH, WORKSHOP, WORLD ──
-  'watch-faces': 'Tap the right half of the watch, or swipe toward it, for the next face and the left half for the one before. The arrow keys step too. The dots in the label row show which of the 8 faces is on.',
+  'watch-faces': 'Left alone, the watch steps through its faces, starting on the moon. Tap its right half, or swipe toward it, for the next face and the left half for the one before, or use the arrow keys. The face you pick stays.',
   'watch-world': 'Tap a row to put that city’s time on the big clock, with its day and date. The arrow keys move between LOCAL, LONDON, NEW YORK, TOKYO and SYDNEY. A brighter dot marks daytime.',
   'mat-ice': 'Hover over the frosted window to breathe on it, or tap to breathe harder. The frost melts round the spot and freezes back from the edge once you move away.',
   'mat-kintsugi': 'Tap the plate to strike it there. Cracks run out from the spot, the shards part and spring back, and the cracks fill with seams. Keep tapping to break the mended plate again.',

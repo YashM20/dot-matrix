@@ -7,8 +7,8 @@
  * - the tide model: highs and lows alternate about 12.4 h apart, the clock's hand and level follow them;
  * - the analog face: the hands point at the right angles for fixed times, and the red tip is drawn there;
  * - the cards: each face draws exactly one red dot and stays inside its case, the switcher draws the same face as
- *   the face's own card and steps and wraps on tap and keys, control boxes sit inside the grid, reduced motion
- *   holds the pulse, the determinism lint on src/engine/astro, and the frame time (warn-only).
+ *   the face's own card and steps and wraps on tap and keys, it rests on the moon and steps on its own until a tap
+ *   picks a face (reduced motion holds the moon), control boxes sit inside the grid, reduced motion holds the pulse, the determinism lint on src/engine/astro, and the frame time (warn-only).
  * Called from verify.ts (`watchChecks(assert)`); also runnable alone: `npx tsx scripts/watch.ts`.
  */
 import { CITIES, DAY, HOUR, MINUTE, zoneOffset } from '../src/engine/astro/calendar'
@@ -19,11 +19,11 @@ import { beginDrag, dragValue, keyValue } from '../src/engine/interaction/contro
 import { sampleLayers, sampleLayersInto } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import { TILE, withChrome, type WidgetPreset } from '../src/widgets'
-import { facesCard, faceIndex, WATCH_FACES, watchBoard } from '../src/widgets/boards/watch'
+import { FACE_HOLD, FACE_START, autoFace, facesCard, faceIndex, restFaces, WATCH_FACES, watchBoard } from '../src/widgets/boards/watch'
 import { HANDS, analogFace, handAngles, handSites } from '../src/widgets/boards/watch-hands'
 import { complicationsFace } from '../src/widgets/boards/watch-life'
 import { worldFace } from '../src/widgets/boards/watch-tide'
-import { CX, CY, caseOf, frameOf, onScreen, style, type FrameKind, type Pt } from '../src/widgets/boards/watch-kit'
+import { CX, CY, caseOf, frameOf, mod, onScreen, style, type FrameKind, type Pt } from '../src/widgets/boards/watch-kit'
 import { sampleCard, theme, type CtxExtra } from './lib/cards'
 import { detLint } from './lib/detLint'
 import { freezeWallClock } from './lib/freeze'
@@ -128,7 +128,7 @@ export function watchChecks(assert: Assert): void {
       for (const t of [0, 1.3]) {
         const dots = sampleCard(p, t), red = dots.filter(d => d.color === dot480.dotActive).length
         if (red !== 1) redCount.push(`${p.id}@${t}: ${red}`)
-        const kind = frameOf(p.id === facesCard.id ? WATCH_FACES[faceIndex(p.defaults?.face)].id : p.id)
+        const kind = frameOf(p.id === facesCard.id ? WATCH_FACES[autoFace(t).i].id : p.id)
         // the face (everything but the case's own dots and the label row) stays on the screen, a dot's reach of slack
         const shell = caseDots(kind)
         const stray = dots.filter(d => { const x = cell(d.x), y = cell(d.y); return y > 9 && !shell.has(`${d.x},${d.y}`) && !onScreen(kind, x, y, -2.5) })
@@ -140,12 +140,32 @@ export function watchChecks(assert: Assert): void {
     assert('watch: every face stays inside its case (round or squircle screen)', outside.length === 0, outside.join('; '))
     assert('watch: control boxes are [col, row, width, height] inside the card grid', boxes.length === 0, boxes.join(', '))
 
-    // the switcher shows the face's own card under the label row, and steps / wraps on tap and keys
-    const below = (p: WidgetPreset, extra: CtxExtra = {}) => JSON.stringify(sampleCard(p, 0, p.style, undefined, extra).filter(d => cell(d.y) > 9))
-    const differs = WATCH_FACES.filter((f, i) => below(facesCard, { data: { face: i } }) !== below(f)).map(f => f.id)
+    // the switcher shows the face's own card under the label row as its clock steps through them (from the moon), and
+    // steps / wraps on tap and keys
+    const below = (p: WidgetPreset, extra: CtxExtra = {}, t = 0) => JSON.stringify(sampleCard(p, t, p.style, undefined, extra).filter(d => cell(d.y) > 9))
+    const slot = (i: number) => mod(i - FACE_START, WATCH_FACES.length) * FACE_HOLD + 1
+    const differs = WATCH_FACES.filter((f, i) => below(facesCard, {}, slot(i)) !== below(f, {}, slot(i))).map(f => f.id)
     const c = facesCard.controls![0], tap = (x: number, v: number) => dragValue(c, beginDrag(c, x, CY, { face: v }), { x, y: CY }).face
     const steps = [tap(CX + 30, 0) === 1, tap(CX - 30, 0) === 7, tap(CX + 30, 7) === 0, keyValue(c, 7, 'ArrowRight') === 0, keyValue(c, 0, 'ArrowLeft') === 7, faceIndex(-1) === 7]
     assert('watch: the switcher draws each face like its own card, and taps and arrow keys step and wrap', differs.length === 0 && steps.every(Boolean), [...differs, ...steps.map((s, i) => (s ? '' : `step ${i}`)).filter(Boolean)].join(', '))
+
+    // untapped it rests on the moon (the goldens' frames differ from the analog card) and steps on the clock, with one
+    // red dot through the dissolve; reduced motion holds the moon; a tap steps from the face on show and then holds
+    const live = (t: number, face: number, extra: CtxExtra = {}) => below(facesCard, { grid: TILE, data: { face }, ...extra }, t)
+    const isFace = (got: string, i: number, t: number, extra: CtxExtra = {}) => got === below(WATCH_FACES[i], extra, t)
+    const fadeRed = [.1, .25, .4].map(k => sampleCard(facesCard, FACE_HOLD - k).filter(d => d.color === dot480.dotActive).length)
+    restFaces()
+    const rest = [
+      FACE_START === WATCH_FACES.indexOf(WATCH_FACES.find(f => f.id === 'watch-moon')!) && autoFace(0).i === FACE_START && autoFace(1.3).i === FACE_START,
+      below(facesCard) !== below(analogFace) && below(facesCard, {}, 1.3) !== below(analogFace, {}, 1.3),
+      isFace(below(facesCard, { reducedMotion: true }, 3 * FACE_HOLD + 1), FACE_START, 3 * FACE_HOLD + 1, { reducedMotion: true }),
+      isFace(live(1, 0), FACE_START, 1), isFace(live(FACE_HOLD + 1, 0), FACE_START + 1, FACE_HOLD + 1),
+      isFace(live(FACE_HOLD + 1.5, 1), FACE_START + 2, FACE_HOLD + 1.5), isFace(live(5 * FACE_HOLD + 1, 1), FACE_START + 2, 5 * FACE_HOLD + 1),
+      isFace(below(facesCard, { data: { face: 0 } }, 1), FACE_START + 1, 1), isFace(live(6 * FACE_HOLD + 1, 0), FACE_START + 1, 6 * FACE_HOLD + 1),
+      fadeRed.every(n => n === 1),
+    ]
+    restFaces()
+    assert('watch: the switcher rests on the moon, steps on its own (one red dot through the dissolve), holds still under reduced motion, and a tap steps from the face on show and holds it', rest.every(Boolean), rest.map((s, i) => (s ? '' : `case ${i}`)).filter(Boolean).join(', ') + ` red ${fadeRed}`)
 
     // world clock (#264): the day offset sits on its row's lattice, so a row keeps one pitch (was the card's 5x7 beside 1.3 times)
     freezeWallClock(2026, 0, 1, 20, 0, 0)

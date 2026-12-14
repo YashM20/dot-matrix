@@ -290,8 +290,8 @@ By wheretheiss.at.
 
 By @BeyondTheBoxCN (黑箱之外).
 
-- Pond Maple (`pond-maple`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel; the koi swim
-- Pond Maple Grey (`pond-maple-mono`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel; the koi swim
+- Pond Maple (`pond-maple`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel, with the koi set swimming
+- Pond Maple Grey (`pond-maple-mono`), board `/pond/`: step 06 of the six-step sheet, copied pixel for pixel, with the koi set swimming
 
 ### [Kuramoto model](https://en.wikipedia.org/wiki/Kuramoto_model)
 
