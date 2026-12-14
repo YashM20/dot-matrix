@@ -10,7 +10,7 @@
  *    `restoreScroll` does it in the same task for a view transition's update (#693);
  *  - #693: the picker's group tab rides in each entry (a card opened from ALL leaves it in ALL's entry, and Back reads
  *    it), a card opened in the app starts at the top while ALL's entry keeps its scroll, and a card transition back to
- *    ALL doesn't wait for a card that only mounts on a frame;
+ *    ALL doesn't wait for a card that only mounts on a frame; #707: it doesn't run at all, ALL swaps in at its scroll;
  *  - #691: ALL's page count rides in its entry too: SHOW MORE writes it at once, a card opened from ALL leaves it in
  *    ALL's entry (and the card's entry doesn't carry it), and Back reads it.
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
@@ -250,24 +250,35 @@ export async function historyChecks(assert: Assert) {
     push('/lock/')
     assert('history: a board picked from a category is a plain entry', history.state === null || !('group' in (history.state as object)), JSON.stringify(history.state))
 
-    // a card transition back to ALL: ALL mounts its cards on a frame, and none runs while the update waits, so it
-    // doesn't wait for the card (it used to, ~450 ms, then cross-faded); a board's card still gets that wait
+    // a card transition back to ALL: ALL mounts its cards on a frame, and none runs while the update waits, so there
+    // is no card to land on. It used to wait ~450 ms for one (#693 cut the wait), then cross-faded for 250 ms; now it
+    // swaps at once, with no transition, at ALL's own scroll (#707). A board's card still gets the transition and its wait
     const { cardTransition } = await import('../../src/site/viewTransition')
-    let ended = false
+    let ended = false, started = 0
     Object.assign(document, {
       hidden: false,
       querySelectorAll: () => [],
-      startViewTransition(cb: () => Promise<void>) { return { finished: cb().then(() => { ended = true }) } },
+      startViewTransition(cb: () => Promise<void>) { started++; return { finished: cb().then(() => { ended = true }) } },
     })
     g.CSS ??= { escape: (x: string) => x }
     // `setImmediate` runs once the promises have, before any timer: the update ended there only if it set none
     const turn = () => new Promise(r => setImmediate(r))
     let swapped = 0
-    cardTransition('timer', () => swapped++, f => f(), true, true); await turn()
-    assert('history: a card transition back to ALL does not wait for its card', swapped === 1 && ended, `swapped ${swapped}, ended ${ended}`)
-    ended = false
+    // ALL far down, a card opened from it, then Back: the swap and ALL's scroll both land inside the popstate itself
+    b.reset('https://x/?tag=game')
+    b.page.height = 6000; b.scroll(2200); b.advance(200)
+    push('/widget/timer/', { from: 'all', hops: 1 }); toTop()
+    b.page.height = 3000; b.advance(1200)
+    let atSwap = -1
+    const back = () => { cardTransition('timer', () => { swapped++; b.page.height = 6000 }, f => f(), true, true); atSwap = b.page.y }
+    addEventListener('popstate', back)
+    history.back(); b.advance(0)
+    removeEventListener('popstate', back)
+    assert('history: Back to ALL swaps at once, with no view transition (#707)', swapped === 1 && started === 0, `swapped ${swapped}, transitions ${started}`)
+    assert('history: Back to ALL puts its scroll back in the same task as the swap (#707)', atSwap === 2200, `scrollY ${atSwap}, left at 2200`)
+    b.advance(1200)
     cardTransition('timer', () => swapped++, f => f(), true); await turn()
-    assert('history: a card transition to a board still waits for its card', swapped === 2 && !ended, `ended ${ended}`)
+    assert('history: a card transition to a board still runs, and waits for its card', swapped === 2 && started === 1 && !ended, `transitions ${started}, ended ${ended}`)
     b.advance(1000) // its wait ends (28 polls)
   } finally {
     for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }

@@ -85,13 +85,16 @@ export const PROBES: Probe[] = [
     args: ['scripts/site/csp-browser.ts', '--slice', `${k + 1}/${CSP_SLICES}`],
   })),
 
-  // nav (6 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk + back to ALL from a card)
+  // nav (8 slices: 2 route halves + desktop tab walk + history/sheets + phone tab walk + back to ALL from a card and new
+  // places from the top + categories + the timed Back to ALL)
   { name: 'nav-routes-1', group: 'nav', secs: 43, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '1/2'] },
   { name: 'nav-routes-2', group: 'nav', secs: 46, args: ['scripts/site/nav.ts', '$BASE', '--only', 'routes', '--slice', '2/2'] },
   { name: 'nav-tabs-desk', group: 'nav', secs: 57, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-desktop'] },
   { name: 'nav-hs', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'history,sheets'] },
   { name: 'nav-tabs-phone', group: 'nav', secs: 48, args: ['scripts/site/nav.ts', '$BASE', '--only', 'tabs-phone'] },
-  { name: 'nav-back-all', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'back-all'] },
+  { name: 'nav-back-all', group: 'nav', secs: 60, args: ['scripts/site/nav.ts', '$BASE', '--only', 'back-all,top'] },
+  // #707: the back pill's press to ALL on screen at 1x and 4x CPU, timed, so it runs alone
+  { name: 'nav-back-time', group: 'nav', secs: 90, exclusive: true, args: ['scripts/site/nav.ts', '$BASE', '--only', 'back-time'] },
   // #724: a category by keyboard, its chips, a board inside it, a card from it, and Back to the category
   { name: 'nav-categories', group: 'nav', secs: 40, args: ['scripts/site/nav.ts', '$BASE', '--only', 'categories'] },
 

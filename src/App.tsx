@@ -312,7 +312,7 @@ export default function App() {
     const v = placeView(p, mode)
     if (v.view === 'MAKE' && !flag('make')) return
     // GALLERY was a board; EXPLORE by any other name (BROWSE, ALL, BOARDS) lands on ALL, the home view
-    if (name.toLowerCase() === 'gallery') { setBoard(GALLERY_BOARD); setAll(false); setCategory(undefined) } else if (v.view === 'EXPLORE') { setAll(true); setCategory(undefined) }
+    if (name.toLowerCase() === 'gallery') { fromTop(onBoard(GALLERY_BOARD)); setBoard(GALLERY_BOARD); setAll(false); setCategory(undefined) } else if (v.view === 'EXPLORE') { fromTop(onAll()); setAll(true); setCategory(undefined) }
     setMode(v.mode); setView(v.view); setWidget(undefined)
   }
   /** An in-app link (`?make=code`, `/departures/`) as view state: the URL sync makes it a history entry, no reload (#41, N9). */
@@ -337,7 +337,7 @@ export default function App() {
   const leaveWidget = (id: string, slug?: string) => {
     push(urlForView({ view: 'EXPLORE', mode, board: id, all: false }, location.search, location.pathname))
     const apply = () => { setWidget(undefined); setView('EXPLORE'); setBoard(id); setAll(false); setCategory(undefined) }
-    if (!slug) return apply()
+    if (!slug) { toTop(); return apply() } // NEXT BOARD: a new place, from the top (#707)
     cardTransition(slug, apply, flushSync, true)
     const t0 = performance.now(), find = () => {
       const el = document.querySelector<HTMLElement>(`.board-view [data-card-id="${CSS.escape(slug)}"]`)
@@ -351,6 +351,7 @@ export default function App() {
     if (!c) return
     if (entryOrigin()?.from === c.id) return backFromWidget()
     push(urlForView({ view: 'EXPLORE', mode, board: c.boards[0], all: false, category: c.id }, location.search, location.pathname))
+    toTop() // a new entry starts at the top, not at the card page's scroll (#707)
     pickCategory(c.id)
   }
   /** A card's page → ALL: back to ALL's own entry if the card came from there (#693), else a history entry, like
@@ -358,8 +359,19 @@ export default function App() {
   const leaveToAll = () => {
     if (entryOrigin()?.from === 'all') return backFromWidget()
     push(urlForView({ view: 'EXPLORE', mode, board, all: true }, location.search, location.pathname))
+    toTop() // a new entry starts at the top, not at the card page's scroll (#707)
     setWidget(undefined); setView('EXPLORE'); setAll(true); setCategory(undefined)
   }
+  /** The place on screen, so a pick from the command layer knows if it moves (#707). */
+  const onAll = () => !widget && view === 'EXPLORE' && all
+  const onBoard = (id: string) => !widget && view === 'EXPLORE' && !all && !category && board === id
+  const onCategory = (id: string) => !widget && view === 'EXPLORE' && category === id
+  /** A pick from the command layer (palette, shell, GALLERY) that moves to another board, category or ALL starts at the
+   * top (#707), as the board links on ALL and the boards sheet do; the same place stays where it is, so `focusCard` can
+   * bring a card on it into view. A new view starts at the top anyway (the URL sync below). */
+  const fromTop = (same: boolean) => { if (!same) window.scrollTo(0, 0) }
+  const layerBoard = (id: string) => { fromTop(onBoard(id)); pickBoard(id) }
+  const layerCategory = (id: string) => { fromTop(onCategory(id)); pickCategory(id) }
   /** One board in EXPLORE (leaves ALL); `showAll` is EXPLORE's ALL. The fetch starts now, under the exit dissolve
    * (the sheet and the palette pick through here too). */
   const pickBoard = (id: string) => { prefetchBoard(id); setWidget(undefined); setBoard(id); setAll(false); setCategory(undefined) }
@@ -377,7 +389,7 @@ export default function App() {
     <SkipLink />
     <main id="main" tabIndex={-1}>
       <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} /></Suspense></LoadBoundary>
-      <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={pickBoard} />
+      <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
     <TabBar mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
@@ -393,7 +405,7 @@ export default function App() {
       onPick={pickBoard} onPickAll={showAll} onPickCategory={pickCategory} onSheet={() => setBoards(true)} onOpen={openFromAll} onOpenInCategory={openFromCategory}
       onExit={() => setView('EXPLORE')} onGo={goHref} />
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
-    <CommandLayer tab={place} board={board} all={all} category={category} setTab={go} setBoard={pickBoard} setCategory={pickCategory} />
+    <CommandLayer tab={place} board={board} all={all} category={category} setTab={go} setBoard={layerBoard} setCategory={layerCategory} />
     </main>
     {boards && <LoadBoundary fallback={null}><BoardSheet board={all || category ? undefined : board} category={category} onClose={() => setBoards(false)}
       onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} onCategory={id => { window.scrollTo(0, 0); pickCategory(id) }} /></LoadBoundary>}
