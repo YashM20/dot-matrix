@@ -5,7 +5,7 @@
  */
 import type { Field, GridConfig, Layer, Tone } from '../engine/types'
 import { textAt } from '../engine/layout'
-import { isStable, wrapStable } from '../engine/sampler/repeat'
+import { isStable, stableLayers } from '../engine/sampler/repeat'
 import type { LatticeField, WidgetContext, WidgetPreset } from './types'
 
 const narrowed = new WeakMap<WidgetPreset, WidgetPreset>()
@@ -46,13 +46,14 @@ export const withChrome = (p: WidgetPreset): WidgetPreset['layers'] => {
   if (p.chrome !== 'dots') return p.layers
   let f = chromed.get(p)
   if (!f) {
-    // stable card frames (`stableLayers`, `frameMemo`) keep their identity with chrome in front, including multi-frame loops
+    // a card frame that repeats (`stableLayers`, `frameMemo`) keeps repeating with its label in front: one wrapped array per
+    // card array, so a short loop (pond-waterfall's 8 marked frames) hits the repeat cache on every lap (#746)
     const wrapped = new WeakMap<Layer[], Layer[]>()
     chromed.set(p, (f = (ctx: WidgetContext) => {
       const next = p.layers(ctx)
       if (!isStable(next)) return [...cardChrome(p), ...next]
       let out = wrapped.get(next)
-      if (!out) wrapped.set(next, (out = wrapStable(next, [...cardChrome(p), ...next])))
+      if (!out) wrapped.set(next, (out = stableLayers([...cardChrome(p), ...next])))
       return out
     }))
   }
