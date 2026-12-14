@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ComponentProps } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 
 /**
  * A modal `<dialog>` while mounted (#208): `showModal()` makes the page behind it inert, so focus stays inside with
@@ -20,6 +20,20 @@ function setBarsUnder(on: boolean) {
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const isVisible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
+const pickFocus = (d: HTMLElement) => d.querySelector<HTMLElement>('[data-autofocus]') ?? [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].find(isVisible)
+
+/** Promotes a non-modal dialog into the browser top layer via `popover="manual"` without making the page inert (#706). */
+function showTopLayer(el: HTMLDivElement | null) {
+  if (!el || typeof el.showPopover !== 'function') return
+  try { if (!el.matches(':popover-open')) el.showPopover() } catch { /* detached or unsupported */ }
+  return () => { try { if (el.matches(':popover-open')) el.hidePopover() } catch { /* already hidden */ } }
+}
+
+/** Top-layer host for non-modal dialogs: sits above page z-index without triggering showModal() inert restyles (#706). */
+export function TopLayer({ children }: { children: ReactNode }) {
+  return <div ref={showTopLayer} popover="manual" className="top-layer">{children}</div>
+}
 
 export function useModal(onClose: () => void, { modal = true, opener, deferFocus = false }: { modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean } = {}) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -40,28 +54,35 @@ export function useModal(onClose: () => void, { modal = true, opener, deferFocus
         d.removeEventListener('cancel', cancel)
         if (d.open) d.close()
         if (dimBars) setBarsUnder(false)
-        backTo?.focus?.({ preventScroll: true })
+        if (backTo && backTo.isConnected !== false) backTo.focus?.({ preventScroll: true })
       }
     }
-    // Non-modal open dialog with aria-modal and a Tab focus trap: skips showModal()'s full-document inert restyle (#683)
-    if (!deferFocus) {
-      const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
-      target?.focus({ preventScroll: true })
-    }
+    // Non-modal open dialog in the top layer with aria-modal and a Tab + focusin trap: skips showModal() inert restyles (#683, #706)
+    let focusMoved = !deferFocus
+    if (!deferFocus) pickFocus(d)?.focus({ preventScroll: true })
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
       if (e.key === 'Escape') { e.preventDefault(); close.current(); return }
       if (e.key !== 'Tab') return
-      const list = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => el.offsetParent !== null)
+      const list = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(isVisible)
       if (!list.length) { e.preventDefault(); return }
       const first = list[0], last = list[list.length - 1], cur = document.activeElement as HTMLElement | null
       if (e.shiftKey) { if (!cur || cur === first || !d.contains(cur)) { e.preventDefault(); last.focus({ preventScroll: true }) } }
       else if (!cur || cur === last || !d.contains(cur)) { e.preventDefault(); first.focus({ preventScroll: true }) }
     }
+    const onFocusIn = (e: FocusEvent) => {
+      const t = e.target as Node | null
+      if (!t || d.contains(t)) { focusMoved = true; return }
+      if (document.querySelector('dialog:modal')) return
+      if (!focusMoved && t === backTo) return
+      pickFocus(d)?.focus({ preventScroll: true })
+    }
     window.addEventListener('keydown', onKey)
+    document.addEventListener('focusin', onFocusIn)
     return () => {
       window.removeEventListener('keydown', onKey)
-      backTo?.focus?.({ preventScroll: true })
+      document.removeEventListener('focusin', onFocusIn)
+      if (backTo && backTo.isConnected !== false) backTo.focus?.({ preventScroll: true })
     }
   }, [modal, opener, deferFocus])
   // For non-modal pointer opens, defer bar blur toggle and focus past the opening frame's paint so neither forces layout
@@ -77,10 +98,7 @@ export function useModal(onClose: () => void, { modal = true, opener, deferFocus
       timer = window.setTimeout(() => {
         timer = 0
         if (dimBars) { setBarsUnder(true); barsDimmed = true }
-        if (deferFocus) {
-          const target = d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>(FOCUSABLE)
-          target?.focus({ preventScroll: true })
-        }
+        if (deferFocus && !d.contains(document.activeElement)) pickFocus(d)?.focus({ preventScroll: true })
       }, 0)
     })
     return () => {

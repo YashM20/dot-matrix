@@ -129,6 +129,14 @@ function checkScrollLockNoReflow(assert: Assert) {
       `coldRects=${coldRects} warmRects=${rects} appends=${appends} tint=${rootStyle.backgroundColor}`)
     u3()
     assert('interaction: scroll-lock restores root styles on release', !attrs.has('data-scroll-lock') && rootStyle.backgroundColor === '')
+
+    // 3) overlapping scrim locks keep the root tint until the last scrim releases (#706)
+    const u4 = lockScroll({ scrim: true })
+    const u5 = lockScroll({ scrim: true })
+    u4()
+    assert('interaction: scroll-lock keeps root scrim tint while another scrim lock is still held', attrs.has('data-scroll-lock') && rootStyle.backgroundColor === 'rgb(3, 4, 4)', rootStyle.backgroundColor)
+    u5()
+    assert('interaction: scroll-lock clears root scrim tint once the last scrim lock releases', !attrs.has('data-scroll-lock') && rootStyle.backgroundColor === '')
   } finally {
     if (prevDoc === undefined) delete g.document; else g.document = prevDoc
     if (prevInner === undefined) delete g.innerWidth; else g.innerWidth = prevInner
@@ -150,7 +158,13 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: CommandLayer opens top-bar command menu and help sheet on mouse pointerdown', /onPointerDown=\{e => openOnDown\(e, /.test(cmd))
   const pal = readFileSync('src/components/palette/Palette.tsx', 'utf8')
   const help = readFileSync('src/components/palette/HelpSheet.tsx', 'utf8')
+  const modal = readFileSync('src/components/Modal.tsx', 'utf8')
+  const sheet = readFileSync('src/components/Sheet.tsx', 'utf8')
   assert('interaction: Palette and HelpSheet open without showModal full-document inert restyles', /useModal\(onClose,\s*\{\s*modal:\s*false\b/.test(pal) && /modal=\{false\}/.test(help))
+  assert('interaction: Palette and non-modal Sheet open in a manual popover top layer with Tab and focusin containment (#706)',
+    /popover="manual"/.test(modal) && /showPopover/.test(modal) && /addEventListener\('focusin'/.test(modal) && /<TopLayer>/.test(pal) && /<TopLayer>/.test(sheet))
+  assert('interaction: Palette locks background scroll after frame 1 and stays minimal on a cold open (#706)',
+    /lockScroll\(\{\s*scrim:\s*true\s*\}\)/.test(pal) && !/const showFull\s*=\s*full\s*\|\|\s*query\.length > 0\s*\|\|\s*!first/.test(pal))
   assert('interaction: App staggers idle CommandLayer and BoardSheet warming across scheduleIdle callbacks', /scheduleIdle\(/.test(app) && !/void boardSheet\.warm\(\)[^;\n]*\n\s*if\s*\(!loaded\)\s*void commandLayer\.warm/.test(app))
   assert('interaction: dock-help warms immediately on pointer/focus without 60 ms intent dwell', !/intent\s*\(\s*loadHelp/.test(cmd))
   // a hover warms the palette again after a Pro switch: warmPaletteItems() keeps its own cache key, no once-only flag skips it (#726)

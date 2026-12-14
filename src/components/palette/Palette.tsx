@@ -14,10 +14,11 @@ import { peekBlurbs, useBlurbs } from '../useBlurbs'
 import { emptyPaletteResults, PALETTE_MAX_ROWS, peekEmptyPaletteResults } from './viewCache'
 import { navStart, navStep } from './nav'
 import { useSwipeDown } from '../../hooks/useSwipeDown'
-import { useModal } from '../Modal'
+import { TopLayer, useModal } from '../Modal'
 import { flag } from '../../site/flags'
 import { track } from '../../site/analytics'
 import { sheetEntry } from '../../site/history'
+import { lockScroll } from '../../site/scroll-lock'
 import { isPro, subscribePro } from '../../site/pro'
 import { forPlatform } from '../../site/keys'
 
@@ -164,13 +165,19 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
   const [activeId, setActiveId] = useState<string | undefined>(firstId)
   const dialog = useModal(onClose, { modal: false, opener, deferFocus })
   useEffect(() => {
-    let timer = 0
-    const raf = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; setFull(true) }, 0) })
-    return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer) }
+    let timer = 0, unlock: (() => void) | undefined
+    const raf = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        timer = 0
+        unlock = lockScroll({ scrim: true })
+        startTransition(() => setFull(true))
+      }, 0)
+    })
+    return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer); unlock?.() }
   }, [])
   const touch = coarse()
   const first = !full && !query.length ? (peekEmptyPaletteResults(isPro())?.[0] ?? null) : null
-  const showFull = full || query.length > 0 || !first
+  const showFull = full || query.length > 0
   const onKey = (e: KeyboardEvent) => {
     if (navRef.current) { navRef.current.onKey(e); return }
     if (e.key === 'Escape') { e.preventDefault(); onClose() }
@@ -180,33 +187,35 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setStartKeys(k => [...k, e.key]); setFull(true) }
   }
   return (
-    <dialog ref={dialog} open aria-modal="true" className="pal-backdrop" aria-label="Command menu" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div ref={palRef} className={showFull ? 'pal pal--glass' : 'pal'} tabIndex={-1} data-autofocus={touch ? '' : undefined}>
-        <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
-        <div className="pal-field">
-          <span className="pal-prompt" aria-hidden="true">{MOD_K}</span>
-          <input className="pal-input" data-autofocus={touch ? undefined : ''} role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
-            aria-activedescendant={showFull ? activeId : first ? firstId : undefined} aria-label="Search boards, cards and actions"
-            placeholder="Search boards, cards, actions…" value={query} onChange={e => { setQuery(e.target.value); navRef.current?.reset() }} onKeyDown={onKey} spellCheck={false} autoComplete="off" enterKeyHint="go" />
-          <button type="button" className="pal-cancel" onClick={onClose}>CANCEL</button>
-        </div>
-        {showFull ? (
-          <PaletteBody api={api} hoveredCard={hoveredCard} query={query} listId={listId} base={base} palRef={palRef} touch={touch} navRef={navRef} startKeys={startKeys} onActiveId={setActiveId} onClose={onClose} />
-        ) : (
-          <div id={listId} className="pal-list pal-list--growing" role="listbox" aria-label="Results" data-sheet-scroll>
-            {first && (
-              <div className="pal-sec" role="presentation">
-                <div className="pal-head" id={`${base}-${first.section}`} aria-hidden="true">{PALETTE_GROUP_HEAD[first.section as keyof typeof PALETTE_GROUP_HEAD]}</div>
-                <div role="group" aria-labelledby={`${base}-${first.section}`}>
-                  <div id={firstId} role="option" aria-selected="true" className="pal-item pal-item--sel" onMouseDown={e => e.preventDefault()} onClick={() => { onClose(); track('palette_command', { id: first.item.id }); first.item.run(api) }}>
-                    <span className="pal-main"><span className="pal-text" id={`${firstId}-n`}>{first.item.text}</span></span>
+    <TopLayer>
+      <dialog ref={dialog} open aria-modal="true" className="pal-backdrop" aria-label="Command menu" onPointerDown={e => { if (e.target === e.currentTarget) onClose() }}>
+        <div ref={palRef} className={showFull ? 'pal pal--glass' : 'pal'} tabIndex={-1} data-autofocus={touch ? '' : undefined}>
+          <div className="sheet-grab pal-grab" data-sheet-grab aria-hidden="true"><i /></div>
+          <div className="pal-field">
+            <span className="pal-prompt" aria-hidden="true">{MOD_K}</span>
+            <input className="pal-input" data-autofocus={touch ? undefined : ''} role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
+              aria-activedescendant={showFull ? activeId : first ? firstId : undefined} aria-label="Search boards, cards and actions"
+              placeholder="Search boards, cards, actions…" value={query} onChange={e => { setQuery(e.target.value); navRef.current?.reset() }} onKeyDown={onKey} spellCheck={false} autoComplete="off" enterKeyHint="go" />
+            <button type="button" className="pal-cancel" onClick={onClose}>CANCEL</button>
+          </div>
+          {showFull ? (
+            <PaletteBody api={api} hoveredCard={hoveredCard} query={query} listId={listId} base={base} palRef={palRef} touch={touch} navRef={navRef} startKeys={startKeys} onActiveId={setActiveId} onClose={onClose} />
+          ) : (
+            <div id={listId} className="pal-list pal-list--growing" role="listbox" aria-label="Results" data-sheet-scroll>
+              {first && (
+                <div className="pal-sec" role="presentation">
+                  <div className="pal-head" id={`${base}-${first.section}`} aria-hidden="true">{PALETTE_GROUP_HEAD[first.section as keyof typeof PALETTE_GROUP_HEAD]}</div>
+                  <div role="group" aria-labelledby={`${base}-${first.section}`}>
+                    <div id={firstId} role="option" aria-selected="true" className="pal-item pal-item--sel" onMouseDown={e => e.preventDefault()} onClick={() => { onClose(); track('palette_command', { id: first.item.id }); first.item.run(api) }}>
+                      <span className="pal-main"><span className="pal-text" id={`${firstId}-n`}>{first.item.text}</span></span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </dialog>
+              )}
+            </div>
+          )}
+        </div>
+      </dialog>
+    </TopLayer>
   )
 }

@@ -9,7 +9,7 @@
  * shows at the window's right edge. Counted: the page unlocks when the last layer that locked it lets go, and each
  * release works once.
  */
-let holds = 0
+let holds = 0, scrimHolds = 0
 /** Cached once a classic scrollbar is seen: false when `scrollbar-gutter: stable` holds under `overflow: hidden`. */
 let dropsGutter: boolean | null = null
 let cachedTintKey = '', cachedTint: string | null = null
@@ -60,12 +60,12 @@ export function lockScroll({ scrim = false }: { scrim?: boolean } = {}): () => v
   }
   // the room beside the page (none with overlay scrollbars, as on phones) takes the scrim's colour
   const tint = scrim && gutter > 0 && scrimShows() ? dimmed(root) : null
-  if (tint) root.style.backgroundColor = tint
+  if (tint) { scrimHolds++; root.style.backgroundColor = tint }
   let held = true
   return () => {
     if (!held) return
     held = false
-    if (tint) root.style.backgroundColor = ''
+    if (tint && --scrimHolds === 0) root.style.backgroundColor = ''
     if (--holds > 0) return
     root.removeAttribute('data-scroll-lock')
     root.style.paddingInlineEnd = ''

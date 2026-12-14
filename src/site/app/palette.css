@@ -113,6 +113,25 @@
   color: var(--value)
 }
 
+/* top-layer popover host for non-modal dialogs (Modal.tsx, #706): stacks above page z-index without inert restyles */
+.top-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit
+}
+
+.top-layer::backdrop {
+  display: none
+}
+
 /* the scrim only: the palette itself is the one blurred layer (no blur stacking). Both are modal <dialog>s: no UA
    border or side padding */
 .pal-backdrop,
@@ -126,6 +145,7 @@
   padding: 12vh 0 0;
   border: 0;
   background: var(--scrim);
+  overscroll-behavior: contain;
   contain: layout style
 }
 

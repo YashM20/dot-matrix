@@ -4,7 +4,7 @@
  * shell: `?`, the dock's help button or TOOLS › HELP open it. A bottom sheet on every pointer (`Sheet`): a modal
  * dialog, so focus stays inside, and Escape, DONE, Back, a tap above it or a drag down closes it.
  */
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useState } from 'react'
 import { Sheet } from '../Sheet'
 import { KeyTables } from '../KeyTables'
 import { useFlag } from '../../site/useFlag'
@@ -20,7 +20,7 @@ export function HelpSheet({ onClose, opener, deferFocus = false }: { onClose: ()
   const [full, setFull] = useState(false)
   useEffect(() => {
     let timer = 0
-    const id = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; setFull(true) }, 0) })
+    const id = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; startTransition(() => setFull(true)) }, 0) })
     return () => { cancelAnimationFrame(id); if (timer) window.clearTimeout(timer) }
   }, [])
   return <Sheet label="HELP" onClose={onClose} className="help-sheet" modal={false} opener={opener} deferFocus={deferFocus} ready={full}>

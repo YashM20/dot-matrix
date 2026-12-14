@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { sheetEntry } from '../site/history'
 import { lockScroll } from '../site/scroll-lock'
 import { reducedMotion } from '../site/motion'
-import { useModal } from './Modal'
+import { TopLayer, useModal } from './Modal'
 
 /**
  * A bottom sheet (phones): a native `<dialog>` (modal by default, or non-modal with focus trap when `modal={false}`
@@ -61,7 +61,7 @@ export function Sheet({ label, onClose, children, className = '', modal = true, 
     return () => { if (raf) cancelAnimationFrame(raf); d.removeEventListener('scroll', onScroll) }
   }, [ref, ready])
   // a press that starts on the dialog itself or on the rest above the panel is a tap on the scrim (#726)
-  return <dialog ref={ref} open={!modal || undefined} aria-modal={!modal ? 'true' : undefined} className={`sheet${ready ? ' sheet--ready' : ''} ${className}`} aria-label={label}
+  const dialog = <dialog ref={ref} open={!modal || undefined} aria-modal={!modal ? 'true' : undefined} className={`sheet${ready ? ' sheet--ready' : ''} ${className}`} aria-label={label}
     onPointerDown={e => { downOnScrim.current = e.target === e.currentTarget || (e.target as Element).classList.contains('sheet-rest') }}
     onClick={e => { if ((downOnScrim.current || e.detail === 0) && e.target === e.currentTarget) onClose(); downOnScrim.current = false }}>
     <div className="sheet-rest" aria-hidden="true"
@@ -73,4 +73,5 @@ export function Sheet({ label, onClose, children, className = '', modal = true, 
       <div className="sheet-body">{children}</div>
     </div>
   </dialog>
+  return modal ? dialog : <TopLayer>{dialog}</TopLayer>
 }

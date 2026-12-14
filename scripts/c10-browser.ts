@@ -299,6 +299,8 @@ try {
   const rows = () => js(`[...document.querySelectorAll('.pal-item .pal-text')].map(t => t.textContent)`) as Promise<string[]>
   await key('k', 2)
   check('Ctrl-K opens the palette, focus in the combobox', await waitFor(`document.activeElement?.getAttribute('role') === 'combobox'`, 2000))
+  check('palette opens in the top layer and locks page scroll without making the page inert (#706)',
+    await waitFor(`!!document.querySelector('.top-layer:popover-open dialog.pal-backdrop[open][aria-modal="true"]') && !document.querySelector('dialog.pal-backdrop:modal') && document.documentElement.hasAttribute('data-scroll-lock')`, 2000))
   // #41: boards and places come first on a mouse too; renderer, worker and fps rows only in Pro; one label for the essay;
   // the dock has no shell button, so the palette must still offer the shell
   // #724: the categories head the list, the boards follow
@@ -418,6 +420,10 @@ try {
   const sheet = 'dialog.help-sheet', sw = `${sheet} .tool-pro[role=switch]`
   await key('?', 8)
   check('? opens the help sheet, focus inside it', await waitFor(`!!document.querySelector('${sheet}[open]') && document.querySelector('${sheet}').contains(document.activeElement)`, 4000))
+  const helpTop = await waitFor(`!!document.querySelector('.top-layer:popover-open ${sheet}[open][aria-modal="true"]') && !document.querySelector('${sheet}:modal')`, 2000)
+  await key('Tab', 8)
+  const helpWrapped = await js(`document.querySelector('${sheet}')?.contains(document.activeElement) ?? false`) as boolean
+  check('help sheet opens in the top layer and traps Shift+Tab inside (#706)', helpTop && helpWrapped, `top=${helpTop} wrapped=${helpWrapped}`)
   const listed = await js(`[...document.querySelectorAll('${sheet} .about-keys dd')].map(d => d.textContent)`) as string[]
   const missing = [...SHORTCUTS, ...SHELL_KEYS, ...URL_PARAMS].filter(r => !listed.includes(r.does)).map(r => r.keys)
   check('the help sheet lists every key and URL in the registry (src/site/shortcuts.ts)', listed.length > 0 && !missing.length, missing.length ? `missing ${missing.join(', ')}` : `${listed.length} rows`)
