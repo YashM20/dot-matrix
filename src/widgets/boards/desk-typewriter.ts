@@ -22,7 +22,7 @@ import type { Layer } from '../../engine/types'
 import { GLYPH_ADVANCE } from '../../engine/fields/bitmapFont'
 import { textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
-import { LABEL_SWITCH, circle, clear, labelSwitch, marching, rr, ui } from '../dot-controls'
+import { LABEL_SWITCH, circle, clear, labelSwitch, marching, onCard, rr, ui } from '../dot-controls'
 import { dcos, dsin } from '../../engine/noise/trig'
 import { Cells, Tn, pressReader } from './desk-kit'
 import { BELL, LINE, STRIKE, TYPE_STILL, demoAt, machine, press, settle, viewAt, type Kind, type Machine, type View } from './desk-type'
@@ -156,13 +156,14 @@ function paintPaper(v: View, red: boolean): [number, number] {
   for (let x = PAPER.gx - 5; x <= PAPER.gx + 5; x++) cells.set(x, 51, 1, red ? Tn.Active : Tn.Value)
   return [pl, pr]
 }
-/** The platen across the carriage, its ribs turning past as it moves; the knobs; the return lever on the left. */
+/** The platen across the carriage, its ribs turning past as it moves; the knobs; the return lever on the left. Sites the
+ * card would cut, past its edge while the carriage sits at the margin, are dropped. */
 function carriage(pl: number, pr: number, shift: number): Pt[][] {
   const band: Pt[] = [], ribs: Pt[] = []
   for (let x = pl - 3; x <= pr + 3; x += 2) band.push([x, PLATEN.y0], [x, PLATEN.y1])
   for (let x = pl - 3 + (shift % 3 + 3) % 3; x <= pr + 3; x += 3) ribs.push([x, (PLATEN.y0 + PLATEN.y1) / 2])
   const knobs: Pt[] = [[pl - 7, 55], [pr + 7, 55]], lever: Pt[] = Array.from({ length: 5 }, (_, i): Pt => [pl - 9 - i * 2, 52 - i * 2])
-  return [band, ribs, knobs, lever]
+  return [band, ribs, knobs, lever].map(ps => ps.filter(onCard))
 }
 /** Each key's ring of sites, worked out once. */
 const RINGS: [string, Pt[]][] = [...ROUND.map((k): [string, Pt[]] => [k.id, circle(k.cx, k.cy, R)(0, 2.2)]), ...WIDE.map((k): [string, Pt[]] => [k.id, rr(k.x, k.y, k.w, k.h, 3)(0, 2.2)])]
