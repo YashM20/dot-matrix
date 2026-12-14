@@ -23,6 +23,22 @@ const DOT_BYTES = 96
 /** Mark `layers` as a frame that repeats while the same array comes back (see above). */
 export function stableLayers(layers: Layer[]): Layer[] { marked.add(layers); return layers }
 export const isStable = (layers: Layer[]) => marked.has(layers)
+/** Wrapped arrays (e.g. `withChrome`) derived from a stable source array, so releasing the source drops them too. */
+const aliases = new WeakMap<Layer[], Layer[][]>()
+/** Mark `wrapped` as a stable wrapper over `source` so releasing `source` drops `wrapped` from the repeat cache. */
+export function wrapStable(source: Layer[], wrapped: Layer[]): Layer[] {
+  marked.add(wrapped)
+  const list = aliases.get(source)
+  if (list) list.push(wrapped); else aliases.set(source, [wrapped])
+  return wrapped
+}
+/** Drop `layers` and any wrappers registered via `wrapStable` from the repeat cache. */
+function releaseFrame(layers: Layer[]): void {
+  const k = kept.get(layers)
+  if (k) dropEntry(layers, k)
+  const list = aliases.get(layers)
+  if (list) for (const w of list) { const kw = kept.get(w); if (kw) dropEntry(w, kw) }
+}
 /** Drop every kept frame: the next sample of a marked array starts cold (frame memos rebuild too). */
 export function forgetFrames(): void { generation++; kept.clear(); keptBytes = 0 }
 
@@ -36,7 +52,10 @@ export function frameMemo(max = 1): (key: string, make: () => Layer[]) => Layer[
   if (max <= 1) {
     let last: Layer[] | undefined, lastKey = '', at = -1
     return (key, make) => {
-      if (!last || key !== lastKey || at !== generation) { last = stableLayers(make()); lastKey = key; at = generation }
+      if (!last || key !== lastKey || at !== generation) {
+        if (last) releaseFrame(last)
+        last = stableLayers(make()); lastKey = key; at = generation
+      }
       return last
     }
   }
@@ -47,7 +66,11 @@ export function frameMemo(max = 1): (key: string, make: () => Layer[]) => Layer[
     let hit = ring.get(key)
     if (hit) { ring.delete(key); ring.set(key, hit); return hit }
     hit = stableLayers(make())
-    if (ring.size >= max) ring.delete(ring.keys().next().value!)
+    if (ring.size >= max) {
+      const oldest = ring.keys().next().value!
+      releaseFrame(ring.get(oldest)!)
+      ring.delete(oldest)
+    }
     ring.set(key, hit)
     return hit
   }

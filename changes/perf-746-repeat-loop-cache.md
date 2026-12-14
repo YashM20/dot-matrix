@@ -1,0 +1,2 @@
+visitor: Short looping cards like Pond Waterfall keep smoother frame timing on slower devices once their first loop has played.
+engineering: Bounded LRU repeat cache (#746): repeat.ts caps kept dot buffers and dot arrays at 4 MB with LRU eviction, frameMemo accepts a ring size and releases displaced entries (including chrome wrappers via wrapStable), and withChrome uses a WeakMap so multi-frame stable loops keep their array identity across frames.

@@ -5,7 +5,7 @@
  */
 import type { Field, GridConfig, Layer, Tone } from '../engine/types'
 import { textAt } from '../engine/layout'
-import { isStable, stableLayers } from '../engine/sampler/repeat'
+import { isStable, wrapStable } from '../engine/sampler/repeat'
 import type { LatticeField, WidgetContext, WidgetPreset } from './types'
 
 const narrowed = new WeakMap<WidgetPreset, WidgetPreset>()
@@ -52,7 +52,7 @@ export const withChrome = (p: WidgetPreset): WidgetPreset['layers'] => {
       const next = p.layers(ctx)
       if (!isStable(next)) return [...cardChrome(p), ...next]
       let out = wrapped.get(next)
-      if (!out) wrapped.set(next, (out = stableLayers([...cardChrome(p), ...next])))
+      if (!out) wrapped.set(next, (out = wrapStable(next, [...cardChrome(p), ...next])))
       return out
     }))
   }

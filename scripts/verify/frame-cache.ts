@@ -4,7 +4,7 @@
  * in motion; these checks draw the motion.
  */
 import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSampler'
-import { forgetFrames, stableLayers } from '../../src/engine/sampler/repeat'
+import { forgetFrames, frameMemo, REPEAT_CAP_BYTES, repeatCacheStats, stableLayers } from '../../src/engine/sampler/repeat'
 import { createDotBuffer, toDots, type DotBuffer } from '../../src/engine/buffer/dotBuffer'
 import { installSquares } from '../../src/engine/squares'
 import { forgetRays, renderScene, type Box, type Frame, type Scene } from '../../src/engine/sdf3d/render'
@@ -166,5 +166,90 @@ export function frameCacheChecks(assert: Assert) {
       for (let y = 0; y <= N; y++) for (let x = 0; x <= N; x++) if (!Object.is(field(x / N, y / N), lift(surfaceSky(x, y, far, mid)))) bad.push(`t ${t} (${x}, ${y})`)
     }
     assert('frame cache: lv-surface sky table matches surfaceSky', !bad.length, bad.slice(0, 5).join(', '))
+  }
+  // #746: short looping cards hit the repeat cache on their second lap (including through withChrome), drop on size /
+  // pitch / style / theme / settings changes, release displaced frameMemo entries, and stay under REPEAT_CAP_BYTES
+  {
+    forgetFrames()
+    const wf = widgetById('pond-waterfall')!, at = withChrome(wf), buf = createDotBuffer()
+    const cold: DotInstance[][] = [], lap1Arrays: ReturnType<typeof at>[] = [], lap2Arrays: ReturnType<typeof at>[] = []
+    for (let i = 0; i < 8; i++) {
+      const ls = at({ t: i / 10, data: {} })
+      lap1Arrays.push(ls)
+      cold.push(toDots(sampleLayersInto(ls, wf.grid, wf.style, theme, buf)))
+    }
+    const afterLap1 = repeatCacheStats()
+    const warm: DotInstance[][] = []
+    for (let i = 0; i < 8; i++) {
+      const ls = at({ t: (i + 8) / 10, data: {} })
+      lap2Arrays.push(ls)
+      warm.push(toDots(sampleLayersInto(ls, wf.grid, wf.style, theme, buf)))
+    }
+    const sameArrays = lap1Arrays.every((ls, i) => ls === lap2Arrays[i])
+    const samePixels = warm.every((w, i) => same(w, cold[i]))
+
+    // spy 4-frame loop through withChrome: lap 1 evaluates each frame once, lap 2 evaluates zero fields,
+    // and changing size, pitch, style, theme or card settings drops the cached entry and re-samples
+    forgetFrames()
+    let evals = 0
+    const spyMemo = frameMemo(4)
+    const spyPreset: WidgetPreset = {
+      id: 'spy-loop', name: 'Spy Loop', group: 'composite', chrome: 'dots', grid: { cols: 16, rows: 16, pitch: 4 },
+      style: { shape: 'circle', sizeMin: .2, sizeMax: 1, quantizeSteps: 4 },
+      layers: ctx => {
+        const f = Math.floor(ctx.t) % 4, gain = ctx.data.gain ?? 1
+        return spyMemo(`${f}:${gain}`, () => [{ field: (u, v) => { evals++; return ((u + v + f * .1) % 1) * gain }, tone: 'idle' }])
+      },
+    }
+    const spyLayers = withChrome(spyPreset), spyBuf = createDotBuffer()
+    for (let i = 0; i < 4; i++) sampleLayersInto(spyLayers({ t: i, data: { gain: 1 } }), spyPreset.grid, spyPreset.style, theme, spyBuf)
+    const afterSpyLap1 = evals
+    for (let i = 0; i < 4; i++) sampleLayersInto(spyLayers({ t: i + 4, data: { gain: 1 } }), spyPreset.grid, spyPreset.style, theme, spyBuf)
+    const lap2Missed = evals - afterSpyLap1
+    const keys: [string, () => void][] = [
+      ['size', () => sampleLayersInto(spyLayers({ t: 0, data: { gain: 1 } }), { cols: 12, rows: 16, pitch: 4 }, spyPreset.style, theme, spyBuf)],
+      ['pitch', () => sampleLayersInto(spyLayers({ t: 0, data: { gain: 1 } }), { cols: 16, rows: 16, pitch: 5 }, spyPreset.style, theme, spyBuf)],
+      ['style', () => sampleLayersInto(spyLayers({ t: 0, data: { gain: 1 } }), spyPreset.grid, { ...spyPreset.style, sizeMax: 2 }, theme, spyBuf)],
+      ['theme', () => sampleLayersInto(spyLayers({ t: 0, data: { gain: 1 } }), spyPreset.grid, spyPreset.style, { ...theme, dotIdle: '#abcdef' }, spyBuf)],
+      ['settings', () => sampleLayersInto(spyLayers({ t: 0, data: { gain: .5 } }), spyPreset.grid, spyPreset.style, theme, spyBuf)],
+    ]
+    const stale: string[] = []
+    for (const [label, run] of keys) { const before = evals; run(); if (evals === before) stale.push(label) }
+
+    // single-frame memo through withChrome releases its displaced entry immediately (e.g. pond-maple next to pond-waterfall)
+    forgetFrames()
+    const singleMemo = frameMemo()
+    const singlePreset: WidgetPreset = {
+      id: 'spy-single', name: 'Spy Single', group: 'composite', chrome: 'dots', grid: { cols: 16, rows: 16, pitch: 4 },
+      style: spyPreset.style,
+      layers: ctx => singleMemo(String(ctx.t), () => [{ field: () => 1, tone: 'idle' }]),
+    }
+    const singleLayers = withChrome(singlePreset)
+    for (let i = 0; i < 6; i++) sampleLayersInto(singleLayers({ t: i, data: {} }), singlePreset.grid, singlePreset.style, theme, spyBuf)
+    const singleEntries = repeatCacheStats().entries
+
+    // hard byte cap and LRU eviction hold across many large stable frames
+    forgetFrames()
+    const bigGrid = { cols: 144, rows: 144, pitch: 2 }, bigStyle = { shape: 'circle' as const, sizeMin: .2, sizeMax: 1, quantizeSteps: 4 }
+    const bigBuf = createDotBuffer(bigGrid.cols * bigGrid.rows)
+    let peakBytes = 0, firstCalls = 0
+    const firstFrame = stableLayers([{ field: () => { firstCalls++; return 1 }, tone: 'idle' }])
+    sampleLayersInto(firstFrame, bigGrid, bigStyle, theme, bigBuf)
+    const afterFirst = firstCalls
+    for (let i = 0; i < 20; i++) {
+      const ls = stableLayers([{ field: () => 1, tone: 'idle' }])
+      sampleLayersInto(ls, bigGrid, bigStyle, theme, bigBuf)
+      peakBytes = Math.max(peakBytes, repeatCacheStats().bytes)
+    }
+    // frame 0 was evicted by LRU: sampling it again re-evaluates its field
+    sampleLayersInto(firstFrame, bigGrid, bigStyle, theme, bigBuf)
+    const evicted = firstCalls > afterFirst
+    const capStats = repeatCacheStats()
+    forgetFrames()
+    assert('#746 repeat cache: short loops hit on lap 2, drop on key changes, release single-frame memos, and hold under the byte cap',
+      sameArrays && samePixels && afterLap1.entries === 8 && afterLap1.bytes > 0 && afterLap1.bytes <= REPEAT_CAP_BYTES
+      && afterSpyLap1 > 0 && lap2Missed === 0 && stale.length === 0 && singleEntries === 1
+      && peakBytes > 0 && peakBytes <= REPEAT_CAP_BYTES && capStats.bytes <= REPEAT_CAP_BYTES && evicted,
+      `wf=${sameArrays}/${samePixels} lap1=${afterLap1.entries}@${afterLap1.bytes}B spyMiss=${lap2Missed} stale=[${stale.join(',')}] single=${singleEntries} peak=${peakBytes}/${REPEAT_CAP_BYTES} evicted=${evicted}`)
   }
 }
