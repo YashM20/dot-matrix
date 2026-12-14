@@ -26,7 +26,7 @@ import { boardOfCard, warmPaletteItems, type CommandApi } from './api'
 import { warmDialogStyles, warmPaletteView } from './viewCache'
 import { onLayerRequest } from '../../site/layer'
 import { Sheet } from '../Sheet'
-import { Modal } from '../Modal'
+import { Modal, warmTopLayer } from '../Modal'
 import { SkinList } from '../skins/SkinList'
 import { onTiltChange, requestTilt, setTiltOn, tiltOn, tiltState } from '../../site/light'
 import { onPondMemory, pondMemoryOn, setPondMemory } from '../../site/pondMemory'
@@ -62,9 +62,13 @@ const WallpaperMaker = wallPanel.Component
 const warmPalette = () => {
   palettePanel.prefetch()
   void warmPaletteItems().then(warmPaletteView)
+  warmTopLayer()
 }
 const PALETTE_WARM = { onPointerEnter: warmPalette, onFocus: warmPalette }
-const warmHelp = () => { if (!helpWarmed) helpPanel.prefetch() }
+const warmHelp = () => {
+  if (!helpWarmed) helpPanel.prefetch()
+  warmTopLayer()
+}
 const HELP_WARM = { onPointerEnter: warmHelp, onFocus: warmHelp }
 /** Opens a top-bar dialog on primary mouse pointerdown so release latency stays off the open path; touch and keyboard use click (#683). */
 const openOnDown = (e: ReactPointerEvent<HTMLButtonElement>, warm: () => void, open: (opener: HTMLElement) => void) => {
@@ -107,10 +111,10 @@ function QuickPanels({ api }: { api: CommandApi }) {
   }, [])
   const close = useCallback(() => setState({ panel: null }), [])
   if (state.panel === 'palette' && state.Palette) {
-    return createPortal(createElement(state.Palette, { api, hoveredCard: state.hovered, opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
+    return createElement(state.Palette, { api, hoveredCard: state.hovered, opener: state.opener, deferFocus: state.deferFocus, onClose: close })
   }
   if (state.panel === 'help' && state.Help) {
-    return createPortal(createElement(state.Help, { opener: state.opener, deferFocus: state.deferFocus, onClose: close }), document.body)
+    return createElement(state.Help, { opener: state.opener, deferFocus: state.deferFocus, onClose: close })
   }
   return null
 }
