@@ -12,7 +12,7 @@ import { foldText, undrawnNote } from '../../data/text'
 import { editableText, takesLines, textGeo, textOf, typedText, withText } from './direct'
 import { isPhone } from './phone'
 import { validSel } from './select'
-import { useEditor } from './store'
+import { getCam, useEditor } from './store'
 
 let input: HTMLTextAreaElement | HTMLInputElement | null = null
 let onCaret: (() => void) | undefined
@@ -102,6 +102,6 @@ function keepInView(frame: string, layer: string) {
   if (!f || !g) return
   // the line the caret is on (the first while it is not known yet)
   const at = input ? input.selectionEnd ?? 0 : 0, line = g.lines.findLast(x => x.start <= at) ?? g.lines[0]
-  const y = (f.y + line.top * pitchOf(f.card)) * s.cam.z + s.cam.y, want = s.vp.h * .22
-  if (y > s.vp.h * .38 || y < 0) s.setCam({ ...s.cam, y: s.cam.y + want - y })
+  const c = getCam(), y = (f.y + line.top * pitchOf(f.card)) * c.z + c.y, want = s.vp.h * .22
+  if (y > s.vp.h * .38 || y < 0) s.setCam({ ...c, y: c.y + want - y })
 }

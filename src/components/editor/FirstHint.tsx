@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { CloseIcon } from '../icons'
-import { getEditor, isLinkStep, useEditor } from './store'
+import { getCam, getEditor, isLinkStep, useEditor } from './store'
 import './hint.css'
 
 /** localStorage: `off` once the tip has gone. */
@@ -25,7 +25,7 @@ export function FirstHint({ phone }: { phone: boolean }) {
   const hide = (refocus = false) => {
     const el = ref.current, dy = el?.getBoundingClientRect().height ?? 0, s = getEditor()
     if (refocus) el?.closest('.ed-root')?.querySelector<HTMLElement>('.ed-top button:not(:disabled)')?.focus()
-    if (dy) s.setCam({ ...s.cam, y: s.cam.y + dy })
+    if (dy) { const c = getCam(); s.setCam({ ...c, y: c.y + dy }) }
     setShown(false)
     try { localStorage.setItem(HINT_KEY, 'off') } catch { /* private mode: it goes for this visit */ }
   }

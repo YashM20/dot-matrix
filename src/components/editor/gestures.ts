@@ -14,7 +14,8 @@ import { dragSpecHandle } from './specHandles'
 import { caretAt, charAt, dragSiteHandle, editableText, hasBounds, inkAt, inkStep, resizeSpecBounds, textGeo, textOf, wordAt, type SiteHandle } from './direct'
 import { LONG_PRESS_MS, snappedGuides } from './phone'
 import { commitTyping, placeCaret, selectRange, startTyping } from './typing'
-import { getEditor, type Camera } from './store'
+import { getCam, getEditor, type Camera } from './store'
+import { moveCam, settleCam } from './view'
 import { feedPointer, markDirty, readsPointer, type Cue } from './frameLoop'
 
 /** Bring frames to the top of the canvas, keeping their order. */
@@ -75,13 +76,14 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const engaged = useRef<Guide[] | undefined>(undefined)
   const local = (e: { clientX: number; clientY: number }) => { const r = vpRef.current!.getBoundingClientRect(); return { sx: e.clientX - r.left, sy: e.clientY - r.top } }
-  const world = (sx: number, sy: number) => { const c = getEditor().cam; return { wx: (sx - c.x) / c.z, wy: (sy - c.y) / c.z } }
+  const world = (sx: number, sy: number) => { const c = getCam(); return { wx: (sx - c.x) / c.z, wy: (sy - c.y) / c.z } }
 
   /** End whatever the pointer was doing; `commit` false abandons it. */
   const finish = useCallback((commitIt: boolean) => {
     const o = op.current, s = getEditor()
     op.current = undefined
     setSnaps(undefined); engaged.current = undefined
+    settleCam() // a pan cancelled keeps the view where it went
     if (!o) return
     if (o.kind === 'stroke') {
       if (commitIt) s.live(d => editLayer(d, { frame: o.frame, layer: o.layer }, l => ({ ...l, cells: encodeCells(o.cells) }) as PaintLayer))
@@ -222,13 +224,13 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       clearTimeout(hold.current); hold.current = undefined
       if (op.current?.kind !== 'pan') finish(false)
       const [a, b] = [...pointers.current.values()]
-      op.current = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cam: s.cam }
+      op.current = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, cam: getCam() }
       return
     }
     if (pointers.current.size > 2) return
     const target = e.target as HTMLElement, handle = target.closest<HTMLElement>('[data-handle]'), label = target.closest<HTMLElement>('[data-frame-label]')
     const touch = e.pointerType === 'touch', toggle = e.shiftKey || (touch && s.selectMode)
-    if (e.button === 1 || space || s.tool === 'hand') { e.preventDefault(); op.current = { kind: 'pan', sx, sy, cam: s.cam }; return }
+    if (e.button === 1 || space || s.tool === 'hand') { e.preventDefault(); op.current = { kind: 'pan', sx, sy, cam: getCam() }; return }
     if (e.button !== 0 && !(e.button === 2 && s.tool === 'draw')) return
     const site = target.closest<HTMLElement>('[data-site]'), bnd = target.closest<HTMLElement>('[data-bounds]'), spc = target.closest<HTMLElement>('[data-spec]')
     if (site || bnd || spc) {
@@ -268,7 +270,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
         return
       }
       // touch: pan; a tap on empty canvas (not a pan) deselects, decided on pointer up
-      op.current = { kind: 'pan', sx, sy, cam: s.cam, tapClear: true }
+      op.current = { kind: 'pan', sx, sy, cam: getCam(), tapClear: true }
       return
     }
     const l = hitLayer(f, wx - f.x, wy - f.y)
@@ -307,10 +309,11 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       const ps = [...pointers.current.values()]
       if (ps.length < 2) return
       const [a, b] = ps
-      s.setCam(pinchCam(o.cam, o.d, o.mx, o.my, Math.hypot(a.x - b.x, a.y - b.y), (a.x + b.x) / 2, (a.y + b.y) / 2))
+      // pan and pinch move the view without a render; the camera commits when the fingers lift (view.ts, #745)
+      moveCam(pinchCam(o.cam, o.d, o.mx, o.my, Math.hypot(a.x - b.x, a.y - b.y), (a.x + b.x) / 2, (a.y + b.y) / 2))
       return
     }
-    if (o.kind === 'pan') { s.setCam({ ...o.cam, x: o.cam.x + sx - o.sx, y: o.cam.y + sy - o.sy }); return }
+    if (o.kind === 'pan') { moveCam({ ...o.cam, x: o.cam.x + sx - o.sx, y: o.cam.y + sy - o.sy }); return }
     if (o.kind === 'tap') return
     if (o.kind === 'stroke') { strokeTo(wx, wy); setHover({ sx, sy }); return }
     if (o.kind === 'frame-draw') { o.wx1 = wx; o.wy1 = wy; setDraft([Math.min(o.wx, wx), Math.min(o.wy, wy), Math.abs(wx - o.wx), Math.abs(wy - o.wy)]); return }
@@ -330,7 +333,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     if (o.kind === 'press') {
       if (Math.hypot(sx - o.sx, sy - o.sy) < (o.touch ? PRESS_SLOP.touch : PRESS_SLOP.mouse)) return
       // touch: dragging a frame that was not selected pans instead (no accidental moves while scrolling around)
-      if (o.touch && !o.was) { op.current = { kind: 'pan', sx: o.sx, sy: o.sy, cam: s.cam }; return }
+      if (o.touch && !o.was) { op.current = { kind: 'pan', sx: o.sx, sy: o.sy, cam: getCam() }; return }
       const d = s.h.present, f = frameById(d, o.frame)!, cur = s.sel
       const l = o.layer ? f.card.layers.find(x => x.id === o.layer) : undefined, hit = l ? { frame: f.id, layer: l.id } : { frame: f.id }
       const free = (id: string) => movable(f.card.layers.find(x => x.id === id)) && !f.locks?.includes(id)
@@ -356,7 +359,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       let dx = grid.x - o.box0[0], dy = grid.y - o.box0[1]
       if (!(e.ctrlKey || e.metaKey)) {
         const moving = new Set(o.ids), others = d.frames.filter(f => !f.hidden && !moving.has(f.id)).map(frameBox) // per pointer move
-        const sn = snapBox(raw, others, SNAP_PX / s.cam.z)
+        const sn = snapBox(raw, others, SNAP_PX / getCam().z)
         if (sn.dx || sn.guides.some(g => g.axis === 'x')) dx = raw[0] - o.box0[0] + sn.dx
         if (sn.dy || sn.guides.some(g => g.axis === 'y')) dy = raw[1] - o.box0[1] + sn.dy
         const fin: Box = [o.box0[0] + dx, o.box0[1] + dy, o.box0[2] + dx, o.box0[3] + dy], shown = snapBox(fin, others, 0)
@@ -398,7 +401,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     clearTimeout(hold.current); hold.current = undefined
     arm()
     const o = op.current, s = getEditor()
-    if (o?.kind === 'pinch') { if (pointers.current.size < 2) op.current = undefined; return }
+    if (o?.kind === 'pinch') { if (pointers.current.size < 2) { op.current = undefined; settleCam() } return }
     if (!o) return
     if (o.kind === 'press') {
       op.current = undefined
@@ -413,6 +416,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     }
     if (o.kind === 'pan') {
       op.current = undefined
+      settleCam()
       const { sx, sy } = local(e)
       if (o.tapClear && Math.hypot(sx - o.sx, sy - o.sy) < 8) s.select({})
       return
@@ -463,7 +467,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
     const f = hitFrame(s.h.present, wx, wy, true), l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y) : undefined
     if (f && l && editableText(l)) startTyping(f.id, l.id, { range: word(f, l) })
   }
-  const onCancel = (e: RPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); clearTimeout(hold.current); hold.current = undefined; arm(); if (op.current?.kind !== 'pinch') finish(false); else if (pointers.current.size < 2) op.current = undefined }
+  const onCancel = (e: RPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); clearTimeout(hold.current); hold.current = undefined; arm(); if (op.current?.kind !== 'pinch') finish(false); else if (pointers.current.size < 2) op.current = undefined; settleCam() }
   const onLeave = () => { glowRef.current = undefined; pasteDirtyRef.current = true; if (!op.current) setHover(undefined); feedPointer(undefined, 0, 0) }
   return { onDown, onMove, onUp, onDouble, onCancel, onLeave }
 }

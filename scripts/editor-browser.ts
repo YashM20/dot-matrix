@@ -37,6 +37,9 @@
  * perf:    (#19, only with `--only perf`) pan and zoom frame times on 24 animated frames, the `worker` flag off then on,
  *           at full CPU and 4x slower, printed for the CI log (scripts/editor-browser/perf.ts).
  *
+ * pan-zoom: (#745) wheel, Ctrl+wheel, Hand, Space-drag, middle button and pinch end where they should with a few React
+ *           commits a gesture; a click and the selection outline follow the live camera; frame times printed.
+ *
  * first:   a cold MAKE load with the editor chunk held keeps the footer hidden; the first-visit tip covers no frame at
  *           1024 px or on a phone, its × (Enter) or the first edit hides it for good (#628; scripts/editor-browser/first.ts).
  *
@@ -58,6 +61,7 @@ import { desktopFit } from './editor-browser/fit'
 import { firstVisit, HINT_OFF } from './editor-browser/first'
 import { landscape, phone } from './editor-browser/phone'
 import { perf } from './editor-browser/perf'
+import { panZoom } from './editor-browser/pan'
 import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase, setOut } from './editor-browser/shared'
 
 const args = process.argv.slice(2), onlyAt = args.indexOf('--only'), only = onlyAt >= 0 ? args[onlyAt + 1] : undefined
@@ -317,6 +321,8 @@ try {
   if (want('landscape')) await landscape()
   // #19: pan / zoom frame times on a large document, frames on the main thread vs in the sample worker (numbers in the log)
   if (only && want('perf')) await perf()
+  // #745: pan and zoom end where they should with a few React commits a gesture, not one per event (scripts/editor-browser/pan.ts)
+  if (want('pan-zoom')) await panZoom()
 } finally { server?.stop() }
 console.log(failures ? `\n${failures} editor browser check(s) failed, ${passes} passed` : `\nAll ${passes} editor browser checks passed`)
 process.exit(failures ? 1 : 0)
