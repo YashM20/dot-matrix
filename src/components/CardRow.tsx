@@ -9,8 +9,8 @@
  * site's one path (`copyLink`, #353), so a card ALL hasn't mounted yet copies the same link as a mounted one.
  * The row is a toolbar with one Tab stop (#43): OPEN holds it at first, then whichever action was focused last, and
  * ← → Home End move between the actions (ALL's board link is one of them), so a grid of cards costs a stop per row.
- * A card a recent release added or reworked shows NEW or UPDATED on the left (#498, src/widgets/fresh.ts), and its
- * actions say it after the name ("Open Crest, new").
+ * A card a recent release added or reworked shows NEW or UPDATED on the left (#498, src/widgets/fresh.ts), one of the
+ * week's most liked TRENDING (#690, src/site/trending.ts), and its actions say it after the name ("Open Crest, new").
  */
 import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { useMenuButton } from '../hooks/useMenuButton'
@@ -20,7 +20,8 @@ import { cardActs, type CardActs } from './cardActs'
 import { copyLink } from './copyLink'
 import { CopiedIcon, LinkIcon, MoreIcon, OpenIcon } from './icons'
 import { CardTagMark } from './CardTag'
-import { cardTag, TAG_TEXT } from '../widgets/fresh'
+import { TAG_TEXT } from '../widgets/fresh'
+import { useCardTag } from './useCardTag'
 import './CardRow.css'
 
 export interface CardRowProps {
@@ -75,7 +76,7 @@ export function CardRow({ id, name, href, onOpen, meta }: CardRowProps) {
     if (onOpen) { e.preventDefault(); onOpen(id) } else if (acts()) { e.preventDefault(); run('open') }
   }
   // X-ray only while its flag is on, REMIX only while `make` is; PNG and REMIX need the mounted card
-  const tag = cardTag(id), said = tag ? `${name}, ${TAG_TEXT[tag].toLowerCase()}` : name
+  const tag = useCardTag(id), said = tag ? `${name}, ${TAG_TEXT[tag].toLowerCase()}` : name
   const items = MORE.filter(([a]) => (a === 'link' ? !own : own) && (a !== 'how' || own?.xray) && (a !== 'remix' || own?.make))
   const pick = (a: CardAction) => () => { m.close(); run(a) }
   return <div ref={row} className={`dot-card-row${opened ? ' open' : ''}`} role="toolbar" aria-label={`${said}: actions`} onFocus={onFocus} onKeyDown={onKey}>

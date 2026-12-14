@@ -18,7 +18,8 @@ import { BoardTitle } from '../DotName'
 import { useMinuteTick } from '../Board'
 import { replaceUrl } from '../../site/safe-url'
 import { WANT_TAG_EVENT, clearWantedTag, wantedTag } from '../../site/browse'
-import { ORDERED, ROWS, TAG_OPTIONS, cleanQuery, matches, readFilters, tagCountOf, tagLabel, writeFilters, type Filters, type Row } from './data'
+import { ORDERED, ROWS, TRENDING, cleanQuery, matches, readFilters, tagCountOf, tagLabel, tagOptions, writeFilters, type Filters, type Row } from './data'
+import { useTrending } from '../useCardTag'
 import { useWindow } from './useWindow'
 import { Slot } from './Slot'
 import { useRowLimit } from './useRowLimit'
@@ -101,8 +102,8 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     const want = location.pathname + writeFilters(f, location.search) + location.hash
     if (want !== location.pathname + location.search + location.hash) replaceUrl(want)
   }, [f])
-  const any = !!(f.tag || f.q)
-  const rows = useMemo(() => (any ? ORDERED.filter(r => matches(r, f)) : OPENING), [any, f])
+  const any = !!(f.tag || f.q), trending = useTrending()
+  const rows = useMemo(() => (any ? ORDERED.filter(r => matches(r, f, trending)) : OPENING), [any, f, trending])
   // the pages open: this entry's own on a return (Back from a card, a reload); page one again once the filters change
   const [paging, setPaging] = useState<Paging>(() => ({ key: pageKey(f), pages: readPages(entryPages()) }))
   const pg = pagingFor(paging, pageKey(f))
@@ -130,7 +131,8 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
     grid.current?.children[at.i]?.querySelector<HTMLElement>('.dot-card-row-open')?.focus({ preventScroll: !at.scroll })
   }, [shown])
   const clear = () => { setTyped(''); setF({ board: '', tag: '', q: '' }); search.current?.focus() }
-  const tags = f.tag && !TAG_OPTIONS.some(([t]) => t === f.tag) ? [...TAG_OPTIONS, [f.tag, tagCountOf(f.tag)] as const] : TAG_OPTIONS
+  const options = tagOptions(trending)
+  const tags = f.tag && !options.some(([t]) => t === f.tag) ? [...options, [f.tag, f.tag === TRENDING ? 0 : tagCountOf(f.tag)] as const] : options
 
   return <section className="browse" aria-labelledby={titleId}>
     <BoardTitle title="ALL CARDS" id={titleId} />

@@ -35,8 +35,13 @@ const UPDATED: Readonly<Record<string, readonly string[]>> = {
 }
 
 export type CardTag = 'new' | 'updated'
+/** Every tag a card can show: NEW and UPDATED from here, TRENDING from likes (#690, src/site/trending.ts). */
+export type ShownTag = CardTag | 'trending'
 /** What a tag says on screen, and to a screen reader after the card's name ("Crest, new"). */
-export const TAG_TEXT: Readonly<Record<CardTag, string>> = { new: 'NEW', updated: 'UPDATED' }
+export const TAG_TEXT: Readonly<Record<ShownTag, string>> = { new: 'NEW', updated: 'UPDATED', trending: 'TRENDING' }
+/** The one tag a card shows: NEW, then UPDATED, then TRENDING when `trending` (the live list) holds it. */
+export const shownTag = (slug: string, trending: readonly string[], since?: string): ShownTag | undefined =>
+  cardTag(slug, since) ?? (trending.includes(slug) ? 'trending' : undefined)
 
 /** `'0.19'` → `[0, 19]`, so 0.9 sorts before 0.19. */
 const parts = (v: string) => v.split('.').map(Number)

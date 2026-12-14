@@ -4,7 +4,9 @@
  * the first like asks "Remember this browser?" (focus on the sheet, no answer pre-selected), Remember checks in and
  * likes (BotID tags the requests), and the button shows each state: counting soon, already liked, limit reached, likes
  * paused, forgotten. With the flag off (seeded through `launch`, then turned on with `setFlags`), or with the API
- * answering 404, there is no button and no BotID. Gallery programs get buttons too.
+ * answering 404, there is no button and no BotID. Gallery programs get buttons too. TRENDING (#690): once the page is
+ * idle it reads `/api/likes/trending` once and tags the card (`?lkmock=trend` answers the timer); with the API down the
+ * kept list still shows, and with nothing kept and the API off no card is tagged.
  * BotID's challenge is stubbed the way `botid/client/core` reads it (`window.V_C`, and its script tag caught by path), since its
  * Vercel edge route doesn't exist locally.
  *
@@ -42,6 +44,7 @@ const MOCK = `(() => {
     if (st.mode === 'off') return reply(404, {})
     if (st.mode === 'paused') return reply(503, { error: 'paused' })
     if (url.pathname === '/api/likes/widgets') return reply(200, { w: { ${JSON.stringify(uid)}: 12 } })
+    if (url.pathname === '/api/likes/trending') return reply(200, { t: st.mode === 'trend' ? [${JSON.stringify(uid)}] : [] })
     if (url.pathname.startsWith('/api/likes/p/')) return reply(200, { n: 3 })
     if (url.pathname === '/api/like') {
       if (st.mode === 'limit') return reply(429, { error: 'limit' })
@@ -187,6 +190,27 @@ try {
     await p.js<boolean>(`(b => b.getAttribute('aria-disabled') === 'true' && !b.disabled && document.activeElement === b && !document.querySelector('.lk-sheet'))(document.querySelector('.lk-btn'))`)
     && (await calls()).filter(c => c.path === '/api/like').length === pausedCalls && (await note()) === 'Likes paused.')
   await shot('like-paused')
+
+  // TRENDING (#690): one idle read, the list kept, the tag on the card page's eyebrow and on the board's card row
+  await p.js(`localStorage.removeItem('dot480:trending'); 1`)
+  const tagged = await go(`${widget}?lkmock=trend`, `!!document.querySelector('.wp-eyebrow .card-tag[data-tag="trending"]')`)
+  const keptList = await p.js<{ t?: string[] } | null>(`JSON.parse(localStorage.getItem('dot480:trending') || 'null')`)
+  const reads1 = (await calls()).filter(c => c.path === '/api/likes/trending')
+  assert('likes-browser: TRENDING: the page reads /api/likes/trending once, after it is idle, keeps the list and tags the card page (#690)',
+    tagged && reads1.length === 1 && reads1[0].method === 'GET' && JSON.stringify(keptList?.t) === '["timer"]' && await p.js<string>(`document.querySelector('.wp-eyebrow .card-tag')?.textContent ?? ''`) === 'TRENDING', JSON.stringify({ tagged, reads: reads1.length, keptList }))
+  await shot('trending-widget')
+  const row = `.dot-card-row:has(a.dot-card-row-open[href="/widget/timer/"]) .card-tag[data-tag="trending"]`
+  const onBoard = await go(`/henry/?lkmock=paused`, `!!document.querySelector(${JSON.stringify(row)})`)
+  await sleep(3000)
+  const rows = await p.js<number>(`document.querySelectorAll('.dot-card-row .card-tag[data-tag="trending"]').length`)
+  const label = await p.js<string>(`document.querySelector('.dot-card-row:has(a.dot-card-row-open[href="/widget/timer/"]) .dot-card-row-open')?.getAttribute('aria-label') ?? ''`)
+  assert('likes-browser: TRENDING: with the API down the kept list still tags the card row on its board, one row, and OPEN says it', onBoard && rows === 1 && /, trending$/.test(label) && await p.js<boolean>(`!!localStorage.getItem('dot480:trending')`), `${rows} rows, "${label}"`)
+  await shot('trending-board')
+  await p.js(`localStorage.removeItem('dot480:trending'); 1`)
+  await go(`/henry/?lkmock=off`, `!!document.querySelector('.dot-card-row')`)
+  await p.waitFor(`window.__lk.calls.some(c => c.path === '/api/likes/trending')`, 15000)
+  await sleep(500)
+  assert('likes-browser: TRENDING: with nothing kept and the API off, no card is tagged', !(await p.js<boolean>(`!!document.querySelector('.card-tag[data-tag="trending"]')`)))
 
   // gallery programs in MAKE · CODE
   const gallery = await go(`/?make=code&lkmock=ok`, `document.querySelectorAll('.lk-gallery .lk-btn').length >= 8`, 40000)

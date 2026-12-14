@@ -8,6 +8,7 @@
  * | `/api/forget` | POST `{}` | remove this browser's likes, clear the cookie | none |
  * | `/api/likes/widgets` | GET | every widget count | 5 min at the CDN, no cookie |
  * | `/api/likes/p/<64 hex>` | GET | one program's count | 5 min; a zero 10 min |
+ * | `/api/likes/trending` | GET | the TRENDING cards, `{ t: [uid, ...] }` (#690, `./trending.ts`) | 10 min |
  * | `/api/likes/cron` | GET, `Authorization: Bearer $CRON_SECRET` | the daily job | none |
  *
  * Writes check `Origin` and `Sec-Fetch-Site: same-origin`, need `Content-Type: application/json`, cap the body at
@@ -19,13 +20,15 @@ import { hmac, sameString } from './crypto.js'
 import { daily, forget, isRevoked, like, mayIssue, programCount, widgetCounts, type Deps } from './likes.js'
 import { clientNetwork } from './net.js'
 import { StoreError } from './store.js'
+import { trending } from './trending.js'
 
-export type Route = 'like' | 'visit' | 'forget' | 'widgets' | 'program' | 'cron'
+export type Route = 'like' | 'visit' | 'forget' | 'widgets' | 'program' | 'trending' | 'cron'
 
 const MAX_BODY = 1024, MAX_PROGRAM_BODY = 4608
 const KEY_RE = /^[A-Za-z0-9_-]{8,40}$/, WIDGET_RE = /^w:([0-9a-hjkmnp-tv-z]{8})$/, HEX_RE = /^[0-9a-f]{64}$/
 const NO_STORE = 'no-store'
 const CACHED = 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
+const TRENDING_CACHED = 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600'
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': NO_STORE, ...headers } })
@@ -146,6 +149,12 @@ export async function handle(r: Route, req: Request, d: Deps | null): Promise<Re
         const n = await programCount(d, hex)
         return n === 'paused' ? fail(503, 'paused', { 'cache-control': 'public, max-age=0, s-maxage=60' })
           : json(200, { n }, { 'cache-control': n > 0 ? CACHED : 'public, max-age=0, s-maxage=600, stale-while-revalidate=3600' })
+      }
+      case 'trending': {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405, 'method', { allow: 'GET' })
+        if (url.pathname.replace(/\/$/, '') !== '/api/likes/trending' || url.search) return fail(400, 'query')
+        const t = await trending(d)
+        return t === 'paused' ? fail(503, 'paused', { 'cache-control': 'public, max-age=0, s-maxage=60' }) : json(200, { t }, { 'cache-control': TRENDING_CACHED })
       }
       case 'cron': {
         const want = d.cfg.cronSecret

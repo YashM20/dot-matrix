@@ -17,7 +17,7 @@ import { admin, flagged, purge, recount, restore } from './admin'
 import { bundleCurrent } from './bundle'
 import { Browser, call, count, jsonOf, ORIGIN, totals, world, type Route } from './harness'
 
-const ROUTES: Route[] = ['like', 'visit', 'forget', 'widgets', 'program', 'cron']
+const ROUTES: Route[] = ['like', 'visit', 'forget', 'widgets', 'program', 'trending', 'cron']
 
 export async function likesChecks(assert: Assert) {
   const [A, B] = [...(await import('../../api/_lib/gen/site.mjs')).WIDGET_UIDS], WA = `w:${A}`, WB = `w:${B}`
@@ -232,9 +232,9 @@ export async function likesChecks(assert: Assert) {
 
   // the Lua commit script handles every op the TypeScript side emits
   {
-    const tx = { guards: [{ g: 'eq', key: 'a', field: 'f', value: '' }, { g: 'cap', key: 'b', max: 3 }, { g: 'absent', key: 'c' }], ops: ['incr', 'hincr', 'hset', 'hdel', 'zadd', 'zrem', 'sadd', 'srem', 'setex', 'del', 'pub'].map(o => ({ o, key: 'a', field: 'f', by: 1, value: 'v', score: 1, member: 'm', ttl: 9, totals: 't', target: 'p' })) } as never
-    const args = evalArgs(tx), codes = ['eq', 'cap', 'absent', 'incr', 'hincr', 'hset', 'hdel', 'zadd', 'zrem', 'sadd', 'srem', 'setex', 'del', 'pub']
-    assert('likes: the Lua commit script knows every guard and op code, and EVAL args are 5 slots per entry', codes.every(c => COMMIT_LUA.includes(`'${c}'`) || (c === 'absent')) && args.length === 2 + Number(args[1]) + 5 + 14 * 5 && !/cjson|redis\.pcall|os\.|io\./.test(COMMIT_LUA))
+    const tx = { guards: [{ g: 'eq', key: 'a', field: 'f', value: '' }, { g: 'cap', key: 'b', max: 3 }, { g: 'absent', key: 'c' }], ops: ['incr', 'hincr', 'hset', 'hdel', 'zadd', 'zrem', 'sadd', 'srem', 'setex', 'del', 'pub', 'tally'].map(o => ({ o, key: 'a', field: 'f', by: 1, value: 'v', score: 1, member: 'm', ttl: 9, totals: 't', target: 'p', at: 9 })) } as never
+    const args = evalArgs(tx), codes = ['eq', 'cap', 'absent', 'incr', 'hincr', 'hset', 'hdel', 'zadd', 'zrem', 'sadd', 'srem', 'setex', 'del', 'pub', 'tally']
+    assert('likes: the Lua commit script knows every guard and op code, and EVAL args are 5 slots per entry', codes.every(c => COMMIT_LUA.includes(`'${c}'`) || (c === 'absent')) && args.length === 2 + Number(args[1]) + 5 + 15 * 5 && !/cjson|redis\.pcall|os\.|io\./.test(COMMIT_LUA))
   }
 
   // what one like costs in Upstash commands (counting every command inside the script)
@@ -242,7 +242,8 @@ export async function likesChecks(assert: Assert) {
     const w = world(), b = new Browser(w); await b.like(WA)
     const one = w.store.calls
     await new Browser(w).like(WB); const next = w.store.calls - one
-    assert('likes: one like costs ≤ 40 store commands counting every command inside the script (≤ 32 once its counters exist)', one <= 40 && next <= 32, `${one} first, ${next} next`)
+    // a card like also adds to its TRENDING bucket (#690): one command, and one more the first time a card is liked in a day
+    assert('likes: one like costs ≤ 42 store commands counting every command inside the script (≤ 34 once its counters exist)', one <= 42 && next <= 34, `${one} first, ${next} next`)
   }
 
   // the bundle, vercel.json and the client wiring
@@ -251,7 +252,7 @@ export async function likesChecks(assert: Assert) {
     const v = JSON.parse(readFileSync('vercel.json', 'utf8')) as { crons?: { path: string; schedule: string }[]; regions?: string[]; rewrites: { source: string }[] }
     const daily = v.crons?.length === 1 && v.crons[0].path === '/api/likes/cron' && /^\d+ \d+ \* \* \*$/.test(v.crons[0].schedule)
     const { sourceRegex } = await import('../lib/vercel-source')
-    const caught = v.rewrites.filter(r => ['/api/like', '/api/likes/widgets', `/api/likes/p/${'a'.repeat(64)}`, '/api/likes/cron'].some(p => sourceRegex(r.source).test(p)))
+    const caught = v.rewrites.filter(r => ['/api/like', '/api/likes/widgets', '/api/likes/trending', `/api/likes/p/${'a'.repeat(64)}`, '/api/likes/cron'].some(p => sourceRegex(r.source).test(p)))
     assert('likes: vercel.json runs the job once a day, pins one region, and no rewrite catches /api', daily && v.regions?.length === 1 && !caught.length, caught.map(r => r.source).join(', '))
   }
 }

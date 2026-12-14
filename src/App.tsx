@@ -24,6 +24,7 @@ import { useFlag } from './site/useFlag'
 import { SkipLink } from './site/SkipLink'
 import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
+import { startTrending } from './site/trending'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
@@ -287,6 +288,8 @@ export default function App() {
   useLayoutEffect(() => { if (widget || all || category || view !== 'EXPLORE' || board !== firstBoard.current) document.querySelector('.dot-board')?.remove() }, [widget, all, category, view, board])
   // what this tab has opened, in memory, for DESK's printer receipt (#464)
   useEffect(() => noteView(view === 'EXPLORE' && !all && !category ? board : undefined, widget?.key), [view, board, all, category, widget])
+  // TRENDING (#690): one read of the week's most liked cards, once the page is idle (src/site/trending.ts)
+  useEffect(() => startTrending(() => flag('likes')), [])
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)
   const shownWidget = useRef(widget)
   useEffect(() => { shownWidget.current = widget })

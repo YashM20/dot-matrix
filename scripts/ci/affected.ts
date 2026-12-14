@@ -54,7 +54,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
   ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady']],
   ['src/site/theme/**', ['theme-picker', 'theme-speed', 'csp', 'layout', 'layout-narrow', 'a11y-contrast', 'a11y-accents', 'header-steady']],
-  ['src/components/likes/**', ['likes', 'break-ui']], ['src/lib/likes/**', ['likes']], ['api/**', ['likes']],
+  ['src/components/likes/**', ['likes', 'break-ui']], ['src/site/trending*', ['likes', 'browse']], ['src/components/useCardTag.ts', ['likes', 'browse']], ['src/lib/likes/**', ['likes']], ['api/**', ['likes']],
   ['src/components/game/**', ['game']], ['src/game/**', ['game']],
   ['src/audio/**', ['audio']],
   ['src/media/**', ['c6']], ['src/vision/**', ['c6']],
