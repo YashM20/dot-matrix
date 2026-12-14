@@ -7,7 +7,7 @@
  *    instead (the XY pad and the mic ring, where a halo has no room, and every pond card's touch surface);
  *  - a pond card's touch surface marches its focus along the line under the label, clear of the scene (#393);
  *  - every CHARTS card's label switch and readout march their focus line, and hold it still under reduced motion (#408);
- *  - on every watch face, and on the switcher at each of its faces, the hover halo stays inside the control's box
+ *  - on every watch face, and on the switcher at each face its clock steps to, the hover halo stays inside the control's box
  *    (plus the halo's reach) and inside the watch body, the case outline up to where the crown sits (#698).
  * On its own: `pnpm exec tsx scripts/verify/dot-states.ts`.
  */
@@ -71,22 +71,23 @@ export async function dotStateChecks(assert: Assert) {
 
 /** Hover dots on the watch board (#698): inside the control's box plus `HALO_REACH`, and inside the watch body. */
 async function watchHaloChecks(assert: Assert, frame: (p: WidgetPreset, t: number, ix?: Partial<FrameContext>) => Layer[]) {
-  const { facesCard, WATCH_FACES } = await import('../../src/widgets/boards/watch')
-  const { CX, CY, ROUND, SQ, frameOf } = await import('../../src/widgets/boards/watch-kit')
+  const { FACE_HOLD, FACE_START, facesCard, WATCH_FACES } = await import('../../src/widgets/boards/watch')
+  const { CX, CY, ROUND, SQ, frameOf, mod } = await import('../../src/widgets/boards/watch-kit')
   type Pt = [number, number]
   /** The body runs 3 cells past the bezel on both cases: the round case's edge, the squircle's crown line. */
   const inBody = (id: string, [x, y]: Pt) => frameOf(id) === 'round'
     ? Math.hypot(x - CX, y - CY) <= ROUND.edge
     : (Math.abs(x - CX) / (SQ.a + 3)) ** SQ.n + (Math.abs(y - CY) / (SQ.b + 3)) ** SQ.n <= 1
-  const cases: { id: string; p: WidgetPreset; face: string; data?: Record<string, number> }[] = [
-    ...WATCH_FACES.map(f => ({ id: f.id, p: f, face: f.id })),
-    ...WATCH_FACES.map((f, i) => ({ id: `${facesCard.id}@${f.id}`, p: facesCard, face: f.id, data: { face: i } })),
+  // the switcher, untapped, shows face i in its clock's slot for that face (starting on the moon)
+  const cases: { id: string; p: WidgetPreset; face: string; t: number }[] = [
+    ...WATCH_FACES.map(f => ({ id: f.id, p: f, face: f.id, t: .35 })),
+    ...WATCH_FACES.map((f, i) => ({ id: `${facesCard.id}@${f.id}`, p: facesCard, face: f.id, t: mod(i - FACE_START, WATCH_FACES.length) * FACE_HOLD + .35 })),
   ]
   const out: string[] = []
   let n = 0
-  for (const { id, p, face, data } of cases) for (const c of p.controls ?? []) {
-    const ix = { data: { ...(p.defaults ?? {}), ...data } }
-    const rest = glowSites(frame(p, .35, ix)), hover = [...glowSites(frame(p, .35, { ...ix, hover: c.key }))].filter(k => !rest.has(k))
+  for (const { id, p, face, t } of cases) for (const c of p.controls ?? []) {
+    const ix = { data: { ...(p.defaults ?? {}) } }
+    const rest = glowSites(frame(p, t, ix)), hover = [...glowSites(frame(p, t, { ...ix, hover: c.key }))].filter(k => !rest.has(k))
     const [bx, by, bw, bh] = c.box, pts = hover.map(k => k.split(',').map(Number) as Pt)
     const offBox = pts.filter(([x, y]) => x < bx - HALO_REACH || x > bx + bw + HALO_REACH || y < by - HALO_REACH || y > by + bh + HALO_REACH)
     const offBody = pts.filter(q => !inBody(face, q))
