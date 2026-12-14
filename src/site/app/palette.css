@@ -125,7 +125,18 @@
   border: 0;
   overflow: visible;
   background: none;
-  color: inherit
+  color: inherit;
+  pointer-events: none
+}
+
+.top-layer > * {
+  pointer-events: auto
+}
+
+.top-layer:empty {
+  width: 0;
+  height: 0;
+  visibility: hidden
 }
 
 .top-layer::backdrop {

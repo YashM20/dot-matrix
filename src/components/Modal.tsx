@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 /**
  * A modal `<dialog>` while mounted (#208): `showModal()` makes the page behind it inert, so focus stays inside with
@@ -23,16 +24,31 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 const isVisible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
 const pickFocus = (d: HTMLElement) => d.querySelector<HTMLElement>('[data-autofocus]') ?? [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].find(isVisible)
 
-/** Promotes a non-modal dialog into the browser top layer via `popover="manual"` without making the page inert (#706). */
-function showTopLayer(el: HTMLDivElement | null) {
-  if (!el || typeof el.showPopover !== 'function') return
-  try { el.showPopover() } catch { /* detached or already open */ }
-  return () => { try { el.hidePopover() } catch { /* already hidden */ } }
+let topHost: HTMLDivElement | null = null
+let topPromoted = false
+
+/** Creates and promotes one shared `popover="manual"` host into the browser top layer (at idle or on first open) so
+ * clicks never pay Blink's synchronous `showPopover()` style flush on frame 1 (#706). */
+export function warmTopLayer(): HTMLDivElement | null {
+  if (typeof document === 'undefined' || !document.body) return null
+  if (!topHost || !topHost.isConnected) {
+    topHost = document.createElement('div')
+    topHost.className = 'top-layer'
+    topHost.popover = 'manual'
+    topPromoted = false
+    topHost.addEventListener('toggle', e => { topPromoted = (e as ToggleEvent).newState === 'open' })
+    document.body.append(topHost)
+  }
+  if (!topPromoted && typeof topHost.showPopover === 'function') {
+    try { topHost.showPopover(); topPromoted = true } catch { /* already open or unsupported */ }
+  }
+  return topHost
 }
 
-/** Top-layer host for non-modal dialogs: sits above page z-index without triggering showModal() inert restyles (#706). */
+/** Portals a non-modal dialog into the shared top-layer host: sits above page z-index without showModal() inert restyles (#706). */
 export function TopLayer({ children }: { children: ReactNode }) {
-  return <div ref={showTopLayer} popover="manual" className="top-layer">{children}</div>
+  const host = warmTopLayer()
+  return host ? createPortal(children, host) : <>{children}</>
 }
 
 export function useModal(onClose: () => void, { modal = true, opener, deferFocus = false }: { modal?: boolean; opener?: HTMLElement | null; deferFocus?: boolean } = {}) {

@@ -162,7 +162,7 @@ function checkMenuSourceInvariants(assert: Assert) {
   const sheet = readFileSync('src/components/Sheet.tsx', 'utf8')
   assert('interaction: Palette and HelpSheet open without showModal full-document inert restyles', /useModal\(onClose,\s*\{\s*modal:\s*false\b/.test(pal) && /modal=\{false\}/.test(help))
   assert('interaction: Palette and non-modal Sheet open in a manual popover top layer with Tab and focusin containment (#706)',
-    /popover="manual"/.test(modal) && /showPopover/.test(modal) && /addEventListener\('focusin'/.test(modal) && /<TopLayer>/.test(pal) && /<TopLayer>/.test(sheet))
+    /popover\s*=\s*['"]manual['"]/.test(modal) && /showPopover/.test(modal) && /addEventListener\('focusin'/.test(modal) && /<TopLayer>/.test(pal) && /<TopLayer>/.test(sheet))
   assert('interaction: Palette locks background scroll after frame 1 and stays minimal on a cold open (#706)',
     /lockScroll\(\{\s*scrim:\s*true\s*\}\)/.test(pal) && !/const showFull\s*=\s*full\s*\|\|\s*query\.length > 0\s*\|\|\s*!first/.test(pal))
   assert('interaction: App staggers idle CommandLayer and BoardSheet warming across scheduleIdle callbacks', /scheduleIdle\(/.test(app) && !/void boardSheet\.warm\(\)[^;\n]*\n\s*if\s*\(!loaded\)\s*void commandLayer\.warm/.test(app))

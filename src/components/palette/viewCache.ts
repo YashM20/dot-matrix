@@ -1,6 +1,7 @@
 import { byGroup, rank } from './fuzzy'
 import { sortedPaletteItems, type PaletteItem } from './api'
 import { warmBlurbs } from '../useBlurbs'
+import { warmTopLayer } from '../Modal'
 import { isPro } from '../../site/pro'
 
 export const PALETTE_MAX_ROWS = 60
@@ -36,9 +37,9 @@ let stylesWarmed = false
 export function warmDialogStyles() {
   if (stylesWarmed || typeof document === 'undefined' || !document.body) return
   stylesWarmed = true
+  warmTopLayer()
   const host = document.createElement('div')
-  host.className = 'top-layer warm-probe'
-  host.popover = 'manual'
+  host.className = 'warm-probe'
   host.setAttribute('aria-hidden', 'true')
   host.inert = true
   const pal = document.createElement('dialog')
@@ -98,8 +99,6 @@ export function warmDialogStyles() {
   sheet.append(panel)
   host.append(pal, sheet)
   document.body.append(host)
-  try { host.showPopover?.() } catch { /* unsupported */ }
   void host.offsetHeight
-  try { host.hidePopover?.() } catch { /* unsupported */ }
   host.remove()
 }
