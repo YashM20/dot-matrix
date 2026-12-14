@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@fontsource-variable/oxanium": "^5.3.1",
-    "botid": "1.5.14",
+    "botid": "1.5.15",
     "posthog-js": "^1.458.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
