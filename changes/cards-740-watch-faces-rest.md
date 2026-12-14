@@ -1,0 +1,2 @@
+visitor: The last WATCH card now starts on the moon and steps through all eight faces by itself until you tap it, so it no longer looks like the analog card next to it. The pond maple credit note reads as a full sentence.
+engineering: watch-faces picks its face from t (4.5 s a face, a hashed dot dissolve between them) until the first tap or key, then holds the face picked, stepping from the one on show. The state changes only on live frames, and scripts/watch.ts checks the rest frame, the stepping, the red dot through the dissolve and reduced motion (#740).

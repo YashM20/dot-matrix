@@ -205,6 +205,7 @@ export const cardMade: Readonly<Record<string, string>> = {
 
   // ── WATCH ──
   'watch-steps': 'A ring of dot sites fills toward an 8,000-step goal, led by a big red dot. The total is a hero number on a 1.5-cell lattice. Underneath, 24 columns of dots give each hour’s steps, from a seeded day model that follows the clock.',
+  'watch-faces': 'Each of the eight faces draws its own layers here. Left alone it shows one for 4.5 seconds, starting on the moon, then dissolves into the next as each dot crosses over at its own hashed moment. A tap picks a face and holds it.',
   'watch-analog': 'The hands are rows of dot sites at the device’s time, and the seconds hand sweeps round with a red tip. The 12, 3, 6 and 9 are hero numerals on a 1.3-cell lattice, inside a track of 48 minute dots.',
   'watch-moon': 'The moon is a disc of dot sites 3.3 cells apart, split into lit, mare and dark for today’s phase, worked out from the date with Meeus’s formulas. A ring of 30 sites tracks the lunation, today in red.',
   'watch-digital': 'Hours over minutes are hero digits on a lattice of 3.5 cells per dot, set from the device clock. Sixty dot sites run round the squircle edge, one per second: the current one big and red, the quarters a size up.',
