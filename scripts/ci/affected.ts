@@ -65,6 +65,8 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/motion.ts', ['theme-picker', 'a11y-zoom', 'light', 'essay']],
   ['src/site/stale-deploy.ts', ['chunks']], ['src/components/LoadBoundary.tsx', ['chunks']], ['src/site/prefetch.ts', ['chunks', 'nav', 'mobile']],
   ['src/site/meta.ts', ['nav', 'mobile']], ['src/site/widget-meta.ts', ['nav', 'mobile', 'layout', 'layout-narrow']], ['src/site/history.ts', ['open-speed', 'nav']],
+  // board ⇄ card page as a view transition, and Back to ALL with none (#707): nav's back-all, top and back-time
+  ['src/site/viewTransition.ts', ['open-speed', 'nav']],
   ['src/site/mobile/**', ['mobile', 'mobile-boards', 'layout-narrow', 'break-ui', 'a11y-keys', 'header-steady', 'menu-flash']],
   ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)

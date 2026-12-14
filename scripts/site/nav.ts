@@ -22,10 +22,16 @@
  *    sections (`cat-chips`); Enter on a chip opens that board with its category still the open tab (`cat-sub`), Back
  *    returns to the category (`cat-sub-back`); a card opened far down (`cat-card`) comes back by the pill or Back to
  *    the category at the same scroll (`cat-back:<how>`).
+ *  - `top-*@390` (#707, touch): an in-app move to a new place starts at the top. A card tapped open from far down ALL
+ *    (`top-card`), a board opened from a row's board link far down ALL (`top-board`), and from a card page scrolled to
+ *    its links, its MATRIX link (`top-home`, a new ALL entry) and its category link (`top-category`).
+ *  - `back-time:<width>` (1280 and 390, #707): the time from the back pill's press to ALL on screen with no
+ *    transition over it, at 1x and 4x CPU, the median of three (a report), and `back-swap:<width>`: Back to ALL swaps
+ *    at once, with no view transition (there is no card on ALL to land on, as its cards mount on frames).
  * `KNOWN` lists today's failures: they print as known and don't fail the run (scripts/lib/check.ts `knownChecker`).
  *
  * Needs a server: `npx vite build && npx vite preview --port 4319` (or `pnpm dev`), then
- * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs,back-all,categories]`. Chrome: $CHROME or the usual paths.
+ * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs,back-all,categories,top,back-time]`. Chrome: $CHROME or the usual paths.
  */
 import { readFileSync } from 'node:fs'
 import { boardIds } from '../../src/widgets/manifest'
@@ -283,6 +289,96 @@ async function backAll(p: Page, W: number) {
   }
 }
 
+/** The scroll, once a move has settled: past the scroll hold's own second (src/site/history.ts), so a late jump shows. */
+const settledY = async (p: Page) => { await sleep(1500); return p.js<number>('Math.round(scrollY)') }
+/** A row of ALL whose OPEN and board link are in view, far down: ALL at `/`, a second page shown, scrolled 2400 px. */
+async function farDownAll(p: Page) {
+  await p.cdp('Page.navigate', { url: base })
+  await settle(p); await sleep(1200)
+  if (await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`)) { await tap(p, '.browse-more .pill-btn'); await sleep(600) }
+  await p.js('window.scrollTo({ top: Math.min(2400, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
+  const y = await p.js<number>('Math.round(scrollY)')
+  const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 160 })?.closest('.browse-item').dataset.slot ?? ''`)
+  return { y, slug }
+}
+
+/** #707: an in-app move to a new place starts at the top (touch, 390). */
+async function startsAtTop(p: Page, W: number) {
+  console.log(`\nA new place starts at the top (${W}, touch)`)
+  // a card tapped open from far down ALL
+  let at = await farDownAll(p)
+  if (!at.slug || at.y < 600) check(`top-card@${W}`, false, `nothing to open far down (scrollY ${at.y}, slot ${at.slug || 'none'})`)
+  else {
+    await tap(p, `.browse-item[data-slot="${at.slug}"] .dot-card-row-open`)
+    const v = await settle(p), y = await settledY(p)
+    check(`top-card@${W}`, v === `widget:${at.slug}` && y <= 8, `${v || 'nothing'} at scrollY ${y}, opened from ALL at ${at.y}; want widget:${at.slug} at the top`)
+  }
+  // a board from a row's board link far down ALL
+  at = await farDownAll(p)
+  const board = at.slug && await p.js<string>(`document.querySelector('.browse-item[data-slot="${at.slug}"] .browse-board')?.getAttribute('href')?.slice(1, -1) ?? ''`)
+  if (!board || at.y < 600) check(`top-board@${W}`, false, `no board link far down (scrollY ${at.y}, slot ${at.slug || 'none'})`)
+  else {
+    await tap(p, `.browse-item[data-slot="${at.slug}"] .browse-board`)
+    const v = await settle(p), y = await settledY(p)
+    check(`top-board@${W}`, v === `EXPLORE:${board}` && y <= 8, `${v || 'nothing'} at scrollY ${y}, opened from ALL at ${at.y}; want EXPLORE:${board} at the top`)
+  }
+  // a card page loaded on its own, scrolled to its links: MATRIX (a new ALL entry) and its category, each a new place
+  for (const [id, link, want] of [['top-home', '.wp-crumbs a[href="/"]', 'EXPLORE:all'], ['top-category', '.wp-crumbs li:nth-child(2) a', 'EXPLORE:@']] as const) {
+    await p.cdp('Page.navigate', { url: `${base}widget/timer/` })
+    await settle(p); await sleep(800)
+    const y0 = await p.js<number>(`(() => { document.querySelector(${JSON.stringify(link)})?.scrollIntoView({ block: 'center', behavior: 'instant' }); return Math.round(scrollY) })()`)
+    await sleep(400)
+    if (y0 < 100) { check(`${id}@${W}`, false, `the card page's links sit at scrollY ${y0}: nothing far down to leave from`); continue }
+    await tap(p, link)
+    const v = await settle(p), y = await settledY(p)
+    check(`${id}@${W}`, v.startsWith(want) && y <= 8, `${v || 'nothing'} at scrollY ${y}, left the card page at ${y0}; want ${want}… at the top`)
+  }
+}
+
+/** #707: the back pill's press to ALL on screen, with no view transition over it, at 1x and 4x CPU. */
+async function backTime(p: Page, W: number) {
+  console.log(`\nBack to ALL, timed (${W})`)
+  const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
+  for (const rate of [1, 4]) {
+    const runs: { domMs: number; paintMs: number; vt: number }[] = []
+    for (let i = 0; i < 3; i++) {
+      await p.cdp('Page.navigate', { url: `${base}?${new URLSearchParams({ tag: TAG, ...(Q ? { q: Q } : {}) })}` })
+      await settle(p); await sleep(1000)
+      await p.js('window.scrollTo({ top: Math.min(1800, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(600)
+      const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 160 })?.closest('.browse-item').dataset.slot ?? ''`)
+      if (!slug) continue
+      await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
+      if (await settle(p) !== `widget:${slug}`) continue
+      await sleep(1000)
+      await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+      // the clock starts at the pill's keydown; each frame checks for ALL in the page, then for ALL with no transition over it
+      await p.js(`(() => {
+        const s = window.__back = { t0: 0, domMs: -1, paintMs: -1, vt: 0, done: false }
+        let active = false
+        const start = document.startViewTransition?.bind(document)
+        if (start) document.startViewTransition = cb => { s.vt++; active = true; const t = start(cb); t.finished.finally(() => { active = false }); return t }
+        const onAll = () => !!document.querySelector('.shell:not(.shell--widget) .browse-grid .browse-item')
+        const frame = () => {
+          const t = +(performance.now() - s.t0).toFixed(1), here = onAll()
+          if (here && s.domMs < 0) s.domMs = t
+          if (here && !active) { s.paintMs = t; s.done = true; return }
+          if (t > 8000) { s.done = true; return }
+          requestAnimationFrame(frame)
+        }
+        addEventListener('keydown', () => { s.t0 = performance.now(); requestAnimationFrame(frame) }, { capture: true, once: true })
+      })()`)
+      await press(p, '.wp-top a[href="/"]')
+      await p.waitFor('window.__back.done', 15000)
+      runs.push(await p.js<{ domMs: number; paintMs: number; vt: number }>('({ domMs: window.__back.domMs, paintMs: window.__back.paintMs, vt: window.__back.vt })'))
+      await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
+    }
+    const paint = runs.map(r => r.paintMs), dom = runs.map(r => r.domMs)
+    console.log(`  time back-to-ALL ${W} ${rate}×: painted ${runs.length ? median(paint) : -1} ms (runs ${paint.join(', ')}), in the page ${runs.length ? median(dom) : -1} ms, view transitions ${runs.map(r => r.vt).join(', ')}`)
+    check(`back-time:${W}@${rate}x`, runs.length === 3 && paint.every(ms => ms >= 0), `${runs.length} of 3 runs timed; painted ${paint.join(', ')} ms`)
+    if (rate === 1) check(`back-swap:${W}`, runs.length > 0 && runs.every(r => r.vt === 0), `view transitions on Back to ALL: ${runs.map(r => r.vt).join(', ') || 'no runs'}; want none`)
+  }
+}
+
 /** #724: a category by keyboard, its chips, a board inside it, and a card from it, with Back to the category each time. */
 async function categoryPath(p: Page, W: number) {
   console.log(`\nCategories (${W})`)
@@ -341,17 +437,18 @@ if (runs('routes') || runs('history') || runs('tabs') || runs('tabs-desktop')) {
     await desk.close()
   }
 }
-if (runs('back-all') || runs('categories')) {
+if (runs('back-all') || runs('categories') || runs('back-time')) {
   const desk = await launch(1280, 900)
   try {
     await desk.cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
     if (runs('back-all')) await backAll(desk, 1280)
     if (runs('categories')) await categoryPath(desk, 1280)
+    if (runs('back-time')) await backTime(desk, 1280)
   } finally {
     await desk.close()
   }
 }
-if (runs('sheets') || runs('tabs') || runs('tabs-phone') || runs('back-all') || runs('categories')) {
+if (runs('sheets') || runs('tabs') || runs('tabs-phone') || runs('back-all') || runs('categories') || runs('top') || runs('back-time')) {
   const phone = await launch(390, 844)
   try {
     await phone.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
@@ -359,6 +456,8 @@ if (runs('sheets') || runs('tabs') || runs('tabs-phone') || runs('back-all') || 
     if (runs('sheets')) await sheets(phone)
     if (runs('back-all')) await backAll(phone, 390)
     if (runs('categories')) await categoryPath(phone, 390)
+    if (runs('top')) await startsAtTop(phone, 390)
+    if (runs('back-time')) await backTime(phone, 390)
     if (runs('tabs') || runs('tabs-phone')) { console.log('\nTab order (390)'); await tabs(phone, 390, 844) }
   } finally {
     await phone.close()
