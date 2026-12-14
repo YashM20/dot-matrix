@@ -26,8 +26,8 @@ const pickFocus = (d: HTMLElement) => d.querySelector<HTMLElement>('[data-autofo
 /** Promotes a non-modal dialog into the browser top layer via `popover="manual"` without making the page inert (#706). */
 function showTopLayer(el: HTMLDivElement | null) {
   if (!el || typeof el.showPopover !== 'function') return
-  try { if (!el.matches(':popover-open')) el.showPopover() } catch { /* detached or unsupported */ }
-  return () => { try { if (el.matches(':popover-open')) el.hidePopover() } catch { /* already hidden */ } }
+  try { el.showPopover() } catch { /* detached or already open */ }
+  return () => { try { el.hidePopover() } catch { /* already hidden */ } }
 }
 
 /** Top-layer host for non-modal dialogs: sits above page z-index without triggering showModal() inert restyles (#706). */
