@@ -7,7 +7,7 @@
  * answering 404, there is no button and no BotID. Gallery programs get buttons too. TRENDING (#690): once the page is
  * idle it reads `/api/likes/trending` once and tags the card (`?lkmock=trend` answers the timer); with the API down the
  * kept list still shows, and with nothing kept and the API off no card is tagged.
- * BotID's challenge is stubbed the way `botid/client/core` reads it (`window.V_C` and its script tag), since its
+ * BotID's challenge is stubbed the way `botid/client/core` reads it (`window.V_C`, and its script tag caught by path), since its
  * Vercel edge route doesn't exist locally.
  *
  *   npx vite build && npx tsx scripts/likes-browser.ts     → exit 1 on a failure; PNGs in .snapshots/likes/
@@ -24,11 +24,16 @@ const uid = (JSON.parse(readFileSync('src/widgets/ids.json', 'utf8')) as Record<
 const { assert, done } = checker('likes browser')
 
 const MOCK = `(() => {
-  const q = new URLSearchParams(location.search), st = { mode: q.get('lkmock') || 'ok', liked: {}, counted: {}, calls: [] }
+  const q = new URLSearchParams(location.search), st = { mode: q.get('lkmock') || 'ok', liked: {}, counted: {}, calls: [], challenge: 0 }
   window.__lk = st
   window.V_C = [{ b: 1, v: 'probe', e: '', d: 0 }]
-  // the challenge script's tag, at the exact src BotID builds (URLSearchParams encodes the port's colon), so it skips the load
-  document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('script'), u = new URL('/149e9513-01fa-4fb0-aad4-566afd725d1b/2d206a39-8ed7-437e-a3be-862e0f06eea3/a-4-a/c.js', location.origin); u.searchParams.set('i', '0'); u.searchParams.set('v', '3'); u.searchParams.set('h', location.host); s.type = 'text/plain'; s.src = u.pathname + u.search; document.head.appendChild(s) })
+  // BotID's challenge script, caught by its path as BotID appends it (its query changes by version: 1.5.15 added a
+  // timestamp, #738): the tag goes in as text/plain, so the browser never fetches it, and reports loaded
+  const append = Node.prototype.appendChild
+  Node.prototype.appendChild = function (n) {
+    if (n instanceof HTMLScriptElement && n.src.includes('/a-4-a/c.js')) { n.type = 'text/plain'; st.challenge++; setTimeout(() => n.onload && n.onload(new Event('load'))) }
+    return append.call(this, n)
+  }
   const real = window.fetch.bind(window)
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   window.fetch = async (input, init = {}) => {
@@ -75,7 +80,7 @@ try {
   await go(widget, `!!document.querySelector('${stage} canvas, ${stage} svg')`)
   await sleep(1500)
   const plain = await rect(stage)
-  assert('likes-browser: flag off: no like button, no API call and no BotID script', !(await p.js('!!document.querySelector(".lk")')) && (await calls()).length === 0 && !(await p.js('!!window.KPSDK || [...document.scripts].some(s => s.src.includes("/a-4-a/c.js") && s.type !== "text/plain")')))
+  assert('likes-browser: flag off: no like button, no API call and no BotID script', !(await p.js('!!document.querySelector(".lk")')) && (await calls()).length === 0 && !(await p.js('!!window.KPSDK || window.__lk.challenge > 0 || [...document.scripts].some(s => s.src.includes("/a-4-a/c.js"))')))
 
   // API off (404): the flag alone shows nothing
   await p.setFlags({ likes: true })
@@ -102,7 +107,7 @@ try {
   await p.waitFor(`document.querySelector('.lk-btn')?.getAttribute('aria-pressed') === 'true'`, 6000)
   const c1 = await calls(), visit = c1.findIndex(c => c.path === '/api/visit'), like = c1.findIndex(c => c.path === '/api/like')
   const live = await p.js<string>(`document.querySelector('.lk [role="status"]').textContent`)
-  assert('likes-browser: Remember checks in, then likes; both carry BotID\'s header; the count and "counting soon" show at once', visit >= 0 && like > visit && c1[visit].human && c1[like].human
+  assert('likes-browser: Remember checks in, then likes; both carry BotID\'s header from its (stubbed) challenge; the count and "counting soon" show at once', visit >= 0 && like > visit && c1[visit].human && c1[like].human && await p.js<number>('window.__lk.challenge') > 0
     && (await note()) === 'Liked. Counting soon.' && /13/.test(await p.js<string>(`document.querySelector('.lk-count').textContent`)) && /13 likes/.test(live) && await p.js<boolean>(`!!document.querySelector('.lk-forget')`), `${await note()} | ${live}`)
   await shot('like-soon')
 
