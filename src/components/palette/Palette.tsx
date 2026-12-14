@@ -41,12 +41,9 @@ const MOD_K = forPlatform('Ctrl K')
 const MID_ROWS = 15
 const MAX_ROWS = PALETTE_MAX_ROWS
 
-/** Touch/phone helpers mounted only after frame 1 on touch/phone screens so desktop open skips their effects (#683). */
+/** Touch swipe-down helper mounted only after frame 1 on touch/phone screens so desktop open skips its listeners (#683). */
 function PhoneSheetBindings({ palRef, onClose }: { palRef: RefObject<HTMLDivElement | null>; onClose: () => void }) {
-  const close = useRef(onClose)
-  useEffect(() => { close.current = onClose })
   useSwipeDown(palRef, onClose)
-  useEffect(() => (phoneMql?.matches ? sheetEntry(() => close.current()) : undefined), [])
   return null
 }
 
@@ -164,6 +161,10 @@ export function Palette({ api, hoveredCard, opener, deferFocus = false, onClose 
   const listId = `${base}-l`, firstId = `${base}-o0`
   const [activeId, setActiveId] = useState<string | undefined>(firstId)
   const dialog = useModal(onClose, { modal: false, opener, deferFocus })
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  // Register phone Back history at mount so pressing Back before PaletteBody finishes mounting closes the palette (#726)
+  useEffect(() => (phoneMql?.matches ? sheetEntry(() => close.current()) : undefined), [])
   useEffect(() => {
     let timer = 0, unlock: (() => void) | undefined
     const raf = requestAnimationFrame(() => {
