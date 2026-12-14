@@ -8,8 +8,8 @@
  *    commits; the idle count over the same time is printed beside it);
  *  - mid-gesture, before the camera settles, a click hits the frame under it and the selection outline sits on its
  *    frame (both read the live camera); no gesture adds an undo step;
- *  - frame times (rAF p50 / p95 / max, long tasks) and commits for 3 s of wheel pan and zoom at full CPU and 4x
- *    slower, printed for the PR (not gated: runner noise moves them).
+ *  - frame times (rAF p50 / p95 / max, long tasks), commits and main-thread time (script, style + layout) for 3 s of
+ *    wheel pan and zoom at full CPU and 4x slower, printed for the PR (not gated: runner noise moves them).
  */
 import { docToJSON } from '../../src/components/editor/doc'
 import { launch, sleep, type Page } from '../lib/cdp'
@@ -32,7 +32,12 @@ const STOP = `(() => {
   const d = r.t.slice(1).map((t, i) => t - r.t[i]).sort((a, b) => a - b), q = p => d[Math.min(d.length - 1, Math.floor(p * d.length))] ?? 0
   return { n: d.length, p50: q(.5), p95: q(.95), max: d[d.length - 1] ?? 0, long: r.long.length, longMs: r.long.reduce((a, b) => a + b, 0), commits: window.__commits - r.c0 }
 })()`
-type Stats = { n: number; p50: number; p95: number; max: number; long: number; longMs: number; commits: number }
+type Stats = { n: number; p50: number; p95: number; max: number; long: number; longMs: number; commits: number; task: number; script: number; style: number }
+/** Main-thread time so far (s), from CDP's Performance domain: all tasks, script, style recalc and layout. */
+const busy = async (p: Page) => {
+  const m = new Map<string, number>(((await p.cdp('Performance.getMetrics')).result?.metrics ?? []).map((x: { name: string; value: number }) => [x.name, x.value]))
+  return { task: m.get('TaskDuration') ?? 0, script: m.get('ScriptDuration') ?? 0, style: (m.get('RecalcStyleDuration') ?? 0) + (m.get('LayoutDuration') ?? 0) }
+}
 type Box = { x: number; y: number; w: number; h: number }
 
 const commits = (p: Page) => p.js<number>('window.__commits')
@@ -40,14 +45,14 @@ const undoOff = (p: Page) => p.js<boolean>(`!!document.querySelector('.ed-top bu
 const wheel = (p: Page, x: number, y: number, dx: number, dy: number, modifiers = 0) => p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: dx, deltaY: dy, modifiers })
 const btn = (p: Page, type: string, x: number, y: number, button: 'left' | 'middle', buttons: number) => p.cdp('Input.dispatchMouseEvent', { type, x, y, button, buttons, clickCount: 1 })
 
-/** Commits while `run` goes and until the camera settles (400 ms after it), less nothing: the idle count is printed beside it. */
+/** Commits while `run` goes and until the camera settles (400 ms after it), and the page's script time over both. */
 async function counted(p: Page, run: () => Promise<void>) {
   await sleep(400)
-  const c0 = await commits(p)
+  const c0 = await commits(p), b0 = await busy(p)
   await run()
   const during = (await commits(p)) - c0
   await sleep(400)
-  return { during, total: (await commits(p)) - c0 }
+  return { during, total: (await commits(p)) - c0, script: ((await busy(p)).script - b0.script) * 1000 }
 }
 
 /** The world point under screen (sx, sy) stays there through a zoom: same fraction across a frame before and after. */
@@ -56,7 +61,7 @@ const kept = (a: Box, b: Box, sx: number, sy: number) => near((sx - a.x) / a.w, 
 async function gestures(p: Page, h: Helpers, idle: number) {
   const [f0] = await h.frameIds(), vp = (await h.rect('.ed-viewport'))!, cx = vp.x + vp.w / 2, cy = vp.y + vp.h / 2
   const at = async () => (await h.frameRect(f0))!
-  const said = (c: { during: number; total: number }) => `${c.total} commits (${c.during} before it settled; idle ${idle})`
+  const said = (c: { during: number; total: number; script: number }) => `${c.total} commits (${c.during} before it settled; idle ${idle}), script ${c.script.toFixed(0)} ms`
   const few = (c: { total: number }) => c.total <= 4 + idle
   await p.mouse('mouseMoved', cx, cy, 0); await sleep(300)
 
@@ -102,7 +107,7 @@ async function gestures(p: Page, h: Helpers, idle: number) {
     for (let i = 1; i <= 24; i++) { await btn(p, 'mouseMoved', cx + i * 5, cy + i * 3, button, bits); await sleep(16) }
     await btn(p, 'mouseReleased', cx + 120, cy + 72, button, 0)
   }
-  const out: { during: number; total: number }[] = []
+  const out: Awaited<ReturnType<typeof counted>>[] = []
   const pans: [string, () => Promise<void>][] = [
     ['the Hand tool', async () => { await p.key('h', 'KeyH', 72); await p.mouse('mouseMoved', cx, cy, 0); await sleep(200); const c = await counted(p, () => drag('left')); await p.key('v', 'KeyV', 86); out.push(c) }],
     ['Space-drag', async () => {
@@ -132,13 +137,15 @@ async function pinch(p: Page, h: Helpers, idle: number) {
   const c = await counted(p, () => p.touch(Array.from({ length: 16 }, (_, i) => [[cx - 20 - i * 8, cy - i * 5], [cx + 20 + i * 8, cy + i * 5]])))
   const b = (await h.frameRect(f0))!
   check('#745 pinch: two fingers apart zoom in about their midpoint and it stays once they lift', b.w > a.w * 1.5 && kept(a, b, cx, cy), `×${(b.w / a.w).toFixed(2)}`)
-  check('#745 pinch: a few React commits for the whole gesture, not one per move', c.total <= 6 + idle, `${c.total} commits (${c.during} before the lift; idle ${idle})`)
-  console.log(`  pan-zoom · pinch (16 moves): ${c.total} commits (${c.during} before the lift; idle ${idle})`)
+  const said = `${c.total} commits (${c.during} before the lift; idle ${idle}), script ${c.script.toFixed(0)} ms`
+  check('#745 pinch: a few React commits for the whole gesture, not one per move', c.total <= 6 + idle, said)
+  console.log(`  pan-zoom · pinch (16 moves): ${said}`)
   await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
 }
 
 /** 3 s of wheel pan or Ctrl+wheel zoom about the centre, back and forth, recorded in the page. */
 async function timed(p: Page, kind: 'pan' | 'zoom', x: number, y: number, ms = 3000) {
+  const b0 = await busy(p)
   await p.js(RECORD)
   const t0 = Date.now()
   let i = 0
@@ -147,16 +154,17 @@ async function timed(p: Page, kind: 'pan' | 'zoom', x: number, y: number, ms = 3
     await (kind === 'pan' ? wheel(p, x, y, 18 * dir, 12 * dir) : wheel(p, x, y, 0, 40 * dir, CTRL))
     await sleep(16)
   }
-  const s = await p.js<Stats>(STOP)
-  return { ...s, events: i }
+  const s = await p.js<Stats>(STOP), b1 = await busy(p)
+  return { ...s, task: (b1.task - b0.task) * 1000, script: (b1.script - b0.script) * 1000, style: (b1.style - b0.style) * 1000, events: i }
 }
-const line = (s: Stats) => `p50 ${s.p50.toFixed(1)} ms, p95 ${s.p95.toFixed(1)} ms, max ${s.max.toFixed(0)} ms, long tasks ${s.long} (${s.longMs.toFixed(0)} ms), ${s.commits} React commits`
+const line = (s: Stats) => `p50 ${s.p50.toFixed(1)} ms, p95 ${s.p95.toFixed(1)} ms, max ${s.max.toFixed(0)} ms, long tasks ${s.long} (${s.longMs.toFixed(0)} ms), ${s.commits} React commits; main thread ${s.task.toFixed(0)} ms (script ${s.script.toFixed(0)}, style + layout ${s.style.toFixed(0)})`
 
 export async function panZoom() {
   console.log(`\n── pan and zoom (#745): ${FRAMES} frames, 1440×900, React commits per gesture`)
   const p = await launch(1440, 900, { mouse: true }), h = helpers(p)
   try {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    await p.cdp('Performance.enable')
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: HINT_OFF })
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: COMMITS })
     // seed the document from a page that doesn't open the editor, so no autosave races the seed
