@@ -26,7 +26,7 @@ import { AssetsPanel, LayersPanel } from './Panels'
 import { isPhone, shareLink, type Layout, type ShareOutcome } from './phone'
 import { PhoneSheet } from './PhoneSheet'
 import { useFillWindow, useKeyboard, useLayout, usePhoneScreen } from './screen'
-import { getEditor, useEditor, type Tool } from './store'
+import { getCam, getEditor, useEditor, type Tool } from './store'
 import { selCount, selFrames, selLayers, type Align } from './select'
 import { startTyping } from './typing'
 import { DotIcon, type IconName } from './ui'
@@ -155,9 +155,9 @@ function Zoom({ phone }: { phone: boolean }) {
   const [open, setOpen] = useState(false)
   const s = getEditor(), at = (k: number) => { s.zoomAt(k, vp.w / 2, vp.h / 2); setOpen(false) }
   return <div className="ed-zoom">
-    {!phone && <button type="button" aria-label="Zoom out (−)" onClick={() => s.zoomAt(z / 1.25, vp.w / 2, vp.h / 2)}><span className="glyph-mark"><MinusIcon /></span></button>}
+    {!phone && <button type="button" aria-label="Zoom out (−)" onClick={() => s.zoomAt(getCam().z / 1.25, vp.w / 2, vp.h / 2)}><span className="glyph-mark"><MinusIcon /></span></button>}
     <button type="button" className="ed-zoom-pct" aria-haspopup="menu" aria-expanded={open} aria-label={`Zoom ${Math.round(z * 100)} %`} onClick={() => setOpen(!open)}>{Math.round(z * 100)}%</button>
-    {!phone && <button type="button" aria-label="Zoom in (+)" onClick={() => s.zoomAt(z * 1.25, vp.w / 2, vp.h / 2)}><span className="glyph-mark"><PlusIcon /></span></button>}
+    {!phone && <button type="button" aria-label="Zoom in (+)" onClick={() => s.zoomAt(getCam().z * 1.25, vp.w / 2, vp.h / 2)}><span className="glyph-mark"><PlusIcon /></span></button>}
     {open && <div className="ed-menu" role="menu" onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
       <button type="button" role="menuitem" autoFocus onClick={() => { s.fit(); setOpen(false) }}>Zoom to fit <kbd>{forPlatform('Shift+1')}</kbd></button>
       <button type="button" role="menuitem" disabled={!sel.frame} onClick={() => { if (sel.frame) s.fit([sel.frame], 8); setOpen(false) }}>Zoom to selection <kbd>{forPlatform('Shift+2')}</kbd></button>
@@ -272,8 +272,8 @@ function useShortcuts(phone: boolean) {
         else if (k === 'l' && e.shiftKey) { used(); lockSel() }
         else if (k === 'd') { used(); duplicateSel() }
         else if (k === 's') { used(); if (f) { try { librarySave(f.card); s.setNote(`saved "${f.card.name}" to this browser (ASSETS · SAVED)`) } catch (err) { s.setNote((err as Error).message) } } else s.setNote('select a frame to save it') }
-        else if (k === '=' || k === '+') { used(); s.zoomAt(s.cam.z * 1.25, s.vp.w / 2, s.vp.h / 2) }
-        else if (k === '-') { used(); s.zoomAt(s.cam.z / 1.25, s.vp.w / 2, s.vp.h / 2) }
+        else if (k === '=' || k === '+') { used(); s.zoomAt(getCam().z * 1.25, s.vp.w / 2, s.vp.h / 2) }
+        else if (k === '-') { used(); s.zoomAt(getCam().z / 1.25, s.vp.w / 2, s.vp.h / 2) }
         else if (k === '0') { used(); s.zoomAt(1, s.vp.w / 2, s.vp.h / 2) }
         else if ((k === ']' || k === '[') && f) { used(); orderSel(k === ']' ? 'forward' : 'backward') }
         else if (k === 'h' && e.shiftKey && f) { used(); hideSel() }
@@ -321,8 +321,8 @@ function useShortcuts(phone: boolean) {
       if (k === 'i' && !e.shiftKey) { used(); s.setPicking(true); s.setNote('PICK: click a painted dot to take its ink'); return }
       if (k === 'e' && !e.shiftKey) { used(); s.setTool('draw'); s.setBrush({ erase: !(s.tool === 'draw' && s.brush.erase) }); return }
       if (e.key === '[' || e.key === ']') { used(); s.setBrush({ size: Math.max(1, Math.min(8, s.brush.size + (e.key === ']' ? 1 : -1))) }); return }
-      if (e.key === '+' || e.key === '=') { used(); s.zoomAt(s.cam.z * 1.25, s.vp.w / 2, s.vp.h / 2); return }
-      if (e.key === '-') { used(); s.zoomAt(s.cam.z / 1.25, s.vp.w / 2, s.vp.h / 2) }
+      if (e.key === '+' || e.key === '=') { used(); s.zoomAt(getCam().z * 1.25, s.vp.w / 2, s.vp.h / 2); return }
+      if (e.key === '-') { used(); s.zoomAt(getCam().z / 1.25, s.vp.w / 2, s.vp.h / 2) }
     }
     // capture: the editor's letters (T text, …) must not also reach the board's global keys (hold T = time machine)
     // a copy in another tab of this browser offers PASTE here too

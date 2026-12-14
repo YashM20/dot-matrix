@@ -12,9 +12,11 @@
  * E6: a long press (touch, Move) on a frame or layer opens the long-press menu; a drag that snaps to a
  * guide lights the pasteboard's dots along it for a moment (the snap cue, in the accent).
  */
-import { memo, useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Box, Gap, Guide } from './select'
-import { getEditor, useEditor, type Camera, type Tool } from './store'
+import { getCam, getEditor, useEditor, type Camera, type Tool } from './store'
+import { bindView, liveCam, moveCam } from './view'
+import { zoomCam } from './input'
 import { EditorBoundary } from './EditorBoundary'
 import { registerFrame, useFrameLoop } from './frameLoop'
 import { frameSize, type EditorFrame } from './doc'
@@ -41,7 +43,8 @@ export function Canvas(props: { phone: boolean; landscape?: boolean }) {
 
 function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: boolean }) {
   const vp = useRef<HTMLDivElement>(null)
-  const frames = useEditor(s => s.h.present.frames), cam = useEditor(s => s.cam), tool = useEditor(s => s.tool), selectMode = useEditor(s => s.selectMode)
+  // no `cam` here: the camera is painted onto the viewport as CSS properties (view.ts), so a pan renders nothing (#745)
+  const frames = useEditor(s => s.h.present.frames), tool = useEditor(s => s.tool), selectMode = useEditor(s => s.selectMode)
   const picking = useEditor(s => s.picking), proto = useEditor(s => s.proto)
   const [space, setSpace] = useState(false)
   const [hover, setHover] = useState<Hover | undefined>()
@@ -63,11 +66,13 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect()
       getEditor().setVp(r.width, r.height); pasteDirtyRef.current = true
-      if (r.width > 0 && r.height > 0 && (!fitted || (auto && getEditor().cam === auto))) { fitted = true; auto = firstFit() }
+      if (r.width > 0 && r.height > 0 && (!fitted || (auto && getEditor().cam === auto && !liveCam()))) { fitted = true; auto = firstFit() }
     })
     ro.observe(el)
     return () => ro.disconnect()
   }, [pasteDirtyRef])
+
+  useLayoutEffect(() => { bindView(vp.current); return () => bindView(null) }, [])
 
   // Space = temporary hand
   useEffect(() => {
@@ -79,15 +84,16 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
   }, [])
 
-  // wheel: pan; Ctrl/⌘ + wheel or a trackpad pinch: zoom about the pointer
+  // wheel: pan; Ctrl/⌘ + wheel or a trackpad pinch: zoom about the pointer. The view moves at once and the camera
+  // commits to the store once the wheel is quiet (view.ts), so a trackpad's 60 to 120 events a second render nothing
   useEffect(() => {
     const el = vp.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      const r = el.getBoundingClientRect(), s = getEditor(), k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1
-      if (e.ctrlKey || e.metaKey) s.zoomAt(s.cam.z * Math.exp(-e.deltaY * k * .0045), e.clientX - r.left, e.clientY - r.top)
-      else { const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY; s.setCam({ ...s.cam, x: s.cam.x - dx * k, y: s.cam.y - dy * k }) }
+      const r = el.getBoundingClientRect(), c = getCam(), k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1
+      if (e.ctrlKey || e.metaKey) moveCam(zoomCam(c, c.z * Math.exp(-e.deltaY * k * .0045), e.clientX - r.left, e.clientY - r.top), true)
+      else { const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY; moveCam({ ...c, x: c.x - dx * k, y: c.y - dy * k }, true) }
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
@@ -98,7 +104,7 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
   const cursor = proto ? 'pointer' : cursorFor(tool, space, picking)
   // prototype mode (E4): a press on a frame fires its machine and never reaches the gestures; the release follows it
   const protoDown = (e: ReactPointerEvent) => {
-    const r = vp.current?.getBoundingClientRect(), c = getEditor().cam
+    const r = vp.current?.getBoundingClientRect(), c = getCam()
     if (!r || e.button > 0 || (e.target as Element).closest?.('.ed-proto-bar') || !protoPointer('down', e.pointerId, { x: (e.clientX - r.left - c.x) / c.z, y: (e.clientY - r.top - c.y) / c.z })) return
     e.stopPropagation(); e.preventDefault(); vp.current?.setPointerCapture?.(e.pointerId)
   }
@@ -108,7 +114,7 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
       onPointerDownCapture={protoDown} onPointerUpCapture={protoUp} onPointerCancelCapture={protoUp} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onPointerLeave={onLeave}
       onDoubleClick={onDouble} onContextMenu={e => e.preventDefault()} role="application" aria-label="Canvas: frames of dot cards. Drag on empty canvas to select, arrow keys nudge the selection, Shift+1 fits everything.">
       <canvas ref={pasteRef} className="ed-paste" aria-hidden="true" />
-      <div className="ed-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
+      <div className="ed-world">
         {frames.map(f => <FrameView key={f.id} f={f} />)}
       </div>
       {!proto && <CanvasOverlay phone={phone} landscape={landscape} hover={hover} draft={draft} marq={marq} snaps={snaps} />}

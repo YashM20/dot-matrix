@@ -1,6 +1,6 @@
 /**
  * MAKE editor state: the document history (undo / redo), the selection, the active tool, the camera
- * (pan / zoom) and which panels are open. The canvas render loop reads it with `useEditor.getState()`,
+ * (pan / zoom; mid-gesture the live one in view.ts is ahead of it) and which panels are open. The canvas render loop reads it with `useEditor.getState()`,
  * so panning or playing never re-renders the panels faster than they need.
  *
  * Gestures (drag a frame, move a layer, resize, a paint stroke) use `begin` / `live` / `end`: live edits
@@ -15,6 +15,7 @@ import { addFrame, addLayer, boundsOf, EDITOR_KEY, frameById, frameSize, loadSav
 import { clampZ, fitCam, zoomCam, type Camera } from './input'
 import { linkDoc, linkedFrames, openLinkIn, recordLink, stashCanvas, stashedCanvas, type LinkPayload } from './link'
 import { framesSel, validSel } from './select'
+import { bindCamStore, dropLive, repaintView, viewCam } from './view'
 
 export type Tool = 'move' | 'hand' | 'frame' | 'draw' | 'text' | 'code'
 export type LeftTab = 'layers' | 'assets'
@@ -235,9 +236,10 @@ export const useEditor = create<EditorStore>((set, get) => ({
   redo: () => set(s => { const h = redo(s.h); return { h, sel: validSel(h.present, s.sel), menu: undefined } }),
   select: sel => set({ sel: sel.more?.length ? sel : sel.more ? { frame: sel.frame, layer: sel.layer } : sel, menu: undefined }),
   setTool: tool => set({ tool, picking: false, menu: undefined }),
-  setCam: cam => set({ cam: { ...cam, z: clampZ(cam.z) } }),
-  zoomAt: (z, sx, sy) => set({ cam: zoomCam(get().cam, z, sx, sy) }),
-  fit: (ids = [], max = 2) => { const { w, h } = get().vp; set({ cam: fitCam(boundsOf(get().h.present, ids), w, h, max) }) },
+  // a store write replaces a live camera (view.ts); zoomAt zooms from the one on screen
+  setCam: cam => { dropLive(); set({ cam: { ...cam, z: clampZ(cam.z) } }) },
+  zoomAt: (z, sx, sy) => { const cam = zoomCam(viewCam(), z, sx, sy); dropLive(); set({ cam }) },
+  fit: (ids = [], max = 2) => { const { w, h } = get().vp; dropLive(); set({ cam: fitCam(boundsOf(get().h.present, ids), w, h, max) }) },
   setVp: (w, h) => set({ vp: { w, h } }),
   setLeft: left => set({ left }),
   setRight: right => set({ right }),
@@ -330,6 +332,10 @@ export const useEditor = create<EditorStore>((set, get) => ({
  * take only actions from it: they never change, and the compiler may keep a render's call for the next one.
  */
 export const getEditor = () => useEditor.getState()
+/** The camera on screen: mid-gesture the live one (view.ts), ahead of the store's `cam`. Read this, not `cam`, outside React. */
+export const getCam = viewCam
+bindCamStore(() => useEditor.getState().cam, c => useEditor.getState().setCam(c))
+useEditor.subscribe((s, prev) => { if (s.cam !== prev.cam) repaintView() })
 /**
  * Undo histories (`h.past`) that answering a link's prompt made (KEEP, ADD FRAMES, OPEN AS NEW DOCUMENT): opening a
  * link is not the visitor's own edit, so the first-visit tip (FirstHint) stays (#629).
@@ -341,7 +347,7 @@ export const setEditor = (patch: Partial<EditorStore>) => useEditor.setState(pat
 
 /** Bring a frame into view if it is (mostly) off screen; zooms out if it does not fit. */
 export function reveal(id: string) {
-  const { h, cam, vp, fit } = useEditor.getState(), f = frameById(h.present, id)
+  const { h, vp, fit } = useEditor.getState(), cam = getCam(), f = frameById(h.present, id)
   if (!f) return
   const { w, h: fh } = frameSize(f), x0 = f.x * cam.z + cam.x, y0 = f.y * cam.z + cam.y, x1 = x0 + w * cam.z, y1 = y0 + fh * cam.z
   const inView = x0 >= 0 && y0 >= 0 && x1 <= vp.w && y1 <= vp.h
@@ -353,7 +359,7 @@ export function reveal(id: string) {
  * of the viewport; a side sheet, E6: `right` px at its right): pan it, and zoom out only when it cannot fit.
  */
 export function revealAbove(cover: number, right = 0) {
-  const { h, cam, vp: full, sel, setCam } = useEditor.getState(), f = frameById(h.present, sel.frame)
+  const { h, vp: full, sel, setCam } = useEditor.getState(), cam = getCam(), f = frameById(h.present, sel.frame)
   if (!f) return
   const vp = { w: full.w - right, h: full.h }
   const room = vp.h - cover, pad = 12, { w, h: fh } = frameSize(f)

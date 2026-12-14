@@ -12,7 +12,7 @@ import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoo
 import { selIds, type Guide } from './select'
 import { firingOf } from './machine'
 import { CUE_MS } from './phone'
-import { setEditor, getEditor, drew, type Camera } from './store'
+import { setEditor, getCam, getEditor, drew, type Camera } from './store'
 import { TEST_HOOKS } from '../../lib/testHooks'
 import { reducedMotion } from '../../site/motion'
 
@@ -94,7 +94,7 @@ export function useFrameLoop(phone: boolean) {
     if (TEST_HOOKS) window.__editor = stats
     const step = (now: number) => {
       raf = requestAnimationFrame(step)
-      const s = getEditor(), d = s.h.present, c = s.cam, dpr = Math.min(2, window.devicePixelRatio || 1), dt = Math.min(.1, (now - lastTick) / 1000)
+      const s = getEditor(), d = s.h.present, c = getCam(), dpr = Math.min(2, window.devicePixelRatio || 1), dt = Math.min(.1, (now - lastTick) / 1000)
       lastTick = now
       const selFrame = frameById(d, s.sel.frame), timeline = !!selFrame && !s.proto && s.right === 'animate' && (!phone || s.sheet === 'inspector')
       if (timeline && s.play.playing) {

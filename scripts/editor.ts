@@ -28,7 +28,8 @@ import { dot480 } from '../src/engine/theme/tokens'
 import { COALESCE_MS, compileCard, historyOf, irLayer, paintCells, paintLayer, sitesLayer, textLayer, validateCard, type PaintLayer, type SitesLayer, type TextLayer } from '../src/components/studio/doc'
 import { addFrame, addLayer, blankCard, boundsOf, cellsFromMatrix, docFromJSON, docToJSON, drawingCard, duplicateFrame, duplicateLayer, editFrame, editLayer, encodeCells, EDITOR_KEY, frameById, frameSize, hitFrame, hitLayer, layerBounds, line, loadDoc, movable, moveLayer, nudgeLayer, paintCellAt, raiseFrame, removeFrame, removeLayer, resizeFrame, saveDoc, seedDoc, shareable, stamp, topDown, type EditorDoc, type EditorFrame } from '../src/components/editor/doc'
 import { codeTarget, dragCells, dragFramePos, draftFrame, fitCam, FRAME_PITCH, KEY_TOOL, MODE_ENTRY, paintTarget, pinchCam, resizeByHandle, zoomCam, ZOOM_MAX, ZOOM_MIN, type Handle } from '../src/components/editor/input'
-import { useEditor } from '../src/components/editor/store'
+import { getCam, useEditor } from '../src/components/editor/store'
+import { liveCam, moveCam, settleCam } from '../src/components/editor/view'
 import { copyFrames, copyLayers, EDITOR_VERSION, frameOf, groupLayers, lockFrames, lockLayers, MAX_FRAMES, migrateDoc, removeFrames, removeLayers, shiftLayers, ungroup, unitsOf } from '../src/components/editor/doc'
 import { alignDeltas, arrangeFrames, arrangeLayers, canResize, clickLayer, distributeDeltas, frameBox, framesBox, framesSel, inSel, layersSel, marqueeFrames, marqueeLayers, marqueeSel, normBox, resizeGroup, selCount, selectAll, selFrames, selGroup, selLayers, snapBox, toggleSel, unionBox, validSel } from '../src/components/editor/select'
 import { asClip, clipFromJSON, clipOf, clipToJSON, pasteClip } from '../src/components/editor/clip'
@@ -228,6 +229,21 @@ function e1Checks(assert: Assert) {
   const box = [100, 50, 500, 250] as const, fc = fitCam(box, 1000, 600, 8)
   const sx0 = box[0] * fc.z + fc.x, sx1 = box[2] * fc.z + fc.x, sy0 = box[1] * fc.z + fc.y, sy1 = box[3] * fc.z + fc.y
   assert('camera: fit centres the box in the viewport with padding, capped at max zoom', sx0 >= 24 - 1e-9 && sx1 <= 1000 - 24 + 1e-9 && sy0 >= 24 - 1e-9 && sy1 <= 600 - 24 + 1e-9 && Math.abs((sx0 + sx1) / 2 - 500) < 1e-9 && Math.abs((sy0 + sy1) / 2 - 300) < 1e-9 && fitCam(box, 1000, 600, 1).z === 1 && fitCam(undefined, 800, 400).x === 400, JSON.stringify(fc))
+
+  // ── the live camera (#745): a pan or zoom moves the view ahead of the store and commits once, when it settles
+  const cam0 = useEditor.getState().cam
+  let camWrites = 0
+  const unsub = useEditor.subscribe((st, prev) => { if (st.cam !== prev.cam) camWrites++ })
+  for (let i = 1; i <= 30; i++) moveCam({ ...cam0, x: cam0.x + i, y: cam0.y - i })
+  const midCam = useEditor.getState().cam === cam0 && getCam().x === cam0.x + 30 && camWrites === 0
+  settleCam()
+  const settled = useEditor.getState().cam
+  assert('live camera: 30 pan steps leave the store alone and commit once when the gesture settles', midCam && camWrites === 1 && settled.x === cam0.x + 30 && settled.y === cam0.y - 30 && !liveCam(), `${camWrites} writes`)
+  moveCam({ x: 5, y: 6, z: 2 }); useEditor.getState().zoomAt(4, 0, 0)
+  const zoomed = useEditor.getState().cam
+  moveCam({ x: 1, y: 1, z: 1 }); useEditor.getState().setCam({ x: 9, y: 9, z: 1 }); settleCam()
+  assert('live camera: zoomAt zooms from the camera on screen; setCam replaces a live one, which then never commits', zoomed.z === 4 && zoomed.x === 10 && zoomed.y === 12 && useEditor.getState().cam.x === 9 && !liveCam(), JSON.stringify(zoomed))
+  unsub(); useEditor.getState().setCam(cam0)
 
   // ── gestures: drag snapping, whole-cell layer drags, the Frame tool
   assert('gesture: a dragged frame snaps to 4 px (Shift: 1 px)', JSON.stringify(dragFramePos(100, 40, 5.9, -3.1)) === '{"x":104,"y":36}' && JSON.stringify(dragFramePos(100, 40, 5.9, -3.1, true)) === '{"x":106,"y":37}')

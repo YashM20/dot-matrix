@@ -10,7 +10,8 @@ import type { PaintLayer, SitesLayer, StudioLayer } from '../studio/doc'
 import { editLayer, pitchOf, type EditorFrame } from './doc'
 import { caretSpot, editableText, inkStep, latticeOf, nextRung, stepLattice, stepSize, stepTone, takesLines, textGeo, tonesFor, type FBox } from './direct'
 import { LATTICES, SITE_SIZES } from '../studio/doc'
-import { getEditor, useEditor, type Camera } from './store'
+import { getEditor, useEditor } from './store'
+import { camLen, camX, camY } from './view'
 import { menuItems, runMenu, selTitle } from './actions'
 import { bindTypingInput, cancelTyping, commitTyping, startTyping, typeText, typingLines } from './typing'
 import { MinusIcon, PlusIcon } from '../icons'
@@ -84,7 +85,7 @@ function PaintQ({ l }: { l: PaintLayer }) {
  * the frame between glyph cells. The letters themselves are the frame's own dots. A textarea, so Enter
  * adds a line to a text layer (#33); Ctrl/⌘+Enter finishes, and Enter finishes a spec text (one line).
  */
-export function InText({ f, l, cam }: { f?: EditorFrame; l?: StudioLayer; cam: Camera }) {
+export function InText({ f, l }: { f?: EditorFrame; l?: StudioLayer }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [range, setRange] = useState<[number, number]>([0, 0])
   const sync = () => { const el = ref.current; if (el) setRange([el.selectionStart ?? 0, el.selectionEnd ?? 0]) }
@@ -92,9 +93,10 @@ export function InText({ f, l, cam }: { f?: EditorFrame; l?: StudioLayer; cam: C
   const g = f && l ? textGeo(l) : undefined, lines = takesLines(l)
   useEffect(() => { if (g) sync() }, [!!g, l]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = f ? pitchOf(f.card) : 1
-  const sx = (c: number) => ((f?.x ?? 0) + c * p) * cam.z + cam.x, sy = (r: number) => ((f?.y ?? 0) + r * p) * cam.z + cam.y
-  const h = g ? Math.max(6, g.h * p * cam.z) : 0
-  const box: CSSProperties | undefined = g ? { left: sx(g.left), top: sy(g.top), width: Math.max(8, sx(g.right) - sx(g.left)), height: Math.max(8, sy(g.bottom) - sy(g.top)) } : undefined
+  // in world space through CSS (view.ts): the caret and the text box follow a pan or zoom without a render (#745)
+  const fx = f?.x ?? 0, fy = f?.y ?? 0, sx = (c: number) => camX(fx + c * p), sy = (r: number) => camY(fy + r * p)
+  const h = g ? camLen(g.h * p, 6) : 0
+  const box: CSSProperties | undefined = g ? { left: sx(g.left), top: sy(g.top), width: camLen((g.right - g.left) * p, 8), height: camLen((g.bottom - g.top) * p, 8) } : undefined
   const [a, b] = [Math.min(range[0], range[1]), Math.max(range[0], range[1])]
   return <>
     <textarea ref={ref} className={`ed-intext${g ? ' on' : ''}`} style={box} aria-label={`Text on the canvas: type${lines ? ', Enter for a new line, Ctrl+Enter or DONE' : ', Enter'} to finish, Esc to cancel`} aria-hidden={!g} tabIndex={g ? 0 : -1}
@@ -112,7 +114,7 @@ export function InText({ f, l, cam }: { f?: EditorFrame; l?: StudioLayer; cam: C
         const end = line.start + line.carets.length - 1
         if (b <= line.start || a > end) return null
         const x0 = line.carets[Math.max(0, a - line.start)], x1 = line.carets[Math.min(line.carets.length - 1, b - line.start)]
-        return <i key={i} className="ed-textsel" aria-hidden="true" style={{ left: sx(x0), top: sy(line.top), width: Math.max(2, sx(x1) - sx(x0)), height: h }} />
+        return <i key={i} className="ed-textsel" aria-hidden="true" style={{ left: sx(x0), top: sy(line.top), width: camLen((x1 - x0) * p, 2), height: h }} />
       }))}
   </>
 }
