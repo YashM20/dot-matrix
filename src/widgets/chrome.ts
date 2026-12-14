@@ -46,13 +46,15 @@ export const withChrome = (p: WidgetPreset): WidgetPreset['layers'] => {
   if (p.chrome !== 'dots') return p.layers
   let f = chromed.get(p)
   if (!f) {
-    // a card frame that repeats (`frameMemo`) keeps repeating with its label in front: the same array while the card's is
-    let own: Layer[] | undefined, out: Layer[] = []
+    // a card frame that repeats (`stableLayers`, `frameMemo`) keeps repeating with its label in front: one wrapped array per
+    // card array, so a short loop (pond-waterfall's 8 marked frames) hits the repeat cache on every lap (#746)
+    const wrapped = new WeakMap<Layer[], Layer[]>()
     chromed.set(p, (f = (ctx: WidgetContext) => {
       const next = p.layers(ctx)
-      if (next === own && isStable(next)) return out
-      own = next; out = [...cardChrome(p), ...next]
-      return isStable(next) ? stableLayers(out) : out
+      if (!isStable(next)) return [...cardChrome(p), ...next]
+      let out = wrapped.get(next)
+      if (!out) wrapped.set(next, (out = stableLayers([...cardChrome(p), ...next])))
+      return out
     }))
   }
   return f

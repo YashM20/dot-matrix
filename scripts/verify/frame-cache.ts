@@ -10,7 +10,7 @@ import { installSquares } from '../../src/engine/squares'
 import { forgetRays, renderScene, type Box, type Frame, type Scene } from '../../src/engine/sdf3d/render'
 import { lookAt, normalize, type V3 } from '../../src/engine/sdf3d/march'
 import { sdSphere } from '../../src/engine/sdf3d/prims'
-import type { DotInstance, Tone } from '../../src/engine/types'
+import type { DotInstance, Layer, Tone } from '../../src/engine/types'
 import { widgetById, withChrome, type WidgetPreset } from '../../src/widgets'
 import { lift, surfaceSky } from '../../src/widgets/boards/levels'
 import { plateGeom } from '../../src/widgets/boards/scenes-kit'
@@ -166,5 +166,30 @@ export function frameCacheChecks(assert: Assert) {
       for (let y = 0; y <= N; y++) for (let x = 0; x <= N; x++) if (!Object.is(field(x / N, y / N), lift(surfaceSky(x, y, far, mid)))) bad.push(`t ${t} (${x}, ${y})`)
     }
     assert('frame cache: lv-surface sky table matches surfaceSky', !bad.length, bad.slice(0, 5).join(', '))
+  }
+  // #746: a short loop of marked frames (pond-waterfall's 8) keeps its arrays through withChrome, so its second lap
+  // copies kept dots and evaluates no field. A spy loop counts field calls; pond-waterfall itself must repeat its arrays
+  // and draw lap 2 the same as lap 1
+  {
+    forgetFrames()
+    const wf = widgetById('pond-waterfall')!, at = withChrome(wf), buf = createDotBuffer()
+    const lap = (from: number) => Array.from({ length: 8 }, (_, i) => at({ t: (from + i) / 10, data: {} }))
+    const one = lap(0), cold = one.map(ls => toDots(sampleLayersInto(ls, wf.grid, wf.style, theme, buf)))
+    const two = lap(8), warm = two.map(ls => toDots(sampleLayersInto(ls, wf.grid, wf.style, theme, buf)))
+    const sameArrays = one.every((ls, i) => ls === two[i]), samePixels = warm.every((w, i) => same(w, cold[i]))
+    let evals = 0
+    const frames: Layer[][] = []
+    const spy: WidgetPreset = {
+      id: 'spy-loop', name: 'Spy Loop', group: 'composite', chrome: 'dots', grid: { cols: 16, rows: 16, pitch: 4 },
+      style: { shape: 'circle', sizeMin: .2, sizeMax: 1, quantizeSteps: 4 },
+      layers: ctx => { const f = Math.floor(ctx.t) % 4; return (frames[f] ??= stableLayers([{ field: (u, v) => { evals++; return (u + v + f * .1) % 1 }, tone: 'idle' }])) },
+    }
+    const spyAt = withChrome(spy), spyBuf = createDotBuffer()
+    for (let i = 0; i < 4; i++) sampleLayersInto(spyAt({ t: i, data: {} }), spy.grid, spy.style, theme, spyBuf)
+    const lap1 = evals
+    for (let i = 4; i < 8; i++) sampleLayersInto(spyAt({ t: i, data: {} }), spy.grid, spy.style, theme, spyBuf)
+    forgetFrames()
+    assert('frame cache: a short loop of marked frames (pond-waterfall) repeats through withChrome and its second lap samples nothing (#746)',
+      sameArrays && samePixels && lap1 > 0 && evals === lap1, `waterfall arrays ${sameArrays}, pixels ${samePixels}; spy lap 1 ${lap1} calls, lap 2 ${evals - lap1}`)
   }
 }
