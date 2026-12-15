@@ -42,6 +42,7 @@ import { forPlatform } from '../../site/keys'
 import { CommandMenuIcon, KeyboardHelpIcon } from '../icons'
 import { ProSwitch } from './ProSwitch'
 import type { WallStart } from '../wallpaper/WallpaperMaker'
+import { loadWidgetPage } from '../widget/chunk'
 
 // the panels load on first use via direct module cache (no React.lazy / Suspense fallback throttle, #683): first-load
 // JS stays inside the site budget. X-ray's is left out of a build with VITE_FLAG_XRAY=kill (inline test for bundler)
@@ -384,7 +385,7 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
         push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), from ? { from, hops: 1 } : undefined)
         dispatchEvent(new PopStateEvent('popstate'))
       }
-      return void import('../widget/WidgetPage').then(go, go)
+      return void loadWidgetPage().then(go, go)
     }
     // the maker starts on this card as it is now: its data, its layers (a camera card's feed), its grid and dot style
     if (action === 'wallpaper') return setWall({ id: preset.id, preset, card: { layers, grid, style, data } })

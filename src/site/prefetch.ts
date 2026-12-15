@@ -9,6 +9,7 @@
  */
 import { prefetching } from './stale-deploy'
 import { prefetchBoard } from '../widgets/manifest'
+import { loadWidgetPage } from '../components/widget/chunk'
 
 /** How long a hover rests on a target before its chunk loads. */
 export const DWELL_MS = 60
@@ -27,8 +28,8 @@ export function intent(load: () => void) {
 
 /** A view's chunk, fetched once: calls while it loads share the load, and a failed fetch may try again. */
 const once = (load: () => Promise<unknown>) => { let p: Promise<void> | undefined; return () => (p ??= prefetching(load).then(() => {}, () => { p = undefined })) }
-/** The card page's chunk (WidgetPage). */
-export const prefetchCardPage = once(() => import('../components/widget/WidgetPage'))
+/** The card page's chunk (WidgetPage), kept where the page's view renders it from at once (#752). */
+export const prefetchCardPage = once(loadWidgetPage)
 /** ALL's chunk (Browse): the ALL chip on a board. */
 export const prefetchBrowse = once(() => import('../components/browse/Browse'))
 /** A category page's chunk (#724): a category tab. */

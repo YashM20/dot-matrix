@@ -42,7 +42,7 @@ export function boardModules(manifest = readFileSync('src/widgets/manifest.ts', 
 export const BROWSE_MODULE = 'src/components/browse/Browse'
 /** A category page's own chunk (#724): a category page's hints are it and its first board. */
 export const CATEGORY_MODULE = 'src/components/browse/Category'
-/** The card page's own chunk (App.tsx's lazy WidgetPage): a widget page's hints are it and the card's board (#540). */
+/** The card page's own chunk (WidgetPage, loaded by src/components/widget/chunk.ts): a widget page's hints are it and the card's board (#540). */
 export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
 /** The board a prebuilt widget page shows, from its `<meta name="dot480:widget" data-board>` (postbuild.ts). */
 export const widgetBoardOf = (html: string) => /<meta name="dot480:widget"[^>]*data-board="([\w-]+)"/.exec(html)?.[1]

@@ -4,6 +4,7 @@ import { Board, VIEW_EXIT_MS } from './components/Board'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker, NextBoard } from './components/BoardPicker'
 import { BrowseView } from './components/browse/BrowseView'
+import { WidgetPageView } from './components/widget/WidgetPageView'
 import { startBrowse } from './components/browse/chunk'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
@@ -11,7 +12,7 @@ import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
 import { categoryById } from './widgets/categories'
 import { watchCards } from './site/prefetch'
-import { prefetching, reloadForStaleChunk } from './site/stale-deploy'
+import { prefetching } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
 import { holdSettle, onSettled } from './site/settle'
@@ -106,9 +107,9 @@ const Editor = lazy(() => import('./components/editor/Editor').then(m => ({ defa
 // load with it, in its own chunk. Not React.lazy: BrowseView renders it the moment the chunk lands (#650)
 // a category's page (#724, `/<category>/`): its boards' cards under their headings, windowed like ALL; its own chunk
 const Category = lazy(() => import('./components/browse/Category').then(m => ({ default: m.Category })))
-// the single-widget page (docs/SHARE-PLAN.md §4): /widget/<slug|uid>/, /<uid>, ?card=; lazy like the views. A card link
-// prefetches it quietly (src/site/prefetch.ts); the open reloads for a stale chunk itself, in case a prefetch was in flight
-const WidgetPage = lazy(() => import('./components/widget/WidgetPage').then(m => ({ default: m.WidgetPage }), (e: unknown) => { reloadForStaleChunk(); throw e }))
+// the single-widget page (docs/SHARE-PLAN.md §4): /widget/<slug|uid>/, /<uid>, ?card=, in its own chunk. Not React.lazy:
+// WidgetPageView renders it the moment the chunk lands, so a card prefetched on intent (src/site/prefetch.ts) opens in
+// the tap's own commit (#752); it reloads for a stale chunk itself, in case a prefetch was in flight
 // the phone board sheet: its own chunk, fetched on the first tap (or once the command layer has mounted)
 const boardSheet = warmComponent(() => import('./components/BoardSheet').then(m => m.BoardSheet))
 const BoardSheet = boardSheet.Component
@@ -391,7 +392,7 @@ export default function App() {
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
     <main id="main" tabIndex={-1}>
-      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPage route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} /></Suspense></LoadBoundary>
+      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} /></Suspense></LoadBoundary>
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}

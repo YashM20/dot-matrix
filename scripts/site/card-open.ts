@@ -4,8 +4,8 @@
  * card by its name in the row under it. It times the press to the first frame that shows the card page, at 1x and 4x
  * CPU, on a desktop (1440, a mouse) and a phone (390, touch), two ways:
  *  - `tap`: the pointer goes straight to the name and presses (desktop), or a finger taps the name (phone);
- *  - `rest`: the pointer rests on the card itself for 300 ms first (desktop), or a finger touches the card and lifts
- *    300 ms before the tap on the name (phone). With prefetch on intent (src/site/prefetch.ts) the chunk is fetched by
+ *  - `rest`: the pointer rests on the card itself first (desktop), or a finger touches the card and lifts (phone), and
+ *    the press on the name comes 300 ms later, or once the chunk has landed (at most 2 s). With prefetch on intent (src/site/prefetch.ts) the chunk is fetched by
  *    the time of the press.
  * The network is a steady 4G-like link (100 ms round trip, 10 Mbit/s down), so the fetch costs what it would for a
  * visitor and not what it does on localhost. Each case runs `--runs` times (default 3); the table shows the median.
@@ -81,7 +81,10 @@ async function one(p: Page, form: string, phone: boolean, rate: number, way: Way
   await p.cdp('Emulation.setCPUThrottlingRate', { rate })
   if (way === 'rest') {
     if (phone) await p.tap(...at.card); else await p.mouse('mouseMoved', ...at.card, 0)
+    // a visitor looks at a card for a moment: at least 300 ms, and up to 2 s for the chunk to land on a slow runner
+    const until = performance.now() + 2000
     await sleep(300)
+    while (!chunk.got && performance.now() < until) await sleep(50)
   }
   await p.js(ARM)
   const askedBeforePress = chunk.asked > 0, fetchedAtPress = chunk.got > 0
