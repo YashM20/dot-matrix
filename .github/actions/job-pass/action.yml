@@ -1,0 +1,95 @@
+# Pass markers for the gated CI jobs (#559). Run it after the setup action (it needs the job's Node). It hashes the
+# job's inputs (scripts/ci/job-key.ts) and asks the Actions cache whether `pass-<job>-<hash>` exists, without
+# downloading anything. The job reads the outputs:
+# - hit=true: an earlier run passed every step of this job on the same inputs, and this run may skip. The job skips
+#   its steps and still reports success to the gate. Only a PR run without the `no-skip` label skips.
+# - save=true: no marker yet. The job's last step saves one, only if every step before it passed.
+# - found=true: a marker exists. A job that runs anyway (main, nightly, a dispatch, `no-skip`) and fails flags it:
+#   the same inputs passed before, so either a check is flaky or the key misses an input.
+# The step summary says which marker hit, or why the job ran. A key it can't vouch for (an untracked file, say)
+# looks nothing up and saves nothing, so the job runs as it did before.
+name: Job pass marker
+description: Hash a CI job's inputs and look up its pass marker in the Actions cache
+inputs:
+  job:
+    description: The job's marker id (scripts/ci/job-key.ts JOB_IDS)
+    required: true
+  force:
+    description: "'true' runs the job in full even on a hit (the preflight job's force output)"
+    default: 'true'
+  force-reason:
+    description: Why the run doesn't skip, for the summary
+    default: ''
+outputs:
+  hit:
+    description: "'true' when the job should skip its steps"
+    value: ${{ steps.decide.outputs.hit }}
+  found:
+    description: "'true' when the marker exists (skipped or not)"
+    value: ${{ steps.decide.outputs.found }}
+  save:
+    description: "'true' when the job should save the marker after every step passed"
+    value: ${{ steps.decide.outputs.save }}
+  key:
+    description: The marker's cache key
+    value: ${{ steps.key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    # plain node (type stripping), so a job that installed only mcp/ can run it too
+    - name: Job key
+      id: key
+      shell: bash
+      env:
+        JOB: ${{ inputs.job }}
+      run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/ci/job-key.ts --job "$JOB" >> "$GITHUB_OUTPUT" || echo "cacheable=false" >> "$GITHUB_OUTPUT"
+
+    # the cache's version hashes the path, so the save step in ci.yml uses this same `${{ runner.temp }}/job-pass`
+    - name: Look up the pass marker
+      id: lookup
+      if: steps.key.outputs.cacheable == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/job-pass
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: true
+
+    - name: Skip or run
+      id: decide
+      shell: bash
+      env:
+        JOB: ${{ inputs.job }}
+        CACHEABLE: ${{ steps.key.outputs.cacheable }}
+        KEY: ${{ steps.key.outputs.key }}
+        FILES: ${{ steps.key.outputs.files }}
+        REASON: ${{ steps.key.outputs.reason }}
+        FOUND: ${{ steps.lookup.outputs.cache-hit }}
+        FORCE: ${{ inputs.force }}
+        FORCE_REASON: ${{ inputs.force-reason }}
+      run: |
+        dir="$RUNNER_TEMP/job-pass"
+        found=false hit=false save=false
+        [ "$CACHEABLE" = true ] && [ "$FOUND" = true ] && found=true
+        if [ "$CACHEABLE" != true ]; then
+          line="▶ ran: no marker key (${REASON:-the key script failed}), so nothing was looked up or saved"
+        elif [ "$found" = true ] && [ "$FORCE" = false ]; then
+          hit=true
+          line="⏭ skipped: its inputs match \`$KEY\`, saved by an earlier run where every step of this job passed. The key hashes $FILES tracked files (all but prose), Node and the build env. The job reports success. To run it anyway, add the \`no-skip\` label and re-run all jobs."
+        elif [ "$found" = true ]; then
+          line="▶ ran in full (${FORCE_REASON:-every job runs}); its inputs match \`$KEY\`, so a failure here means a flaky check or an input the key misses"
+        else
+          save=true
+          line="▶ ran: no \`$KEY\` yet; it is saved if every step passes"
+        fi
+        if [ "$save" = true ]; then
+          mkdir -p "$dir"
+          jq -n --arg job "$JOB" --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg event "$GITHUB_EVENT_NAME" --arg ref "$GITHUB_REF" \
+            '{job: $job, sha: $sha, run_id: $run, event: $event, ref: $ref}' > "$dir/marker.json"
+        fi
+        {
+          echo "hit=$hit"
+          echo "found=$found"
+          echo "save=$save"
+        } >> "$GITHUB_OUTPUT"
+        echo "$JOB: $line"
+        printf '### Pass marker: %s\n\n%s\n' "$JOB" "$line" >> "$GITHUB_STEP_SUMMARY"

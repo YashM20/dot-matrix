@@ -39,11 +39,14 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     outputs:
       tree: ${{ steps.lookup.outputs.tree }}
       skip: ${{ steps.lookup.outputs.skip }}
       matched_run: ${{ steps.lookup.outputs.matched_run }}
       reason: ${{ steps.lookup.outputs.reason }}
+      force: ${{ steps.force.outputs.force }}
+      force_reason: ${{ steps.force.outputs.force_reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,6 +60,30 @@ jobs:
           prefix: ci-pass
           token: ${{ github.token }}
 
+      # Pass markers (#559, .github/actions/job-pass): only a PR run may skip a job whose inputs already passed. A push
+      # to main, the nightly run and a dispatch run every job in full and write the markers, and so does a PR with the
+      # `no-skip` label. The labels are read here, when the run starts, so adding the label and re-running all jobs
+      # works without a push. Labels it can't read count as `no-skip`.
+      - name: Marker skips allowed
+        id: force
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            force=true why="a $GITHUB_EVENT_NAME run runs every job"
+          elif ! labels=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.labels[].name'); then
+            force=true why="the PR's labels couldn't be read"
+          elif grep -qx 'no-skip' <<< "$labels"; then
+            force=true why="the PR has the no-skip label"
+          else
+            force=false why=""
+          fi
+          echo "force=$force" >> "$GITHUB_OUTPUT"
+          echo "force_reason=$why" >> "$GITHUB_OUTPUT"
+          echo "pass markers: force=$force${why:+ ($why)}"
+
   # `pnpm check` is `pnpm check:static && pnpm verify`: the two halves run as parallel jobs
   static:
     name: typecheck + lint
@@ -69,6 +96,15 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
+      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      - name: Pass marker
+        id: pass
+        uses: ./.github/actions/job-pass
+        with:
+          job: static
+          force: ${{ needs.preflight.outputs.force }}
+          force-reason: ${{ needs.preflight.outputs.force_reason }}
+
       # pnpm typecheck (tsrs and its guard), oxlint, file size (warn > 500 lines, fail > 800, #76), credits, headers and URLs on the source pages,
       # the prose lint, the changelog fragment warning and the analytics checks: `pnpm check` minus `pnpm verify`,
       # read from package.json so the two can't drift apart. Beside them the CSS token lint: every stylesheet under
@@ -78,9 +114,31 @@ jobs:
       # Last the committed registry.json and card wrappers are up to date. It runs here, on the checkout as committed,
       # because the build job's `pnpm registry:build` rewrites them before its registry check, so that check compared
       # the file with itself and a stale registry.json passed; a dist cache hit skips that step (#560).
+      # And the pass marker key check: every input moves the key and no job reads what it leaves out (#559).
       - name: Check (static) + CSS token lint + probe map + dist key + registry checks
+        if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 2
-        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/registry/generate.ts --check"
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/registry/generate.ts --check" "tsx scripts/ci/job-key-check.ts"
+
+      # On a marker hit only prose changed, so only the checks that read prose or list the repo run: credits, the
+      # prose lint and the changelog fragments (`check:prose`), the probe map and both key checks. job-key-check.ts
+      # fails if a check that reads prose is missing from this list.
+      - name: Prose checks (marker hit)
+        if: steps.pass.outputs.hit == 'true'
+        timeout-minutes: 2
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:prose -- "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/ci/job-key-check.ts"
+
+      # after every step above passed; a run that skipped, or found the marker already there, saves nothing
+      - name: Save pass marker
+        if: steps.pass.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.pass.outputs.key }}
+
+      - name: Marker found but the job failed
+        if: failure() && steps.pass.outputs.found == 'true'
+        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
 
   # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in three parts on three runners.
   # `--shard k/3` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
@@ -105,6 +163,15 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
+      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      - name: Pass marker
+        id: pass
+        uses: ./.github/actions/job-pass
+        with:
+          job: verify-${{ matrix.part }}
+          force: ${{ needs.preflight.outputs.force }}
+          force-reason: ${{ needs.preflight.outputs.force_reason }}
+
       # On a PR, --base skips the groups none of its changed files can reach (scripts/verify/select.ts, #561): each
       # skip prints a line saying why, and a shared file (package.json, the lockfile, this workflow) runs them all.
       # The nightly run, dispatches and main pushes that run CI pass no --base and run every group. A main push skips
@@ -112,15 +179,29 @@ jobs:
       # step after this one runs only then, and the gate checks it before it writes the record.
       - name: Verify
         id: verify
+        if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 3
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: pnpm verify --shard ${{ matrix.part }}/3 ${BASE:+--base "$BASE"}
 
-      # the gate reads this step's result: success means this part skipped no group (verify wrote skipped=0)
+      # the gate reads this step's result: success means this part skipped no group (verify wrote skipped=0), or its
+      # marker hit, saved by a run of every group on the same inputs (markers save only when skipped=0)
       - name: Every group ran
-        if: ${{ steps.verify.outputs.skipped == '0' }}
-        run: echo "✓ verify part ${{ matrix.part }}/3 ran every group it holds"
+        if: ${{ steps.verify.outputs.skipped == '0' || steps.pass.outputs.hit == 'true' }}
+        run: echo "✓ verify part ${{ matrix.part }}/3 ran every group it holds${{ steps.pass.outputs.hit == 'true' && ', on an earlier run with the same inputs' || '' }}"
+
+      # after every step above passed; a run that skipped, or found the marker already there, saves nothing
+      - name: Save pass marker
+        if: steps.pass.outputs.save == 'true' && steps.verify.outputs.skipped == '0'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.pass.outputs.key }}
+
+      - name: Marker found but the job failed
+        if: failure() && steps.pass.outputs.found == 'true'
+        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
 
   # Card state (#565, scripts/verify/card-state.ts): every card that animates or takes input runs its live frames twice
   # in two child processes, once with describe(), an export, X-ray and the GPU probe in between, and the frames must
@@ -137,9 +218,31 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
+      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      - name: Pass marker
+        id: pass
+        uses: ./.github/actions/job-pass
+        with:
+          job: card-state
+          force: ${{ needs.preflight.outputs.force }}
+          force-reason: ${{ needs.preflight.outputs.force_reason }}
+
       - name: Card state
+        if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 3
         run: pnpm exec tsx scripts/verify/card-state.ts
+
+      # after every step above passed; a run that skipped, or found the marker already there, saves nothing
+      - name: Save pass marker
+        if: steps.pass.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.pass.outputs.key }}
+
+      - name: Marker found but the job failed
+        if: failure() && steps.pass.outputs.found == 'true'
+        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
 
   # the live-card frame budget (#522, scripts/frame-gate.ts): every animated CPU card, median of 12 s of frames read in
   # reference ms (raw ÷ the runner factor from the heavy cards' baselines). Fails past the budget × 1.25 after two
@@ -154,7 +257,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
 
+      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      - name: Pass marker
+        id: pass
+        uses: ./.github/actions/job-pass
+        with:
+          job: frames
+          force: ${{ needs.preflight.outputs.force }}
+          force-reason: ${{ needs.preflight.outputs.force_reason }}
+
+      # A marker hit counts as a pass here too: the code is the same as on the run that passed, and runner speed,
+      # which does vary, is not something the PR changed. Main and the nightly run time every card again.
       - name: Frame gate
+        if: steps.pass.outputs.hit != 'true'
         env:
           WRITE: ${{ inputs.frame_baseline && '--write-baseline' || '' }}
         run: pnpm exec tsx scripts/frame-gate.ts $WRITE
@@ -167,6 +282,18 @@ jobs:
           name: frame-baseline
           path: scripts/lib/frame-baseline.json
           retention-days: 7
+
+      # after every step above passed; a run that skipped, or found the marker already there, saves nothing
+      - name: Save pass marker
+        if: steps.pass.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.pass.outputs.key }}
+
+      - name: Marker found but the job failed
+        if: failure() && steps.pass.outputs.found == 'true'
+        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
 
   build:
     name: build + site checks
@@ -183,6 +310,15 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
+      # skip the steps below when this job's inputs already passed; SITE_URL is in the key (#559, .github/actions/job-pass)
+      - name: Pass marker
+        id: pass
+        uses: ./.github/actions/job-pass
+        with:
+          job: build
+          force: ${{ needs.preflight.outputs.force }}
+          force-reason: ${{ needs.preflight.outputs.force_reason }}
+
       # The built dist/ by input hash (#560): scripts/ci/dist-key.ts hashes every tracked file except the paths that
       # can't reach the build (its DENY list, which scripts/ci/dist-key-check.ts proves in the static job), plus the
       # build env, Node and the platform. A hit restores dist/ and the build's module report, and the four steps up to
@@ -192,6 +328,7 @@ jobs:
       # that does reach the build would show up.
       - name: Dist key
         id: dist
+        if: steps.pass.outputs.hit != 'true'
         run: pnpm exec tsx scripts/ci/dist-key.ts --kind ci --why >> "$GITHUB_OUTPUT" || echo "cacheable=false" >> "$GITHUB_OUTPUT"
 
       - name: Restore dist
@@ -225,7 +362,7 @@ jobs:
       # a PR's entry is read only by that PR, and PR copies were half of the Actions cache (#604).
       - name: Restore OG image cache
         id: og
-        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
+        if: ${{ steps.pass.outputs.hit != 'true' && (steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true') }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
@@ -234,7 +371,7 @@ jobs:
 
       # the file names before the build; the prune step compares them after, so main saves only when an image changed
       - name: List OG image cache
-        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
+        if: ${{ steps.pass.outputs.hit != 'true' && (steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true') }}
         run: ls node_modules/.cache/dot480-og > "$RUNNER_TEMP/og-before.txt" 2>/dev/null || true
 
       # `pnpm build` is `tsc -b tsconfig.app.json tsconfig.node.json api && vite build && pnpm registry:build` (TypeScript 7, so a deploy never depends on the tsrs beta, and never on scripts/, which only the typecheck job checks); the typecheck job already ran tsrs, the registry step is below.
@@ -243,7 +380,7 @@ jobs:
       # postbuild reads goldens/<board>.json directly, so the build leaves no goldens/hashes.json behind (#103)
       # The React Compiler's babel pass runs in worker threads (vite.config.ts, #544).
       - name: Build
-        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
+        if: ${{ steps.pass.outputs.hit != 'true' && (steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true') }}
         timeout-minutes: 3
         run: |
           pnpm exec vite build
@@ -253,7 +390,7 @@ jobs:
       # names each file by what it draws, so the same names before and after mean the same images: nothing to save.
       - name: Prune OG image cache
         id: og-prune
-        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
+        if: ${{ steps.pass.outputs.hit != 'true' && (steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true') }}
         run: |
           if [ -d dist/og/widget ]; then
             for f in node_modules/.cache/dot480-og/*.png; do
@@ -271,7 +408,7 @@ jobs:
 
       # the shadcn registry (docs/REGISTRY.md) into dist/r, as `pnpm build` does on Vercel; the checks below read it
       - name: Registry
-        if: ${{ steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true' }}
+        if: ${{ steps.pass.outputs.hit != 'true' && (steps.dist-cache.outputs.cache-hit != 'true' || steps.fresh.outputs.compare == 'true') }}
         timeout-minutes: 2
         run: pnpm registry:build
 
@@ -288,6 +425,7 @@ jobs:
       # - golden hashes: fails on any drift of a preset's quantized dot list. For an intended visual change the goldens
       #   workflow regenerates and commits them (docs/HARNESS.md › Goldens in CI).
       - name: Site checks on the build + golden hashes
+        if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 3
         run: >-
           pnpm exec tsx scripts/ci/parallel.ts --
@@ -301,7 +439,7 @@ jobs:
 
       # saved only after the checks passed, under the exact key; skipped on a hit (the entry is already there)
       - name: Save dist
-        if: steps.dist.outputs.cacheable == 'true' && steps.dist-cache.outputs.cache-hit != 'true'
+        if: steps.pass.outputs.hit != 'true' && steps.dist.outputs.cacheable == 'true' && steps.dist-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -313,13 +451,14 @@ jobs:
       # image; PRs restore main's entry and never save (#604). Unchanged images keep the older entry, which the
       # restore above still finds by its og- prefix.
       - name: Save OG image cache
-        if: github.ref == 'refs/heads/main' && steps.og.outputs.cache-hit != 'true' && steps.og-prune.outputs.changed == 'true'
+        if: steps.pass.outputs.hit != 'true' && github.ref == 'refs/heads/main' && steps.og.outputs.cache-hit != 'true' && steps.og-prune.outputs.changed == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
           key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
 
       - name: Upload site
+        if: steps.pass.outputs.hit != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site
@@ -340,6 +479,18 @@ jobs:
             exit 1
           fi
 
+      # after every step above passed; a run that skipped, or found the marker already there, saves nothing
+      - name: Save pass marker
+        if: steps.pass.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.pass.outputs.key }}
+
+      - name: Marker found but the job failed
+        if: failure() && steps.pass.outputs.found == 'true'
+        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+
   # The MCP package has its own lockfile and imports site code (#193). React Doctor rides along as a report: it had
   # its own runner until #544, and a runner start plus setup cost more than the scan.
   mcp:
@@ -358,13 +509,24 @@ jobs:
           dir: mcp
           node-modules-cache: 'false'
 
+      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      - name: Pass marker
+        id: pass
+        uses: ./.github/actions/job-pass
+        with:
+          job: mcp
+          force: ${{ needs.preflight.outputs.force }}
+          force-reason: ${{ needs.preflight.outputs.force_reason }}
+
       - name: Typecheck
+        if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 2
         working-directory: mcp
         run: pnpm typecheck
 
       # builds the card view, then the stdio server, author, hosted HTTP bundle and headless (Chrome) tests
       - name: Test
+        if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 3
         working-directory: mcp
         run: pnpm test
@@ -373,10 +535,22 @@ jobs:
       # `--blocking none` keeps its exit code 0 and `continue-on-error` covers a tool failure. No install of the
       # site: the pinned `pnpm dlx` fetches react-doctor and the scan only reads source and package.json.
       - name: React Doctor (report)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.pass.outputs.hit != 'true' }}
         continue-on-error: true
         timeout-minutes: 4
         run: pnpm run react-doctor --verbose --blocking none --max-duration 180
+
+      # after every step above passed; a run that skipped, or found the marker already there, saves nothing
+      - name: Save pass marker
+        if: steps.pass.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.pass.outputs.key }}
+
+      - name: Marker found but the job failed
+        if: failure() && steps.pass.outputs.found == 'true'
+        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
 
   # Report-only: the board tables (mount, viewport frame, SVG bytes) beside the frame gate above, which gates the
   # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
