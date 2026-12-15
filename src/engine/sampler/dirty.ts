@@ -1,4 +1,4 @@
-import type { CellBounds, GridConfig, Layer } from '../types'
+import type { CellBounds, DotStyle, GridConfig, Layer } from '../types'
 import { reserve, type DotBuffer } from '../buffer/dotBuffer'
 import { samplerExt } from './ext'
 
@@ -35,6 +35,23 @@ export function dirtyWindow(layers: Layer[], grid: GridConfig): CellBounds | nul
     if (e > r1) r1 = e
   }
   return c0 <= c1 && r0 <= r1 ? [c0, r0, c1, r1] : null
+}
+
+/** Whether two `DotStyle` objects match on every field. */
+export function sameStyle(a: DotStyle | undefined, b: DotStyle): boolean {
+  if (!a) return false
+  if (a === b) return true
+  return (
+    a.shape === b.shape &&
+    a.sizeMin === b.sizeMin &&
+    a.sizeMax === b.sizeMax &&
+    a.sizeCurve === b.sizeCurve &&
+    a.cornerRoundness === b.cornerRoundness &&
+    a.opacityMode === b.opacityMode &&
+    a.jitter === b.jitter &&
+    a.quantizeSteps === b.quantizeSteps &&
+    a.gap === b.gap
+  )
 }
 
 /** Whether two frame palettes resolve every tone index to the exact same colour string. */

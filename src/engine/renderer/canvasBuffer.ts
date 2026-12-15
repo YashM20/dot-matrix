@@ -203,7 +203,7 @@ function sameDot(a: DotBuffer, ia: number, b: DotBuffer, ib: number, ext: boolea
  * Returns `'same'` when no visible dot differs, or `'full'` when frame-level rendering state changed.
  */
 export function diffDotBuffers(a: DotBuffer, b: DotBuffer): 'same' | 'full' | DirtyRect {
-  if (a.shape !== b.shape || a.roundness !== b.roundness || a.pitch !== b.pitch) return 'full'
+  if (a.shape !== b.shape || a.roundness !== b.roundness || a.pitch !== b.pitch || a.cols !== b.cols || a.rows !== b.rows) return 'full'
   if (a.palette !== b.palette) {
     if (a.palette.length !== b.palette.length) return 'full'
     for (let i = 0; i < a.palette.length; i++) if (a.palette[i] !== b.palette[i]) return 'full'

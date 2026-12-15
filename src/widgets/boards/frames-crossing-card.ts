@@ -122,16 +122,16 @@ let nextDirtyId = 1
 /** The card's layers, showing `crop` of the scene: the whole of it on a wide screen, the phone crop under PHONE_BELOW. */
 function crossingView(crop: Crop) {
   const cols = crop.cols, T = layoutFor({ ...GRID, cols })
-  const live = { id: 0, gen: -1, dusk: -1, lamp: -2, bell: -2, arm: -1, front: null as number | null, fi: -1, focus: true }
+  const live = { id: 0, gen: -1, dusk: -1, clock: '', lamp: -2, bell: -2, arm: -1, front: null as number | null, fi: -1, focus: true }
   return (ctx: WidgetContext): Layer[] => {
     const rm = !!ctx.reducedMotion, lt = rm ? STILL : crossLoop(ctx.t), pure = pureDraw(ctx)
     // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
     if (!pure) input(ctx, lt, cols)
-    const dusk = duskOf(ctx.data), duskKey = Math.round(clamp(dusk) * 40), c = crossingNow(ctx.t, lt, rm)
+    const dusk = duskOf(ctx.data), duskKey = Math.round(clamp(dusk) * 40), clockStr = clockOf(dusk), c = crossingNow(ctx.t, lt, rm)
     const fi = Math.floor(Math.max(0, c.s) * 15)
     paintCrossing(dusk, c, fi)
     const clock = rm ? 0 : ctx.t, sy = XSIGN[1], focusDusk = ui(ctx, 'dusk').focus, focusCall = ui(ctx, 'call').focus, focused = focusDusk || focusCall
-    const scene = crossingLayers(crop), clockLayer = layer(T.text(clockOf(dusk), cols - 1, 0, { align: 'right' }), 'mid')
+    const scene = crossingLayers(crop), clockLayer = layer(T.text(clockStr, cols - 1, 0, { align: 'right' }), 'mid')
     const out: Layer[] = [
       clockLayer,
       ...scene,
@@ -140,7 +140,7 @@ function crossingView(crop: Crop) {
     ]
     if (!pure) {
       const prevId = live.gen === crossingGen ? live.id : 0, id = nextDirtyId++
-      if (prevId > 0 && !focused && !live.focus && live.dusk === duskKey) {
+      if (prevId > 0 && !focused && !live.focus && live.dusk === duskKey && live.clock === clockStr) {
         let x0 = W, y0 = GRID.rows, x1 = -1, y1 = -1
         const add = (a: number, b: number, e: number, f: number) => {
           if (a < x0) x0 = a; if (b < y0) y0 = b; if (e > x1) x1 = e; if (f > y1) y1 = f
@@ -161,7 +161,7 @@ function crossingView(crop: Crop) {
         clockLayer.dirty = null
         for (const l of scene) l.dirty = dbox
       }
-      live.id = id; live.gen = crossingGen; live.dusk = duskKey; live.lamp = c.lamp; live.bell = c.bell; live.arm = c.arm; live.front = c.front; live.fi = fi; live.focus = focused
+      live.id = id; live.gen = crossingGen; live.dusk = duskKey; live.clock = clockStr; live.lamp = c.lamp; live.bell = c.bell; live.arm = c.arm; live.front = c.front; live.fi = fi; live.focus = focused
       stampDirty(out, prevId, id)
     }
     return out

@@ -33,6 +33,8 @@ export interface DotBuffer {
   cols?: number; rows?: number
   /** Frame token stamped by `stampDirty` so partial sampling only reuses a matching previous buffer. */
   dirtyId?: number
+  /** Style snapshot the buffer was sampled with; checked before dirty-region reuse (#750). */
+  style?: DotStyle
 }
 
 /** Tone indices of a `DotBuffer`: the grey bands first (value order), then the pinned roles. */
@@ -119,7 +121,7 @@ export function acquireDotBuffer(capacity = 1024): DotBuffer {
   let best = -1
   for (let i = 0; i < pool.length; i++) if (pool[i].capacity >= capacity && (best < 0 || pool[i].capacity < pool[best].capacity)) best = i
   const buf = best >= 0 ? pool.splice(best, 1)[0] : createDotBuffer(capacity)
-  buf.n = 0; buf.baseStart = undefined; buf.cols = undefined; buf.rows = undefined; buf.dirtyId = undefined
+  buf.n = 0; buf.baseStart = undefined; buf.cols = undefined; buf.rows = undefined; buf.dirtyId = undefined; buf.style = undefined
   return buf
 }
 export function releaseDotBuffer(buf: DotBuffer | null | undefined): void {

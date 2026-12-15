@@ -16,12 +16,13 @@ import { diffDotBuffers, renderCanvasBuffer, renderCanvasDirty, type DirtyCtx } 
 import type { PathSink } from '../../src/engine/renderer/canvasRenderer'
 import { installSquares } from '../../src/engine/squares'
 import type { DotStyle, GridConfig, Layer } from '../../src/engine/types'
-import { dot480 } from '../../src/engine/theme/tokens'
+import { dot480, deerflowMosaic } from '../../src/engine/theme/tokens'
 import { narrowForm, withChrome, type WidgetPreset } from '../../src/widgets/types'
 import { framesCrossing, resetCrossing } from '../../src/widgets/boards/frames-crossing-card'
 import { matKintsugi } from '../../src/widgets/boards/workshop-kintsugi'
 import { lift, resetLift } from '../../src/widgets/boards/departures-lift'
 import { sqAscii } from '../../src/widgets/boards/squaresAscii'
+import { heartbeatCard, HEARTBEAT_STATES } from '../../src/widgets/boards/heartbeat'
 import { rgb } from '../lib/raster'
 import type { Assert } from '../lib/check'
 
@@ -282,6 +283,105 @@ export function dirtyRegionChecks(assert: Assert): void {
 
   // sq-ascii: joined squares channels via diffDotBuffers + clipped renderCanvasDirty
   checkPresetFrames(assert, 'sq-ascii', sqAscii, [0, 1 / 12, 2 / 12, 3 / 12], 1)
+
+  // 3) Invalidation across data, state, card, style, grid and theme changes: a dirty hint must never survive them
+  {
+    const g: GridConfig = { cols: 24, rows: 16, pitch: 4 }
+    const s: DotStyle = { shape: 'squircle', sizeMin: 0.2, sizeMax: 1.6, cornerRoundness: 0.2, opacityMode: 'fromValue', quantizeSteps: 5 }
+    const layerOf = (v: number): Layer[] => [{ field: () => v, tone: 'mid', dirty: null }]
+    const prev = sampleLayersInto(layerOf(0.6), g, s, dot480, createDotBuffer(512))
+    const cur = createDotBuffer(512), full = createDotBuffer(512)
+    // style change (sizeMax, quantizeSteps, opacityMode) must invalidate dirty reuse
+    for (const [label, s2] of [
+      ['sizeMax', { ...s, sizeMax: 0.9 }],
+      ['quantizeSteps', { ...s, quantizeSteps: 2 }],
+      ['opacityMode', { ...s, opacityMode: 'constant' as const }],
+    ] as const) {
+      sampleLayersInto(layerOf(0.6), g, s2, dot480, cur, prev)
+      sampleLayersInto(layerOf(0.6), g, s2, dot480, full)
+      assert(`style change (${label}) invalidates dirty reuse`, compareBuffers(cur, full) === null, compareBuffers(cur, full) ?? 'ok')
+    }
+    // grid and theme/palette changes must invalidate dirty reuse
+    const g2: GridConfig = { cols: 20, rows: 16, pitch: 4 }
+    sampleLayersInto(layerOf(0.6), g2, s, dot480, cur, prev)
+    sampleLayersInto(layerOf(0.6), g2, s, dot480, full)
+    assert('grid change invalidates dirty reuse', compareBuffers(cur, full) === null, compareBuffers(cur, full) ?? 'ok')
+    sampleLayersInto(layerOf(0.6), g, s, deerflowMosaic, cur, prev)
+    sampleLayersInto(layerOf(0.6), g, s, deerflowMosaic, full)
+    assert('theme/palette change invalidates dirty reuse', compareBuffers(cur, full) === null, compareBuffers(cur, full) ?? 'ok')
+  }
+
+  // data changes between dirty frames on frames-crossing (including 0.011 -> 0.012 clockOf step), mat-kintsugi and lift
+  {
+    resetCrossing()
+    const lf = withChrome(framesCrossing), g = framesCrossing.grid, s = framesCrossing.style
+    let prev = createDotBuffer(g.cols * g.rows), cur = createDotBuffer(g.cols * g.rows)
+    const full = createDotBuffer(g.cols * g.rows)
+    const steps = [{ t: 15, dusk: 0.011 }, { t: 15.1, dusk: 0.012 }, { t: 15.2, dusk: 0.5 }, { t: 15.3, dusk: 0.5 }]
+    let err: string | null = null
+    for (let i = 0; i < steps.length; i++) {
+      const L = lf({ t: steps[i].t, frame: i, data: { ...framesCrossing.defaults, dusk: steps[i].dusk }, grid: g })
+      sampleLayersInto(L, g, s, dot480, cur, i ? prev : undefined)
+      sampleLayersInto(L, g, s, dot480, full)
+      const d = compareBuffers(cur, full)
+      if (d && !err) err = `step ${i} (dusk=${steps[i].dusk}): ${d}`
+      const tmp = prev; prev = cur; cur = tmp
+    }
+    assert('frames-crossing data.dusk changes between dirty frames match full redraw', err === null, err ?? 'bit-identical')
+  }
+  {
+    const lf = withChrome(matKintsugi), g = matKintsugi.grid, s = matKintsugi.style
+    let prev = createDotBuffer(g.cols * g.rows), cur = createDotBuffer(g.cols * g.rows)
+    const full = createDotBuffer(g.cols * g.rows)
+    const steps = [{ t: 2.0, lightSrc: 1, lightAz: 0 }, { t: 2.1, lightSrc: 1, lightAz: 16 }, { t: 2.2, lightSrc: 1, lightAz: 16 }]
+    let err: string | null = null
+    for (let i = 0; i < steps.length; i++) {
+      const L = lf({ t: steps[i].t, frame: i, data: { ...matKintsugi.defaults, lightSrc: steps[i].lightSrc, lightAz: steps[i].lightAz }, grid: g })
+      sampleLayersInto(L, g, s, dot480, cur, i ? prev : undefined)
+      sampleLayersInto(L, g, s, dot480, full)
+      const d = compareBuffers(cur, full)
+      if (d && !err) err = `step ${i}: ${d}`
+      const tmp = prev; prev = cur; cur = tmp
+    }
+    assert('mat-kintsugi data.lightAz changes between dirty frames match full redraw', err === null, err ?? 'bit-identical')
+  }
+
+  // state switches on hb-live + card swap in the same canvas match full redraw pixel for pixel
+  {
+    const card = heartbeatCard('PLANNING NEXT STEP'), lf = withChrome(card), g = card.grid, s = card.style
+    const pitch = g.pitch ?? dot480.gridPx, w = g.cols * pitch, h = g.rows * pitch
+    const cw = Math.round(w), ch = Math.round(h)
+    const dirtyCanvas = new SoftCanvas(cw, ch), fullCanvas = new SoftCanvas(cw, ch)
+    let prev = createDotBuffer(g.cols * g.rows), cur = createDotBuffer(g.cols * g.rows)
+    const full = createDotBuffer(g.cols * g.rows)
+    let hasPrev = false, pxErr: string | null = null, minLit = Infinity
+    for (let i = 0; i < HEARTBEAT_STATES.length; i++) {
+      const st = HEARTBEAT_STATES[i], L = lf({ t: i * 0.5, frame: i, data: { state: i }, state: st, grid: g })
+      const from = hasPrev ? prev : undefined
+      sampleLayersInto(L, g, s, dot480, cur, from)
+      sampleLayersInto(L, g, s, dot480, full)
+      let lit = 0
+      for (let k = 0; k < cur.n; k++) if (cur.r[k] > 0 && cur.opacity[k] > 0) lit++
+      if (lit < minLit) minLit = lit
+      renderCanvasDirty(dirtyCanvas as unknown as DirtyCtx, cur, from, w, h, 1, () => new SoftPath() as never, 0)
+      fullCanvas.setTransform(1, 0, 0, 1, 0, 0); fullCanvas.clearRect(0, 0, w, h)
+      renderCanvasBuffer(fullCanvas as unknown as DirtyCtx, full, () => new SoftPath() as never, 0)
+      const pd = diffPixels(dirtyCanvas.px, fullCanvas.px)
+      if (pd > 0 && !pxErr) pxErr = `state ${st}: ${pd} px differ`
+      const tmp = prev; prev = cur; cur = tmp; hasPrev = true
+    }
+    // card swap onto the same canvas: hb-live -> lift
+    resetLift()
+    const liftL = withChrome(lift)({ t: 0.2, frame: 0, data: { ...lift.defaults }, grid: lift.grid })
+    sampleLayersInto(liftL, lift.grid, lift.style, dot480, cur, prev)
+    sampleLayersInto(liftL, lift.grid, lift.style, dot480, full)
+    renderCanvasDirty(dirtyCanvas as unknown as DirtyCtx, cur, prev, w, h, 1, () => new SoftPath() as never, 0)
+    fullCanvas.setTransform(1, 0, 0, 1, 0, 0); fullCanvas.clearRect(0, 0, w, h)
+    renderCanvasBuffer(fullCanvas as unknown as DirtyCtx, full, () => new SoftPath() as never, 0)
+    const swapDiff = diffPixels(dirtyCanvas.px, fullCanvas.px)
+    assert('hb-live state switches draw all states and match full redraw pixel for pixel', pxErr === null && minLit > 300, pxErr ?? `0 px diff, minLit=${minLit}`)
+    assert('card swap in same canvas matches full redraw pixel for pixel', swapDiff === 0 && compareBuffers(cur, full) === null, `swapDiff=${swapDiff}`)
+  }
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

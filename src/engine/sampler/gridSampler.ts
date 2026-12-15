@@ -5,7 +5,7 @@ import { coverExponent, hides, squareLike } from './cover'
 import { easedRoundness } from '../renderer/shapePath'
 import { samplerExt, type JoinFrame } from './ext'
 import { keepDots, keepInto, repeatDots, repeatInto } from './repeat'
-import { copyDotRange, dirtyStamp, dirtyWindow, firstRowAt, samePalette } from './dirty'
+import { copyDotRange, dirtyStamp, dirtyWindow, firstRowAt, samePalette, sameStyle } from './dirty'
 import { acquireDotBuffer, paletteOf, pushDot, toneIndex, type DotBuffer } from '../buffer/dotBuffer'
 /**
  * Canonical tone mapping — single source of truth for dot color by value.
@@ -256,7 +256,7 @@ export function sampleLayers(layers: Layer[], grid: GridConfig, style: DotStyle,
 export function sampleLayersInto(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, buf: DotBuffer = acquireDotBuffer(grid.cols * grid.rows), prev?: DotBuffer): DotBuffer {
   const { palette, inks } = framePalette(theme, layers), pitch = grid.pitch ?? theme.gridPx, st = dirtyStamp(layers)
   buf.n = 0; buf.palette = palette; buf.shape = style.shape; buf.roundness = style.cornerRoundness; buf.pitch = pitch; buf.joints = undefined
-  buf.cols = grid.cols; buf.rows = grid.rows; buf.baseStart = undefined; buf.dirtyId = undefined
+  buf.cols = grid.cols; buf.rows = grid.rows; buf.baseStart = undefined; buf.dirtyId = undefined; buf.style = { ...style }
   // a buffer that carried squares channels before: back to "plain dot, frame style" for every slot
   if (buf.join) { buf.join.fill(NO_JOIN); buf.form!.fill(NO_FORM); buf.aspect!.fill(0) }
   if (repeatInto(layers, grid, style, theme, buf)) { buf.dirtyId = st?.to; return buf }
@@ -264,7 +264,7 @@ export function sampleLayersInto(layers: Layer[], grid: GridConfig, style: DotSt
   if (
     prev && prev !== buf && prev.baseStart !== undefined && !style.jitter && !prev.join &&
     prev.cols === grid.cols && prev.rows === grid.rows && prev.pitch === pitch &&
-    prev.shape === style.shape && prev.roundness === style.cornerRoundness &&
+    sameStyle(prev.style, style) &&
     samePalette(prev.palette, palette) && (!st || prev.dirtyId === st.from)
   ) {
     const dwin = dirtyWindow(layers, grid)
