@@ -241,7 +241,7 @@ async function back(rate: number) {
     const s = await press(p, scripts, BACK_BTN, LIST_SHOWN, rate)
     addShown('all.back', rate, s)
     await sleep(500)
-    const st = await p.js<{ path: string; search: string; tab: boolean; y: number }>(`({ path: location.pathname, search: location.search, tab: !!document.querySelector('.board-tabs [data-board="all"][aria-current="page"]'), y: Math.round(scrollY) })`)
+    const st = await p.js<{ path: string; search: string; tab: boolean; y: number }>(`({ path: location.pathname, search: location.search, tab: !!document.querySelector('.board-group-tabs [data-board="all"][aria-current="page"]'), y: Math.round(scrollY) })`)
     report.flag('all.back', 'landed_on_all', rate, st.path === '/')
     report.flag('all.back', 'all_tab_current', rate, st.path === '/' && st.tab)
     report.flag('all.back', 'filter_kept', rate, st.path === '/' && /tag=clock/.test(st.search))
