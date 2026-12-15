@@ -31,6 +31,14 @@ export const INPUT_INIT = String.raw`(() => {
   const full = () => { const s = document.querySelectorAll('.browse-item'); return s.length > 0 && document.querySelectorAll('.browse-item .dot-card-row-open').length === s.length }
   const mo = new MutationObserver(() => { if (I.rowsDone === null && full()) { I.rowsDone = performance.now(); mo.disconnect() } })
   mo.observe(document, { childList: true, subtree: true })
+  // long animation frames, for what held an input up: [start, duration, renderStart, scripts [what, ms]]
+  I.loaf = []
+  const name = u => String(u || '').replace(/^.*\//, '').replace(/-[\w-]{8}\.js$/, '')
+  try {
+    new PerformanceObserver(l => { for (const e of l.getEntries()) I.loaf.push([e.startTime, e.duration, e.renderStart,
+      e.scripts.map(x => [x.invokerType + ' ' + String(x.invoker).slice(0, 40) + ' @' + name(x.sourceURL) + (x.sourceFunctionName ? ' ' + x.sourceFunctionName : ''), x.duration, x.forcedStyleAndLayoutDuration])]) })
+      .observe({ type: 'long-animation-frame', buffered: true })
+  } catch (e) {}
 })()`
 
 export interface InputCtx {
@@ -43,8 +51,16 @@ export interface InputCtx {
   errorsOf: (p: Page) => void
 }
 
-interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null }
-const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone })`)
+type Loaf = [start: number, duration: number, renderStart: number, scripts: [what: string, ms: number, layoutMs: number][]]
+interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null; loaf: Loaf[] }
+const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone, loaf: __pc.inp.loaf })`)
+
+/** A long frame in a line: its length, its scripts by time (the top three) and its rendering (style, layout, paint). */
+function frameLine([start, dur, render, scripts]: Loaf): string {
+  const top = [...scripts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, ms, lay]) => `${w} ${Math.round(ms)} ms${lay >= 5 ? ` (forced layout ${Math.round(lay)})` : ''}`)
+  const rendering = render > 0 ? start + dur - render : 0
+  return `${Math.round(dur)} ms frame: ${top.join('; ') || 'no script'}; rendering ${Math.round(rendering)} ms`
+}
 const now = (p: Page) => p.js<number>('performance.now()')
 
 function record(report: Report, scenario: string, rate: number, w: Log, from: number, to: number) {
@@ -60,6 +76,14 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
   report.add(scenario, 'worst_event_ms', rate, ins.length ? Math.max(16, ...ev) : null)
   report.add(scenario, 'long_tasks', rate, lt.length, 'count')
   report.add(scenario, 'blocking_ms', rate, blocking(lt))
+  // what held them up, for the first two runs: each input that waited over 50 ms, and the frame it waited in
+  if (report.pair > 1) return
+  for (const [type, t, d] of ins.filter(([, , d]) => d > 50)) {
+    const f = w.loaf.find(([s, dur]) => t >= s - 1 && t < s + dur)
+    report.notes.push(`${scenario} @${rate}× run ${report.pair}: a ${type} waited ${Math.round(d)} ms${f ? `, in a ${frameLine(f)}` : ''}`)
+  }
+  const long = w.loaf.filter(([s, dur]) => dur > 50 && s + dur > from && s < to)
+  if (long.length) report.notes.push(`${scenario} @${rate}× run ${report.pair}: ${long.length} long frames: ${long.map(frameLine).join(' | ')}`)
 }
 
 /** From navigation: a tap every 150 ms on the blurb until the rows are built and the page is quiet (2 s at least). */
