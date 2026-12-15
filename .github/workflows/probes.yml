@@ -56,6 +56,10 @@ on:
       lighthouse_runs:
         description: 'Lighthouse runs per route and form; the median-TBT run is reported'
         default: '1'
+      consent:
+        description: 'Build with a stand-in PostHog token, so the consent bar shows as on the live site (nobody allows, so nothing is sent)'
+        type: boolean
+        default: false
       repeat:
         description: 'Run each picked probe this many times (1 to 50, at most 40 minutes of runs a probe), to show a flaky probe is stable'
         default: '1'
@@ -152,6 +156,13 @@ jobs:
         with:
           path: node_modules
           key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+
+      # CI builds have no PostHog token, so they never show the consent bar the live site shows a new visitor (#757).
+      # `-f consent=true` builds with the analytics probe's stand-in token (scripts/site/analytics-browser.ts), set
+      # before the dist key so that build gets its own cache entry. Lighthouse never presses Allow: nothing is sent.
+      - name: Consent bar build
+        if: github.event_name == 'workflow_dispatch' && inputs.consent
+        run: echo "VITE_POSTHOG_PROJECT_TOKEN=phc_probe_not_a_real_token" >> "$GITHUB_ENV"
 
       # The built dist/ by input hash (#560), as in ci.yml's build job but its own key (this build skips most OG images
       # and the registry): every tracked file except scripts/ci/dist-key.ts's DENY list, the build env, Node and the
