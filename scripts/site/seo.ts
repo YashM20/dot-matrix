@@ -61,16 +61,34 @@ export function sitemapXml(entries: readonly SitemapEntry[]): string {
 
 export const robotsTxt = (): string => `User-agent: *\nAllow: /\n${origin ? `\nSitemap: ${origin}/sitemap.xml\n` : ''}`
 
+const EARLY = /\n?[ \t]*<!-- seo-early -->[\s\S]*?<!-- \/seo-early -->/
 const HEAD = /\n?\s*<!-- seo-head -->[\s\S]*?<!-- \/seo-head -->/, BODY = /<!-- seo -->[\s\S]*?<!-- \/seo -->/, TAIL = /<!-- seo-tail -->[\s\S]*?<!-- \/seo-tail -->/
+const HIGH_PRELOAD = /^<link\b[^>]*\brel="preload"[^>]*\bfetchpriority="high"/
 /**
  * `html` with the static block in the root `<div id="…">`, the head extras before `</head>` and `tail` right after the
  * root (outside it, so `createRoot` leaves it alone: the card page's static rail); replaces an earlier run's.
+ * Render-blocking stylesheets and `fetchpriority="high"` preloads (the rail font, #617) sit ahead of `<script
+ * type="module">` and its `<link rel="modulepreload">` burst so the browser fetches CSS and the LCP font first
+ * instead of queuing them behind 30 to 50 module preloads.
  */
 export function inject(html: string, rootId: string, body: string, head: string[] = [], tail = ''): string {
-  const out = html.replace(HEAD, '').replace(BODY, '').replace(TAIL, '')
+  let out = html.replace(EARLY, '').replace(HEAD, '').replace(BODY, '').replace(TAIL, '')
   const root = `<div id="${rootId}"></div>`
   if (!out.includes(root)) throw new Error(`no empty <div id="${rootId}"> to fill`)
-  const tags = [staticStyles(), ...head].join('\n    ')
+  const headEnd = out.indexOf('</head>')
+  const headPart = headEnd >= 0 ? out.slice(0, headEnd) : ''
+  const entry = headPart.match(/<script type="module"(?=[\s>])/)
+  const early = entry ? head.filter(t => HIGH_PRELOAD.test(t)) : []
+  const rest = early.length ? head.filter(t => !HIGH_PRELOAD.test(t)) : head
+  if (entry) {
+    // hoist Vite's render-blocking stylesheet(s) above the entry script and modulepreload burst (idempotent on reruns)
+    const after = headPart.slice(entry.index!)
+    const sheets: string[] = []
+    const cleaned = after.replace(/\n?[ \t]*(<link\b[^>]*\brel="stylesheet"[^>]*>)/g, (_, tag: string) => { sheets.push(tag); return '' })
+    const lead = [...sheets, ...(early.length ? ['<!-- seo-early -->', ...early, '<!-- /seo-early -->'] : [])]
+    if (lead.length) out = `${headPart.slice(0, entry.index!)}${lead.join('\n    ')}\n    ${cleaned}${out.slice(headEnd)}`
+  }
+  const tags = [staticStyles(), ...rest].join('\n    ')
   return out.replace('</head>', `    <!-- seo-head -->\n    ${tags}\n    <!-- /seo-head -->\n  </head>`)
     .replace(root, `<div id="${rootId}"><!-- seo -->${body}<!-- /seo --></div>${tail && `<!-- seo-tail -->${tail}<!-- /seo-tail -->`}`)
 }
@@ -135,9 +153,9 @@ export function boardItems(id: string) {
 /**
  * The static rail's face (`railFont`, block display, so its blurb never paints in the fallback face) and the preload of
  * the Latin file it and the page share. None when the build has no such file: the copy then uses the page's face.
- * The preload is `fetchpriority="high"`: the copy's text (a phone's LCP) waits for this file, and at the default
- * priority it queued behind the page's dozens of module preloads (#641: on #635's first Lighthouse run it waited
- * 343 ms for a connection).
+ * The preload carries `fetchpriority="high"` and `inject` places it (with the entry stylesheet) before `<script
+ * type="module">` and the page's module preloads (#617, #641): at the end of `<head>`, `fetchpriority="high"` alone
+ * still queued the font behind 30 to 50 module preloads in document order.
  */
 export function railFontHead(dist = DIST): string[] {
   const dir = join(dist, 'assets'), names = existsSync(dir) ? readdirSync(dir) : []
