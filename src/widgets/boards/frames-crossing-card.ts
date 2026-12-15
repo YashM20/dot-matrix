@@ -18,11 +18,13 @@
  * samples a frames card).
  */
 import type { Control } from '../../engine/context'
-import type { Layer } from '../../engine/types'
+import type { CellBounds, Layer } from '../../engine/types'
+import { clamp } from '../../engine/math'
+import { stampDirty } from '../../engine/sampler/dirty'
 import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, type Crop } from './frames-skyline'
-import { LAMPS, P, QUIET, SEQ, XSIGN, crossingAt, loopSeq, type Crossing } from './frames-crossing'
+import { ARM, BELL, FLOOR, LAMPS, P, PIVOT, QUIET, ROOF, SEQ, TRAIN, XSIGN, crossingAt, loopSeq, type Crossing } from './frames-crossing'
 import { GRID, crossingLayers, paintCrossing } from './frames-crossing-paint'
 
 /** The phone crop (#467): from column 40, so the signal and the cloud's tower stay in frame. */
@@ -35,8 +37,9 @@ export const STILL = 16.5
 interface Touch { x0: number; t0: number; moved: number; lx: number; base: number }
 /** `call`: when the visitor's train was called (board time); `wait`: a call from a reduced-motion still, timed by the next clocked frame. */
 const S = { lastT: -Infinity, drag: 0, touches: new Map<number | string, Touch>(), taps: new Set<string>(), held: false, call: null as number | null, wait: false }
+let crossingGen = 0
 /** Forget the call, the drag and every touch (a fresh board clock, and the checks). */
-export function resetCrossing() { S.lastT = -Infinity; S.drag = 0; S.touches.clear(); S.taps.clear(); S.held = false; S.call = null; S.wait = false }
+export function resetCrossing() { S.lastT = -Infinity; S.drag = 0; S.touches.clear(); S.taps.clear(); S.held = false; S.call = null; S.wait = false; crossingGen++ }
 /** The time of day, 0 noon to 1 dusk: the keys' share plus the visitor's drag. */
 const duskOf = (data: Record<string, number>) => Math.max(0, Math.min(1, (data.dusk ?? 0) + S.drag))
 /** Is the visitor's train under way at board time t? */
@@ -115,22 +118,53 @@ const controlsOf = (cols: number): Control[] => [
   { key: 'call', kind: 'button', gesture: 'surface', box: [0, Y0, cols, H], label: 'Railway crossing: tap or press Space to call a train, drag sideways to move toward dusk' },
 ]
 export const crossingControls = controlsOf(W)
+let nextDirtyId = 1
 /** The card's layers, showing `crop` of the scene: the whole of it on a wide screen, the phone crop under PHONE_BELOW. */
 function crossingView(crop: Crop) {
   const cols = crop.cols, T = layoutFor({ ...GRID, cols })
+  const live = { id: 0, gen: -1, dusk: -1, clock: '', lamp: -2, bell: -2, arm: -1, front: null as number | null, fi: -1, focus: true }
   return (ctx: WidgetContext): Layer[] => {
-    const rm = !!ctx.reducedMotion, lt = rm ? STILL : crossLoop(ctx.t)
+    const rm = !!ctx.reducedMotion, lt = rm ? STILL : crossLoop(ctx.t), pure = pureDraw(ctx)
     // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
-    if (!pureDraw(ctx)) input(ctx, lt, cols)
-    const dusk = duskOf(ctx.data), c = crossingNow(ctx.t, lt, rm)
-    paintCrossing(dusk, c, Math.floor(Math.max(0, c.s) * 15))
-    const clock = rm ? 0 : ctx.t, sy = XSIGN[1]
-    return [
-      layer(T.text(clockOf(dusk), cols - 1, 0, { align: 'right' }), 'mid'),
-      ...crossingLayers(crop),
-      ...(ui(ctx, 'dusk').focus ? [marching(rr(4, Y0 + 4, cols - 8, H - 8, 6), clock, 0)] : []),
-      ...(ui(ctx, 'call').focus ? [marching(rr(LAMPS[0][0] - 8 - crop.x0, sy - 14 + Y0, LAMPS[1][0] - LAMPS[0][0] + 16, LAMPS[0][1] - sy + 22, 3), clock, 1)] : []),
+    if (!pure) input(ctx, lt, cols)
+    const dusk = duskOf(ctx.data), duskKey = Math.round(clamp(dusk) * 40), clockStr = clockOf(dusk), c = crossingNow(ctx.t, lt, rm)
+    const fi = Math.floor(Math.max(0, c.s) * 15)
+    paintCrossing(dusk, c, fi)
+    const clock = rm ? 0 : ctx.t, sy = XSIGN[1], focusDusk = ui(ctx, 'dusk').focus, focusCall = ui(ctx, 'call').focus, focused = focusDusk || focusCall
+    const scene = crossingLayers(crop), clockLayer = layer(T.text(clockStr, cols - 1, 0, { align: 'right' }), 'mid')
+    const out: Layer[] = [
+      clockLayer,
+      ...scene,
+      ...(focusDusk ? [marching(rr(4, Y0 + 4, cols - 8, H - 8, 6), clock, 0)] : []),
+      ...(focusCall ? [marching(rr(LAMPS[0][0] - 8 - crop.x0, sy - 14 + Y0, LAMPS[1][0] - LAMPS[0][0] + 16, LAMPS[0][1] - sy + 22, 3), clock, 1)] : []),
     ]
+    if (!pure) {
+      const prevId = live.gen === crossingGen ? live.id : 0, id = nextDirtyId++
+      if (prevId > 0 && !focused && !live.focus && live.dusk === duskKey && live.clock === clockStr) {
+        let x0 = W, y0 = GRID.rows, x1 = -1, y1 = -1
+        const add = (a: number, b: number, e: number, f: number) => {
+          if (a < x0) x0 = a; if (b < y0) y0 = b; if (e > x1) x1 = e; if (f > y1) y1 = f
+        }
+        if (c.bell !== live.bell) add(BELL[0] - 11, BELL[1] - 6 + Y0, BELL[0] + 11, BELL[1] + 6 + Y0)
+        if (c.lamp !== live.lamp) add(LAMPS[0][0] - 4, LAMPS[0][1] - 4 + Y0, LAMPS[1][0] + 4, LAMPS[1][1] + 4 + Y0)
+        if (c.arm !== live.arm) add(PIVOT[0] - 8, PIVOT[1] - 48 + Y0, PIVOT[0] + ARM + 4, PIVOT[1] + 13 + Y0)
+        if ((c.front !== null || live.front !== null) && (c.front !== live.front || fi !== live.fi)) {
+          const fMin = Math.min(c.front ?? Infinity, live.front ?? Infinity), fMax = Math.max(c.front ?? -Infinity, live.front ?? -Infinity)
+          add(Math.floor(fMin) - 3, ROOF - 2 + Y0, Math.ceil(fMax + TRAIN + 40) + 2, FLOOR + 4 + Y0)
+        }
+        let dbox: CellBounds | null = null
+        if (x0 <= x1 && y0 <= y1) {
+          const sx0 = Math.max(0, x0 - crop.x0), sx1 = Math.min(cols - 1, x1 - crop.x0)
+          const sy0 = Math.max(0, y0), sy1 = Math.min(GRID.rows - 1, y1)
+          if (sx0 <= sx1 && sy0 <= sy1) dbox = [sx0, sy0, sx1, sy1]
+        }
+        clockLayer.dirty = null
+        for (const l of scene) l.dirty = dbox
+      }
+      live.id = id; live.gen = crossingGen; live.dusk = duskKey; live.clock = clockStr; live.lamp = c.lamp; live.bell = c.bell; live.arm = c.arm; live.front = c.front; live.fi = fi; live.focus = focused
+      stampDirty(out, prevId, id)
+    }
+    return out
   }
 }
 export const crossingFrame = crossingView(FULL)

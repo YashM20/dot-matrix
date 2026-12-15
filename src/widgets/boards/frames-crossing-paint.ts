@@ -32,6 +32,7 @@ const DOWN = [0, FAINT, FAINT, GREY, IDLE]
 const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS), fineTones = new Int8Array(COLS * ROWS).fill(-1)
 const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
 const base = { key: -1, fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS) }
+let paintedSig = ''
 type Pt = [number, number]
 /** Big dots this frame: the red lamp, the dark lamp, the train's head light. */
 export const big: Record<'r' | 'g' | 'v', Pt[]> = { r: [], g: [], v: [] }
@@ -208,6 +209,8 @@ function barrier(arm: number) {
 /** Paint one frame: time of day s (0 noon to 1 dusk), the crossing's moment c, the frame index. */
 export function paintCrossing(s: number, c: Crossing, fi: number) {
   const key = Math.round(clamp(s) * 40), sk = key / 40
+  const sig = `${key}|${c.lamp}|${c.bell}|${c.arm}|${c.front === null ? '' : `${c.front}|${fi}`}`
+  if (paintedSig === sig) return
   if (base.key !== key) { paintBase(sk); base.key = key }
   fine.set(base.fine); tone.set(base.tone)
   big.r.length = 0; big.g.length = 0; big.v.length = 0
@@ -221,6 +224,7 @@ export function paintCrossing(s: number, c: Crossing, fi: number) {
   }
   for (const [k, [lx, ly]] of LAMPS.entries()) (c.lamp === k ? big.r : big.g).push([lx, ly + Y0])
   for (let i = Y0 * COLS; i < tone.length; i++) fineTones[i] = TONE_IDX[tone[i]]
+  paintedSig = sig
 }
 
 /** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */

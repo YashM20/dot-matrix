@@ -27,6 +27,14 @@ export interface DotBuffer {
    * 0xFFFF = plain); `form` Uint8 at 6c (bits 0–3 roundness step /8, 15 = frame style). `joints`: geometry per slot.
    */
   ext?: ArrayBuffer; aspect?: Float32Array; join?: Uint16Array; form?: Uint8Array; joints?: JointGeom[]
+  /** Index of the first base card-grid dot (after lattice and site dots); undefined when jittered or unset (#750). */
+  baseStart?: number
+  /** Grid dimensions the frame was sampled on (cols, rows); checked before dirty-region reuse. */
+  cols?: number; rows?: number
+  /** Frame token stamped by `stampDirty` so partial sampling only reuses a matching previous buffer. */
+  dirtyId?: number
+  /** Style snapshot the buffer was sampled with; checked before dirty-region reuse (#750). */
+  style?: DotStyle
 }
 
 /** Tone indices of a `DotBuffer`: the grey bands first (value order), then the pinned roles. */
@@ -113,7 +121,7 @@ export function acquireDotBuffer(capacity = 1024): DotBuffer {
   let best = -1
   for (let i = 0; i < pool.length; i++) if (pool[i].capacity >= capacity && (best < 0 || pool[i].capacity < pool[best].capacity)) best = i
   const buf = best >= 0 ? pool.splice(best, 1)[0] : createDotBuffer(capacity)
-  buf.n = 0
+  buf.n = 0; buf.baseStart = undefined; buf.cols = undefined; buf.rows = undefined; buf.dirtyId = undefined; buf.style = undefined
   return buf
 }
 export function releaseDotBuffer(buf: DotBuffer | null | undefined): void {

@@ -41,17 +41,57 @@ export interface ShadeInput {
   before: Lit; cracked: Lit; mended: Lit; plain: Lit | null
   box: CellBounds; seed: number; drift: number; front: number
 }
+export interface ShadeInto { values: Raster; tones: Uint8Array; dirty: CellBounds }
 export interface Shaded { values: Raster; tones: Uint8Array; red: Pt[] }
 
-export function shadePlate(o: ShadeInput): Shaded {
+export function shadePlate(o: ShadeInput, into?: ShadeInto): Shaded {
   const { b, beat, close, L, box } = o, f = b.f, old = b.prev?.seams ?? null
-  const values = createRaster(TILE, 'card', box), tones = new Uint8Array(COLS * TILE.rows), V = values.data, red: Pt[] = []
+  const values = into ? into.values : createRaster(TILE, 'card', box)
+  const tones = into ? into.tones : new Uint8Array(COLS * TILE.rows), V = values.data, red: Pt[] = []
   const dir = Array.isArray(L) ? L as Vec3 : null, at = dir ? null : (L as { at: Vec3 }).at
   const Lz = dir ? dir[2] / (Math.hypot(dir[0], dir[1], dir[2]) || 1) : .8, gain = .78 / Math.max(.1, Lz)
   // the light's direction in the plate's plane (a torch: from the plate's centre)
   let lx = dir ? dir[0] : at![0] - 72, ly = dir ? dir[1] : at![1] - 73
   const ll = Math.hypot(lx, ly) || 1
   lx /= ll; ly /= ll
+  const R = beat.reveal, F = beat.fill, keep = 1 - close
+  if (into && beat.part === 0 && close === 0) {
+    // partial update when no shards drift: re-shade only the dirty cell box, then rebuild the red front in row order
+    const [dx0, dy0, dx1, dy1] = into.dirty
+    for (let y = dy0; y <= dy1; y++) for (let x = dx0, i = y * COLS + x; x <= dx1; x++, i++) {
+      V[i] = 0; tones[i] = 0
+      const s = f.shard[i]
+      if (s === -1 && !(old && old[i])) continue
+      let v = 0, tone: number = FAINT
+      if (f.crack[i] && R >= 0 && f.reach[i] <= R) {
+        const r = f.reach[i]
+        if (F >= 0 && r <= F) {
+          if (r > F - o.front) continue
+          v = seamTone(f.tx[i], f.ty[i], lx, ly); tone = VALUE
+        } else {
+          const g = o.cracked.D[i] * gain
+          if (g >= .7) { v = .2; tone = FAINT }
+        }
+      } else if (old && old[i]) {
+        v = seamTone(b.tx[i], b.ty[i], lx, ly); tone = VALUE
+      } else {
+        const nr = b.near[i], src = nr >= 0 && R >= 0 && nr <= R ? (F >= 0 && nr <= F ? o.mended : o.cracked) : o.before
+        glaze(src, i, i, gain, x, y, V, tones)
+        continue
+      }
+      if (v > 0) { V[i] = v; tones[i] = tone }
+    }
+    if (R >= 0 && F >= 0) {
+      const idx: number[] = []
+      for (const i of f.order) {
+        const r = f.reach[i]
+        if (r <= R && r <= F && r > F - o.front) idx.push(i)
+      }
+      idx.sort((a, c) => a - c)
+      for (const i of idx) red.push([i % COLS, (i - (i % COLS)) / COLS])
+    }
+    return { values, tones, red }
+  }
   // each shard's drift (whole cells) and tip (a gain on its light) at this beat
   const n = f.count, ox = new Int8Array(n + 1), oy = new Int8Array(n + 1), tip = new Float32Array(n + 1).fill(1)
   if (beat.part > 0) for (let s = 1; s <= n; s++) {
@@ -59,7 +99,6 @@ export function shadePlate(o: ShadeInput): Shaded {
     const r = (hash32(o.seed, f.impact[0] * 256 + f.impact[1], s) % 1000) / 1000
     tip[s] = 1 + beat.part * (.32 * (f.ux[s] * lx + f.uy[s] * ly) + .36 * (r - .5))
   }
-  const R = beat.reveal, F = beat.fill, keep = 1 - close
   // pass 1 the moving shards, pass 2 everything still (so a shard drifting over the rest of the plate slips under it)
   for (let pass = 0; pass < 2; pass++) {
     for (let y = box[1]; y <= box[3]; y++) for (let x = box[0], i = y * COLS + x; x <= box[2]; x++, i++) {

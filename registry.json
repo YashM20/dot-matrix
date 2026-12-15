@@ -125,6 +125,11 @@
           "target": "lib/matrix/engine/sampler/cover.ts"
         },
         {
+          "path": "src/engine/sampler/dirty.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/dirty.ts"
+        },
+        {
           "path": "src/engine/sampler/ext.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/sampler/ext.ts"

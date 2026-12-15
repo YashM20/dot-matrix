@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
-import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
+import { renderCanvasBuffer, renderCanvasDirty } from '../engine/renderer/canvasBuffer'
 import { splitChunk } from '../site/split'
 import { acquireDotBuffer, releaseDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { remoteSampler } from '../workers/client'
@@ -403,12 +403,19 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
    * Draw a struct-of-arrays frame (live frames without a transient: sampled into a buffer here or in the worker).
    * A worker frame may come rasterized already: then it is one blit, if it still matches the backing size.
    */
-  const drawBuffer = (canvas: HTMLCanvasElement, buf: DotBuffer, drawn: Record<string, number>, bitmap?: ImageBitmap) => {
-    const context = prepare(canvas)
+  const drawBuffer = (canvas: HTMLCanvasElement, buf: DotBuffer, drawn: Record<string, number>, bitmap?: ImageBitmap, prev?: DotBuffer) => {
+    const context = canvas.getContext('2d')
     if (!context) { bitmap?.close(); return }
-    context.clearRect(0, 0, width, height)
-    if (bitmap && bitmap.width === canvas.width && bitmap.height === canvas.height) { context.setTransform(1, 0, 0, 1, 0, 0); context.drawImage(bitmap, 0, 0) }
-    else renderCanvasBuffer(context, buf, undefined, splitChunk())
+    const w = Math.round(width * scale), h = Math.round(height * scale), resized = canvas.width !== w || canvas.height !== h
+    if (resized) { canvas.width = w; canvas.height = h }
+    if (bitmap && bitmap.width === canvas.width && bitmap.height === canvas.height) {
+      context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h); context.drawImage(bitmap, 0, 0)
+    } else if (prev && !resized) {
+      renderCanvasDirty(context, buf, prev, width, height, scale, undefined, splitChunk())
+    } else {
+      context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
+      renderCanvasBuffer(context, buf, undefined, splitChunk())
+    }
     drawnStat.dots += buf.n
     bitmap?.close()
     input.drawn(drawn)
@@ -492,10 +499,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     // P5-B: a registered preset card is sampled in the worker (main thread only draws). On this thread instead
     // while a transient runs, while a control is engaged (input answers without a worker round trip), for the
     // first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
-    const remote = webgl || play ? null : remoteSampler(layers, (buf, _t, bitmap) => { if (!transientRef.current && !engagedNow()) drawBuffer(canvas, buf, frameData, bitmap); else bitmap?.close() })
+    let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false
+    const remote = webgl || play ? null : remoteSampler(layers, (buf, _t, bitmap) => { if (!transientRef.current && !engagedNow()) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
     let engagedAt = -Infinity
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - engagedAt < SETTLE_MS }
-    const local = acquireDotBuffer(cols * rows)
     const rm = play ? PLAYING : undefined
     let gpuNext = -Infinity
     const frameAt = (t: number, frame: number, sync: boolean) => {
@@ -507,13 +514,21 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       if (webgl && gl && gl.webglReady() && !gl.gpuSlow()) {
         const start = performance.now()
         if (!sync && start < gpuNext) return
+        hasPrev = false
         const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
         const { cpu, passes } = gl.splitGPULayers(all, g, s, gridPitch ?? theme.gridPx)
         draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => gl.gpuSlow() ? null : applyTransient(sampleLayers(all, g, s, theme), t))
         gpuNext = gl.nextFrameAt(start, performance.now() - start)
-      } else if (transientRef.current) draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
-      else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })
-      else drawBuffer(canvas, sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme, local), frameData)
+      } else if (transientRef.current) {
+        hasPrev = false
+        draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
+      } else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })
+      else {
+        const from = hasPrev ? prev : undefined
+        const next = sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme, local, from)
+        drawBuffer(canvas, next, frameData, undefined, from)
+        const swap = prev; prev = local; local = swap; hasPrev = true
+      }
     }
     const sub = {
       fps: fps ?? (motion || play ? 12 : 30),
@@ -540,7 +555,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       sub.onFrame(t, frame, true)
     }
     const off = sharedClock().subscribe(sub), unbind = bindLive(sub)
-    return () => { off(); unbind(); remote?.dispose(); releaseDotBuffer(local) }
+    return () => { off(); unbind(); remote?.dispose(); releaseDotBuffer(local); releaseDotBuffer(prev) }
   }, [live, ready, mode, webgl, gl, layers, cols, rows, gridPitch, shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, theme, dataKey, springKey, fps, motion, play, width, height, scale, boardOrder]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // C7 display skins: post-raster stage around the surface (src/components/skins/); OLED = no-op wrapper

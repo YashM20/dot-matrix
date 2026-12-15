@@ -118,6 +118,12 @@ export interface Layer extends Omit<DotForm, 'join' | 'joint' | 'aspect' | 'rot'
   field: Field
   tone?: Tone
   /**
+   * Optional dirty-region hint (inclusive card-cell box [c0, r0, c1, r1], or null when this layer did not change
+   * since the previous frame). When every layer in a frame supplies `dirty` and the caller passes a compatible
+   * previous `DotBuffer`, `sampleLayersInto` re-samples only the union of dirty boxes and reuses the rest (#750).
+   */
+  dirty?: CellBounds | null
+  /**
    * Multi-tone layer: the tone of each dot this layer wins, read in the same sampler pass from the
    * cell's (unquantized) value and u/v on the grid being sampled. Overrides `tone`; `undefined` falls
    * back to the value-based grey scale. One such layer equals splitting it into one layer per tone

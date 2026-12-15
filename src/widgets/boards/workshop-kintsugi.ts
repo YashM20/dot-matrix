@@ -20,10 +20,11 @@ import { illuminate, type Light } from '../../engine/light/shade'
 import { createWorld, framePointers, worldAt, type World } from '../../engine/physics/world'
 import { hash32 } from '../../engine/math'
 import { createRaster, type Raster } from '../../engine/raster/raster'
-import type { CellBounds } from '../../engine/types'
+import type { CellBounds, Layer } from '../../engine/types'
+import { stampDirty } from '../../engine/sampler/dirty'
 import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { fnvBytes, LIGHT_DEFAULTS, lightKey, lru, matLight, mod, once, snapTorch, T, tile, cite, type Pt } from './materials-shared'
-import { BAND, plateHeight, seamTone, shadePlate, type Shaded } from './workshop-kintsugi-shade'
+import { BAND, plateHeight, seamTone, shadePlate, type ShadeInto, type Shaded } from './workshop-kintsugi-shade'
 
 const COLS = TILE.cols, N = COLS * TILE.rows
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
@@ -184,14 +185,32 @@ function noteFork(w: World, t: number): void {
 }
 
 /** A break at a beat under one light: the plate's values and tones, and the red front's cells. */
-export function shadeBreak(b: Break, beat: Beat, close: number, L: Light): Shaded {
+export function shadeBreak(b: Break, beat: Beat, close: number, L: Light, into?: ShadeInto): Shaded {
   const before = litOf(beforeRelief(b), L), cracked = beat.reveal >= 0 ? litOf(crackedRelief(b), L) : before, mended = beat.fill >= 0 ? litOf(mendedRelief(b), L) : before
   const plain = close > 0 ? litOf(plainRelief(), L) : null
-  return shadePlate({ b, beat, close, L, before, cracked, mended, plain, box: BOX, seed: KIN.seed, drift: KIN.drift, front: KIN.front })
+  return shadePlate({ b, beat, close, L, before, cracked, mended, plain, box: BOX, seed: KIN.seed, drift: KIN.drift, front: KIN.front }, into)
+}
+
+/** Crack-cell state at `(reveal, fill)`: 0 hidden, 1 open crack, 2 red front, 3 mended seam. */
+const crackState = (r: number, reveal: number, fill: number) =>
+  !(reveal >= 0 && r <= reveal) ? 0 : !(fill >= 0 && r <= fill) ? 1 : r > fill - KIN.front ? 2 : 3
+/** Tight card-cell box of crack cells (plus ±1 for `b.near` and red-site cover) that changed between two beats. */
+function crackDirty(b: Break, prevR: number, prevF: number, curR: number, curF: number): CellBounds | null {
+  let x0 = COLS, y0 = TILE.rows, x1 = -1, y1 = -1
+  const reach = b.f.reach
+  for (const i of b.f.order) {
+    const r = reach[i]
+    if (crackState(r, prevR, prevF) === crackState(r, curR, curF)) continue
+    const x = i % COLS, y = (i - x) / COLS
+    if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y
+  }
+  return x0 <= x1 ? [Math.max(BOX[0], x0 - 1), Math.max(BOX[1], y0 - 1), Math.min(BOX[2], x1 + 1), Math.min(BOX[3], y1 + 1)] : null
 }
 
 /** Frames the card sampled (the browser probe logs it when a tap does not break the plate). */
-let sampled = 0
+let sampled = 0, nextDirtyId = 1
+let prevLive: { id: number; key: string; reveal: number; fill: number; part: number; close: number; piecesStr: string; wordStr: string; shaded: Shaded } | null = null
+const PIECES_BOX: CellBounds = [6, 135, 72, 142], WORD_BOX: CellBounds = [72, 135, 138, 142]
 export const matKintsugi: WidgetPreset = {
   ...tile, id: 'mat-kintsugi', name: 'Kintsugi',
   credit: { by: ['Matthias Müller', 'Nuttapong Chentanez', 'Tae-Yong Kim'], title: 'Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions', source: 'https://doi.org/10.1145/2461912.2461934', note: 'the impact-aligned shard pattern' },
@@ -207,15 +226,40 @@ export const matKintsugi: WidgetPreset = {
     const t = ctx.reducedMotion ? 0 : ctx.t
     const { b, beat, close } = live && s[1] > 0 ? { ...liveAt(s), close: 0 } : pristineAt(t)
     const L = snapTorch(matLight(ctx, { torch: { height: 44, falloff: 180 } }), 6)
-    const out = shadeBreak(b, beat, close, L), word = beat.phase === 'whole' ? 'WHOLE' : beat.phase === 'struck' ? 'STRUCK' : beat.phase === 'mending' ? 'MENDING' : 'MENDED'
+    const word = beat.phase === 'whole' ? 'WHOLE' : beat.phase === 'struck' ? 'STRUCK' : beat.phase === 'mending' ? 'MENDING' : 'MENDED'
     const pieces = beat.phase === 'whole' ? (b.prev?.pieces ?? 1) : b.pieces
-    return [
-      cite('GOLD REPAIR'),
-      tonedLayer(out.values, out.tones),
-      ...(out.red.length ? [layer(T.dots(out.red, 1), 'active')] : []),
-      layer(T.text(`${close > .5 ? 1 : pieces} ${pieces === 1 || close > .5 ? 'PIECE' : 'PIECES'}`, 6, 135), 'mid'),
-      layer(T.text(close > 0 ? 'NEW GLAZE' : word, 138, 135, { align: 'right' }), 'mid'),
-    ]
+    const piecesStr = `${close > .5 ? 1 : pieces} ${pieces === 1 || close > .5 ? 'PIECE' : 'PIECES'}`, wordStr = close > 0 ? 'NEW GLAZE' : word
+    const key = `${b.key}|${lightKey(L)}`
+    let out: Shaded, plateDirty: CellBounds | null | undefined
+    if (!pure && prevLive && prevLive.key === key) {
+      if (beat.reveal === prevLive.reveal && beat.fill === prevLive.fill && beat.part === prevLive.part && close === prevLive.close) {
+        out = prevLive.shaded; plateDirty = null
+      } else if (beat.part === 0 && prevLive.part === 0 && close === 0 && prevLive.close === 0) {
+        const dbox = crackDirty(b, prevLive.reveal, prevLive.fill, beat.reveal, beat.fill)
+        out = dbox ? shadeBreak(b, beat, close, L, { values: prevLive.shaded.values, tones: prevLive.shaded.tones, dirty: dbox }) : prevLive.shaded
+        plateDirty = dbox
+      } else {
+        out = shadeBreak(b, beat, close, L)
+      }
+    } else {
+      out = shadeBreak(b, beat, close, L)
+    }
+    const citeL = cite('GOLD REPAIR'), plateL = tonedLayer(out.values, out.tones)
+    const redL = out.red.length ? layer(T.dots(out.red, 1), 'active') : null
+    const piecesL = layer(T.text(piecesStr, 6, 135), 'mid'), wordL = layer(T.text(wordStr, 138, 135, { align: 'right' }), 'mid')
+    const layers: Layer[] = [citeL, plateL, ...(redL ? [redL] : []), piecesL, wordL]
+    if (!pure) {
+      const prevId = prevLive?.id ?? 0, id = nextDirtyId++
+      if (plateDirty !== undefined && prevLive) {
+        citeL.dirty = null; plateL.dirty = plateDirty
+        if (redL) redL.dirty = plateDirty
+        piecesL.dirty = piecesStr === prevLive.piecesStr ? null : PIECES_BOX
+        wordL.dirty = wordStr === prevLive.wordStr ? null : WORD_BOX
+      }
+      prevLive = { id, key, reveal: beat.reveal, fill: beat.fill, part: beat.part, close, piecesStr, wordStr, shaded: out }
+      stampDirty(layers, prevId, id)
+    }
+    return layers
   },
 }
 
