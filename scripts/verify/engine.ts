@@ -19,7 +19,7 @@ import type { Control } from '../../src/engine/context'
 import { blur as rBlur, createRaster, cut as rCut, dilate as rDilate, distanceRaster, erode as rErode, moat as rMoat, outline as rOutline, rasterSum, rasterize, sample as rSample } from '../../src/engine/raster'
 import { bloom, heightRaster, illuminate, lambert, lightDir, normalRaster, phong, sdfBox, sdfCircle, stackHeights, torch, type HeightRaster } from '../../src/engine/light'
 import { bayer4, emissive as mEmissive, fabric as mFabric, glass as mGlass, gloss as mGloss, hourOf, matte as mMatte, metal as mMetal, sunAt } from '../../src/engine/light'
-import { fallingSand, grayScott, life, lifeStamp, sandCount, simAt, simAtStep, simField, simReset, simStep, simView, SAND, SAND_B, WALL, type Sim } from '../../src/engine/sim'
+import { createSim, fallingSand, grayScott, life, lifeStamp, sandCount, simAt, simAtStep, simField, simReset, simStep, simView, SAND, SAND_B, WALL, type Sim } from '../../src/engine/sim'
 import { simBoard, simBoardSims } from '../../src/widgets/boards/sim'
 import { describe as describeCard, describeBoard } from '../../src/engine/describe'
 import { boards as allBoards } from '../../src/widgets'
@@ -347,6 +347,17 @@ export async function engineChecks(assert: Assert) {
     const views = new Set<Float32Array>(); for (let f = 0; f < 120; f++) { simField(mem, f / 30)(.5, .5); views.add(simView(mem, f / 30)) }
     assert('sim memory: head/scratch ping-pong (2 buffers over 200 steps), ≤ maxCheckpoints kept, fields read 3 reused views',
       bufs.size === 2 && mem.checkpoints.size <= 4 && views.size === 3 && simView(mem, 1) === simView(mem, 1))
+
+    // #765: reading a pinned checkpoint (e.g. a pure draw at t = 0) through simView leaves sim.head in place, so the
+    // next forward live frame advances by 1 step instead of replaying from the previous checkpoint
+    const fwd = createSim({ w: 8, h: 1, dt: 1 / 30, every: 60, lead: 1, period: 10, init: g => { g[0] = 1 }, step: (s, d, _w, _h, n) => { d[0] = s[0] + n + 1 } })
+    simView(fwd, 0); simView(fwd, 40 / 30)
+    const headBefore = fwd.head.n, stepsBefore = fwd.stepsTaken
+    const atZero = simView(fwd, 0), headAfter = fwd.head.n
+    const next = simView(fwd, 41 / 30), stepsAfter = fwd.stepsTaken - stepsBefore
+    assert('sim checkpoint read: simView at a checkpoint keeps sim.head in place and replays 0 extra steps on the next frame (#765)',
+      headBefore === 70 && headAfter === 70 && stepsAfter === 1 && atZero[0] === fwd.checkpoints.get(30)![0] && next[0] === fwd.head.grid[0],
+      `head ${headBefore}→${headAfter}, steps=${stepsAfter}`)
 
     // timing: the sim board, cold (all checkpoints dropped), mounted at t = 1, 60 and 3600 s, then 15 frames on.
     // Asserted on steps (deterministic); the ms are printed for the record (bench: `pnpm bench`)

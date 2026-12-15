@@ -16,19 +16,30 @@ export type InteractionContext = Pick<FrameContext, 'hover' | 'pressed' | 'focus
  * Cached arrays are shared between mounts: treat them as read-only (the renderers and motion helpers do).
  */
 const CACHE_LIMIT = 200
-const cache = new Map<string, DotInstance[]>()
-/** Layers functions of the static presets (registered as their boards load: `widgets/registry`). */
+interface CachedFrame { pitch: number; dots: DotInstance[]; scalable: boolean }
+const cache = new Map<string, CachedFrame>()
+/** Layers functions of static presets (registered as their boards load: `widgets/registry`). */
 const isStatic = (layers: object) => staticLayers.has(layers)
 const ids = new WeakMap<object, number>()
 let nextId = 1
 const idOf = (o: object) => { let id = ids.get(o); if (id === undefined) ids.set(o, (id = nextId++)); return id }
-function cached(key: string, sample: () => DotInstance[]): DotInstance[] {
-  const hit = cache.get(key)
-  if (hit) { cache.delete(key); cache.set(key, hit); return hit } // most recently used goes last
-  const dots = sample()
-  cache.set(key, dots)
+function put(key: string, entry: CachedFrame): DotInstance[] {
+  cache.set(key, entry)
   if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!)
-  return dots
+  return entry.dots
+}
+function cached(baseKey: string, pitch: number, canScale: boolean, sample: () => DotInstance[]): DotInstance[] {
+  const exactKey = `${baseKey}@${pitch}`, hit = cache.get(exactKey)
+  if (hit) { cache.delete(exactKey); cache.set(exactKey, hit); return hit.dots } // most recently used goes last
+  const base = canScale ? cache.get(baseKey) : undefined
+  if (base?.scalable) {
+    const k = pitch / base.pitch
+    return put(exactKey, { pitch, dots: base.dots.map(d => ({ ...d, x: d.x * k, y: d.y * k, r: d.r * k })), scalable: true })
+  }
+  const dots = sample(), scalable = canScale && !dots.some(d => d.join !== undefined)
+  const entry = { pitch, dots, scalable }
+  if (scalable) put(baseKey, entry)
+  return put(exactKey, entry)
 }
 
 /**
@@ -49,7 +60,10 @@ function sampleSource(field: Field | undefined, layers: ((ctx: WidgetContext) =>
     // interaction frames (hover / press / focus / pointers) are transient: never cache them. A still under reduced
     // motion with no input is as fixed as any other still, under its own key
     const rest = !extra || (extra.reducedMotion === true && Object.keys(extra).length === 1)
-    return rest && isStatic(layers) ? cached(`${idOf(layers)}|${idOf(theme)}|${JSON.stringify([g, s, t])}|${dataKey}${extra ? '|still' : ''}`, sample) : sample()
+    if (!rest || !isStatic(layers)) return sample()
+    const pitch = g.pitch ?? theme.gridPx, r = (v: number) => Math.round((v / pitch) * 1e6)
+    const baseKey = `${idOf(layers)}|${idOf(theme)}|${JSON.stringify([g.cols, g.rows, s.shape, r(s.sizeMin), r(s.sizeMax), s.cornerRoundness, s.opacityMode, s.jitter, s.quantizeSteps, s.gap, t])}|${dataKey}${extra ? '|still' : ''}`
+    return cached(baseKey, pitch, !s.jitter, sample)
   } catch (error) { console.error('useDotField: sampling failed', error); return [] }
 }
 

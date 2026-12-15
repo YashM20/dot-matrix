@@ -12,8 +12,10 @@ import { pathToFileURL } from 'node:url'
 import { boards } from '../../src/widgets'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { deriveWidgetMeta, parseSampledFacts, sampleWidget } from '../../src/widgets/meta'
+import { cardFact } from '../../src/widgets/facts'
 import { widgetPageMeta } from '../../src/site/widget-meta'
 import { atClock, OTHER_CLOCK, pageFacts, sampledOf, widgetIndex } from '../widgets/meta'
+import { FACTS_FILE, factsSource } from '../widgets/facts'
 import { widgetHead } from '../site/postbuild'
 import { atPinnedClock } from '../lib/freeze'
 import { checker, type Assert } from '../lib/check'
@@ -66,9 +68,19 @@ export function cardMetaChecks(assert: Assert) {
   assert('card meta: a missing, broken or wrongly shaped value is refused (the page samples instead)', !taken.length, taken.join(' | '))
   assert('card meta: a good value is taken as it is', JSON.stringify(parseSampledFacts(JSON.stringify(good))) === JSON.stringify(good))
 
+  // #765: build-time facts table for in-app opens stays in step with pageFacts() for every card
+  const staleFacts = readFileSync(FACTS_FILE, 'utf8') !== factsSource(facts)
+  const badFact = index.filter(w => {
+    const f = facts.get(w.slug)!, g = cardFact(w.slug)
+    return !g || g.follows !== f.follows || g.facts.dots !== f.facts.dots || g.facts.layerCount !== f.facts.layerCount
+      || g.facts.ir !== f.facts.ir || g.facts.renderer !== f.facts.renderer || JSON.stringify(g.facts.layers) !== JSON.stringify(f.facts.layers)
+  }).map(w => w.slug)
+  assert('card meta: src/widgets/facts.ts is up to date and matches every card\'s sampled facts (#765)', !staleFacts && !badFact.length,
+    badFact.length ? badFact.slice(0, 6).join(', ') : staleFacts ? `run npx tsx scripts/widgets/facts.ts --write` : `${index.length} cards`)
+
   const page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
-  assert('card meta: the card page derives its metadata with the build\'s facts, for its own card only, and samples none before an in-app open paints',
-    /built = builtFacts\(w\.slug\)\n\s*const meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts \?\? UNSAMPLED\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
+  assert('card meta: the card page derives its metadata with the build\'s facts (or the generated table on in-app opens), and samples none before painting',
+    /built = builtFacts\(w\.slug\) \?\? cardFact\(w\.slug\)\n\s*const meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts \?\? UNSAMPLED\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
   const again = /function useFollowedFacts[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
   const idle = /function whenIdle[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
   assert('card meta: facts that follow the time, or an in-app open\'s, are sampled again once the facts table is on screen, after a frame, in idle time',
