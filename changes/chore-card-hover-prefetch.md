@@ -1,0 +1,2 @@
+visitor: Cards open faster: resting the pointer on a card, or touching it on a phone, starts loading its page before you tap.
+engineering: src/site/prefetch.ts watchCards prefetches the card page chunk and the card's board after an 80 ms rest on a card slot or on a touch, through document-level listeners, two loads at a time, never on Save-Data or 2g (#752). The card-open probe times a cold open from ALL.

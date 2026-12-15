@@ -10,7 +10,7 @@ import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
 import { categoryById } from './widgets/categories'
-import { watchCardLinks } from './site/prefetch'
+import { watchCards } from './site/prefetch'
 import { prefetching, reloadForStaleChunk } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
@@ -293,8 +293,8 @@ export default function App() {
   // board ⇄ widget page (Back / Forward, a card's OPEN) as a view transition: the card's frame flies (X1, #18)
   const shownWidget = useRef(widget)
   useEffect(() => { shownWidget.current = widget })
-  // a card's OPEN (any link to a card page) fetches the card page on intent
-  useEffect(watchCardLinks, [])
+  // a card's OPEN (any link to a card page), or a rest or touch on the card itself, fetches the card page on intent
+  useEffect(watchCards, [])
   const swapping = useRef(false)
   useEffect(() => keepScroll(() => swapping.current), [])
   useEffect(() => {
