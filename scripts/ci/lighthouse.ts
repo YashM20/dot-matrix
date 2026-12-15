@@ -5,7 +5,8 @@
  * CLS, TBT as the lab stand-in for INP), and every audit that lost points. A build is served the way Vercel serves it
  * (`scripts/site/serve.ts`: vercel.json redirects, headers, compression and real 404s).
  * A report: it exits 0 unless Lighthouse itself never ran, because shared runners are too noisy to gate on timings.
- * One gate that isn't a timing: on a build, a run whose LCP element sits in the consent bar (`.consent`, #757) exits 1.
+ * Two gates that aren't timings, on a build only: a run whose LCP element sits in the consent bar (`.consent`, #757),
+ * and a page the back/forward cache didn't restore (the `bf-cache` audit, #772), exit 1. The cache's reasons are listed.
  *
  *   npx tsx scripts/ci/lighthouse.ts                          → dist/ (build first), served like Vercel
  *   npx tsx scripts/ci/lighthouse.ts --base https://matrix.reactopia.me/   → the live site
@@ -124,6 +125,12 @@ const lcpElement = (r: Report): string => {
 }
 /** The consent bar (src/site/analytics/banner.ts) must never be the page's largest paint (#757). */
 const inConsent = (sel: string) => /(^|[\s>.])consent\b/.test(sel)
+/** Why the back/forward cache didn't restore the page (the `bf-cache` audit's rows), e.g. `Internal error (IgnoreEventAndEvict)`. */
+const bfReasons = (r: Report): string[] => {
+  const a = r.audits['bf-cache'], items = (a?.details as { items?: { reason?: string; protocolReason?: string }[] } | undefined)?.items ?? []
+  if (!a || a.score === null || a.score >= 1) return []
+  return items.length ? items.map(i => `${i.reason ?? '?'}${i.protocolReason ? ` (${i.protocolReason})` : ''}`) : [a.displayValue ?? 'failed']
+}
 const pct = (s: number | null | undefined) => (s === null || s === undefined ? '-' : String(Math.round(s * 100)))
 
 if (!lhBin) {
@@ -137,7 +144,7 @@ if (!lhBin) {
 }
 
 const chromeFlags = '--headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --password-store=basic'
-const rows: { route: string; form: string; md: string }[] = [], losses = new Map<string, string[]>(), consentLcp: string[] = []
+const rows: { route: string; form: string; md: string }[] = [], losses = new Map<string, string[]>(), consentLcp: string[] = [], bfMiss: string[] = []
 let ran = 0
 try {
   for (const { route, form } of pairs) {
@@ -166,6 +173,8 @@ try {
     ran++
     const hit = done.filter(d => inConsent(lcpElement(d))).length
     if (hit) consentLcp.push(`${route} ${form} (${hit} of ${done.length} runs)`)
+    const bf = bfReasons(lhr)
+    if (bf.length) bfMiss.push(`${route} ${form}: ${bf.join('; ')}`)
     const a = lhr.audits, c = lhr.categories
     rows.push({
       route, form,
@@ -183,10 +192,13 @@ try {
 
 const label = SLICE ? `, shard ${SLICE.i}/${SLICE.n}` : ''
 if (consentLcp.length) losses.set('performance: The consent bar was the LCP element (#757)', consentLcp)
+if (bfMiss.length) losses.set('performance: Why the back/forward cache missed (#772)', bfMiss)
 const md = renderSummary(base, rows.map(r => r.md), losses, label)
 writeFileSync(join(out, 'summary.md'), md)
 writeFileSync(join(out, `_shard-${SLICE ? SLICE.i : 'all'}.json`), JSON.stringify({ base, rows, losses: [...losses] } satisfies ShardMeta))
 console.log(md)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
-if (consentLcp.length && !opt('--base')) console.error(`the consent bar was the LCP element: ${consentLcp.join(', ')} (#757)`)
-process.exit(ran && (!consentLcp.length || opt('--base')) ? 0 : 1)
+const gate = !opt('--base')
+if (consentLcp.length && gate) console.error(`the consent bar was the LCP element: ${consentLcp.join(', ')} (#757)`)
+if (bfMiss.length && gate) console.error(`the back/forward cache missed: ${bfMiss.join(', ')} (#772)`)
+process.exit(ran && (!gate || (!consentLcp.length && !bfMiss.length)) ? 0 : 1)
