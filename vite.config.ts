@@ -11,6 +11,7 @@ import { chunkGraph } from './scripts/site/chunk-graph.ts'
 import { releases } from './src/changelog.ts'
 import { tagSince } from './src/widgets/fresh.ts'
 import { essayText } from './src/essay/text.ts'
+import { postModule } from './src/blog/prepare.ts'
 
 /**
  * After a production build: OG images + per-board crawler pages (scripts/site/postbuild.ts), then the SEO step
@@ -98,6 +99,22 @@ function blogMeta(): Plugin {
 }
 
 /**
+ * A markdown post as ready-made data (#751): `docs/blog/<slug>.md?post` is the post parsed and its code coloured at
+ * build time (src/blog/prepare.ts), so opening a post in the browser runs neither the parser nor the highlighter.
+ */
+function blogPosts(): Plugin {
+  return {
+    name: 'blog-posts',
+    enforce: 'pre',
+    load(id) {
+      const [file, query] = id.split('?')
+      if (query !== 'post' || !file.endsWith('.md')) return null
+      return { code: postModule(readFileSync(file, 'utf8')), moduleType: 'js' }
+    },
+  }
+}
+
+/**
  * Dev and preview: the blog's paths (`/blog/`, `/blog/<slug>/`) and the essay's old ones (`/essay`, `/essay/`,
  * `/essay.html`) serve blog.html, as vercel.json does in production (there the essay's old paths redirect), and
  * `/privacy/` and `/terms/` serve their pages, so the probes (scripts/site/nav.ts) see what production serves.
@@ -147,6 +164,7 @@ export default defineConfig({
     // they were two thirds of its input and it only reprinted them.
     babel({ parallel: true, exclude: [/[\\/]node_modules[\\/]/, /[\\/]src[\\/](engine|widgets)[\\/]/], presets: [{ ...compiler, preset: { plugins: [[compilerPlugin, {}]] } }] }),
     blogMeta(),
+    blogPosts(),
     blogRoutes(),
     noApi(),
     sitePostbuild(),
