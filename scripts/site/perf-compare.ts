@@ -446,22 +446,24 @@ async function cardIdle(rate: number) {
   } finally { await p.close() }
 }
 
-/** (#765): first tap response on a card page opened from its board, 80 ms after the card draws its first frame. */
+/** (#765): first tap response on a card page opened from its board, as soon as the open View Transition clears. */
 async function cardTap(rate: number) {
   for (const [id, board] of [['ui-toggle', 'components'], ['pond-koi', 'pond'], ['pond-murmur', 'pond']] as const) {
     const { p, scripts } = await fresh(rate)
     try {
       const link = openLink(id)
       await load(p, `/${board}/`, `!!document.querySelector(${q(link)})`, rate)
-      const at = await center(p, link)
+      await center(p, link)
       await p.waitFor('__pc.quietFor(500)', 3000 * rate)
+      const at = await center(p, link)
       if (!at) { report.notes.push(`card-tap: no ${link}`); continue }
       await p.mouse('mouseMoved', at.x, at.y, 0)
       await sleep(100)
       await p.mouse('mousePressed', at.x, at.y, 1)
       await p.mouse('mouseReleased', at.x, at.y, 0)
       await p.waitFor(`(${CARD_DRAWN})() && !!document.querySelector(${q(CARD_MORE_BTN)})`, 15_000 * rate)
-      await sleep(80)
+      // open uses a View Transition that blocks pointer hits while it runs; tap MORE as soon as it clears
+      await p.waitFor(`document.getAnimations().every(a => !(a.effect && a.effect.pseudoElement && a.effect.pseudoElement.startsWith('::view-transition')))`, 2000 * rate)
       const s = await press(p, scripts, CARD_MORE_BTN, CARD_MORE_OPEN, rate, { rest: 0 })
       report.add(`card-tap.${id}`, 'frame_ms', rate, s?.ms ?? null)
       report.add(`card-tap.${id}`, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
