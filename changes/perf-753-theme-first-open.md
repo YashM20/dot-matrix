@@ -1,0 +1,2 @@
+visitor: The THEME menu in the top bar opens on the frame you click it, the first time too.
+engineering: The command layer fills ThemeButton's popover slot once it mounts (src/components/theme/themePopover.ts). ThemePicker is already one of its imports, so this fetches nothing. Before, a quick first click met an empty slot and the popover showed a frame or two late. open-speed checks the slot is ready before any press (#753).

@@ -54,7 +54,7 @@ const ALL_PAGES = ['/', '/about', ...boardIds.map(b => `/${b}/`), '/widget/clock
   '/blog/', '/blog/dot-matrix-essay/', '/lab/', '/lab/motion-lab.html', '/privacy', '/terms']
 const PAGES = SLICE ? ALL_PAGES.filter((_, k) => k % SLICE.n === SLICE.i - 1) : ALL_PAGES
 /** Test-only globals a visitor must never get (src/lib/testHooks.ts and the boards' `?probe=1` hooks). */
-const TEST_GLOBALS = ['dot480Live', 'dot480Audio', '__hive', '__editor', '__editorShared', '__editorLink', '__editorClip', '__editorDevices', '__skinPerf', '__dotLatency', '__dotTestCamera', '__dotHandLog', '__menuWiringReady',
+const TEST_GLOBALS = ['dot480Live', 'dot480Audio', '__hive', '__editor', '__editorShared', '__editorLink', '__editorClip', '__editorDevices', '__skinPerf', '__dotLatency', '__dotTestCamera', '__dotHandLog', '__menuWiringReady', '__themePopoverReady',
   '__pond', '__pondBoard', '__kintsugi', '__frost']
 // before any page script: record violations, and every worker the page starts (the real constructor still runs, so
 // Trusted Types still checks its URL)
