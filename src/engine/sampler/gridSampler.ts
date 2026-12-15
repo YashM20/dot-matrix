@@ -5,6 +5,7 @@ import { coverExponent, hides, squareLike } from './cover'
 import { easedRoundness } from '../renderer/shapePath'
 import { samplerExt, type JoinFrame } from './ext'
 import { keepDots, keepInto, repeatDots, repeatInto } from './repeat'
+import { copyDotRange, dirtyStamp, dirtyWindow, firstRowAt, samePalette } from './dirty'
 import { acquireDotBuffer, paletteOf, pushDot, toneIndex, type DotBuffer } from '../buffer/dotBuffer'
 /**
  * Canonical tone mapping — single source of truth for dot color by value.
@@ -159,10 +160,12 @@ const scratch = (() => {
  * winning layer's index + 1 (0 = no layer lit the cell); `toneOf` reads its tone.
  */
 function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0, grid.cols - 1, grid.rows - 1]): { best: Float32Array; owner: Uint32Array } {
-  const { cols, rows } = grid, [wc0, wr0] = win, width = Math.max(0, win[2] - wc0 + 1), n = width * Math.max(0, win[3] - wr0 + 1)
+  const { cols, rows } = grid, [wc0, wr0, wc1, wr1] = win, width = Math.max(0, wc1 - wc0 + 1), n = width * Math.max(0, wr1 - wr0 + 1)
   const best = scratch.best(n), owner = scratch.owner(n), us = centres(cols), vs = centres(rows)
   for (let l = 0; l < layers.length; l++) {
-    const g = layers[l].field, f = withCell(g, step(cols), step(rows)), [c0, r0, c1, r1] = windowOf(g, cols, rows), cells = g.cells
+    const g = layers[l].field, f = withCell(g, step(cols), step(rows)), [lc0, lr0, lc1, lr1] = windowOf(g, cols, rows), cells = g.cells
+    const c0 = Math.max(wc0, lc0), r0 = Math.max(wr0, lr0), c1 = Math.min(wc1, lc1), r1 = Math.min(wr1, lr1)
+    if (c0 > c1 || r0 > r1) continue
     // a raster on this very grid (`Field.cells`): read its cells, the values the field would return
     if (cells && cells.cols === cols && cells.rows === rows) {
       const D = cells.data, M = cells.mask
@@ -247,15 +250,35 @@ export function sampleLayers(layers: Layer[], grid: GridConfig, style: DotStyle,
  * `sampleLayers` into a struct-of-arrays `DotBuffer` (reset, grown as needed; a pooled one when omitted):
  * the same dots in the same order, with no object per dot. `toDots(buf)` gives the `DotInstance[]` back
  * (float32-rounded). Shape, roundness and palette are stamped from `style` / `theme`.
+ * When `prev` (a compatible previous frame's buffer) is given and every layer supplies `Layer.dirty`, only the dirty
+ * card-cell window is re-sampled and base dots outside it are copied straight from `prev` (#750).
  */
-export function sampleLayersInto(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, buf: DotBuffer = acquireDotBuffer(grid.cols * grid.rows)): DotBuffer {
-  const { palette, inks } = framePalette(theme, layers)
-  buf.n = 0; buf.palette = palette; buf.shape = style.shape; buf.roundness = style.cornerRoundness; buf.pitch = grid.pitch ?? theme.gridPx; buf.joints = undefined
+export function sampleLayersInto(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, buf: DotBuffer = acquireDotBuffer(grid.cols * grid.rows), prev?: DotBuffer): DotBuffer {
+  const { palette, inks } = framePalette(theme, layers), pitch = grid.pitch ?? theme.gridPx, st = dirtyStamp(layers)
+  buf.n = 0; buf.palette = palette; buf.shape = style.shape; buf.roundness = style.cornerRoundness; buf.pitch = pitch; buf.joints = undefined
+  buf.cols = grid.cols; buf.rows = grid.rows; buf.baseStart = undefined; buf.dirtyId = undefined
   // a buffer that carried squares channels before: back to "plain dot, frame style" for every slot
   if (buf.join) { buf.join.fill(NO_JOIN); buf.form!.fill(NO_FORM); buf.aspect!.fill(0) }
-  if (repeatInto(layers, grid, style, theme, buf)) return buf
+  if (repeatInto(layers, grid, style, theme, buf)) { buf.dirtyId = st?.to; return buf }
+  let partial: { prev: DotBuffer; dwin: Window } | undefined
+  if (
+    prev && prev !== buf && prev.baseStart !== undefined && !style.jitter && !prev.join &&
+    prev.cols === grid.cols && prev.rows === grid.rows && prev.pitch === pitch &&
+    prev.shape === style.shape && prev.roundness === style.cornerRoundness &&
+    samePalette(prev.palette, palette) && (!st || prev.dirtyId === st.from)
+  ) {
+    const dwin = dirtyWindow(layers, grid)
+    if (dwin === null) {
+      copyDotRange(prev, 0, prev.n, buf)
+      buf.baseStart = prev.baseStart; buf.dirtyId = st?.to
+      keepInto(layers, grid, style, theme, buf)
+      return buf
+    }
+    if (dwin && (dwin[2] - dwin[0] + 1) * (dwin[3] - dwin[1] + 1) < grid.cols * grid.rows * 0.65) partial = { prev, dwin }
+  }
   scratch.enter()
-  try { sampleLayersOnce(sinkOf(null, buf, buf.palette, style, grid.pitch ?? theme.gridPx), layers, grid, style, theme, inks) } finally { scratch.leave() }
+  try { sampleLayersOnce(sinkOf(null, buf, buf.palette, style, pitch), layers, grid, style, theme, inks, partial) } finally { scratch.leave() }
+  buf.dirtyId = st?.to
   keepInto(layers, grid, style, theme, buf)
   return buf
 }
@@ -315,7 +338,7 @@ function siteIndex(s: SiteTable, x: number, y: number): number {
   }
 }
 
-function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, inks: Inks): void {
+function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, inks: Inks, partial?: { prev: DotBuffer; dwin: Window }): void {
   const pitch = grid.pitch ?? theme.gridPx
   const base: Layer[] = [], lattices = new Map<string, Layer[]>(), sited: Layer[] = []
   for (const layer of layers) {
@@ -385,8 +408,37 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
       for (let c = Math.max(0, Math.ceil(x - box)); c <= Math.min(grid.cols - 1, Math.floor(x + box)); c++)
         if (hides(c - x, r - y, reach, nf, rot)) covered![r * grid.cols + c] = 1
   }
+  if (dots.buf && !style.jitter) dots.buf.baseStart = dots.buf.n
   // a sparse card composites only the window its fields can light, unless the style draws every dot (constant opacity)
   const background = style.opacityMode === 'constant', us = centres(grid.cols), vs = centres(grid.rows)
+  if (partial && dots.buf && !base.some(l => l.join || l.shapeOf || l.rotation || l.motif)) {
+    const { prev, dwin } = partial, [dc0, dr0, dc1, dr1] = dwin, width = dc1 - dc0 + 1
+    const { best, owner } = composite(base, grid, dwin)
+    const half = 0.25 * pitch, pStart = prev.baseStart!, pTop = firstRowAt(prev, pStart, (dr0 + .5) * pitch - half)
+    copyDotRange(prev, pStart, pTop, dots.buf)
+    let p = pTop
+    const px = prev.x, py = prev.y, pn = prev.n, leftX = (dc0 + .5) * pitch - half, rightX = (dc1 + .5) * pitch + half
+    for (let row = dr0; row <= dr1; row++) {
+      const rowY = (row + .5) * pitch, rowMax = rowY + half
+      const l0 = p
+      while (p < pn && py[p] <= rowMax && px[p] < leftX) p++
+      if (p > l0) copyDotRange(prev, l0, p, dots.buf)
+      while (p < pn && py[p] <= rowMax && px[p] <= rightX) p++
+      for (let col = dc0; col <= dc1; col++) {
+        const i = row * grid.cols + col, j = (row - dr0) * width + (col - dc0), value = best[j]
+        if (covered?.[i]) continue
+        if (value <= 0 && !background) continue
+        const sv = shown(value, style)
+        if (sv <= 0 && !background) continue
+        emit(dots, sv, toneAt(base, owner[j], value, us[col], vs[row], inks), (col + .5) * pitch, rowY, i, style, 1, NO_JOIN, NO_FORM)
+      }
+      const r0 = p
+      while (p < pn && py[p] <= rowMax) p++
+      if (p > r0) copyDotRange(prev, r0, p, dots.buf)
+    }
+    copyDotRange(prev, p, pn, dots.buf)
+    return
+  }
   const win = background ? undefined : unionWindow(base, grid.cols, grid.rows), [wc0, wr0, wc1, wr1] = win ?? [0, 0, grid.cols - 1, grid.rows - 1], width = wc1 - wc0 + 1
   const { best, owner } = composite(base, grid, win), J = joinPass(dots, base, best, owner, [wc0, wr0, wc1, wr1], us, vs, covered, style, pitch / 2, 0, 0)
   for (let row = wr0; row <= wr1; row++) for (let col = wc0; col <= wc1; col++) {

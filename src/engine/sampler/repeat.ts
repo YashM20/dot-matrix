@@ -41,7 +41,7 @@ const sameStyle = (a: DotStyle, b: DotStyle) => {
 }
 /** A kept buffer frame; a squares frame also keeps its channels and joint table (`ext`). */
 interface KeptBuf {
-  n: number; x: Float32Array; y: Float32Array; r: Float32Array; opacity: Float32Array; tone: Uint8Array
+  n: number; baseStart?: number; x: Float32Array; y: Float32Array; r: Float32Array; opacity: Float32Array; tone: Uint8Array
   ext?: { aspect: Float32Array; join: Uint16Array; form: Uint8Array; joints: JointGeom[] | undefined }
 }
 interface Kept { at: number; grid: GridConfig; style: DotStyle; theme: ThemeTokens; dots?: DotInstance[]; buf?: KeptBuf }
@@ -79,14 +79,14 @@ export function repeatInto(layers: Layer[], grid: GridConfig, style: DotStyle, t
     if (!buf.join) return false
     buf.aspect!.set(k.ext.aspect); buf.join.set(k.ext.join); buf.form!.set(k.ext.form); buf.joints = k.ext.joints
   }
-  buf.x.set(k.x); buf.y.set(k.y); buf.r.set(k.r); buf.opacity.set(k.opacity); buf.tone.set(k.tone); buf.n = k.n
+  buf.x.set(k.x); buf.y.set(k.y); buf.r.set(k.r); buf.opacity.set(k.opacity); buf.tone.set(k.tone); buf.n = k.n; buf.baseStart = k.baseStart
   return true
 }
 export function keepInto(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, buf: DotBuffer): void {
   if (!marked.has(layers)) return
   const n = buf.n
   entry(layers, grid, style, theme).buf = {
-    n, x: buf.x.slice(0, n), y: buf.y.slice(0, n), r: buf.r.slice(0, n), opacity: buf.opacity.slice(0, n), tone: buf.tone.slice(0, n),
+    n, baseStart: buf.baseStart, x: buf.x.slice(0, n), y: buf.y.slice(0, n), r: buf.r.slice(0, n), opacity: buf.opacity.slice(0, n), tone: buf.tone.slice(0, n),
     ...(buf.join ? { ext: { aspect: buf.aspect!.slice(0, n), join: buf.join.slice(0, n), form: buf.form!.slice(0, n), joints: buf.joints?.slice() } } : {}),
   }
 }

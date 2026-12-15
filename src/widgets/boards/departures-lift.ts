@@ -20,11 +20,12 @@
  * thread (`src/workers/client.ts`), like the X-ray belt.
  */
 import type { Control } from '../../engine/context'
-import type { Layer } from '../../engine/types'
+import type { CellBounds, Layer } from '../../engine/types'
 import { hash01 } from '../../engine/math'
+import { stampDirty } from '../../engine/sampler/dirty'
 import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
-import { BUILDING, carBox, floorAt, floorY, buildingLayer } from './departures-lift-scene'
+import { BUILDING, carBox, floorAt, floorY, buildingLayer, resetBuildingDirty } from './departures-lift-scene'
 import { PANEL, STRIP, panelLayers, stripHit } from './departures-lift-panel'
 import { DT, FLOORS, LOOP, Phase, arrive, attractAt, callYou, carCall, copyLift, openDoors, step, type Lift } from './departures-lift-sim'
 
@@ -49,6 +50,8 @@ const S = {
 export function resetLift() {
   Object.assign(S, { lastT: -Infinity, live: null, acc: 0, wait: false, picking: false, pickT: 0, lastInput: 0, nextArrive: 0, arrivals: 0 })
   S.touches.clear(); S.taps.clear(); S.held.clear()
+  liftDirty.id = 0; liftDirty.panel = ''; liftDirty.focus = true
+  resetBuildingDirty()
 }
 const busy = (s: Lift) => s.phase !== Phase.Idle || s.you >= 0 || s.riders.length > 0 || s.calls.length > 0 || s.walkers.length > 0 || s.waiting.some(w => w.length > 0)
 /** Under reduced motion the host runs the clock while the visitor's lift has work to do (#495). */
@@ -162,6 +165,19 @@ function advance(ctx: WidgetContext) {
   }
 }
 
+const PANEL_BOX: CellBounds = [PANEL.x0, PANEL.y0, PANEL.x1, PANEL.y1]
+let nextLiftDirtyId = 1
+const liftDirty = { id: 0, panel: '', focus: true }
+function panelKey(s: Lift, motion: boolean, picking: boolean, blink: boolean): string {
+  const moving = s.v > 0 || s.phase === 1
+  const arrow = s.dir === 0 ? '0' : `${s.dir}:${motion && moving ? Math.floor(s.arrow) % 30 : 0}`
+  const u = motion ? Math.min(1, s.roll / .28) : 1
+  const roll = s.dir === 0 || u >= 1 || s.prev === s.shown ? '1' : `${u}`
+  let strip = 0
+  for (let f = 0; f < FLOORS; f++) if (s.riders.includes(f) || s.calls.includes(f)) strip |= 1 << f
+  return `${arrow}|${s.prev}|${s.shown}|${roll}|${s.you}|${strip}|${picking ? (blink ? 2 : 1) : 0}`
+}
+
 export function liftLayers(ctx: WidgetContext): Layer[] {
   const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, probe = pureDraw(ctx)
   if (!probe) {
@@ -169,13 +185,27 @@ export function liftLayers(ctx: WidgetContext): Layer[] {
     if (S.live && clocked) advance(ctx)
   }
   const s = S.live ?? attractAt(rm && !ctx.playing ? STILL : loopTime(ctx.t))
-  const clock = rm ? 0 : ctx.t, fu = ui(ctx, 'floor'), du = ui(ctx, 'doors')
-  const out = [buildingLayer(s, ctx.t, !rm), ...panelLayers(s, { motion: !rm, picking: S.picking, blink: rm || ctx.t % .8 < .5 })]
+  const clock = rm ? 0 : ctx.t, fu = ui(ctx, 'floor'), du = ui(ctx, 'doors'), focused = fu.focus || du.focus
+  const blink = rm || ctx.t % .8 < .5
+  const bLayer = buildingLayer(s, ctx.t, !rm, !probe)
+  const pLayers = panelLayers(s, { motion: !rm, picking: S.picking, blink })
+  const out = [bLayer, ...pLayers]
   if (fu.focus) {
     const f = FLOORS - 1 - Math.round(ctx.data.floor ?? FLOORS - 1)
     out.push(marching(rr(BUILDING[0] - 1, floorY(f + 1) + 1, BUILDING[2] - 2, floorY(f) - floorY(f + 1), 2), clock, 0))
   }
   if (du.focus) out.push(marching(rr(STRIP[0] - 3, PANEL.y0 + 3, STRIP[2] + 6, PANEL.y1 - PANEL.y0 - 6, 5), clock, 0))
+  if (!probe) {
+    const prevId = liftDirty.id, id = nextLiftDirtyId++, pk = panelKey(s, !rm, S.picking, blink)
+    if (prevId > 0 && !focused && !liftDirty.focus && bLayer.dirty !== undefined) {
+      const pDirty = pk === liftDirty.panel ? null : PANEL_BOX
+      for (const l of pLayers) l.dirty = pDirty
+    } else {
+      bLayer.dirty = undefined
+    }
+    liftDirty.id = id; liftDirty.panel = pk; liftDirty.focus = focused
+    stampDirty(out, prevId, id)
+  }
   return out
 }
 

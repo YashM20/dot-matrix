@@ -296,6 +296,8 @@ export const groups: Group[] = [
   { name: 'oldschool', timing: true, run: async a => (await import('../oldschool')).oldschoolChecks(a) },
   // 3D SDF scenes (IQ8 #69): primitives, operators, tracer, normals, soft shadows, fog, the light rig and the board
   { name: 'sdf3d', timing: true, run: async a => (await import('../sdf3d')).sdf3dChecks(a) },
+  // dirty-region sampler and canvas redraw (#750): partial frames match full redraws bit for bit and pixel for pixel
+  { name: 'dirty-region', ms: 4000, run: async a => (await import('./dirty-region')).dirtyRegionChecks(a) },
   // verify group selection (#561): a card change runs its groups and skips unrelated ones, package.json runs all
   { name: 'select', ms: 6000, run: async a => (await import('./select-check')).selectChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure

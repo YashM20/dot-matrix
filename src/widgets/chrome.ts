@@ -6,6 +6,7 @@
 import type { Field, GridConfig, Layer, Tone } from '../engine/types'
 import { textAt } from '../engine/layout'
 import { isStable, stableLayers } from '../engine/sampler/repeat'
+import { dirtyStamp, stampDirty } from '../engine/sampler/dirty'
 import type { LatticeField, WidgetContext, WidgetPreset } from './types'
 
 const narrowed = new WeakMap<WidgetPreset, WidgetPreset>()
@@ -37,7 +38,7 @@ export const asLabel = (l: Layer): Layer => ({ ...l, part: 'label' })
 export function cardChrome(p: WidgetPreset): Layer[] {
   if (p.chrome !== 'dots') return []
   const label = (p.label ?? p.name).toUpperCase()
-  return [...(label ? [asLabel(layer(textAt(p.grid, label, 0, 0), 'idle'))] : []), ...(p.live ? [liveDot(p.grid)] : [])]
+  return [...(label ? [{ ...asLabel(layer(textAt(p.grid, label, 0, 0), 'idle')), dirty: null }] : []), ...(p.live ? [{ ...liveDot(p.grid), dirty: null }] : [])]
 }
 /** The preset's layers with its chrome in front, cached per preset so callers get a stable function. */
 const chromed = new WeakMap<WidgetPreset, WidgetPreset['layers']>()
@@ -51,7 +52,10 @@ export const withChrome = (p: WidgetPreset): WidgetPreset['layers'] => {
     const wrapped = new WeakMap<Layer[], Layer[]>()
     chromed.set(p, (f = (ctx: WidgetContext) => {
       const next = p.layers(ctx)
-      if (!isStable(next)) return [...cardChrome(p), ...next]
+      if (!isStable(next)) {
+        const out = [...cardChrome(p), ...next], st = dirtyStamp(next)
+        return st ? stampDirty(out, st.from, st.to) : out
+      }
       let out = wrapped.get(next)
       if (!out) wrapped.set(next, (out = stableLayers([...cardChrome(p), ...next])))
       return out

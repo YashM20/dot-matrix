@@ -8,7 +8,7 @@
  * and paints the moving parts on top. The buffer is one multi-tone field, so it goes Field → Grid Sampler → Renderer
  * like every card. The panel beside it is `./departures-lift-panel.ts`.
  */
-import type { Field, Layer, Tone } from '../../engine/types'
+import type { CellBounds, Field, Layer, Tone } from '../../engine/types'
 import { TILE } from '../types'
 import { DOOR_X, FLOORS, WAIT_X, type Lift } from './departures-lift-sim'
 
@@ -155,8 +155,31 @@ function paintBuilding(p: Paint) {
   for (let x = 0; x <= BX1 + D + 2; x++) { p.set(x, GROUND + 2, .6, Ink.Mid); p.set(x, GROUND + 3, .4, Ink.Mid) }
 }
 
-let base: Paint | undefined
-const frameBuf = new Paint()
+let base: Paint | undefined, baseCopied = false
+const frameBuf = new Paint(), prevLive = new Paint()
+let hasPrevLive = false
+/** Card-cell box covering every moving part of the building (walkers, lamps, shaft, car, counterweight, sheave). */
+const MOVING: CellBounds = [8, 10, 56, 135]
+function copyBox(dst: Paint, src: Paint, [x0, y0, x1, y1]: CellBounds) {
+  for (let y = y0; y <= y1; y++) {
+    const a = y * W + x0, b = y * W + x1 + 1
+    dst.v.set(src.v.subarray(a, b), a)
+    dst.t.set(src.t.subarray(a, b), a)
+  }
+}
+function diffBox(a: Paint, b: Paint, [x0, y0, x1, y1]: CellBounds): CellBounds | null {
+  let c0 = W, r0 = H, c1 = -1, r1 = -1
+  const av = a.v, at = a.t, bv = b.v, bt = b.t
+  for (let y = y0; y <= y1; y++) {
+    let i = y * W + x0
+    for (let x = x0; x <= x1; x++, i++) {
+      if (av[i] === bv[i] && at[i] === bt[i]) continue
+      if (x < c0) c0 = x; if (y < r0) r0 = y; if (x > c1) c1 = x; if (y > r1) r1 = y
+    }
+  }
+  return c0 <= c1 ? [c0, r0, c1, r1] : null
+}
+export function resetBuildingDirty() { hasPrevLive = false }
 
 /** The shaft: a concrete back wall in a fine texture, lit round the lamp on the car's roof; rails; a bracket per floor. */
 function paintShaft(p: Paint, car: number) {
@@ -248,15 +271,22 @@ function paintLamps(p: Paint, s: Lift) {
 }
 
 /** The building and its moving parts, as one field layer. `walk`: legs move (off under reduced motion). */
-export function buildingLayer(s: Lift, t: number, walk: boolean): Layer {
+export function buildingLayer(s: Lift, t: number, walk: boolean, trackDirty = false): Layer {
   if (!base) { base = new Paint(); paintBuilding(base) }
   const p = frameBuf
-  p.copyFrom(base)
+  if (!baseCopied) { p.copyFrom(base); baseCopied = true } else copyBox(p, base, MOVING)
   paintShaft(p, s.car)
   paintLamps(p, s)
   paintSheave(p, s.car * 1.9)
   paintCar(p, s)
   paintCounterweight(p, s.car)
   paintPeople(p, s, t, walk)
-  return p.layer()
+  const l = p.layer()
+  if (trackDirty) {
+    if (hasPrevLive) l.dirty = diffBox(p, prevLive, MOVING)
+    else prevLive.copyFrom(p)
+    copyBox(prevLive, p, MOVING)
+    hasPrevLive = true
+  }
+  return l
 }
