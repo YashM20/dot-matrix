@@ -181,10 +181,11 @@ export function loadBoard(id: string): Promise<BoardDef> {
 /**
  * Start fetching a board's chunk ahead of an open (a pick, or intent: src/site/prefetch.ts). Quiet, one try: a failure
  * reloads nothing and leaves nothing held, so the open fetches again and its own failure reloads (src/site/stale-deploy.ts).
+ * Settles (never rejects) once the chunk is in or has failed, so a capped queue (src/site/prefetch.ts) knows it is done.
  */
-export const prefetchBoard = (id: string) => {
+export const prefetchBoard = (id: string): Promise<void> => {
   const entry = boardManifest.find(b => b.id === id) ?? boardManifest[0]
-  if (!loaded.has(entry.id)) prefetching(entry.load).then(() => loadBoard(entry.id), () => {}).catch(() => {})
+  return loaded.has(entry.id) ? Promise.resolve() : prefetching(entry.load).then(() => loadBoard(entry.id), () => {}).then(() => {}, () => {})
 }
 /** A preset by id from any board (gallery, `?card=`): the catalog names its board, so one chunk loads. An id the
  * catalog doesn't list loads every board chunk. */

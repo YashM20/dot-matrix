@@ -194,6 +194,8 @@ export const groups: Group[] = [
   { name: 'wallpaper', timing: true, ms: 8400, run: async a => (await import('./wallpaper')).wallpaperChecks(a) },
   // HISTORY (#38) Back closes an open sheet and leaves no entry behind; Back and Forward put each entry's scroll back
   { name: 'history', ms: 4800, run: async a => (await import('./history')).historyChecks(a) },
+  // CARD PREFETCH (#752) a rest or touch on a card prefetches capped, never on Save-Data or 2g, never from the URL
+  { name: 'card-prefetch', run: async a => (await import('./card-prefetch')).cardPrefetchChecks(a) },
   // ALL's paging (#691): whole-row pages, a filter change starts at page one, a page count from history is in range
   { name: 'paging', run: async a => (await import('./paging')).pagingChecks(a) },
   // ALL's order of the day (#689): the same all day, new the next, every card once, a strong and mixed first page

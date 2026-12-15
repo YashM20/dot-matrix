@@ -50,7 +50,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/wallpaper/**', ['wallpaper', 'chunks', 'header-steady']],
   ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper', 'header-steady', 'open-speed']],
   ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui', 'open-speed']],
-  ['src/components/browse/**', ['browse', 'open-speed', 'nav']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
+  ['src/components/browse/**', ['browse', 'open-speed', 'nav', 'card-open']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh.ts', ['browse']],
   ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
   ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady']],
   ['src/site/theme/**', ['theme-picker', 'theme-speed', 'csp', 'layout', 'layout-narrow', 'a11y-contrast', 'a11y-accents', 'header-steady']],
@@ -63,12 +63,12 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/analytics*', ['analytics', 'csp']], ['src/site/analytics/**', ['analytics', 'csp']],
   ['src/site/light.ts', ['light']],
   ['src/site/motion.ts', ['theme-picker', 'a11y-zoom', 'light', 'essay']],
-  ['src/site/stale-deploy.ts', ['chunks']], ['src/components/LoadBoundary.tsx', ['chunks']], ['src/site/prefetch.ts', ['chunks', 'nav', 'mobile']],
+  ['src/site/stale-deploy.ts', ['chunks']], ['src/components/LoadBoundary.tsx', ['chunks']], ['src/site/prefetch.ts', ['chunks', 'nav', 'mobile', 'card-open']],
   ['src/site/meta.ts', ['nav', 'mobile']], ['src/site/widget-meta.ts', ['nav', 'mobile', 'layout', 'layout-narrow']], ['src/site/history.ts', ['open-speed', 'nav']],
   // board ⇄ card page as a view transition, and Back to ALL with none (#707): nav's back-all, top and back-time
   ['src/site/viewTransition.ts', ['open-speed', 'nav']],
   ['src/site/mobile/**', ['mobile', 'mobile-boards', 'layout-narrow', 'break-ui', 'a11y-keys', 'header-steady', 'menu-flash']],
-  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed']],
+  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed', 'card-open']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile', 'open-speed', 'header-steady']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them
@@ -155,7 +155,9 @@ function firstLoadFiles(): { files: string[]; built: boolean } {
     const src = readFileSync(f, 'utf8')
     const re = /\.css$/.test(f)
       ? /@import\s+['"]([^'"]+)['"]/g
-      : /(?:^|\n)\s*(?:import|export)\s+(?!type\s)(?:[\s\S]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g
+      // no quote before `from`: a lazy match across quotes ran from one statement into the next, so a bare import
+      // followed by an `import type` counted the type import's module as loaded (#752)
+      : /(?:^|\n)\s*(?:import|export)\s+(?!type\s)(?:[^'"]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g
     for (const m of src.matchAll(re)) {
       const target = resolveSrc(posix.normalize(posix.join(dirname(f).replace(/\\/g, '/'), m[1])))
       if (target) q.push(target)
