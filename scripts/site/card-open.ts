@@ -8,20 +8,23 @@
  *    300 ms before the tap on the name (phone). With prefetch on intent (src/site/prefetch.ts) the chunk is fetched by
  *    the time of the press.
  * The network is a steady 4G-like link (100 ms round trip, 10 Mbit/s down), so the fetch costs what it would for a
- * visitor and not what it does on localhost.
+ * visitor and not what it does on localhost. Each case runs `--runs` times (default 3); the table shows the median.
  *
  * Checks (exit 1 on a failure): the card opens every time; loading `/` fetches no card page chunk (a prefetch waits
  * for the visitor to point at a card); a `tap` fetches it no earlier than the press; a `rest` has fetched it before
  * the press; no page errors. The times are a report, in the log and the job summary.
  *
- *   pnpm exec tsx scripts/site/card-open.ts [baseUrl]
+ *   pnpm exec tsx scripts/site/card-open.ts [baseUrl] [--runs 3]
  * Needs the built site behind <baseUrl> (CI's preview, or `vite preview`). Chrome: $CHROME or the usual paths.
  */
 import { appendFileSync } from 'node:fs'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 
-const base = (process.argv.slice(2).find(a => /^https?:/.test(a)) ?? 'http://localhost:4173/').replace(/\/?$/, '/')
+const argv = process.argv.slice(2)
+const base = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4173/').replace(/\/?$/, '/')
+/** Opens per form, CPU rate and way; the table shows their median. */
+const RUNS = Math.max(1, +(argv[argv.indexOf('--runs') + 1] ?? 3) || 3)
 const { assert, done } = checker('card-open')
 
 if (!findChrome()) { console.log('card-open: no Chrome found (set $CHROME): skipped'); process.exit(0) }
@@ -63,7 +66,7 @@ const ARM = `(() => {
   return 1
 })()`
 
-async function one(p: Page, form: string, phone: boolean, rate: number, way: Way, chunk: { asked: number; got: number }) {
+async function one(p: Page, form: string, phone: boolean, rate: number, way: Way, chunk: { asked: number; got: number }, n: number) {
   // the pointer waits off the cards (the top bar), so nothing points at a card until the run says so
   if (!phone) await p.mouse('mouseMoved', 4, 4, 0)
   await p.cdp('Network.clearBrowserCache')
@@ -88,7 +91,7 @@ async function one(p: Page, form: string, phone: boolean, rate: number, way: Way
   const ms = await p.js<number>('window.__co.ms')
   await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
   runs.push({ form, rate, way, ms, fetchedAtPress, askedBeforePress, onLoad })
-  console.log(`  time ${form} ${rate}× ${way}: ${ms} ms (chunk ${fetchedAtPress ? 'fetched' : askedBeforePress ? 'on its way' : 'not asked'} at the press)`)
+  console.log(`  time ${form} ${rate}× ${way} #${n}: ${ms} ms (chunk ${fetchedAtPress ? 'fetched' : askedBeforePress ? 'on its way' : 'not asked'} at the press)`)
   assert(`${form} ${rate}× ${way}: the card page draws`, ms >= 0, `${ms} ms`)
   assert(`${form} ${rate}× ${way}: loading / fetches no card page chunk`, !onLoad)
   if (way === 'tap') assert(`${form} ${rate}× tap: the card page chunk starts no earlier than the press`, !askedBeforePress)
@@ -107,18 +110,19 @@ try {
       await p.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
       await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     }
-    for (const rate of RATES) for (const way of WAYS) await one(p, form, phone, rate, way, chunk)
+    for (const rate of RATES) for (let n = 1; n <= RUNS; n++) for (const way of WAYS) await one(p, form, phone, rate, way, chunk, n)
   }
   assert('card-open: no uncaught page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
 } finally {
   await p.close()
 }
 
-const table = ['| form | CPU | tap (ms) | rest, then tap (ms) |', '|---|---|---|---|',
+const median = (xs: number[]) => { const s = xs.filter(x => x >= 0).sort((a, b) => a - b); return s.length ? s[(s.length - 1) >> 1] : '-' }
+const table = [`| form | CPU | tap (ms) | rest, then tap (ms) |`, '|---|---|---|---|',
   ...[...new Set(runs.map(r => `${r.form}|${r.rate}`))].map(k => {
-    const [form, rate] = k.split('|'), of = (w: Way) => runs.find(r => r.form === form && String(r.rate) === rate && r.way === w)?.ms ?? '-'
+    const [form, rate] = k.split('|'), of = (w: Way) => median(runs.filter(r => r.form === form && String(r.rate) === rate && r.way === w).map(r => r.ms))
     return `| ${form} | ${rate}× | ${of('tap')} | ${of('rest')} |`
   })].join('\n')
 console.log(`\n${table}`)
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### card-open: press to card page, cold (#752)\n\n${table}\n`)
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### card-open: press to card page, cold, median of ${RUNS} (#752)\n\n${table}\n`)
 done('card-open: all checks passed')
