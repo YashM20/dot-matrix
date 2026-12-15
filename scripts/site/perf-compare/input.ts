@@ -29,8 +29,25 @@ export const INPUT_INIT = String.raw`(() => {
   const I = P.inp = { at: [], rowsDone: null }
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, e => { I.at.push([t, e.timeStamp, performance.now() - e.timeStamp]) }, { capture: true })
   const full = () => { const s = document.querySelectorAll('.browse-item'); return s.length > 0 && document.querySelectorAll('.browse-item .dot-card-row-open').length === s.length }
-  const mo = new MutationObserver(() => { if (I.rowsDone === null && full()) { I.rowsDone = performance.now(); mo.disconnect() } })
-  mo.observe(document, { childList: true, subtree: true })
+  // what changed, by time, to name a long frame by: rows built, the count's words, cards mounted, cards drawn
+  I.marks = []
+  const last = { rows: 0, count: '', cards: 0 }, drawn = new WeakSet()
+  const slug = el => { const li = el.closest('.browse-item'); return li ? li.dataset.slot : '?' }
+  const look = () => {
+    const t = performance.now(), rows = document.querySelectorAll('.browse-item .dot-card-row-open').length
+    const count = (document.querySelector('.browse-count') || {}).textContent || '', cards = document.querySelectorAll('.browse-item .dot-card:not(.browse-ghost)').length
+    if (rows !== last.rows) I.marks.push([t, 'rows ' + last.rows + '>' + rows])
+    if (count !== last.count) I.marks.push([t, 'count "' + count + '"'])
+    if (cards !== last.cards) I.marks.push([t, 'cards ' + last.cards + '>' + cards])
+    Object.assign(last, { rows, count, cards })
+    for (const c of document.querySelectorAll('.browse-item canvas, .browse-item .dot-svg svg')) {
+      if (drawn.has(c) || !(c.__pcAt !== undefined || (c.tagName === 'svg' && c.querySelector(':scope > :not(defs)')))) continue
+      drawn.add(c); I.marks.push([c.__pcAt !== undefined ? c.__pcAt : t, 'drew ' + slug(c)])
+    }
+    if (I.rowsDone === null && full()) I.rowsDone = t
+  }
+  new MutationObserver(look).observe(document, { childList: true, subtree: true })
+  P.pokes.add(look)
   // long animation frames, for what held an input up: [start, duration, renderStart, scripts [what, ms]]
   I.loaf = []
   const name = u => String(u || '').replace(/^.*\//, '').replace(/-[\w-]{8}\.js$/, '')
@@ -52,14 +69,15 @@ export interface InputCtx {
 }
 
 type Loaf = [start: number, duration: number, renderStart: number, scripts: [what: string, ms: number, layoutMs: number][]]
-interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null; loaf: Loaf[] }
-const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone, loaf: __pc.inp.loaf })`)
+interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null; loaf: Loaf[]; marks: [number, string][] }
+const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone, loaf: __pc.inp.loaf, marks: __pc.inp.marks })`)
 
 /** A long frame in a line: its length, its scripts by time (the top three) and its rendering (style, layout, paint). */
-function frameLine([start, dur, render, scripts]: Loaf): string {
+function frameLine([start, dur, render, scripts]: Loaf, marks: [number, string][] = []): string {
   const top = [...scripts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, ms, lay]) => `${w} ${Math.round(ms)} ms${lay >= 5 ? ` (forced layout ${Math.round(lay)})` : ''}`)
   const rendering = render > 0 ? start + dur - render : 0
-  return `${Math.round(dur)} ms frame: ${top.join('; ') || 'no script'}; rendering ${Math.round(rendering)} ms`
+  const did = marks.filter(([t]) => t >= start && t <= start + dur).map(([, m]) => m)
+  return `${Math.round(dur)} ms frame: ${top.join('; ') || 'no script'}; rendering ${Math.round(rendering)} ms${did.length ? `; it did: ${did.join(', ')}` : ''}`
 }
 const now = (p: Page) => p.js<number>('performance.now()')
 
@@ -80,10 +98,10 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
   if (report.pair > 1) return
   for (const [type, t, d] of ins.filter(([, , d]) => d > 50)) {
     const f = w.loaf.find(([s, dur]) => t >= s - 1 && t < s + dur)
-    report.notes.push(`${scenario} @${rate}× run ${report.pair}: a ${type} waited ${Math.round(d)} ms${f ? `, in a ${frameLine(f)}` : ''}`)
+    report.notes.push(`${scenario} @${rate}× run ${report.pair}: a ${type} waited ${Math.round(d)} ms${f ? `, in a ${frameLine(f, w.marks)}` : ''}`)
   }
   const long = w.loaf.filter(([s, dur]) => dur > 50 && s + dur > from && s < to)
-  if (long.length) report.notes.push(`${scenario} @${rate}× run ${report.pair}: ${long.length} long frames: ${long.map(frameLine).join(' | ')}`)
+  if (long.length) report.notes.push(`${scenario} @${rate}× run ${report.pair}: ${long.length} long frames: ${long.map(f => frameLine(f, w.marks)).join(' | ')}`)
 }
 
 /** From navigation: a tap every 150 ms on the blurb until the rows are built and the page is quiet (2 s at least). */
