@@ -130,6 +130,12 @@ export function cardRailChecks(assert: Assert) {
   const html = '<html><head>\n  </head><body><div id="root"></div><script></script></body></html>', tail = `<div class="${RAIL}"></div>`
   const once = inject(html, 'root', '<p>x</p>', [], tail), twice = inject(once, 'root', '<p>x</p>', [], tail)
   assert('rail: inject puts the overlay right after the root, once on a rerun', once.includes(`<!-- /seo --></div><!-- seo-tail -->${tail}<!-- /seo-tail -->`) && once === twice)
+  // render-blocking CSS and high-priority font preload sit ahead of `<script type="module">` and module preloads (#617)
+  const built = '<html><head>\n    <script type="module" crossorigin src="/assets/main-a.js"></script>\n    <link rel="modulepreload" crossorigin href="/assets/b.js">\n    <link rel="stylesheet" crossorigin href="/assets/main-a.css">\n  </head><body><div id="root"></div></body></html>'
+  const earlyOnce = inject(built, 'root', '<p>x</p>', ['<style>.x{}</style>', preload], tail), earlyTwice = inject(earlyOnce, 'root', '<p>x</p>', ['<style>.x{}</style>', preload], tail)
+  const iCss = earlyOnce.indexOf('rel="stylesheet"'), iFont = earlyOnce.indexOf(preload), iMod = earlyOnce.indexOf('<script type="module"')
+  assert('rail: inject places the stylesheet and high-priority font preload before the module script and preloads, idempotently',
+    iCss > 0 && iFont > iCss && iMod > iFont && earlyOnce === earlyTwice, `css ${iCss}, font ${iFont}, mod ${iMod}`)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
