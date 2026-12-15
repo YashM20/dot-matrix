@@ -7,6 +7,8 @@
  * below are constants: the bundler drops the lazy chunks and `track()` does nothing. The test stays inline at the
  * import so the bundler sees it.
  */
+import { onSettled } from './settle'
+
 export type TrackProps = Record<string, string | number | boolean | undefined>
 type Sink = (name: string, props?: TrackProps) => void
 
@@ -28,10 +30,12 @@ export function setSink(next: Sink | null, flush = false) {
   if (next && flush) for (const [n, p] of q) next(n, p)
 }
 
-/** Called once by each page's entry (the app, the blog, the lab). */
+/** Called once by each page's entry (the app, the blog, the lab). Waits for the page's own content (`onSettled`, #757). */
 export function initAnalytics() {
   if (!load || typeof window === 'undefined') return
   const go = () => void load().then(m => m.start(), () => {})
-  if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 })
-  else setTimeout(go, 1500)
+  onSettled(() => {
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 })
+    else setTimeout(go, 1500)
+  })
 }
