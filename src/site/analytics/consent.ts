@@ -1,13 +1,14 @@
 /**
  * Analytics consent (#151): the visitor's choice, the banner, and the switch the TOOLS sheet and the palette show.
- * Loaded once the page is idle (`../analytics.ts`), and with the command layer.
+ * Loaded once the page has settled and is idle (`../analytics.ts`), and with the command layer. The banner shows after
+ * the visitor's first input (`firstInput`), so it is never the page's largest paint (#757).
  *
  * Off until the visitor clicks Allow. The choice is `localStorage['dot480:analytics']`: `on` or `off`; anything
  * else counts as no choice. Global Privacy Control or Do Not Track keep it off, with no banner. So do the
  * `analytics` flag off and a build with no project token.
  */
 import { flag } from '../flags'
-import { setSink } from '../analytics'
+import { firstInput, setSink } from '../analytics'
 
 export const CONSENT_KEY = 'dot480:analytics'
 const TOKEN = import.meta.env?.VITE_POSTHOG_PROJECT_TOKEN as string | undefined
@@ -80,5 +81,8 @@ export function start() {
   const s = analyticsState()
   if (s === 'on') return void apply(true)
   setSink(null) // events from before a choice are dropped, not sent later
-  if (s === 'unset' && loadBanner) void loadBanner().then(m => { if (analyticsState() === 'unset') closeBanner = m.showBanner(setAnalytics) })
+  if (s !== 'unset' || !loadBanner) return
+  // the chunk now (the page is settled and idle), the banner once the visitor has pressed, tapped, typed or scrolled
+  const banner = loadBanner()
+  void Promise.all([banner, firstInput()]).then(([m]) => { if (analyticsState() === 'unset' && !closeBanner) closeBanner = m.showBanner(setAnalytics) }, () => {})
 }

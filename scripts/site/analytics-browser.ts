@@ -2,8 +2,11 @@
  * Analytics browser probe (#151), headless Chrome over CDP (scripts/lib/cdp.ts). Builds the site with a fake project
  * token into `.snapshots/analytics-dist/` (no postbuild), serves it with the production CSP and a mocked `/ingest`
  * that records every request and answers it, so nothing ever reaches PostHog. Checks:
- *  - desktop, fresh profile: the banner shows once the page is idle, with two equal buttons and neither focused;
- *    nothing is requested from `/ingest`, the posthog chunk isn't fetched and nothing is stored; no CSP violation;
+ *  - desktop, fresh profile: no banner until the first key press (#757), then the banner, with two equal buttons and
+ *    neither focused; nothing is requested from `/ingest`, the posthog chunk isn't fetched and nothing is stored; no
+ *    CSP violation;
+ *  - phone, a card page: no banner while nobody touches the page, then a swipe shows it, and no largest-contentful-paint
+ *    entry is ever in it (#757: on the live site it was the phone's LCP element, later than the page's own text);
  *  - Allow (by keyboard): a page view for `/`, then one for an in-app navigation (⌘K, "levels"), URLs without
  *    payloads; `palette_command` and `board_changed` events; a reload shows no banner;
  *  - GPC, then DNT, in fresh profiles: no banner, no request, no chunk;
@@ -102,6 +105,13 @@ const lightShot = async (p: Page, file: string) => {
   await p.shot(join(SHOTS, file))
   await p.js(`(document.documentElement.dataset.scheme = ${JSON.stringify(was)}, 1)`); await sleep(100)
 }
+/** A finger scroll up the page: the first input a phone visitor usually makes. */
+const swipe = (p: Page) => p.touch([[[195, 620]], [[195, 560]], [[195, 500]], [[195, 440]]])
+/** Shift alone: a real key press that does nothing on the page. */
+const shift = (p: Page) => p.key('Shift', 'ShiftLeft', 16)
+/** Every largest-contentful-paint entry the page reports, from its start, and whether its element is in the banner. */
+const LCP_INIT = 'window.__lcp = []; new PerformanceObserver(l => { for (const e of l.getEntries()) __lcp.push({ t: Math.round(e.startTime), size: e.size, consent: !!e.element?.closest?.(".consent"), el: e.element ? e.element.tagName + "." + [...e.element.classList].join(".") : "gone" }) }).observe({ type: "largest-contentful-paint", buffered: true })'
+const lcp = (p: Page) => p.js<{ t: number; size: number; consent: boolean; el: string }[]>('window.__lcp ?? []')
 const tapEl = async (p: Page, sel: string) => { const r = await p.js<{ x: number; y: number } | null>(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel.split('|')[0])})].find(e => e.textContent.includes(${JSON.stringify(sel.split('|')[1] ?? '')})); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`); if (r) await p.tap(r.x, r.y); return !!r }
 
 try {
@@ -110,13 +120,17 @@ try {
     hits = []
     const { p, requested } = await open(1280, 800)
     await go(p, '/')
+    await sleep(3000)
+    const early = (await banner(p)).shown
+    await shift(p)
     const up = await p.waitFor('!!document.querySelector(".consent")', 12000)
     await sleep(600)
     const b = await banner(p)
     await p.shot(join(SHOTS, 'banner-desktop.png'))
     await lightShot(p, 'banner-desktop-light.png')
     let urls = await requested()
-    assert('analytics browser: desktop: the banner shows once idle, two equal buttons (ALLOW, NO THANKS), neither focused', up && b.shown && b.eq && !b.focused && b.texts.join() === 'ALLOW,NO THANKS', JSON.stringify(b))
+    assert('analytics browser: desktop: no banner before the first input (#757)', !early)
+    assert('analytics browser: desktop: a key press shows the banner, two equal buttons (ALLOW, NO THANKS), neither focused', up && b.shown && b.eq && !b.focused && b.texts.join() === 'ALLOW,NO THANKS', JSON.stringify(b))
     assert('analytics browser: before Allow nothing is requested from /ingest, the posthog chunk is not fetched, nothing is stored', !hits.length && !chunkFetched(urls) && !(await phKeys(p)).length && (await stored(p)) === null, `${hits.length} hits, chunk ${chunkFetched(urls)}, keys ${await phKeys(p)}`)
     // Allow, by keyboard
     // Allow is the first button: Tab order and focus() agree
@@ -146,9 +160,26 @@ try {
   for (const [name, init] of [['GPC', 'Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true })'], ['DNT', 'Object.defineProperty(Navigator.prototype, "doNotTrack", { get: () => "1" })']]) {
     hits = []
     const { p, requested } = await open(1280, 800, { init })
-    await go(p, '/'); await sleep(4500)
+    await go(p, '/'); await sleep(3000); await shift(p); await sleep(1500)
     const urls = await requested()
     assert(`analytics browser: ${name}: no banner, no /ingest request, no chunk, nothing stored`, !(await banner(p)).shown && !hits.length && !chunkFetched(urls) && !(await phKeys(p)).length && (await stored(p)) === null, `${hits.length} hits`)
+    await p.close()
+  }
+
+  // ── phone, a card page: the banner after the first touch, and never the largest paint (#757) ──
+  {
+    hits = []
+    const { p } = await open(390, 844, { phone: true, init: LCP_INIT })
+    await go(p, '/widget/timer/'); await sleep(4000)
+    const before = (await banner(p)).shown
+    await swipe(p)
+    const up = await p.waitFor('!!document.querySelector(".consent")', 8000); await sleep(1500)
+    const entries = await lcp(p), last = entries.at(-1)
+    await p.shot(join(SHOTS, 'banner-card-phone.png'))
+    assert('analytics browser: phone card page: no banner while nobody touches the page', !before)
+    assert('analytics browser: phone card page: a swipe shows the banner', up)
+    assert('analytics browser: phone card page: no largest-contentful-paint entry is in the banner (#757)', entries.length > 0 && !entries.some(e => e.consent), entries.map(e => `${e.el} ${e.size}px² @${e.t}ms${e.consent ? ' (banner)' : ''}`).join(' · ') || 'no entries')
+    console.log(`  phone card page LCP: ${last ? `${last.el}, ${last.size} px² at ${last.t} ms` : 'none'}`)
     await p.close()
   }
 
@@ -157,6 +188,7 @@ try {
     hits = []
     const { p, requested } = await open(390, 844, { phone: true })
     await go(p, '/')
+    await sleep(1000); await swipe(p)
     await p.waitFor('!!document.querySelector(".consent")', 12000); await sleep(600)
     await p.shot(join(SHOTS, 'banner-phone.png'))
     await lightShot(p, 'banner-phone-light.png')

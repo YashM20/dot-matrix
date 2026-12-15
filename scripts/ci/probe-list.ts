@@ -131,7 +131,7 @@ export const PROBES: Probe[] = [
   { name: 'game', secs: 23, args: ['scripts/game-browser.ts', '$BASE'] },
   { name: 'wallpaper', secs: 22, args: ['scripts/site/wallpaper-browser.ts'], env: { DOT_PROBE_DEADLINE_S: '150' } },
   { name: 'c6', secs: 31, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
-  { name: 'analytics', secs: 72, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
+  { name: 'analytics', secs: 84, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
   { name: 'likes', secs: 14, args: ['scripts/likes-browser.ts'] },
   { name: 'theme-picker', secs: 95, args: ['scripts/site/theme-picker.ts'] },
   { name: 'input', secs: 15, args: ['scripts/input-browser.ts', '$BASE'] },

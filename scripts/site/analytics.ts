@@ -5,6 +5,8 @@
  *  - the sanitizer: query strings cut to the view params, payloads (`?p=`, `?make&d=`), `?flags` and hashes gone,
  *    referrers cut to their origin, event properties limited to ids;
  *  - nothing is requested or stored before Allow, nor with Global Privacy Control or Do Not Track (no banner then);
+ *  - the banner waits for the visitor's first real input (a key, a press, the wheel), so it is never a page's
+ *    largest paint (#757): a script's synthetic event doesn't count, and a pointer must be let go first;
  *  - after Allow: one page view on start and one per navigation (a replaceState that only tidies the URL is not
  *    one), with clean URLs; `track()` sends ids only;
  *  - turning it off stops requests and deletes PostHog's storage; the choice is `dot480:analytics`;
@@ -94,9 +96,16 @@ try {
   assert('analytics: DNT: blocked, no banner, nothing requested or stored', consent.analyticsState() === 'blocked' && banners === 0 && !ingest().length && !phKeys().length && (g.localStorage as Storage).getItem(consent.CONSENT_KEY) === null)
   nav.doNotTrack = null
 
-  // no choice yet: the banner, and nothing else
+  // no choice yet: the banner once the visitor first presses something (#757), and nothing else
+  const fire = (type: string, isTrusted = true) => { for (const f of [...listeners.get(type) ?? []]) f({ type, isTrusted }) }
   consent.start(); shim.track('card_action', { card: 'x' }); await sleep(500)
-  assert('analytics: before Allow: the banner shows, nothing is requested or stored', consent.analyticsState() === 'unset' && banners === 1 && !requests.length && !phKeys().length, `${requests.length} requests, keys ${phKeys()}`)
+  assert('analytics: no input yet: no banner (#757)', banners === 0, `${banners} banners`)
+  fire('keydown', false); fire('wheel', false); await sleep(50)
+  assert('analytics: a synthetic (untrusted) key or wheel event shows no banner', banners === 0, `${banners} banners`)
+  fire('pointerdown'); await sleep(50)
+  assert('analytics: a pointer still down shows no banner', banners === 0, `${banners} banners`)
+  fire('pointerup'); await sleep(50)
+  assert('analytics: before Allow: the banner shows once the pointer is let go, nothing is requested or stored', consent.analyticsState() === 'unset' && banners === 1 && !requests.length && !phKeys().length, `${requests.length} requests, keys ${phKeys()}`)
 
   // Allow
   consent.setAnalytics(true)
