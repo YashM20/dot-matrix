@@ -32,6 +32,7 @@ import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { WidgetLike } from '../likes/slot'
 import { readLikes } from '../likes/early'
+import { railPainted, railShowing } from './railHold'
 import { TypeField } from './TypeField'
 import { CardTagMark } from '../CardTag'
 import { useCardTag } from '../useCardTag'
@@ -120,7 +121,15 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
     }, () => { if (live) setResult({ slug: w.slug, state: { status: 'failed' } }) }) // the chunk didn't load (after the loader's retries)
     return () => { live = false }
   }, [w, sync])
-  const state: State = !w ? { status: 'missing' } : sync?.slug === w.slug ? sync.state : result?.slug === w.slug ? result.state : { status: 'loading' }
+  // the built page's static rail paints its words before this page draws over it (./railHold.ts, #764)
+  const [held, setHeld] = useState(railShowing)
+  useEffect(() => {
+    if (!held) return
+    let live = true
+    void railPainted().then(() => { if (live) setHeld(false) })
+    return () => { live = false }
+  }, [held])
+  const state: State = !w ? { status: 'missing' } : held ? { status: 'loading' } : sync?.slug === w.slug ? sync.state : result?.slug === w.slug ? result.state : { status: 'loading' }
   const missing = state.status === 'missing'
   useEffect(() => { if (!missing) return; setNoIndex(true); return () => setNoIndex(false) }, [missing])
   // the page is up (missing and failed included): the idle-time chunks App held for a cold card page load now (#617)

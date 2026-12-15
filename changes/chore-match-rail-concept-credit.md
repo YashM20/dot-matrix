@@ -1,0 +1,2 @@
+visitor: Cards that credit the ESP-Mosaico sheets, like Timer and Weather, show their text sooner on a phone.
+engineering: The card page holds its first draw while the built page's static rail shows, until the rail's block-display face is in and a frame has painted its words, 300 ms at most (#764). Live, the face sometimes came in while the page's chunks ran, so the static concept credit never painted and the page's own credit, the same 363 by 49 box, became LCP at the mount. The static credit also mirrors the page's text-wrap: pretty now, and card-rail checks both.
