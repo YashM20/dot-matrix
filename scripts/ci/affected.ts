@@ -155,7 +155,9 @@ function firstLoadFiles(): { files: string[]; built: boolean } {
     const src = readFileSync(f, 'utf8')
     const re = /\.css$/.test(f)
       ? /@import\s+['"]([^'"]+)['"]/g
-      : /(?:^|\n)\s*(?:import|export)\s+(?!type\s)(?:[\s\S]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g
+      // no quote before `from`: a lazy match across quotes ran from one statement into the next, so a bare import
+      // followed by an `import type` counted the type import's module as loaded (#752)
+      : /(?:^|\n)\s*(?:import|export)\s+(?!type\s)(?:[^'"]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/g
     for (const m of src.matchAll(re)) {
       const target = resolveSrc(posix.normalize(posix.join(dirname(f).replace(/\\/g, '/'), m[1])))
       if (target) q.push(target)
