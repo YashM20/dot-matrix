@@ -262,6 +262,8 @@ export const groups: Group[] = [
   { name: 'highlight', run: async a => (await import('../site/highlight')).highlightChecks(a) },
   // blog posts (#77): every card and program figure a markdown post asks for loads, flag-gated posts stay out
   { name: 'blog-posts', run: async a => (await import('./blog-posts')).blogPostChecks(a) },
+  // blog posts parsed at build time (#751): the prepared chunks equal parse() and highlight() for every post
+  { name: 'blog-prepared', run: async a => (await import('./blog-prepared')).blogPreparedChecks(a) },
   // card page links (#540): previous / next / related, the same picks in the app and the static block for every card
   { name: 'card-links', run: async a => (await import('./card-links')).cardLinkChecks(a) },
   // card page LCP (#617): a cold card page holds the idle-time chunks until its card and text are up

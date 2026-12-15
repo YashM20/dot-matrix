@@ -1,5 +1,5 @@
 /**
- * A markdown post (`docs/blog/<slug>.md`, read at build time through Vite `?raw`, one chunk per post) in the essay's
+ * A markdown post (`docs/blog/<slug>.md`, parsed and its code coloured at build time, one chunk per post: `./prepared.ts`) in the essay's
  * layout: the title and intro in the hero, a section per `##` with a dot title, live cards as the essay's figures,
  * the essay's own figures for the diagram and interactive notes it has (`./figures.tsx`), code with COPY. A live card's
  * caption ends with a link to the card's page, by name (`openCardText`, `./post-cards.ts`; the static block says the same).
@@ -9,10 +9,10 @@ import { usePublishSections } from '../site/bar/sections'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { Figure } from '../essay/ui/Lazy'
 import { copyText } from '../lib/copyText'
-import { highlight } from './highlight'
 import { cardBody } from './LiveCard'
 import { figureBody, figureWait } from './figures'
-import { inline, parse, tex, type Block as MdBlock, type Inline, type ListBlock, type TableBlock, type VisualKind } from './markdown'
+import { inline, tex, type Inline, type ListBlock, type TableBlock, type VisualKind } from './markdown'
+import { decodeTokens, type PostBlock } from './prepared'
 import { POSTS, postPath, type PostInfo } from './posts'
 import { cardPath, openCardText } from './post-cards'
 import { scrollToHash } from '../site/safe-url'
@@ -21,9 +21,10 @@ import { scrollToHash } from '../site/safe-url'
  * A parsed block, with what the page adds to a visual note: `src`, the code block a `program` note runs (taken out
  * of the flow, the figure shows it), and `fig`, an id unique on the page (a post has many `program` figures).
  */
-type Block = Exclude<MdBlock, { t: 'visual' }> | (Extract<MdBlock, { t: 'visual' }> & { src?: string; fig?: string })
+type Block = Exclude<PostBlock, { t: 'visual' }> | (Extract<PostBlock, { t: 'visual' }> & { src?: string; fig?: string })
 
-const SOURCES = import.meta.glob<string>('../../docs/blog/*.md', { query: '?raw', import: 'default' })
+/** Each post's blocks, parsed at build time (`blogPosts` in vite.config.ts). */
+const SOURCES = import.meta.glob<PostBlock[]>('../../docs/blog/*.md', { query: '?post', import: 'default' })
 
 const pad = (n: number) => String(n).padStart(2, '0')
 /** A visual note's text as a caption: first letter up, a full stop at the end. */
@@ -74,7 +75,7 @@ function Table({ b }: { b: TableBlock }) {
 }
 
 /** A code snippet: monospace, scrolls sideways on its own, and a COPY button (the editor's clipboard helper, §8.4). */
-function Code({ lang, text }: { lang: string; text: string }) {
+function Code({ lang, text, hl }: { lang: string; text: string; hl: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   useEffect(() => {
     if (state === 'idle') return
@@ -82,8 +83,8 @@ function Code({ lang, text }: { lang: string; text: string }) {
     return () => window.clearTimeout(t)
   }, [state])
   const copy = async () => setState(await copyText(text))
-  // tokenised once per block; plain runs stay text nodes, so a long snippet costs a few hundred spans at most
-  const tokens = useMemo(() => highlight(text, lang), [text, lang])
+  // tokenised at build time (`hl`); plain runs stay text nodes, so a long snippet costs a few hundred spans at most
+  const tokens = useMemo(() => decodeTokens(text, hl), [text, hl])
   return (
     <div className="post-code">
       <div className="post-code-bar">
@@ -120,7 +121,7 @@ function BlockView({ b }: { b: Block }) {
     case 'p': return <p><Spans c={b.c} /></p>
     case 'list': return <List b={b} />
     case 'table': return <Table b={b} />
-    case 'code': return <Code lang={b.lang} text={b.text} />
+    case 'code': return <Code lang={b.lang} text={b.text} hl={b.hl} />
     case 'math': return <p className="post-math" role="math" aria-label={b.tex}><Maths src={b.tex} /></p>
     // undrawn diagrams stay hidden from visitors until their figure exists (TODO(later) above); `?drafts` shows them
     case 'visual': {
@@ -138,7 +139,7 @@ function BlockView({ b }: { b: Block }) {
 
 interface Section { id: string; title: string; blocks: Block[] }
 /** The blocks under the title (the intro) and one section per `##`; a `program` note takes the code block after it. */
-function sections(blocks: MdBlock[]): { title: string; intro: Block[]; secs: Section[] } {
+function sections(blocks: readonly PostBlock[]): { title: string; intro: Block[]; secs: Section[] } {
   let title = '', cur: Block[] = [], where = 'intro'
   const intro = cur, secs: Section[] = []
   for (const b of blocks) {
@@ -151,8 +152,8 @@ function sections(blocks: MdBlock[]): { title: string; intro: Block[]; secs: Sec
   return { title, intro, secs }
 }
 
-function Page({ post, md, top }: { post: PostInfo; md: string; top: ReactNode }) {
-  const { title, intro, secs } = useMemo(() => sections(parse(md)), [md])
+function Page({ post, blocks, top }: { post: PostInfo; blocks: readonly PostBlock[]; top: ReactNode }) {
+  const { title, intro, secs } = useMemo(() => sections(blocks), [blocks])
   // the section menu in the site bar (#40) lists the same sections as the contents below
   usePublishSections(useMemo(() => secs.map(s => ({ id: s.id, title: s.title })), [secs]))
   // a deep link to a section: the text arrives after first paint, so scroll once it is in
@@ -177,14 +178,14 @@ function Page({ post, md, top }: { post: PostInfo; md: string; top: ReactNode })
   )
 }
 
-/** Each post's markdown chunk, fetched once (the same promise every render, so `use()` can suspend on it). */
-const texts = new Map<string, Promise<string>>()
-function textOf(slug: string): Promise<string> {
+/** Each post's chunk, fetched once (the same promise every render, so `use()` can suspend on it). */
+const texts = new Map<string, Promise<PostBlock[]>>()
+function blocksOf(slug: string): Promise<PostBlock[]> {
   let p = texts.get(slug)
   if (!p) { p = SOURCES[`../../docs/blog/${slug}.md`](); p.catch(() => texts.delete(slug)); texts.set(slug, p) }
   return p
 }
-const Loaded = ({ post, top }: { post: PostInfo; top: ReactNode }) => <Page post={post} md={use(textOf(post.slug))} top={top} />
+const Loaded = ({ post, top }: { post: PostInfo; top: ReactNode }) => <Page post={post} blocks={use(blocksOf(post.slug))} top={top} />
 
 export function Doc({ post, top }: { post: PostInfo; top: ReactNode }) {
   return <Suspense fallback={<header className="hero">{top}<div className="post-wait" aria-busy="true" /></header>}><Loaded post={post} top={top} /></Suspense>
