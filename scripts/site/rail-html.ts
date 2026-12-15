@@ -6,7 +6,7 @@
  *
  * - it sits where the page will put the same text: phones only (`max-width: 760px`, the page's one-column layout), an
  *   absolute overlay that mirrors the page's boxes (src/components/widget/WidgetPage.css, src/site/app/chrome.css:
- *   the shell's padding, the pinned pills' room, the square card, the caption, the rail's eyebrow, name and blurb);
+ *   the shell's padding, the pinned pills' room, the square card, the caption, the rail's eyebrow, name, blurb and the like row's place);
  * - the dot name's height comes from DotName's own wrap (src/components/dotNameLines.ts) as container queries;
  * - React never touches it (`createRoot` clears only the root): the card page removes it in the commit that draws its
  *   rail (or its missing and failed states), App when the visitor leaves for another view, and CSS hides it the same
@@ -26,6 +26,7 @@ import { nameHeight, nameLines } from '../../src/components/dotNameLines'
 import { darkInset } from '../../src/site/theme/polarity'
 import { THEME_TABLE } from '../../src/site/theme/table'
 import { ACCENTS } from '../../src/site/theme/names'
+import { flag } from '../../src/site/flags'
 import { esc, type WidgetRow } from './seo-html'
 
 /** The overlay's class; its parts are `${RAIL}-<part>`. */
@@ -62,6 +63,9 @@ export const RAIL_CSS = [
   `.${R}-tag::before{content:"";width:var(--space-1);height:var(--space-1);border-radius:50%;background:var(--dot-mid)}`,
   `.${R}-name{margin:0 0 var(--space-3)}`,
   `.${R}-blurb{margin:0 0 var(--space-4);color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);letter-spacing:0}`,
+  // .lk-slot: the like row's place, held while the likes flag is on (#758)
+  `.${R}-like{min-height:36px;margin:0 0 var(--gap-group)}`,
+  `@media (pointer: coarse){.${R}-like{min-height:var(--tap)}}`,
   `.${R}-credit{margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--label);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans)}`,
   `.${R}-credit .${R}-a{${link('--value')}}`,
   `.${R}-concept{max-width:var(--measure);margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--mute);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans)}`,
@@ -133,7 +137,8 @@ export interface Rail { head: string; body: string }
 /**
  * One card page's overlay: `head` (its name rules) and `body` (the markup, after the root). `items` is the card's board
  * as the page walks it (deduplicated), for the eyebrow's number. A card with a text field (`typing`) stops after the
- * blurb: the field's height is the page's, and what follows it would land in the wrong place.
+ * blurb: the field's height is the page's, and what follows it would land in the wrong place. While the likes flag is
+ * on at build time the copy holds the like row's place under the blurb, as the page does.
  */
 export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { id: string }[]): Rail {
   // the visitor's display skin is theirs to pick and the HTML can't see it: the copy assumes the default, OLED
@@ -144,10 +149,12 @@ export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { i
   const cap = `<b>FIG ${num}</b>${esc(w.slug)} · ${grid.cols} × ${grid.rows} dots · ${grid.pitch} px · <span class="${R}-renderer">${esc((w.renderer ?? '').toUpperCase())}</span>`
   const credits = preset.typing ? '' : creditsOf(preset).map(c => `<p class="${R}-credit">by ${esc(c.by.join(', '))} · <span class="${R}-a">${esc(c.title)}</span>${c.note ? ` · ${esc(c.note)}` : ''}</p>`).join('')
   const concept = !preset.typing && hasConcept(w.board, preset) ? `<p class="${R}-concept">${conceptHtml()}</p>` : ''
+  // the like row's place, as the page holds it from its first paint (src/components/likes/slot.tsx, #758)
+  const like = !preset.typing && flag('likes') ? `<div class="${R}-like"></div>` : ''
   // the eyebrow's tag is a dot and the word a step after the number, as the card page draws it (#641: the copy had the word only)
   const eyebrow = `${esc(boardLabel(w.board))} · ${num}${tag ? `<span class="${R}-tag">${TAG_TEXT[tag]}</span>` : ''}`
   const body = `<div class="${R}" aria-hidden="true"><div class="${R}-wp"><div class="${R}-stage"><figure class="${R}-fig" style="--wp-max:${max}px">`
     + `<div class="${R}-card"${dark ? ' data-scheme="dark"' : ''}></div><figcaption class="fig-cap">${cap}</figcaption></figure></div>`
-    + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name"></div><p class="${R}-blurb">${esc(w.blurb)}</p>${credits}${concept}</div></div></div>`
+    + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name"></div><p class="${R}-blurb">${esc(w.blurb)}</p>${like}${credits}${concept}</div></div></div>`
   return { head: `<style>${nameRules(preset.name)}${dark ? insetCss() : ''}</style>`, body }
 }

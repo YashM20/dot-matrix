@@ -28,6 +28,8 @@
  * loads (`localStorage['dot480:pro']`, src/site/pro.ts; off otherwise), e.g. `/@390@light@help@pro` (#35).
  * `trending` keeps a TRENDING list (`TREND_SEED`) as a visit would (`localStorage['dot480:trending']`, src/site/trending.ts;
  * cleared otherwise), so the CI build, which has no likes API, shows the tag, e.g. `/@1280@dark@trending` (#690).
+ * `likes` answers the likes widgets read (12 likes a card), so a card page shows its like button, and `likes-early` does the
+ * same, then takes the like row out, as the rail stands before the button arrives, e.g. `/widget/timer/@390@dark@likes-early` (#758).
  * `q=<word>` (letters and digits) types the word into the open palette, e.g. `/@1280@dark@palette@q=new` (#498), or
  * with no palette into the card page's word field, e.g. `/widget/kt-crowd/@390@dark@q=GOAL` (#460).
  * `log` follows ABOUT's CHANGELOG jump link and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
@@ -43,7 +45,7 @@
  * `<route>-<width>-<theme>[-<option>...].png` in `--out` (default `.snapshots/ci-shots/`). Exit 1 when a page never
  * got ready (or an option's state never showed), 2 on a bad item.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import { boardChunks } from '../lib/board-chunks'
@@ -57,9 +59,13 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log', 'trending'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log', 'trending', 'likes', 'likes-early'] as const
 /** `trending`: the cards it tags, ALL's opening cards and the timer (none of them NEW or UPDATED). */
 const TREND_SEED = ['music', 'level-03', 'afterlight', 'timer']
+/** `likes`: the widgets read's answer, 12 likes for every card. */
+const LIKES_BODY = Buffer.from(JSON.stringify({ w: Object.fromEntries(Object.values(JSON.parse(readFileSync('src/widgets/ids.json', 'utf8')) as Record<string, string>).map(uid => [uid, 12])) })).toString('base64')
+const LIKES_URL = '*/api/likes/widgets*'
+const liking = (opts: readonly Option[]) => opts.includes('likes') || opts.includes('likes-early')
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
 const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
@@ -145,6 +151,10 @@ async function act(page: Page, opts: Option[], phone: boolean): Promise<boolean>
     await page.mouse('mouseMoved', c.x, c.y, 0); await page.mouse('mousePressed', c.x, c.y)
   }
   if (opts.includes('load-failed') && !(await page.waitFor(`!!document.querySelector('.load-failed')`, 20000))) return false
+  if (liking(opts)) {
+    if (!(await page.waitFor(`!!document.querySelector('.lk-btn')`, 15000))) return false
+    if (opts.includes('likes-early')) { await page.js(`(document.head.append(Object.assign(document.createElement('style'), { textContent: '.lk{display:none!important}' })), 1)`); await sleep(300) }
+  }
   if (opts.includes('mic-blocked')) {
     // the browser says no, then a tap on the mic card; the pointer and the focus leave the card so neither its hover nor its
     // focus ring shows. A headless page may never get to start audio, so `resume()` settles at once instead of waiting
@@ -214,8 +224,13 @@ mkdirSync(out, { recursive: true })
 const server = await serveDist(4318)
 const openPage = async (m: boolean): Promise<Page> => {
   const p = await launch(1280, 900, { mouse: m, flags: SHOT_SEED })
-  // `load-failed`: while Fetch is on, every paused request (a board chunk) is answered 404, as after a new deploy
-  p.on('Fetch.requestPaused', e => { void p.cdp('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {}) })
+  // `load-failed`: while Fetch is on, every paused request (a board chunk) is answered 404, as after a new deploy; `likes`:
+  // the likes widgets read is answered with its counts
+  p.on('Fetch.requestPaused', e => {
+    const likes = /\/api\/likes\/widgets/.test(e.request?.url ?? '')
+    void p.cdp('Fetch.fulfillRequest', likes ? { requestId: e.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: LIKES_BODY }
+      : { requestId: e.requestId, responseCode: 404, body: Buffer.from('gone').toString('base64') }).catch(() => {})
+  })
   return p
 }
 const todo = [...(parsed as Item[])].sort((a, b) => Number(pressing(a.opts)) - Number(pressing(b.opts)))
@@ -243,7 +258,8 @@ try {
         await page.js(it.opts.includes('pro') ? `localStorage.setItem('dot480:pro', 'on')` : `localStorage.removeItem('dot480:pro')`).catch(() => {})
         await page.js(it.opts.includes('trending') ? `localStorage.setItem('dot480:trending', JSON.stringify({ at: Date.now(), t: ${JSON.stringify(TREND_SEED)} }))` : `localStorage.removeItem('dot480:trending')`).catch(() => {})
         await page.js('window.__shotOld = 1').catch(() => {})
-        if (it.opts.includes('load-failed')) await page.cdp('Fetch.enable', { patterns: boardChunks().map(f => ({ urlPattern: `*/assets/${f}*` })) })
+        const paused = [...(it.opts.includes('load-failed') ? boardChunks().map(f => `*/assets/${f}*`) : []), ...(liking(it.opts) ? [LIKES_URL] : [])]
+        if (paused.length) await page.cdp('Fetch.enable', { patterns: paused.map(urlPattern => ({ urlPattern })) })
         await page.cdp('Page.navigate', { url: new URL(it.route.slice(1), server.url).href })
         const ok = await page.waitFor(`!window.__shotOld && document.readyState === 'complete' && !document.querySelector('.view-loading, [aria-busy="true"]')`, 30000)
         await page.js(`document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))`).catch(() => {})
@@ -265,7 +281,7 @@ try {
         if (needMouse) { await page.mouse('mouseMoved', 4, H - 4); await page.mouse('mouseReleased', 4, H - 4) }
         if (!ok || !state) failed++
         console.log(`${ok && state ? 'OK       ' : 'NOT READY'} ${it.file} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
-        if (it.opts.includes('load-failed')) await page.cdp('Fetch.disable').catch(() => {})
+        if (paused.length) await page.cdp('Fetch.disable').catch(() => {})
         if (it.opts.some(o => STATES[o])) await page.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`).catch(() => {})
       }
     } finally {

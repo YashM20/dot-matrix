@@ -196,6 +196,23 @@
   font: 400 var(--fs-label-12)/var(--lh-body) var(--sans)
 }
 
+/* the like row's place (src/components/likes/slot.tsx, #758), held from the first paint so the credits and the toolbar
+   under it stay put when the button arrives: the button's height (likes.css › .lk-btn) and the row's step under it */
+.lk-slot {
+  min-height: 36px;
+  margin: 0 0 var(--gap-group)
+}
+
+.lk-slot > .lk {
+  margin: 0
+}
+
+@media (pointer: coarse) {
+  .lk-slot {
+    min-height: var(--tap)
+  }
+}
+
 /* the concept credit of the seven boards that rebuild the ESP-Mosaico sheets (ConceptCredit), under the card's own */
 .wp-rail .concept-credit {
   margin: calc(-1 * var(--space-2)) 0 var(--space-4)

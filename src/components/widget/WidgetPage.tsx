@@ -31,6 +31,7 @@ import { LoadFailed } from '../LoadBoundary'
 import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { WidgetLike } from '../likes/slot'
+import { readLikes } from '../likes/early'
 import { TypeField } from './TypeField'
 import { CardTagMark } from '../CardTag'
 import { useCardTag } from '../useCardTag'
@@ -98,6 +99,8 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
     return b ? { slug: w.slug, state: buildState(w, b) } : undefined
   }, [w])
   const [result, setResult] = useState<{ slug: string; state: State }>()
+  // the likes read goes out while the board loads, so the rail knows on its first paint whether to hold the like row (#758)
+  useEffect(() => { void readLikes() }, [])
   useEffect(() => {
     if (!w) { setPageMeta(); return }
     const finish = (s: State) => {
