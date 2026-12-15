@@ -45,12 +45,13 @@ assert('perf: every page has at most one render-blocking stylesheet', !twoCss.le
 const syncJs = pages.filter(p => blockingJs(readFileSync(p, 'utf8')).length)
 assert('perf: no page loads a render-blocking script in <head>', !syncJs.length, syncJs.slice(0, 3).map(rel).join(', '))
 const lateCrit = pages.filter(p => {
+  // only where a module preload burst follows the entry (the legal pages' one small script imports nothing)
   const h = head(readFileSync(p, 'utf8')), mod = h.indexOf('<script type="module"')
-  if (mod < 0) return false
+  if (mod < 0 || !/<link\b[^>]*\brel="modulepreload"/.test(h)) return false
   const css = h.search(/<link\b[^>]*\brel="stylesheet"[^>]*>/), font = h.search(/<link\b[^>]*\brel="preload"[^>]*\bas="font"[^>]*\bfetchpriority="high"/)
   return (css >= 0 && css > mod) || (font >= 0 && font > mod)
 })
-assert('perf: every page places its stylesheet and high-priority font preload before the module script and preloads (#617)', !lateCrit.length, lateCrit.slice(0, 3).map(rel).join(', '))
+assert('perf: every page with module preloads places its stylesheet and high-priority font preload before the module script and preloads (#617)', !lateCrit.length, lateCrit.slice(0, 3).map(rel).join(', '))
 
 // ── fonts ──
 const index = readFileSync(join(DIST, 'index.html'), 'utf8')
