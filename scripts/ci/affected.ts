@@ -68,7 +68,8 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // board ⇄ card page as a view transition, and Back to ALL with none (#707): nav's back-all, top and back-time
   ['src/site/viewTransition.ts', ['open-speed', 'nav']],
   ['src/site/mobile/**', ['mobile', 'mobile-boards', 'layout-narrow', 'break-ui', 'a11y-keys', 'header-steady', 'menu-flash']],
-  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed', 'card-open']],
+  // the card page holds the like row's place in its rail (#758): the likes probe checks the credit line stays put
+  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed', 'card-open', 'likes']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile', 'open-speed', 'header-steady']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them
@@ -130,7 +131,7 @@ const LIGHTHOUSE_GLOBS = [
   'src/vision/pointerId.ts',
   'src/widgets/*',
   'src/widgets/boards/henry*', 'src/widgets/boards/mosaic*', 'src/widgets/boards/components-kit.ts',
-  'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/chunk-graph.ts',
+  'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/rail-html.ts', 'scripts/site/chunk-graph.ts',
   'scripts/ci/lighthouse.ts',
 ]
 const LIGHTHOUSE_RE = LIGHTHOUSE_GLOBS.map(rx)

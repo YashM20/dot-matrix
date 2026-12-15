@@ -42,11 +42,21 @@ const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', 
 let widgets: Promise<Result<{ w: Record<string, number> }>> | undefined
 const programs = new Map<string, Promise<Result<{ n: number }>>>()
 
+/** The one widgets read (a failed one is asked again next time). */
+async function widgetsRead() {
+  const r = await (widgets ??= api('likes/widgets'))
+  if (!r.ok) widgets = undefined
+  return r
+}
+
+/** How the widgets read answered: `ok`, or why not (`off`: a 404, no likes on this deployment). The card page asks it
+ *  early to know whether to hold the like row's place (./slot.tsx, #758). */
+export const widgetsAnswer = (): Promise<'ok' | Fail> => widgetsRead().then(r => r.ok ? 'ok' : r.why)
+
 /** An item's public count: `w:<uid>` from the one widgets read, `p:<hex>` from its own read. */
 export async function countOf(item: string): Promise<Result<number>> {
   if (item.startsWith('w:')) {
-    const r = await (widgets ??= api('likes/widgets'))
-    if (!r.ok) widgets = undefined
+    const r = await widgetsRead()
     return r.ok ? { ok: true, body: Number(r.body.w?.[item.slice(2)] ?? 0) || 0 } : r
   }
   const hex = item.slice(2)

@@ -4,8 +4,9 @@
  * the first like asks "Remember this browser?" (focus on the sheet, no answer pre-selected), Remember checks in and
  * likes (BotID tags the requests), and the button shows each state: counting soon, already liked, limit reached, likes
  * paused, forgotten. With the flag off (seeded through `launch`, then turned on with `setFlags`), or with the API
- * answering 404, there is no button and no BotID. Gallery programs get buttons too. TRENDING (#690): once the page is
- * idle it reads `/api/likes/trending` once and tags the card (`?lkmock=trend` answers the timer); with the API down the
+ * answering 404, there is no button and no BotID. The card page's rail holds the like row's place from its first paint,
+ * so the credit line and the toolbar under it stay put when the button arrives (#758), at 1280 and 390 px. Gallery
+ * programs get buttons too. TRENDING (#690): once the page is idle it reads `/api/likes/trending` once and tags the card (`?lkmock=trend` answers the timer); with the API down the
  * kept list still shows, and with nothing kept and the API off no card is tagged.
  * BotID's challenge is stubbed the way `botid/client/core` reads it (`window.V_C`, and its script tag caught by path), since its
  * Vercel edge route doesn't exist locally.
@@ -26,6 +27,8 @@ const { assert, done } = checker('likes browser')
 const MOCK = `(() => {
   const q = new URLSearchParams(location.search), st = { mode: q.get('lkmock') || 'ok', liked: {}, counted: {}, calls: [], challenge: 0 }
   window.__lk = st
+  // #758: whether the card page's rail held the like row's place in the commit that drew it
+  new MutationObserver((_, o) => { const r = document.querySelector('.wp-rail'); if (r) { st.railSlot = !!r.querySelector('.lk-slot'); o.disconnect() } }).observe(document, { childList: true, subtree: true })
   window.V_C = [{ b: 1, v: 'probe', e: '', d: 0 }]
   // BotID's challenge script, caught by its path as BotID appends it (its query changes by version: 1.5.15 added a
   // timestamp, #738): the tag goes in as text/plain, so the browser never fetches it, and reports loaded
@@ -86,7 +89,27 @@ try {
   await p.setFlags({ likes: true })
   await go(`${widget}?lkmock=off`, `window.__lk.calls.length > 0`)
   await sleep(1200)
-  assert('likes-browser: flag on, API answering 404: the button stays hidden', !(await p.js('!!document.querySelector(".lk-btn")')))
+  assert('likes-browser: flag on, API answering 404: the button stays hidden and the rail holds no empty place for it', !(await p.js('!!document.querySelector(".lk-btn, .lk-slot")')))
+
+  // #758: the like row's place is in the rail's first paint, so the credit line and the toolbar under it stay put when
+  // the button arrives. Before it arrives the place is empty, as it is with the row hidden: the two must line up
+  const below = `(() => { const r = document.querySelector('.wp-rail').getBoundingClientRect().top; return [document.querySelector('.wp-rail :is(.concept-credit, .wp-credit)'), document.querySelector('.wp-actions')].map(e => e ? Math.round(e.getBoundingClientRect().top - r) : null) })()`
+  const holds = async (label: string) => {
+    const came = await go(`${widget}?lkmock=ok`, `!!document.querySelector('.lk-btn')`)
+    await sleep(300)
+    const first = await p.js<boolean>('window.__lk.railSlot === true'), withRow = await p.js<(number | null)[]>(below)
+    const sizes = await p.js<number[]>(`[document.querySelector('.lk-slot'), document.querySelector('.lk-slot > .lk')].map(e => Math.round(e.getBoundingClientRect().height))`)
+    await p.js(`document.querySelector('.lk-slot > .lk').style.display = 'none'; 1`)
+    const empty = await p.js<(number | null)[]>(below)
+    await p.js(`document.querySelector('.lk-slot > .lk').style.display = ''; 1`)
+    assert(`likes-browser: ${label}: the rail holds the like row's place from its first paint, the row's height, and the credit line and toolbar sit the same with the button or without (#758)`,
+      came && first && withRow.every(v => v !== null) && JSON.stringify(withRow) === JSON.stringify(empty) && sizes[0] === sizes[1], `first ${first}, with ${JSON.stringify(withRow)} / empty ${JSON.stringify(empty)}, slot ${sizes[0]} row ${sizes[1]}`)
+    await shot(`like-held-${label}`)
+  }
+  await holds('1280')
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
+  await holds('390')
+  await p.cdp('Emulation.clearDeviceMetricsOverride')
 
   // on: the button beside the card, the card where it was
   await p.js(`localStorage.removeItem('dot480:likes'); 1`)

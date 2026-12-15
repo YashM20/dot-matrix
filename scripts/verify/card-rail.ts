@@ -1,6 +1,6 @@
 /**
  * The card page's static rail (#617, scripts/site/rail-html.ts) for `pnpm verify`: every card page's overlay carries
- * the words the page draws in its rail (eyebrow, blurb, credits, the concept credit as ConceptCredit.tsx sets it),
+ * the words the page draws in its rail (eyebrow, blurb, the like row's place, credits, the concept credit as ConceptCredit.tsx sets it),
  * a dark inset's dark frame (#641), the dot name's height as DotName wraps it, the rules it mirrors still match the
  * page's CSS, the app removes the same class it is built with, and `inject` puts it after the root (outside what
  * `createRoot` clears), once on a rerun.
@@ -22,6 +22,7 @@ import { THEME_TABLE } from '../../src/site/theme/table'
 import { FRAME_ROLES, NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, RAIL_FONT, SHORT_TOUCH, conceptHtml, insetCss, nameRules, railFont, railHtml } from '../site/rail-html'
 import { boardItems, inject, railFontHead } from '../site/seo'
 import { esc } from '../site/seo-html'
+import { flag } from '../../src/site/flags'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
 
@@ -39,7 +40,8 @@ export function decls(css: string, sel: string): Set<string> {
 
 export function cardRailChecks(assert: Assert) {
   const index = widgetIndex()
-  const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = []
+  const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = [], wrongLike: string[] = []
+  const likes = flag('likes'), slot = `<div class="${RAIL}-like"></div>`
   for (const w of index) {
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
     if (!preset) { missing.push(`${w.slug}: not on ${w.board}`); continue }
@@ -48,11 +50,14 @@ export function cardRailChecks(assert: Assert) {
     if (!body.startsWith(`<div class="${RAIL}" aria-hidden="true">`) || want.some(s => !body.includes(s))) missing.push(w.slug)
     if (body.includes(`${RAIL}-concept`) !== (hasConcept(w.board, preset) && !preset.typing)) wrongConcept.push(w.slug)
     if (/<a\b|href=|tabindex/.test(body)) missing.push(`${w.slug}: holds a link`)
+    // the like row's place right under the blurb, where the page holds it (#758): the credits under it land where the page puts them
+    if (body.includes(slot) !== (likes && !preset.typing) || (body.includes(slot) && !body.includes(`${esc(w.blurb)}</p>${slot}`))) wrongLike.push(w.slug)
     const dark = darkInset(preset, 'oled')
     if (body.includes(`<div class="${RAIL}-card" data-scheme="dark">`) !== dark || head.includes(insetCss()) !== dark) wrongFrame.push(w.slug)
   }
   assert(`rail: every card page's overlay carries its eyebrow, caption and blurb, aria-hidden, nothing focusable (${index.length} cards)`, !missing.length, missing.slice(0, 5).join(', '))
   assert('rail: the concept credit shows on the cards that carry it, unless a text field sits above it', !wrongConcept.length, wrongConcept.slice(0, 5).join(', '))
+  assert(`rail: the copy holds the like row's place under the blurb while the likes flag is on (${likes ? 'on' : 'off'}), unless a text field sits there (#758)`, !wrongLike.length, wrongLike.slice(0, 5).join(', '))
   // a photo, camera or `inset: 'dark'` card is a dark inset on a light page (polarity.ts): the copy's frame is dark too (#641)
   const insets = index.filter(w => { const p = boardItems(w.board).find(q => q.id === w.slug); return p && darkInset(p, 'oled') }).length
   assert(`rail: the dark-inset cards' copies draw the dark frame, the rest the page's (${insets} dark)`, insets > 0 && !wrongFrame.length, wrongFrame.slice(0, 5).join(', '))
@@ -86,7 +91,7 @@ export function cardRailChecks(assert: Assert) {
     [page_, '.wp', `.${RAIL}-wp`, ['display:grid', 'grid-template-columns:minmax(0,1fr)', 'row-gap:var(--gap-group)', 'display:flex', 'flex:11auto', 'flex-direction:column', 'min-height:0']],
     [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
     [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
-    [page_, '.wp-renderer', `.${RAIL}-renderer`],
+    [page_, '.wp-renderer', `.${RAIL}-renderer`], [page_, '.lk-slot', `.${RAIL}-like`],
     [explore, '.concept-credit', `.${RAIL}-concept`, ['margin:var(--space-2)00', 'text-wrap:pretty', 'margin:calc(-1*var(--space-2))0var(--space-4)']],
     [page_, '.wp-rail .concept-credit', `.${RAIL}-concept`, ['max-width:var(--measure)', 'color:var(--mute)', 'font:400var(--fs-label-12)/var(--lh-body)var(--sans)']],
     [chrome, '.dot-card', `.${RAIL}-card`, ['position:relative', 'display:flex', 'flex-direction:column', 'min-width:0', 'overflow:hidden', 'padding:var(--spacing-cardPad)']],
