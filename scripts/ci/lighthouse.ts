@@ -111,7 +111,7 @@ const invoke = (lhArgs: string[]) => (lhBin
   ? (/\.[cm]?js$/i.test(lhBin) ? exec(process.execPath, [lhBin, ...lhArgs]) : exec(lhBin, lhArgs))
   : exec('pnpm', ['dlx', LIGHTHOUSE, ...lhArgs]))
 const ms = (a?: Audit) => (a?.numericValue === undefined ? '-' : `${(a.numericValue / 1000).toFixed(2)} s`)
-/** The LCP element's CSS selector, from the `largest-contentful-paint-element` audit's first node. */
+/** The LCP element's CSS selector: its node in `lcp-breakdown-insight` (Lighthouse 13), else `largest-contentful-paint-element`. */
 const lcpElement = (r: Report): string => {
   const find = (v: unknown): string | undefined => {
     if (!v || typeof v !== 'object') return undefined
@@ -120,7 +120,7 @@ const lcpElement = (r: Report): string => {
     for (const x of Object.values(o)) { const s = find(x); if (s) return s }
     return undefined
   }
-  return find(r.audits['largest-contentful-paint-element']?.details) ?? '-'
+  return find(r.audits['lcp-breakdown-insight']?.details) ?? find(r.audits['largest-contentful-paint-element']?.details) ?? '-'
 }
 /** The consent bar (src/site/analytics/banner.ts) must never be the page's largest paint (#757). */
 const inConsent = (sel: string) => /(^|[\s>.])consent\b/.test(sel)
