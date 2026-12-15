@@ -1,0 +1,124 @@
+/**
+ * The `input` slice of scripts/site/perf-compare.ts (#768): how long a tap or a key waits while ALL and a category
+ * page do their background work, at phone size (390 × 844, touch, `mobile: true`).
+ *
+ *   cat.load.taps   /dashboards/ (61 cards, the largest category) from a first visit: a tap every 150 ms on the page's
+ *                   blurb while the rows come in batches (`useRowLimit`) and the near cards take their first draws
+ *                   (`firstDraw.ts`), until the rows are all built and no long task ended in the last second
+ *   all.load.taps   the same on ALL (`/`): its first page is 12 cards on a phone, so this is the first draws alone
+ *   all.search.keys ALL, settled, then the search box: "clock" a key every 220 ms (each past the 180 ms the filter
+ *                   waits, so each key lands after a filter), 5 backspaces, then "ring", with pauses between
+ *
+ * Per scenario, over its window: `worst_delay_ms` and `median_delay_ms` (from an input's own timestamp to the page's
+ * first listener for it, a capture listener on window: the time it waited for the main thread), `inputs_in_long_tasks`
+ * (inputs whose timestamp falls inside a long task, one over 50 ms), `worst_event_ms` (the longest Event Timing
+ * duration of those interactions, input to the next paint, what INP counts; 16 means 16 or less), and the window's
+ * long tasks and blocking time. `rows_done_ms`: from navigation to every slot holding its row.
+ */
+import { sleep, type Page } from '../../lib/cdp'
+import { blocking, tasksIn } from './page'
+import type { Report } from './report'
+
+/** The phone the slice runs at. */
+export const PHONE = { w: 390, h: 844 }
+
+/** In the page, after `INIT`: every pointerdown and keydown as [type, timeStamp, wait], and when the rows are all built. */
+export const INPUT_INIT = String.raw`(() => {
+  const P = window.__pc
+  if (!P || P.inp) return
+  const I = P.inp = { at: [], rowsDone: null }
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, e => { I.at.push([t, e.timeStamp, performance.now() - e.timeStamp]) }, { capture: true })
+  const full = () => { const s = document.querySelectorAll('.browse-item'); return s.length > 0 && document.querySelectorAll('.browse-item .dot-card-row-open').length === s.length }
+  const mo = new MutationObserver(() => { if (I.rowsDone === null && full()) { I.rowsDone = performance.now(); mo.disconnect() } })
+  mo.observe(document, { childList: true, subtree: true })
+})()`
+
+export interface InputCtx {
+  /** A first-visit phone page at `rate` with `INIT` and `INPUT_INIT`. */
+  phone: (rate: number) => Promise<Page>
+  /** The side's site root, `…/`. */
+  base: () => string
+  report: () => Report
+  settle: (p: Page, rate: number) => Promise<void>
+  errorsOf: (p: Page) => void
+}
+
+interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null }
+const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone })`)
+const now = (p: Page) => p.js<number>('performance.now()')
+
+function record(report: Report, scenario: string, rate: number, w: Log, from: number, to: number) {
+  const ins = w.at.filter(([, t]) => t >= from && t <= to)
+  const waits = ins.map(([, , d]) => d).sort((a, b) => a - b)
+  const inLong = ins.filter(([, t]) => w.lt.some(([s, d]) => d > 50 && t >= s && t < s + d)).length
+  const ev = w.ev.filter(e => e[3] && e[1] >= from && e[1] <= to).map(e => e[2])
+  const lt = tasksIn(w.lt, from, to)
+  report.add(scenario, 'inputs', rate, ins.length, 'count', 'higher')
+  report.add(scenario, 'worst_delay_ms', rate, waits.length ? waits[waits.length - 1] : null)
+  report.add(scenario, 'median_delay_ms', rate, waits.length ? waits[Math.floor(waits.length / 2)] : null)
+  report.add(scenario, 'inputs_in_long_tasks', rate, ins.length ? inLong : null, 'count')
+  report.add(scenario, 'worst_event_ms', rate, ins.length ? Math.max(16, ...ev) : null)
+  report.add(scenario, 'long_tasks', rate, lt.length, 'count')
+  report.add(scenario, 'blocking_ms', rate, blocking(lt))
+}
+
+/** From navigation: a tap every 150 ms on the blurb until the rows are built and the page is quiet (2 s at least). */
+async function loadTaps(ctx: InputCtx, rate: number, scenario: string, path: string) {
+  const p = await ctx.phone(rate), report = ctx.report()
+  try {
+    await p.cdp('Page.navigate', { url: ctx.base() + path.replace(/^\//, '') })
+    if (!await p.waitFor(`!!document.querySelector('.browse .board-blurb')`, 30_000 * rate)) { report.notes.push(`${scenario} @${rate}×: no blurb to tap`); return }
+    const at = await p.js<{ x: number; y: number }>(`(() => { const r = document.querySelector('.browse .board-blurb').getBoundingClientRect(); return { x: Math.round(Math.min(innerWidth - 20, r.left + 40)), y: Math.round(Math.max(10, Math.min(innerHeight - 10, r.top + r.height / 2))) } })()`)
+    const from = await now(p), t0 = performance.now(), max = 4000 + 3000 * (rate - 1)
+    for (let n = 0; performance.now() - t0 < max; n++) {
+      if (performance.now() - t0 >= 2000 && n % 4 === 0 && await p.js<boolean>(`__pc.inp.rowsDone !== null && __pc.quietFor(1000)`)) break
+      const next = t0 + n * 150
+      await sleep(Math.max(0, next - performance.now()))
+      await p.tap(at.x, at.y)
+    }
+    await sleep(300)
+    const w = await grab(p), to = await now(p)
+    record(report, scenario, rate, w, from, to)
+    report.add(scenario, 'rows_done_ms', rate, w.rowsDone)
+    report.flag(scenario, 'rows_done_in_window', rate, w.rowsDone !== null && w.rowsDone <= to)
+    ctx.errorsOf(p)
+  } finally { await p.close() }
+}
+
+const KEYS: (string | number)[] = [...'clock', 700, ...Array(5).fill('Backspace'), 700, ...'ring', 1000]
+
+/** ALL settled, then keys in the search box at a steady 220 ms, with the pauses in `KEYS`. */
+async function searchKeys(ctx: InputCtx, rate: number) {
+  const p = await ctx.phone(rate), report = ctx.report(), scenario = 'all.search.keys'
+  try {
+    await p.cdp('Page.navigate', { url: ctx.base() })
+    if (!await p.waitFor(`!!document.querySelector('.browse-field--q input')`, 30_000 * rate)) { report.notes.push(`${scenario} @${rate}×: no search box`); return }
+    await ctx.settle(p, rate)
+    await p.js(`(document.querySelector('.browse-field--q input').focus(), 1)`)
+    await sleep(500)
+    const from = await now(p)
+    let next = performance.now()
+    for (const k of KEYS) {
+      if (typeof k === 'number') { next += k; continue }
+      await sleep(Math.max(0, next - performance.now()))
+      const back = k === 'Backspace', code = back ? 'Backspace' : `Key${k.toUpperCase()}`, vk = back ? 8 : k.toUpperCase().charCodeAt(0)
+      await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, ...(back ? {} : { text: k }) })
+      await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk })
+      next += 220
+    }
+    await sleep(Math.max(0, next - performance.now()))
+    await p.waitFor('__pc.quietFor(500)', 2000 * rate)
+    const w = await grab(p), to = await now(p)
+    record(report, scenario, rate, w, from, to)
+    const st = await p.js<{ q: string; count: string }>(`({ q: document.querySelector('.browse-field--q input').value, count: document.querySelector('.browse-count')?.textContent ?? '' })`)
+    report.flag(scenario, 'typed_ring', rate, st.q === 'ring' && / of /.test(st.count))
+    ctx.errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** One run of the slice at `rate`. */
+export async function input(ctx: InputCtx, rate: number) {
+  await loadTaps(ctx, rate, 'cat.load.taps', '/dashboards/')
+  await loadTaps(ctx, rate, 'all.load.taps', '/')
+  await searchKeys(ctx, rate)
+}
