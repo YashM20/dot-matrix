@@ -32,8 +32,7 @@ import { onTiltChange, requestTilt, setTiltOn, tiltOn, tiltState } from '../../s
 import { onPondMemory, pondMemoryOn, setPondMemory } from '../../site/pondMemory'
 import { copyLink, shareLink } from '../copyLink'
 import { CardSizeControl, ThemeControls } from '../theme/ThemePicker'
-import { themePopover } from '../theme/themePopover'
-import { TEST_HOOKS } from '../../lib/testHooks'
+import { ThemeWarmUp } from '../theme/ThemeWarmUp'
 import { flag } from '../../site/flags'
 import { useFlag } from '../../site/useFlag'
 import { track } from '../../site/analytics'
@@ -242,11 +241,6 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
   useTrackEvents(board)
   // the header's dotted pills: their ring code loads with this layer, not on first load (src/components/dotRing.ts)
   useEffect(ringHeader, [])
-  // the header's THEME popover: its module is already here (ThemeControls), so its slot fills with no fetch and a first
-  // click renders it on the click's own frame (#753); probes read `__themePopoverReady`
-  useEffect(() => {
-    void prefetching(themePopover.warm).then(() => { if (TEST_HOOKS) (globalThis as { __themePopoverReady?: boolean }).__themePopoverReady = true }, () => {})
-  }, [])
 
   // the layer itself mounts once the page is idle: stagger palette chunk, sliced palette index, help sheet chunk and
   // shell chunk across separate idle callbacks so evaluation never piles into a long task at 4x CPU; intent warms sooner (#683).
@@ -479,6 +473,7 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
     {fpsHud && <FpsHud />}
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
     <QuickPanels api={api} />
+    <ThemeWarmUp />
     {shell && <Shell api={api} onClose={() => setShell(false)} />}
     {wall && <WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} />}
     {boss && <Modal className="pal-boss" aria-label="Boss fight: Level 07, the queen" onClose={() => setBoss(false)}>
