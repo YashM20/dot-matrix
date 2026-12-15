@@ -32,6 +32,7 @@ import { onTiltChange, requestTilt, setTiltOn, tiltOn, tiltState } from '../../s
 import { onPondMemory, pondMemoryOn, setPondMemory } from '../../site/pondMemory'
 import { copyLink, shareLink } from '../copyLink'
 import { CardSizeControl, ThemeControls } from '../theme/ThemePicker'
+import { ThemeWarmUp } from '../theme/ThemeWarmUp'
 import { flag } from '../../site/flags'
 import { useFlag } from '../../site/useFlag'
 import { track } from '../../site/analytics'
@@ -473,6 +474,7 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
     {fpsHud && <FpsHud />}
     <div className="pal-toast" role="status" aria-live="polite">{note && <span key={note.id}>{note.text}</span>}</div>
     <QuickPanels api={api} />
+    <ThemeWarmUp />
     {shell && <Shell api={api} onClose={() => setShell(false)} />}
     {wall && <WallpaperMaker key={wall.id} start={wall} onClose={() => setWall(null)} />}
     {boss && <Modal className="pal-boss" aria-label="Boss fight: Level 07, the queen" onClose={() => setBoss(false)}>

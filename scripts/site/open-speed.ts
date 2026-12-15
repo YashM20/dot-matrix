@@ -6,7 +6,8 @@
  *  - ALL, a card, NEXT, then the back pill: still back on ALL.
  * It also times each top-bar panel and a card open, from the press to the first frame that shows the panel, cold and
  * warm. The command menu and help hold the #683 budget (DOM work under 10 ms at 1x, 16 ms at 4x, the first frame
- * within one display frame of that, no long task over 50 ms); the other panels are logged only.
+ * within one display frame of that, no long task over 50 ms); the other panels are logged only. The THEME popover's
+ * slot is filled by the command layer before any press, so a first click renders it on its own frame (#753).
  *
  *   pnpm exec tsx scripts/site/open-speed.ts [baseUrl]
  * Needs the built site behind <baseUrl> (CI's preview, or `vite preview`). Chrome: $CHROME or the usual paths.
@@ -181,6 +182,8 @@ try {
       const limitMs = rate === 1 ? 10 : 16
       await p.cdp('Page.navigate', { url: `${base}${path}` })
       await p.waitFor(readyExpr, 30000)
+      // nothing has pointed at THEME yet: only the command layer can have filled its popover's slot (#753)
+      assert(`open-speed: ${pageLabel} ${rate}× the THEME popover is ready before any press`, await p.waitFor('window.__themePopoverReady === true', 15000))
       await sleep(2000)
       await p.cdp('Emulation.setCPUThrottlingRate', { rate })
       for (const [name, btn, ready, visible] of TOPBAR_PANELS) {

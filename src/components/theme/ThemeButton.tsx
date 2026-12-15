@@ -1,13 +1,10 @@
 import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { warmComponent } from '../../hooks/warmComponent'
 import { ChevronDownIcon } from '../icons'
 import { BusyDots, useSwitching } from './SwitchBusy'
+import { themePopover } from './themePopover'
 
-// the popover's content is its own chunk: warmed on pointerenter / focus / pointerdown; cached directly so the first
-// open renders synchronously without tripping React 19's 300 ms Suspense fallback throttle (#683)
-const themePop = warmComponent(() => import('./ThemePicker').then(m => m.ThemePopover))
-const ThemePopover = themePop.Component
-const load = themePop.prefetch
+const ThemePopover = themePopover.Component
+const load = themePopover.prefetch
 
 /**
  * The header's THEME button, next to DISPLAY ▾ (docs/LAYOUT-THEME-PLAN.md §4 Picker): its dot is the current
