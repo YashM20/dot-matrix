@@ -13,6 +13,7 @@ import { boardIds, boardLabel, cachedBoard, loadBoard, resolveCardId, type Board
 import { catalog } from '../../widgets/catalog'
 import { categoryById } from '../../widgets/categories'
 import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
+import { cardFact } from '../../widgets/facts'
 import { creditsOf, type WidgetPreset } from '../../widgets/types'
 import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, type WidgetRoute } from '../../site/routes'
 import { setNoIndex, setPageMeta } from '../../site/meta'
@@ -83,7 +84,7 @@ type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' 
 function buildState(w: ResolvedWidget, b: BoardDef): State {
   const items = b.items.filter((p, i) => b.items.findIndex(q => q.id === p.id) === i), preset = items.find(p => p.id === w.slug)
   if (!preset) return { status: 'missing' }
-  const built = builtFacts(w.slug)
+  const built = builtFacts(w.slug) ?? cardFact(w.slug)
   const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, built?.facts ?? UNSAMPLED)
   const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
   return { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: !built ? 'now' : built.follows ? 'table' : undefined }

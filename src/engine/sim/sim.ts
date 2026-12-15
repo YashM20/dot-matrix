@@ -131,6 +131,14 @@ export function simView(sim: Sim, t: number): Float32Array {
   const n = simStep(sim, t)
   let oldest = sim.views[0]
   for (const v of sim.views) { if (v.n === n) return v.grid; if (v.n < oldest.n) oldest = v }
+  // reading an existing checkpoint (e.g. a pure draw at t = 0 while live frames are ahead) keeps `sim.head` in place (#765)
+  const cp = sim.checkpoints.get(n)
+  if (cp) {
+    sim.checkpoints.delete(n); sim.checkpoints.set(n, cp)
+    sim.lag = 0
+    oldest.grid.set(cp); oldest.n = n
+    return oldest.grid
+  }
   const g = simAtStep(sim, n)
   // a lagging sim is not at n yet: hand out the state but do not memoise it under n
   oldest.grid.set(g); oldest.n = sim.lag ? -1 : n

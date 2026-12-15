@@ -171,9 +171,15 @@ function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {
   return true
 }
 
-/** Does the card's first frame carry GPU passes? (A throwing frame: no.) Whether this browser can draw them is asked once the renderer loaded. */
+const gpuCache = new WeakMap<object, boolean>()
+/** Does the card's first frame carry GPU passes? (A throwing frame: no.) Cached per layers function so opening a card from a board skips re-running `layers(t = 0)` (#765). */
 function gpuLayers(layers: (ctx: WidgetContext) => Layer[], data: Record<string, number>, grid: WidgetContext['grid']): boolean {
-  try { return hasGPULayers(layers({ t: 0, frame: 0, data, grid, pure: true })) } catch { return false }
+  const hit = gpuCache.get(layers)
+  if (hit !== undefined) return hit
+  let has = false
+  try { has = hasGPULayers(layers({ t: 0, frame: 0, data, grid, pure: true })) } catch { /* throwing frame: no GPU passes */ }
+  gpuCache.set(layers, has)
+  return has
 }
 
 /** Short-lived animation drawn over the sampled frame: the entrance, a change dissolve from the previous frame, or the exit (held blank at the end). */
