@@ -13,7 +13,10 @@
  * before the pointer moves until 1 s after the result shows, raw and gzipped (the probe server sends them raw).
  *
  * Slices (`--only`, one per CI shard so each stays in its time box):
- *   menus   (a) the command palette and (b) the help sheet from the top bar, cold (first open) and warm (second)
+ *   menus   (a) the command palette and (b) the help sheet from the top bar, cold (first open) and warm (second); the
+ *           palette also until its full list and glass (its blur) show, and both the frame rate for 1 s after
+ *   menus-all, menus-card  (a2) THEME, DISPLAY and a card's MORE, cold and warm: on ALL (menus-all); MORE on a card's
+ *           page and THEME and DISPLAY on /components/ (menus-card), as a card's page has no top bar on desktop
  *   open    (c) a card's page from its board: a light card (ui-toggle on /components/), a heavy one (pond-murmur on /pond/)
  *   back    (d) from ALL (/?tag=clock, scrolled), open a card, then the page's back control: time until a list shows,
  *           and whether it is ALL, with its tab, filter and scroll
@@ -36,7 +39,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { sideOf, writeAb, type Side } from './perf-compare/ab'
-import { BACK_BTN, blocking, CARD_DRAWN, cls, HELP_BTN, HELP_OPEN, INIT, LIST_SHOWN, openLink, PALETTE_BTN, PALETTE_OPEN, tasksIn } from './perf-compare/page'
+import { BACK_BTN, blocking, CARD_DRAWN, CARD_MORE_BTN, CARD_MORE_OPEN, cls, DISPLAY_BTN, DISPLAY_OPEN, HELP_BTN, HELP_OPEN, INIT, LIST_SHOWN, openLink, PALETTE_BTN, PALETTE_FULL, PALETTE_OPEN,
+  ROW_MORE_BTN, ROW_MORE_OPEN, tasksIn, THEME_BTN, THEME_OPEN } from './perf-compare/page'
 import { Report } from './perf-compare/report'
 
 const argv = process.argv.slice(2)
@@ -46,7 +50,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 /** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
-const SLICES = ['menus', 'open', 'back', 'scroll', 'blog', 'frames', 'load-a', 'load-b'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'load-a', 'load-b'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -115,33 +119,48 @@ async function center(p: Page, sel: string) {
   })()`)
 }
 
-interface Shown { ms: number | null; readyMs: number | null; eventMs: number | null; longTasks: number; longTasksAfter: number; kb: { raw: number; gz: number }; worker: boolean }
+interface Shown {
+  ms: number | null; fullMs: number | null; readyMs: number | null; eventMs: number | null; longTasks: number; longTasksAfter: number
+  fps: number | null; longestMs: number | null; kb: { raw: number; gz: number }; worker: boolean
+}
+/** `rest`: how long the pointer rests on the button before the press (0 for a menu that opens on hover intent, so the
+ * time is the click's); `then`: a second, later state to time too (`__pc.arm`). */
+interface PressOpts { rest?: number; then?: string }
 /** Press `sel` like a visitor and time it until `cond` shows (see the header). */
-async function press(p: Page, scripts: { url: string; at: number; bytes: number }[], sel: string, cond: string, rate: number): Promise<Shown | null> {
+async function press(p: Page, scripts: { url: string; at: number; bytes: number }[], sel: string, cond: string, rate: number, o: PressOpts = {}): Promise<Shown | null> {
   const from = performance.now()
   await p.mouse('mouseMoved', 4, H - 4, 0)
   await sleep(50)
   const at = await center(p, sel)
   if (!at) { report.notes.push(`no ${sel} on ${await p.js('location.pathname')}`); return null }
-  await p.js(`__pc.arm(${cond}, ${15_000 * rate})`)
+  await p.js(`__pc.arm(${cond}, ${15_000 * rate}${o.then ? `, ${o.then}` : ''})`)
   await p.mouse('mouseMoved', at.x, at.y, 0)
-  await sleep(100)
+  if (o.rest ?? 100) await sleep(o.rest ?? 100)
   await p.mouse('mousePressed', at.x, at.y, 1)
   await p.mouse('mouseReleased', at.x, at.y, 0)
   await p.waitFor('__pc.S.done', 16_000 * rate)
   await sleep(1000)
+  await p.waitFor('__pc.S.recDone', 3000)
   return p.js<Shown>(`(() => {
     const S = __pc.S, ok = S.frame !== null && S.t0 !== null, end = ok ? S.frame : performance.now()
+    const ts = S.ts, gaps = ts.slice(1).map((t, i) => t - ts[i]), span = ts.length > 1 ? ts[ts.length - 1] - ts[0] : 0
     const ev = __pc.ev.filter(e => e[3] && e[1] >= S.t0 - 1).map(e => e[2])
     const lt = __pc.lt.filter(([s, d]) => s + d > S.t0 && s < end).length
     const after = __pc.lt.filter(([s, d]) => s + d > end && s < end + 1000).length
-    return { ms: ok ? S.frame - S.t0 : null, readyMs: S.ready !== null ? S.ready - S.t0 : null, eventMs: ev.length ? Math.max(...ev) : null,
+    return { ms: ok ? S.frame - S.t0 : null, fullMs: S.full !== null && S.t0 !== null ? S.full - S.t0 : null,
+      fps: span > 0 ? (gaps.length * 1000) / span : null, longestMs: gaps.length ? Math.max(...gaps) : null, readyMs: S.ready !== null ? S.ready - S.t0 : null, eventMs: ev.length ? Math.max(...ev) : null,
       longTasks: lt, longTasksAfter: after, worker: __pc.worker(document.querySelector('.wp-stage')) }
   })()`).then(s => ({ ...s, kb: jsKB(scripts, from) }))
 }
 
-function addShown(scenario: string, rate: number, s: Shown | null) {
+/** `full`: the time to the later state too; `frames`: the frame rate and longest frame over the 1 s after it shows. */
+function addShown(scenario: string, rate: number, s: Shown | null, o: { full?: boolean; frames?: boolean } = {}) {
   report.add(scenario, 'frame_ms', rate, s?.ms ?? null)
+  if (o.full) report.add(scenario, 'full_ms', rate, s?.fullMs ?? null)
+  if (o.frames) {
+    report.add(scenario, 'fps_after_1s', rate, s?.fps ?? null, 'fps', 'higher')
+    report.add(scenario, 'longest_frame_after_ms', rate, s?.longestMs ?? null)
+  }
   // Event Timing reports nothing under 16 ms: no entry means at most 16
   report.add(scenario, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
   report.add(scenario, 'long_tasks', rate, s ? s.longTasks : null, 'count')
@@ -158,18 +177,36 @@ async function closeDialog(p: Page, open: string) {
   await p.waitFor('__pc.quietFor(500)', 4000)
 }
 
-/** (a), (b): cold then warm, each on its own fresh page. */
+interface Menu { name: string; path: string; ready?: string; btn: string; open: string; then?: string; rest?: number }
+/** One menu cold then warm, on its own fresh page. */
+async function menu(rate: number, m: Menu) {
+  const { p, scripts } = await fresh(rate)
+  try {
+    await load(p, m.path, `${m.ready ? `${m.ready} && ` : ''}!!document.querySelector(${q(m.btn)})`, rate)
+    const o = { rest: m.rest, then: m.then }, shown = { full: !!m.then, frames: true }
+    addShown(`${m.name}.cold`, rate, await press(p, scripts, m.btn, m.open, rate, o), shown)
+    await closeDialog(p, m.open)
+    addShown(`${m.name}.warm`, rate, await press(p, scripts, m.btn, m.open, rate, o), shown)
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (a), (b) */
 async function menus(rate: number) {
-  for (const [name, btn, open] of [['palette', PALETTE_BTN, PALETTE_OPEN], ['help', HELP_BTN, HELP_OPEN]] as const) {
-    const { p, scripts } = await fresh(rate)
-    try {
-      await load(p, '/', `!!document.querySelector(${q(btn)})`, rate)
-      addShown(`${name}.cold`, rate, await press(p, scripts, btn, open, rate))
-      await closeDialog(p, open)
-      addShown(`${name}.warm`, rate, await press(p, scripts, btn, open, rate))
-      errorsOf(p)
-    } finally { await p.close() }
-  }
+  await menu(rate, { name: 'palette', path: '/', btn: PALETTE_BTN, open: PALETTE_OPEN, then: PALETTE_FULL })
+  await menu(rate, { name: 'help', path: '/', btn: HELP_BTN, open: HELP_OPEN })
+}
+
+/** (a2): THEME and DISPLAY open on 100 ms of hover too, so their press comes with no rest */
+const BAR = (name: string, path: string): Menu[] => [
+  { name: `theme.${name}`, path, btn: THEME_BTN, open: THEME_OPEN, rest: 0 },
+  { name: `display.${name}`, path, btn: DISPLAY_BTN, open: DISPLAY_OPEN, rest: 0 },
+]
+async function menusAll(rate: number) {
+  for (const m of [...BAR('all', '/'), { name: 'more.all', path: '/', ready: `!!document.querySelector('.browse-count')`, btn: ROW_MORE_BTN, open: ROW_MORE_OPEN }]) await menu(rate, m)
+}
+async function menusCard(rate: number) {
+  for (const m of [...BAR('board', '/components/'), { name: 'more.card', path: '/widget/timer/', ready: `(${CARD_DRAWN})()`, btn: CARD_MORE_BTN, open: CARD_MORE_OPEN }]) await menu(rate, m)
 }
 
 /** (c): a card's page from its board, until the card's first drawn frame. */
@@ -325,7 +362,7 @@ function errorsOf(p: Page) {
 }
 
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
-  menus, open, back, scroll, blog,
+  menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }

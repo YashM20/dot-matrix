@@ -9,7 +9,9 @@
  *   `__pcWorker`: its draws are out of reach here, and the probe reports it instead of a time.
  * - Frames: `requestAnimationFrame` is wrapped so the frame-time scenario can sum the page's own rAF callback time per
  *   frame (`P.work`); the probe's own loops use the unwrapped one (`P.raf`) and add nothing to it.
- * - `P.arm(cond)`: after the next pointerdown, the first time `cond()` holds, then the end of the frame that shows it.
+ * - `P.arm(cond, timeoutMs, then?)`: after the next pointerdown, the first time `cond()` holds, then the end of the
+ *   frame that shows it; with `then`, the same again for `then()` (a panel that fills in after its first frame, as the
+ *   palette's full list and its glass do). After the last of them, the page's frame times for 1 s (`S.ts`).
  */
 
 export const INIT = String.raw`(() => {
@@ -48,19 +50,28 @@ export const INIT = String.raw`(() => {
     const post = () => { const ch = new MessageChannel(); ch.port1.onmessage = () => fn(performance.now()); ch.port2.postMessage(0) }
     if (P.inRaf) post(); else raf(post)
   }
-  P.arm = (cond, timeoutMs) => {
-    const S = P.S = { t0: null, ready: null, frame: null, done: false, timedOut: false }
+  P.arm = (cond, timeoutMs, then) => {
+    const S = P.S = { t0: null, ready: null, frame: null, full: null, done: false, timedOut: false, ts: [], recDone: false }
+    let wait = false
+    const holds = f => { try { return !!f() } catch (e) { return false } }
     const check = () => {
-      if (S.done || S.ready !== null || S.t0 === null) return
-      let ok = false
-      try { ok = !!cond() } catch (e) {}
-      if (!ok) return
-      S.ready = performance.now()
-      P.afterPaint(t => { S.frame = t; stop() })
+      if (S.done || wait || S.t0 === null) return
+      if (S.ready === null) {
+        if (!holds(cond)) return
+        S.ready = performance.now(); wait = true
+        // already full on its first frame (a warm open): one frame for both
+        const both = !!then && holds(then)
+        P.afterPaint(t => { S.frame = t; wait = false; if (both) S.full = t; if (!then || both) stop(); else check() })
+      } else if (then && S.frame !== null && holds(then)) {
+        wait = true
+        P.afterPaint(t => { S.full = t; stop() })
+      }
     }
+    // the frames after it shows: each frame's start for 1 s, on the unwrapped rAF
+    const rec = () => { const f = t => { S.ts.push(t); if (t - S.ts[0] < 1000) raf(f); else S.recDone = true }; raf(f) }
     const mo = new MutationObserver(check)
     const iv = setInterval(check, 50)
-    const stop = () => { S.done = true; mo.disconnect(); clearInterval(iv); P.pokes.delete(check) }
+    const stop = () => { const was = S.done; S.done = true; mo.disconnect(); clearInterval(iv); P.pokes.delete(check); if (!was && !S.timedOut) rec(); else S.recDone = true }
     mo.observe(document, { childList: true, subtree: true, attributes: true })
     P.pokes.add(check)
     addEventListener('pointerdown', e => { S.t0 = e.timeStamp || performance.now(); check(); setTimeout(() => { if (!S.done) { S.timedOut = true; stop() } }, timeoutMs) }, { capture: true, once: true })
@@ -90,6 +101,20 @@ export const HELP_OPEN = `() => !!document.querySelector('dialog.help-sheet[open
 export const PALETTE_BTN = '.pal-dock:not(.dock-ghost) button[aria-keyshortcuts^="Meta+K"]'
 export const HELP_BTN = '.pal-dock:not(.dock-ghost) .dock-help'
 export const BACK_BTN = '.wp-top a.pill-btn'
+/** The palette with its full list and its glass (the blur), which come the frame after its first (#683). */
+export const PALETTE_FULL = `() => !!document.querySelector('dialog.pal-backdrop[open] .pal.pal--glass .pal-item')`
+/** The top bar's THEME and DISPLAY (on ALL and the boards; a card's page has no top bar on desktop). */
+export const THEME_BTN = '.topbar .theme-switch > .theme-menu-btn'
+export const THEME_OPEN = `() => !!document.querySelector('.topbar dialog.theme-pop[open] button')`
+export const DISPLAY_BTN = '.topbar .skin-switch > .skin-menu-btn'
+/** A card's MORE: on a card row (ALL, a board) and on the card's own page. */
+export const ROW_MORE_BTN = '.dot-card-row-more'
+export const CARD_MORE_BTN = '.wp-more-btn'
+/** A menu button's menu, shown: its items are in and it is no longer held see-through for its placement (#598). */
+export const menuShown = (sel: string) => `() => { const m = document.querySelector(${JSON.stringify(sel)}); return !!m && !!m.querySelector('[role^="menuitem"]') && getComputedStyle(m).opacity !== '0' }`
+export const DISPLAY_OPEN = menuShown('.topbar .skin-menu')
+export const ROW_MORE_OPEN = menuShown('.dot-card-menu')
+export const CARD_MORE_OPEN = menuShown('.wp-more')
 /** A card's open link on a board or on ALL. */
 export const openLink = (id: string) => `a.dot-card-row-open[href*="/${id}/"]`
 

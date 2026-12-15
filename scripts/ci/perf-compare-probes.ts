@@ -6,7 +6,7 @@
 import type { Probe } from './probe-list'
 
 const SLICES: [slice: string, secs: number][] = [
-  ['menus', 270], ['open', 270], ['back', 230], ['scroll', 280], ['blog', 150], ['frames', 250], ['load-a', 260], ['load-b', 260],
+  ['menus', 270], ['menus-all', 330], ['menus-card', 300], ['open', 270], ['back', 230], ['scroll', 280], ['blog', 150], ['frames', 250], ['load-a', 260], ['load-b', 260],
 ]
 
 export const PERF_COMPARE: Probe[] = SLICES.map(([slice, secs]) => ({
