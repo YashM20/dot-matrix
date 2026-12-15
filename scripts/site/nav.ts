@@ -16,14 +16,16 @@
  *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, a second page
  *    shown by SHOW MORE (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then
  *    the card's `‹ ALL` pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, open
- *    tab, ALL chip and cards listed, and the same scroll (±40 px).
+ *    tab, ALL chip and cards listed, and the same scroll (±40 px). Every card page opened far down checks its card is
+ *    on screen too (#767).
  *  - `cat-*@<width>` (1280 and 390, #724): from ALL, ArrowRight moves focus to the first category without opening it
  *    (`cat-arrow`) and Enter opens its page (`cat-open`); the page shows that category's boards as chips and as headed
  *    sections (`cat-chips`); Enter on a chip opens that board with its category still the open tab (`cat-sub`), Back
  *    returns to the category (`cat-sub-back`); a card opened far down (`cat-card`) comes back by the pill or Back to
  *    the category at the same scroll (`cat-back:<how>`).
  *  - `top-*@390` (#707, touch): an in-app move to a new place starts at the top. A card tapped open from far down ALL
- *    (`top-card`), a board opened from a row's board link far down ALL (`top-board`), and from a card page scrolled to
+ *    (`top-card`), a board opened from a row's board link far down ALL (`top-board`), a card tapped open far down the
+ *    longest board (`top-board-card`, #767) and Back to that board's scroll (`back-board-card`), and from a card page scrolled to
  *    its links, its MATRIX link (`top-home`, a new ALL entry) and its category link (`top-category`).
  *  - `back-time:<width>` (1280 and 390, #707): the time from the back pill's press to ALL on screen with no
  *    transition over it, at 1x and 4x CPU, the median of three (a report), and `back-swap:<width>`: Back to ALL swaps
@@ -34,7 +36,7 @@
  * `npx tsx scripts/site/nav.ts [baseUrl] [--only routes,history,sheets,tabs,back-all,categories,top,back-time]`. Chrome: $CHROME or the usual paths.
  */
 import { readFileSync } from 'node:fs'
-import { boardIds } from '../../src/widgets/manifest'
+import { boardIds, liveBoards } from '../../src/widgets/manifest'
 import { categories } from '../../src/widgets/categories'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
@@ -277,8 +279,8 @@ async function backAll(p: Page, W: number) {
     const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)
     if (!slug || was.y < 600) { check(`back-all:${id}`, false, `nothing to open far down (scrollY ${was.y}, slot ${slug || 'none'})`); continue }
     await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
-    const opened = await settle(p)
-    check(`card-top:${id}`, opened === `widget:${slug}` && await p.js<number>('Math.round(scrollY)') <= 8, `${opened || 'nothing'} at scrollY ${await p.js<number>('Math.round(scrollY)')}; want widget:${slug} at the top`)
+    const opened = await settle(p), top = await cardAtTop(p)
+    check(`card-top:${id}`, opened === `widget:${slug}` && top.ok, `${opened || 'nothing'} at ${top.said}; want widget:${slug} at the top`)
     if (how === 'pill') await press(p, '.wp-top a[href="/"]'); else await step(p, -1)
     const v = await settle(p)
     await sleep(1500) // ALL's cards mount; the scroll hold settles
@@ -302,7 +304,14 @@ async function farDownAll(p: Page) {
   return { y, slug }
 }
 
-/** #707: an in-app move to a new place starts at the top (touch, 390). */
+/** The card page's card: its top on screen, in the first screen (#767). */
+const CARD_SEEN = `(() => { const r = document.querySelector('.wp-stage')?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.top < innerHeight * .75 })()`
+/** A card page, once it has settled: at the top with its card on screen (#767). */
+const cardAtTop = async (p: Page) => { const y = await settledY(p), seen = await p.js<boolean>(CARD_SEEN); return { y, seen, ok: y <= 8 && seen, said: `scrollY ${y}${seen ? '' : ', card off screen'}` } }
+/** The board with the most cards (not a live one), for a card opened far down a board. */
+const LONG_BOARD = (() => { const n = new Map<string, number>(); for (const r of ORDERED) if (!liveBoards.includes(r.board)) n.set(r.board, (n.get(r.board) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0][0] })()
+
+/** #707, #767: an in-app move to a new place starts at the top (touch, 390). */
 async function startsAtTop(p: Page, W: number) {
   console.log(`\nA new place starts at the top (${W}, touch)`)
   // a card tapped open from far down ALL
@@ -310,8 +319,24 @@ async function startsAtTop(p: Page, W: number) {
   if (!at.slug || at.y < 600) check(`top-card@${W}`, false, `nothing to open far down (scrollY ${at.y}, slot ${at.slug || 'none'})`)
   else {
     await tap(p, `.browse-item[data-slot="${at.slug}"] .dot-card-row-open`)
-    const v = await settle(p), y = await settledY(p)
-    check(`top-card@${W}`, v === `widget:${at.slug}` && y <= 8, `${v || 'nothing'} at scrollY ${y}, opened from ALL at ${at.y}; want widget:${at.slug} at the top`)
+    const v = await settle(p), top = await cardAtTop(p)
+    check(`top-card@${W}`, v === `widget:${at.slug}` && top.ok, `${v || 'nothing'} at ${top.said}, opened from ALL at ${at.y}; want widget:${at.slug} at the top`)
+  }
+  // a card tapped open far down a board (its OPEN goes through the card's own actions, not ALL's), then Back to the
+  // board where it was left (#767)
+  await p.cdp('Page.navigate', { url: `${base}${LONG_BOARD}/` })
+  await settle(p); await sleep(1200)
+  await p.js('window.scrollTo({ top: Math.min(2400, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
+  const by = await p.js<number>('Math.round(scrollY)')
+  const card = await p.js<string>(`[...document.querySelectorAll('.board-grid .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 160 })?.getAttribute('href')?.split('/')[2] ?? ''`)
+  if (!card || by < 600) check(`top-board-card@${W}`, false, `nothing to open far down ${LONG_BOARD} (scrollY ${by}, card ${card || 'none'})`)
+  else {
+    await tap(p, `.board-grid .dot-card-row-open[href="/widget/${card}/"]`)
+    const v = await settle(p), top = await cardAtTop(p)
+    check(`top-board-card@${W}`, v === `widget:${card}` && top.ok, `${v || 'nothing'} at ${top.said}, opened from ${LONG_BOARD} at ${by}; want widget:${card} at the top`)
+    await step(p, -1)
+    const back = await settle(p), y = await settledY(p)
+    check(`back-board-card@${W}`, back === `EXPLORE:${LONG_BOARD}` && Math.abs(y - by) <= 40, `${back || 'nothing'} at scrollY ${y}, left at ${by}`)
   }
   // a board from a row's board link far down ALL
   at = await farDownAll(p)
@@ -413,8 +438,8 @@ async function categoryPath(p: Page, W: number) {
     const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)
     if (!slug || y < 400) { check(`cat-card:${how}@${W}`, false, `nothing to open far down (scrollY ${y}, slot ${slug || 'none'})`); continue }
     await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
-    const opened = await settle(p)
-    check(`cat-card:${how}@${W}`, opened === `widget:${slug}`, `${opened || 'nothing'}; want widget:${slug}`)
+    const opened = await settle(p), top = await cardAtTop(p)
+    check(`cat-card:${how}@${W}`, opened === `widget:${slug}` && top.ok, `${opened || 'nothing'} at ${top.said}, opened at ${y}; want widget:${slug} at the top`)
     if (how === 'pill') await press(p, `.wp-top a[href="${url}"]`); else await step(p, -1)
     const back = await settle(p)
     await sleep(1500)
