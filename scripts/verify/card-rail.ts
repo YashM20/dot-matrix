@@ -3,7 +3,7 @@
  * the words the page draws in its rail (eyebrow, blurb, the like row's place, credits, the concept credit as ConceptCredit.tsx sets it),
  * a dark inset's dark frame (#641), the dot name's height as DotName wraps it, the rules it mirrors still match the
  * page's CSS, the app removes the same class it is built with, and `inject` puts it after the root (outside what
- * `createRoot` clears), once on a rerun.
+ * `createRoot` clears), once on a rerun, and the card page holds its first draw until the copy's words have painted (#764).
  * Where the boxes land in a browser is not checked here: Lighthouse's LCP element and CLS on a card page show it.
  * On its own: `node_modules/.bin/tsx scripts/verify/card-rail.ts`.
  */
@@ -25,6 +25,7 @@ import { esc } from '../site/seo-html'
 import { flag } from '../../src/site/flags'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
+import { HOLD_MS, RAIL_CLASS, railPainted, railShowing } from '../../src/components/widget/railHold'
 
 // tsx builds src/*.tsx here with the classic JSX runtime, which calls a global React (as in ./board-intros.ts)
 Object.assign(globalThis, { React })
@@ -38,7 +39,7 @@ export function decls(css: string, sel: string): Set<string> {
   return out
 }
 
-export function cardRailChecks(assert: Assert) {
+export async function cardRailChecks(assert: Assert) {
   const index = widgetIndex()
   const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = [], wrongLike: string[] = []
   const likes = flag('likes'), slot = `<div class="${RAIL}-like"></div>`
@@ -92,8 +93,8 @@ export function cardRailChecks(assert: Assert) {
     [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
     [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
     [page_, '.wp-renderer', `.${RAIL}-renderer`], [page_, '.lk-slot', `.${RAIL}-like`],
-    [explore, '.concept-credit', `.${RAIL}-concept`, ['margin:var(--space-2)00', 'text-wrap:pretty', 'margin:calc(-1*var(--space-2))0var(--space-4)']],
-    [page_, '.wp-rail .concept-credit', `.${RAIL}-concept`, ['max-width:var(--measure)', 'color:var(--mute)', 'font:400var(--fs-label-12)/var(--lh-body)var(--sans)']],
+    [explore, '.concept-credit', `.${RAIL}-concept`, ['margin:var(--space-2)00', 'margin:calc(-1*var(--space-2))0var(--space-4)']],
+    [page_, '.wp-rail .concept-credit', `.${RAIL}-concept`, ['max-width:var(--measure)', 'color:var(--mute)', 'font:400var(--fs-label-12)/var(--lh-body)var(--sans)', 'text-wrap:pretty']],
     [chrome, '.dot-card', `.${RAIL}-card`, ['position:relative', 'display:flex', 'flex-direction:column', 'min-width:0', 'overflow:hidden', 'padding:var(--spacing-cardPad)']],
   ]
   const drift = pairs.flatMap(([css, src, rail, skip = []]) => {
@@ -141,10 +142,43 @@ export function cardRailChecks(assert: Assert) {
   const iCss = earlyOnce.indexOf('rel="stylesheet"'), iFont = earlyOnce.indexOf(preload), iMod = earlyOnce.indexOf('<script type="module"')
   assert('rail: inject places the stylesheet and high-priority font preload before the module script and preloads, idempotently',
     iCss > 0 && iFont > iCss && iMod > iFont && earlyOnce === earlyTwice, `css ${iCss}, font ${iFont}, mod ${iMod}`)
+
+  await railHoldChecks(assert)
+}
+
+/**
+ * The card page's hold (#764): live, the face came in while the page's chunks ran, the page drew its rail before a frame
+ * painted the copy's words, and its own concept credit (the same box) became LCP at the mount. The hold waits for the
+ * copy's face and a painted frame after it, or HOLD_MS, and only while the copy shows.
+ */
+async function railHoldChecks(assert: Assert) {
+  const g = globalThis as Record<string, unknown>, saved = ['document', 'getComputedStyle', 'requestAnimationFrame'].map(k => [k, g[k]] as const)
+  const log: string[] = []
+  const fake = (display: string | null, load: () => Promise<unknown>) => {
+    g.document = { querySelector: (s: string) => (display !== null && s === `.${RAIL_CLASS}` ? { display } : null), fonts: { load: (f: string) => { log.push(`load ${f}`); return load() } } }
+    g.getComputedStyle = (el: { display: string }) => ({ display: el.display })
+    g.requestAnimationFrame = (f: () => void) => { log.push('frame'); setTimeout(f, 1) }
+  }
+  const timed = async (p: Promise<void>) => { const t = performance.now(); await p; return performance.now() - t }
+  try {
+    const shows = ([null, 'none', 'block'] as const).map(d => { fake(d, async () => []); return railShowing() })
+    assert('rail hold: the card page holds only while the copy shows (none, hidden, shown)', shows.join() === 'false,false,true', shows.join())
+    fake('block', async () => [])
+    log.length = 0
+    const quick = await timed(railPainted(1000))
+    assert(`rail hold: it waits for the copy's face ('${RAIL_FONT}') and a painted frame after it`, quick < 500 && log.join() === `load 400 12px '${RAIL_FONT}',frame`, `${log.join()} in ${quick.toFixed(0)} ms`)
+    fake('block', () => new Promise(() => {}))
+    const capped = await timed(railPainted(40))
+    assert(`rail hold: a face that never comes holds the page for the cap only (${HOLD_MS} ms live)`, capped >= 35 && capped < 500 && HOLD_MS <= 300, `${capped.toFixed(0)} ms`)
+  } finally {
+    for (const [k, v] of saved) g[k] = v
+  }
+  const page = read('src/components/widget/WidgetPage.tsx')
+  assert('rail hold: the card page starts held while the copy shows, and draws as loading until it lets go',
+    page.includes('useState(railShowing)') && page.includes("held ? { status: 'loading' }") && page.includes('railPainted().then'))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { assert, done } = checker()
-  cardRailChecks(assert)
-  done('card rail checks passed')
+  void cardRailChecks(assert).then(() => done('card rail checks passed'))
 }
