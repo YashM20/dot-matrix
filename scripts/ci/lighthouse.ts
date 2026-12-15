@@ -5,6 +5,7 @@
  * CLS, TBT as the lab stand-in for INP), and every audit that lost points. A build is served the way Vercel serves it
  * (`scripts/site/serve.ts`: vercel.json redirects, headers, compression and real 404s).
  * A report: it exits 0 unless Lighthouse itself never ran, because shared runners are too noisy to gate on timings.
+ * One gate that isn't a timing: on a build, a run whose LCP element sits in the consent bar (`.consent`, #757) exits 1.
  *
  *   npx tsx scripts/ci/lighthouse.ts                          → dist/ (build first), served like Vercel
  *   npx tsx scripts/ci/lighthouse.ts --base https://matrix.reactopia.me/   → the live site
@@ -40,7 +41,7 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 interface ShardMeta { base: string; rows: { route: string; form: string; md: string }[]; losses: [string, string[]][] }
 const renderSummary = (base: string, rows: string[], losses: Map<string, string[]>, label = '') => [
   `## Lighthouse (${LIGHTHOUSE}${label}) on ${base}`, '',
-  '| Route | Form | Perf | A11y | SEO | BP | LCP | CLS | TBT | FCP |', '|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
+  '| Route | Form | Perf | A11y | SEO | BP | LCP | CLS | TBT | FCP | LCP element |', '|---|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
   '### Audits that lost points', '', ...[...losses].sort((x, y) => y[1].length - x[1].length).map(([title, where]) => `- **${title}**: ${where.join(', ')}`), '',
 ].join('\n')
 
@@ -95,7 +96,7 @@ if (!pairs.length) { console.log(`lighthouse slice ${SLICE?.i}/${SLICE?.n}: no r
 const server = opt('--base') ? undefined : await serveVercel(4319, pairs.map(p => p.route))
 const base = opt('--base') ?? server!.url
 
-interface Audit { id: string; title: string; score: number | null; scoreDisplayMode: string; displayValue?: string; numericValue?: number }
+interface Audit { id: string; title: string; score: number | null; scoreDisplayMode: string; displayValue?: string; numericValue?: number; details?: unknown }
 interface Report { categories: Record<string, { score: number | null; auditRefs: { id: string; weight: number }[] }>; audits: Record<string, Audit>; runtimeError?: { message: string } }
 
 /** Run a command without blocking this process's event loop; resolves its exit code (null when killed at `--timeout`). */
@@ -110,6 +111,19 @@ const invoke = (lhArgs: string[]) => (lhBin
   ? (/\.[cm]?js$/i.test(lhBin) ? exec(process.execPath, [lhBin, ...lhArgs]) : exec(lhBin, lhArgs))
   : exec('pnpm', ['dlx', LIGHTHOUSE, ...lhArgs]))
 const ms = (a?: Audit) => (a?.numericValue === undefined ? '-' : `${(a.numericValue / 1000).toFixed(2)} s`)
+/** The LCP element's CSS selector: its node in `lcp-breakdown-insight` (Lighthouse 13), else `largest-contentful-paint-element`. */
+const lcpElement = (r: Report): string => {
+  const find = (v: unknown): string | undefined => {
+    if (!v || typeof v !== 'object') return undefined
+    const o = v as { type?: string; selector?: string }
+    if (o.type === 'node' && typeof o.selector === 'string') return o.selector
+    for (const x of Object.values(o)) { const s = find(x); if (s) return s }
+    return undefined
+  }
+  return find(r.audits['lcp-breakdown-insight']?.details) ?? find(r.audits['largest-contentful-paint-element']?.details) ?? '-'
+}
+/** The consent bar (src/site/analytics/banner.ts) must never be the page's largest paint (#757). */
+const inConsent = (sel: string) => /(^|[\s>.])consent\b/.test(sel)
 const pct = (s: number | null | undefined) => (s === null || s === undefined ? '-' : String(Math.round(s * 100)))
 
 if (!lhBin) {
@@ -123,7 +137,7 @@ if (!lhBin) {
 }
 
 const chromeFlags = '--headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --password-store=basic'
-const rows: { route: string; form: string; md: string }[] = [], losses = new Map<string, string[]>()
+const rows: { route: string; form: string; md: string }[] = [], losses = new Map<string, string[]>(), consentLcp: string[] = []
 let ran = 0
 try {
   for (const { route, form } of pairs) {
@@ -143,17 +157,19 @@ try {
       if (lhr && !lhr.runtimeError) done.push(lhr)
       console.log(`${route} ${form} run ${i}: TBT ${lhr?.audits['total-blocking-time']?.numericValue?.toFixed(0) ?? 'failed'} ms`)
     }
-    if (!done.length && !lhr) { rows.push({ route, form, md: `| ${route} | ${form} | failed | | | | | | | |` }); continue }
-    if (!done.length) { rows.push({ route, form, md: `| ${route} | ${form} | ${lhr!.runtimeError!.message.slice(0, 60)} | | | | | | | |` }); continue }
+    if (!done.length && !lhr) { rows.push({ route, form, md: `| ${route} | ${form} | failed | | | | | | | | |` }); continue }
+    if (!done.length) { rows.push({ route, form, md: `| ${route} | ${form} | ${lhr!.runtimeError!.message.slice(0, 60)} | | | | | | | | |` }); continue }
     const tbt = (r: Report) => r.audits['total-blocking-time']?.numericValue ?? 0
     done.sort((x, y) => tbt(x) - tbt(y))
     lhr = done[(done.length - 1) >> 1]
     if (runs > 1) writeFileSync(file, JSON.stringify(lhr))
     ran++
+    const hit = done.filter(d => inConsent(lcpElement(d))).length
+    if (hit) consentLcp.push(`${route} ${form} (${hit} of ${done.length} runs)`)
     const a = lhr.audits, c = lhr.categories
     rows.push({
       route, form,
-      md: `| ${route} | ${form} | ${pct(c.performance?.score)} | ${pct(c.accessibility?.score)} | ${pct(c.seo?.score)} | ${pct(c['best-practices']?.score)} | ${ms(a['largest-contentful-paint'])} | ${a['cumulative-layout-shift']?.displayValue ?? '-'} | ${a['total-blocking-time']?.displayValue ?? '-'}${done.length > 1 ? ` (${done.map(d => Math.round(tbt(d))).join(', ')})` : ''} | ${ms(a['first-contentful-paint'])} |`,
+      md: `| ${route} | ${form} | ${pct(c.performance?.score)} | ${pct(c.accessibility?.score)} | ${pct(c.seo?.score)} | ${pct(c['best-practices']?.score)} | ${ms(a['largest-contentful-paint'])} | ${a['cumulative-layout-shift']?.displayValue ?? '-'} | ${a['total-blocking-time']?.displayValue ?? '-'}${done.length > 1 ? ` (${done.map(d => Math.round(tbt(d))).join(', ')})` : ''} | ${ms(a['first-contentful-paint'])} | \`${lcpElement(lhr).replace(/\|/g, '\\|').slice(-60)}\`${hit ? ` (consent bar in ${hit} of ${done.length})` : ''} |`,
     })
     for (const cat of CATEGORIES) for (const ref of c[cat]?.auditRefs ?? []) {
       const au = a[ref.id]
@@ -166,9 +182,11 @@ try {
 } finally { server?.stop() }
 
 const label = SLICE ? `, shard ${SLICE.i}/${SLICE.n}` : ''
+if (consentLcp.length) losses.set('performance: The consent bar was the LCP element (#757)', consentLcp)
 const md = renderSummary(base, rows.map(r => r.md), losses, label)
 writeFileSync(join(out, 'summary.md'), md)
 writeFileSync(join(out, `_shard-${SLICE ? SLICE.i : 'all'}.json`), JSON.stringify({ base, rows, losses: [...losses] } satisfies ShardMeta))
 console.log(md)
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
-process.exit(ran ? 0 : 1)
+if (consentLcp.length && !opt('--base')) console.error(`the consent bar was the LCP element: ${consentLcp.join(', ')} (#757)`)
+process.exit(ran && (!consentLcp.length || opt('--base')) ? 0 : 1)

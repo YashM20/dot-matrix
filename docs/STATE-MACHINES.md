@@ -259,7 +259,7 @@ Implicit, `src/site/analytics.ts` (the queue and sink) and `src/site/analytics/c
 `closeBanner`, the stored choice).
 
 States from `analyticsState()`: `unavailable` (no token, killed, or flag off), `blocked` (Global Privacy Control or
-Do Not Track), `unset`, `on`, `off`. Before `start()` runs (page idle), events queue (at most 40).
+Do Not Track), `unset`, `on`, `off`. Before `start()` runs (page settled, then idle), events queue (at most 40).
 
 Invariants:
 - Nothing is sent before Allow; events from before a choice are dropped for good (`setSink(null)`).
@@ -268,8 +268,9 @@ Invariants:
 
 | From | Event | Guard | To | Side effects |
 |---|---|---|---|---|
-| unset | page idle | | unset | banner chunk loads; shown only if still unset |
-| on | page idle | | on | PostHog loads, queued events flushed |
+| unset | page settled, then idle | | unset | banner chunk loads |
+| unset | first real input (key, press let go, wheel) | still unset, no banner | unset | banner shown; Chrome has stopped picking LCP candidates by then (#757) |
+| on | page settled, then idle | | on | PostHog loads, queued events flushed |
 | unset, off | Allow (banner, TOOLS, palette) | not blocked | on | stored `on`, banner closed, PostHog starts |
 | on | No thanks, switch off | | off | stored `off`, sink dropped, PostHog stopped and its storage cleared |
 | any | `storage` event for the choice | | stored choice | banner closed if a choice exists, `apply` |
