@@ -155,6 +155,8 @@ export const PROBES: Probe[] = [
   { name: 'menu-flash', secs: 60, exclusive: true, args: ['scripts/site/menu-flash.ts', '$BASE'] },
   // the palette and help open under budget (#683), Back to ALL keeps its filter and scroll (#693); exclusive for timing stability
   { name: 'open-speed', secs: 60, exclusive: true, args: ['scripts/site/open-speed.ts', '$BASE'] },
+  // #752: a card opened from ALL, cold, timed at 1x and 4x on desktop and phone, with and without a rest on the card first
+  { name: 'card-open', secs: 70, exclusive: true, args: ['scripts/site/card-open.ts', '$BASE'] },
   { name: 'life-desktop', group: 'life', secs: 60, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'desktop,touch'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-x1', group: 'life', secs: 58, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'x1,phone390'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
   { name: 'life-phone', group: 'life', secs: 68, exclusive: true, args: ['scripts/life-browser.ts', '--only', 'phone375,reduced'], timeoutMin: 5, env: { LIFE_BROWSER_TIMEOUT_S: '240' } },
