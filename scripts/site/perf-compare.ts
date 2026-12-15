@@ -24,6 +24,8 @@
  *   blog    (f) /blog/<slug>/ for each of $PERF_BLOG_POSTS (default living-matter): the post title drawn, the body
  *           shown, main-thread time, JS fetched and long tasks until the body shows
  *   frames  (g) three animated card pages: the page's rAF time per frame, main-thread task time per frame, fps
+ *   input   (i) at phone size: taps while a category page and ALL load (row batches, first draws) and keys in ALL's
+ *           search; how long each input waits for the main thread (perf-compare/input.ts)
  *   load-a, load-b  (h) FCP, LCP, TBT and CLS for /, /components/ (a) and /widget/timer/, /widget/pond-murmur/ (b),
  *           from the browser's performance timeline (TBT from FCP until the page is settled)
  *
@@ -43,6 +45,7 @@ import { sideOf, writeAb, type Side } from './perf-compare/ab'
 import { BACK_BTN, blocking, CARD_DRAWN, CARD_MORE_BTN, CARD_MORE_OPEN, cls, DISPLAY_BTN, DISPLAY_OPEN, HELP_BTN, HELP_OPEN, INIT, LIST_SHOWN, openLink, PALETTE_BTN, PALETTE_FULL, PALETTE_OPEN,
   ROW_MORE_BTN, ROW_MORE_OPEN, tasksIn, THEME_BTN, THEME_OPEN } from './perf-compare/page'
 import { Report } from './perf-compare/report'
+import { input, INPUT_INIT, PHONE } from './perf-compare/input'
 
 const argv = process.argv.slice(2)
 const opt = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d }
@@ -51,7 +54,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 /** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'load-a', 'load-b'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -80,6 +83,18 @@ async function fresh(rate: number) {
   p.on('Network.requestWillBeSent', e => { const u = String(e.request?.url ?? ''); if (/\.m?js(\?|$)/.test(u)) { const r = { url: u, at: performance.now(), bytes: 0 }; byId.set(e.requestId, r); scripts.push(r) } })
   p.on('Network.loadingFinished', e => { const r = byId.get(e.requestId); if (r) r.bytes = e.encodedDataLength ?? 0 })
   return { p, scripts }
+}
+
+/** A first-visit phone page at `rate` (the input slice): touch, `mobile: true`, the in-page watcher and its input log. */
+async function phone(rate: number) {
+  const p = await launch(PHONE.w, PHONE.h)
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: PHONE.w, height: PHONE.h, deviceScaleFactor: 1, mobile: true })
+  await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INIT })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INPUT_INIT })
+  if (!report.chrome) report.chrome = (await p.cdp('Browser.getVersion')).result?.product ?? ''
+  if (rate > 1) await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+  return p
 }
 
 const gzCache = new Map<string, number>()
@@ -395,6 +410,7 @@ function errorsOf(p: Page) {
 
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
+  input: rate => input({ phone, base: () => BASE, report: () => report, settle, errorsOf }, rate),
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }
