@@ -31,6 +31,9 @@ on:
       frame_cards:
         description: 'Comma list of card ids the frames slice times (each on /widget/<id>/)'
         default: 'ui-loaders,pond-koi,pond-murmur'
+      blog_posts:
+        description: 'Comma list of post slugs the blog slice opens (each on /blog/<slug>/)'
+        default: 'living-matter'
   # A dispatch needs a workflow GitHub already knows: one on main, or one that has run. Pushing this file to the
   # harness branch starts one run that skips every job, so the branch can be dispatched before the file is on main.
   push:
@@ -212,6 +215,7 @@ jobs:
           RUNS: ${{ needs.plan.outputs.runs }}
           DOT_PROBE_DEADLINE_S: '1380'
           PERF_FRAME_CARDS: ${{ inputs.frame_cards }}
+          PERF_BLOG_POSTS: ${{ inputs.blog_posts }}
         run: ./node_modules/.bin/tsx scripts/site/perf-compare.ts --ab ab/base/dist ab/head/dist --only "$SLICE" --runs "$RUNS"
 
       - name: Upload

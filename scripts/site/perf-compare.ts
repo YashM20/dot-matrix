@@ -18,7 +18,8 @@
  *   back    (d) from ALL (/?tag=clock, scrolled), open a card, then the page's back control: time until a list shows,
  *           and whether it is ALL, with its tab, filter and scroll
  *   scroll  (e) ALL from top to bottom with a fixed wheel script: dropped frames and long tasks
- *   blog    (f) /blog/living-matter/: the post title and first section title drawn, long tasks in the first 5 s
+ *   blog    (f) /blog/<slug>/ for each of $PERF_BLOG_POSTS (default living-matter): the post title and first section
+ *           title drawn, main-thread time until then, JS fetched by then, long tasks in the first 5 s
  *   frames  (g) three animated card pages: the page's rAF time per frame, main-thread task time per frame, fps
  *   load-a, load-b  (h) FCP, LCP, TBT and CLS for /, /components/ (a) and /widget/timer/, /widget/pond-murmur/ (b),
  *           from the browser's performance timeline (TBT from FCP until the page is settled)
@@ -256,23 +257,42 @@ async function scroll(rate: number) {
   } finally { await p.close() }
 }
 
-/** (f): the post's title and first section title drawn, and long tasks over the first 5 s. */
+/** The posts the blog slice opens (`PERF_BLOG_POSTS`, a comma list of slugs; perf-ab.yml's `blog_posts` input). */
+const BLOG_POSTS = (process.env.PERF_BLOG_POSTS || 'living-matter').split(',').map(s => s.trim()).filter(s => /^[a-z0-9-]+$/.test(s))
+
+/**
+ * (f): each post opened cold: its title and first section title drawn, the main thread's busy time (CDP TaskDuration
+ * and ScriptDuration) from the navigation to the frame that shows the first section title, the JS fetched by then,
+ * and long tasks in the first 5 s. The slice is `blog` for living-matter alone (older reports), else `blog.<slug>`.
+ */
 async function blog(rate: number) {
-  const { p } = await fresh(rate)
-  try {
-    await p.cdp('Page.navigate', { url: `${BASE}blog/living-matter/` })
-    await p.waitFor('__pc.titles.h1 > 0 && __pc.titles.h2 > 0', 20_000 * rate)
-    await p.waitFor('performance.now() > 5000', 10_000)
-    const r = await p.js<{ h1?: number; h2?: number; fcp: number | null; lt: [number, number][] }>(`({ h1: __pc.titles.h1, h2: __pc.titles.h2, fcp: __pc.fcp, lt: __pc.lt })`)
-    const lt5 = tasksIn(r.lt, 0, 5000)
-    const pos = (v?: number) => (v !== undefined && v > 0 ? v : null)
-    report.add('blog', 'post_title_ms', rate, pos(r.h1))
-    report.add('blog', 'first_section_title_ms', rate, pos(r.h2))
-    report.add('blog', 'fcp_ms', rate, r.fcp)
-    report.add('blog', 'long_tasks_5s', rate, lt5.length, 'count')
-    report.add('blog', 'blocking_5s_ms', rate, blocking(tasksIn(r.lt, r.fcp ?? 0, 5000)))
-    errorsOf(p)
-  } finally { await p.close() }
+  for (const slug of BLOG_POSTS) {
+    const { p, scripts } = await fresh(rate)
+    const name = BLOG_POSTS.length === 1 && slug === 'living-matter' ? 'blog' : `blog.${slug}`
+    try {
+      await p.cdp('Performance.enable')
+      const metric = async () => Object.fromEntries(((await p.cdp('Performance.getMetrics')).result?.metrics ?? []).map((m: { name: string; value: number }) => [m.name, m.value]))
+      const m0 = await metric(), from = performance.now()
+      await p.cdp('Page.navigate', { url: `${BASE}blog/${slug}/` })
+      // resolves in the page as soon as the first section title's frame is out, so the busy time stops there
+      const shown = await p.js<boolean>(`new Promise(done => { const t = performance.now(); const c = () => (window.__pc && __pc.titles.h2 > 0) ? done(true) : performance.now() - t > ${20_000 * rate} ? done(false) : setTimeout(c, 5); c() })`, 25_000 * rate).catch(() => false)
+      const m1 = await metric()
+      const kb = jsKB(scripts, from)
+      await p.waitFor('performance.now() > 5000', 10_000)
+      const r = await p.js<{ h1?: number; h2?: number; fcp: number | null; lt: [number, number][] }>(`({ h1: __pc.titles.h1, h2: __pc.titles.h2, fcp: __pc.fcp, lt: __pc.lt })`)
+      const lt5 = tasksIn(r.lt, 0, 5000)
+      const pos = (v?: number) => (v !== undefined && v > 0 ? v : null)
+      report.add(name, 'post_title_ms', rate, pos(r.h1))
+      report.add(name, 'first_section_title_ms', rate, pos(r.h2))
+      report.add(name, 'main_thread_ms', rate, shown ? (m1.TaskDuration - m0.TaskDuration) * 1000 : null)
+      report.add(name, 'script_ms', rate, shown ? (m1.ScriptDuration - m0.ScriptDuration) * 1000 : null)
+      report.add(name, 'js_gz', rate, shown ? kb.gz : null, 'kB')
+      report.add(name, 'fcp_ms', rate, r.fcp)
+      report.add(name, 'long_tasks_5s', rate, lt5.length, 'count')
+      report.add(name, 'blocking_5s_ms', rate, blocking(tasksIn(r.lt, r.fcp ?? 0, 5000)))
+      errorsOf(p)
+    } finally { await p.close() }
+  }
 }
 
 /** (g): one page a card and rate, `runs` windows of 3 s, numbered from `pair`. */
