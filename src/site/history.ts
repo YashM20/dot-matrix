@@ -173,7 +173,13 @@ export function keepScroll(swap: () => boolean = () => false) {
     window.clearTimeout(saveTimer)
     saveTimer = window.setTimeout(saveY, 120)
   }, { passive: true })
-  addEventListener('pagehide', () => saveY(scrollY))
+  // Leaving the page writes the entry only when it is out of date (a scroll the timer above hasn't saved yet). A
+  // `replaceState` while the page goes into the back/forward cache gets it evicted, so Back reloads it (#772).
+  addEventListener('pagehide', () => {
+    const at = entry()
+    if (Math.round(scrollY) !== (at.y ?? 0) || (pages ?? 1) !== (at.pages ?? 1)) saveY(scrollY)
+    else { window.clearTimeout(saveTimer); stopHold() }
+  })
   listen()
   const y = entry().y
   if (y) hold(y)

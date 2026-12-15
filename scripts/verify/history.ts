@@ -13,6 +13,8 @@
  *    ALL doesn't wait for a card that only mounts on a frame; #707: it doesn't run at all, ALL swaps in at its scroll;
  *  - #691: ALL's page count rides in its entry too: SHOW MORE writes it at once, a card opened from ALL leaves it in
  *    ALL's entry (and the card's entry doesn't carry it), and Back reads it.
+ *  - #772: leaving the page (`pagehide`) writes the entry only when its scroll is out of date: a `replaceState` as the
+ *    page goes into the back/forward cache gets it evicted.
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
  * On its own: `npx tsx scripts/verify/history.ts`.
  */
@@ -28,7 +30,7 @@ function fakeBrowser() {
   const entries: Entry[] = [{ url: 'https://x/about/', state: null }]
   let index = 0
   const page = { y: 0, height: 4000, inner: 800 }
-  const calls = { back: 0, replaceLoad: 0, assignLoad: 0 }
+  const calls = { back: 0, replaceLoad: 0, assignLoad: 0, replaceState: 0 }
   const FRAME_MS = 16
   let now = 0, nextId = 0, seq = 0
   const queue: Scheduled[] = []
@@ -75,7 +77,7 @@ function fakeBrowser() {
     get state() { return entries[index].state },
     get length() { return entries.length },
     pushState(state: unknown, _: string, url: string) { entries.splice(index + 1); entries.push({ url: abs(url), state: structuredClone(state) }); index++ },
-    replaceState(state: unknown, _: string, url: string) { entries[index] = { url: abs(url), state: structuredClone(state) } },
+    replaceState(state: unknown, _: string, url: string) { calls.replaceState++; entries[index] = { url: abs(url), state: structuredClone(state) } },
     go(by: number) { schedule(() => { const to = index + by; if (to < 0 || to >= entries.length) return; index = to; fire('popstate') }, 0) },
     back() { calls.back++; hist.go(-1) },
     forward() { hist.go(1) },
@@ -103,7 +105,7 @@ function fakeBrowser() {
   const scroll = (y: number) => { page.y = y; fire('scroll') }
   /** A new visit at `url` (back from the page it left, through the back/forward cache). */
   const reset = (url: string) => { entries.splice(0, entries.length, { url, state: null }); index = 0; fire('pageshow') }
-  return { entries, at: () => index, page, calls, scroll, reset, advance, useClock, urls: () => entries.map(e => new URL(e.url).pathname) }
+  return { entries, at: () => index, page, calls, fire, scroll, reset, advance, useClock, urls: () => entries.map(e => new URL(e.url).pathname) }
 }
 
 const sheetOf = (s: unknown) => (s as { sheet?: string } | null)?.sheet
@@ -280,6 +282,21 @@ export async function historyChecks(assert: Assert) {
     cardTransition('timer', () => swapped++, f => f(), true); await turn()
     assert('history: a card transition to a board still runs, and waits for its card', swapped === 2 && started === 1 && !ended, `transitions ${started}, ended ${ended}`)
     b.advance(1000) // its wait ends (28 polls)
+
+    // #772: leaving the page with its scroll already saved writes nothing; a scroll the timer hasn't saved is written
+    b.reset('https://x/widget/timer/'); b.advance(1200)
+    b.scroll(300); b.advance(200)
+    let writes = b.calls.replaceState
+    b.fire('pagehide')
+    assert('history: leaving a page whose scroll is saved calls no replaceState (#772)', b.calls.replaceState === writes, `${b.calls.replaceState - writes} writes`)
+    b.page.y = 0; b.reset('https://x/widget/timer/'); b.advance(1200)
+    writes = b.calls.replaceState
+    b.fire('pagehide')
+    assert('history: leaving a page that never scrolled calls no replaceState (#772)', b.calls.replaceState === writes, `${b.calls.replaceState - writes} writes`)
+    b.scroll(640); b.advance(50)
+    b.fire('pagehide')
+    const savedY = (history.state as { y?: number } | null)?.y
+    assert('history: leaving right after a scroll still saves it (#772)', savedY === 640, `y ${savedY}`)
   } finally {
     for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }
   }
