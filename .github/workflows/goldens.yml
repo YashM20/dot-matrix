@@ -50,13 +50,16 @@ jobs:
 
       - name: Regenerate
         timeout-minutes: 3
-        run: ./node_modules/.bin/tsx scripts/golden.ts
+        # the card page's build-time facts table (src/widgets/facts.ts, #765) moves with the cards too
+        run: |
+          ./node_modules/.bin/tsx scripts/golden.ts
+          ./node_modules/.bin/tsx scripts/widgets/facts.ts --write
 
       - name: Commit the changed goldens
         id: commit
         timeout-minutes: 2
         run: |
-          git add -A goldens
+          git add -A goldens src/widgets/facts.ts
           if git diff --cached --quiet; then
             echo "Goldens already match: nothing to commit." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "pushed=false" >> "$GITHUB_OUTPUT"
@@ -65,7 +68,7 @@ jobs:
           git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -q -m 'Regenerate goldens'
+          git commit -q -m 'Regenerate goldens and card facts'
           git push origin "HEAD:refs/heads/$BRANCH"
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 

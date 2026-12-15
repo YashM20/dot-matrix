@@ -76,7 +76,7 @@ export function cardMetaChecks(assert: Assert) {
       || g.facts.ir !== f.facts.ir || g.facts.renderer !== f.facts.renderer || JSON.stringify(g.facts.layers) !== JSON.stringify(f.facts.layers)
   }).map(w => w.slug)
   assert('card meta: src/widgets/facts.ts is up to date and matches every card\'s sampled facts (#765)', !staleFacts && !badFact.length,
-    badFact.length ? badFact.slice(0, 6).join(', ') : staleFacts ? `run npx tsx scripts/widgets/facts.ts --write` : `${index.length} cards`)
+    badFact.length ? badFact.slice(0, 6).join(', ') : staleFacts ? `run tsx scripts/widgets/facts.ts --write, or the goldens workflow` : `${index.length} cards`)
 
   const page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
   assert('card meta: the card page derives its metadata with the build\'s facts (or the generated table on in-app opens), and samples none before painting',
