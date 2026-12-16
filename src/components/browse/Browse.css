@@ -72,9 +72,10 @@
 .browse-count {
   flex-basis: 100%;
   margin: 0;
-  color: var(--label);
+  color: var(--mute);
   font: 500 var(--fs-label-12) var(--mono);
   letter-spacing: var(--track-caps);
+  text-transform: uppercase;
   font-variant-numeric: tabular-nums
 }
 

@@ -25,6 +25,7 @@ import { describe as describeCard, describeBoard } from '../../src/engine/descri
 import { boards as allBoards } from '../../src/widgets'
 import { heartbeatCard, HEARTBEAT_STATES } from '../../src/widgets/boards/heartbeat'
 import type { Assert } from '../lib/check'
+import { pinnedPair } from '../lib/freeze'
 
 const close = (a: number, b: number, eps = 1e-3) => Math.abs(a - b) < eps
 
@@ -383,7 +384,8 @@ export async function engineChecks(assert: Assert) {
     let threw = '', shapeOk = true, detOk = true
     for (const p of widgetPresets) {
       try {
-        const a = describeCard(p, { t: 1.5 }), b = describeCard(p, { t: 1.5 })
+        // both under one pinned clock: a card that reads the wall clock said two things when a second ticked over between them
+        const [a, b] = pinnedPair(() => describeCard(p, { t: 1.5 }), () => describeCard(p, { t: 1.5 }))
         detOk &&= JSON.stringify(a) === JSON.stringify(b)
         shapeOk &&= a.id === p.id && !!a.summary && typeof a.state === 'string' && a.controls.length === (p.controls?.length ?? 0)
       } catch (e) { threw ||= `${p.id}: ${(e as Error).message}` }

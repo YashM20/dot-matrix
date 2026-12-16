@@ -3,7 +3,8 @@
  * category pages, ABOUT, the one-card boards and a full board, on phones 320, 360, 390 and 600 px wide: the page with
  * its scripts blocked (the copy alone), then the page as a visitor gets it. Each copied part must hold the same words in
  * the same box, to 1 px, or be hidden on both, so the hand-over moves nothing; the copy must be gone after it. 390 px runs
- * again with the intro line closed. scripts/verify/front-heads.ts checks the words and rules without a browser.
+ * again with the intro line closed. At 390 px each page's title must also have a board page's computed type, colour and
+ * gaps (#788). scripts/verify/front-heads.ts checks the words and rules without a browser.
  *
  * Needs a build: `npx vite build`, then `npx tsx scripts/site/static-head-browser.ts` (it serves dist/).
  */
@@ -28,6 +29,9 @@ const boxes = (sels: readonly string[]) => `(() => ${JSON.stringify(sels)}.map(s
   const e = document.querySelector(s), r = e && e.getClientRects().length ? e.getBoundingClientRect() : null
   return r && { x: r.x, y: r.y + scrollY, w: r.width, h: r.height, text: e.textContent.trim() }
 }))()`
+/** A title's look: its own and its subtitle's computed type, colour and spacing (the subtitle's when there is one). */
+const LOOK = `(() => ['.board-title', '.board-title-sub'].map(s => { const e = document.querySelector(s), c = e && getComputedStyle(e)
+  return c && ['display', 'alignItems', 'gap', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'color', 'paddingBottom'].map(k => k + ' ' + c[k]).join(', ') }))()`
 const FONTS = `document.fonts.ready.then(() => document.fonts.status === 'loaded')`
 
 /** The copy alone, then the page, at 390 px, for the PR (CI keeps them in the shard's `probe-captures`). */
@@ -38,6 +42,7 @@ const { url: base, stop } = await serveDist(4347)
 try {
   for (const [width, intro] of SIZES) {
     const p = await launch(width, 844, { flags: { make: false, lab: false }, testHooks: false })
+    const looks = new Map<string, (string | null)[]>()
     try {
       await p.cdp('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true })
       await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true })
@@ -59,6 +64,7 @@ try {
         await sleep(300)
         const page = await p.js<(Box | null)[]>(boxes(PARTS.map(x => x[1])))
         await shot?.('page')
+        if (shot) looks.set(path, await p.js<(string | null)[]>(LOOK))
         const off = PARTS.flatMap(([sel], i) => {
           const a = copy[i], b = page[i], s = (x: Box | null) => (x ? [x.x, x.y, x.w, x.h].map(n => n.toFixed(1)).join(' ') : 'hidden')
           // a full board's intro sits under its grid, far below the fold: the copy leaves it out
@@ -69,6 +75,11 @@ try {
         })
         const n = copy.filter(Boolean).length
         assert(`${at}: the copy's parts and the page's share their words and boxes`, up && drawn && !off.length && (n > 1 || width < 360), !up ? 'no copy' : !drawn ? 'the page never took over' : off.join('; ') || `${n} parts`)
+      }
+      if (looks.size) {
+        const board = looks.get('mosaic/')!
+        const odd = [...looks].filter(([, l]) => !l[0] || l.some((x, i) => x && x !== board[i])).map(([path, l]) => `/${path} ${l.find((x, i) => x !== board[i])}`)
+        assert('every page\'s title and subtitle have a board page\'s type, colour and spacing', !!board[0] && !!board[1] && !odd.length, odd.join('; ') || `${looks.size} pages`)
       }
     } finally { await p.close() }
   }

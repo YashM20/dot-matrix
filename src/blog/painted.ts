@@ -1,15 +1,20 @@
+import { copyShown } from '../site/shown'
+
 /** The class of the top a built post carries in its HTML (scripts/site/post-top-html.ts, #779): `./main.tsx` lets it paint before React takes its place. */
 export const POST_TOP = 'post-top'
 
 /**
- * Resolves once the built top has painted, its hero with it: the image decodes first, since React taking its place
- * before that would leave it never shown. Resolves at once on a page without one, and after `ms` at most.
+ * Resolves once the built top is on screen, its largest part with it: the essay's lede in its own face, another post's
+ * hero. React taking its place before that leaves it uncounted, and React's copy then sets LCP behind every script
+ * (the essay read 1.7 s in place of 0.9 s, #779). Resolves at once on a page without one, and after `ms` at most.
  */
 export function builtTopPainted(ms = 300): Promise<void> {
   const hero = document.querySelector<HTMLImageElement>(`.${POST_TOP} .post-hero`)
   if (!hero) return Promise.resolve()
   const decoded = hero.decode().catch(() => {}) // a hero that can't decode doesn't hold the page
-  return Promise.race([decoded.then(() => framePainted()), new Promise<void>(done => setTimeout(done, ms))])
+  const lede = document.querySelector(`.${POST_TOP} .lede`), type = lede && getComputedStyle(lede)
+  const face = type && document.fonts ? document.fonts.load(`${type.fontWeight} ${type.fontSize} ${type.fontFamily}`).catch(() => {}) : undefined
+  return Promise.race([Promise.all([decoded, face]).then(() => framePainted()).then(() => copyShown(`.${POST_TOP}`)), new Promise<void>(done => setTimeout(done, ms))])
 }
 
 /** Resolves once the frame now due has painted: two animation frames, or `ms` in a tab that draws no frames. */

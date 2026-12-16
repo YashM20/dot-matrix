@@ -39,9 +39,11 @@ export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts): strin
   const hero = { ...facts, src: `data:image/png;base64,${readFileSync(join('public', heroImage(post.slug))).toString('base64')}` }
   const top = h(PostTop, { post, words: words[post.slug], hero }), wait = h('div', { className: 'post-wait', 'aria-busy': true })
   // the crawlable text under it has the page's one h1, so the essay's title box is a plain box here
-  return renderToStaticMarkup(
+  // the largest part carries the mark main.tsx waits on (src/site/shown.ts): the essay's lede, or the hero
+  const marked = (html: string) => (post.kind === 'essay' ? html.replace('<p class="lede"', `$& elementtiming="${POST_TOP}"`) : html.replace(/(<img class="post-hero"[^>]*?)(\/?>)/, `$1 elementtiming="${POST_TOP}"$2`))
+  return marked(renderToStaticMarkup(
     h('div', { className: `essay post ${POST_TOP}` },
       h(SkipLink), h(SiteBar, { here: 'post', end: h(BarTheme) }),
       h('main', { id: 'main', tabIndex: -1 }, post.kind === 'essay' ? h(EssayHead, { top, art: false }, wait) : h('header', { className: 'hero' }, top, wait))),
-  ).replace(/<h1( class="dot-title[^>]*>[\s\S]*?)<\/h1>/, '<div$1</div>')
+  ).replace(/<h1( class="dot-title[^>]*>[\s\S]*?)<\/h1>/, '<div$1</div>'))
 }

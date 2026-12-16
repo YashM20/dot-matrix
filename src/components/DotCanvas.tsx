@@ -100,6 +100,10 @@ export interface DotCanvasProps {
    * page is hidden, with `ctx.playing` and `ctx.reducedMotion` on every frame. Then the card is a still again.
    */
   playing?: () => boolean
+  /** Optional chunked warm-up before first draw (`WidgetPreset.prepare`, #778). */
+  prepare?: (data: Record<string, number>, reducedMotion: boolean) => ((done: () => void) => () => void) | undefined
+  /** Called once the card has drawn (`text` set on live frames so `DotWidget` skips a second `layers()` pass). */
+  onDraw?: (text?: (string | undefined)[]) => void
 }
 const CANVAS_THRESHOLD = 2000
 const MAX_BACKING_SCALE = 3
@@ -174,8 +178,6 @@ function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {
 const gpuCache = new WeakMap<object, boolean>()
 /** Does the card's first frame carry GPU passes? (A throwing frame: no.) Cached per layers function so opening a card from a board skips re-running `layers(t = 0)` (#765). */
 function gpuLayers(layers: (ctx: WidgetContext) => Layer[], data: Record<string, number>, grid: WidgetContext['grid']): boolean {
-  const hit = gpuCache.get(layers)
-  if (hit !== undefined) return hit
   let has = false
   try { has = hasGPULayers(layers({ t: 0, frame: 0, data, grid, pure: true })) } catch { /* throwing frame: no GPU passes */ }
   gpuCache.set(layers, has)
@@ -192,7 +194,7 @@ type Transient =
   | { kind: 'migrate'; t0: number | null; m: Migration; delay: number; duration: number; back: boolean; out: DotInstance[] }
 
 /** Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated. */
-export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, onInput, onEngage, playing }: DotCanvasProps) {
+export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, onInput, onEngage, playing, prepare, onDraw }: DotCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const svgRef = useRef<HTMLDivElement>(null)
   const reducedMotion = usePrefersReducedMotion()
@@ -206,7 +208,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // while the page is hidden). Otherwise the card is one sampled frame: t=0 for animated cards under
   // reduced motion or off-screen, `tick` for wall-clock cards.
   // the hook tells `onEngage` when a hold grabs the card and when it lets go, from the events that do it
-  const input = useControlInput(controls, grid, data ?? {}, onInput, onEngage)
+  const raw = data ?? {}
+  const input = useControlInput(controls, grid, raw, onInput, onEngage)
   const interactive = !!controls?.length && !!layers
   // engaged: a control is hovered, pressed or focused, so even a static card runs on the clock (glow, press
   // ripple and the marching focus ring read `t`); under reduced motion it stays a re-sampled still frame
@@ -230,24 +233,29 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // a grid card (one with an entrance, under reduced motion too) then waits for its turn near the screen: one first
   // draw per task, on-screen cards first (./firstDraw.ts, #312). Its pixels stay the same; only when they are sampled moves
   const [gated] = useState(() => !!enter)
-  // a card that needs WebGL2 (./glLoader.ts: GPU passes, or forced from the X-ray) waits for the renderer's chunk, fetched
-  // from mount, so during the entrance delay; it then takes its first-draw turn as any card does. GPU passes belong to the
-  // card, not to its data: asked once per card and grid, never per data edit (a live main-thread world, engine/physics/world,
-  // resets when its time jumps back, so a tap's own data edit wiped what the tap did)
-  const gpuWanted = useMemo(() => !renderer && !!layers && gpuLayers(layers, { ...data }, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch, aspect: grid.aspect }), [layers, renderer, grid.cols, grid.rows, grid.pitch, grid.aspect]) // eslint-disable-line react-hooks/exhaustive-deps
-  const gl = useSyncExternalStore(subscribeDotGL, dotGL, dotGL)
-  const needsGL = gpuWanted || renderer === 'webgl', glPending = needsGL && gl === null
-  useEffect(() => { if (needsGL) loadDotGL() }, [needsGL])
   const [granted, setGranted] = useState(!gated)
+  const gl = useSyncExternalStore(subscribeDotGL, dotGL, dotGL)
+  const forcedGL = renderer === 'webgl', waitForcedGL = forcedGL && gl === null
   const askedRef = useRef<Element | null>(null)
   useEffect(() => {
-    if (!gated || !delayed || glPending) return
+    if (!gated || !delayed || waitForcedGL) return
     const el = canvasRef.current ?? svgRef.current
     if (!el) { setGranted(true); return }
     askedRef.current = el
     return firstDraws().request(el, () => setGranted(true))
-  }, [gated, delayed, glPending])
-  const ready = delayed && granted && !glPending
+  }, [gated, delayed, waitForcedGL])
+
+  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw
+  const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
+  const bump = () => setRev(n => n + 1)
+  const prep = prepare && turn ? prepare(raw, reducedMotion) : undefined
+  useEffect(() => prep?.(bump), [prepare, turn, rev, dataKey, reducedMotion]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1
+  const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuCache.get(layers) ?? (!live && gpuLayers(layers, { ...raw }, grid))))
+  const needsGL = gpuWanted || forcedGL, glPending = needsGL && gl === null
+  useEffect(() => { if (needsGL) loadDotGL() }, [needsGL])
+  const ready = turn && !prep && !glPending
 
   // a live card reads the latest interaction per frame; the static frame re-samples only on a committed change.
   // A live card draws every frame itself, so it skips the static sample (a data edit, or a board-shared key that
@@ -284,7 +292,6 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // data springs: re-target on every data change; a static card runs a `spring` transient that
   // re-samples with the interpolated values (and skips the dissolve), a live card reads them per frame
   const springsRef = useRef<DataSprings | null>(null), springGoalRef = useRef(''), springKickRef = useRef(false)
-  const dataKey = JSON.stringify(data ?? {})
   const springKey = springKeys?.join(',') ?? ''
   useLayoutEffect(() => {
     springKickRef.current = false
@@ -302,8 +309,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const drag = input.dragKeys.current
     springs.set(target, now, drag.size ? k => drag.has(k) || k === handover : undefined)
     if (!moved || live || !layers || springs.settled(now)) return
-    const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, t = animated ? 0 : tick
-    const sample = (d: Record<string, number>) => sampleLayers(layers({ t, frame: 0, data: d, grid: g, ...input.ixRef.current }), g, style, theme)
+    const t = animated ? 0 : tick
+    const sample = (d: Record<string, number>) => sampleLayers(layers({ t, frame: 0, data: d, grid, ...input.ixRef.current }), grid, style, theme)
     transientRef.current = { kind: 'spring', t0: null, sample, data: all }
     springKickRef.current = true
     setTransient('spring')
@@ -367,10 +374,9 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // WebGL2 (P5): forced, or picked for a card whose layers carry GPU passes (`gpuIR` / `gpuValues`); it draws on the canvas surface
   // (`gpuWanted` above) when this browser can draw them; `gl` is the loaded renderer
   // a GPU timed too slow for the card's frame budget (engine/renderer/webgl/budget.ts, #626) draws it on the CPU instead
-  const [slowGL, setSlowGL] = useState(false)
-  const gpuCard = useMemo(() => gpuWanted && !!gl && gl.webglReady() && !gl.gpuSlow(), [gpuWanted, gl, slowGL]) // eslint-disable-line react-hooks/exhaustive-deps
-  const webgl = renderer === 'webgl' || gpuCard, gpuFade = useRef(1)
-  const mode: RenderMode = renderer && renderer !== 'webgl' ? renderer : (webgl || animated || live || transient || visible > CANVAS_THRESHOLD ? 'canvas' : 'svg')
+  const gpuCard = gpuWanted && !!gl && gl.webglReady() && !gl.gpuSlow()
+  const webgl = forcedGL || gpuCard, gpuFade = useRef(1)
+  const mode: RenderMode = renderer && !forcedGL ? renderer : (webgl || animated || live || transient || visible > CANVAS_THRESHOLD ? 'canvas' : 'svg')
   const markup = useMemo(() => mode === 'svg' ? renderSVG(dots, width, height) : '', [mode, dots, width, height])
   // wrapped per markup string: a TrustedHTML is an object, and React sets innerHTML again (a new <svg>) for a new one
   const svg = useMemo(() => markup && svgHtml(markup), [markup])
@@ -380,11 +386,11 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // tells the X-ray which renderer drew the card; it keeps that in a ref, so the report costs the owner no render
   useEffect(() => { onMode?.(webgl && mode === 'canvas' ? 'webgl' : mode) }, [mode, webgl, onMode])
 
-  const prepare = (canvas: HTMLCanvasElement) => {
+  const bw = Math.round(width * scale), bh = Math.round(height * scale)
+  const prepareCanvas = (canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')
     if (!context) return null
-    const w = Math.round(width * scale), h = Math.round(height * scale)
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh }
     context.setTransform(scale, 0, 0, scale, 0, 0)
     return context
   }
@@ -393,14 +399,14 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
    * frame on the CPU (or a function sampling it), drawn when WebGL2 fails or the GPU is timed too slow for the frame. A
    * function returning null draws nothing this frame (the next live frame comes from the CPU path).
    */
-  const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = data ?? {}, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[] | null) = frame) => {
-    const context = prepare(canvas)
+  const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = raw, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[] | null) = frame) => {
+    const context = prepareCanvas(canvas)
     if (!context) return
     context.clearRect(0, 0, width, height)
     if (!webgl || !gl || !gl.renderWebGL(context, frame, passes, theme, gpuFade.current, gl.GPU_FRAME_MS)) {
       const cpu = typeof fallback === 'function' ? fallback() : fallback
       if (cpu) renderCanvas(context, cpu)
-      if (gl && gl.gpuSlow() && !slowGL) setSlowGL(true)
+      if (gpuCard && gl.gpuSlow()) bump()
     }
     drawnStat.dots += frame.length
     input.drawn(drawn)
@@ -412,10 +418,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const drawBuffer = (canvas: HTMLCanvasElement, buf: DotBuffer, drawn: Record<string, number>, bitmap?: ImageBitmap, prev?: DotBuffer) => {
     const context = canvas.getContext('2d')
     if (!context) { bitmap?.close(); return }
-    const w = Math.round(width * scale), h = Math.round(height * scale), resized = canvas.width !== w || canvas.height !== h
-    if (resized) { canvas.width = w; canvas.height = h }
+    const resized = canvas.width !== bw || canvas.height !== bh
+    if (resized) { canvas.width = bw; canvas.height = bh }
     if (bitmap && bitmap.width === canvas.width && bitmap.height === canvas.height) {
-      context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, w, h); context.drawImage(bitmap, 0, 0)
+      context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, bw, bh); context.drawImage(bitmap, 0, 0)
     } else if (prev && !resized) {
       renderCanvasDirty(context, buf, prev, width, height, scale, undefined, splitChunk())
     } else {
@@ -434,7 +440,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     const elapsed = t - tr.t0, geometry = { cols: grid.cols, rows: grid.rows, pitch }
     if (tr.kind === 'burst') {
       if (elapsed >= tr.seconds || !layers) { transientRef.current = null; setTransient(null); return frame }
-      return sampleLayers(layers({ t: elapsed, since: elapsed, data: data ?? {}, grid, ...input.ixRef.current }), grid, style, theme)
+      return sampleLayers(layers({ t: elapsed, since: elapsed, data: raw, grid, ...input.ixRef.current }), grid, style, theme)
     }
     if (tr.kind === 'exit') {
       // never ends on its own: the blank frame holds until the card unmounts or the exit is cleared
@@ -482,12 +488,15 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     if (mode !== 'canvas' || live || transient) return
     const canvas = canvasRef.current
     if (!canvas) return
-    const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }
-    const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...data }, grid: g, ...ix }, g, style, theme) : null
-    if (still) draw(canvas, still.dots, data ?? {}, still.passes, dots); else draw(canvas, dots)
+    const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...raw }, grid, ...ix }, grid, style, theme) : null
+    if (still) draw(canvas, still.dots, raw, still.passes, dots); else draw(canvas, dots)
   }, [mode, live, transient, dots, width, height, scale, gpuCard]) // eslint-disable-line react-hooks/exhaustive-deps
   // the first frame is on screen (drawn by the effects above, in this same commit): the next grid card may go
-  useEffect(() => { if (ready && askedRef.current) { firstDraws().done(askedRef.current); askedRef.current = null } }, [ready])
+  useEffect(() => {
+    if (!ready) return
+    if (askedRef.current) { firstDraws().done(askedRef.current); askedRef.current = null }
+    if (!live) onDraw?.()
+  }, [ready, live, onDraw])
 
   // live frames straight from the master clock; a throwing frame keeps the last good one on screen
   const { cols, rows, pitch: gridPitch } = grid
@@ -517,21 +526,32 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       // a GPU frame that ran long spaces out the next ones, so drawing takes at most a third of the main thread (#626).
       // The frame that finds the GPU too slow draws nothing: sampling the whole card here held the main thread for
       // ~150 ms on a CI runner, and the next frame samples it off the main thread (the worker) once the card re-renders (#643)
-      if (webgl && gl && gl.webglReady() && !gl.gpuSlow()) {
-        const start = performance.now()
-        if (!sync && start < gpuNext) return
+      const useGL = !!(webgl && gl && gl.webglReady() && !gl.gpuSlow())
+      const start = useGL ? performance.now() : 0
+      if (useGL && !sync && start < gpuNext) return
+      if (!useGL && !transientRef.current && remote && !remote.failed && !sync && !engagedNow()) {
+        remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() })
+        return
+      }
+      const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
+      if (sync) {
+        if (!renderer && gpuCache.get(layers) === undefined) {
+          const has = hasGPULayers(all); gpuCache.set(layers, has)
+          if (has) { liveCanvasRef.current = null; bump(); return }
+        }
+        onDraw?.(all.map(l => l.field.text))
+      }
+      if (useGL) {
         hasPrev = false
-        const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
-        const { cpu, passes } = gl.splitGPULayers(all, g, s, gridPitch ?? theme.gridPx)
-        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => gl.gpuSlow() ? null : applyTransient(sampleLayers(all, g, s, theme), t))
-        gpuNext = gl.nextFrameAt(start, performance.now() - start)
+        const { cpu, passes } = gl!.splitGPULayers(all, g, s, gridPitch ?? theme.gridPx)
+        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, s, theme), t))
+        gpuNext = gl!.nextFrameAt(start, performance.now() - start)
       } else if (transientRef.current) {
         hasPrev = false
-        draw(canvas, applyTransient(sampleLayers(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme), t), frameData)
-      } else if (remote && !remote.failed && !sync && !engagedNow()) remote.request(t, frame, d, g, s, theme, { w: Math.round(width * scale), h: Math.round(height * scale), scale, split: splitChunk() })
-      else {
+        draw(canvas, applyTransient(sampleLayers(all, g, s, theme), t), frameData)
+      } else {
         const from = hasPrev ? prev : undefined
-        const next = sampleLayersInto(layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm }), g, s, theme, local, from)
+        const next = sampleLayersInto(all, g, s, theme, local, from)
         drawBuffer(canvas, next, frameData, undefined, from)
         const swap = prev; prev = local; local = swap; hasPrev = true
       }
@@ -573,7 +593,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   return (
     <div className="dot-a11y-root" {...input.handlers}>
       {surface}
-      <ControlOverlay controls={controls!} grid={grid} data={data ?? {}} input={input} />
+      <ControlOverlay controls={controls!} grid={grid} data={raw} input={input} />
     </div>
   )
 }

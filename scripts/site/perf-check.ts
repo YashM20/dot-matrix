@@ -97,6 +97,8 @@ const badHero = postPages.flatMap(p => {
     (at < 0 || at > html.indexOf(`<div class="${STATIC_CLASS}"`)) && `${slug}: not in the HTML`,
     bytes.length > HERO_MAX && `${slug}: ${(bytes.length / 1024).toFixed(1)} kB (a hero with more than 256 colours loses its palette, scripts/og-blog.ts)`,
     /<link rel="preload" as="image"/.test(html) && `${slug}: preloads an image too`,
+    // the one mark main.tsx waits on before React takes over (src/site/shown.ts): without it React's copy can set LCP
+    html.split(' elementtiming="').length !== 2 && `${slug}: ${html.split(' elementtiming="').length - 1} elementtiming marks, wants 1`,
   ].filter((x): x is string => !!x)
 })
 assert(`perf: every post has its hero in the HTML, under ${HERO_MAX / 1024} kB (#779)`, postPages.length > 0 && !badHero.length, badHero.join('; ') || `${postPages.length} posts`)

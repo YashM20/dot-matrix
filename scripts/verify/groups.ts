@@ -306,6 +306,8 @@ export const groups: Group[] = [
   { name: 'dirty-region', ms: 4000, run: async a => (await import('./dirty-region')).dirtyRegionChecks(a) },
   // live Lighthouse sweep (#786): the split into jobs, second looks, a job out of time, the ranking, worse than last time
   { name: 'lighthouse-sweep', run: async a => (await import('./lighthouse-sweep')).lighthouseSweepChecks(a) },
+  // pond first-draw warm-ups, lazy init, worker-stub parity and waterfall rocks (#778)
+  { name: 'pond-first-draw', ms: 2000, run: async a => (await import('./pond-first-draw')).pondFirstDrawChecks(a) },
   // verify group selection (#561): a card change runs its groups and skips unrelated ones, package.json runs all
   { name: 'select', ms: 6000, run: async a => (await import('./select-check')).selectChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure

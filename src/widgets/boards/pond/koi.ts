@@ -23,6 +23,7 @@ import { dot480 } from '../../../engine/theme/tokens'
 import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../../types'
 import { OUTLINE, at, clock, labelSwitch, marching, ui } from '../../dot-controls'
 import { caption, frameOf, hourNow, labelLine, mainThread, surfaceFocus, T, tile, touch } from './shared'
+import { warmSim } from './warm'
 
 /** Tiles: 36 × 33 at pitch 4 from card row 11 (a glyph is 3 dots + a 1-cell gutter). The ripple grid is the tile grid. */
 export const KOI_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
@@ -76,21 +77,25 @@ export function koiSpecFor(day: number, age: number): KoiPondSpec {
   const weather = weatherOf(day)
   return { ...KOI_SPEC, seed, koi, pads, ...(weather === 'rain' ? { rain: 2.5 } : weather === 'wind' ? { wind: 3 } : {}) }
 }
-const canonical: KoiPond = createKoiPond(KOI_SPEC)
+let canonical: KoiPond | undefined
+const getCanonical = (): KoiPond => (canonical ??= createKoiPond(KOI_SPEC))
+let lastPond: KoiPond | undefined
 /** The pond the card drew last (canonical until a day or an age arrives); the probes and the board's world list read it. */
-export let koiPond: KoiPond = canonical
-let current = { key: '0|', pond: canonical }
+export const currentKoi = (): KoiPond => (lastPond ??= getCanonical())
+let current: { key: string; pond: KoiPond } | undefined
 /** The koi pond for (day, age): the canonical one for day 0 without fry; otherwise one world per (day, fry lengths), the last kept. */
 export function koiFor(day: number, age: number): KoiPond {
   const key = `${day}|${fryLengths(age).join(',')}`
   // the canonical pond is always kept (benches and thumbnails read it) next to the last other one
-  if (key === '0|') return (koiPond = canonical)
-  if (key !== current.key) current = { key, pond: createKoiPond(koiSpecFor(day, age)) }
-  return (koiPond = current.pond)
+  if (key === '0|') return (lastPond = getCanonical())
+  if (key !== current?.key) current = { key, pond: createKoiPond(koiSpecFor(day, age)) }
+  return (lastPond = current.pond)
 }
-const raster = createTileRaster(KOI_SPEC.card, KOI_TILES)
+let rasterCache: ReturnType<typeof createTileRaster> | undefined
+const getRaster = () => (rasterCache ??= createTileRaster(KOI_SPEC.card, KOI_TILES))
 /** The TYPE look's raster (L3.4): the same scene on 24 × 16 font tiles of 6 × 8 cells. */
-const typeRaster = createTileRaster(KOI_SPEC.card, KOI_TYPE_TILES)
+let typeRasterCache: ReturnType<typeof createTileRaster> | undefined
+const getTypeRaster = () => (typeRasterCache ??= createTileRaster(KOI_SPEC.card, KOI_TYPE_TILES))
 
 /** The light hub's keys at their fixture values (DESIGN.md "Light and tilt input"): declared, so the hub reaches the card. */
 export const KOI_LIGHT_KEYS = { lightSrc: 0, lightAz: 0, lightEl: 7, tx: 0, ty: 0 } as const
@@ -142,11 +147,12 @@ export const pondKoi: WidgetPreset = {
     ...touch('koi', 'Feed the koi'),
     { key: 'glyphs', kind: 'segmented', options: 2, optionLabels: ['Dots', 'Type'], box: SWITCH.box, label: 'Glyph style' },
   ],
+  prepare: data => warmSim(koiFor(data.day ?? 0, data.age ?? 0).world.sim, 24),
   layers: ctx => {
     mainThread()
     const pond = koiFor(ctx.data.day ?? 0, ctx.data.age ?? 0)
     const s = worldAt(pond.world, ctx.t, frameOf(ctx, 'koi', undefined, true), pureDraw(ctx)), hour = hourNow(), sel = ctx.data.glyphs === 1 ? 1 : 0
-    const tx = ctx.data.tx ?? 0, ty = ctx.data.ty ?? 0, r = sel ? typeRaster : raster
+    const tx = ctx.data.tx ?? 0, ty = ctx.data.ty ?? 0, r = sel ? getTypeRaster() : getRaster()
     drawKoiPond(pond, s, ctx.t, hour, r, { light: koiLight(ctx, hour), tilt: tx || ty ? [tx, ty] : undefined })
     return [...labelRow(ctx, sel), ...tileLayers(r)]
   },
@@ -164,12 +170,12 @@ export function stateHash(a: Float32Array): string {
 const probing = (globalThis as { __POND_PROBE__?: boolean }).__POND_PROBE__ || (typeof location !== 'undefined' && /[?&]probe=1(&|$)/.test(location.search))
 if (probing) {
   (globalThis as { __pond?: unknown }).__pond = {
-    mode: () => koiPond.world.mode,
+    mode: () => currentKoi().world.mode,
     /** Koi in the pond drawn last (fry included). */
-    koi: () => koiPond.spec.koi.length,
-    pellets: () => (koiPond.world.mode === 'pristine' ? 0 : pelletViews(koiPond, koiPond.world.live).length),
-    lure: () => (koiPond.world.mode === 'pristine' ? 0 : pondGlobals(koiPond, koiPond.world.live).lure),
-    hash: (n: number) => stateHash(simAtStep(koiPond.world.sim, n)),
+    koi: () => currentKoi().spec.koi.length,
+    pellets: () => { const p = currentKoi(); return p.world.mode === 'pristine' ? 0 : pelletViews(p, p.world.live).length },
+    lure: () => { const p = currentKoi(); return p.world.mode === 'pristine' ? 0 : pondGlobals(p, p.world.live).lure },
+    hash: (n: number) => stateHash(simAtStep(currentKoi().world.sim, n)),
     /** Median ms of `layers` + sample for `frames` pristine frames (a fresh t range, so each frame steps the world once). */
     bench: (frames = 30) => {
       const ms: number[] = [], t0 = 100 + Math.random() * 10
@@ -181,8 +187,10 @@ if (probing) {
 
 /** Read-outs for the checks (scripts/life.ts) and the browser probe. */
 export const koiProbe = {
-  get pond() { return koiPond }, raster, typeRaster,
-  koi: (s: Float32Array) => koiPond.spec.koi.map((_, i) => koiView(koiPond, s, i)),
-  pellets: (s: Float32Array) => pelletViews(koiPond, s),
-  globals: (s: Float32Array) => pondGlobals(koiPond, s),
+  get pond() { return currentKoi() },
+  get raster() { return getRaster() },
+  get typeRaster() { return getTypeRaster() },
+  koi: (s: Float32Array) => { const p = currentKoi(); return p.spec.koi.map((_, i) => koiView(p, s, i)) },
+  pellets: (s: Float32Array) => pelletViews(currentKoi(), s),
+  globals: (s: Float32Array) => pondGlobals(currentKoi(), s),
 }
