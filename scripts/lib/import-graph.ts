@@ -153,3 +153,4 @@ export function reaches(r: Reach, changed: string): boolean {
   for (const p of r.prefixes) if (changed.startsWith(p)) return true
   return false
 }
+// test line for #787
