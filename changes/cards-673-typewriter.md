@@ -1,2 +1,0 @@
-visitor: DESK has a fourth machine: a typewriter. Tap its keys or type on its page, and the bell rings at the end of each line.
-engineering: desk-typewriter (#673, #686): desk-type.ts holds the strokes, their queue and the demo as pure functions; the card keeps its page on the main thread, draws it unchanged on a pure draw, and scripts/desk-typewriter.ts checks strikes, backspace, the bell and return, the queue, RED and the text field. The carriage drops the sites the card would cut when it sits at the margin.

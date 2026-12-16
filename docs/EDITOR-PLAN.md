@@ -6,7 +6,7 @@
 > their screens. Their URLs still work and open the editor on the matching tool. What the editor still uses
 > from the old code is listed in §7.3.
 >
-> **Since then (2026-11-06):** E5 and E6 shipped in 0.13 (PR #78), and the editor's imports were hardened in 0.16 (#143: links ask first, documents are validated, visitor programs run in a sandbox worker). MAKE is behind the `make` flag, off by default since #192, so visitors don't see it; `docs/DEPLOY.md` › Feature flags says how to turn it on in one browser. The MAKE layout is #186 (CP5, open). E4 and E7 are still planned.
+> **Since then (2026-11-06):** E5 and E6 shipped in 0.13 (PR #78), and the editor's imports were hardened in 0.16 (#143: links ask first, documents are validated, visitor programs run in a sandbox worker). MAKE is behind the `make` flag, off by default since #192, so visitors don't see it; `docs/DEPLOY.md` › Feature flags says how to turn it on in one browser. In 0.23 the layout fits the screen (#186), the first slice of E4 is in (§8.6, #18), and so are the E7 worker frames, zoom cache and WebGL frames (#19). The rest of E4 and E7 is planned.
 >
 > **Why:** the owner's verdict on the four-tab MAKE: "changing layout/workspace and draw tabs isn't the proper
 > way — make it a full Figma-like editor, not the current experience." It must also work natively on a phone.
