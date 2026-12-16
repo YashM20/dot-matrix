@@ -7,18 +7,26 @@
  * - it sits where the page will put the same text: phones only (`max-width: 760px`, the page's one-column layout), an
  *   absolute overlay that mirrors the page's boxes (src/components/widget/WidgetPage.css, src/site/app/chrome.css:
  *   the shell's padding, the pinned pills' room, the square card, the caption, the rail's eyebrow, name, blurb and the like row's place);
+ * - under the credits it carries the TRY line (`src/widgets/try.ts`, #777), the first row of the facts table, with the
+ *   toolbar's place and the chips above it: on a card with a short blurb that line is the first screen's largest text;
+ * - its sentences are cut into the same text nodes as React's (`cut`): a browser rounds each node's box, and one node
+ *   in place of three left the copy a pixel narrower than the page, whose own text then counted as a larger LCP (#777);
  * - the dot name's height comes from DotName's own wrap (src/components/dotNameLines.ts) as container queries;
  * - React never touches it (`createRoot` clears only the root): the card page removes it in the commit that draws its
  *   rail (or its missing and failed states), App when the visitor leaves for another view, and CSS hides it the same
- *   frame as a backstop. While it shows, the loading page's square placeholder is hidden under its card frame.
+ *   frame as a backstop. While it shows, the loading page's square placeholder is hidden under its card frame, and so is the footer, which
+ *   stands a screen down, where a long copy ends.
  *
  * It is `aria-hidden` (the crawlable block in the root carries the same words) and its links are plain spans.
- * Change a rule the rail mirrors and this file changes with it: `scripts/verify/card-rail.ts` checks the words and
- * that the mirrored rules still match the page's CSS.
+ * Change a rule the rail mirrors and this file changes with it: `scripts/verify/card-rail.ts` checks the words,
+ * that the mirrored rules still match the page's CSS, and that each card's largest first-screen text is in its copy.
  */
 import { boardLabel } from '../../src/widgets/manifest'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
-import { cardTag, TAG_TEXT } from '../../src/widgets/fresh'
+import { cardTag, tagSince, TAG_TEXT } from '../../src/widgets/fresh'
+import { releases } from '../../src/changelog'
+import { cardChips } from '../../src/widgets/meta'
+import { tryLine } from '../../src/widgets/try'
 import { creditsOf, type WidgetPreset } from '../../src/widgets/types'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { dot480 } from '../../src/engine/theme/tokens'
@@ -66,13 +74,25 @@ export const RAIL_CSS = [
   `.${R}-blurb{margin:0 0 var(--space-4);color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);letter-spacing:0}`,
   // .lk-slot: the like row's place, held while the likes flag is on (#758)
   `.${R}-like{min-height:36px;margin:0 0 var(--gap-group)}`,
-  `@media (pointer: coarse){.${R}-like{min-height:var(--tap)}}`,
+  // .wp-type: a typing card's text field (`.field`, src/site/controls.css) and its step, the field's place held (#777)
+  `.${R}-type{min-height:36px;margin:0 0 var(--space-4)}`,
+  `@media (pointer: coarse){.${R}-like{min-height:var(--tap)}.${R}-type{min-height:var(--tap)}}`,
   `.${R}-credit{margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--label);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans)}`,
   `.${R}-credit .${R}-a{${link('--value')}}`,
   `.${R}-concept{max-width:var(--measure);margin:calc(-1 * var(--space-2)) 0 var(--space-4);color:var(--mute);font:400 var(--fs-label-12)/var(--lh-body) var(--rail-sans);text-wrap:pretty}`,
   `.${R}-concept .${R}-a{${link('--label')}}`,
-  // the loading page's placeholder square sits a step lower than the card: the overlay's frame stands in for it
-  `body:has(>.${R}) #root .wp-loading{visibility:hidden}`,
+  // .wp-actions (its pills' height), .wp-chips and the facts table's first row, .wp-facts > div under the table's top line (#777)
+  `.${R}-acts{height:var(--pillbar-h);margin:0 0 var(--space-4)}`,
+  `.${R}-chips{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--gap-group)}`,
+  `.${R}-chip{display:inline-flex;align-items:center;gap:var(--space-2);color:var(--mute);font:500 var(--fs-label-12) var(--mono);letter-spacing:var(--track-wide)}`,
+  `.${R}-chip::before{content:'';width:var(--space-1);height:var(--space-1);border-radius:50%;background:var(--dot-mid)}`,
+  `.${R}-chip + .${R}-chip{margin-left:var(--space-2)}`,
+  `.${R}-try{margin:0;display:grid;grid-template-columns:84px minmax(0,1fr);gap:var(--space-3);padding:var(--space-2) 0;border-block:1px solid var(--line);border-image:var(--hair-x) 1}`,
+  `.${R}-try dt{color:var(--mute);font-size:var(--fs-label-12);letter-spacing:var(--track-wide);text-transform:uppercase}`,
+  `.${R}-try dd{margin:0;color:var(--value);overflow-wrap:anywhere}`,
+  // the loading page's placeholder square sits a step lower than the card: the overlay's frame stands in for it. The footer
+  // stands under the loading page's one screen, where a copy longer than that would run over it
+  `body:has(>.${R}) #root :is(.wp-loading,.bottom){visibility:hidden}`,
   '}',
   // .shell on a short touch screen (src/site/mobile/touch.css): its sides clear the notch
   `${SHORT_TOUCH}{.${R}{padding-inline:max(var(--frame-pad), env(safe-area-inset-left)) max(var(--frame-pad), env(safe-area-inset-right))}}`,
@@ -127,35 +147,49 @@ export function nameRules(name: string): string {
   return rules.join('')
 }
 
+/** A sentence from its parts, cut into one text node a part, as React writes them (an empty comment between two nodes). */
+const cut = (...parts: (string | number)[]) => parts.map(p => esc(String(p))).join('<!---->')
+
 /** The concept credit's words as ConceptCredit.tsx sets them on a card page (links as spans). */
 export function conceptHtml(): string {
   const c = conceptCredit, a = (s: string) => `<span class="${R}-a">${esc(s)}</span>`
-  return `This card rebuilds the ESP-Mosaico concept screens by ${a(c.by)} (${esc(c.handle)}), posted on X on 20 Aug 2026: ${a('first post')}, ${a('second post')}.`
+  return `This card rebuilds the ESP-Mosaico concept screens by ${a(c.by)}${cut(' (', c.handle, '), posted on X on 20 Aug 2026:', ' ')}${a('first post')}${cut(',', ' ')}${a('second post')}.`
 }
+
+/**
+ * The tag a card page shows at this release. The build gives the app its floor as `__TAG_SINCE__` (vite.config.ts), which
+ * this step in Node doesn't have: every tag ever given then showed in the copy, and an expired UPDATED made its eyebrow
+ * 2 px taller than the page's, with everything under it 2 px low (#777, light-torch).
+ */
+export const TAG_FLOOR = tagSince(releases.map(r => r.version))
+export const railTag = (slug: string) => cardTag(slug, TAG_FLOOR)
 
 export interface Rail { head: string; body: string }
 
 /**
  * One card page's overlay: `head` (its name rules) and `body` (the markup, after the root). `items` is the card's board
- * as the page walks it (deduplicated), for the eyebrow's number. A card with a text field (`typing`) stops after the
- * blurb: the field's height is the page's, and what follows it would land in the wrong place. While the likes flag is
- * on at build time the copy holds the like row's place under the blurb, as the page does.
+ * as the page walks it (deduplicated), for the eyebrow's number. A text field (`typing`) and the like row (while the likes
+ * flag is on at build time) are the page's: the copy holds their places under the blurb. The blurb carries
+ * `elementtiming`: the page reads there that the copy is on screen (`railPainted`, #777).
  */
 export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { id: string }[]): Rail {
   // the visitor's display skin is theirs to pick and the HTML can't see it: the copy assumes the default, OLED
   const dark = darkInset(preset, 'oled')
-  const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = cardTag(preset.id)
+  const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = railTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2, max = preset.grid.cols * pitch + 32
   const grid = w.grid ?? { cols: preset.grid.cols, rows: preset.grid.rows, pitch: preset.grid.pitch ?? dot480.gridPx }
-  const cap = `<b>FIG ${num}</b>${esc(w.slug)} · ${grid.cols} × ${grid.rows} dots · ${grid.pitch} px · <span class="${R}-renderer">${esc((w.renderer ?? '').toUpperCase())}</span>`
-  const credits = preset.typing ? '' : creditsOf(preset).map(c => `<p class="${R}-credit">by ${esc(c.by.join(', '))} · <span class="${R}-a">${esc(c.title)}</span>${c.note ? ` · ${esc(c.note)}` : ''}</p>`).join('')
-  const concept = !preset.typing && hasConcept(w.board, preset) ? `<p class="${R}-concept">${conceptHtml()}</p>` : ''
+  const cap = `<b>${cut('FIG ', num)}</b>${cut(w.slug, ' · ', grid.cols, ' × ', grid.rows, ' dots · ', grid.pitch, ' px · ')}<span class="${R}-renderer">${esc((w.renderer ?? '').toUpperCase())}</span>`
+  const credits = creditsOf(preset).map(c => `<p class="${R}-credit">${cut('by ', c.by.join(', '), ' · ')}<span class="${R}-a">${esc(c.title)}</span>${c.note ? cut(' · ', c.note) : ''}</p>`).join('')
+  const concept = hasConcept(w.board, preset) ? `<p class="${R}-concept">${conceptHtml()}</p>` : ''
+  const tryIt = tryLine(w.slug), chips = tryIt ? cardChips(w).map(c => `<span class="${R}-chip">${c}</span>`).join('') : ''
+  const facts = tryIt ? `<div class="${R}-acts"></div>${chips && `<div class="${R}-chips">${chips}</div>`}<dl class="${R}-try"><dt>Try</dt><dd>${esc(tryIt)}</dd></dl>` : ''
   // the like row's place, as the page holds it from its first paint (src/components/likes/slot.tsx, #758)
-  const like = !preset.typing && flag('likes') ? `<div class="${R}-like"></div>` : ''
+  const like = flag('likes') ? `<div class="${R}-like"></div>` : ''
+  const type = preset.typing ? `<div class="${R}-type"></div>` : ''
   // the eyebrow's tag is a dot and the word a step after the number, as the card page draws it (#641: the copy had the word only)
   const eyebrow = `${esc(boardLabel(w.board))} · ${num}${tag ? `<span class="${R}-tag">${TAG_TEXT[tag]}</span>` : ''}`
   const body = `<div class="${R}" aria-hidden="true"><div class="${R}-wp"><div class="${R}-stage"><figure class="${R}-fig" style="--wp-max:${max}px">`
     + `<div class="${R}-card"${dark ? ' data-scheme="dark"' : ''}></div><figcaption class="fig-cap">${cap}</figcaption></figure></div>`
-    + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name"></div><p class="${R}-blurb">${esc(w.blurb)}</p>${like}${credits}${concept}</div></div></div>`
+    + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name"></div><p class="${R}-blurb" elementtiming="${R}">${esc(w.blurb)}</p>${type}${like}${credits}${concept}${facts}</div></div></div>`
   return { head: `<style>${nameRules(preset.name)}${dark ? insetCss() : ''}</style>`, body }
 }

@@ -7,7 +7,7 @@
  * Where the boxes land in a browser is not checked here: Lighthouse's LCP element on a board page shows it.
  * On its own: `node_modules/.bin/tsx scripts/verify/board-head.ts`.
  */
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { boardIds, boardManifest } from '../../src/widgets/manifest'
 import { boardBlurbs } from '../../src/widgets/blurbs'
@@ -64,10 +64,10 @@ export function boardHeadChecks(assert: Assert) {
 
   // the rules the overlay mirrors one to one
   const explore = read('src/site/app/explore.css'), phone = read('src/site/mobile/phone.css'), tokens = read('src/tokens.css')
-  // ALL's and the category pages' own title rules aside (./front-heads.ts checks those pages)
+  // ALL's and the category pages' narrow rules aside (./front-heads.ts checks those pages)
   const css = BOARD_HEAD_CSS.replaceAll('var(--rail-sans)', 'var(--sans)').replace(new RegExp(`\\.${HEAD}--list [^{}]*\\{[^}]*\\}`, 'g'), '')
   const pairs: [css: string, src: string, copy: string][] = [
-    [explore, '.board-view .board-blurb', `.${HEAD}-blurb`], [explore, ':is(.board-view, .about-intro) .board-title', `.${HEAD}-title`],
+    [explore, '.board-view .board-blurb', `.${HEAD}-blurb`], [explore, '.board-title', `.${HEAD}-title`],
     [explore, '.dot-name', `.${HEAD}-name`], [explore, '.board-title-sub', `.${HEAD}-sub`],
   ]
   const drift = pairs.flatMap(([src, sel, copy]) => {
@@ -76,6 +76,15 @@ export function boardHeadChecks(assert: Assert) {
     return extra.length || lost.length ? [`${sel}: page ${extra.join(' ') || '-'} / copy ${lost.join(' ') || '-'}`] : []
   })
   assert('board head: the title row and the blurb mirror the board page\'s rules (explore.css)', !drift.length, drift.join('; '))
+
+  // the title's look is one rule with no page in front of it, so a page that shows a title can't miss it: the category
+  // pages and ALL were outside its list and drew their title in the body's own type (#788). A page may only place the
+  // title or take it out
+  const styled = globSync('src/**/*.css', { cwd: new URL('../../', import.meta.url) }).flatMap(f => [...read(f.replaceAll('\\', '/')).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*\.board-title(?:-sub)?(?![\w-])[^{}]*)\{([^{}]*)\}/g)]
+    .map(m => ({ f, sel: m[1].trim().replace(/\s+/g, ' '), body: m[2] })))
+  const restyled = styled.filter(r => !['.board-title', '.board-title-sub'].includes(r.sel) && r.body.split(';').some(d => d.trim() && !/^\s*(grid-area|margin-top|display:\s*none)/.test(d))).map(r => `${r.f}: ${r.sel}`)
+  const copyOwn = [...BOARD_HEAD_CSS.matchAll(new RegExp(`([^{}]*\\.${HEAD}-title(?![\\w-])[^{}]*)\\{([^}]*)\\}`, 'g'))].filter(m => m[1].trim() !== `.${HEAD}-title` && m[2] !== 'display:none').map(m => `copy: ${m[1].trim()}`)
+  assert('board head: every page\'s title takes the one `.board-title` rule (#788)', styled.some(r => r.sel === '.board-title') && !restyled.length && !copyOwn.length, [...restyled, ...copyOwn].join('; '))
 
   // the boxes above the blurb, as the copy sums them: each rule it leans on, where the page writes it
   const phoneAt = block(phone, '@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {'), narrow = block(phone, '@media (max-width: 359px) {')

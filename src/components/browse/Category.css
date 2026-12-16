@@ -65,8 +65,12 @@
   }
 }
 
+/* touch: the 44 px target overhangs its line, so the heading keeps the mouse's step to the board's line (#788). It sits
+   over that line's top edge, so the whole target answers */
 @media (pointer: coarse) {
   .category-head a {
-    min-height: var(--tap)
+    position: relative;
+    min-height: var(--tap);
+    margin-block: calc((var(--tap-min) - var(--tap)) / 2)
   }
 }

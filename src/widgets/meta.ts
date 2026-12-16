@@ -75,6 +75,12 @@ export function hintVerb(p: Pick<WidgetPreset, 'media'>, cs: readonly Control[])
     : has(/^(mic|sound|audio)$/i) ? 'SOUND' : cs.some(c => /slider|knob|crank|xy/.test(c.kind)) || has(/^(grab|stir|throw|drag)/i) ? 'DRAG' : 'TAP'
 }
 
+/** The card page's "what it does" chips, each once (a camera card's hint is CAMERA too). The page, its static rail and its
+ * crawlable block (scripts/site/) all show these. */
+export function cardChips(m: Partial<Pick<WidgetMeta, 'animated' | 'live' | 'clock'>> & { hint?: string; media?: string }): string[] {
+  return [...new Set([m.hint, m.animated && 'ANIMATED', m.live && 'LIVE DATA', m.media === 'camera' && 'CAMERA', m.media === 'mic' && 'MICROPHONE', m.clock && 'CLOCK'].filter((c): c is string => !!c))]
+}
+
 export interface WidgetFacts { uid: string; board: string; boards?: string[]; version?: string; aliases?: string[]; scope?: string }
 
 const layerKind = (l: ReturnType<WidgetPreset['layers']>[number]): string => {
