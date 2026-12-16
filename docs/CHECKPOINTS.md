@@ -65,7 +65,7 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 | CP8 | `CP8 · 0.20 · Play, live data and guides` | games, a live world board, WORLD TREE, FRAMES, a wallpaper maker, the guides on the blog, and the chrome they need | **published** 2026-12-02 (`CHANGELOG.md` 0.20); closed |
 | 0.21 | none (between checkpoints) | six card ideas from Backlog (#458 to #461, #463, #465), the X-RAY BELT fidelity pass, card tags (#498) and two fixes | **published** 2026-12-04 (`CHANGELOG.md` 0.21) |
 | 0.22 | `0.22 · Cards, polish and checks` | seven cards, board intros, two posts and CI in about 90 s (#540, #544, #579) | **published** 2026-12-09 (PR #615, `CHANGELOG.md` 0.22); closed |
-| 0.23 | none (between checkpoints) | sixteen cards, seven categories, the hosted MCP server and faster pages | **published** 2026-12-16 (`CHANGELOG.md` 0.23) |
+| 0.23 | none (between checkpoints) | sixteen cards, seven categories, the hosted MCP server and faster pages | **published** 2026-12-16 (PR #806, `CHANGELOG.md` 0.23) |
 | next | not picked | #781, #803, #804 and #669 first (`docs/PROGRESS.md`), then the owner picks from Backlog and the parked milestones | waiting |
 | later | Backlog | picked at a breather, highest priority first | waiting |
 
