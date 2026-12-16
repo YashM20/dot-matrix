@@ -81,6 +81,8 @@ if (probing) {
     planktonHash: (n: number) => stateHash(simAtStep(getPlankton().world.sim, n)),
     /** The Turing skin's pristine state hash at step `n` (Node's: scripts/life-turing.ts `turingSnapshot`). */
     turingHash: (n: number) => stateHash(simAtStep(getTuring().world.sim, n)),
+    /** The Flow-Lenia tank's pristine state hash at step `n` (Node's: scripts/life-flow.ts `flowSnapshot`). */
+    flowHash: (n: number) => stateHash(simAtStep(getFlow().world.sim, n)),
     /** Median ms of `layers` + sample for `frames` pristine frames of card `id` (a fresh t range: each frame steps the world). */
     bench: (id: string, frames = 24) => {
       const c = byId.get(id)

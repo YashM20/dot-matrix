@@ -1,7 +1,7 @@
 /**
  * 13 FLOW (#669): Flow-Lenia (Plantec et al., 2023) in a tank (engine/life/flowLenia.ts, flow.ts). In Lenia a growth
  * field makes and removes matter; here it only moves it, so the creatures keep their mass when they meet. Each grid
- * cell is one dot on a 2-cell lattice, sized by the mass it holds (the sampler quantizes the size), with a thin film
+ * cell is one dot on a lattice of 2.25 card cells, sized by the mass it holds (the sampler quantizes the size), with a thin film
  * of dots where a body encloses water. One creature's matter is the accent: when it fuses with another you can see
  * whose matter is where, and at the loop's end it gathers again. The caption is the total mass, which only a tap
  * changes: it drops a blob of 40 more, in red. Drag to push the water.

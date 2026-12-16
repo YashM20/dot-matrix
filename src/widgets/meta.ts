@@ -367,6 +367,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'pond-maple': ['Koi Beneath the Maple, pixel for pixel in its own colours: three koi swim, their shadows on the stones.', 'water koi maple pixel art colour pond animated'],
   'pond-maple-mono': ['Koi Beneath the Maple in greys, with only the koi\'s red and the maple in the accent.', 'water koi maple pixel art grey pond animated'],
   'pond-turing': ['A fish whose spots split in two as it grows (Turing reaction-diffusion). Tap a spot to scratch it off.', 'life turing reaction-diffusion pattern creature control animated'],
+  'pond-flow': ['Four soft creatures drift, fuse and split, and no mass is ever lost (Flow-Lenia). Tap to drop in more.', 'life lenia flow mass conservation creature control animated'],
   'sq-stack': ['A falling-blocks game played by a greedy AI, each settled piece fused into one joined block.', 'squares join stack blocks game animated'],
   'sq-quads': ['A portrait found by splitting the worst square into four until 1,201 squares remain (after Fogleman’s Quads).', 'squares join quadtree portrait animated'],
   'sq-gameboy': ['A four-shade LCD in spaced squares: the time, the date and a walker over a parallax strip.', 'squares lcd clock pixel animated'],

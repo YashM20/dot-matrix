@@ -29,6 +29,7 @@ import { pinnedClockScript } from './lib/freeze'
 import { lifeSnapshot, pond as pondModule } from './life'
 import { planktonSnapshot } from './life-plankton'
 import { turingSnapshot } from './life-turing'
+import { flowSnapshot } from './life-flow'
 import { cardFps } from '../src/widgets/fps'
 
 const argv = process.argv.slice(2), onlyAt = argv.indexOf('--only')
@@ -102,7 +103,7 @@ try {
     await page.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
     check('life-browser: pond-koi median card draw ≤ 16 ms at 4× throttle (best of 3 medians)', ms <= 16, `${ms.toFixed(2)} ms`)
     // ── L2 smoke: every ecosystem card paints, a click forks its live world, and it draws in budget at 4× throttle ──
-    for (const id of ['pond-jelly', 'pond-slime', 'pond-fireflies', 'pond-murmur', 'pond-terrarium', 'pond-plankton', 'pond-turing']) {
+    for (const id of ['pond-jelly', 'pond-slime', 'pond-fireflies', 'pond-murmur', 'pond-terrarium', 'pond-plankton', 'pond-turing', 'pond-flow']) {
       at(`desktop: ${id}`)
       const el = `document.querySelector('[data-card-id="${id}"]')`
       await showCard(page, id)
@@ -124,6 +125,9 @@ try {
     at('desktop: turing hash')
     const tNode = (await turingSnapshot(pondModule))['turing@1200'], tChrome = await page.js<string>('__pondBoard.turingHash(1200)', 60_000)
     check('life-browser: pond-turing Chrome state hash at step 1200 = Node hash', tChrome === tNode, `${tChrome} vs ${tNode}`)
+    at('desktop: flow hash')
+    const fNode = (await flowSnapshot(pondModule))['flow@1000'], fChrome = await page.js<string>('__pondBoard.flowHash(1000)', 60_000)
+    check('life-browser: pond-flow Chrome state hash at step 1000 = Node hash', fChrome === fNode, `${fChrome} vs ${fNode}`)
     at('desktop: light theme')
     await page.cdp('Page.navigate', { url: `${server.url}pond/?theme=light_signal` })
     await page.waitFor(`!!${card}?.querySelector('canvas,svg')`, READY_MS)

@@ -26,6 +26,7 @@ const MAX_STEPS: Record<string, number> = {
   'pond-murmur': 8,
   'pond-terrarium': 30,
   'pond-plankton': 30,
+  'pond-flow': 8,
 }
 
 const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
@@ -44,6 +45,7 @@ export function pondFirstDrawChecks(assert: Assert) {
     'pond-murmur': { sim: pondProbe.murmur.world.sim },
     'pond-terrarium': { sim: pondProbe.terrarium.world.sim },
     'pond-plankton': { sim: pondProbe.plankton.world.sim, rm: true },
+    'pond-flow': { sim: pondProbe.flow.world.sim },
   }
   const bad: string[] = []
   for (const [id, { sim, rm }] of Object.entries(simOf)) {

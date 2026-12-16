@@ -24,7 +24,7 @@
 | Spatiotemporal blue noise | **built**: void-and-cluster mask, `stbn(x,y,slice)`, level hysteresis on the halftone stream | `src/engine/halftone/` |
 | SDF glyph and shape morphing | **built** | `migrate/morph.ts`, `type/kinetic.ts` |
 | Optimal-transport dot migration | **queued**: ranked "next" in `docs/PROGRESS.md` | — |
-| Flow-Lenia | **queued**: same list | — |
+| Flow-Lenia | **built** on the CPU: `pond-flow` (#669), a 64² grid at 36 steps a second | `src/engine/life/flowLenia.ts`, `flow.ts`, `flowHome.ts` |
 | Worker sampling / OffscreenCanvas | **built**: shared module worker with transferable double buffers | `src/workers/` |
 | Camera hand tracking | **built**: skin ∧ background mask, motion history, One Euro filter, pinch | `src/vision/`, `src/media/` |
 | Mic FFT, Web Audio synth | **built** | `src/audio/` (NEXT-PLAN R12 covers audio-reactive fields) |
@@ -114,7 +114,7 @@ The ranking is wow × fit ÷ cost. The top four each give a "how is this a dot m
   - The O(N²) reference code must not be copied naively.
 - **Flow-Lenia** (already queued in PROGRESS) is the grid version, with mass conservation and parameters carried by the matter itself, so species can mix ([Plantec et al., ALIFE 2023, arXiv 2212.07906](https://arxiv.org/pdf/2212.07906); [2025 follow-up, arXiv 2506.08569](https://arxiv.org/pdf/2506.08569)).
   - Its ring kernels (R ≈ 13 cells, about 530 taps) on a 72² grid cost about 3–5 ms per step on the CPU, which is over budget.
-  - **Recommendation:** ship Particle Lenia on the CPU now, and move grid Flow-Lenia to the WebGPU tier (#16).
+  - **Recommendation:** ship Particle Lenia on the CPU now, and move grid Flow-Lenia to the WebGPU tier (#16). Since then #669 put it on the CPU: with FFT convolution a step on a 64² grid costs about 0.8 ms.
 
 ### #15 Turing skin with domain growth (a second species)
 - **What:** reaction–diffusion skin computed in body (s, v) space while the body grows. Stripes widen, then **new stripes insert** between them. Kondo & Asai saw exactly this in angelfish, and it was the first good evidence for Turing patterns in a living animal.

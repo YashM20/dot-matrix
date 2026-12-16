@@ -11,6 +11,7 @@ export const ADDED: Readonly<Record<string, readonly string[]>> = {
   '0.21': ['frames-crossing', 'xray-belt', 'optics-finder', 'kt-crowd', 'world-trail', 'arc-pinball'],
   '0.22': ['desk-printer', 'lv-lock', 'lift', 'chart-galton', 'phys-tunnel', 'light-sector', 'live-aurora'],
   '0.23': ['desk-calc', 'desk-label', 'pond-waterfall', 'mirror-pond', 'ui-range', 'ui-select', 'ui-date', 'face-grump', 'face-bobble', 'mo-voice', 'lv-stack', 'lv-lander', 'chart-sankey', 'pond-maple', 'pond-maple-mono', 'desk-typewriter'],
+  '0.24': ['pond-flow'],
 }
 /** Cards each release reworked on screen (their goldens moved in a board refinement PR). */
 export const UPDATED: Readonly<Record<string, readonly string[]>> = {
