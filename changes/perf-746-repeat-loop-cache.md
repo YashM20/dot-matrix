@@ -1,2 +1,0 @@
-visitor: Pond Waterfall and other short looping cards draw each frame from a copy once the loop has played, so they keep their pace on slower phones.
-engineering: withChrome keeps one wrapped array per marked card array in a WeakMap (#746, #748). It used to remember only the last frame, so a loop of marked frames (pond-waterfall's 8) got a new array every frame and missed the repeat cache on every lap. Same-runner A/B at 4x CPU on /widget/pond-waterfall/: rAF time a frame 26.1 to 20.3 ms, 9.3 to 9.9 fps. frame-cache checks that lap 2 of a marked loop samples no field.

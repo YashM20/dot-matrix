@@ -1,2 +1,0 @@
-visitor: Hover glows on the Dial, Gear, Signals and some Components cards now stay round their control and no longer show half dots at the card's edge.
-engineering: The ir-dial and dash-gear control boxes now cover the outline their halo is drawn round, halos near the card edge drop the sites the card would cut (onCard in dot-controls.ts), and scripts/verify/halo-fit.ts checks every card's hover halo against its box and the card edge (#736, #737).
