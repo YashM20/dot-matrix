@@ -27,18 +27,47 @@ function level([cx, cy, rx, ry, n = 4]: Boulder, x: number, y: number): number {
 }
 const inside = (b: Boulder, x: number, y: number) => Math.abs(x - b[0]) <= b[2] && Math.abs(y - b[1]) <= b[3] && level(b, x, y) <= 1
 
+const ROCK_H = 112
+/** Boulders whose horizontal span covers column x (built once on first paintRocks call). */
+let colBoulders: readonly (readonly Boulder[])[] | undefined
+function bouldersByCol(): readonly (readonly Boulder[])[] {
+  if (colBoulders) return colBoulders
+  const cols: Boulder[][] = Array.from({ length: W }, () => [])
+  for (const b of BOULDERS) {
+    const x0 = Math.max(0, Math.ceil(b[0] - b[2])), x1 = Math.min(W - 1, Math.floor(b[0] + b[2]))
+    for (let x = x0; x <= x1; x++) cols[x].push(b)
+  }
+  return (colBoulders = cols)
+}
+const isOpen = (list: readonly Boulder[], x: number, y: number): boolean => {
+  for (let i = 0; i < list.length; i++) if (inside(list[i], x, y)) return false
+  return true
+}
+
 /** Paint the rocks. Pixel (x, y) is drawn by the last boulder holding it. */
 export function paintRocks(put: Put) {
-  for (let y = 0; y < 112; y++) for (let x = 0; x < W; x++) {
-    let top = -1, under = false
-    for (let i = 0; i < BOULDERS.length; i++) if (inside(BOULDERS[i], x, y)) { if (top >= 0) under = true; top = i }
-    if (top < 0) continue
-    const b = BOULDERS[top], [, cy, , ry] = b
+  const top = new Int8Array(W * ROCK_H).fill(-1), under = new Uint8Array(W * ROCK_H)
+  for (let i = 0; i < BOULDERS.length; i++) {
+    const b = BOULDERS[i], [cx, cy, rx, ry] = b
+    const x0 = Math.max(0, Math.ceil(cx - rx)), x1 = Math.min(W - 1, Math.floor(cx + rx))
+    const y0 = Math.max(0, Math.ceil(cy - ry)), y1 = Math.min(ROCK_H - 1, Math.floor(cy + ry))
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      if (level(b, x, y) > 1) continue
+      const k = y * W + x
+      if (top[k] >= 0) under[k] = 1
+      top[k] = i
+    }
+  }
+  const byCol = bouldersByCol()
+  for (let y = 0; y < ROCK_H; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x, ti = top[k]
+    if (ti < 0) continue
+    const b = BOULDERS[ti], [, cy, , ry] = b
     // the gap: the boulder's rim where it lies over another
-    if (under && (!inside(b, x - 1, y) || !inside(b, x + 1, y) || !inside(b, x, y - 1) || !inside(b, x, y + 1))) continue
+    if (under[k] && (!inside(b, x - 1, y) || !inside(b, x + 1, y) || !inside(b, x, y - 1) || !inside(b, x, y + 1))) continue
     // lit only where open to the sky: the ledges' tops; a stone under another shows its face and underside
-    const ny = (y - cy) / ry, speck = hash01(x, y, 634), open = (d: number) => !BOULDERS.some(o => inside(o, x, y - d))
-    const ink = open(1.2) ? R_TOP : open(3.2) ? (speck < .1 ? R_FACE : R_UP)
+    const ny = (y - cy) / ry, speck = hash01(x, y, 634), list = byCol[x]
+    const ink = isOpen(list, x, y - 1.2) ? R_TOP : isOpen(list, x, y - 3.2) ? (speck < .1 ? R_FACE : R_UP)
       : !inside(b, x, y + 2) || ny > .5 ? R_UNDER : ny < -.35 ? R_UP : speck < .03 ? R_UNDER : R_FACE
     put(x, y, ink)
   }

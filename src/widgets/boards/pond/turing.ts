@@ -10,15 +10,22 @@
  * tried too, and dropped: it ate into the spot beside the eye.
  */
 import { GRAY_SCOTT } from '../../creditSources'
-import { ADULT_PX, bodyHalf, bodyMid, createTuring, growth, lifeOf, onBody, SKIN_NX, SKIN_NY, toBody, turingPose, turingUnits, type Pose, type Turing } from '../../../engine/life/turing'
+import { ADULT_PX, bodyHalf, bodyMid, createTuringWarmer, growth, lifeOf, onBody, SKIN_NX, SKIN_NY, toBody, turingPose, turingUnits, type Pose, type Turing, type TuringWarmer } from '../../../engine/life/turing'
 import { skinV, spotCount, SPOT_V, turingSpots, type SpotMap } from '../../../engine/life/turingView'
 import { datan2, dcos, dpow, dsin } from '../../../engine/noise/dmath'
 import { worldAt, worldStep } from '../../../engine/physics/world'
 import type { Field, Layer, Tone } from '../../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, surfaceFocus, T, tile, touch } from './shared'
+import { runWarm } from './warm'
 
-export const turing: Turing = createTuring({ seed: 480, period: 48, lifeAt: .14, units: 20000 })
+const TURING_SPEC = { seed: 480, period: 48, lifeAt: .14, units: 20000 } as const
+let warmer: TuringWarmer | undefined, scene: Turing | undefined
+export const getTuring = (): Turing => {
+  if (scene) return scene
+  warmer ??= createTuringWarmer(TURING_SPEC)
+  return (scene = warmer.finish())
+}
 
 /** The lattice the skin sits on (card cells per dot). */
 const K = 2, LC = Math.floor(144 / K) - 1
@@ -33,7 +40,7 @@ const skin: Field = (u, v) => {
   if (ex * ex + ey * ey < (eye[2] + 1.6) ** 2) return 0
   const [bx, by] = toBody(pose, x, y)
   if (!onBody(bx, by)) return 0
-  const c = skinV(turing, state, bx, by)
+  const c = skinV(getTuring(), state, bx, by)
   if (c >= SPOT_V * .7) {
     lastTone = spots.splitting >= 0 && spots.label[cellOf(bx, by)] === spots.splitting ? 'active' : 'value'
     return c >= SPOT_V ? 1 : .8
@@ -86,11 +93,22 @@ export const pondTuring: WidgetPreset = {
     GRAY_SCOTT,
     { by: ['Shigeru Kondo', 'Rihito Asai'], title: 'A reaction-diffusion wave on the skin of the marine angelfish Pomacanthus (1995)', source: 'https://doi.org/10.1038/376765a0', note: 'spots that multiply as the fish grows' },
   ],
+  prepare: () => {
+    if (scene) return undefined
+    warmer ??= createTuringWarmer(TURING_SPEC)
+    return runWarm(() => {
+      if (scene) return false
+      if (warmer!.step(30)) return true
+      scene = warmer!.finish()
+      return false
+    })
+  },
   layers: ctx => {
     mainThread()
-    state = worldAt(turing.world, ctx.t, frameOf(ctx, 'turing', turingUnits), pureDraw(ctx))
-    const lam = lifeOf(turing, worldStep(turing.world, ctx.t)), [lx, ly] = growth(turing.spec, lam)
-    pose = turingPose(turing, lam); spots = turingSpots(turing, state, lx, ly)
+    const tu = getTuring()
+    state = worldAt(tu.world, ctx.t, frameOf(ctx, 'turing', turingUnits), pureDraw(ctx))
+    const lam = lifeOf(tu, worldStep(tu.world, ctx.t)), [lx, ly] = growth(tu.spec, lam)
+    pose = turingPose(tu, lam); spots = turingSpots(tu, state, lx, ly)
     const er = 1.3 + 1.5 * (pose.px / ADULT_PX)
     eye = [pose.headX - .11 * SKIN_NX * pose.px, pose.midY - .2 * (SKIN_NY / 2) * pose.py, er]
     // the fins' box: the tail's reach behind the body to the snout, the fins above and below

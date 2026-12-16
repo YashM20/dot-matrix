@@ -34,6 +34,7 @@ export function createMurmur(spec: MurmurSpec): Murmur {
   const hash: SpatialHash = createHash(N, [-30, -20, 174, 174], 6)
   const nn = new Int32Array(N * K_NN), force = new Float32Array(2 * N), aNew = new Float32Array(N), f = new Float32Array(2)
   const ag: Agent = { x: 0, y: 0, hx: 1, hy: 0, u: 0 }, turn = turnCap(4, dt)
+  const wanderSpec = { dist: 8, rad: 4, rate: .25, seed }
 
   function init(s: Float32Array) {
     const rng = rngFor(seed, 0xb1d, 0)
@@ -95,7 +96,7 @@ export function createMurmur(spec: MurmurSpec): Murmur {
       const rx = gx - ag.x, ry = gy - ag.y, rl = Math.sqrt(rx * rx + ry * ry)
       if (rl > 1e-6) { const w = ROOST * Math.min(1, rl / 40); f[0] += (w * rx) / rl; f[1] += (w * ry) / rl }
       contain(ag, skySdf, .4, 10, 1.5, f)
-      wander(ag, i, n, dt, { dist: 8, rad: 4, rate: .25, seed }, .2, f)
+      wander(ag, i, n, dt, wanderSpec, .2, f)
       const dx = ag.x - fx, dy = ag.y - fy, d2 = dx * dx + dy * dy
       let alarm = 0
       if (d2 < FLEE_R * FLEE_R) { const d = Math.sqrt(d2) || 1, w = 3.5 * (1 - d / FLEE_R); f[0] += (w * dx) / d; f[1] += (w * dy) / d; alarm = 1 }

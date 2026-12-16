@@ -1,0 +1,131 @@
+/**
+ * Pond first-draw regression checks (#778): verifies bounded warm-up steps per slice, zero replay steps after warm-up,
+ * bit-identical chunked warmers for Turing and Marble, worker-stub numbering parity, and pixel-identical waterfall rocks.
+ *
+ *   tsx scripts/verify/pond-first-draw.ts
+ */
+import { createMarble, createMarbleBaker, marbleBake } from '../../src/engine/life/marble'
+import { createTuring, createTuringWarmer } from '../../src/engine/life/turing'
+import { simAtStep, simReset } from '../../src/engine/sim/sim'
+import { pondBoard, pondProbe } from '../../src/widgets/boards/pond/index'
+import { MARBLE_SPEC } from '../../src/widgets/boards/pond/marble'
+import { pondBoard as workerPond } from '../../src/widgets/boards/pond/worker-stub'
+import { BOULDERS, paintRocks } from '../../src/widgets/boards/pond/waterfall-rocks'
+import { H, W, newFrame, putter } from '../../src/widgets/boards/pond/waterfall-ink'
+import { hash01 } from '../../src/engine/math'
+import { R_FACE, R_TOP, R_UNDER, R_UP } from '../../src/widgets/boards/pond/waterfall-ink'
+import { registerPresets, workerIds } from '../../src/widgets/registry'
+import { withChrome } from '../../src/widgets/chrome'
+import { checker, type Assert } from '../lib/check'
+
+const MAX_STEPS: Record<string, number> = {
+  'pond-koi': 24,
+  'pond-jelly': 45,
+  'pond-slime': 40,
+  'pond-fireflies': 30,
+  'pond-murmur': 8,
+  'pond-terrarium': 30,
+  'pond-plankton': 30,
+}
+
+const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
+export function pondFirstDrawChecks(assert: Assert) {
+  // 1) Each sim-backed pond card warms up in bounded step slices and leaves 0 lead-in steps for frame 0
+  const simOf: Record<string, { sim: ReturnType<typeof pondProbe.koi.pond.world.sim.checkpoints.get> extends never ? never : typeof pondProbe.jelly.world.sim; rm?: boolean }> = {
+    'pond-koi': { sim: pondProbe.koi.pond.world.sim },
+    'pond-jelly': { sim: pondProbe.jelly.world.sim },
+    'pond-slime': { sim: pondProbe.slime.world.sim },
+    'pond-fireflies': { sim: pondProbe.fireflies.world.sim },
+    'pond-murmur': { sim: pondProbe.murmur.world.sim },
+    'pond-terrarium': { sim: pondProbe.terrarium.world.sim },
+    'pond-plankton': { sim: pondProbe.plankton.world.sim, rm: true },
+  }
+  const bad: string[] = []
+  for (const [id, { sim, rm }] of Object.entries(simOf)) {
+    const card = pondBoard.find(p => p.id === id)!
+    simReset(sim)
+    const run = card.prepare?.({ ...(card.defaults ?? {}) }, !!rm) as ({ step?: () => boolean } | undefined)
+    if (!run?.step) { bad.push(`${id}: prepare returned undefined after simReset`); continue }
+    let chunks = 0, worst = 0
+    while (chunks < 200) {
+      const before = sim.stepsTaken
+      const more = run.step()
+      const taken = sim.stepsTaken - before
+      if (taken > worst) worst = taken
+      chunks++
+      if (!more) break
+    }
+    const beforeDraw = sim.stepsTaken
+    card.layers({ t: 0, frame: 0, data: { ...(card.defaults ?? {}) }, grid: card.grid, pure: true, ...(rm ? { reducedMotion: true } : {}) })
+    const drawSteps = sim.stepsTaken - beforeDraw
+    const alreadyWarm = card.prepare?.({ ...(card.defaults ?? {}) }, !!rm) === undefined
+    if (worst > MAX_STEPS[id] || drawSteps !== 0 || !alreadyWarm) {
+      bad.push(`${id}: max ${worst}/${MAX_STEPS[id]} steps, drawSteps ${drawSteps}, warm=${alreadyWarm}`)
+    }
+    simReset(sim)
+  }
+  assert('pond first-draw: every sim card warms in bounded step slices and draws frame 0 with 0 extra steps (#778)', !bad.length, bad.join('; ') || `${Object.keys(simOf).length} cards`)
+
+  // 2) Chunked Turing warmer matches synchronous createTuring bit for bit
+  const tSpec = { seed: 480, period: 12, lifeAt: .14, units: 4000 }
+  const refTuring = createTuring(tSpec)
+  const warmer = createTuringWarmer(tSpec)
+  let tChunks = 0
+  while (warmer.step(30)) tChunks++
+  const chunkedTuring = warmer.finish()
+  const tOk = tChunks >= 3 && sameBytes(refTuring.egg, chunkedTuring.egg) && sameBytes(simAtStep(refTuring.world.sim, 0), simAtStep(chunkedTuring.world.sim, 0))
+  assert('pond first-draw: createTuringWarmer matches createTuring bit for bit (#778)', tOk, `${tChunks + 1} chunks`)
+
+  // 3) Chunked Marble baker matches synchronous marbleBake bit for bit
+  const m = createMarble(MARBLE_SPEC)
+  const refBake = marbleBake(m.ops, m.spec.card, m.spec.sdf)
+  const bakeStep = createMarbleBaker(m)
+  let mChunks = 0
+  while (bakeStep(16)) mChunks++
+  assert('pond first-draw: createMarbleBaker matches marbleBake bit for bit (#778)', mChunks >= 2 && !!m.bake && sameBytes(refBake, m.bake), `${mChunks + 1} chunks`)
+
+  // 4) Worker stub carries pond-waterfall with matching board number and label, and registry only maps it to workerIds
+  const wantIds = ['pond-waterfall']
+  const stubMatch = workerPond.length === wantIds.length && workerPond.every((w, i) => {
+    const main = pondBoard.find(p => p.id === wantIds[i])
+    return !!main && w.id === main.id && w.number === main.number && w.label === main.label
+  })
+  registerPresets(pondBoard)
+  const workerMapOk = pondBoard.every(p => workerIds.has(withChrome(p)) === wantIds.includes(p.id))
+  assert('pond first-draw: worker-stub exports pond-waterfall with matching board number and label (#778)', stubMatch && workerMapOk, workerPond.map(p => `${p.id}:${p.label}`).join(', '))
+
+  // 5) Waterfall paintRocks matches brute-force scan pixel for pixel
+  const fast = newFrame(), ref = newFrame()
+  paintRocks(putter(fast))
+  const putRef = putter(ref)
+  const level = ([cx, cy, rx, ry, n = 4]: (typeof BOULDERS)[number], x: number, y: number) => {
+    const a = ((x - cx) / rx) ** 2, b = ((y - cy) / ry) ** 2
+    let p = a, q = b
+    for (let k = 2; k < n; k += 2) { p *= a; q *= b }
+    return p + q
+  }
+  const inside = (b: (typeof BOULDERS)[number], x: number, y: number) => Math.abs(x - b[0]) <= b[2] && Math.abs(y - b[1]) <= b[3] && level(b, x, y) <= 1
+  for (let y = 0; y < 112; y++) for (let x = 0; x < W; x++) {
+    let top = -1, under = false
+    for (let i = 0; i < BOULDERS.length; i++) if (inside(BOULDERS[i], x, y)) { if (top >= 0) under = true; top = i }
+    if (top < 0) continue
+    const b = BOULDERS[top], [, cy, , ry] = b
+    if (under && (!inside(b, x - 1, y) || !inside(b, x + 1, y) || !inside(b, x, y - 1) || !inside(b, x, y + 1))) continue
+    const ny = (y - cy) / ry, speck = hash01(x, y, 634), open = (d: number) => !BOULDERS.some(o => inside(o, x, y - d))
+    const ink = open(1.2) ? R_TOP : open(3.2) ? (speck < .1 ? R_FACE : R_UP)
+      : !inside(b, x, y + 2) || ny > .5 ? R_UNDER : ny < -.35 ? R_UP : speck < .03 ? R_UNDER : R_FACE
+    putRef(x, y, ink)
+  }
+  assert('pond first-draw: waterfall paintRocks matches reference scan pixel for pixel (#778)', fast.v.length === W * H && sameBytes(fast.v, ref.v) && sameBytes(fast.tone, ref.tone))
+}
+
+if (/verify[\\/]pond-first-draw\.ts$/.test(process.argv[1] ?? '')) {
+  const { assert, done } = checker('pond first-draw')
+  pondFirstDrawChecks(assert)
+  done('pond first-draw checks passed')
+}
