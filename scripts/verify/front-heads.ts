@@ -72,7 +72,11 @@ export function frontHeadChecks(assert: Assert) {
   assert('front heads: a category page draws its boards\' lines in its first commit (no useBlurbs)', /import \{ boardBlurbs \} from '\.\.\/\.\.\/widgets\/blurbs'/.test(category) && category.includes('<p className="category-blurb">{boardBlurbs[') && !category.includes('useBlurbs'))
   const hold = [[browse, 'Browse'], [category, 'Category'], [about, 'About']].filter(([src, name]) => !new RegExp(`export function ${name}\\(props: [^\\n]*\\n  return useHeadHold\\(\\) \\?`).test(src)).map(([, n]) => n)
   const intro = read('src/components/BoardIntro.tsx'), holder = read('src/components/headHold.ts')
-  assert('front heads: each view waits for the copy\'s first paint, then takes it out', !hold.length && /const painted = headPainted\(\)/.test(intro) && /if \(painted\) use\(painted\)/.test(intro) && /if \(!held\) dropHead\(\)/.test(holder), hold.join(', '))
+  assert('front heads: each view waits for the copy\'s first paint, then takes it out', !hold.length && /const painted = headPainted\(\)/.test(intro) && /if \(painted && !shown\) use\(painted\)/.test(intro) && /if \(!held\) dropHead\(\)/.test(holder), hold.join(', '))
+  // a board mounted before its parts are in suspends, and React holds it 300 ms past the fallback (#785: LCP 748 to 1044 ms on a slow CPU)
+  const boardView = read('src/components/BoardView.tsx'), boardPage = read('src/components/Board.tsx')
+  assert('front heads: a cold board page mounts its board once every part is in, and parts that are in never suspend', boardView.includes('useState(() => !!view?.boardIn(id))') && boardView.includes('startBoard(id).then(')
+    && boardPage.includes('cachedBoard(id) ?? use(loadBoard(id))') && !/\blazy\(/.test(boardPage))
 
   // the rules the copies mirror
   const css = flat(BOARD_HEAD_CSS.replaceAll('var(--rail-sans)', 'var(--sans)'))

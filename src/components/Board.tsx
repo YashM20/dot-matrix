@@ -1,11 +1,11 @@
-import { lazy, Suspense, use, useCallback, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
+import { Suspense, use, useCallback, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { DotWidget } from './DotWidget'
 import { CardRow } from './CardRow'
 import { widgetPath } from '../site/routes'
 import { dropHead } from '../site/static-head'
 import { BoardTitle } from './DotName'
 import { useThemeTokens } from '../site/theme/useTheme'
-import { boardMeta, loadBoard, type BoardDef, type BoardId } from '../widgets/manifest'
+import { boardMeta, cachedBoard, loadBoard, type BoardDef, type BoardId } from '../widgets/manifest'
 import type { ControlPatch } from '../engine'
 import type { WidgetPreset } from '../widgets/types'
 import { duration } from '../engine/motion'
@@ -14,22 +14,11 @@ import { pick, useLiveData } from '../data/useLiveData'
 import { useBlurbs } from './useBlurbs'
 import { useMinuteTick } from '../hooks/useMinuteTick'
 import { VIEW_EXIT_MS } from './boardChunk'
+import { AUDIO_BOARDS, audio, boardReady, hive, intro } from './boardParts'
 import { NextBoard } from './NextBoard'
 import { LoadBoundary, LoadFailed } from './LoadBoundary'
 
-// sound (C5) is its own chunk: only the instrument / scope boards fetch the audio engine
-const loadAudio = () => import('../audio/AudioCards')
-const AudioCards = lazy(() => loadAudio().then(m => ({ default: m.AudioCards })))
-const AUDIO_BOARDS = new Set(['instrument', 'scope'])
-// the levels board's PRESS START button: its own chunk, fetched alongside the board chunk. It has no Suspense of its
-// own, so the board waits for it and shows whole (the grid never shifts down when the button arrives)
-const loadHive = () => import('./game/HiveStart')
-const HiveStart = lazy(() => loadHive().then(m => ({ default: m.HiveStart })))
-// the board's intro under the grid (#540) and its words: their own chunk, fetched alongside the board chunk (so no other
-// view loads it). Like HIVE's button it has no Suspense of its own, so the board shows whole and nothing under the grid
-// jumps down when the intro lands; a chunk that fails leaves the intro out, never the board
-const loadIntro = () => import('./BoardIntro')
-const BoardIntro = lazy(() => loadIntro().then(m => ({ default: m.BoardIntro })))
+export { boardIn, boardReady } from './boardParts' // what BoardView waits for
 
 const CARD_EXIT_MS = 220
 
@@ -70,9 +59,7 @@ export function BoardPage({ id, board, leaving, onPick }: { id: string; board: s
  * another board in place (the intro's related board link).
  */
 function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean; onPick?: (id: string) => void }) {
-  if (AUDIO_BOARDS.has(id)) void loadAudio() // fetched alongside the board chunk, not after it
-  if (id === 'levels') void loadHive()
-  void loadIntro()
+  void boardReady(id) // the parts are fetched alongside the board's chunk, not after it
   const title = <BoardTitle title={boardMeta(id)?.title ?? ''} />
   return <LoadBoundary fallback={<section className="board-view">{title}<LoadFailed what="This board" /></section>}>
     <Suspense fallback={<section className="board-view" aria-busy="true">{title}</section>}>
@@ -82,7 +69,9 @@ function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean;
 }
 
 function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; onPick?: (id: string) => void }) {
-  const board = use(loadBoard(id))
+  // `use` suspends once even for a promise that has settled, so a board that is in is read directly
+  const board = cachedBoard(id) ?? use(loadBoard(id))
+  const [Intro] = useState(intro.pick), [HiveStart] = useState(hive.pick), [AudioCards] = useState(audio.pick)
   // the site theme (src/site/theme): each card resolves its own tokens (a photo card pins the dark scheme)
   const theme = useThemeTokens()
   const tick = useMinuteTick()
@@ -120,7 +109,7 @@ function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; on
           ? <Suspense fallback={null}><AudioCards boardId={board.id} shared={shared} onShared={onShared} titleId={titleId}>{cards}</AudioCards></Suspense>
           : cards(p => p)}
       </div>
-      <LoadBoundary fallback={null}><BoardIntro id={board.id} onPick={onPick} /></LoadBoundary>
+      <LoadBoundary fallback={null}><Intro id={board.id} onPick={onPick} /></LoadBoundary>
     </section>
   )
 }

@@ -16,9 +16,12 @@ import { headPainted } from './headHold'
 /** A cold board page's static head paints its words before the board draws over them (#780): the board waits for this
  * chunk, so waiting here holds the whole board. Undefined when no copy shows. */
 const painted = headPainted()
+let shown = !painted
+/** Settles once the intro can render without suspending (./boardParts.ts waits for it). */
+export const introReady: Promise<void> = Promise.resolve(painted).then(() => { shown = true })
 
 export function BoardIntro({ id, onPick }: { id: string; onPick?: (id: string) => void }) {
-  if (painted) use(painted)
+  if (painted && !shown) use(painted)
   const intro = boardIntros[id as BoardId]
   if (!intro) return null
   const post = introPost(id), rel = intro.related
