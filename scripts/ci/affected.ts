@@ -135,7 +135,7 @@ const LIGHTHOUSE_GLOBS = [
   'src/widgets/*',
   'src/widgets/boards/henry*', 'src/widgets/boards/mosaic*', 'src/widgets/boards/components-kit.ts',
   'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/rail-html.ts', 'scripts/site/chunk-graph.ts',
-  'scripts/ci/lighthouse.ts',
+  'scripts/ci/lighthouse*.ts',
 ]
 const LIGHTHOUSE_RE = LIGHTHOUSE_GLOBS.map(rx)
 const hitsLighthouse = (f: string) => LIGHTHOUSE_RE.some(re => re.test(f))

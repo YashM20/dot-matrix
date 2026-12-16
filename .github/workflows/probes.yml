@@ -455,9 +455,11 @@ jobs:
           EVENT: ${{ github.event_name }}
           LH_ROUTES: ${{ github.event_name == 'workflow_dispatch' && inputs.lighthouse_routes || '' }}
           LH_RUNS: ${{ github.event_name == 'workflow_dispatch' && inputs.lighthouse_runs || '1' }}
+          # seconds, under this step's limit: the script stops in time to print the rows it finished (#786)
+          BUDGET: ${{ github.event_name == 'pull_request' && 220 || ((github.event_name == 'push' || github.event_name == 'schedule') && 340 || 700) }}
         run: |
           LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
-          set -- --out lh --runs "$LH_RUNS" --bin "$LH_BIN"
+          set -- --out lh --runs "$LH_RUNS" --bin "$LH_BIN" --budget "$BUDGET"
           [ "$TARGET" = live ] && set -- "$@" --base https://matrix.reactopia.me/
           [ -n "$SLICE" ] && set -- "$@" --slice "$SLICE"
           [ -n "$LH_ROUTES" ] && set -- "$@" --routes "$LH_ROUTES" --trace

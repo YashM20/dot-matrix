@@ -15,7 +15,13 @@
  *   npx tsx scripts/ci/lighthouse.ts --routes /,/mosaic/ --forms mobile --timeout 90   → a PR push: bounded and quick
  *   npx tsx scripts/ci/lighthouse.ts --slice 1/4 --out lh     → shard 1 of 4 (balanced by measured route cost)
  *   npx tsx scripts/ci/lighthouse.ts --merge lh               → merge sharded `_shard-*.json` summaries into one table
+ *   npx tsx scripts/ci/lighthouse.ts --base <url> --plan      → every sitemap page and the jobs a sweep of them needs (#786)
+ *   npx tsx scripts/ci/lighthouse.ts --base <url> --sweep --routes <all> --slice 1/13 --budget 600   → one job of that sweep
+ *   npx tsx scripts/ci/lighthouse.ts --base <url> --merge lh --sweep --routes <all> --before sweep.json   → its ranked table; exits 1 when it missed a tenth of the pages
  *
+ * `--budget <s>` is the time this process may take: near its end no audit starts, the one running stops, and the table
+ * lists the finished rows and the pages not reached. Set it under the CI step's own limit. The rows are also saved to
+ * `_shard-*.json` after every page, so a killed job keeps them. On a build, a page not reached exits 1: its gates never ran.
  * `--bin <path>` (or `$LIGHTHOUSE_BIN`) runs a pre-installed `lighthouse` CLI binary directly with `node` instead of
  * invoking `pnpm dlx` on every route. `--runs N` audits each route N times and reports the median-TBT run.
  * Writes `<out>/<route>-<form>.json` (the full report) and `<out>/summary.md`, and appends the summary to
@@ -26,6 +32,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { join, resolve } from 'node:path'
 import { findChrome } from '../lib/cdp'
 import { serveVercel } from '../site/serve'
+import { coverage, mergeShards, rankSlow, renderSweep, sitemapRoutes, slicePart, sweepJob, sweepJobs, typicalRun, type Reading, type Sweep, type SweepShard } from './lighthouse-sweep'
 
 const LIGHTHOUSE = 'lighthouse@13.6.0'
 /** The SEO routes: home (ALL, #315), three boards (the first on its own path), two widget pages, the blog, the essay, a
@@ -39,38 +46,77 @@ const COST: Record<string, number> = { '/blog/': 52, '/': 18 }
 const argv = process.argv.slice(2)
 const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined }
 
-interface ShardMeta { base: string; rows: { route: string; form: string; md: string }[]; losses: [string, string[]][] }
-const renderSummary = (base: string, rows: string[], losses: Map<string, string[]>, label = '') => [
+interface Pair { route: string; form: string }
+interface ShardMeta { base: string; rows: (Pair & { md: string })[]; losses: [string, string[]][]; missed?: Pair[] }
+const renderSummary = (base: string, rows: string[], losses: Map<string, string[]>, missed: Pair[], label = '') => [
   `## Lighthouse (${LIGHTHOUSE}${label}) on ${base}`, '',
   '| Route | Form | Perf | A11y | SEO | BP | LCP | CLS | TBT | FCP | LCP element |', '|---|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
+  ...(missed.length ? [`**Not reached before the time limit:** ${missed.map(p => `${p.route} ${p.form}`).join(', ')}`, ''] : []),
   '### Audits that lost points', '', ...[...losses].sort((x, y) => y[1].length - x[1].length).map(([title, where]) => `- **${title}**: ${where.join(', ')}`), '',
 ].join('\n')
+
+const SWEEP = argv.includes('--sweep')
+const toSummary = (md: string) => { console.log(md); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n') }
+const shardFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter(f => /^_shard-.*\.json$/.test(f)).sort().map(f => join(dir, f)) : [])
+
+// Plan mode: what a sweep measures, as `routes=` and `jobs=` lines for $GITHUB_OUTPUT. One job reads the sitemap, so a
+// deploy halfway through a sweep can't give two jobs different lists
+if (argv.includes('--plan')) {
+  const site = opt('--base')
+  if (!site) { console.error('--plan needs --base'); process.exit(2) }
+  const res = await fetch(new URL('sitemap.xml', site), { signal: AbortSignal.timeout(30_000) })
+  const all = res.ok ? sitemapRoutes(await res.text(), site) : []
+  if (!all.length) { console.error(`no pages in ${res.url} (HTTP ${res.status})`); process.exit(1) }
+  console.log(`routes=${all.join(',')}\njobs=${JSON.stringify(sweepJobs(all.length))}`)
+  process.exit(0)
+}
+
+// Merge mode of a sweep: every job's rows, ranked and compared with the sweep before. Writes `sweep.json` and `summary.md`
+if (SWEEP && opt('--merge')) {
+  const dir = resolve(opt('--merge')!), old = opt('--before')
+  const shards = shardFiles(dir).map(f => JSON.parse(readFileSync(f, 'utf8')) as SweepShard)
+  const sweep = mergeShards(shards, (opt('--routes') ?? '').split(',').filter(Boolean), opt('--base') ?? shards[0]?.base ?? '', new Date().toISOString())
+  const before = old && existsSync(old) ? JSON.parse(readFileSync(old, 'utf8')) as Sweep : undefined
+  const share = coverage(sweep)
+  mkdirSync(dir, { recursive: true })
+  const md = renderSweep(sweep, before)
+  writeFileSync(join(dir, 'sweep.json'), JSON.stringify(sweep))
+  writeFileSync(join(dir, 'summary.md'), md)
+  toSummary(md)
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `full=${share >= 0.9}\n`)
+  // slow pages never fail a sweep, but missing a tenth of the site does: it is no baseline for the next one
+  if (share < 0.9) console.log(`::error title=live sweep::measured only ${Math.round(share * 100)} % of the pages (the table above has the ones it did)`)
+  process.exit(share < 0.9 ? 1 : 0)
+}
 
 // Merge mode: combine `_shard-*.json` files produced by parallel `--slice` jobs into one unified Markdown table
 const mergeDir = opt('--merge')
 if (mergeDir) {
   const dir = resolve(mergeDir)
-  const files = existsSync(dir) ? readdirSync(dir).filter(f => /^_shard-.*\.json$/.test(f)).sort() : []
+  const files = shardFiles(dir)
   if (!files.length) { console.log(`lighthouse merge: no _shard-*.json in ${dir}`); process.exit(0) }
-  const metas = files.map(f => JSON.parse(readFileSync(join(dir, f), 'utf8')) as ShardMeta)
+  const metas = files.map(f => JSON.parse(readFileSync(f, 'utf8')) as ShardMeta)
   const order = new Map(ROUTES.flatMap((r, i) => [['mobile', i * 2], ['desktop', i * 2 + 1]].map(([f, k]) => [`${r}|${f}`, k as number])))
   const rows = metas.flatMap(m => m.rows).sort((a, b) => (order.get(`${a.route}|${a.form}`) ?? 999) - (order.get(`${b.route}|${b.form}`) ?? 999))
   const losses = new Map<string, string[]>()
   for (const m of metas) for (const [k, where] of m.losses) losses.set(k, [...(losses.get(k) ?? []), ...where])
-  const md = renderSummary(metas[0].base, rows.map(r => r.md), losses)
+  const md = renderSummary(metas[0].base, rows.map(r => r.md), losses, metas.flatMap(m => m.missed ?? []))
   writeFileSync(join(dir, 'summary.md'), md)
-  console.log(md)
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
+  toSummary(md)
   process.exit(0)
 }
 
 const routes = (opt('--routes') ?? ROUTES.join(',')).split(',').map(s => s.trim()).filter(Boolean)
-const forms = (opt('--forms') ?? 'mobile,desktop').split(',').filter(f => f === 'mobile' || f === 'desktop')
+const forms = (opt('--forms') ?? (SWEEP ? 'mobile' : 'mobile,desktop')).split(',').filter(f => f === 'mobile' || f === 'desktop')
 const sliceRaw = opt('--slice')
 const SLICE = sliceRaw ? (() => { const m = /^(\d+)\/(\d+)$/.exec(sliceRaw); const i = Number(m?.[1]), n = Number(m?.[2]); if (!m || i < 1 || i > n) { console.error(`bad --slice ${sliceRaw} (want i/n)`); process.exit(2) } return { i, n } })() : undefined
 const out = resolve(opt('--out') ?? join('.snapshots', 'lighthouse'))
 const runs = Math.max(1, Math.min(9, Number(opt('--runs')) || 1)), trace = argv.includes('--trace')
 const limit = Math.max(30, Math.min(600, Number(opt('--timeout')) || 180)) * 1000
+/** ms left of `--budget`, counted from this process's start. */
+const budget = Number(opt('--budget')) || Infinity, left = () => budget * 1000 - performance.now()
+/** No audit starts with less than this left: the quickest takes about 10 s. */
+const outOfTime = () => left() < 10_000
 const bin = opt('--bin') ?? process.env.LIGHTHOUSE_BIN
 const lhBin = bin && existsSync(bin) ? resolve(bin) : undefined
 const chrome = findChrome()
@@ -79,18 +125,7 @@ mkdirSync(out, { recursive: true })
 
 // Balanced LPT sharding across `(route, form)` pairs so heavy routes (/blog/ mobile & desktop) run on different shards
 const allPairs = routes.flatMap(route => forms.map(form => ({ route, form })))
-const pairs = (() => {
-  if (!SLICE) return allPairs
-  const bins = Array.from({ length: SLICE.n }, () => ({ load: 0, items: [] as { route: string; form: string }[] }))
-  const sorted = [...allPairs].sort((a, b) => (COST[b.route] ?? 13) - (COST[a.route] ?? 13))
-  for (const item of sorted) {
-    bins.sort((a, b) => a.load - b.load)
-    bins[0].items.push(item)
-    bins[0].load += COST[item.route] ?? 13
-  }
-  const byIdx = new Map(allPairs.map((p, i) => [`${p.route}|${p.form}`, i]))
-  return bins[SLICE.i - 1].items.sort((a, b) => (byIdx.get(`${a.route}|${a.form}`) ?? 0) - (byIdx.get(`${b.route}|${b.form}`) ?? 0))
-})()
+const pairs = SLICE ? slicePart(allPairs, SLICE, p => COST[p.route] ?? 13) : allPairs
 if (!pairs.length) { console.log(`lighthouse slice ${SLICE?.i}/${SLICE?.n}: no routes`); process.exit(0) }
 
 // the routes to audit, compressed before the first run (scripts/site/serve.ts, #641: the first run paid for it)
@@ -100,11 +135,11 @@ const base = opt('--base') ?? server!.url
 interface Audit { id: string; title: string; score: number | null; scoreDisplayMode: string; displayValue?: string; numericValue?: number; details?: unknown }
 interface Report { categories: Record<string, { score: number | null; auditRefs: { id: string; weight: number }[] }>; audits: Record<string, Audit>; runtimeError?: { message: string } }
 
-/** Run a command without blocking this process's event loop; resolves its exit code (null when killed at `--timeout`). */
+/** Run a command without blocking this process's event loop; resolves its exit code (null when killed at `--timeout` or at the end of `--budget`). */
 const exec = (cmd: string, args: string[]) => new Promise<number | null>(done => {
   const env = { ...process.env, CHROME_PATH: chrome }
   const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'inherit'], env, shell: process.platform === 'win32' && !lhBin })
-  const timer = setTimeout(() => child.kill('SIGKILL'), limit)
+  const timer = setTimeout(() => child.kill('SIGKILL'), Math.max(0, Math.min(limit, left())))
   child.on('error', () => { clearTimeout(timer); done(null) })
   child.on('close', code => { clearTimeout(timer); done(code) })
 })
@@ -144,26 +179,66 @@ if (!lhBin) {
 }
 
 const chromeFlags = '--headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --disable-background-networking --password-store=basic'
-const rows: { route: string; form: string; md: string }[] = [], losses = new Map<string, string[]>(), consentLcp: string[] = [], bfMiss: string[] = []
+const label = SLICE ? `, shard ${SLICE.i}/${SLICE.n}` : ''
+const shardFile = join(out, `_shard-${SLICE ? SLICE.i : 'all'}.json`)
+/** One Lighthouse run of `route` into `f`, undefined when it left no report. One retry: a run on a shared runner now and
+ *  then loses its trace (NO_NAVSTART). Without a report, `outOfTime()` tells the caller whether the budget ended or Lighthouse failed. */
+const audit = async (route: string, form: string, f: string, extra: string[]): Promise<Report | undefined> => {
+  const url = new URL(route.replace(/^\//, ''), base).href
+  const lhArgs = [url, '--quiet', '--output=json', `--output-path=${f}`, `--chrome-flags=${chromeFlags}`, '--max-wait-for-load=45000', ...(form === 'desktop' ? ['--preset=desktop'] : []), ...extra]
+  // async on purpose: the server above lives in this process, and a blocking spawnSync leaves it unable to answer
+  const run = async () => { rmSync(f, { force: true }); const status = await invoke(lhArgs); return status === 0 && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) as Report : undefined }
+  const lhr = await run()
+  return (!lhr || lhr.runtimeError) && !outOfTime() ? await run() : lhr
+}
+const slugOf = (route: string, form: string) => `${route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home'}-${form}`
+
+// one job of a live sweep (scripts/ci/lighthouse-sweep.ts): performance only, and a report kept only for a page still over a limit
+if (SWEEP) {
+  const tmp = join(out, '_run.json'), reports = new Map<string, Report[]>()
+  const measure = (route: string) => audit(route, 'mobile', tmp, ['--only-categories=performance', '--skip-audits=bf-cache', '--disable-full-page-screenshot'])
+  const started = performance.now()
+  await measure('/')
+  console.log(`warm-up: / in ${((performance.now() - started) / 1000).toFixed(0)} s, not reported`)
+  const { rows, missed } = await sweepJob({
+    routes: pairs.map(p => p.route), outOfTime,
+    audit: async route => {
+      const t0 = performance.now(), r = await measure(route), v = (id: string) => r?.audits[id]?.numericValue
+      const lcp = v('largest-contentful-paint'), tbt = v('total-blocking-time'), cls = v('cumulative-layout-shift')
+      const ok = r && !r.runtimeError && lcp !== undefined && tbt !== undefined && cls !== undefined
+      const reading: Reading | undefined = ok ? { lcp, tbt, cls, el: lcpElement(r) } : undefined
+      console.log(`${route} ${reading ? `LCP ${lcp!.toFixed(0)} ms, TBT ${tbt!.toFixed(0)} ms, CLS ${cls!.toFixed(3)}` : outOfTime() ? 'stopped at the time limit' : `failed (${r?.runtimeError?.message.slice(0, 80) ?? 'no report'})`} in ${((performance.now() - t0) / 1000).toFixed(0)} s`)
+      if (!reading) return outOfTime() ? 'stopped' : 'failed'
+      reports.set(route, [...(reports.get(route) ?? []), r!])
+      return reading
+    },
+    save: (rows, missed) => writeFileSync(shardFile, JSON.stringify({ base, rows, missed } satisfies SweepShard)),
+  })
+  rmSync(tmp, { force: true })
+  for (const p of rankSlow(rows)) writeFileSync(join(out, `${slugOf(p.route, 'mobile')}.json`), JSON.stringify(reports.get(p.route)![typicalRun(rows.find(r => r.route === p.route)!.runs)]))
+  if (missed.length) console.log(`::warning title=live sweep::the time limit came before ${missed.length} of ${pairs.length} pages${label}`)
+  console.log(`${rows.length} of ${pairs.length} pages in ${(performance.now() / 1000).toFixed(0)} s${missed.length ? `; not reached: ${missed.join(', ')}` : ''}`)
+  process.exit(0)
+}
+
+const rows: ShardMeta['rows'] = [], losses = new Map<string, string[]>(), consentLcp: string[] = [], bfMiss: string[] = []
 let ran = 0
+const missed = () => pairs.slice(rows.length)
+const save = () => writeFileSync(shardFile, JSON.stringify({ base, rows, losses: [...losses], missed: missed() } satisfies ShardMeta))
 try {
   for (const { route, form } of pairs) {
-    const slug = `${route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home'}-${form}`, file = join(out, `${slug}.json`)
-    const url = new URL(route.replace(/^\//, ''), base).href
-    const lhArgs = (f: string) => [url, '--quiet', '--output=json', `--output-path=${f}`, `--only-categories=${CATEGORIES.join(',')}`,
-      `--chrome-flags=${chromeFlags}`, '--max-wait-for-load=45000', ...(form === 'desktop' ? ['--preset=desktop'] : []), ...(trace ? ['--save-assets'] : [])]
-    // async on purpose: the server above lives in this process, and a blocking spawnSync leaves it unable to answer
-    const run = async (f: string) => { rmSync(f, { force: true }); const status = await invoke(lhArgs(f)); return status === 0 && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) as Report : undefined }
+    save()
+    if (outOfTime()) break
+    const slug = slugOf(route, form), file = join(out, `${slug}.json`)
     const done: Report[] = []
     let lhr: Report | undefined
-    for (let i = 1; i <= runs; i++) {
+    for (let i = 1; i <= runs && !outOfTime(); i++) {
       const f = runs > 1 ? join(out, `${slug}-${i}.json`) : file
-      // one retry: a run on a shared runner now and then loses its trace (NO_NAVSTART)
-      lhr = await run(f)
-      if (!lhr || lhr.runtimeError) lhr = await run(f)
+      lhr = await audit(route, form, f, [`--only-categories=${CATEGORIES.join(',')}`, ...(trace ? ['--save-assets'] : [])])
       if (lhr && !lhr.runtimeError) done.push(lhr)
       console.log(`${route} ${form} run ${i}: TBT ${lhr?.audits['total-blocking-time']?.numericValue?.toFixed(0) ?? 'failed'} ms`)
     }
+    if (!done.length && outOfTime()) break // cut off, or no time for its retry: it counts as not reached
     if (!done.length && !lhr) { rows.push({ route, form, md: `| ${route} | ${form} | failed | | | | | | | | |` }); continue }
     if (!done.length) { rows.push({ route, form, md: `| ${route} | ${form} | ${lhr!.runtimeError!.message.slice(0, 60)} | | | | | | | | |` }); continue }
     const tbt = (r: Report) => r.audits['total-blocking-time']?.numericValue ?? 0
@@ -190,15 +265,14 @@ try {
   }
 } finally { server?.stop() }
 
-const label = SLICE ? `, shard ${SLICE.i}/${SLICE.n}` : ''
 if (consentLcp.length) losses.set('performance: The consent bar was the LCP element (#757)', consentLcp)
 if (bfMiss.length) losses.set('performance: Why the back/forward cache missed (#772)', bfMiss)
-const md = renderSummary(base, rows.map(r => r.md), losses, label)
+const md = renderSummary(base, rows.map(r => r.md), losses, missed(), label)
 writeFileSync(join(out, 'summary.md'), md)
-writeFileSync(join(out, `_shard-${SLICE ? SLICE.i : 'all'}.json`), JSON.stringify({ base, rows, losses: [...losses] } satisfies ShardMeta))
-console.log(md)
-if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
+save()
+toSummary(md)
+if (missed().length) console.log(`::warning title=lighthouse::the time limit came before ${missed().length} of ${pairs.length} audits${label}`)
 const gate = !opt('--base')
 if (consentLcp.length && gate) console.error(`the consent bar was the LCP element: ${consentLcp.join(', ')} (#757)`)
 if (bfMiss.length && gate) console.error(`the back/forward cache missed: ${bfMiss.join(', ')} (#772)`)
-process.exit(ran && (!gate || (!consentLcp.length && !bfMiss.length)) ? 0 : 1)
+process.exit(ran && (!gate || (!consentLcp.length && !bfMiss.length && !missed().length)) ? 0 : 1)
