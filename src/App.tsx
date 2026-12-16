@@ -32,9 +32,11 @@ import { startTrending } from './site/trending'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
-// the card row's and its tag's: their components are lazy, their styles stay in the page's one stylesheet (#785)
-import './components/CardTag.css'
-import './components/CardRow.css'
+// every cold page draws cards, so the card and its row ride with the entry although only lazy views use them: left to the
+// bundler they became some 20 small chunks that home, a board and a card page all fetched at once anyway (#785)
+import './components/DotWidget'
+import './components/CardRow'
+import './components/DotName'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
 import './site/app/chrome.css'
