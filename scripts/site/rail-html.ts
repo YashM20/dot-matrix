@@ -23,7 +23,8 @@
  */
 import { boardLabel } from '../../src/widgets/manifest'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
-import { cardTag, TAG_TEXT } from '../../src/widgets/fresh'
+import { cardTag, tagSince, TAG_TEXT } from '../../src/widgets/fresh'
+import { releases } from '../../src/changelog'
 import { cardChips } from '../../src/widgets/meta'
 import { tryLine } from '../../src/widgets/try'
 import { creditsOf, type WidgetPreset } from '../../src/widgets/types'
@@ -155,6 +156,14 @@ export function conceptHtml(): string {
   return `This card rebuilds the ESP-Mosaico concept screens by ${a(c.by)}${cut(' (', c.handle, '), posted on X on 20 Aug 2026:', ' ')}${a('first post')}${cut(',', ' ')}${a('second post')}.`
 }
 
+/**
+ * The tag a card page shows at this release. The build gives the app its floor as `__TAG_SINCE__` (vite.config.ts), which
+ * this step in Node doesn't have: every tag ever given then showed in the copy, and an expired UPDATED made its eyebrow
+ * 2 px taller than the page's, with everything under it 2 px low (#777, light-torch).
+ */
+export const TAG_FLOOR = tagSince(releases.map(r => r.version))
+export const railTag = (slug: string) => cardTag(slug, TAG_FLOOR)
+
 export interface Rail { head: string; body: string }
 
 /**
@@ -166,7 +175,7 @@ export interface Rail { head: string; body: string }
 export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { id: string }[]): Rail {
   // the visitor's display skin is theirs to pick and the HTML can't see it: the copy assumes the default, OLED
   const dark = darkInset(preset, 'oled')
-  const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = cardTag(preset.id)
+  const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = railTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2, max = preset.grid.cols * pitch + 32
   const grid = w.grid ?? { cols: preset.grid.cols, rows: preset.grid.rows, pitch: preset.grid.pitch ?? dot480.gridPx }
   const cap = `<b>${cut('FIG ', num)}</b>${cut(w.slug, ' · ', grid.cols, ' × ', grid.rows, ' dots · ', grid.pitch, ' px · ')}<span class="${R}-renderer">${esc((w.renderer ?? '').toUpperCase())}</span>`

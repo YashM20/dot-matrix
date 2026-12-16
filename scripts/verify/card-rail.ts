@@ -26,6 +26,8 @@ import { esc } from '../site/seo-html'
 import { flag } from '../../src/site/flags'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
+import { releases } from '../../src/changelog'
+import { cardTag, tagSince, TAG_TEXT } from '../../src/widgets/fresh'
 import { creditsOf } from '../../src/widgets/types'
 import { HOLD_MS, RAIL_CLASS, railPainted, railShowing } from '../../src/components/widget/railHold'
 
@@ -46,9 +48,9 @@ export function decls(css: string, sel: string): Set<string> {
 
 export async function cardRailChecks(assert: Assert) {
   const index = widgetIndex()
-  const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = [], wrongLike: string[] = [], late: string[] = []
+  const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = [], wrongLike: string[] = [], wrongTag: string[] = [], late: string[] = []
   let byTry = 0
-  const likes = flag('likes'), slot = `<div class="${RAIL}-like"></div>`, field = `<div class="${RAIL}-type"></div>`
+  const since = tagSince(releases.map(r => r.version)), likes = flag('likes'), slot = `<div class="${RAIL}-like"></div>`, field = `<div class="${RAIL}-type"></div>`
   for (const w of index) {
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
     if (!preset) { missing.push(`${w.slug}: not on ${w.board}`); continue }
@@ -58,6 +60,9 @@ export async function cardRailChecks(assert: Assert) {
     if (!body.startsWith(`<div class="${RAIL}" aria-hidden="true">`) || want.some(s => !body.includes(s)) || !words.includes(fig)) missing.push(w.slug)
     if (body.includes(`${RAIL}-concept`) !== hasConcept(w.board, preset)) wrongConcept.push(w.slug)
     if (/<a\b|href=|tabindex/.test(body)) missing.push(`${w.slug}: holds a link`)
+    // the page's tag at this release, and none that has expired: the build step has no `__TAG_SINCE__` (#777)
+    const tag = cardTag(w.slug, since)
+    if (body.includes(`${RAIL}-tag`) !== !!tag || (tag && !body.includes(`<span class="${RAIL}-tag">${TAG_TEXT[tag]}</span>`))) wrongTag.push(w.slug)
     // the text field's and the like row's places right under the blurb, where the page holds them (#758, #777): the credits under them land where the page puts them
     if (!body.includes(`${esc(w.blurb)}</p>${preset.typing ? field : ''}${likes ? slot : ''}`) || body.includes(slot) !== likes || body.includes(field) !== !!preset.typing) wrongLike.push(w.slug)
     // whichever text is the first screen's largest, the copy has it: a larger one that only the page draws sets LCP at the mount (#777)
@@ -71,6 +76,7 @@ export async function cardRailChecks(assert: Assert) {
   }
   assert(`rail: every card page's overlay carries its eyebrow, caption and blurb, aria-hidden, nothing focusable (${index.length} cards)`, !missing.length, missing.slice(0, 5).join(', '))
   assert(`rail: each card's largest first-screen text on a phone is in its copy (${SCREENS.map(s => s.join(' × ')).join(', ')}; on Lighthouse's phone the TRY line is the largest on ${byTry}, #777)`, byTry > 0 && !late.length, late.length ? `${late.length} missing: ${late.slice(0, 5).join(', ')}` : '')
+  assert(`rail: the copy shows the tags the page shows since ${since}, none expired`, !wrongTag.length, wrongTag.slice(0, 5).join(', '))
   assert('rail: the concept credit shows on the cards that carry it', !wrongConcept.length, wrongConcept.slice(0, 5).join(', '))
   assert(`rail: the copy holds a text field's place under the blurb, then the like row's while the likes flag is on (${likes ? 'on' : 'off'}, #758)`, !wrongLike.length, wrongLike.slice(0, 5).join(', '))
   // a photo, camera or `inset: 'dark'` card is a dark inset on a light page (polarity.ts): the copy's frame is dark too (#641)

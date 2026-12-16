@@ -16,11 +16,10 @@ import { dot480 } from '../../src/engine/theme/tokens'
 import { flag } from '../../src/site/flags'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
-import { cardTag } from '../../src/widgets/fresh'
 import { cardChips } from '../../src/widgets/meta'
 import { tryLine } from '../../src/widgets/try'
 import { creditsOf, type WidgetPreset } from '../../src/widgets/types'
-import { NAME_PITCH } from '../site/rail-html'
+import { NAME_PITCH, railTag } from '../site/rail-html'
 import type { WidgetRow } from '../site/seo-html'
 
 /** Phones the check reads: Lighthouse's, then a small, a common and a large one. */
@@ -73,7 +72,7 @@ export function pageTexts(w: WidgetRow, preset: WidgetPreset, items: readonly { 
   const caption = `${w.slug} · ${grid.cols} × ${grid.rows} dots · ${grid.pitch} px · `
   y += add('caption', caption + (w.renderer ?? '').toUpperCase(), cap, y, Math.min(column, preset.grid.cols * pitch * 2 + 32), width(fig, { ...cap, track: 0.12 }) + 8, `${caption}CANVAS`)
   // the rail: the eyebrow (a tag's dot box makes its line 2 px taller), the name, the blurb
-  y += 12 + 4 + (cardTag(preset.id) ? 16 : 14) + 8 + nameHeight(nameLines(widgetTitle(preset.name).toUpperCase(), rail, NAME_PITCH).length, NAME_PITCH) + 12
+  y += 12 + 4 + (railTag(preset.id) ? 16 : 14) + 8 + nameHeight(nameLines(widgetTitle(preset.name).toUpperCase(), rail, NAME_PITCH).length, NAME_PITCH) + 12
   y += add('blurb', w.blurb, COPY, y, rail) + 16
   if (preset.typing) y += 44 + 16
   if (flag('likes')) y += 44 + 12
