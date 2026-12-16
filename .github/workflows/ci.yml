@@ -9,7 +9,7 @@ on:
   # PR branches run once, on pull_request; push runs only for main (it used to run twice per PR push).
   # Nightly schedule runs the full CI suite with no result-cache skip on main as a backstop (#562).
   push:
-    branches: [main]
+    branches: [main, ci/787-fake-main]
   pull_request:
   schedule:
     - cron: '15 3 * * *'

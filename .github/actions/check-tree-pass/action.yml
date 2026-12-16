@@ -73,7 +73,7 @@ runs:
             emit false "" "manual dispatch: running full workflow"
             exit 0 ;;
           push)
-            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/ci/787-fake-main" ]; then
               emit false "" "push to $GITHUB_REF (not main): running full workflow"
               exit 0
             fi ;;

@@ -50,7 +50,7 @@ async function saved(ref: string): Promise<Set<string>> {
   const { actions_caches: list } = await api<{ actions_caches: { key: string; ref: string }[] }>(`actions/caches?key=pass-&ref=${encodeURIComponent(ref)}&per_page=100&sort=created_at&direction=desc`)
   return new Set(list.filter(c => c.ref === ref).map(c => c.key))
 }
-const MAIN = 'refs/heads/main'
+const MAIN = 'refs/heads/ci/787-fake-main'
 const out = (line: string) => appendFileSync(env('GITHUB_OUTPUT'), `${line}\n`)
 const say = (text: string) => { console.log(text); appendFileSync(env('GITHUB_STEP_SUMMARY'), `${text}\n`) }
 
