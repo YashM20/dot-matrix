@@ -161,6 +161,9 @@ export function blogPostChecks(assert: Assert) {
   const noArt = ALL_POSTS.map(p => p.slug)
     .filter(s => !existsSync(`public/og/blog/${s}-social.png`) || !existsSync(`public/og/blog/${s}-hero.png`) || !alts[s]?.social || !alts[s]?.hero)
   assert('blog: every post, flagged ones too, has a social image and hero with alt text in public/og/blog (add the post to ART in scripts/og-blog.ts, then run it)', !noArt.length, noArt.join(', '))
+  // a post's hero rides in its HTML (scripts/site/post-top-html.ts, #779), so it is a palette PNG (colour type 3) under 12 kB
+  const heavy = ALL_POSTS.map(p => `public/og/blog/${p.slug}-hero.png`).filter(f => existsSync(f)).map(f => ({ f, b: readFileSync(f) })).filter(({ b }) => b[25] !== 3 || b.length > 12 * 1024)
+  assert('blog: every hero is a palette PNG under 12 kB, as the built post carries it in its HTML (#779)', !heavy.length, heavy.map(({ f, b }) => `${f} (type ${b[25]}, ${b.length} bytes)`).join(', '))
   // a post's top paints before its chunks run (#644): its body and board links load after the first paint, the essay's
   // loading header is the essay's own head with the lede (its largest text on a phone), and the page preloads its font
   const page = readFileSync('src/blog/Blog.tsx', 'utf8'), lazies = [...page.matchAll(/^const (EssayBody|DocBody|PostBoards) = .*$/gm)]

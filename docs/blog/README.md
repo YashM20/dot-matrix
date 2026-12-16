@@ -34,7 +34,7 @@ The essay's old addresses (`/essay`, `/essay/`, `/essay.html`, `?tab=essay`) red
 ## Images
 
 Each post can have two images in `public/og/blog/`, named by slug (`blog` is the index):
-- `<slug>-hero.webp`, 1600×900: the top of the post and its thumbnail on the index. The alt text is in `alt.json`, keyed by slug.
+- `<slug>-hero.png`, 1600×640: the top of the post. The alt text is in `alt.json`, keyed by slug. The build puts the file into the post's HTML as a data URI (`scripts/site/post-top-html.ts`), so it has to stay under 12 kB: `scripts/og-blog.ts` writes it with a palette.
 - `<slug>-social.png`, 1200×630: `og:image` and `twitter:image`.
 
 Until a file exists, the post shows its live card and shares `/og/default.png`. The build picks the files up on its own.

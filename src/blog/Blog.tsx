@@ -13,46 +13,30 @@ import { BarTheme } from '../site/bar/BarTheme'
 import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
-import { BLOG, groupedPosts, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, type PostInfo } from './posts'
+import { BLOG, groupedPosts, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, readingMinutes, type PostInfo } from './posts'
+import { framePainted, POST_TOP } from './painted'
+import { Hero, PostTop, type HeroImage } from './PostTop'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
 const pad = (n: number) => String(n).padStart(2, '0')
-/** Reading time at about 220 words a minute (word counts from the build, `virtual:blog-meta`). */
-const minutes = (slug: string) => Math.max(1, Math.round((meta.words[slug] ?? 0) / 220))
+const minutes = (slug: string) => readingMinutes(meta.words[slug])
+/** The hero the built page carries in its HTML (#779, scripts/site/post-top-html.ts), read before React takes its place:
+ * the page draws the same one and fetches nothing. */
+const BUILT_HERO = document.querySelector(`.${POST_TOP} .post-hero`)?.getAttribute('src')
+const heroOf = (slug: string): HeroImage | undefined => {
+  const h = meta.heroes[slug]
+  return h && { ...h, src: (slug !== BLOG.slug && BUILT_HERO) || heroImage(slug) }
+}
 
 const Foot = () => <SiteFoot name="BLOG" />
 
-/** The post's meta line: where it sits in the blog, who it is for and how long it takes. */
-function PostLine({ post }: { post: PostInfo }) {
-  const i = POSTS.indexOf(post)
-  return (
-    <p className="post-line">
-      <a href="/blog/">BLOG</a> · {pad(i + 1)} OF {pad(POSTS.length)}{post.reader && <> · FOR {post.reader.toUpperCase()}</>} · {minutes(post.slug)} MIN READ
-    </p>
-  )
-}
-/** The trail the post's BreadcrumbList names (#540): MATRIX / BLOG / the post. */
-function Crumbs({ post }: { post: PostInfo }) {
-  return (
-    <nav className="post-crumbs" aria-label="Breadcrumb">
-      <ol><li><a href="/">MATRIX</a></li><li><a href="/blog/">BLOG</a></li><li aria-current="page">{post.title}</li></ol>
-    </nav>
-  )
-}
 /** The post to read next, from the reading order in `./posts.ts` (#540). */
 function NextRead({ current }: { current: PostInfo }) {
   const p = nextRead(current.slug)
   if (!p) return null
   return <p className="post-next"><span>NEXT READ</span> <a href={postPath(p.slug)}>{p.title}</a></p>
 }
-/** The page's hero image, once it exists (until then the post opens on its title and first figure). It is the top of the page, so it loads first. */
-function Hero({ slug }: { slug: string }) {
-  const h = meta.heroes[slug]
-  if (h === undefined) return null
-  return <img className="post-hero" src={heroImage(slug)} alt={h.alt} width={h.w} height={h.h} loading="eager" fetchPriority="high" decoding="async" />
-}
-
 /** Each post ends with the others. */
 function MorePosts({ current }: { current: PostInfo }) {
   return (
@@ -69,16 +53,13 @@ function MorePosts({ current }: { current: PostInfo }) {
 }
 
 /**
- * Resolves once the first frame with the post's top (its hero, and the essay's lede) is on screen: two animation
- * frames, or 300 ms in a tab that draws no frames. A post's own chunks start after it (#644). Lighthouse's phone LCP
- * counts every script that ran before the largest paint, and a post's body chunk and its board links (about 20
- * requests) used to land and run just before the hero painted, which put the posts' LCP at 2.6 to 2.8 s.
+ * Resolves once the first frame with the post's top (its hero, and the essay's lede) is on screen. A post's own chunks
+ * start after it (#644). Lighthouse's phone LCP counts every script that ran before the largest paint, and a post's
+ * body chunk and its board links (about 20 requests) used to land and run just before the hero painted, which put the
+ * posts' LCP at 2.6 to 2.8 s.
  */
 let paintedOnce: Promise<void> | undefined
-const afterFirstPaint = () => paintedOnce ??= new Promise<void>(done => {
-  requestAnimationFrame(() => requestAnimationFrame(() => done()))
-  setTimeout(done, 300)
-})
+const afterFirstPaint = () => paintedOnce ??= framePainted()
 
 type Body = ComponentType<{ post: PostInfo; top: ReactNode }>
 // the essay and the markdown posts are their own chunks; a post fetches only its own, after its first paint
@@ -108,7 +89,7 @@ function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode 
 }
 
 function PostPage({ post }: { post: PostInfo }) {
-  const top = <><Crumbs post={post} /><PostLine post={post} /><Hero slug={post.slug} /></>
+  const top = <PostTop post={post} words={meta.words[post.slug]} hero={heroOf(post.slug)} />
   const Body = post.kind === 'essay' ? EssayBody : DocBody
   // while the post's chunk loads: its top, and on the essay its title's box and lede too (the largest text on a phone)
   const wait = <div className="post-wait" aria-busy="true" />
@@ -167,7 +148,7 @@ function BlogIndex() {
   return (
     <Shell kind="blog">
       <header className="hero">
-        <Hero slug={BLOG.slug} />
+        <Hero image={heroOf(BLOG.slug)} />
         <DotTitle text="Blog" level={1} max={10} smooth />
         <p className="lede">
           Long reads on how the Dot/480 engine draws interfaces in dots. The essay is the tour of the whole engine. The three tutorials each

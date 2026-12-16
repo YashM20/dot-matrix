@@ -66,7 +66,7 @@ const LITERAL_OK: Record<string, string> = {
   'src/site/routes.ts: docs/': '\'docs\' is a reserved URL segment, not a folder the site reads',
   'scripts/site/seo.ts: docs/': 'join(\'docs\', \'blog\', …): reads docs/blog/ only, which every key keeps',
   'scripts/site/seo-check.ts: docs/': 'join(\'docs\', \'blog\', …): reads docs/blog/ only, which every key keeps',
-  'vite.config.ts: README.md': 'skips docs/blog/README.md by name while it lists docs/blog/',
+  'scripts/site/blog-meta.ts: README.md': 'skips docs/blog/README.md by name while it lists docs/blog/',
   'scripts/verify/dead-ends.ts: README.md': 'skips docs/blog/README.md by name while it lists docs/blog/',
   'scripts/verify/blog-prepared.ts: README.md': 'skips docs/blog/README.md by name while it lists docs/blog/',
   'scripts/verify/blog-posts.ts: README.md': 'skips docs/blog/README.md by name while it lists docs/blog/',

@@ -23,7 +23,7 @@ const ENV_NOT_OUTPUT: Record<string, string> = {
 
 /** A literal that names a denied path but isn't read from it, by `<file>: <literal>`, with the reason. */
 const LITERAL_OK: Record<string, string> = {
-  'vite.config.ts: README.md': 'blogMeta skips docs/blog/README.md by name while it lists docs/blog/',
+  'scripts/site/blog-meta.ts: README.md': 'blogFacts skips docs/blog/README.md by name while it lists docs/blog/',
   'src/site/routes.ts: docs': 'a reserved URL segment, not a folder the build reads',
 }
 

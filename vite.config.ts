@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
@@ -8,9 +8,9 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
+import { blogFacts } from './scripts/site/blog-meta.ts'
 import { releases } from './src/changelog.ts'
 import { tagSince } from './src/widgets/fresh.ts'
-import { essayText } from './src/essay/text.ts'
 import { postModule } from './src/blog/prepare.ts'
 
 /**
@@ -59,41 +59,18 @@ function workerRegistry(): Plugin {
 }
 
 /**
- * The blog's build-time facts as `virtual:blog-meta` (src/blog/virtual.d.ts): prose words per post (reading time)
- * and which hero images exist in public/og/blog/ with their alt text. The posts' text stays out of the index chunk.
+ * The blog's build-time facts (scripts/site/blog-meta.ts) as `virtual:blog-meta` (src/blog/virtual.d.ts): prose words
+ * per post (reading time) and which hero images exist in public/og/blog/ with their alt text. The posts' text stays out of the index chunk.
  */
 function blogMeta(): Plugin {
-  const ID = 'virtual:blog-meta', RID = '\0' + ID, DOCS = 'docs/blog', OG = 'public/og/blog', ESSAY_SLUG = 'dot-matrix-essay'
-  const count = (s: string) => s.match(/[A-Za-z0-9][\w'’.-]*/g)?.length ?? 0
+  const ID = 'virtual:blog-meta', RID = '\0' + ID
   return {
     name: 'blog-meta',
     resolveId: id => (id === ID ? RID : null),
     load(id) {
       if (id !== RID) return null
-      const words: Record<string, number> = {}, heroes: Record<string, { alt: string; w: number; h: number }> = {}
-      for (const f of existsSync(DOCS) ? readdirSync(DOCS) : []) {
-        if (!f.endsWith('.md') || f === 'README.md') continue
-        this.addWatchFile(resolve(DOCS, f)) // absolute: a relative Windows path reached import analysis as an import
-        words[f.slice(0, -3)] = count(readFileSync(join(DOCS, f), 'utf8').replace(/```[\s\S]*?```/g, '').replace(/<!--[\s\S]*?-->/g, ''))
-      }
-      // the essay's words (src/essay/text.ts, the one source of its page and its static HTML); the board count is one
-      // word whatever it is, and the MAKE sentence a dozen, so neither moves the reading time (the config imports it, so
-      // a change shows after a dev-server restart)
-      words[ESSAY_SLUG] = count(essayText(0, false))
-      const alt: Record<string, unknown> = existsSync(join(OG, 'alt.json')) ? JSON.parse(readFileSync(join(OG, 'alt.json'), 'utf8')) : {}
-      for (const f of existsSync(OG) ? readdirSync(OG) : []) {
-        const slug = /^(.+)-hero\.png$/.exec(f)?.[1]
-        if (!slug) continue
-        // alt.json is keyed by slug, `<slug>-hero` or the file name; a value is the text or `{ hero: text }`
-        const a: unknown = alt[slug] ?? alt[`${slug}-hero`] ?? alt[f]
-        // width and height from the PNG header, so the page reserves the hero's box before it loads
-        const png = readFileSync(join(OG, f))
-        heroes[slug] = {
-          alt: typeof a === 'string' ? a : typeof (a as { hero?: unknown })?.hero === 'string' ? (a as { hero: string }).hero : '',
-          w: png.readUInt32BE(16), h: png.readUInt32BE(20),
-        }
-      }
-      return `export default ${JSON.stringify({ words, heroes })}`
+      // absolute: a relative Windows path reached import analysis as an import
+      return `export default ${JSON.stringify(blogFacts(f => this.addWatchFile(resolve(f))))}`
     },
   }
 }

@@ -6,9 +6,9 @@
  *  - the first-load fonts use `font-display: swap`, are woff2, and ship from `/assets/` (cached for a year);
  *  - caching: hashed `/assets/` are immutable, the icons, OG images and blog images get a cache lifetime;
  *  - images: OG images are 1200 × 630 PNGs under 300 kB, every `<img>` in a built page has width, height and alt;
- *  - LCP and CLS: each blog page preloads its hero (the LCP image, drawn by React), and a lazy view's placeholder
- *    holds a full screen (and so does a widget page while its card loads), so the footer never paints in the first
- *    screen and then jumps;
+ *  - LCP and CLS: the blog index preloads its hero, each post carries its own in the HTML and the legal pages' font never
+ *    swaps (#779), and a lazy view's placeholder holds a full screen (and so does a widget page while its card loads), so
+ *    the footer never paints in the first screen and then jumps;
  *  - cold load (#348): `/`, each board page and each widget page (#540) preload the lazy chunks they are sure to need,
  *    and nothing more;
  *  - card pages (#651): each carries its card's sampled facts, so the page doesn't draw and sample its card twice;
@@ -21,6 +21,7 @@ import { join, relative } from 'node:path'
 import { checker } from '../lib/check'
 import { sourceRegex } from '../lib/vercel-source'
 import { boardChunks } from '../lib/board-chunks'
+import { STATIC_CLASS } from './seo-html'
 import { checkSpeculation } from './speculation'
 import { BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 import { categories } from '../../src/widgets/categories'
@@ -81,14 +82,35 @@ const badImg = imgs.filter(i => !/\bwidth="\d+"/.test(i.tag) || !/\bheight="\d+"
 assert('perf: every <img> in a built page has width, height (no layout shift) and alt', !badImg.length, badImg.slice(0, 2).map(i => `${rel(i.p)}: ${i.tag.slice(0, 80)}`).join('; ') || `${imgs.length} images`)
 
 // ── LCP and layout shift ──
-// the blog's hero is its LCP image and React draws it: each page names it in a preload, so it loads with the CSS
+// the blog index's hero is an LCP image and React draws it: the page names it in a preload, so it loads with the CSS
 const heroes = readdirSync(join(DIST, 'og', 'blog')).filter(f => f.endsWith('-hero.png'))
-const blogPages = pages.filter(p => /^blog\/([^/]+\/)?index\.html$/.test(rel(p)))
-const noPreload = blogPages.filter(p => {
-  const slug = /^blog\/([^/]+)\//.exec(rel(p))?.[1] ?? 'blog', hero = `${slug}-hero.png`
-  return heroes.includes(hero) && !new RegExp(`<link rel="preload" as="image" href="/og/blog/${hero}" fetchpriority="high"`).test(head(readFileSync(p, 'utf8')))
+assert('perf: the blog index preloads its hero image', !heroes.includes('blog-hero.png') || /<link rel="preload" as="image" href="\/og\/blog\/blog-hero\.png" fetchpriority="high"/.test(head(readFileSync(join(DIST, 'blog', 'index.html'), 'utf8'))))
+// a post's hero is its LCP image on a phone (#779): it sits in the HTML as a data URI, ahead of the crawlable text, so it
+// paints before the scripts run, and it stays small because it rides with the text; a preload would fetch it twice
+const HERO_MAX = 12 * 1024
+const postPages = pages.filter(p => /^blog\/[^/]+\/index\.html$/.test(rel(p)))
+const badHero = postPages.flatMap(p => {
+  const html = readFileSync(p, 'utf8'), slug = rel(p).split('/')[1], file = join(DIST, 'og', 'blog', `${slug}-hero.png`)
+  if (!existsSync(file)) return []
+  const bytes = readFileSync(file), at = html.indexOf(`<img class="post-hero" src="data:image/png;base64,${bytes.toString('base64')}"`)
+  return [
+    (at < 0 || at > html.indexOf(`<div class="${STATIC_CLASS}"`)) && `${slug}: not in the HTML`,
+    bytes.length > HERO_MAX && `${slug}: ${(bytes.length / 1024).toFixed(1)} kB (a hero with more than 256 colours loses its palette, scripts/og-blog.ts)`,
+    /<link rel="preload" as="image"/.test(html) && `${slug}: preloads an image too`,
+  ].filter((x): x is string => !!x)
 })
-assert('perf: every blog page preloads its hero image (the LCP image)', blogPages.length > 0 && !noPreload.length, noPreload.map(rel).join(', ') || `${blogPages.length} pages`)
+assert(`perf: every post has its hero in the HTML, under ${HERO_MAX / 1024} kB (#779)`, postPages.length > 0 && !badHero.length, badHero.join('; ') || `${postPages.length} posts`)
+// the legal pages' text is all in the HTML, so a face that swaps in late moves it (#779): their --sans names a face that is
+// `font-display: optional`, and the page preloads that face's own file ahead of its stylesheet
+const badLegal = ['privacy', 'terms'].flatMap(name => {
+  const html = readFileSync(join(DIST, `${name}.html`), 'utf8'), h = head(html)
+  const sheet = blockingCss(html).map(l => /href="\/([^"]+)"/.exec(l)?.[1]).filter((x): x is string => !!x).map(x => readFileSync(join(DIST, x), 'utf8')).join('\n')
+  const family = /^\s*["']?([^"',]+)/.exec([...sheet.matchAll(/--sans:([^;}]+)/g)].pop()?.[1] ?? '')?.[1]?.trim()
+  const own = [...sheet.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(m => m[1]).filter(f => /font-family:\s*["']?([^"';]+)/.exec(f)?.[1]?.trim() === family)
+  const url = /url\(["']?([^"')]+)/.exec(own[0] ?? '')?.[1], at = url ? h.search(new RegExp(`<link rel="preload" href="${url.replace(/[.]/g, '\\.')}" as="font"`)) : -1
+  return own.length && own.every(f => /font-display:\s*optional/.test(f)) && at >= 0 && at < h.indexOf('rel="stylesheet"') ? [] : [`${name}: --sans is ${family ?? 'unset'}, ${own.length} face(s), ${at < 0 ? 'not preloaded' : 'preloaded'}`]
+})
+assert('perf: the legal pages paint in one face (font-display: optional, its file preloaded), so their text never reflows (#779)', !badLegal.length, badLegal.join('; '))
 // blog.html is the bare blog entry (and the dev server's fallback): a hero preload there would fetch an image it may never show
 assert('perf: the blog fallback page (blog.html) preloads no image', !/<link rel="preload" as="image"/.test(readFileSync(join(DIST, 'blog.html'), 'utf8')))
 // a lazy view's placeholder holds a full screen, so the footer first paints below the fold (CLS on /browse/, /about

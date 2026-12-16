@@ -2,6 +2,19 @@
    The essay's tokens, theme roles and type, plus a few legal-page rules. */
 @import '../essay/essay.css';
 
+/* These pages are all text in the HTML, so they paint before Oxanium is in. The site's face swaps in when it lands, its
+   letters have other widths than the fallback's, so lines broke elsewhere and the text below moved (CLS .051, #779). Here the
+   same file has a name of its own with `optional`: the built page preloads it (scripts/site/seo.ts), Chrome holds the
+   first paint a moment for it, and if it is still late the page keeps the fallback. The text never changes face on screen. */
+@font-face {
+  font-family: 'Oxanium Legal';
+  font-style: normal;
+  font-display: optional;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/oxanium/files/oxanium-latin-wght-normal.woff2') format('woff2-variations')
+}
+:root { --sans: 'Oxanium Legal', system-ui, 'Segoe UI', Roboto, sans-serif }
+
 /* the bar on top is the shared site bar (src/site/bar/site-bar.css, through essay.css; its markup: scripts/site/site-bar.ts) */
 .legal h1 { font: 600 var(--fs-h1-page)/var(--lh-tight) var(--sans); color: var(--value); letter-spacing: 0; margin: 0 }
 .legal .hero { padding-bottom: var(--gap-action) }
