@@ -1,10 +1,10 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { useRoving } from '../hooks/useRoving'
-import { boardLabel, nextBoard, prefetchBoard, type BoardId } from '../widgets/manifest'
+import { boardLabel, type BoardId } from '../widgets/manifest'
 import { categories, categoryById, categoryOf } from '../widgets/categories'
 import { useBlurbs } from './useBlurbs'
-import { intent, prefetchBrowse, prefetchCategory } from '../site/prefetch'
-import { ChevronDownIcon, NextIcon, OpenIcon } from './icons'
+import { intent, prefetchBoardPage, prefetchBrowse, prefetchCategory } from '../site/prefetch'
+import { ChevronDownIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
 import { inPlace } from '../site/inPlace'
 
@@ -23,6 +23,8 @@ export function BoardPicker({ board, all, category, onPick, onPickAll, onPickCat
   board: string; all: boolean; category?: string
   onPick: (id: string) => void; onPickAll: () => void; onPickCategory: (id: string) => void; onSheet?: () => void
 }) {
+  // first-load code: no compiler memo slots (it renders on a move and once as the blurbs land, #785)
+  'use no memo'
   // the category on screen: none on ALL, the page's own, or the board's parent
   const open = all ? undefined : category ? categoryById(category) : categoryOf(board)
   const b = useBlurbs()
@@ -65,25 +67,7 @@ export function BoardPicker({ board, all, category, onPick, onPickAll, onPickCat
     {open && <div className="board-tabs" role="tabpanel" id={`${ids}-boards`} aria-labelledby={`${ids}-${open.id}`}>
       {open.boards.map(id => { const on = !category && board === id
         return <a key={id} href={`/${id}/`} data-board={id} className={on ? 'selected' : ''} aria-current={on ? 'page' : undefined} title={b?.boardBlurbs[id as BoardId]}
-          onClick={inPlace(() => onPick(id))} {...intent(() => prefetchBoard(id))}>{boardLabel(id)}</a> })}
+          onClick={inPlace(() => onPick(id))} {...intent(() => prefetchBoardPage(id))}>{boardLabel(id)}</a> })}
     </div>}
   </div>
-}
-
-/**
- * The end of a board, at every width: the next one in its category, so nobody has to go back up to move on. A real link
- * (`/<board>/`, so it opens in a new tab too) in the site's toolbar group (src/site/app/pills.css), like the widget page's
- * PREV / NEXT; a plain click switches the board in place. The board's static block names the same one (`nextBoard`). Beside it, HOW IT WORKS: the blog's post on the engine, so the
- * way in stays on every board once the intro is dismissed (#39).
- */
-export function NextBoard({ board, onPick }: { board: string; onPick: (id: string) => void }) {
-  const next = nextBoard(board)
-  return <div className="next-board"><div className="pill">
-    <a className="pill-btn" href="/blog/dot-matrix-essay/">HOW IT WORKS<OpenIcon /></a>
-  </div><div className="pill">
-    <a className="pill-btn" href={`/${next}/`} {...intent(() => prefetchBoard(next))}
-      onClick={inPlace(() => { window.scrollTo({ top: 0, behavior: scrollBehavior() }); onPick(next) })}>
-      <span className="pill-label">NEXT BOARD</span><b>{boardLabel(next)}</b><NextIcon />
-    </a>
-  </div></div>
 }

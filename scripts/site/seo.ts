@@ -23,8 +23,10 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
 import { categories, categoryById, categoryOf } from '../../src/widgets/categories'
+import { categoryMeta } from '../../src/site/place-meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
-import { ABOUT_META, ABOUT_PATH, metaTags, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
+import { ABOUT_META, metaTags, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
+import { ABOUT_PATH } from '../../src/site/paths'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { POSTS, postPath } from '../../src/blog/posts'
 import { LAB } from '../../src/lab/experiments'
@@ -115,7 +117,7 @@ export const boardCrumbs = (id: string): [name: string, path: string][] => { con
 export function categoryLd(id: string): object {
   const c = categoryById(id)!
   return {
-    '@context': 'https://schema.org', '@type': 'CollectionPage', name: c.label, description: c.description, url: `${origin}/${c.id}/`,
+    '@context': 'https://schema.org', '@type': 'CollectionPage', name: c.label, description: categoryMeta(c.id).description, url: `${origin}/${c.id}/`,
     image: `${origin}/og/${c.boards[0]}.png`, isPartOf: site,
     hasPart: c.boards.map(b => ({ '@type': 'CollectionPage', name: boardManifest.find(x => x.id === b)!.title, description: boardBlurbs[b], url: `${origin}/${b}/` })),
   }
