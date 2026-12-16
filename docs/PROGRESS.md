@@ -4,31 +4,34 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-09)
+## Live run state: resume here (updated 2026-12-16)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
-> **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per line of the checkpoint's tracking issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, the tracking issue, issue comments) is the source of truth.
+> **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.22 is published (2026-12-09), and the breather is on.** Nothing new starts until the owner picks what comes next. Milestone `0.22 · Cards, polish and checks` closed with 37 issues: seven new cards (the DESK printer #464, LOCK-ON #462, LIFT, GALTON, WIND TUNNEL, SECTOR LIGHT and AURORA), five reworks, the quality-of-life pass (#579), and CI cut from 8 to 12 minutes to about 90 s (#544, written up in the faster-ci post, #554). The release also carries #540 Phases A and B: real 404s, crawlable links, card links and breadcrumbs, the essay's full text, descriptive titles, an intro on every board, a registry guide post and `seo-check.ts` floors.
+**Now: 0.23 is published (2026-12-16).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.23):
+- **Cards:** sixteen new ones (three DESK machines, STACK and LANDER on LEVELS, the waterfall and the two maple ponds, HAND POND, GRUMP and BOBBLE, three COMPONENTS pickers, the Sankey chart and VOICE NOTE) and four redrawn (`light-on-air`, `sq-ascii`, `watch-steps`, `watch-faces`).
+- **Site:** seven categories with their own pages (#724), a daily order and SHOW MORE on ALL (#689, #691), TRENDING from likes (#690), the hosted MCP server at `/mcp` (#624), three blog posts, and Try, How it's made and Read lines on card pages (#540).
+- **Speed:** most card and board pages paint their main text at about 0.9 s on mobile in Lighthouse (#617, #644, #777, #780), POND's first draw no longer holds the page (#778), and menus and card opens skip React's reveal hold (#683, #752). First-load JS is about 142.5 kB gz of the 150 kB budget, down from 149.8 (#785), and `size.ts` warns past 146 kB. A weekly live sweep measures every page (#786).
+- **Behind flags, off by default:** MAKE gained a state machine, a prototype mode and a faster canvas (#18, #19, #31, #33), and ambient mode (#667) was added.
 
-**Before that:** 0.21 was published on 2026-12-04, between checkpoints (`CHANGELOG.md` 0.21).
+**What's next, in order:**
+1. **#781 slow boards:** cut the first-load blocking on GPU, FRAMES, MIRROR, LEVELS and FACES. Paused for the release; it continues now.
+2. **#803 blog post speed:** the top picture still paints at about 1.7 s on mobile. The target is 1.2 s or less on every post.
+3. **#804 small site fixes:** card scroll on phones, ALL's header and how category pages end.
+4. **#669 a Flow-Lenia card:** mass-conserving life on the CPU.
 
-**What's next:**
-- **The owner picks what comes next** at this breather, from Backlog and the parked milestones. No CP9 is planned yet.
-- **#540 Phase C** stays open in `SEO and discovery`: Search Console and Bing (owner login), and card pages raised toward 80 words. The card floor in `seo-check.ts` is 50 today, because card pages need more visible text before it can rise.
-- **Moved to Backlog at this release:** #434 (the SQUARES split fill stays off: it moved edge pixels by up to 50 levels, and the issue asks for none). #347 waits for analytics. CI follow-ups #558, #559 and #563 are later.
+The weekly live sweep ranks the slow pages in #794, so read that issue before picking more speed work. #707 holds the parked speed ideas.
 
-**Closed milestones:** CP1 to CP7, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`). CP1 to CP8 shipped as 0.13 to 0.20 (`CHANGELOG.md`); 0.21 and 0.22 followed.
+**Closed milestones:** CP1 to CP8, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`).
 
-**Defaults on main:** MAKE, LAB and X-ray are off; likes (#169, #176) and opt-in PostHog analytics (#171) are on. The like button stays hidden while the likes API answers 404, and analytics needs `VITE_POSTHOG_PROJECT_TOKEN`. Trusted Types stays Report-Only, because the BotID challenge script writes a plain string to `srcdoc`. CI runs four parallel jobs behind the required `check + build` gate; PR pushes also run the affected browser probes (`docs/HARNESS.md`).
-
-**Decisions:** recorded on the issue they affect. The open product questions on #12 were decided on Nov 16, except the device and hardware export, which is a feature removal and stays with the owner.
+**Defaults on main:** MAKE, LAB, X-ray and ambient mode are off; likes (#169, #176) and opt-in PostHog analytics (#171) are on. The like button stays hidden while the likes API answers 404, and analytics needs `VITE_POSTHOG_PROJECT_TOKEN`. Trusted Types stays Report-Only, because the BotID challenge script writes a plain string to `srcdoc`. CI runs its jobs in parallel behind the required `check + build` gate, and a PR job whose inputs already passed is skipped (`no-skip` runs everything). PR pushes also run the affected browser probes (`docs/HARNESS.md`).
 
 **Waiting on the owner:**
-- #12: keep, slim or remove the device and hardware export.
+- #12: keep, slim or remove the device and hardware export. The other questions on it were decided on Nov 16, and decisions are recorded on the issue they affect.
 - #52: the permission request to the tixy maintainer (it blocks the ports).
-- #540 item 13: Search Console and Bing setup (needs the owner's login).
-- What comes after 0.22.
+- #540 item 13: Search Console and Bing setup (needs the owner's login). It is the last item open on #540.
+- #434: whether the SQUARES split fill goes on. It stays off, because it moved edge pixels by up to 50 levels.
 
 The worktree rules (junction-safe cleanup) are in `docs/CHECKPOINTS.md`.
 
@@ -66,8 +69,8 @@ How the CP3 cards and the #36 additions were built. The release summary is `CHAN
 **XM growth and wear (#21):** `mat-lichtenberg` (two-electrode dielectric breakdown, char lit through M1 relief), `mat-erosion` (droplet erosion through the day, checkpointed; each digit weathers since it last changed) and `mat-frost` (Reiter automaton on `hexSites`, one flake a day from a vetted table) on `/workshop/`; engine in `src/engine/matter/{lichtenberg,erosion,reiter}.ts` (in the determinism lint), checks in `scripts/materials.ts --only growth`. Frame budgets are warn-only: the plate's burn frames and the stone's new-minute frame run over 4 ms on a loaded box.
 
 
-## Status board (updated 2026-11-09)
-- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; CP8 (0.20, play, live data and guides) is published and closes after its breather; 0.21 (six card ideas and card tags) shipped between checkpoints; the owner picks what comes next. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
+## Status board (updated 2026-12-16)
+- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks) and 0.23 (sixteen cards, categories and faster pages) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
 - Everything below is the round-1 and round-2 log, kept as written. Its "not merged" and "queued" notes predate PR #10 (round 2) and PR #78 (round 3), which merged that work.
 - [x] **E3 editor: editing on canvas** (on an agent worktree branch, based on `feat/round2` 0741d3b; `docs/EDITOR-PLAN.md` §4.2, §8.3). Not merged.
   - Sites handles: a ring's radius and sweep (the sweep snaps to the ring's own sites, so an arc ends on a dot of its track), a disc's radius, a line's ends; whole cells.

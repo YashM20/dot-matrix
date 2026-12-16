@@ -1,2 +1,0 @@
-visitor: Blog posts do less work in your browser when they open, since their text and code colours now come ready-made.
-engineering: Markdown posts are parsed and their code coloured at build time (blogPosts plugin in vite.config.ts, src/blog/prepare.ts), so Doc.tsx runs neither parse() nor highlight() when a post opens; same-runner A/B: script time until the post shows down 6 to 18 ms at 1x and 4x CPU, JS fetched down 0.5 to 1.9 kB gz, paint time within noise; blog-prepared checks the built blocks equal the runtime parse for every post (#751).

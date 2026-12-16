@@ -1,2 +1,0 @@
-visitor: Cards open much faster: resting the pointer on a card, or touching it on a phone, loads its page before you tap, and a loaded page shows at once.
-engineering: watchCards in src/site/prefetch.ts prefetches the card page and the card's board after an 80 ms rest on a card or on a touch, two at a time, never on Save-Data or 2g; the card page renders through WidgetPageView instead of React.lazy, so it skips React's 300 ms reveal hold; cold open from ALL at 1x on desktop went from 324 to 246 ms on a tap and to 24 ms after a rest (#752).

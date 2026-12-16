@@ -1,2 +1,0 @@
-visitor: none
-engineering: Each gated CI job hashes its inputs (scripts/ci/job-key.ts) and saves a pass marker when every step passed; a PR job whose inputs match a marker skips its steps and still passes the gate, so a docs-only PR no longer runs the whole suite. Main, the nightly run and a no-skip label run everything, and scripts/ci/job-key-check.ts proves every input moves the key (#558, #559).

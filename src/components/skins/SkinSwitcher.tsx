@@ -16,6 +16,8 @@ const blurb = (title: string) => title.slice(title.indexOf(': ') + 2)
  * A pick shows in the label at once; busy dots take the caret's place while the cards follow (#578).
  */
 export function SkinSwitcher() {
+  // first-load code: no compiler memo slots, as in ThemeButton (#785)
+  'use no memo'
   const skin = useDisplaySkin(), busy = useSwitching('display')
   const m = useMenuButton(), open = m.open
   const pick = (name: typeof SKIN_NAMES[number]) => { setSkin(name); m.close() }

@@ -29,9 +29,11 @@ import { titleCase } from '../../src/site/meta'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { widgetPath } from '../../src/site/routes'
 import { CardLinks } from '../../src/components/widget/CardLinks'
-import { NextBoard } from '../../src/components/BoardPicker'
+import { NextBoard } from '../../src/components/NextBoard'
+import { NextCategory } from '../../src/components/browse/NextCategory'
+import { nextCategory } from '../../src/components/browse/data'
 import { AboutBoards } from '../../src/components/AboutBoards'
-import { aboutBody, blogIndexBody, boardBody, postBody, widgetBody, type WidgetRow } from '../site/seo-html'
+import { aboutBody, blogIndexBody, boardBody, categoryBody, postBody, widgetBody, type WidgetRow } from '../site/seo-html'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
 
@@ -127,6 +129,15 @@ export function deadEndChecks(assert: Assert) {
     return !page.includes(`href="/${nextBoard(id)}/"`) || !boardBody(id, []).includes(`Next board: <a href="/${nextBoard(id)}/">`) || nextBoard(id) === id
   })
   assert('dead ends: every board page\'s static block names the next board NextBoard links, never itself', !nextBad.length, nextBad.join(', '))
+
+  // ── category to category ── (#804)
+  const walked = new Set<string>(), catBad = categoryIds.filter(id => {
+    const to = nextCategory(id), page = renderToStaticMarkup(React.createElement(NextCategory, { id, onPick: () => {} })), essay = `href="${postPath(ESSAY_SLUG)}"`
+    walked.add(to.id)
+    return to.id === id || !page.includes(`href="/${to.id}/"`) || !page.includes(`<b>${to.label}</b>`) || !page.includes(essay) || !categoryBody(id, []).includes(`${essay}>`) || !categoryBody(id, []).includes(`Next category: <a href="/${to.id}/">${to.label}</a>`)
+  })
+  assert('dead ends: every category page ends with the next category and HOW IT WORKS, in the app and the static block, and the walk visits them all (#804)',
+    !catBad.length && walked.size === categoryIds.length && readFileSync('src/components/browse/Category.tsx', 'utf8').includes('</section><NextCategory id={c.id} onPick={onCategory} />'), catBad.join(', '))
 
   // ── posts, the blog index and ABOUT link boards ──
   const noFoot = POSTS.filter(p => p.boards?.length).filter(p => {

@@ -17,7 +17,10 @@ import { pathToFileURL } from 'node:url'
 import { checker, type Assert } from '../lib/check'
 import { boardAliases, boardIds, nextBoard } from '../../src/widgets/manifest'
 import { categories, categoryAliases, categoryById, categoryIds, categoryOf, resolveCategoryId } from '../../src/widgets/categories'
-import { boardFromPath, categoryFromPath, categoryMeta, deShout, pageMeta, titleCase } from '../../src/site/meta'
+import { deShout, pageMeta, titleCase } from '../../src/site/meta'
+import { categoryMeta } from '../../src/site/place-meta'
+import { boardFromPath, categoryFromPath } from '../../src/site/paths'
+import { categoryText } from '../../src/widgets/categoryText'
 import { isReservedSegment, isUid, SLUG_RE } from '../../src/site/routes'
 import { urlForView, viewFromUrl } from '../../src/site/views'
 import { catalog } from '../../src/widgets/catalog'
@@ -31,15 +34,15 @@ export function categoryChecks(assert: Assert) {
   assert('categories: each board\'s category is the one that lists it', boardIds.every(id => (categoryOf(id).boards as readonly string[]).includes(id)))
 
   // the words
-  const words = categories.filter(c => !c.label || c.label !== c.label.toUpperCase() || c.blurb.length < 20 || c.description.length < 50 || c.description.length > 160)
+  const words = categories.filter(c => !c.label || c.label !== c.label.toUpperCase() || c.blurb.length < 20 || categoryText[c.id].description.length < 50 || categoryText[c.id].description.length > 160)
   assert('categories: each has a label in caps, a line, and a description of 50 to 160 characters', !words.length, words.map(c => c.id).join(', '))
   const titles = categories.map(c => categoryMeta(c.id).title), badTitle = titles.filter(t => t.length < 30 || t.length > 65 || titleCase(t) !== t)
   assert('categories: each search title is 30 to 65 characters, in title case', !badTitle.length, badTitle.join('; '))
   const others = new Set([pageMeta().title, ...boardIds.map(id => pageMeta(id, boardBlurbs).title)]), otherDesc = new Set([pageMeta().description, ...boardIds.map(id => pageMeta(id, boardBlurbs).description)])
   assert('categories: no title or description is another page\'s, or another category\'s', new Set(titles).size === titles.length && titles.every(t => !others.has(t))
-    && new Set(categories.map(c => c.description)).size === categories.length && categories.every(c => !otherDesc.has(c.description)))
-  const shouted = categories.filter(c => deShout(c.description) !== c.description)
-  assert('categories: no description has shouted words (acronyms aside)', !shouted.length, shouted.map(c => c.description).join('; '))
+    && new Set(categories.map(c => categoryText[c.id].description)).size === categories.length && categories.every(c => !otherDesc.has(categoryText[c.id].description)))
+  const shouted = categories.filter(c => deShout(categoryText[c.id].description) !== categoryText[c.id].description)
+  assert('categories: no description has shouted words (acronyms aside)', !shouted.length, shouted.map(c => categoryText[c.id].description).join('; '))
 
   // the ids: URL slugs that clash with nothing
   const publicNames = (id: string) => existsSync(`public/${id}`) || existsSync(`public/${id}.html`) || existsSync(`${id}.html`)

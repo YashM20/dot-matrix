@@ -15,7 +15,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { BoardTitle } from '../DotName'
-import { useMinuteTick } from '../Board'
+import { useMinuteTick } from '../../hooks/useMinuteTick'
 import { replaceUrl } from '../../site/safe-url'
 import { WANT_TAG_EVENT, clearWantedTag, wantedTag } from '../../site/browse'
 import { ALL_LINE, ALL_TITLE, ORDERED, ROWS, TRENDING, cleanQuery, matches, readFilters, tagCountOf, tagLabel, tagOptions, writeFilters, type Filters, type Row } from './data'
