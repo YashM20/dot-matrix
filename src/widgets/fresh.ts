@@ -11,7 +11,7 @@
  * src/changelog.ts (vite.config.ts defines `__TAG_SINCE__`), so tags expire on their own: no dates in the client and
  * nothing to clean up. NEW wins over UPDATED. The build ships only the releases that still tag (`liveReleases`).
  */
-import { ADDED, UPDATED } from './freshReleases'
+import { ADDED, UPDATED } from './freshReleases.ts'
 
 export type CardTag = 'new' | 'updated'
 /** Every tag a card can show: NEW and UPDATED from here, TRENDING from likes (#690, src/site/trending.ts). */
