@@ -26,7 +26,7 @@ The post-build step runs from the `site-postbuild` plugin in `vite.config.ts`, a
 2. Otherwise `https://$VERCEL_PROJECT_PRODUCTION_URL`, which Vercel provides during its builds.
 3. Otherwise, as in local builds, the tags stay root-relative. The CI builds (`ci.yml`, `probes.yml`, `seo-audit.yml`) set `SITE_URL` to the repo variable or the production origin.
 
-In the browser, the app rewrites these tags as you move between boards and widgets. There the origin is always the production domain (`SITE_URL` in `src/site/meta.ts`), never the address the page was opened on, so a preview or another alias never names itself as the canonical page. A build with a different home sets `VITE_SITE_URL=https://<host>` next to `SITE_URL`.
+In the browser, the app rewrites these tags as you move between boards and widgets (`src/site/show-meta.ts`, which loads the words on the first move: a built page already has its own). There the origin is always the production domain (`SITE_URL` in `src/site/meta.ts`), never the address the page was opened on, so a preview or another alias never names itself as the canonical page. A build with a different home sets `VITE_SITE_URL=https://<host>` next to `SITE_URL`.
 
 **Other tags.** Every page carries `og:image:alt`, `twitter:image:alt` and `og:locale` (`en_US`). Board descriptions lead with the board's blurb (`src/widgets/blurbs.ts`). A widget page for a card that doesn't exist is marked `noindex`. There is no `twitter:site`: the site has no X account yet.
 
@@ -34,7 +34,7 @@ In the browser, the app rewrites these tags as you move between boards and widge
 - `/<board>/` (for example `/light/`) is the shareable form.
 - ABOUT is `?about` on the current board's path. MAKE is `?make=<tune|compose|code|draw>` (for example `/light/?make=compose`) only while the `make` flag is on; with it off, a MAKE URL opens the home board.
 - BROWSE is `/browse/`, with optional filters `?in=<board>`, `?tag=<tag>` and `?q=<words>`. The filters are checked against real boards and tags and capped, and other views drop them.
-- The address bar follows every board and view, and each change is a history entry, so Back and Forward work. The URL forms live in the pure resolver `src/site/views.ts`; `syncUrl` in `src/site/meta.ts` writes them, and the first render only normalises the URL.
+- The address bar follows every board and view, and each change is a history entry, so Back and Forward work. The URL forms live in the pure resolver `src/site/views.ts`; `syncUrl` in `src/site/paths.ts` writes them, and the first render only normalises the URL.
 - Old forms resolve through the alias table in `views.ts` (checked by verify): `?board=<id>` folds into the path, and `?tab=workspace|studio|dots|draw|log|gallery` map to the new views. `?card=<id>`, `?make=code&p=…`, `?skin=` and `?pro=1` are kept. `?flags=`, `?worker=` and `?clack=` no longer do anything: flags are never set from the URL (and the `clack` flag is gone).
 - Old ids resolve through `boardAliases` (`/glyph/` opens `/lock/`).
 - Links to the blog must be root-absolute (`/blog/`, `/blog/dot-matrix-essay/`): a relative link breaks under `/<board>/` paths.

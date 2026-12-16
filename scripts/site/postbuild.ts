@@ -42,14 +42,15 @@ import type { Goldens } from '../lib/goldenKey'
 import { boards } from '../../src/widgets'
 import { BLOG, heroImage, POSTS, postPath, postSearchTitle, socialImage } from '../../src/blog/posts'
 import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
-import { ABOUT_META, categoryMeta, metaTags, pageMeta, type PageMeta } from '../../src/site/meta'
+import { ABOUT_META, metaTags, pageMeta, type PageMeta } from '../../src/site/meta'
+import { categoryMeta } from '../../src/site/place-meta'
 import { categories } from '../../src/widgets/categories'
 import { widgetPageMeta, widgetTitle } from '../../src/site/widget-meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardLabel } from '../../src/widgets/manifest'
 import type { WidgetMeta } from '../../src/widgets/meta'
 import { pageFacts, widgetIndex, type PageFacts } from '../widgets/meta'
-import { BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
+import { BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
 
 const DIST = 'dist'
 const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -165,7 +166,7 @@ export function coldHints(html: string): { home: string[]; board: (id: string) =
   const byBoard = new Map<string, string[]>()
   const widget = (id: string) => byBoard.get(id) ?? byBoard.set(id, hintTags(pageHints(g, entry, [WIDGET_PAGE_MODULE, mod(id)]))).get(id)!
   // a category's page (#724): its own chunk and its first board's, whose cards open the page
-  return { home, board: id => hintTags(pageHints(g, entry, [mod(id)])), category: first => hintTags(pageHints(g, entry, [CATEGORY_MODULE, mod(first)])), widget }
+  return { home, board: id => hintTags(pageHints(g, entry, [BOARD_VIEW_MODULE, mod(id)])), category: first => hintTags(pageHints(g, entry, [CATEGORY_MODULE, mod(first)])), widget }
 }
 
 export function postbuild({ og = true } = {}) {

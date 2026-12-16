@@ -1,4 +1,4 @@
-import { lazy, Suspense, use, useCallback, useEffect, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
+import { Suspense, use, useCallback, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { DotWidget } from './DotWidget'
 import { CardRow } from './CardRow'
 import { widgetPath } from '../site/routes'
@@ -12,24 +12,14 @@ import { duration } from '../engine/motion'
 import type { DotCanvasProps } from './DotCanvas'
 import { pick, useLiveData } from '../data/useLiveData'
 import { useBlurbs } from './useBlurbs'
+import { useMinuteTick } from '../hooks/useMinuteTick'
+import { VIEW_EXIT_MS } from './boardChunk'
+import { AUDIO_BOARDS, audio, boardReady, hive, intro } from './boardParts'
+import { NextBoard } from './NextBoard'
 import { LoadBoundary, LoadFailed } from './LoadBoundary'
 
-// sound (C5) is its own chunk: only the instrument / scope boards fetch the audio engine
-const loadAudio = () => import('../audio/AudioCards')
-const AudioCards = lazy(() => loadAudio().then(m => ({ default: m.AudioCards })))
-const AUDIO_BOARDS = new Set(['instrument', 'scope'])
-// the levels board's PRESS START button: its own chunk, fetched alongside the board chunk. It has no Suspense of its
-// own, so the board waits for it and shows whole (the grid never shifts down when the button arrives)
-const loadHive = () => import('./game/HiveStart')
-const HiveStart = lazy(() => loadHive().then(m => ({ default: m.HiveStart })))
-// the board's intro under the grid (#540) and its words: their own chunk, fetched alongside the board chunk (so no other
-// view loads it). Like HIVE's button it has no Suspense of its own, so the board shows whole and nothing under the grid
-// jumps down when the intro lands; a chunk that fails leaves the intro out, never the board
-const loadIntro = () => import('./BoardIntro')
-const BoardIntro = lazy(() => loadIntro().then(m => ({ default: m.BoardIntro })))
+export { boardIn, boardReady } from './boardParts' // what BoardView waits for
 
-/** Total exit window for a view of cards: the last card on the diagonal finishes by then. */
-export const VIEW_EXIT_MS = 420
 const CARD_EXIT_MS = 220
 
 /**
@@ -46,18 +36,6 @@ export function cardMotion(i: number, columns: number, count: number, leaving: b
   }
 }
 
-/** Minute counter aligned to the wall clock, so clock cards flip exactly on :00. */
-export function useMinuteTick(): number {
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    let timer = 0
-    const arm = () => { timer = window.setTimeout(() => { setTick(t => t + 1); arm() }, 60_000 - (Date.now() % 60_000)) }
-    arm()
-    return () => clearTimeout(timer)
-  }, [])
-  return tick
-}
-
 /** Initial board store: each shared key takes the first card default that defines it. */
 function seedShared(board: BoardDef): ControlPatch {
   const out: ControlPatch = {}
@@ -69,13 +47,19 @@ function seedShared(board: BoardDef): ControlPatch {
 }
 
 /**
+ * A board's page as the app shows it: the board on screen (`id`, which trails `board` during the exit swap), then the
+ * way to the next one. The root of the board view's own chunk (#785), loaded by ./boardChunk.ts through ./BoardView.tsx.
+ */
+export function BoardPage({ id, board, leaving, onPick }: { id: string; board: string; leaving: boolean; onPick: (id: string) => void }) {
+  return <><Board key={id} id={id} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>
+}
+
+/**
  * A board by id: its chunk loads on first open (`widgets/manifest`); the title holds the place meanwhile. `onPick` opens
  * another board in place (the intro's related board link).
  */
-export function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean; onPick?: (id: string) => void }) {
-  if (AUDIO_BOARDS.has(id)) void loadAudio() // fetched alongside the board chunk, not after it
-  if (id === 'levels') void loadHive()
-  void loadIntro()
+function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean; onPick?: (id: string) => void }) {
+  void boardReady(id) // the parts are fetched alongside the board's chunk, not after it
   const title = <BoardTitle title={boardMeta(id)?.title ?? ''} />
   return <LoadBoundary fallback={<section className="board-view">{title}<LoadFailed what="This board" /></section>}>
     <Suspense fallback={<section className="board-view" aria-busy="true">{title}</section>}>
@@ -85,7 +69,8 @@ export function Board({ id, leaving = false, onPick }: { id: string; leaving?: b
 }
 
 function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; onPick?: (id: string) => void }) {
-  const board = use(loadBoard(id))
+  const board = use(loadBoard(id)) // marked once it is in, so it doesn't suspend then (src/site/settled.ts)
+  const [Intro] = useState(intro.pick), [HiveStart] = useState(hive.pick), [AudioCards] = useState(audio.pick)
   // the site theme (src/site/theme): each card resolves its own tokens (a photo card pins the dark scheme)
   const theme = useThemeTokens()
   const tick = useMinuteTick()
@@ -123,7 +108,7 @@ function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; on
           ? <Suspense fallback={null}><AudioCards boardId={board.id} shared={shared} onShared={onShared} titleId={titleId}>{cards}</AudioCards></Suspense>
           : cards(p => p)}
       </div>
-      <LoadBoundary fallback={null}><BoardIntro id={board.id} onPick={onPick} /></LoadBoundary>
+      <LoadBoundary fallback={null}><Intro id={board.id} onPick={onPick} /></LoadBoundary>
     </section>
   )
 }

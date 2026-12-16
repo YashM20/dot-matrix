@@ -27,7 +27,7 @@ Findings at a glance, worst first. Severity: data loss, broken UI, wrong output,
 
 Implicit. `App` (`src/App.tsx`) holds `view`, `mode`, `board` and `widget` in React state; the URL is a projection of
 them. Pure parts: `viewFromUrl` and `urlForView` (`src/site/views.ts`), `widgetRoute` (`src/site/routes.ts`),
-`syncUrl` (`src/site/meta.ts:128`). Every `pushState`, `replaceState`, `location.assign` and `location.replace` goes
+`syncUrl` (`src/site/paths.ts`). Every `pushState`, `replaceState`, `location.assign` and `location.replace` goes
 through `src/site/safe-url.ts` (`scripts/site/urls.ts` fails on a raw call).
 
 States: `EXPLORE(board)`, `BROWSE`, `ABOUT`, `MAKE(mode)` (only while the `make` flag is on), and `WIDGET(route)`
