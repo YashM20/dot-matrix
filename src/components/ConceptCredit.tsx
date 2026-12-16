@@ -2,7 +2,7 @@
  * The credit for Henry Li's ESP-Mosaico concept screens, where the project started (`conceptCredit` in
  * src/widgets/blurbs.ts). A card's widget page shows the line when the card rebuilds his sheets (`hasConcept`: the card's
  * own `concept`, else its board's default), and ABOUT shows `full`. Board views show none: each card can credit
- * something else. The data stays in the lazy blurbs chunk, and the caller passes it in.
+ * something else. The data stays in the blurbs chunk, which ABOUT and the card page import statically, and the caller passes it in.
  */
 type Credit = typeof import('../widgets/blurbs').conceptCredit
 

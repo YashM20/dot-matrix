@@ -3,8 +3,10 @@
  * files, rewrites, `dist/404.html` with a 404, the `vercel.json` headers, and brotli or gzip for text, as Vercel
  * compresses. `vite preview` answers every unknown path with index.html and a 200, which hides broken links and soft
  * 404s. Lighthouse (`scripts/ci/lighthouse.ts`, in the probes and seo-audit workflows) and lychee run against this.
- * No dependencies. The functions in `api/` don't run here, except for one stand-in: the card pages' likes read answers with
- * no counts, so a card page holds its like row as the live site does (a 404 drops the row and moves what is under it, #777).
+ * No dependencies. The functions in `api/` don't run here. Two reads every visit may make have a stand-in (`READS`): the
+ * card pages' likes answer with no counts, so a card page holds its like row as the live site does (a 404 drops the row
+ * and moves what is under it, #777), and TRENDING with no cards, as a 404 there is a console error, which costs every page
+ * 4 points of Lighthouse's best practices that the live site doesn't lose (#804).
  *
  * Compression runs off the request path (#641): Vercel serves its static files already compressed, and brotli at its
  * best level takes about a second on a 200 kB chunk. Done in the request, the first visit to a route waited on it, one
@@ -21,7 +23,9 @@ import { promisify } from 'node:util'
 import { brotliCompress, gzip } from 'node:zlib'
 import { headersFor, readVercel, route } from './vercel-routes'
 
-const DIST = 'dist', LIKES = '/api/likes/widgets'
+const DIST = 'dist'
+/** The API reads answered here, as the live site answers them with nothing liked. */
+export const READS: Readonly<Record<string, string>> = { '/api/likes/widgets': '{"w":{}}', '/api/likes/trending': '{"t":[]}' }
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml',
@@ -52,7 +56,7 @@ export async function serveVercel(port: number, warm?: readonly string[]): Promi
   }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost'), path = decodeURIComponent(url.pathname)
-    if (path === LIKES) { res.writeHead(200, { 'Content-Type': TYPES['.json'] }); res.end('{"w":{}}'); return }
+    if (Object.hasOwn(READS, path)) { res.writeHead(200, { 'Content-Type': TYPES['.json'] }); res.end(READS[path]); return }
     const o = route(vercel, DIST, path + url.search), headers = headersFor(vercel, path)
     // Vercel keeps the request's query on a redirect, merged into the destination's
     if ('redirect' in o) { res.writeHead(o.permanent ? 308 : 307, { ...headers, Location: o.redirect + (url.search ? (o.redirect.includes('?') ? '&' : '?') + url.search.slice(1) : '') }); res.end(); return }

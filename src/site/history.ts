@@ -110,24 +110,28 @@ const INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 let stopHold = () => {}, swapping = () => false, step: (() => boolean) | undefined
 /**
  * Scrolls to `y` and holds it while the view mounts: each frame, once the old view has left (`swapping`) and the page
- * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types.
+ * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types. A
+ * touch that lands before the first frame (a phone still busy drawing the view) gets that first step, then ends the
+ * hold: without it a card opened far down ALL kept ALL's scroll (#804).
  */
 const SETTLE = 1000, MAX = 4000
 function hold(y: number) {
   stopHold()
   holding = true
   const t0 = performance.now()
-  let raf = 0, since = -1
+  let raf = 0, since = -1, stepped = false
   const stop = () => {
     cancelAnimationFrame(raf)
-    for (const t of INPUT) removeEventListener(t, stop, true)
+    for (const t of INPUT) removeEventListener(t, input, true)
     holding = false
     lastY = scrollY
     stopHold = () => {}
     step = undefined
   }
+  const input = () => { if (!stepped) go(); stop() }
   /** One step of the hold: scrolls to `y` if it can; true once the page sits there. */
   const go = () => {
+    stepped = true
     const max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
     if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
     return !busy && Math.abs(scrollY - y) <= 1
@@ -138,7 +142,7 @@ function hold(y: number) {
     if ((since >= 0 && now - since >= SETTLE) || now - t0 >= MAX) return stop()
     raf = requestAnimationFrame(tick)
   }
-  for (const t of INPUT) addEventListener(t, stop, { capture: true, passive: true })
+  for (const t of INPUT) addEventListener(t, input, { capture: true, passive: true })
   stopHold = stop
   step = go
   // from the next frame: by then the app has rendered the popped entry (and marked a view swap)

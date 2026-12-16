@@ -294,7 +294,8 @@
   text-decoration: underline solid var(--value)
 }
 
-/* the board's end, at every width: HOW IT WORKS, then the next board in its group (BoardPicker.tsx NextBoard), each a
+/* the board's end, at every width: HOW IT WORKS, then the next board in its group (NextBoard; a category's
+   page: the next category, NextCategory), each a
    group in the site's toolbar (src/site/app/pills.css), right-aligned under the grid like the widget page's PREV / NEXT */
 .next-board {
   display: flex;
