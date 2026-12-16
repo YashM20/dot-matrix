@@ -24,6 +24,7 @@ import { boxDown, createFlow, type FlowCell } from '../../vision/flow'
 import { OneEuro } from '../../vision/oneEuro'
 import { ONSET } from '../../audio/onset'
 import { ELIAS_WATER } from '../creditSources'
+import { warmSim } from '../warm'
 import { KOI_SPEC, KOI_TILES, koiSdf } from './pond/koi'
 import { drawRest } from './mirror-pond-rest'
 import { caption, frameOf, hourNow, labelLine, mainThread, T, tile, touch } from './pond/shared'
@@ -35,8 +36,10 @@ export const MIN_CELLS = 10
 /** Pokes per camera frame, strongest first, at least 5 flow cells apart. */
 const MAX_POKES = 3
 
-const pond = createKoiPond(KOI_SPEC)
-const raster = createTileRaster(KOI_SPEC.card, KOI_TILES)
+let pondCache: ReturnType<typeof createKoiPond> | undefined
+let rasterCache: ReturnType<typeof createTileRaster> | undefined
+const getPond = () => (pondCache ??= createKoiPond(KOI_SPEC))
+const getRaster = () => (rasterCache ??= createTileRaster(KOI_SPEC.card, KOI_TILES))
 
 const SW = labelSwitch(['CAMERA', 'MIC'])
 /** Each word's hit box: 2 cells either side of it, MIC's to the card's edge (the word ends on the last column, as on pond-koi). */
@@ -148,8 +151,10 @@ export const mirrorPond: WidgetPreset = {
   ],
   defaults: { cam: 0, camState: 0, mic: 0, micState: 0 },
   controls,
+  prepare: () => warmSim(getPond().world.sim, 24),
   layers: ctx => {
     mainThread()
+    const pond = getPond(), raster = getRaster()
     const pure = pureDraw(ctx), f = frameOf(ctx, 'pond')
     if (f && !pure) { const pk = sensePokes(ctx); if (pk) f.pokes = pk }
     const st = worldAt(pond.world, ctx.t, f, pure), d = sense.drift
@@ -160,5 +165,5 @@ export const mirrorPond: WidgetPreset = {
   },
 }
 
-/** The card's world (checks and the probe). */
-export const mirrorPondWorld = pond
+/** The card's world (checks and the probe, built lazily on first access). */
+export const getMirrorPondWorld = getPond

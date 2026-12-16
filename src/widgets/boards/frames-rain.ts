@@ -143,8 +143,16 @@ export function knock(x: number, y: number, t: number, lt: number, still: boolea
 }
 
 // ── one frame: the fog and the drops ──────────────────────────────────────────
-const base = new Float32Array(W * H)
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) base[y * W + x] = clamp(.74 + .2 * valueNoise2(x / 15, y / 9, 483) + .12 * smoothstep(50, H, y))
+let baseFog: Float32Array | undefined
+function getBase(): Float32Array {
+  if (!baseFog) {
+    baseFog = new Float32Array(W * H)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) baseFog[y * W + x] = clamp(.74 + .2 * valueNoise2(x / 15, y / 9, 483) + .12 * smoothstep(50, H, y))
+  }
+  return baseFog
+}
+export const rainBaseReady = (): boolean => baseFog !== undefined
+export const warmRainBase = (): void => { getBase() }
 /** Clear a disc of the fog at (x, y) to `k` (0 clear .. 1 fogged), with a one-cell soft edge. */
 function clearDisc(fog: Float32Array, x: number, y: number, r: number, k: number) {
   const r2 = r * r, r1 = r + 1, r12 = r1 * r1, y0 = Math.max(0, Math.floor(y - r1)), y1 = Math.min(H - 1, Math.floor(y + r1))
@@ -163,7 +171,7 @@ export interface Wet { fog: Float32Array; drops: Drop[] }
 const fog = new Float32Array(W * H)
 /** The glass at loop time lt (board time t, for the visitor's marks). `still`: reduced motion. */
 export function wetAt(lt: number, t: number, prune = true): Wet {
-  fog.set(base)
+  fog.set(getBase())
   const drops: Drop[] = []
   for (const run of runs) {
     const a = mod(lt - run.s, P)

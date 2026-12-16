@@ -23,6 +23,7 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
+import { staticFrameView } from './staticFrame'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
@@ -194,11 +195,6 @@ type Transient =
   | { kind: 'burst'; t0: number | null; seconds: number }
   | { kind: 'spring'; t0: number | null; sample: (data: Record<string, number>) => DotInstance[]; data: Record<string, number> }
   | { kind: 'migrate'; t0: number | null; m: Migration; delay: number; duration: number; back: boolean; out: DotInstance[] }
-
-/** Keep the last ready static frame while `prepare()` re-warms under reduced motion (#781). */
-export function staticFrameView<T>(prev: { src: unknown; dots: T[] }, src: unknown, dots: T[], ready: boolean, live: boolean): T[] {
-  return !ready && !live && prev.src === src && prev.dots.length ? prev.dots : dots
-}
 
 /** Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated. */
 export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, onInput, onEngage, playing, prepare, localState, onDraw }: DotCanvasProps) {

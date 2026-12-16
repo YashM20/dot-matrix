@@ -23,6 +23,7 @@ import { createRaster, type Raster } from '../../engine/raster/raster'
 import type { CellBounds, Layer } from '../../engine/types'
 import { stampDirty } from '../../engine/sampler/dirty'
 import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
+import { warmChain } from '../warm'
 import { fnvBytes, LIGHT_DEFAULTS, lightKey, lru, matLight, mod, once, snapTorch, T, tile, cite, type Pt } from './materials-shared'
 import { BAND, plateHeight, seamTone, shadePlate, type ShadeInto, type Shaded } from './workshop-kintsugi-shade'
 
@@ -211,11 +212,25 @@ function crackDirty(b: Break, prevR: number, prevF: number, curR: number, curF: 
 let sampled = 0, nextDirtyId = 1
 let prevLive: { id: number; key: string; reveal: number; fill: number; part: number; close: number; piecesStr: string; wordStr: string; shaded: Shaded } | null = null
 const PIECES_BOX: CellBounds = [6, 135, 72, 142], WORD_BOX: CellBounds = [72, 135, 138, 142]
+let kintsugiWarmKey = ''
 export const matKintsugi: WidgetPreset = {
-  ...tile, id: 'mat-kintsugi', name: 'Kintsugi',
+  ...tile, id: 'mat-kintsugi', name: 'Kintsugi', mainThread: true,
   credit: { by: ['Matthias Müller', 'Nuttapong Chentanez', 'Tae-Yong Kim'], title: 'Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions', source: 'https://doi.org/10.1145/2461912.2461934', note: 'the impact-aligned shard pattern' },
   defaults: { ...LIGHT_DEFAULTS, k: 0 },
   controls: [{ key: 'k', kind: 'button', box: [KIN.cx - KIN.R, KIN.cy - KIN.R, 2 * KIN.R, 2 * KIN.R], label: 'Strike the plate here' }],
+  prepare: data => {
+    const L = snapTorch(matLight({ t: 0, data: { ...LIGHT_DEFAULTS, ...data } }, { torch: { height: 44, falloff: 180 } }), 6)
+    const key = lightKey(L)
+    if (kintsugiWarmKey === key) return undefined
+    let b: Break | undefined
+    return warmChain([
+      () => { plateMask(); b = pristineBreak(0, 0); return false },
+      () => { beforeRelief(b!); return false },
+      () => { crackedRelief(b!); return false },
+      () => { mendedRelief(b!); return false },
+      () => { litOf(beforeRelief(b!), L); litOf(crackedRelief(b!), L); litOf(mendedRelief(b!), L); kintsugiWarmKey = key; return false },
+    ])
+  },
   layers: ctx => {
     if (IN_WORKER) throw new Error('mat-kintsugi keeps its live state on the main thread')
     // a pure draw (#565: describe(), an export, X-ray) reads the plate as it stands and writes nothing back

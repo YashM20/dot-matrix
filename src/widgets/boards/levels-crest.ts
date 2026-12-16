@@ -27,26 +27,28 @@ const RETRY_S = .8, IDLE_S = 20
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 
 // ── attract: the autopilot run at loop time t, stepped forward from a cached run (rewound only when t goes back) ──
-let demo: Run = newRun(ATTRACT_SEED)
+let demo: Run | undefined
+const getDemo = (): Run => (demo ??= newRun(ATTRACT_SEED))
 export function attractAt(t: number): Run {
   const target = Math.floor((((t % LOOP) + LOOP) % LOOP) * 60 + 1e-6)
-  if (demo.frame > target) demo = newRun(ATTRACT_SEED)
-  while (demo.frame < target) step(demo, driver(demo))
-  demo.events.length = 0
-  return demo
+  let r = getDemo()
+  if (r.frame > target) r = demo = newRun(ATTRACT_SEED)
+  while (r.frame < target) step(r, driver(r))
+  r.events.length = 0
+  return r
 }
 
 // ── the live game ───────────────────────────────────────────────────────────────────────────────────────────
 type Mode = 'attract' | 'play' | 'over'
 /** `wait`: a press in a reduced-motion still started or resumed the run, and its next clocked frame sets the time. */
-interface Live { mode: Mode; run: Run; clock: Clock; lastT: number; endT: number; inputT: number; held: number; best: number; runs: number; wait: boolean }
-const S: Live = { mode: 'attract', run: demo, clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, best: -1, runs: 0, wait: false }
+interface Live { mode: Mode; run: Run | null; clock: Clock; lastT: number; endT: number; inputT: number; held: number; best: number; runs: number; wait: boolean }
+const S: Live = { mode: 'attract', run: null, clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, best: -1, runs: 0, wait: false }
 /** Back to the attract loop (tests, a restarted clock). */
 export function resetCrest() { Object.assign(S, { mode: 'attract', clock: { acc: 0 }, lastT: 0, endT: 0, inputT: 0, held: 0, runs: 0, wait: false }) }
 export const crestMode = (): Mode => S.mode
 /** A run is under way: the host keeps the clock for it under reduced motion (`WidgetPreset.playing`, #495). */
 export const crestPlaying = () => S.mode === 'play'
-export const crestRun = (): Run => S.run
+export const crestRun = (): Run => (S.run ??= getDemo())
 
 const on = (d: Record<string, number>, k: string) => (d[k] ?? 0) >= .5
 const buttonsOf = (d: Record<string, number>) => (on(d, 'gas') || on(d, 'kgas') ? GAS : 0) | (on(d, 'brake') || on(d, 'kbrake') ? BRAKE : 0)
@@ -82,18 +84,19 @@ function frame(ctx: WidgetContext): Layer[] {
   } else if (S.mode === 'over' && press && t - S.endT > RETRY_S) start(t)
   else if (t - S.inputT > IDLE_S) { S.mode = 'attract'; return attract() }
   else {
-    advance(S.run, S.clock, dt, S.mode === 'play' ? b : 0)
-    if (S.mode === 'play' && S.run.over) { S.mode = 'over'; S.endT = t; S.best = saveBest(S.run.dist) }
+    const r = crestRun()
+    advance(r, S.clock, dt, S.mode === 'play' ? b : 0)
+    if (S.mode === 'play' && r.over) { S.mode = 'over'; S.endT = t; S.best = saveBest(r.dist) }
   }
   // the sim's sound events (`crest:fuel`, `crest:crash`, …) are dropped: the shared hook (src/game/sound.ts) is silent,
   // and it needs Vite's import.meta.glob, which the boards can't import (the MCP package type-checks them without Vite)
-  S.run.events.length = 0
+  if (S.run) S.run.events.length = 0
   return draw(t, still)
 }
 function start(t: number) {
   S.run = newRun(seedOf(S.runs++)); S.clock = { acc: 0 }; S.mode = 'play'; S.inputT = t
 }
-const draw = (t: number, still: boolean) => crestLayers(S.run, {
+const draw = (t: number, still: boolean) => crestLayers(crestRun(), {
   screen: S.mode === 'over' ? 'over' : 'play', best: S.best, lowBlink: !still && t % .5 < .25,
   blink: S.mode === 'over' && t - S.endT > RETRY_S && (still || t % 1 < .6),
 })
@@ -107,7 +110,7 @@ const controls: Control[] = [
 const GAS_KEYS = ['ArrowUp', 'KeyW', 'KeyD', 'Space'], BRAKE_KEYS = ['ArrowDown', 'KeyS', 'KeyA']
 
 export const lvCrest: WidgetPreset = {
-  id: 'lv-crest', name: 'Crest', group: 'composite', chrome: 'dots', label: '', bleed: true, animated: true, fps: 60,
+  id: 'lv-crest', name: 'Crest', group: 'composite', chrome: 'dots', label: '', bleed: true, animated: true, mainThread: true, fps: 60,
   grid: TILE, style: tileStyle, concept: false, controls, defaults: { gas: 0, brake: 0 },
   keys: Object.fromEntries([...GAS_KEYS.map(k => [k, 'kgas']), ...BRAKE_KEYS.map(k => [k, 'kbrake'])]),
   layers: frame,

@@ -91,16 +91,30 @@ const fabric = (b: Bag, x: number, y: number) => {
   return d < 0 ? 0 : d < 1.6 ? .42 : d < 3 ? .2 : .07
 }
 const tables = new Map<Bag, Float32Array>()
+const partial = new Map<Bag, { a: Float32Array; y: number }>()
+/** True once a bag's density table is fully built. */
+export const bagDensityReady = (b: Bag): boolean => tables.has(b)
+/** Advance a bag's density build by up to `rows` rows; returns true while more rows remain. */
+export function stepBagDensity(b: Bag, rows = 15): boolean {
+  if (tables.has(b)) return false
+  let p = partial.get(b)
+  if (!p) { p = { a: new Float32Array(b.w * b.h), y: 0 }; partial.set(b, p) }
+  const end = Math.min(b.h, p.y + rows)
+  for (let y = p.y; y < end; y++) for (let x = 0; x < b.w; x++) {
+    const f = fabric(b, x, y)
+    if (f > 0) p.a[y * b.w + x] = f + b.density(x, y) + b.clutter(x, y)
+  }
+  p.y = end
+  if (p.y < b.h) return true
+  tables.set(b, p.a); partial.delete(b)
+  return false
+}
 /** A bag's density, w × h cells, row by row: computed once. */
 export function bagDensity(b: Bag): Float32Array {
   let a = tables.get(b)
   if (!a) {
-    a = new Float32Array(b.w * b.h)
-    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
-      const f = fabric(b, x, y)
-      if (f > 0) a[y * b.w + x] = f + b.density(x, y) + b.clutter(x, y)
-    }
-    tables.set(b, a)
+    while (stepBagDensity(b, b.h)) { /* finish remaining rows */ }
+    a = tables.get(b)!
   }
   return a
 }

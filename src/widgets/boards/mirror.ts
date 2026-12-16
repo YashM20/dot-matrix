@@ -9,7 +9,10 @@ import type { Control } from '../../engine/context'
 import type { Field, Tone } from '../../engine/types'
 import { createRaster, type Raster } from '../../engine/raster'
 import { halftone, halftoneStream, type HalftoneStream } from '../../engine/halftone'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
+import { frameMemo } from '../../engine/sampler/repeat'
 import { LIVE_DOT, TILE, asLabel, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { runWarm, warmChain } from '../warm'
 import type { Layer } from '../../engine/types'
 import { splitFlapText } from '../../engine/motion/text'
 import { handAt, handPath } from '../../vision/synthetic'
@@ -127,20 +130,33 @@ function holeMask(holes: Box[]): Uint8Array {
   return m
 }
 /** A halftone raster (on TILE) drawn as dots; cells inside `holes` are cleared (text moats). */
-function dotsLayer(r: Raster, holes: Box[] = []): Layer {
-  const d = r.data, hole = holeMask(holes), { cols, rows } = TILE, kx = cols - 1, ky = rows - 1
-  const field: Field = (u, v) => {
-    const i = Math.round(v * ky) * cols + Math.round(u * kx), q = d[i]
-    return q && !hole[i] ? .7 + .3 * q : 0
+const liveVals = new Float32Array(TILE.cols * TILE.rows), liveTones = new Int8Array(TILE.cols * TILE.rows)
+function dotsLayer(r: Raster, holes: Box[] = [], owned = false): Layer {
+  const d = r.data, hole = holeMask(holes), { cols, rows } = TILE, kx = cols - 1, ky = rows - 1, len = cols * rows
+  const vals = owned ? new Float32Array(len) : liveVals, tones = owned ? new Int8Array(len) : liveTones
+  vals.fill(0); tones.fill(-1)
+  const [c0, r0, c1, r1] = r.bounds ?? [0, 0, kx, ky]
+  for (let y = r0; y <= r1; y++) {
+    const row = y * cols
+    for (let x = c0; x <= c1; x++) {
+      const i = row + x, q = d[i]
+      if (!q || hole[i]) continue
+      const v = .7 + .3 * q
+      vals[i] = v; tones[i] = v < .79 ? 0 : v < .85 ? 1 : v < .91 ? 2 : 3
+    }
   }
+  const field: Field = (u, v) => vals[Math.round(v * ky) * cols + Math.round(u * kx)]
+  field.cells = { cols, rows, data: vals, tones }
   if (r.bounds) field.bounds = [...r.bounds]
   return { field, toneOf: bandOf }
 }
 
-const lazy = <V>(make: () => V) => { let v: V | undefined; return () => (v ??= make()) }
 const STEP2 = { step: 2 as const, levels: LEVELS }
-const stillOpen = lazy(() => halftone(portraitRaster(1), STEP2))
-const stillShut = lazy(() => halftone(portraitRaster(0), STEP2))
+let openRaster: Raster | undefined, openHalftone: Raster | undefined, shutHalftone: Raster | undefined
+const getOpenRaster = () => (openRaster ??= portraitRaster(1))
+const stillOpen = () => (openHalftone ??= halftone(getOpenRaster(), STEP2))
+const stillShut = () => (shutHalftone ??= halftone(portraitRaster(0), STEP2))
+const idleMemo = frameMemo()
 /** One temporal-stability stream per live camera raster (the host keeps one raster per capture). */
 const streams = new WeakMap<Raster, HalftoneStream>()
 
@@ -167,6 +183,13 @@ export const mirrorCamera: WidgetPreset = {
   credit: { by: ['Robert Ulichney'], title: 'The void-and-cluster method for dither array generation (1993)', source: 'https://doi.org/10.1117/12.152707', note: 'the blue-noise thresholds' },
   defaults: { cam: 0, camState: 0 },
   controls: [cameraControl],
+  prepare: () => {
+    const steps: (() => boolean)[] = []
+    if (!blueNoiseReady()) steps.push(() => stepBlueNoise(240))
+    if (!openRaster) steps.push(() => (getOpenRaster(), false))
+    if (!openHalftone) steps.push(() => (stillOpen(), false))
+    return warmChain(steps)
+  },
   layers: ({ t, data, media, frame }) => {
     const cam = media?.camera
     const state = cam ? CAM.live : data.cam && !data.camState ? CAM.starting : data.camState ?? CAM.idle
@@ -183,11 +206,11 @@ export const mirrorCamera: WidgetPreset = {
     const prompt = PROMPT[state] ?? PROMPT[CAM.idle], [pw] = T.size(prompt)
     const showPrompt = state !== CAM.idle || t % 1.2 < .8
     const plate: Box = [Math.round(72 - pw / 2) - 4, 126, Math.round(72 + pw / 2) + 3, 140]
-    return [
-      dotsLayer(blink ? stillShut() : stillOpen(), [plate]),
+    return idleMemo(`${blink ? 1 : 0}|${state}|${showPrompt ? 1 : 0}`, () => [
+      dotsLayer(blink ? stillShut() : stillOpen(), [plate], true),
       MIRROR_LABEL,
       ...(showPrompt ? [promptLayer(prompt)] : []),
-    ]
+    ])
   },
 }
 
@@ -220,11 +243,15 @@ const inPortrait = (x: number, y: number) => {
   return ((x - HX) / rx) ** 2 + Y * Y < 1
 }
 /** The fixture's front row: the portrait outline at .75× with its head low on the left (an audience member). */
-const audience = lazy(() => {
-  const m = new Float32Array(TILE.cols * TILE.rows)
-  for (let y = 0; y < TILE.rows; y++) for (let x = 0; x < TILE.cols; x++) m[y * TILE.cols + x] = inPortrait(HX + (x - 34) / .75, HY + (y - 118) / .75) ? 1 : 0
-  return m
-})
+let audienceCache: Float32Array | undefined
+const audience = () => {
+  if (!audienceCache) {
+    const m = new Float32Array(TILE.cols * TILE.rows)
+    for (let y = 0; y < TILE.rows; y++) for (let x = 0; x < TILE.cols; x++) m[y * TILE.cols + x] = inPortrait(HX + (x - 34) / .75, HY + (y - 118) / .75) ? 1 : 0
+    audienceCache = m
+  }
+  return audienceCache
+}
 const HAND_S = 30
 const shadowTone = (v: number): Tone => (v >= .8 ? 'value' : v >= .55 ? 'idle' : v >= .3 ? 'mid' : 'faint')
 const shadowControl: Control = { key: 'cam', kind: 'toggle', box: [0, 0, 144, 144], label: 'Shadow puppet: start or stop the webcam (video stays on this device)' }
@@ -242,6 +269,7 @@ export const mirrorShadow: WidgetPreset = {
   id: 'mirror-shadow', name: 'Shadow', group: 'photo', chrome: 'dots', animated: true, media: 'camera', grid: TILE, style: tileUi,
   defaults: { cam: 0, camState: 0 },
   controls: [shadowControl],
+  prepare: () => (audienceCache ? undefined : runWarm(() => (audience(), false))),
   layers: ctx => {
     const { t, data, media } = ctx, sil = media?.silhouette
     const live = !!sil, [px, py] = parallax(ctx)

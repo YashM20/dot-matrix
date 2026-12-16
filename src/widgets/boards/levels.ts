@@ -14,7 +14,8 @@ import { clamp, hash01, smoothstep } from '../../engine/math'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { HALL_CEIL, HALL_FLOOR, castHall, fog, hallCells, lamp, project, seam, type Hall, type HallCells } from '../../engine/scene'
 import type { Field } from '../../engine/types'
-import { TILE, baked, layer, layoutFor, tileStyle, type LatticeField, type WidgetPreset } from '../types'
+import { TILE, layer, layoutFor, tileStyle, type LatticeField, type WidgetPreset } from '../types'
+import { runWarm, warmChain } from '../warm'
 import { SHIP } from '../sprites'
 import { lvCrest } from './levels-crest'
 import { lvLock } from './levels-hud'
@@ -54,8 +55,9 @@ const torches = (s: number, t: number) => {
   }
   return out
 }
-/** HALL1's hits and fog per card cell: the walk only shifts `zw`, so a frame only re-lights them. */
-const HALL1_AT = hallCells(HALL1, TILE.cols, TILE.rows, 1.2)
+/** HALL1's hits and fog per card cell: lazy so importing `/levels/` stays free, warmed in `prepare()`. */
+let hall1At: HallCells | undefined
+const getHall1At = (): HallCells => (hall1At ??= hallCells(HALL1, TILE.cols, TILE.rows, 1.2))
 interface Hall1Grid {
   s: Int8Array; x: Float64Array; y: Float64Array; z: Float64Array; fog: Float64Array
   thr1: Float64Array; thr2: Float64Array; course: Int32Array
@@ -63,6 +65,7 @@ interface Hall1Grid {
 let hall1Grid: Hall1Grid | undefined
 function getHall1Grid(): Hall1Grid {
   if (hall1Grid) return hall1Grid
+  const ha = getHall1At()
   const cols = TILE.cols, rows = TILE.rows, total = cols * rows
   const s = new Int8Array(total), x = new Float64Array(total), y = new Float64Array(total), z = new Float64Array(total)
   const fg = new Float64Array(total), thr1 = new Float64Array(total), thr2 = new Float64Array(total), course = new Int32Array(total)
@@ -70,9 +73,9 @@ function getHall1Grid(): Hall1Grid {
     const py = (r / N) * N
     for (let c = 0; c < cols; c++) {
       const px = (c / N) * N, i = r * cols + c
-      const at = HALL1_AT.at(px, py), h = at < 0 ? cast(HALL1, px, py) : HALL1_AT.hit[at]
+      const at = ha.at(px, py), h = at < 0 ? cast(HALL1, px, py) : ha.hit[at]
       if (!h) { s[i] = -1; continue }
-      x[i] = h.x; y[i] = h.y; z[i] = h.z; fg[i] = at < 0 ? fog(h.z, HALL1.far, 1.2) : HALL1_AT.fog[at]
+      x[i] = h.x; y[i] = h.y; z[i] = h.z; fg[i] = at < 0 ? fog(h.z, HALL1.far, 1.2) : ha.fog[at]
       if (h.s === FLOOR) {
         s[i] = FLOOR; thr1[i] = Math.max(.05, h.fz * .8); thr2[i] = Math.max(.08, (h.fp / .55) * .8)
       } else if (h.s === CEIL) {
@@ -152,7 +155,7 @@ const hall1 = (t: number): Field => {
       if (hall1BufT !== t) fillHall1(t)
       return HALL1_BUF[r * TILE.cols + c]
     }
-    const at = HALL1_AT.at(px, py), h = at < 0 ? cast(HALL1, px, py) : HALL1_AT.hit[at]
+    const ha = getHall1At(), at = ha.at(px, py), h = at < 0 ? cast(HALL1, px, py) : ha.hit[at]
     if (!h) return 0
     const zw = h.z + s
     let alb: number
@@ -171,7 +174,7 @@ const hall1 = (t: number): Field => {
     lights ??= torches(s, t)
     let light = .06
     for (let k = 0; k < lights.length; k++) light += lamp(h, lights[k].p, 1.7, lights[k].i)
-    return Math.min(.95, alb * light * (at < 0 ? fog(h.z, HALL1.far, 1.2) : HALL1_AT.fog[at])) * (py < 13 ? .35 : 1)
+    return Math.min(.95, alb * light * (at < 0 ? fog(h.z, HALL1.far, 1.2) : ha.fog[at])) * (py < 13 ? .35 : 1)
   }
   Object.defineProperty(f, 'cells', { get: () => { if (hall1BufT !== t) fillHall1(t); return HALL1_CELLS } })
   return f
@@ -185,6 +188,12 @@ const flames = (t: number) => torches(t * .8, t).flatMap(({ p }): V3[] => {
 export const lvCorridor: WidgetPreset = {
   id: 'lv-corridor', name: 'Level 01', ...scene, animated: true,
   credit: HENRY_LEVEL,
+  prepare: () => {
+    const steps: (() => boolean)[] = []
+    if (!hall1At) steps.push(() => (getHall1At(), false))
+    if (!hall1Grid) steps.push(() => (getHall1Grid(), false))
+    return warmChain(steps)
+  },
   layers: ({ t }) => {
     const blink = t % 5 > 3.1 && t % 5 < 3.3
     return [
@@ -271,7 +280,26 @@ const vaultAt = (x: number, y: number) => {
   }
   return v
 }
-const vault = baked(TILE, cells((x, y) => lift(vaultAt(x, y))))
+let vaultBuf: Float64Array | undefined, vaultRow = 0
+function stepVault(rows = 24): boolean {
+  if (vaultRow >= TILE.rows) return false
+  vaultBuf ??= new Float64Array(TILE.cols * TILE.rows)
+  const end = Math.min(TILE.rows, vaultRow + rows), cols = TILE.cols
+  for (let r = vaultRow; r < end; r++) {
+    const py = (r / N) * N
+    for (let c = 0; c < cols; c++) vaultBuf[r * cols + c] = lift(vaultAt((c / N) * N, py))
+  }
+  vaultRow = end
+  return vaultRow < TILE.rows
+}
+const getVaultBuf = () => { if (vaultRow < TILE.rows) stepVault(TILE.rows); return vaultBuf! }
+const vault: Field = (u, v) => {
+  const px = u * N, py = v * N, c = Math.round(px), r = Math.round(py)
+  if (c >= 0 && r >= 0 && c < TILE.cols && r < TILE.rows && Math.abs(px - c) < 1e-9 && Math.abs(py - r) < 1e-9) return getVaultBuf()[r * TILE.cols + c]
+  return lift(vaultAt(px, py))
+}
+let vaultCells: { cols: number; rows: number; data: Float64Array } | undefined
+Object.defineProperty(vault, 'cells', { get: () => (vaultCells ??= { cols: TILE.cols, rows: TILE.rows, data: getVaultBuf() }) })
 const GEM = ['.#####.', '#######', '.#####.', '..###..', '...#...']
 /** Dust motes drifting down the light shaft, projected and snapped to whole cells. */
 const motes = (t: number): V3[] => Array.from({ length: 9 }, (_, n) => {
@@ -282,6 +310,7 @@ const motes = (t: number): V3[] => Array.from({ length: 9 }, (_, n) => {
 export const lvVault: WidgetPreset = {
   id: 'lv-vault', name: 'Level 02', ...scene, animated: true,
   credit: HENRY_LEVEL,
+  prepare: () => (vaultRow >= TILE.rows ? undefined : runWarm(() => stepVault(24))),
   layers: ({ t }) => {
     const bob = Math.floor(t * 1.6) % 2
     return [

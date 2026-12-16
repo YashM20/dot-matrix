@@ -84,7 +84,7 @@ function splitCheck(assert: Assert) {
   const canvas = readFileSync('src/components/DotCanvas.tsx', 'utf8'), worker = readFileSync('src/workers/sampleWorker.ts', 'utf8')
   const calls = (src: string) => src.match(/renderCanvasBuffer\([^\n]*/g) ?? []
   assert('flags: split reaches both draw paths (DotCanvas passes splitChunk() to renderCanvasBuffer and in px.split; the worker passes splitFrom(req.px.split))',
-    calls(canvas).length === 1 && calls(canvas).every(c => c.includes('splitChunk()')) && /remote\.request\([^\n]*split: splitChunk\(\) \}\)/.test(canvas)
+    calls(canvas).length === 1 && calls(canvas).every(c => c.includes('splitChunk()')) && /remote\.request\([^\n]*split: splitChunk\(\) \}/.test(canvas)
     && calls(worker).length === 1 && calls(worker)[0]!.includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${calls(worker).join(' | ')}`)
 }
 
