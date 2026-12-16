@@ -41,7 +41,7 @@ const media = (css: string, cond: string) => {
 
 export function frontHeadChecks(assert: Assert) {
   const heads = new Map(staticHeads())
-  const para = (part: string, text: string) => `<p class="${H}-${part}">${esc(text)}</p>`
+  const para = (part: string, text: string) => `<p class="${H}-${part}"${part === 'blurb' || part === 'lede' ? ` elementtiming="${H}"` : ''}>${esc(text)}</p>`
   const single = boardIds.filter(oneCard)
   const want: [path: string, ...parts: string[]][] = [
     ['/', para('blurb', ALL_LINE)], ['/about/', para('lede', aboutLede(flag('make'))), ...ABOUT_JUMP.map(([, l]) => `<span>${l}</span>`)],

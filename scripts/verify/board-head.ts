@@ -43,7 +43,7 @@ export function boardHeadChecks(assert: Assert) {
   for (const id of boardIds) {
     const h = boardHeadHtml(id), b = boardManifest.find(x => x.id === id)!, [, sub] = splitTitle(b.title)
     if (!h) { wrong.push(`${id}: none`); continue }
-    const want = [`<p class="${HEAD}-blurb">${esc(boardBlurbs[id as keyof typeof boardBlurbs])}</p>`, ...(sub ? [`<span class="${HEAD}-sub">${esc(sub)}</span>`] : [])]
+    const want = [`<p class="${HEAD}-blurb" elementtiming="${HEAD}">${esc(boardBlurbs[id as keyof typeof boardBlurbs])}</p>`, ...(sub ? [`<span class="${HEAD}-sub">${esc(sub)}</span>`] : [])]
     if (!h.body.startsWith(`<div class="${HEAD}" data-at="EXPLORE|${id}" aria-hidden="true">`) || want.some(s => !h.body.includes(s)) || (!sub && h.body.includes(`${HEAD}-sub`))) wrong.push(id)
     if (/<a\b|href=|tabindex/.test(h.body)) wrong.push(`${id}: holds a link`)
   }
