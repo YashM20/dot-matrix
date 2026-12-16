@@ -15,7 +15,8 @@
 import { readFileSync } from 'node:fs'
 import { releases } from '../../src/changelog'
 import { catalog } from '../../src/widgets/catalog'
-import { addedIn, cardTag, compareVersions, shownTag, taggedSlugs, tagSince, updatedIn } from '../../src/widgets/fresh'
+import { addedIn, cardTag, compareVersions, liveReleases, shownTag, taggedSlugs, tagSince, updatedIn } from '../../src/widgets/fresh'
+import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 import { MAX_AGE_MS, parseTrending } from '../../src/site/trending'
 import { ROWS, TAG_OPTIONS, matches, readFilters, rowsAt, tagLabel, tagMenu, tagOptions } from '../../src/components/browse/data'
 import { checker, type Assert } from '../lib/check'
@@ -33,6 +34,13 @@ export function freshChecks(assert: Assert) {
   const versions = releases.map(r => r.version), since = tagSince(versions)
   assert('fresh: the floor is the release before the current one', since === versions[1], `${since} vs ${versions.join(', ')}`)
   assert('fresh: the build defines the floor from the release list', /__TAG_SINCE__:\s*JSON\.stringify\(tagSince\(releases\.map\(/.test(readFileSync('vite.config.ts', 'utf8')))
+  // the browser gets only the releases that can still tag a card (#785), and they give every card the tag the full lists do
+  const wrong = [since, '0.19', '0.21'].flatMap(f => {
+    const lists = [liveReleases(ADDED, f), liveReleases(UPDATED, f)].map(l => new Set(Object.values(l).flat()))
+    return tagged.filter(s => cardTag(s, f) !== (lists[0].has(s) ? 'new' : lists[1].has(s) ? 'updated' : undefined)).map(s => `${s}@${f}`)
+  })
+  assert('fresh: the build ships the releases that still tag, and drops no tag with the rest', !wrong.length && /liveReleases\(ADDED, since\)[\s\S]*liveReleases\(UPDATED, since\)/.test(readFileSync('vite.config.ts', 'utf8'))
+    && Object.keys(liveReleases(UPDATED, since)).every(v => compareVersions(v, since) >= 0), wrong.slice(0, 5).join(', '))
   assert('fresh: versions compare by number (0.9 before 0.19)', compareVersions('0.9', '0.19') < 0 && compareVersions('0.20', '0.19') > 0 && compareVersions('0.19', '0.19') === 0)
 
   // at 0.19 (0.20 current): 0.20's cards are NEW, 0.19's reworks UPDATED; a release later the reworks expire

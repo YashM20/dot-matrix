@@ -1,4 +1,6 @@
-# Pass markers for the gated CI jobs (#559). Run it after the setup action (it needs the job's Node). It hashes the
+# Pass markers for the gated CI jobs (#559). On a PR the preflight job has looked already and skips the jobs it found a
+# marker for (.github/actions/job-markers, #787); this is the job's own look when it starts anyway, and its save.
+# Run it after the setup action (it needs the job's Node). It hashes the
 # job's inputs (scripts/ci/job-key.ts) and asks the Actions cache whether `pass-<job>-<hash>` exists, without
 # downloading anything. The job reads the outputs:
 # - hit=true: an earlier run passed every step of this job on the same inputs, and this run may skip. The job skips
@@ -74,7 +76,7 @@ runs:
           line="▶ ran: no marker key (${REASON:-the key script failed}), so nothing was looked up or saved"
         elif [ "$found" = true ] && [ "$FORCE" = false ]; then
           hit=true
-          line="⏭ skipped: its inputs match \`$KEY\`, saved by an earlier run where every step of this job passed. The key hashes $FILES tracked files (all but prose), Node and the build env. The job reports success. To run it anyway, add the \`no-skip\` label and re-run all jobs."
+          line="⏭ skipped: its inputs match \`$KEY\`, saved by an earlier run where every step of this job passed. The key hashes $FILES tracked files (all but the prose this job doesn't read), Node and the build env. The job reports success. To run it anyway, add the \`no-skip\` label and re-run all jobs."
         elif [ "$found" = true ]; then
           line="▶ ran in full (${FORCE_REASON:-every job runs}); its inputs match \`$KEY\`, so a failure here means a flaky check or an input the key misses"
         else

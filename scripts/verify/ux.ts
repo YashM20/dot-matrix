@@ -2,7 +2,7 @@
 import { boardIds, boardLabel, tourBoards } from '../../src/widgets/manifest'
 import { categoryOf } from '../../src/widgets/categories'
 import { boardBlurbs } from '../../src/widgets/blurbs'
-import { boardFromPath } from '../../src/site/meta'
+import { boardFromPath } from '../../src/site/paths'
 import { PLACES, linkView, placeView, urlForView, viewFromUrl, type ViewState } from '../../src/site/views'
 import { matches, readFilters, writeFilters, ROWS, ORDERED, FEATURED, MAX_QUERY } from '../../src/components/browse/data'
 import { readFileSync } from 'node:fs'
