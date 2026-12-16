@@ -25,4 +25,5 @@ export const UPDATED: Readonly<Record<string, readonly string[]>> = {
     'kt-melt', 'kt-scramble', 'kt-wave', 'kt-magnet', 'kt-shatter', 'face-calm', 'face-curious', 'face-sleepy', 'mo-pull', 'mo-send',
   ],
   '0.22': ['lv-crest', 'xray-belt', 'kt-crowd', 'phys-flag', 'kt-flap'],
+  '0.23': ['light-on-air', 'sq-ascii', 'watch-steps', 'watch-faces'],
 }

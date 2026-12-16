@@ -1,2 +1,0 @@
-visitor: Going back from a card to ALL, by its back button or the browser's, puts you where you were: the same group tab, search, tag and scroll. A card you open from far down ALL starts at the top.
-engineering: The board picker's group tab rides in each history entry, an in-app card open holds the scroll at the top, the card page's EXPLORE and home links go back to ALL's own entry, and the card transition back to ALL skips its 450 ms card wait; Node checks in scripts/verify/history.ts and the nav probe's back-all part (#693).
