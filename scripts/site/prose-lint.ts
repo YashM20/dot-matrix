@@ -26,7 +26,7 @@ import { all, FILE_RULES, RULES, type Block, type Hit, type Kind, type Severity 
 const ROOT = join(import.meta.dirname, '../..')
 const mdIn = (dir: string) => existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.md')).map(f => `${dir}/${f}`) : []
 const DEFAULT_FILES = [
-  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/essay/lede.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/widgets/try.ts', 'src/widgets/made.ts', 'src/blog/posts.ts',
+  'src/essay/Essay.tsx', 'src/essay/text.ts', 'src/essay/lede.ts', 'src/changelog.ts', 'src/components/About.tsx', 'src/components/aboutText.ts', 'src/widgets/blurbs.ts', 'src/widgets/intros.ts', 'src/widgets/try.ts', 'src/widgets/made.ts', 'src/blog/posts.ts',
   'privacy.html', 'terms.html', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', ...mdIn('docs/blog'),
 ]
 /** .ts files where every string value in an object literal is visitor text (the blurb tables) */

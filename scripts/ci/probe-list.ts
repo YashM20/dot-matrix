@@ -70,6 +70,9 @@ export const PROBES: Probe[] = [
   { name: 'chunks', secs: 33, weight: 2, args: ['scripts/site/chunks-browser.ts'] },
   { name: 'browse', secs: 64, weight: 2, args: ['scripts/site/browse-browser.ts'] },
 
+  // the static heads' boxes against the mounted page's (#780)
+  { name: 'static-head', secs: 50, args: ['scripts/site/static-head-browser.ts'] },
+
   // mobile (3 non-board slices + gpu isolated + 5 interleaved board slices, ~21-60 s each)
   { name: 'mobile-core', group: 'mobile', secs: 10, args: ['scripts/site/mobile.ts', '$BASE', 'first-load,fps'] },
   { name: 'mobile-chrome', group: 'mobile', secs: 53, args: ['scripts/site/mobile.ts', '$BASE', 'chrome'] },

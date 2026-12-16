@@ -10,6 +10,7 @@ import { dropHead } from '../site/static-head'
 import { railPainted } from './widget/railHold'
 
 const showing = () => {
+  if (typeof document === 'undefined') return false // the Node checks render the board intro
   const el = document.querySelector('.dot-board')
   return !!el && getComputedStyle(el).display !== 'none'
 }
