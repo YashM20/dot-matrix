@@ -10,7 +10,8 @@ import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
 import { blogFacts } from './scripts/site/blog-meta.ts'
 import { releases } from './src/changelog.ts'
-import { tagSince } from './src/widgets/fresh.ts'
+import { liveReleases, tagSince } from './src/widgets/fresh.ts'
+import { ADDED, UPDATED } from './src/widgets/freshReleases.ts'
 import { postModule } from './src/blog/prepare.ts'
 
 /**
@@ -71,6 +72,22 @@ function blogMeta(): Plugin {
       if (id !== RID) return null
       // absolute: a relative Windows path reached import analysis as an import
       return `export default ${JSON.stringify(blogFacts(f => this.addWatchFile(resolve(f))))}`
+    },
+  }
+}
+
+/**
+ * The card tags' release lists (src/widgets/freshReleases.ts) without the releases whose tags have expired (#785): nothing
+ * in the browser can show them, and the lists grow with every release. Node checks read the file whole.
+ */
+function freshData(): Plugin {
+  return {
+    name: 'fresh-data',
+    enforce: 'pre',
+    load(id) {
+      if (!/[\\/]src[\\/]widgets[\\/]freshReleases\.ts$/.test(id)) return null
+      const since = tagSince(releases.map(r => r.version))
+      return { code: `export const ADDED = ${JSON.stringify(liveReleases(ADDED, since))}, UPDATED = ${JSON.stringify(liveReleases(UPDATED, since))}`, moduleType: 'js' }
     },
   }
 }
@@ -142,6 +159,7 @@ export default defineConfig({
     babel({ parallel: true, exclude: [/[\\/]node_modules[\\/]/, /[\\/]src[\\/](engine|widgets)[\\/]/], presets: [{ ...compiler, preset: { plugins: [[compilerPlugin, {}]] } }] }),
     blogMeta(),
     blogPosts(),
+    freshData(),
     blogRoutes(),
     noApi(),
     sitePostbuild(),

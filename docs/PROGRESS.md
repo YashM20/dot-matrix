@@ -12,7 +12,7 @@
 **Now: 0.23 is published (2026-12-16).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.23):
 - **Cards:** sixteen new ones (three DESK machines, STACK and LANDER on LEVELS, the waterfall and the two maple ponds, HAND POND, GRUMP and BOBBLE, three COMPONENTS pickers, the Sankey chart and VOICE NOTE) and four redrawn (`light-on-air`, `sq-ascii`, `watch-steps`, `watch-faces`).
 - **Site:** seven categories with their own pages (#724), a daily order and SHOW MORE on ALL (#689, #691), TRENDING from likes (#690), the hosted MCP server at `/mcp` (#624), three blog posts, and Try, How it's made and Read lines on card pages (#540).
-- **Speed:** most card and board pages paint their main text at about 0.9 s on mobile in Lighthouse (#617, #644, #777, #780), POND's first draw no longer holds the page (#778), and menus and card opens skip React's reveal hold (#683, #752).
+- **Speed:** most card and board pages paint their main text at about 0.9 s on mobile in Lighthouse (#617, #644, #777, #780), POND's first draw no longer holds the page (#778), and menus and card opens skip React's reveal hold (#683, #752). First-load JS is about 142.5 kB gz of the 150 kB budget, down from 149.8 (#785), and `size.ts` warns past 146 kB. A weekly live sweep measures every page (#786).
 - **Behind flags, off by default:** MAKE gained a state machine, a prototype mode and a faster canvas (#18, #19, #31, #33), and ambient mode (#667) was added.
 
 **What's next, in order:**
@@ -21,7 +21,7 @@
 3. **#804 small site fixes:** card scroll on phones, ALL's header and how category pages end.
 4. **#669 a Flow-Lenia card:** mass-conserving life on the CPU.
 
-The weekly live sweep (#786) ranks the slow pages in #794, so read that issue before picking more speed work. #707 holds the parked speed ideas.
+The weekly live sweep ranks the slow pages in #794, so read that issue before picking more speed work. #707 holds the parked speed ideas.
 
 **Closed milestones:** CP1 to CP8, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`).
 

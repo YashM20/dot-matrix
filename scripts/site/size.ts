@@ -8,7 +8,7 @@
  *   npx tsx scripts/site/size.ts --worker        → also the sample worker: its initial load (`sampleWorker-*.js` and
  *                                                  its static imports) and, per board, the chunks a card's first
  *                                                  request adds (the worker loads one board chunk at a time)
- *   npx tsx scripts/site/size.ts --check         → exit 1 over budget (the 150 kB backstop)
+ *   npx tsx scripts/site/size.ts --check         → exit 1 over budget (the 150 kB backstop), a warning past 146 kB
  *   npx tsx scripts/site/size.ts --page widget/timer  → the hints of that built page (`dist/<page>/index.html`), e.g. a
  *                                                  widget page's card-page and board chunks (#540)
  *   npx tsx scripts/site/size.ts --modules 40    → also the 40 biggest first-load source modules (default 30), from the
@@ -31,8 +31,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { SIZE_MODULES, type ModuleReport } from './size-modules'
+import { releases } from '../../src/changelog'
+import { compareVersions, tagSince } from '../../src/widgets/fresh'
+import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 
 const BUDGET_KB = 150
+/** Past this the check warns without failing (#785): the room under the budget is there to be used, and this line says when it is going. */
+const WARN_KB = 146
 const args = process.argv.slice(2)
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const num = (name: string) => { const v = opt(name); if (v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n)) throw new Error(`${name} wants a number in kB, got "${v}"`); return n }
@@ -123,6 +128,7 @@ else if (showWorker) {
 }
 
 let failed = false
+if (check && !board && m.total > WARN_KB && m.total <= BUDGET_KB) console.log(`${process.env.CI ? '::warning::' : 'warning: '}first load is ${m.total.toFixed(2)} kB gz, ${(BUDGET_KB - m.total).toFixed(2)} under the ${BUDGET_KB} kB budget: look for something a cold page doesn't need (--modules)`)
 if (check && m.total > BUDGET_KB) { console.error('over budget'); failed = true }
 // the Field IR core (parser, GLSL emitter) is lazy since F0.11; its strings in first load mean a static import crept back
 // (usually a value import from the `src/engine` barrel, or `passes.ts` importing `../../ir`)
@@ -135,11 +141,21 @@ if (!board) for (const [mark, what] of [[/uniform vec4 uPalette/, 'the WebGL dot
 }
 // modules that load with the card or tool that needs them (#539), named from the module report (it lists only modules
 // with code left after tree-shaking): one of them in first load means a value import crept back
-const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/site/card-kind.ts', 'src/site/widget-meta.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts']
+const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/site/card-kind.ts', 'src/site/widget-meta.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts',
+  // #785: the board view, the words of the page meta, the retired cards
+  'src/components/Board.tsx', 'src/components/NextBoard.tsx', 'src/data/useLiveData.ts', 'src/site/meta.ts', 'src/site/place-meta.ts', 'src/widgets/categoryText.ts', 'src/widgets/removed.ts']
 if (!board && report) for (const mod of LAZY_ONLY) {
   const hits = m.files.filter(({ f }) => report[f]?.[mod]).map(x => x.f)
   if (hits.length) { console.error(`${mod} is in first load (${hits.join(', ')})`); if (check) failed = true }
 }
+// the editor's list of files to preload (#785): it imports every board, so a chunk that `import()`s it names some 90 hashed
+// files, which barely compress. Only its own door may (src/components/editor/open.ts)
+const editorIn = board ? [] : m.files.filter(({ f }) => /[/"`]Editor-[\w-]{8}\.(js|css)/.test(m.read(f))).map(x => x.f)
+if (editorIn.length) { console.error(`first load names the editor's chunk and the files it preloads (${editorIn.join(', ')}): import src/components/editor/open.ts instead`); if (check) failed = true }
+// the card tags' expired releases (#785): the build leaves them out (vite.config.ts `freshData`), wherever the tags ship
+const since = tagSince(releases.map(r => r.version)), old = [...new Set([...Object.keys(ADDED), ...Object.keys(UPDATED)])].filter(v => compareVersions(v, since) < 0)
+const stale = old.length ? readdirSync(join(dist, 'assets')).filter(f => f.endsWith('.js') && new RegExp(`["'\`](${old.join('|').replaceAll('.', '\\.')})["'\`]:\\[`).test(m.read(f))) : []
+if (stale.length) { console.error(`card tags of releases before ${since} are in the build (${stale.join(', ')}): they can't show any more`); if (check) failed = true }
 // dev-only code (#524): the input latency probe (src/hooks/latencyProbe.ts) by its window global or by `resolveMarks` as
 // minified (`m.length=0,m.push(...k.slice(-64))`). Read in the shipped chunks: the module report above lists modules by
 // their code before minification, so it still names this one after the minifier dropped all of it
