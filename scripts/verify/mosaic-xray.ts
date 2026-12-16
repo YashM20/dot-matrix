@@ -2,6 +2,7 @@
  * Checks for MOSAIC's X-ray belt (#461, src/widgets/boards/mosaic-xray*.ts), run by `./mosaic.ts`:
  * - The clutter (#514): a coiled cable, coins, a pen and a shirt, each big enough to name on its coarse sites, and
  *   drawn there as big dots with no fine dots under them.
+ * - Part boxes (#771): a part is 0 outside the box `sum` skips it by.
  * - Density steps: cloth faint, a plastic or liquid body mid, a body over cloth with its rim a step up, metal the top
  *   step; every bag uses all four, so overlaps stay apart instead of melting into one blob.
  * - The loop: the same t gives the same dots in any call order; above the readout t, t + 18 s and t + 3600 s are
@@ -23,6 +24,7 @@ import { withChrome, type WidgetContext } from '../../src/widgets/types'
 import { xrayBelt } from '../../src/widgets/boards/mosaic'
 import { P, SLIT, flagsAt, placed, resetXray, xrayInput, xrayPlaying } from '../../src/widgets/boards/mosaic-xray'
 import { BAGS, MATERIALS, band, bagDensity, inside } from '../../src/widgets/boards/mosaic-xray-bags'
+import { around, beads, box, clothes, disc, dome, plate, ring, rod, spots, stroke, tube, type Dense, type Pt } from '../../src/widgets/boards/mosaic-xray-draw'
 import { camera, coil, coins, earbuds, headphones, keys, laptop, pen, phone, shirt, thermos, umbrella } from '../../src/widgets/boards/mosaic-xray-objects'
 import { checker, type Assert } from '../lib/check'
 
@@ -41,6 +43,19 @@ const pointer = (x: number, y: number, down: boolean, tDown: number, tUp = 0, id
 const bag0 = (s: number) => placed(s).find(b => b.bag === BAGS[0])?.x
 
 export function xrayChecks(assert: Assert): void {
+  // `sum` skips a part outside its box (#771), so the part must draw nothing there
+  const path: Pt[] = [[12, 14], [20, 11], [27, 22]]
+  const parts: Record<string, Dense> = {
+    box: box(10, 12, 14, 9, 3, .5), plate: plate(10, 12, 14, 9, 1, .5), disc: disc(18, 17, 4.3, .5), rod: rod(path, 2.2, .5), tube: tube(path, 2.4, .7, .85), dome: dome(18, 17, 4.3, .5),
+    ring: ring(18, 17, 5, 1.3, .9), stroke: stroke(path, 1.4, .8), beads: beads(path, 1.6, .5, .72), spots: spots(around(18, 17, 6, 7), .55, .3), clothes: clothes(10, 12, 14, 9, 3, 1),
+  }
+  const spilt = Object.entries(parts).filter(([, f]) => {
+    const b = f.box
+    if (!b) return true
+    for (let y = 0; y <= 40; y += .1) for (let x = 0; x <= 40; x += .1) if ((x < b[0] || x > b[2] || y < b[1] || y > b[3]) && f(x, y) > 0) return true
+    return false
+  }).map(([k]) => k)
+  assert('xray: every part is empty outside the box its sum skips it by', !spilt.length, spilt.join())
   // density steps: cloth < body < body + rim over cloth < metal, one step each
   const { CLOTH, BODY, RIM, METAL } = MATERIALS
   const steps = [band(CLOTH), band(BODY), band(BODY + CLOTH), band(BODY + RIM + CLOTH), band(METAL), band(METAL + BODY)]
