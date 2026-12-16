@@ -3,29 +3,35 @@
  * - a change to any tracked file outside DENY (an edit, a new file, a removal, a mode change) changes every job's
  *   key, and so do Node, the platform, the build env and the job id; a change to a DENY path changes none;
  * - the lockfiles, package.json, ci.yml, the setup and marker actions and every script a gated job runs are inputs;
- * - no gated job reads a DENY path: from each job's entry points it follows imports and the paths files name
- *   (scripts/lib/import-graph.ts) and fails when one lands in DENY, unless LITERAL_OK says why that name isn't a read;
- *   a script that lists the repo (git ls-files, git diff, readdir of the root) needs a reason in LISTS_OK;
- * - the static job's checks that do read prose (or list the repo) are in `check:prose` plus the extra commands
- *   ci.yml runs beside it, so they still run when the static job's marker hits;
+ * - no gated job reads a path its own key leaves out: from each job's entry points it follows imports and the paths
+ *   files name (scripts/lib/import-graph.ts) and fails when one lands in DENY, unless LITERAL_OK says why that name
+ *   isn't a read; a script that lists the repo (git ls-files, git diff, readdir of the root) needs a reason in
+ *   LISTS_OK. A prose file kept for some jobs only (DESIGN.md for verify, #787) fails for any other job that reads it,
+ *   and a job on that list that no longer reads it fails too;
+ * - the checks that do read prose (or list the repo) are in the prose job, which has no marker and runs on every push;
+ * - ci.yml skips a job on its own marker only, the gate knows every job by that id, and the preflight job hashes the
+ *   same build env as the build job (scripts/ci/job-markers.ts, #787);
  * - no code or config file sits under DENY (the typecheck, oxlint and Vite pick those up by folder, not by import).
  *
- *   npx tsx scripts/ci/job-key-check.ts    (CI: the static job, on every push)
+ *   npx tsx scripts/ci/job-key-check.ts    (CI: the prose job, on every push)
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { reach, type Reach } from '../lib/import-graph'
 import { checker } from '../lib/check'
-import { DENY, deniedBy, hashInputs, JOB_IDS, type Entry, type Setting } from './job-key'
-import { globRe } from './dist-key'
+import { DENY, deniedBy, hashInputs, JOB_IDS, jobOf, JOBS, type Entry, type Job, type JobId, type Setting } from './job-key'
+import { envInKey, globRe } from './dist-key'
+import { BUILD_ENV, missing, skippable } from './job-markers'
 
 const { assert, done } = checker('job key')
 const root = process.cwd()
 const all: Entry[] = execFileSync('git', ['ls-files', '-s', '-z'], { encoding: 'utf8', maxBuffer: 64 << 20 }).split('\0').filter(Boolean)
   .map(l => /^(\d{6}) ([0-9a-f]+) \d\t(.+)$/s.exec(l)!).map(([, mode, blob, path]) => ({ mode, blob, path }))
 const tracked = all.map(e => e.path)
-const deniedFiles = tracked.filter(p => deniedBy(p))
+/** The tracked files `job`'s key leaves out; without a job, the ones every key leaves out. */
+const deniedFor = (job?: Job) => tracked.filter(p => deniedBy(p, job))
+const deniedFiles = deniedFor()
 const code = (glob: RegExp) => tracked.filter(f => glob.test(f) && /\.(?:[cm]?[jt]sx?)$/.test(f))
 
 // ── what each job runs: the scripts its steps start (ci.yml) and what they import ────────────────────────────────
@@ -37,8 +43,8 @@ const extras = (name: string) => {
   const line = ci.split('\n').find(l => l.includes(`parallel.ts --script ${name} --`)) ?? ''
   return [...line.slice(line.indexOf(' -- ')).matchAll(/"([^"]+)"/g)].map(m => m[1])
 }
-const STATIC_ALL = [...parts('check:static'), ...extras('check:static')]
-const STATIC_PROSE = [...parts('check:prose'), ...extras('check:prose')]
+const STATIC = [...parts('check:code'), ...extras('check:code')]
+const PROSE = [...parts('check:prose'), ...extras('check:prose')]
 /** The script a command runs (`tsx scripts/x.ts --flag` → scripts/x.ts); tools map to what starts them. */
 const scriptOf = (cmd: string): string[] => {
   const m = /\btsx\s+(\S+\.ts)\b/.exec(cmd)
@@ -50,7 +56,7 @@ const scriptOf = (cmd: string): string[] => {
 const TOOLS = new Set(['pnpm typecheck', 'oxlint'])
 
 const siteChecks = [...ci.matchAll(/^\s+"tsx (scripts\/\S+\.ts)[^"]*"$/gm)].map(m => m[1])
-const JOB_ENTRIES: Record<string, string[]> = {
+const JOB_ENTRIES: Record<Job, string[]> = {
   verify: ['scripts/verify.ts'],
   'card-state': ['scripts/verify/card-state.ts'],
   frames: ['scripts/frame-gate.ts'],
@@ -58,7 +64,7 @@ const JOB_ENTRIES: Record<string, string[]> = {
   // scripts, and the site checks on the build
   build: ['vite.config.ts', 'scripts/ci/dist-key.ts', 'scripts/registry/generate.ts', ...siteChecks, ...code(/^src\//)],
   mcp: code(/^mcp\//),
-  static: STATIC_ALL.flatMap(scriptOf),
+  static: STATIC.flatMap(scriptOf),
 }
 
 /** A name the scanner reads as a DENY path that isn't a read of one, by `<file>: <path prefix>`, with the reason. */
@@ -102,9 +108,10 @@ const EDGE_OK: Record<string, string> = {
 const importsNothing = (f: string) => !/\bfrom\s*['"]\.{1,2}\/|\bimport\(\s*['"]\.{1,2}\//.test(readFileSync(f, 'utf8'))
 const edgeOk = (f: string, t: string) => !!EDGE_OK[`${f} -> ${t}`] || (!!EDGE_OK[`${f} -> *`] && importsNothing(f))
 
-/** What a job's entries reach that falls in DENY, and what it can't follow. The scanner fills `memo` with each
+/** What a job's entries reach that its key leaves out, and what it can't follow. The scanner fills `memo` with each
  * file's direct imports; the walk then follows them itself so EDGE_OK can drop a name that isn't a run. */
-function audit(entries: string[], memo: Map<string, Reach>) {
+function audit(job: Job, entries: string[], memo: Map<string, Reach>) {
+  const left = deniedFor(job)
   const r = reach(root, entries.map(e => resolve(root, e)), memo)
   const seen = new Set<string>(), queue = entries.filter(e => tracked.includes(e))
   while (queue.length) {
@@ -115,46 +122,70 @@ function audit(entries: string[], memo: Map<string, Reach>) {
   }
   const reads: string[] = [], lists: string[] = [], unknown: string[] = []
   for (const f of seen) {
-    const d = deniedBy(f)
+    const d = deniedBy(f, job)
     if (d) reads.push(`${f} (in ${d.glob})`)
     for (const p of memo.get(f)?.prefixes ?? []) {
-      const hit = deniedFiles.find(t => t.startsWith(p))
-      if (hit && !LITERAL_OK[`${f}: ${p}`]) reads.push(`${f} names '${p}' (${hit} is in ${deniedBy(hit)!.glob})`)
+      const hit = left.find(t => t.startsWith(p))
+      if (hit && !LITERAL_OK[`${f}: ${p}`]) reads.push(`${f} names '${p}' (${hit} is in ${deniedBy(hit, job)!.glob})`)
     }
     for (const u of memo.get(f)?.unknown ?? []) if (!UNKNOWN_OK[f]) unknown.push(u)
     if (/\.(?:[cm]?[jt]sx?)$/.test(f) && LISTS.test(readFileSync(f, 'utf8')) && !LISTS_OK[f]) lists.push(f)
   }
   if (seen.size < entries.length) unknown.push(...r.unknown.filter(u => u.startsWith('entry ')))
-  return { files: seen.size, reads, lists, unknown }
+  return { files: seen.size, seen, reads, lists, unknown }
 }
 
 const memo = new Map<string, Reach>()
-for (const [job, entries] of Object.entries(JOB_ENTRIES)) {
-  if (job === 'static') continue
-  const a = audit(entries, memo)
-  assert(`${job}: its ${a.files} reachable files read no DENY path`, !a.reads.length, a.reads.slice(0, 12).join('\n  '))
+const reached = new Map<Job, Set<string>>()
+for (const job of JOBS) {
+  const a = audit(job, JOB_ENTRIES[job], memo)
+  reached.set(job, a.seen)
+  assert(`${job}: its ${a.files} reachable files read no path its key leaves out`, !a.reads.length, a.reads.slice(0, 12).join('\n  '))
   assert(`${job}: no file it reaches lists the repo without a reason in LISTS_OK`, !a.lists.length, a.lists.join(', '))
   assert(`${job}: every import it can't follow has a reason in UNKNOWN_OK`, !a.unknown.length, a.unknown.slice(0, 5).join('\n  '))
 }
-
-// the static job: on a hit it runs only the checks that read prose or list the repo, so each one must be among them
-const prose = new Set(STATIC_PROSE)
-const needProse: string[] = [], unread: string[] = []
-for (const cmd of STATIC_ALL) {
-  const scripts = scriptOf(cmd)
-  if (!scripts.length && !TOOLS.has(cmd)) { unread.push(cmd); continue }
-  const a = audit(scripts, memo)
-  const why = [...a.reads, ...a.lists.map(f => `${f} lists the repo`), ...a.unknown][0]
-  if (why && !prose.has(cmd)) needProse.push(`${cmd}: ${why}`)
+// a prose file kept for some jobs: the audit above fails a job that reads it without being listed, this one a stale listing
+for (const k of DENY.flatMap(d => d.keep ?? [])) {
+  for (const job of k.jobs ?? []) assert(`${job} still reads ${k.glob}, which its key keeps`, [...reached.get(job)!].some(f => memo.get(f)?.prefixes.has(k.glob)))
 }
-assert('static: every command in the job is a tsx script or a known tool', !unread.length, unread.join(', '))
-assert('static: every check that reads prose or lists the repo still runs on a hit (check:prose)', !needProse.length, needProse.join('\n  '))
-assert('static: every check:prose command is also part of the full run', STATIC_PROSE.every(c => STATIC_ALL.includes(c)), STATIC_PROSE.filter(c => !STATIC_ALL.includes(c)).join(', '))
-assert('static: ci.yml runs check:prose on a hit', extras('check:prose').length > 0 || ci.includes('parallel.ts --script check:prose'))
+
+// the static job is skipped whole on a hit, so a check that reads prose or lists the repo belongs to the prose job
+const unread = STATIC.filter(cmd => !scriptOf(cmd).length && !TOOLS.has(cmd))
+assert('static: every command in the job is a tsx script or a known tool', STATIC.length > 5 && !unread.length, unread.join(', '))
+assert('`pnpm check:static` is check:code and check:prose', parts('check:static').join() === 'pnpm check:code,pnpm check:prose')
+
+// ── ci.yml: who skips, who the gate waits for, and the env in the keys ──────────────────────────────────────────
+const blocks = new Map(ci.slice(ci.indexOf('\njobs:\n')).split(/^(?= {2}[\w-]+:\n)/m).slice(1).map(b => [b.slice(2, b.indexOf(':')), b]))
+const skips = (b: string) => [...b.matchAll(/contains\(needs\.preflight\.outputs\.hits, ',([\w-]+),'\)/g)].map(m => m[1]).join()
+const wrong = [...blocks].filter(([id, b]) => skips(b) !== ((JOBS as readonly string[]).includes(id) ? id : '')).map(([id]) => id)
+assert('ci.yml: each gated job skips on its own marker, and no other job does', JOBS.every(j => blocks.has(j)) && !wrong.length, wrong.join(', '))
+const prose = blocks.get('prose') ?? ''
+const proseStep = prose.split(/^(?= {6}- )/m).find(step => step.includes('parallel.ts --script check:prose')) ?? ''
+assert('the prose job runs check:prose on every push: no marker, no condition, no wait for preflight',
+  PROSE.length > 3 && proseStep !== '' && !/job-pass|needs:/.test(prose) && !/^ +(?:if|continue-on-error):/m.test(proseStep))
+assert('the prose job runs this check, the probe map and the dist key check', ['job-key-check.ts', 'affected.ts --check', 'dist-key-check.ts'].every(c => extras('check:prose').includes(`tsx scripts/ci/${c}`)))
+const nameOf = (id: string) => /^ {4}name: (.+)$/m.exec(blocks.get(id) ?? '')?.[1].replace(/\$\{\{.*$/, '*')
+const required = (/REQUIRED: (.+)/.exec(ci)?.[1] ?? '').split('|'), listed = ['prose', ...JOBS].map(id => `${id}=${nameOf(id)}`)
+assert('the gate waits for the prose job and every gated job, by id and name', required.join('|') === listed.join('|'), `REQUIRED is ${required.join('|')}, the jobs are ${listed.join('|')}`)
+const gate = blocks.get('gate') ?? '', pre = blocks.get('preflight') ?? ''
+assert('the gate reads the preflight job\'s two skip steps by the names they have, and only a PR skips on a marker',
+  pre.includes("- name: 'Passed before: ${{ steps.markers.outputs.hits }}'") && pre.includes('- name: The whole tree passed before\n') && gate.includes(`PREFLIGHT: ${nameOf('preflight')}\n`)
+  && gate.includes("[ \"$GITHUB_EVENT_NAME\" = pull_request ] && hits=$(sed -n 's/^Passed before: //p'") && gate.includes("[ \"$GITHUB_EVENT_NAME\" = push ] && grep -qx 'The whole tree passed before'"))
+// job-markers.ts hashes the build env for the build job only: the other jobs must set none, or their keys never match
+const envOf = (b: string) => [...b.matchAll(/^ {6}([A-Z]\w*): (.+)$/gm)].filter(m => envInKey(m[1])).map(m => `${m[1]}: ${m[2]}`)
+const jobEnv = [...blocks].flatMap(([id, b]) => envOf(b).map(e => `${id} ${e}`)), siteUrl = jobEnv[0]?.replace(/^build SITE_URL: /, '')
+assert('only the build job sets a build env variable, and it is the one job-markers.ts knows', jobEnv.length === 1 && BUILD_ENV.join() === 'SITE_URL' && jobEnv[0].startsWith('build SITE_URL: '), jobEnv.join('; '))
+const passed = [...ci.matchAll(/^ +site-url: (.+)$/gm)].map(m => m[1])
+assert('the marker lookups pass the build job\'s SITE_URL', passed.length === 2 && passed.every(v => v === siteUrl), passed.join('; '))
+
+const keys = new Map<JobId, string>(JOB_IDS.map(id => [id, `pass-${id}-x`])), have = (...ids: JobId[]) => new Set(ids.map(id => keys.get(id)!))
+assert('a job is skipped only when its marker exists, and verify only with all three', skippable(keys, have('static', 'verify-1', 'verify-2')).join() === 'static'
+  && skippable(keys, have(...JOB_IDS)).join() === JOBS.join() && !skippable(keys, new Set()).length && !skippable(new Map(), have(...JOB_IDS)).length && !skippable(keys, new Set(['pass-static-y'])).length)
+assert('a skipped main push records what its PR saved and main lacks, nothing else', missing(keys, have('mcp'), have('mcp', 'build')).map(([id]) => id).join() === 'build')
 
 // ── the key: every input moves it, DENY moves nothing ───────────────────────────────────────────────────────────
 const base: Setting = { node: 'v22.0.0', platform: 'linux-x64', env: [['SITE_URL', 'https://example.test']] }
-const job = 'verify-1', ref = hashInputs(job, base, all).hash
+const job: JobId = 'verify-1', ref = hashInputs(job, base, all).hash
 const flip = (blob: string) => blob.slice(0, -1) + (blob.endsWith('0') ? '1' : '0')
 const stuck: string[] = [], leaky: string[] = []
 all.forEach((e, i) => {
@@ -162,6 +193,15 @@ all.forEach((e, i) => {
   const moved = hashInputs(job, base, next).hash !== ref
   if (deniedBy(e.path) ? moved : !moved) (deniedBy(e.path) ? leaky : stuck).push(e.path)
 })
+// one verify key stands for all in the loop above; the files only some jobs read are checked on every job's key
+const partial = all.filter(e => !deniedBy(e.path) && JOBS.some(j => deniedBy(e.path, j)))
+for (const id of JOB_IDS) {
+  const own = hashInputs(id, base, all).hash
+  for (const e of partial) {
+    const moved = hashInputs(id, base, all.map(x => (x === e ? { ...e, blob: flip(e.blob) } : x))).hash !== own, reads = !deniedBy(e.path, jobOf(id))
+    assert(`an edit to ${e.path} ${reads ? 'changes' : 'leaves alone'} the ${id} key`, moved === reads)
+  }
+}
 assert(`an edit to any of the ${tracked.length - deniedFiles.length} tracked files outside DENY changes the key`, !stuck.length, stuck.slice(0, 10).join(', '))
 assert(`an edit to any of the ${deniedFiles.length} DENY files leaves the key alone`, !leaky.length, leaky.slice(0, 10).join(', '))
 const variant = (entries: Entry[], s = base, j = job) => hashInputs(j, s, entries).hash !== ref
@@ -178,7 +218,7 @@ assert('a new VITE_ variable changes the key', variant(all, { ...base, env: [...
 assert('each job has its own key', new Set(JOB_IDS.map(j => hashInputs(j, base, all).hash)).size === JOB_IDS.length)
 
 const FIXED = ['pnpm-lock.yaml', 'mcp/pnpm-lock.yaml', 'package.json', 'mcp/package.json', '.github/workflows/ci.yml', '.github/actions/setup/action.yml',
-  '.github/actions/job-pass/action.yml', 'scripts/ci/job-key.ts', 'scripts/ci/dist-key.ts', 'scripts/ci/parallel.ts', 'DESIGN.md', 'docs/DEPLOY.md',
+  '.github/actions/job-pass/action.yml', '.github/actions/job-markers/action.yml', 'scripts/ci/job-key.ts', 'scripts/ci/job-markers.ts', 'scripts/ci/dist-key.ts', 'scripts/ci/parallel.ts', 'DESIGN.md', 'docs/DEPLOY.md',
 ]
 const MUST = [...new Set([...FIXED, ...Object.values(JOB_ENTRIES).flat()])]
 const out = MUST.filter(f => !tracked.includes(f) || deniedBy(f))
