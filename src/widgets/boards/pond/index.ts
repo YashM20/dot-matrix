@@ -8,6 +8,7 @@
  * X-advanced #4: 08 PLANKTON (Particle Lenia creatures as dot sites); #15: 09 TURING (a fish whose spots split as it grows).
  * #634: 10 WATERFALL, a pixel-art loop of 8 frames with no world and no input (after the worlds, so they keep their slots).
  * #715: 11 MAPLE and 12 MAPLE in grey, "Koi Beneath the Maple" copied pixel for pixel, full colour and one accent.
+ * #669: 13 FLOW (Flow-Lenia: creatures that fuse and split and keep their mass), last so no card's number moves.
  */
 import type { World } from '../../../engine/physics/world'
 import { lightSource } from '../../../site/light'
@@ -22,6 +23,7 @@ import { currentKoi, koiProbe, pondKoi, stateHash } from './koi'
 import { marbleNow, marbleProbe, pondMarble } from './marble'
 import { pondDaySource } from './day'
 import { getPlankton, pondPlankton } from './plankton'
+import { getFlow, pondFlow } from './flow'
 import { getMurmur, pondMurmur } from './murmur'
 import { getSlime, pondSlime } from './slime'
 import { getTerrarium, pondTerrarium } from './terrarium'
@@ -29,10 +31,10 @@ import { getTuring, pondTuring } from './turing'
 import { pondWaterfall } from './waterfall'
 import { pondMaple, pondMapleMono } from './maple'
 
-export const pondBoard: WidgetPreset[] = numberBoard([pondKoi, pondJelly, pondSlime, pondFireflies, pondMurmur, pondTerrarium, pondMarble, pondPlankton, pondTuring, pondWaterfall, pondMaple, pondMapleMono])
+export const pondBoard: WidgetPreset[] = numberBoard([pondKoi, pondJelly, pondSlime, pondFireflies, pondMurmur, pondTerrarium, pondMarble, pondPlankton, pondTuring, pondWaterfall, pondMaple, pondMapleMono, pondFlow])
 /** The board's live data: the light hub (L3.6; `pond-koi` declares its keys) and the day (X1 #5: `day`, `age`). */
 export const pondSources = [lightSource, pondDaySource]
-/** The board's worlds (tests reset them), in card order (the waterfall and the maples have none). Lazily instantiated on read so importing the board costs nothing. */
+/** The board's worlds (tests reset them), in card order (the waterfall and the maples have none, so the flow tank's is tenth). Lazily instantiated on read so importing the board costs nothing. */
 const worldGetters: (() => World)[] = [
   () => currentKoi().world,
   () => getJelly().world,
@@ -43,6 +45,7 @@ const worldGetters: (() => World)[] = [
   () => marbleNow.world,
   () => getPlankton().world,
   () => getTuring().world,
+  () => getFlow().world,
 ]
 export const pondWorlds: World[] = new Array<World>(worldGetters.length)
 worldGetters.forEach((get, i) => Object.defineProperty(pondWorlds, i, { get, enumerable: true }))
@@ -57,12 +60,13 @@ export const pondProbe = {
   marble: marbleProbe,
   get plankton() { return getPlankton() },
   get turing() { return getTuring() },
+  get flow() { return getFlow() },
 }
 
 // the browser probe (scripts/life-browser.ts) sets __POND_PROBE__ before the page loads (see koi.ts)
 const probing = (globalThis as { __POND_PROBE__?: boolean }).__POND_PROBE__ || (typeof location !== 'undefined' && /[?&]probe=1(&|$)/.test(location.search))
 if (probing) {
-  const byId = new Map(pondBoard.map((p, i) => [p.id, { preset: p, get world() { return pondWorlds[i] } }]))
+  const byId = new Map(pondBoard.map((p, i) => [p.id, { preset: p, get world() { return p === pondFlow ? getFlow().world : pondWorlds[i] } }]))
   // count each card's draws (the probe reads its frame rate: the phone tier, reduced motion)
   const draws = new Map<string, number>()
   for (const p of pondBoard) { const f = p.layers; p.layers = ctx => { draws.set(p.id, (draws.get(p.id) ?? 0) + 1); return f(ctx) } }
