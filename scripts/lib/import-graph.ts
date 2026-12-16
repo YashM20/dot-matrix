@@ -154,3 +154,4 @@ export function reaches(r: Reach, changed: string): boolean {
   return false
 }
 // test line for #787
+// second test line for #787
