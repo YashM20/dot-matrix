@@ -4,7 +4,7 @@
  * what the sampler sees: the static-sample cache (`useDotField`) and the worker path (`workers/client`)
  * read this instead of importing every board.
  */
-import { withChrome } from './chrome'
+import { narrowForm, withChrome } from './chrome'
 import type { WidgetPreset } from './types'
 
 /** Layers functions of static presets (not `animated`, no `clock`): safe to cache by key. */
@@ -15,9 +15,11 @@ const byId = new Map<string, WidgetPreset>()
 
 export function registerPresets(items: readonly WidgetPreset[]) {
   for (const p of items) {
-    const layers = withChrome(p)
-    if (!p.animated && !p.clock) staticLayers.add(layers)
-    if (!p.media && !p.mainThread) workerIds.set(layers, p.id)
+    for (const q of p.narrow ? [p, narrowForm(p)] : [p]) {
+      const layers = withChrome(q)
+      if (!p.animated && !p.clock) staticLayers.add(layers)
+      if (!p.media && !p.mainThread) workerIds.set(layers, p.id)
+    }
     if (!byId.has(p.id)) byId.set(p.id, p)
   }
 }

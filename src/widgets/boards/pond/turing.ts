@@ -17,7 +17,7 @@ import { worldAt, worldStep } from '../../../engine/physics/world'
 import type { Field, Layer, Tone } from '../../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, surfaceFocus, T, tile, touch } from './shared'
-import { runWarm } from './warm'
+import { runWarm } from '../../warm'
 
 const TURING_SPEC = { seed: 480, period: 48, lifeAt: .14, units: 20000 } as const
 let warmer: TuringWarmer | undefined, scene: Turing | undefined

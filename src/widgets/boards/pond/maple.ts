@@ -11,12 +11,14 @@
  * The frame is a pure function of t (the koi swim and sway, their shadows follow), so the cards keep no state and
  * `pureDraw` frames need nothing special. At t = 0, and always under reduced motion, the frame is the reference.
  */
+import { toneIndex } from '../../../engine/buffer/dotBuffer'
 import { frameMemo } from '../../../engine/sampler/repeat'
 import type { Field, Layer, Tone } from '../../../engine/types'
 import { TILE, type WidgetContext, type WidgetPreset } from '../../types'
 import { KOI_MAPLE } from '../../creditSources'
+import { runWarm } from '../../warm'
 import { H, INKS, KOI_RED, W } from './maple-art'
-import { MAPLE_AT, newFrame, paint, poseKey } from './maple-scene'
+import { getMapleAt, mapleReady, newFrame, paint, poseKey, warmMaple, type Frame } from './maple-scene'
 import { caption, tile } from './shared'
 
 /** Where the picture sits: its top-left card cell. The lattice under it spans the rest of the card (GW columns). */
@@ -51,7 +53,22 @@ const KOI_WHITE = 5
 const accentValue = (ink: number) => (LIGHT[ink] > 50 ? 1 : LIGHT[ink] > 35 ? .75 : .5)
 /** Tone codes of the grey frame: the ladder's tones, then the two accents. */
 const TONES: readonly Tone[] = ['faint', 'mid', 'idle', 'value', 'active', 'activeDim']
+const TONE_IDX = new Int8Array(TONES.map(t => toneIndex(t, 0)))
 const TONE_CODE = new Map(TONES.map((t, i) => [t, i]))
+/** Lookup tables per ink (what = 0 floor / 2 shadow, what = 1 koi, accent = 1 active / 2 activeDim). */
+const FLOOR_VAL = new Float32Array(INKS.length), FLOOR_TONE = new Int8Array(INKS.length)
+const KOI_VAL = new Float32Array(INKS.length), KOI_TONE = new Int8Array(INKS.length)
+const ACC1_VAL = new Float32Array(INKS.length)
+for (let i = 0; i < INKS.length; i++) {
+  const [ft, fv] = LADDER[RUNG[i]]
+  FLOOR_VAL[i] = fv; FLOOR_TONE[i] = TONE_IDX[TONE_CODE.get(ft)!]
+  const [kt, kv] = LADDER[RUNG[i] >= KOI_WHITE ? LADDER.length - 1 : RUNG[i]]
+  KOI_VAL[i] = KOI_RED[i] ? accentValue(i) : kv
+  KOI_TONE[i] = KOI_RED[i] ? toneIndex(KOI_RED[i] === 1 ? 'active' : 'activeDim', 0) : TONE_IDX[TONE_CODE.get(kt)!]
+  ACC1_VAL[i] = accentValue(i)
+}
+const TONE_ACTIVE = toneIndex('active', 0), TONE_ACTIVE_DIM = toneIndex('activeDim', 0)
+const TONE_NAME: readonly Tone[] = ['faint', 'mid', 'idle', 'value', 'activeDim', 'active']
 
 /**
  * The grey version's dot for ink `ink` on a pixel that shows a koi (`what` 1), a shadow (2) or the floor (0), with the
@@ -67,32 +84,52 @@ export function greyOf(ink: number, what: number, maple: number): readonly [Tone
 type Look = 'colour' | 'grey'
 /** One look's layer factory: the painted frame copied onto the lattice's cells, one layer object per distinct pose. */
 function scene(look: Look) {
-  const fr = newFrame(), values = new Float32Array(GW * H), inks = new Uint8Array(GW * H), tones = new Int8Array(GW * H)
+  let fr: Frame | undefined, values: Float32Array | undefined, inks: Uint8Array | undefined, tones: Int8Array | undefined
   const at = (u: number, v: number) => Math.round(v * (H - 1)) * GW + Math.round(u * (GW - 1))
   const fill = (t: number) => {
+    fr ??= newFrame()
+    values ??= new Float32Array(GW * H)
+    if (look === 'colour') inks ??= new Uint8Array(GW * H)
+    else tones ??= new Int8Array(GW * H)
     paint(fr, t)
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const p = y * W + x, c = y * GW + x, ink = fr.ink[p]
-      if (look === 'colour') { values[c] = 1; inks[c] = ink; continue }
-      const [tone, value] = greyOf(ink, fr.what[p], MAPLE_AT[p])
-      values[c] = value; tones[c] = TONE_CODE.get(tone)!
+    const fInk = fr.ink, fWhat = fr.what
+    if (look === 'colour') {
+      for (let y = 0; y < H; y++) {
+        const py = y * W, cy = y * GW
+        for (let x = 0; x < W; x++) { values[cy + x] = 1; inks![cy + x] = fInk[py + x] }
+      }
+      return
+    }
+    const mapleAt = getMapleAt()
+    for (let y = 0; y < H; y++) {
+      const py = y * W, cy = y * GW
+      for (let x = 0; x < W; x++) {
+        const p = py + x, c = cy + x, ink = fInk[p], w = fWhat[p]
+        if (w === 1) { values[c] = KOI_VAL[ink]; tones![c] = KOI_TONE[ink] }
+        else if (w === 0 && mapleAt[p]) { values[c] = ACC1_VAL[ink]; tones![c] = mapleAt[p] === 1 ? TONE_ACTIVE : TONE_ACTIVE_DIM }
+        else { values[c] = FLOOR_VAL[ink]; tones![c] = FLOOR_TONE[ink] }
+      }
     }
   }
   return (t: number): Layer => {
     fill(t)
-    const field: Field = (u, v) => values[at(u, v)] ?? 0
-    field.cells = { cols: GW, rows: H, data: values }
-    const base = { field, lattice: 1, origin: ORIGIN }
-    return look === 'colour'
-      ? { ...base, inks: INKS, inkOf: (_, u, v) => inks[at(u, v)] }
-      : { ...base, toneOf: (_, u, v) => TONES[tones[at(u, v)]] }
+    const vals = values!, field: Field = (u, v) => vals[at(u, v)] ?? 0
+    if (look === 'colour') {
+      const inkBuf = inks!
+      field.cells = { cols: GW, rows: H, data: vals, inks: inkBuf }
+      return { field, lattice: 1, origin: ORIGIN, inks: INKS, inkOf: (_, u, v) => inkBuf[at(u, v)] }
+    }
+    const toneBuf = tones!
+    field.cells = { cols: GW, rows: H, data: vals, tones: toneBuf }
+    return { field, lattice: 1, origin: ORIGIN, toneOf: (_, u, v) => TONE_NAME[toneBuf[at(u, v)]] }
   }
 }
 
 function preset(id: string, name: string, look: Look, words: string): WidgetPreset {
   const layerAt = scene(look), memo = frameMemo(), label = caption(words)
   return {
-    id, name, label: 'MAPLE', numbered: true, ...tile, inset: 'dark', credit: KOI_MAPLE,
+    id, name, label: 'MAPLE', numbered: true, ...tile, mainThread: false, inset: 'dark', credit: KOI_MAPLE,
+    prepare: () => (mapleReady() ? undefined : runWarm(() => (warmMaple(), false))),
     layers: (ctx: WidgetContext) => { const t = ctx.reducedMotion ? 0 : ctx.t; return memo(poseKey(t), () => [label, layerAt(t)]) },
   }
 }

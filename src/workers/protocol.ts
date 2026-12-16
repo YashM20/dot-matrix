@@ -7,9 +7,11 @@
  * Plain module so headless checks can call `handleSample` without a Worker.
  */
 import { sampleLayersInto } from '../engine/sampler/gridSampler'
-import { createDotBuffer, dotBufferOver } from '../engine/buffer/dotBuffer'
+import { createDotBuffer, dotBufferOver, paletteOf } from '../engine/buffer/dotBuffer'
+import { maskByName, type MaskName } from '../engine/motion/masks'
+import { revealBuffer } from '../engine/motion/reveal'
 import type { DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
-import { withChrome } from '../widgets/types'
+import { narrowForm, withChrome } from '../widgets/chrome'
 import { registeredPreset } from '../widgets/registry'
 import type { StudioCard } from '../components/studio/doc'
 
@@ -26,6 +28,8 @@ export interface SampleRequest {
    * `split`: dots a split fill holds (the `split` flag, src/site/split.ts; 0 or absent = one fill).
    */
   px?: { w: number; h: number; scale: number; split?: number }
+  /** Optional buffer-level reveal applied in the worker (e.g. card entrance). */
+  reveal?: { p: number; mask?: MaskName; edge?: number; exit?: boolean }
 }
 /**
  * One MAKE editor frame (#19, E7): the frame's card as its plain spec (sent only when it changed since the last
@@ -53,8 +57,14 @@ export function handleSample(req: SampleRequest): SampleReply {
     const p = registeredPreset(req.preset)
     if (!p) return { kind: 'error', card: req.card, seq: req.seq, message: `unknown preset ${req.preset}` }
     const { grid, style, theme } = req
+    const src = p.narrow && grid.cols === p.narrow.grid.cols && grid.rows === p.narrow.grid.rows ? narrowForm(p) : p
     const buf = req.bytes && req.bytes.byteLength && req.capacity ? dotBufferOver(req.capacity, req.bytes, [], req.ext) : createDotBuffer(grid.cols * grid.rows)
-    sampleLayersInto(withChrome(p)({ t: req.t, frame: req.frame, data: req.data, grid }), grid, style, theme, buf)
+    if (req.reveal && req.reveal.p <= 0 && !req.reveal.exit) {
+      buf.n = 0; buf.palette = paletteOf(theme)
+    } else {
+      sampleLayersInto(withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid }), grid, style, theme, buf)
+      if (req.reveal) revealBuffer(buf, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch ?? theme.gridPx, p: req.reveal.p, mask: maskByName(req.reveal.mask), edge: req.reveal.edge, exit: req.reveal.exit })
+    }
     return { kind: 'frame', card: req.card, seq: req.seq, t: req.t, n: buf.n, capacity: buf.capacity, bytes: buf.bytes, palette: buf.palette, shape: buf.shape, roundness: buf.roundness, pitch: buf.pitch, ext: buf.ext, joints: buf.joints }
   } catch (error) {
     return { kind: 'error', card: req.card, seq: req.seq, message: error instanceof Error ? error.message : String(error) }

@@ -1,3 +1,4 @@
+import type { DotBuffer } from '../buffer/dotBuffer'
 import type { DotInstance } from '../types'
 import type { Mask } from './masks'
 
@@ -20,7 +21,7 @@ export interface RevealOptions {
  */
 export function revealDots(dots: DotInstance[], o: RevealOptions): DotInstance[] {
   if (o.p >= 1 && !o.exit) return dots
-  if (o.p <= 0 && o.exit) return dots
+  if (o.p <= 0) return o.exit ? dots : []
   const out: DotInstance[] = [], edge = o.edge ?? 0
   for (const d of dots) {
     const col = Math.min(o.cols - 1, Math.max(0, Math.floor(d.x / o.pitch))), row = Math.min(o.rows - 1, Math.max(0, Math.floor(d.y / o.pitch)))
@@ -31,6 +32,35 @@ export function revealDots(dots: DotInstance[], o: RevealOptions): DotInstance[]
     out.push(edge > 0 && front >= 0 && front < edge ? { ...d, opacity: Math.max(d.opacity, .92) } : d)
   }
   return out
+}
+
+/** In-place reveal on a `DotBuffer`, matching `revealDots` without allocating `DotInstance` objects. */
+export function revealBuffer(buf: DotBuffer, o: RevealOptions): DotBuffer {
+  if (o.p >= 1 && !o.exit) return buf
+  if (o.p <= 0) {
+    if (!o.exit) { buf.n = 0; buf.baseStart = undefined; buf.dirtyId = undefined }
+    return buf
+  }
+  const { x, y, r, opacity, tone, aspect, join, form } = buf
+  const edge = o.edge ?? 0, maxC = o.cols - 1, maxR = o.rows - 1
+  let w = 0
+  for (let i = 0; i < buf.n; i++) {
+    const col = Math.min(maxC, Math.max(0, Math.floor(x[i] / o.pitch)))
+    const row = Math.min(maxR, Math.max(0, Math.floor(y[i] / o.pitch)))
+    const m = o.mask(col, row, o.cols, o.rows)
+    if (o.exit ? m < o.p : m >= o.p) continue
+    const front = o.exit ? m - o.p : o.p - m
+    const op = edge > 0 && front >= 0 && front < edge ? Math.max(opacity[i], .92) : opacity[i]
+    if (w !== i) {
+      x[w] = x[i]; y[w] = y[i]; r[w] = r[i]; tone[w] = tone[i]
+      if (aspect) aspect[w] = aspect[i]
+      if (join) join[w] = join[i]
+      if (form) form[w] = form[i]
+    }
+    opacity[w++] = op
+  }
+  buf.n = w; buf.baseStart = undefined; buf.dirtyId = undefined
+  return buf
 }
 
 /**

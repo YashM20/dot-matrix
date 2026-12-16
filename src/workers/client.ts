@@ -41,7 +41,7 @@ export function workerPresetId(layers: object): string | undefined {
 
 export interface RemoteSampler {
   /** Ask for the frame at `t`; the reply arrives through `onFrame` (dropped if superseded or disposed). */
-  request(t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px']): void
+  request(t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px'], reveal?: SampleRequest['reveal']): void
   /** The worker is gone or refused this card: sample on the main thread from now on. */
   readonly failed: boolean
   dispose(): void
@@ -71,9 +71,9 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
   })
   return {
     get failed() { return failed || worker === null },
-    request(t, frame, data, grid, style, theme, px) {
+    request(t, frame, data, grid, style, theme, px, reveal) {
       if (disposed) return
-      const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px }
+      const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px, reveal }
       if (inFlight) pending = req; else send(req)
     },
     dispose() {

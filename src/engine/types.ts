@@ -36,7 +36,7 @@ export interface Field {
  * channels that only the squares join pass reads, in place of calling the layer's `toneOf` / `join.group` / form
  * per cell; they must hold the same answers (`scripts/verify/engine-perf.ts` compares a card with and without them).
  */
-export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number>; tones?: ArrayLike<number>; groups?: ArrayLike<number>; forms?: ArrayLike<number> }
+export interface FieldCells { data: ArrayLike<number>; cols: number; rows: number; mask?: ArrayLike<number>; tones?: ArrayLike<number>; inks?: ArrayLike<number>; groups?: ArrayLike<number>; forms?: ArrayLike<number> }
 
 export type FieldOrigin =
   | { ir: string; raw?: boolean }
