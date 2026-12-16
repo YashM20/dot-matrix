@@ -54,7 +54,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 /** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'card-idle', 'card-tap'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -403,6 +403,91 @@ async function pageLoad(rate: number, path: string) {
   } finally { await p.close() }
 }
 
+/** The card page's sampled facts have landed (its caption renderer is filled in, no longer '…'). */
+const FACTS_READY = `() => { const r = document.querySelector('.wp-renderer'); return !!r && r.textContent.trim() !== '…' && r.textContent.trim().length > 0 }`
+const CARD_IDLE_LIST = [['ui-toggle', 'components'], ['silhouette', 'henry3'], ['pond-koi', 'pond'], ['pond-murmur', 'pond']] as const
+
+/** (#765): post-paint idle work on card pages opened from their board, plus cold pond-koi (follows time of day). */
+async function cardIdle(rate: number) {
+  for (const [id, board] of CARD_IDLE_LIST) {
+    const { p, scripts } = await fresh(rate)
+    try {
+      const link = openLink(id)
+      await load(p, `/${board}/`, `!!document.querySelector(${q(link)})`, rate)
+      await center(p, link)
+      await p.waitFor('__pc.quietFor(500)', 3000 * rate)
+      const s = await press(p, scripts, link, CARD_DRAWN, rate, { then: FACTS_READY })
+      // wait until 3 s after first paint so requestIdleCallback (timeout 2000) and any follow-up frame finish
+      const extra = await p.js<{ wait: number }>(`(() => { const end = __pc.S.frame ?? performance.now(); return { wait: Math.max(0, 3000 - (performance.now() - end)) } })()`)
+      if (extra.wait > 0) await sleep(extra.wait)
+      await p.waitFor('__pc.quietFor(300)', 2000 * rate)
+      const w = await p.js<{ openBlock: number; afterCount: number; afterBlock: number; afterMax: number }>(`(() => {
+        const S = __pc.S, ok = S.frame !== null && S.t0 !== null, end = ok ? S.frame : performance.now()
+        const openLt = ok ? __pc.lt.filter(([a, d]) => a + d > S.t0 && a < end) : []
+        const afterLt = __pc.lt.filter(([a, d]) => a + d > end && a < end + 3000)
+        const block = xs => xs.reduce((s, [, d]) => s + Math.max(0, d - 50), 0)
+        return { openBlock: block(openLt), afterCount: afterLt.length, afterBlock: block(afterLt), afterMax: afterLt.length ? Math.max(...afterLt.map(([, d]) => d)) : 0 }
+      })()`)
+      const sc = `card-idle.${id}`
+      report.add(sc, 'frame_ms', rate, s?.ms ?? null)
+      report.add(sc, 'facts_after_ms', rate, s && s.ms !== null && s.fullMs !== null ? Math.max(0, s.fullMs - s.ms) : null)
+      report.add(sc, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
+      report.add(sc, 'open_blocking_ms', rate, s ? w.openBlock : null)
+      report.add(sc, 'after_long_tasks', rate, s ? w.afterCount : null, 'count')
+      report.add(sc, 'after_blocking_ms', rate, s ? w.afterBlock : null)
+      report.add(sc, 'after_max_task_ms', rate, s ? w.afterMax : null)
+      errorsOf(p)
+    } finally { await p.close() }
+  }
+  // cold load of a card whose facts follow the time of day (pond-koi): idle re-sample after first paint
+  const { p } = await fresh(rate)
+  try {
+    await p.cdp('Page.navigate', { url: `${BASE}widget/pond-koi/` })
+    await p.waitFor(`(${CARD_DRAWN})()`, 30_000 * rate)
+    const end = await p.js<number>('performance.now()')
+    await sleep(3000)
+    await p.waitFor('__pc.quietFor(300)', 2000 * rate)
+    const w = await p.js<{ fcp: number | null; afterCount: number; afterBlock: number; afterMax: number; tbt: number }>(`(() => {
+      const end = ${end}, afterLt = __pc.lt.filter(([a, d]) => a + d > end && a < end + 3000)
+      const fcpLt = __pc.fcp === null ? [] : __pc.lt.filter(([a, d]) => a + d > __pc.fcp && a < end + 3000)
+      const block = xs => xs.reduce((s, [, d]) => s + Math.max(0, d - 50), 0)
+      return { fcp: __pc.fcp, afterCount: afterLt.length, afterBlock: block(afterLt), afterMax: afterLt.length ? Math.max(...afterLt.map(([, d]) => d)) : 0, tbt: block(fcpLt) }
+    })()`)
+    report.add('card-idle.cold.pond-koi', 'tbt_ms', rate, w.fcp === null ? null : w.tbt)
+    report.add('card-idle.cold.pond-koi', 'after_long_tasks', rate, w.afterCount, 'count')
+    report.add('card-idle.cold.pond-koi', 'after_blocking_ms', rate, w.afterBlock)
+    report.add('card-idle.cold.pond-koi', 'after_max_task_ms', rate, w.afterMax)
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (#765): first tap response on a card page opened from its board, as soon as the open View Transition clears. */
+async function cardTap(rate: number) {
+  for (const [id, board] of [['ui-toggle', 'components'], ['pond-koi', 'pond'], ['pond-murmur', 'pond']] as const) {
+    const { p, scripts } = await fresh(rate)
+    try {
+      const link = openLink(id)
+      await load(p, `/${board}/`, `!!document.querySelector(${q(link)})`, rate)
+      await center(p, link)
+      await p.waitFor('__pc.quietFor(500)', 3000 * rate)
+      const at = await center(p, link)
+      if (!at) { report.notes.push(`card-tap: no ${link}`); continue }
+      await p.mouse('mouseMoved', at.x, at.y, 0)
+      await sleep(100)
+      await p.mouse('mousePressed', at.x, at.y, 1)
+      await p.mouse('mouseReleased', at.x, at.y, 0)
+      await p.waitFor(`(${CARD_DRAWN})() && !!document.querySelector(${q(CARD_MORE_BTN)})`, 15_000 * rate)
+      // open uses a View Transition that blocks pointer hits while it runs; tap MORE as soon as it clears
+      await p.waitFor(`document.getAnimations().every(a => !(a.effect && a.effect.pseudoElement && a.effect.pseudoElement.startsWith('::view-transition')))`, 2000 * rate)
+      const s = await press(p, scripts, CARD_MORE_BTN, CARD_MORE_OPEN, rate, { rest: 0 })
+      report.add(`card-tap.${id}`, 'frame_ms', rate, s?.ms ?? null)
+      report.add(`card-tap.${id}`, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
+      report.add(`card-tap.${id}`, 'long_tasks', rate, s ? s.longTasks : null, 'count')
+      errorsOf(p)
+    } finally { await p.close() }
+  }
+}
+
 function errorsOf(p: Page) {
   for (const l of p.logs) (l.startsWith('exception:') ? report.errors : report.notes).push(l.slice(0, 300))
   p.logs.length = 0
@@ -411,6 +496,7 @@ function errorsOf(p: Page) {
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
   input: rate => input({ phone, base: () => BASE, report: () => report, settle, errorsOf }, rate),
+  'card-idle': cardIdle, 'card-tap': cardTap,
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }
