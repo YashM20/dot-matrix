@@ -1,0 +1,2 @@
+visitor: The Pond board and its cards open smoothly on phones without freezing the page.
+engineering: Lazy pond scene init, chunked simulation warm-up before first draw, gated GPU probes and drawn-layer labels in DotCanvas and DotWidget, faster murmuration neighbour lookup and waterfall rock painting, main-thread worker skip for stateful pond worlds, and worker sampling for the waterfall card (#778).

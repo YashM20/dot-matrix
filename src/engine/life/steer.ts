@@ -122,34 +122,56 @@ let kd = new Float64Array(0)
  */
 export function kNearest(s: ArrayLike<number>, n: number, X: number, Y: number, hash: SpatialHash, k: number, out: Int32Array): void {
   if (kd.length < k) kd = new Float64Array(k)
-  const { cell, cols, rows, x0, y0, start, items } = hash
+  const dists = kd, { cell, cols, rows, x0, y0, start, items } = hash, inv = 1 / cell
   for (let i = 0; i < n; i++) {
-    const px = s[X + i], py = s[Y + i], o = i * k
-    let m = 0
-    const cx = Math.min(cols - 1, Math.max(0, Math.floor((px - x0) / cell))), cy = Math.min(rows - 1, Math.max(0, Math.floor((py - y0) / cell)))
-    const maxR = Math.max(cx, cols - 1 - cx, cy, rows - 1 - cy)
-    for (let r = 0; r <= maxR; r++) {
-      for (let gy = cy - r; gy <= cy + r; gy++) {
-        if (gy < 0 || gy >= rows) continue
-        const edge = gy === cy - r || gy === cy + r
-        for (let gx = cx - r; gx <= cx + r; gx += edge ? 1 : 2 * r) {
-          if (gx >= 0 && gx < cols) {
+    const px = s[X + i], py = s[Y + i], o = i * k, last = o + k - 1
+    let m = 0, worst = Infinity
+    let cx = Math.floor((px - x0) * inv), cy = Math.floor((py - y0) * inv)
+    cx = cx < 0 ? 0 : cx >= cols ? cols - 1 : cx; cy = cy < 0 ? 0 : cy >= rows ? rows - 1 : cy
+    const ox = px - (x0 + cx * cell), oy = py - (y0 + cy * cell)
+    const ex = ox < cell - ox ? ox : cell - ox, ey = oy < cell - oy ? oy : cell - oy
+    const edge = ex < ey ? (ex > 0 ? ex : 0) : (ey > 0 ? ey : 0)
+    // ring 0: own cell first
+    const c0 = cy * cols + cx
+    for (let q = start[c0], end = start[c0 + 1]; q < end; q++) {
+      const j = items[q]
+      if (j === i) continue
+      const dx = s[X + j] - px, dy = s[Y + j] - py, d = dx * dx + dy * dy
+      if (m === k && (d > worst || (d === worst && j > out[last]))) continue
+      let p = m < k ? m++ : k - 1
+      while (p > 0 && (dists[p - 1] > d || (dists[p - 1] === d && out[o + p - 1] > j))) { dists[p] = dists[p - 1]; out[o + p] = out[o + p - 1]; p-- }
+      dists[p] = d; out[o + p] = j
+      if (m === k) worst = dists[k - 1]
+    }
+    if (!(m === k && worst <= edge * edge)) {
+      const maxR = Math.max(cx, cols - 1 - cx, cy, rows - 1 - cy)
+      for (let r = 1; r <= maxR; r++) {
+        const gy0 = cy - r < 0 ? 0 : cy - r, gy1 = cy + r >= rows ? rows - 1 : cy + r
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const by0 = y0 + gy * cell, cdy = py < by0 ? by0 - py : py > by0 + cell ? py - (by0 + cell) : 0, cdy2 = cdy * cdy
+          if (m === k && cdy2 > worst) continue
+          const step = gy === cy - r || gy === cy + r ? 1 : 2 * r
+          for (let gx = cx - r; gx <= cx + r; gx += step) {
+            if (gx < 0 || gx >= cols) continue
+            const bx0 = x0 + gx * cell, cdx = px < bx0 ? bx0 - px : px > bx0 + cell ? px - (bx0 + cell) : 0
+            if (m === k && cdx * cdx + cdy2 > worst) continue
             const c = gy * cols + gx
-            for (let q = start[c]; q < start[c + 1]; q++) {
+            for (let q = start[c], end = start[c + 1]; q < end; q++) {
               const j = items[q]
               if (j === i) continue
               const dx = s[X + j] - px, dy = s[Y + j] - py, d = dx * dx + dy * dy
-              if (m === k && (d > kd[k - 1] || (d === kd[k - 1] && j > out[o + k - 1]))) continue
+              if (m === k && (d > worst || (d === worst && j > out[last]))) continue
               let p = m < k ? m++ : k - 1
-              while (p > 0 && (kd[p - 1] > d || (kd[p - 1] === d && out[o + p - 1] > j))) { kd[p] = kd[p - 1]; out[o + p] = out[o + p - 1]; p-- }
-              kd[p] = d; out[o + p] = j
+              while (p > 0 && (dists[p - 1] > d || (dists[p - 1] === d && out[o + p - 1] > j))) { dists[p] = dists[p - 1]; out[o + p] = out[o + p - 1]; p-- }
+              dists[p] = d; out[o + p] = j
+              if (m === k) worst = dists[k - 1]
             }
           }
-          if (r === 0) break
         }
+        // every point in a later ring is at least r cells plus distance to the own-cell edge away
+        const bound = r * cell + edge
+        if (m === k && worst <= bound * bound) break
       }
-      // every point in a later ring is at least r cells away
-      if (m === k && kd[k - 1] <= (r * cell) * (r * cell)) break
     }
     for (let p = m; p < k; p++) out[o + p] = -1
   }
@@ -163,22 +185,26 @@ let nnScratch = new Int32Array(0)
  * `nn` (n·k) reuses neighbour lists from `kNearest`; the hash must hold the current positions.
  */
 export function flock(s: ArrayLike<number>, n: number, planes: { X: number; Y: number; VX: number; VY: number }, hash: SpatialHash, o: { k?: number; radius?: number; sep: number; wSep: number; wAli: number; wCoh: number; nn?: Int32Array }, out: Float32Array): void {
-  const { X, Y, VX, VY } = planes, { cell, cols, rows, x0, y0, start, items } = hash
-  const k = o.k ?? 0, sep2 = o.sep * o.sep, reach = Math.ceil(Math.max(o.sep, o.radius ?? 0) / cell)
+  const { X, Y, VX, VY } = planes, { cell, cols, rows, x0, y0, start, items } = hash, inv = 1 / cell
+  const k = o.k ?? 0, sep = o.sep, sep2 = sep * sep, metric = !k && o.radius !== undefined
+  const rad = metric ? Math.max(sep, o.radius!) : sep, rad2 = metric ? o.radius! * o.radius! : 0
   let nn = o.nn
   if (k && !nn) { if (nnScratch.length < n * k) nnScratch = new Int32Array(n * k); kNearest(s, n, X, Y, hash, k, nnScratch); nn = nnScratch }
   for (let i = 0; i < n; i++) {
     const px = s[X + i], py = s[Y + i], vx = s[VX + i], vy = s[VY + i]
     let fx = 0, fy = 0, ax = 0, ay = 0, cxs = 0, cys = 0, m = 0
-    const cx = Math.min(cols - 1, Math.max(0, Math.floor((px - x0) / cell))), cy = Math.min(rows - 1, Math.max(0, Math.floor((py - y0) / cell)))
-    for (let gy = Math.max(0, cy - reach); gy <= Math.min(rows - 1, cy + reach); gy++) for (let gx = Math.max(0, cx - reach); gx <= Math.min(cols - 1, cx + reach); gx++) {
+    const gy0 = Math.min(rows - 1, Math.max(0, Math.floor((py - rad - y0) * inv)))
+    const gy1 = Math.min(rows - 1, Math.max(0, Math.floor((py + rad - y0) * inv)))
+    const gx0 = Math.min(cols - 1, Math.max(0, Math.floor((px - rad - x0) * inv)))
+    const gx1 = Math.min(cols - 1, Math.max(0, Math.floor((px + rad - x0) * inv)))
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
       const c = gy * cols + gx
-      for (let q = start[c]; q < start[c + 1]; q++) {
+      for (let q = start[c], end = start[c + 1]; q < end; q++) {
         const j = items[q]
         if (j === i) continue
         const dx = px - s[X + j], dy = py - s[Y + j], d2 = dx * dx + dy * dy
-        if (d2 < sep2 && d2 > 1e-12) { const d = Math.sqrt(d2), f = 1 - d / o.sep; fx += (o.wSep * f * dx) / d; fy += (o.wSep * f * dy) / d }
-        if (!k && o.radius !== undefined && d2 < o.radius * o.radius) { ax += s[VX + j]; ay += s[VY + j]; cxs += s[X + j]; cys += s[Y + j]; m++ }
+        if (d2 < sep2 && d2 > 1e-12) { const d = Math.sqrt(d2), f = 1 - d / sep; fx += (o.wSep * f * dx) / d; fy += (o.wSep * f * dy) / d }
+        if (metric && d2 < rad2) { ax += s[VX + j]; ay += s[VY + j]; cxs += s[X + j]; cys += s[Y + j]; m++ }
       }
     }
     if (k && nn) for (let p = 0; p < k; p++) { const j = nn[i * k + p]; if (j < 0) break; ax += s[VX + j]; ay += s[VY + j]; cxs += s[X + j]; cys += s[Y + j]; m++ }
@@ -187,7 +213,7 @@ export function flock(s: ArrayLike<number>, n: number, planes: { X: number; Y: n
       const top = Math.max(Math.sqrt(ax * ax + ay * ay), Math.sqrt(vx * vx + vy * vy), 1e-9)
       fx += (o.wAli * (ax - vx)) / top; fy += (o.wAli * (ay - vy)) / top
       const dx = cxs / m - px, dy = cys / m - py, d = Math.sqrt(dx * dx + dy * dy)
-      if (d > 1e-9) { const g = Math.min(1, d / (2 * o.sep)); fx += (o.wCoh * g * dx) / d; fy += (o.wCoh * g * dy) / d }
+      if (d > 1e-9) { const g = Math.min(1, d / (2 * sep)); fx += (o.wCoh * g * dx) / d; fy += (o.wCoh * g * dy) / d }
     }
     out[2 * i] += fx; out[2 * i + 1] += fy
   }

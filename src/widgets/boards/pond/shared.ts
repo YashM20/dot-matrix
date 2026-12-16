@@ -11,7 +11,7 @@ import { caption } from '../../captions'
 import { LABEL_SWITCH, clock, marching, ui } from '../../dot-controls'
 
 export const T = layoutFor(TILE)
-export const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true } as const
+export const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true, mainThread: true } as const
 
 // The sampling worker would run its own (pristine) copy of a world and snap back when the pointer leaves.
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'

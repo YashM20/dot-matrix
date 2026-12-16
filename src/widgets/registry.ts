@@ -17,7 +17,7 @@ export function registerPresets(items: readonly WidgetPreset[]) {
   for (const p of items) {
     const layers = withChrome(p)
     if (!p.animated && !p.clock) staticLayers.add(layers)
-    if (!p.media) workerIds.set(layers, p.id)
+    if (!p.media && !p.mainThread) workerIds.set(layers, p.id)
     if (!byId.has(p.id)) byId.set(p.id, p)
   }
 }

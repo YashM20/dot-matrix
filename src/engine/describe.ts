@@ -94,18 +94,27 @@ const spoken = (s: string) => s.replace(SYMBOL, ch => ` ${SAID[ch]} `).replace(/
 /** Longest accessible name the site reads out; a card that prints a lot (a news list) stops at a whole string. */
 const LABEL_MAX = 240
 /** Name, then the drawn strings, minus the label row that only repeats the name and the card number drawn on its own (MOSAIC's red number). */
-function spokenLabel(preset: Describable, text: string[]): string {
+export function spokenLabel(preset: Describable, text: readonly (string | undefined)[]): string {
   const name = `${preset.name}${preset.liveData ? ' (live)' : ''}`, num = /^(\d{2})\s/.exec(preset.label ?? '')?.[1] ?? ''
   const own = new Set([preset.name, preset.label ?? '', num].map(s => s.replace(/\s+/g, ' ').trim().toUpperCase()))
+  const seen = new Set<string>()
   let out = name, first = true
   for (const raw of text) {
-    const s = spoken(raw)
+    const trimmed = raw?.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    const s = spoken(trimmed)
     if (!s || own.has(s.toUpperCase())) continue
     const next = `${out}${first ? ': ' : ', '}${s}`
     if (next.length > LABEL_MAX) break
     out = next; first = false
   }
   return out
+}
+
+/** Accessible name for `DotWidget`: reuse live-frame `text` when present, else run `describe()` with `dataKey` JSON. */
+export function cardLabel(preset: Describable, dataKey: string, text?: readonly (string | undefined)[]): string {
+  return text ? spokenLabel(preset, text) : describe(preset, { data: JSON.parse(dataKey) as Record<string, number>, reducedMotion: true }).label
 }
 
 /** Describe every card on a board (cards listed once per id, board order). */
