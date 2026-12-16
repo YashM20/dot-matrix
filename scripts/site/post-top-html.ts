@@ -1,6 +1,7 @@
 /**
  * A post's top in its built HTML (#779): the site bar, the trail, the post's line and the hero, rendered from the page's
- * own components (src/blog/PostTop.tsx, src/site/bar/SiteBar.tsx). `scripts/site/seo.ts` puts it first in the root, so
+ * own components (src/blog/PostTop.tsx, src/site/bar/SiteBar.tsx), and on the essay its title's box and lede, a phone's
+ * largest text there (src/essay/EssayHead.tsx). `scripts/site/seo.ts` puts it first in the root, so
  * the browser paints it with the stylesheet, before any script; `createRoot` then clears the root and draws the same
  * markup in the same boxes (src/blog/main.tsx waits for the first paint).
  *
@@ -18,6 +19,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { heroImage, type PostInfo } from '../../src/blog/posts'
 import { POST_TOP } from '../../src/blog/painted'
 import { PostTop } from '../../src/blog/PostTop'
+import { EssayHead } from '../../src/essay/EssayHead'
 import { BarTheme } from '../../src/site/bar/BarTheme'
 import { SiteBar } from '../../src/site/bar/SiteBar'
 import { SkipLink } from '../../src/site/SkipLink'
@@ -35,10 +37,10 @@ export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts): strin
   const facts = heroes[post.slug]
   if (!facts) return ''
   const hero = { ...facts, src: `data:image/png;base64,${readFileSync(join('public', heroImage(post.slug))).toString('base64')}` }
+  const top = h(PostTop, { post, words: words[post.slug], hero }), wait = h('div', { className: 'post-wait', 'aria-busy': true })
   return renderToStaticMarkup(
     h('div', { className: `essay post ${POST_TOP}` },
       h(SkipLink), h(SiteBar, { here: 'post', end: h(BarTheme) }),
-      h('main', { id: 'main', tabIndex: -1 }, h('header', { className: 'hero' },
-        h(PostTop, { post, words: words[post.slug], hero }), h('div', { className: 'post-wait', 'aria-busy': true })))),
+      h('main', { id: 'main', tabIndex: -1 }, post.kind === 'essay' ? h(EssayHead, { top, art: false }, wait) : h('header', { className: 'hero' }, top, wait))),
   )
 }
