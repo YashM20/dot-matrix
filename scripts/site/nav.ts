@@ -24,7 +24,7 @@
  *    returns to the category (`cat-sub-back`); a card opened far down (`cat-card`) comes back by the pill or Back to
  *    the category at the same scroll (`cat-back:<how>`).
  *  - `top-*@390` (#707, touch): an in-app move to a new place starts at the top. A card tapped open from far down ALL
- *    (`top-card`), a board opened from a row's board link far down ALL (`top-board`), a card tapped open far down the
+ *    (`top-card`), the same with a second touch before the card page's first frame (`top-card-again`, #804), a board opened from a row's board link far down ALL (`top-board`), a card tapped open far down the
  *    longest board (`top-board-card`, #767) and Back to that board's scroll (`back-board-card`), and from a card page scrolled to
  *    its links, its MATRIX link (`top-home`, a new ALL entry) and its category link (`top-category`).
  *  - `back-time:<width>` (1280 and 390, #707): the time from the back pill's press to ALL on screen with no
@@ -314,13 +314,18 @@ const LONG_BOARD = (() => { const n = new Map<string, number>(); for (const r of
 /** #707, #767: an in-app move to a new place starts at the top (touch, 390). */
 async function startsAtTop(p: Page, W: number) {
   console.log(`\nA new place starts at the top (${W}, touch)`)
-  // a card tapped open from far down ALL
-  let at = await farDownAll(p)
-  if (!at.slug || at.y < 600) check(`top-card@${W}`, false, `nothing to open far down (scrollY ${at.y}, slot ${at.slug || 'none'})`)
-  else {
+  // a card tapped open from far down ALL, then Back to the same place. `-again`: a second touch lands before the card
+  // page's first frame, as on a slow phone (#804). The window hears the click once React has drawn the page
+  let at = { y: 0, slug: '' }
+  for (const id of ['top-card', 'top-card-again']) {
+    at = await farDownAll(p)
+    if (!at.slug || at.y < 600) { check(`${id}@${W}`, false, `nothing to open far down (scrollY ${at.y}, slot ${at.slug || 'none'})`); continue }
+    if (id === 'top-card-again') await p.js(`addEventListener('click', () => document.body.dispatchEvent(new Event('touchstart', { bubbles: true })), { once: true }), 1`)
     await tap(p, `.browse-item[data-slot="${at.slug}"] .dot-card-row-open`)
     const v = await settle(p), top = await cardAtTop(p)
-    check(`top-card@${W}`, v === `widget:${at.slug}` && top.ok, `${v || 'nothing'} at ${top.said}, opened from ALL at ${at.y}; want widget:${at.slug} at the top`)
+    await step(p, -1)
+    const back = await settle(p), y = await settledY(p)
+    check(`${id}@${W}`, v === `widget:${at.slug}` && top.ok && back === 'EXPLORE:all' && Math.abs(y - at.y) <= 40, `${v || 'nothing'} at ${top.said}, opened from ALL at ${at.y}; Back: ${back || 'nothing'} at ${y}`)
   }
   // a card tapped open far down a board (its OPEN goes through the card's own actions, not ALL's), then Back to the
   // board where it was left (#767)
