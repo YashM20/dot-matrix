@@ -35,21 +35,23 @@ export function addDotShape(p: PathSink, x: number, y: number, r: number, shape:
 /**
  * Draw dots, batched: dots sharing a colour and opacity become one `Path2D` and one `fill()`.
  * A UI card is a handful of fills instead of thousands; photo cards (continuous opacity) still
- * collapse to at most ~1000 groups because opacity is bucketed to 1/1000.
+ * collapse to at most ~1000 groups because opacity is bucketed to 1/1000. Groups fill in the order their first dot came.
+ * The lookup is by colour, then opacity step: a text key built for every dot was most of a photo card's draw (#771).
  */
 export function renderCanvas(ctx: CanvasRenderingContext2D, dots: DotInstance[]): void {
-  const groups = new Map<string, Path2D>()
+  const byColor = new Map<string, (Path2D | undefined)[]>(), groups: { color: string; step: number; path: Path2D }[] = []
   for (const dot of dots) {
     if (!(dot.r > 0) || !(dot.opacity > 0)) continue
-    const key = `${dot.color}|${Math.round(Math.min(1, dot.opacity) * 1000)}`
-    let path = groups.get(key)
-    if (!path) groups.set(key, (path = new Path2D()))
+    const step = Math.round(Math.min(1, dot.opacity) * 1000)
+    let steps = byColor.get(dot.color)
+    if (!steps) byColor.set(dot.color, (steps = []))
+    let path = steps[step]
+    if (!path) groups.push({ color: dot.color, step, path: (path = steps[step] = new Path2D()) })
     addDot(path, dot)
   }
-  for (const [key, path] of groups) {
-    const cut = key.lastIndexOf('|')
-    ctx.globalAlpha = +key.slice(cut + 1) / 1000
-    ctx.fillStyle = key.slice(0, cut)
+  for (const { color, step, path } of groups) {
+    ctx.globalAlpha = step / 1000
+    ctx.fillStyle = color
     ctx.fill(path)
   }
   ctx.globalAlpha = 1
