@@ -92,10 +92,12 @@ export function frontHeadChecks(assert: Assert) {
   ]
   assert('front heads: the copies mirror the pages\' rules (Browse.css, Category.css, views.css)', !drift.length, drift.join('; '))
   const has = (where: string, got: Set<string>, ...ds: string[]) => ds.filter(d => !got.has(d.replace(/\s+/g, ''))).map(d => `${where} ${d}`)
+  const OVERHANG = 'margin-block:calc((var(--tap-min) - var(--tap)) / 2)'
   const coarse = '(pointer:coarse)', narrow = '(max-width:359px)', touchRow = '(hover:none), (pointer:coarse)'
   const lean = [
     ...has('.browse', rules(of.browse, '.browse'), 'margin-top: var(--gap-group)'), ...has('.about-view', rules(of.views, '.about-view'), 'padding-top: var(--gap-action)'),
-    ...has('.category-head a', rules(of.cat, '.category-head a'), 'min-height: var(--tap-min)', 'font-weight: 600', 'color: var(--value)'), ...has('touch .category-head a', rules(media(of.cat, coarse), '.category-head a'), 'min-height:var(--tap)'),
+    ...has('.category-head a', rules(of.cat, '.category-head a'), 'min-height: var(--tap-min)', 'font-weight: 600', 'color: var(--value)'), ...has('touch .category-head a', rules(media(of.cat, coarse), '.category-head a'), 'min-height:var(--tap)', OVERHANG),
+    ...has('touch copy link', rules(media(css, '(max-width:760px) and (pointer:coarse)'), `.${H}-link`), OVERHANG),
     ...has('touch .about-jump a', rules(media(of.views, coarse), '.about-jump a'), 'min-height:var(--tap)'),
     ...has('narrow .browse title and line', rules(media(of.browse, narrow), '.browse > .board-title, .browse > .board-blurb'), 'display:none'),
     ...has('narrow first board', rules(media(of.cat, narrow), '.category > .category-sub:first-of-type'), 'margin-top:0'),

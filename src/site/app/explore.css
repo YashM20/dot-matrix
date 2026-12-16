@@ -207,9 +207,9 @@
   box-shadow: var(--glow-halo)
 }
 
-/* the board name in the engine's dot type (DotName.tsx, T6), its subtitle a mono label on the name's baseline row;
-   ABOUT's heading takes the same form (About.tsx) */
-:is(.board-view, .about-intro) .board-title {
+/* the name in the engine's dot type (DotName.tsx, T6), its subtitle a mono label on the name's baseline row. Every page
+   with a title takes this one rule: the boards, ALL, the category pages and ABOUT (#788) */
+.board-title {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
