@@ -77,10 +77,12 @@
   cursor: pointer
 }
 
-/* the name: text that gives way with an ellipsis, on the same 24 px band as the icons (28 px on touch) */
+/* the name: text that gives way with an ellipsis, on the same 24 px band as the icons (28 px on touch). It is as wide as
+   its word: an icon's 44 px touch width left a gap after a short name like HOME (#804) */
 .dot-card-row a.dot-card-row-name {
   display: block;
   flex-shrink: 1;
+  min-width: var(--tap-min);
   overflow: hidden;
   padding: 0;
   line-height: var(--tap-min);
@@ -102,7 +104,12 @@
   color: var(--value)
 }
 
-/* the board link (ALL) is text: an underline on hover; the icons only brighten */
+/* the board link (ALL) is text: it starts at its left edge, so a short name in a 44 px touch target keeps the same gap
+   after the dot (#804), with an underline on hover; the icons only brighten */
+.dot-card-row-meta a {
+  justify-content: flex-start
+}
+
 .dot-card-row-meta a:hover,
 .dot-card-row-meta a:active,
 .dot-card-row-meta a:focus-visible {

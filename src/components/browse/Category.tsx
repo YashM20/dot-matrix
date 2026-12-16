@@ -5,6 +5,7 @@
  * one window for every section) and its rows come in batches (`useRowLimit`), so a category of 61 cards mounts only
  * the few near the screen. Lazy: its own chunk, loaded when a category opens. The boards' lines come with it
  * (`widgets/blurbs` as a static import, preloaded with the page), so no line lands late and pushes the cards down (#780).
+ * It ends as a board's page does (`NextBoard`): HOW IT WORKS, then the next category (#804).
  */
 import { useId, useMemo } from 'react'
 import { BoardTitle } from '../DotName'
@@ -15,6 +16,7 @@ import { boardBlurbs } from '../../widgets/blurbs'
 import { intent } from '../../site/prefetch'
 import { inPlace } from '../../site/inPlace'
 import { NextIcon } from '../icons'
+import { NextCategory } from './NextCategory'
 import { boardRows, cardCount, categoryTitle, type Row } from './data'
 import { useWindow } from './useWindow'
 import { Slot } from './Slot'
@@ -27,6 +29,8 @@ export interface CategoryProps {
   id: string
   /** Open a board (a heading's link: in place, a history entry). */
   onBoard: (id: string) => void
+  /** Open another category (NEXT CATEGORY: in place, a history entry). */
+  onCategory: (id: string) => void
   /** Open a card's own page (in place, a history entry; its back pill comes back here). */
   onOpen: (slug: string) => void
   /** A card page's path (`widgetPath`), passed in as ALL's is. */
@@ -38,7 +42,7 @@ export function Category(props: CategoryProps) {
   return useHeadHold() ? <section className="view-loading" aria-busy="true" /> : <CategoryPage {...props} />
 }
 
-function CategoryPage({ id, onBoard, onOpen, cardPath }: CategoryProps) {
+function CategoryPage({ id, onBoard, onCategory, onOpen, cardPath }: CategoryProps) {
   const c = categoryById(id)
   // each board's cards, and where its first sits in the page's order (the row batches count across sections)
   const sections = useMemo(() => (c?.boards ?? []).reduce<{ board: string; rows: readonly Row[]; start: number }[]>((out, board) => {
@@ -50,7 +54,7 @@ function CategoryPage({ id, onBoard, onOpen, cardPath }: CategoryProps) {
   const { mounted, slot } = useWindow()
   const tick = useMinuteTick(), [limit] = useRowLimit(total)
   if (!c) return null
-  return <section className="browse category" aria-labelledby={titleId}>
+  return <><section className="browse category" aria-labelledby={titleId}>
     <BoardTitle title={categoryTitle(c)} id={titleId} />
     <p className="board-blurb">{c.blurb}</p>
     {sections.map(s => {
@@ -71,5 +75,5 @@ function CategoryPage({ id, onBoard, onOpen, cardPath }: CategoryProps) {
         </ul>
       </section>
     })}
-  </section>
+  </section><NextCategory id={c.id} onPick={onCategory} /></>
 }

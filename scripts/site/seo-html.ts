@@ -21,6 +21,7 @@ import { EXPERIMENTS, LAB, experimentPath } from '../../src/lab/experiments'
 import { inline, parse, tex, type Block, type Inline, type ListBlock } from '../../src/blog/markdown'
 import { flag } from '../../src/site/flags'
 import { aboutLede } from '../../src/components/aboutText'
+import { nextCategory } from '../../src/components/browse/data'
 import { ESSAY_LEDE, ESSAY_SECTIONS, essayOutro, type EssayBlock } from '../../src/essay/text'
 
 /** The fields of a `dist/widgets.json` row this step reads (the facts are optional, so a test can pass a bare row). */
@@ -72,8 +73,9 @@ export function introHtml(id: string): string {
     + (post ? ` · Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a>` : '') + '</p>'
 }
 
+const howItWorks = () => `How it works: <a href="${postPath(ESSAY_SLUG)}">${esc(POSTS.find(p => p.slug === ESSAY_SLUG)?.title ?? 'The essay')}</a>`
 /** The end of a board page (`NextBoard`, src/components/BoardPicker.tsx): the essay, and the next board in its group. */
-export const nextBoardHtml = (id: string) => `<p>How it works: <a href="${postPath(ESSAY_SLUG)}">${esc(POSTS.find(p => p.slug === ESSAY_SLUG)?.title ?? 'The essay')}</a> · Next board: ${boardLink(nextBoard(id))}</p>`
+export const nextBoardHtml = (id: string) => `<p>${howItWorks()} · Next board: ${boardLink(nextBoard(id))}</p>`
 
 /** A board page: the breadcrumb through its category (#724), its title, its blurb, its intro, a link to every card's
  * widget page, the next board and its category. */
@@ -86,13 +88,14 @@ export function boardBody(id: string, cards: readonly WidgetRow[]): string {
 }
 
 /** A category page (#724): the breadcrumb, its name and line, then each of its boards (subcategories) under a heading
- * that links the board, with the board's line and a link to every card; then the other categories. */
+ * that links the board, with the board's line and a link to every card; then the next category (`NextCategory`,
+ * src/components/browse/NextCategory.tsx, #804) and the others. */
 export function categoryBody(id: string, widgets: readonly WidgetRow[]): string {
   const c = categoryById(id)!, n = c.boards.reduce((k, b) => k + widgets.filter(w => w.board === b).length, 0)
   const boards = c.boards.map(b => `<h2>${boardLink(b)}</h2><p>${esc(boardBlurbs[b])}</p><ul>${cardItems(b, widgets)}</ul>`).join('')
   const others = categories.filter(x => x.id !== c.id).map(x => `<li>${categoryLink(x.id)}: ${esc(x.blurb)}</li>`).join('')
   return wrap(`${siteNav(categoryLink(c.id))}<h1>${esc(c.label)}</h1><p>${esc(c.blurb)}</p><p>${n} cards on ${c.boards.length} boards.</p>${boards}`
-    + `<h2>Other categories</h2><ul>${others}</ul><p><a href="/">All boards</a></p>`)
+    + `<p>${howItWorks()} · Next category: ${categoryLink(nextCategory(c.id).id)}</p><h2>Other categories</h2><ul>${others}</ul><p><a href="/">All boards</a></p>`)
 }
 
 /** A board's cards among `widgets` (the built index, board order): what the card page's previous and next walk. */

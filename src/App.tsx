@@ -224,7 +224,7 @@ function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onP
         {shownAll && heroBeside && <Hero />}
         {shownAll
           ? <BrowseView onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} />
-          : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} />
+          : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} onCategory={onPickCategory} />
           : <><Board key={shownBoard} id={shownBoard} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>}
         {shownAll && !heroBeside && <Hero />}
       </section>
