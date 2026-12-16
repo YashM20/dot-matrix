@@ -641,3 +641,4 @@ export const lvScores: WidgetPreset = {
 // CREST (#311), LOCK-ON (#462), STACK and LANDER (#653) are games of their own, playable on their cards: after HIVE's screens
 export const levelsBoard = [lvTitle, lvCorridor, lvVault, lvSurface, lvWarren, lvVoid, lvQueen, lvOver, lvScores, lvCrest, lvLock, lvStack, lvLander]
 // test line for #787
+// second test line for #787
