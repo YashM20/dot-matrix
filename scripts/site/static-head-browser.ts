@@ -7,6 +7,7 @@
  *
  * Needs a build: `npx vite build`, then `npx tsx scripts/site/static-head-browser.ts` (it serves dist/).
  */
+import { mkdirSync } from 'node:fs'
 import { HEAD as H } from './board-head-html'
 import { launch, serveDist, sleep } from '../lib/cdp'
 import { checker } from '../lib/check'
@@ -29,6 +30,10 @@ const boxes = (sels: readonly string[]) => `(() => ${JSON.stringify(sels)}.map(s
 }))()`
 const FONTS = `document.fonts.ready.then(() => document.fonts.status === 'loaded')`
 
+/** The copy alone, then the page, at 390 px, for the PR (CI keeps them in the shard's `probe-captures`). */
+const SHOTS = '.snapshots/static-head'
+mkdirSync(SHOTS, { recursive: true })
+
 const { url: base, stop } = await serveDist(4347)
 try {
   for (const [width, intro] of SIZES) {
@@ -45,12 +50,15 @@ try {
         await p.cdp('Page.navigate', { url: base + path })
         const up = await p.waitFor(`location.pathname === '/${path}' && !!document.querySelector('.${H}') && ${FONTS}`)
         const copy = await p.js<(Box | null)[]>(boxes(PARTS.map(x => x[0])))
+        const shot = width === 390 && intro ? (what: string) => p.shot(`${SHOTS}/${path.replace('/', '') || 'home'}-${what}.png`) : undefined
+        await shot?.('copy')
         await p.cdp('Network.setBlockedURLs', { urls: [] })
         await p.cdp('Page.navigate', { url: `${base}robots.txt` }); await sleep(200)
         await p.cdp('Page.navigate', { url: base + path })
         const drawn = await p.waitFor(`location.pathname === '/${path}' && !document.querySelector('.${H}') && !!document.querySelector('.board-blurb:not(:empty), .about-lede') && ${FONTS}`, 20000)
         await sleep(300)
         const page = await p.js<(Box | null)[]>(boxes(PARTS.map(x => x[1])))
+        await shot?.('page')
         const off = PARTS.flatMap(([sel], i) => {
           const a = copy[i], b = page[i], s = (x: Box | null) => (x ? [x.x, x.y, x.w, x.h].map(n => n.toFixed(1)).join(' ') : 'hidden')
           // a full board's intro sits under its grid, far below the fold: the copy leaves it out

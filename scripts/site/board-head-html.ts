@@ -70,7 +70,7 @@ export const BOARD_HEAD_CSS = [
   `.${H}-sub{padding-bottom:var(--space-1)}`,
   `.${H}-blurb{min-height:1.5em;max-width:var(--measure);margin:var(--space-2) 0 0;color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);text-wrap:pretty}`,
   // ALL's and a category page's title: an h2 in the body's own type, the rest of the title on the line under the name
-  `.${H}--list .${H}-title{display:block;color:inherit;font:inherit;font-family:var(--rail-sans);letter-spacing:inherit;text-wrap:balance}.${H}--list .${H}-sub{padding:0}`,
+  `.${H}--list .${H}-title{display:block;color:inherit;font:inherit;font-family:var(--rail-sans);letter-spacing:inherit;text-wrap:balance}`,
   // a category page's first board (src/components/browse/Category.css): .category-sub, .category-head, .category-blurb
   `.${H}-first{margin-top:var(--gap-action)}`,
   `.${H}-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2) var(--space-4);margin:0;color:var(--mute);font:500 var(--fs-label-12) var(--mono);letter-spacing:var(--track-caps)}`,
