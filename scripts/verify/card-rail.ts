@@ -205,7 +205,8 @@ async function railHoldChecks(assert: Assert) {
       g.innerHeight = 823
       g.PerformanceObserver = class {
         static supportedEntryTypes = ['element']
-        constructor(private told: (l: { getEntries: () => { identifier: string }[] }) => void) {}
+        told: (l: { getEntries: () => { identifier: string }[] }) => void
+        constructor(told: (l: { getEntries: () => { identifier: string }[] }) => void) { this.told = told }
         observe(o: { type: string; buffered?: boolean }) {
           log.push(`observe ${o.type}${o.buffered ? ' buffered' : ''}`)
           setTimeout(() => this.told({ getEntries: () => [{ identifier: 'other' }] }), 1)
