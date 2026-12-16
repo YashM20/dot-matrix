@@ -2,21 +2,34 @@
 # sharded Lighthouse (scripts/ci/lighthouse.ts, 5 shards), the W3C Nu HTML checker and lychee in parallel, and merges
 # the results into one run summary and `seo-audit` artifact. `live=true` also runs Lighthouse on the production site.
 # Report only: no keys, no paid services.
+# The live sweep (#786, docs/HARNESS.md › Live sweep) is its other half: weekly, or on a dispatch with `sweep=true`, the
+# `sweep` jobs measure every sitemap page of the production site on mobile and `rank` makes one table of the slow ones
+# and what got worse since the last sweep. Nothing is built and none of the audit's jobs run.
 name: seo-audit
 
 on:
+  # Sundays, after the nightly CI and probes (3:15 and 3:30), when PR runs need the runners least
+  schedule:
+    - cron: '10 5 * * 0'
   workflow_dispatch:
     inputs:
       live:
         description: Also run Lighthouse on the production site
         type: boolean
         default: false
+      sweep:
+        description: Measure every sitemap page of the production site instead (the weekly live sweep)
+        type: boolean
+        default: false
+      sweep_minutes:
+        description: 'Minutes each sweep job may measure (1 to 15)'
+        default: '10'
 
 permissions:
   contents: read
 
 concurrency:
-  group: seo-audit-${{ github.ref }}
+  group: seo-audit-${{ (github.event_name == 'schedule' || inputs.sweep) && 'sweep-' || '' }}${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -33,6 +46,7 @@ env:
 jobs:
   build:
     name: build
+    if: github.event_name == 'workflow_dispatch' && !inputs.sweep
     runs-on: ubuntu-latest
     timeout-minutes: 4
     outputs:
@@ -148,7 +162,7 @@ jobs:
           SLICE: ${{ matrix.job.slice }}
         run: |
           LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
-          set -- --out "lh-$TARGET" --slice "$SLICE" --bin "$LH_BIN"
+          set -- --out "lh-$TARGET" --slice "$SLICE" --bin "$LH_BIN" --budget 340
           [ "$TARGET" = live ] && set -- "$@" --base "$ORIGIN/"
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts "$@" || echo "lighthouse: $TARGET $SLICE failed"
 
@@ -248,7 +262,7 @@ jobs:
 
   summary:
     name: summary
-    if: always()
+    if: always() && github.event_name == 'workflow_dispatch' && !inputs.sweep
     needs: [lighthouse, html-and-links]
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -300,3 +314,197 @@ jobs:
             seo-audit
             serve.log
           retention-days: 14
+
+  # ---- the live sweep (#786) ----
+  sweep-plan:
+    name: sweep plan
+    if: (github.event_name == 'schedule' && !github.event.repository.fork) || (github.event_name == 'workflow_dispatch' && inputs.sweep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      routes: ${{ steps.plan.outputs.routes }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+      - name: Read the live sitemap
+        id: plan
+        timeout-minutes: 1
+        run: ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --plan --base "$ORIGIN/" | tee -a "$GITHUB_OUTPUT"
+
+  sweep:
+    name: sweep ${{ matrix.job.id }}
+    needs: sweep-plan
+    runs-on: ubuntu-latest
+    # over the most `sweep_minutes` allows, plus setup
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      # the account runs 20 jobs at once and PR runs share them
+      max-parallel: 5
+      matrix:
+        job: ${{ fromJson(needs.sweep-plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+
+      - name: Cache Lighthouse CLI
+        id: lh
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dot480-lighthouse-${{ env.LH_VERSION }}
+          key: lh-pnpm-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+      - name: Setup pnpm
+        if: steps.lh.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        timeout-minutes: 2
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Lighthouse CLI
+        if: steps.lh.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+        run: |
+          dir="$HOME/.cache/dot480-lighthouse-$LH_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
+
+      - name: Measure
+        timeout-minutes: 16
+        env:
+          ROUTES: ${{ needs.sweep-plan.outputs.routes }}
+          SLICE: ${{ matrix.job.slice }}
+          MINUTES: ${{ inputs.sweep_minutes || '10' }}
+        run: |
+          case "$MINUTES" in [1-9]|1[0-5]) ;; *) echo "::error::sweep_minutes must be 1 to 15 (got '$MINUTES')"; exit 2 ;; esac
+          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
+          ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --sweep --base "$ORIGIN/" --routes "$ROUTES" --slice "$SLICE" --budget $((MINUTES * 60)) --out sweep --bin "$LH_BIN"
+
+      # the rows, and one report for each page still over a limit. `always`: a job cut short keeps the rows it has
+      - name: Upload rows
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-${{ matrix.job.id }}
+          path: sweep
+          retention-days: 14
+          if-no-files-found: ignore
+
+  rank:
+    name: rank
+    if: always() && needs.sweep-plan.result == 'success'
+    needs: [sweep-plan, sweep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the last sweep's artifact
+    outputs:
+      full: ${{ steps.rank.outputs.full }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sweep-*
+          path: sweep
+          merge-multiple: true
+
+      # last week's numbers are the newest `live-sweep` artifact of this repo's own runs (a fork's PR run can upload one too)
+      - name: Fetch the last sweep
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_ID: ${{ github.repository_id }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=live-sweep&per_page=50" --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == $REPO_ID and .workflow_run.id != $GITHUB_RUN_ID)] | sort_by(.created_at) | last | .id // empty") || id=""
+          if [ -n "$id" ] && gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > last.zip && unzip -p last.zip sweep.json > last.json; then
+            echo "comparing with artifact $id"
+          else
+            rm -f last.json
+            echo "no earlier sweep to compare with"
+          fi
+
+      - name: Rank
+        id: rank
+        timeout-minutes: 1
+        env:
+          ROUTES: ${{ needs.sweep-plan.outputs.routes }}
+        run: ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge sweep --sweep --base "$ORIGIN/" --routes "$ROUTES" --before last.json
+
+      # an incomplete sweep gets another name, so the next one doesn't compare with it
+      - name: Upload the sweep
+        if: always() && steps.rank.outputs.full != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.rank.outputs.full == 'true' && 'live-sweep' || 'live-sweep-partial' }}
+          path: |
+            sweep/sweep.json
+            sweep/summary.md
+          retention-days: 90
+
+  # One issue holds the latest table. The first full sweep opens it and every later one rewrites its body, open or closed.
+  sweep-issue:
+    name: sweep issue
+    needs: rank
+    # `!cancelled()`: one failed sweep job doesn't stop a sweep that still measured enough
+    if: ${{ !cancelled() && needs.rank.outputs.full == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    concurrency: live-sweep-issue
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: live-sweep
+      - name: Rewrite the issue
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mark='<!-- live-sweep -->'
+          {
+            echo "$mark"
+            echo "The weekly live sweep rewrites this issue, open or closed, so it always shows [the last full run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). How it works: docs/HARNESS.md, Live sweep."
+            echo
+            cat summary.md
+          } > body.md
+          n=$(gh api "repos/$GITHUB_REPOSITORY/issues?creator=github-actions%5Bbot%5D&state=all&sort=created&direction=asc&per_page=100" --jq "[.[] | select(.pull_request == null and ((.body // \"\") | startswith(\"$mark\")))] | first | .number // empty")
+          if [ -n "$n" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -F body=@body.md --jq .html_url
+          else gh api "repos/$GITHUB_REPOSITORY/issues" -f title='Live sweep: the slow pages' -F body=@body.md --jq .html_url; fi
