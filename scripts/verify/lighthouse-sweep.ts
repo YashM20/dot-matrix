@@ -80,8 +80,8 @@ export async function lighthouseSweepChecks(assert: Assert) {
 
   // against the sweep before
   const three = (r: Reading) => [r, r, r]
-  const before = [row('/up/', read(1400)), row('/wobble/', read(1400)), row('/once/', read(700)), row('/fixed/', ...three(read(2900))), row('/still/', ...three(read(2900))), row('/gone/', read(700)), row('/blocked/', ...three(read(700, 400)))]
-  const now = [row('/up/', ...three(read(2000))), row('/wobble/', ...three(read(1600))), row('/once/', read(2500)), row('/fixed/', read(900)), row('/still/', ...three(read(3000))), row('/new/', ...three(read(5000, 0, 0, 'h1'))), row('/blocked/', ...three(read(700, 700)))]
+  const before = [row('/up/', read(1400)), row('/wobble/', read(1400)), row('/once/', read(700)), row('/fixed/', ...three(read(2900))), row('/still/', ...three(read(2900))), row('/gone/', read(700)), row('/flip/', read(900)), row('/blocked/', ...three(read(700, 400)))]
+  const now = [row('/up/', ...three(read(2000))), row('/wobble/', ...three(read(1600))), row('/once/', read(2500)), row('/flip/', read(900), read(1700), read(1800)), row('/fixed/', read(900)), row('/still/', ...three(read(3000))), row('/new/', ...three(read(5000, 0, 0, 'h1'))), row('/blocked/', ...three(read(700, 700)))]
   const { worse, better } = compareSweeps(before, now)
   assert('sweep: worse is a confirmed rise past the noise, over the limit', same(worse.map(c => `${c.route} ${c.metric}`), ['/blocked/ tbt', '/up/ lcp']), worse.map(c => c.route).join(' '))
   assert('sweep: a page back under the limit is named', same(better.map(c => c.route), ['/fixed/']))
@@ -90,8 +90,8 @@ export async function lighthouseSweepChecks(assert: Assert) {
   const sweep = (rows: SweepRow[], at: string, missed: string[] = []): Sweep => ({ base: BASE, at, rows, missed })
   const md = renderSweep(sweep([...now, row('/dead/')], '2026-12-23T00:00:00.000Z', ['/late/']), sweep(before, '2026-12-16T00:00:00.000Z'))
   assert('sweep: the report ranks with links, names what got worse, and the pages with no number', [
-    '| 1 | [/new/](https://example.com/new/) | **5.00 s** |', 'Compared with 2026-12-16. The middle page: LCP 1.40 s → 1.60 s', '- [/up/](https://example.com/up/) LCP 1.40 s → 2.00 s',
-    '### Not reached: 1', '### No result: 1', '7 of 9 sitemap pages measured'].every(s => md.includes(s)), md)
+    '| 1 | [/new/](https://example.com/new/) | **5.00 s** |', 'Compared with 2026-12-16. The middle page: LCP 1.40 s → 1.70 s', '- [/up/](https://example.com/up/) LCP 1.40 s → 2.00 s',
+    '### Not reached: 1', '### No result: 1', '8 of 10 sitemap pages measured'].every(s => md.includes(s)), md)
   const first = renderSweep(sweep([row('/a/', fine)], '2026-12-16T00:00:00.000Z'))
   assert('sweep: a first sweep with nothing slow says so', first.includes('**0 over a limit**') && first.includes('No earlier sweep') && !first.includes('| # |'))
   const many = renderSweep(sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, ...three(read(4000 + i, 400, 0, 'main > '.repeat(40))))), '2026-12-23T00:00:00.000Z'), sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, read(700))), '2026-12-16T00:00:00.000Z'))
