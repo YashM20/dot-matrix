@@ -201,7 +201,7 @@ let retired: Promise<typeof import('./widgets/removed') | null> | undefined
     if (hint) { prefetchBoard(hint); holdSettle() } else { retired = import('./widgets/removed').catch(() => null); void prefetchCardPage() }
   } else if (v.view === 'EXPLORE') {
     // ALL's chunk starts with the page on `/`, beside the entry, so the grid renders as soon as it lands (#650), and a
-    // board's page starts the board view, the board and its parts (#785); the view reports a chunk that fails
+    // board's page starts the board view, the board and its parts (#785); the view shows a chunk that fails
     if (v.all) startBrowse(); else if (!v.category) startBoard(v.board).catch(() => {})
   } }
 /** One line of intent above the boards (docs/UX-PLAN.md §5.1): dismissible, and it stays dismissed. */
