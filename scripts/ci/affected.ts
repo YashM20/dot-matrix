@@ -76,6 +76,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/BoardPicker*', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'c10', 'chunks']],
   ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady', 'open-speed']],
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
+  // the built pages' static heads (#780): the copy and the pages whose boxes it mirrors
+  ...['scripts/site/board-head-html.ts', 'scripts/site/seo.ts', 'src/site/static-head.ts', 'src/components/headHold.ts', 'src/components/aboutText.ts', 'src/components/browse/**', 'src/components/About.tsx', 'src/components/Board*.tsx',
+    'src/components/BoardPicker*', 'src/site/mobile/**', 'src/site/app/explore.css', 'src/site/app/views.css'].map((g): [string, string[]] => [g, ['static-head']]),
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'ambient']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
   ['src/components/Changelog.tsx', ['layout', 'mobile', 'a11y-keys']], ['src/site/app/views.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'editor']],

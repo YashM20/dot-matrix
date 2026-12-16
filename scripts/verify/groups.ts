@@ -284,6 +284,8 @@ export const groups: Group[] = [
   { name: 'card-rail', run: async a => (await import('./card-rail')).cardRailChecks(a) },
   // board page static head (#644): the overlay's words, name box and mirrored rules match the board page
   { name: 'board-head', run: async a => (await import('./board-head')).boardHeadChecks(a) },
+  // static heads of /, the category pages, ABOUT and the one-card boards (#780): their largest text, its place and rules
+  { name: 'front-heads', run: async a => (await import('./front-heads')).frontHeadChecks(a) },
   // board intros (#540): one per board, 60 to 150 words, a real related board and post, the same on the page and the static block
   { name: 'board-intros', run: async a => (await import('./board-intros')).boardIntroChecks(a) },
   // dead ends (#540 part 2): a Read line on every card page, named card links in posts, one-card boards, the home crumb, board links

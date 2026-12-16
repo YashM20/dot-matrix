@@ -18,7 +18,7 @@ import { BoardTitle } from '../DotName'
 import { useMinuteTick } from '../Board'
 import { replaceUrl } from '../../site/safe-url'
 import { WANT_TAG_EVENT, clearWantedTag, wantedTag } from '../../site/browse'
-import { ORDERED, ROWS, TRENDING, cleanQuery, matches, readFilters, tagCountOf, tagLabel, tagOptions, writeFilters, type Filters, type Row } from './data'
+import { ALL_LINE, ALL_TITLE, ORDERED, ROWS, TRENDING, cleanQuery, matches, readFilters, tagCountOf, tagLabel, tagOptions, writeFilters, type Filters, type Row } from './data'
 import { useTrending } from '../useCardTag'
 import { useWindow } from './useWindow'
 import { Slot } from './Slot'
@@ -29,6 +29,7 @@ import { PROBE } from '../../lib/testHooks'
 import { moreLabel, pageKey, pagingFor, readPages, shownCount, type Paging } from './paging'
 import { entryPages, showPages } from '../../site/history'
 import { ChevronDownIcon } from '../icons'
+import { useHeadHold } from '../headHold'
 import './Browse.css'
 
 export interface BrowseProps {
@@ -78,7 +79,13 @@ function useCols(grid: RefObject<HTMLUListElement | null>, first: string | undef
   return cols
 }
 
-export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
+/** ALL. On a cold phone load the page's static head paints its words first (#780), so ALL keeps `BrowseView`'s
+ * placeholder until it has. */
+export function Browse(props: BrowseProps) {
+  return useHeadHold() ? <section className="view-loading browse-loading" aria-busy="true" /> : <AllCards {...props} />
+}
+
+function AllCards({ onBoard, onOpen, cardPath }: BrowseProps) {
   // the board filter is the picker's board chips now: ALL filters by tag and name only
   // a tag asked for from outside wins over the address
   const [f, setF] = useState<Filters>(() => { const t = asked(); return t ? { board: '', tag: t, q: '' } : { ...readFilters(location.search), board: '' } })
@@ -135,8 +142,8 @@ export function Browse({ onBoard, onOpen, cardPath }: BrowseProps) {
   const tags = f.tag && !options.some(([t]) => t === f.tag) ? [...options, [f.tag, f.tag === TRENDING ? 0 : tagCountOf(f.tag)] as const] : options
 
   return <section className="browse" aria-labelledby={titleId}>
-    <BoardTitle title="ALL CARDS" id={titleId} />
-    <p className="board-blurb">Every card from every board, {ROWS.length} in all.</p>
+    <BoardTitle title={ALL_TITLE} id={titleId} />
+    <p className="board-blurb">{ALL_LINE}</p>
     {/* role="search" too: browsers before <search> (Chrome and Firefox 118, Safari 17) still get the landmark */}
     <search className="browse-tools" role="search" aria-label="Filter the cards">
       <label className="browse-field browse-field--q"><span>SEARCH</span>

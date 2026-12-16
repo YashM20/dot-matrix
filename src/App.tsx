@@ -22,6 +22,7 @@ import { replace } from './site/safe-url'
 import { entryOrigin, keepScroll, nextOrigin, push, toTop, type Origin } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
+import { dropHead } from './site/static-head'
 import { SkipLink } from './site/SkipLink'
 import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
@@ -284,9 +285,6 @@ export default function App() {
   }, [view, mode, board, all, category, widget])
   // a card page's static rail (scripts/site/rail-html.ts, #617) leaves with the card page, even before that page drew
   useLayoutEffect(() => { if (!widget) document.querySelector('.dot-rail')?.remove() }, [widget])
-  // a board page's static head (scripts/site/board-head-html.ts, #644) leaves once the place is not the board it was built for
-  const firstBoard = useRef(board)
-  useLayoutEffect(() => { if (widget || all || category || view !== 'EXPLORE' || board !== firstBoard.current) document.querySelector('.dot-board')?.remove() }, [widget, all, category, view, board])
   // what this tab has opened, in memory, for DESK's printer receipt (#464)
   useEffect(() => noteView(view === 'EXPLORE' && !all && !category ? board : undefined, widget?.key), [view, board, all, category, widget])
   // TRENDING (#690): one read of the week's most liked cards, once the page is idle (src/site/trending.ts)
@@ -386,7 +384,10 @@ export default function App() {
   // the old view dissolves out before the new one mounts and enters (instant under reduced motion)
   const reduced = reducedMotion()
   // `*` is ALL and `@<id>` a category in the swap key: ALL ⇄ a category ⇄ a board dissolves like a board switch
-  const [shown, leaving] = useExitSwap(`${place}|${all ? '*' : category ? `@${category}` : board}`, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
+  const at = `${place}|${all ? '*' : category ? `@${category}` : board}`
+  // the built page's static head (./site/static-head.ts) leaves once the place is not the one it was built for
+  useLayoutEffect(() => { dropHead(widget ? '' : at) }, [widget, at])
+  const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
   if (widget) return <div className="shell shell--widget">

@@ -4,14 +4,21 @@
  * board's static block reads too (`scripts/site/seo-html.ts`). Its own chunk with the words: `Board.tsx` loads it
  * lazily, so no other view and no first load fetches it. The related board opens in place on a plain click.
  */
+import { use } from 'react'
 import { boardIntros, introPost } from '../widgets/intros'
 import { boardLabel, prefetchBoard, type BoardId } from '../widgets/manifest'
 import { postPath } from '../blog/posts'
 import { inPlace } from '../site/inPlace'
 import { intent } from '../site/prefetch'
 import { scrollBehavior } from '../site/motion'
+import { headPainted } from './headHold'
+
+/** A cold board page's static head paints its words before the board draws over them (#780): the board waits for this
+ * chunk, so waiting here holds the whole board. Undefined when no copy shows. */
+const painted = headPainted()
 
 export function BoardIntro({ id, onPick }: { id: string; onPick?: (id: string) => void }) {
+  if (painted) use(painted)
   const intro = boardIntros[id as BoardId]
   if (!intro) return null
   const post = introPost(id), rel = intro.related

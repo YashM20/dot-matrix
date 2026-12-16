@@ -13,6 +13,7 @@ import { catalog } from '../../widgets/catalog'
 import { cardNames } from '../../widgets/names'
 import { boardIds, boardLabel, resolveBoardId, tourBoards } from '../../widgets/manifest'
 import { cardTag } from '../../widgets/fresh'
+import type { Category } from '../../widgets/categories'
 
 export interface Row { slug: string; board: string; name: string; tags: readonly string[] }
 /** `''` means any. */
@@ -44,6 +45,14 @@ const hayOf = (r: Row) => {
   return h
 }
 export const ROWS: readonly Row[] = rowsAt()
+
+/** ALL's title and line, and a category page's title (#724): what the views draw, and what the built pages' static head
+ * (scripts/site/board-head-html.ts, #780) paints before them. */
+export const ALL_TITLE = 'ALL CARDS', ALL_LINE = `Every card from every board, ${ROWS.length} in all.`
+export const boardRows = (board: string): readonly Row[] => ROWS.filter(r => r.board === board)
+export const categoryTitle = (c: Category) => `${c.label}: ${c.boards.reduce((n, b) => n + boardRows(b).length, 0)} CARDS ON ${c.boards.length} BOARDS`
+/** "13 CARDS", beside a board's heading on its category's page. */
+export const cardCount = (n: number) => `${n} ${n === 1 ? 'CARD' : 'CARDS'}`
 
 /**
  * ALL's opening order (#315): a first row of still, light cards (`STILL_LEAD`), then the quality-bar cards (LEVEL 03,
