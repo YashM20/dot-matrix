@@ -31,6 +31,8 @@ import { LAB } from '../../src/lab/experiments'
 import { flag } from '../../src/site/flags'
 import { aboutBody, blogIndexBody, boardBody, categoryBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
 import { notFoundPage } from './notfound'
+import { blogFacts } from './blog-meta'
+import { postTopHead, postTopHtml } from './post-top-html'
 import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
 import { BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml } from './board-head-html'
 import { boards } from '../../src/widgets'
@@ -125,10 +127,12 @@ const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').rep
 const LEGAL = /\n?\s*<!-- seo-legal -->[\s\S]*?<!-- \/seo-legal -->/
 /**
  * The legal pages are plain HTML with only a title and a description: add a canonical and the OG and Twitter tags
- * from those two, so a shared /privacy link previews like every other page.
+ * from those two, so a shared /privacy link previews like every other page. `preload` (the font's tag) goes ahead of
+ * the page's scripts and stylesheet: their face is `font-display: optional` (src/legal/legal.css), which keeps the page
+ * still only if it is in for the first paint (#779).
  */
-export const legalHead = (name: string) => (html: string): string => {
-  const out = html.replace(LEGAL, ''), title = unesc(/<title>([^<]*)<\/title>/.exec(out)?.[1] ?? SITE_NAME)
+export const legalHead = (name: string, preload: readonly string[] = []) => (html: string): string => {
+  const out = html.replace(LEGAL, '').replace(EARLY, '').replace(/\n?[ \t]*<script type="module"/, m => (preload.length ? `\n    <!-- seo-early -->\n    ${preload.join('\n    ')}\n    <!-- /seo-early -->${m}` : m)), title = unesc(/<title>([^<]*)<\/title>/.exec(out)?.[1] ?? SITE_NAME)
   const description = unesc(/<meta name="description" content="([^"]*)"/.exec(out)?.[1] ?? SITE_DESCRIPTION)
   const tags = metaTags({ title, description, path: `/${name}`, image: '/og/default.png' }, origin)
     .filter(([, key]) => key !== 'description').map(([attr, key, content]) => `<meta ${attr}="${key}" content="${esc(content)}" />`)
@@ -192,14 +196,15 @@ export function seo() {
   for (const file of ['blog.html', join('blog', 'index.html')]) fill(file, 'blog', blogIndexBody())
   // a post paints its top (the hero, the essay's lede) before its chunks load (#644): the page's Oxanium file comes with
   // the HTML, so that text paints in its own face and the post's text later lands in the same box
-  const fontPreload = fontHead.filter(tag => tag.startsWith('<link'))
+  const fontPreload = fontHead.filter(tag => tag.startsWith('<link')), facts = blogFacts()
+  // and its top, hero included, is in the HTML ahead of the crawlable text, so it paints before any script (#779)
   for (const p of POSTS) {
     const md = join('docs', 'blog', `${p.slug}.md`)
-    fill(join('blog', p.slug, 'index.html'), 'blog', postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)])), ...fontPreload])
+    fill(join('blog', p.slug, 'index.html'), 'blog', postTopHtml(p, facts) + postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [postTopHead, jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)])), ...fontPreload])
   }
   for (const file of ['lab.html', join('lab', 'index.html')]) fill(file, 'lab', labBody())
 
-  for (const name of ['privacy', 'terms']) edit(`${name}.html`, legalHead(name))
+  for (const name of ['privacy', 'terms']) edit(`${name}.html`, legalHead(name, fontPreload))
 
   const entries = sitemapEntries(widgets)
   writeFileSync(join(DIST, 'sitemap.xml'), sitemapXml(entries))

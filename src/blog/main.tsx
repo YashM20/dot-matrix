@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import '../essay/essay.css'
 import './blog.css'
 import { Blog } from './Blog'
+import { framePainted, POST_TOP } from './painted'
 import { ESSAY_SLUG, isEssayAlias, postPath } from './posts'
 import { RootBoundary } from '../site/RootBoundary'
 import { replaceUrl } from '../site/safe-url'
@@ -15,5 +16,11 @@ import { initAnalytics } from '../site/analytics'
 // redirects them before this runs, a dev or preview server serves this page for them (vite.config.ts)
 if (isEssayAlias(location.pathname)) replaceUrl(postPath(ESSAY_SLUG) + location.search + location.hash, null)
 
-createRoot(document.getElementById('blog')!).render(<StrictMode><RootBoundary page="blog"><Blog /></RootBoundary></StrictMode>)
-initAnalytics()
+function mount() {
+  createRoot(document.getElementById('blog')!).render(<StrictMode><RootBoundary page="blog"><Blog /></RootBoundary></StrictMode>)
+  initAnalytics()
+}
+// a built post has its top in the HTML (#779): let the browser paint it, hero and all, before React spends the main
+// thread drawing the page over it
+if (document.querySelector(`.${POST_TOP}`)) void framePainted().then(mount)
+else mount()

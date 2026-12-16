@@ -81,6 +81,9 @@ export const postSearchTitle = (p: Pick<PostInfo, 'slug' | 'title'>): string => 
 export const heroImage = (slug: string): string => `/og/blog/${slug}-hero.png`
 export const socialImage = (slug: string): string => `/og/blog/${slug}-social.png`
 
+/** Reading time at about 220 words a minute (word counts from the build, scripts/site/blog-meta.ts). */
+export const readingMinutes = (words = 0): number => Math.max(1, Math.round(words / 220))
+
 /** The page path of a post, or of the index. */
 export const postPath = (slug?: string): string => (slug ? `/blog/${slug}/` : '/blog/')
 /** The essay's old addresses (`/essay`, `/essay/`, `/essay.html`): they open the essay's post. */

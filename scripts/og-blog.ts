@@ -2,7 +2,8 @@
  * Blog images: for every post and the blog index, a hero (`public/og/blog/<slug>-hero.png`, 1600×640, top of the
  * post) and a social card (`<slug>-social.png`, 1200×630, Open Graph and Twitter), plus `alt.json` (the alt text
  * the blog and `scripts/site/postbuild.ts` read). The hero is a PNG: the raster path has no WebP encoder (Node
- * built-ins only), and with adaptive row filters dot art stays small (under 40 kB each).
+ * built-ins only), and with a palette dot art stays small (5 to 11 kB each, `png` below), small enough for
+ * `scripts/site/post-top-html.ts` to put a post's hero in the page's HTML (#779).
  *
  *   pnpm og:blog                     → every image + alt.json
  *   npx tsx scripts/og-blog.ts living-matter --out .snapshots/og-blog   → one post, elsewhere
@@ -405,11 +406,41 @@ export function blogImage(slug: string, f: Frame): Raster {
   return out
 }
 
-/** PNG with per-row adaptive filters (smaller than the plain encoder for dot art), deflate level 9: deterministic. */
+const pngChunk = (type: string, data: Buffer) => {
+  const td = Buffer.concat([Buffer.from(type), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4)
+  len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(td))
+  return Buffer.concat([len, td, crc])
+}
+/** A whole PNG from its colour type (2 RGB, 3 palette), its filtered rows and, for type 3, its palette. */
+function pngFile(w: number, h: number, type: 2 | 3, raw: Buffer, palette?: Buffer): Buffer {
+  const hdr = Buffer.alloc(13); hdr.writeUInt32BE(w, 0); hdr.writeUInt32BE(h, 4); hdr.set([8, type, 0, 0, 0], 8)
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', hdr), ...(palette ? [pngChunk('PLTE', palette)] : []),
+    pngChunk('IDAT', deflateSync(raw, { level: 9, memLevel: 9 })), pngChunk('IEND', Buffer.alloc(0))])
+}
+
+/**
+ * The raster as a PNG, deterministic. Dot art has few colours (a hero has 21 to 42: five dot sizes, their edges and
+ * the accent), so up to 256 colours go into a palette, one byte a pixel: the same pixels in about a third of the RGB
+ * file (#779). With more colours it is RGB with per-row adaptive filters.
+ */
 export function png(r: Raster): Buffer {
-  const { w, h } = r, stride = w * 3, px = new Uint8Array(stride * h)
+  const { w, h } = r, px = new Uint8Array(w * h * 3)
   for (let i = 0; i < px.length; i++) px[i] = Math.max(0, Math.min(255, Math.round(r.data[i])))
-  const raw = Buffer.alloc((stride + 1) * h), rows = [0, 1, 2, 3, 4].map(() => new Uint8Array(stride))
+  return pngIndexed(px, w, h) ?? pngRgb(px, w, h)
+}
+
+/** The palette form (most used colour first, rows unfiltered), or undefined past 256 colours. */
+function pngIndexed(px: Uint8Array, w: number, h: number): Buffer | undefined {
+  const count = new Map<number, number>(), at = (i: number) => (px[i * 3] << 16) | (px[i * 3 + 1] << 8) | px[i * 3 + 2]
+  for (let i = 0; i < w * h; i++) { const c = at(i); count.set(c, (count.get(c) ?? 0) + 1); if (count.size > 256) return undefined }
+  const colors = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([c]) => c), index = new Map(colors.map((c, i) => [c, i]))
+  const raw = Buffer.alloc((w + 1) * h) // each row starts with filter byte 0
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw[y * (w + 1) + 1 + x] = index.get(at(y * w + x))!
+  return pngFile(w, h, 3, raw, Buffer.from(colors.flatMap(c => [c >> 16, (c >> 8) & 255, c & 255])))
+}
+
+function pngRgb(px: Uint8Array, w: number, h: number): Buffer {
+  const stride = w * 3, raw = Buffer.alloc((stride + 1) * h), rows = [0, 1, 2, 3, 4].map(() => new Uint8Array(stride))
   const paeth = (a: number, b: number, c: number) => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c }
   for (let y = 0; y < h; y++) {
     let best = 0, bestSum = Infinity
@@ -424,13 +455,7 @@ export function png(r: Raster): Buffer {
     }
     raw[y * (stride + 1)] = best; raw.set(rows[best], y * (stride + 1) + 1)
   }
-  const chunk = (type: string, data: Buffer) => {
-    const td = Buffer.concat([Buffer.from(type), data]), len = Buffer.alloc(4), crc = Buffer.alloc(4)
-    len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(td))
-    return Buffer.concat([len, td, crc])
-  }
-  const hdr = Buffer.alloc(13); hdr.writeUInt32BE(w, 0); hdr.writeUInt32BE(h, 4); hdr.set([8, 2, 0, 0, 0], 8)
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
+  return pngFile(w, h, 2, raw)
 }
 
 if (/[\\/]scripts[\\/]og-blog\.ts$/.test(process.argv[1] ?? '')) {
