@@ -651,3 +651,5 @@ Code ported into the engine, by article. What each port covers, and the credits 
 - [Soft shadows](https://iquilezles.org/articles/rmshadows/)
 - [Better fog](https://iquilezles.org/articles/fog/)
 - [Outdoors lighting](https://iquilezles.org/articles/outdoorslighting/)
+
+A stray line for #787.
