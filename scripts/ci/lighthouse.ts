@@ -196,15 +196,17 @@ const slugOf = (route: string, form: string) => `${route.replace(/[^\w]+/g, '-')
 // one job of a live sweep (scripts/ci/lighthouse-sweep.ts): performance only, and a report kept only for a page still over a limit
 if (SWEEP) {
   const tmp = join(out, '_run.json'), reports = new Map<string, Report[]>()
-  let speed: number | undefined // this runner's benchmark, from the first report
+  const benchmarks: number[] = [] // how fast this runner is, read by every report
   const measure = async (route: string) => {
-    const r = await audit(route, 'mobile', tmp, ['--only-categories=performance', '--skip-audits=bf-cache', '--disable-full-page-screenshot', `--throttling.cpuSlowdownMultiplier=${slowdownFor(speed)}`])
-    speed ??= r?.environment?.benchmarkIndex
+    const r = await audit(route, 'mobile', tmp, ['--only-categories=performance', '--skip-audits=bf-cache', '--disable-full-page-screenshot', `--throttling.cpuSlowdownMultiplier=${slowdownFor(benchmarks)}`])
+    if (r?.environment?.benchmarkIndex) benchmarks.push(r.environment.benchmarkIndex)
     return r
   }
   const started = performance.now()
   await measure('/')
-  console.log(`warm-up: / in ${((performance.now() - started) / 1000).toFixed(0)} s, not reported; runner benchmark ${speed ?? 'unknown'}, CPU slowdown ${slowdownFor(speed)}x`)
+  const cold = benchmarks.splice(0)[0]
+  await measure('/')
+  console.log(`warm-up: / twice in ${((performance.now() - started) / 1000).toFixed(0)} s, not reported; runner benchmark ${cold ?? '-'} cold, ${benchmarks[0] ?? '-'} warm`)
   const { rows, missed } = await sweepJob({
     routes: pairs.map(p => p.route), outOfTime,
     audit: async route => {
@@ -222,7 +224,7 @@ if (SWEEP) {
   rmSync(tmp, { force: true })
   for (const p of rankSlow(rows)) writeFileSync(join(out, `${slugOf(p.route, 'mobile')}.json`), JSON.stringify(reports.get(p.route)![typicalRun(rows.find(r => r.route === p.route)!.runs)]))
   if (missed.length) console.log(`::warning title=live sweep::the time limit came before ${missed.length} of ${pairs.length} pages${label}`)
-  console.log(`${rows.length} of ${pairs.length} pages in ${(performance.now() / 1000).toFixed(0)} s${missed.length ? `; not reached: ${missed.join(', ')}` : ''}`)
+  console.log(`${rows.length} of ${pairs.length} pages in ${(performance.now() / 1000).toFixed(0)} s, CPU slowdown ${slowdownFor(benchmarks)}x (benchmark ${Math.round(Math.min(...benchmarks))} to ${Math.round(Math.max(...benchmarks))})${missed.length ? `; not reached: ${missed.join(', ')}` : ''}`)
   process.exit(0)
 }
 

@@ -42,7 +42,7 @@ export async function lighthouseSweepChecks(assert: Assert) {
   assert('sweep: the sitemap gives paths on this site, once each', same(sitemapRoutes(`<urlset><url><loc>${BASE}</loc></url><url><loc>
     ${BASE}pond/</loc></url><url><loc>${BASE}pond/</loc></url><url><loc>https://other.com/x</loc></url></urlset>`, BASE), ['/', '/pond/']))
 
-  assert('sweep: a faster runner is slowed more, an unknown one gets Lighthouse\'s own 4x', slowdownFor(3000) === 4 && slowdownFor(4200) === 5.6 && slowdownFor(2500) === 3.33 && slowdownFor(undefined) === 4 && slowdownFor(90000) === 8)
+  assert('sweep: a faster runner is slowed more, an unknown one gets Lighthouse\'s own 4x', slowdownFor([3000]) === 4 && slowdownFor([4200, 900, 4200]) === 5.6 && slowdownFor([2500]) === 3.33 && slowdownFor([]) === 4 && slowdownFor([90000]) === 8)
 
   // one job
   const fine = read(700), slow = read(4000), noisy = [read(3509), read(1370), read(1400)]
