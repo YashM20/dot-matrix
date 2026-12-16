@@ -33,6 +33,7 @@ const hrefOf = (view: View, mode: Mode, board: string, all: boolean) => urlForVi
  * only tab stop, and Space picks like Enter (a link alone answers Enter only). A plain click opens the view in place.
  */
 function Tabs({ label, items, value, onPick, className, href }: { label: string; items: readonly View[]; value: View; onPick: (t: View) => void; className: string; href: (t: View) => string }) {
+  'use no memo' // first-load bytes: it renders on its own state and a move, and builds a few links (#785)
   const onRove = useRoving({ items: '[role=tab]', pick: true })
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === ' ' && (e.target as HTMLElement).getAttribute('role') === 'tab') { e.preventDefault(); (e.target as HTMLElement).click() } else onRove(e)
@@ -72,6 +73,7 @@ const placeTitle = (view: View, all: boolean, board: string, category?: string) 
 
 interface TopBarProps { view: View; mode: Mode; all: boolean; board: string; category?: string; onView: (v: View) => void; onBoards: () => void }
 export function TopBar({ view, mode, all, board, category, onView, onBoards }: TopBarProps) {
+  'use no memo'
   const views = useViews(), lab = useFlag('lab'), title = placeTitle(view, all, board, category)
   return <header className="topbar">
     {/* the start: the brand, and LIVE DATA (red means live: only while a board streams real data) beside it, so the end
@@ -108,6 +110,7 @@ export function TopBar({ view, mode, all, board, category, onView, onBoards }: T
  * ALL, so `all` defaults to true there). The views are links to their URLs (`hrefOf`, #540), opened in place.
  */
 export function TabBar({ view, mode, board, all = true, onView, onBoards }: { view?: View; mode: Mode; board: string; all?: boolean; onView: (v: View) => void; onBoards?: () => void }) {
+  'use no memo'
   const busy = useXR(s => s.global || s.on.size > 0 || s.frozen), views = useViews()
   const pick = (v: View) => {
     if (v !== view) { window.scrollTo(0, 0); return onView(v) }

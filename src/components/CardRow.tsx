@@ -22,7 +22,7 @@ import { CopiedIcon, LinkIcon, MoreIcon, OpenIcon } from './icons'
 import { CardTagMark } from './CardTag'
 import { TAG_TEXT } from '../widgets/fresh'
 import { useCardTag } from './useCardTag'
-import './CardRow.css'
+// styles: ./CardRow.css, imported by src/App.tsx so it stays in the page's one stylesheet while this code is lazy (#785)
 
 export interface CardRowProps {
   /** The card's id (its slug). */

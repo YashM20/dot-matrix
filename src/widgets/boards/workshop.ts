@@ -5,7 +5,7 @@
  * the kintsugi plate keep their tap worlds on the main thread: the sampling worker's build resolves them to stubs
  * (vite.config.ts `mainThreadOnly`).
  *
- * The owner kept these four of fifteen on Nov 16 (#221); the other eleven are in `removedCards` (manifest.ts).
+ * The owner kept these four of fifteen on Nov 16 (#221); the other eleven are in `removedCards` (removed.ts).
  * Rules (M §1): material from relief and one light, never hue; one red, on a live part
  * only (the freezing cells, the grains sticking now, the seam filling, the moving crease).
  */

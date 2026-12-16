@@ -7,7 +7,8 @@
 import { boardIds, boardLabel, boardManifest, nextBoard } from '../../src/widgets/manifest'
 import { categories, categoryById, categoryOf } from '../../src/widgets/categories'
 import { boardBlurbs, conceptCredit } from '../../src/widgets/blurbs'
-import { ABOUT_META, ABOUT_PATH, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
+import { ABOUT_META, SITE_DESCRIPTION, SITE_NAME } from '../../src/site/meta'
+import { ABOUT_PATH } from '../../src/site/paths'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { releases } from '../../src/changelog'
 import { BLOG, ESSAY_SLUG, groupedPosts, nextRead, POSTS, postPath, type PostInfo } from '../../src/blog/posts'
@@ -71,7 +72,7 @@ export function introHtml(id: string): string {
     + (post ? ` · Read: <a href="${postPath(post.slug)}">${esc(post.title)}</a>` : '') + '</p>'
 }
 
-/** The end of a board page (`NextBoard`, src/components/BoardPicker.tsx): the essay, and the next board in its group. */
+/** The end of a board page (`NextBoard`, src/components/NextBoard.tsx): the essay, and the next board in its group. */
 export const nextBoardHtml = (id: string) => `<p>How it works: <a href="${postPath(ESSAY_SLUG)}">${esc(POSTS.find(p => p.slug === ESSAY_SLUG)?.title ?? 'The essay')}</a> · Next board: ${boardLink(nextBoard(id))}</p>`
 
 /** A board page: the breadcrumb through its category (#724), its title, its blurb, its intro, a link to every card's

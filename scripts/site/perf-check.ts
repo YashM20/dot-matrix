@@ -23,7 +23,7 @@ import { sourceRegex } from '../lib/vercel-source'
 import { boardChunks } from '../lib/board-chunks'
 import { STATIC_CLASS } from './seo-html'
 import { checkSpeculation } from './speculation'
-import { BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
+import { BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 import { categories } from '../../src/widgets/categories'
 
 const argv = process.argv.slice(2)
@@ -142,8 +142,8 @@ else {
   const lead = leadBoards(), home = readFileSync(join(DIST, 'index.html'), 'utf8')
   const homeDiff = diff(home, [BROWSE_MODULE, ...lead.map(id => mods.get(id) ?? id)])
   assert(`perf: / preloads ALL's chunk and its first row's boards (${lead.join(', ')}), and nothing more`, lead.length > 0 && !homeDiff, homeDiff)
-  const badBoards = [...mods].map(([id, mod]) => [id, diff(readFileSync(join(DIST, id, 'index.html'), 'utf8'), [mod])]).filter(([, d]) => d)
-  assert('perf: each board page preloads its own chunk, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
+  const badBoards = [...mods].map(([id, mod]) => [id, diff(readFileSync(join(DIST, id, 'index.html'), 'utf8'), [BOARD_VIEW_MODULE, mod])]).filter(([, d]) => d)
+  assert('perf: each board page preloads the board view and its own chunk, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
   const badCategories = categories.map(c => [c.id, diff(readFileSync(join(DIST, c.id, 'index.html'), 'utf8'), [CATEGORY_MODULE, mods.get(c.boards[0]) ?? c.boards[0]])]).filter(([, d]) => d)
   assert('perf: each category page preloads its own chunk and its first board\'s, and nothing more (#724)', !badCategories.length, badCategories.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; '))
   // a widget page (#540): the card page's chunk and its board's closure; the board chunk the graph names must be one the

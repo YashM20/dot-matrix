@@ -1,4 +1,4 @@
-import { lazy, Suspense, use, useCallback, useEffect, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, use, useCallback, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { DotWidget } from './DotWidget'
 import { CardRow } from './CardRow'
 import { widgetPath } from '../site/routes'
@@ -12,6 +12,9 @@ import { duration } from '../engine/motion'
 import type { DotCanvasProps } from './DotCanvas'
 import { pick, useLiveData } from '../data/useLiveData'
 import { useBlurbs } from './useBlurbs'
+import { useMinuteTick } from '../hooks/useMinuteTick'
+import { VIEW_EXIT_MS } from './boardChunk'
+import { NextBoard } from './NextBoard'
 import { LoadBoundary, LoadFailed } from './LoadBoundary'
 
 // sound (C5) is its own chunk: only the instrument / scope boards fetch the audio engine
@@ -28,8 +31,6 @@ const HiveStart = lazy(() => loadHive().then(m => ({ default: m.HiveStart })))
 const loadIntro = () => import('./BoardIntro')
 const BoardIntro = lazy(() => loadIntro().then(m => ({ default: m.BoardIntro })))
 
-/** Total exit window for a view of cards: the last card on the diagonal finishes by then. */
-export const VIEW_EXIT_MS = 420
 const CARD_EXIT_MS = 220
 
 /**
@@ -46,18 +47,6 @@ export function cardMotion(i: number, columns: number, count: number, leaving: b
   }
 }
 
-/** Minute counter aligned to the wall clock, so clock cards flip exactly on :00. */
-export function useMinuteTick(): number {
-  const [tick, setTick] = useState(0)
-  useEffect(() => {
-    let timer = 0
-    const arm = () => { timer = window.setTimeout(() => { setTick(t => t + 1); arm() }, 60_000 - (Date.now() % 60_000)) }
-    arm()
-    return () => clearTimeout(timer)
-  }, [])
-  return tick
-}
-
 /** Initial board store: each shared key takes the first card default that defines it. */
 function seedShared(board: BoardDef): ControlPatch {
   const out: ControlPatch = {}
@@ -69,10 +58,18 @@ function seedShared(board: BoardDef): ControlPatch {
 }
 
 /**
+ * A board's page as the app shows it: the board on screen (`id`, which trails `board` during the exit swap), then the
+ * way to the next one. The root of the board view's own chunk (#785), loaded by ./boardChunk.ts through ./BoardView.tsx.
+ */
+export function BoardPage({ id, board, leaving, onPick }: { id: string; board: string; leaving: boolean; onPick: (id: string) => void }) {
+  return <><Board key={id} id={id} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>
+}
+
+/**
  * A board by id: its chunk loads on first open (`widgets/manifest`); the title holds the place meanwhile. `onPick` opens
  * another board in place (the intro's related board link).
  */
-export function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean; onPick?: (id: string) => void }) {
+function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean; onPick?: (id: string) => void }) {
   if (AUDIO_BOARDS.has(id)) void loadAudio() // fetched alongside the board chunk, not after it
   if (id === 'levels') void loadHive()
   void loadIntro()

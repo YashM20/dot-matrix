@@ -31,6 +31,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { SIZE_MODULES, type ModuleReport } from './size-modules'
+import { releases } from '../../src/changelog'
+import { compareVersions, tagSince } from '../../src/widgets/fresh'
+import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 
 const BUDGET_KB = 150
 const args = process.argv.slice(2)
@@ -135,11 +138,22 @@ if (!board) for (const [mark, what] of [[/uniform vec4 uPalette/, 'the WebGL dot
 }
 // modules that load with the card or tool that needs them (#539), named from the module report (it lists only modules
 // with code left after tree-shaking): one of them in first load means a value import crept back
-const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/site/card-kind.ts', 'src/site/widget-meta.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts']
+const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/site/card-kind.ts', 'src/site/widget-meta.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts',
+  // #785: the board view and the card it draws, the words of the page meta, the retired cards
+  'src/components/Board.tsx', 'src/components/NextBoard.tsx', 'src/components/DotWidget.tsx', 'src/components/CardRow.tsx', 'src/components/DotName.tsx',
+  'src/site/meta.ts', 'src/site/place-meta.ts', 'src/widgets/categoryText.ts', 'src/widgets/removed.ts']
 if (!board && report) for (const mod of LAZY_ONLY) {
   const hits = m.files.filter(({ f }) => report[f]?.[mod]).map(x => x.f)
   if (hits.length) { console.error(`${mod} is in first load (${hits.join(', ')})`); if (check) failed = true }
 }
+// the editor's list of files to preload (#785): it imports every board, so a chunk that `import()`s it names some 90 hashed
+// files, which barely compress. Only its own door may (src/components/editor/open.ts)
+const editorIn = board ? [] : m.files.filter(({ f }) => /[/"`]Editor-[\w-]{8}\.(js|css)/.test(m.read(f))).map(x => x.f)
+if (editorIn.length) { console.error(`first load names the editor's chunk and the files it preloads (${editorIn.join(', ')}): import src/components/editor/open.ts instead`); if (check) failed = true }
+// the card tags' expired releases (#785): the build leaves them out (vite.config.ts `freshData`), wherever the tags ship
+const since = tagSince(releases.map(r => r.version)), old = [...new Set([...Object.keys(ADDED), ...Object.keys(UPDATED)])].filter(v => compareVersions(v, since) < 0)
+const stale = old.length ? readdirSync(join(dist, 'assets')).filter(f => f.endsWith('.js') && new RegExp(`["'\`](${old.join('|').replaceAll('.', '\\.')})["'\`]:\\[`).test(m.read(f))) : []
+if (stale.length) { console.error(`card tags of releases before ${since} are in the build (${stale.join(', ')}): they can't show any more`); if (check) failed = true }
 // dev-only code (#524): the input latency probe (src/hooks/latencyProbe.ts) by its window global or by `resolveMarks` as
 // minified (`m.length=0,m.push(...k.slice(-64))`). Read in the shipped chunks: the module report above lists modules by
 // their code before minification, so it still names this one after the minifier dropped all of it

@@ -5,7 +5,7 @@
  *  - `/` (ALL) needs the grid's chunk and the chunks of the boards its first row draws (`STILL_LEAD`,
  *    src/components/browse/data.ts, and the day's pool `LEAD_POOL`, ./order.ts, #689): those cards mount at load on
  *    every screen size;
- *  - `/<board>/` needs that board's chunk;
+ *  - `/<board>/` needs the board view's chunk (#785) and that board's;
  *  - `/<category>/` needs the category page's chunk and its first board's (#724);
  *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540).
  * Each root brings the chunks it imports statically, minus what the entry already loads (Vite preloads those itself).
@@ -40,6 +40,8 @@ export function boardModules(manifest = readFileSync('src/widgets/manifest.ts', 
 
 /** ALL's own chunk: the root of the `/` page's hints, with the boards of its first row. */
 export const BROWSE_MODULE = 'src/components/browse/Browse'
+/** The board view's own chunk (BoardPage, loaded by src/components/boardChunk.ts): a board page's hints are it and the board (#785). */
+export const BOARD_VIEW_MODULE = 'src/components/Board'
 /** A category page's own chunk (#724): a category page's hints are it and its first board. */
 export const CATEGORY_MODULE = 'src/components/browse/Category'
 /** The card page's own chunk (WidgetPage, loaded by src/components/widget/chunk.ts): a widget page's hints are it and the card's board (#540). */

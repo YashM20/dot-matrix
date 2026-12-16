@@ -6,8 +6,8 @@
  * program keeps `&p=`, a frame or document link `&d=`), ABOUT is `/about/`. Old links (`?about` among them) resolve
  * through `TAB_ALIASES`, `?board=`, `boardAliases`, a bare `?p=`, and `/browse/` (ALL; its old `?in=<board>` opens that board).
  */
-import { boardIds, removedCardBoard, resolveBoardId } from '../widgets/manifest'
-import { ABOUT_PATH, boardFromPath, categoryFromPath, pageMeta } from './meta'
+import { boardIds, resolveBoardId } from '../widgets/manifest'
+import { ABOUT_PATH, boardFromPath, boardPath, categoryFromPath } from './paths'
 import { categoryById } from '../widgets/categories'
 import { widgetRoute, type WidgetRoute } from './routes'
 import { flag } from './flags'
@@ -51,8 +51,10 @@ export const placeOpen = (p: Place): boolean => (p !== 'MAKE' && !isMode(p)) || 
 export const placeView = (p: Place, mode: Mode = 'TUNE'): { view: View; mode: Mode } => isMode(p) ? { view: 'MAKE', mode: p } : { view: p, mode }
 
 /** The view a URL names (first render, Back / Forward). `card` = the one-card page, `essay` / `legal` = redirect to
- * that static page (`/privacy`, `/terms`: vercel.json rewrites them, this catches any server that falls back to the SPA). */
-export function viewFromUrl(search: string, pathname: string, mode: Mode = 'TUNE'): ViewState {
+ * that static page (`/privacy`, `/terms`: vercel.json rewrites them, this catches any server that falls back to the SPA).
+ * `retiredBoard`: the board a retired card lived on (`removedCardBoard`, src/widgets/removed.ts). App passes it once that
+ * list has loaded; without it a retired card's link names a widget page. */
+export function viewFromUrl(search: string, pathname: string, mode: Mode = 'TUNE', retiredBoard?: (key: string) => string | undefined): ViewState {
   const q = new URLSearchParams(search), tab = (q.get('tab') ?? '').toLowerCase(), b = resolveBoardId(q.get('board') ?? '')
   const make = (q.get('make') ?? '').toUpperCase(), legal = /^\/(privacy|terms)\/?$/.exec(pathname)?.[1] as ViewState['legal']
   // ABOUT is `/about/`; `/about` and the older `?about` open it too (vercel.json redirects both to `/about/`)
@@ -62,7 +64,7 @@ export function viewFromUrl(search: string, pathname: string, mode: Mode = 'TUNE
   const inBoard = resolveBoardId((q.get('in') ?? '').trim().toLowerCase()), filtered = boardIds.includes(inBoard) ? inBoard : undefined
   // a widget page needs a widget-shaped path or ?card=; a MAKE / ABOUT link that also carries ?card= opens that view.
   // A retired card's link (#364) opens the board it lived on instead.
-  const route = place === 'EXPLORE' ? widgetRoute(pathname, search) : undefined, retired = route && !route.scope ? removedCardBoard(route.key) : undefined
+  const route = place === 'EXPLORE' ? widgetRoute(pathname, search) : undefined, retired = route && !route.scope ? retiredBoard?.(route.key) : undefined
   const widget = retired ? undefined : route
   const named = retired ?? (boardIds.includes(b) ? b : tab === 'gallery' ? GALLERY_BOARD : filtered ?? (browse || ALL_NAMES.includes(tab) ? undefined : boardFromPath(pathname)))
   // a category's page (#724): its path names no board, so `board` is the category's first
@@ -101,8 +103,8 @@ export function urlForView(v: Pick<ViewState, 'view' | 'mode' | 'board' | 'all' 
   // except the first board's off a board path, which stays `/`. Any other path (a widget page's, `/browse/`, an unknown
   // `/nope/`) is written back as `/`.
   const home = /^\/(index\.html)?$/.test(pathname) ? pathname : '/'
-  const path = v.view === 'EXPLORE' ? (all ? home : v.category ? `/${v.category}/` : pageMeta(v.board).path)
-    : v.board === boardIds[0] && boardFromPath(pathname) === undefined ? home : pageMeta(v.board).path
+  const path = v.view === 'EXPLORE' ? (all ? home : v.category ? `/${v.category}/` : boardPath(v.board))
+    : v.board === boardIds[0] && boardFromPath(pathname) === undefined ? home : boardPath(v.board)
   return path + (query ? `?${query}` : '')
 }
 
