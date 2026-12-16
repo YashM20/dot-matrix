@@ -14,7 +14,7 @@ import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
 import { BLOG, groupedPosts, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, readingMinutes, type PostInfo } from './posts'
-import type { PostBody } from './load'
+import { loadBody, type PostBody } from './load'
 import { Hero, PostTop, type HeroImage } from './PostTop'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
@@ -50,15 +50,14 @@ function MorePosts({ current }: { current: PostInfo }) {
   )
 }
 
-/** What the entry (`./main.tsx`) hands the page: the built top's hero, the post's body, and `load` to ask for it again. */
-export interface Built { hero?: string; body?: PostBody; load: () => Promise<PostBody | undefined> }
+/** What `./app.tsx` hands the page: the built top's hero and the post's body, undefined when it failed to load. */
+export interface Built { hero?: string; body?: PostBody }
 
-/** The body asked for again, after the entry's fetch failed (the same promise every render, so `use()` can suspend on it). */
-let again: Promise<PostBody | undefined> | undefined
-const retry = (load: Built['load']) => again ??= load()
-function Body({ built, post, top }: { built: Built; post: PostInfo; top: ReactNode }) {
-  const body = built.body ?? use(retry(built.load))
-  if (!body) return null
+/** The body asked for again after it failed once (the same promise every render, so `use()` can suspend on it). */
+let again: Promise<PostBody> | undefined
+const retry = (slug: string) => again ??= loadBody(slug)
+function Body({ body: loaded, post, top }: { body?: PostBody; post: PostInfo; top: ReactNode }) {
+  const body = loaded ?? use(retry(post.slug))
   return 'Doc' in body ? <body.Doc post={post} blocks={body.blocks} top={top} /> : <body.Essay nav={top} />
 }
 
@@ -85,13 +84,13 @@ function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode 
   )
 }
 
-function PostPage({ post, built }: { post: PostInfo; built: Built }) {
-  const top = <PostTop post={post} words={meta.words[post.slug]} hero={heroOf(post.slug, built.hero)} />
+function PostPage({ post, hero, body }: { post: PostInfo } & Built) {
+  const top = <PostTop post={post} words={meta.words[post.slug]} hero={heroOf(post.slug, hero)} />
   // while a body that failed once loads again: the post's top, and on the essay its title's box and lede too (the largest text on a phone)
   const wait = <div className="post-wait" aria-busy="true" />
   return (
     <Shell kind="post">
-      <Suspense fallback={post.kind === 'essay' ? <EssayHead top={top} art={false}>{wait}</EssayHead> : <header className="hero">{top}{wait}</header>}><Body built={built} post={post} top={top} /></Suspense>
+      <Suspense fallback={post.kind === 'essay' ? <EssayHead top={top} art={false}>{wait}</EssayHead> : <header className="hero">{top}{wait}</header>}><Body body={body} post={post} top={top} /></Suspense>
       {post.boards?.length ? <Suspense fallback={null}><PostBoards post={post} /></Suspense> : null}
       <NextRead current={post} />
       <MorePosts current={post} />
@@ -164,8 +163,8 @@ function BlogIndex() {
   )
 }
 
-export function Blog({ built }: { built: Built }) {
+export function Blog(built: Built) {
   const post = postFromPath(location.pathname)
   useEffect(() => { document.title = post ? postSearchTitle(post) : BLOG.title }, [post])
-  return post ? <PostPage post={post} built={built} /> : <BlogIndex />
+  return post ? <PostPage post={post} {...built} /> : <BlogIndex />
 }

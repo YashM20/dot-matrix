@@ -20,6 +20,13 @@ export function builtTopPainted(ms = 300): Promise<void> {
 /** The hero's source in a built top, for the page to draw the same one and fetch nothing; undefined without a built top. */
 export const builtHero = (): string | undefined => document.querySelector(`.${POST_TOP} .post-hero`)?.getAttribute('src') ?? undefined
 
+/** Starts fetching the chunks of the post's body, which the built top names (scripts/site/post-top-html.ts), beside the page's own (#803). */
+export function preloadBody() {
+  for (const file of document.querySelector<HTMLElement>(`.${POST_TOP}`)?.dataset.chunks?.split(' ') ?? []) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', crossOrigin: '', href: `/assets/${file}` }))
+  }
+}
+
 /** Resolves once the frame now due has painted: two animation frames, or `ms` in a tab that draws no frames. */
 const framePainted = (ms = 300): Promise<void> => new Promise<void>(done => {
   requestAnimationFrame(() => requestAnimationFrame(() => done()))

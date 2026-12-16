@@ -26,6 +26,7 @@ import { STATIC_CLASS } from './seo-html'
 import { checkSpeculation } from './speculation'
 import { BLOG_MODULE, BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 import { categories } from '../../src/widgets/categories'
+import { ALL_POSTS } from '../../src/blog/posts'
 import { IR_START } from '../../src/essay/figures/IrFrame'
 
 const argv = process.argv.slice(2)
@@ -159,9 +160,16 @@ else {
   const badPosts = postPages.flatMap(p => {
     const html = readFileSync(p, 'utf8'), files = [...new Set([...loadedBy(html), ...modulePreloads(html)])]
     const bytes = files.reduce((n, f) => n + gzipSync(readFileSync(join(assets, f))).length, 0), app = graph.modules[BLOG_MODULE]
-    return files.length && app && !files.includes(app) && bytes <= ENTRY_MAX ? [] : [`${rel(p)}: ${(bytes / 1024).toFixed(1)} kB in ${files.join(', ')}`]
+    // what the entry then preloads beside the page: the body's chunks, all of them and nothing else
+    const post = ALL_POSTS.find(x => x.slug === rel(p).split('/')[1])!, page = closure(imports, [app], loadedBy(html))
+    const body = closure(imports, (post.kind === 'essay' ? ['src/essay/Essay'] : ['src/blog/Doc', `docs/blog/${post.slug}`]).map(r => graph.modules[r] ?? `(no chunk for ${r})`), new Set([...loadedBy(html), ...page]))
+    const named = / data-chunks="([^"]*)"/.exec(html)?.[1].split(' ') ?? []
+    return [
+      !(files.length && app && !files.includes(app) && bytes <= ENTRY_MAX) && `${rel(p)}: ${(bytes / 1024).toFixed(1)} kB in ${files.join(', ')}`,
+      named.slice().sort().join() !== body.slice().sort().join() && `${rel(p)}: names ${named.join(', ') || 'none'}; its body needs ${body.join(', ')}`,
+    ].filter((x): x is string => !!x)
   })
-  assert(`perf: a post's HTML starts under ${ENTRY_MAX / 1024} kB gz of script, the rest waits for its hero (#803)`, postPages.length > 0 && !badPosts.length, badPosts.slice(0, 2).join('; '))
+  assert(`perf: a post's HTML starts under ${ENTRY_MAX / 1024} kB gz of script, and names its body's chunks for after its hero (#803)`, postPages.length > 0 && !badPosts.length, badPosts.slice(0, 2).join('; '))
   const blogDiff = diff(readFileSync(join(DIST, 'blog', 'index.html'), 'utf8'), [BLOG_MODULE])
   assert('perf: the blog index preloads the blog\'s page, and nothing more (#803)', !blogDiff, blogDiff)
   // a widget page (#540): the card page's chunk and its board's closure; the board chunk the graph names must be one the

@@ -37,17 +37,17 @@ const h = React.createElement
 export const postTopHead = `<noscript><style>.${POST_TOP}{display:none!important}</style></noscript>`
 
 /** A post that opens on a Field IR figure: its title's box and the figure's frame with the program in it, as src/blog/Doc.tsx lays them out; null for the others. */
-function opening(post: PostInfo) {
-  if (post.kind !== 'md') return null
-  const [title, first] = parse(readFileSync(join('docs', 'blog', `${post.slug}.md`), 'utf8'))
+function opening(md: string) {
+  const [title, first] = parse(md)
   if (title?.t !== 'h' || first?.t !== 'visual' || first.what !== 'ir') return null
   return h(React.Fragment, null,
     h(DotTitle, { text: title.text, level: 1, max: 14, smooth: true, art: false }),
     h('figure', { className: 'fig' }, h('div', { className: 'fig-body' }, figureWait(first.what))))
 }
 
-/** The same boxes as `Shell` and `PostPage` in src/blog/Blog.tsx; '' for a post with no hero. */
-export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts): string {
+/** The same boxes as `Shell` and `PostPage` in src/blog/Blog.tsx; '' for a post with no hero.
+ * `md`: a markdown post's source; `chunks`: its body's chunks, which the entry preloads once this is on screen (`postChunks`, ./preload.ts). */
+export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts, md?: string, chunks: readonly string[] = []): string {
   const facts = heroes[post.slug]
   if (!facts) return ''
   const hero = { ...facts, src: `data:image/png;base64,${readFileSync(join('public', heroImage(post.slug))).toString('base64')}` }
@@ -56,8 +56,8 @@ export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts): strin
   // the largest part carries the mark main.tsx waits on (src/site/shown.ts): the essay's lede, or the hero
   const marked = (html: string) => (post.kind === 'essay' ? html.replace('<p class="lede"', `$& elementtiming="${POST_TOP}"`) : html.replace(/(<img class="post-hero"[^>]*?)(\/?>)/, `$1 elementtiming="${POST_TOP}"$2`))
   return marked(renderToStaticMarkup(
-    h('div', { className: `essay post ${POST_TOP}` },
+    h('div', { className: `essay post ${POST_TOP}`, 'data-chunks': chunks.join(' ') || undefined },
       h(SkipLink), h(SiteBar, { here: 'post', end: h(BarTheme) }),
-      h('main', { id: 'main', tabIndex: -1 }, post.kind === 'essay' ? h(EssayHead, { top, art: false }, wait) : h('header', { className: 'hero' }, top, opening(post), wait))),
+      h('main', { id: 'main', tabIndex: -1 }, post.kind === 'essay' ? h(EssayHead, { top, art: false }, wait) : h('header', { className: 'hero' }, top, md === undefined ? null : opening(md), wait))),
   ).replace(/<h1( class="dot-title[^>]*>[\s\S]*?)<\/h1>/, '<div$1</div>'))
 }

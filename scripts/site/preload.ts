@@ -49,6 +49,11 @@ export const CATEGORY_MODULE = 'src/components/browse/Category'
 export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
 /** The blog's page behind its small entry (#803): the index's hints. A post has none: its scripts wait for its built top (src/blog/main.tsx). */
 export const BLOG_MODULE = 'src/blog/app'
+/** The chunks a post's body needs beyond the blog's page (#803): its module, the essay's or the markdown posts' (src/blog/load.ts), and its text. */
+export function postChunks(g: ChunkGraph, entry: string, post: { slug: string; kind: 'essay' | 'md' }): string[] {
+  const page = pageHints(g, entry, [BLOG_MODULE]).js
+  return pageHints(g, entry, post.kind === 'essay' ? ['src/essay/Essay'] : ['src/blog/Doc', `docs/blog/${post.slug}`]).js.filter(f => !page.includes(f))
+}
 /** The board a prebuilt widget page shows, from its `<meta name="dot480:widget" data-board>` (postbuild.ts). */
 export const widgetBoardOf = (html: string) => /<meta name="dot480:widget"[^>]*data-board="([\w-]+)"/.exec(html)?.[1]
 /** The boards ALL's first row draws: the fixed order's (`STILL_LEAD`) in order, then any other the day's pool uses. */

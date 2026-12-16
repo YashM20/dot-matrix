@@ -164,12 +164,12 @@ export function blogPostChecks(assert: Assert) {
   // a post's hero rides in its HTML (scripts/site/post-top-html.ts, #779), so it is a palette PNG (colour type 3) under 12 kB
   const heavy = ALL_POSTS.map(p => `public/og/blog/${p.slug}-hero.png`).filter(f => existsSync(f)).map(f => ({ f, b: readFileSync(f) })).filter(({ b }) => b[25] !== 3 || b.length > 12 * 1024)
   assert('blog: every hero is a palette PNG under 12 kB, as the built post carries it in its HTML (#779)', !heavy.length, heavy.map(({ f, b }) => `${f} (type ${b[25]}, ${b.length} bytes)`).join(', '))
-  // a post's top is on screen before its scripts start (#644, #803): the entry imports only its styles and two small modules
-  // without React, and asks for the page and the post's body together after that wait
+  // a post's top is on screen before its scripts start (#644, #803): the entry imports only its styles and one small module
+  // without React, and asks for the page and the post's body after that wait
   const page = readFileSync('src/blog/Blog.tsx', 'utf8'), entry = readFileSync('src/blog/main.tsx', 'utf8')
   const statics = [...entry.matchAll(/^import (?!type)(?:.* from )?'([^']+)'/gm)].map(m => m[1]).filter(f => !f.endsWith('.css'))
-  assert('blog: the entry fetches the page and the post\'s body together, once the built top is on screen (#803)',
-    statics.join() === './load,./painted' && /builtTopPainted\(\)\.then\(\(\) => Promise\.all\(\[import\('\.\/app'\), loadBody\(path\)/.test(entry) && !/^import (?!type)/m.test(readFileSync('src/blog/load.ts', 'utf8')), statics.join(', '))
+  assert('blog: the entry fetches the page and the post\'s body once the built top is on screen (#803)',
+    statics.join() === './painted' && entry.includes("builtTopPainted().then(() => { preloadBody(); return import('./app') })"), statics.join(', '))
   // a post's live card warms its simulation up in slices, as on the boards (#778, #803): living-matter's pond ran it in one task
   assert('blog: a post\'s card passes its preset\'s `prepare` to the canvas (#803)', /<DotCanvas [^>]*prepare=\{preset\.prepare\}/.test(readFileSync('src/essay/ui/Card.tsx', 'utf8')))
   assert('blog: the essay waits on its own head with the lede, and draws the same head (#644)',
