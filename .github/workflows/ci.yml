@@ -31,6 +31,7 @@ concurrency:
 jobs:
   # Resolves HEAD^{tree} and, on pushes to main, skips CI when a verified same-repo PR run of this workflow already
   # passed for the exact same tree and merge second parent (#562). Nightly schedules always run with no result-cache skip.
+  # On a PR it also looks up every gated job's pass marker (#787), so a job whose inputs already passed never starts.
   preflight:
     name: check tree
     if: ${{ github.event_name != 'schedule' || !github.event.repository.fork }}
@@ -41,16 +42,18 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      tree: ${{ steps.lookup.outputs.tree }}
       skip: ${{ steps.lookup.outputs.skip }}
       matched_run: ${{ steps.lookup.outputs.matched_run }}
-      reason: ${{ steps.lookup.outputs.reason }}
       force: ${{ steps.force.outputs.force }}
       force_reason: ${{ steps.force.outputs.force_reason }}
+      hits: ${{ steps.markers.outputs.hits }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/actions/check-tree-pass
+          sparse-checkout: |
+            /.github/actions/
+            /scripts/ci/
+            /package.json
           sparse-checkout-cone-mode: false
       - name: Check PR pass artifact
         id: lookup
@@ -84,11 +87,73 @@ jobs:
           echo "force_reason=$why" >> "$GITHUB_OUTPUT"
           echo "pass markers: force=$force${why:+ ($why)}"
 
-  # `pnpm check` is `pnpm check:static && pnpm verify`: the two halves run as parallel jobs
+      # `hits` names the jobs whose markers all exist, e.g. `,static,verify,`: their `if` below skips them without a
+      # runner, and the gate counts them as passed. A miss, a failed step or a failed lookup leaves the name out, and
+      # the job then starts and looks up its own marker.
+      - name: Pass markers of every job
+        id: markers
+        if: steps.force.outputs.force == 'false'
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.github/actions/job-markers
+        with:
+          mode: skip
+          token: ${{ github.token }}
+          site-url: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
+          force: ${{ steps.force.outputs.force }}
+          force-reason: ${{ steps.force.outputs.force_reason }}
+
+      # The gate starts beside this job, so it can't read the outputs above: it reads these two steps' names and
+      # results from the API. Keep the names in step with it.
+      - name: The whole tree passed before
+        if: steps.lookup.outputs.skip == 'true'
+        run: echo "✓ every job skips"
+      - name: 'Passed before: ${{ steps.markers.outputs.hits }}'
+        if: steps.force.outputs.force == 'false' && contains(steps.markers.outputs.hits, ',') && steps.markers.outputs.hits != ',,'
+        run: echo "✓ these jobs skip"
+
+  # The checks that read prose or list the repo: credits, the prose lint and the changelog fragments (`check:prose`),
+  # the probe map (every board's files pick the card-tap probe and that board, scripts/ci/affected.ts, #522), the dist
+  # key check (no path the dist cache key leaves out can reach the build, #560) and the pass marker key check (every
+  # input moves the key and no job reads what it leaves out, #559). A prose edit moves no marker key, so this job has
+  # no marker and runs on every push. It doesn't wait for preflight either, so a docs-only PR queues once (#787).
+  prose:
+    name: prose checks
+    if: ${{ github.event_name != 'schedule' || !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # These checks need node_modules and any Node 22, so on a cache hit they skip the setup action, which takes 4 to
+      # 6 s here: it also fetches pnpm and prints versions. The setup action's own key and hit check; a miss runs it.
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Node 22 from the tool cache
+        id: node
+        if: steps.nm.outputs.cache-hit == 'true'
+        run: |
+          node=$(ls -d "$RUNNER_TOOL_CACHE"/node/22.*/x64/bin 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$node" ] && [ -f node_modules/.modules.yaml ]; then
+            echo "$node" >> "$GITHUB_PATH"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "Node $("$node/node" --version), node_modules from the cache"
+          fi
+      - uses: ./.github/actions/setup
+        if: steps.node.outputs.ready != 'true'
+        timeout-minutes: 3
+      - name: Prose checks + probe map + key checks
+        timeout-minutes: 2
+        run: ./node_modules/.bin/tsx scripts/ci/parallel.ts --script check:prose -- "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/ci/job-key-check.ts"
+
+  # `pnpm check` is `pnpm check:static && pnpm verify`, and check:static is `check:code` (this job) and `check:prose` (above)
   static:
     name: typecheck + lint
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && (needs.preflight.outputs.skip == 'true' || contains(needs.preflight.outputs.hits, ',static,'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -96,7 +161,7 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
-      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      # preflight skips this job when its inputs already passed; if it couldn't tell, this looks again (#559, .github/actions/job-pass)
       - name: Pass marker
         id: pass
         uses: ./.github/actions/job-pass
@@ -105,28 +170,19 @@ jobs:
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
 
-      # pnpm typecheck (tsrs and its guard), oxlint, file size (warn > 500 lines, fail > 800, #76), credits, headers and URLs on the source pages,
-      # the prose lint, the changelog fragment warning and the analytics checks: `pnpm check` minus `pnpm verify`,
-      # read from package.json so the two can't drift apart. Beside them the CSS token lint: every stylesheet under
-      # src/ uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
-      # Then the probe map check: every board's files pick the card-tap probe and that board (scripts/ci/affected.ts, #522).
-      # Then the dist key check: no path the dist cache key leaves out can reach the build (scripts/ci/dist-key-check.ts, #560).
+      # `pnpm check:code`: typecheck (tsrs and its guard), oxlint, file size (warn > 500 lines, fail > 800, #76), headers
+      # and URLs on the source pages and the analytics checks, read from package.json so the two can't drift apart. With
+      # the prose job above that is `pnpm check:static`. Beside them the CSS token lint: every stylesheet under src/
+      # uses tokens from src/tokens.css, with no raw colour/spacing/type/radius/duration literals.
       # Last the committed registry.json and card wrappers are up to date. It runs here, on the checkout as committed,
       # because the build job's `pnpm registry:build` rewrites them before its registry check, so that check compared
       # the file with itself and a stale registry.json passed; a dist cache hit skips that step (#560).
-      # And the pass marker key check: every input moves the key and no job reads what it leaves out (#559).
-      - name: Check (static) + CSS token lint + probe map + dist key + registry checks
+      # And the gate below, run against made-up job results (scripts/ci/gate-check.ts, #787).
+      # None of these reads prose: scripts/ci/job-key-check.ts fails if one does, since a marker hit skips them all.
+      - name: Check (code) + CSS token lint + registry check
         if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 2
-        run: pnpm exec tsx scripts/ci/parallel.ts --script check:static -- "tsx scripts/site/css-tokens.ts" "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/registry/generate.ts --check" "tsx scripts/ci/job-key-check.ts"
-
-      # On a marker hit only prose changed, so only the checks that read prose or list the repo run: credits, the
-      # prose lint and the changelog fragments (`check:prose`), the probe map and both key checks. job-key-check.ts
-      # fails if a check that reads prose is missing from this list.
-      - name: Prose checks (marker hit)
-        if: steps.pass.outputs.hit == 'true'
-        timeout-minutes: 2
-        run: pnpm exec tsx scripts/ci/parallel.ts --script check:prose -- "tsx scripts/ci/affected.ts --check" "tsx scripts/ci/dist-key-check.ts" "tsx scripts/ci/job-key-check.ts"
+        run: pnpm exec tsx scripts/ci/parallel.ts --script check:code -- "tsx scripts/site/css-tokens.ts" "tsx scripts/registry/generate.ts --check" "tsx scripts/ci/gate-check.ts"
 
       # after every step above passed; a run that skipped, or found the marker already there, saves nothing
       - name: Save pass marker
@@ -148,7 +204,7 @@ jobs:
   verify:
     name: verify (${{ matrix.part }}/3)
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && (needs.preflight.outputs.skip == 'true' || contains(needs.preflight.outputs.hits, ',verify,'))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -163,7 +219,7 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
-      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      # preflight skips this job when its inputs already passed; if it couldn't tell, this looks again (#559, .github/actions/job-pass)
       - name: Pass marker
         id: pass
         uses: ./.github/actions/job-pass
@@ -210,7 +266,7 @@ jobs:
   card-state:
     name: card state
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && (needs.preflight.outputs.skip == 'true' || contains(needs.preflight.outputs.hits, ',card-state,'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -218,7 +274,7 @@ jobs:
       - uses: ./.github/actions/setup
         timeout-minutes: 3
 
-      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      # preflight skips this job when its inputs already passed; if it couldn't tell, this looks again (#559, .github/actions/job-pass)
       - name: Pass marker
         id: pass
         uses: ./.github/actions/job-pass
@@ -250,14 +306,14 @@ jobs:
   frames:
     name: frame budget
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && (needs.preflight.outputs.skip == 'true' || contains(needs.preflight.outputs.hits, ',frames,'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
 
-      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      # preflight skips this job when its inputs already passed; if it couldn't tell, this looks again (#559, .github/actions/job-pass)
       - name: Pass marker
         id: pass
         uses: ./.github/actions/job-pass
@@ -298,7 +354,7 @@ jobs:
   build:
     name: build + site checks
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && (needs.preflight.outputs.skip == 'true' || contains(needs.preflight.outputs.hits, ',build,'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # SITE_URL (the repo variable, else the production origin) makes canonicals, og:image and og:url absolute, as on
@@ -320,7 +376,7 @@ jobs:
           force-reason: ${{ needs.preflight.outputs.force_reason }}
 
       # The built dist/ by input hash (#560): scripts/ci/dist-key.ts hashes every tracked file except the paths that
-      # can't reach the build (its DENY list, which scripts/ci/dist-key-check.ts proves in the static job), plus the
+      # can't reach the build (its DENY list, which scripts/ci/dist-key-check.ts proves in the prose job), plus the
       # build env, Node and the platform. A hit restores dist/ and the build's module report, and the four steps up to
       # the site checks are skipped; the checks still run on it. Exact key only (no restore-keys): a near match is a
       # stale dist. A key it can't vouch for (an untracked file, say) is never restored or saved. The nightly run always
@@ -496,7 +552,7 @@ jobs:
   mcp:
     name: mcp + react doctor
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true') }}
+    if: ${{ !cancelled() && needs.preflight.result != 'skipped' && !(needs.preflight.result == 'success' && (needs.preflight.outputs.skip == 'true' || contains(needs.preflight.outputs.hits, ',mcp,'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -509,7 +565,7 @@ jobs:
           dir: mcp
           node-modules-cache: 'false'
 
-      # skip the steps below when this job's inputs already passed (#559, .github/actions/job-pass)
+      # preflight skips this job when its inputs already passed; if it couldn't tell, this looks again (#559, .github/actions/job-pass)
       - name: Pass marker
         id: pass
         uses: ./.github/actions/job-pass
@@ -571,53 +627,74 @@ jobs:
         run: pnpm bench
 
   # The required status check. Don't rename it: the main ruleset requires "check + build" by name.
-  # It starts with the other jobs instead of after them (`needs`), so it never waits at the back of the runner queue
-  # when every other job is done (that wait was 1 to 4 minutes with the probe shards running, #544). It reads this
-  # run's jobs from the API: it fails as soon as one of REQUIRED fails, is cancelled or skipped, or is missing from
-  # the run, and passes once all of them passed. A new gated job adds its name to REQUIRED; a name ending in * takes
-  # every job whose name starts with the rest (the verify parts), and at least one must exist. It reads only its own
-  # attempt's jobs: the API can list a new attempt's jobs a few seconds late, and an older attempt's green jobs must
-  # never stand in for them. A job missing after 90 s fails the gate. When this job fails, `cancel-on-fail` cancels
-  # the remaining jobs in this run so runners are freed while `check + build` stays red (#564). After a red run,
-  # "Re-run failed jobs" works (it re-runs the failed and cancelled jobs and this gate, and the new attempt lists
-  # jobs that passed before as passed), and so does "Re-run all jobs". Re-running one job alone leaves this check red.
+  # It starts with the first jobs instead of after them (no `needs`), so it queues for a runner once: waiting at the back
+  # of the queue when every other job is done took 1 to 4 minutes with the probe shards running (#544), and even behind
+  # preflight alone a docs-only PR's gate once waited 9 minutes (#787). It reads this run's jobs from the API: it fails
+  # as soon as preflight or one of REQUIRED fails, is cancelled or skipped, or is missing from the run, and passes once
+  # all of them passed. A new gated job adds its id and name to REQUIRED; a name ending in * takes every job whose name
+  # starts with the rest (the verify parts), and at least one must exist. A skipped job counts as passed only when
+  # preflight said so: its step "Passed before: ,static,verify," (the pass markers it found, PRs only) or "The whole
+  # tree passed before" (#562) must have succeeded. It reads only its own attempt's jobs: the API can list a new
+  # attempt's jobs a few seconds late, and an older attempt's green jobs must never stand in for them. A job missing
+  # 90 s after preflight ended fails the gate. When this job fails, `cancel-on-fail` cancels the remaining jobs in this
+  # run so runners are freed while `check + build` stays red (#564). After a red run, "Re-run failed jobs" works (it
+  # re-runs the failed and cancelled jobs and this gate, and the new attempt lists jobs that passed before as passed),
+  # and so does "Re-run all jobs". Re-running one job alone leaves this check red.
   gate:
     name: check + build
-    needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result != 'skipped' }}
+    if: ${{ github.event_name != 'schedule' || !github.event.repository.fork }}
     runs-on: ubuntu-latest
     # long enough for the other jobs to queue behind a full probe run and then run to their own limits
     timeout-minutes: 40
     permissions:
       actions: read
+      contents: read
     steps:
-      - name: Fail if preflight failed
-        if: ${{ needs.preflight.result != 'success' }}
-        env:
-          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
-        run: |
-          echo "✗ check tree: $PREFLIGHT_RESULT (failing gate; check tree must succeed before passing or skipping)"
-          exit 1
-
-      - name: Skip on tested tree
-        if: ${{ needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true' }}
-        env:
-          REASON: ${{ needs.preflight.outputs.reason }}
-        run: |
-          echo "✓ $REASON"
-          echo "✓ $REASON" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Every job passed
-        if: ${{ needs.preflight.result == 'success' && needs.preflight.outputs.skip != 'true' }}
+        id: jobs
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUIRED: typecheck + lint|verify (*|card state|frame budget|build + site checks|mcp + react doctor
+          PREFLIGHT: check tree
+          REQUIRED: prose=prose checks|static=typecheck + lint|verify=verify (*|card-state=card state|frames=frame budget|build=build + site checks|mcp=mcp + react doctor
         run: |
-          IFS='|' read -ra want <<< "$REQUIRED"
           url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
-          # every 10 s: a run asks about 10 times, well inside GITHUB_TOKEN's 1000 requests an hour per repository
+          # every 10 s, and every 3 s up to 20 times while preflight, then the last job, is all that's left: a run asks
+          # about 10 to 30 times, well inside GITHUB_TOKEN's 1000 requests an hour per repository
+          fast=0
+          pause() { if [ "$1" = fast ] && [ "$fast" -lt 20 ]; then fast=$((fast + 1)); sleep 3; else sleep 10; fi; }
+
+          # preflight first: its result, and what it found had passed before
           for (( ; ; )); do
-            jobs=$(timeout 20 gh api "$url") || { sleep 10; continue; }
+            until jobs=$(timeout 20 gh api "$url"); do sleep 10; done
+            state=$(jq -r --arg n "$PREFLIGHT" '[.jobs[] | select(.name == $n)] | sort_by(.started_at // "") | last
+              | if . == null then "missing" elif .status == "completed" then .conclusion else "running" end' <<< "$jobs")
+            case "$state" in
+              success) break ;;
+              running) ;;
+              missing) [ "$SECONDS" -lt 90 ] || { echo "✗ $PREFLIGHT: missing"; exit 1; } ;;
+              *) echo "✗ $PREFLIGHT: $state (it must succeed before anything passes or skips)"; exit 1 ;;
+            esac
+            pause fast
+          done
+          ok=$(jq -r --arg n "$PREFLIGHT" '[.jobs[] | select(.name == $n)] | sort_by(.started_at // "") | last | .steps[]? | select(.conclusion == "success") | .name' <<< "$jobs")
+          if [ "$GITHUB_EVENT_NAME" = push ] && grep -qx 'The whole tree passed before' <<< "$ok"; then
+            echo "✓ this tree passed in its PR's run (the $PREFLIGHT job's summary links it)" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          hits=''
+          [ "$GITHUB_EVENT_NAME" = pull_request ] && hits=$(sed -n 's/^Passed before: //p' <<< "$ok")  # only a PR skips on a marker
+          echo "hits=$hits" >> "$GITHUB_OUTPUT"
+
+          IFS='|' read -ra all <<< "$REQUIRED"
+          want=()
+          for entry in "${all[@]}"; do
+            case "$hits" in
+              *",${entry%%=*},"*) echo "⏭ ${entry%%=*}: skipped, these inputs passed before (the markers are in the $PREFLIGHT job's summary)" ;;
+              *) want+=("${entry#*=}") ;;
+            esac
+          done
+          since=$SECONDS fast=0
+          for (( ; ; )); do
             left=0
             for name in "${want[@]}"; do
               # the matching jobs (newest of each name): the first that ended red, else the first still running, else success
@@ -629,28 +706,40 @@ jobs:
                     | (($j | map(select(.st != "success" and .st != "running")) | first) // ($j | map(select(.st == "running")) | first) // { name: $n, st: "success" })
                     | "\(.st) \(.name)"
                   end' <<< "$jobs")"
-              # not listed yet: wait, up to 90 s after this job started
-              [ "$state" = missing ] && [ "$SECONDS" -lt 90 ] && state=running
+              # not listed yet: wait, up to 90 s after preflight ended
+              [ "$state" = missing ] && [ $((SECONDS - since)) -lt 90 ] && state=running
               case "$state" in
                 success) ;;
                 running) left=$((left + 1)) ;;
                 *) echo "✗ $job: $state"; exit 1 ;;
               esac
             done
-            [ "$left" = 0 ] && { echo "✓ every gated job passed: ${REQUIRED//|/, }"; exit 0; }
-            sleep 10
+            [ "$left" = 0 ] && { echo "✓ every gated job passed: $(printf '%s, ' "${want[@]}" | sed 's/, $//')"; exit 0; }
+            if [ "$left" = 1 ]; then pause fast; else pause; fi
+            until jobs=$(timeout 20 gh api "$url"); do sleep 10; done
           done
 
       # A PR run that skipped verify groups (#561) tested less than a main push would, so it records nothing and main
       # runs CI in full. Every verify part's "Every group ran" step must show success in this attempt's newest jobs;
-      # a missing step, a skipped one or an API error records nothing (fail open toward running CI on main).
+      # a missing step, a skipped one or an API error records nothing (fail open toward running CI on main). Parts
+      # preflight skipped on their markers ran every group before on the same inputs: a marker is saved only then.
+      # The tree is the checked out merge commit's, the same one preflight and the jobs ran on.
       - name: Verify ran every group
         id: full
-        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' }}
+        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
+          HITS: ${{ steps.jobs.outputs.hits }}
         run: |
+          tree=$(timeout 20 gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha) || tree=''
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || { echo "○ the merge commit's tree couldn't be read: no tree pass record"; exit 0; }
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          if [[ "$HITS" == *,verify,* ]]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "✓ every verify part ran every group on an earlier run with the same inputs: recording the tree"
+            exit 0
+          fi
           url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
           jobs=$(timeout 20 gh api "$url") || jobs=''
           state=$(jq -r '[.jobs[] | select(.name | startswith("verify ("))] | group_by(.name) | map(sort_by(.started_at // "") | last)
@@ -667,9 +756,9 @@ jobs:
 
       # Record the tested PR merge tree so a push to main with the exact same tree can skip redundant CI (#562).
       - name: Prepare tree pass record
-        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' && steps.full.outputs.full == 'true' }}
+        if: ${{ success() && steps.full.outputs.full == 'true' }}
         env:
-          TREE: ${{ needs.preflight.outputs.tree }}
+          TREE: ${{ steps.full.outputs.tree }}
           PR_NUM: ${{ github.event.pull_request.number }}
         run: |
           mkdir -p .ci-pass
@@ -677,12 +766,91 @@ jobs:
             '{tree: $tree, sha: $sha, pr: $pr, run_id: $run_id}' > .ci-pass/tree.json
 
       - name: Upload tree pass artifact
-        if: ${{ success() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.result == 'success' && needs.preflight.outputs.tree != '' && steps.full.outputs.full == 'true' }}
+        if: ${{ success() && steps.full.outputs.full == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-pass-${{ needs.preflight.outputs.tree }}
+          name: ci-pass-${{ steps.full.outputs.tree }}
           path: .ci-pass/tree.json
           retention-days: 7
+
+  # A push to main that skips because its PR passed the same tree (#562) runs no job, so it would save no pass markers,
+  # and the next PR couldn't skip: a PR reads main's markers and its own, never another PR's. This copies the merged
+  # PR's markers to main (#787). Only a marker that PR's runs saved under the key this checkout gives, Node included, is
+  # copied; the rest are left out, as before. Not gated: if it fails, the next PR runs in full.
+  markers:
+    name: record markers
+    needs: preflight
+    if: ${{ needs.preflight.result == 'success' && needs.preflight.outputs.skip == 'true' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            /.github/actions/
+            /scripts/ci/
+            /package.json
+          sparse-checkout-cone-mode: false
+      - name: Markers the PR saved and main lacks
+        id: markers
+        timeout-minutes: 1
+        uses: ./.github/actions/job-markers
+        with:
+          mode: record
+          token: ${{ github.token }}
+          site-url: ${{ vars.SITE_URL || 'https://matrix.reactopia.me' }}
+      # the same path as the jobs' own save step: the cache's version hashes it
+      - name: Marker file
+        env:
+          FROM: ${{ needs.preflight.outputs.matched_run }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/job-pass"
+          jq -n --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg from "$FROM" '{sha: $sha, run_id: $run, recorded_from: $from}' > "$RUNNER_TEMP/job-pass/marker.json"
+      - if: steps.markers.outputs.static != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.static }}
+      - if: steps.markers.outputs.verify-1 != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.verify-1 }}
+      - if: steps.markers.outputs.verify-2 != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.verify-2 }}
+      - if: steps.markers.outputs.verify-3 != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.verify-3 }}
+      - if: steps.markers.outputs.card-state != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.card-state }}
+      - if: steps.markers.outputs.frames != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.frames }}
+      - if: steps.markers.outputs.build != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.build }}
+      - if: steps.markers.outputs.mcp != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/job-pass
+          key: ${{ steps.markers.outputs.mcp }}
 
   # Cancels the rest of this run as soon as the gate fails, freeing runners while keeping `check + build` red (#564).
   # Skipped when the gate passes (including after "Re-run failed jobs") and on fork PRs where GITHUB_TOKEN is read-only.

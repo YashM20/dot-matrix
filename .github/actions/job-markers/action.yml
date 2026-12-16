@@ -1,0 +1,75 @@
+# Looks up every gated job's pass marker at once (#787, scripts/ci/job-markers.ts), before any of them starts.
+# - mode skip (the preflight job, on a PR): `hits` names the jobs ci.yml skips without a runner.
+# - mode record (a push to main that skipped, #562): one output per marker to copy from the merged PR to main.
+# The key takes the exact Node version. setup-node picks the newest 22 in the runner's tool cache, so this runs that
+# same binary straight from there, with no setup. If it isn't there, or anything fails, the outputs stay empty: every
+# job starts and looks up its own marker after its setup (.github/actions/job-pass).
+# Run actions/checkout first. A sparse one will do: the key reads git's index, so the files needn't be on disk.
+name: Job markers
+description: Work out every gated job's key and look the pass markers up in one step
+inputs:
+  mode:
+    description: skip or record
+    required: true
+  token:
+    description: GITHUB_TOKEN with actions:read (and pull-requests:read for record)
+    required: true
+  site-url:
+    description: The build job's SITE_URL, which is in its key
+    required: true
+  force:
+    description: "Anything but 'false' skips nothing"
+    default: 'true'
+  force-reason:
+    description: Why the run doesn't skip, for the summary
+    default: ''
+outputs:
+  hits:
+    description: "The jobs to skip, each between commas (',static,verify,'); empty when every job starts"
+    value: ${{ steps.markers.outputs.hits }}
+  static:
+    value: ${{ steps.markers.outputs.static }}
+    description: The marker to record for this job, if any (and so on below)
+  verify-1:
+    value: ${{ steps.markers.outputs.verify-1 }}
+    description: verify (1/3)
+  verify-2:
+    value: ${{ steps.markers.outputs.verify-2 }}
+    description: verify (2/3)
+  verify-3:
+    value: ${{ steps.markers.outputs.verify-3 }}
+    description: verify (3/3)
+  card-state:
+    value: ${{ steps.markers.outputs.card-state }}
+    description: card state
+  frames:
+    value: ${{ steps.markers.outputs.frames }}
+    description: frame budget
+  build:
+    value: ${{ steps.markers.outputs.build }}
+    description: build + site checks
+  mcp:
+    value: ${{ steps.markers.outputs.mcp }}
+    description: mcp + react doctor
+runs:
+  using: composite
+  steps:
+    - name: Look up every marker
+      id: markers
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+        GH_TOKEN: ${{ inputs.token }}
+        SITE_URL: ${{ inputs.site-url }}
+        FORCE: ${{ inputs.force }}
+        FORCE_REASON: ${{ inputs.force-reason }}
+      run: |
+        v=$(sed -n 's/^ *node-version: *//p' .github/actions/setup/action.yml)
+        node=$(ls -d "${RUNNER_TOOL_CACHE:-/opt/hostedtoolcache}/node/${v:-none}".*/x64/bin/node 2>/dev/null | sort -V | tail -1 || true)
+        if [ -z "$node" ]; then
+          echo "::warning::job-markers: no Node ${v:-?} in the tool cache; every job starts and looks up its own marker"
+        else
+          echo "Node $("$node" --version)"
+          timeout 25 "$node" --experimental-strip-types --disable-warning=ExperimentalWarning scripts/ci/job-markers.ts "--$MODE" \
+            || echo "::warning::job-markers: the lookup failed; every job starts and looks up its own marker"
+        fi
