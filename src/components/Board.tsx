@@ -2,6 +2,7 @@ import { lazy, Suspense, use, useCallback, useEffect, useId, useLayoutEffect, us
 import { DotWidget } from './DotWidget'
 import { CardRow } from './CardRow'
 import { widgetPath } from '../site/routes'
+import { dropHead } from '../site/static-head'
 import { BoardTitle } from './DotName'
 import { useThemeTokens } from '../site/theme/useTheme'
 import { boardMeta, loadBoard, type BoardDef, type BoardId } from '../widgets/manifest'
@@ -98,7 +99,7 @@ function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; on
   const live = useLiveData(board.sources)
   const blurbs = useBlurbs(), blurb = blurbs?.boardBlurbs[board.id as BoardId]
   // the built page's static head (scripts/site/board-head-html.ts, #644) leaves in the commit that draws this blurb
-  useLayoutEffect(() => { if (blurb) document.querySelector('.dot-board')?.remove() }, [blurb])
+  useLayoutEffect(() => { if (blurb) dropHead() }, [blurb])
   // each grid cell is a slot: the card, then its quiet row (OPEN → and the card's actions, ./CardRow.tsx)
   // a card with a taller phone form (#467) tells its slot that form's shape, so a wide board caps the slot by it
   const cards = (map: (p: WidgetPreset) => WidgetPreset) => board.items.map((preset, i) => <div key={preset.id} className="dot-slot"

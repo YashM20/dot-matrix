@@ -14,9 +14,16 @@ import { NextIcon } from './icons'
 import { openAmbient } from '../site/ambient-open'
 import { KeyTables } from './KeyTables'
 import { AboutBoards } from './AboutBoards'
+import { ABOUT_JUMP, ABOUT_TITLE, aboutLede } from './aboutText'
+import { useHeadHold } from './headHold'
 
-/** `onGo` opens the changelog's in-app links in place (App's view state). */
-export function About({ onGo }: { onGo?: (href: string) => void }) {
+/** `onGo` opens the changelog's in-app links in place (App's view state). On a cold phone load the page's static head
+ * paints its words first (#780). */
+export function About(props: { onGo?: (href: string) => void }) {
+  return useHeadHold() ? <div className="view-loading" aria-busy="true" /> : <AboutPage {...props} />
+}
+
+function AboutPage({ onGo }: { onGo?: (href: string) => void }) {
   const make = useFlag('make'), lab = useFlag('lab'), ambient = useFlag('ambient'), credit = useBlurbs()?.conceptCredit
   useAboutAnchors()
   // touch screens fold the key tables away (#41, X3): ABOUT opens on what this is, the essay and the changelog
@@ -24,11 +31,9 @@ export function About({ onGo }: { onGo?: (href: string) => void }) {
   const keys = <div className="about-cols" id="shortcuts"><KeyTables make={make} /></div>
   return <>
     <section className="about-intro" aria-labelledby="about-title">
-      <BoardTitle title="ABOUT: MATRIX" id="about-title" />
-      <nav className="about-jump" aria-label="On this page"><a href="#credits">CREDITS</a><a href="#shortcuts">SHORTCUTS</a><a href="#changelog">CHANGELOG</a><a href="#coming-up">COMING UP</a></nav>
-      <p className="about-lede">MATRIX runs on Dot/480, an interface engine where everything you see is dots. Every card is a field, a function that
-        says how bright each point is; a sampler reads it onto a quantized grid of dots, and a renderer (SVG, Canvas or
-        WebGL) draws them, live. {make ? 'EXPLORE has the boards; MAKE lets you tune a preset, compose a card from layers, write a field program or paint dots by hand.' : 'EXPLORE has the boards.'}</p>
+      <BoardTitle title={ABOUT_TITLE} id="about-title" />
+      <nav className="about-jump" aria-label="On this page">{ABOUT_JUMP.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}</nav>
+      <p className="about-lede">{aboutLede(make)}</p>
       <p className="about-links"><a href="/blog/dot-matrix-essay/">HOW IT WORKS<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/blog/#guides">GUIDES<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>{lab && <a href="/lab/">Lab: interactive pieces<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}<a href="/blog/">Blog: all posts<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>{ambient && <a href="/?ambient" onClick={e => { e.preventDefault(); openAmbient() }}>Today's card, full screen<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a>}<a href="https://github.com/YashM20/dot-matrix">Source<span className="glyph-mark" aria-hidden="true"><NextIcon /></span></a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>
       <AboutBoards onGo={onGo} />
       <div className="about-credits" id="credits">

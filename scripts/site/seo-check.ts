@@ -14,6 +14,7 @@
  *  - heads: every sitemap page has its own title (30 to 65 characters) and description (no shouted words on boards and
  *    cards), one h1, and OG / Twitter images that are built 1200×630 PNGs; redirects take one hop; no HTML comment holds
  *    `--` (the W3C checker flags it);
+ *  - first paint (#780): every sitemap page carries a static copy of its largest text;
  *  - floors (#540 Phase B): card pages carry enough words and internal links, and the essay its whole text with a
  *    board link in every section; no dead ends (#540 part 2): every card page reads a post, boards name the next one,
  *    posts link their cards by name and their boards, and the blog index and ABOUT link boards.
@@ -34,6 +35,8 @@ import { boardIntros, introPost } from '../../src/widgets/intros'
 import { parse } from '../../src/blog/markdown'
 import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
+import { staticHeads } from './board-head-html'
+import { RAIL } from './rail-html'
 import { blogBoards } from '../../src/blog/post-cards'
 import { flag } from '../../src/site/flags'
 import { readVercel, route as routeIn, show } from './vercel-routes'
@@ -180,6 +183,20 @@ assert(`seo: every sitemap page title is ${TITLE_MIN} to ${TITLE_MAX} characters
 // board and card descriptions keep no shouted label (`HIVE`, `MICRO UI`): acronyms only (`deShout`, src/site/meta.ts)
 const shouted = [...descs].filter(([d, ls]) => ls.some(l => /\/(widget\/[^/]+|[a-z0-9]+)\/$/.test(l) && !l.includes('/blog/') && !l.endsWith(ABOUT_PATH)) && deShout(d) !== d).map(([d]) => d)
 assert('seo: board and card descriptions carry no all-caps words but acronyms', !shouted.length, shouted.slice(0, 3).join('; '))
+
+// ── first paint on a phone (#780): every sitemap page's largest text is in its HTML, as a copy the app takes over ──
+// `/`, the boards, the categories and ABOUT carry their static head, a card page its rail; the legal pages are plain
+// HTML; a blog page and the lab paint their own top (scripts/verify/blog-posts.ts). A new kind of page fails here
+// until it has a copy or a reason
+const staticHead = new Map(staticHeads()), OWN_TOP = /^\/(blog\/|lab\/|privacy$|terms$)/
+const noCopy = locs.flatMap(l => {
+  const path = l.slice(origin.length), o = route(path, true)
+  if (!('file' in o) || OWN_TOP.test(path)) return []
+  const html = readFileSync(join(DIST, o.file), 'utf8'), head = staticHead.get(path)
+  const ok = head ? html.includes(head.body) && html.includes(head.head) && /<link rel="preload"[^>]*as="font"/.test(html) : path.startsWith('/widget/') && html.includes(`<div class="${RAIL}" `)
+  return ok ? [] : [path]
+})
+assert(`seo: every sitemap page's largest text is in its HTML for a phone's first paint (${staticHead.size} static heads, the card pages' rails, #780)`, !noCopy.length, noCopy.slice(0, 6).join(', '))
 
 // ── crawlable roots ──
 const read = (f: string) => readFileSync(join(DIST, f), 'utf8')

@@ -32,7 +32,7 @@ import { flag } from '../../src/site/flags'
 import { aboutBody, blogIndexBody, boardBody, categoryBody, esc, homeBody, jsonLd, labBody, postBody, staticStyles, widgetBody, type WidgetRow } from './seo-html'
 import { notFoundPage } from './notfound'
 import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
-import { BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml } from './board-head-html'
+import { aboutHeadHtml, BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml, categoryHeadHtml, homeHeadHtml } from './board-head-html'
 import { boards } from '../../src/widgets'
 
 const DIST = 'dist'
@@ -170,16 +170,20 @@ export function seo() {
   let pages = 0
   const fill = (file: string, rootId: string, body: string, head?: string[], tail?: string) => { if (edit(file, h => inject(h, rootId, body, head, tail))) pages++ }
 
-  fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd())])
-  // a board page paints its blurb from the HTML on a phone (#644): the overlay, its rules and the same face and preload as a card page's rail
+  // a board page (#644), `/`, a category page and ABOUT (#780) paint their first words from the HTML on a phone: the overlay, its rules and the same face and preload as a card page's rail
   const fontHead = railFontHead()
   const boardHead = [`<style>${BOARD_HEAD_CSS}</style><noscript><style>.${BOARD_HEAD}{display:none!important}</style></noscript>`, ...fontHead]
-  for (const c of categories) fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`]))])
+  const home = homeHeadHtml(), about = aboutHeadHtml()
+  fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd()), ...boardHead, home.head], home.body)
+  for (const c of categories) {
+    const head = categoryHeadHtml(c.id)
+    fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`])), ...boardHead, head.head], head.body)
+  }
   for (const id of boardIds) {
     const cards = cardsOf(id, widgets), head = boardHeadHtml(id), ld = [jsonLd(boardLd(id, cards)), jsonLd(crumbsLd(...boardCrumbs(id)))]
     fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [...ld, ...boardHead, head.head] : ld, head?.body)
   }
-  fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd())])
+  fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd()), ...boardHead, about.head], about.body)
   // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
   const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontHead]
   for (const w of widgets) {

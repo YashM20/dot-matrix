@@ -44,7 +44,7 @@ export function boardHeadChecks(assert: Assert) {
     const h = boardHeadHtml(id), b = boardManifest.find(x => x.id === id)!, [, sub] = splitTitle(b.title)
     if (!h) { wrong.push(`${id}: none`); continue }
     const want = [`<p class="${HEAD}-blurb">${esc(boardBlurbs[id as keyof typeof boardBlurbs])}</p>`, ...(sub ? [`<span class="${HEAD}-sub">${esc(sub)}</span>`] : [])]
-    if (!h.body.startsWith(`<div class="${HEAD}" aria-hidden="true">`) || want.some(s => !h.body.includes(s)) || (!sub && h.body.includes(`${HEAD}-sub`))) wrong.push(id)
+    if (!h.body.startsWith(`<div class="${HEAD}" data-at="EXPLORE|${id}" aria-hidden="true">`) || want.some(s => !h.body.includes(s)) || (!sub && h.body.includes(`${HEAD}-sub`))) wrong.push(id)
     if (/<a\b|href=|tabindex/.test(h.body)) wrong.push(`${id}: holds a link`)
   }
   assert(`board head: every board page's overlay carries its blurb and subtitle, aria-hidden, nothing focusable (${boardIds.length} boards)`, !wrong.length, wrong.slice(0, 5).join(', '))
@@ -64,7 +64,8 @@ export function boardHeadChecks(assert: Assert) {
 
   // the rules the overlay mirrors one to one
   const explore = read('src/site/app/explore.css'), phone = read('src/site/mobile/phone.css'), tokens = read('src/tokens.css')
-  const css = BOARD_HEAD_CSS.replaceAll('var(--rail-sans)', 'var(--sans)')
+  // ALL's and the category pages' own title rules aside (./front-heads.ts checks those pages)
+  const css = BOARD_HEAD_CSS.replaceAll('var(--rail-sans)', 'var(--sans)').replace(new RegExp(`\\.${HEAD}--list [^{}]*\\{[^}]*\\}`, 'g'), '')
   const pairs: [css: string, src: string, copy: string][] = [
     [explore, '.board-view .board-blurb', `.${HEAD}-blurb`], [explore, ':is(.board-view, .about-intro) .board-title', `.${HEAD}-title`],
     [explore, '.dot-name', `.${HEAD}-name`], [explore, '.board-title-sub', `.${HEAD}-sub`],
@@ -106,7 +107,8 @@ export function boardHeadChecks(assert: Assert) {
   assert('board head: the theme boot sets data-intro="off" only for a closed intro line', bootIntro('off') === 'off' && bootIntro(null) === undefined && bootIntro('on') === undefined && read('src/App.tsx').includes(`localStorage.getItem('dot480:intro') !== 'off'`))
 
   // the app removes the class the overlay is built with; seo.ts injects it on board pages
-  const removes = ['src/App.tsx', 'src/components/Board.tsx'].filter(f => !read(f).includes(`document.querySelector('.${HEAD}')?.remove()`))
+  const removes = ['src/App.tsx', 'src/components/Board.tsx'].filter(f => !/\bdropHead\(/.test(read(f)))
+  if (!read('src/site/static-head.ts').includes(`document.querySelector(\`.${HEAD}:not(`)) removes.push('src/site/static-head.ts')
   assert('board head: App and the board remove the overlay by its class', !removes.length, removes.join(', '))
   // the picker's first strip move is instant: a smooth one is a compositor scroll, and Chrome stops looking for the LCP at
   // the first one, so a board page that scrolled before its first paint had no LCP until seconds later
