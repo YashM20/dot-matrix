@@ -80,7 +80,7 @@ src/audio/                        Instrument/Scope sound: WebAudio engine, voice
 src/game/                         HIVE: deterministic 60 Hz sim, fixed-step loop, input map, bot, worlds, render → Layer[] on 192×144, scores
 src/export/                       APNG/GIF writers, WebM/MP4 muxers, recordClip, plotterSVG
 src/essay/                        launch essay: Essay + lazy figures
-src/site/meta.ts                  per-board title / description / OG tags (runtime + postbuild pages)
+src/site/meta.ts                  per-board title / description / OG tags (postbuild pages, and the app once a visitor moves: show-meta.ts)
 src/lib/                          photoDotify (upload → dither), share (IR short links), drawGrid, bresenham, exportField
 ── repo level ──
 packages/                         @dot480/core, react, element (entries re-export src/; unpublished); scripts: build, registry (shadcn), smoke

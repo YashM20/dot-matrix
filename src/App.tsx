@@ -1,8 +1,9 @@
 import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
-import { Board, VIEW_EXIT_MS } from './components/Board'
+import { BoardView } from './components/BoardView'
+import { VIEW_EXIT_MS, startBoard } from './components/boardChunk'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
-import { BoardPicker, NextBoard } from './components/BoardPicker'
+import { BoardPicker } from './components/BoardPicker'
 import { BrowseView } from './components/browse/BrowseView'
 import { WidgetPageView } from './components/widget/WidgetPageView'
 import { startBrowse } from './components/browse/chunk'
@@ -11,12 +12,13 @@ import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
 import { categoryById } from './widgets/categories'
-import { watchCards } from './site/prefetch'
+import { prefetchBoardPage, prefetchBoardView, prefetchCardPage, watchCards } from './site/prefetch'
 import { prefetching } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
 import { holdSettle, onSettled } from './site/settle'
-import { ABOUT_META, boardFromPath, categoryMeta, setPageMeta, syncUrl } from './site/meta'
+import { ABOUT_PATH, boardPath, syncUrl } from './site/paths'
+import { dropMeta, showMeta } from './site/show-meta'
 import { flag } from './site/flags'
 import { replace } from './site/safe-url'
 import { entryOrigin, keepScroll, nextOrigin, push, toTop, type Origin } from './site/history'
@@ -30,6 +32,12 @@ import { startTrending } from './site/trending'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
+// every cold page draws cards, so the card and its row ride with the entry although only lazy views use them: left to the
+// bundler they became some 20 small chunks that home, a board and a card page all fetched at once anyway (#785)
+import './components/DotWidget'
+import './components/CardRow'
+import './components/DotName'
+import './hooks/useMinuteTick'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
 import './site/app/chrome.css'
@@ -62,7 +70,10 @@ const later = <K extends string, P = object>(load: () => Promise<{ [k in K]: Com
 const About = later(() => import('./components/About'), 'About')
 // T2: the home's touchable hero card and the footer's live number band, their own chunks, mounted once the page is idle
 const home = () => import('./components/hero/home')
-const HeroCard = later(home, 'HeroCard'), LiveBand = later(home, 'LiveBand')
+const HeroCard = later(home, 'HeroCard')
+// not `lazy`: its fallback would land while a cold board waits, and React holds every reveal on the page until 300 ms
+// after the last fallback, so the board came up that much later on a slow phone (#785)
+const LiveBand = warmComponent(() => home().then(m => m.LiveBand)).Component
 /** True once the page has settled (a cold card page: its card and text are up, ./site/settle.ts) and then gone idle (or
  * 2 s on): what loads after first paint mounts then. */
 const useIdle = () => {
@@ -96,14 +107,14 @@ function SiteFooter({ onAbout }: { onAbout: () => void }) {
   'use no memo'
   const idle = useIdle(), lab = useFlag('lab')
   return <footer className="bottom">
-    <div className="live-band">{idle && <LoadBoundary fallback={null}><Suspense fallback={null}><LiveBand /></Suspense></LoadBoundary>}</div>
+    <div className="live-band">{idle && <LoadBoundary fallback={null}><LiveBand /></LoadBoundary>}</div>
     <div className="bottom-row"><span>MATRIX · <b>EVERY PIXEL IS A DOT SAMPLED FROM A FIELD</b></span>
       <span><a href="/blog/dot-matrix-essay/">HOW IT WORKS</a> · {lab && <><a href="/lab/">LAB</a> · </>}<a href="/blog/">BLOG</a> · <a href="/about/" onClick={e => { e.preventDefault(); onAbout() }}>ABOUT</a> · <a href="https://github.com/YashM20/dot-matrix">SOURCE</a> · <a href="/privacy">PRIVACY</a> · <a href="/terms">TERMS</a></span></div>
   </footer>
 }
 // MAKE is one editor (docs/EDITOR-PLAN.md): frames on an infinite canvas, layers, a contextual inspector.
 // The old modes (TUNE / COMPOSE / CODE / DRAW) are ways into it. Lazy: no other view loads the editor.
-const Editor = lazy(() => import('./components/editor/Editor').then(m => ({ default: m.Editor })))
+const Editor = lazy(() => import('./components/editor/open').then(m => m.loadEditor()).then(m => ({ default: m.Editor })))
 // ALL (#315, was BROWSE #182): EXPLORE's every-card grid on `/`, filtered and windowed; its data, styles and filters
 // load with it, in its own chunk. Not React.lazy: BrowseView renders it the moment the chunk lands (#650)
 // a category's page (#724, `/<category>/`): its boards' cards under their headings, windowed like ALL; its own chunk
@@ -185,11 +196,20 @@ function CommandLayer(props: CommandLayerProps) {
 const urlView = (mode?: Mode) => { const v = viewFromUrl(location.search, location.pathname, mode); return v.view === 'MAKE' && !flag('make') ? { ...v, view: 'EXPLORE' as const } : v }
 // a prebuilt widget page names its board (postbuild's dot480:widget meta): fetch that chunk alongside the page's
 // and hold the idle-time chunks until the card page has drawn (#617), so they don't race the card for a slow phone's link
-{ const hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board; if (hint && urlView().widget) { prefetchBoard(hint); holdSettle() } }
-// ALL's chunk starts with the page on `/`, beside the entry, so the grid renders as soon as it lands (#650)
-{ const v = urlView(); if (v.view === 'EXPLORE' && v.all && !v.widget) startBrowse() }
+// A card address no built page answers for (`?card=`): a retired card's link opens the board it lived on. The list loads
+// only here, beside the card page's chunk, and `retired` says whether to wait for it (#785)
+let retired: Promise<typeof import('./widgets/removed') | null> | undefined
+{ const v = urlView(), hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board
+  if (v.widget) {
+    if (hint) { prefetchBoard(hint); holdSettle() } else { retired = import('./widgets/removed').catch(() => null); void prefetchCardPage() }
+  } else if (v.view === 'EXPLORE') {
+    // ALL's chunk starts with the page on `/`, beside the entry, so the grid renders as soon as it lands (#650), and a
+    // board's page starts the board view, the board and its parts (#785); the view shows a chunk that fails
+    if (v.all) startBrowse(); else if (!v.category) startBoard(v.board).catch(() => {})
+  } }
 /** One line of intent above the boards (docs/UX-PLAN.md §5.1): dismissible, and it stays dismissed. */
 function IntroLine() {
+  'use no memo'
   const [shown, setShown] = useState(() => { try { return localStorage.getItem('dot480:intro') !== 'off' } catch { return true } })
   const xray = useFlag('xray')
   if (!shown) return null
@@ -225,7 +245,7 @@ function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onP
         {shownAll
           ? <BrowseView onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} />
           : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} onCategory={onPickCategory} />
-          : <><Board key={shownBoard} id={shownBoard} leaving={leaving} onPick={onPick} /><NextBoard board={board} onPick={onPick} /></>}
+          : <BoardView id={shownBoard} board={board} leaving={leaving} onPick={onPick} />}
         {shownAll && !heroBeside && <Hero />}
       </section>
     ) : place === 'ABOUT' ? (
@@ -259,6 +279,13 @@ export default function App() {
   const [category, setCategory] = useState<string | undefined>(() => urlView().category)
   const [widget, setWidget] = useState<WidgetRoute | undefined>(() => urlView().widget)
   const [boards, setBoards] = useState(false) // the phone board sheet
+  const [asking, setAsking] = useState(!!retired)
+  useEffect(() => { void retired?.then(m => {
+    retired = undefined
+    const v = viewFromUrl(location.search, location.pathname, undefined, m?.removedCardBoard)
+    if (!v.widget) { setBoard(v.board); setAll(v.all); setWidget(undefined) }
+    setAsking(false)
+  }) }, [])
   // MAKE is a tool, not a page to index
   useEffect(() => {
     let el = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
@@ -271,11 +298,10 @@ export default function App() {
   // names this view in an older form (a remix's ?tab=dots&p=…), are only normalised in place
   const first = useRef(true), lastView = useRef(view)
   useEffect(() => {
-    if (widget) return // the widget page keeps its own URL and meta
+    if (widget) return dropMeta() // the widget page keeps its own URL and meta
     const want = { view, mode, board, all, category }, url = urlForView(want, location.search, location.pathname)
-    // the home page (`/`, ALL) keeps the site's own title and canonical; ABOUT and a category have their own; a board path gets the board's
-    const one = view === 'EXPLORE' && !all
-    setPageMeta(view === 'ABOUT' ? ABOUT_META : one && category ? categoryMeta(category) : one && boardFromPath(url.split('?')[0]) ? board : undefined)
+    // the home page (`/`, ALL) and MAKE keep the site's own title and canonical; ABOUT, a category and a board have their own
+    showMeta(view === 'ABOUT' ? ABOUT_PATH : view !== 'EXPLORE' || all ? '/' : category ? `/${category}/` : boardPath(board))
     const moved = !first.current && !sameView(urlView(mode), want)
     syncUrl(url, moved)
     // a new view starts at the top (Back and Forward put an entry's own scroll back: src/site/history.ts); a board
@@ -294,6 +320,9 @@ export default function App() {
   useEffect(() => { shownWidget.current = widget })
   // a card's OPEN (any link to a card page), or a rest or touch on the card itself, fetches the card page on intent
   useEffect(watchCards, [])
+  // a card's page goes back to its board in one commit (the card flies home), so the board view is in by then (#785)
+  const onCard = !!widget
+  useEffect(() => onCard ? onSettled(() => { scheduleIdle(prefetchBoardView, 2500) }) : undefined, [onCard])
   const swapping = useRef(false)
   useEffect(() => keepScroll(() => swapping.current), [])
   useEffect(() => {
@@ -376,7 +405,7 @@ export default function App() {
   const layerCategory = (id: string) => { fromTop(onCategory(id)); pickCategory(id) }
   /** One board in EXPLORE (leaves ALL); `showAll` is EXPLORE's ALL. The fetch starts now, under the exit dissolve
    * (the sheet and the palette pick through here too). */
-  const pickBoard = (id: string) => { prefetchBoard(id); setWidget(undefined); setBoard(id); setAll(false); setCategory(undefined) }
+  const pickBoard = (id: string) => { prefetchBoardPage(id); setWidget(undefined); setBoard(id); setAll(false); setCategory(undefined) }
   const showAll = () => { setWidget(undefined); setAll(true); setCategory(undefined); setView('EXPLORE') }
   /** A category's page (#724); `board` becomes its first board, as its URL reads. */
   const pickCategory = (id: string) => { const c = categoryById(id); if (!c) return; setWidget(undefined); setBoard(c.boards[0]); setAll(false); setCategory(c.id); setView('EXPLORE') }
@@ -393,7 +422,7 @@ export default function App() {
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
     <main id="main" tabIndex={-1}>
-      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}><WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} /></Suspense></LoadBoundary>
+      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}>{asking ? <section className="view-loading" aria-busy="true" /> : <WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} />}</Suspense></LoadBoundary>
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}

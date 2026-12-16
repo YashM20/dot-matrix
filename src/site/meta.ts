@@ -5,11 +5,10 @@
  * (`scripts/og.ts`). Board URLs: `/<board>/` (path) or the older `?board=<id>`; both open the board.
  * A board's description leads with its blurb (`src/widgets/blurbs.ts`): postbuild passes the blurbs in, the app
  * loads their chunk (the one the first board fetches anyway) and fills them in once it lands.
+ * Lazy in the app (#785): ./show-meta.ts loads it once a visitor moves. The paths alone are in ./paths.ts.
  */
-import { boardIds, boardLabel, boardMeta, resolveBoardId } from '../widgets/manifest'
-import { categoryById, categoryIds, resolveCategoryId } from '../widgets/categories'
-import { replaceUrl } from './safe-url'
-import { push as pushEntry } from './history'
+import { boardLabel, boardMeta } from '../widgets/manifest'
+import { ABOUT_PATH } from './paths'
 
 export const SITE_NAME = 'MATRIX'
 
@@ -49,29 +48,6 @@ type Blurbs = Readonly<Partial<Record<string, string>>>
 let loadedBlurbs: Blurbs | undefined
 const defaultAlt = 'A dot-matrix card from MATRIX, drawn in lit dots on a dark panel.'
 
-/** The board a path like `/light/` names, if any. */
-export function boardFromPath(path: string): string | undefined {
-  const seg = path.split('/').filter(Boolean)[0], id = seg && resolveBoardId(seg)
-  return id && boardIds.includes(id) ? id : undefined
-}
-
-/** The category a path like `/ui-kit/` names (#724), if any; an old category id resolves. */
-export function categoryFromPath(path: string): string | undefined {
-  const seg = path.split('/').filter(Boolean), id = seg.length === 1 ? resolveCategoryId(seg[0]) : undefined
-  return id && categoryIds.includes(id) ? id : undefined
-}
-
-/** Meta for a category page (#724): its own title and description from `src/widgets/categories.ts`, and the image of
- * its first board. */
-export function categoryMeta(id: string): PageMeta {
-  const c = categoryById(id)
-  if (!c) return pageMeta()
-  return {
-    title: searchTitle(c.title, SITE_NAME), description: c.description, path: `/${c.id}/`,
-    image: `/og/${c.boards[0]}.png`, imageAlt: `A card from the ${c.label} category of MATRIX, drawn in dots.`,
-  }
-}
-
 /**
  * A board's name in its search title (#540): the manifest's descriptive title (`LIGHT: RASTER LIGHT STACK`), or this
  * name where that title is too short to say what the board is (seo-check wants 30 to 65 characters with the suffix).
@@ -97,8 +73,7 @@ export function pageMeta(boardId?: string, blurbs: Blurbs | undefined = loadedBl
   }
 }
 
-/** ABOUT's own page (`/about/`; `/about` and the old `/?about` redirect there): what this is, credits, shortcuts and the log. */
-export const ABOUT_PATH = '/about/'
+/** ABOUT's page: what this is, credits, shortcuts and the log. */
 export const ABOUT_META: PageMeta = {
   title: searchTitle('About: Credits, Shortcuts and What Changed', SITE_NAME),
   description: 'What Matrix is and how it draws everything in dots, who it credits, the keyboard shortcuts and URL options, and a log of what changed.',
@@ -154,16 +129,4 @@ export function setNoIndex(on: boolean) {
   if (!on) { el?.remove(); return }
   if (!el) { el = document.createElement('meta'); el.name = 'robots'; document.head.append(el) }
   el.content = 'noindex'
-}
-
-/**
- * Keep the address bar on the view, so a copied link opens it and Back / Forward walk the views
- * (docs/UX-PLAN.md U0, U3). `pathAndQuery` is the view's canonical URL (`urlForView` in `./views`: the
- * board path, `?make=<mode>`, `/about/`; other params stay). `push` adds a history entry; otherwise it
- * only replaces (the first render, or an older URL form of the same view).
- */
-export function syncUrl(pathAndQuery: string, push: boolean) {
-  const next = pathAndQuery + location.hash
-  if (next === location.pathname + location.search + location.hash) return
-  if (push) pushEntry(next); else replaceUrl(next)
 }

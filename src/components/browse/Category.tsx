@@ -9,7 +9,7 @@
  */
 import { useId, useMemo } from 'react'
 import { BoardTitle } from '../DotName'
-import { useMinuteTick } from '../Board'
+import { useMinuteTick } from '../../hooks/useMinuteTick'
 import { boardLabel, prefetchBoard, type BoardId } from '../../widgets/manifest'
 import { categoryById } from '../../widgets/categories'
 import { boardBlurbs } from '../../widgets/blurbs'
