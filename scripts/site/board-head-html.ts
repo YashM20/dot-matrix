@@ -69,8 +69,6 @@ export const BOARD_HEAD_CSS = [
   `.${H}-name{display:block;flex:none;max-width:100%}`,
   `.${H}-sub{padding-bottom:var(--space-1)}`,
   `.${H}-blurb{min-height:1.5em;max-width:var(--measure);margin:var(--space-2) 0 0;color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);text-wrap:pretty}`,
-  // ALL's and a category page's title: an h2 in the body's own type, the rest of the title on the line under the name
-  `.${H}--list .${H}-title{display:block;color:inherit;font:inherit;font-family:var(--rail-sans);letter-spacing:inherit;text-wrap:balance}`,
   // a category page's first board (src/components/browse/Category.css): .category-sub, .category-head, .category-blurb
   `.${H}-first{margin-top:var(--gap-action)}`,
   `.${H}-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-2) var(--space-4);margin:0;color:var(--mute);font:500 var(--fs-label-12) var(--mono);letter-spacing:var(--track-caps)}`,
@@ -88,8 +86,8 @@ export const BOARD_HEAD_CSS = [
   // the visitor closed the intro (the boot's data-intro): App draws no intro, so the picker has no step above it
   `[data-intro=off] .${H}-intro{display:none}[data-intro=off] .${H}-picker{margin-top:0}`,
   '}',
-  // touch: 44 px links, and a 28 px row under a card
-  `@media (max-width:760px) and (pointer:coarse){.${H}-link,.${H}-jump span{min-height:var(--tap)}}`,
+  // touch: 44 px links (a board heading's overhangs its line), and a 28 px row under a card
+  `@media (max-width:760px) and (pointer:coarse){.${H}-link,.${H}-jump span{min-height:var(--tap)}.${H}-link{margin-block:calc((var(--tap-min) - var(--tap)) / 2)}}`,
   `@media (max-width:760px) and (hover:none),(max-width:760px) and (pointer:coarse){.${H}-row{height:28px;margin-top:0}}`,
   // below 360 px the intro steps out and the view's top step is a group step (phone.css)
   `@media (max-width:359px){.${H}-intro{display:none}.${H}-view{padding-top:calc(var(--app-top) + var(--gap-group))}.${H}-intro + .${H}-picker{margin-top:0}}`,
