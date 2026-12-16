@@ -55,3 +55,5 @@ The original specs are in `public/docs/` (`PRD.md`, `STEP-1-HANDOFF.md`, `STEP-2
 ## Keeping this tidy
 - When a phase lands, update `PROGRESS.md` and the plan's own status in the same commit. Add a `CHANGELOG.md` entry, and a `src/changelog.ts` entry if visitors would notice.
 - When a plan is finished or replaced, give it a status line at the top and move its row here. Don't delete it: code comments cite these paths.
+
+Test line for #787.
