@@ -33,6 +33,7 @@
  * `q=<word>` (letters and digits) types the word into the open palette, e.g. `/@1280@dark@palette@q=new` (#498), or
  * with no palette into the card page's word field, e.g. `/widget/kt-crowd/@390@dark@q=GOAL` (#460).
  * `log` follows ABOUT's CHANGELOG jump link and captures the viewport at the LOG's newest release, e.g. `/about/@390@dark@log`.
+ * `end` scrolls to the page's end and captures the viewport, past the 4000 px cap, e.g. `/ui-kit/@390@dark@end` (#804).
  * Three options name a card control by its data key (letters and digits): `hover=<key>` puts the mouse on it,
  * `focus=<key>` reaches it from the keyboard (Shift+Tab, then Tab), so its dot hover or focus ring shows, and `tap=<key>`
  * clicks it once (held 120 ms; a tap on a phone), moves the mouse off and waits 1.5 s, e.g. a game under way (#495); `hold=<key>`
@@ -59,7 +60,7 @@ const opt = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i +
 const out = resolve(opt('--out') ?? join('.snapshots', 'ci-shots'))
 const items = (opt('--list') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
-const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log', 'trending', 'likes', 'likes-early'] as const
+const OPTIONS = ['2x', 'xray', 'make', 'lab', 'more', 'card-more', 'other-tab', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'motion', 'load-failed', 'mic-blocked', 'wallpaper', 'xray-dot', 'help', 'pro', 'log', 'end', 'trending', 'likes', 'likes-early'] as const
 /** `trending`: the cards it tags, ALL's opening cards and the timer (none of them NEW or UPDATED). */
 const TREND_SEED = ['music', 'level-03', 'afterlight', 'timer']
 /** `likes`: the widgets read's answer, 12 likes for every card. */
@@ -68,7 +69,7 @@ const LIKES_URL = '*/api/likes/widgets*'
 const liking = (opts: readonly Option[]) => opts.includes('likes') || opts.includes('likes-early')
 type Option = typeof OPTIONS[number]
 /** Options that capture the viewport as it is (a resize to the full page would scroll or close what they opened). */
-const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log']
+const VIEWPORT: readonly Option[] = ['card-more', 'display', 'theme', 'bar-theme', 'tools', 'boards', 'boards-top', 'palette', 'focus', 'press', 'press-multi', 'wallpaper', 'xray-dot', 'help', 'log', 'end']
 
 /** UI states opened by a script click: what must be there first, the control to press, then what shows it is open. */
 const STATES: Partial<Record<Option, { wait?: string; press: string; open: string; then?: string }>> = {
@@ -84,6 +85,8 @@ const STATES: Partial<Record<Option, { wait?: string; press: string; open: strin
   help: { wait: `!!document.querySelector('.pal-dock .dock-help')`, press: '.pal-dock .dock-help', open: `!!document.querySelector('dialog.help-sheet[open] .about-keys')` },
   // ABOUT's jump link to the LOG: the newest release at the top of the viewport
   log: { press: '.about-jump a[href="#changelog"]', open: `(() => { const t = document.getElementById('changelog')?.getBoundingClientRect().top; return t !== undefined && t > -2 && t < 300 })()` },
+  // the page's end: scrolled there (again as cards mount and it grows), with every card on screen mounted (a click on the footer does nothing)
+  end: { press: '.bottom', open: `(() => { scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); return scrollY + innerHeight >= document.documentElement.scrollHeight - 2 && ![...document.querySelectorAll('.browse-ghost')].some(g => g.getBoundingClientRect().bottom > 0) })()` },
   // after card-more (which `wallpaper` implies): the menu's "Make wallpaper", then the maker with its preview drawn (#133)
   wallpaper: { press: '.dot-card-menu [data-act="wallpaper"]', open: `!!document.querySelector('dialog.wall-scrim .wall-preview canvas[data-ready="1"]')`, then: `document.activeElement?.blur?.()` },
 }
