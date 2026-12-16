@@ -52,6 +52,12 @@ export function bufferChecks(assert: Assert): void {
     assert('DotBuffer: sampleLayersInto ≡ sampleLayers for every preset (same order, colour, shape; float32 rounding only)', same === total, `${same}/${total} frames, max |Δ| ${maxErr.toExponential(1)}; goldens hash the float64 DotInstance path (a float32 toDots hash matches on ${hashSame}/${total}: toFixed ties)`)
     assert('renderCanvasBuffer: same fills and sub-paths as renderCanvas; quantized UI cards ≤ 30 fills (plus one per own ink)', fillsMatch && worstFills <= 30, `worst ${worstFills} fills (${worstId})`)
 
+    // translucent dots overlap, so the fills must come in the order each colour and opacity first showed (#771)
+    const order: string[] = [], log = { globalAlpha: 1, fillStyle: '', fill(f: FakePath) { order.push(`${log.fillStyle} ${log.globalAlpha} ×${f.ops}`) } }
+    const dot = (color: string, opacity: number, r = 1) => ({ x: 0, y: 0, r, color, opacity, shape: 'circle' as const })
+    renderCanvas(log as unknown as CanvasRenderingContext2D, [dot('#b', .5), dot('#a', 1), dot('#b', .2), dot('#b', .5004), dot('#a', 2), dot('#a', 0), dot('#c', 1, 0), dot('#a', .2)])
+    assert('renderCanvas: one fill per colour and opacity step, in the order each first came', order.join(', ') === '#b 0.5 ×2, #a 1 ×2, #b 0.2 ×1, #a 0.2 ×1' && log.globalAlpha === 1, order.join(', '))
+
     // reuse: a buffer big enough is filled in place, the array path allocates per call
     const p = uniquePresets().find(x => x.id === 'silhouette') ?? uniquePresets()[0], L = withChrome(p)({ t: 0, data: { ...p.defaults } })
     const r = createDotBuffer(p.grid.cols * p.grid.rows * 2), bytes = r.bytes

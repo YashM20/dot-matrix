@@ -104,7 +104,8 @@ const mugHeat = (x: number, y: number) => {
   const d = Math.min(Math.max(Math.abs(x - MUG_X) - half, 36.5 - y, y - 104.5, 0) + (y < 36.5 || y > 104.5 ? Math.max(0, Math.abs(x - MUG_X) - half) : 0), x < 46 ? Math.max(0, ho - 1) * 15 : 99)
   return .34 * Math.exp(-d / 2.2)
 }
-const PANEL: [number, number, number, number] = [0, 16, 117, 110]
+// the mug and the halo round it: every cell outside is under the ramp's first stop, so it draws nothing
+const PANEL: [number, number, number, number] = [19, 32, 101, 109]
 // the heat split into its three tones, mugHeat evaluated once per cell: cool halo grey, warm body red,
 // hot core white (dot size = heat). Red → white is dithered: the hotter a cell, the likelier it is white.
 const HEAT = toneRamp(cells(mugHeat, PANEL), [
@@ -153,8 +154,10 @@ const SILL = 93, ARCH = 13.2, BEVEL = 5
 const bodyEdge = (x: number, y: number): [number, number, number] => {
   let d = SILL - y, gx = 0, gy = -1
   for (let i = 0; i < ROOF.length - 1; i++) {
-    const [ax, ay] = ROOF[i], [bx, by] = ROOF[i + 1], dx = bx - ax, dy = by - ay
-    const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)), qx = x - ax - t * dx, qy = y - ay - t * dy, q = len(qx, qy)
+    const a = ROOF[i], b = ROOF[i + 1], ax = a[0], ay = a[1]
+    // a roof segment further off sideways than the nearest edge so far can't be nearer (the roof runs left to right)
+    if (x < ax - d || x > b[0] + d) continue
+    const dx = b[0] - ax, dy = b[1] - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)), qx = x - ax - t * dx, qy = y - ay - t * dy, q = len(qx, qy)
     if (q < d && q > 1e-6) { d = q; gx = qx / q; gy = qy / q }
   }
   for (const [wx, wy] of WHEELS) {
