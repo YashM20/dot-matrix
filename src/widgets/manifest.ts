@@ -10,6 +10,7 @@ import type { Source } from '../data/source'
 import type { WidgetPreset } from './types'
 import { registerPresets } from './registry'
 import { prefetching } from '../site/stale-deploy'
+import { marked } from '../site/settled'
 
 /** What a board module supplies; title and columns live in the manifest so tabs and meta need no chunk. */
 export interface BoardContents {
@@ -149,7 +150,7 @@ export function loadBoard(id: string): Promise<BoardDef> {
       return def
     })
     q.catch(() => setTimeout(() => { if (loaded.get(entry.id) === q) loaded.delete(entry.id) }, FAILED_HOLD_MS))
-    loaded.set(entry.id, p = q)
+    loaded.set(entry.id, p = marked(q))
   }
   return p
 }

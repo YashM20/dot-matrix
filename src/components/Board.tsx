@@ -5,7 +5,7 @@ import { widgetPath } from '../site/routes'
 import { dropHead } from '../site/static-head'
 import { BoardTitle } from './DotName'
 import { useThemeTokens } from '../site/theme/useTheme'
-import { boardMeta, cachedBoard, loadBoard, type BoardDef, type BoardId } from '../widgets/manifest'
+import { boardMeta, loadBoard, type BoardDef, type BoardId } from '../widgets/manifest'
 import type { ControlPatch } from '../engine'
 import type { WidgetPreset } from '../widgets/types'
 import { duration } from '../engine/motion'
@@ -69,8 +69,7 @@ function Board({ id, leaving = false, onPick }: { id: string; leaving?: boolean;
 }
 
 function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; onPick?: (id: string) => void }) {
-  // `use` suspends once even for a promise that has settled, so a board that is in is read directly
-  const board = cachedBoard(id) ?? use(loadBoard(id))
+  const board = use(loadBoard(id)) // marked once it is in, so it doesn't suspend then (src/site/settled.ts)
   const [Intro] = useState(intro.pick), [HiveStart] = useState(hive.pick), [AudioCards] = useState(audio.pick)
   // the site theme (src/site/theme): each card resolves its own tokens (a photo card pins the dark scheme)
   const theme = useThemeTokens()

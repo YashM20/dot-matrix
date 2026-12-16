@@ -18,8 +18,8 @@ type Props = Parameters<typeof BoardPage>[0]
 function Opened(props: Props) {
   // reads module state (`boardChunk`), which a resolving import flips
   'use no memo'
-  const { id } = props, [first] = useState(id)
-  if (!boardChunk() || (id === first && !boardChunk()!.boardIn(id))) use(startBoard(id))
+  const [first] = useState(props.id)
+  use(startBoard(first)) // reads at once when everything is in (src/site/settled.ts)
   return createElement(boardChunk()!.BoardPage, props)
 }
 

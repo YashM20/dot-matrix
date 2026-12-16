@@ -4,6 +4,7 @@
  * forgotten, so the next try fetches again. First-load code: it imports nothing of the board's but types.
  */
 import { FAILED_HOLD_MS, loadBoard } from '../widgets/manifest'
+import { marked } from '../site/settled'
 import { reloadForStaleChunk } from '../site/stale-deploy'
 
 /** Total exit window for a view of cards: the last card on the diagonal finishes by then. */
@@ -17,6 +18,8 @@ export const boardChunk = () => loaded
 /** Load the board view's chunk (once). */
 export const loadBoardPage = () => (loading ??= import('./Board').then(m => (loaded = m), (e: unknown) => { loading = null; throw e }))
 const starts = new Map<string, Promise<unknown>>()
+/** A start with nothing left to wait for: the view and the board's parts came in on intent. */
+const IN = Object.assign(Promise.resolve(), { status: 'fulfilled', value: undefined })
 /**
  * Everything board `id`'s page draws its first frame with: the view's chunk and the board's side by side, then the
  * view's other parts. One promise a board, so `BoardView` can suspend on it and App can start it at load. It rejects
@@ -25,9 +28,10 @@ const starts = new Map<string, Promise<unknown>>()
  */
 export function startBoard(id: string): Promise<unknown> {
   let p = starts.get(id)
+  if (!p && loaded?.boardIn(id)) starts.set(id, p = IN)
   if (!p) {
     void loadBoard(id).catch(() => {})
-    p = loadBoardPage().then(m => m.boardReady(id))
+    p = marked(loadBoardPage().then(m => m.boardReady(id)))
     p.catch(() => { reloadForStaleChunk(); setTimeout(() => starts.delete(id), FAILED_HOLD_MS) })
     starts.set(id, p)
   }

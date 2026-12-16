@@ -70,7 +70,10 @@ const later = <K extends string, P = object>(load: () => Promise<{ [k in K]: Com
 const About = later(() => import('./components/About'), 'About')
 // T2: the home's touchable hero card and the footer's live number band, their own chunks, mounted once the page is idle
 const home = () => import('./components/hero/home')
-const HeroCard = later(home, 'HeroCard'), LiveBand = later(home, 'LiveBand')
+const HeroCard = later(home, 'HeroCard')
+// not `lazy`: its fallback would land while a cold board waits, and React holds every reveal on the page until 300 ms
+// after the last fallback, so the board came up that much later on a slow phone (#785)
+const LiveBand = warmComponent(() => home().then(m => m.LiveBand)).Component
 /** True once the page has settled (a cold card page: its card and text are up, ./site/settle.ts) and then gone idle (or
  * 2 s on): what loads after first paint mounts then. */
 const useIdle = () => {
@@ -104,7 +107,7 @@ function SiteFooter({ onAbout }: { onAbout: () => void }) {
   'use no memo'
   const idle = useIdle(), lab = useFlag('lab')
   return <footer className="bottom">
-    <div className="live-band">{idle && <LoadBoundary fallback={null}><Suspense fallback={null}><LiveBand /></Suspense></LoadBoundary>}</div>
+    <div className="live-band">{idle && <LoadBoundary fallback={null}><LiveBand /></LoadBoundary>}</div>
     <div className="bottom-row"><span>MATRIX · <b>EVERY PIXEL IS A DOT SAMPLED FROM A FIELD</b></span>
       <span><a href="/blog/dot-matrix-essay/">HOW IT WORKS</a> · {lab && <><a href="/lab/">LAB</a> · </>}<a href="/blog/">BLOG</a> · <a href="/about/" onClick={e => { e.preventDefault(); onAbout() }}>ABOUT</a> · <a href="https://github.com/YashM20/dot-matrix">SOURCE</a> · <a href="/privacy">PRIVACY</a> · <a href="/terms">TERMS</a></span></div>
   </footer>
