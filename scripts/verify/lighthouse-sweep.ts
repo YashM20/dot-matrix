@@ -5,7 +5,7 @@
  * On its own: `tsx scripts/verify/lighthouse-sweep.ts`.
  */
 import { pathToFileURL } from 'node:url'
-import { compareSweeps, coverage, LIMITS, medianOf, mergeShards, rankSlow, renderSweep, sitemapRoutes, slicePart, sweepJob, sweepJobs, typicalRun, type Reading, type Sweep, type SweepRow } from '../ci/lighthouse-sweep'
+import { compareSweeps, coverage, groupSlow, LIMITS, medianOf, mergeShards, rankSlow, renderSweep, sitemapRoutes, slicePart, sweepJob, sweepJobs, typicalRun, type Reading, type Sweep, type SweepRow } from '../ci/lighthouse-sweep'
 import { checker, type Assert } from '../lib/check'
 
 const BASE = 'https://example.com/'
@@ -72,10 +72,14 @@ export async function lighthouseSweepChecks(assert: Assert) {
   const ranked = rankSlow([row('/shift/', read(700, 0, 0.02)), row('/tbt/', read(700, 900)), row('/lcp/', read(2750)), row('/at-limit/', read(LIMITS.lcp, LIMITS.tbt, LIMITS.cls)), row('/none/')])
   assert('sweep: pages over a limit rank by how close their worst metric is to poor', same(ranked.map(r => r.route), ['/tbt/', '/lcp/', '/shift/']), ranked.map(r => r.route).join(' '))
 
+  const hero = (route: string, lcp: number, tbt = 0) => row(route, read(lcp, tbt, 0, `${route === '/b2/' ? 'div.essay > ' : ''}header.hero > img.post-hero`))
+  const groups = groupSlow(rankSlow([hero('/b1/', 1700), hero('/b2/', 1800), hero('/b3/', 1600), hero('/b4/', 1700, 900), row('/x/', read(1750, 0, 0, 'a > b')), row('/y/', read(1650, 0, 0, 'a > b'))]))
+  assert('sweep: three pages slow on the same LCP element share a row, two do not, nor a page that also blocks', same(groups.map(g => g.map(p => p.route)), [['/b4/'], ['/b2/', '/b1/', '/b3/'], ['/x/'], ['/y/']]), JSON.stringify(groups.map(g => g.map(p => p.route))))
+
   // against the sweep before
   const three = (r: Reading) => [r, r, r]
   const before = [row('/up/', read(1400)), row('/wobble/', read(1400)), row('/once/', read(700)), row('/fixed/', ...three(read(2900))), row('/still/', ...three(read(2900))), row('/gone/', read(700)), row('/blocked/', ...three(read(700, 400)))]
-  const now = [row('/up/', ...three(read(2000))), row('/wobble/', ...three(read(1600))), row('/once/', read(2500)), row('/fixed/', read(900)), row('/still/', ...three(read(3000))), row('/new/', ...three(read(5000))), row('/blocked/', ...three(read(700, 700)))]
+  const now = [row('/up/', ...three(read(2000))), row('/wobble/', ...three(read(1600))), row('/once/', read(2500)), row('/fixed/', read(900)), row('/still/', ...three(read(3000))), row('/new/', ...three(read(5000, 0, 0, 'h1'))), row('/blocked/', ...three(read(700, 700)))]
   const { worse, better } = compareSweeps(before, now)
   assert('sweep: worse is a confirmed rise past the noise, over the limit', same(worse.map(c => `${c.route} ${c.metric}`), ['/blocked/ tbt', '/up/ lcp']), worse.map(c => c.route).join(' '))
   assert('sweep: a page back under the limit is named', same(better.map(c => c.route), ['/fixed/']))
@@ -88,7 +92,7 @@ export async function lighthouseSweepChecks(assert: Assert) {
     '### Not reached: 1', '### No result: 1', '7 of 9 sitemap pages measured'].every(s => md.includes(s)), md)
   const first = renderSweep(sweep([row('/a/', fine)], '2026-12-16T00:00:00.000Z'))
   assert('sweep: a first sweep with nothing slow says so', first.includes('**0 over a limit**') && first.includes('No earlier sweep') && !first.includes('| # |'))
-  const many = renderSweep(sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, ...three(read(4000 + i, 0, 0, 'main > '.repeat(40))))), '2026-12-23T00:00:00.000Z'), sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, read(700))), '2026-12-16T00:00:00.000Z'))
+  const many = renderSweep(sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, ...three(read(4000 + i, 400, 0, 'main > '.repeat(40))))), '2026-12-23T00:00:00.000Z'), sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, read(700))), '2026-12-16T00:00:00.000Z'))
   assert('sweep: with every page slow the report still fits a GitHub issue', many.length < 60_000 && many.includes('and 260 more'), `${many.length} characters`)
 }
 

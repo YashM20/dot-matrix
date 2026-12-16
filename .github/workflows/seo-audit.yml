@@ -353,7 +353,7 @@ jobs:
     strategy:
       fail-fast: false
       # the account runs 20 jobs at once and PR runs share them
-      max-parallel: 6
+      max-parallel: 5
       matrix:
         job: ${{ fromJson(needs.sweep-plan.outputs.jobs) }}
     steps:

@@ -16,7 +16,7 @@
  *   npx tsx scripts/ci/lighthouse.ts --slice 1/4 --out lh     → shard 1 of 4 (balanced by measured route cost)
  *   npx tsx scripts/ci/lighthouse.ts --merge lh               → merge sharded `_shard-*.json` summaries into one table
  *   npx tsx scripts/ci/lighthouse.ts --base <url> --plan      → every sitemap page and the jobs a sweep of them needs (#786)
- *   npx tsx scripts/ci/lighthouse.ts --base <url> --sweep --routes <all> --slice 1/13 --budget 600   → one job of that sweep
+ *   npx tsx scripts/ci/lighthouse.ts --base <url> --sweep --routes <all> --slice 1/10 --budget 600   → one job of that sweep
  *   npx tsx scripts/ci/lighthouse.ts --base <url> --merge lh --sweep --routes <all> --before sweep.json   → its ranked table; exits 1 when it missed a tenth of the pages
  *
  * `--budget <s>` is the time this process may take: near its end no audit starts, the one running stops, and the table
@@ -125,7 +125,7 @@ mkdirSync(out, { recursive: true })
 
 // Balanced LPT sharding across `(route, form)` pairs so heavy routes (/blog/ mobile & desktop) run on different shards
 const allPairs = routes.flatMap(route => forms.map(form => ({ route, form })))
-const pairs = SLICE ? slicePart(allPairs, SLICE, p => COST[p.route] ?? 13) : allPairs
+const pairs = SLICE ? slicePart(allPairs, SLICE, p => (SWEEP ? 1 : COST[p.route] ?? 13)) : allPairs
 if (!pairs.length) { console.log(`lighthouse slice ${SLICE?.i}/${SLICE?.n}: no routes`); process.exit(0) }
 
 // the routes to audit, compressed before the first run (scripts/site/serve.ts, #641: the first run paid for it)

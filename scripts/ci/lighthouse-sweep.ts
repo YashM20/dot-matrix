@@ -28,8 +28,10 @@ const POOR: Record<Metric, number> = { lcp: 4000, tbt: 600, cls: 0.25 }
 const NOISE: Record<Metric, { by: number; share: number }> = { lcp: { by: 300, share: 0.2 }, tbt: { by: 150, share: 0.5 }, cls: { by: 0.01, share: 0.2 } }
 /** Runs a page over a limit gets before it is listed. */
 const RUNS = 3
-/** Pages one job measures: at about 13 s each, with room in ten minutes for the second looks. */
-const PAGES_PER_JOB = 30
+/** Pages one job measures: about 7.4 s each, so 5 minutes of a job's 10, and the rest for the second looks. */
+const PAGES_PER_JOB = 40
+/** Slow pages with the same LCP element that make one row: they likely have one cause. */
+const ALIKE = 3
 /** Rows a list shows; the rest are counted, and every page is in sweep.json. */
 const SHOWN = 40
 
@@ -147,6 +149,15 @@ export function rankSlow(rows: SweepRow[]): Slow[] {
   }).sort((a, b) => severity(b.med) - severity(a.med) || a.route.localeCompare(b.route))
 }
 
+/** The last two parts of a selector: `div.essay > header.hero > img.post-hero` and `header.hero > img.post-hero` are one element. */
+const tail = (el: string) => el.split(' > ').slice(-2).join(' > ')
+/** The ranked pages as rows: pages over on LCP alone, with the same LCP element, share the worst one's row. */
+export function groupSlow(slow: Slow[]): Slow[][] {
+  const rows = new Map<string, Slow[]>(), key = (p: Slow) => (p.over.join() === 'lcp' ? tail(p.med.el) : p.route)
+  for (const p of slow) rows.set(key(p), [...(rows.get(key(p)) ?? []), p])
+  return [...rows.values()].flatMap(g => (g.length >= ALIKE ? [g] : g.map(p => [p]))).sort((a, b) => slow.indexOf(a[0]) - slow.indexOf(b[0]))
+}
+
 export interface Change { route: string; metric: Metric; before: number; now: number }
 /**
  * What moved since the sweep before. Worse: over the limit now on three runs, and up by more than NOISE. Better: it was
@@ -185,18 +196,22 @@ function drift(before: Sweep, now: Sweep): string {
 /** The report: the ranked table, what got worse, and the pages with no number. */
 export function renderSweep(s: Sweep, before?: Sweep): string {
   const link = (route: string) => `[${route}](${new URL(route, s.base).href})`
-  const slow = rankSlow(s.rows), failed = s.rows.filter(r => !r.runs.length).map(r => r.route)
+  const slow = rankSlow(s.rows), groups = groupSlow(slow), failed = s.rows.filter(r => !r.runs.length).map(r => r.route)
   const out = [
     `## Live sweep of ${s.base}`, '',
     `Lighthouse on mobile, ${s.at.slice(0, 10)}. ${s.rows.length - failed.length} of ${s.rows.length + s.missed.length} sitemap pages measured, **${slow.length} over a limit** (${METRICS.map(m => `${NAME[m]} over ${show(m, LIMITS[m])}`).join(', ')}).`, '',
   ]
   if (slow.length) {
     out.push('| # | Page | LCP | TBT | CLS | Runs | LCP element |', '|---|---|---|---|---|---|---|')
-    slow.slice(0, SHOWN).forEach((p, i) => {
+    groups.slice(0, SHOWN).forEach(([p, ...rest], i) => {
       const cells = METRICS.map(m => (p.over.includes(m) ? `**${show(m, p.med[m])}**` : show(m, p.med[m])))
-      out.push(`| ${i + 1} | ${link(p.route)} | ${cells.join(' | ')} | ${p.runs} | \`${p.med.el.replace(/[|`]/g, ' ').slice(-60)}\` |`)
+      out.push(`| ${i + 1} | ${link(p.route)}${rest.length ? ` and ${rest.length} more` : ''} | ${cells.join(' | ')} | ${p.runs} | \`${p.med.el.replace(/[|`]/g, ' ').slice(-60)}\` |`)
     })
-    out.push('', ...more(slow.length), '', `Worst first, by how far the worst metric is from its limit to web.dev's poor mark. Bold is over the limit. Each number is the median of the page's runs. A page with fewer than ${RUNS} runs is one the job had no time to check again.`)
+    out.push('', ...more(groups.length), '', `Worst first, by how far the worst metric is from its limit to web.dev's poor mark. Bold is over the limit. Each number is the median of the page's runs. A page with fewer than ${RUNS} runs is one the job had no time to check again.`)
+    for (const g of groups.slice(0, SHOWN).filter(g => g.length > 1)) {
+      const lcp = g.map(p => p.med.lcp)
+      out.push('', `**${g.length} pages have the same LCP element, \`${tail(g[0].med.el)}\`,** so they share row ${groups.indexOf(g) + 1} (LCP ${show('lcp', Math.min(...lcp))} to ${show('lcp', Math.max(...lcp))}): ${g.map(p => link(p.route)).join(', ')}`)
+    }
   }
   if (s.missed.length) out.push('', `### Not reached: ${s.missed.length}`, '', `A job hit its time limit before these pages: ${s.missed.join(', ')}`)
   if (failed.length) out.push('', `### No result: ${failed.length}`, '', `Lighthouse failed on every try: ${failed.join(', ')}`)
@@ -209,7 +224,7 @@ export function renderSweep(s: Sweep, before?: Sweep): string {
   } else out.push('No earlier sweep to compare with.')
   if (slow.length) {
     out.push('', '### Look closer', '', 'The `sweep-<n>` artifacts of this run hold one report for each listed page. For traces, run a few again:', '', '```bash',
-      `gh workflow run probes -f lighthouse=live -f lighthouse_runs=3 -f lighthouse_routes=${slow.slice(0, 5).map(p => p.route).join(',')}`, '```')
+      `gh workflow run probes -f lighthouse=live -f lighthouse_runs=3 -f lighthouse_routes=${groups.slice(0, 5).map(([p]) => p.route).join(',')}`, '```')
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n'
 }
