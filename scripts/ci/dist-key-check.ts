@@ -7,7 +7,7 @@
  * and on an environment variable the key doesn't hold, unless ENV_NOT_OUTPUT says why it can't change dist/.
  * Each DENY entry must still match a tracked file, so a stale entry shows up.
  *
- *   npx tsx scripts/ci/dist-key-check.ts    (CI: the static job)
+ *   npx tsx scripts/ci/dist-key-check.ts    (CI: the prose job)
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'

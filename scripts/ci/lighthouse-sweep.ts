@@ -169,8 +169,8 @@ export function groupSlow(slow: Slow[]): Slow[][] {
 
 export interface Change { route: string; metric: Metric; before: number; now: number }
 /**
- * What moved since the sweep before. Worse: over the limit now on three runs, and up by more than NOISE. Better: it was
- * over the limit and is under it now. A page only one of the two sweeps has says nothing.
+ * What moved since the sweep before. Worse: over the limit on each of three runs, and up by more than NOISE; two of three
+ * isn't enough, since one page's LCP can read 0.9 s and 1.8 s in turn. Better: it was over the limit and is under it now. A page only one of the two sweeps has says nothing.
  */
 export function compareSweeps(before: SweepRow[], now: SweepRow[]): { worse: Change[]; better: Change[] } {
   const old = new Map(before.map(r => [r.route, medianOf(r.runs)])), worse: Change[] = [], better: Change[] = []
@@ -180,7 +180,7 @@ export function compareSweeps(before: SweepRow[], now: SweepRow[]): { worse: Cha
     for (const metric of METRICS) {
       const change = { route, metric, before: a[metric], now: b[metric] }, over = b[metric] > LIMITS[metric]
       const rose = b[metric] - a[metric] >= Math.max(NOISE[metric].by, a[metric] * NOISE[metric].share)
-      if (over && rose && runs.length >= RUNS) worse.push(change)
+      if (rose && runs.length >= RUNS && runs.every(r => r[metric] > LIMITS[metric])) worse.push(change)
       else if (!over && a[metric] > LIMITS[metric]) better.push(change)
     }
   }
