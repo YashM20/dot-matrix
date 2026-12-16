@@ -37,6 +37,7 @@ import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView
 import './components/DotWidget'
 import './components/CardRow'
 import './components/DotName'
+import './hooks/useMinuteTick'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
 import './site/app/chrome.css'

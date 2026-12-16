@@ -1,2 +1,2 @@
 visitor: none
-engineering: PLACEHOLDER
+engineering: First-load JS drops from 149.8 to about 142 kB gz (#785), and a cold home page fetches about 7 kB less in all. The board view (src/components/Board.tsx), the page meta and category descriptions, the retired cards' list and the MAKE editor's list of files load when a visitor needs them, the build leaves out card tags that have expired, and a few header components skip the compiler's memo code. size.ts fails if any of it comes back and warns past 146 kB.

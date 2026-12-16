@@ -8,7 +8,7 @@
  *   npx tsx scripts/site/size.ts --worker        → also the sample worker: its initial load (`sampleWorker-*.js` and
  *                                                  its static imports) and, per board, the chunks a card's first
  *                                                  request adds (the worker loads one board chunk at a time)
- *   npx tsx scripts/site/size.ts --check         → exit 1 over budget (the 150 kB backstop)
+ *   npx tsx scripts/site/size.ts --check         → exit 1 over budget (the 150 kB backstop), a warning past 146 kB
  *   npx tsx scripts/site/size.ts --page widget/timer  → the hints of that built page (`dist/<page>/index.html`), e.g. a
  *                                                  widget page's card-page and board chunks (#540)
  *   npx tsx scripts/site/size.ts --modules 40    → also the 40 biggest first-load source modules (default 30), from the
@@ -36,6 +36,8 @@ import { compareVersions, tagSince } from '../../src/widgets/fresh'
 import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 
 const BUDGET_KB = 150
+/** Past this the check warns without failing (#785): the room under the budget is there to be used, and this line says when it is going. */
+const WARN_KB = 146
 const args = process.argv.slice(2)
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const num = (name: string) => { const v = opt(name); if (v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n)) throw new Error(`${name} wants a number in kB, got "${v}"`); return n }
@@ -126,6 +128,7 @@ else if (showWorker) {
 }
 
 let failed = false
+if (check && !board && m.total > WARN_KB && m.total <= BUDGET_KB) console.log(`${process.env.CI ? '::warning::' : 'warning: '}first load is ${m.total.toFixed(2)} kB gz, ${(BUDGET_KB - m.total).toFixed(2)} under the ${BUDGET_KB} kB budget: look for something a cold page doesn't need (--modules)`)
 if (check && m.total > BUDGET_KB) { console.error('over budget'); failed = true }
 // the Field IR core (parser, GLSL emitter) is lazy since F0.11; its strings in first load mean a static import crept back
 // (usually a value import from the `src/engine` barrel, or `passes.ts` importing `../../ir`)
