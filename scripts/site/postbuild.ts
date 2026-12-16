@@ -49,7 +49,7 @@ import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardLabel } from '../../src/widgets/manifest'
 import type { WidgetMeta } from '../../src/widgets/meta'
 import { pageFacts, widgetIndex, type PageFacts } from '../widgets/meta'
-import { BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
+import { BLOG_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
 
 const DIST = 'dist'
 const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -101,6 +101,9 @@ const jsonLd = (o: object) => `<script type="application/ld+json">${JSON.stringi
 /** The robots tag on `dist/blog.html` (seo-check finds it there and on no page a post or the index is served from). */
 export const NOINDEX = '<meta name="robots" content="noindex" />'
 
+/** The index's cold-load hints (#803): the blog's page, so it loads beside its small entry. */
+const blogHints = (html: string) => { const entry = entryOf(html); return existsSync(CHUNK_GRAPH) && entry ? hintTags(pageHints(readGraph(), entry, [BLOG_MODULE])) : [] }
+
 /** The blog's crawler pages (step 4): every post and the index, from `dist/blog.html`. */
 export function blogPages() {
   const file = join(DIST, 'blog.html')
@@ -125,7 +128,7 @@ export function blogPages() {
   // blog.html is the bare entry (its own URL, and the dev server's fallback), so only the index's own page preloads the index's hero.
   // It is also what a post behind a release flag gets while the build leaves the post out (vercel.json, FLAGGED_POSTS), so it
   // is noindex (#597): a hidden post's URL never gets indexed, and a post that ships has its own page, served before the rewrite
-  writeFileSync(file, withMeta(html, index, [listLd, NOINDEX])); page('blog', withMeta(html, index, [...preload, listLd]))
+  writeFileSync(file, withMeta(html, index, [listLd, NOINDEX])); page('blog', withHints(withMeta(html, index, [...preload, listLd]), blogHints(html)))
   for (const p of POSTS) {
     const m: PageMeta = { title: postSearchTitle(p), description: p.dek, path: postPath(p.slug), image: social(p.slug), imageAlt: imageAlt(p.slug) }
     const ld = {

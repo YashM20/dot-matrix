@@ -9,12 +9,13 @@
  *   lcp-by-pr  the card-pages post's LCP per pull request, the same kind of chart (FigCi, #654)
  *
  * The faster-ci figures hold their own box while they load (`figureWait`, ./ci-shell.tsx), so the page does not move.
- * The Field IR figures load the noise pack first, so `noise()`, `fbm()`, `turb()` and `voronoi()` work as in MAKE.
+ * The Field IR figures show their program in the same box while they load (`IrWait`, #803). They load the noise pack first, so `noise()`, `fbm()`, `turb()` and `voronoi()` work as in MAKE.
  * A `what` this table doesn't know stays a placeholder (shown only with `?drafts`, Doc.tsx).
  */
 import { lazy, type ComponentType, type ReactNode } from 'react'
 import { CiShell } from './ci-shell'
 import { CI_SHAPES, type CiFigureId } from './ci-shapes'
+import { IrWait } from '../essay/figures/IrFrame'
 
 const quantize = lazy(() => import('../essay/figures/FigQuantize'))
 /** The faster-ci figures share one chunk; each `what` is its own lazy component so `Figure` can mount it alone. */
@@ -43,6 +44,7 @@ export function figureBody(what: string, src?: string): ComponentType | undefine
 }
 
 /** What a figure's box holds while its chunk loads, when it knows its own size (else the figure's minHeight). */
-export function figureWait(what: string): ReactNode {
+export function figureWait(what: string, src?: string): ReactNode {
+  if (what === 'ir' || (what === 'program' && src !== undefined)) return <IrWait src={src} />
   return Object.hasOwn(CI_SHAPES, what) ? <CiShell id={what as CiFigureId} /> : undefined
 }

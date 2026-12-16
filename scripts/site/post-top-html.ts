@@ -1,9 +1,10 @@
 /**
  * A post's top in its built HTML (#779): the site bar, the trail, the post's line and the hero, rendered from the page's
  * own components (src/blog/PostTop.tsx, src/site/bar/SiteBar.tsx), and on the essay its title's box and lede, a phone's
- * largest text there (src/essay/EssayHead.tsx). `scripts/site/seo.ts` puts it first in the root, so
+ * largest text there (src/essay/EssayHead.tsx). The cookbook opens on a program you can edit, whose text is a phone's
+ * largest element there, so its title's box and that figure's frame are in too (#803). `scripts/site/seo.ts` puts it first in the root, so
  * the browser paints it with the stylesheet, before any script; `createRoot` then clears the root and draws the same
- * markup in the same boxes (src/blog/main.tsx waits for the first paint).
+ * markup in the same boxes (src/blog/main.tsx fetches the page only once this is on screen).
  *
  * The hero rides in the HTML as a data URI. It used to wait for React and about 140 kB of script, so phones painted it
  * at 1.7 to 2 s in Lighthouse. As a file it would still race the scripts for the connection; in the HTML it comes with
@@ -19,7 +20,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { heroImage, type PostInfo } from '../../src/blog/posts'
 import { POST_TOP } from '../../src/blog/painted'
 import { PostTop } from '../../src/blog/PostTop'
+import { parse } from '../../src/blog/markdown'
+import { figureWait } from '../../src/blog/figures'
 import { EssayHead } from '../../src/essay/EssayHead'
+import { DotTitle } from '../../src/essay/ui/DotTitle'
 import { BarTheme } from '../../src/site/bar/BarTheme'
 import { SiteBar } from '../../src/site/bar/SiteBar'
 import { SkipLink } from '../../src/site/SkipLink'
@@ -32,7 +36,17 @@ const h = React.createElement
 /** The head tag that goes with it. */
 export const postTopHead = `<noscript><style>.${POST_TOP}{display:none!important}</style></noscript>`
 
-/** The same boxes as `Shell` and `PostPage` in src/blog/Blog.tsx while the post's chunk loads; '' for a post with no hero. */
+/** A post that opens on a Field IR figure: its title's box and the figure's frame with the program in it, as src/blog/Doc.tsx lays them out; null for the others. */
+function opening(post: PostInfo) {
+  if (post.kind !== 'md') return null
+  const [title, first] = parse(readFileSync(join('docs', 'blog', `${post.slug}.md`), 'utf8'))
+  if (title?.t !== 'h' || first?.t !== 'visual' || first.what !== 'ir') return null
+  return h(React.Fragment, null,
+    h(DotTitle, { text: title.text, level: 1, max: 14, smooth: true, art: false }),
+    h('figure', { className: 'fig' }, h('div', { className: 'fig-body' }, figureWait(first.what))))
+}
+
+/** The same boxes as `Shell` and `PostPage` in src/blog/Blog.tsx; '' for a post with no hero. */
 export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts): string {
   const facts = heroes[post.slug]
   if (!facts) return ''
@@ -44,6 +58,6 @@ export function postTopHtml(post: PostInfo, { words, heroes }: BlogFacts): strin
   return marked(renderToStaticMarkup(
     h('div', { className: `essay post ${POST_TOP}` },
       h(SkipLink), h(SiteBar, { here: 'post', end: h(BarTheme) }),
-      h('main', { id: 'main', tabIndex: -1 }, post.kind === 'essay' ? h(EssayHead, { top, art: false }, wait) : h('header', { className: 'hero' }, top, wait))),
+      h('main', { id: 'main', tabIndex: -1 }, post.kind === 'essay' ? h(EssayHead, { top, art: false }, wait) : h('header', { className: 'hero' }, top, opening(post), wait))),
   ).replace(/<h1( class="dot-title[^>]*>[\s\S]*?)<\/h1>/, '<div$1</div>'))
 }

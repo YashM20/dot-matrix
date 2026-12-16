@@ -140,7 +140,7 @@ export function blogPostChecks(assert: Assert) {
     }
   }
   assert('blog: every faster-ci diagram note has its CI figure and loading box wired in figures.tsx, drawn wide and narrow on its grid in glyphs the font has',
-    ciNotes.length === 3 && ciNotes.every(w => w in CI_FIGURES && w in CI_SHAPES && figureBody(w)) && readFileSync('src/blog/Doc.tsx', 'utf8').includes('wait={figureWait(b.what)}') && !offGrid.length, [...ciNotes, ...offGrid].join('; '))
+    ciNotes.length === 3 && ciNotes.every(w => w in CI_FIGURES && w in CI_SHAPES && figureBody(w)) && readFileSync('src/blog/Doc.tsx', 'utf8').includes('wait={figureWait(b.what, b.src)}') && !offGrid.length, [...ciNotes, ...offGrid].join('; '))
   assert("blog: no two words of a faster-ci figure overlap, wide or narrow (the narrow layout is a phone's, #554)", !overlap.length, overlap.join('; '))
   // the card-pages post (#654) draws its LCP chart with the same figure code, so the checks above cover its grid and words
   const lcpNotes = parse(readFileSync(`${DIR}/card-pages-in-under-a-second.md`, 'utf8')).flatMap(b => (b.t === 'visual' && b.kind === 'diagram' ? [b.what] : []))
@@ -164,10 +164,14 @@ export function blogPostChecks(assert: Assert) {
   // a post's hero rides in its HTML (scripts/site/post-top-html.ts, #779), so it is a palette PNG (colour type 3) under 12 kB
   const heavy = ALL_POSTS.map(p => `public/og/blog/${p.slug}-hero.png`).filter(f => existsSync(f)).map(f => ({ f, b: readFileSync(f) })).filter(({ b }) => b[25] !== 3 || b.length > 12 * 1024)
   assert('blog: every hero is a palette PNG under 12 kB, as the built post carries it in its HTML (#779)', !heavy.length, heavy.map(({ f, b }) => `${f} (type ${b[25]}, ${b.length} bytes)`).join(', '))
-  // a post's top paints before its chunks run (#644): its body and board links load after the first paint, the essay's
-  // loading header is the essay's own head with the lede (its largest text on a phone), and the page preloads its font
-  const page = readFileSync('src/blog/Blog.tsx', 'utf8'), lazies = [...page.matchAll(/^const (EssayBody|DocBody|PostBoards) = .*$/gm)]
-  assert('blog: a post\'s body and board links start loading after its first paint (#644)', lazies.length === 3 && lazies.every(m => /afterFirstPaint\(\)\.then\(\(\) => import\(/.test(m[0])), lazies.map(m => m[1]).join(', '))
+  // a post's top is on screen before its scripts start (#644, #803): the entry imports only its styles and two small modules
+  // without React, and asks for the page and the post's body together after that wait
+  const page = readFileSync('src/blog/Blog.tsx', 'utf8'), entry = readFileSync('src/blog/main.tsx', 'utf8')
+  const statics = [...entry.matchAll(/^import (?!type)(?:.* from )?'([^']+)'/gm)].map(m => m[1]).filter(f => !f.endsWith('.css'))
+  assert('blog: the entry fetches the page and the post\'s body together, once the built top is on screen (#803)',
+    statics.join() === './load,./painted' && /builtTopPainted\(\)\.then\(\(\) => Promise\.all\(\[import\('\.\/app'\), loadBody\(path\)/.test(entry) && !/^import (?!type)/m.test(readFileSync('src/blog/load.ts', 'utf8')), statics.join(', '))
+  // a post's live card warms its simulation up in slices, as on the boards (#778, #803): living-matter's pond ran it in one task
+  assert('blog: a post\'s card passes its preset\'s `prepare` to the canvas (#803)', /<DotCanvas [^>]*prepare=\{preset\.prepare\}/.test(readFileSync('src/essay/ui/Card.tsx', 'utf8')))
   assert('blog: the essay waits on its own head with the lede, and draws the same head (#644)',
     /<EssayHead top=\{top\} art=\{false\}>/.test(page) && /<EssayHead top=\{nav\}>/.test(readFileSync('src/essay/Essay.tsx', 'utf8')) && readFileSync('src/essay/EssayHead.tsx', 'utf8').includes('<p className="lede">{ESSAY_LEDE.text}</p>'))
   assert('blog: every post page preloads its font with the HTML (#644)', /fill\(join\('blog', p\.slug, 'index\.html'\)[^\n]*\.\.\.fontPreload\]\)/.test(readFileSync('scripts/site/seo.ts', 'utf8')))

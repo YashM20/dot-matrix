@@ -1,6 +1,6 @@
 /**
  * The page's last line of defence (#148): a React error boundary around each entry point's root (the app
- * `src/main.tsx`, the blog `src/blog/main.tsx`, the Lab `src/lab/main.tsx`). A render error anywhere below shows a
+ * `src/main.tsx`, the blog `src/blog/app.tsx`, the Lab `src/lab/main.tsx`). A render error anywhere below shows a
  * short recovery screen with RELOAD and a link home instead of a blank page. Parts with their own boundary (the
  * editor's `EditorBoundary`) catch first; this one only sees what nothing else caught.
  * Styles: `.root-crash` in root-boundary.css, matched to the editor's `.ed-crash`; each page's stylesheet

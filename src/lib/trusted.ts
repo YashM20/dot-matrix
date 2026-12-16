@@ -13,7 +13,7 @@
  *    own files and blobs only. It has no
  *    `createHTML` and no `createScript`, so any other string at a sink is refused, and `new Function` stays off
  *    (Field IR never tries it in a browser; it uses its closure tree).
- * Every page entry (`src/main.tsx`, `src/blog/main.tsx`, `src/lab/main.tsx`) imports this module second, so the
+ * Every page entry (`src/main.tsx`, `src/blog/app.tsx`, `src/lab/main.tsx`) imports this module second, so the
  * policies exist before any worker starts; workers/client.ts and audio/scheduler.ts import it too. HTML is built with
  * DOM calls everywhere else (the analytics banner included). Browsers without
  * Trusted Types skip it all: `svgHtml` hands the string back, and the CSP directives are ignored.
