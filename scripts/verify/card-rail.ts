@@ -207,7 +207,7 @@ async function railHoldChecks(assert: Assert) {
     const shown = async (top: number) => {
       fake('block', async () => [])
       const base = (g.document as { querySelector: (s: string) => unknown }).querySelector
-      Object.assign(g.document as object, { querySelector: (q: string) => (q === `.${RAIL_CLASS} [elementtiming]` ? { getBoundingClientRect: () => ({ top }) } : base(q)) })
+      Object.assign(g.document as object, { querySelector: (q: string) => (q === `.${RAIL_CLASS} [elementtiming]` ? { getBoundingClientRect: () => ({ top }), getAttribute: () => RAIL_CLASS } : base(q)) })
       g.innerHeight = 823
       g.PerformanceObserver = class {
         static supportedEntryTypes = ['element']

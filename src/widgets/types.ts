@@ -110,6 +110,14 @@ export interface WidgetPreset {
    * frame again. Idle, the card is a still like any other.
    */
   playing?: () => boolean
+  /** Keeps live state on the main thread and skips the sampling worker. */
+  mainThread?: boolean
+  /**
+   * Optional chunked warm-up before a card's first draw in the browser (#778): returns a runner that advances lead-in
+   * work in small tasks and calls `done` when ready (returning a cancel callback), or `undefined` when already warm.
+   * Pure with respect to `layers()` output: skipping it draws the exact same frame synchronously.
+   */
+  prepare?: (data: Record<string, number>, reducedMotion: boolean) => ((done: () => void) => () => void) | undefined
   layers(ctx: WidgetContext): Layer[]
 }
 export interface NarrowForm { below: number; grid: GridConfig; controls?: Control[]; layers(ctx: WidgetContext): Layer[] }

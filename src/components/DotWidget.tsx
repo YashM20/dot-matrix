@@ -119,24 +119,25 @@ function useScreenForm(p: WidgetPreset | undefined): [WidgetPreset | undefined, 
 
 /**
  * The card's accessible name: its name, then the words drawn on it (`describe().label`), so a screen reader hears
- * "Timer: 12:48" and not just "Timer". Worked out when the page is idle, off the first paint (`describe()` loads then); until then (and for a card
- * that draws no words) it is the name. Described as a reduced-motion still, so a card with a live world never starts one.
+ * "Timer: 12:48" and not just "Timer". Waits until the card draws (`onDraw`) so off-screen cards stay asleep, and
+ * reuses the text drawn on live frames via `spokenLabel` so live cards skip a second `layers()` pass (#778).
  */
-function useCardLabel(preset: WidgetPreset | undefined, data: Record<string, number>): string | undefined {
-  const dataKey = JSON.stringify(data)
-  const [said, setSaid] = useState<{ preset: WidgetPreset; label: string }>()
-  useEffect(() => {
+function useCardLabel(preset: WidgetPreset | undefined, data: Record<string, number>) {
+  const dataKey = JSON.stringify(data), [said, setSaid] = useState<{ preset: WidgetPreset; label: string }>()
+  const stop = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => stop.current?.(), [preset, dataKey])
+  const onDraw = useCallback((text?: (string | undefined)[]) => {
     if (!preset) return
-    // describe() loads then too, so its code stays out of first load
+    stop.current?.()
     let live = true
-    const run = () => void import('../engine/describe').then(({ describe }) => {
-      if (live) setSaid({ preset, label: describe(preset, { data: JSON.parse(dataKey) as Record<string, number>, reducedMotion: true }).label })
-    }, () => { /* no label beyond the name */ })
-    if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(run, { timeout: 2000 }); return () => { live = false; cancelIdleCallback(id) } }
-    const id = window.setTimeout(run, 200)
-    return () => { live = false; window.clearTimeout(id) }
+    const run = () => void import('../engine/describe').then(d => {
+      if (live) setSaid({ preset, label: d.cardLabel(preset, dataKey, text) })
+    }, () => {})
+    const ric = typeof requestIdleCallback === 'function'
+    const id = ric ? requestIdleCallback(run, { timeout: 2000 }) : window.setTimeout(run, 200)
+    stop.current = () => { live = false; if (ric) cancelIdleCallback(id); else clearTimeout(id) }
   }, [preset, dataKey])
-  return said && said.preset === preset ? said.label : undefined
+  return [said && said.preset === preset ? said.label : undefined, onDraw] as const
 }
 
 interface LookOptions extends Pick<DotWidgetProps, 'density' | 'dotShape' | 'roundness' | 'size'> {
@@ -214,7 +215,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   const [media, setMedia] = useState<MediaState | null>(null)
   const { merged, onInput } = useCardData(preset, data, shared, sharedKeys, onShared, media?.intercept ?? keepPatch)
   const camData = media?.cam ?? (usesCamera ? IDLE_CAM : NONE), handData = media?.hand ?? (usesHand ? IDLE_HAND : NONE), read = media?.read
-  const spoken = useCardLabel(preset, merged)
+  const [spoken, onDraw] = useCardLabel(preset, merged)
   const layers = useMemo(() => preset && (preset.media && read ? withMedia(withChrome(preset), read) : withChrome(preset)), [preset, read])
   // C10 X-ray slot: identity (same layers, no override) unless this card is X-rayed with a layer soloed / muted
   const xray = useFlag('xray') && !!XRayOverlay, make = useFlag('make')
@@ -240,7 +241,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
       <DotWidgetBar name={preset.name} cardKey={xr.key} hint={preset.chrome === 'dots' ? hint : undefined} touchHint={touchHint} letGo={letGo} xrOn={xr.on} xray={xray} make={make} onAct={onAct} />
       <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label}>
         <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys} handover={preset.handover}
-          playing={preset.playing} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
+          playing={preset.playing} prepare={preset.prepare} onDraw={onDraw} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}
         {xray && XRayBridge && <Suspense fallback={null}><XRayBridge xkey={xr.key} onView={setXView} /></Suspense>}

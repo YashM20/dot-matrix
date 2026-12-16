@@ -34,7 +34,7 @@ const frames: (Layer[] | undefined)[] = []
 const layersAt = (f: number) => (frames[f] ??= stableLayers([CAPTION, layerOf(frame(f))]))
 
 export const pondWaterfall: WidgetPreset = {
-  id: 'pond-waterfall', name: 'Pond Waterfall', label: 'WATERFALL', numbered: true, ...tile, fps: 10,
+  id: 'pond-waterfall', name: 'Pond Waterfall', label: 'WATERFALL', numbered: true, ...tile, mainThread: false, fps: 10,
   credit: { by: ['solutionb'], title: 'Waterfall in 8 frames', source: 'https://x.com/SolutionB2u', note: 'the steps and the 8-frame timing; drawn again in dots' },
   layers: ctx => layersAt(ctx.reducedMotion ? 0 : frameAt(ctx.t)),
 }

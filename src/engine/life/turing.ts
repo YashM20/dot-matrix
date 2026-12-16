@@ -93,15 +93,64 @@ export const toBody = (p: Pose, x: number, y: number): [number, number] => [(p.h
 /** Life phase of loop step n. */
 export const lifeOf = (t: Turing, n: number) => (((n + t.shift) % t.len) + t.len) % t.len / t.len
 
-export function createTuring(spec: TuringSpec): Turing {
+/** Precomputed egg and initial state produced by `createTuringWarmer` so `createTuring` skips the synchronous warmup. */
+export interface TuringPrebaked { skin: Skin; egg: Float32Array; s0: Float32Array }
+export interface TuringWarmer {
+  /** Advance at most `budget` skin steps; returns true while more steps remain. */
+  step(budget: number): boolean
+  /** Build the `Turing` scene (finishes any remaining steps synchronously if called early). */
+  finish(): Turing
+}
+
+/**
+ * Incremental builder for `createTuring`: runs the same 100 egg-relaxation steps and `shift` growth steps in bounded
+ * slices so a browser mount can yield between chunks, then hands the exact state to `createTuring`.
+ */
+export function createTuringWarmer(spec: TuringSpec): TuringWarmer {
   const nx = SKIN_NX, ny = SKIN_NY, n = nx * ny, U = 0, V = n, G = 2 * n, size = G + 4
   const skin = createSkin(nx, ny, (i, j) => onBody((i + .5) / nx, -1 + 2 * (j + .5) / ny))
   const dt = 1 / TURING_RATE, len = Math.round(spec.period / dt), shift = Math.round(spec.lifeAt * len), T = spec.units / len
-  const egg = new Float32Array(size)
+  const egg = new Float32Array(size), s0 = new Float32Array(size)
+  skinClear(skin, egg, U, V)
+  const rng = rngFor(spec.seed, 0x7e9)
+  for (const [x, y] of [[.3, -.15], [.55, .1], [.4, .45]]) skinSeed(skin, egg, U, V, (x + .04 * (rng() - .5)) * nx, ((y + .08 * (rng() - .5) + 1) / 2) * ny, 5)
+  pressInit(egg, G)
+  pressInit(s0, G)
+  let eggK = 0, shiftM = 0, copied = false, built: Turing | undefined
+  const step = (budget: number): boolean => {
+    let left = Math.max(1, budget)
+    while (eggK < 100 && left > 0) {
+      skinStep(skin, egg, U, V, 10, SKIN_CELL * L0X, SKIN_CELL * L0Y, 0)
+      eggK++; left--
+    }
+    if (eggK === 100 && !copied) {
+      for (let i = 0; i < 2 * n; i++) s0[i] = egg[i]
+      copied = true
+    }
+    while (copied && shiftM < shift && left > 0) {
+      const [lx, ly, rho] = growth(spec, shiftM / len)
+      skinStep(skin, s0, U, V, T, SKIN_CELL * lx, SKIN_CELL * ly, rho)
+      shiftM++; left--
+    }
+    return eggK < 100 || shiftM < shift
+  }
+  const finish = (): Turing => {
+    if (built) return built
+    while (step(1024)) { /* finish synchronously */ }
+    return (built = createTuring(spec, { skin, egg, s0 }))
+  }
+  return { step, finish }
+}
+
+export function createTuring(spec: TuringSpec, prebaked?: TuringPrebaked): Turing {
+  const nx = SKIN_NX, ny = SKIN_NY, n = nx * ny, U = 0, V = n, G = 2 * n, size = G + 4
+  const skin = prebaked?.skin ?? createSkin(nx, ny, (i, j) => onBody((i + .5) / nx, -1 + 2 * (j + .5) / ny))
+  const dt = 1 / TURING_RATE, len = Math.round(spec.period / dt), shift = Math.round(spec.lifeAt * len), T = spec.units / len
+  const egg = prebaked?.egg ?? new Float32Array(size)
   const t: Turing = { world: undefined as unknown as World, spec, skin, layout: { n, U, V, G, size }, len, shift, egg }
 
   // the egg: three seeded spots relaxed on the hatchling's body
-  let baked = false
+  let baked = !!prebaked
   const bake = () => {
     if (baked) return
     baked = true
@@ -119,6 +168,7 @@ export function createTuring(spec: TuringSpec): Turing {
   }
 
   function init(s: Float32Array) {
+    if (prebaked) { s.set(prebaked.s0); return }
     pressInit(s, G)
     for (let m = 0; m < shift; m++) live(s, m)
   }

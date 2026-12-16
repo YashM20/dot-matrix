@@ -119,6 +119,50 @@ export function marbleToneAt(ops: Float64Array, x: number, y: number, n = ops.le
   return -1
 }
 
+/** Incremental `marbleBake` runner: processes `budget` ops per call so a browser mount can yield between slices. */
+export function createMarbleBaker(m: Marble): (budget: number) => boolean {
+  const { ops, spec: { card, sdf } } = m, W = card.cols, out = new Int8Array(W * card.rows).fill(-1), idx: number[] = []
+  for (let y = 0; y < card.rows; y++) for (let x = 0; x < W; x++) if (sdf(x, y) < 0) idx.push(y * W + x)
+  const N = idx.length, X = new Float64Array(N), Y = new Float64Array(N), live = new Int32Array(N)
+  for (let c = 0; c < N; c++) { X[c] = idx[c] % W; Y[c] = (idx[c] / W) | 0; live[c] = c }
+  let n = N, k = ops.length / OP_STRIDE - 1
+  return (budget: number): boolean => {
+    if (m.bake) return false
+    let left = Math.max(1, budget)
+    for (; k >= 0 && n > 0 && left > 0; k--, left--) {
+      const o = k * OP_STRIDE, kind = ops[o]
+      if (kind === OP_DROP) {
+        const cx = ops[o + 1], cy = ops[o + 2], r2 = ops[o + 3] * ops[o + 3], tone = ops[o + 4]
+        let mv = 0
+        for (let q = 0; q < n; q++) {
+          const c = live[q], dx = X[c] - cx, dy = Y[c] - cy, d2 = dx * dx + dy * dy
+          if (d2 < r2) { out[idx[c]] = tone; continue }
+          const f = Math.sqrt(1 - r2 / d2)
+          X[c] = cx + dx * f; Y[c] = cy + dy * f; live[mv++] = c
+        }
+        n = mv
+      } else if (kind === OP_TINE) {
+        const bx = ops[o + 1], by = ops[o + 2], mx = ops[o + 3], my = ops[o + 4], l = ops[o + 6], al = ops[o + 5] * l
+        for (let q = 0; q < n; q++) {
+          const c = live[q]
+          let d = (X[c] - bx) * -my + (Y[c] - by) * mx
+          if (d < 0) d = -d
+          const sh = al / (d + l)
+          X[c] -= sh * mx; Y[c] -= sh * my
+        }
+      } else {
+        const cx = ops[o + 1], cy = ops[o + 2], a = ops[o + 3], l = ops[o + 4]
+        for (let q = 0; q < n; q++) {
+          const c = live[q], dx = X[c] - cx, dy = Y[c] - cy, th = -a / (Math.sqrt(dx * dx + dy * dy) + l), cs = dcos(th), sn = dsin(th)
+          X[c] = cx + dx * cs - dy * sn; Y[c] = cy + dx * sn + dy * cs
+        }
+      }
+    }
+    if (k < 0 || n === 0) { m.bake = out; return false }
+    return true
+  }
+}
+
 /**
  * The pristine pattern as a tone per card cell (−1 = clear water or outside the basin). Cell (c, r) is sampled at its
  * centre (c, r). Op-major (each operation sweeps every undecided cell, newest first): tight monomorphic loops, much
