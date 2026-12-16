@@ -121,7 +121,8 @@ const overlay = (at: string, name: string, inner: string, list = false): BoardHe
   head: `<style>${boardNameRules(name)}</style>`,
   body: `<div class="${H}${list ? ` ${H}--list` : ''}" data-at="${at}" aria-hidden="true">${inner}</div>`,
 })
-const p = (part: string, text: string) => `<p class="${H}-${part}">${esc(text)}</p>`
+/** `mark`: the copy's main text, where the page reads that the copy is on screen (src/site/shown.ts). */
+const p = (part: string, text: string, mark = part === 'blurb' || part === 'lede') => `<p class="${H}-${part}"${mark ? ` elementtiming="${H}"` : ''}>${esc(text)}</p>`
 const titleRow = (title: string) => { const [, sub] = splitTitle(title); return `<p class="${H}-title"><span class="${H}-name"></span>${sub ? `<span class="${H}-sub">${esc(sub)}</span>` : ''}</p>` }
 /** EXPLORE's boxes round `inner`: the intro line, the picker's strips, then the board, ALL or the category. */
 const explore = (inner: string, strips: 1 | 2 = 2) => `<div class="${H}-view"><div class="${H}-intro"></div><div class="${H}-picker${strips === 1 ? ` ${H}-picker--one` : ''}"></div><div class="${H}-board">${inner}</div></div>`
