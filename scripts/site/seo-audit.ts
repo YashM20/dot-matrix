@@ -15,7 +15,8 @@ const out: string[] = []
 interface NuMessage { type: string; subType?: string; message: string; url?: string; lastLine?: number; extract?: string }
 const vnu = join(DIR, 'vnu.json')
 if (existsSync(vnu)) {
-  const msgs: NuMessage[] = read(vnu).messages ?? []
+  // the checker doesn't know Element Timing's attribute (the card page's static rail, scripts/site/rail-html.ts)
+  const msgs = ((read(vnu).messages ?? []) as NuMessage[]).filter(m => !/Attribute .elementtiming. not allowed/.test(m.message))
   // "Trailing slash on void elements" is an info note on valid HTML (Vite writes `<meta … />`)
   const real = msgs.filter(m => !/Trailing slash on void elements/.test(m.message))
   const groups = new Map<string, string[]>()
