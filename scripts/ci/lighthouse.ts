@@ -32,7 +32,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { join, resolve } from 'node:path'
 import { findChrome } from '../lib/cdp'
 import { serveVercel } from '../site/serve'
-import { coverage, mergeShards, rankSlow, renderSweep, sitemapRoutes, slicePart, sweepJob, sweepJobs, typicalRun, type Reading, type Sweep, type SweepShard } from './lighthouse-sweep'
+import { coverage, mergeShards, rankSlow, renderSweep, sitemapRoutes, slicePart, slowdownFor, sweepJob, sweepJobs, typicalRun, type Reading, type Sweep, type SweepShard } from './lighthouse-sweep'
 
 const LIGHTHOUSE = 'lighthouse@13.6.0'
 /** The SEO routes: home (ALL, #315), three boards (the first on its own path), two widget pages, the blog, the essay, a
@@ -133,7 +133,7 @@ const server = opt('--base') ? undefined : await serveVercel(4319, pairs.map(p =
 const base = opt('--base') ?? server!.url
 
 interface Audit { id: string; title: string; score: number | null; scoreDisplayMode: string; displayValue?: string; numericValue?: number; details?: unknown }
-interface Report { categories: Record<string, { score: number | null; auditRefs: { id: string; weight: number }[] }>; audits: Record<string, Audit>; runtimeError?: { message: string } }
+interface Report { categories: Record<string, { score: number | null; auditRefs: { id: string; weight: number }[] }>; audits: Record<string, Audit>; runtimeError?: { message: string }; environment?: { benchmarkIndex?: number } }
 
 /** Run a command without blocking this process's event loop; resolves its exit code (null when killed at `--timeout` or at the end of `--budget`). */
 const exec = (cmd: string, args: string[]) => new Promise<number | null>(done => {
@@ -196,10 +196,15 @@ const slugOf = (route: string, form: string) => `${route.replace(/[^\w]+/g, '-')
 // one job of a live sweep (scripts/ci/lighthouse-sweep.ts): performance only, and a report kept only for a page still over a limit
 if (SWEEP) {
   const tmp = join(out, '_run.json'), reports = new Map<string, Report[]>()
-  const measure = (route: string) => audit(route, 'mobile', tmp, ['--only-categories=performance', '--skip-audits=bf-cache', '--disable-full-page-screenshot'])
+  let speed: number | undefined // this runner's benchmark, from the first report
+  const measure = async (route: string) => {
+    const r = await audit(route, 'mobile', tmp, ['--only-categories=performance', '--skip-audits=bf-cache', '--disable-full-page-screenshot', `--throttling.cpuSlowdownMultiplier=${slowdownFor(speed)}`])
+    speed ??= r?.environment?.benchmarkIndex
+    return r
+  }
   const started = performance.now()
   await measure('/')
-  console.log(`warm-up: / in ${((performance.now() - started) / 1000).toFixed(0)} s, not reported`)
+  console.log(`warm-up: / in ${((performance.now() - started) / 1000).toFixed(0)} s, not reported; runner benchmark ${speed ?? 'unknown'}, CPU slowdown ${slowdownFor(speed)}x`)
   const { rows, missed } = await sweepJob({
     routes: pairs.map(p => p.route), outOfTime,
     audit: async route => {

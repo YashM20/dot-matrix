@@ -4,8 +4,8 @@
  * runs Lighthouse and reads the files; everything here is plain data in and out, so scripts/verify/lighthouse-sweep.ts
  * checks it in Node with a made-up clock.
  *
- * One sweep job, in order: a warm-up page nobody reports (a job's first page reads a false high TBT), every page of its
- * slice once, then the second looks with the time left: pages that gave no number first, then pages over a limit, worst
+ * One sweep job, in order: a warm-up page nobody reports (a job's first page reads a false high TBT; it also tells how fast
+ * the runner is), every page of its slice once, then the second looks with the time left: pages that gave no number first, then pages over a limit, worst
  * first, up to three runs each. The table reads the median. The rows are saved after every audit, so a job that runs out
  * of time, or is killed, keeps what it finished.
  */
@@ -34,6 +34,13 @@ const PAGES_PER_JOB = 40
 const ALIKE = 3
 /** Rows a list shows; the rest are counted, and every page is in sweep.json. */
 const SHOWN = 40
+
+/**
+ * The CPU slowdown Lighthouse simulates on this runner, from its own benchmark of it (`environment.benchmarkIndex`).
+ * Runners read 2,500 to 4,250, and with the default 4x everywhere one page's TBT read 183 ms on a fast one and 526 ms on
+ * a slow one, so a sweep compared runners. A faster runner is slowed more, as if each page ran on one that reads 3,000.
+ */
+export const slowdownFor = (benchmark: number | undefined) => (benchmark ? Math.round(Math.min(8, Math.max(2, (4 * benchmark) / 3000)) * 100) / 100 : 4)
 
 // ---- splitting ----
 
