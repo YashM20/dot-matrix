@@ -12,7 +12,7 @@ import { dot480 } from '../../engine/theme/tokens'
 import { boardIds, boardLabel, cachedBoard, loadBoard, resolveCardId, type BoardDef } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
 import { categoryById } from '../../widgets/categories'
-import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
+import { cardChips, deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
 import { cardFact } from '../../widgets/facts'
 import { creditsOf, type WidgetPreset } from '../../widgets/types'
 import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, type WidgetRoute } from '../../site/routes'
@@ -279,8 +279,7 @@ function whenIdle(fn: () => void): () => void {
 
 /** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */
 function CardFacts({ w, meta, phone, onBoard, factsRef }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void; factsRef?: Ref<HTMLDListElement> }) {
-  // a camera card's hint is CAMERA too: each chip once
-  const chips = [...new Set([meta.hint, meta.animated && 'ANIMATED', meta.live && 'LIVE DATA', meta.media === 'camera' && 'CAMERA', meta.media === 'mic' && 'MICROPHONE', meta.clock && 'CLOCK'].filter((c): c is string => !!c))]
+  const chips = cardChips(meta)
   const tryIt = tryLine(w.slug)
   const facts: [string, ReactNode][] = [
     ...(tryIt ? [['Try', tryIt] as [string, string]] : []),

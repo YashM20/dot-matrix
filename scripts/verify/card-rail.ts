@@ -1,8 +1,8 @@
 /**
  * The card page's static rail (#617, scripts/site/rail-html.ts) for `pnpm verify`: every card page's overlay carries
- * the words the page draws in its rail (eyebrow, blurb, the like row's place, credits, the concept credit as ConceptCredit.tsx sets it),
+ * the words the page draws in its rail (eyebrow, blurb, the like row's place, credits, the concept credit as ConceptCredit.tsx sets it, the TRY line),
  * a dark inset's dark frame (#641), the dot name's height as DotName wraps it, the rules it mirrors still match the
- * page's CSS, the app removes the same class it is built with, and `inject` puts it after the root (outside what
+ * page's CSS, the largest text of a phone's first screen (`./card-text.ts`, #777), the app removes the same class it is built with, and `inject` puts it after the root (outside what
  * `createRoot` clears), once on a rerun, and the card page holds its first draw until the copy's words have painted (#764).
  * Where the boxes land in a browser is not checked here: Lighthouse's LCP element and CLS on a card page show it.
  * On its own: `node_modules/.bin/tsx scripts/verify/card-rail.ts`.
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import React, { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToString } from 'react-dom/server'
 import { ConceptCredit } from '../../src/components/ConceptCredit'
 import { conceptCredit, hasConcept } from '../../src/widgets/blurbs'
 import { nameHeight, nameLines } from '../../src/components/dotNameLines'
@@ -20,18 +20,23 @@ import { widgetTitle } from '../../src/site/widget-meta'
 import { darkInset } from '../../src/site/theme/polarity'
 import { THEME_TABLE } from '../../src/site/theme/table'
 import { FRAME_ROLES, NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, RAIL_FONT, SHORT_TOUCH, conceptHtml, insetCss, nameRules, railFont, railHtml } from '../site/rail-html'
+import { SCREENS, largest, pageTexts } from './card-text'
 import { boardItems, inject, railFontHead } from '../site/seo'
 import { esc } from '../site/seo-html'
 import { flag } from '../../src/site/flags'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
+import { creditsOf } from '../../src/widgets/types'
 import { HOLD_MS, RAIL_CLASS, railPainted, railShowing } from '../../src/components/widget/railHold'
 
 // tsx builds src/*.tsx here with the classic JSX runtime, which calls a global React (as in ./board-intros.ts)
 Object.assign(globalThis, { React })
 
 const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')
-const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+/** The text of some markup, tags and comments dropped; `nodes`: text node by text node. */
+const plain = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+const text = (html: string) => plain(html.replace(/<[^>]+>/g, ''))
+const nodes = (html: string) => html.split(/<[^>]+>/).filter(Boolean).map(plain)
 /** Every declaration of `sel`'s rules in `css` (all its blocks, back to back too), spaces dropped: `prop:value`. */
 export function decls(css: string, sel: string): Set<string> {
   const out = new Set<string>(), at = new RegExp(`(?<=^|[{}\\s])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g')
@@ -41,24 +46,33 @@ export function decls(css: string, sel: string): Set<string> {
 
 export async function cardRailChecks(assert: Assert) {
   const index = widgetIndex()
-  const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = [], wrongLike: string[] = []
-  const likes = flag('likes'), slot = `<div class="${RAIL}-like"></div>`
+  const missing: string[] = [], wrongConcept: string[] = [], wrongFrame: string[] = [], wrongLike: string[] = [], late: string[] = []
+  let byTry = 0
+  const likes = flag('likes'), slot = `<div class="${RAIL}-like"></div>`, field = `<div class="${RAIL}-type"></div>`
   for (const w of index) {
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
     if (!preset) { missing.push(`${w.slug}: not on ${w.board}`); continue }
     const { body, head } = railHtml(w, preset, items), i = items.indexOf(preset)
-    const want = [`<p class="${RAIL}-blurb">${esc(w.blurb)}</p>`, `· ${String(i + 1).padStart(2, '0')}`, `<b>FIG ${String(i + 1).padStart(2, '0')}</b>${esc(w.slug)} · `]
-    if (!body.startsWith(`<div class="${RAIL}" aria-hidden="true">`) || want.some(s => !body.includes(s))) missing.push(w.slug)
-    if (body.includes(`${RAIL}-concept`) !== (hasConcept(w.board, preset) && !preset.typing)) wrongConcept.push(w.slug)
+    const want = [`<p class="${RAIL}-blurb" elementtiming="${RAIL}">${esc(w.blurb)}</p>`, `· ${String(i + 1).padStart(2, '0')}`, ]
+    const words = text(body), fig = `FIG ${String(i + 1).padStart(2, '0')}${w.slug} · `
+    if (!body.startsWith(`<div class="${RAIL}" aria-hidden="true">`) || want.some(s => !body.includes(s)) || !words.includes(fig)) missing.push(w.slug)
+    if (body.includes(`${RAIL}-concept`) !== hasConcept(w.board, preset)) wrongConcept.push(w.slug)
     if (/<a\b|href=|tabindex/.test(body)) missing.push(`${w.slug}: holds a link`)
-    // the like row's place right under the blurb, where the page holds it (#758): the credits under it land where the page puts them
-    if (body.includes(slot) !== (likes && !preset.typing) || (body.includes(slot) && !body.includes(`${esc(w.blurb)}</p>${slot}`))) wrongLike.push(w.slug)
+    // the text field's and the like row's places right under the blurb, where the page holds them (#758, #777): the credits under them land where the page puts them
+    if (!body.includes(`${esc(w.blurb)}</p>${preset.typing ? field : ''}${likes ? slot : ''}`) || body.includes(slot) !== likes || body.includes(field) !== !!preset.typing) wrongLike.push(w.slug)
+    // whichever text is the first screen's largest, the copy has it: a larger one that only the page draws sets LCP at the mount (#777)
+    for (const screen of SCREENS) {
+      const top = largest(pageTexts(w, preset, items, screen))
+      if (top.kind === 'try' && screen === SCREENS[0]) byTry++
+      if (!words.includes(top.text)) late.push(`${w.slug}: ${top.kind} at ${screen.join(' × ')}`)
+    }
     const dark = darkInset(preset, 'oled')
     if (body.includes(`<div class="${RAIL}-card" data-scheme="dark">`) !== dark || head.includes(insetCss()) !== dark) wrongFrame.push(w.slug)
   }
   assert(`rail: every card page's overlay carries its eyebrow, caption and blurb, aria-hidden, nothing focusable (${index.length} cards)`, !missing.length, missing.slice(0, 5).join(', '))
-  assert('rail: the concept credit shows on the cards that carry it, unless a text field sits above it', !wrongConcept.length, wrongConcept.slice(0, 5).join(', '))
-  assert(`rail: the copy holds the like row's place under the blurb while the likes flag is on (${likes ? 'on' : 'off'}), unless a text field sits there (#758)`, !wrongLike.length, wrongLike.slice(0, 5).join(', '))
+  assert(`rail: each card's largest first-screen text on a phone is in its copy (${SCREENS.map(s => s.join(' × ')).join(', ')}; on Lighthouse's phone the TRY line is the largest on ${byTry}, #777)`, byTry > 0 && !late.length, late.length ? `${late.length} missing: ${late.slice(0, 5).join(', ')}` : '')
+  assert('rail: the concept credit shows on the cards that carry it', !wrongConcept.length, wrongConcept.slice(0, 5).join(', '))
+  assert(`rail: the copy holds a text field's place under the blurb, then the like row's while the likes flag is on (${likes ? 'on' : 'off'}, #758)`, !wrongLike.length, wrongLike.slice(0, 5).join(', '))
   // a photo, camera or `inset: 'dark'` card is a dark inset on a light page (polarity.ts): the copy's frame is dark too (#641)
   const insets = index.filter(w => { const p = boardItems(w.board).find(q => q.id === w.slug); return p && darkInset(p, 'oled') }).length
   assert(`rail: the dark-inset cards' copies draw the dark frame, the rest the page's (${insets} dark)`, insets > 0 && !wrongFrame.length, wrongFrame.slice(0, 5).join(', '))
@@ -68,9 +82,17 @@ export async function cardRailChecks(assert: Assert) {
   const amber = insetCss().match(/\[data-accent="amber"\][^{]*\{([^}]*)\}/)?.[1] ?? ''
   assert('rail: a dark inset\'s frame takes each accent\'s dark roles (the colour roles .dot-card and --card-edge read)', edge.includes('var(--tint)') && !stray.length && amber.includes(`--surface:${THEME_TABLE.dark_amber.surface}`), `stray ${stray.join(' ') || '-'} | amber ${amber}`)
 
-  // the concept credit's words, as the card page's ConceptCredit renders them
-  const page = text(renderToStaticMarkup(createElement(ConceptCredit, { credit: conceptCredit })))
-  assert('rail: the concept credit reads as ConceptCredit.tsx sets it', text(conceptHtml()) === page, `${text(conceptHtml())} | ${page}`)
+  // the concept credit's words, as the card page's ConceptCredit renders them, in the same text nodes: a browser rounds each
+  // node's box, and a copy a pixel narrower than the page is a smaller LCP than the page's own text (#777, pond-terrarium)
+  const page = nodes(renderToString(createElement(ConceptCredit, { credit: conceptCredit }))), copy = nodes(conceptHtml())
+  assert('rail: the concept credit reads as ConceptCredit.tsx sets it, text node by text node', copy.join('|') === page.join('|'), `${copy.join('|')} / ${page.join('|')}`)
+  const credited = index.map(w => ({ w, p: boardItems(w.board).find(q => q.id === w.slug)! })).filter(x => creditsOf(x.p).length)
+  const joined = credited.filter(({ w, p }) => {
+    const want = creditsOf(p).map(c => ['by ', c.by.join(', '), ' · ', c.title, ...(c.note ? [' · ', c.note] : [])].join('|'))
+    const got = [...railHtml(w, p, boardItems(w.board)).body.matchAll(new RegExp(`<p class="${RAIL}-credit">(.*?)</p>`, 'g'))].map(m => nodes(m[1]).join('|'))
+    return got.join('\n') !== want.join('\n')
+  }).map(x => x.w.slug)
+  assert(`rail: a card's own credits are cut into the page's text nodes (${credited.length} cards)`, credited.length > 0 && !joined.length, joined.slice(0, 5).join(', '))
 
   // the name's height: DotName's wrap at each width (Lighthouse's phone: a 372 px rail; a 320 px phone: 272 px)
   const long = index.reduce((a, w) => (widgetTitle(w.name).length > widgetTitle(a.name).length ? w : a))
@@ -93,6 +115,13 @@ export async function cardRailChecks(assert: Assert) {
     [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
     [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
     [page_, '.wp-renderer', `.${RAIL}-renderer`], [page_, '.lk-slot', `.${RAIL}-like`],
+    // the toolbar (its height is a pill's: --pillbar-h), the chips, and the facts table's first row under the table's top line (#777)
+    [page_, '.wp-actions', `.${RAIL}-acts`, ['flex-wrap:wrap', 'height:var(--pillbar-h)']],
+    [page_, '.wp-chips', `.${RAIL}-chips`, ['padding:0', 'list-style:none']], [page_, '.wp-chips li', `.${RAIL}-chip`, ['cursor:default', 'margin-left:var(--space-2)']],
+    [page_, '.wp-chips li::before', `.${RAIL}-chip::before`], [page_, '.wp-chips li + li', `.${RAIL}-chip + .${RAIL}-chip`],
+    [page_, '.wp-facts > div', `.${RAIL}-try`, ['margin:0', 'border-bottom:1pxsolidvar(--line)', 'border-block:1pxsolidvar(--line)']],
+    [page_, '.wp-facts dt', `.${RAIL}-try dt`], [page_, '.wp-facts dd', `.${RAIL}-try dd`],
+    [read('src/components/widget/TypeField.css'), '.wp-type', `.${RAIL}-type`, ['display:grid', 'grid-template-columns:auto minmax(0,1fr) auto', 'align-items:center', 'gap:var(--space-3)', 'color:var(--mute)', 'font:600var(--fs-label-12)var(--mono)', 'letter-spacing:var(--track-caps)', 'min-height:36px', 'min-height:var(--tap)']],
     [explore, '.concept-credit', `.${RAIL}-concept`, ['margin:var(--space-2)00', 'margin:calc(-1*var(--space-2))0var(--space-4)']],
     [page_, '.wp-rail .concept-credit', `.${RAIL}-concept`, ['max-width:var(--measure)', 'color:var(--mute)', 'font:400var(--fs-label-12)/var(--lh-body)var(--sans)', 'text-wrap:pretty']],
     [chrome, '.dot-card', `.${RAIL}-card`, ['position:relative', 'display:flex', 'flex-direction:column', 'min-width:0', 'overflow:hidden', 'padding:var(--spacing-cardPad)']],
@@ -152,7 +181,7 @@ export async function cardRailChecks(assert: Assert) {
  * copy's face and a painted frame after it, or HOLD_MS, and only while the copy shows.
  */
 async function railHoldChecks(assert: Assert) {
-  const g = globalThis as Record<string, unknown>, saved = ['document', 'getComputedStyle', 'requestAnimationFrame'].map(k => [k, g[k]] as const)
+  const g = globalThis as Record<string, unknown>, saved = ['document', 'getComputedStyle', 'requestAnimationFrame', 'PerformanceObserver', 'innerHeight'].map(k => [k, g[k]] as const)
   const log: string[] = []
   const fake = (display: string | null, load: () => Promise<unknown>) => {
     g.document = { querySelector: (s: string) => (display !== null && s === `.${RAIL_CLASS}` ? { display } : null), fonts: { load: (f: string) => { log.push(`load ${f}`); return load() } } }
@@ -167,6 +196,31 @@ async function railHoldChecks(assert: Assert) {
     log.length = 0
     const quick = await timed(railPainted(1000))
     assert(`rail hold: it waits for the copy's face ('${RAIL_FONT}') and a painted frame after it`, quick < 500 && log.join() === `load 400 12px '${RAIL_FONT}',frame`, `${log.join()} in ${quick.toFixed(0)} ms`)
+    // a browser with Element Timing says when the copy's blurb is on screen: a painted frame alone let the page remove the copy
+    // before the screen showed it, and Chrome dropped its text (#777: chart-line, dash-gear, lv-warren)
+    const shown = async (top: number) => {
+      fake('block', async () => [])
+      const base = (g.document as { querySelector: (s: string) => unknown }).querySelector
+      Object.assign(g.document as object, { querySelector: (q: string) => (q === `.${RAIL_CLASS} [elementtiming]` ? { getBoundingClientRect: () => ({ top }) } : base(q)) })
+      g.innerHeight = 823
+      g.PerformanceObserver = class {
+        static supportedEntryTypes = ['element']
+        constructor(private told: (l: { getEntries: () => { identifier: string }[] }) => void) {}
+        observe(o: { type: string; buffered?: boolean }) {
+          log.push(`observe ${o.type}${o.buffered ? ' buffered' : ''}`)
+          setTimeout(() => this.told({ getEntries: () => [{ identifier: 'other' }] }), 1)
+          setTimeout(() => { log.push('shown'); this.told({ getEntries: () => [{ identifier: RAIL_CLASS }] }) }, 30)
+        }
+        disconnect() { log.push('done') }
+      }
+      log.length = 0
+      await railPainted(1000)
+      return log.slice(1).join()
+    }
+    const onScreen = await shown(576), below = await shown(900)
+    assert('rail hold: with Element Timing it waits until the copy\'s blurb is on screen, or for a painted frame when the blurb is below the fold (#777)',
+      onScreen === 'observe element buffered,shown,done' && below === 'frame', `${onScreen} | ${below}`)
+    delete g.PerformanceObserver
     fake('block', () => new Promise(() => {}))
     const capped = await timed(railPainted(40))
     assert(`rail hold: a face that never comes holds the page for the cap only (${HOLD_MS} ms live)`, capped >= 35 && capped < 500 && HOLD_MS <= 300, `${capped.toFixed(0)} ms`)
