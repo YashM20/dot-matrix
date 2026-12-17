@@ -241,7 +241,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
       <DotWidgetBar name={preset.name} cardKey={xr.key} hint={preset.chrome === 'dots' ? hint : undefined} touchHint={touchHint} letGo={letGo} xrOn={xr.on} xray={xray} make={make} onAct={onAct} />
       <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label}>
         <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys} handover={preset.handover}
-          playing={preset.playing} prepare={preset.prepare} onDraw={onDraw} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
+          playing={preset.playing} prepare={preset.prepare} localState={preset.localState} onDraw={onDraw} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}
         {xray && XRayBridge && <Suspense fallback={null}><XRayBridge xkey={xr.key} onView={setXView} /></Suspense>}

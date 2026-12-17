@@ -1,6 +1,6 @@
 import { copyShown } from '../site/shown'
 
-/** The class of the top a built post carries in its HTML (scripts/site/post-top-html.ts, #779): `./main.tsx` lets it paint before React takes its place. */
+/** The class of the top a built post carries in its HTML (scripts/site/post-top-html.ts, #779): `./main.tsx` lets it paint before it fetches the page that takes its place. */
 export const POST_TOP = 'post-top'
 
 /**
@@ -17,8 +17,21 @@ export function builtTopPainted(ms = 300): Promise<void> {
   return Promise.race([Promise.all([decoded, face]).then(() => framePainted()).then(() => copyShown(`.${POST_TOP}`)), new Promise<void>(done => setTimeout(done, ms))])
 }
 
+/** The hero's source in a built top, for the page to draw the same one and fetch nothing; undefined without a built top. */
+export const builtHero = (): string | undefined => document.querySelector(`.${POST_TOP} .post-hero`)?.getAttribute('src') ?? undefined
+
+/** Starts fetching the chunks of the post's body, which the built top names (scripts/site/post-top-html.ts), beside the page's own (#803). */
+export function preloadBody() {
+  for (const file of document.querySelector<HTMLElement>(`.${POST_TOP}`)?.dataset.chunks?.split(' ') ?? []) {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', crossOrigin: '', href: `/assets/${file}` }))
+  }
+}
+
+/** Calls `open` once when the reader opens the THEME popover of a built top, which works with no script but starts empty. */
+export const onBuiltTheme = (open: () => void) => document.querySelector(`.${POST_TOP} .bar-theme`)?.addEventListener('beforetoggle', open, { once: true })
+
 /** Resolves once the frame now due has painted: two animation frames, or `ms` in a tab that draws no frames. */
-export const framePainted = (ms = 300): Promise<void> => new Promise<void>(done => {
+const framePainted = (ms = 300): Promise<void> => new Promise<void>(done => {
   requestAnimationFrame(() => requestAnimationFrame(() => done()))
   setTimeout(done, ms)
 })

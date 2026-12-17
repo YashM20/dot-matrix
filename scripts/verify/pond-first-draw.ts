@@ -91,15 +91,15 @@ export function pondFirstDrawChecks(assert: Assert) {
   while (bakeStep(16)) mChunks++
   assert('pond first-draw: createMarbleBaker matches marbleBake bit for bit (#778)', mChunks >= 2 && !!m.bake && sameBytes(refBake, m.bake), `${mChunks + 1} chunks`)
 
-  // 4) Worker stub carries pond-waterfall with matching board number and label, and registry only maps it to workerIds
-  const wantIds = ['pond-waterfall']
+  // 4) Worker stub carries pond-waterfall + pond-maple cards with matching board numbers and labels, and registry only maps them to workerIds
+  const wantIds = ['pond-waterfall', 'pond-maple', 'pond-maple-mono']
   const stubMatch = workerPond.length === wantIds.length && workerPond.every((w, i) => {
     const main = pondBoard.find(p => p.id === wantIds[i])
     return !!main && w.id === main.id && w.number === main.number && w.label === main.label
   })
   registerPresets(pondBoard)
   const workerMapOk = pondBoard.every(p => workerIds.has(withChrome(p)) === wantIds.includes(p.id))
-  assert('pond first-draw: worker-stub exports pond-waterfall with matching board number and label (#778)', stubMatch && workerMapOk, workerPond.map(p => `${p.id}:${p.label}`).join(', '))
+  assert('pond first-draw: worker-stub exports stateless pond cards with matching board numbers and labels (#778, #781)', stubMatch && workerMapOk, workerPond.map(p => `${p.id}:${p.label}`).join(', '))
 
   // 5) Waterfall paintRocks matches brute-force scan pixel for pixel
   const fast = newFrame(), ref = newFrame()

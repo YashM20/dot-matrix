@@ -9,9 +9,10 @@ export const BLUE_NOISE_SIZE = 64
 const N = BLUE_NOISE_SIZE, MASK = N - 1, PHI = 0.6180339887498949
 
 let table: Float32Array | undefined
+let build: ((budget: number) => Float32Array | undefined) | undefined
 
-/** Void-and-cluster on an n×n torus: rank of every cell, as thresholds (rank + .5) / n². */
-function voidAndCluster(n: number, sigma: number, seed: number): Float32Array {
+/** Incremental void-and-cluster on an n×n torus: each call advances up to `budget` Gaussian splats, returning the finished table once done. */
+function voidAndClusterStepper(n: number, sigma: number, seed: number): (budget: number) => Float32Array | undefined {
   const size = n * n, reach = Math.ceil(sigma * 2.5), side = 2 * reach + 1
   const kern = new Float32Array(side * side)
   for (let y = -reach; y <= reach; y++) for (let x = -reach; x <= reach; x++) kern[(y + reach) * side + x + reach] = Math.exp(-(x * x + y * y) / (2 * sigma * sigma))
@@ -43,36 +44,69 @@ function voidAndCluster(n: number, sigma: number, seed: number): Float32Array {
   // tightest cluster = the lit cell with the most energy; largest void = the empty cell with the least
   const cluster = () => { let r = 0; for (let k = 1; k < n; k++) if (rowMax[k] > rowMax[r]) r = k; return rowMaxAt[r] }
   const voidAt = () => { let r = 0; for (let k = 1; k < n; k++) if (rowMin[k] < rowMin[r]) r = k; return rowMinAt[r] }
-  // initial binary pattern: ~10% of cells from an integer hash (deterministic)
-  let h = seed >>> 0, ones = 0
-  for (let i = 0; i < size; i++) {
-    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x9e3779b9 >>> 0
-    if ((h >>> 8) % 10 === 0) { set(i, 1); ones++ }
+  let phase = 0, i = 0, guard = 0, h = seed >>> 0, ones = 0, r = 0
+  let rank: Int32Array | undefined, proto: Uint8Array | undefined
+  return (budget: number) => {
+    let left = budget
+    while (left > 0) {
+      if (phase === 0) {
+        // initial binary pattern: ~10% of cells from an integer hash (deterministic)
+        while (i < size && left > 0) {
+          h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x9e3779b9 >>> 0
+          if ((h >>> 8) % 10 === 0) { set(i, 1); ones++; left-- }
+          i++
+        }
+        if (i >= size) phase = 1
+      } else if (phase === 1) {
+        // relax it into a blue-noise prototype: move the tightest cluster into the largest void until stable
+        while (guard < size && left > 0) {
+          const c = cluster(); set(c, 0); left--
+          const v = voidAt()
+          if (v === c) { set(c, 1); left--; guard = size; break }
+          set(v, 1); left--; guard++
+        }
+        if (guard >= size) { rank = new Int32Array(size); proto = on.slice(); need = 2; r = ones - 1; phase = 2 }
+      } else if (phase === 2) {
+        // phase 1: peel the prototype's clusters, ranks ones-1 … 0
+        while (r >= 0 && left > 0) { const c = cluster(); set(c, 0); rank![c] = r--; left-- }
+        if (r < 0) { need = 1; i = 0; phase = 3 }
+      } else if (phase === 3) {
+        // restore prototype before filling voids
+        while (i < size && left > 0) { if (proto![i]) { set(i, 1); left-- } i++ }
+        if (i >= size) { for (let row = 0; row < n; row++) refresh(row); r = ones; phase = 4 }
+      } else {
+        // phases 2 + 3: from the prototype, fill the largest void each time (the largest void among the empty
+        // cells is also the tightest cluster of empty cells, so one rule covers both halves)
+        while (r < size && left > 0) { const v = voidAt(); set(v, 1); rank![v] = r++; left-- }
+        if (r >= size) {
+          const out = new Float32Array(size)
+          for (let k = 0; k < size; k++) out[k] = (rank![k] + .5) / size
+          return out
+        }
+      }
+    }
+    return undefined
   }
-  // relax it into a blue-noise prototype: move the tightest cluster into the largest void until stable
-  for (let guard = 0; guard < size; guard++) {
-    const c = cluster(); set(c, 0)
-    const v = voidAt()
-    if (v === c) { set(c, 1); break }
-    set(v, 1)
-  }
-  const rank = new Int32Array(size), proto = on.slice()
-  // phase 1: peel the prototype's clusters, ranks ones-1 … 0
-  need = 2
-  for (let r = ones - 1; r >= 0; r--) { const c = cluster(); set(c, 0); rank[c] = r }
-  // phases 2 + 3: from the prototype, fill the largest void each time (the largest void among the empty
-  // cells is also the tightest cluster of empty cells, so one rule covers both halves)
-  need = 1
-  for (let i = 0; i < size; i++) if (proto[i]) set(i, 1)
-  for (let r = 0; r < n; r++) refresh(r)
-  for (let r = ones; r < size; r++) { const v = voidAt(); set(v, 1); rank[v] = r }
-  const out = new Float32Array(size)
-  for (let i = 0; i < size; i++) out[i] = (rank[i] + .5) / size
-  return out
+}
+
+/** True once the 64² blue-noise table is built. */
+export const blueNoiseReady = (): boolean => table !== undefined
+
+/** Advance the blue-noise build by up to `budget` splats; returns true while more work remains. */
+export function stepBlueNoise(budget = 240): boolean {
+  if (table) return false
+  build ??= voidAndClusterStepper(N, 1.5, 0x5eed)
+  const done = build(budget)
+  if (!done) return true
+  table = done; build = undefined
+  return false
 }
 
 /** The 64² blue-noise threshold table (row-major, values in (0, 1), each rank exactly once). Built on first call (~20 ms). */
-export const blueNoise = (): Float32Array => (table ??= voidAndCluster(N, 1.5, 0x5eed))
+export const blueNoise = (): Float32Array => {
+  if (!table) while (stepBlueNoise(1e9)) { /* finish remaining slices */ }
+  return table!
+}
 
 /** STBN threshold in [0, 1) for cell (x, y) at temporal slice `slice` (frame index). Tiles every 64 cells. */
 export function stbn(x: number, y: number, slice = 0): number {

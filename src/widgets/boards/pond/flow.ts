@@ -12,7 +12,7 @@ import { worldAt } from '../../../engine/physics/world'
 import type { Field, Layer, Tone } from '../../../engine/types'
 import { pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, surfaceFocus, tile, touch } from './shared'
-import { warmSim } from './warm'
+import { warmSim } from '../../warm'
 
 /**
  * The species: four ring kernels, found by a seeded search over the paper's ranges for a body that holds together and

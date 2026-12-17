@@ -58,7 +58,7 @@ export function Card({ preset, data, theme: themeProp, dark, shared, sharedKeys,
     <div className={`dot-card${preset.bleed ? ' dot-card--bleed' : ''}${className ? ` ${className}` : ''}`} role={interactive ? 'group' : 'img'} aria-label={preset.name} data-card={preset.id}
       {...(inset ? { 'data-scheme': scheme, 'data-accent': site.accent } : {})}>
       <div className="dot-card-body">
-        <DotCanvas layers={layers} data={merged} grid={preset.grid} style={preset.style} theme={theme} animated={preset.animated} tick={preset.clock ? tick : undefined} burst={preset.burst}
+        <DotCanvas layers={layers} data={merged} grid={preset.grid} style={preset.style} theme={theme} animated={preset.animated} tick={preset.clock ? tick : undefined} burst={preset.burst} prepare={preset.prepare}
           springKeys={preset.springKeys} controls={interactive ? preset.controls : undefined} onInput={interactive ? onInput : undefined} />
       </div>
     </div>

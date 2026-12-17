@@ -134,6 +134,11 @@ function paintBase(s: number) {
   sky(s); ground(s); far()
   base.fine.set(fine); base.tone.set(tone)
 }
+export const crossingBaseReady = (s: number): boolean => base.key === Math.round(clamp(s) * 40)
+export function warmCrossingBase(s: number): void {
+  const key = Math.round(clamp(s) * 40)
+  if (base.key !== key) { paintBase(key / 40); base.key = key; paintedSig = '' }
+}
 
 // ── the near things ───────────────────────────────────────────────────────────
 /**
@@ -233,14 +238,25 @@ function view(crop: Crop) {
   const { x0, cols } = crop
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[tone[fineAt(u, v)] ?? 0]
-  if (x0 === 0 && cols === COLS) fineField.cells = { cols: COLS, rows: ROWS, data: fine, tones: fineTones }
+  const full = x0 === 0 && cols === COLS
+  const cFine = full ? fine : new Float32Array(cols * ROWS), cFineTones = full ? fineTones : new Int8Array(cols * ROWS).fill(-1)
+  fineField.cells = { cols, rows: ROWS, data: cFine, tones: cFineTones }
   const shift = (sites: Pt[]) => cropSites(crop, sites)
-  return (): Layer[] => [
-    { field: fineField, toneOf: fineToneOf },
-    { field: () => .95, sites: shift(big.v), size: 1.6, tone: 'value' },
-    { field: () => .75, sites: shift(big.g), size: 2.2, tone: 'mid' },
-    { field: () => 1, sites: shift(big.r), size: 2.4, tone: 'active' },
-  ]
+  return (): Layer[] => {
+    if (!full) {
+      for (let y = Y0; y < ROWS; y++) {
+        const s = y * COLS + x0, d = y * cols
+        cFine.set(fine.subarray(s, s + cols), d)
+        cFineTones.set(fineTones.subarray(s, s + cols), d)
+      }
+    }
+    return [
+      { field: fineField, toneOf: fineToneOf },
+      { field: () => .95, sites: shift(big.v), size: 1.6, tone: 'value' },
+      { field: () => .75, sites: shift(big.g), size: 2.2, tone: 'mid' },
+      { field: () => 1, sites: shift(big.r), size: 2.4, tone: 'active' },
+    ]
+  }
 }
 const views = new Map<string, () => Layer[]>()
 /** The painted frame as layers for `crop`: the card cells, then the big dots. */

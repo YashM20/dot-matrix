@@ -8,7 +8,7 @@ import { createSlime, createTileRaster, drawSlime, slimeFoods, slimeSalt, tileLa
 import { worldAt } from '../../../engine/physics/world'
 import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, T, surfaceFocus, tile, touch } from './shared'
-import { warmSim } from './warm'
+import { warmSim } from '../../warm'
 
 export const SLIME_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
 let scene: Slime | undefined, rasterCache: ReturnType<typeof createTileRaster> | undefined

@@ -18,13 +18,16 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { checker } from '../lib/check'
 import { sourceRegex } from '../lib/vercel-source'
 import { boardChunks } from '../lib/board-chunks'
 import { STATIC_CLASS } from './seo-html'
 import { checkSpeculation } from './speculation'
-import { BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
+import { BLOG_MODULE, BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 import { categories } from '../../src/widgets/categories'
+import { ALL_POSTS } from '../../src/blog/posts'
+import { IR_START } from '../../src/essay/figures/IrFrame'
 
 const argv = process.argv.slice(2)
 const DIST = argv.includes('--dist') ? argv[argv.indexOf('--dist') + 1] : 'dist'
@@ -102,6 +105,9 @@ const badHero = postPages.flatMap(p => {
   ].filter((x): x is string => !!x)
 })
 assert(`perf: every post has its hero in the HTML, under ${HERO_MAX / 1024} kB (#779)`, postPages.length > 0 && !badHero.length, badHero.join('; ') || `${postPages.length} posts`)
+// the cookbook opens on a program whose text is a phone's largest element, so the program is in the HTML too (#803)
+const cookbook = readFileSync(join(DIST, 'blog', 'field-ir-cookbook', 'index.html'), 'utf8'), program = cookbook.indexOf(`>${IR_START.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>`)
+assert('perf: the cookbook has its first program in the HTML, ahead of the crawlable text (#803)', program > 0 && program < cookbook.indexOf(`<div class="${STATIC_CLASS}"`))
 // the legal pages' text is all in the HTML, so a face that swaps in late moves it (#779): their --sans names a face that is
 // `font-display: optional`, and the page preloads that face's own file ahead of its stylesheet
 const badLegal = ['privacy', 'terms'].flatMap(name => {
@@ -148,6 +154,24 @@ else {
   assert('perf: each board page preloads the board view and its own chunk, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
   const badCategories = categories.map(c => [c.id, diff(readFileSync(join(DIST, c.id, 'index.html'), 'utf8'), [CATEGORY_MODULE, mods.get(c.boards[0]) ?? c.boards[0]])]).filter(([, d]) => d)
   assert('perf: each category page preloads its own chunk and its first board\'s, and nothing more (#724)', !badCategories.length, badCategories.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; '))
+  // #803: a post's HTML names only its small entry. Lighthouse adds every script that finished before the hero's paint to
+  // LCP, so the page (React and all) starts once the hero is on screen; the index has no built top and preloads the page
+  const ENTRY_MAX = 5 * 1024
+  const badPosts = postPages.flatMap(p => {
+    const html = readFileSync(p, 'utf8'), files = [...new Set([...loadedBy(html), ...modulePreloads(html)])]
+    const bytes = files.reduce((n, f) => n + gzipSync(readFileSync(join(assets, f))).length, 0), app = graph.modules[BLOG_MODULE]
+    // what the entry then preloads beside the page: the body's chunks, all of them and nothing else
+    const post = ALL_POSTS.find(x => x.slug === rel(p).split('/')[1])!, page = closure(imports, [app], loadedBy(html))
+    const body = closure(imports, (post.kind === 'essay' ? ['src/essay/Essay'] : ['src/blog/Doc', `docs/blog/${post.slug}`]).map(r => graph.modules[r] ?? `(no chunk for ${r})`), new Set([...loadedBy(html), ...page]))
+    const named = / data-chunks="([^"]*)"/.exec(html)?.[1].split(' ') ?? []
+    return [
+      !(files.length && app && !files.includes(app) && bytes <= ENTRY_MAX) && `${rel(p)}: ${(bytes / 1024).toFixed(1)} kB in ${files.join(', ')}`,
+      named.slice().sort().join() !== body.slice().sort().join() && `${rel(p)}: names ${named.join(', ') || 'none'}; its body needs ${body.join(', ')}`,
+    ].filter((x): x is string => !!x)
+  })
+  assert(`perf: a post's HTML starts under ${ENTRY_MAX / 1024} kB gz of script, and names its body's chunks for after its hero (#803)`, postPages.length > 0 && !badPosts.length, badPosts.slice(0, 2).join('; '))
+  const blogDiff = diff(readFileSync(join(DIST, 'blog', 'index.html'), 'utf8'), [BLOG_MODULE])
+  assert('perf: the blog index preloads the blog\'s page, and nothing more (#803)', !blogDiff, blogDiff)
   // a widget page (#540): the card page's chunk and its board's closure; the board chunk the graph names must be one the
   // manifest's loader fetches (found by content, scripts/lib/board-chunks.ts), so the graph can't point at the wrong file
   const boardFiles = new Set(boardChunks(assets)), widgetPages = pages.filter(p => /^(widget\/[^/]+|[^/]+)\/index\.html$/.test(rel(p)) && widgetBoardOf(readFileSync(p, 'utf8')))
@@ -171,7 +195,7 @@ else {
   assert('perf: the How it’s made lines are a chunk of their own, outside the card page chunk and its preloads (#540)',
     !!madeFile && madeFile !== graph.modules[WIDGET_PAGE_MODULE] && !pageClosure.includes(madeFile) && existsSync(timer) && !modulePreloads(readFileSync(timer, 'utf8')).includes(madeFile),
     madeFile ?? 'no chunk for src/widgets/made')
-  const hinted = new Set(['index.html', ...[...mods.keys(), ...categories.map(c => c.id)].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
+  const hinted = new Set(['index.html', 'blog/index.html', ...[...mods.keys(), ...categories.map(c => c.id)].map(id => `${id}/index.html`), ...widgetPages.map(rel)])
   const others = pages.filter(p => !hinted.has(rel(p)) && extra(readFileSync(p, 'utf8')).length)
   assert('perf: no other page preloads a lazy chunk', !others.length, others.slice(0, 3).map(rel).join(', '))
   const missing = pages.flatMap(p => modulePreloads(readFileSync(p, 'utf8'))).filter(f => !existsSync(join(assets, f)))

@@ -47,10 +47,15 @@ const edge = new Uint8Array(LC * LR)
 const fine = new Float32Array(COLS * ROWS), fineTone = new Uint8Array(COLS * ROWS), fineTones = new Int8Array(COLS * ROWS).fill(-1)
 /** Tone code (0..5) → DotBuffer tone index (−1 = none/auto). */
 const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
-/** Pre-baked blue-noise and sky-glow tables (static across frames). */
-const STBN_LAT = Float32Array.from({ length: LC * LR }, (_, o) => stbn(o % LC, (o / LC) | 0, 7))
-const STBN_FINE = Float32Array.from({ length: W * H }, (_, g) => stbn(g % W, (g / W) | 0))
+/** Pre-baked blue-noise and sky-glow tables (static across frames, built lazily on first paint or `prepare()`). */
+let stbnLat: Float32Array | undefined, stbnFine: Float32Array | undefined
 const SKY_GLOW = Float32Array.from({ length: H }, (_, y) => skyGlow(y))
+function ensureGlassTables() {
+  if (!stbnLat) stbnLat = Float32Array.from({ length: LC * LR }, (_, o) => stbn(o % LC, (o / LC) | 0, 7))
+  if (!stbnFine) stbnFine = Float32Array.from({ length: W * H }, (_, g) => stbn(g % W, (g / W) | 0))
+}
+export const glassReady = (): boolean => stbnLat !== undefined && stbnFine !== undefined
+export const warmGlass = (): void => { ensureGlassTables() }
 /** 3: a drop's cell; 2: a big drop's dark moat (the bokeh site over it is cut too); 1: a small drop's moat (no fog). */
 const wet = new Uint8Array(W * H)
 /** Small drops as round dots, by size and brightness. */
@@ -129,6 +134,8 @@ function frame() {
 // ── one frame ─────────────────────────────────────────────────────────────────
 /** The layer tables for loop time lt over the wet glass `w`. */
 export function paint(lt: number, w: Wet, look: Look = LOOK) {
+  ensureGlassTables()
+  const STBN_LAT = stbnLat!, STBN_FINE = stbnFine!
   const { fog } = w, off = [swayCell(0, lt), swayCell(1, lt), swayCell(2, lt)]
   bokeh(lt)
   fine.fill(0); fineTone.fill(0); wet.fill(0)
@@ -191,16 +198,31 @@ function view(crop: Crop) {
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
   const latField: Field = (u, v) => lat[latAt(u, v)] ?? 0, latToneOf = (_: number, u: number, v: number) => TONES[latTone[latAt(u, v)] ?? 0]
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[fineAt(u, v)] ?? 0]
-  if (x0 === 0 && cols === COLS) {
-    latField.cells = { cols: LC, rows: LR, data: lat, tones: latTones }
-    fineField.cells = { cols: COLS, rows: ROWS, data: fine, tones: fineTones }
-  }
+  const full = x0 === 0 && cols === COLS
+  const cLat = full ? lat : new Float32Array(lc * LR), cLatTones = full ? latTones : new Int8Array(lc * LR).fill(-1)
+  const cFine = full ? fine : new Float32Array(cols * ROWS), cFineTones = full ? fineTones : new Int8Array(cols * ROWS).fill(-1)
+  latField.cells = { cols: lc, rows: LR, data: cLat, tones: cLatTones }
+  fineField.cells = { cols, rows: ROWS, data: cFine, tones: cFineTones }
   const shift = (sites: Pt[]) => cropSites(crop, sites)
-  return (): Layer[] => [
-    { field: latField, lattice: K, origin: ORIGIN, toneOf: latToneOf },
-    { field: fineField, toneOf: fineToneOf },
-    dots(shift(small.s), 2.2, .7, 'idle'), dots(shift(small.S), 2.8, .7, 'idle'), dots(shift(small.b), 2.2, .95, 'value'), dots(shift(small.B), 2.8, .95, 'value'),
-  ]
+  return (): Layer[] => {
+    if (!full) {
+      for (let j = 0; j < LR; j++) {
+        const s = j * LC + lx, d = j * lc
+        cLat.set(lat.subarray(s, s + lc), d)
+        cLatTones.set(latTones.subarray(s, s + lc), d)
+      }
+      for (let y = Y0; y < ROWS; y++) {
+        const s = y * COLS + x0, d = y * cols
+        cFine.set(fine.subarray(s, s + cols), d)
+        cFineTones.set(fineTones.subarray(s, s + cols), d)
+      }
+    }
+    return [
+      { field: latField, lattice: K, origin: ORIGIN, toneOf: latToneOf },
+      { field: fineField, toneOf: fineToneOf },
+      dots(shift(small.s), 2.2, .7, 'idle'), dots(shift(small.S), 2.8, .7, 'idle'), dots(shift(small.b), 2.2, .95, 'value'), dots(shift(small.B), 2.8, .95, 'value'),
+    ]
+  }
 }
 const views = new Map<string, () => Layer[]>()
 /** The painted frame as layers for `crop`: the bokeh lattice, the sharp card cells, then the small drops. */

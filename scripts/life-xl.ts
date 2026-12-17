@@ -82,7 +82,8 @@ export async function lifeXLChecks(assert: Assert): Promise<void> {
   }
 
   // ── pokes into the koi world ──
-  const { mirrorPond, mirrorPondWorld: pond, pondSenses, resetSenses } = await import('../src/widgets/boards/mirror-pond')
+  const { mirrorPond, getMirrorPondWorld, pondSenses, resetSenses } = await import('../src/widgets/boards/mirror-pond')
+  const pond = getMirrorPondWorld()
   const W = pond.world, sim = W.sim, K = pond.spec.koi.length
   const escaping = (s: Float32Array) => pond.spec.koi.map((_, i) => koiView(pond, s, i).mode).filter(m => m === MODE_BEND || m === MODE_ESCAPE).length
   {

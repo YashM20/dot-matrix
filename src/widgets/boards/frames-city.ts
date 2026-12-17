@@ -78,8 +78,11 @@ export function lightAt(l: Light, lt: number): [number, number] {
 }
 export { disc }
 
-// ── the lens image: every plane sharp, lights as points, dilated ─────────────
-{
+// ── the lens image: every plane sharp, lights as points, dilated (lazy on first use / prepare) ─────────────
+let lensBuilt = false
+function ensureLens() {
+  if (lensBuilt) return
+  lensBuilt = true
   for (const [i, p] of planes.entries()) {
     const d = p.lens.data
     for (let k = 0; k < d.length; k++) d[k] = p.lit[k] ? p.win[k] : 0
@@ -93,12 +96,15 @@ export { disc }
     p.lens = dilate(p.lens, 1)
   }
 }
+export const lensReady = (): boolean => lensBuilt
+export const warmLens = (): void => { ensureLens() }
 let swLt = NaN, sw0 = 0, sw1 = 0, sw2 = 0
 function sways(lt: number) {
   if (swLt !== lt) { swLt = lt; sw0 = sway(0, lt); sw1 = sway(1, lt); sw2 = sway(2, lt) }
 }
 /** What a drop shows of the city at glass point (x, y): −1 for the red light, else brightness 0..1 (zero-alloc hot path). */
 export function lensVal(x: number, y: number, lt: number): number {
+  ensureLens()
   sways(lt)
   const rx = RED_LIGHT.x + sw2, dx = x - rx, dy = y - RED_LIGHT.y
   if (dx * dx + dy * dy < 6.5) return -1

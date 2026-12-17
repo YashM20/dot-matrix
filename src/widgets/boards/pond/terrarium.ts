@@ -10,7 +10,7 @@ import { worldAt } from '../../../engine/physics/world'
 import type { Layer } from '../../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, hourNow, mainThread, surfaceFocus, T, tile, timeOfDay, touch } from './shared'
-import { runWarm, warmSim } from './warm'
+import { runWarm, warmSim } from '../../warm'
 
 export const TERRA_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
 let scene: Terrarium | undefined, rasterCache: ReturnType<typeof createTileRaster> | undefined

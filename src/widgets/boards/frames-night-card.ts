@@ -15,9 +15,11 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
+import { warmChain } from '../warm'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, towerAt, type Crop } from './frames-skyline'
 import { DEPTH, P, PAN, depthOf, driftAt, pickable, planes, type Switch } from './frames-night'
-import { GRID, cityLayers, paintCity } from './frames-night-paint'
+import { GRID, cityLayers, nightReady, paintCity, stepNightTables } from './frames-night-paint'
 
 /** The phone crop (#467): from column 48, so the tallest tower stands near the middle and the right near tower frames it. */
 const PHONE_CROP: Crop = { x0: 48, cols: PHONE.cols }
@@ -45,7 +47,7 @@ function flip(key: string, t: number) {
 }
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, lt: number, x0: number) {
-  if (IN_WORKER) throw new Error('the night city keeps its switches on the main thread')
+  if (IN_WORKER) return
   // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when the
   // card switches between its wide and phone forms): it leaves the visitor's marks alone; a real restart resets next frame
   if (ctx.t === 0 && S.lastT > .5) return
@@ -121,6 +123,13 @@ export const framesCity: WidgetPreset = {
   defaults: { pan: 0, pick: 0, light: 0 },
   controls: cityControls,
   narrow: { below: PHONE_BELOW, grid: PHONE, controls: controlsOf(PHONE.cols), layers: cityView(PHONE_CROP) },
+  localState: () => S.drag !== 0 || S.switches.size > 0 || S.touches.size > 0 || S.held,
+  prepare: () => {
+    const steps: (() => boolean)[] = []
+    if (!blueNoiseReady()) steps.push(() => stepBlueNoise(240))
+    if (!nightReady()) steps.push(() => stepNightTables())
+    return warmChain(steps)
+  },
   credit: [
     { by: ['Yukino Ohmura'], title: 'Tokyo nightscapes in neon dot stickers (2014)', source: 'https://www.animenewsnetwork.com/interest/2014-02-03/artist-recreates-tokyo-nightscapes-with-neon-dots', note: 'mood: a night city made of dots' },
   ],

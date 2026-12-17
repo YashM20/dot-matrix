@@ -12,7 +12,7 @@ import { worldAt } from '../../../engine/physics/world'
 import { pureDraw, type WidgetPreset } from '../../types'
 import { dayLabel } from './day'
 import { caption, frameOf, mainThread, surfaceFocus, tile, touch } from './shared'
-import { runWarm } from './warm'
+import { runWarm } from '../../warm'
 
 export const MARBLE_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
 /** The basin: a superellipse (|x−72|/66)⁴ + (|y−77|/62)⁴ − 1 (× 30), the koi pond's outline without the rocks. */
@@ -24,17 +24,19 @@ export const MARBLE_SPEC: MarbleSpec = {
   seed: 480, tiles: MARBLE_TILES, card: { cols: 144, rows: 144 }, sdf: marbleSdf,
   koi: [{ length: 42 }, { length: 38 }, { length: 34 }], period: 48,
 }
-/** The canonical marble (day 0): goldens, Node checks and reduced motion read it. */
-export const marble: Marble = createMarble(MARBLE_SPEC)
-let today: { day: number; m: Marble } = { day: 0, m: marble }
+/** The canonical marble (day 0), built lazily on first access so importing the pond board stays free. */
+let marble0: Marble | undefined
+export const getMarble = (): Marble => (marble0 ??= createMarble(MARBLE_SPEC))
+let today: { day: number; m: Marble } | undefined
 /** The marble of day index `day` (0 = the canonical one); the last day's is kept, one bake per day. */
 export function marbleFor(day: number): Marble {
-  if (!day) return marble
-  if (today.day !== day) today = { day, m: createMarble({ ...MARBLE_SPEC, seed: ihash(480, day, 0x3a) & 0xffffff }) }
+  if (!day) return getMarble()
+  if (!today || today.day !== day) today = { day, m: createMarble({ ...MARBLE_SPEC, seed: ihash(480, day, 0x3a) & 0xffffff }) }
   return today.m
 }
 /** The marble the card drew last (the probe and the board's world list follow it). */
-export let marbleNow: Marble = marble
+let marbleLast: Marble | undefined
+export const currentMarble = (): Marble => (marbleLast ??= getMarble())
 let rasterCache: ReturnType<typeof createTileRaster> | undefined
 const getRaster = () => (rasterCache ??= createTileRaster(MARBLE_SPEC.card, MARBLE_TILES))
 const bakers = new WeakMap<Marble, (budget: number) => boolean>()
@@ -54,7 +56,7 @@ export const pondMarble: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const day = ctx.data.day ?? 0, m = marbleFor(day), r = getRaster()
-    marbleNow = m
+    marbleLast = m
     const s = worldAt(m.world, ctx.t, frameOf(ctx, 'marble'), pureDraw(ctx))
     drawMarble(m, s, ctx.t, r)
     return [caption(day ? dayLabel(day) : 'SUMINAGASHI'), ...surfaceFocus(ctx, 'marble'), ...tileLayers(r)]
@@ -62,7 +64,7 @@ export const pondMarble: WidgetPreset = {
 }
 /** Read-outs for the checks and the browser probe. */
 export const marbleProbe = {
-  get m() { return marbleNow },
+  get m() { return currentMarble() },
   get raster() { return getRaster() },
   drops: (s: Float32Array) => marbleDrops(s),
   strokes: (s: Float32Array) => marbleStrokes(s),

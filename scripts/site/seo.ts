@@ -35,6 +35,7 @@ import { aboutBody, blogIndexBody, boardBody, categoryBody, esc, homeBody, jsonL
 import { notFoundPage } from './notfound'
 import { blogFacts } from './blog-meta'
 import { postTopHead, postTopHtml } from './post-top-html'
+import { CHUNK_GRAPH, entryOf, postChunks, readGraph } from './preload'
 import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
 import { aboutHeadHtml, BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml, categoryHeadHtml, homeHeadHtml } from './board-head-html'
 import { boards } from '../../src/widgets'
@@ -203,10 +204,12 @@ export function seo() {
   // a post paints its top (the hero, the essay's lede) before its chunks load (#644): the page's Oxanium file comes with
   // the HTML, so that text paints in its own face and the post's text later lands in the same box
   const fontPreload = fontHead.filter(tag => tag.startsWith('<link')), facts = blogFacts()
+  // the chunks its body needs, for the entry to preload after that paint (#803)
+  const graph = existsSync(CHUNK_GRAPH) ? readGraph() : undefined, entry = existsSync(join(DIST, 'blog.html')) ? entryOf(readFileSync(join(DIST, 'blog.html'), 'utf8')) : undefined
   // and its top, hero included, is in the HTML ahead of the crawlable text, so it paints before any script (#779)
   for (const p of POSTS) {
-    const md = join('docs', 'blog', `${p.slug}.md`)
-    fill(join('blog', p.slug, 'index.html'), 'blog', postTopHtml(p, facts) + postBody(p, p.kind === 'md' && existsSync(md) ? readFileSync(md, 'utf8') : undefined, slugs), [postTopHead, jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)])), ...fontPreload])
+    const file = join('docs', 'blog', `${p.slug}.md`), md = p.kind === 'md' && existsSync(file) ? readFileSync(file, 'utf8') : undefined
+    fill(join('blog', p.slug, 'index.html'), 'blog', postTopHtml(p, facts, md, graph && entry ? postChunks(graph, entry, p) : []) + postBody(p, md, slugs), [postTopHead, jsonLd(crumbsLd(['Blog', postPath()], [p.title, postPath(p.slug)])), ...fontPreload])
   }
   for (const file of ['lab.html', join('lab', 'index.html')]) fill(file, 'lab', labBody())
 

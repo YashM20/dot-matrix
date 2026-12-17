@@ -187,22 +187,19 @@ function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0, grid.
   }
   return { best, owner }
 }
-/** Tone of the layer that won a cell (`owner` = index + 1); a multi-tone layer is asked per cell. */
-const toneOf = (layers: Layer[], owner: number, value: number, u: number, v: number): Tone | undefined => {
-  if (!owner) return undefined
-  const l = layers[owner - 1]
-  return l.toneOf ? l.toneOf(value, u, v) : l.tone
-}
 /** Where each inked layer's colours start in the frame palette (`Layer.inks`), or null on a frame without inks. */
 type Inks = Map<Layer, number> | null
 /** Palette index of the cell's dot: the winning layer's ink when it has one, else its tone (`toneIndex`). */
-function toneAt(layers: Layer[], owner: number, value: number, u: number, v: number, inks: Inks): number {
-  const at = inks && owner ? inks.get(layers[owner - 1]) : undefined
+function toneAt(layers: Layer[], owner: number, value: number, u: number, v: number, inks: Inks, ci: number, cols: number, rows: number): number {
+  if (!owner) return toneIndex(undefined, value)
+  const l = layers[owner - 1], cells = l.field.cells, hit = !!(cells && cells.cols === cols && cells.rows === rows)
+  const at = inks ? inks.get(l) : undefined
   if (at !== undefined) {
-    const l = layers[owner - 1], k = l.inkOf!(value, u, v)
+    const k = hit && cells!.inks ? cells!.inks[ci] : l.inkOf!(value, u, v)
     if (k >= 0 && k < l.inks!.length && at + k < 256) return at + k
   }
-  return toneIndex(toneOf(layers, owner, value, u, v), value)
+  if (hit && cells!.tones) { const ct = cells!.tones[ci]; return ct >= 0 ? ct : toneIndex(undefined, value) }
+  return toneIndex(l.toneOf ? l.toneOf(value, u, v) : l.tone, value)
 }
 /** Each frame palette made for a theme, by the ink lists it appends (a card hands back the same lists every frame). */
 const inkPalettes = new WeakMap<readonly string[], { lists: (readonly string[])[]; palette: readonly string[] }[]>()
@@ -365,7 +362,7 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
       // a dot that quantizes to nothing is not drawn, so it must not punch a hole in the card either
       const sv = value > 0 ? shown(value, style) : 0
       if (sv <= 0) continue
-      emit(dots, sv, J ? J.tone[j] : toneAt(group, owner[j], value, us[col], vs[row], inks), (ox + (col + .5) * k) * pitch, (oy + (row + .5) * ky) * pitch, 1e6 + row * sub.cols + col, style, k,
+      emit(dots, sv, J ? J.tone[j] : toneAt(group, owner[j], value, us[col], vs[row], inks, row * sub.cols + col, sub.cols, sub.rows), (ox + (col + .5) * k) * pitch, (oy + (row + .5) * ky) * pitch, 1e6 + row * sub.cols + col, style, k,
         J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM, rect, axis)
       // card cells whose centre falls inside this lattice cell (per axis on a rect lattice)
       const c0 = Math.ceil(ox + col * k - .5), c1 = Math.ceil(ox + (col + 1) * k - .5), r0 = Math.ceil(oy + row * ky - .5), r1 = Math.ceil(oy + (row + 1) * ky - .5)
@@ -430,7 +427,7 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
         if (value <= 0 && !background) continue
         const sv = shown(value, style)
         if (sv <= 0 && !background) continue
-        emit(dots, sv, toneAt(base, owner[j], value, us[col], vs[row], inks), (col + .5) * pitch, rowY, i, style, 1, NO_JOIN, NO_FORM)
+        emit(dots, sv, toneAt(base, owner[j], value, us[col], vs[row], inks, i, grid.cols, grid.rows), (col + .5) * pitch, rowY, i, style, 1, NO_JOIN, NO_FORM)
       }
       const r0 = p
       while (p < pn && py[p] <= rowMax) p++
@@ -449,7 +446,7 @@ function sampleLayersOnce(dots: Sink, layers: Layer[], grid: GridConfig, style: 
     if (value <= 0 && !background) continue
     const sv = shown(value, style)
     if (sv <= 0 && !background) continue
-    emit(dots, sv, J ? J.tone[j] : toneAt(base, owner[j], value, us[col], vs[row], inks), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
+    emit(dots, sv, J ? J.tone[j] : toneAt(base, owner[j], value, us[col], vs[row], inks, i, grid.cols, grid.rows), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
       J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM)
   }
 }

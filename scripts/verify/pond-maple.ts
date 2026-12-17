@@ -19,7 +19,7 @@ import { deerflowMosaic } from '../../src/engine/theme/tokens'
 import type { DotInstance, ThemeTokens } from '../../src/engine/types'
 import { withChrome, type WidgetPreset } from '../../src/widgets/types'
 import { H, INKS, KOI, W, WATER } from '../../src/widgets/boards/pond/maple-art'
-import { MAPLE_AT, REF } from '../../src/widgets/boards/pond/maple-scene'
+import { getMapleAt, getRef } from '../../src/widgets/boards/pond/maple-scene'
 import { ORIGIN, greyOf, pondMaple, pondMapleMono } from '../../src/widgets/boards/pond/maple'
 import { freezeWallClock } from '../lib/freeze'
 import { pitchOf, theme, visible } from '../lib/stats'
@@ -59,6 +59,7 @@ const share = (n: number) => `${(100 * n / (W * H)).toFixed(2)}%`
 
 export function pondMapleChecks(assert: Assert) {
   freezeWallClock()
+  const REF = getRef(), MAPLE_AT = getMapleAt()
   // the full colour card: every pixel in its reference ink
   const colour = byPixel(pondMaple, frame(pondMaple, 0))
   let inked = 0

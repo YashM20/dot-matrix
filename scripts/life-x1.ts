@@ -35,7 +35,7 @@ export async function lifeX1Checks(assert: Assert, pond: () => Promise<typeof im
   // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
   const frame = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, ...extra } as Parameters<WidgetPreset['layers']>[0]), p.grid, p.style, dot480)
   const key = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => JSON.stringify(frame(p, t, extra))
-  const mc = card('pond-marble'), m = M.marble, W = m.world, P = m.spec.period
+  const mc = card('pond-marble'), m = M.getMarble(), W = m.world, P = m.spec.period
 
   // ── marbling math ──
   {

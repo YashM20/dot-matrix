@@ -20,7 +20,7 @@ import { numberBoard } from '../../numbered'
 import { getFireflies, pondFireflies } from './fireflies'
 import { getJelly, pondJelly } from './jelly'
 import { currentKoi, koiProbe, pondKoi, stateHash } from './koi'
-import { marbleNow, marbleProbe, pondMarble } from './marble'
+import { currentMarble, marbleProbe, pondMarble } from './marble'
 import { pondDaySource } from './day'
 import { getPlankton, pondPlankton } from './plankton'
 import { getFlow, pondFlow } from './flow'
@@ -42,7 +42,7 @@ const worldGetters: (() => World)[] = [
   () => getFireflies().world,
   () => getMurmur().world,
   () => getTerrarium().world,
-  () => marbleNow.world,
+  () => currentMarble().world,
   () => getPlankton().world,
   () => getTuring().world,
   () => getFlow().world,

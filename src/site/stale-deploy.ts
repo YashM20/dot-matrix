@@ -8,7 +8,7 @@
  * A prefetch (src/site/prefetch.ts) runs inside `prefetching`: while one is loading, a failed chunk reloads nothing, so a
  * stale tab never reloads under a hover. The prefetch leaves no failure behind, so the open fetches the chunk again,
  * and that failure reloads as before.
- * First-load code, kept tiny; each entry point imports it (src/main.tsx, src/blog/main.tsx, src/lab/main.tsx).
+ * First-load code, kept tiny; each entry point imports it (src/main.tsx, src/blog/app.tsx, src/lab/main.tsx).
  */
 const KEY = 'dot480:stale-reload'
 const GAP_MS = 5 * 60_000

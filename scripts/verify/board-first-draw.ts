@@ -1,0 +1,245 @@
+/**
+ * Slow-board first-draw regression checks (#781): verifies the DotCanvas reduced-motion re-prepare hold,
+ * `revealBuffer` / worker `reveal` parity, `narrowForm` worker dispatch, chunked blue-noise warming,
+ * `field.cells.{tones,inks}` parity, and `prepare()` / `localState()` behaviour across the warmed cards.
+ *
+ *   tsx scripts/verify/board-first-draw.ts
+ */
+import { blueNoise, blueNoiseReady, stepBlueNoise } from '../../src/engine/halftone/mask'
+import { toDots } from '../../src/engine/buffer/dotBuffer'
+import { maskByName, revealBuffer, revealDots } from '../../src/engine/motion'
+import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSampler'
+import { dot480 } from '../../src/engine/theme/tokens'
+import type { DotInstance } from '../../src/engine/types'
+import { keepStaticCanvas, staticFrameView } from '../../src/components/staticFrame'
+import { createReplyGuard } from '../../src/components/workerGuard'
+import { narrowForm, withChrome } from '../../src/widgets/chrome'
+import { registerPresets, workerIds } from '../../src/widgets/registry'
+import { handleSample } from '../../src/workers/protocol'
+import type { WidgetPreset } from '../../src/widgets/types'
+import { checker, type Assert } from '../lib/check'
+
+const sameDots = (a: DotInstance[], b: DotInstance[]): boolean => {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i], q = b[i]
+    if (p.x !== q.x || p.y !== q.y || p.r !== q.r || Math.abs(p.opacity - q.opacity) > 1e-6 || p.color !== q.color || p.join !== q.join || p.aspect !== q.aspect || p.rot !== q.rot) return false
+  }
+  return true
+}
+
+export async function boardFirstDrawChecks(assert: Assert) {
+  // 1) Chunked blue-noise warmer runs in bounded slices and produces the exact 64^2 rank table
+  let bnSlices = 0
+  if (!blueNoiseReady()) {
+    while (stepBlueNoise(240)) bnSlices++
+    bnSlices++
+  }
+  const bn = blueNoise(), seen = new Uint8Array(4096)
+  for (let i = 0; i < bn.length; i++) seen[Math.floor(bn[i] * 4096)] = 1
+  const allRanks = bn.length === 4096 && seen.every(v => v === 1) && !stepBlueNoise(240)
+  assert('board first-draw: stepBlueNoise builds the 64x64 table in bounded slices with every rank once (#781)', allRanks && (bnSlices === 0 || bnSlices >= 10), `slices=${bnSlices}`)
+
+  // 2) DotCanvas helpers: reduced-motion re-prepare hold and worker reply guard (including backward clock seeks)
+  {
+    const srcA = () => [], srcB = () => []
+    const day0 = [{ x: 1, y: 1, r: 1, opacity: 1, color: '#fff' }]
+    const day1 = [{ x: 2, y: 2, r: 1, opacity: 1, color: '#fff' }]
+    const empty: DotInstance[] = []
+    const mount = staticFrameView({ src: srcA, dots: empty }, srcA, empty, false, false)
+    const ready0 = staticFrameView({ src: srcA, dots: day0 }, srcA, day0, true, false)
+    const rePrep = staticFrameView({ src: srcA, dots: day0 }, srcA, empty, false, false)
+    const ready1 = staticFrameView({ src: srcA, dots: day1 }, srcA, day1, true, false)
+    const swap = staticFrameView({ src: srcA, dots: day0 }, srcB, empty, false, false)
+    const live = staticFrameView({ src: srcA, dots: day0 }, srcA, empty, false, true)
+    const holdOk = !keepStaticCanvas({ src: srcA, dots: empty }, srcA, false, false)
+      && keepStaticCanvas({ src: srcA, dots: day0 }, srcA, false, false)
+      && !keepStaticCanvas({ src: srcA, dots: day0 }, srcA, true, false)
+      && !keepStaticCanvas({ src: srcA, dots: day0 }, srcB, false, false)
+      && !keepStaticCanvas({ src: srcA, dots: day0 }, srcA, false, true)
+    assert('board first-draw: static-frame hold keeps the last frame while prepare() re-warms under reduced motion (#781)',
+      mount === empty && ready0 === day0 && rePrep === day0 && ready1 === day1 && swap === empty && live === empty && holdOk,
+      `holdOk=${holdOk}`)
+
+    // Sync first frame at t = 50, then X-ray seeks clock backwards to t = 5
+    const g1 = createReplyGuard()
+    g1.drewLocal()
+    g1.requested(1, 5)
+    const seekAfterSync = g1.accept(1)
+
+    // In-flight worker request (seq 1 at t = 50) -> hover local draw -> backward seek (seq 2 at t = 5):
+    // late reply seq 1 must be dropped; fresh reply seq 2 must pass
+    const g2 = createReplyGuard()
+    g2.requested(1, 50)
+    g2.drewLocal()
+    g2.requested(2, 5)
+    const dropLatePreLocal = !g2.accept(1)
+    const passFreshAfterSeek = g2.accept(2)
+
+    // Backward seek with no local draw: in-flight seq 1 (t = 50) must not flash past seq 2 (t = 5)
+    const g3 = createReplyGuard()
+    g3.requested(1, 50)
+    g3.requested(2, 5)
+    const dropLatePreSeek = !g3.accept(1) && g3.accept(2)
+
+    // Normal forward pipelining: seq 1 (t = 1) in flight while seq 2 (t = 1.08) is queued -> both pass
+    const g4 = createReplyGuard()
+    g4.requested(1, 1)
+    g4.requested(2, 1.08)
+    const forwardPipeline = g4.accept(1) && g4.accept(2)
+
+    // Hover draws locally while seq 1 is in flight -> late seq 1 dropped; same-time re-request seq 2 passes; seq 0 ignored
+    const g5 = createReplyGuard()
+    g5.requested(1, 50)
+    g5.drewLocal()
+    g5.requested(0, 0)
+    const dropHover = !g5.accept(1)
+    g5.requested(2, 50)
+    const sameTimePass = g5.accept(2)
+
+    assert('board first-draw: worker reply guard rejects late pre-local replies and accepts replies after backward clock seek (#811)',
+      seekAfterSync && dropLatePreLocal && passFreshAfterSeek && dropLatePreSeek && forwardPipeline && dropHover && sameTimePass,
+      `seek=${seekAfterSync} preLocal=${dropLatePreLocal} fresh=${passFreshAfterSeek} preSeek=${dropLatePreSeek} fwd=${forwardPipeline} hover=${dropHover} sameT=${sameTimePass}`)
+  }
+
+  // Load boards lazily after blueNoise check so module-load timing stays isolated
+  const [{ framesBoard, framesRain, resetFrames }, { framesCity, resetCity }, { framesCrossing, resetCrossing }, workerFrames] = await Promise.all([
+    import('../../src/widgets/boards/frames'),
+    import('../../src/widgets/boards/frames-night-card'),
+    import('../../src/widgets/boards/frames-crossing-card'),
+    import('../../src/widgets/boards/frames-worker-stub'),
+  ])
+  const [{ lvCorridor, lvVault }, { mirrorCamera, mirrorShadow }, { mirrorPond }, { xrayBelt }, { pondMaple, pondMapleMono }] = await Promise.all([
+    import('../../src/widgets/boards/levels'),
+    import('../../src/widgets/boards/mirror'),
+    import('../../src/widgets/boards/mirror-pond'),
+    import('../../src/widgets/boards/mosaic'),
+    import('../../src/widgets/boards/pond/maple'),
+  ])
+  const { resetXray, xrayInput } = await import('../../src/widgets/boards/mosaic-xray')
+  const { sqAmmann } = await import('../../src/widgets/boards/squaresAmmann')
+
+  // 3) revealBuffer matches revealDots dot-for-dot (plain cards, inked cards, and squares ext channels)
+  {
+    const bad: string[] = []
+    for (const p of [lvCorridor, pondMaple, sqAmmann]) {
+      const ls = withChrome(p)({ t: 1.2, frame: 10, data: { ...p.defaults }, grid: p.grid, pure: true })
+      const baseBuf = sampleLayersInto(ls, p.grid, p.style, dot480)
+      const baseDots = toDots(baseBuf)
+      const pitch = p.grid.pitch ?? dot480.gridPx
+      for (const maskName of ['bayer', 'ign'] as const) {
+        for (const exit of [false, true]) {
+          for (const pv of [0, 0.25, 0.6, 1]) {
+            const copy = sampleLayersInto(ls, p.grid, p.style, dot480)
+            const opts = { p: pv, mask: maskByName(maskName), cols: p.grid.cols, rows: p.grid.rows, pitch, edge: .06, exit }
+            const got = toDots(revealBuffer(copy, opts))
+            const want = revealDots(baseDots, opts)
+            if (!sameDots(got, want)) bad.push(`${p.id} ${maskName} exit=${exit} p=${pv}: ${got.length} vs ${want.length}`)
+          }
+        }
+      }
+    }
+    assert('board first-draw: revealBuffer matches revealDots across plain, inked and squares frames (#781)', !bad.length, bad.slice(0, 3).join('; '))
+  }
+
+  // 4) Worker protocol supports req.reveal and narrowForm dispatch (frames-worker-stub parity)
+  {
+    registerPresets([...framesBoard, lvCorridor, xrayBelt, pondMaple, pondMapleMono])
+    const stubOk = workerFrames.framesBoard.length === framesBoard.length
+      && workerFrames.framesBoard.every((p, i) => p.id === framesBoard[i].id)
+    const narrowRegOk = framesBoard.every(p => workerIds.get(withChrome(p)) === p.id && workerIds.get(withChrome(narrowForm(p))) === p.id)
+    const narrowCard = narrowForm(framesCity)
+    const reply = handleSample({
+      kind: 'sample', card: 1, seq: 1, preset: framesCity.id, t: 2.5, frame: 30,
+      data: { ...framesCity.defaults }, grid: narrowCard.grid, style: narrowCard.style, theme: dot480,
+      reveal: { p: 0.45, mask: 'bayer', edge: .06 },
+    })
+    let workerMatch = false
+    if (reply.kind === 'frame') {
+      const refBuf = sampleLayersInto(withChrome(narrowCard)({ t: 2.5, frame: 30, data: { ...framesCity.defaults }, grid: narrowCard.grid }), narrowCard.grid, narrowCard.style, dot480)
+      revealBuffer(refBuf, { cols: narrowCard.grid.cols, rows: narrowCard.grid.rows, pitch: narrowCard.grid.pitch ?? dot480.gridPx, p: 0.45, mask: maskByName('bayer'), edge: .06 })
+      const gotBuf = { ...refBuf, n: reply.n }
+      const view = toDots({
+        x: new Float32Array(reply.bytes, 0, reply.capacity),
+        y: new Float32Array(reply.bytes, 4 * reply.capacity, reply.capacity),
+        r: new Float32Array(reply.bytes, 8 * reply.capacity, reply.capacity),
+        opacity: new Float32Array(reply.bytes, 12 * reply.capacity, reply.capacity),
+        tone: new Uint8Array(reply.bytes, 16 * reply.capacity, reply.capacity),
+        n: reply.n, capacity: reply.capacity, bytes: reply.bytes, palette: reply.palette,
+        shape: reply.shape, roundness: reply.roundness, pitch: reply.pitch,
+      })
+      workerMatch = gotBuf.n === refBuf.n && sameDots(view, toDots(refBuf))
+    }
+    const zeroReply = handleSample({
+      kind: 'sample', card: 2, seq: 1, preset: lvCorridor.id, t: 0, frame: 0,
+      data: {}, grid: lvCorridor.grid, style: lvCorridor.style, theme: dot480,
+      reveal: { p: 0, mask: 'bayer', edge: .06 },
+    })
+    assert('board first-draw: worker protocol handles narrowForm and reveal requests bit-identically (#781)',
+      stubOk && narrowRegOk && workerMatch && zeroReply.kind === 'frame' && zeroReply.n === 0,
+      `stub=${stubOk} reg=${narrowRegOk} match=${workerMatch} p0=${zeroReply.kind === 'frame' ? zeroReply.n : zeroReply.kind}`)
+  }
+
+  // 5) prepare() runners finish in bounded steps and return undefined once warm
+  {
+    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, xrayBelt]
+    const bad: string[] = []
+    for (const p of targets) {
+      const run = p.prepare?.({ ...p.defaults }, false) as ({ step?: () => boolean } | undefined)
+      let slices = 0
+      if (run?.step) {
+        while (slices < 200) {
+          slices++
+          if (!run.step()) break
+        }
+      }
+      const warmAgain = p.prepare?.({ ...p.defaults }, false) === undefined
+      if (!warmAgain || slices >= 200) bad.push(`${p.id}: slices=${slices} warm=${warmAgain}`)
+    }
+    assert('board first-draw: every warmed preset finishes prepare() cleanly and returns undefined once warm (#781)', !bad.length, bad.join('; ') || `${targets.length} presets`)
+  }
+
+  // 6) field.cells.{tones,inks} direct path matches fallback toneOf/inkOf path pixel for pixel
+  {
+    const cards: WidgetPreset[] = [pondMaple, pondMapleMono, mirrorCamera, xrayBelt, narrowForm(framesRain), narrowForm(framesCity), narrowForm(framesCrossing)]
+    const bad: string[] = []
+    for (const p of cards) {
+      const ctx = { t: 1.5, frame: 18, data: { ...p.defaults }, grid: p.grid, pure: true }
+      const ls = withChrome(p)(ctx)
+      const fast = sampleLayers(ls, p.grid, p.style, dot480)
+      const slowLayers = ls.map(l => {
+        if (!l.field.cells) return l
+        const fn = l.field
+        const stripped = ((u: number, v: number, du?: number, dv?: number) => fn(u, v, du, dv)) as typeof fn
+        if (fn.bounds) stripped.bounds = fn.bounds
+        return { ...l, field: stripped }
+      })
+      const slow = sampleLayers(slowLayers, p.grid, p.style, dot480)
+      if (!sameDots(fast, slow)) bad.push(`${p.id}: ${fast.length} vs ${slow.length}`)
+    }
+    assert('board first-draw: field.cells tones and inks match callback fallback dot for dot (#781)', !bad.length, bad.join('; ') || `${cards.length} cards`)
+  }
+
+  // 7) localState stays false while pristine, flips true after interaction, and resets cleanly
+  {
+    // 7) localState stays false while pristine, flips true after interaction, and resets cleanly;
+    //    and a fresh hold after worker idle gap does not rewind xray-belt to S.lastT (#811)
+    resetFrames(); resetCity(); resetCrossing(); resetXray()
+    const clean = !framesRain.localState?.() && !framesCity.localState?.() && !framesCrossing.localState?.() && !xrayBelt.localState?.()
+    xrayInput({ t: 1, data: {}, grid: xrayBelt.grid })
+    const hold = xrayInput({ t: 10, data: {}, grid: xrayBelt.grid, pointers: [{ id: 1, x: 70, y: 60, vx: 0, vy: 0, pressure: 1, down: true, up: false, inside: true, tDown: 9.95, tUp: 0 }] })
+    const noRewind = Math.abs(hold.s - 9.95) < 0.01 && !hold.running
+    resetXray()
+    xrayInput({ t: 1, data: { belt: 1 }, grid: xrayBelt.grid, focus: 'belt' })
+    const dirtyXray = !!xrayBelt.localState?.()
+    resetXray()
+    const cleanAfter = !xrayBelt.localState?.()
+    assert('board first-draw: localState toggles cleanly and xray-belt hold after worker idle does not rewind (#781, #811)', clean && noRewind && dirtyXray && cleanAfter, `s=${hold.s.toFixed(2)}`)
+  }
+}
+
+if (/verify[\\/]board-first-draw\.ts$/.test(process.argv[1] ?? '')) {
+  const { assert, done } = checker('board first-draw')
+  await boardFirstDrawChecks(assert)
+  done('board first-draw checks passed')
+}
