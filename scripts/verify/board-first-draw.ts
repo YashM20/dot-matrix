@@ -251,8 +251,9 @@ export async function boardFirstDrawChecks(assert: Assert) {
     // 4 ms a task plus one slice (a few ms); the one-shot bakes were 30 to 40 ms each in Node
     assert('board first-draw: halftoneSteps ≡ halftone and mirror-camera\'s stills in slices ≡ its one-shot stills (#707)',
       !bad.length, bad.join('; ') || '24 rasters, 2 stills')
-    assert('board first-draw: mirror-camera\'s warm-up tasks take ≤ 25 ms each (#707)',
-      !run || worst <= 25, run ? `${tasks} warm-up tasks, longest ${worst.toFixed(1)} ms` : 'already warm')
+    // the slice count, not wall time, is the rule here (this group shares the runner): the old one-shot warm-up was 1 task
+    assert('board first-draw: mirror-camera\'s warm-up runs in slices, more than one task where it was one (#707)',
+      !run || tasks >= 2, run ? `${tasks} warm-up tasks, longest ${worst.toFixed(1)} ms (info)` : 'already warm')
   }
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm
