@@ -249,9 +249,10 @@ export async function boardFirstDrawChecks(assert: Assert) {
     let worst = 0, tasks = 0
     if (run?.step) for (let more = true; more && tasks < 2000; tasks++) { const a = performance.now(); more = run.step(); worst = Math.max(worst, performance.now() - a) }
     // 4 ms a task plus one slice (a few ms); the one-shot bakes were 30 to 40 ms each in Node
-    if (run && worst > 25) bad.push(`camera warm-up task ${worst.toFixed(1)} ms`)
-    assert('board first-draw: halftoneSteps ≡ halftone, mirror-camera\'s stills in slices ≡ its one-shot stills, and its warm-up tasks stay small (#707)',
-      !bad.length, bad.join('; ') || `24 rasters, 2 stills, ${run ? `${tasks} warm-up tasks, longest ${worst.toFixed(1)} ms` : 'already warm'}`)
+    assert('board first-draw: halftoneSteps ≡ halftone and mirror-camera\'s stills in slices ≡ its one-shot stills (#707)',
+      !bad.length, bad.join('; ') || '24 rasters, 2 stills')
+    assert('board first-draw: mirror-camera\'s warm-up tasks take ≤ 25 ms each (#707)',
+      !run || worst <= 25, run ? `${tasks} warm-up tasks, longest ${worst.toFixed(1)} ms` : 'already warm')
   }
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm

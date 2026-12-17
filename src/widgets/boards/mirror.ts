@@ -225,8 +225,9 @@ export const mirrorCamera: WidgetPreset = {
       ]
     }
     // test portrait: blinks for ~0.2 s every 4.5 s; the prompt pulses (on 0.8 s of each 1.2 s)
-    const blink = (t % 4.5) > 4.3
-    if (!pureDraw(ctx)) warmShut()
+    // a live first draw that lands in a blink before the shut still has baked skips that blink, so no frame bakes it
+    const pure = pureDraw(ctx), blink = (t % 4.5) > 4.3 && (pure || !!shutHalftone)
+    if (!pure) warmShut()
     const prompt = PROMPT[state] ?? PROMPT[CAM.idle], [pw] = T.size(prompt)
     const showPrompt = state !== CAM.idle || t % 1.2 < .8
     const plate: Box = [Math.round(72 - pw / 2) - 4, 126, Math.round(72 + pw / 2) + 3, 140]
