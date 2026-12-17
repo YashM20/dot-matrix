@@ -15,6 +15,15 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.25', date: '2026-12-17', title: 'FLOW’s new loop, and lighter boards',
+    summary: 'FLOW’s two pairs of creatures now stay apart. WORKSHOP, LEVELS, ALGORITHMS and DASHBOARDS hold up a phone less while they load.',
+    changes: [
+      { kind: 'improved', text: 'FLOW has a new loop. Its two pairs stay apart: each pair fuses, rides round the tank and parts again as the loop ends, so the tank no longer turns into one striped body. The loop runs 60 s, and the mass reads 355.' },
+      { kind: 'improved', text: 'WORKSHOP, LEVELS and ALGORITHMS load with less stutter on a phone. In our Lighthouse test WORKSHOP held up the page for 380 ms and now holds it for 50 ms, and ALGORITHMS went from 619 to 12 ms. The koi pond on POND opens faster too.' },
+      { kind: 'improved', text: 'A still card with over 4,000 dots now fades in without holding up the page, which helps DASHBOARDS most. The AMMANN card page opens faster on a phone too.' },
+    ],
+  },
+  {
     version: '0.24', date: '2026-12-17', title: 'FLOW, and pages that load lighter',
     summary: 'A new POND card whose soft creatures fuse and split and keep their mass. Heavy boards stay responsive while they load, blog posts show up sooner on a phone, and a few small things on ALL, the category pages and ABOUT are fixed.',
     changes: [

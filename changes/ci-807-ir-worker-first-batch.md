@@ -1,2 +1,0 @@
-visitor: On a slow phone, a program in MAKE · CODE that draws well once it gets going is no longer paused on its first frames.
-engineering: The IR sandbox worker gives a program 150 ms a frame (`IR_COLD_MS`, less what its batch already used) until it has run about one plasma frame of work there (`IR_WARM_STEPS`), since those frames run before the engine has optimised it; after that it gets 50 ms, so a program that really needs more still pauses. This fixes plasma pausing in the ir-worker probe on some runners (#807).

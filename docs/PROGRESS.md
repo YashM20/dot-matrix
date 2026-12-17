@@ -9,19 +9,17 @@
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.24 is published (2026-12-17).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.24):
-- **Card:** FLOW (`pond-flow`, #669) on POND, Flow-Lenia on the CPU: four creatures fuse and split, and the mass holds until a tap adds more.
-- **Speed:** heavy boards block a phone far less while they load (#811, part of #781): mobile TBT on `/frames/` went from 950 to 50 ms and on `/play/` from 810 to 50 ms, with no card pixel moved. Blog posts show their main content in about 1.0 to 1.2 s on mobile, down from about 1.5 to 1.7 s (#803).
-- **Site fixes (#804):** card scroll on phones, the gap in a card row, ALL's header, category endings and ABOUT's layout shift on desktop.
+**Now: 0.25 is published (2026-12-17).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.25):
+- **FLOW (#812, #814):** a new loop. The two pairs stay apart, each fuses and parts again at the loop's end, and the striped one body is gone. The loop is 60 s and the mass reads 355.
+- **Speed (#781, #794):** WORKSHOP and the koi pond (#815), LEVELS and ALGORITHMS (#818) and heavy static card entrances (#819) block a phone less while they load. Mobile TBT in Lighthouse on `/workshop/` went from 380 to 50 ms, on `/levels/` from 898 to 168 ms and on `/algorithms/` from 619 to 12 ms, with no card pixel moved. #781 is closed.
+- **Probes (#807, #816, #820):** `ir-worker` and `open-speed` retry a one-off stall, and the IR worker gives a cold program 150 ms a frame until it has run about one plasma frame of work. #807 is closed.
 
-**Before that:** 0.23 was published on 2026-12-16 (`CHANGELOG.md` 0.23).
+**Before that:** 0.24 was published on 2026-12-17 (`CHANGELOG.md` 0.24).
 
 **What's next, in order:**
-1. **#781 slow boards:** still open for `/workshop/` (550 ms of TBT, `mat-kintsugi`'s first draw), `/levels/` (360 ms, `lv-crest` and the game cards) and `/algorithms/` (390 ms, one long script task). The notes are at the end of PR #811.
-2. **#807 a flaky probe:** the ir-worker probe fails at random.
-3. **#812 FLOW's second half** (`status: later`): from about 28 s the fused body breaks into stripes along the grid. The owner shipped FLOW as it is and picks when this gets fixed.
-
-The weekly live sweep ranks the slow pages in #794, so read that issue before picking more speed work. #707 holds the parked speed ideas.
+1. **#794 the weekly live sweep:** read its next run before picking more speed work. After #819, the card pages for `mirror-camera` (about 420 ms) and `pond-maple` (about 300 ms) still block a lot under real 4x throttling, and `/dashboards/` LCP is worth watching.
+2. **#817 the help sheet frame** (`status: later`): on a slow CPU the help panel can show one frame late. PR #816 left the app code alone, and its `raf` reading will show whether the probe or the page is at fault.
+3. **#707 parked speed ideas** (`status: later`).
 
 **Closed milestones:** CP1 to CP8, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`).
 
@@ -70,7 +68,7 @@ How the CP3 cards and the #36 additions were built. The release summary is `CHAN
 
 
 ## Status board (updated 2026-12-17)
-- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks), 0.23 (sixteen cards, categories and faster pages) and 0.24 (FLOW and lighter loading) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
+- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks), 0.23 (sixteen cards, categories and faster pages), 0.24 (FLOW and lighter loading) and 0.25 (FLOW's pairs and lighter boards) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
 - Everything below is the round-1 and round-2 log, kept as written. Its "not merged" and "queued" notes predate PR #10 (round 2) and PR #78 (round 3), which merged that work.
 - [x] **E3 editor: editing on canvas** (on an agent worktree branch, based on `feat/round2` 0741d3b; `docs/EDITOR-PLAN.md` §4.2, §8.3). Not merged.
   - Sites handles: a ring's radius and sweep (the sweep snaps to the ring's own sites, so an arc ends on a dot of its track), a disc's radius, a line's ends; whole cells.
