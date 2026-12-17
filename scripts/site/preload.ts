@@ -7,6 +7,7 @@
  *    every screen size;
  *  - `/<board>/` needs the board view's chunk (#785) and that board's;
  *  - `/<category>/` needs the category page's chunk and its first board's (#724);
+ *  - `/blog/` needs the blog's page, which its small entry imports (#803);
  *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540).
  * Each root brings the chunks it imports statically, minus what the entry already loads (Vite preloads those itself).
  * Nothing speculative: a board the visitor might open next is the runtime prefetch's job (#346).
@@ -46,6 +47,13 @@ export const BOARD_VIEW_MODULE = 'src/components/Board'
 export const CATEGORY_MODULE = 'src/components/browse/Category'
 /** The card page's own chunk (WidgetPage, loaded by src/components/widget/chunk.ts): a widget page's hints are it and the card's board (#540). */
 export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
+/** The blog's page behind its small entry (#803): the index's hints. A post has none: its scripts wait for its built top (src/blog/main.tsx). */
+export const BLOG_MODULE = 'src/blog/app'
+/** The chunks a post's body needs beyond the blog's page (#803): its module, the essay's or the markdown posts' (src/blog/load.ts), and its text. */
+export function postChunks(g: ChunkGraph, entry: string, post: { slug: string; kind: 'essay' | 'md' }): string[] {
+  const page = pageHints(g, entry, [BLOG_MODULE]).js
+  return pageHints(g, entry, post.kind === 'essay' ? ['src/essay/Essay'] : ['src/blog/Doc', `docs/blog/${post.slug}`]).js.filter(f => !page.includes(f))
+}
 /** The board a prebuilt widget page shows, from its `<meta name="dot480:widget" data-board>` (postbuild.ts). */
 export const widgetBoardOf = (html: string) => /<meta name="dot480:widget"[^>]*data-board="([\w-]+)"/.exec(html)?.[1]
 /** The boards ALL's first row draws: the fixed order's (`STILL_LEAD`) in order, then any other the day's pool uses. */

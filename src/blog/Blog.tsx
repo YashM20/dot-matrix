@@ -4,7 +4,7 @@
  * `public/og/blog/<slug>-hero.png` exists: `scripts/og-blog.ts` draws it), "More posts" and the footer. The essay keeps
  * its own TSX page and figures (`src/essay/Essay.tsx`); the tutorials and guides are markdown (`docs/blog/*.md`, `./Doc.tsx`).
  */
-import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react'
+import { lazy, Suspense, use, useEffect, type ComponentType, type ReactNode } from 'react'
 import meta from 'virtual:blog-meta'
 import { DotTitle } from '../essay/ui/DotTitle'
 import { EssayHead } from '../essay/EssayHead'
@@ -14,19 +14,17 @@ import { SiteBar } from '../site/bar/SiteBar'
 import { SkipLink } from '../site/SkipLink'
 import { NextIcon } from '../components/icons'
 import { BLOG, groupedPosts, heroImage, nextRead, POSTS, postFromPath, postPath, postSearchTitle, readingMinutes, type PostInfo } from './posts'
-import { framePainted, POST_TOP } from './painted'
+import { loadBody, type PostBody } from './load'
 import { Hero, PostTop, type HeroImage } from './PostTop'
 import { THUMBS } from './thumbs'
 import { scrollToHash } from '../site/safe-url'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const minutes = (slug: string) => readingMinutes(meta.words[slug])
-/** The hero the built page carries in its HTML (#779, scripts/site/post-top-html.ts), read before React takes its place:
- * the page draws the same one and fetches nothing. */
-const BUILT_HERO = document.querySelector(`.${POST_TOP} .post-hero`)?.getAttribute('src')
-const heroOf = (slug: string): HeroImage | undefined => {
+/** `built`: the source of the hero the built page carries in its HTML (#779): the page draws the same one and fetches nothing. */
+const heroOf = (slug: string, built?: string): HeroImage | undefined => {
   const h = meta.heroes[slug]
-  return h && { ...h, src: (slug !== BLOG.slug && BUILT_HERO) || heroImage(slug) }
+  return h && { ...h, src: built || heroImage(slug) }
 }
 
 const Foot = () => <SiteFoot name="BLOG" />
@@ -52,24 +50,22 @@ function MorePosts({ current }: { current: PostInfo }) {
   )
 }
 
-/**
- * Resolves once the first frame with the post's top (its hero, and the essay's lede) is on screen. A post's own chunks
- * start after it (#644). Lighthouse's phone LCP counts every script that ran before the largest paint, and a post's
- * body chunk and its board links (about 20 requests) used to land and run just before the hero painted, which put the
- * posts' LCP at 2.6 to 2.8 s.
- */
-let paintedOnce: Promise<void> | undefined
-const afterFirstPaint = () => paintedOnce ??= framePainted()
+/** What `./app.tsx` hands the page: the built top's hero and the post's body, undefined when it failed to load. */
+export interface Built { hero?: string; body?: PostBody }
 
-type Body = ComponentType<{ post: PostInfo; top: ReactNode }>
-// the essay and the markdown posts are their own chunks; a post fetches only its own, after its first paint
-const EssayBody = lazy(() => afterFirstPaint().then(() => import('../essay/Essay')).then(m => ({ default: (({ top }) => <m.Essay nav={top} />) as Body })))
-const DocBody = lazy(() => afterFirstPaint().then(() => import('./Doc')).then(m => ({ default: m.Doc as Body })))
+/** The body asked for again after it failed once (the same promise every render, so `use()` can suspend on it). */
+let again: Promise<PostBody> | undefined
+const retry = (slug: string) => again ??= loadBody(slug)
+function Body({ body: loaded, post, top }: { body?: PostBody; post: PostInfo; top: ReactNode }) {
+  const body = loaded ?? use(retry(post.slug))
+  return 'Doc' in body ? <body.Doc post={post} blocks={body.blocks} top={top} /> : <body.Essay nav={top} />
+}
+
 // the board links (#540): names and blurbs in their own chunk, after the page. A chunk that fails to load shows nothing
 // (the page reads fine without them); no LoadBoundary here, so the blog doesn't share a chunk with the site's first load.
 const orNothing = <P,>(load: () => Promise<ComponentType<P>>) =>
   lazy(() => load().then(c => ({ default: c }), () => ({ default: (() => null) as ComponentType<P> })))
-const PostBoards = orNothing(() => afterFirstPaint().then(() => import('./PostBoards')).then(m => m.PostBoards))
+const PostBoards = orNothing(() => import('./PostBoards').then(m => m.PostBoards))
 const BlogBoards = orNothing(() => import('./PostBoards').then(m => m.BlogBoards))
 
 /**
@@ -88,14 +84,13 @@ function Shell({ kind, children }: { kind: 'post' | 'blog'; children: ReactNode 
   )
 }
 
-function PostPage({ post }: { post: PostInfo }) {
-  const top = <PostTop post={post} words={meta.words[post.slug]} hero={heroOf(post.slug)} />
-  const Body = post.kind === 'essay' ? EssayBody : DocBody
-  // while the post's chunk loads: its top, and on the essay its title's box and lede too (the largest text on a phone)
+function PostPage({ post, hero, body }: { post: PostInfo } & Built) {
+  const top = <PostTop post={post} words={meta.words[post.slug]} hero={heroOf(post.slug, hero)} />
+  // while a body that failed once loads again: the post's top, and on the essay its title's box and lede too (the largest text on a phone)
   const wait = <div className="post-wait" aria-busy="true" />
   return (
     <Shell kind="post">
-      <Suspense fallback={post.kind === 'essay' ? <EssayHead top={top} art={false}>{wait}</EssayHead> : <header className="hero">{top}{wait}</header>}><Body post={post} top={top} /></Suspense>
+      <Suspense fallback={post.kind === 'essay' ? <EssayHead top={top} art={false}>{wait}</EssayHead> : <header className="hero">{top}{wait}</header>}><Body body={body} post={post} top={top} /></Suspense>
       {post.boards?.length ? <Suspense fallback={null}><PostBoards post={post} /></Suspense> : null}
       <NextRead current={post} />
       <MorePosts current={post} />
@@ -168,8 +163,8 @@ function BlogIndex() {
   )
 }
 
-export function Blog() {
+export function Blog(built: Built) {
   const post = postFromPath(location.pathname)
   useEffect(() => { document.title = post ? postSearchTitle(post) : BLOG.title }, [post])
-  return post ? <PostPage post={post} /> : <BlogIndex />
+  return post ? <PostPage post={post} {...built} /> : <BlogIndex />
 }

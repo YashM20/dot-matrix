@@ -42,7 +42,7 @@ export async function blogPreparedChecks(assert: Assert) {
   const sample = highlight('const a = 1 // one\nf(a)', 'ts')
   assert('blog-prepared: tokens survive encode and decode, and text past the colouring stays plain',
     isDeepStrictEqual(decodeTokens('const a = 1 // one\nf(a)', encodeTokens(sample)), sample) && isDeepStrictEqual(decodeTokens('ab', 'k1'), [{ k: 'k', s: 'a' }, { k: '', s: 'b' }]))
-  const doc = readFileSync('src/blog/Doc.tsx', 'utf8'), config = readFileSync('vite.config.ts', 'utf8')
+  const doc = readFileSync('src/blog/Doc.tsx', 'utf8') + readFileSync('src/blog/load.ts', 'utf8'), config = readFileSync('vite.config.ts', 'utf8')
   assert('blog-prepared: the post page loads the prepared chunks (?post) and imports neither parse() nor the highlighter',
     doc.includes("import.meta.glob<PostBlock[]>('../../docs/blog/*.md', { query: '?post'") && !/\bparse\(|from '\.\/highlight'|\?raw/.test(doc) && /plugins: \[[\s\S]*?\bblogPosts\(\)/.test(config))
 }

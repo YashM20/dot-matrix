@@ -112,6 +112,32 @@ async function sectionMenu(): Promise<{ ok: boolean; detail: string }> {
 }
 
 /**
+ * THEME pressed while a post still shows its built top (#803): on a slow line React comes a second after the hero. The
+ * popover must be open after the swap, with its controls in it and focus on the current scheme; on a phone it is a
+ * sheet like any other, so Back closes it and stays on the page.
+ */
+async function earlyTheme(phone: boolean): Promise<{ ok: boolean; detail: string }> {
+  const isOpen = () => js(`document.getElementById('bar-theme').matches(':popover-open')`) as Promise<boolean>
+  await cdp('Network.enable'); await cdp('Network.setCacheDisabled', { cacheDisabled: true })
+  await cdp('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: 100_000, uploadThroughput: 100_000 })
+  try {
+    await cdp('Page.navigate', { url: `${base}blog/faster-ci/?early` })
+    const built = await waitFor(`location.search === '?early' && !!document.querySelector('.post-top .site-bar-theme') && performance.getEntriesByType('paint').length > 0`, 20000)
+    await click('.site-bar-theme')
+    const early = await js(`!!document.querySelector('.post-top') && !!document.querySelector('.post-top .bar-theme:popover-open')`) as boolean
+    const loaded = await waitFor(`!document.querySelector('.post-top') && !!document.querySelector('#bar-theme [role=radiogroup]')`, 20000)
+    await sleep(400)
+    const open = await isOpen(), focus = await js(`!!document.activeElement.closest('#bar-theme') && document.activeElement.getAttribute('aria-checked') === 'true'`) as boolean
+    if (phone) await js(`history.back()`); else await key('Escape', 27)
+    await sleep(500)
+    const closed = !await isOpen(), here = await js(`location.pathname === '/blog/faster-ci/'`) as boolean
+    return { ok: built && early && loaded && open && focus && closed && here, detail: `pressed on the built bar ${early}, controls in ${loaded}, open ${open}, focus on the scheme ${focus}, closed after ${closed}, same page ${here}` }
+  } finally {
+    await cdp('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await cdp('Network.setCacheDisabled', { cacheDisabled: false })
+  }
+}
+
+/**
  * The site bar's THEME popover (#34), with real input: its controls load only once it is wanted, a click opens it with
  * focus on the current scheme, a scheme pick switches the page and is stored where the app reads it (`dot480:theme`)
  * with the popover still open, and Escape (on a phone: the sheet's close button) closes it with focus back on the
@@ -327,6 +353,8 @@ try {
     }
     check(`${w}: the faster-ci post opens with no flag set, and its CI figures draw ${cols} cells across in the box they held while loading`, opened && !bad.length, bad.join('; '))
     if (mobile) await shot('375-faster-ci')
+    const press = await earlyTheme(mobile)
+    check(`${w}: THEME pressed on the built bar, before React is in, stays open with its controls once React takes over${mobile ? ', and Back closes the sheet' : ''} (#803)`, press.ok, press.detail)
     check(`${w}: faster-ci, no console errors or exceptions`, logs.length === 0, logs.slice(0, 5).join(' | '))
   }
   }

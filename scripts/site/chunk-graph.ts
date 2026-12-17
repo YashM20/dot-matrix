@@ -10,7 +10,7 @@ import type { Plugin } from 'vite'
 export const CHUNK_GRAPH = 'node_modules/.cache/dot480-size/chunks.json'
 
 /** `chunks`: file under assets/ → its static imports and CSS (both under assets/). `modules`: repo source path without
- * its extension (`src/widgets/boards/mosaic`) → the chunk that holds it. */
+ * its extension (`src/widgets/boards/mosaic`, a post's `docs/blog/faster-ci`) → the chunk that holds it. */
 export interface ChunkGraph { chunks: Record<string, { imports: string[]; css: string[] }>; modules: Record<string, string> }
 
 const asset = (f: string) => f.replace(/^assets\//, '')
@@ -27,7 +27,7 @@ export function chunkGraph(): Plugin {
         graph.chunks[asset(out.fileName)] = { imports: out.imports.map(asset), css: [...css].map(asset) }
         for (const id of out.moduleIds) {
           const src = relative(process.cwd(), id.replace(/^\0/, '')).replace(/\\/g, '/')
-          if (src.startsWith('src/')) graph.modules[src.replace(/\.[cm]?[jt]sx?$/, '')] = asset(out.fileName)
+          if (/^(src|docs\/blog)\//.test(src)) graph.modules[src.replace(/\.[cm]?[jt]sx?$|\.md\?post$/, '')] = asset(out.fileName)
         }
       }
       mkdirSync(dirname(CHUNK_GRAPH), { recursive: true })
