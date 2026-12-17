@@ -23,9 +23,11 @@ import { clamp } from '../../engine/math'
 import { stampDirty } from '../../engine/sampler/dirty'
 import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
+import { warmChain } from '../warm'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, type Crop } from './frames-skyline'
-import { ARM, BELL, FLOOR, LAMPS, P, PIVOT, QUIET, ROOF, SEQ, TRAIN, XSIGN, crossingAt, loopSeq, type Crossing } from './frames-crossing'
-import { GRID, crossingLayers, paintCrossing } from './frames-crossing-paint'
+import { ARM, BELL, FLOOR, LAMPS, P, PIVOT, QUIET, ROOF, SEQ, TRAIN, XSIGN, cloudReady, crossingAt, loopSeq, stepCloud, type Crossing } from './frames-crossing'
+import { GRID, crossingBaseReady, crossingLayers, paintCrossing, warmCrossingBase } from './frames-crossing-paint'
 
 /** The phone crop (#467): from column 40, so the signal and the cloud's tower stay in frame. */
 const PHONE_CROP: Crop = { x0: 40, cols: PHONE.cols }
@@ -64,7 +66,7 @@ function call(t: number, lt: number, still: boolean, clocked: boolean) {
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, lt: number, cols: number): void {
-  if (IN_WORKER) throw new Error('the railway crossing keeps its call on the main thread')
+  if (IN_WORKER) return
   const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, t = ctx.t
   if (clocked) {
     // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when
@@ -176,6 +178,14 @@ export const framesCrossing: WidgetPreset = {
   controls: crossingControls,
   narrow: { below: PHONE_BELOW, grid: PHONE, controls: controlsOf(PHONE.cols), layers: crossingView(PHONE_CROP) },
   playing: crossingPlaying,
+  localState: () => S.drag !== 0 || S.call !== null || S.wait || S.touches.size > 0 || S.held,
+  prepare: data => {
+    const dusk = duskOf(data), steps: (() => boolean)[] = []
+    if (!blueNoiseReady()) steps.push(() => stepBlueNoise(240))
+    if (!cloudReady()) steps.push(() => stepCloud())
+    if (!crossingBaseReady(dusk)) steps.push(() => (warmCrossingBase(dusk), false))
+    return warmChain(steps)
+  },
   credit: [
     { by: ['YAT'], title: 'A railway crossing with power lines (PAKUTASO)', source: 'https://www.pakutaso.com/20171105326post-14152.html', note: 'mood: a country crossing under summer clouds' },
   ],

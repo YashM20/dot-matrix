@@ -1,0 +1,2 @@
+visitor: Heavy board and card pages stay responsive while they load, and cards under reduced motion keep their last frame while warming up a new one.
+engineering: Move entrance reveals to the sampling worker with revealBuffer, narrowForm worker dispatch and localState, make heavy table builds lazy with chunked prepare() warm-ups and field.cells tone/ink channels, and hold the previous static frame during reduced-motion re-prepare (#781, #811).

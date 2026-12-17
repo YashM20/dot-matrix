@@ -8,7 +8,7 @@ import { createFireflies, createTileRaster, drawFireflies, flySync, tileLayers, 
 import { worldAt } from '../../../engine/physics/world'
 import { pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, hourNow, mainThread, surfaceFocus, tile, touch } from './shared'
-import { warmSim } from './warm'
+import { warmSim } from '../../warm'
 
 export const FLY_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
 let scene: Fireflies | undefined, rasterCache: ReturnType<typeof createTileRaster> | undefined

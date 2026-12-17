@@ -112,6 +112,8 @@ export interface WidgetPreset {
   playing?: () => boolean
   /** Keeps live state on the main thread and skips the sampling worker. */
   mainThread?: boolean
+  /** True once a card has live local state mutated by input: stays on the main thread instead of using the worker (#781). */
+  localState?: () => boolean
   /**
    * Optional chunked warm-up before a card's first draw in the browser (#778): returns a runner that advances lead-in
    * work in small tasks and calls `done` when ready (returning a cancel callback), or `undefined` when already warm.

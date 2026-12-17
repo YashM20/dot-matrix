@@ -40,15 +40,15 @@ export function workerPresetId(layers: object): string | undefined {
 }
 
 export interface RemoteSampler {
-  /** Ask for the frame at `t`; the reply arrives through `onFrame` (dropped if superseded or disposed). */
-  request(t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px']): void
+  /** Ask for the frame at `t`; returns the request's monotonic sequence number (0 if disposed). */
+  request(t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px'], reveal?: SampleRequest['reveal']): number
   /** The worker is gone or refused this card: sample on the main thread from now on. */
   readonly failed: boolean
   dispose(): void
 }
 
 /** A remote sampler for `layers`, or null when it must be sampled on the main thread. */
-export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap?: ImageBitmap) => void): RemoteSampler | null {
+export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number) => void): RemoteSampler | null {
   const preset = workerPresetId(layers), w = preset ? getWorker() : null
   if (!preset || !w) return null
   const card = nextCard++
@@ -67,14 +67,15 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     buf.n = reply.n; buf.shape = reply.shape; buf.roundness = reply.roundness; buf.pitch = reply.pitch; buf.joints = reply.joints
     spare = front; front = buf
     if (pending) { const next = pending; pending = null; send(next) }
-    onFrame(buf, reply.t, reply.bitmap)
+    onFrame(buf, reply.t, reply.bitmap, reply.seq)
   })
   return {
     get failed() { return failed || worker === null },
-    request(t, frame, data, grid, style, theme, px) {
-      if (disposed) return
-      const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px }
+    request(t, frame, data, grid, style, theme, px, reveal) {
+      if (disposed) return 0
+      const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px, reveal }
       if (inFlight) pending = req; else send(req)
+      return req.seq
     },
     dispose() {
       disposed = true; pending = null; front = spare = null

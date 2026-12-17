@@ -23,7 +23,7 @@ import { dot480 } from '../../../engine/theme/tokens'
 import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../../types'
 import { OUTLINE, at, clock, labelSwitch, marching, ui } from '../../dot-controls'
 import { caption, frameOf, hourNow, labelLine, mainThread, surfaceFocus, T, tile, touch } from './shared'
-import { warmSim } from './warm'
+import { warmSim } from '../../warm'
 
 /** Tiles: 36 × 33 at pitch 4 from card row 11 (a glyph is 3 dots + a 1-cell gutter). The ripple grid is the tile grid. */
 export const KOI_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }

@@ -22,9 +22,11 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, circle, ui } from '../dot-controls'
-import { H, P, W, Y0 } from './frames-city'
-import { V, WIPE_R, fogLevel, knock, resetRain, wetAt, wipe } from './frames-rain'
-import { GRID, glassLayers, paint } from './frames-glass'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
+import { warmChain } from '../warm'
+import { H, P, W, Y0, lensReady, warmLens } from './frames-city'
+import { V, WIPE_R, fogLevel, knock, rainBaseReady, resetRain, warmRainBase, wetAt, wipe } from './frames-rain'
+import { GRID, glassLayers, glassReady, paint, warmGlass } from './frames-glass'
 import { framesCity } from './frames-night-card'
 import { framesCrossing } from './frames-crossing-card'
 import { FULL, PHONE, PHONE_BELOW, type Crop } from './frames-skyline'
@@ -49,7 +51,7 @@ function stroke(x0: number, y0: number, x1: number, y1: number, t: number) {
 }
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, lt: number, still: boolean, crop: Crop) {
-  if (IN_WORKER) throw new Error('the rain window keeps its marks on the main thread')
+  if (IN_WORKER) return
   // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when the
   // card switches between its wide and phone forms): it leaves the visitor's marks alone; a real restart resets next frame
   if (ctx.t === 0 && S.lastT > .5) return
@@ -116,6 +118,15 @@ export const framesRain: WidgetPreset = {
   defaults: { wx: .5, wy: .5, knock: 0 },
   controls: framesControls,
   narrow: { below: PHONE_BELOW, grid: PHONE, controls: controlsOf(PHONE.cols), layers: rainView(PHONE_CROP) },
+  localState: () => V.wiped || V.knocks.length > 0 || S.touches.size > 0 || S.held || !!S.wiper,
+  prepare: () => {
+    const steps: (() => boolean)[] = []
+    if (!blueNoiseReady()) steps.push(() => stepBlueNoise(240))
+    if (!lensReady()) steps.push(() => (warmLens(), false))
+    if (!rainBaseReady()) steps.push(() => (warmRainBase(), false))
+    if (!glassReady()) steps.push(() => (warmGlass(), false))
+    return warmChain(steps)
+  },
   credit: [
     { by: ['Susipaku'], title: 'Neon through raindrops on a window (PAKUTASO)', source: 'https://www.pakutaso.com/20210426098post-34208.html', note: 'mood: drops as lenses over city bokeh' },
     { by: ['DP Singh Bhullar'], title: 'Raindrops on a window with bokeh lights (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Raindrops_on_a_window_with_vibrant_bokeh_lights_creating_an_artistic,_abstract_effect.jpg', note: 'mood: runs and bokeh on wet glass' },

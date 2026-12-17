@@ -90,33 +90,57 @@ for (const [i, [x, y, r]] of BODY.entries()) pile(x, y, r, Math.max(0, 12 - r) +
 /** The base: flat, a cell or two of give along it. */
 export const baseAt = (x: number) => BASE - 1 + 1.4 * fbm2(x / 11, .5, 2, 4585)
 
-/** Per cell of rows 0 to CR: coverage (1 in, .45 on the wispy fringe, 0 sky) and the three shaded looks. */
-export const cloud = { cover: new Float32Array(W * CR), noon: new Float32Array(W * CR), gold: new Float32Array(W * CR), dusk: new Float32Array(W * CR) }
-{
-  const grid = { cols: W, rows: CR }, n = W * CR, height = new Float32Array(n), sd = new Float32Array(n).fill(9)
-  for (const [bx, by, r, z] of billows) {
-    const x0 = Math.max(0, Math.floor(bx - r - 2)), x1 = Math.min(W - 1, Math.ceil(bx + r + 2)), y0 = Math.max(0, Math.floor(by - r - 2)), y1 = Math.min(CR - 1, Math.ceil(by + r + 2))
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = y * W + x, dx = x + .5 - bx, dy = y + .5 - by, d2 = dx * dx + dy * dy, d = Math.sqrt(d2) - r
-      if (d < sd[i]) sd[i] = d
-      if (d2 < r * r) { const h = z + Math.sqrt(r * r - d2); if (h > height[i]) height[i] = h }
+interface CloudData { cover: Float32Array; noon: Float32Array; gold: Float32Array; dusk: Float32Array }
+interface CloudBuild {
+  step: number; data: CloudData; height: Float32Array; sd: Float32Array
+  h?: HeightRaster; nr?: ReturnType<typeof normalRaster>; blur?: Float32Array
+}
+let cloudDone: CloudData | undefined, cloudBuild: CloudBuild | undefined
+
+/** Advance the thunderhead build by one bounded slice; returns true while more work remains. */
+export function stepCloud(): boolean {
+  if (cloudDone) return false
+  const grid = { cols: W, rows: CR }, n = W * CR
+  if (!cloudBuild) {
+    const data: CloudData = { cover: new Float32Array(n), noon: new Float32Array(n), gold: new Float32Array(n), dusk: new Float32Array(n) }
+    const height = new Float32Array(n), sd = new Float32Array(n).fill(9)
+    for (const [bx, by, r, z] of billows) {
+      const x0 = Math.max(0, Math.floor(bx - r - 2)), x1 = Math.min(W - 1, Math.ceil(bx + r + 2)), y0 = Math.max(0, Math.floor(by - r - 2)), y1 = Math.min(CR - 1, Math.ceil(by + r + 2))
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = y * W + x, dx = x + .5 - bx, dy = y + .5 - by, d2 = dx * dx + dy * dy, d = Math.sqrt(d2) - r
+        if (d < sd[i]) sd[i] = d
+        if (d2 < r * r) { const hv = z + Math.sqrt(r * r - d2); if (hv > height[i]) height[i] = hv }
+      }
     }
+    cloudBuild = { step: 1, data, height, sd }
+    return true
   }
-  const h: HeightRaster = { ...createRaster(grid), mask: new Float32Array(n) }
-  for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, below = y + .5 - baseAt(x)
-    // the edge frays a little (fbm), the base is cut flat
-    const e = sd[i] + .7 * fbm2(x / 3, y / 3, 3, 4586) + (below > 0 ? 9 : 0)
-    cloud.cover[i] = e < 0 ? 1 : e < 1.1 && below < 0 ? .45 : 0
-    sd[i] = e
-    if (e < 0) { h.mask[i] = 1; h.data[i] = height[i] + .6 * fbm2(x / 4, y / 4, 3, 4587) + 6 }
+  const b = cloudBuild, { data, height, sd } = b
+  if (b.step === 1) {
+    const h: HeightRaster = { ...createRaster(grid), mask: new Float32Array(n) }
+    for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, below = y + .5 - baseAt(x)
+      // the edge frays a little (fbm), the base is cut flat
+      const e = sd[i] + .7 * fbm2(x / 3, y / 3, 3, 4586) + (below > 0 ? 9 : 0)
+      data.cover[i] = e < 0 ? 1 : e < 1.1 && below < 0 ? .45 : 0
+      sd[i] = e
+      if (e < 0) { h.mask[i] = 1; h.data[i] = height[i] + .6 * fbm2(x / 4, y / 4, 3, 4587) + 6 }
+    }
+    h.bounds = tightBounds({ ...h, data: h.mask })
+    b.h = h; b.step = 2
+    return true
   }
-  h.bounds = tightBounds({ ...h, data: h.mask })
-  const nr = normalRaster(h), dif = createRaster(grid), hd = h.data
-  // the creases between billows: a cell lower than the pile round it (a box blur of the height) sits in shade
-  const blur = new Float32Array(n), tmp = new Float32Array(n), R = 4
-  for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let k = -R; k <= R; k++) { const q = x + k; if (q >= 0 && q < W && h.mask[y * W + q]) { a += hd[y * W + q]; c++ } } tmp[y * W + x] = c ? a / c : 0 }
-  for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let k = -R; k <= R; k++) { const q = y + k; if (q >= 0 && q < CR && h.mask[q * W + x]) { a += tmp[q * W + x]; c++ } } blur[y * W + x] = c ? a / c : 0 }
+  const h = b.h!, hd = h.data
+  if (b.step === 2) {
+    b.nr = normalRaster(h)
+    // the creases between billows: a cell lower than the pile round it (a box blur of the height) sits in shade
+    const blur = new Float32Array(n), tmp = new Float32Array(n), R = 4
+    for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let k = -R; k <= R; k++) { const q = x + k; if (q >= 0 && q < W && h.mask[y * W + q]) { a += hd[y * W + q]; c++ } } tmp[y * W + x] = c ? a / c : 0 }
+    for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) { let a = 0, c = 0; for (let k = -R; k <= R; k++) { const q = y + k; if (q >= 0 && q < CR && h.mask[q * W + x]) { a += tmp[q * W + x]; c++ } } blur[y * W + x] = c ? a / c : 0 }
+    b.blur = blur; b.step = 3
+    return true
+  }
+  const nr = b.nr!, blur = b.blur!
   const crease = (i: number) => clamp(1 - .14 * Math.max(0, blur[i] - hd[i]))
   /** Self-shadow toward light L: does the pile stand above the ray from cell i within 16 cells? */
   const shadowed = (x: number, y: number, L: Vec3) => {
@@ -128,33 +152,47 @@ export const cloud = { cover: new Float32Array(W * CR), noon: new Float32Array(W
     }
     return 0
   }
-  /**
-   * One sunlit look: lambert from the light module, wrapped (half lambert, from the lit and the unlit side), so a
-   * billow's terminator is a soft ramp instead of a hard line; the billows' shadows; the belly darker toward the base.
-   */
-  const back = createRaster(grid)
   const lit = (into: Float32Array, L: Vec3, amb: number, gain: number, shade: number) => {
+    const dif = createRaster(grid), back = createRaster(grid)
     lambert(nr, L, { into: dif }); lambert(nr, [-L[0], -L[1], -L[2]], { into: back })
     for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x
-      if (!cloud.cover[i]) continue
-      if (cloud.cover[i] < 1) { into[i] = amb + .4 * gain; continue }
+      if (!data.cover[i]) continue
+      if (data.cover[i] < 1) { into[i] = amb + .4 * gain; continue }
       const belly = smoothstep(baseAt(x) - 16, baseAt(x), y), hl = .5 + .5 * (dif.data[i] - back.data[i]), wrap = hl * Math.sqrt(hl)
       into[i] = clamp((amb + gain * wrap * (1 - shade * shadowed(x, y, L))) * crease(i) * (1 - .4 * belly))
     }
   }
-  lit(cloud.noon, [-.4, -.7, .6], .14, 1.1, 0)
-  lit(cloud.gold, [-.85, -.25, .46], .1, 1.12, .3)
+  if (b.step === 3) {
+    lit(data.noon, [-.4, -.7, .6], .14, 1.1, 0)
+    lit(data.gold, [-.85, -.25, .46], .1, 1.12, .3)
+    b.step = 4
+    return true
+  }
   // dusk: the sun behind the cloud, low on the left. The body goes dark; the rims facing the sun glow, most where the
   // cloud is thin (the fringe and the cells near its edge); the base catches a little of the glow below
   for (let y = 0; y < CR; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x
-    if (!cloud.cover[i]) continue
-    const nx = nr.x[i], ny = nr.y[i], nz = cloud.cover[i] < 1 ? 0 : nr.z[i], k = Math.sqrt(nx * nx + ny * ny) || 1
+    if (!data.cover[i]) continue
+    const nx = nr.x[i], ny = nr.y[i], nz = data.cover[i] < 1 ? 0 : nr.z[i], k = Math.sqrt(nx * nx + ny * ny) || 1
     const facing = clamp(.45 + 1.1 * (-.8 * nx - .6 * ny) / k), edge = 1 - smoothstep(-3.2, -.2, sd[i])
-    const rim = cloud.cover[i] < 1 ? .9 * facing + .1 : clamp(1.25 * (1 - edge) * facing + .7 * (1 - nz) * facing)
-    cloud.dusk[i] = clamp(.24 + .76 * rim + .12 * smoothstep(baseAt(x) - 8, baseAt(x), y))
+    const rim = data.cover[i] < 1 ? .9 * facing + .1 : clamp(1.25 * (1 - edge) * facing + .7 * (1 - nz) * facing)
+    data.dusk[i] = clamp(.24 + .76 * rim + .12 * smoothstep(baseAt(x) - 8, baseAt(x), y))
   }
+  cloudDone = data; cloudBuild = undefined
+  return false
+}
+export const cloudReady = (): boolean => cloudDone !== undefined
+function ensureCloud(): CloudData {
+  if (!cloudDone) while (stepCloud()) { /* finish remaining slices */ }
+  return cloudDone!
+}
+/** Per cell of rows 0 to CR: coverage (1 in, .45 on the wispy fringe, 0 sky) and the three shaded looks (lazy). */
+export const cloud: CloudData = {
+  get cover() { return ensureCloud().cover },
+  get noon() { return ensureCloud().noon },
+  get gold() { return ensureCloud().gold },
+  get dusk() { return ensureCloud().dusk },
 }
 
 // ── the ground ────────────────────────────────────────────────────────────────

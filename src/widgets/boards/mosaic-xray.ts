@@ -17,9 +17,10 @@
 import type { Control } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, pureDraw, type WidgetContext } from '../types'
+import { warmChain } from '../warm'
 import { marching, rr, ui } from '../dot-controls'
 import { clamp, hash01 } from '../../engine/math'
-import { BAGS, bagDensity, coarseOf, stepAt, type Bag, type Box } from './mosaic-xray-bags'
+import { BAGS, bagDensity, bagDensityReady, coarseOf, stepAt, stepBagDensity, type Bag, type Box } from './mosaic-xray-bags'
 
 const T = layoutFor(TILE)
 const N = TILE.cols - 1, COLS = TILE.cols
@@ -114,9 +115,11 @@ function lookOf(bag: Bag): Look {
 }
 /** Dot size of a coarse site, in card dots: two cells apart, so a full one nearly meets its neighbours. */
 const COARSE = 1.9
+const stepsBuf = new Int8Array(COLS * COLS), sizesBuf = new Float32Array(COLS * COLS), cutBuf = new Uint8Array(COLS * COLS)
 function xray(bags: Placed[], flags: Shown[]): Layer[] {
   // whole-card arrays (row r of the card at r * COLS), so the sampler reads them straight (`Field.cells`)
-  const y0 = RAIL0 + 1, steps = new Int8Array(COLS * COLS).fill(-1), sizes = new Float32Array(COLS * COLS), cut = new Uint8Array(COLS * COLS)
+  const y0 = RAIL0 + 1, steps = stepsBuf, sizes = sizesBuf, cut = cutBuf
+  steps.fill(-1); sizes.fill(0); cut.fill(0)
   for (const { bag, x } of bags) {
     const l = lookOf(bag), c0 = Math.max(0, x), c1 = Math.min(COLS, x + bag.w)
     for (let r = 0; r < bag.h; r++) {
@@ -149,7 +152,7 @@ function xray(bags: Placed[], flags: Shown[]): Layer[] {
   }
   const field: Field = (u, v) => { const i = at(u, v); return i < 0 ? 0 : sizes[i] }
   field.bounds = [0, y0, N, RAIL1 - 1]
-  field.cells = { data: sizes, cols: COLS, rows: COLS, mask: steps }
+  field.cells = { data: sizes, cols: COLS, rows: COLS, mask: steps, tones: steps }
   return [{ field, toneOf: (_, u, v) => { const i = at(u, v); return i < 0 ? undefined : TONES[steps[i]] } }, ...clutter(bags, cut)]
 }
 /**
@@ -242,11 +245,24 @@ const newestUp = (s: number) => flagsAt(s, S.cleared).filter(f => !f.cleared).so
 /** Run a still on to the next bag. */
 const advance = (clocked: boolean, t: number) => { if (S.run !== null) return; if (clocked) S.run = t; else S.wait = true }
 
+/** True once the visitor has stopped, dragged, cleared or held the belt (stays on main thread). */
+export const xrayHasState = (): boolean => S.off !== 0 || S.paused || S.rmOff !== 0 || S.run !== null || S.wait || S.cleared.size > 0 || S.touches.size > 0 || S.held.belt || S.held.clear
+/** Warm the density and look tables for the bags shown at frame 0 in bounded row slices (#781). */
+export function prepareXray(data: Record<string, number>) {
+  const s = (data.scrub ?? 0) * P, steps: (() => boolean)[] = []
+  for (const { bag } of placed(s)) {
+    if (!bagDensityReady(bag)) steps.push(() => stepBagDensity(bag, 15))
+    if (!looks.has(bag)) steps.push(() => (lookOf(bag), false))
+  }
+  return warmChain(steps)
+}
+
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 /** Read this frame's input into `S`. Returns the belt time to draw and whether the belt is running. */
 export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
-  if (IN_WORKER) throw new Error('the X-ray belt keeps its input on the main thread')
-  const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, t = ctx.t, pointers = ctx.pointers ?? []
+  const rm = !!ctx.reducedMotion
+  if (IN_WORKER) return { s: beltTime(ctx, rm), running: !rm }
+  const clocked = !rm || !!ctx.playing, t = ctx.t, pointers = ctx.pointers ?? []
   const down = pointers.some(p => p.down && !p.up)
   if (clocked) {
     // a frame at t = 0 while the clock runs is a probe (a first frame for GPU passes): it leaves the visitor's state alone
@@ -254,8 +270,16 @@ export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
     if (!rm && t < S.lastT - .5) resetXray()
     if (S.wait) { S.wait = false; S.run = t }
     const dt = t - S.lastT
-    // a stopped belt: its time stands still while the board clock runs on
-    if (!rm && (S.paused || down) && dt > 0 && Number.isFinite(dt)) S.off -= dt
+    // a stopped belt: its time stands still while the board clock runs on; on a fresh hold after worker frames
+    // (S.lastT stale, not paused or already holding), charge only the hold time since pointer-down (#811)
+    if (!rm && (S.paused || down) && dt > 0 && Number.isFinite(dt)) {
+      if (S.paused || S.touches.size > 0) S.off -= dt
+      else {
+        let tDown = t
+        for (const p of pointers) if (p.down && !p.up && Number.isFinite(p.tDown) && p.tDown < tDown) tDown = p.tDown
+        S.off -= Math.max(0, t - Math.max(S.lastT, tDown))
+      }
+    }
     // a hold that lifted during this interval kept the belt still up to the lift
     else if (!rm && dt > 0 && Number.isFinite(dt)) {
       const lift = pointers.reduce((m, p) => (!p.down && S.touches.has(p.id) ? Math.max(m, p.tUp) : m), -Infinity)

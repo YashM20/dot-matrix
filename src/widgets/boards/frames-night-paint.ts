@@ -63,15 +63,32 @@ function occupancy(off: readonly number[]) {
   }
 }
 
-/** Static tables, built once: blue-noise thresholds for the sky, the haze and the river, and the cloud band. */
-const DITHER = Array.from({ length: 4 }, (_, k) => { const a = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = stbn(x, y, [1, 5, 9, 8][k]); return a })
-const [SKY_T, SKY_S, HAZE_T, RIVER_T] = DITHER
-/** The cloud band, lit from below, wider than the frame so it can drift (whole cells): rows 0 to 34. */
-const CM = 16, CW = W + 2 * CM, CLOUD_ROWS = 35, CLOUD = new Float32Array(CW * CLOUD_ROWS)
-for (let y = 0; y < CLOUD_ROWS; y++) {
-  const band = smoothstep(3, 10, y) * (1 - smoothstep(24, 34, y))
-  for (let x = 0; x < CW; x++) CLOUD[y * CW + x] = band * smoothstep(.52, .74, .65 * valueNoise2((x - CM) / 16, y / 4, 4704) + .35 * valueNoise2((x - CM) / 6, y / 2.5, 4705))
+/** Static tables, built lazily on first paint or in slices via `prepare()`: blue-noise thresholds and the cloud band. */
+const CM = 16, CW = W + 2 * CM, CLOUD_ROWS = 35
+let skyT: Float32Array | undefined, skyS: Float32Array | undefined, hazeT: Float32Array | undefined, riverT: Float32Array | undefined, cloudBand: Float32Array | undefined
+const fillStbn = (slice: number) => {
+  const a = new Float32Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = stbn(x, y, slice)
+  return a
 }
+function buildCloud(): Float32Array {
+  const c = new Float32Array(CW * CLOUD_ROWS)
+  for (let y = 0; y < CLOUD_ROWS; y++) {
+    const band = smoothstep(3, 10, y) * (1 - smoothstep(24, 34, y))
+    for (let x = 0; x < CW; x++) c[y * CW + x] = band * smoothstep(.52, .74, .65 * valueNoise2((x - CM) / 16, y / 4, 4704) + .35 * valueNoise2((x - CM) / 6, y / 2.5, 4705))
+  }
+  return c
+}
+export const nightReady = (): boolean => !!(skyT && skyS && hazeT && riverT && cloudBand)
+export function stepNightTables(): boolean {
+  if (!skyT) { skyT = fillStbn(1); return true }
+  if (!skyS) { skyS = fillStbn(5); return true }
+  if (!hazeT) { hazeT = fillStbn(9); return true }
+  if (!riverT) { riverT = fillStbn(8); return true }
+  if (!cloudBand) { cloudBand = buildCloud(); return false }
+  return false
+}
+function ensureNightTables() { while (stepNightTables()) { /* finish remaining tables */ } }
 
 /** How the street haze swells and thins along the street (a slow noise, 0 to 1). */
 const HAZE_N = Float32Array.from({ length: W }, (_, x) => valueNoise2(x / 22, .5, 4706))
@@ -100,6 +117,7 @@ function roofline(bridge: number) {
 }
 
 function sky(lt: number, off: readonly number[], look: Look) {
+  const SKY_T = skyT!, SKY_S = skyS!, HAZE_T = hazeT!, CLOUD = cloudBand!
   const drift = Math.max(-CM, Math.min(CM, off[SKY] + Math.round(6 * dsin(TAU * lt / P)))), beams = searchlights.map(([fx, c, a, ph]) => {
     const th = c + a * dsin(TAU * (lt + ph) / P)
     return [fx + off[FAR], dsin(th), -dcos(th)]
@@ -139,6 +157,7 @@ function sky(lt: number, off: readonly number[], look: Look) {
  * over it.
  */
 function haze(look: Look) {
+  const HAZE_T = hazeT!
   const y0 = STREET - Math.round(14 * look.red * look.haze)
   for (let y = y0; y < STREET; y++) {
     const row = y * W, fy = smoothstep(y0 - 1, STREET - 2, y)
@@ -282,6 +301,7 @@ function lights(lt: number, off: readonly number[], look: Look) {
 }
 
 function river(lt: number) {
+  const RIVER_T = riverT!
   // calm dark water: under each light a broken column of dots that wavers a cell and fades downward
   for (const [x0, v, tone, n] of glints) {
     if (v < .3) continue
@@ -297,6 +317,7 @@ function river(lt: number) {
 
 /** Paint loop time lt at pan `pan` (near-plane cells) with the visitor's switches. Returns the lit share of windows. */
 export function paintCity(lt: number, pan: number, switches: ReadonlyMap<string, Switch>, now: number, look: Look = LOOK): number {
+  ensureNightTables()
   fine.fill(0); fineTone.fill(0); lat.fill(0); big.v.length = 0; big.i.length = 0; big.r.length = 0; big.d.length = 0; glints.length = 0
   const drift = driftAt(lt), off = DEPTH.map(k => Math.round((pan + drift) * k))
   occupancy(off)
@@ -319,19 +340,30 @@ function view(crop: Crop) {
   const fineAt = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + x0 + Math.round(u * (cols - 1))
   const latField: Field = (u, v) => lat[latAt(u, v)] ?? 0
   const fineField: Field = (u, v) => fine[fineAt(u, v)] ?? 0, fineToneOf = (_: number, u: number, v: number) => TONES[fineTone[fineAt(u, v)] ?? 0]
-  if (x0 === 0 && cols === COLS) {
-    latField.cells = { cols: LC, rows: LR, data: lat }
-    fineField.cells = { cols: COLS, rows: ROWS, data: fine, tones: fineTones }
-  }
+  const full = x0 === 0 && cols === COLS
+  const cLat = full ? lat : new Float32Array(lc * LR)
+  const cFine = full ? fine : new Float32Array(cols * ROWS), cFineTones = full ? fineTones : new Int8Array(cols * ROWS).fill(-1)
+  latField.cells = { cols: lc, rows: LR, data: cLat }
+  fineField.cells = { cols, rows: ROWS, data: cFine, tones: cFineTones }
   const shift = (sites: Pt[]) => cropSites(crop, sites)
-  return (): Layer[] => [
-    { field: latField, lattice: K, origin: [0, Y0], toneOf: latTone },
-    { field: fineField, toneOf: fineToneOf },
-    { field: () => .95, sites: shift(big.v), size: 1.55, tone: 'value' },
-    { field: () => .8, sites: shift(big.i), size: 1.55, tone: 'idle' },
-    { field: () => .85, sites: shift(big.d), size: 1.55, tone: 'activeDim' },
-    { field: () => 1, sites: shift(big.r), size: 1.8, tone: 'active' },
-  ]
+  return (): Layer[] => {
+    if (!full) {
+      for (let j = 0; j < LR; j++) cLat.set(lat.subarray(j * LC + lx, j * LC + lx + lc), j * lc)
+      for (let y = Y0; y < ROWS; y++) {
+        const s = y * COLS + x0, d = y * cols
+        cFine.set(fine.subarray(s, s + cols), d)
+        cFineTones.set(fineTones.subarray(s, s + cols), d)
+      }
+    }
+    return [
+      { field: latField, lattice: K, origin: [0, Y0], toneOf: latTone },
+      { field: fineField, toneOf: fineToneOf },
+      { field: () => .95, sites: shift(big.v), size: 1.55, tone: 'value' },
+      { field: () => .8, sites: shift(big.i), size: 1.55, tone: 'idle' },
+      { field: () => .85, sites: shift(big.d), size: 1.55, tone: 'activeDim' },
+      { field: () => 1, sites: shift(big.r), size: 1.8, tone: 'active' },
+    ]
+  }
 }
 const views = new Map<string, () => Layer[]>()
 /** The painted frame as layers for `crop`: the near bokeh lattice, the card cells, then the near towers' big dots. */

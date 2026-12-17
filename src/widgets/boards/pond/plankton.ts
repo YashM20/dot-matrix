@@ -11,7 +11,7 @@ import { worldAt } from '../../../engine/physics/world'
 import type { Field, Layer } from '../../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../../types'
 import { caption, frameOf, mainThread, T, surfaceFocus, tile, touch } from './shared'
-import { warmSim } from './warm'
+import { warmSim } from '../../warm'
 
 export const PLANKTON_DISH = { x: 72, y: 78, r: 62 }
 let scene: Plankton | undefined, rasterCache: ReturnType<typeof createDensityRaster> | undefined
