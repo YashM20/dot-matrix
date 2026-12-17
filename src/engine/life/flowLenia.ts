@@ -1,6 +1,6 @@
 /**
  * Flow-Lenia (Plantec, Hamon, Etcheverry, Oudeyer, Moulin-Frier and Chan, 2023), written from the published math:
- * a Lenia whose growth field moves matter instead of making or destroying it, so the total mass never changes.
+ * a Lenia whose growth field moves matter instead of making or destroying it, so a step never changes the total mass.
  *
  *   K_i(x) = σ(−10 (D − 1)) · Σ_j b_ij exp(−(D − a_ij)² / w_ij),  D = |x| / (r_i R),  normalised to Σ_x K_i = 1
  *   G_i(u) = 2 exp(−(u − m_i)² / (2 s_i²)) − 1                     growth, in [−1, 1]
