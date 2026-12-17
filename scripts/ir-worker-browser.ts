@@ -41,11 +41,11 @@ const lit = (p: Page) => p.js<number>(LIT)
 /** The longest gap between 10 ms timer ticks over `ms`: how long the page's main thread was blocked. */
 const maxGap = (p: Page, ms = 2000) => p.js<number>(`new Promise(r => { let last = performance.now(), max = 0; const id = setInterval(() => { const n = performance.now(); max = Math.max(max, n - last); last = n }, 10); setTimeout(() => { clearInterval(id); r(Math.round(max)) }, ${ms}) })`)
 /**
- * Median main-thread ms of the frames drawn in `ms`: one sample per new frame (`drawn` moved), so a single slow frame
- * counts once. A mean of `lastMs` read every 50 ms counted a slow cold frame many times over when frames were sparse,
+ * Median main-thread ms of the frames drawn in `ms`, with how many and the 10th and 90th percentiles (printed, so a
+ * miss shows its spread): one sample per new frame (`drawn` moved), so a single slow frame counts once. A mean of `lastMs` read every 50 ms counted a slow cold frame many times over when frames were sparse,
  * and failed the with-vs-without comparison on a busy runner (#224). -1 when nothing drew.
  */
-const frameMs = (p: Page, ms = 3000) => p.js<number>(`new Promise(r => { const xs = []; let seen = -1; const id = setInterval(() => { const e = window.__editor; if (e && e.drawn && e.drawn !== seen) { seen = e.drawn; xs.push(e.lastMs) } }, 16); setTimeout(() => { clearInterval(id); xs.sort((a, b) => a - b); r(xs.length ? xs[(xs.length - 1) >> 1] : -1) }, ${ms}) })`)
+const frameMs = (p: Page, ms = 3000) => p.js<{ med: number; n: number; p10: number; p90: number }>(`new Promise(r => { const xs = []; let seen = -1; const id = setInterval(() => { const e = window.__editor; if (e && e.drawn && e.drawn !== seen) { seen = e.drawn; xs.push(e.lastMs) } }, 16); setTimeout(() => { clearInterval(id); xs.sort((a, b) => a - b); const q = f => xs.length ? xs[Math.floor((xs.length - 1) * f)] : -1; r({ med: q(.5), n: xs.length, p10: q(.1), p90: q(.9) }) }, ${ms}) })`)
 /**
  * Open a program link; `asks` = it is new to this document, so the editor asks first (a re-open only re-selects, unless
  * the document never saved it: a program paused on this device is held out of the autosave, #142, so it asks again).
@@ -83,12 +83,12 @@ async function plasmaRun(p: Page, worker?: boolean) {
   const drew = opened && await p.waitFor(`${PAUSED} || (${batched} && ${LIT} > ${DRAWN_PX})`, 15000)
   const first = { stats: await stats(p), lit: await lit(p) }
   await sleep(500)
-  const ms = await frameMs(p)
+  const times = await frameMs(p), ms = times.med
   const paused = /A program is paused/.test(await note(p))
-  return { opened, drew, paused, ms, b0, first, b1: (await stats(p))?.batches ?? 0, lit: await lit(p) }
+  return { opened, drew, paused, ms, times, b0, first, b1: (await stats(p))?.batches ?? 0, lit: await lit(p) }
 }
 type Run = Awaited<ReturnType<typeof plasmaRun>>
-const fmtRun = (r: Run) => `${r.paused ? 'paused' : 'drew'}, ${r.ms.toFixed(2)} ms, ${r.lit} lit px, batches ${r.b0} → ${r.b1}`
+const fmtRun = (r: Run) => `${r.paused ? 'paused' : 'drew'}, ${r.ms.toFixed(2)} ms (${r.times.n} frames, p10 ${r.times.p10.toFixed(2)}, p90 ${r.times.p90.toFixed(2)}), ${r.lit} lit px, batches ${r.b0} → ${r.b1}`
 /** The fastest window of the runs plasma drew in; a window where it paused drew nothing, so its time says nothing. -1 when none drew. */
 const fastest = (rs: Run[]) => { const ms = rs.filter(r => !r.paused && r.ms > 0).map(r => r.ms); return ms.length ? Math.min(...ms) : -1 }
 

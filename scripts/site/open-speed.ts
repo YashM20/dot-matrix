@@ -82,6 +82,8 @@ async function checkBackToAll(p: Page, label: string, phone: boolean) {
 
 interface OpenTiming {
   frameMs: number
+  /** The first frame whose own callback of ours saw the panel (the reading before #807), for comparison. */
+  rafMs: number
   domMs: number
   maxLongTaskMs: number
   longTasksOver50: number
@@ -93,8 +95,12 @@ const inView = (sel: string) => `(() => { const r = document.querySelector(${JSO
 
 /**
  * Pointerdown to the first frame that shows the panel, in ms: the clock starts in a capture `pointerdown` listener,
- * records when `ready` turns true (via MutationObserver, `domMs`), then checks `visible` in each animation frame and
- * stops at the first one where it holds (`frameMs`, -1 if none within 2 s). A PerformanceObserver watches for any long
+ * records when `ready` turns true (via MutationObserver, `domMs`), then takes the time at each animation frame's
+ * callback and stops at the first frame that shows the panel (`frameMs`, -1 if none within 2 s). Whether a frame shows
+ * it is read in a ResizeObserver callback, which runs after every animation frame callback and the layout of that same
+ * frame: the page may bring the panel into view in its own callback of that frame (the help sheet's peek), and a
+ * callback of ours that ran before it would wrongly put the panel one frame later (#807). `rafMs` is the old reading,
+ * taken in our callback, printed for comparison. A PerformanceObserver watches for any long
  * task over 50 ms through the open and 200 ms after; the records still queued at the end are drained before it stops,
  * so a task that ends right at the window's edge is counted too (#726). A real press and release over CDP.
  */
@@ -104,18 +110,24 @@ async function timeOpen(p: Page, btn: string, ready: string, visible = 'true'): 
     el.scrollIntoView({ block: 'center', behavior: 'instant' })
     const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   })()`)
-  if (!at) return { frameMs: -1, domMs: -1, maxLongTaskMs: 0, longTasksOver50: 0 }
+  if (!at) return { frameMs: -1, rafMs: -1, domMs: -1, maxLongTaskMs: 0, longTasksOver50: 0 }
   await p.js(`(() => {
-    const s = window.__open = { t0: 0, domMs: -1, frameMs: -1, longTasks: [], done: false }
+    const s = window.__open = { t0: 0, domMs: -1, frameMs: -1, rafMs: -1, longTasks: [], done: false }
     const ready = () => Boolean(${ready}), visible = () => Boolean(${visible})
     const take = entries => { for (const e of entries) if (s.t0 && e.startTime + e.duration >= s.t0) s.longTasks.push(+e.duration.toFixed(1)) }
     const po = new PerformanceObserver(list => take(list.getEntries()))
     try { po.observe({ type: 'longtask', buffered: false }) } catch {}
     const frame = () => {
-      const now = performance.now()
-      if (visible()) s.frameMs = +(now - s.t0).toFixed(1)
-      else if (now - s.t0 < 2000) { requestAnimationFrame(frame); return }
-      setTimeout(() => { take(po.takeRecords()); po.disconnect(); s.done = true }, 200)
+      const now = performance.now(), at = +(now - s.t0).toFixed(1)
+      if (s.rafMs < 0 && visible()) s.rafMs = at
+      // a new observation is reported in this frame, after its animation frame callbacks and its layout
+      const ro = new ResizeObserver(() => {
+        ro.disconnect()
+        if (visible()) s.frameMs = at
+        else if (now - s.t0 < 2000) { requestAnimationFrame(frame); return }
+        setTimeout(() => { take(po.takeRecords()); po.disconnect(); s.done = true }, 200)
+      })
+      ro.observe(document.documentElement)
     }
     const finish = () => {
       if (s.domMs >= 0) return
@@ -134,17 +146,17 @@ async function timeOpen(p: Page, btn: string, ready: string, visible = 'true'): 
   await p.mouse('mousePressed', at.x, at.y, 1)
   await p.mouse('mouseReleased', at.x, at.y, 0)
   await p.waitFor('window.__open.done', 5000)
-  const raw = await p.js<{ frameMs: number; domMs: number; longTasks: number[] }>('({ frameMs: window.__open.frameMs, domMs: window.__open.domMs, longTasks: window.__open.longTasks })')
+  const raw = await p.js<{ frameMs: number; rafMs: number; domMs: number; longTasks: number[] }>('({ frameMs: window.__open.frameMs, rafMs: window.__open.rafMs, domMs: window.__open.domMs, longTasks: window.__open.longTasks })')
   await p.key('Escape', 'Escape', 27)
   await sleep(250)
   const maxLongTaskMs = raw.longTasks.length ? Math.max(...raw.longTasks) : 0
   const longTasksOver50 = raw.longTasks.filter(d => d > 50).length
-  return { frameMs: raw.frameMs, domMs: raw.domMs, maxLongTaskMs, longTasksOver50 }
+  return { frameMs: raw.frameMs, rafMs: raw.rafMs, domMs: raw.domMs, maxLongTaskMs, longTasksOver50 }
 }
 
 /** One display frame at 60 Hz: the most the next animation frame can wait for the vsync. */
 const FRAME_MS = 16.7
-const fmt = (t: OpenTiming) => `${t.frameMs} ms (dom ${t.domMs} ms, maxLT ${t.maxLongTaskMs} ms, >50ms ${t.longTasksOver50})`
+const fmt = (t: OpenTiming) => `${t.frameMs} ms (dom ${t.domMs} ms, raf ${t.rafMs} ms, maxLT ${t.maxLongTaskMs} ms, >50ms ${t.longTasksOver50})`
 
 const p = await launch(1440, 900, { mouse: true })
 try {
