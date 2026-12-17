@@ -18,7 +18,7 @@ export const releases: Release[] = [
     version: '0.24', date: '2026-12-17', title: 'FLOW, and pages that load lighter',
     summary: 'A new POND card whose soft creatures fuse and split and keep their mass. Heavy boards stay responsive while they load, blog posts show up sooner on a phone, and a few small things on ALL, the category pages and ABOUT are fixed.',
     changes: [
-      { kind: 'new', text: 'POND has a new card, FLOW. Four soft creatures drift round a tank, fuse into one body and split again. The card counts their total mass, and that number never changes unless you tap to drop in more.' },
+      { kind: 'new', text: 'POND has a new card, FLOW. Four soft creatures drift round a tank, fuse into one body and split again. The card counts their total mass, which holds as they move. A tap drops in more, and a few seconds after your last tap the tank settles back to where it was.' },
       { kind: 'improved', text: 'Heavy boards stay responsive while they load on a phone. In our Lighthouse test FRAMES held up the page for about 950 ms and now holds it for 50 ms, and the PLAY page went from 810 to 50 ms. GPU, MIRROR, LEVELS, SCENES and the X-RAY BELT card page hold it up much less too.' },
       { kind: 'improved', text: 'With reduced motion on, a card keeps showing its last frame while it gets the next one ready.' },
       { kind: 'improved', text: 'Blog posts show their top picture and their text sooner on a phone: about 1.0 to 1.2 s in our Lighthouse test, down from about 1.5 to 1.7 s. A tap on THEME while a post is still loading now opens it.' },

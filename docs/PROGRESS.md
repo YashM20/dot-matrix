@@ -10,7 +10,7 @@
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
 **Now: 0.24 is published (2026-12-17).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.24):
-- **Card:** FLOW (`pond-flow`, #669) on POND, Flow-Lenia on the CPU: four creatures fuse and split, and the mass holds.
+- **Card:** FLOW (`pond-flow`, #669) on POND, Flow-Lenia on the CPU: four creatures fuse and split, and the mass holds until a tap adds more.
 - **Speed:** heavy boards block a phone far less while they load (#811, part of #781): mobile TBT on `/frames/` went from 950 to 50 ms and on `/play/` from 810 to 50 ms, with no card pixel moved. Blog posts show their main content in about 1.0 to 1.2 s on mobile, down from about 1.5 to 1.7 s (#803).
 - **Site fixes (#804):** card scroll on phones, the gap in a card row, ALL's header, category endings and ABOUT's layout shift on desktop.
 
