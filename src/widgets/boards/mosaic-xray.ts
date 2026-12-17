@@ -270,8 +270,16 @@ export function xrayInput(ctx: WidgetContext): { s: number; running: boolean } {
     if (!rm && t < S.lastT - .5) resetXray()
     if (S.wait) { S.wait = false; S.run = t }
     const dt = t - S.lastT
-    // a stopped belt: its time stands still while the board clock runs on
-    if (!rm && (S.paused || down) && dt > 0 && Number.isFinite(dt)) S.off -= dt
+    // a stopped belt: its time stands still while the board clock runs on; on a fresh hold after worker frames
+    // (S.lastT stale, not paused or already holding), charge only the hold time since pointer-down (#811)
+    if (!rm && (S.paused || down) && dt > 0 && Number.isFinite(dt)) {
+      if (S.paused || S.touches.size > 0) S.off -= dt
+      else {
+        let tDown = t
+        for (const p of pointers) if (p.down && !p.up && Number.isFinite(p.tDown) && p.tDown < tDown) tDown = p.tDown
+        S.off -= Math.max(0, t - Math.max(S.lastT, tDown))
+      }
+    }
     // a hold that lifted during this interval kept the belt still up to the lift
     else if (!rm && dt > 0 && Number.isFinite(dt)) {
       const lift = pointers.reduce((m, p) => (!p.down && S.touches.has(p.id) ? Math.max(m, p.tUp) : m), -Infinity)

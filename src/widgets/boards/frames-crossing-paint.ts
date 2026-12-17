@@ -137,7 +137,7 @@ function paintBase(s: number) {
 export const crossingBaseReady = (s: number): boolean => base.key === Math.round(clamp(s) * 40)
 export function warmCrossingBase(s: number): void {
   const key = Math.round(clamp(s) * 40)
-  if (base.key !== key) { paintBase(key / 40); base.key = key }
+  if (base.key !== key) { paintBase(key / 40); base.key = key; paintedSig = '' }
 }
 
 // ── the near things ───────────────────────────────────────────────────────────

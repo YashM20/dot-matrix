@@ -53,12 +53,15 @@ export async function boardFirstDrawChecks(assert: Assert) {
     const swap = staticFrameView({ src: srcA, dots: day0 }, srcB, empty, false, false)
     const live = staticFrameView({ src: srcA, dots: day0 }, srcA, empty, false, true)
     const src = readFileSync('src/components/DotCanvas.tsx', 'utf8')
-    const guardsStatic = /if \(!ready \|\| mode !== 'canvas' \|\| live \|\| transient\) return/.test(src)
-      && /\[ready, mode, live, transient, dots, width, height, scale, gpuCard\]/.test(src)
+    const guardsStatic = /const keepStatic = !ready && !live && held\.src === layers && held\.dots\.length > 0/.test(src)
+      && /if \(keepStatic \|\| mode !== 'canvas' \|\| live \|\| transient\) return/.test(src)
+      && /if \(!ready\) \{ draw\(canvas, view\); return \}/.test(src)
+      && /\[ready, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard\]/.test(src)
     const preservesShown = /if \(!ready\) return\s+if \(live\) \{ shownRef\.current = dots; return \}/.test(src)
+    const guardsStaleRemote = /rt > localT/.test(src) && /localT = t/.test(src)
     assert('board first-draw: DotCanvas keeps the last frame on screen while prepare() re-warms under reduced motion (#781)',
-      mount === empty && ready0 === day0 && rePrep === day0 && ready1 === day1 && swap === empty && live === empty && guardsStatic && preservesShown,
-      `guards=${guardsStatic} shown=${preservesShown}`)
+      mount === empty && ready0 === day0 && rePrep === day0 && ready1 === day1 && swap === empty && live === empty && guardsStatic && preservesShown && guardsStaleRemote,
+      `guards=${guardsStatic} shown=${preservesShown} stale=${guardsStaleRemote}`)
   }
 
   // Load boards lazily after blueNoise check so module-load timing stays isolated
@@ -182,13 +185,19 @@ export async function boardFirstDrawChecks(assert: Assert) {
 
   // 7) localState stays false while pristine, flips true after interaction, and resets cleanly
   {
+    // 7) localState stays false while pristine, flips true after interaction, and resets cleanly;
+    //    and a fresh hold after worker idle gap does not rewind xray-belt to S.lastT (#811)
     resetFrames(); resetCity(); resetCrossing(); resetXray()
     const clean = !framesRain.localState?.() && !framesCity.localState?.() && !framesCrossing.localState?.() && !xrayBelt.localState?.()
+    xrayInput({ t: 1, data: {}, grid: xrayBelt.grid })
+    const hold = xrayInput({ t: 10, data: {}, grid: xrayBelt.grid, pointers: [{ id: 1, x: 70, y: 60, vx: 0, vy: 0, down: true, up: false, inside: true, tDown: 9.95, tUp: 0 }] })
+    const noRewind = Math.abs(hold.s - 9.95) < 0.01 && !hold.running
+    resetXray()
     xrayInput({ t: 1, data: { belt: 1 }, grid: xrayBelt.grid, focus: 'belt' })
     const dirtyXray = !!xrayBelt.localState?.()
     resetXray()
     const cleanAfter = !xrayBelt.localState?.()
-    assert('board first-draw: localState is false when pristine, flips true on state change, and resets (#781)', clean && dirtyXray && cleanAfter)
+    assert('board first-draw: localState toggles cleanly and xray-belt hold after worker idle does not rewind (#781, #811)', clean && noRewind && dirtyXray && cleanAfter, `s=${hold.s.toFixed(2)}`)
   }
 }
 

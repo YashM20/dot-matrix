@@ -491,13 +491,15 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   }, [ready, transient, live, mode, width, height, scale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // static frame (also the paused / reduced-motion frame of an animated card)
+  const keepStatic = !ready && !live && held.src === layers && held.dots.length > 0
   useEffect(() => {
-    if (!ready || mode !== 'canvas' || live || transient) return
+    if (keepStatic || mode !== 'canvas' || live || transient) return
     const canvas = canvasRef.current
     if (!canvas) return
+    if (!ready) { draw(canvas, view); return }
     const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...raw }, grid, ...ix }, grid, style, theme) : null
     if (still) draw(canvas, still.dots, raw, still.passes, dots); else draw(canvas, dots)
-  }, [ready, mode, live, transient, dots, width, height, scale, gpuCard]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard]) // eslint-disable-line react-hooks/exhaustive-deps
   // the first frame is on screen (drawn by the effects above, in this same commit): the next grid card may go
   useEffect(() => {
     if (!ready) return
@@ -522,10 +524,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     // while a transient runs, while a control is engaged (input answers without a worker round trip), for the
     // first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
     let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false
-    let engagedAt = -Infinity
+    let engagedAt = -Infinity, localT = -Infinity
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - engagedAt < SETTLE_MS }
     const liveLocal = () => engagedNow() || !!localState?.()
-    const remote = webgl || play ? null : remoteSampler(layers, (buf, _t, bitmap) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && !liveLocal()) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
+    const remote = webgl || play ? null : remoteSampler(layers, (buf, rt, bitmap) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && !liveLocal() && rt > localT) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
     const rm = play ? PLAYING : undefined
     let gpuNext = -Infinity
     const enterP = (t: number) => {
@@ -578,6 +580,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
         drawBuffer(canvas, next, frameData, undefined, from)
         if (p < 0) { const swap = prev; prev = local; local = swap; hasPrev = true } else hasPrev = false
       }
+      localT = t
     }
     const sub = {
       fps: fps ?? (motion || play ? 12 : 30),
