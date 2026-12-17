@@ -64,7 +64,16 @@ export interface WfcResult {
 const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], OPP = [2, 3, 0, 1]
 const popcount = (m: number) => { let c = 0; while (m) { m &= m - 1; c++ } return c }
 
+/** Solve in one go. */
 export function wfc(spec: WfcSpec): WfcResult {
+  const it = wfcSteps(spec)
+  for (;;) { const r = it.next(); if (r.done) return r.value }
+}
+/**
+ * The same solve, paused after every observation (and every failed attempt): a warm-up can spread it over tasks and
+ * gets the same result as `wfc`, bit for bit.
+ */
+export function* wfcSteps(spec: WfcSpec): Generator<void, WfcResult, void> {
   const { w, h, tiles, seed = 1, border, restarts = 24 } = spec
   const T = tiles.length, N = w * h, maxBacktracks = spec.maxBacktracks ?? 16
   if (T > 31) throw new Error('wfc: at most 31 tiles (bitmask in one int)')
@@ -104,7 +113,7 @@ export function wfc(spec: WfcSpec): WfcResult {
       for (let y = 0; y < h; y++) { ok &&= restrict(y * w, em[3]); ok &&= restrict(y * w + w - 1, em[1]) }
       ok &&= propagate()
     }
-    if (!ok) continue
+    if (!ok) { yield; continue }
     const observed: number[] = [], picks: number[] = [], saves: Int32Array[] = [], history: Uint8Array[] = [counts()]
     let backtracks = 0
     for (;;) {
@@ -139,8 +148,9 @@ export function wfc(spec: WfcSpec): WfcResult {
       if (!ok) break
       history.length = observed.length
       history.push(counts())
+      yield
     }
-    if (!ok) continue
+    if (!ok) { yield; continue }
     const out = new Int16Array(N), settledAt = new Int16Array(N).fill(-1)
     for (let i = 0; i < N; i++) out[i] = 31 - Math.clz32(wave[i])
     for (let st = 0; st < history.length; st++) for (let i = 0; i < N; i++) if (settledAt[i] < 0 && history[st][i] === 1) settledAt[i] = st
