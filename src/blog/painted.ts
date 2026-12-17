@@ -27,6 +27,9 @@ export function preloadBody() {
   }
 }
 
+/** Calls `open` once when the reader opens the THEME popover of a built top, which works with no script but starts empty. */
+export const onBuiltTheme = (open: () => void) => document.querySelector(`.${POST_TOP} .bar-theme`)?.addEventListener('beforetoggle', open, { once: true })
+
 /** Resolves once the frame now due has painted: two animation frames, or `ms` in a tab that draws no frames. */
 const framePainted = (ms = 300): Promise<void> => new Promise<void>(done => {
   requestAnimationFrame(() => requestAnimationFrame(() => done()))
