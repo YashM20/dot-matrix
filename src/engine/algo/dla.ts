@@ -190,38 +190,27 @@ function walk(g: Grow, rnd: () => number, launch: number, killR: number, w: numb
   }
 }
 
-/** A cluster growing in slices (`dlaSteps`): `step(k)` sticks up to k more walkers, true while it can grow on. */
-export interface DlaSteps { step(walkers?: number): boolean; result(): Dla | null }
+/** Grow the cluster in one go. */
+export function dla(spec: DlaSpec): Dla {
+  const it = dlaSteps(spec)
+  for (;;) { const r = it.next(); if (r.done) return r.value }
+}
 /**
- * `dla` in slices (#781), so a warm-up can grow a cluster over several tasks: each call sticks up to `walkers` walkers
- * (default 100). Bit for bit the one-shot cluster: the same walkers from the same random stream, in the same order
- * (scripts/verify/workshop-first-draw.ts checks it).
+ * The same growth, paused after every particle sticks: a warm-up can spread it over tasks and gets the same cluster
+ * as `dla`, bit for bit.
  */
-export function dlaSteps(spec: DlaSpec): DlaSteps {
+export function* dlaSteps(spec: DlaSpec): Generator<void, Dla, void> {
   const { w, h, n, seed = 1, kill = 2.5, minStep = .4 } = spec
   const maxRadius = spec.maxRadius ?? Math.min(w, h) / 2 - 2
   const rnd = mulberry32(seed >>> 0)
   const cx = w / 2, cy = h / 2, g = new Grow(Math.ceil(w), Math.ceil(h), n, cx, cy)
-  let steps = 0, out: Dla | null = null
+  let steps = 0
   add(g, cx, cy, -1)
-  return {
-    step: (walkers = 100) => {
-      if (out) return false
-      for (let k = 0; k < walkers && g.count < n && g.rmax < maxRadius; k++) {
-        const launch = g.rmax + 3
-        steps += walk(g, rnd, launch, Math.max(launch + 8, launch * kill), w, h, minStep)
-      }
-      if (g.count < n && g.rmax < maxRadius) return true
-      const count = g.count
-      out = { w, h, count, x: g.xs.slice(0, count), y: g.ys.slice(0, count), parent: g.parent.slice(0, count), depth: g.depth.slice(0, count), radius: g.radius.slice(0, count), gyration: g.gyration.slice(0, count), steps }
-      return false
-    },
-    result: () => out,
+  while (g.count < n && g.rmax < maxRadius) {
+    const launch = g.rmax + 3
+    steps += walk(g, rnd, launch, Math.max(launch + 8, launch * kill), w, h, minStep)
+    yield
   }
-}
-
-export function dla(spec: DlaSpec): Dla {
-  const s = dlaSteps(spec)
-  while (s.step(Infinity)) { /* every walker */ }
-  return s.result()!
+  const count = g.count
+  return { w, h, count, x: g.xs.slice(0, count), y: g.ys.slice(0, count), parent: g.parent.slice(0, count), depth: g.depth.slice(0, count), radius: g.radius.slice(0, count), gyration: g.gyration.slice(0, count), steps }
 }

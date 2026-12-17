@@ -23,7 +23,7 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
-import { keepStaticCanvas, staticFrameView } from './staticFrame'
+import { keepStaticCanvas, skipsEntrance, staticFrameView } from './staticFrame'
 import { createReplyGuard } from './workerGuard'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
@@ -110,6 +110,8 @@ export interface DotCanvasProps {
   onDraw?: (text?: (string | undefined)[]) => void
 }
 const CANVAS_THRESHOLD = 2000
+/** A static card with more visible dots than this takes its entrance frames from the sample worker (#794). */
+const WORKER_ENTER_DOTS = 4000
 const MAX_BACKING_SCALE = 3
 const CHANGE_MS = 360
 const EXIT_MS = 220
@@ -484,12 +486,29 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     if (!ready || !transient || live || mode !== 'canvas') return
     const canvas = canvasRef.current
     if (!canvas) return
+    if (skipsEntrance(transient, motion, onScreen)) { transientRef.current = null; gpuFade.current = 1; setTransient(null); return }
     const clock = sharedClock()
     draw(canvas, applyTransient(shownRef.current, clock.time()))
     // a board card's entrance takes turns like a live card (#312): cards entering together redraw on alternate frames
     const order = transient === 'enter' ? boardOrder : undefined
-    return clock.subscribe({ fps: 30, order, staggerable: () => transientRef.current?.kind === 'enter', onFrame: t => draw(canvas, applyTransient(shownRef.current, t)) })
-  }, [ready, transient, live, mode, width, height, scale]) // eslint-disable-line react-hooks/exhaustive-deps
+    // a heavy card's entrance frames come from the sample worker, rasterized, as a live card's do (#794): redrawing its
+    // ~6000 dots here at 30 fps held the main thread ~20 ms a frame on a phone-sized category page. A light card keeps
+    // this thread, so a page of light cards (home, ALL) doesn't start the worker before its first paint. The last frame
+    // (p = 1) is the static frame drawn here, so the card ends on the same pixels.
+    const remote = transient === 'enter' && !webgl && layers && visible > WORKER_ENTER_DOTS ? remoteSampler(layers, (buf, _t, bitmap) => { if (transientRef.current?.kind === 'enter') drawBuffer(canvas, buf, raw, bitmap); else bitmap?.close() }) : null
+    const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap } = style
+    const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, s = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
+    const onFrame = (t: number) => {
+      const tr = transientRef.current
+      if (remote && !remote.failed && tr?.kind === 'enter' && tr.t0 !== null) {
+        const p = ease.decelerate((t - tr.t0) / ((enterSpec?.duration ?? motionDuration.enter) / 1000))
+        if (p < 1) { remote.request(t, 0, raw, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, { p, mask: enterSpec?.mask, edge: .06 }); return }
+      }
+      draw(canvas, applyTransient(shownRef.current, t))
+    }
+    const off = clock.subscribe({ fps: 30, order, staggerable: () => transientRef.current?.kind === 'enter', onFrame })
+    return () => { off(); remote?.dispose() }
+  }, [ready, transient, live, mode, width, height, scale, onScreen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // static frame (also the paused / reduced-motion frame of an animated card)
   const keepStatic = keepStaticCanvas(held, layers, ready, live)
@@ -527,7 +546,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false
     let engagedAt = -Infinity
     const replies = createReplyGuard()
-    const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - engagedAt < SETTLE_MS }
+    // a card page's held key (`WidgetPreset.keys`) engages the card too: a game the worker draws idle sees the press here (#781)
+    const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - Math.max(engagedAt, heldKeyTime()) < SETTLE_MS }
     const liveLocal = () => engagedNow() || !!localState?.()
     const remote = webgl || play ? null : remoteSampler(layers, (buf, _rt, bitmap, seq) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && !liveLocal() && replies.accept(seq)) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
     const rm = play ? PLAYING : undefined

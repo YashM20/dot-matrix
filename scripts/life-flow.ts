@@ -2,8 +2,9 @@
  * Checks for Flow-Lenia (#669, `pond-flow`): the FFT (fft.ts), the solver (flowLenia.ts), the walk home (flowHome.ts),
  * the tank (flow.ts) and the card. The solver: a periodic convolution through the FFT matches the direct sum; mass
  * holds over 2000 raw steps, for all of it and for the tagged part; no cell goes negative or non-finite; a run is
- * bit-equal from its seed; the files are in the determinism lint. The loop: four creatures at t 0, fused later, four
- * again before it wraps, and the mass holds through all of it, the seam included; the state is the same whatever order
+ * bit-equal from its seed; the files are in the determinism lint. The loop: four creatures at t 0, two fused pairs that
+ * never fuse into one body (#812), no frame striped along the grid, four again before it wraps, and the mass holds
+ * through all of it, the seam included; the state is the same whatever order
  * times are asked in. The input: a tap and a key press add exactly one blob, a drag adds nothing, and the world heals
  * back. The card: content and colours at t 0, pure in t, one still under reduced motion, a warmed-up first frame, and
  * the step and frame times (warnings unless DOT_TIMING=strict).
@@ -55,6 +56,27 @@ function bodies(s: Float32Array): number {
   return count
 }
 
+/**
+ * Stripes along the grid (#812): of the power at periods of 2.7 to 8 cells, the share that lies on the grid's axes. Round
+ * cells and fused pairs score about .1 to .25; the one big body the loop used to make scored up to .37 as it broke into
+ * straight stripes.
+ */
+const fft64 = createFft2(N), sre = new Float64Array(N * N), sim2 = new Float64Array(N * N)
+function stripes(s: Float32Array): number {
+  const mean = all(s) / (N * N)
+  for (let i = 0; i < N * N; i++) { sre[i] = s[FLOW_A + i] - mean; sim2[i] = 0 }
+  fft2(fft64, sre, sim2)
+  let band = 0, axis = 0
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const kx = x < N / 2 ? x : x - N, ky = y < N / 2 ? y : y - N, k2 = kx * kx + ky * ky
+    if (k2 < 64 || k2 > 576) continue
+    const p = sre[y * N + x] * sre[y * N + x] + sim2[y * N + x] * sim2[y * N + x]
+    band += p
+    if (Math.abs(kx) <= 1 || Math.abs(ky) <= 1) axis += p
+  }
+  return axis / band
+}
+
 /** The pristine state hashes at fixed steps (the cross-engine snapshot in scripts/life.ts reads them). */
 export async function flowSnapshot(pond: () => Promise<PondModule>): Promise<Record<string, string>> {
   const { pondProbe } = await pond(), sim = pondProbe.flow.world.sim
@@ -102,9 +124,15 @@ export async function lifeFlowChecks(assert: Assert, pond: () => Promise<PondMod
     const [start, len] = simLoop(sim), first = simAtStep(sim, start).slice(), m0 = all(first), r0 = red(first)
     let drift = 0, bad = 0
     const counts: number[] = []
-    for (let n = start; n < start + len; n += 12) { const s = simAtStep(sim, n); drift = Math.max(drift, Math.abs(all(s) / m0 - 1), Math.abs(red(s) / r0 - 1)); bad += badCells(s); if ((n - start) % 36 === 0) counts.push(bodies(s)) }
+    let striped = 0, worst = 0
+    for (let n = start; n < start + len; n += 12) {
+      const s = simAtStep(sim, n)
+      drift = Math.max(drift, Math.abs(all(s) / m0 - 1), Math.abs(red(s) / r0 - 1)); bad += badCells(s)
+      if ((n - start) % 36 === 0) { counts.push(bodies(s)); const st = stripes(s); worst = Math.max(worst, st); if (st > .3) striped++ }
+    }
     assert('flow: the loop keeps its mass, the walk home included (relative drift ≤ 1e-6, all and tagged, three times a second)', drift <= 1e-6 && bad === 0, `drift ${drift.toExponential(1)}, mass ${m0.toFixed(3)}, ${bad} bad`)
-    assert('flow: four creatures at the start, one body for at least 5 s of the loop, four again before it wraps', counts[0] === 4 && counts.filter(c => c === 1).length >= 5 && counts[counts.length - 1] === 4, counts.join(''))
+    assert('flow: four creatures at the start, two fused pairs for at least 20 s, never one body, four again before it wraps (#812)', counts[0] === 4 && counts.filter(c => c === 2).length >= 20 && !counts.includes(1) && counts[counts.length - 1] === 4, counts.join(''))
+    assert('flow: no second of the loop is striped along the grid (axis share of the mid band ≤ .3, #812)', striped === 0, `worst ${worst.toFixed(3)}, ${striped} striped`)
     // the wrap: the last step of the loop against its first, beside the change of any ordinary step
     const gap = (a: Float32Array, b: Float32Array) => { let d = 0; for (let i = 0; i < N * N; i++) d += Math.abs(a[i] - b[i]); return d / m0 }
     const last = simAtStep(sim, start + len - 1).slice(), mid = simAtStep(sim, start + 100).slice(), next = simAtStep(sim, start + 101)

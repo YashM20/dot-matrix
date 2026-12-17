@@ -9,17 +9,17 @@ import { dexp } from '../noise/dmath'
 import { fft2 } from './fft'
 import { flowTransport, type FlowLenia } from './flowLenia'
 
-/** The gap is smoothed over about this many cells, so it carries whole bodies and leaves their shape to the Lenia flow. */
-const HOME_BLUR = 2.5
-
 export interface FlowHome { L: FlowLenia; inv: Float64Array; pr: Float64Array; pi: Float64Array }
 
-/** The solver's scratch, with 1 / |k|² on the n × n torus (the 5-point Laplacian's spectrum). */
-export function createFlowHome(L: FlowLenia): FlowHome {
+/**
+ * The solver's scratch, with 1 / |k|² on the n × n torus (the 5-point Laplacian's spectrum). The gap is smoothed over
+ * about `blur` cells, so it carries whole bodies and leaves their shape to the Lenia flow; a wider blur moves bigger lumps.
+ */
+export function createFlowHome(L: FlowLenia, blur: number): FlowHome {
   const n = L.n, inv = new Float64Array(n * n)
   // 2 − 2 cos(2πk/n) is |1 − e^{-2πik/n}|², read off the FFT's own twiddles
   const c = (k: number) => 2 - 2 * (k < n / 2 ? L.fft.wr[k] : -L.fft.wr[k - n / 2])
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (x || y) { const k2 = c(x) + c(y); inv[y * n + x] = dexp(-.5 * HOME_BLUR * HOME_BLUR * k2) / k2 }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (x || y) { const k2 = c(x) + c(y); inv[y * n + x] = dexp(-.5 * blur * blur * k2) / k2 }
   return { L, inv, pr: new Float64Array(n * n), pi: new Float64Array(n * n) }
 }
 

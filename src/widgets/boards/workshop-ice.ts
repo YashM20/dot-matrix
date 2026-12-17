@@ -10,7 +10,7 @@
 import { DLA, KAJIYA_KAY } from '../creditSources'
 import type { Vec3 } from '../../engine/light/shade'
 import { createWorld, framePointers, worldAt, type World } from '../../engine/physics/world'
-import { dla, dlaSteps, type Dla, type DlaSpec, type DlaSteps } from '../../engine/algo/dla'
+import { dla, dlaSteps, type Dla, type DlaSpec } from '../../engine/algo/dla'
 import { fbm2 } from '../../engine/noise/gradient'
 import { hash01 } from '../../engine/math'
 import type { Layer } from '../../engine/types'
@@ -40,16 +40,17 @@ let fern: Dla | undefined
 /** The cluster (baked once, on the first frame): the same as `dla({ w: 96, h: 96, n: 2600, seed: 17, kill: 1.6, minStep: .6 })` (a tighter relaunch circle and longer last steps: a third of the default bake, the same aggregation). */
 const FERN: DlaSpec = { w: ICE.w, h: ICE.w, n: ICE.n, seed: ICE.seed, kill: ICE.kill, minStep: ICE.minStep }
 export const iceFern = () => (fern ??= dla(FERN))
-let growing: DlaSteps | null = null, geoReady = false
+let growing: ReturnType<typeof dlaSteps> | null = null, geoReady = false
 /** Grow the fern 50 walkers a slice, then its geometry, before the first draw (#781). */
 function prepareIce() {
   if (geoReady) return undefined
   return warmSlices(() => {
     if (!fern) {
       growing ??= dlaSteps(FERN)
-      if (growing.step(50)) return true
-      fern = growing.result()!
-      growing = null
+      for (let k = 0; k < 50; k++) {
+        const r = growing.next()
+        if (r.done) { fern = r.value; growing = null; return true }
+      }
       return true
     }
     iceGeo()

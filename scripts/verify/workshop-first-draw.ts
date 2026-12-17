@@ -99,9 +99,11 @@ export async function workshopFirstDrawChecks(assert: Assert) {
       const diff = sameFields(reiter(o), s.result()!)
       if (diff) bad.push(`flake ${k}: ${diff}`)
     })
-    const fern = { w: 96, h: 96, n: 2600, seed: 17, kill: 1.6, minStep: .6 }, s = dlaSteps(fern)
-    drain(() => s.step(37))
-    const diff = sameFields(dla(fern), s.result() as Dla)
+    // dlaSteps is a generator (#818) that pauses after every walker, as mat-ice's warm-up drives it
+    const fern = { w: 96, h: 96, n: 2600, seed: 17, kill: 1.6, minStep: .6 }, gen = dlaSteps(fern)
+    let grown: Dla | undefined
+    while (!grown) { const r = gen.next(); if (r.done) grown = r.value }
+    const diff = sameFields(dla(fern), grown)
     if (diff) bad.push(`fern: ${diff}`)
     assert('workshop first-draw: reiterSteps ≡ reiter (every flake) and dlaSteps ≡ dla (the fern), bit for bit (#781)', !bad.length, bad.join('; ') || `${F.FLAKES.length} flakes + fern`)
   }
