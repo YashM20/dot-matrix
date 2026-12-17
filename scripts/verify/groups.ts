@@ -310,6 +310,8 @@ export const groups: Group[] = [
   { name: 'pond-first-draw', ms: 2000, run: async a => (await import('./pond-first-draw')).pondFirstDrawChecks(a) },
   // slow-board first-draw: reduced-motion re-prepare hold, revealBuffer, narrowForm worker, blue-noise slices, ALGORITHMS warm-ups, CREST in the worker (#781)
   { name: 'board-first-draw', ms: 5000, run: async a => (await import('./board-first-draw')).boardFirstDrawChecks(a) },
+  // game cards' attract loop in the sampling worker: the worker draws what the main thread draws, idle only (#707)
+  { name: 'game-worker', ms: 6000, run: async a => (await import('./game-worker')).gameWorkerChecks(a) },
   // workshop first-draw: sliced AO, fracture, Reiter, DLA and koi bakes ≡ one-shot; warmed workshop and koi cards match goldens (#781)
   { name: 'workshop-first-draw', ms: 3000, run: async a => (await import('./workshop-first-draw')).workshopFirstDrawChecks(a) },
   // verify group selection (#561): a card change runs its groups and skips unrelated ones, package.json runs all

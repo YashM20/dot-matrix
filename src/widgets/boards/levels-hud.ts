@@ -15,14 +15,16 @@
  * Down steer, Space holds the lock). A shot costs two energy steps; they charge back over time. 15 s without input
  * hands the card back to the attract loop. Under reduced motion the card holds one locked still until a press starts
  * play, and then declares `playing` so the host runs its clock (#495), like CREST.
- * The live game is card state on the main thread with the input: in the sampling worker the card throws, so the host
- * samples it on the main thread (like CREST).
+ * The live game is card state on the main thread with the input. The attract loop is a pure function of t, so the
+ * sampling worker draws it while nobody plays (`localState`, #707, as CREST does since #781); a hover, press, focus or
+ * held key brings the next frame back here.
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { smoothstep } from '../../engine/math'
 import { TILE, layer, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { reducedMotion } from '../../site/motion'
+import { sharedClock } from '../../engine/clock'
 import type { CityView } from './levels-hud-city'
 import { AIR, EYE, type Air, brackets, burst, energyCorner, eyeLayer, headingCorner, lockCorner, reticle, ringLayers, targetCorner, targetLayers, type Target } from './levels-hud-draw'
 
@@ -110,6 +112,8 @@ export function resetLock() {
 }
 export const lockMode = (): Mode => S.mode
 export const lockPlaying = () => S.mode === 'play'
+/** This card's frames stay on the main thread: a game, or the reticle still easing back from where the visitor left it. */
+export const lockLocal = () => S.mode !== 'attract' || (S.back !== null && sharedClock().time() - S.back.t < HANDBACK)
 export const lockState = () => ({ sel: S.sel, prog: S.prog, energy: S.energy, rx: S.rx, ry: S.ry, marked: S.marked, dead: [...S.dead] })
 
 /** The aim pad's box (the eye) and the LOCK button's box (the bottom right corner), card cells. */
@@ -209,8 +213,9 @@ function start(t: number, from: Frame) {
 // ── a frame ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function frame(ctx: WidgetContext): Layer[] {
-  if (IN_WORKER) throw new Error('the LOCK-ON card keeps its live game on the main thread')
   const t = ctx.t, rm = !!ctx.reducedMotion || reducedMotion(), still = !!ctx.reducedMotion && !ctx.playing
+  // the sampling worker only gets the frames `lockLocal` lets go: the attract loop. It reads no input
+  if (IN_WORKER) return draw(attractFrame(still ? STILL_T : t), still || rm)
   // a pure draw (#565: describe(), an export, X-ray) shows the game as it stands: a held press starts nothing there
   if (pureDraw(ctx)) return draw(S.mode === 'play' ? playFrame(S.lastT) : attractFrame(still ? STILL_T : t), still || rm)
   if (still) {
@@ -275,4 +280,5 @@ export const lvLock: WidgetPreset = {
   concept: false, controls, defaults: { aim: .5, aimY: .5, lock: 0 }, keys: KEYS,
   layers: frame,
   playing: lockPlaying,
+  localState: lockLocal,
 }

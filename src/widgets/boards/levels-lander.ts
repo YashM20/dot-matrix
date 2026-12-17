@@ -9,7 +9,8 @@
  * The game is `src/game/mini/lander.ts`, a pure sim at 60 Hz; the arcade board's session (`./arcade-kit.ts`) runs it
  * (attract loop from seed `SEED` until the first press, presses timed to the step, pause on a clock jump, reduced
  * motion as a still until a press, `playing` (#495), a pure draw (#565) that changes nothing). Each press is a burn.
- * Keys: the card is one button (Space or Enter when it has focus); the card page adds Space, Up and W.
+ * Keys: the card is one button (Space or Enter when it has focus); the card page adds Space, Up and W. The sampling
+ * worker draws the attract loop while nobody plays (`localState`, #707).
  */
 import type { Field, Layer } from '../../engine/types'
 import { clamp, hash01 } from '../../engine/math'
@@ -174,4 +175,5 @@ export const lvLander: WidgetPreset = {
   keys: { Space: KEY, ArrowUp: KEY, KeyW: KEY },
   layers: frame,
   playing: () => landerSession.playing(),
+  localState: () => landerSession.local(),
 }

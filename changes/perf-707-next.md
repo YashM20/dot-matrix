@@ -1,0 +1,2 @@
+visitor: The game cards on LEVELS and ARCADE play their demo loop off the main thread, so those boards scroll and respond more smoothly while nobody plays.
+engineering: STACK, LANDER, LOCK-ON, KNOCK, HOPLINE and POISE draw their attract loop in the sampling worker and stay on the main thread only for a game in play or a stored best, as CREST does since #781; `scripts/verify/game-worker.ts` checks the worker's frames match (#707, #824).

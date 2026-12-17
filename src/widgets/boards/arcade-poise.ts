@@ -88,4 +88,5 @@ export const poiseCard: WidgetPreset = {
   defaults: { [KEY]: 0 },
   controls: [{ key: KEY, kind: 'stepper', box: PLAY_BOX, min: 0, max: SIDE_N, step: 1, wrap: true, label: 'Poise: place the weight on the left or right pan' }],
   layers: ctx => poiseFrame(ctx, poiseSession.frame(ctx)),
+  localState: () => poiseSession.local(),
 }
