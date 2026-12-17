@@ -1,10 +1,11 @@
 /**
- * 13 FLOW (#669): Flow-Lenia (Plantec et al., 2023) in a tank (engine/life/flowLenia.ts, flow.ts). In Lenia a growth
- * field makes and removes matter; here it only moves it, so the creatures keep their mass when they meet. Each grid
- * cell is one dot on a lattice of 2.25 card cells, sized by the mass it holds (the sampler quantizes the size), with a thin film
- * of dots where a body encloses water. One creature's matter is the accent: when it fuses with another you can see
- * whose matter is where, and at the loop's end it gathers again. The caption is the total mass, which only a tap
- * changes: it drops a blob of 40 more, in red. Drag to push the water.
+ * 13 FLOW (#669, #812): Flow-Lenia (Plantec et al., 2023) in a tank (engine/life/flowLenia.ts, flow.ts). In Lenia a
+ * growth field makes and removes matter; here it only moves it, so the creatures keep their mass when they meet. Each
+ * grid cell is one dot on a lattice of 2.25 card cells, sized by the mass it holds (the sampler quantizes the size),
+ * with a thin film of dots where a body encloses water. One creature's matter is the accent: when it fuses with another
+ * you can see whose matter is where, and at the loop's end it gathers again. The caption is the total mass. A tap drops
+ * a blob of 40 more, in red; a few seconds after the last input the tank heals back onto the loop and its mass. Drag to
+ * push the water.
  */
 import { createFlow, FLOW_A, FLOW_N, FLOW_RED, type Flow } from '../../../engine/life/flow'
 import { flowMass, type FlowLeniaParams } from '../../../engine/life/flowLenia'
@@ -28,13 +29,17 @@ export const FLOW_PARAMS: FlowLeniaParams = {
   ],
 }
 let scene: Flow | undefined
-/** Four creatures; two pairs fuse, then the pairs, and one turn of the tank brings the red one home. */
+/**
+ * Four creatures in two pairs, one on each side of the rock (#812). Each pair fuses, the white one at about 10 s and the
+ * red one at about 18 s; the rock keeps the pairs apart, and one turn of the tank brings each pair back over its own
+ * start, where the seam parts it. Every creature holds 80 or more, enough for a nucleus.
+ */
 export const getFlow = (): Flow => (scene ??= createFlow({
-  seed: 1, params: FLOW_PARAMS, current: .1, lead: 6, period: 50, seam: 5.5,
-  patches: [{ x: 20, y: 18, face: 0, mass: 105, red: true }, { x: 46, y: 20, face: 2, mass: 80 }, { x: 45, y: 45, face: 3.5, mass: 95 }, { x: 17, y: 44, face: 5, mass: 70 }],
+  seed: 1, params: FLOW_PARAMS, current: .1, lead: 6, period: 60, seam: 7, rock: 10,
+  patches: [{ x: 16, y: 20, face: 0, mass: 100, red: true }, { x: 42, y: 16, face: 2, mass: 85 }, { x: 46, y: 44, face: 3.5, mass: 90 }, { x: 22, y: 48, face: 5, mass: 80 }],
 }))
-/** The reduced-motion still (s): one fused pair at the top, the red one fusing with its neighbour below. */
-export const FLOW_STILL_T = 22
+/** The reduced-motion still (s): the white pair fused, the red one fusing with its neighbour. */
+export const FLOW_STILL_T = 19
 
 /**
  * The tank on the card: K card cells per grid cell, its middle at (72, 78). The lattice starts at grid cell (I0, J0),
