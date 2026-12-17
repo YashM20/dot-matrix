@@ -14,6 +14,7 @@
  * `workshop-kintsugi-worker-stub.ts` (vite.config.ts `mainThreadOnly`).
  */
 import { ambientOcclusion, tonedLayer } from '../../engine/matter'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { fracture, type Fracture } from '../../engine/matter/kintsugi'
 import { normalRaster, type HeightRaster, type NormalRaster } from '../../engine/light/height'
 import { illuminate, type Light } from '../../engine/light/shade'
@@ -221,15 +222,18 @@ export const matKintsugi: WidgetPreset = {
   prepare: data => {
     const L = snapTorch(matLight({ t: 0, data: { ...LIGHT_DEFAULTS, ...data } }, { torch: { height: 44, falloff: 180 } }), 6)
     const key = lightKey(L)
-    if (kintsugiWarmKey === key) return undefined
+    if (kintsugiWarmKey === key && blueNoiseReady()) return undefined
     let b: Break | undefined
-    return warmChain([
+    const steps: (() => boolean)[] = []
+    if (!blueNoiseReady()) steps.push(() => stepBlueNoise())
+    if (kintsugiWarmKey !== key) steps.push(
       () => { plateMask(); b = pristineBreak(0, 0); return false },
       () => { beforeRelief(b!); return false },
       () => { crackedRelief(b!); return false },
       () => { mendedRelief(b!); return false },
       () => { litOf(beforeRelief(b!), L); litOf(crackedRelief(b!), L); litOf(mendedRelief(b!), L); kintsugiWarmKey = key; return false },
-    ])
+    )
+    return warmChain(steps)
   },
   layers: ctx => {
     if (IN_WORKER) throw new Error('mat-kintsugi keeps its live state on the main thread')

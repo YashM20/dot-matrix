@@ -5,14 +5,14 @@
  *
  *   tsx scripts/verify/board-first-draw.ts
  */
-import { readFileSync } from 'node:fs'
 import { blueNoise, blueNoiseReady, stepBlueNoise } from '../../src/engine/halftone/mask'
 import { toDots } from '../../src/engine/buffer/dotBuffer'
 import { maskByName, revealBuffer, revealDots } from '../../src/engine/motion'
 import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { DotInstance } from '../../src/engine/types'
-import { staticFrameView } from '../../src/components/staticFrame'
+import { keepStaticCanvas, staticFrameView } from '../../src/components/staticFrame'
+import { createReplyGuard } from '../../src/components/workerGuard'
 import { narrowForm, withChrome } from '../../src/widgets/chrome'
 import { registerPresets, workerIds } from '../../src/widgets/registry'
 import { handleSample } from '../../src/workers/protocol'
@@ -40,7 +40,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
   const allRanks = bn.length === 4096 && seen.every(v => v === 1) && !stepBlueNoise(240)
   assert('board first-draw: stepBlueNoise builds the 64x64 table in bounded slices with every rank once (#781)', allRanks && (bnSlices === 0 || bnSlices >= 10), `slices=${bnSlices}`)
 
-  // 2) DotCanvas reduced-motion re-prepare gap: holds the last drawn frame instead of blanking
+  // 2) DotCanvas helpers: reduced-motion re-prepare hold and worker reply guard (including backward clock seeks)
   {
     const srcA = () => [], srcB = () => []
     const day0 = [{ x: 1, y: 1, r: 1, opacity: 1, color: '#fff' }]
@@ -52,16 +52,54 @@ export async function boardFirstDrawChecks(assert: Assert) {
     const ready1 = staticFrameView({ src: srcA, dots: day1 }, srcA, day1, true, false)
     const swap = staticFrameView({ src: srcA, dots: day0 }, srcB, empty, false, false)
     const live = staticFrameView({ src: srcA, dots: day0 }, srcA, empty, false, true)
-    const src = readFileSync('src/components/DotCanvas.tsx', 'utf8')
-    const guardsStatic = /const keepStatic = !ready && !live && held\.src === layers && held\.dots\.length > 0/.test(src)
-      && /if \(keepStatic \|\| mode !== 'canvas' \|\| live \|\| transient\) return/.test(src)
-      && /if \(!ready\) \{ draw\(canvas, view\); return \}/.test(src)
-      && /\[ready, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard\]/.test(src)
-    const preservesShown = /if \(!ready\) return\s+if \(live\) \{ shownRef\.current = dots; return \}/.test(src)
-    const guardsStaleRemote = /rt > localT/.test(src) && /localT = t/.test(src)
-    assert('board first-draw: DotCanvas keeps the last frame on screen while prepare() re-warms under reduced motion (#781)',
-      mount === empty && ready0 === day0 && rePrep === day0 && ready1 === day1 && swap === empty && live === empty && guardsStatic && preservesShown && guardsStaleRemote,
-      `guards=${guardsStatic} shown=${preservesShown} stale=${guardsStaleRemote}`)
+    const holdOk = !keepStaticCanvas({ src: srcA, dots: empty }, srcA, false, false)
+      && keepStaticCanvas({ src: srcA, dots: day0 }, srcA, false, false)
+      && !keepStaticCanvas({ src: srcA, dots: day0 }, srcA, true, false)
+      && !keepStaticCanvas({ src: srcA, dots: day0 }, srcB, false, false)
+      && !keepStaticCanvas({ src: srcA, dots: day0 }, srcA, false, true)
+    assert('board first-draw: static-frame hold keeps the last frame while prepare() re-warms under reduced motion (#781)',
+      mount === empty && ready0 === day0 && rePrep === day0 && ready1 === day1 && swap === empty && live === empty && holdOk,
+      `holdOk=${holdOk}`)
+
+    // Sync first frame at t = 50, then X-ray seeks clock backwards to t = 5
+    const g1 = createReplyGuard()
+    g1.drewLocal()
+    g1.requested(1, 5)
+    const seekAfterSync = g1.accept(1)
+
+    // In-flight worker request (seq 1 at t = 50) -> hover local draw -> backward seek (seq 2 at t = 5):
+    // late reply seq 1 must be dropped; fresh reply seq 2 must pass
+    const g2 = createReplyGuard()
+    g2.requested(1, 50)
+    g2.drewLocal()
+    g2.requested(2, 5)
+    const dropLatePreLocal = !g2.accept(1)
+    const passFreshAfterSeek = g2.accept(2)
+
+    // Backward seek with no local draw: in-flight seq 1 (t = 50) must not flash past seq 2 (t = 5)
+    const g3 = createReplyGuard()
+    g3.requested(1, 50)
+    g3.requested(2, 5)
+    const dropLatePreSeek = !g3.accept(1) && g3.accept(2)
+
+    // Normal forward pipelining: seq 1 (t = 1) in flight while seq 2 (t = 1.08) is queued -> both pass
+    const g4 = createReplyGuard()
+    g4.requested(1, 1)
+    g4.requested(2, 1.08)
+    const forwardPipeline = g4.accept(1) && g4.accept(2)
+
+    // Hover draws locally while seq 1 is in flight -> late seq 1 dropped; same-time re-request seq 2 passes; seq 0 ignored
+    const g5 = createReplyGuard()
+    g5.requested(1, 50)
+    g5.drewLocal()
+    g5.requested(0, 0)
+    const dropHover = !g5.accept(1)
+    g5.requested(2, 50)
+    const sameTimePass = g5.accept(2)
+
+    assert('board first-draw: worker reply guard rejects late pre-local replies and accepts replies after backward clock seek (#811)',
+      seekAfterSync && dropLatePreLocal && passFreshAfterSeek && dropLatePreSeek && forwardPipeline && dropHover && sameTimePass,
+      `seek=${seekAfterSync} preLocal=${dropLatePreLocal} fresh=${passFreshAfterSeek} preSeek=${dropLatePreSeek} fwd=${forwardPipeline} hover=${dropHover} sameT=${sameTimePass}`)
   }
 
   // Load boards lazily after blueNoise check so module-load timing stays isolated
@@ -145,7 +183,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm
   {
-    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, matKintsugi, xrayBelt, pondMaple]
+    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, matKintsugi, xrayBelt]
     const bad: string[] = []
     for (const p of targets) {
       const run = p.prepare?.({ ...p.defaults }, false) as ({ step?: () => boolean } | undefined)

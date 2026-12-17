@@ -75,10 +75,6 @@ function getScene(): SceneData {
   return (sceneData = { ref, plate, wet, mapleAt, fish })
 }
 
-/** True once the unpacked pixel-art buffers and koi sprites are built. */
-export const mapleReady = (): boolean => sceneData !== undefined
-/** Build the unpacked pixel-art buffers and koi sprites (lazy, idempotent). */
-export const warmMaple = (): void => { getScene() }
 /** The reference, one ink per pixel (lazy). */
 export const getRef = (): Uint8Array => getScene().ref
 /** The maple's accent cells for the grey version: 1 bright, 2 dim (lazy). */

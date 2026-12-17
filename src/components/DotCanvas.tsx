@@ -23,7 +23,8 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
-import { staticFrameView } from './staticFrame'
+import { keepStaticCanvas, staticFrameView } from './staticFrame'
+import { createReplyGuard } from './workerGuard'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
@@ -491,7 +492,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   }, [ready, transient, live, mode, width, height, scale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // static frame (also the paused / reduced-motion frame of an animated card)
-  const keepStatic = !ready && !live && held.src === layers && held.dots.length > 0
+  const keepStatic = keepStaticCanvas(held, layers, ready, live)
   useEffect(() => {
     if (keepStatic || mode !== 'canvas' || live || transient) return
     const canvas = canvasRef.current
@@ -524,10 +525,11 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     // while a transient runs, while a control is engaged (input answers without a worker round trip), for the
     // first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
     let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false
-    let engagedAt = -Infinity, localT = -Infinity
+    let engagedAt = -Infinity
+    const replies = createReplyGuard()
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - engagedAt < SETTLE_MS }
     const liveLocal = () => engagedNow() || !!localState?.()
-    const remote = webgl || play ? null : remoteSampler(layers, (buf, rt, bitmap) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && !liveLocal() && rt > localT) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
+    const remote = webgl || play ? null : remoteSampler(layers, (buf, _rt, bitmap, seq) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && !liveLocal() && replies.accept(seq)) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
     const rm = play ? PLAYING : undefined
     let gpuNext = -Infinity
     const enterP = (t: number) => {
@@ -552,7 +554,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       const tr = transientRef.current, entering = tr?.kind === 'enter'
       const p = !useGL && entering ? enterP(t) : -1
       if (!useGL && (!tr || entering) && remote && !remote.failed && !sync && !liveLocal()) {
-        remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined)
+        replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined), t)
         return
       }
       const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
@@ -580,7 +582,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
         drawBuffer(canvas, next, frameData, undefined, from)
         if (p < 0) { const swap = prev; prev = local; local = swap; hasPrev = true } else hasPrev = false
       }
-      localT = t
+      replies.drewLocal()
     }
     const sub = {
       fps: fps ?? (motion || play ? 12 : 30),

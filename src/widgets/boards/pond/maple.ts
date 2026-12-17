@@ -16,9 +16,8 @@ import { frameMemo } from '../../../engine/sampler/repeat'
 import type { Field, Layer, Tone } from '../../../engine/types'
 import { TILE, type WidgetContext, type WidgetPreset } from '../../types'
 import { KOI_MAPLE } from '../../creditSources'
-import { runWarm } from '../../warm'
 import { H, INKS, KOI_RED, W } from './maple-art'
-import { getMapleAt, mapleReady, newFrame, paint, poseKey, warmMaple, type Frame } from './maple-scene'
+import { getMapleAt, newFrame, paint, poseKey, type Frame } from './maple-scene'
 import { caption, tile } from './shared'
 
 /** Where the picture sits: its top-left card cell. The lattice under it spans the rest of the card (GW columns). */
@@ -129,7 +128,6 @@ function preset(id: string, name: string, look: Look, words: string): WidgetPres
   const layerAt = scene(look), memo = frameMemo(), label = caption(words)
   return {
     id, name, label: 'MAPLE', numbered: true, ...tile, mainThread: false, inset: 'dark', credit: KOI_MAPLE,
-    prepare: () => (mapleReady() ? undefined : runWarm(() => (warmMaple(), false))),
     layers: (ctx: WidgetContext) => { const t = ctx.reducedMotion ? 0 : ctx.t; return memo(poseKey(t), () => [label, layerAt(t)]) },
   }
 }
