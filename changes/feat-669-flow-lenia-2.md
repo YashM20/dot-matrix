@@ -1,2 +1,0 @@
-visitor: POND has a new card, FLOW: four soft creatures drift, fuse into one body and split again, and their total mass never changes. Tap to drop in more.
-engineering: pond-flow runs Flow-Lenia (Plantec et al. 2023) on a 64 × 64 grid on the CPU: FFT convolution (src/engine/life/fft.ts), the flow and reintegration tracking (flowLenia.ts), the tank (flow.ts) and a loop that closes by moving the mass home (flowHome.ts); scripts/life-flow.ts checks mass, call order, input and step time (#669).
