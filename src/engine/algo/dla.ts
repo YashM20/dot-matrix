@@ -190,7 +190,16 @@ function walk(g: Grow, rnd: () => number, launch: number, killR: number, w: numb
   }
 }
 
+/** Grow the cluster in one go. */
 export function dla(spec: DlaSpec): Dla {
+  const it = dlaSteps(spec)
+  for (;;) { const r = it.next(); if (r.done) return r.value }
+}
+/**
+ * The same growth, paused after every particle sticks: a warm-up can spread it over tasks and gets the same cluster
+ * as `dla`, bit for bit.
+ */
+export function* dlaSteps(spec: DlaSpec): Generator<void, Dla, void> {
   const { w, h, n, seed = 1, kill = 2.5, minStep = .4 } = spec
   const maxRadius = spec.maxRadius ?? Math.min(w, h) / 2 - 2
   const rnd = mulberry32(seed >>> 0)
@@ -200,6 +209,7 @@ export function dla(spec: DlaSpec): Dla {
   while (g.count < n && g.rmax < maxRadius) {
     const launch = g.rmax + 3
     steps += walk(g, rnd, launch, Math.max(launch + 8, launch * kill), w, h, minStep)
+    yield
   }
   const count = g.count
   return { w, h, count, x: g.xs.slice(0, count), y: g.ys.slice(0, count), parent: g.parent.slice(0, count), depth: g.depth.slice(0, count), radius: g.radius.slice(0, count), gyration: g.gyration.slice(0, count), steps }

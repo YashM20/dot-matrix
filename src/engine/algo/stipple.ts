@@ -37,6 +37,12 @@ export interface Stipple {
   readonly rho: Float32Array
   /** Stipple positions after `k` Lloyd iterations (0 = the rejection-sampled start), interleaved x, y. Owned by the cache: read, don't write. */
   frame(k: number): Float32Array
+  /**
+   * Work toward iteration `k` for at most `budget` lit pixels (one pixel's nearest-stipple search, plus the bucket and
+   * centroid passes at an iteration's start and end); true while `frame(k)` would still compute. For warm-ups that
+   * split the relaxation over tasks: the frames are the same as computing them in one go.
+   */
+  warm(k: number, budget: number): boolean
   /** Positions blended between iterations floor(k) and ceil(k) (k fractional), into `out`. */
   at(k: number, out?: Float32Array): Float32Array
   /** Mean distance a stipple moved during iteration k (k ≥ 1), in pixels: the convergence curve. */
@@ -98,13 +104,17 @@ export function stipple(spec: StippleSpec): Stipple {
   }
 
   /**
-   * One Lloyd iteration. The first iterations (`exact`) find every pixel's nearest stipple with the bucket
+   * One Lloyd iteration, in three parts so a warm-up can split it over tasks (`warm`): `begin` buckets the stipples,
+   * `assign` gives lit pixels [job.j, end) their nearest stipple, `finish` builds the adjacency and the centroids.
+   * Split or whole, the pixels are visited in the same order, so the result is the same bit for bit.
+   * The first iterations (`exact`) find every pixel's nearest stipple with the bucket
    * ring search; later ones, when stipples move a fraction of a pixel, walk from the pixel's last owner over
    * the last Voronoi adjacency (the Delaunay greedy walk), ~6 distance tests per pixel. The walk uses last
    * iteration's adjacency, so it can miss a new neighbour; by then moves are tiny and the CVT is the same
    * (scripts/algorithms.ts bounds the difference against the exact search).
    */
-  function step(p: Float32Array, exact: boolean): Float32Array {
+  let job: { p: Float32Array; exact: boolean; j: number } | null = null
+  function begin(p: Float32Array, exact: boolean) {
     // CSR buckets: count, prefix sum, fill
     head.fill(0)
     for (let i = 0; i < n; i++) head[bucketOf(p[i * 2], p[i * 2 + 1]) + 1]++
@@ -112,8 +122,11 @@ export function stipple(spec: StippleSpec): Stipple {
     const fillAt = head.slice(0, bw * bh)
     for (let i = 0; i < n; i++) items[fillAt[bucketOf(p[i * 2], p[i * 2 + 1])]++] = i
     sx.fill(0); sy.fill(0); sw.fill(0)
+    job = { p, exact, j: 0 }
+  }
+  function assign(p: Float32Array, exact: boolean, j0: number, j1: number) {
     const maxRing = Math.max(bw, bh)
-    for (let j = 0; j < lit; j++) {
+    for (let j = j0; j < j1; j++) {
       const pi = litIdx[j], px = (pi % w) + .5, py = ((pi / w) | 0) + .5, d = rho[pi]
       const bx = Math.min(bw - 1, (px / cell) | 0), by = Math.min(bh - 1, (py / cell) | 0)
       if (!exact) {
@@ -148,6 +161,9 @@ export function stipple(spec: StippleSpec): Stipple {
       owner[j] = who; ownerPx[pi] = who
       sx[who] += d * px; sy[who] += d * py; sw[who] += d
     }
+  }
+  function finish(p: Float32Array): Float32Array {
+    job = null
     // the adjacency of this assignment, for the next walk
     nbc.fill(0)
     for (let j = 0; j < lit; j++) {
@@ -160,20 +176,34 @@ export function stipple(spec: StippleSpec): Stipple {
     for (let i = 0; i < n; i++) {
       if (sw[i] > 0) { next[i * 2] = sx[i] / sw[i]; next[i * 2 + 1] = sy[i] / sw[i] } else { next[i * 2] = p[i * 2]; next[i * 2 + 1] = p[i * 2 + 1] }
     }
+    let m = 0
+    for (let i = 0; i < n; i++) m += Math.sqrt((next[i * 2] - p[i * 2]) ** 2 + (next[i * 2 + 1] - p[i * 2 + 1]) ** 2)
+    frames.push(next); moves.push(n ? m / n : 0)
     return next
+  }
+  /** Run the next iteration (or the rest of the one under way) for at most `budget` lit pixels; true when it finished. */
+  const advance = (budget: number): boolean => {
+    if (!job) begin(frames[frames.length - 1], frames.length <= EXACT)
+    const jb = job!, end = Math.min(lit, jb.j + budget)
+    assign(jb.p, jb.exact, jb.j, end)
+    jb.j = end
+    if (end < lit) return false
+    finish(jb.p)
+    return true
   }
   const frame = (k: number): Float32Array => {
     const want = Math.max(0, Math.min(iterations, Math.floor(k)))
-    while (frames.length <= want) {
-      const prev = frames[frames.length - 1], next = step(prev, frames.length <= EXACT)
-      let m = 0
-      for (let i = 0; i < n; i++) m += Math.sqrt((next[i * 2] - prev[i * 2]) ** 2 + (next[i * 2 + 1] - prev[i * 2 + 1]) ** 2)
-      frames.push(next); moves.push(n ? m / n : 0)
-    }
+    while (frames.length <= want) advance(Infinity)
     return frames[want]
   }
   return {
     w, h, n, iterations, rho, frame,
+    warm(k, budget) {
+      const want = Math.max(0, Math.min(iterations, Math.floor(k)))
+      if (frames.length > want) return false
+      advance(Math.max(1, budget))
+      return frames.length <= want
+    },
     at(k, out = new Float32Array(n * 2)) {
       const kk = Math.max(0, Math.min(iterations, k)), a = frame(kk), b = frame(Math.ceil(kk)), f = kk - Math.floor(kk)
       for (let i = 0; i < n * 2; i++) out[i] = a[i] + (b[i] - a[i]) * f

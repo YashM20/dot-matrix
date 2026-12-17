@@ -7,12 +7,16 @@
  * keys (`keys`: Up / W / D / Space gas, Down / S / A brake). The run steps the fixed 60 Hz sim from the card clock, so the frame rate only
  * sets how often it is drawn. FLIPPED or NO FUEL ends it; the best distance stays on the device. 20 s without
  * input hands the card back to the attract loop.
- * The live run lives on the main thread with the input (`mainThread`, like the physics cards).
+ * The live run lives on the main thread with the input. The attract loop is a pure function of `t`, so the sampling
+ * worker draws it while nobody plays and no best is stored (the worker can't read the best): `localState` keeps every
+ * other frame here (#781). A press reaches the main thread first: hover, a press or focus engages the card, and a
+ * card page's held key draws its next frame here.
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { reducedMotion } from '../../site/motion'
+import { sharedClock } from '../../engine/clock'
 import { driver } from '../../game/crest/bot'
 import { loadBest, saveBest } from '../../game/crest/best'
 import { crestLayers } from '../../game/crest/draw'
@@ -54,12 +58,34 @@ const on = (d: Record<string, number>, k: string) => (d[k] ?? 0) >= .5
 const buttonsOf = (d: Record<string, number>) => (on(d, 'gas') || on(d, 'kgas') ? GAS : 0) | (on(d, 'brake') || on(d, 'kbrake') ? BRAKE : 0)
 const seedOf = (n: number) => (Math.imul(n + 1, 0x9e3779b1) ^ Math.floor(Math.random() * 2 ** 31)) >>> 0
 
+/** The attract loop at t (`still`: the reduced-motion frame, nothing blinks). */
+const attractLayers = (t: number, still: boolean, best: number): Layer[] =>
+  crestLayers(attractAt(still ? STILL_T : t), { screen: 'attract', blink: still || t % 1 < .6, best, lowBlink: false })
+const bestNow = () => (S.best < 0 ? (S.best = loadBest()) : S.best)
+/**
+ * This card's frames stay here (`localState`): a run under way, or a stored best the worker can't read (it draws best 0).
+ * While the worker draws, this thread's attract run keeps up with the board clock (a sim step a frame, no drawing), so
+ * the first frame drawn here again (a hover) doesn't replay up to a whole loop of steps at once. It stays two frames
+ * behind: a card taking turns draws half a frame late, and a run ahead of its frame would rewind.
+ */
+function crestLocal(): boolean {
+  if (S.mode !== 'attract' || bestNow() > 0) return true
+  const target = Math.floor((((sharedClock().time() % LOOP) + LOOP) % LOOP) * 60) - 2
+  if (target < 0) return false
+  let r = getDemo()
+  if (r.frame > target + 2) r = demo = newRun(ATTRACT_SEED) // the loop came round
+  while (r.frame < target) step(r, driver(r))
+  r.events.length = 0
+  return false
+}
+
 function frame(ctx: WidgetContext): Layer[] {
-  if (IN_WORKER) throw new Error('the CREST card keeps its live run on the main thread')
+  // the sampling worker only gets frames `crestLocal` lets go: the attract loop with no best
+  if (IN_WORKER) return attractLayers(ctx.t, !!ctx.reducedMotion, 0)
   // `still`: nothing blinks (reduced motion, clocked for a run or not)
   const t = ctx.t, still = !!ctx.reducedMotion || reducedMotion()
-  if (S.best < 0) S.best = loadBest()
-  const attract = (): Layer[] => crestLayers(attractAt(still ? STILL_T : t), { screen: 'attract', blink: still || t % 1 < .6, best: S.best, lowBlink: false })
+  bestNow()
+  const attract = (): Layer[] => attractLayers(t, still, S.best)
   // a pure draw (#565: describe(), an export, X-ray) shows the run as it stands: a held key starts nothing there
   if (pureDraw(ctx)) return S.mode === 'attract' ? attract() : draw(t, still)
   if (ctx.reducedMotion && !ctx.playing) {
@@ -110,9 +136,10 @@ const controls: Control[] = [
 const GAS_KEYS = ['ArrowUp', 'KeyW', 'KeyD', 'Space'], BRAKE_KEYS = ['ArrowDown', 'KeyS', 'KeyA']
 
 export const lvCrest: WidgetPreset = {
-  id: 'lv-crest', name: 'Crest', group: 'composite', chrome: 'dots', label: '', bleed: true, animated: true, mainThread: true, fps: 60,
+  id: 'lv-crest', name: 'Crest', group: 'composite', chrome: 'dots', label: '', bleed: true, animated: true, fps: 60,
   grid: TILE, style: tileStyle, concept: false, controls, defaults: { gas: 0, brake: 0 },
   keys: Object.fromEntries([...GAS_KEYS.map(k => [k, 'kgas']), ...BRAKE_KEYS.map(k => [k, 'kbrake'])]),
   layers: frame,
   playing: crestPlaying,
+  localState: crestLocal,
 }

@@ -12,12 +12,14 @@
  * grains sticking right now. The attractor has no red: it has no "now".
  */
 import { DLA } from '../creditSources'
-import { attractorDensity, dla, stipple, wfc, type WfcTile } from '../../engine/algo'
+import { attractorDensity, dlaSteps, stipple, wfcSteps, type Dla, type WfcResult, type WfcTile } from '../../engine/algo'
 import { clamp, hash01, len, smoothstep } from '../../engine/math'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
 import { caption, railFooter } from '../captions'
 import { GAP, nearest } from '../sites'
+import { runWarm } from '../warm'
+import { sharedClock } from '../../engine/clock'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -55,6 +57,18 @@ const cells = (f: (x: number, y: number) => number, box: [number, number, number
   const field: Field = (u, v) => { const c = Math.round(u * N), r = Math.round(v * N); return c < c0 || c > c1 || r < r0 || r > r1 ? 0 : f(c, r) }
   field.bounds = [c0, r0, c1, r1]
   return field
+}
+/**
+ * Warm-up slices (#781): each card's first draw used to build its algorithm in one task (the stipple's moon raster and
+ * twelve Lloyd iterations alone held a phone for ~400 ms). `prepare` runs the same work in slices of about `SLICE` ms;
+ * the result is the same either way, so a frame drawn without the warm-up (goldens, exports) is unchanged.
+ */
+const SLICE = 8
+const until = (ms: number) => { const end = performance.now() + ms; return () => performance.now() < end }
+/** Drive a stepper (`wfcSteps`, `dlaSteps`) for one slice; its result once it is done. */
+function drive<R>(it: Generator<void, R, void>, more: () => boolean): R | undefined {
+  do { const r = it.next(); if (r.done) return r.value } while (more())
+  return undefined
 }
 const easeOut = (x: number) => 1 - (1 - clamp(x)) ** 2
 const easeInOut = (x: number) => { const s = clamp(x); return s * s * (3 - 2 * s) }
@@ -129,9 +143,29 @@ const moonDensity = (x: number, y: number) => {
   return b < .04 ? 0 : b ** 2.1
 }
 const STIPPLES = 2400, LLOYD = 12
-let moon: ReturnType<typeof stipple> | undefined
+/** The density raster, sampled at pixel centres as `stipple` asks for it: filled a slice of rows at a time by `prepare`. */
+const moonRho = new Float64Array(M_SIZE * M_SIZE)
+let moonRows = 0
+const moonRaster = (more: () => boolean) => {
+  while (moonRows < M_SIZE) {
+    for (let x = 0, row = moonRows * M_SIZE; x < M_SIZE; x++) moonRho[row + x] = moonDensity(x + .5, moonRows + .5)
+    moonRows++
+    if (!more()) break
+  }
+  return moonRows >= M_SIZE
+}
+let moon: ReturnType<typeof stipple> | undefined, moonWarm = false
 /** Built on first draw: the density raster and the Lloyd iterations as they are asked for. */
-const moonStipple = () => (moon ??= stipple({ w: M_SIZE, h: M_SIZE, n: STIPPLES, seed: 9, iterations: LLOYD, density: moonDensity }))
+const moonStipple = () => (moon ??= (moonRaster(() => true), stipple({ w: M_SIZE, h: M_SIZE, n: STIPPLES, seed: 9, iterations: LLOYD, density: (x, y) => moonRho[(y - .5) * M_SIZE + (x - .5)] })))
+/** One warm-up slice of the moon: raster rows, then the stipple, then Lloyd pixels up to the held frame. */
+const warmMoon = (): boolean => {
+  const more = until(SLICE)
+  if (!moonRaster(more)) return true
+  if (!moon) { moonStipple(); return true }
+  while (moon.warm(LLOYD, 2048)) if (!more()) return true
+  moonWarm = true
+  return false
+}
 /** The unlit limb: a faint dotted arc at equal arc length, where the sun no longer reaches. */
 const DARK_LIMB: Pt[] = (() => {
   const pts: Pt[] = [], n = Math.round(2 * Math.PI * MOON.r / 3.2)
@@ -146,6 +180,7 @@ const posBuf = new Float32Array(STIPPLES * 2)
 export const algoStipple: WidgetPreset = {
   id: 'algo-stipple', name: 'Stipple', label: 'STIPPLE', ...tile,
   credit: { by: ['Adrian Secord'], title: 'Weighted Voronoi stippling (2002)', source: 'https://doi.org/10.1145/508530.508537', note: 'technique' },
+  prepare: () => (moonWarm ? undefined : runWarm(warmMoon)),
   layers: ctx => {
     const s = moonStipple(), p = ((ctx.t % ST_P) + ST_P) % ST_P
     let k: number, live = false
@@ -269,17 +304,40 @@ function strand(draw: string, i: number, j: number): Pt[] {
   }
 }
 const KN_P = 16, KN_RUN = 10, KN_HOLD = 5, KN_OFF = 12
-const solves = new Map<number, ReturnType<typeof wfc>>()
-const solve = (seed: number) => {
-  let r = solves.get(seed)
-  if (!r) { r = wfc({ w: KW, h: KH, tiles: KNOT, seed, border: 0 }); solves.set(seed, r); if (solves.size > 3) solves.delete(solves.keys().next().value!) }
-  return r
+const solves = new Map<number, WfcResult>()
+let solving: { seed: number; it: Generator<void, WfcResult, void> } | undefined
+const keep = (seed: number, r: WfcResult) => { solves.set(seed, r); if (solves.size > 3) solves.delete(solves.keys().next().value!); return r }
+const knotSpec = (seed: number) => ({ w: KW, h: KH, tiles: KNOT, seed, border: 0 })
+/** The knot for `seed`; finishes a solve a warm-up left part done. */
+const solve = (seed: number): WfcResult => {
+  const r = solves.get(seed)
+  if (r) return r
+  const it = solving?.seed === seed ? solving.it : wfcSteps(knotSpec(seed))
+  if (solving?.seed === seed) solving = undefined
+  return keep(seed, drive(it, () => true)!)
+}
+/** The seed the card shows at board time t. */
+const knotSeed = (t: number) => 1 + ((((Math.floor((t + KN_OFF) / KN_P)) % 64) + 64) % 64)
+/** One warm-up slice of the solve for `seed`; false once it is cached. */
+const warmKnot = (seed: number): boolean => {
+  if (solves.has(seed)) return false
+  if (solving?.seed !== seed) solving = { seed, it: wfcSteps(knotSpec(seed)) }
+  const r = drive(solving.it, until(SLICE))
+  if (!r) return true
+  solving = undefined
+  keep(seed, r)
+  return false
 }
 export const algoCollapse: WidgetPreset = {
   id: 'algo-collapse', name: 'Collapse', label: 'COLLAPSE', ...tile,
   credit: { by: ['Maxim Gumin'], title: 'WaveFunctionCollapse (2016)', source: 'https://github.com/mxgmn/WaveFunctionCollapse', note: 'the simple tiled model; backtracking as in Isaac Karth and Adam M. Smith (2017)' },
+  // the first frame's knot: the board clock is near 0 on load (seed 1, also the reduced-motion still), the next one too
+  prepare: () => {
+    const seeds = [...new Set([knotSeed(0), knotSeed(sharedClock().time())])].filter(s => !solves.has(s))
+    return seeds.length ? runWarm(() => { if (!warmKnot(seeds[0])) seeds.shift(); return seeds.length > 0 }) : undefined
+  },
   layers: ctx => {
-    const tt = ctx.t + KN_OFF, loop = Math.floor(tt / KN_P), p = tt - loop * KN_P, r = solve(1 + (((loop % 64) + 64) % 64))
+    const tt = ctx.t + KN_OFF, loop = Math.floor(tt / KN_P), p = tt - loop * KN_P, r = solve(knotSeed(ctx.t))
     const steps = r.observed.length
     // step = observations made so far; past the run it holds, then the last second dissolves back (reverse order)
     let step = p < KN_RUN ? Math.floor(steps * easeInOut(p / KN_RUN)) : steps
@@ -313,11 +371,20 @@ export const algoCollapse: WidgetPreset = {
 // grains that stuck in the last moment are red. The footer measures the fractal dimension from the cluster's
 // own mass–radius curve (≈ 1.71 in the plane).
 const AG_UNIT = 1, AG_W = 143, AG_H = 114, AG_ROW = 12
-let agg: ReturnType<typeof dla> | undefined
-const aggregate = () => (agg ??= dla({ w: AG_W, h: AG_H, n: 4000, seed: 12 }))
+let agg: Dla | undefined, growing: Generator<void, Dla, void> | undefined
+const aggSpec = { w: AG_W, h: AG_H, n: 4000, seed: 12 }
+const aggregate = () => (agg ??= drive(growing ?? dlaSteps(aggSpec), () => true)!)
+/** One warm-up slice of the growth; false once the cluster is built. */
+const warmAggregate = (): boolean => {
+  if (agg) return false
+  const r = drive(growing ??= dlaSteps(aggSpec), until(SLICE))
+  if (!r) return true
+  agg = r; growing = undefined
+  return false
+}
 const AG_P = 18, AG_GROW = 13, AG_OFF = 13.2
 /** Mass–radius fractal dimension: least-squares slope of log N against log Rg (radius of gyration) over the grown history. */
-function dimension(d: ReturnType<typeof dla>, k: number): number {
+function dimension(d: Dla, k: number): number {
   let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0
   for (let i = 60; i < k; i += 8) { const x = Math.log(d.gyration[i]), y = Math.log(i + 1); sx += x; sy += y; sxx += x * x; sxy += x * y; m++ }
   return m > 2 ? (m * sxy - sx * sy) / (m * sxx - sx * sx) : 0
@@ -325,6 +392,7 @@ function dimension(d: ReturnType<typeof dla>, k: number): number {
 export const algoAggregate: WidgetPreset = {
   id: 'algo-aggregate', name: 'Aggregate', label: 'AGGREGATE', ...tile,
   credit: DLA,
+  prepare: () => (agg ? undefined : runWarm(warmAggregate)),
   layers: ctx => {
     const d = aggregate(), tt = ctx.t + AG_OFF, p = ((tt % AG_P) + AG_P) % AG_P
     const grow = clamp(p / AG_GROW), fade = p > AG_P - .8 ? (p - AG_P + .8) / .8 : 0
