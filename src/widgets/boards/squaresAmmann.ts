@@ -16,6 +16,7 @@ import { dexp } from '../../engine/noise/dmath'
 import { NO_FORM, ROT45 } from '../../engine/squares/form'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, type WidgetPreset } from '../types'
+import { warmChain } from '../warm'
 import { cardCells, cite, footer, mod, pad, tile, type Pt } from './squaresKit'
 
 const ORIGIN: Pt = [0, 12], W = 144, H = 116, CX = W / 2, CY = H / 2
@@ -153,10 +154,23 @@ function fillAmmannCells(f: AbView) {
   }
 }
 
+/**
+ * The browser's warm-up before the first draw (#794): the tiles, then the loop's first step, each in a task of its own.
+ * The card page drew its first frame in one task that built both and sampled 13 k dots. The steps fill the same caches
+ * `layers()` reads, so a frame is the same with or without them; once the tiles and a step exist there is nothing to do.
+ */
+export function prepareAmmann() {
+  const steps: (() => boolean)[] = []
+  if (!tiles || !tileDist) steps.push(() => (abTileDist(abTiles()), false))
+  if (!stepCache.some(Boolean)) steps.push(() => (abStep(0), false))
+  return warmChain(steps)
+}
+
 const dots = (sites: Pt[], tone: Tone, value: number): Layer => ({ field: () => value, sites, size: 1, tone, shapeOf: () => 0 })
 export const sqAmmann: WidgetPreset = {
   id: 'sq-ammann', name: 'Ammann', label: 'AMMANN', ...tile,
   credit: { by: ['Robert Ammann', 'Frans Beenker', 'Nicolaas Govert de Bruijn'], title: 'Ammann–Beenker tiling, by de Bruijn’s multigrid', source: 'https://en.wikipedia.org/wiki/Ammann%E2%80%93Beenker_tiling', note: 'technique' },
+  prepare: prepareAmmann,
   layers: ctx => {
     const p = mod(ctx.t, LOOP) / LOOP, f = abView(p), at = (c: number, r: number) => f.code(r * W + c)
     // the squares, one layer: axis squares join, turned squares are π/4 cells, which never join
