@@ -190,7 +190,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
     resetFrames(); resetCity(); resetCrossing(); resetXray()
     const clean = !framesRain.localState?.() && !framesCity.localState?.() && !framesCrossing.localState?.() && !xrayBelt.localState?.()
     xrayInput({ t: 1, data: {}, grid: xrayBelt.grid })
-    const hold = xrayInput({ t: 10, data: {}, grid: xrayBelt.grid, pointers: [{ id: 1, x: 70, y: 60, vx: 0, vy: 0, down: true, up: false, inside: true, tDown: 9.95, tUp: 0 }] })
+    const hold = xrayInput({ t: 10, data: {}, grid: xrayBelt.grid, pointers: [{ id: 1, x: 70, y: 60, vx: 0, vy: 0, pressure: 1, down: true, up: false, inside: true, tDown: 9.95, tUp: 0 }] })
     const noRewind = Math.abs(hold.s - 9.95) < 0.01 && !hold.running
     resetXray()
     xrayInput({ t: 1, data: { belt: 1 }, grid: xrayBelt.grid, focus: 'belt' })
