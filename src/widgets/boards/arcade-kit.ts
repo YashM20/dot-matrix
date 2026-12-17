@@ -13,8 +13,13 @@
  *   takes one step per move. A `press` game needs time: a press starts it (or resumes it) and waits, and a card that
  *   declares `playing` (WidgetPreset) gets the host's clock back for that game, its frames marked `ctx.playing` (#495).
  *   A still never moves a timed game on, since describe() samples every card as a reduced-motion still too.
- * - State lives where the input is, so these cards refuse the sampling worker (as the physics board does).
+ * - Threads: a game lives on the main thread with the input. The attract loop is a pure function of `t`, so the
+ *   sampling worker draws it while nobody plays and no best is stored (the worker can't read the best, it draws 0):
+ *   a card's `localState` asks `local()` and keeps every other frame here (#707, as CREST does since #781). A press
+ *   reaches the main thread first: hover, a press or focus engages the card, and a card page's held key draws its
+ *   next frame here.
  */
+import { sharedClock } from '../../engine/clock'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { DT, type MiniGame, type MiniInput, type MiniState } from '../../game/mini/types'
@@ -23,7 +28,9 @@ import { TILE, layer, layoutFor, pureDraw, type WidgetContext } from '../types'
 
 export const T = layoutFor(TILE)
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
-const mainThread = () => { if (IN_WORKER) throw new Error('arcade cards keep their game state on the main thread') }
+/** How far (s) this thread's attract demo stays behind the board clock while the worker draws: a card taking turns
+ *  draws up to a frame late, and a demo ahead of its frame would start the loop over. */
+const DEMO_LAG = .1
 
 // ── best scores on this device ──────────────────────────────────────────────────────────────────────────
 const BEST_KEY = 'dot480:games', MAX_SCORE = 99999
@@ -78,6 +85,12 @@ export interface Session<S> {
   reset(): void
   /** A game is under way (not the attract loop, paused or over): what a card's `playing` reports to the host. */
   playing(): boolean
+  /**
+   * The card's frames must be drawn on the main thread (a card's `localState`): anything but the attract loop, or a
+   * stored best the worker can't read. While it says no, the worker draws, and this keeps the attract demo up with
+   * the board clock (a few steps a frame, no drawing), so the first frame drawn here again doesn't replay a whole loop.
+   */
+  local(): boolean
 }
 
 export function session<S extends MiniState>(game: MiniGame<S>, o: SessionOptions): Session<S> {
@@ -120,10 +133,17 @@ export function session<S extends MiniState>(game: MiniGame<S>, o: SessionOption
   return {
     playing: () => mode === 'play',
     reset() { mode = 'attract'; s = undefined; demo = undefined; games = 0; held = false; lastDown = -Infinity; lastSide = undefined; pending = [] },
+    local() {
+      if (mode !== 'attract' || bestOf(game.id) > 0) return true
+      const now = sharedClock().time() - DEMO_LAG
+      if (now > 0) attractAt(now)
+      return false
+    },
     frame(ctx) {
-      mainThread()
       // a still: reduced motion with no clock (t = 0). A reduced-motion frame the host clocks for a game is not one
       const t = ctx.t, still = !!ctx.reducedMotion && !ctx.playing
+      // the sampling worker only gets the frames `local()` lets go: the attract loop, best 0. It reads no input
+      if (IN_WORKER) return view(attractAt(still ? o.still : t), 'attract')
       // a pure draw (#565: describe(), an export, X-ray) shows the game as it stands and reads no input
       if (pureDraw(ctx)) return mode === 'attract' || !s ? view(attractAt(still ? o.still : t), 'attract') : view(s, mode)
       const ins = read(ctx, still), turnBased = o.kind === 'side'

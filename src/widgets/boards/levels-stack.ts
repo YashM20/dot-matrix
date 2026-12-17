@@ -8,7 +8,8 @@
  * an attract loop (the autopilot from seed `SEED`, a pure function of t) until the first press, presses timed to the
  * step, a pause when the clock jumps, reduced motion as a still until a press starts a game (`playing`, #495), and a
  * pure draw (#565) that draws the game as it stands. Keys: the card is one button (Space or Enter when it has focus);
- * the card page adds Space, Up and W. The game state lives on the main thread with the input.
+ * the card page adds Space, Up and W. The game state lives on the main thread with the input; the sampling worker
+ * draws the attract loop while nobody plays (`localState`, #707).
  */
 import type { Field, Layer } from '../../engine/types'
 import { hash01 } from '../../engine/math'
@@ -132,4 +133,5 @@ export const lvStack: WidgetPreset = {
   keys: { Space: KEY, ArrowUp: KEY, KeyW: KEY },
   layers: frame,
   playing: () => stackSession.playing(),
+  localState: () => stackSession.local(),
 }
