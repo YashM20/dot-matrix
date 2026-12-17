@@ -10,7 +10,8 @@ import '../essay/essay.css'
 import './blog.css'
 import { builtHero, builtTopPainted, onBuiltTheme, preloadBody } from './painted'
 
-// THEME pressed before React is here: its panel loads now, and the bar shows it (src/site/bar/BarTheme.tsx)
-onBuiltTheme(() => { import('../site/bar/ThemePanel').catch(() => {}) }) // a failed load is asked for again by the bar
+// THEME pressed before React is here: its panel loads now, and the bar shows it (src/site/bar/BarTheme.tsx). Through the
+// legal pages' module, which brings React along: asked for alone, the panel splits React out of every page's chunks
+onBuiltTheme(() => { import('../legal/theme-root').catch(() => {}) }) // a failed load is asked for again by the bar
 const hero = builtHero() // read before React takes the built top's place
 void builtTopPainted().then(() => { preloadBody(); return import('./app') }).then(app => app.start(hero))
