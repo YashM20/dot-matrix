@@ -13,6 +13,8 @@
  *    ALL doesn't wait for a card that only mounts on a frame; #707: it doesn't run at all, ALL swaps in at its scroll;
  *  - #691: ALL's page count rides in its entry too: SHOW MORE writes it at once, a card opened from ALL leaves it in
  *    ALL's entry (and the card's entry doesn't carry it), and Back reads it.
+ *  - #804: a touch before a hold's first frame gets that first step (a card opened on a slow phone is at the top), then
+ *    ends the hold;
  *  - #772: leaving the page (`pagehide`) writes the entry only when its scroll is out of date: a `replaceState` as the
  *    page goes into the back/forward cache gets it evicted.
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
@@ -231,6 +233,21 @@ export async function historyChecks(assert: Assert) {
     history.go(-(entryOrigin()?.hops ?? 1)); b.advance(120)
     assert('history: Back to ALL reads its page count, filters and scroll', entryPages() === 3 && location.search === '?tag=game' && b.page.y === 2400,
       `pages ${entryPages()}, ${location.search}, scrollY ${b.page.y}`)
+    b.advance(1200)
+
+    // a second touch before the card page's first frame (a slow phone still drawing it) ends the hold, but not before the
+    // page is at the top; ALL's entry still keeps its scroll, and a touch later on ends the hold and moves nothing (#804)
+    b.reset('https://x/')
+    b.page.height = 6000; b.scroll(2400); b.advance(200)
+    push('/widget/timer/', { from: 'all', hops: 1 }); toTop()
+    b.page.height = 3000
+    b.fire('touchstart')
+    const touched = b.page.y
+    b.advance(200)
+    history.back(); b.page.height = 6000; b.advance(120)
+    const home = b.page.y
+    b.page.y = 2000; b.fire('touchstart')
+    assert('history: a card opens at the top even when a second touch lands before its first frame (#804)', touched === 0 && home === 2400 && b.page.y === 2000, `scrollY ${touched} after the touch, ${home} back on ALL, ${b.page.y} after a later touch`)
     b.advance(1200)
 
     // #724: a category page far down; a card opens from it (its origin names the category), then NEXT; the back pill

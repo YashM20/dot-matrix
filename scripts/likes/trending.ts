@@ -6,7 +6,8 @@
  *  - the read sums the last 7 UTC days, keeps cards with at least 3 likes, at most 4, most liked first (ties by uid),
  *    current widgets only;
  *  - the route answers `{ t: [uid] }`, cached 10 minutes at the CDN with stale-while-revalidate, refuses a query or a
- *    write before the store, and is a 404 with likes off.
+ *    write before the store, and is a 404 with likes off;
+ *  - the build's own server (scripts/site/serve.ts) answers it too, so Lighthouse sees no console error (#804).
  *
  *   pnpm exec tsx scripts/likes/trending.ts     (also part of `pnpm verify`)
  */
@@ -14,6 +15,7 @@ import { K, TREND_KEEP_DAYS } from '../../api/_lib/ledger'
 import { topTrending, TREND_MIN, TREND_TOP } from '../../api/_lib/trending'
 import { EXAMPLES } from '../../src/components/dwitter/examples'
 import { checker, type Assert } from '../lib/check'
+import { READS } from '../site/serve'
 import { Browser, call, jsonOf, T0, world, type World } from './harness'
 
 const DAY0 = Math.floor(T0 / 864e5)
@@ -97,6 +99,7 @@ export async function trendingChecks(assert: Assert) {
     const w = world()
     const r = await call(w, 'trending'), body = await jsonOf(r), cc = r.headers.get('cache-control') ?? ''
     assert('trending: the route answers { t: [] } with nothing liked, cached 10 minutes at the CDN with stale-while-revalidate, no cookie', r.status === 200 && Array.isArray(body.t) && !(body.t as unknown[]).length && /s-maxage=600/.test(cc) && /stale-while-revalidate/.test(cc) && !r.headers.get('set-cookie'), cc)
+    assert('trending: the server Lighthouse audits a build on answers the read as the route does with nothing liked (#804)', READS['/api/likes/trending'] === JSON.stringify({ t: body.t }), READS['/api/likes/trending'])
     const before = w.store.calls
     const bad = [await call(w, 'trending', { path: '/api/likes/trending?x=1' }), await call(w, 'trending', { method: 'POST', body: {} })]
     assert('trending: a query string or a write is refused before the store', bad.every(x => x.status >= 400) && w.store.calls === before, bad.map(x => x.status).join(','))

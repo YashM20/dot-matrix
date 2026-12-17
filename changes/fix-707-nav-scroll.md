@@ -1,2 +1,0 @@
-visitor: Going back from a card to ALL shows ALL right away, and a board, category or ALL you open from far down a page starts at the top.
-engineering: Back to ALL or a category swaps in place with no view transition, and a card page's MATRIX, category and next board links, and board, category and ALL picks from the command layer, start the new place at the top; Node checks in scripts/verify/history.ts and the nav probe's top and back-time parts (#707, PR #743).

@@ -15,6 +15,37 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.23', date: '2026-12-16', title: 'Sixteen new cards and faster pages',
+    summary: 'Sixteen new cards to play with and watch, among them a typewriter, two games and a koi pond that follows your hand. Boards sit in seven categories, pages show their words sooner on a phone, and an AI app can draw cards through Matrix.',
+    changes: [
+      { kind: 'new', text: 'DESK has three more machines: an adding machine that prints your sums on a paper tape, a label maker that punches words into red tape, and a typewriter whose bell rings at the end of each line. On their own pages your keyboard works them too.' },
+      { kind: 'new', text: 'LEVELS has two new games you play right on the card. STACK drops a red row onto a tower, and LANDER sets a lander down on a crater plain, one tap per burn.' },
+      { kind: 'new', text: 'POND has three pixel-art cards. One is a waterfall that loops in 8 frames, after a tutorial by solutionb. Two copy “Koi Beneath the Maple” by @BeyondTheBoxCN pixel for pixel, in full colour and in greys with red koi, and the three koi swim.' },
+      { kind: 'new', text: 'HAND POND on MIRROR is a koi pond that follows your hand on camera, and a clap on the mic splashes it. Both start only when you tap them, and video and sound stay on your device.' },
+      { kind: 'new', text: 'FACES has two new faces. GRUMP side-eyes you and turns away in a huff when you tap it, then peeks back. BOBBLE cocks its head to follow you and wobbles on its spring.' },
+      { kind: 'new', text: 'COMPONENTS has three new parts: a range slider with two thumbs, a select menu that opens a list of units, and a date picker with a month grid.' },
+      { kind: 'new', text: 'CHARTS has a Sankey chart of a home’s energy for a month. Each flow is a solid band of dots with pulses running along it, and pointing at a node lights its path.' },
+      { kind: 'new', text: 'MICRO MOTION has a voice note card. Its play icon is made of dots, and each dot flies to its own place in pause, then in replay.' },
+      { kind: 'new', text: 'Boards sit in seven categories (UI KIT, DASHBOARDS, DEVICES, LIVE, PLAY, ART and LAB), each with its own page that shows its cards grouped by board.' },
+      { kind: 'new', text: 'The week’s most liked cards carry a TRENDING tag beside NEW and UPDATED, and the TAG filter on ALL can show just those.' },
+      { kind: 'new', text: 'Add https://matrix.reactopia.me/mcp to Claude, ChatGPT, Cursor or VS Code, and the AI can draw, score and fix dot cards. A new guide, Matrix in your AI app, walks through the setup.' },
+      { kind: 'new', text: 'Two more posts on the blog. One explains where the live cards get their numbers, and the other how a card page on a phone went from 4.91 s to 0.91 s in Lighthouse. The blog now lists its posts in four groups.' },
+      { kind: 'new', text: 'Every card you can play with has a Try line on its page that says what to tap, drag or type. 165 cards say how they’re made, and a Read link leads to a post or a part of the essay that explains the card or its board.' },
+      { kind: 'improved', text: 'On a phone, the home page, boards and card pages show their words before the cards have loaded. In our Lighthouse test most boards and card pages get there in about 0.9 s.' },
+      { kind: 'improved', text: 'Cards open faster: resting the pointer on a card, or touching it, starts loading its page before you tap. Coming back from another site brings Matrix back at once, at the same scroll.' },
+      { kind: 'improved', text: 'ALL opens in a new order every day, and a SHOW MORE button under the first page of cards keeps the footer in reach.' },
+      { kind: 'improved', text: 'Going back from a card to ALL puts you where you were, with the same filters, the same pages open and the same scroll, even after you step through cards with NEXT.' },
+      { kind: 'improved', text: 'Search, help, THEME, DISPLAY and the card menus show up much sooner after a click. Search results sit under Boards, Pages, Actions and Cards, and the top bar has clearer icons for search and help.' },
+      { kind: 'improved', text: 'POND opens on a phone without freezing the page. SUMMER CROSSING, KINTSUGI and LIFT keep up on slower devices, and the GPU cards draw a coarser picture where graphics are slow, so they no longer lock up the page.' },
+      { kind: 'improved', text: 'Wallpapers come on a plain background without the card’s label, and DOT GRID and LABEL bring them back. Drag the card to move it, pinch or use the slider to resize it, and press CENTRE to put it back.' },
+      { kind: 'improved', text: 'The last card on WATCH FACES starts on the moon and steps through all eight faces until you tap it. STEPS, ON AIR and ASCII no longer print their name twice.' },
+      { kind: 'improved', text: 'Scrollbars across the site are thin and quiet, and on a first visit the analytics question waits for your first tap, key press or scroll.' },
+      { kind: 'fixed', text: 'At night the koi pond shows the moon as a small round reflection, in place of a long dotted line down the water. On GALTON, a bin’s count shows in full over a tall pile.' },
+      { kind: 'fixed', text: 'Dashboard gauges follow a touchpad drag without flickering back a dot. Hover glows on dials, some COMPONENTS cards and the watch face switcher stay round their control.' },
+      { kind: 'fixed', text: 'The like button no longer pushes the rest of a card page down as it loads, and the privacy and terms pages stay still too. Escape closes DISPLAY the moment it opens.' },
+    ],
+  },
+  {
     version: '0.22', date: '2026-12-09', title: 'Seven new cards, board intros and two posts',
     summary: 'Seven new cards to play with and watch, among them a dot-matrix printer on a new DESK board, a short intro on every board, two new posts on the blog, and menus and themes that answer faster.',
     changes: [

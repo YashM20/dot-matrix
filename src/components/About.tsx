@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import { Changelog } from './Changelog'
 import { useFlag } from '../site/useFlag'
-import { useBlurbs } from './useBlurbs'
+import { conceptCredit } from '../widgets/blurbs'
 import { ConceptCredit } from './ConceptCredit'
 import { BoardTitle } from './DotName'
 import { useAboutAnchors } from './aboutAnchors'
@@ -24,7 +24,7 @@ export function About(props: { onGo?: (href: string) => void }) {
 }
 
 function AboutPage({ onGo }: { onGo?: (href: string) => void }) {
-  const make = useFlag('make'), lab = useFlag('lab'), ambient = useFlag('ambient'), credit = useBlurbs()?.conceptCredit
+  const make = useFlag('make'), lab = useFlag('lab'), ambient = useFlag('ambient')
   useAboutAnchors()
   // touch screens fold the key tables away (#41, X3): ABOUT opens on what this is, the essay and the changelog
   const [coarse] = useState(() => matchMedia('(pointer: coarse)').matches)
@@ -38,7 +38,8 @@ function AboutPage({ onGo }: { onGo?: (href: string) => void }) {
       <AboutBoards onGo={onGo} />
       <div className="about-credits" id="credits">
         <h3>CREDITS</h3>
-        {credit && <ConceptCredit credit={credit} full />}
+        {/* its words come with this page: from a later chunk they pushed the key tables down (CLS 0.024, #804) */}
+        <ConceptCredit credit={conceptCredit} full />
         <p className="concept-credit">Cards built on someone else's work name it on their own page. The full list is in <a href="https://github.com/YashM20/dot-matrix/blob/main/docs/CREDITS.md" target="_blank" rel="noopener">CREDITS.md</a>.</p>
       </div>
       {coarse ? <details className="more about-fold" open={location.hash === '#shortcuts' || undefined}><summary><span>For keyboards and links</span></summary>{keys}</details> : keys}
