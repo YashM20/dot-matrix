@@ -110,6 +110,8 @@ export interface DotCanvasProps {
   onDraw?: (text?: (string | undefined)[]) => void
 }
 const CANVAS_THRESHOLD = 2000
+/** A static card with more visible dots than this takes its entrance frames from the sample worker (#794). */
+const WORKER_ENTER_DOTS = 4000
 const MAX_BACKING_SCALE = 3
 const CHANGE_MS = 360
 const EXIT_MS = 220
@@ -488,10 +490,11 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     draw(canvas, applyTransient(shownRef.current, clock.time()))
     // a board card's entrance takes turns like a live card (#312): cards entering together redraw on alternate frames
     const order = transient === 'enter' ? boardOrder : undefined
-    // its entrance frames come from the sample worker, rasterized, as a live card's do (#794): redrawing every dot here
-    // at 30 fps held the main thread ~20 ms a frame on a phone-sized category page. The last frame (p = 1) is the
-    // static frame drawn here, so the card ends on the same pixels.
-    const remote = transient === 'enter' && !webgl && layers ? remoteSampler(layers, (buf, _t, bitmap) => { if (transientRef.current?.kind === 'enter') drawBuffer(canvas, buf, raw, bitmap); else bitmap?.close() }) : null
+    // a heavy card's entrance frames come from the sample worker, rasterized, as a live card's do (#794): redrawing its
+    // ~6000 dots here at 30 fps held the main thread ~20 ms a frame on a phone-sized category page. A light card keeps
+    // this thread, so a page of light cards (home, ALL) doesn't start the worker before its first paint. The last frame
+    // (p = 1) is the static frame drawn here, so the card ends on the same pixels.
+    const remote = transient === 'enter' && !webgl && layers && visible > WORKER_ENTER_DOTS ? remoteSampler(layers, (buf, _t, bitmap) => { if (transientRef.current?.kind === 'enter') drawBuffer(canvas, buf, raw, bitmap); else bitmap?.close() }) : null
     const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap } = style
     const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, s = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
     const onFrame = (t: number) => {
