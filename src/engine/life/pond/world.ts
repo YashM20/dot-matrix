@@ -32,38 +32,92 @@ const HEAL = 6
 /** The bank's stones fade out over this many cells past the shore (#246), so the card's edge is quiet. */
 const BANK_FADE = 14
 
-export function createKoiPond(spec: KoiPondSpec): KoiPond {
-  const { tiles, seed } = spec, K = spec.koi.length, lay = pondLayout(K, tiles), dt = POND_DT
+/** The scene's bakes before its world (`koiPondSteps`): the water and its ripple, the koi's bodies, spines and markings, the bank and the shore. */
+interface PondParts {
+  lay: ReturnType<typeof pondLayout>; water: Uint8Array; ripple: ReturnType<typeof createRipple>; bodies: BodySpec[]
+  chains: ReturnType<typeof createChain>[]; markings: Uint8Array[]; bank: Int16Array; shore: Int16Array
+}
+/** A koi scene built in slices: `step(rows)` advances it and returns true while work remains; `result()` once it is done. */
+export interface KoiPondSteps { step(rows?: number): boolean; result(): KoiPond | null }
+/**
+ * `createKoiPond` in slices (#781), so a card's warm-up can build the scene over several tasks: the water and its
+ * ripple, the spines, one koi's markings, up to `rows` tile rows of the bank or of the shore (default 8), then the
+ * world. The same bakes in the same order as the one-shot build, so the scene is the same bit for bit
+ * (scripts/verify/workshop-first-draw.ts checks it).
+ */
+export function koiPondSteps(spec: KoiPondSpec): KoiPondSteps {
+  const { tiles, seed } = spec, K = spec.koi.length, n = tiles.cols * tiles.rows
   const tileX = (tx: number) => tiles.ox + tiles.pitch * tx + 1.5, tileY = (ty: number) => tiles.oy + tiles.pitch * ty + 1.5
-  const water = new Uint8Array(tiles.cols * tiles.rows)
-  for (let ty = 0; ty < tiles.rows; ty++) for (let tx = 0; tx < tiles.cols; tx++) water[ty * tiles.cols + tx] = spec.sdf(tileX(tx), tileY(ty)) < 0 ? 1 : 0
-  const ripple = createRipple({ w: tiles.cols, h: tiles.rows, damp: .984, mask: water }, lay.RIP)
-  const bodies: BodySpec[] = spec.koi.map(k => ({ length: k.length, halfWidth: KOI_HALF_WIDTH, fins: true, tail: true }))
-  const chains = spec.koi.map((k, i) => createChain(NODES, k.length / (NODES - 1), BEND, lay.SPINE + SPS * i))
-  const markings = spec.koi.map((k, i) => koiPattern(k.kind, (ihash(seed, i, 77) & 0xffff)))
-  const start = Math.round(spec.lead / dt), len = Math.round(spec.period / dt)
-  const feeds = (spec.feeds ?? []).map(([sec, x, y, count]) => ({ at: Math.round(sec / dt), x, y, count }))
-  const kisses = (spec.kisses ?? []).map(([sec, koi]) => ({ at: Math.round(sec / dt), koi }))
-  const dives = spec.koi.map((_, i) => { const every = Math.round((8 + 12 * (ihash(seed, i, 31) / 4294967296)) / dt); return { every, off: Math.floor((ihash(seed, i, 32) / 4294967296) * every) } })
-  // the bank, baked once: voronoi stones with grout, density from fBm, fading away from the water
-  const bank = new Int16Array(tiles.cols * tiles.rows).fill(-1)
-  for (let ty = 0; ty < tiles.rows; ty++) for (let tx = 0; tx < tiles.cols; tx++) {
+  let P: PondParts | null = null, stage = 0, y = 0, out: KoiPond | null = null
+  const step = (rows = 8): boolean => {
+    if (out) return false
+    if (!P) {
+      const lay = pondLayout(K, tiles), water = new Uint8Array(n)
+      for (let ty = 0; ty < tiles.rows; ty++) for (let tx = 0; tx < tiles.cols; tx++) water[ty * tiles.cols + tx] = spec.sdf(tileX(tx), tileY(ty)) < 0 ? 1 : 0
+      const ripple = createRipple({ w: tiles.cols, h: tiles.rows, damp: .984, mask: water }, lay.RIP)
+      P = { lay, water, ripple, bodies: [], chains: [], markings: [], bank: new Int16Array(n).fill(-1), shore: new Int16Array(n).fill(-1) }
+      return true
+    }
+    if (stage === 0) {
+      P.bodies = spec.koi.map(k => ({ length: k.length, halfWidth: KOI_HALF_WIDTH, fins: true, tail: true }))
+      P.chains = spec.koi.map((k, i) => createChain(NODES, k.length / (NODES - 1), BEND, P!.lay.SPINE + SPS * i))
+      stage = 1
+      return true
+    }
+    if (stage === 1) {
+      const i = P.markings.length
+      if (i < K) { P.markings.push(koiPattern(spec.koi[i].kind, (ihash(seed, i, 77) & 0xffff))); return true }
+      stage = 2
+    }
+    if (stage === 2 || stage === 3) {
+      const to = Math.min(tiles.rows, y + Math.max(1, rows))
+      for (let ty = y; ty < to; ty++) (stage === 2 ? bankRow : shoreRow)(spec, P, ty, tileX, tileY)
+      y = to
+      if (y >= tiles.rows) { stage++; y = 0 }
+      return true
+    }
+    out = pondFrom(spec, P)
+    return false
+  }
+  return { step, result: () => out }
+}
+
+export function createKoiPond(spec: KoiPondSpec): KoiPond {
+  const s = koiPondSteps(spec)
+  while (s.step(Infinity)) { /* every bake, in order */ }
+  return s.result()!
+}
+
+/** Tile row ty of the bank: voronoi stones with grout, density from fBm, fading away from the water. */
+function bankRow(spec: KoiPondSpec, P: PondParts, ty: number, tileX: (tx: number) => number, tileY: (ty: number) => number): void {
+  const { tiles, seed } = spec
+  for (let tx = 0; tx < tiles.cols; tx++) {
     const i = ty * tiles.cols + tx
-    if (water[i]) continue
+    if (P.water[i]) continue
     const x = tileX(tx), y = tileY(ty), vo = voronoi2(x / 7, y / 7, seed, 'l2')
     if (vo.f2 - vo.f1 < .08) continue
     // the stones fade out toward the card's edge (#246): full at the shore, gone 16 cells out (the corners)
     const fade = Math.max(0, Math.min(1, 1 - (spec.sdf(x, y) - 2) / BANK_FADE))
-    bank[i] = rampGlyph(RAMP3, fade * (.2 + .3 * (fbm2(x / 9, y / 9, 3, seed) * .5 + .5) + .3 * (1 - Math.min(1, vo.f1 * 1.4)))).index
+    P.bank[i] = rampGlyph(RAMP3, fade * (.2 + .3 * (fbm2(x / 9, y / 9, 3, seed) * .5 + .5) + .3 * (1 - Math.min(1, vo.f1 * 1.4)))).index
   }
-
-  // the shore, baked once: water tiles next to the bank draw a line along it (the pond's rim)
-  const shore = new Int16Array(tiles.cols * tiles.rows).fill(-1)
-  for (let ty = 0; ty < tiles.rows; ty++) for (let tx = 0; tx < tiles.cols; tx++) {
+}
+/** Tile row ty of the shore: water tiles next to the bank draw a line along it (the pond's rim). */
+function shoreRow(spec: KoiPondSpec, P: PondParts, ty: number, tileX: (tx: number) => number, tileY: (ty: number) => number): void {
+  const { tiles } = spec
+  for (let tx = 0; tx < tiles.cols; tx++) {
     const i = ty * tiles.cols + tx, x = tileX(tx), y = tileY(ty), d = spec.sdf(x, y)
-    if (!water[i] || d < -3.2) continue
-    shore[i] = edgeOfGradient(EDGE3, spec.sdf(x + 1, y) - spec.sdf(x - 1, y), spec.sdf(x, y + 1) - spec.sdf(x, y - 1)).index
+    if (!P.water[i] || d < -3.2) continue
+    P.shore[i] = edgeOfGradient(EDGE3, spec.sdf(x + 1, y) - spec.sdf(x - 1, y), spec.sdf(x, y + 1) - spec.sdf(x, y - 1)).index
   }
+}
+
+/** The scene's world on its baked parts: the step, the blend and the heal (the closures share the parts). */
+function pondFrom(spec: KoiPondSpec, P: PondParts): KoiPond {
+  const { tiles, seed } = spec, K = spec.koi.length, dt = POND_DT, { lay, water, ripple, bodies, chains, markings, bank, shore } = P
+  const start = Math.round(spec.lead / dt), len = Math.round(spec.period / dt)
+  const feeds = (spec.feeds ?? []).map(([sec, x, y, count]) => ({ at: Math.round(sec / dt), x, y, count }))
+  const kisses = (spec.kisses ?? []).map(([sec, koi]) => ({ at: Math.round(sec / dt), koi }))
+  const dives = spec.koi.map((_, i) => { const every = Math.round((8 + 12 * (ihash(seed, i, 31) / 4294967296)) / dt); return { every, off: Math.floor((ihash(seed, i, 32) / 4294967296) * every) } })
 
   // scratch (outside the state: the World contract)
   const foamTmp = new Float32Array(lay.fw * lay.fh)

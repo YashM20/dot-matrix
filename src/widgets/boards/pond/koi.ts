@@ -10,7 +10,7 @@
  * fry hatch every 10 days of visits and grow by von Bertalanffy); day 0, age 0 is the canonical pond the goldens pin.
  */
 import { ELIAS_WATER } from '../../creditSources'
-import { createKoiPond, createTileRaster, drawKoiPond, KOI_TYPE_TILES, koiView, pelletViews, pondGlobals, tileLayers, type KoiDrawOpts, type KoiPond, type KoiPondSpec, type TileGrid } from '../../../engine/life'
+import { createKoiPond, createTileRaster, koiPondSteps, warmKoiTiles, drawKoiPond, KOI_TYPE_TILES, koiView, pelletViews, pondGlobals, tileLayers, type KoiDrawOpts, type KoiPond, type KoiPondSpec, type KoiPondSteps, type TileGrid } from '../../../engine/life'
 import { sceneLight } from '../../../engine/light/input'
 import { dexp, ihash } from '../../../engine/noise/dmath'
 import { noise2 } from '../../../engine/noise/gradient'
@@ -23,7 +23,8 @@ import { dot480 } from '../../../engine/theme/tokens'
 import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../../types'
 import { OUTLINE, at, clock, labelSwitch, marching, ui } from '../../dot-controls'
 import { caption, frameOf, hourNow, labelLine, mainThread, surfaceFocus, T, tile, touch } from './shared'
-import { warmSim } from '../../warm'
+import { blueNoiseReady, stepBlueNoise } from '../../../engine/halftone/mask'
+import { warmSim, warmSlices, type WarmRunner } from '../../warm'
 
 /** Tiles: 36 × 33 at pitch 4 from card row 11 (a glyph is 3 dots + a 1-cell gutter). The ripple grid is the tile grid. */
 export const KOI_TILES: TileGrid = { cols: 36, rows: 33, pitch: 4, ox: 0, oy: 11 }
@@ -85,11 +86,53 @@ export const currentKoi = (): KoiPond => (lastPond ??= getCanonical())
 let current: { key: string; pond: KoiPond } | undefined
 /** The koi pond for (day, age): the canonical one for day 0 without fry; otherwise one world per (day, fry lengths), the last kept. */
 export function koiFor(day: number, age: number): KoiPond {
-  const key = `${day}|${fryLengths(age).join(',')}`
+  const key = keyOf(day, age)
   // the canonical pond is always kept (benches and thumbnails read it) next to the last other one
   if (key === '0|') return (lastPond = getCanonical())
   if (key !== current?.key) current = { key, pond: createKoiPond(koiSpecFor(day, age)) }
   return (lastPond = current.pond)
+}
+const keyOf = (day: number, age: number) => `${day}|${fryLengths(age).join(',')}`
+/** The pond for (day, age) if it is built (builds nothing). */
+function peekKoi(day: number, age: number): KoiPond | undefined {
+  const key = keyOf(day, age)
+  return key === '0|' ? canonical : current?.key === key ? current.pond : undefined
+}
+let building: { key: string; run: KoiPondSteps } | null = null
+/** Ponds whose koi the warm-up has splatted once. */
+const splatted = new WeakSet<KoiPond>()
+/** One slice of building the pond for (day, age), the scene `koiFor` would build in one go; true while slices remain. */
+function buildKoi(day: number, age: number): boolean {
+  if (peekKoi(day, age)) return false
+  const key = keyOf(day, age)
+  if (building?.key !== key) building = { key, run: koiPondSteps(key === '0|' ? KOI_SPEC : koiSpecFor(day, age)) }
+  if (building.run.step()) return true
+  const pond = building.run.result()!
+  building = null
+  if (key === '0|') canonical = pond
+  else current = { key, pond }
+  return false
+}
+/**
+ * The first draw's warm-up (#781), a few ms a task: build the scene (about 150 ms in one go on a phone), run the world
+ * to the loop start (4 steps a slice, at most 6 slices a task), the blue-noise table the water's twinkle reads, then one
+ * splat of each koi (its code runs warm in the first frame).
+ */
+function prepareKoi(data: Record<string, number>): WarmRunner | undefined {
+  const day = data.day ?? 0, age = data.age ?? 0, built = peekKoi(day, age)
+  let sim = built ? warmSim(built.world.sim, 4) : null, koi = 0
+  if (built && !sim && blueNoiseReady() && splatted.has(built)) return undefined
+  return warmSlices(() => {
+    if (buildKoi(day, age)) return true
+    const pond = peekKoi(day, age)!
+    if (sim === null) sim = warmSim(pond.world.sim, 4) ?? undefined
+    if (sim?.step()) return true
+    sim = undefined
+    if (stepBlueNoise(240)) return true
+    if (koi < pond.spec.koi.length && !splatted.has(pond)) { warmKoiTiles(pond, worldAt(pond.world, 0, undefined, true), koi++); return true }
+    splatted.add(pond)
+    return false
+  }, 4, 6)
 }
 let rasterCache: ReturnType<typeof createTileRaster> | undefined
 const getRaster = () => (rasterCache ??= createTileRaster(KOI_SPEC.card, KOI_TILES))
@@ -147,7 +190,7 @@ export const pondKoi: WidgetPreset = {
     ...touch('koi', 'Feed the koi'),
     { key: 'glyphs', kind: 'segmented', options: 2, optionLabels: ['Dots', 'Type'], box: SWITCH.box, label: 'Glyph style' },
   ],
-  prepare: data => warmSim(koiFor(data.day ?? 0, data.age ?? 0).world.sim, 24),
+  prepare: prepareKoi,
   layers: ctx => {
     mainThread()
     const pond = koiFor(ctx.data.day ?? 0, ctx.data.age ?? 0)

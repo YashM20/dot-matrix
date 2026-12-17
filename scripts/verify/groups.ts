@@ -310,6 +310,8 @@ export const groups: Group[] = [
   { name: 'pond-first-draw', ms: 2000, run: async a => (await import('./pond-first-draw')).pondFirstDrawChecks(a) },
   // slow-board first-draw: reduced-motion re-prepare hold, revealBuffer, narrowForm worker, blue-noise slices (#781)
   { name: 'board-first-draw', ms: 3000, run: async a => (await import('./board-first-draw')).boardFirstDrawChecks(a) },
+  // workshop first-draw: sliced AO, fracture, Reiter and DLA bakes ≡ one-shot; warmed workshop cards match goldens (#781)
+  { name: 'workshop-first-draw', ms: 3000, run: async a => (await import('./workshop-first-draw')).workshopFirstDrawChecks(a) },
   // verify group selection (#561): a card change runs its groups and skips unrelated ones, package.json runs all
   { name: 'select', ms: 6000, run: async a => (await import('./select-check')).selectChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure

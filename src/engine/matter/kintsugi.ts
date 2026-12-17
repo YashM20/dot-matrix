@@ -98,48 +98,48 @@ function nearestFree(o: FractureOptions, x: number, y: number): number {
 
 /**
  * Merge every shard component that is not its label's largest, or is under `minArea`, into the neighbouring label it
- * shares the longest border with (ties to the lower label). Typed arrays only: this runs once a break.
+ * shares the longest border with (ties to the lower label). Typed arrays only: this runs once a break. One pass per call
+ * (`fracture` runs up to four, until a pass changes nothing); true when this one changed a cell.
  */
-function cleanShards(shard: Int16Array, cols: number, rows: number, minArea: number, labels: number): void {
-  const n = cols * rows, comp = new Int32Array(n), list = new Int32Array(n), votes = new Int32Array(labels + 2)
-  for (let pass = 0; pass < 4; pass++) {
-    comp.fill(-1)
-    // components, flood-filled into `list` back to back: component k is list[start[k] … start[k + 1])
-    const start: number[] = [], label: number[] = []
-    let top = 0
-    for (let s = 0; s < n; s++) {
-      if (shard[s] < 1 || comp[s] >= 0) continue
-      const id = start.length, l = shard[s]
-      start.push(top); label.push(l)
-      comp[s] = id; list[top++] = s
-      for (let h = start[id]; h < top; h++) {
-        const c = list[h], x = c % cols
-        if (x > 0 && comp[c - 1] < 0 && shard[c - 1] === l) { comp[c - 1] = id; list[top++] = c - 1 }
-        if (x < cols - 1 && comp[c + 1] < 0 && shard[c + 1] === l) { comp[c + 1] = id; list[top++] = c + 1 }
-        if (c >= cols && comp[c - cols] < 0 && shard[c - cols] === l) { comp[c - cols] = id; list[top++] = c - cols }
-        if (c < n - cols && comp[c + cols] < 0 && shard[c + cols] === l) { comp[c + cols] = id; list[top++] = c + cols }
-      }
+interface CleanScratch { comp: Int32Array; list: Int32Array; votes: Int32Array }
+function cleanPass(shard: Int16Array, cols: number, rows: number, minArea: number, w: CleanScratch): boolean {
+  const n = cols * rows, { comp, list, votes } = w
+  comp.fill(-1)
+  // components, flood-filled into `list` back to back: component k is list[start[k] … start[k + 1])
+  const start: number[] = [], label: number[] = []
+  let top = 0
+  for (let s = 0; s < n; s++) {
+    if (shard[s] < 1 || comp[s] >= 0) continue
+    const id = start.length, l = shard[s]
+    start.push(top); label.push(l)
+    comp[s] = id; list[top++] = s
+    for (let h = start[id]; h < top; h++) {
+      const c = list[h], x = c % cols
+      if (x > 0 && comp[c - 1] < 0 && shard[c - 1] === l) { comp[c - 1] = id; list[top++] = c - 1 }
+      if (x < cols - 1 && comp[c + 1] < 0 && shard[c + 1] === l) { comp[c + 1] = id; list[top++] = c + 1 }
+      if (c >= cols && comp[c - cols] < 0 && shard[c - cols] === l) { comp[c - cols] = id; list[top++] = c - cols }
+      if (c < n - cols && comp[c + cols] < 0 && shard[c + cols] === l) { comp[c + cols] = id; list[top++] = c + cols }
     }
-    start.push(top)
-    const K = label.length, biggest = new Int32Array(labels + 2).fill(-1)
-    for (let k = 0; k < K; k++) { const b = biggest[label[k]]; if (b < 0 || start[k + 1] - start[k] > start[b + 1] - start[b]) biggest[label[k]] = k }
-    let changed = false
-    for (let k = 0; k < K; k++) {
-      if (biggest[label[k]] === k && start[k + 1] - start[k] >= minArea) continue
-      votes.fill(0)
-      for (let h = start[k]; h < start[k + 1]; h++) {
-        const c = list[h], x = c % cols
-        const nb = [x > 0 ? c - 1 : -1, x < cols - 1 ? c + 1 : -1, c >= cols ? c - cols : -1, c < n - cols ? c + cols : -1]
-        for (const q of nb) { if (q < 0) continue; const l = shard[q]; if (l >= 1 && l !== label[k]) votes[l]++ }
-      }
-      let to = -1, most = 0
-      for (let l = 1; l < votes.length; l++) if (votes[l] > most) { most = votes[l]; to = l }
-      if (to < 0) continue
-      for (let h = start[k]; h < start[k + 1]; h++) shard[list[h]] = to
-      changed = true
-    }
-    if (!changed) break
   }
+  start.push(top)
+  const K = label.length, biggest = new Int32Array(votes.length).fill(-1)
+  for (let k = 0; k < K; k++) { const b = biggest[label[k]]; if (b < 0 || start[k + 1] - start[k] > start[b + 1] - start[b]) biggest[label[k]] = k }
+  let changed = false
+  for (let k = 0; k < K; k++) {
+    if (biggest[label[k]] === k && start[k + 1] - start[k] >= minArea) continue
+    votes.fill(0)
+    for (let h = start[k]; h < start[k + 1]; h++) {
+      const c = list[h], x = c % cols
+      const nb = [x > 0 ? c - 1 : -1, x < cols - 1 ? c + 1 : -1, c >= cols ? c - cols : -1, c < n - cols ? c + cols : -1]
+      for (const q of nb) { if (q < 0) continue; const l = shard[q]; if (l >= 1 && l !== label[k]) votes[l]++ }
+    }
+    let to = -1, most = 0
+    for (let l = 1; l < votes.length; l++) if (votes[l] > most) { most = votes[l]; to = l }
+    if (to < 0) continue
+    for (let h = start[k]; h < start[k + 1]; h++) shard[list[h]] = to
+    changed = true
+  }
+  return changed
 }
 
 /** A min-heap of (cost, cell) for the crack walk. */
@@ -186,29 +186,55 @@ function dijkstra(crack: Uint8Array, cols: number, rows: number, start: Float64A
   }
 }
 
-export function fracture(o: FractureOptions): Fracture {
-  const { cols, rows } = o, n = cols * rows, rand = rngFor(o.seed, 31)
-  const stretch = o.stretch ?? .5, warp = o.warp ?? 2.4, ws = o.warpScale ?? 11, rings = o.rings ?? 2, [lo, hi] = o.spokes ?? [4, 6]
+/** A break in progress (`fractureSteps`): what its stages have worked out so far. */
+interface FractureBake {
+  o: FractureOptions; n: number; stage: number; y: number; pass: number
+  ix: number; iy: number; piece: Uint8Array; pieceArea: number; sx: number[]; sy: number[]; sux: number[]; suy: number[]
+  gw: number; gh: number; WX: Float64Array; WY: Float64Array; shard: Int16Array; clean: CleanScratch | null
+  remap: Map<number, number>; crack: Uint8Array; reach: Float32Array; maxReach: number; order: Int32Array; done: Fracture | null
+}
+const NONE = new Uint8Array(0)
+
+/** Stage 0: the impact, nudged onto a free cell, and the piece of plate it is in. */
+function pieceStage(o: FractureOptions): FractureBake {
+  const { cols, rows } = o, n = cols * rows
   const start = nearestFree(o, Math.round(o.impact[0]), Math.round(o.impact[1]))
   const ix = start < 0 ? o.impact[0] : start % cols, iy = start < 0 ? o.impact[1] : (start / cols) | 0
   const piece = start < 0 ? new Uint8Array(n) : pieceOf(o, start)
-  // the piece's reach from the impact sets the rings' radii
+  return {
+    o, n, stage: 1, y: 0, pass: 0, ix, iy, piece, pieceArea: 0, sx: [], sy: [], sux: [], suy: [], gw: 0, gh: 0, WX: new Float64Array(0), WY: new Float64Array(0),
+    shard: new Int16Array(0), clean: null, remap: new Map(), crack: NONE, reach: new Float32Array(0), maxReach: 0, order: new Int32Array(0), done: null,
+  }
+}
+
+/** Stage 1: the piece's reach from the impact sets the rings' radii; the shard seeds on spokes × rings, jittered. */
+function seedStage(p: FractureBake): void {
+  const { o, n, piece, ix, iy } = p, cols = o.cols, rand = rngFor(o.seed, 31), rings = o.rings ?? 2, [lo, hi] = o.spokes ?? [4, 6]
   let far = 0, pieceArea = 0
   for (let i = 0; i < n; i++) if (piece[i]) { pieceArea++; const dx = (i % cols) - ix, dy = ((i / cols) | 0) - iy, d = dx * dx + dy * dy; if (d > far) far = d }
   far = Math.sqrt(far)
-  // seeds: spokes × rings, jittered; ring k's spokes turned half a spoke from ring k − 1's
-  const spokes = lo + Math.floor(rand() * (hi - lo + 1)), a0 = rand() * 6.283185307179586, sx: number[] = [], sy: number[] = [], sux: number[] = [], suy: number[] = []
-  const RING = [.24, .62, .95]
+  // ring k's spokes turned half a spoke from ring k − 1's
+  const spokes = lo + Math.floor(rand() * (hi - lo + 1)), a0 = rand() * 6.283185307179586, RING = [.24, .62, .95]
   for (let k = 0; k < rings; k++) for (let j = 0; j < spokes; j++) {
     const a = a0 + (j + (k % 2) * .5 + (rand() - .5) * .5) * 6.283185307179586 / spokes, r = far * RING[Math.min(2, k)] * (.85 + .3 * rand())
     const ux = dcos(a), uy = dsin(a)
-    sx.push(ix + r * ux); sy.push(iy + r * uy); sux.push(ux); suy.push(uy)
+    p.sx.push(ix + r * ux); p.sy.push(iy + r * uy); p.sux.push(ux); p.suy.push(uy)
   }
-  const S = sx.length, shard = new Int16Array(n).fill(-1)
   // the warp on a 3-cell grid, read back bilinearly (it is smooth over 11 cells: a ninth of the noise, nothing lost)
-  const gw = Math.ceil(cols / 3) + 2, gh = Math.ceil(rows / 3) + 2, WX = new Float64Array(gw * gh), WY = new Float64Array(gw * gh)
-  for (let j = 0; j < gh; j++) for (let k = 0; k < gw; k++) { const x = 3 * k / ws, y = 3 * j / ws; WX[j * gw + k] = warp * fbm2(x, y, 3, o.seed); WY[j * gw + k] = warp * fbm2(x + 17.3, y - 4.1, 3, o.seed) }
-  for (let i = 0; i < n; i++) {
+  p.pieceArea = pieceArea; p.gw = Math.ceil(cols / 3) + 2; p.gh = Math.ceil(o.rows / 3) + 2
+  p.WX = new Float64Array(p.gw * p.gh); p.WY = new Float64Array(p.gw * p.gh); p.shard = new Int16Array(n).fill(-1)
+}
+
+/** Stage 2: rows j0 … j1 − 1 of the warp grid. */
+function warpRows(p: FractureBake, j0: number, j1: number): void {
+  const { o, gw, WX, WY } = p, warp = o.warp ?? 2.4, ws = o.warpScale ?? 11
+  for (let j = j0; j < j1; j++) for (let k = 0; k < gw; k++) { const x = 3 * k / ws, y = 3 * j / ws; WX[j * gw + k] = warp * fbm2(x, y, 3, o.seed); WY[j * gw + k] = warp * fbm2(x + 17.3, y - 4.1, 3, o.seed) }
+}
+
+/** Stage 3: card rows y0 … y1 − 1, each piece cell to the nearest seed under the stretched metric at its warped place. */
+function shardRows(p: FractureBake, y0: number, y1: number): void {
+  const { o, piece, shard, gw, WX, WY, sx, sy, sux, suy } = p, cols = o.cols, S = sx.length, stretch = o.stretch ?? .5
+  for (let i = y0 * cols, end = y1 * cols; i < end; i++) {
     if (!o.plate[i] || (o.seams && o.seams[i])) continue
     if (!piece[i]) { shard[i] = 0; continue }
     const x = i % cols, y = (i / cols) | 0, gx = x / 3, gy = y / 3, k = Math.floor(gx), j = Math.floor(gy), u = gx - k, v = gy - j, g = j * gw + k
@@ -221,14 +247,20 @@ export function fracture(o: FractureOptions): Fracture {
     }
     shard[i] = best + 1
   }
-  cleanShards(shard, cols, rows, o.minArea ?? Math.max(30, Math.round(pieceArea / 14)), S)
-  // relabel 1 … count in order of first appearance
-  const remap = new Map<number, number>()
-  for (let i = 0; i < n; i++) if (shard[i] >= 1) { let m = remap.get(shard[i]); if (!m) remap.set(shard[i], (m = remap.size + 1)); shard[i] = m }
-  const count = remap.size
-  // cracks: the edge cells of the lower-id shard of every touching pair
-  const crack = new Uint8Array(n)
-  for (let i = 0; i < n; i++) {
+}
+
+/** Stage 5: rows y0 … y1 − 1 of relabelling the shards 1 … count in order of first appearance. */
+function relabelRows(p: FractureBake, y0: number, y1: number): void {
+  const { shard, remap } = p, cols = p.o.cols
+  for (let i = y0 * cols, end = y1 * cols; i < end; i++) if (shard[i] >= 1) { let m = remap.get(shard[i]); if (!m) remap.set(shard[i], (m = remap.size + 1)); shard[i] = m }
+}
+
+/** Stage 6: rows y0 … y1 − 1 of the cracks, the edge cells of the lower-id shard of every touching pair. */
+function crackRows(p: FractureBake, y0: number, y1: number): void {
+  const { o, shard } = p, { cols, rows } = o
+  if (p.crack === NONE) p.crack = new Uint8Array(p.n)
+  const crack = p.crack
+  for (let i = y0 * cols, end = y1 * cols; i < end; i++) {
     const s = shard[i]
     if (s < 1) continue
     const x = i % cols, y = (i / cols) | 0
@@ -238,16 +270,31 @@ export function fracture(o: FractureOptions): Fracture {
       if (shard[ny * cols + nx] > s) { crack[i] = 1; break }
     }
   }
-  // the walk along the cracks: a crack cell starts at 3 × its straight distance (jumping costs more than following)
+}
+
+/** Stage 7: the walk along the cracks (a crack cell starts at 3 × its straight distance: jumping costs more than following). */
+function walkStage(p: FractureBake): void {
+  const { o, n, crack, ix, iy } = p, { cols, rows } = o
   const st = new Float64Array(n), reach = new Float32Array(n).fill(-1)
   for (let i = 0; i < n; i++) if (crack[i]) { const dx = (i % cols) - ix, dy = ((i / cols) | 0) - iy; st[i] = 3 * Math.sqrt(dx * dx + dy * dy) }
   dijkstra(crack, cols, rows, st, reach)
+  p.reach = reach
+}
+
+/** Stage 8: the crack cells in reach order. */
+function orderStage(p: FractureBake): void {
+  const { n, crack, reach } = p
   let maxReach = 0, m = 0
   for (let i = 0; i < n; i++) if (crack[i]) { m++; if (reach[i] > maxReach) maxReach = reach[i] }
   const order = new Int32Array(m)
   for (let i = 0, k = 0; i < n; i++) if (crack[i]) order[k++] = i
   order.sort((a, b) => reach[a] - reach[b] || a - b)
-  // shards: centroid, area, drift direction
+  p.maxReach = maxReach; p.order = order
+}
+
+/** Stage 9: each shard's centroid, area and drift direction, and each crack cell's tangent. */
+function readStage(p: FractureBake): Fracture {
+  const { o, n, shard, crack, reach, maxReach, order, ix, iy } = p, { cols, rows } = o, m = order.length, count = p.remap.size
   const cx = new Float32Array(count + 1), cy = new Float32Array(count + 1), area = new Int32Array(count + 1), ux = new Float32Array(count + 1), uy = new Float32Array(count + 1)
   const sumX = new Float64Array(count + 1), sumY = new Float64Array(count + 1)
   for (let i = 0; i < n; i++) { const s = shard[i]; if (s >= 1) { area[s]++; sumX[s] += i % cols; sumY[s] += (i / cols) | 0 } }
@@ -272,4 +319,44 @@ export function fracture(o: FractureOptions): Fracture {
     if (l > 1e-9) { tx[i] = vx / l; ty[i] = vy / l } else if (root < 1e-9) { tx[i] = 1 } else { tx[i] = 0; ty[i] = 1 }
   }
   return { cols, rows, impact: [ix, iy], shard, count, crack, reach, maxReach, order, cx, cy, area, ux, uy, tx, ty }
+}
+
+/** A fracture built in slices: `step(rows)` advances it and returns true while work remains; `result()` once it is done. */
+export interface FractureSteps { step(rows?: number): boolean; result(): Fracture | null }
+/**
+ * `fracture` in slices (#781), so a warm-up can spread one break over several tasks. A slice is up to `rows` rows of
+ * the warp grid, the shard assignment, the relabelling or the cracks (default 24), or one whole-grid stage (the piece,
+ * the seeds, one clean-up pass, the walk along the cracks, their order, the read-outs). Bit for bit the one-shot result: the same stages in the same order
+ * (scripts/verify/workshop-first-draw.ts checks it).
+ */
+export function fractureSteps(o: FractureOptions): FractureSteps {
+  let p: FractureBake | null = null
+  const step = (rows = 24): boolean => {
+    if (!p) { p = pieceStage(o); return true }
+    if (p.done) return false
+    if (p.stage === 2 || p.stage === 3 || p.stage === 5 || p.stage === 6) {
+      const total = p.stage === 2 ? p.gh : o.rows, to = Math.min(total, p.y + Math.max(1, rows))
+      ;(p.stage === 2 ? warpRows : p.stage === 3 ? shardRows : p.stage === 5 ? relabelRows : crackRows)(p, p.y, to)
+      p.y = to
+      if (to >= total) { p.stage++; p.y = 0 }
+      return true
+    }
+    if (p.stage === 4) {
+      p.clean ??= { comp: new Int32Array(p.n), list: new Int32Array(p.n), votes: new Int32Array(p.sx.length + 2) }
+      // up to four passes, until one changes nothing
+      if (!cleanPass(p.shard, o.cols, o.rows, o.minArea ?? Math.max(30, Math.round(p.pieceArea / 14)), p.clean) || ++p.pass >= 4) { p.stage = 5; p.clean = null }
+      return true
+    }
+    if (p.stage === 9) { p.done = readStage(p); return false }
+    if (p.stage === 1) seedStage(p); else if (p.stage === 7) walkStage(p); else orderStage(p)
+    p.stage++
+    return true
+  }
+  return { step, result: () => p?.done ?? null }
+}
+
+export function fracture(o: FractureOptions): Fracture {
+  const s = fractureSteps(o)
+  while (s.step(Infinity)) { /* every stage, in order */ }
+  return s.result()!
 }

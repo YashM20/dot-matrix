@@ -103,6 +103,12 @@ export function drawKoiPond(p: KoiPond, s: Float32Array, t: number, hour: number
     }
   }
 }
+/**
+ * Splat koi k into its tile list and draw nothing (#781). A card's warm-up runs it one koi a slice, so the first frame
+ * runs the splat warm instead of six koi of cold code in one task. It writes only the scratch `drawKoiPond` refills
+ * before it reads it.
+ */
+export function warmKoiTiles(p: KoiPond, s: Float32Array, k: number): void { collectTiles(p, s, k, tilesFor(k)) }
 const EQ = glyphOf(EDGE3, '='), COLON = glyphOf(EDGE3, ':'), DOT = glyphOf(EDGE3, '·'), O = glyphOf(EDGE3, 'o'), STAR = glyphOf(EDGE3, '*'), PLUS = glyphOf(EDGE3, '+'), DASH = glyphOf(EDGE3, '-')
 
 /** Splat koi k and reduce it to tiles: cover, mean (s, vn), shade and dominant part per tile. */

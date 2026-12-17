@@ -13,8 +13,10 @@
  * Main thread only (the tap world lives here): the sampling worker's build resolves this module to
  * `workshop-kintsugi-worker-stub.ts` (vite.config.ts `mainThreadOnly`).
  */
-import { ambientOcclusion, tonedLayer } from '../../engine/matter'
-import { fracture, type Fracture } from '../../engine/matter/kintsugi'
+import { ambientOcclusion, stepAmbientOcclusion, tonedLayer, type AOOptions } from '../../engine/matter'
+import { fracture, fractureSteps, type Fracture, type FractureOptions, type FractureSteps } from '../../engine/matter/kintsugi'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
+import { sharedClock } from '../../engine/clock'
 import { normalRaster, type HeightRaster, type NormalRaster } from '../../engine/light/height'
 import { illuminate, type Light } from '../../engine/light/shade'
 import { createWorld, framePointers, worldAt, type World } from '../../engine/physics/world'
@@ -25,6 +27,7 @@ import { stampDirty } from '../../engine/sampler/dirty'
 import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { fnvBytes, LIGHT_DEFAULTS, lightKey, lru, matLight, mod, once, snapTorch, T, tile, cite, type Pt } from './materials-shared'
 import { BAND, plateHeight, seamTone, shadePlate, type ShadeInto, type Shaded } from './workshop-kintsugi-shade'
+import { warmSlices, type WarmRunner } from '../warm'
 
 const COLS = TILE.cols, N = COLS * TILE.rows
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
@@ -64,22 +67,35 @@ export interface Break {
   pieces: number
 }
 const breaks = lru<Break>(10)
+const breakKey = (prev: Break | null, [x, y]: Pt, seed: number) => `${prev?.key ?? ''}>${x},${y},${seed}`
+const fractureOf = (prev: Break | null, impact: Pt, seed: number): FractureOptions => ({ cols: COLS, rows: TILE.rows, plate: plateMask(), seams: prev?.seams, impact, seed })
 export function breakOf(prev: Break | null, impact: Pt, seed: number): Break {
-  const key = `${prev?.key ?? ''}>${impact[0]},${impact[1]},${seed}`
-  return breaks(key, () => {
-    const f = fracture({ cols: COLS, rows: TILE.rows, plate: plateMask(), seams: prev?.seams, impact, seed })
-    const seams = prev ? Uint8Array.from(prev.seams) : new Uint8Array(N), seamU = prev ? Float32Array.from(prev.seamU) : new Float32Array(N), near = new Float32Array(N).fill(-1)
-    const tx = prev ? Float32Array.from(prev.tx) : new Float32Array(N), ty = prev ? Float32Array.from(prev.ty) : new Float32Array(N)
-    for (const i of f.order) {
-      seams[i] = 1; seamU[i] = f.maxReach > 0 ? f.reach[i] / f.maxReach : 0; tx[i] = f.tx[i]; ty[i] = f.ty[i]
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = i + dy * COLS + dx; if (near[q] < 0 || f.reach[i] < near[q]) near[q] = f.reach[i] }
-    }
-    return { key, f, prev, seams, seamU, tx, ty, near, pieces: (prev?.pieces ?? 1) + Math.max(0, f.count - 1) }
-  })
+  const key = breakKey(prev, impact, seed)
+  return breaks(key, () => breakFrom(key, prev, fracture(fractureOf(prev, impact, seed))))
+}
+/** A break's seams, their tangents and lips from its fracture (on top of the breaks before it). */
+function breakFrom(key: string, prev: Break | null, f: Fracture): Break {
+  const seams = prev ? Uint8Array.from(prev.seams) : new Uint8Array(N), seamU = prev ? Float32Array.from(prev.seamU) : new Float32Array(N), near = new Float32Array(N).fill(-1)
+  const tx = prev ? Float32Array.from(prev.tx) : new Float32Array(N), ty = prev ? Float32Array.from(prev.ty) : new Float32Array(N)
+  for (const i of f.order) {
+    seams[i] = 1; seamU[i] = f.maxReach > 0 ? f.reach[i] / f.maxReach : 0; tx[i] = f.tx[i]; ty[i] = f.ty[i]
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const q = i + dy * COLS + dx; if (near[q] < 0 || f.reach[i] < near[q]) near[q] = f.reach[i] }
+  }
+  return { key, f, prev, seams, seamU, tx, ty, near, pieces: (prev?.pieces ?? 1) + Math.max(0, f.count - 1) }
 }
 /** Pristine cycle c's break b: a seeded impact in the well, away from the earlier ones. */
 export function pristineBreak(c: number, b: number): Break {
-  const prev = b > 0 ? pristineBreak(c, b - 1) : null, taken: Pt[] = []
+  const prev = b > 0 ? pristineBreak(c, b - 1) : null
+  return breakOf(prev, ...pristineHit(prev, c, b))
+}
+/** `pristineBreak(c, b)` if it is baked, else null (bakes nothing). */
+function peekPristine(c: number, b: number): Break | null {
+  const prev = b > 0 ? peekPristine(c, b - 1) : null
+  return b > 0 && !prev ? null : breaks.peek(breakKey(prev, ...pristineHit(prev, c, b))) ?? null
+}
+/** Where pristine break b of cycle c strikes, and its seed. */
+function pristineHit(prev: Break | null, c: number, b: number): [Pt, number] {
+  const taken: Pt[] = []
   for (let p: Break | null = prev; p; p = p.prev) taken.push(p.f.impact as Pt)
   let at: Pt = [KIN.cx, KIN.cy]
   for (let k = 0; k < 24; k++) {
@@ -88,35 +104,46 @@ export function pristineBreak(c: number, b: number): Break {
     at = [Math.round(KIN.cx + x), Math.round(KIN.cy + y)]
     if (taken.every(([px, py]) => Math.hypot(px - at[0], py - at[1]) > .45 * KIN.R)) break
   }
-  return breakOf(prev, at, hash32(KIN.seed, c, b + 101))
+  return [at, hash32(KIN.seed, c, b + 101)]
 }
 
 // ── relief: the plate, its grooves and beads ───────────────────────────────────────────────────────────
 interface Relief { n: NormalRaster; ao: Raster }
-/** The plate with `seams` as beads and `grooves` cut in (cached by the caller). */
-function relief(seams: Uint8Array | null, grooves: Uint8Array | null): Relief {
+const AO: AOOptions = { radius: 2, strength: .6 }
+/** The plate's height with `seams` as beads and `grooves` cut in. */
+function reliefHeight(seams: Uint8Array | null, grooves: Uint8Array | null): HeightRaster {
   const h: HeightRaster = { ...createRaster(TILE, 'card', BOX), mask: new Float32Array(N) }, m = plateMask()
   for (let y = BOX[1]; y <= BOX[3]; y++) for (let x = BOX[0], i = y * COLS + x; x <= BOX[2]; x++, i++) {
     if (!m[i]) continue
     h.mask[i] = 1
     h.data[i] = plateHeight(Math.hypot(x - KIN.cx, y - KIN.cy)) + (seams && seams[i] ? .45 : 0) - (grooves && grooves[i] ? 1.4 : 0)
   }
-  return { n: normalRaster(h), ao: ambientOcclusion(h, { radius: 2, strength: .6 }) }
+  return h
 }
 const reliefs = lru<Relief>(9)
-const plainRelief = () => reliefs('plain', () => relief(null, null))
-const beforeRelief = (b: Break) => (b.prev ? mendedRelief(b.prev) : plainRelief())
-const mendedRelief = (b: Break) => reliefs(`m${b.key}`, () => relief(b.seams, null))
-const crackedRelief = (b: Break) => reliefs(`c${b.key}`, () => relief(b.prev?.seams ?? null, b.f.crack))
+/** A relief's cache key, seams and grooves: the plain plate, a break cracked, a break mended, the plate before a break. */
+type ReliefSpec = readonly [key: string, seams: Uint8Array | null, grooves: Uint8Array | null]
+const plainSpec = (): ReliefSpec => ['plain', null, null]
+const mendedSpec = (b: Break): ReliefSpec => [`m${b.key}`, b.seams, null]
+const crackedSpec = (b: Break): ReliefSpec => [`c${b.key}`, b.prev?.seams ?? null, b.f.crack]
+const beforeSpec = (b: Break) => (b.prev ? mendedSpec(b.prev) : plainSpec())
+const reliefOf = ([key, seams, grooves]: ReliefSpec) => reliefs(key, () => { const h = reliefHeight(seams, grooves); return { n: normalRaster(h), ao: ambientOcclusion(h, AO) } })
+const plainRelief = () => reliefOf(plainSpec())
+const beforeRelief = (b: Break) => reliefOf(beforeSpec(b))
+const mendedRelief = (b: Break) => reliefOf(mendedSpec(b))
+const crackedRelief = (b: Break) => reliefOf(crackedSpec(b))
 /** A relief lit by one light: diffuse and specular per cell (LRU of 12). */
 export interface Lit { D: Float32Array; P: Float32Array }
 const lits = lru<Lit>(12)
 const reliefIds = new WeakMap<Relief, number>()
 let nextRelief = 1
-function litOf(r: Relief, L: Light): Lit {
+function litKey(r: Relief, L: Light): string {
   let id = reliefIds.get(r)
   if (!id) reliefIds.set(r, (id = nextRelief++))
-  return lits(`${id}|${lightKey(L)}`, () => {
+  return `${id}|${lightKey(L)}`
+}
+function litOf(r: Relief, L: Light): Lit {
+  return lits(litKey(r, L), () => {
     const d = createRaster(TILE), p = createRaster(TILE)
     illuminate(r.n, L, { ambient: .1, shininess: 36, into: d, intoSpecular: p })
     const A = r.ao.data
@@ -142,6 +169,85 @@ export function pristineAt(t: number): { b: Break; beat: Beat; close: number } {
   const u = t + KIN.offset, c = Math.floor(u / CYCLE), p = mod(u, CYCLE), k = Math.min(KIN.breaks - 1, Math.floor(p / KIN.slot))
   const b = pristineBreak(c, k), beat = beatAt(b, p - k * KIN.slot - KIN.strike)
   return { b, beat, close: p >= KIN.breaks * KIN.slot ? ease((p - KIN.breaks * KIN.slot) / KIN.close) : 0 }
+}
+
+// ── warm-up (#781): the bakes a frame needs, in slices, before the first draw and ahead of the next break ──────
+/** One cached bake: `ready` without baking, `step` advances it a slice (true while slices remain). */
+interface Bake { ready(): boolean; step(): boolean }
+/** Rows per slice of a fracture or AO bake (a few tenths of a ms each). */
+const ROWS = 8
+function breakBake(c: number, b: number): Bake {
+  let run: FractureSteps | null = null, hit: [Pt, number] | null = null
+  return {
+    ready: () => peekPristine(c, b) !== null,
+    step: () => {
+      if (peekPristine(c, b)) return false
+      // the bakes run in order, so the breaks before this one are cached by now
+      const prev = b > 0 ? pristineBreak(c, b - 1) : null
+      if (!run) { hit = pristineHit(prev, c, b); run = fractureSteps(fractureOf(prev, ...hit)) }
+      if (run.step(ROWS)) return true
+      const key = breakKey(prev, ...hit!)
+      breaks(key, () => breakFrom(key, prev, run!.result()!))
+      return false
+    },
+  }
+}
+function reliefBake(spec: () => ReliefSpec | null): Bake {
+  let key = '', h: HeightRaster | null = null, n: NormalRaster | null = null
+  return {
+    ready: () => { const s = spec(); return !!s && !!reliefs.peek(s[0]) },
+    step: () => {
+      if (!h) { const s = spec()!; if (reliefs.peek(s[0])) return false; key = s[0]; h = reliefHeight(s[1], s[2]); return true }
+      if (!n) { n = normalRaster(h); return true }
+      if (stepAmbientOcclusion(h, AO, ROWS)) return true
+      reliefs(key, () => ({ n: n!, ao: ambientOcclusion(h!, AO) }))
+      return false
+    },
+  }
+}
+const litBake = (spec: () => ReliefSpec | null, L: Light): Bake => ({
+  ready: () => { const s = spec(), r = s && reliefs.peek(s[0]); return !!r && !!lits.peek(litKey(r, L)) },
+  step: () => { litOf(reliefOf(spec()!), L); return false },
+})
+const noiseBake: Bake = { ready: blueNoiseReady, step: () => stepBlueNoise(240) }
+/** Everything the pristine frames of the slot at t draw from: its break and the ones before, their reliefs, lit by L (null: unlit). */
+function bakesAt(t: number, L: Light | null): Bake[] {
+  const u = t + KIN.offset, c = Math.floor(u / CYCLE), p = mod(u, CYCLE), k = Math.min(KIN.breaks - 1, Math.floor(p / KIN.slot))
+  const out: Bake[] = [], b = () => peekPristine(c, k)
+  for (let j = 0; j <= k; j++) out.push(breakBake(c, j))
+  const specs: (() => ReliefSpec | null)[] = [() => { const x = b(); return x && beforeSpec(x) }, () => { const x = b(); return x && crackedSpec(x) }, () => { const x = b(); return x && mendedSpec(x) }]
+  if (p >= KIN.breaks * KIN.slot) specs.push(plainSpec)
+  for (const s of specs) out.push(reliefBake(s))
+  if (L) for (const s of specs) out.push(litBake(s, L))
+  out.push(noiseBake)
+  return out
+}
+/** A runner for the bakes not cached yet, a few ms of slices per task; undefined when all are. */
+function warmBakes(bakes: Bake[]): WarmRunner | undefined {
+  const todo = bakes.filter(x => !x.ready())
+  if (!todo.length) return undefined
+  let i = 0
+  const slice = () => { if (i < todo.length && !todo[i].step()) i++; return i < todo.length }
+  return warmSlices(slice)
+}
+const TORCH = { torch: { height: 44, falloff: 180 } }
+const lightOf = (ctx: WidgetContext) => snapTorch(matLight(ctx, TORCH), 6)
+/** The first frame's bakes: the slot on the clock now (t = 0 under reduced motion) and the one a second and a half on. */
+export function prepareKintsugi(data: Record<string, number>, reducedMotion: boolean): WarmRunner | undefined {
+  const L = lightOf({ t: 0, data }), t = reducedMotion ? 0 : sharedClock().time()
+  return warmBakes(reducedMotion ? bakesAt(0, L) : [...bakesAt(t, L), ...bakesAt(t + 1.5, L)])
+}
+/**
+ * On live frames in a page: bake the slot three seconds on in the background, so the next break never bakes in a frame.
+ * Under a torch only the breaks and reliefs: the torch moves, and its lighting is baked by the frame that needs it.
+ */
+let aheadKey = '', aheadBusy = false
+function warmAhead(t: number, L: Light): void {
+  const sun = Array.isArray(L), u = t + 3 + KIN.offset, key = `${Math.floor(u / CYCLE)}|${Math.floor(mod(u, CYCLE) / KIN.slot)}|${sun ? lightKey(L) : 'torch'}`
+  if (aheadBusy || key === aheadKey || typeof window === 'undefined') return
+  aheadKey = key
+  const run = warmBakes(bakesAt(t + 3, sun ? L : null))
+  if (run) { aheadBusy = true; run(() => { aheadBusy = false }) }
 }
 
 // ── the tap world ──────────────────────────────────────────────────────────────────────────────────────
@@ -216,6 +322,7 @@ export const matKintsugi: WidgetPreset = {
   credit: { by: ['Matthias Müller', 'Nuttapong Chentanez', 'Tae-Yong Kim'], title: 'Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions', source: 'https://doi.org/10.1145/2461912.2461934', note: 'the impact-aligned shard pattern' },
   defaults: { ...LIGHT_DEFAULTS, k: 0 },
   controls: [{ key: 'k', kind: 'button', box: [KIN.cx - KIN.R, KIN.cy - KIN.R, 2 * KIN.R, 2 * KIN.R], label: 'Strike the plate here' }],
+  prepare: prepareKintsugi,
   layers: ctx => {
     if (IN_WORKER) throw new Error('mat-kintsugi keeps its live state on the main thread')
     // a pure draw (#565: describe(), an export, X-ray) reads the plate as it stands and writes nothing back
@@ -225,7 +332,8 @@ export const matKintsugi: WidgetPreset = {
     if (live && !pure) noteFork(w, ctx.t)
     const t = ctx.reducedMotion ? 0 : ctx.t
     const { b, beat, close } = live && s[1] > 0 ? { ...liveAt(s), close: 0 } : pristineAt(t)
-    const L = snapTorch(matLight(ctx, { torch: { height: 44, falloff: 180 } }), 6)
+    const L = lightOf(ctx)
+    if (!pure && !live && !ctx.reducedMotion) warmAhead(t, L)
     const word = beat.phase === 'whole' ? 'WHOLE' : beat.phase === 'struck' ? 'STRUCK' : beat.phase === 'mending' ? 'MENDING' : 'MENDED'
     const pieces = beat.phase === 'whole' ? (b.prev?.pieces ?? 1) : b.pieces
     const piecesStr = `${close > .5 ? 1 : pieces} ${pieces === 1 || close > .5 ? 'PIECE' : 'PIECES'}`, wordStr = close > 0 ? 'NEW GLAZE' : word
