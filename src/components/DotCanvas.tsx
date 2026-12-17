@@ -23,7 +23,7 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
-import { keepStaticCanvas, skipsEntrance, staticFrameView } from './staticFrame'
+import { keepStaticCanvas, prepareDeps, skipsEntrance, staticFrameView } from './staticFrame'
 import { createReplyGuard } from './workerGuard'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
@@ -255,7 +255,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
   const bump = () => setRev(n => n + 1)
   const prep = prepare && turn ? prepare(raw, reducedMotion) : undefined
-  useEffect(() => prep?.(bump), [prepare, turn, rev, dataKey, reducedMotion]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => prep?.(bump), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1
   const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuCache.get(layers) ?? (!live && gpuLayers(layers, { ...raw }, grid))))

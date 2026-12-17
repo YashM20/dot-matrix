@@ -19,8 +19,8 @@ export {
   POND_DT, pondLayout, SATED, TILT_DRIFT, TILT_K,
   type BodyStyle, type KoiPond, type KoiPondSpec, type PondLayout,
 } from './pond/layout'
-export { createKoiPond } from './pond/world'
+export { createKoiPond, koiPondSteps, type KoiPondSteps } from './pond/world'
 export { koiBulge, koiView, pelletViews, pondGlobals, setKoiHunger, type KoiView, type PelletView } from './pond/views'
 export type { KoiDrawOpts } from './pond/paint'
-export { drawKoiPond } from './pond/draw'
+export { drawKoiPond, warmKoiTiles } from './pond/draw'
 export { KOI_TYPE_TILES } from './pond/type'

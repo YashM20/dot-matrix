@@ -7,12 +7,13 @@
  * It grows over 9 s, holds, and sublimes back in 1.5 s; t = 0 is the flake all but finished. The glass round it stays
  * clear: lone hoar sites in the corners read as stray dots.
  */
-import { reiter, type Reiter } from '../../engine/matter/reiter'
+import { reiter, reiterSteps, type Reiter, type ReiterOptions, type ReiterSteps } from '../../engine/matter/reiter'
 import { hexSites } from '../../engine/algo/hex'
 import { hash32 } from '../../engine/math'
 import { layer, type WidgetPreset } from '../types'
 import type { Light, Vec3 } from '../../engine/light/shade'
 import { cite, fnvBytes, LIGHT_DEFAULTS, lightKey, lru, matLight, mod, once, pad2, snapTorch, T, tile, type Pt } from './materials-shared'
+import { warmSlices } from '../warm'
 
 /** Hex pitch (cells), the lattice (columns × rows, origin), the flake's centre site, its radius (cells of the lattice). */
 export const FROST = { pitch: 1.85, cols: 74, rows: 82, origin: [72 - 36 * 1.85, 16] as Pt, cc: 36, rc: 40, radius: 34, grow: 9, hold: 4.5, melt: 1.5, offset: 8.7, front: 6 }
@@ -27,7 +28,24 @@ export const FLAKES: readonly (readonly [number, number])[] = [
 /** Today's table row: the local date's yyyymmdd, hashed. */
 export const flakeOf = (d: Date) => hash32(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), 1301) % FLAKES.length
 const flakes = lru<Reiter>(2)
-export const flake = (k: number) => flakes(`${k}`, () => reiter({ radius: FROST.radius, beta: FLAKES[k][0], gamma: FLAKES[k][1], maxSteps: 6000 }))
+const flakeSpec = (k: number): ReiterOptions => ({ radius: FROST.radius, beta: FLAKES[k][0], gamma: FLAKES[k][1], maxSteps: 6000 })
+export const flake = (k: number) => flakes(`${k}`, () => reiter(flakeSpec(k)))
+let growing: { k: number; run: ReiterSteps } | null = null
+/** Grow today's flake 32 steps a slice before the first draw (#781): a slow day's flake is 1,200 steps. */
+function prepareFrost() {
+  const k = flakeOf(new Date())
+  if (flakes.peek(`${k}`)) return undefined
+  return warmSlices(() => {
+    if (flakes.peek(`${k}`)) return false
+    if (growing?.k !== k) growing = { k, run: reiterSteps(flakeSpec(k)) }
+    if (growing.run.step(32)) return true
+    const f = growing.run.result()!
+    growing = null
+    flakes(`${k}`, () => f)
+    lattice()
+    return false
+  })
+}
 /** The lattice: every site of the pane (hexSites, odd rows shifted), and the site of each flake cell. */
 const lattice = once(() => hexSites(FROST.cols, FROST.rows, { pitch: FROST.pitch, origin: FROST.origin }))
 const siteOf = (q: number, r: number): Pt => {
@@ -42,11 +60,14 @@ export function frostStep(t: number, steps: number): { n: number; growing: boole
   if (p < FROST.grow + FROST.hold) return { n: steps, growing: false }
   return { n: Math.round(steps * (1 - (p - FROST.grow - FROST.hold) / FROST.melt)), growing: false }
 }
+/** en-US short month names, upper case (a table: `toLocaleString` loads Intl data on its first call, #781). */
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 const groups = lru<Record<'mid' | 'idle' | 'value' | 'active', Pt[]>>(4)
 export const matFrost: WidgetPreset = {
   ...tile, id: 'mat-frost', name: 'Frost', clock: true,
   credit: { by: ['Clifford A. Reiter'], title: 'A local cellular model for snow crystal growth', source: 'https://webbox.lafayette.edu/~reiterc/mvp/sfn/sfn_pp.pdf', note: 'the automaton' },
   defaults: { ...LIGHT_DEFAULTS },
+  prepare: prepareFrost,
   layers: ctx => {
     const now = new Date(), k = flakeOf(now), f = flake(k), { n, growing } = frostStep(ctx.reducedMotion ? 0 : ctx.t, f.steps)
     const L: Light = snapTorch(matLight(ctx, { torch: { height: 30, falloff: 160 } }), 6), dir = Array.isArray(L) ? L as Vec3 : null, torch = dir ? null : (L as { at: Vec3 }).at
@@ -75,7 +96,7 @@ export const matFrost: WidgetPreset = {
       }
       return out
     })
-    const date = now.toLocaleString('en-US', { month: 'short' }).toUpperCase()
+    const date = MONTHS[now.getMonth()]
     return [
       cite('SNOWFLAKE'),
       ...(['mid', 'idle', 'value'] as const).filter(t => g[t].length).map(t => layer(T.dots(g[t], t === 'mid' ? 1.3 : 1.5), t)),

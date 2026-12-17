@@ -33,6 +33,19 @@ export function runWarm(step: () => boolean): WarmRunner {
 }
 
 /**
+ * Like `runWarm`, but each task calls `step` (one small slice, true while slices remain) until about `ms` have gone
+ * or `max` slices have run (#781): the budget follows the device's speed, so a task stays under the 50 ms long-task
+ * line at 4× CPU however fast each slice turns out to be on it.
+ */
+export function warmSlices(step: () => boolean, ms = 4, max = Infinity): WarmRunner {
+  return runWarm(() => {
+    const end = performance.now() + ms
+    for (let n = 1; step(); n++) if (n >= max || performance.now() >= end) return true
+    return false
+  })
+}
+
+/**
  * Run a sequence of steppers (each does at most one slice and returns true while it has more work) over macrotasks.
  * Returns undefined when the list is empty.
  */

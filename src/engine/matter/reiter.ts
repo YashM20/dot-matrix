@@ -37,7 +37,33 @@ export interface Reiter {
 const hexLen = (q: number, r: number) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r))
 const NB: readonly (readonly [number, number])[] = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]]
 
+/** A flake growing in slices (`reiterSteps`): `step(k)` runs up to k automaton steps, true while it can grow on. */
+export interface ReiterSteps { step(steps?: number): boolean; result(): Reiter | null }
+/**
+ * `reiter` in slices (#781), so a warm-up can grow a flake over several tasks (a slow day's flake runs 1,200 steps).
+ * The first call sets the disc up; each later one runs up to `steps` steps. Bit for bit the one-shot flake: the same
+ * steps in the same order (scripts/verify/workshop-first-draw.ts checks it).
+ */
+export function reiterSteps(o: ReiterOptions): ReiterSteps {
+  let grow: ((k: number) => boolean) | null = null, out: Reiter | null = null
+  return {
+    step: (k = 64) => {
+      if (out) return false
+      if (!grow) { grow = setup(o, r => { out = r }); return true }
+      return grow(k)
+    },
+    result: () => out,
+  }
+}
+
 export function reiter(o: ReiterOptions): Reiter {
+  const s = reiterSteps(o)
+  while (s.step(Infinity)) { /* every step */ }
+  return s.result()!
+}
+
+/** The disc, its wedge and the state; returns the stepper, which hands the flake to `finish` once it stops. */
+function setup(o: ReiterOptions, finish: (r: Reiter) => void): (k: number) => boolean {
   const R = o.radius, alpha = o.alpha ?? 1, margin = o.margin ?? 2, W = 2 * R + 1
   // the disc's cells, indexed; `at` maps (q + R, r + R) to an index (−1 outside)
   const at = new Int32Array(W * W).fill(-1), qs: number[] = [], rs: number[] = []
@@ -71,8 +97,19 @@ export function reiter(o: ReiterOptions): Reiter {
   const c0 = slot[canon[idx(0, 0)]]
   s[c0] = 1; froze[c0] = 0
   let step = 0, done = false
-  while (step < o.maxSteps && !done) {
-    step++
+  return k => {
+    for (let end = step + k; step < o.maxSteps && !done && step < end;) {
+      step++
+      grow1()
+    }
+    if (step < o.maxSteps && !done) return true
+    const frozeAt = new Int32Array(n), out = new Float64Array(n)
+    for (let i = 0; i < n; i++) { const k = slot[canon[i]]; frozeAt[i] = froze[k]; out[i] = s[k] }
+    finish({ radius: R, q: Int16Array.from(qs), r: Int16Array.from(rs), canon, frozeAt, s: out, steps: step })
+    return false
+  }
+  /** One step of the automaton. */
+  function grow1(): void {
     for (let k = 0; k < m; k++) {
       let rc = s[k] >= 1 ? 1 : 0
       for (let d = 0; d < 6 && !rc; d++) { const j = nb[6 * k + d]; if (j >= 0 && s[j] >= 1) rc = 1 }
@@ -87,7 +124,4 @@ export function reiter(o: ReiterOptions): Reiter {
     const t = s; s = next; next = t
     for (let k = 0; k < m; k++) if (froze[k] < 0 && s[k] >= 1) { froze[k] = step; if (rim[k]) done = true }
   }
-  const frozeAt = new Int32Array(n), out = new Float64Array(n)
-  for (let i = 0; i < n; i++) { const k = slot[canon[i]]; frozeAt[i] = froze[k]; out[i] = s[k] }
-  return { radius: R, q: Int16Array.from(qs), r: Int16Array.from(rs), canon, frozeAt, s: out, steps: step }
 }

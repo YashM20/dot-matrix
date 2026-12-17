@@ -67,10 +67,10 @@ export function snapTorch(L: Light, q: number): Light {
  * hour, so a per-card cache keyed by this hits across frames; a moving torch (snap it with `snapTorch`) misses.
  */
 export const lightKey = (L: Light) => (Array.isArray(L) ? (L as readonly number[]).map(x => x.toFixed(5)).join(',') : `${(L as { at: readonly number[] }).at.map(x => x.toFixed(3)).join(',')}|${(L as { falloff?: number }).falloff ?? 0}`)
-/** A small LRU (default 8 entries: a card's per-light shadings, M3.10). */
-export function lru<V>(size = 8): (key: string, make: () => V) => V {
+/** A small LRU (default 8 entries: a card's per-light shadings, M3.10). `peek` reads an entry without making it. */
+export function lru<V>(size = 8): ((key: string, make: () => V) => V) & { peek(key: string): V | undefined } {
   const m = new Map<string, V>()
-  return (key, make) => {
+  const get = (key: string, make: () => V) => {
     const hit = m.get(key)
     if (hit !== undefined) { m.delete(key); m.set(key, hit); return hit }
     const v = make()
@@ -78,6 +78,7 @@ export function lru<V>(size = 8): (key: string, make: () => V) => V {
     if (m.size > size) m.delete(m.keys().next().value!)
     return v
   }
+  return Object.assign(get, { peek: (key: string) => m.get(key) })
 }
 /** FNV-1a 32 over a typed array's bytes (`h` chains a second array on): the probes' cross-engine hash of a pristine run. */
 export function fnvBytes(a: ArrayBufferView, h = 0x811c9dc5): number {

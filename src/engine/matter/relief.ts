@@ -86,6 +86,14 @@ export interface AOOptions {
  * which ships in first load. Checked against `blur` in scripts/materials.ts.
  */
 export function aoBlur(src: Float32Array, grid: GridConfig, win: CellBounds, radius: number): Float32Array {
+  const b = blurStart(src, grid, win, radius)
+  blurRows(b, 0, b.r1 - b.r0 + 1)
+  blurRows(b, 1, b.r1 - b.r0 + 1)
+  return b.dst
+}
+/** An `aoBlur` in progress: its kernel, the clamped window and the two passes' buffers (#781). */
+interface BlurState { src: Float32Array; k: Float64Array; hk: number; cols: number; rows: number; c0: number; r0: number; c1: number; r1: number; xa: number; xb: number; tmp: Float32Array; dst: Float32Array }
+function blurStart(src: Float32Array, grid: GridConfig, win: CellBounds, radius: number): BlurState {
   const { cols, rows } = grid, hk = radius > 0 ? Math.max(1, Math.ceil(radius)) : 0, k = new Float64Array(2 * hk + 1), s = radius / 2
   if (hk === 0) k[0] = 1
   else {
@@ -94,12 +102,16 @@ export function aoBlur(src: Float32Array, grid: GridConfig, win: CellBounds, rad
     for (let i = 0; i < k.length; i++) k[i] /= sum
   }
   const c0 = Math.max(0, win[0]), r0 = Math.max(0, win[1]), c1 = Math.min(cols - 1, win[2]), r1 = Math.min(rows - 1, win[3])
-  const tmp = new Float32Array(cols * rows), dst = new Float32Array(cols * rows)
-  if (c0 > c1 || r0 > r1) return dst
-  for (let y = r0; y <= r1; y++) blurRow(src, tmp, k, hk, y * cols, c0, c1, cols)
-  const xa = Math.max(0, c0 - hk), xb = Math.min(cols - 1, c1 + hk)
-  for (let y = r0; y <= r1; y++) blurCol(tmp, dst, k, hk, y, xa, xb, cols, rows)
-  return dst
+  // an empty window keeps r1 < r0, so both passes have no rows and the result stays all zero
+  return { src, k, hk, cols, rows, c0, r0, c1: c0 > c1 ? c0 - 1 : c1, r1: c0 > c1 || r0 > r1 ? r0 - 1 : r1, xa: Math.max(0, c0 - hk), xb: Math.min(cols - 1, c1 + hk), tmp: new Float32Array(cols * rows), dst: new Float32Array(cols * rows) }
+}
+/** Rows `from` … `to` − 1 (counted from the window's top) of one pass: 0 the row scatter, 1 the column scatter. */
+function blurRows(b: BlurState, pass: 0 | 1, to: number, from = 0): void {
+  const { src, tmp, dst, k, hk, cols, rows, c0, c1, xa, xb } = b
+  for (let y = b.r0 + from, end = b.r0 + to; y < end; y++) {
+    if (pass === 0) blurRow(src, tmp, k, hk, y * cols, c0, c1, cols)
+    else blurCol(tmp, dst, k, hk, y, xa, xb, cols, rows)
+  }
 }
 /** ops.ts's mirror (half-sample symmetric, repeating), for the taps that leave the grid. */
 function mirror(i: number, n: number): number {
@@ -127,43 +139,81 @@ function blurCol(tmp: Float32Array, dst: Float32Array, k: Float64Array, hk: numb
 }
 
 const aos = new WeakMap<HeightRaster, Map<string, Raster>>()
+/** An AO bake in progress (`stepAmbientOcclusion`): the blur's two passes, then the occlusion, row by row. */
+interface AOBake { out: Raster; win: CellBounds; R: number; s: number; horizon: boolean; blur: BlurState | null; phase: number; y: number }
+const aoBakes = new WeakMap<HeightRaster, Map<string, AOBake>>()
+const aoKey = (o: AOOptions) => `${o.mode ?? 'blur'}|${o.radius ?? 3}|${o.strength ?? .75}`
+function aoStart(h: HeightRaster, o: AOOptions): AOBake {
+  const R = o.radius ?? 3, s = o.strength ?? .75, horizon = o.mode === 'horizon', out = createRaster(h.grid, h.space), win = rasterWindow(h, Math.ceil(R))
+  out.data.fill(1)
+  return { out, win, R, s, horizon, blur: horizon ? null : blurStart(h.data, h.grid, win, R), phase: horizon ? 2 : 0, y: 0 }
+}
+/** Row r of the occlusion over columns c0 … c1, from the blurred heights `B` (`blur` mode) or by the horizon march. */
+function aoRow(h: HeightRaster, p: AOBake, r: number): void {
+  const { cols, rows } = h.grid, A = p.out.data, H = h.data, R = p.R, s = p.s, c0 = p.win[0], c1 = p.win[2]
+  if (p.blur) {
+    const B = p.blur.dst, k = 1 / (.5 * R)
+    for (let c = c0; c <= c1; c++) {
+      const i = r * cols + c, occ = (B[i] - H[i]) * k
+      if (occ > 0) A[i] = 1 - s * (occ < 1 ? occ : 1)
+    }
+    return
+  }
+  const step = R / 4
+  for (let c = c0; c <= c1; c++) {
+    const i = r * cols + c, h0 = H[i]
+    let sum = 0
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, dx = Math.cos(a), dy = Math.sin(a)
+      let best = 0
+      for (let j = 1; j <= 4; j++) {
+        const d = j * step, x = Math.round(c + dx * d), y = Math.round(r + dy * d)
+        const q = H[(y < 0 ? 0 : y >= rows ? rows - 1 : y) * cols + (x < 0 ? 0 : x >= cols ? cols - 1 : x)], dh = q - h0
+        if (dh > 0) { const sinH = dh / Math.sqrt(d * d + dh * dh); if (sinH > best) best = sinH }
+      }
+      sum += best
+    }
+    if (sum > 0) A[i] = 1 - s * (sum / 8)
+  }
+}
+/** Advance a bake by up to `rows` rows across its passes; true while rows remain. */
+function aoAdvance(h: HeightRaster, p: AOBake, rows: number): boolean {
+  while (rows > 0 && p.phase < 3) {
+    const total = p.phase < 2 ? p.blur!.r1 - p.blur!.r0 + 1 : p.win[3] - p.win[1] + 1, to = Math.min(total, p.y + rows)
+    if (p.phase < 2) blurRows(p.blur!, p.phase as 0 | 1, to, p.y)
+    else for (let r = p.win[1] + p.y; r < p.win[1] + to; r++) aoRow(h, p, r)
+    rows -= to - p.y; p.y = to
+    if (p.y >= total) { p.phase++; p.y = 0 }
+  }
+  return p.phase < 3
+}
 /**
  * Ambient occlusion of a height raster: 1 on open surfaces, down to 1 − strength in pits, grooves and at the
  * foot of walls. Cached per height raster and options. Bake-time only (2–4 ms at 144²). The result covers the
- * whole grid (1 outside the reach of the relief), so it has no `bounds`.
+ * whole grid (1 outside the reach of the relief), so it has no `bounds`. A bake started by `stepAmbientOcclusion`
+ * is finished from where it stopped.
  */
 export function ambientOcclusion(h: HeightRaster, o: AOOptions = {}): Raster {
-  const R = o.radius ?? 3, s = o.strength ?? .75, mode = o.mode ?? 'blur'
-  return cached(aos, h, `${mode}|${R}|${s}`, () => {
-    const { cols, rows } = h.grid, out = createRaster(h.grid, h.space), A = out.data, H = h.data
-    A.fill(1)
-    const pad = Math.ceil(R), [c0, r0, c1, r1] = rasterWindow(h, pad)
-    if (mode === 'blur') {
-      const b = aoBlur(H, h.grid, rasterWindow(h, pad), R), k = 1 / (.5 * R)
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const i = r * cols + c, occ = (b[i] - H[i]) * k
-        if (occ > 0) A[i] = 1 - s * (occ < 1 ? occ : 1)
-      }
-    } else {
-      const step = R / 4
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const i = r * cols + c, h0 = H[i]
-        let sum = 0
-        for (let k = 0; k < 8; k++) {
-          const a = k * Math.PI / 4, dx = Math.cos(a), dy = Math.sin(a)
-          let best = 0
-          for (let j = 1; j <= 4; j++) {
-            const d = j * step, x = Math.round(c + dx * d), y = Math.round(r + dy * d)
-            const q = H[(y < 0 ? 0 : y >= rows ? rows - 1 : y) * cols + (x < 0 ? 0 : x >= cols ? cols - 1 : x)], dh = q - h0
-            if (dh > 0) { const sinH = dh / Math.sqrt(d * d + dh * dh); if (sinH > best) best = sinH }
-          }
-          sum += best
-        }
-        if (sum > 0) A[i] = 1 - s * (sum / 8)
-      }
-    }
-    return out
+  return cached(aos, h, aoKey(o), () => {
+    const p = aoBakes.get(h)?.get(aoKey(o)) ?? aoStart(h, o)
+    aoAdvance(h, p, Infinity)
+    aoBakes.get(h)?.delete(aoKey(o))
+    return p.out
   })
+}
+/**
+ * `ambientOcclusion` in slices (#781): advance its bake by up to `rows` rows (the blur's two passes and the occlusion
+ * each count their rows) and return true while rows remain. The finished raster lands in `ambientOcclusion`'s cache,
+ * bit for bit the one-shot result (scripts/verify/workshop-first-draw.ts), so a warm-up can spread the bake over tasks.
+ */
+export function stepAmbientOcclusion(h: HeightRaster, o: AOOptions = {}, rows = 16): boolean {
+  const key = aoKey(o)
+  if (aos.get(h)?.has(key)) return false
+  let per = aoBakes.get(h), p = per?.get(key)
+  if (!p) { p = aoStart(h, o); if (!per) aoBakes.set(h, (per = new Map())); per.set(key, p) }
+  if (aoAdvance(h, p, rows)) return true
+  ambientOcclusion(h, o)
+  return false
 }
 
 /** `f` darkened by an AO raster on the same grid: f · ao, keeping `f.bounds`. */

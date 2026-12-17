@@ -10,12 +10,13 @@
 import { DLA, KAJIYA_KAY } from '../creditSources'
 import type { Vec3 } from '../../engine/light/shade'
 import { createWorld, framePointers, worldAt, type World } from '../../engine/physics/world'
-import { dla, type Dla } from '../../engine/algo/dla'
+import { dla, dlaSteps, type Dla, type DlaSpec } from '../../engine/algo/dla'
 import { fbm2 } from '../../engine/noise/gradient'
 import { hash01 } from '../../engine/math'
 import type { Layer } from '../../engine/types'
 import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { cite, LIGHT_DEFAULTS, matLight, once, T, tile, type Pt } from './materials-shared'
+import { warmSlices } from '../warm'
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 const mainThread = (id: string) => { if (IN_WORKER) throw new Error(`${id} keeps its live state on the main thread`) }
@@ -37,7 +38,26 @@ export const ICE = { n: 2600, w: 96, seed: 17, kill: 1.6, minStep: .6, unit: 1.6
 const ICE_P = ICE.grow + ICE.hold + ICE.thaw
 let fern: Dla | undefined
 /** The cluster (baked once, on the first frame): the same as `dla({ w: 96, h: 96, n: 2600, seed: 17, kill: 1.6, minStep: .6 })` (a tighter relaunch circle and longer last steps: a third of the default bake, the same aggregation). */
-export const iceFern = () => (fern ??= dla({ w: ICE.w, h: ICE.w, n: ICE.n, seed: ICE.seed, kill: ICE.kill, minStep: ICE.minStep }))
+const FERN: DlaSpec = { w: ICE.w, h: ICE.w, n: ICE.n, seed: ICE.seed, kill: ICE.kill, minStep: ICE.minStep }
+export const iceFern = () => (fern ??= dla(FERN))
+let growing: ReturnType<typeof dlaSteps> | null = null, geoReady = false
+/** Grow the fern 50 walkers a slice, then its geometry, before the first draw (#781). */
+function prepareIce() {
+  if (geoReady) return undefined
+  return warmSlices(() => {
+    if (!fern) {
+      growing ??= dlaSteps(FERN)
+      for (let k = 0; k < 50; k++) {
+        const r = growing.next()
+        if (r.done) { fern = r.value; growing = null; return true }
+      }
+      return true
+    }
+    iceGeo()
+    geoReady = true
+    return false
+  })
+}
 /** Grains shown at t (growth N ∝ g^1.7, the hold, then the thaw newest first) and whether the front is live. */
 export function iceCount(t: number, count: number): { k: number; live: boolean } {
   const p = (((t + ICE.offset) % ICE_P) + ICE_P) % ICE_P
@@ -83,10 +103,11 @@ const iceWorld = once((): World => createWorld({
   },
 }))
 export const matIce: WidgetPreset = {
-  ...tile, id: 'mat-ice', name: 'Ice',
+  ...tile, id: 'mat-ice', name: 'Ice', mainThread: true,
   credit: [DLA, { ...KAJIYA_KAY, note: 'the glint along each branch' }],
   defaults: { ...LIGHT_DEFAULTS, k: 0 },
   controls: [{ key: 'k', kind: 'button', box: [0, 12, 144, 132], label: 'Breathe on the glass' }],
+  prepare: prepareIce,
   layers: ctx => {
     mainThread('mat-ice')
     const g = iceGeo(), s = worldAt(iceWorld(), ctx.t, tapInput(ctx), pureDraw(ctx)), { k, live } = iceCount(ctx.t, g.n)
