@@ -488,7 +488,22 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     draw(canvas, applyTransient(shownRef.current, clock.time()))
     // a board card's entrance takes turns like a live card (#312): cards entering together redraw on alternate frames
     const order = transient === 'enter' ? boardOrder : undefined
-    return clock.subscribe({ fps: 30, order, staggerable: () => transientRef.current?.kind === 'enter', onFrame: t => draw(canvas, applyTransient(shownRef.current, t)) })
+    // its entrance frames come from the sample worker, rasterized, as a live card's do (#794): redrawing every dot here
+    // at 30 fps held the main thread ~20 ms a frame on a phone-sized category page. The last frame (p = 1) is the
+    // static frame drawn here, so the card ends on the same pixels.
+    const remote = transient === 'enter' && !webgl && layers ? remoteSampler(layers, (buf, _t, bitmap) => { if (transientRef.current?.kind === 'enter') drawBuffer(canvas, buf, raw, bitmap); else bitmap?.close() }) : null
+    const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap } = style
+    const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, s = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
+    const onFrame = (t: number) => {
+      const tr = transientRef.current
+      if (remote && !remote.failed && tr?.kind === 'enter' && tr.t0 !== null) {
+        const p = ease.decelerate((t - tr.t0) / ((enterSpec?.duration ?? motionDuration.enter) / 1000))
+        if (p < 1) { remote.request(t, 0, raw, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, { p, mask: enterSpec?.mask, edge: .06 }); return }
+      }
+      draw(canvas, applyTransient(shownRef.current, t))
+    }
+    const off = clock.subscribe({ fps: 30, order, staggerable: () => transientRef.current?.kind === 'enter', onFrame })
+    return () => { off(); remote?.dispose() }
   }, [ready, transient, live, mode, width, height, scale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // static frame (also the paused / reduced-motion frame of an animated card)
