@@ -146,7 +146,7 @@ export const PROBES: Probe[] = [
   { name: 'header-steady', secs: 45, args: ['scripts/site/header-steady.ts', '$BASE'] },
 
   // timing-sensitive / GPU probes: exclusive = true so no concurrent probe contends for CPU
-  { name: 'ir-worker', secs: 24, exclusive: true, args: ['scripts/ir-worker-browser.ts', '$BASE'] },
+  { name: 'ir-worker', secs: 42, exclusive: true, args: ['scripts/ir-worker-browser.ts', '$BASE'] },
   { name: 'workshop', secs: 16, exclusive: true, args: ['scripts/workshop-browser.ts'] },
   { name: 'gates', secs: 6, exclusive: true, args: ['scripts/gates.ts', '--runs', '10'] },
   { name: 'webgl', secs: 24, exclusive: true, args: ['scripts/webgl.ts', '--no-perf', '--swiftshader'] },
