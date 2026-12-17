@@ -7,12 +7,14 @@
  * It also times each top-bar panel and a card open, from the press to the first frame that shows the panel, cold and
  * warm. The command menu and help hold the #683 budget (DOM work under 10 ms at 1x, 16 ms at 4x, the first frame
  * within one display frame of that, no long task over 50 ms; a miss is tried twice more on a fresh load and fails on
- * two of three, #807); the other panels are logged only. The THEME popover's
+ * two of three, #807); the other panels are logged only. The help sheet must show its panel on the first frame after
+ * its DOM is ready, counted in frames, so a slow runner can't hide a late peek (#817). The THEME popover's
  * slot is filled by the command layer before any press, so a first click renders it on its own frame (#753).
  *
  *   pnpm exec tsx scripts/site/open-speed.ts [baseUrl]
  * Needs the built site behind <baseUrl> (CI's preview, or `vite preview`). Chrome: $CHROME or the usual paths.
  */
+import { cpus } from 'node:os'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 import { menuShown } from '../lib/menu'
@@ -82,6 +84,8 @@ async function checkBackToAll(p: Page, label: string, phone: boolean) {
 
 interface OpenTiming {
   frameMs: number
+  /** Frames from the one after the DOM was ready to the first that shows the panel: 1 when that first frame shows it. */
+  frames: number
   /** The first frame whose own callback of ours saw the panel (the reading before #807), for comparison. */
   rafMs: number
   domMs: number
@@ -110,15 +114,16 @@ async function timeOpen(p: Page, btn: string, ready: string, visible = 'true'): 
     el.scrollIntoView({ block: 'center', behavior: 'instant' })
     const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   })()`)
-  if (!at) return { frameMs: -1, rafMs: -1, domMs: -1, maxLongTaskMs: 0, longTasksOver50: 0 }
+  if (!at) return { frameMs: -1, frames: 0, rafMs: -1, domMs: -1, maxLongTaskMs: 0, longTasksOver50: 0 }
   await p.js(`(() => {
-    const s = window.__open = { t0: 0, domMs: -1, frameMs: -1, rafMs: -1, longTasks: [], done: false }
+    const s = window.__open = { t0: 0, domMs: -1, frameMs: -1, frames: 0, rafMs: -1, longTasks: [], done: false }
     const ready = () => Boolean(${ready}), visible = () => Boolean(${visible})
     const take = entries => { for (const e of entries) if (s.t0 && e.startTime + e.duration >= s.t0) s.longTasks.push(+e.duration.toFixed(1)) }
     const po = new PerformanceObserver(list => take(list.getEntries()))
     try { po.observe({ type: 'longtask', buffered: false }) } catch {}
     const frame = () => {
       const now = performance.now(), at = +(now - s.t0).toFixed(1)
+      s.frames++
       if (s.rafMs < 0 && visible()) s.rafMs = at
       // a new observation is reported in this frame, after its animation frame callbacks and its layout
       const ro = new ResizeObserver(() => {
@@ -146,18 +151,21 @@ async function timeOpen(p: Page, btn: string, ready: string, visible = 'true'): 
   await p.mouse('mousePressed', at.x, at.y, 1)
   await p.mouse('mouseReleased', at.x, at.y, 0)
   await p.waitFor('window.__open.done', 5000)
-  const raw = await p.js<{ frameMs: number; rafMs: number; domMs: number; longTasks: number[] }>('({ frameMs: window.__open.frameMs, rafMs: window.__open.rafMs, domMs: window.__open.domMs, longTasks: window.__open.longTasks })')
+  const raw = await p.js<{ frameMs: number; frames: number; rafMs: number; domMs: number; longTasks: number[] }>('({ frameMs: window.__open.frameMs, frames: window.__open.frames, rafMs: window.__open.rafMs, domMs: window.__open.domMs, longTasks: window.__open.longTasks })')
   await p.key('Escape', 'Escape', 27)
   await sleep(250)
   const maxLongTaskMs = raw.longTasks.length ? Math.max(...raw.longTasks) : 0
   const longTasksOver50 = raw.longTasks.filter(d => d > 50).length
-  return { frameMs: raw.frameMs, rafMs: raw.rafMs, domMs: raw.domMs, maxLongTaskMs, longTasksOver50 }
+  return { frameMs: raw.frameMs, frames: raw.frames, rafMs: raw.rafMs, domMs: raw.domMs, maxLongTaskMs, longTasksOver50 }
 }
 
 /** One display frame at 60 Hz: the most the next animation frame can wait for the vsync. */
 const FRAME_MS = 16.7
-const fmt = (t: OpenTiming) => `${t.frameMs} ms (dom ${t.domMs} ms, raf ${t.rafMs} ms, maxLT ${t.maxLongTaskMs} ms, >50ms ${t.longTasksOver50})`
+const gap = (t: OpenTiming) => t.frameMs >= 0 && t.domMs >= 0 ? +(t.frameMs - t.domMs).toFixed(1) : -1
+const fmt = (t: OpenTiming) => `${t.frameMs} ms (dom ${t.domMs} ms, gap ${gap(t)} ms in ${t.frames} frame${t.frames === 1 ? '' : 's'}, raf ${t.rafMs} ms, maxLT ${t.maxLongTaskMs} ms, >50ms ${t.longTasksOver50})`
 
+// the runner's CPU, so runs on different runner types can be told apart (#807, #817)
+console.log(`open-speed: CPU ${cpus()[0]?.model ?? 'unknown'} × ${cpus().length}`)
 const p = await launch(1440, 900, { mouse: true })
 try {
   // 1) the palette lists every card from the static catalog: no board chunk loads to open it (#683)
@@ -232,6 +240,12 @@ try {
             runs.push({ cold: await timeOpen(p, btn, ready, visible), warm: await timeOpen(p, btn, ready, visible) })
             console.log(`  time ${pageLabel} ${rate}× ${name}, try ${k + 2}: cold ${fmt(runs.at(-1)!.cold)} | warm ${fmt(runs.at(-1)!.warm)}`)
           }
+        }
+        // the help sheet's peek lands in the commit that adds it, so the first frame after its DOM is ready shows the
+        // panel at any CPU speed; from a passive effect it came a frame late on a slow runner (#817). Frames, not ms
+        if (name === 'help') {
+          const late = runs.flatMap(r => [r.cold, r.warm]).filter(t => t.frames !== 1)
+          assert(`${label} shows its panel on the first frame after its DOM is ready`, !late.length, late.map(fmt).join(' ; '))
         }
         const results = runs.map(r => budget(label, limitMs, r))
         results[0].forEach(([check], i) => {
