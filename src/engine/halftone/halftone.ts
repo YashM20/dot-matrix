@@ -43,14 +43,11 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp01((x - a) 
 const BN = BLUE_NOISE_SIZE - 1, PHI = 0.6180339887498949
 const sliceOffset = (k: number) => { const s = (k * PHI) % 1; return s < 0 ? s + 1 : s }
 
-/** Summed-area table of `src` (w×h) into `sat` ((w+1)×(h+1), first row/column 0); `sq` sums squares instead. */
-function summed(src: Float32Array, w: number, h: number, sat: Float64Array, sq: boolean): void {
-  const W = w + 1
-  for (let y = 0; y < h; y++) {
-    let run = 0
-    const row = y * w, o = (y + 1) * W, up = y * W
-    for (let x = 0; x < w; x++) { const v = src[row + x]; run += sq ? v * v : v; sat[o + x + 1] = sat[up + x + 1] + run }
-  }
+/** Row y of the summed-area table of `src` (w×h) in `sat` ((w+1)×(h+1), first row/column 0); `sq` sums squares instead. */
+function summedRow(src: Float32Array, w: number, y: number, sat: Float64Array, sq: boolean): void {
+  const W = w + 1, row = y * w, o = (y + 1) * W, up = y * W
+  let run = 0
+  for (let x = 0; x < w; x++) { const v = src[row + x]; run += sq ? v * v : v; sat[o + x + 1] = sat[up + x + 1] + run }
 }
 
 /** Reusable per-size work buffers (one set per stream, a fresh set per pure call). */
@@ -64,37 +61,47 @@ const work = (w: number, h: number): Work => {
  * Fill `k.v` (tone to quantize, 0..1) and `k.amp` (dither amplitude 0..1) for the window of `r`.
  * Step 1: v = input, amp = 1. Step 2: self-guided filter base, local contrast, edge-driven amplitude.
  * Every box statistic comes from two summed-area tables (Σv, Σv²), so any radius costs 4 reads per cell.
+ * Three passes over the rows (`halftoneSteps` runs them in slices): the input and both tables, the base, the tone.
  */
 function prepare(r: Raster, win: CellBounds, opts: HalftoneOptions, k: Work): void {
-  const { cols } = r.grid, [c0, r0] = win, { w, h, v, amp } = k, src = r.data
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = clamp01(src[(r0 + y) * cols + c0 + x])
-  if ((opts.step ?? 1) === 1) { amp.fill(1); return }
-  const { base, s1, s2 } = k, W = w + 1, eps = .004, R = opts.radius ?? 6, gain = opts.contrast ?? .7
-  summed(v, w, h, s1, false); summed(v, w, h, s2, true)
-  for (let y = 0; y < h; y++) {
-    const ya = Math.max(0, y - 2) * W, yb = (Math.min(h - 1, y + 2) + 1) * W, ny = Math.min(h - 1, y + 2) - Math.max(0, y - 2) + 1
-    for (let x = 0; x < w; x++) {
-      const xa = Math.max(0, x - 2), xb = Math.min(w - 1, x + 2) + 1, inv = 1 / (ny * (xb - xa))
-      const m = (s1[yb + xb] - s1[ya + xb] - s1[yb + xa] + s1[ya + xa]) * inv
-      const va = Math.max(0, (s2[yb + xb] - s2[ya + xb] - s2[yb + xa] + s2[ya + xa]) * inv - m * m), A = va / (va + eps)
-      // self-guided filter (He et al. 2010), radius 2: flat regions → their mean (noise gone), edges → themselves
-      base[y * w + x] = A * v[y * w + x] + (1 - A) * m
-    }
+  const two = (opts.step ?? 1) === 2
+  for (let y = 0; y < k.h; y++) inputRow(r, win, k, y, two)
+  if (!two) { k.amp.fill(1); return }
+  for (let y = 0; y < k.h; y++) baseRow(k, y)
+  for (let y = 0; y < k.h; y++) toneRow(k, y, opts)
+}
+/** Pass 1, row y: the clamped input, and (step 2) both summed-area tables' row. */
+function inputRow(r: Raster, win: CellBounds, k: Work, y: number, two: boolean): void {
+  const { cols } = r.grid, [c0, r0] = win, { w, v } = k, src = r.data
+  for (let x = 0; x < w; x++) v[y * w + x] = clamp01(src[(r0 + y) * cols + c0 + x])
+  if (two) { summedRow(v, w, y, k.s1, false); summedRow(v, w, y, k.s2, true) }
+}
+/** Pass 2, row y: the self-guided filter (He et al. 2010), radius 2: flat regions → their mean (noise gone), edges → themselves. */
+function baseRow(k: Work, y: number): void {
+  const { w, h, v, base, s1, s2 } = k, W = w + 1, eps = .004
+  const ya = Math.max(0, y - 2) * W, yb = (Math.min(h - 1, y + 2) + 1) * W, ny = Math.min(h - 1, y + 2) - Math.max(0, y - 2) + 1
+  for (let x = 0; x < w; x++) {
+    const xa = Math.max(0, x - 2), xb = Math.min(w - 1, x + 2) + 1, inv = 1 / (ny * (xb - xa))
+    const m = (s1[yb + xb] - s1[ya + xb] - s1[yb + xa] + s1[ya + xa]) * inv
+    const va = Math.max(0, (s2[yb + xb] - s2[ya + xb] - s2[yb + xa] + s2[ya + xa]) * inv - m * m), A = va / (va + eps)
+    base[y * w + x] = A * v[y * w + x] + (1 - A) * m
   }
-  for (let y = 0; y < h; y++) {
-    const ya = Math.max(0, y - R) * W, yb = (Math.min(h - 1, y + R) + 1) * W, ny = Math.min(h - 1, y + R) - Math.max(0, y - R) + 1
-    const up = Math.max(0, y - 1) * w, dn = Math.min(h - 1, y + 1) * w, row = y * w
-    for (let x = 0; x < w; x++) {
-      const xa = Math.max(0, x - R), xb = Math.min(w - 1, x + R) + 1, inv = 1 / (ny * (xb - xa))
-      const m = (s1[yb + xb] - s1[ya + xb] - s1[yb + xa] + s1[ya + xa]) * inv
-      const sd = Math.sqrt(Math.max(0, (s2[yb + xb] - s2[ya + xb] - s2[yb + xa] + s2[ya + xa]) * inv - m * m))
-      // local contrast: flat neighbourhoods (small σ over ±R) are stretched about their mean by up to 1 + gain
-      const i = row + x, b = base[i]
-      v[i] = clamp01(m + (b - m) * (1 + gain * (1 - smooth(.03, .22, sd))))
-      // structure: central-difference gradient of the base; edges get (almost) no dither
-      const gx = base[row + Math.min(w - 1, x + 1)] - base[row + Math.max(0, x - 1)], gy = base[dn + x] - base[up + x]
-      amp[i] = 1 - .85 * smooth(.06, .22, Math.sqrt(gx * gx + gy * gy) * .5)
-    }
+}
+/** Pass 3, row y: local contrast and the dither amplitude (reads the base of rows y ± 1, so after pass 2). */
+function toneRow(k: Work, y: number, opts: HalftoneOptions): void {
+  const { w, h, v, amp, base, s1, s2 } = k, W = w + 1, R = opts.radius ?? 6, gain = opts.contrast ?? .7
+  const ya = Math.max(0, y - R) * W, yb = (Math.min(h - 1, y + R) + 1) * W, ny = Math.min(h - 1, y + R) - Math.max(0, y - R) + 1
+  const up = Math.max(0, y - 1) * w, dn = Math.min(h - 1, y + 1) * w, row = y * w
+  for (let x = 0; x < w; x++) {
+    const xa = Math.max(0, x - R), xb = Math.min(w - 1, x + R) + 1, inv = 1 / (ny * (xb - xa))
+    const m = (s1[yb + xb] - s1[ya + xb] - s1[yb + xa] + s1[ya + xa]) * inv
+    const sd = Math.sqrt(Math.max(0, (s2[yb + xb] - s2[ya + xb] - s2[yb + xa] + s2[ya + xa]) * inv - m * m))
+    // local contrast: flat neighbourhoods (small σ over ±R) are stretched about their mean by up to 1 + gain
+    const i = row + x, b = base[i]
+    v[i] = clamp01(m + (b - m) * (1 + gain * (1 - smooth(.03, .22, sd))))
+    // structure: central-difference gradient of the base; edges get (almost) no dither
+    const gx = base[row + Math.min(w - 1, x + 1)] - base[row + Math.max(0, x - 1)], gy = base[dn + x] - base[up + x]
+    amp[i] = 1 - .85 * smooth(.06, .22, Math.sqrt(gx * gx + gy * gy) * .5)
   }
 }
 
@@ -104,18 +111,53 @@ const levelsOf = (opts: HalftoneOptions) => Math.max(2, Math.round(opts.levels ?
 
 /** Pure ladder halftone of `r` (see the module note). Same inputs → same output; bounds are kept. */
 export function halftone(r: Raster, opts: HalftoneOptions = {}): Raster {
+  const s = halftoneSteps(r, opts)
+  while (s.step(Infinity)) { /* every pass, in order */ }
+  return s.result()!
+}
+
+/** A pure halftone built in slices: `step(rows)` advances it and returns true while rows remain; `result()` once done. */
+export interface HalftoneSteps { step(rows?: number): boolean; result(): Raster | null }
+/**
+ * `halftone` in slices (#707): each slice is up to `rows` rows of one pass (the input and its tables, the base, the
+ * tone, the levels). The same passes in the same order, so the result is the one-shot raster bit for bit
+ * (scripts/verify/board-first-draw.ts checks it); a warm-up can spread a card's halftone over tasks.
+ */
+export function halftoneSteps(r: Raster, opts: HalftoneOptions = {}): HalftoneSteps {
   const win = rasterWindow(r), out = createRaster(r.grid, r.space, r.bounds && win)
   const w = win[2] - win[0] + 1, h = win[3] - win[1] + 1
-  if (w <= 0 || h <= 0) return out
-  const k = work(w, h), top = levelsOf(opts) - 1, area = opts.mode === 'area', off = sliceOffset(opts.frame ?? 0), mask = blueNoise(), { cols } = r.grid
-  prepare(r, win, opts, k)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const cx = win[0] + x, cy = win[1] + y, i = y * w + x
-    let t = mask[(cy & BN) * BLUE_NOISE_SIZE + (cx & BN)] + off; if (t >= 1) t -= 1
-    const q = Math.min(top, Math.max(0, Math.floor(k.v[i] * top + .5 + k.amp[i] * (t - .5))))
-    out.data[cy * cols + cx] = q ? valueOf(q, top, area) : 0
+  if (w <= 0 || h <= 0) return { step: () => false, result: () => out }
+  const k = work(w, h), top = levelsOf(opts) - 1, area = opts.mode === 'area', off = sliceOffset(opts.frame ?? 0), { cols } = r.grid
+  const two = (opts.step ?? 1) === 2
+  let pass = 0, y = 0, done = false, mask: Float32Array | null = null
+  const level = (row: number) => {
+    mask ??= blueNoise()
+    for (let x = 0; x < w; x++) {
+      const cx = win[0] + x, cy = win[1] + row, i = row * w + x
+      let t = mask[(cy & BN) * BLUE_NOISE_SIZE + (cx & BN)] + off; if (t >= 1) t -= 1
+      const q = Math.min(top, Math.max(0, Math.floor(k.v[i] * top + .5 + k.amp[i] * (t - .5))))
+      out.data[cy * cols + cx] = q ? valueOf(q, top, area) : 0
+    }
   }
-  return out
+  return {
+    step: (rows = 16) => {
+      if (done) return false
+      const to = Math.min(h, y + Math.max(1, rows))
+      for (; y < to; y++) {
+        if (pass === 0) inputRow(r, win, k, y, two)
+        else if (pass === 1) baseRow(k, y)
+        else if (pass === 2) toneRow(k, y, opts)
+        else level(y)
+      }
+      if (y < h) return true
+      y = 0
+      // step 1 has no base or tone pass: the input is the tone, dithered at full amplitude
+      if (pass === 0 && !two) { k.amp.fill(1); pass = 3 } else pass++
+      if (pass === 4) { done = true; return false }
+      return true
+    },
+    result: () => (done ? out : null),
+  }
 }
 
 /** A temporally stable halftone of a live raster sequence. `push` returns the same output raster object every frame. */

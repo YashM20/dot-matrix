@@ -149,8 +149,8 @@ function aoStart(h: HeightRaster, o: AOOptions): AOBake {
   return { out, win, R, s, horizon, blur: horizon ? null : blurStart(h.data, h.grid, win, R), phase: horizon ? 2 : 0, y: 0 }
 }
 /** Row r of the occlusion over columns c0 … c1, from the blurred heights `B` (`blur` mode) or by the horizon march. */
-function aoRow(h: HeightRaster, p: AOBake, r: number): void {
-  const { cols, rows } = h.grid, A = p.out.data, H = h.data, R = p.R, s = p.s, c0 = p.win[0], c1 = p.win[2]
+function aoRow(h: HeightRaster, p: AOBake, r: number, c0 = p.win[0], c1 = p.win[2]): void {
+  const { cols, rows } = h.grid, A = p.out.data, H = h.data, R = p.R, s = p.s
   if (p.blur) {
     const B = p.blur.dst, k = 1 / (.5 * R)
     for (let c = c0; c <= c1; c++) {
@@ -214,6 +214,26 @@ export function stepAmbientOcclusion(h: HeightRaster, o: AOOptions = {}, rows = 
   if (aoAdvance(h, p, rows)) return true
   ambientOcclusion(h, o)
   return false
+}
+
+/**
+ * `ambientOcclusion(h, o)` on the cells in `cells` only (#707), bit for bit: the blur's taps over the rows and columns
+ * those cells reach, added in the same order, then the same occlusion. For a frame that reads a few cells of a relief
+ * before its whole bake is done. Returns a grid-sized raster that is right inside `cells` (1 elsewhere); not cached.
+ */
+export function ambientOcclusionIn(h: HeightRaster, o: AOOptions, cells: CellBounds): Raster {
+  const p = aoStart(h, o), { win } = p, { cols } = h.grid
+  const x0 = Math.max(win[0], cells[0]), y0 = Math.max(win[1], cells[1]), x1 = Math.min(win[2], cells[2]), y1 = Math.min(win[3], cells[3])
+  if (x0 > x1 || y0 > y1) return p.out
+  if (p.blur) {
+    // a target cell sums taps from sources within 2 × reach (a mirrored tap at the grid's edge reaches that far)
+    const b = p.blur, m = 2 * b.hk + 1, ya = Math.max(b.r0, y0 - m), yb = Math.min(b.r1, y1 + m)
+    const sa = Math.max(b.c0, x0 - m), sb = Math.min(b.c1, x1 + m), ta = Math.max(b.xa, x0), tb = Math.min(b.xb, x1)
+    for (let y = ya; y <= yb; y++) blurRow(b.src, b.tmp, b.k, b.hk, y * cols, sa, sb, cols)
+    for (let y = ya; y <= yb; y++) blurCol(b.tmp, b.dst, b.k, b.hk, y, ta, tb, cols, h.grid.rows)
+  }
+  for (let r = y0; r <= y1; r++) aoRow(h, p, r, x0, x1)
+  return p.out
 }
 
 /** `f` darkened by an AO raster on the same grid: f · ao, keeping `f.bounds`. */

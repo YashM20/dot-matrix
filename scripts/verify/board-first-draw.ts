@@ -20,6 +20,11 @@ import { handleSample } from '../../src/workers/protocol'
 import type { WidgetPreset } from '../../src/widgets/types'
 import { readFileSync } from 'node:fs'
 import { checker, type Assert } from '../lib/check'
+import { freezeWallClock } from '../lib/freeze'
+import { halftone, halftoneSteps, type HalftoneOptions } from '../../src/engine/halftone'
+import { createRaster } from '../../src/engine/raster'
+import { rngFor } from '../../src/engine/noise/dmath'
+import { goldenRow, type Entry } from '../lib/goldenKey'
 
 const sameDots = (a: DotInstance[], b: DotInstance[]): boolean => {
   if (a.length !== b.length) return false
@@ -196,6 +201,59 @@ export async function boardFirstDrawChecks(assert: Assert) {
     assert('board first-draw: worker protocol handles narrowForm and reveal requests bit-identically (#781)',
       stubOk && narrowRegOk && workerMatch && zeroReply.kind === 'frame' && zeroReply.n === 0,
       `stub=${stubOk} reg=${narrowRegOk} match=${workerMatch} p0=${zeroReply.kind === 'frame' ? zeroReply.n : zeroReply.kind}`)
+  }
+
+  // 4b) mirror-pond builds its koi scene in slices (#707): its first task does not build the whole scene, and the frames
+  //     drawn after the warm-up match goldens/mirror.json (koiPondSteps ≡ createKoiPond is workshop-first-draw's check)
+  {
+    const { mirrorPondBuilt } = await import('../../src/widgets/boards/mirror-pond')
+    const cold = !mirrorPondBuilt(), run = mirrorPond.prepare?.({ ...mirrorPond.defaults }, false) as { step?: () => boolean } | undefined
+    let tasks = run?.step ? 1 : 0
+    const more = run?.step ? run.step() : false, afterFirst = mirrorPondBuilt()
+    if (more) while (run!.step!() && tasks < 2000) tasks++
+    const Real = Date
+    freezeWallClock()
+    let same = false
+    try {
+      const want = (JSON.parse(readFileSync('goldens/mirror.json', 'utf8')) as { presets: Record<string, Record<string, Entry>> }).presets['mirror-pond'], row = goldenRow(mirrorPond)
+      same = Object.keys(want).every(t => row[t]?.hash === want[t].hash && row[t]?.dots === want[t].dots)
+    } finally { globalThis.Date = Real }
+    const warm = mirrorPond.prepare?.({ ...mirrorPond.defaults }, false) === undefined
+    assert('board first-draw: mirror-pond builds its koi scene in slices, then is warm, and its frames match the golden (#707)',
+      (!cold || (!afterFirst && tasks > 2)) && warm && same && tasks < 2000, `${cold ? `${tasks} tasks, built after the first: ${afterFirst}` : 'already warm'}; golden ${same}`)
+  }
+
+  // 4c) mirror-camera's stills in slices (#707): halftoneSteps ≡ halftone on any raster, the stills the warm-ups bake ≡
+  //     the ones a frame bakes in one go, and the first-draw warm-up's tasks stay small
+  {
+    const rand = rngFor(707, 3), bad: string[] = []
+    for (let t = 0; t < 24; t++) {
+      const cols = 6 + Math.floor(rand() * 60), rows = 6 + Math.floor(rand() * 60), r = createRaster({ cols, rows }, 'card', t % 3 ? [Math.floor(rand() * 4), Math.floor(rand() * 4), cols - 1 - Math.floor(rand() * 4), rows - 1 - Math.floor(rand() * 4)] : undefined)
+      for (let i = 0; i < r.data.length; i++) r.data[i] = rand() < .2 ? 0 : rand() * 1.2 - .1
+      const o: HalftoneOptions = { step: t % 2 ? 2 : 1, levels: 2 + (t % 6), mode: t % 4 === 3 ? 'area' : 'size', frame: t, radius: 2 + (t % 5) }
+      const one = halftone(r, o), sl = halftoneSteps(r, o)
+      let n = 0
+      while (sl.step(1 + (t % 7)) && n < 1e4) n++
+      const got = sl.result()!, diff = one.data.findIndex((v, i) => !Object.is(v, got.data[i]))
+      if (diff >= 0 || JSON.stringify(one.bounds) !== JSON.stringify(got.bounds)) bad.push(`${t}: cell ${diff}`)
+    }
+    const { mirrorCameraHooks: MC, mirrorPortrait } = await import('../../src/widgets/boards/mirror')
+    for (const eyes of [1, 0]) {
+      let got: number[] = []
+      const step = MC.stillSteps(eyes, (_r, h) => { got = [...h.data] })
+      while (step()) { /* slices */ }
+      const want = halftone(mirrorPortrait(eyes), { step: 2, levels: 6 }).data
+      if (got.length !== want.length || want.some((v, i) => !Object.is(v, got[i]))) bad.push(`still eyes=${eyes}`)
+    }
+    const run = mirrorCamera.prepare?.({ ...mirrorCamera.defaults }, false) as { step?: () => boolean } | undefined
+    let worst = 0, tasks = 0
+    if (run?.step) for (let more = true; more && tasks < 2000; tasks++) { const a = performance.now(); more = run.step(); worst = Math.max(worst, performance.now() - a) }
+    // 4 ms a task plus one slice (a few ms); the one-shot bakes were 30 to 40 ms each in Node
+    assert('board first-draw: halftoneSteps ≡ halftone and mirror-camera\'s stills in slices ≡ its one-shot stills (#707)',
+      !bad.length, bad.join('; ') || '24 rasters, 2 stills')
+    // the slice count, not wall time, is the rule here (this group shares the runner): the old one-shot warm-up was 1 task
+    assert('board first-draw: mirror-camera\'s warm-up runs in slices, more than one task where it was one (#707)',
+      !run || tasks >= 2, run ? `${tasks} warm-up tasks, longest ${worst.toFixed(1)} ms (info)` : 'already warm')
   }
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm

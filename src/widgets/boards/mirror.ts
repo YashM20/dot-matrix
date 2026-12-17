@@ -8,11 +8,11 @@ import { clamp, hash01 } from '../../engine/math'
 import type { Control } from '../../engine/context'
 import type { Field, Tone } from '../../engine/types'
 import { createRaster, type Raster } from '../../engine/raster'
-import { halftone, halftoneStream, type HalftoneStream } from '../../engine/halftone'
+import { halftone, halftoneStream, halftoneSteps, type HalftoneStream, type HalftoneSteps } from '../../engine/halftone'
 import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { frameMemo } from '../../engine/sampler/repeat'
 import { LIVE_DOT, TILE, asLabel, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
-import { runWarm, warmChain } from '../warm'
+import { runWarm, warmSlices, type WarmRunner } from '../warm'
 import type { Layer } from '../../engine/types'
 import { splitFlapText } from '../../engine/motion/text'
 import { handAt, handPath } from '../../vision/synthetic'
@@ -108,10 +108,11 @@ export function portrait(x: number, y: number, eyes = 1): number {
 /** The portrait rasterized on the card grid below the label row (eyes open / closed). */
 function portraitRaster(eyes: number, noise = 0): Raster {
   const r = createRaster(TILE, 'card', [0, TOP, N, N])
-  for (let y = TOP; y <= N; y++) for (let x = 0; x <= N; x++) {
-    r.data[y * TILE.cols + x] = clamp(portrait(x, y, eyes) + (noise ? (hash01(x * 131 + y, 9) + hash01(x * 37 + y * 101, 4) - 1) * noise : 0))
-  }
+  for (let y = TOP; y <= N; y++) portraitRow(r, y, eyes, noise)
   return r
+}
+function portraitRow(r: Raster, y: number, eyes: number, noise: number): void {
+  for (let x = 0; x <= N; x++) r.data[y * TILE.cols + x] = clamp(portrait(x, y, eyes) + (noise ? (hash01(x * 131 + y, 9) + hash01(x * 37 + y * 101, 4) - 1) * noise : 0))
 }
 
 // ── halftone raster → one multi-tone layer: level sets size, the band sets tone ───────────────────
@@ -156,6 +157,34 @@ let openRaster: Raster | undefined, openHalftone: Raster | undefined, shutHalfto
 const getOpenRaster = () => (openRaster ??= portraitRaster(1))
 const stillOpen = () => (openHalftone ??= halftone(getOpenRaster(), STEP2))
 const stillShut = () => (shutHalftone ??= halftone(portraitRaster(0), STEP2))
+/**
+ * A still in slices (#707): the portrait 8 rows a slice, then its halftone 16 rows a slice, the same rasters
+ * `stillOpen` and `stillShut` bake in one go. `keep` stores both when done (unless a frame baked them first).
+ */
+function stillSteps(eyes: number, keep: (raster: Raster, still: Raster) => void): () => boolean {
+  let r: Raster | null = null, y = TOP, ht: HalftoneSteps | null = null
+  return () => {
+    r ??= createRaster(TILE, 'card', [0, TOP, N, N])
+    if (y <= N) { for (const end = Math.min(N + 1, y + 8); y < end; y++) portraitRow(r, y, eyes, 0); return true }
+    ht ??= halftoneSteps(r, STEP2)
+    if (ht.step(16)) return true
+    keep(r, ht.result()!)
+    return false
+  }
+}
+/** The first draw's warm-up: the blue-noise table, then the open-eyed still, a few ms a task. */
+function prepareCamera(): WarmRunner | undefined {
+  if (blueNoiseReady() && openHalftone) return undefined
+  const open = stillSteps(1, (r, h) => { openRaster ??= r; openHalftone ??= h })
+  return warmSlices(() => stepBlueNoise(240) || (!openHalftone && open()))
+}
+/** On live frames: the closed-eyed still bakes in the background, so the first blink (4.3 s in) doesn't bake it in a frame. */
+let shutWarm = false
+function warmShut(): void {
+  if (shutWarm || shutHalftone || typeof window === 'undefined') return
+  shutWarm = true
+  warmSlices(stillSteps(0, (_r, h) => { shutHalftone ??= h }))(() => {})
+}
 const idleMemo = frameMemo()
 /** One temporal-stability stream per live camera raster (the host keeps one raster per capture). */
 const streams = new WeakMap<Raster, HalftoneStream>()
@@ -183,15 +212,9 @@ export const mirrorCamera: WidgetPreset = {
   credit: { by: ['Robert Ulichney'], title: 'The void-and-cluster method for dither array generation (1993)', source: 'https://doi.org/10.1117/12.152707', note: 'the blue-noise thresholds' },
   defaults: { cam: 0, camState: 0 },
   controls: [cameraControl],
-  prepare: () => {
-    const steps: (() => boolean)[] = []
-    if (!blueNoiseReady()) steps.push(() => stepBlueNoise(240))
-    if (!openRaster) steps.push(() => (getOpenRaster(), false))
-    if (!openHalftone) steps.push(() => (stillOpen(), false))
-    return warmChain(steps)
-  },
-  layers: ({ t, data, media, frame }) => {
-    const cam = media?.camera
+  prepare: prepareCamera,
+  layers: ctx => {
+    const { t, data, media, frame } = ctx, cam = media?.camera
     const state = cam ? CAM.live : data.cam && !data.camState ? CAM.starting : data.camState ?? CAM.idle
     if (cam && state === CAM.live) {
       let s = streams.get(cam)
@@ -202,7 +225,9 @@ export const mirrorCamera: WidgetPreset = {
       ]
     }
     // test portrait: blinks for ~0.2 s every 4.5 s; the prompt pulses (on 0.8 s of each 1.2 s)
-    const blink = (t % 4.5) > 4.3
+    // a live first draw that lands in a blink before the shut still has baked skips that blink, so no frame bakes it
+    const pure = pureDraw(ctx), blink = (t % 4.5) > 4.3 && (pure || !!shutHalftone)
+    if (!pure) warmShut()
     const prompt = PROMPT[state] ?? PROMPT[CAM.idle], [pw] = T.size(prompt)
     const showPrompt = state !== CAM.idle || t % 1.2 < .8
     const plate: Box = [Math.round(72 - pw / 2) - 4, 126, Math.round(72 + pw / 2) + 3, 140]
@@ -384,3 +409,5 @@ export const mirrorConduct: WidgetPreset = {
 export const mirrorBoard: WidgetPreset[] = [mirrorCamera, mirrorShadow, mirrorConduct, mirrorPond]
 /** The test portrait rasterized below the label row, optionally with deterministic sensor noise (tests, bench). */
 export const mirrorPortrait = (eyes = 1, noise = 0): Raster => portraitRaster(eyes, noise)
+/** The camera card's stills in slices and the shut still's state (the first-draw check drives them). */
+export const mirrorCameraHooks = { stillSteps, shutBaked: () => !!shutHalftone }

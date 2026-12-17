@@ -13,11 +13,11 @@
  * Main thread only (the tap world lives here): the sampling worker's build resolves this module to
  * `workshop-kintsugi-worker-stub.ts` (vite.config.ts `mainThreadOnly`).
  */
-import { ambientOcclusion, stepAmbientOcclusion, tonedLayer, type AOOptions } from '../../engine/matter'
-import { fracture, fractureSteps, type Fracture, type FractureOptions, type FractureSteps } from '../../engine/matter/kintsugi'
+import { ambientOcclusion, ambientOcclusionIn, stepAmbientOcclusion, tonedLayer, type AOOptions } from '../../engine/matter'
+import { fracture, fractureSteps, fractureWarpKey, fractureWarpSteps, type Fracture, type FractureOptions, type FractureSteps, type FractureWarp } from '../../engine/matter/kintsugi'
 import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { sharedClock } from '../../engine/clock'
-import { normalRaster, type HeightRaster, type NormalRaster } from '../../engine/light/height'
+import { normalRaster, normalRasterIn, type HeightRaster, type NormalRaster } from '../../engine/light/height'
 import { illuminate, type Light } from '../../engine/light/shade'
 import { createWorld, framePointers, worldAt, type World } from '../../engine/physics/world'
 import { hash32 } from '../../engine/math'
@@ -68,7 +68,13 @@ export interface Break {
 }
 const breaks = lru<Break>(10)
 const breakKey = (prev: Break | null, [x, y]: Pt, seed: number) => `${prev?.key ?? ''}>${x},${y},${seed}`
-const fractureOf = (prev: Break | null, impact: Pt, seed: number): FractureOptions => ({ cols: COLS, rows: TILE.rows, plate: plateMask(), seams: prev?.seams, impact, seed })
+/** Warp grids baked ahead for the taps' seeds (#707): a break that finds its grid here skips that stage, same result. */
+const warps = lru<FractureWarp>(4)
+const warpOf = (seed: number) => ({ cols: COLS, rows: TILE.rows, seed })
+/** Tap j's seed (the j-th tap since the plate was pristine). */
+const tapSeed = (j: number) => hash32(KIN.seed, 977, j)
+const fractureOf = (prev: Break | null, impact: Pt, seed: number): FractureOptions =>
+  ({ cols: COLS, rows: TILE.rows, plate: plateMask(), seams: prev?.seams, impact, seed, warpGrid: warps.peek(fractureWarpKey(warpOf(seed))) })
 export function breakOf(prev: Break | null, impact: Pt, seed: number): Break {
   const key = breakKey(prev, impact, seed)
   return breaks(key, () => breakFrom(key, prev, fracture(fractureOf(prev, impact, seed))))
@@ -110,10 +116,11 @@ function pristineHit(prev: Break | null, c: number, b: number): [Pt, number] {
 // ── relief: the plate, its grooves and beads ───────────────────────────────────────────────────────────
 interface Relief { n: NormalRaster; ao: Raster }
 const AO: AOOptions = { radius: 2, strength: .6 }
-/** The plate's height with `seams` as beads and `grooves` cut in. */
-function reliefHeight(seams: Uint8Array | null, grooves: Uint8Array | null): HeightRaster {
+/** The plate's height with `seams` as beads and `grooves` cut in (only on the cells in `box`: a part, #707). */
+function reliefHeight(seams: Uint8Array | null, grooves: Uint8Array | null, box: CellBounds = BOX): HeightRaster {
   const h: HeightRaster = { ...createRaster(TILE, 'card', BOX), mask: new Float32Array(N) }, m = plateMask()
-  for (let y = BOX[1]; y <= BOX[3]; y++) for (let x = BOX[0], i = y * COLS + x; x <= BOX[2]; x++, i++) {
+  const x0 = Math.max(BOX[0], box[0]), x1 = Math.min(BOX[2], box[2])
+  for (let y = Math.max(BOX[1], box[1]); y <= Math.min(BOX[3], box[3]); y++) for (let x = x0, i = y * COLS + x; x <= x1; x++, i++) {
     if (!m[i]) continue
     h.mask[i] = 1
     h.data[i] = plateHeight(Math.hypot(x - KIN.cx, y - KIN.cy)) + (seams && seams[i] ? .45 : 0) - (grooves && grooves[i] ? 1.4 : 0)
@@ -131,7 +138,6 @@ const reliefOf = ([key, seams, grooves]: ReliefSpec) => reliefs(key, () => { con
 const plainRelief = () => reliefOf(plainSpec())
 const beforeRelief = (b: Break) => reliefOf(beforeSpec(b))
 const mendedRelief = (b: Break) => reliefOf(mendedSpec(b))
-const crackedRelief = (b: Break) => reliefOf(crackedSpec(b))
 /** A relief lit by one light: diffuse and specular per cell (LRU of 12). */
 export interface Lit { D: Float32Array; P: Float32Array }
 const lits = lru<Lit>(12)
@@ -143,13 +149,36 @@ function litKey(r: Relief, L: Light): string {
   return `${id}|${lightKey(L)}`
 }
 function litOf(r: Relief, L: Light): Lit {
-  return lits(litKey(r, L), () => {
-    const d = createRaster(TILE), p = createRaster(TILE)
-    illuminate(r.n, L, { ambient: .1, shininess: 36, into: d, intoSpecular: p })
-    const A = r.ao.data
-    for (let i = 0; i < N; i++) d.data[i] *= A[i]
-    return { D: d.data, P: p.data }
-  })
+  return lits(litKey(r, L), () => lightRelief(r.n, r.ao, L))
+}
+function lightRelief(n: NormalRaster, ao: Raster, L: Light): Lit {
+  const d = createRaster(TILE), p = createRaster(TILE)
+  illuminate(n, L, { ambient: .1, shininess: 36, into: d, intoSpecular: p })
+  const A = ao.data
+  for (let i = 0; i < N; i++) d.data[i] *= A[i]
+  return { D: d.data, P: p.data }
+}
+/**
+ * A break's cracked relief, lit (#707). A crack shows out from the impact, and a frame reads the cracked relief only on
+ * crack cells within `reveal` of it and their neighbours (a cell's reach along the cracks is at least its distance from
+ * the impact). Until the whole relief is baked (in the background, after the tap), light just the square round the
+ * impact those cells sit in: its normals and AO come out the same as the whole bake's there, so the frame does too.
+ */
+let partCracked: { key: string; win: CellBounds; lit: Lit } | null = null
+const PART_PAD = 6 // the AO's blur reads 2 × its reach (5 cells) round a cell, the normals 1
+function crackedLit(b: Break, L: Light, reveal: number): Lit {
+  const spec = crackedSpec(b), r = reliefs.peek(spec[0])
+  if (r) return litOf(r, L)
+  const [ix, iy] = b.f.impact, d = Math.ceil(reveal) + 2, key = `${spec[0]}|${lightKey(L)}`
+  const win: CellBounds = [Math.max(BOX[0], ix - d), Math.max(BOX[1], iy - d), Math.min(BOX[2], ix + d), Math.min(BOX[3], iy + d)]
+  // past a third of the plate the whole bake costs about the same
+  if ((win[2] - win[0] + 1) * (win[3] - win[1] + 1) * 3 > (BOX[2] - BOX[0] + 1) * (BOX[3] - BOX[1] + 1)) return litOf(reliefOf(spec), L)
+  const had = partCracked
+  if (had && had.key === key && had.win[0] <= win[0] && had.win[1] <= win[1] && had.win[2] >= win[2] && had.win[3] >= win[3]) return had.lit
+  const h = reliefHeight(spec[1], spec[2], [win[0] - PART_PAD, win[1] - PART_PAD, win[2] + PART_PAD, win[3] + PART_PAD])
+  const lit = lightRelief(normalRasterIn(h, win), ambientOcclusionIn(h, AO, win), L)
+  partCracked = { key, win, lit }
+  return lit
 }
 
 // ── the beats ──────────────────────────────────────────────────────────────────────────────────────────
@@ -210,6 +239,21 @@ const litBake = (spec: () => ReliefSpec | null, L: Light): Bake => ({
   step: () => { litOf(reliefOf(spec()!), L); return false },
 })
 const noiseBake: Bake = { ready: blueNoiseReady, step: () => stepBlueNoise(240) }
+/** The warp grid of a break with this seed, which needs no impact: a tap's break bakes the rest on the tap (#707). */
+function warpBake(seed: number): Bake {
+  const key = fractureWarpKey(warpOf(seed))
+  let run: ReturnType<typeof fractureWarpSteps> | null = null
+  return {
+    ready: () => !!warps.peek(key),
+    step: () => {
+      if (warps.peek(key)) return false
+      run ??= fractureWarpSteps(warpOf(seed))
+      if (run.step(ROWS)) return true
+      warps(key, () => run!.result()!)
+      return false
+    },
+  }
+}
 /** Everything the pristine frames of the slot at t draw from: its break and the ones before, their reliefs, lit by L (null: unlit). */
 function bakesAt(t: number, L: Light | null): Bake[] {
   const u = t + KIN.offset, c = Math.floor(u / CYCLE), p = mod(u, CYCLE), k = Math.min(KIN.breaks - 1, Math.floor(p / KIN.slot))
@@ -237,17 +281,37 @@ export function prepareKintsugi(data: Record<string, number>, reducedMotion: boo
   const L = lightOf({ t: 0, data }), t = reducedMotion ? 0 : sharedClock().time()
   return warmBakes(reducedMotion ? bakesAt(0, L) : [...bakesAt(t, L), ...bakesAt(t + 1.5, L)])
 }
-/**
- * On live frames in a page: bake the slot three seconds on in the background, so the next break never bakes in a frame.
- * Under a torch only the breaks and reliefs: the torch moves, and its lighting is baked by the frame that needs it.
- */
+/** One background warm at a time; a frame that finds it busy asks again on the next frame. */
 let aheadKey = '', aheadBusy = false
-function warmAhead(t: number, L: Light): void {
-  const sun = Array.isArray(L), u = t + 3 + KIN.offset, key = `${Math.floor(u / CYCLE)}|${Math.floor(mod(u, CYCLE) / KIN.slot)}|${sun ? lightKey(L) : 'torch'}`
+function warmOnce(key: string, bakes: () => Bake[]): void {
   if (aheadBusy || key === aheadKey || typeof window === 'undefined') return
   aheadKey = key
-  const run = warmBakes(bakesAt(t + 3, sun ? L : null))
+  const run = warmBakes(bakes())
   if (run) { aheadBusy = true; run(() => { aheadBusy = false }) }
+}
+/**
+ * On live frames in a page: bake the slot three seconds on in the background, so the next break never bakes in a frame,
+ * and the first tap's warp grid. Under a torch only the breaks and reliefs: the torch moves, and its lighting is baked
+ * by the frame that needs it.
+ */
+const aheadBakes = (t: number, L: Light): Bake[] => [...bakesAt(t + 3, Array.isArray(L) ? L : null), warpBake(tapSeed(0))]
+function warmAhead(t: number, L: Light): void {
+  const u = t + 3 + KIN.offset
+  warmOnce(`${Math.floor(u / CYCLE)}|${Math.floor(mod(u, CYCLE) / KIN.slot)}|${Array.isArray(L) ? lightKey(L) : 'torch'}`, () => aheadBakes(t, L))
+}
+/**
+ * After a tap (#707): its break bakes on the tap's frame (where the plate is struck is known only then), but what that
+ * break draws from later bakes now, in the background: the mended relief its seams fill into two seconds on (which is
+ * also the next tap's plate), and the next tap's warp grid.
+ */
+function tapBakes(taps: number, b: Break, L: Light): Bake[] {
+  const out: Bake[] = []
+  for (const spec of [() => crackedSpec(b), () => mendedSpec(b)]) out.push(reliefBake(spec), ...(Array.isArray(L) ? [litBake(spec, L)] : []))
+  return taps < KIN.taps ? [...out, warpBake(tapSeed(taps))] : out
+}
+function warmTap(s: Float32Array, b: Break, L: Light): void {
+  const taps = s[1]
+  warmOnce(`tap|${b.key}|${Array.isArray(L) ? lightKey(L) : 'torch'}`, () => tapBakes(taps, b, L))
 }
 
 // ── the tap world ──────────────────────────────────────────────────────────────────────────────────────
@@ -274,7 +338,7 @@ function tapInput(ctx: WidgetContext) {
 export function liveAt(s: Float32Array): { b: Break; beat: Beat } {
   let b: Break | null = null
   for (let k = 0; k < s[3]; k++) b = pristineBreak(s[2], k)
-  for (let j = 0; j < s[1]; j++) b = breakOf(b, [s[4 + 2 * j], s[5 + 2 * j]], hash32(KIN.seed, 977, j))
+  for (let j = 0; j < s[1]; j++) b = breakOf(b, [s[4 + 2 * j], s[5 + 2 * j]], tapSeed(j))
   return { b: b!, beat: beatAt(b!, s[0]) }
 }
 /**
@@ -292,7 +356,7 @@ function noteFork(w: World, t: number): void {
 
 /** A break at a beat under one light: the plate's values and tones, and the red front's cells. */
 export function shadeBreak(b: Break, beat: Beat, close: number, L: Light, into?: ShadeInto): Shaded {
-  const before = litOf(beforeRelief(b), L), cracked = beat.reveal >= 0 ? litOf(crackedRelief(b), L) : before, mended = beat.fill >= 0 ? litOf(mendedRelief(b), L) : before
+  const before = litOf(beforeRelief(b), L), cracked = beat.reveal >= 0 ? crackedLit(b, L, beat.reveal) : before, mended = beat.fill >= 0 ? litOf(mendedRelief(b), L) : before
   const plain = close > 0 ? litOf(plainRelief(), L) : null
   return shadePlate({ b, beat, close, L, before, cracked, mended, plain, box: BOX, seed: KIN.seed, drift: KIN.drift, front: KIN.front }, into)
 }
@@ -334,6 +398,7 @@ export const matKintsugi: WidgetPreset = {
     const { b, beat, close } = live && s[1] > 0 ? { ...liveAt(s), close: 0 } : pristineAt(t)
     const L = lightOf(ctx)
     if (!pure && !live && !ctx.reducedMotion) warmAhead(t, L)
+    else if (!pure && live && s[1] > 0) warmTap(s, b, L)
     const word = beat.phase === 'whole' ? 'WHOLE' : beat.phase === 'struck' ? 'STRUCK' : beat.phase === 'mending' ? 'MENDING' : 'MENDED'
     const pieces = beat.phase === 'whole' ? (b.prev?.pieces ?? 1) : b.pieces
     const piecesStr = `${close > .5 ? 1 : pieces} ${pieces === 1 || close > .5 ? 'PIECE' : 'PIECES'}`, wordStr = close > 0 ? 'NEW GLAZE' : word
@@ -380,4 +445,13 @@ if (typeof location !== 'undefined' && /[?&]probe=1(&|$)/.test(location.search))
   (globalThis as { __kintsugi?: unknown }).__kintsugi = { mode: () => kintsugiWorld().mode, taps: () => kintsugiWorld().mode === 'pristine' ? 0 : kintsugiWorld().live[1], frames: () => sampled, hash: breakHash }
 }
 
-export const kintsugiHooks = { KIN, CYCLE, plateMask, breakOf, pristineBreak, beatAt, pristineAt, liveAt, kintsugiWorld, breakHash, shadeBreak, BAND, seamTone }
+/** The background warms as runners (Node checks drive them; in a page they run on their own from `layers`). */
+const warmHooks = {
+  ahead: (t: number, L: Light) => warmBakes(aheadBakes(t, L)),
+  tap: (taps: number, b: Break, L: Light) => warmBakes(tapBakes(taps, b, L)),
+  warmed: (seed: number) => !!warps.peek(fractureWarpKey(warpOf(seed))),
+  /** The square the last frame lit of a cracked relief not baked yet (null: none so far). */
+  partial: () => partCracked?.win ?? null,
+  tapSeed,
+}
+export const kintsugiHooks = { KIN, CYCLE, plateMask, breakOf, pristineBreak, beatAt, pristineAt, liveAt, kintsugiWorld, breakHash, shadeBreak, BAND, seamTone, lightOf, warm: warmHooks }

@@ -13,7 +13,8 @@
  * Until the camera is live the card draws its rest state over the pond (`./mirror-pond-rest`, #694): a dotted open
  * hand, ripple rings spreading from it and `TAP CAMERA`, so it reads as its own card next to pond-koi.
  */
-import { createKoiPond, createTileRaster, drawKoiPond, tileLayers } from '../../engine/life'
+import { createKoiPond, createTileRaster, drawKoiPond, koiPondSteps, tileLayers, warmKoiTiles, type KoiPond, type KoiPondSteps } from '../../engine/life'
+import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { ihash } from '../../engine/noise/dmath'
 import { worldAt } from '../../engine/physics/world'
 import type { Control } from '../../engine/context'
@@ -24,7 +25,7 @@ import { boxDown, createFlow, type FlowCell } from '../../vision/flow'
 import { OneEuro } from '../../vision/oneEuro'
 import { ONSET } from '../../audio/onset'
 import { ELIAS_WATER } from '../creditSources'
-import { warmSim } from '../warm'
+import { warmSim, warmSlices, type WarmRunner } from '../warm'
 import { KOI_SPEC, KOI_TILES, koiSdf } from './pond/koi'
 import { drawRest } from './mirror-pond-rest'
 import { caption, frameOf, hourNow, labelLine, mainThread, T, tile, touch } from './pond/shared'
@@ -36,10 +37,36 @@ export const MIN_CELLS = 10
 /** Pokes per camera frame, strongest first, at least 5 flow cells apart. */
 const MAX_POKES = 3
 
-let pondCache: ReturnType<typeof createKoiPond> | undefined
+let pondCache: KoiPond | undefined
 let rasterCache: ReturnType<typeof createTileRaster> | undefined
 const getPond = () => (pondCache ??= createKoiPond(KOI_SPEC))
 const getRaster = () => (rasterCache ??= createTileRaster(KOI_SPEC.card, KOI_TILES))
+let building: KoiPondSteps | null = null, splatted = false
+/**
+ * The first draw's warm-up (#707), a few ms a task, as pond-koi's (#781): build the scene in slices (`koiPondSteps`, the
+ * same pond `createKoiPond` builds in one go), run the world to the loop start (4 steps a slice, at most 6 slices a
+ * task), the blue-noise table the water reads, then one splat of each koi so its code runs warm in the first frame.
+ */
+function preparePond(): WarmRunner | undefined {
+  let sim = pondCache ? warmSim(pondCache.world.sim, 4) : null, koi = 0
+  if (pondCache && !sim && blueNoiseReady() && splatted) return undefined
+  return warmSlices(() => {
+    if (!pondCache) {
+      building ??= koiPondSteps(KOI_SPEC)
+      if (building.step()) return true
+      pondCache = building.result()!
+      building = null
+    }
+    const pond = pondCache
+    if (sim === null) sim = warmSim(pond.world.sim, 4) ?? undefined
+    if (sim?.step()) return true
+    sim = undefined
+    if (stepBlueNoise(240)) return true
+    if (koi < pond.spec.koi.length && !splatted) { warmKoiTiles(pond, worldAt(pond.world, 0, undefined, true), koi++); return true }
+    splatted = true
+    return false
+  }, 4, 6)
+}
 
 const SW = labelSwitch(['CAMERA', 'MIC'])
 /** Each word's hit box: 2 cells either side of it, MIC's to the card's edge (the word ends on the last column, as on pond-koi). */
@@ -151,7 +178,7 @@ export const mirrorPond: WidgetPreset = {
   ],
   defaults: { cam: 0, camState: 0, mic: 0, micState: 0 },
   controls,
-  prepare: () => warmSim(getPond().world.sim, 24),
+  prepare: preparePond,
   layers: ctx => {
     mainThread()
     const pond = getPond(), raster = getRaster()
@@ -167,3 +194,5 @@ export const mirrorPond: WidgetPreset = {
 
 /** The card's world (checks and the probe, built lazily on first access). */
 export const getMirrorPondWorld = getPond
+/** Whether the scene is built yet (the first-draw check reads it). */
+export const mirrorPondBuilt = (): boolean => pondCache !== undefined

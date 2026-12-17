@@ -97,14 +97,27 @@ export function normalRaster(h: HeightRaster): NormalRaster {
   if (hit) return hit
   const { cols, rows } = h.grid, n = cols * rows, H = h.data
   const out: NormalRaster = { grid: h.grid, space: h.space, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n).fill(1), mask: h.mask, height: H }
-  const [c0, r0, c1, r1] = rasterWindow(h, 1)
-  out.bounds = [c0, r0, c1, r1]
+  out.bounds = rasterWindow(h, 1)
+  normalRows(H, cols, rows, out, out.bounds)
+  normals.set(h, out)
+  return out
+}
+function normalRows(H: Float32Array, cols: number, rows: number, out: NormalRaster, [c0, r0, c1, r1]: readonly number[]): void {
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const xl = c > 0 ? c - 1 : c, xr = c < cols - 1 ? c + 1 : c, yu = r > 0 ? r - 1 : r, yd = r < rows - 1 ? r + 1 : r
     const gx = (H[r * cols + xr] - H[r * cols + xl]) / Math.max(1, xr - xl), gy = (H[yd * cols + c] - H[yu * cols + c]) / Math.max(1, yd - yu)
     const k = 1 / Math.sqrt(gx * gx + gy * gy + 1), i = r * cols + c
     out.x[i] = -gx * k; out.y[i] = -gy * k; out.z[i] = k
   }
-  normals.set(h, out)
+}
+/**
+ * `normalRaster(h)` on the cells in `cells` only (#707), the same per cell; its bounds are those cells (within the
+ * whole raster's), so shading it lights just them. Not cached: for a frame that needs a few cells before the whole bake.
+ */
+export function normalRasterIn(h: HeightRaster, cells: CellBounds): NormalRaster {
+  const { cols, rows } = h.grid, n = cols * rows, w = rasterWindow(h, 1)
+  const out: NormalRaster = { grid: h.grid, space: h.space, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n).fill(1), mask: h.mask, height: h.data }
+  out.bounds = [Math.max(w[0], cells[0]), Math.max(w[1], cells[1]), Math.min(w[2], cells[2]), Math.min(w[3], cells[3])]
+  normalRows(h.data, cols, rows, out, out.bounds)
   return out
 }
