@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { sheetEntry } from '../site/history'
 import { lockScroll } from '../site/scroll-lock'
 import { reducedMotion } from '../site/motion'
@@ -29,8 +29,11 @@ export function Sheet({ label, onClose, children, className = '', modal = true, 
     const raf = requestAnimationFrame(() => { timer = window.setTimeout(() => { timer = 0; unlock = lockScroll({ scrim: true }) }, 0) })
     return () => { cancelAnimationFrame(raf); if (timer) window.clearTimeout(timer); dropEntry(); unlock?.() }
   }, [])
-  // the peek, in the first frame's animation callback: the layout read there is the one that frame does anyway
-  useEffect(() => {
+  // the peek, in the first frame's animation callback: the layout read there is the one that frame does anyway. It is
+  // asked for in a layout effect, in the commit that adds the sheet: a passive effect can run after that first frame
+  // on a slow CPU (a cold open renders when the lazy chunk lands, outside the press), and the frame then paints the
+  // sheet with its panel still below the screen (#817)
+  useLayoutEffect(() => {
     if (!peeks) return
     const raf = requestAnimationFrame(() => {
       const d = ref.current, p = peekRef.current
