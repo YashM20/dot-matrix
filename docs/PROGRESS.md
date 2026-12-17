@@ -4,22 +4,22 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-16)
+## Live run state: resume here (updated 2026-12-17)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.23 is published (2026-12-16).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.23):
-- **Cards:** sixteen new ones (three DESK machines, STACK and LANDER on LEVELS, the waterfall and the two maple ponds, HAND POND, GRUMP and BOBBLE, three COMPONENTS pickers, the Sankey chart and VOICE NOTE) and four redrawn (`light-on-air`, `sq-ascii`, `watch-steps`, `watch-faces`).
-- **Site:** seven categories with their own pages (#724), a daily order and SHOW MORE on ALL (#689, #691), TRENDING from likes (#690), the hosted MCP server at `/mcp` (#624), three blog posts, and Try, How it's made and Read lines on card pages (#540).
-- **Speed:** most card and board pages paint their main text at about 0.9 s on mobile in Lighthouse (#617, #644, #777, #780), POND's first draw no longer holds the page (#778), and menus and card opens skip React's reveal hold (#683, #752). First-load JS is about 142.5 kB gz of the 150 kB budget, down from 149.8 (#785), and `size.ts` warns past 146 kB. A weekly live sweep measures every page (#786).
-- **Behind flags, off by default:** MAKE gained a state machine, a prototype mode and a faster canvas (#18, #19, #31, #33), and ambient mode (#667) was added.
+**Now: 0.24 is published (2026-12-17).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.24):
+- **Card:** FLOW (`pond-flow`, #669) on POND, Flow-Lenia on the CPU: four creatures fuse and split, and the mass holds.
+- **Speed:** heavy boards block a phone far less while they load (#811, part of #781): mobile TBT on `/frames/` went from 950 to 50 ms and on `/play/` from 810 to 50 ms, with no card pixel moved. Blog posts show their main content in about 1.0 to 1.2 s on mobile, down from about 1.5 to 1.7 s (#803).
+- **Site fixes (#804):** card scroll on phones, the gap in a card row, ALL's header, category endings and ABOUT's layout shift on desktop.
+
+**Before that:** 0.23 was published on 2026-12-16 (`CHANGELOG.md` 0.23).
 
 **What's next, in order:**
-1. **#781 slow boards:** cut the first-load blocking on GPU, FRAMES, MIRROR, LEVELS and FACES. Paused for the release; it continues now.
-2. **#803 blog post speed:** the top picture still paints at about 1.7 s on mobile. The target is 1.2 s or less on every post.
-3. **#804 small site fixes:** card scroll on phones, ALL's header and how category pages end.
-4. **#669 a Flow-Lenia card:** mass-conserving life on the CPU.
+1. **#781 slow boards:** still open for `/workshop/` (550 ms of TBT, `mat-kintsugi`'s first draw), `/levels/` (360 ms, `lv-crest` and the game cards) and `/algorithms/` (390 ms, one long script task). The notes are at the end of PR #811.
+2. **#807 a flaky probe:** the ir-worker probe fails at random.
+3. **#812 FLOW's second half** (`status: later`): from about 28 s the fused body breaks into stripes along the grid. The owner shipped FLOW as it is and picks when this gets fixed.
 
 The weekly live sweep ranks the slow pages in #794, so read that issue before picking more speed work. #707 holds the parked speed ideas.
 
@@ -69,8 +69,8 @@ How the CP3 cards and the #36 additions were built. The release summary is `CHAN
 **XM growth and wear (#21):** `mat-lichtenberg` (two-electrode dielectric breakdown, char lit through M1 relief), `mat-erosion` (droplet erosion through the day, checkpointed; each digit weathers since it last changed) and `mat-frost` (Reiter automaton on `hexSites`, one flake a day from a vetted table) on `/workshop/`; engine in `src/engine/matter/{lichtenberg,erosion,reiter}.ts` (in the determinism lint), checks in `scripts/materials.ts --only growth`. Frame budgets are warn-only: the plate's burn frames and the stone's new-minute frame run over 4 ms on a loaded box.
 
 
-## Status board (updated 2026-12-16)
-- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks) and 0.23 (sixteen cards, categories and faster pages) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
+## Status board (updated 2026-12-17)
+- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks), 0.23 (sixteen cards, categories and faster pages) and 0.24 (FLOW and lighter loading) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
 - Everything below is the round-1 and round-2 log, kept as written. Its "not merged" and "queued" notes predate PR #10 (round 2) and PR #78 (round 3), which merged that work.
 - [x] **E3 editor: editing on canvas** (on an agent worktree branch, based on `feat/round2` 0741d3b; `docs/EDITOR-PLAN.md` §4.2, §8.3). Not merged.
   - Sites handles: a ring's radius and sweep (the sweep snaps to the ring's own sites, so an arc ends on a dot of its track), a disc's radius, a line's ends; whole cells.
