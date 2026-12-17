@@ -23,7 +23,7 @@ on:
         description: 'Ref measured against it (branch, tag or sha)'
         required: true
       slices:
-        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, card-idle, card-tap'
+        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, card-idle, card-tap, plate-tap'
         default: 'menus,menus-all,menus-card,open,back,scroll,blog,frames,load-a,load-b'
       runs:
         description: 'Runs a side (1 to 15); each run measures base and head at 1x and 4x CPU'
@@ -34,6 +34,9 @@ on:
       blog_posts:
         description: 'Comma list of post slugs the blog slice opens (each on /blog/<slug>/)'
         default: 'living-matter'
+      load_routes:
+        description: 'Comma list of paths the load-c slice opens at phone size'
+        default: '/widget/mirror-camera/,/widget/pond-maple/'
   # A dispatch needs a workflow GitHub already knows: one on main, or one that has run. Pushing this file to the
   # harness branch starts one run that skips every job, so the branch can be dispatched before the file is on main.
   push:
@@ -70,7 +73,7 @@ jobs:
           HEAD: ${{ inputs.head }}
         run: |
           [ -n "$BASE" ] && [ -n "$HEAD" ] || { echo "::error::base and head must both name a ref"; exit 1; }
-          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b card-idle card-tap "
+          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap "
           picked=()
           IFS=',' read -ra asked <<< "$SLICES"
           for s in "${asked[@]}"; do
@@ -216,6 +219,7 @@ jobs:
           DOT_PROBE_DEADLINE_S: '1380'
           PERF_FRAME_CARDS: ${{ inputs.frame_cards }}
           PERF_BLOG_POSTS: ${{ inputs.blog_posts }}
+          PERF_LOAD_ROUTES: ${{ inputs.load_routes }}
         run: ./node_modules/.bin/tsx scripts/site/perf-compare.ts --ab ab/base/dist ab/head/dist --only "$SLICE" --runs "$RUNS"
 
       - name: Upload

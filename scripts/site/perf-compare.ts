@@ -28,6 +28,10 @@
  *           search; how long each input waits for the main thread (perf-compare/input.ts)
  *   load-a, load-b  (h) FCP, LCP, TBT and CLS for /, /components/ (a) and /widget/timer/, /widget/pond-murmur/ (b),
  *           from the browser's performance timeline (TBT from FCP until the page is settled)
+ *   load-c  (h2) the same for each of $PERF_LOAD_ROUTES (perf-ab.yml's `load_routes`), at Lighthouse's phone size
+ *           (412 × 823 at 1.75×, touch), plus the longest task (#707)
+ *   plate-tap  (j) a tap on kintsugi's plate on its card page: pointerdown to the first frame with the break, the
+ *           Event Timing of the tap, and the long tasks over the 3 s after it (its seams start to fill 2 s on) (#707)
  *
  *   pnpm exec tsx scripts/site/perf-compare.ts <base url> --only menus [--runs 9] [--rates 1,4]
  * Output: .snapshots/perf-compare/<slice>.json and .md, and the table in the job summary.
@@ -54,7 +58,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 /** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'card-idle', 'card-tap'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -403,6 +407,65 @@ async function pageLoad(rate: number, path: string) {
   } finally { await p.close() }
 }
 
+/** The routes the load-c slice opens (`PERF_LOAD_ROUTES`, a comma list of paths; perf-ab.yml's `load_routes`). */
+const LOAD_ROUTES = (process.env.PERF_LOAD_ROUTES || '/widget/mirror-camera/,/widget/pond-maple/').split(',').map(s => s.trim()).filter(s => /^\/[a-z0-9/-]*$/.test(s))
+/** A first-visit page at Lighthouse's phone size (412 × 823 at 1.75×, touch) at `rate`, with the script fetch log (#707). */
+async function mobile(rate: number) {
+  const p = await launch(412, 823)
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: 412, height: 823, deviceScaleFactor: 1.75, mobile: true })
+  await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INIT })
+  await p.cdp('Network.enable')
+  if (!report.chrome) report.chrome = (await p.cdp('Browser.getVersion')).result?.product ?? ''
+  if (rate > 1) await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+  const scripts: { url: string; at: number; bytes: number }[] = [], byId = new Map<string, { url: string; at: number; bytes: number }>()
+  p.on('Network.requestWillBeSent', e => { const u = String(e.request?.url ?? ''); if (/\.m?js(\?|$)/.test(u)) { const r = { url: u, at: performance.now(), bytes: 0 }; byId.set(e.requestId, r); scripts.push(r) } })
+  p.on('Network.loadingFinished', e => { const r = byId.get(e.requestId); if (r) r.bytes = e.encodedDataLength ?? 0 })
+  return { p, scripts }
+}
+/** (h2): one first visit at phone size, settled (#707). */
+async function mobileLoad(rate: number, path: string) {
+  const { p, scripts } = await mobile(rate)
+  try {
+    const from = performance.now()
+    await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
+    await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
+    await settle(p, rate, 2000)
+    const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now() })`)
+    const all = tasksIn(r.lt, 0, r.now), sc = `load-m${path}`
+    report.add(sc, 'fcp_ms', rate, r.fcp)
+    report.add(sc, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
+    report.add(sc, 'tbt_ms', rate, r.fcp === null ? null : blocking(tasksIn(r.lt, r.fcp, r.now)))
+    report.add(sc, 'cls', rate, cls(r.ls), 'score')
+    report.add(sc, 'long_tasks', rate, all.length, 'count')
+    report.add(sc, 'longest_task_ms', rate, all.length ? Math.max(...all.map(([, d]) => d)) : 0)
+    report.add(sc, 'js_gz', rate, jsKB(scripts, from).gz, 'kB')
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (j): a tap on kintsugi's plate (#707). `?probe=1` exposes the card's tap count (`__kintsugi`, workshop-kintsugi.ts). */
+async function plateTap(rate: number) {
+  const { p, scripts } = await fresh(rate)
+  try {
+    await load(p, '/widget/mat-kintsugi/?probe=1', `(${CARD_DRAWN})() && !!globalThis.__kintsugi`, rate)
+    const s = await press(p, scripts, '.wp-stage canvas', `() => (globalThis.__kintsugi.taps() || 0) >= 1`, rate)
+    // press() waited 1 s after the break showed; the rest of the 3 s window
+    await sleep(2200)
+    const w = await p.js<{ n: number; block: number; max: number }>(`(() => {
+      const a = __pc.S.t0 ?? performance.now(), lt = __pc.lt.filter(([s, d]) => s + d > a && s < a + 3000)
+      return { n: lt.length, block: lt.reduce((x, [, d]) => x + Math.max(0, d - 50), 0), max: lt.length ? Math.max(...lt.map(([, d]) => d)) : 0 }
+    })()`)
+    const sc = 'plate-tap.kintsugi'
+    report.add(sc, 'frame_ms', rate, s?.ms ?? null)
+    report.add(sc, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
+    report.add(sc, 'long_tasks_3s', rate, s ? w.n : null, 'count')
+    report.add(sc, 'blocking_3s_ms', rate, s ? w.block : null)
+    report.add(sc, 'longest_task_3s_ms', rate, s ? w.max : null)
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
 /** The card page's sampled facts have landed (its caption renderer is filled in, no longer '…'). */
 const FACTS_READY = `() => { const r = document.querySelector('.wp-renderer'); return !!r && r.textContent.trim() !== '…' && r.textContent.trim().length > 0 }`
 const CARD_IDLE_LIST = [['ui-toggle', 'components'], ['silhouette', 'henry3'], ['pond-koi', 'pond'], ['pond-murmur', 'pond']] as const
@@ -496,7 +559,8 @@ function errorsOf(p: Page) {
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
   input: rate => input({ phone, base: () => BASE, report: () => report, settle, errorsOf }, rate),
-  'card-idle': cardIdle, 'card-tap': cardTap,
+  'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap,
+  'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }
