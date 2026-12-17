@@ -9,12 +9,22 @@
  *   and the frames drawn after it match goldens/workshop.json and goldens/pond.json
  * - mat-kintsugi and mat-ice (main-thread worlds the worker build stubs out) are never sent to the sampling worker
  * - DotCanvas's prepare effect (`prepareDeps`) starts a runner a render finds with nothing else changed (frost's new day)
+ * - a kintsugi tap (#707): a warp grid baked ahead (`fractureWarpSteps`) gives the same break; `ambientOcclusionIn` and
+ *   `normalRasterIn` match the whole bakes on their cells; a tap's frames lit from the square round the impact match
+ *   the frames lit from the whole cracked relief; a tap with the background warms run draws the frames a tap without
+ *   them draws, and its tap frame reads a warp grid baked ahead and lights only that square
  *
  *   tsx scripts/verify/workshop-first-draw.ts
  */
 import { readFileSync } from 'node:fs'
-import { ambientOcclusion, stepAmbientOcclusion, type AOOptions } from '../../src/engine/matter'
-import { fracture, fractureSteps, type Fracture, type FractureOptions } from '../../src/engine/matter/kintsugi'
+import { ambientOcclusion, ambientOcclusionIn, stepAmbientOcclusion, type AOOptions } from '../../src/engine/matter'
+import { fracture, fractureSteps, fractureWarpSteps, type Fracture, type FractureOptions } from '../../src/engine/matter/kintsugi'
+import { normalRaster, normalRasterIn } from '../../src/engine/light/height'
+import { worldReset } from '../../src/engine/physics/world'
+import { sampleLayers } from '../../src/engine/sampler/gridSampler'
+import { dot480 } from '../../src/engine/theme/tokens'
+import type { Pointer } from '../../src/engine/context'
+import type { CellBounds } from '../../src/engine/types'
 import { reiter, reiterSteps } from '../../src/engine/matter/reiter'
 import { dla, dlaSteps, type Dla } from '../../src/engine/algo/dla'
 import { createKoiPond, koiPondSteps } from '../../src/engine/life/pond'
@@ -26,7 +36,7 @@ import { registerPresets, workerIds } from '../../src/widgets/registry'
 import { withChrome } from '../../src/widgets/chrome'
 import { prepareDeps } from '../../src/components/staticFrame'
 import { freezeWallClock } from '../lib/freeze'
-import { goldenRow, type Entry } from '../lib/goldenKey'
+import { goldenRow, hashDots, type Entry } from '../lib/goldenKey'
 import { checker, type Assert } from '../lib/check'
 
 /** Every typed-array and plain field of two results equal (Object.is per element: −0 and NaN count). */
@@ -197,6 +207,106 @@ export async function workshopFirstDrawChecks(assert: Assert) {
       assert('workshop first-draw: a render that finds new warm-up work (frost on a new day) starts its runner and the card gets ready (#781)', ok,
         `day ${day}; old deps ready=${was.ready}; prepareDeps ready=${fixed.ready} runners=${fixed.started}`)
     } finally { globalThis.Date = Real }
+  }
+
+  await kintsugiTapChecks(assert)
+}
+
+/** The kintsugi tap checks (#707). */
+async function kintsugiTapChecks(assert: Assert) {
+  const { kintsugiHooks: K } = await import('../../src/widgets/boards/workshop-kintsugi')
+  // 1) a break on a warp grid baked ahead (in slices) ≡ the break that bakes its own; a grid for another seed is ignored
+  {
+    const plate = K.plateMask(), bad: string[] = []
+    let seams: Uint8Array | undefined
+    for (let t = 0; t < 8; t++) {
+      const o: FractureOptions = { cols: 144, rows: 144, plate, seams, impact: [34 + (t * 29) % 80, 36 + (t * 47) % 80], seed: K.warm.tapSeed(t % 3) }
+      const w = fractureWarpSteps(o)
+      drain(() => w.step(1 + t))
+      const other = fractureWarpSteps({ ...o, seed: o.seed + 1 })
+      drain(() => other.step())
+      const one = fracture(o), d1 = sameFields(one, fracture({ ...o, warpGrid: w.result()! })), d2 = sameFields(one, fracture({ ...o, warpGrid: other.result()! }))
+      if (d1 || d2) bad.push(`${t}: ${d1 || d2}`)
+      seams = Uint8Array.from(seams ?? new Uint8Array(144 * 144))
+      for (const i of one.order) seams[i] = 1
+    }
+    assert('kintsugi tap: a break on a warp grid baked ahead ≡ the break that bakes its own, bit for bit; another seed\'s grid is ignored (#707)', !bad.length, bad.join('; ') || '8 breaks')
+  }
+  // 2) AO and normals on a window ≡ the whole bakes there, on rasters with and without bounds, windows over the edges
+  {
+    const rand = rngFor(707, 2), bad: string[] = []
+    let cells = 0
+    for (let t = 0; t < 30; t++) {
+      const cols = 10 + Math.floor(rand() * 50), rows = 10 + Math.floor(rand() * 50), n = cols * rows
+      const bx = Math.floor(rand() * cols), by = Math.floor(rand() * rows)
+      const bounds: CellBounds | undefined = t % 3 === 0 ? undefined : [bx, by, Math.min(cols - 1, bx + Math.floor(rand() * cols)), Math.min(rows - 1, by + Math.floor(rand() * rows))]
+      const data = new Float32Array(n), mask = new Float32Array(n)
+      for (let i = 0; i < n; i++) { data[i] = rand() < .3 ? 0 : (rand() - .3) * 4; mask[i] = rand() < .8 ? 1 : 0 }
+      const h = { grid: { cols, rows }, space: 'card' as const, bounds, data, mask }
+      const wx = Math.floor(rand() * cols) - 3, wy = Math.floor(rand() * rows) - 3
+      const win: CellBounds = [wx, wy, wx + Math.floor(rand() * 12), wy + Math.floor(rand() * 12)]
+      const nw = normalRasterIn(h, win), nf = normalRaster(h)
+      for (const mode of ['blur', 'horizon'] as const) {
+        const o: AOOptions = { radius: 1 + rand() * 4, strength: rand(), mode }, full = ambientOcclusion(h, o).data, part = ambientOcclusionIn(h, o, win).data
+        for (let y = Math.max(0, win[1]); y <= Math.min(rows - 1, win[3]); y++) for (let x = Math.max(0, win[0]); x <= Math.min(cols - 1, win[2]); x++) {
+          const i = y * cols + x
+          cells++
+          if (!Object.is(full[i], part[i])) bad.push(`${t}/${mode} ao (${x},${y})`)
+          if (mode === 'blur' && (!Object.is(nf.x[i], nw.x[i]) || !Object.is(nf.y[i], nw.y[i]) || !Object.is(nf.z[i], nw.z[i]))) bad.push(`${t} normal (${x},${y})`)
+        }
+      }
+    }
+    assert('kintsugi tap: ambientOcclusionIn and normalRasterIn ≡ the whole bakes on their cells, bit for bit (#707)', !bad.length, bad.slice(0, 4).join('; ') || `${cells} cells`)
+  }
+  // 3) a tap's beats shaded from the square round the impact ≡ shaded from the whole cracked relief (two fresh copies)
+  {
+    const A = (await import('../../src/widgets/boards/workshop-kintsugi.ts?part=1' as string)).kintsugiHooks as typeof K
+    const B = (await import('../../src/widgets/boards/workshop-kintsugi.ts?full=1' as string)).kintsugiHooks as typeof K
+    const bad: string[] = [], lights = [[-.5, .4, .77], { at: [30, 120, 44], falloff: 180 }] as const
+    let parts = 0, beats = 0
+    for (const [k, at] of [[0, [52, 61]], [1, [96, 84]], [2, [70, 104]]] as [number, [number, number]][]) for (const L of lights) {
+      const ba = A.breakOf(A.pristineBreak(k, 1), at, A.warm.tapSeed(k)), bb = B.breakOf(B.pristineBreak(k, 1), at, B.warm.tapSeed(k))
+      B.shadeBreak(bb, B.beatAt(bb, .5), 0, L as never) // the whole cracked relief, baked first
+      for (const tau of [0, 1 / 30, 2 / 30, .1, .15, .2, .3, .45]) {
+        const was = A.warm.partial(), sa = A.shadeBreak(ba, A.beatAt(ba, tau), 0, L as never), sb = B.shadeBreak(bb, B.beatAt(bb, tau), 0, L as never)
+        if (A.warm.partial() !== was) parts++
+        beats++
+        const d = sameFields({ v: sa.values.data, t: sa.tones, r: sa.red.flat() }, { v: sb.values.data, t: sb.tones, r: sb.red.flat() })
+        if (d) bad.push(`tap ${k} L${lights.indexOf(L)} tau ${tau.toFixed(2)}: ${d}`)
+      }
+    }
+    assert('kintsugi tap: frames lit from the square round the impact ≡ frames lit from the whole cracked relief, bit for bit (#707)', !bad.length && parts >= 6, bad.slice(0, 3).join('; ') || `${beats} beats, ${parts} lit from a square`)
+  }
+  // 4) the card: a tap with the background warms drained draws the frames a tap without them draws
+  {
+    const P = (x: number, y: number, down = false): Pointer => ({ id: 1, x, y, inside: true, down, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 })
+    const run = async (tag: string, warmed: boolean) => {
+      const mod = await import(`../../src/widgets/boards/workshop-kintsugi.ts?${tag}=1` as string) as typeof import('../../src/widgets/boards/workshop-kintsugi')
+      const H = mod.kintsugiHooks, p = mod.matKintsugi, card = withChrome(p), w = H.kintsugiWorld(), drainRun = (r?: { step: () => boolean }) => { if (r) drain(r.step, 5000) }
+      const L = H.lightOf({ t: 0, data: { ...p.defaults } } as never)
+      // a copy of the layers: no dirty stamp, so the sampler (shared by the module copies) samples every dot
+      const draw = (t: number, ps?: Pointer[]) => hashDots(sampleLayers([...card({ t, grid: p.grid, data: { ...p.defaults }, pointers: ps })], p.grid, p.style, dot480), p.style).hash
+      const out: string[] = [], info = { warp: false, square: false }
+      worldReset(w)
+      for (let i = 0; i < 4; i++) out.push(draw(30 + i / 30))
+      if (warmed) drainRun(H.warm.ahead(30, L))
+      out.push(draw(30.2, [P(100, 50)]))
+      let t = 30.24
+      for (let n = 0; n < 6 && !(w.mode !== 'pristine' && w.live[1] >= 1); n++, t += 1 / 30) out.push(draw(t, [P(100, 50, true)]))
+      info.warp = H.warm.warmed(H.warm.tapSeed(0)); info.square = !!H.warm.partial()
+      if (warmed) drainRun(H.warm.tap(w.live[1], H.liveAt(w.live).b, L))
+      for (const end = t + 3; t < end; t += 1 / 30) out.push(draw(t, [P(100, 50)]))
+      return { out, info, taps: w.live[1] }
+    }
+    // the sun follows the wall clock: frozen, as for the goldens
+    const Real = Date
+    freezeWallClock()
+    let cold: Awaited<ReturnType<typeof run>>, warm: typeof cold
+    try { cold = await run('cold', false); warm = await run('warm', true) } finally { globalThis.Date = Real }
+    const diff = cold.out.findIndex((h, i) => h !== warm.out[i])
+    assert('kintsugi tap: with the background warms the card draws a tap\'s frames as without them, and its tap frame lights a square on a warp grid baked ahead (#707)',
+      diff < 0 && cold.out.length === warm.out.length && cold.taps === 1 && warm.info.warp && warm.info.square && !cold.info.warp,
+      `${cold.out.length} frames, first difference ${diff}; warmed: warp ${warm.info.warp}, square ${warm.info.square}`)
   }
 }
 

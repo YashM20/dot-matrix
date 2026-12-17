@@ -35,7 +35,18 @@ export interface FractureOptions {
   warpScale?: number
   /** Shards smaller than this (cells) merge into a neighbour (default: a fourteenth of the piece, at least 30). */
   minArea?: number
+  /**
+   * The edges' warp grid, baked ahead by `fractureWarpSteps` (#707): it hangs on the seed and the grid only, so a card
+   * can bake it before it knows where the plate is struck. Ignored unless it was baked for these options.
+   */
+  warpGrid?: FractureWarp
 }
+
+/** The fBm warp of a break's edges on a 3-cell grid (`gw` × `gh`), read back bilinearly by the shard assignment. */
+export interface FractureWarp { readonly key: string; readonly gw: number; readonly gh: number; readonly WX: Float64Array; readonly WY: Float64Array }
+type WarpOptions = Pick<FractureOptions, 'cols' | 'rows' | 'seed' | 'warp' | 'warpScale'>
+/** What a warp grid hangs on: the grid, the seed, the warp's size and its feature size. */
+export const fractureWarpKey = (o: WarpOptions): string => `${o.cols}x${o.rows}|${o.seed}|${o.warp ?? 2.4}|${o.warpScale ?? 11}`
 
 export interface Fracture {
   readonly cols: number
@@ -190,7 +201,7 @@ function dijkstra(crack: Uint8Array, cols: number, rows: number, start: Float64A
 interface FractureBake {
   o: FractureOptions; n: number; stage: number; y: number; pass: number
   ix: number; iy: number; piece: Uint8Array; pieceArea: number; sx: number[]; sy: number[]; sux: number[]; suy: number[]
-  gw: number; gh: number; WX: Float64Array; WY: Float64Array; shard: Int16Array; clean: CleanScratch | null
+  gw: number; gh: number; WX: Float64Array; WY: Float64Array; warped: boolean; shard: Int16Array; clean: CleanScratch | null
   remap: Map<number, number>; crack: Uint8Array; reach: Float32Array; maxReach: number; order: Int32Array; done: Fracture | null
 }
 const NONE = new Uint8Array(0)
@@ -202,7 +213,7 @@ function pieceStage(o: FractureOptions): FractureBake {
   const ix = start < 0 ? o.impact[0] : start % cols, iy = start < 0 ? o.impact[1] : (start / cols) | 0
   const piece = start < 0 ? new Uint8Array(n) : pieceOf(o, start)
   return {
-    o, n, stage: 1, y: 0, pass: 0, ix, iy, piece, pieceArea: 0, sx: [], sy: [], sux: [], suy: [], gw: 0, gh: 0, WX: new Float64Array(0), WY: new Float64Array(0),
+    o, n, stage: 1, y: 0, pass: 0, ix, iy, piece, pieceArea: 0, sx: [], sy: [], sux: [], suy: [], gw: 0, gh: 0, WX: new Float64Array(0), WY: new Float64Array(0), warped: false,
     shard: new Int16Array(0), clean: null, remap: new Map(), crack: NONE, reach: new Float32Array(0), maxReach: 0, order: new Int32Array(0), done: null,
   }
 }
@@ -221,14 +232,38 @@ function seedStage(p: FractureBake): void {
     p.sx.push(ix + r * ux); p.sy.push(iy + r * uy); p.sux.push(ux); p.suy.push(uy)
   }
   // the warp on a 3-cell grid, read back bilinearly (it is smooth over 11 cells: a ninth of the noise, nothing lost)
-  p.pieceArea = pieceArea; p.gw = Math.ceil(cols / 3) + 2; p.gh = Math.ceil(o.rows / 3) + 2
-  p.WX = new Float64Array(p.gw * p.gh); p.WY = new Float64Array(p.gw * p.gh); p.shard = new Int16Array(n).fill(-1)
+  const [gw, gh] = warpSize(o), baked = o.warpGrid && o.warpGrid.key === fractureWarpKey(o) ? o.warpGrid : null
+  p.pieceArea = pieceArea; p.gw = gw; p.gh = gh; p.shard = new Int16Array(n).fill(-1)
+  if (baked) { p.WX = baked.WX; p.WY = baked.WY; p.warped = true } else { p.WX = new Float64Array(gw * gh); p.WY = new Float64Array(gw * gh) }
 }
 
 /** Stage 2: rows j0 … j1 − 1 of the warp grid. */
-function warpRows(p: FractureBake, j0: number, j1: number): void {
-  const { o, gw, WX, WY } = p, warp = o.warp ?? 2.4, ws = o.warpScale ?? 11
+function warpRows(o: WarpOptions, gw: number, WX: Float64Array, WY: Float64Array, j0: number, j1: number): void {
+  const warp = o.warp ?? 2.4, ws = o.warpScale ?? 11
   for (let j = j0; j < j1; j++) for (let k = 0; k < gw; k++) { const x = 3 * k / ws, y = 3 * j / ws; WX[j * gw + k] = warp * fbm2(x, y, 3, o.seed); WY[j * gw + k] = warp * fbm2(x + 17.3, y - 4.1, 3, o.seed) }
+}
+const warpSize = (o: WarpOptions) => [Math.ceil(o.cols / 3) + 2, Math.ceil(o.rows / 3) + 2] as const
+
+/**
+ * A break's warp grid in slices of `rows` grid rows (#707), before its impact is known. Pass the result as
+ * `FractureOptions.warpGrid`: the break skips its own warp stage and comes out bit for bit the same
+ * (scripts/verify/workshop-first-draw.ts checks it).
+ */
+export function fractureWarpSteps(o: WarpOptions): { step(rows?: number): boolean; result(): FractureWarp | null } {
+  const [gw, gh] = warpSize(o), WX = new Float64Array(gw * gh), WY = new Float64Array(gw * gh)
+  let j = 0, done: FractureWarp | null = null
+  return {
+    step: (rows = 8) => {
+      if (done) return false
+      const to = Math.min(gh, j + Math.max(1, rows))
+      warpRows(o, gw, WX, WY, j, to)
+      j = to
+      if (j < gh) return true
+      done = { key: fractureWarpKey(o), gw, gh, WX, WY }
+      return false
+    },
+    result: () => done,
+  }
 }
 
 /** Stage 3: card rows y0 … y1 − 1, each piece cell to the nearest seed under the stretched metric at its warped place. */
@@ -336,7 +371,8 @@ export function fractureSteps(o: FractureOptions): FractureSteps {
     if (p.done) return false
     if (p.stage === 2 || p.stage === 3 || p.stage === 5 || p.stage === 6) {
       const total = p.stage === 2 ? p.gh : o.rows, to = Math.min(total, p.y + Math.max(1, rows))
-      ;(p.stage === 2 ? warpRows : p.stage === 3 ? shardRows : p.stage === 5 ? relabelRows : crackRows)(p, p.y, to)
+      if (p.stage === 2) warpRows(o, p.gw, p.WX, p.WY, p.y, to)
+      else (p.stage === 3 ? shardRows : p.stage === 5 ? relabelRows : crackRows)(p, p.y, to)
       p.y = to
       if (to >= total) { p.stage++; p.y = 0 }
       return true
@@ -349,7 +385,8 @@ export function fractureSteps(o: FractureOptions): FractureSteps {
     }
     if (p.stage === 9) { p.done = readStage(p); return false }
     if (p.stage === 1) seedStage(p); else if (p.stage === 7) walkStage(p); else orderStage(p)
-    p.stage++
+    // a warp grid baked ahead (`warpGrid`) skips the warp stage
+    p.stage += p.stage === 1 && p.warped ? 2 : 1
     return true
   }
   return { step, result: () => p?.done ?? null }
