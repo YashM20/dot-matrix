@@ -99,13 +99,25 @@ export function pointStore(cap = 256): PointStore {
 }
 
 /**
+ * Budget for the first frame a worker runs of a program, ms. That frame runs cold: the worker's engine hasn't optimised
+ * the program's closures yet, and in Node it takes 2 to 2.5 times as long as the frames after it. On a slow runner or
+ * phone that alone pushed plasma, about 10 ms a frame once warm, past `IR_FRAME_MS`, and the guard held it (#807). The worker is off
+ * the page's thread, so the extra time costs the page nothing. Every frame after the first gets `IR_FRAME_MS`, so a
+ * program that really needs more than that still pauses, one frame later at most.
+ */
+export const IR_COLD_MS = 150
+const RAN = 256
+
+/**
  * Run a batch. A batch holds the programs of several editor frames and thumbnails, so each program gets its own
  * `IR_FRAME_MS` budget (the same guard the page gives each card): one that runs past it is `paused`, and a cheap
  * program is never paused for the slow ones before it. Once the batch has run past one budget, or a program was
- * paused, the rest are `skip` (asked again in the next batch), so a batch stays near two budgets, well inside the
- * page's watchdog. `onStart(i)` is told before item `i` runs.
+ * paused, the rest are `skip` (asked again in the next batch). A program's first frame in this worker (its source
+ * not in `ran`) gets what is left of `IR_COLD_MS` since the batch began, and never less than `IR_FRAME_MS`. So a
+ * batch stays near `IR_COLD_MS` or two budgets, well inside the page's watchdog. `onStart(i)` is told before item
+ * `i` runs. `ran` holds the sources this worker has drawn a frame of: the worker keeps one for its whole life.
  */
-export function evaluateBatch(b: EvalBatch, store: PointStore, onStart: (index: number) => void = () => {}, now: () => number = () => performance.now()): ItemResult[] {
+export function evaluateBatch(b: EvalBatch, store: PointStore, onStart: (index: number) => void = () => {}, now: () => number = () => performance.now(), ran: Set<string> = new Set()): ItemResult[] {
   const results: ItemResult[] = [], t0 = now()
   let tripped = false
   b.items.forEach((it, index) => {
@@ -117,10 +129,13 @@ export function evaluateBatch(b: EvalBatch, store: PointStore, onStart: (index: 
     let program
     try { program = compileUntrusted(it.src) } catch { results.push({ status: 'error' }); return }
     onStart(index)
-    const guard = irGuard(IR_FRAME_MS, now)
+    const cold = !ran.has(it.src), guard = irGuard(cold ? Math.max(IR_FRAME_MS, IR_COLD_MS - (now() - t0)) : IR_FRAME_MS, now)
     guard.begin()
     const f = guard.field(it.slot, program.info.cost, program(it.env)), values = new Float64Array(it.n)
     for (let i = 0; i < it.n; i++) values[i] = f(P[2 * i], P[2 * i + 1], 0, 0)
+    // a visitor's every edit is a new source: keep the newest `RAN` (a dropped one only gets the cold budget again)
+    ran.delete(it.src); ran.add(it.src)
+    if (ran.size > RAN) ran.delete(ran.values().next().value!)
     if (guard.state(it.slot) === 'paused') { tripped = true; results.push({ status: 'paused' }) }
     else results.push({ status: 'ok', values })
   })

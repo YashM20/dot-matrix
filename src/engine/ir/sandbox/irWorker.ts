@@ -8,12 +8,14 @@ import { checkBatch, evaluateBatch, pointStore, type ItemResult, type WorkerRepl
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
 const store = pointStore()
+/** Sources this worker has drawn a frame of: their closures are warm, so they get the plain frame budget. */
+const ran = new Set<string>()
 const post = (m: WorkerReply, moved: Transferable[] = []) => scope.postMessage(m, moved)
 
 scope.addEventListener('message', (e: MessageEvent<unknown>) => {
   const b = checkBatch(e.data)
   if (!b) return
-  const results: ItemResult[] = evaluateBatch(b, store, index => post({ kind: 'start', id: b.id, index }))
+  const results: ItemResult[] = evaluateBatch(b, store, index => post({ kind: 'start', id: b.id, index }), undefined, ran)
   post({ kind: 'done', id: b.id, results }, results.flatMap(r => (r.status === 'ok' ? [r.values.buffer] : [])))
 })
 post({ kind: 'ready' })
