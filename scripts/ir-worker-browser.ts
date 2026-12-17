@@ -99,8 +99,8 @@ const fastest = (rs: Run[]) => { const ms = rs.filter(r => !r.paused && r.ms > 0
 try {
   // ── a typical program through the worker, and its frame time both ways
   {
-    // The guard pauses a program when one frame runs past 50 ms in the worker. Its first frame in a fresh worker runs
-    // cold and gets IR_COLD_MS (150 ms) instead: some runners paused plasma on that frame every time (#807). A runner
+    // The guard pauses a program when one frame runs past 50 ms in the worker. Until a program has run IR_WARM_STEPS
+    // there it runs cold and gets IR_COLD_MS (150 ms): some runners paused plasma's cold frame every time (#807). A runner
     // that stalls the worker thread once can still pause it, so a pause gets two more tries, each in a fresh browser,
     // and fails when two of the three pause: a program that really needs more than 50 ms a frame pauses every time,
     // so that still fails.

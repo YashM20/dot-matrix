@@ -8,8 +8,8 @@ import { checkBatch, evaluateBatch, pointStore, type ItemResult, type WorkerRepl
 
 const scope = self as unknown as DedicatedWorkerGlobalScope
 const store = pointStore()
-/** Sources this worker has drawn a frame of: their closures are warm, so they get the plain frame budget. */
-const ran = new Set<string>()
+/** Steps each source has run in this worker: past `IR_WARM_STEPS` its closures are warm, and it gets the plain frame budget. */
+const ran = new Map<string, number>()
 const post = (m: WorkerReply, moved: Transferable[] = []) => scope.postMessage(m, moved)
 
 scope.addEventListener('message', (e: MessageEvent<unknown>) => {

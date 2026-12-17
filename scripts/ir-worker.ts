@@ -9,14 +9,14 @@
  *    run spawns a fresh worker; a worker that crashes is replaced; one that never loads hands over to the main thread;
  *  - malformed messages are refused both ways, and a reply with the wrong value count is never drawn;
  *  - the worker's frame guard pauses a slow program, and the rest of its batch is asked again;
- *  - a program's first frame in a worker (cold) gets `IR_COLD_MS`, the frames after it `IR_FRAME_MS` (#807).
+ *  - a program gets `IR_COLD_MS` a frame in a worker until it has run `IR_WARM_STEPS`, then `IR_FRAME_MS` (#807).
  * Prints the main-thread sampling time of a typical example both ways (informational).
  *
  *   npx tsx scripts/ir-worker.ts     # also run by `pnpm verify` through `irWorkerChecks()`
  */
 import { pathToFileURL } from 'node:url'
 import { IR_FRAME_MS, irGuard, type IRGuard } from '../src/engine/ir'
-import { checkBatch, checkReply, evaluateBatch, IR_COLD_MS, pointStore } from '../src/engine/ir/sandbox/protocol'
+import { checkBatch, checkReply, evaluateBatch, IR_COLD_MS, IR_WARM_STEPS, pointStore } from '../src/engine/ir/sandbox/protocol'
 import { irRemote, type IRRemote } from '../src/engine/ir/sandbox/remote'
 import { sampleLayers } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
@@ -33,7 +33,7 @@ type Mode = 'ok' | 'hang' | 'silent' | 'crash' | 'short'
 class FakeWorker {
   private on: Record<string, ((e: { data: unknown }) => void)[]> = { message: [], error: [], messageerror: [] }
   private store = pointStore()
-  private ran = new Set<string>()
+  private ran = new Map<string, number>()
   terminated = false
   /** `clock`: the worker guard's clock (a still one for the parity runs, so a slow machine can't pause a program there). */
   mode: Mode
@@ -193,21 +193,28 @@ export async function irWorkerChecks(assert: Assert) {
   const own = evaluateBatch({ kind: 'eval', id: 2, items: [cheap('c'), cheap('d'), cheap('e')] }, pointStore(), () => {}, () => (at += 5))
   assert('ir worker guard: each program in a batch has its own frame budget (a cheap one behind a busy one is not paused), and a batch past one budget asks for the rest again', own.map(r => r.status).join() === 'ok,ok,skip', own.map(r => r.status).join(','))
 
-  // ── the cold first frame (#807): a fresh worker runs a program's first frame before its engine has optimised it, so
-  // that frame gets IR_COLD_MS; every later frame of the same source gets IR_FRAME_MS. `u` reads the clock once per
-  // 4096 dots, so `mid` reads it 20 times after its first dot: 100 ms at 5 ms a read, between the two budgets.
+  // ── cold frames (#807): a fresh worker runs a program before its engine has optimised it, so the program gets
+  // IR_COLD_MS a frame until it has run IR_WARM_STEPS (dots × cost) in that worker, then IR_FRAME_MS. `u` (1 step a
+  // dot) reads the clock once per 4096 dots, so `mid` reads it 20 times after its first dot: 100 ms at 5 ms a read,
+  // between the two budgets.
   const nMid = 20 * 4096 + 1, pMid = new Float64Array(2 * nMid), mid = (slot: string, pv = 0) => ({ slot, src: 'u', pv, n: nMid, points: pMid, env: {} })
-  const coldRun = (items: ReturnType<typeof mid>[], ran: Set<string>) => { let c = 0; return evaluateBatch({ kind: 'eval', id: 3, items }, pointStore(), () => {}, () => (c += 5), ran).map(r => r.status).join() }
-  const ran = new Set<string>(), first = coldRun([mid('m')], ran), next = coldRun([mid('m', 1)], ran), fresh = coldRun([mid('m', 2)], new Set())
-  assert(`ir worker guard: a program's first frame in a worker gets ${IR_COLD_MS} ms, the frames after it ${IR_FRAME_MS} ms (a 100 ms frame draws cold, then pauses; a fresh worker starts cold again)`,
-    first === 'ok' && next === 'paused' && fresh === 'ok', `${first} → ${next}; fresh worker ${fresh}`)
+  const coldRun = (items: ReturnType<typeof mid>[], ran: Map<string, number>) => { let c = 0; return evaluateBatch({ kind: 'eval', id: 3, items }, pointStore(), () => {}, () => (c += 5), ran).map(r => r.status).join() }
+  const ran = new Map<string, number>(), first = coldRun([mid('m')], ran), second = coldRun([mid('m', 1)], ran), smallSteps = ran.get('u')
+  ran.set('u', IR_WARM_STEPS)
+  const warmed = coldRun([mid('m', 2)], ran), fresh = coldRun([mid('m', 3)], new Map())
+  assert(`ir worker guard: a program gets ${IR_COLD_MS} ms a frame until it has run ${IR_WARM_STEPS} steps in a worker, then ${IR_FRAME_MS} ms (a 100 ms frame draws cold, still draws after a small first run, pauses once warm, and draws again in a fresh worker)`,
+    first === 'ok' && second === 'ok' && smallSteps === 2 * nMid && warmed === 'paused' && fresh === 'ok', `${first}, ${second} (${smallSteps} steps), warm ${warmed}; fresh worker ${fresh}`)
+  // the remix graph's thumbnails don't warm a program for its frame: plasma's 36 × 36 thumbnail runs far fewer steps
+  const plasma = EXAMPLES.find(e => e.name === 'plasma')!.src, thumbRan = new Map<string, number>()
+  evaluateBatch({ kind: 'eval', id: 5, items: [{ slot: 'th', src: plasma, pv: 0, n: 36 * 36, points: new Float64Array(2 * 36 * 36), env: { t: 1.5 } }] }, pointStore(), () => {}, () => 0, thumbRan)
+  assert('ir worker guard: a small thumbnail of a program leaves it cold for its full frame', (thumbRan.get(plasma) ?? 0) * 4 < IR_WARM_STEPS, `${thumbRan.get(plasma)} steps`)
   // a cold program behind a warm one gets what is left of IR_COLD_MS since the batch began (never less than
   // IR_FRAME_MS), so a batch stays near IR_COLD_MS, far inside the page's watchdog. `big` needs 120 ms: it draws as
   // the first item, and pauses behind a warm program that used 40 ms (100 ms left)
   const n24 = 24 * 4096 + 1, p24 = new Float64Array(2 * n24), big = { slot: 'b', src: 'u', pv: 0, n: n24, points: p24, env: {} }
-  const alone = coldRun([big], new Set())
+  const alone = coldRun([big], new Map())
   let bc = 0
-  const behind = evaluateBatch({ kind: 'eval', id: 4, items: [{ slot: 'w', src: '(u)', pv: 0, n: 7 * 4096 + 1, points: p7, env: {} }, big] }, pointStore(), () => {}, () => (bc += 5), new Set(['(u)'])).map(r => r.status).join()
+  const behind = evaluateBatch({ kind: 'eval', id: 4, items: [{ slot: 'w', src: '(u)', pv: 0, n: 7 * 4096 + 1, points: p7, env: {} }, big] }, pointStore(), () => {}, () => (bc += 5), new Map([['(u)', IR_WARM_STEPS]])).map(r => r.status).join()
   assert('ir worker guard: a cold program behind a warm one gets what is left of the cold budget, so the batch stays inside it', alone === 'ok' && behind === 'ok,paused' && bc <= IR_COLD_MS + 20, `alone ${alone}; behind ${behind}, ${bc} ms`)
 
   // ── mid-edit: a source that no longer compiles keeps the last good program (docs/STATE-MACHINES.md B5) ──
