@@ -1,7 +1,8 @@
 /**
  * Slow-board first-draw regression checks (#781): verifies the DotCanvas reduced-motion re-prepare hold,
  * `revealBuffer` / worker `reveal` parity, `narrowForm` worker dispatch, chunked blue-noise warming,
- * `field.cells.{tones,inks}` parity, and `prepare()` / `localState()` behaviour across the warmed cards.
+ * `field.cells.{tones,inks}` parity, and `prepare()` / `localState()` behaviour across the warmed cards; the ALGORITHMS
+ * warm-ups (sliced stipple, knot and frost) draw what a cold build draws, and CREST's attract loop is the same in the worker.
  *
  *   tsx scripts/verify/board-first-draw.ts
  */
@@ -118,6 +119,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
   ])
   const { resetXray, xrayInput } = await import('../../src/widgets/boards/mosaic-xray')
   const { sqAmmann } = await import('../../src/widgets/boards/squaresAmmann')
+  const { algoStipple, algoCollapse, algoAggregate, algorithmsBoard } = await import('../../src/widgets/boards/algorithms')
 
   // 3) revealBuffer matches revealDots dot-for-dot (plain cards, inked cards, and squares ext channels)
   {
@@ -182,19 +184,19 @@ export async function boardFirstDrawChecks(assert: Assert) {
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm
   {
-    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, xrayBelt]
+    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, xrayBelt, algoStipple, algoCollapse, algoAggregate]
     const bad: string[] = []
     for (const p of targets) {
       const run = p.prepare?.({ ...p.defaults }, false) as ({ step?: () => boolean } | undefined)
       let slices = 0
       if (run?.step) {
-        while (slices < 200) {
+        while (slices < 400) {
           slices++
           if (!run.step()) break
         }
       }
       const warmAgain = p.prepare?.({ ...p.defaults }, false) === undefined
-      if (!warmAgain || slices >= 200) bad.push(`${p.id}: slices=${slices} warm=${warmAgain}`)
+      if (!warmAgain || slices >= 400) bad.push(`${p.id}: slices=${slices} warm=${warmAgain}`)
     }
     assert('board first-draw: every warmed preset finishes prepare() cleanly and returns undefined once warm (#781)', !bad.length, bad.join('; ') || `${targets.length} presets`)
   }
@@ -235,6 +237,46 @@ export async function boardFirstDrawChecks(assert: Assert) {
     resetXray()
     const cleanAfter = !xrayBelt.localState?.()
     assert('board first-draw: localState toggles cleanly and xray-belt hold after worker idle does not rewind (#781, #811)', clean && noRewind && dirtyXray && cleanAfter, `s=${hold.s.toFixed(2)}`)
+  }
+  // 8) ALGORITHMS (#781): the sliced warm-ups (above) leave the same moon, knot and frost as a cold build (a fresh module
+  //    copy, as goldens and exports draw it), and the engine's split Lloyd iteration matches the whole one bit for bit
+  {
+    const cold = (await import('../../src/widgets/boards/algorithms.ts?cold' as string)) as { algorithmsBoard: WidgetPreset[] }
+    const bad: string[] = []
+    for (const t of [0, 1.3, 5, 9.2, 21]) for (let i = 0; i < algorithmsBoard.length; i++) {
+      const a = algorithmsBoard[i], b = cold.algorithmsBoard[i], ctx = { t, frame: Math.round(t * 30), data: {}, grid: a.grid, pure: true }
+      if (!sameDots(sampleLayers(withChrome(a)(ctx), a.grid, a.style, dot480), sampleLayers(withChrome(b)(ctx), b.grid, b.style, dot480))) bad.push(`${a.id} t=${t}`)
+    }
+    const { stipple } = await import('../../src/engine/algo/stipple')
+    const mk = () => stipple({ w: 90, h: 90, n: 400, seed: 3, iterations: 8, density: (x, y) => Math.max(0, 1 - Math.hypot(x - 45, y - 45) / 44) })
+    const whole = mk(), split = mk()
+    let warmSteps = 0
+    while (split.warm(8, 333)) warmSteps++
+    for (let k = 0; k <= 8; k++) { const p = whole.frame(k), q = split.frame(k); if (p.some((v, j) => v !== q[j])) bad.push(`stipple frame ${k}`) }
+    assert('board first-draw: ALGORITHMS warm-ups draw what a cold build draws; a split Lloyd iteration is the whole one (#781)', !bad.length && warmSteps > 8, bad.slice(0, 4).join('; ') || `${warmSteps} stipple slices`)
+  }
+
+  // 9) CREST (#781): the attract loop goes to the sampling worker only for a visitor with no best and no run, and the
+  //    worker's copy (which can't read the best) draws the attract frames the main thread does
+  {
+    const g = globalThis as { WorkerGlobalScope?: unknown; localStorage?: unknown }
+    g.WorkerGlobalScope = function WorkerGlobalScope() {}
+    const inWorker = (await import('../../src/widgets/boards/levels-crest.ts?worker' as string)) as { lvCrest: WidgetPreset }
+    delete g.WorkerGlobalScope
+    const { lvCrest, resetCrest } = await import('../../src/widgets/boards/levels-crest')
+    resetCrest()
+    registerPresets([lvCrest])
+    const bad: string[] = []
+    for (const t of [0, .4, 3.25, 11, 23.9]) {
+      const ctx = { t, frame: Math.round(t * 60), data: { ...lvCrest.defaults }, grid: lvCrest.grid }
+      if (!sameDots(sampleLayers(withChrome(lvCrest)(ctx), lvCrest.grid, lvCrest.style, dot480), sampleLayers(withChrome(inWorker.lvCrest)(ctx), lvCrest.grid, lvCrest.style, dot480))) bad.push(`t=${t}`)
+    }
+    const idle = lvCrest.localState?.() === false, worker = workerIds.get(withChrome(lvCrest)) === lvCrest.id
+    lvCrest.layers({ t: 24.5, frame: 1470, data: { gas: 1, brake: 0 }, grid: lvCrest.grid })
+    const playing = lvCrest.localState?.() === true
+    resetCrest()
+    assert('board first-draw: CREST draws its attract loop in the worker and keeps runs on the main thread (#781)', !bad.length && idle && worker && playing,
+      `mismatch ${bad.join(',') || 'none'} idle=${idle} worker=${worker} playing=${playing}`)
   }
 }
 
