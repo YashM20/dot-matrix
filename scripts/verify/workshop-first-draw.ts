@@ -8,6 +8,7 @@
  * - `prepare()` on mat-kintsugi, mat-frost, mat-ice and pond-koi finishes in bounded slices, then returns undefined,
  *   and the frames drawn after it match goldens/workshop.json and goldens/pond.json
  * - mat-kintsugi and mat-ice (main-thread worlds the worker build stubs out) are never sent to the sampling worker
+ * - DotCanvas's prepare effect (`prepareDeps`) starts a runner a render finds with nothing else changed (frost's new day)
  *
  *   tsx scripts/verify/workshop-first-draw.ts
  */
@@ -23,6 +24,7 @@ import { rngFor } from '../../src/engine/noise/dmath'
 import type { WidgetPreset } from '../../src/widgets/types'
 import { registerPresets, workerIds } from '../../src/widgets/registry'
 import { withChrome } from '../../src/widgets/chrome'
+import { prepareDeps } from '../../src/components/staticFrame'
 import { freezeWallClock } from '../lib/freeze'
 import { goldenRow, type Entry } from '../lib/goldenKey'
 import { checker, type Assert } from '../lib/check'
@@ -139,8 +141,9 @@ export async function workshopFirstDrawChecks(assert: Assert) {
         const warm = p.prepare?.({ ...p.defaults }, false) === undefined
         const row = goldenRow(p), want = golden[p.id]
         const same = Object.keys(want).every(t => row[t]?.hash === want[t].hash && row[t]?.dots === want[t].dots)
-        info.push(`${p.id} ${slices} slices`)
-        if (!run || !warm || slices >= 2000 || !same) bad.push(`${p.id}: run=${!!run} slices=${slices} warm=${warm} golden=${same}`)
+        // an earlier group in the same process (`pnpm verify --jobs 1`) may have warmed a cache already: no runner is fine
+        info.push(run ? `${p.id} ${slices} slices` : `${p.id} already warm`)
+        if (!warm || slices >= 2000 || !same) bad.push(`${p.id}: run=${!!run} slices=${slices} warm=${warm} golden=${same}`)
       }
       assert('workshop first-draw: kintsugi, frost, ice and koi prepare() in slices, then are warm, and their frames match the goldens (#781)', !bad.length, bad.join('; ') || info.join(', '))
     } finally { globalThis.Date = Real }
@@ -152,6 +155,48 @@ export async function workshopFirstDrawChecks(assert: Assert) {
     registerPresets([matKintsugi, matIce])
     const sent = [matKintsugi, matIce].filter(p => workerIds.has(withChrome(p))).map(p => p.id)
     assert('workshop first-draw: mat-kintsugi and mat-ice are main-thread cards, never sent to the sampling worker (#781)', !sent.length, sent.join(', '))
+  }
+
+  // 7) a render that finds new warm-up work while nothing else changed still starts it (#781 review): frost warm on one
+  //    day, then the minute tick lands on a day whose flake isn't grown. DotCanvas's effect is replayed with React's rule
+  //    (re-run when a dep differs by Object.is), its runner drained in place, `done` bumping `rev` as DotCanvas does.
+  {
+    const Real = Date
+    try {
+      const { matFrost, flakeOf } = await import('../../src/widgets/boards/workshop-frost')
+      const prepare = matFrost.prepare!, data = { ...matFrost.defaults }, dataKey = JSON.stringify(data)
+      const card = (deps: (prep: unknown, rev: number) => unknown[]) => {
+        let rev = 0, last: unknown[] | undefined, started = 0, running: { step: () => boolean } | undefined, ready = false
+        const render = () => {
+          const prep = prepare(data, false) as { step: () => boolean } | undefined, now = deps(prep, rev)
+          if (!last || now.some((d, i) => !Object.is(d, last![i]))) { running = prep; if (prep) started++; last = now }
+          ready = !prep
+        }
+        return {
+          render,
+          settle() { for (let n = 0; running && n < 4; n++) { drain(running.step, 5000); running = undefined; rev++; render() } },
+          get state() { return { ready, started } },
+        }
+      }
+      freezeWallClock(2026, 0, 1)
+      const day0 = flakeOf(new Date())
+      let day = 2
+      for (; day < 60; day++) { freezeWallClock(2026, 0, day); if (flakeOf(new Date()) !== day0 && prepare(data, false)) break }
+      const run = (deps: (prep: unknown, rev: number) => unknown[]) => {
+        freezeWallClock(2026, 0, 1)
+        const c = card(deps)
+        c.render(); c.settle()
+        const before = c.state.ready
+        freezeWallClock(2026, 0, day) // the tick: same data, same turn, no bump
+        c.render(); c.settle()
+        return { before, ...c.state }
+      }
+      const was = run((prep, rev) => prepareDeps(prepare, true, rev, dataKey, false, prep).slice(0, 5)) // the deps before the fix
+      const fixed = run((prep, rev) => prepareDeps(prepare, true, rev, dataKey, false, prep))
+      const ok = day < 60 && fixed.before && fixed.ready && fixed.started >= 1 && !was.ready
+      assert('workshop first-draw: a render that finds new warm-up work (frost on a new day) starts its runner and the card gets ready (#781)', ok,
+        `day ${day}; old deps ready=${was.ready}; prepareDeps ready=${fixed.ready} runners=${fixed.started}`)
+    } finally { globalThis.Date = Real }
   }
 }
 

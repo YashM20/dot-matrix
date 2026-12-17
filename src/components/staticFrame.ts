@@ -16,3 +16,13 @@ export function staticFrameView<T>(prev: { src: unknown; dots: T[] }, src: unkno
 export function skipsEntrance(transient: string | null, motion: boolean, onScreen: boolean): boolean {
   return transient === 'enter' && motion && !onScreen
 }
+
+/**
+ * The deps of DotCanvas's `prepare()` effect (#778, #781). `prep` comes from render, and a card whose warm-up hangs on
+ * the clock or the date (kintsugi's slot, frost's day) can find new work on a render where nothing else changed: `!!prep`
+ * turning true then starts that runner, where it would otherwise sit unrun and the card stay not ready. A runner that
+ * follows a runner keeps the one already running (its `done` bumps and re-checks), and undefined cancels it.
+ */
+export function prepareDeps(prepare: unknown, turn: boolean, rev: number, dataKey: string, reducedMotion: boolean, prep: unknown): unknown[] {
+  return [prepare, turn, rev, dataKey, reducedMotion, !!prep]
+}
