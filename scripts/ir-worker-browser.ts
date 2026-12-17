@@ -2,8 +2,8 @@
  * The IR sandbox worker in headless Chrome (#158), on MAKE · CODE with programs opened from `?p=` links:
  *  - a typical program (plasma) draws through the worker: batches go out, nothing is terminated, the frame lights up,
  *    and it isn't paused (a pause is tried twice more in a fresh browser and fails on two of three, #807); its
- *    main-thread frame time is measured in turns with the worker and with the `worker` flag off, and the fastest
- *    window each way is compared (printed, and kept sane);
+ *    main-thread frame time (75th percentile) is measured in turns with the worker and with the `worker` flag off,
+ *    and the fastest window each way is compared (printed, and kept sane);
  *  - a hostile slow program: the worker's guard pauses it, the editor says so, and the page keeps its timers on time;
  *  - the same program with the watchdog shortened (`__dotIrWatchdogMs`, test builds only): the page terminates the
  *    worker, pauses the program with the same note, and stays responsive; the next program gets a fresh worker.
@@ -41,11 +41,15 @@ const lit = (p: Page) => p.js<number>(LIT)
 /** The longest gap between 10 ms timer ticks over `ms`: how long the page's main thread was blocked. */
 const maxGap = (p: Page, ms = 2000) => p.js<number>(`new Promise(r => { let last = performance.now(), max = 0; const id = setInterval(() => { const n = performance.now(); max = Math.max(max, n - last); last = n }, 10); setTimeout(() => { clearInterval(id); r(Math.round(max)) }, ${ms}) })`)
 /**
- * Median main-thread ms of the frames drawn in `ms`, with how many and the 10th and 90th percentiles (printed, so a
- * miss shows its spread): one sample per new frame (`drawn` moved), so a single slow frame counts once. A mean of `lastMs` read every 50 ms counted a slow cold frame many times over when frames were sparse,
- * and failed the with-vs-without comparison on a busy runner (#224). -1 when nothing drew.
+ * Main-thread ms of the frames drawn in `ms`: one sample per new frame (`drawn` moved), so a single slow frame counts
+ * once (a mean of `lastMs` read every 50 ms counted a slow cold frame many times over, #224). `lastMs` is the time of
+ * whichever editor frame drew last, and on CI the samples fall in two clusters: under 1 ms and the full plasma draw at
+ * 5 to 7 ms, mixed half and half in some windows and not at all in others, with or without the worker. Their median
+ * flipped between the two and failed the comparison both ways (#807). `ms` is the 75th percentile, which stays in the
+ * full-draw cluster while the cheap frames are at most half of a window, and below the rare slow spikes. The count,
+ * the 10th and 90th percentiles and the document's frame count are printed so a miss shows its spread. -1 when nothing drew.
  */
-const frameMs = (p: Page, ms = 3000) => p.js<{ med: number; n: number; p10: number; p90: number }>(`new Promise(r => { const xs = []; let seen = -1; const id = setInterval(() => { const e = window.__editor; if (e && e.drawn && e.drawn !== seen) { seen = e.drawn; xs.push(e.lastMs) } }, 16); setTimeout(() => { clearInterval(id); xs.sort((a, b) => a - b); const q = f => xs.length ? xs[Math.floor((xs.length - 1) * f)] : -1; r({ med: q(.5), n: xs.length, p10: q(.1), p90: q(.9) }) }, ${ms}) })`)
+const frameMs = (p: Page, ms = 3000) => p.js<{ ms: number; n: number; p10: number; p50: number; p90: number; frames: number }>(`new Promise(r => { const xs = []; let seen = -1; const id = setInterval(() => { const e = window.__editor; if (e && e.drawn && e.drawn !== seen) { seen = e.drawn; xs.push(e.lastMs) } }, 16); setTimeout(() => { clearInterval(id); xs.sort((a, b) => a - b); const q = f => xs.length ? xs[Math.floor((xs.length - 1) * f)] : -1; r({ ms: q(.75), n: xs.length, p10: q(.1), p50: q(.5), p90: q(.9), frames: window.__editor?.frames ?? -1 }) }, ${ms}) })`)
 /**
  * Open a program link; `asks` = it is new to this document, so the editor asks first (a re-open only re-selects, unless
  * the document never saved it: a program paused on this device is held out of the autosave, #142, so it asks again).
@@ -83,12 +87,12 @@ async function plasmaRun(p: Page, worker?: boolean) {
   const drew = opened && await p.waitFor(`${PAUSED} || (${batched} && ${LIT} > ${DRAWN_PX})`, 15000)
   const first = { stats: await stats(p), lit: await lit(p) }
   await sleep(500)
-  const times = await frameMs(p), ms = times.med
+  const times = await frameMs(p), ms = times.ms
   const paused = /A program is paused/.test(await note(p))
   return { opened, drew, paused, ms, times, b0, first, b1: (await stats(p))?.batches ?? 0, lit: await lit(p) }
 }
 type Run = Awaited<ReturnType<typeof plasmaRun>>
-const fmtRun = (r: Run) => `${r.paused ? 'paused' : 'drew'}, ${r.ms.toFixed(2)} ms (${r.times.n} frames, p10 ${r.times.p10.toFixed(2)}, p90 ${r.times.p90.toFixed(2)}), ${r.lit} lit px, batches ${r.b0} → ${r.b1}`
+const fmtRun = (r: Run) => `${r.paused ? 'paused' : 'drew'}, p75 ${r.ms.toFixed(2)} ms (${r.times.n} draws of ${r.times.frames} frames, p10 ${r.times.p10.toFixed(2)}, p50 ${r.times.p50.toFixed(2)}, p90 ${r.times.p90.toFixed(2)}), ${r.lit} lit px, batches ${r.b0} → ${r.b1}`
 /** The fastest window of the runs plasma drew in; a window where it paused drew nothing, so its time says nothing. -1 when none drew. */
 const fastest = (rs: Run[]) => { const ms = rs.filter(r => !r.paused && r.ms > 0).map(r => r.ms); return ms.length ? Math.min(...ms) : -1 }
 
@@ -114,14 +118,14 @@ try {
     check('the program samples in the worker: batches go out, nothing is terminated, the frame lights up', last.drew && !last.paused && last.first.stats?.kills === 0 && last.first.lit > DRAWN_PX, `${JSON.stringify(last.first.stats)}, ${last.first.lit} lit px`)
     await p.shot(join(out, 'code-worker.png'))
     check('a typical program is never paused (each program in a worker batch has its own frame budget; a pause is tried twice more)', clean > tries.length - clean, tries.map(fmtRun).join(' | ') + (last.paused ? `; ${await note(p)}` : ''))
-    // Main-thread frame time both ways, in turns on this page: off, on, off. One 3 s window each way once read 5.1 ms
-    // against 0.9 ms, when the runner slowed during the first (#807). Runner noise only adds time, so the fastest window
-    // each way is the one to compare; a worker that really costs the main thread more is slower in every window.
+    // Main-thread frame time both ways, in turns on this page: off, on, off. Two 3 s windows each way, and runner noise
+    // only adds time, so the fastest window each way is the one to compare (#807). A worker that really costs the main
+    // thread more is slower in every window, so that still fails.
     const withRuns = [last], offRuns: Run[] = []
     for (const worker of [false, true, false]) (worker ? withRuns : offRuns).push(await plasmaRun(p, worker))
     check('the worker flag off samples on the main thread (no batches)', offRuns.every(r => r.b1 === r.b0) && offRuns.some(r => !r.paused && r.lit > DRAWN_PX), offRuns.map(fmtRun).join(' | '))
     const withWorker = fastest(withRuns), mainOnly = fastest(offRuns)
-    console.log(`  plasma frame time on the main thread (median of each 3 s window): with the worker ${withRuns.map(fmtRun).join(' | ')}; without ${offRuns.map(fmtRun).join(' | ')}`)
+    console.log(`  plasma frame time on the main thread (75th percentile of each 3 s window): with the worker ${withRuns.map(fmtRun).join(' | ')}; without ${offRuns.map(fmtRun).join(' | ')}`)
     check('the worker does not make the common case slower (main-thread frame time with the worker ≤ without, fastest window each way)', withWorker > 0 && mainOnly > 0 && withWorker <= mainOnly * 1.1 + .5, `${withWorker.toFixed(2)} vs ${mainOnly.toFixed(2)} ms`)
     check('no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
     await p.close()
