@@ -6,7 +6,8 @@
  *  - ALL, a card, NEXT, then the back pill: still back on ALL.
  * It also times each top-bar panel and a card open, from the press to the first frame that shows the panel, cold and
  * warm. The command menu and help hold the #683 budget (DOM work under 10 ms at 1x, 16 ms at 4x, the first frame
- * within one display frame of that, no long task over 50 ms); the other panels are logged only. The THEME popover's
+ * within one display frame of that, no long task over 50 ms; a miss is tried twice more on a fresh load and fails on
+ * two of three, #807); the other panels are logged only. The THEME popover's
  * slot is filled by the command layer before any press, so a first click renders it on its own frame (#753).
  *
  *   pnpm exec tsx scripts/site/open-speed.ts [baseUrl]
@@ -174,34 +175,58 @@ try {
     ['theme', '.theme-menu-btn', `!!document.querySelector('.theme-pop [role=option]')`],
     ['card more', '.dot-card-row-more', menuShown('.dot-card-menu')],
   ]
+  /** Load `path` at full speed until it is ready and its THEME popover is filled, let it settle, then throttle by `rate`. */
+  const load = async (path: string, readyExpr: string, rate: number) => {
+    await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await p.cdp('Page.navigate', { url: `${base}${path}` })
+    await p.waitFor(readyExpr, 30000)
+    const themeReady = await p.waitFor('window.__themePopoverReady === true', 15000)
+    await sleep(2000)
+    await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+    return themeReady
+  }
+  /** The #683 budget for one panel, cold and warm, as named checks. */
+  const budget = (label: string, limitMs: number, { cold, warm }: { cold: OpenTiming; warm: OpenTiming }): [string, boolean][] => [
+    [`${label} cold puts the open state in the DOM under ${limitMs} ms`, cold.domMs >= 0 && cold.domMs < limitMs],
+    [`${label} warm puts the open state in the DOM under ${limitMs} ms`, warm.domMs >= 0 && warm.domMs < limitMs],
+    [`${label} cold paints within one frame of that`, cold.frameMs >= 0 && cold.frameMs < limitMs + FRAME_MS],
+    [`${label} warm paints within one frame of that`, warm.frameMs >= 0 && warm.frameMs < limitMs + FRAME_MS],
+    [`${label} cold has no long task over 50 ms`, cold.longTasksOver50 === 0],
+    [`${label} warm has no long task over 50 ms`, warm.longTasksOver50 === 0],
+  ]
   for (const [pageLabel, path, readyExpr, checkBudget] of [
     ['components', 'components/', `!!document.querySelector('.board-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, true],
     ['home', '', `!!document.querySelector('.browse-grid .dot-card-row-more') && !!document.querySelector('.pal-dock:not(.dock-ghost)')`, true],
   ] as const) {
     for (const rate of [1, 4] as const) {
       const limitMs = rate === 1 ? 10 : 16
-      await p.cdp('Page.navigate', { url: `${base}${path}` })
-      await p.waitFor(readyExpr, 30000)
       // nothing has pointed at THEME yet: only the command layer can have filled its popover's slot (#753)
-      assert(`open-speed: ${pageLabel} ${rate}× the THEME popover is ready before any press`, await p.waitFor('window.__themePopoverReady === true', 15000))
-      await sleep(2000)
-      await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+      assert(`open-speed: ${pageLabel} ${rate}× the THEME popover is ready before any press`, await load(path, readyExpr, rate))
       for (const [name, btn, ready, visible] of TOPBAR_PANELS) {
-        const cold = await timeOpen(p, btn, ready, visible)
-        const warm = await timeOpen(p, btn, ready, visible)
-        console.log(`  time ${pageLabel} ${rate}× ${name}: cold ${fmt(cold)} | warm ${fmt(warm)}`)
-        if (checkBudget) {
-          // the work between pointerdown and the open state in the DOM is what the code controls, so it holds the
-          // budget. The next animation frame then lands up to one display frame later, wherever the vsync falls, so the
-          // first frame that shows the panel gets that frame on top (a runner's vsync phase alone moved it 2 to 8 ms
-          // between runs). The rule is the recorded decision on #683.
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold puts the open state in the DOM under ${limitMs} ms`, cold.domMs >= 0 && cold.domMs < limitMs, fmt(cold))
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm puts the open state in the DOM under ${limitMs} ms`, warm.domMs >= 0 && warm.domMs < limitMs, fmt(warm))
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold paints within one frame of that`, cold.frameMs >= 0 && cold.frameMs < limitMs + FRAME_MS, fmt(cold))
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm paints within one frame of that`, warm.frameMs >= 0 && warm.frameMs < limitMs + FRAME_MS, fmt(warm))
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} cold has no long task over 50 ms`, cold.longTasksOver50 === 0, fmt(cold))
-          assert(`open-speed: ${pageLabel} ${rate}× ${name} warm has no long task over 50 ms`, warm.longTasksOver50 === 0, fmt(warm))
+        const label = `open-speed: ${pageLabel} ${rate}× ${name}`
+        const runs = [{ cold: await timeOpen(p, btn, ready, visible), warm: await timeOpen(p, btn, ready, visible) }]
+        console.log(`  time ${pageLabel} ${rate}× ${name}: cold ${fmt(runs[0].cold)} | warm ${fmt(runs[0].warm)}`)
+        if (!checkBudget) continue
+        // the work between pointerdown and the open state in the DOM is what the code controls, so it holds the
+        // budget. The next animation frame then lands up to one display frame later, wherever the vsync falls, so the
+        // first frame that shows the panel gets that frame on top (a runner's vsync phase alone moved it 2 to 8 ms
+        // between runs). The rule is the recorded decision on #683.
+        // A cold open happens once a load, so one sample of it carries all of a runner's noise: the help sheet's first
+        // frame once came at 39.6 ms with its DOM at 12.4 ms (#807). A miss gets two more tries, each on a fresh load at
+        // the same throttle, and fails when two of the three miss. A panel that is really over budget misses every time.
+        if (budget(label, limitMs, runs[0]).some(([, ok]) => !ok)) {
+          for (let k = 0; k < 2; k++) {
+            await load(path, readyExpr, rate)
+            runs.push({ cold: await timeOpen(p, btn, ready, visible), warm: await timeOpen(p, btn, ready, visible) })
+            console.log(`  time ${pageLabel} ${rate}× ${name}, try ${k + 2}: cold ${fmt(runs.at(-1)!.cold)} | warm ${fmt(runs.at(-1)!.warm)}`)
+          }
         }
+        const results = runs.map(r => budget(label, limitMs, r))
+        results[0].forEach(([check], i) => {
+          const passed = results.filter(r => r[i][1]).length
+          const tries = runs.length > 1 ? ` (${passed} of ${runs.length} tries)` : ''
+          assert(check + tries, passed * 2 > runs.length, runs.map(r => `cold ${fmt(r.cold)} | warm ${fmt(r.warm)}`).join(' ; '))
+        })
       }
       if (pageLabel === 'components') {
         for (const [name, btn, ready] of OTHER_PANELS) {
