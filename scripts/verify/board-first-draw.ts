@@ -1,7 +1,8 @@
 /**
  * Slow-board first-draw regression checks (#781): verifies the DotCanvas reduced-motion re-prepare hold,
  * `revealBuffer` / worker `reveal` parity, `narrowForm` worker dispatch, chunked blue-noise warming,
- * `field.cells.{tones,inks}` parity, and `prepare()` / `localState()` behaviour across the warmed cards.
+ * `field.cells.{tones,inks}` parity, and `prepare()` / `localState()` behaviour across the warmed cards; the ALGORITHMS
+ * warm-ups (sliced stipple, knot and frost) draw what a cold build draws, and CREST's attract loop is the same in the worker.
  *
  *   tsx scripts/verify/board-first-draw.ts
  */
@@ -11,7 +12,7 @@ import { maskByName, revealBuffer, revealDots } from '../../src/engine/motion'
 import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { DotInstance } from '../../src/engine/types'
-import { keepStaticCanvas, staticFrameView } from '../../src/components/staticFrame'
+import { keepStaticCanvas, skipsEntrance, staticFrameView } from '../../src/components/staticFrame'
 import { createReplyGuard } from '../../src/components/workerGuard'
 import { narrowForm, withChrome } from '../../src/widgets/chrome'
 import { registerPresets, workerIds } from '../../src/widgets/registry'
@@ -50,6 +51,11 @@ export async function boardFirstDrawChecks(assert: Assert) {
   for (let i = 0; i < bn.length; i++) seen[Math.floor(bn[i] * 4096)] = 1
   const allRanks = bn.length === 4096 && seen.every(v => v === 1) && !stepBlueNoise(240)
   assert('board first-draw: stepBlueNoise builds the 64x64 table in bounded slices with every rank once (#781)', allRanks && (bnSlices === 0 || bnSlices >= 10), `slices=${bnSlices}`)
+
+  // 2a) an animated card off screen skips its board entrance (no invisible 30 fps redraws on the main thread); a card on
+  //     screen, a static card (its sight isn't tracked: always on screen) and other transients keep theirs (#781)
+  assert('board first-draw: an off-screen animated card skips its entrance; on-screen, static and other transients keep theirs (#781)',
+    skipsEntrance('enter', true, false) && !skipsEntrance('enter', true, true) && !skipsEntrance('enter', false, true) && !skipsEntrance('spring', true, false) && !skipsEntrance(null, true, false))
 
   // 2) DotCanvas helpers: reduced-motion re-prepare hold and worker reply guard (including backward clock seeks)
   {
@@ -129,6 +135,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
   ])
   const { resetXray, xrayInput } = await import('../../src/widgets/boards/mosaic-xray')
   const { sqAmmann } = await import('../../src/widgets/boards/squaresAmmann')
+  const { algoStipple, algoCollapse, algoAggregate, algorithmsBoard } = await import('../../src/widgets/boards/algorithms')
 
   // 3) revealBuffer matches revealDots dot-for-dot (plain cards, inked cards, and squares ext channels)
   {
@@ -193,19 +200,19 @@ export async function boardFirstDrawChecks(assert: Assert) {
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm
   {
-    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, xrayBelt, sqAmmann]
+    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, xrayBelt, sqAmmann, algoStipple, algoCollapse, algoAggregate]
     const bad: string[] = []
     for (const p of targets) {
       const run = p.prepare?.({ ...p.defaults }, false) as ({ step?: () => boolean } | undefined)
       let slices = 0
       if (run?.step) {
-        while (slices < 200) {
+        while (slices < 400) {
           slices++
           if (!run.step()) break
         }
       }
       const warmAgain = p.prepare?.({ ...p.defaults }, false) === undefined
-      if (!warmAgain || slices >= 200) bad.push(`${p.id}: slices=${slices} warm=${warmAgain}`)
+      if (!warmAgain || slices >= 400) bad.push(`${p.id}: slices=${slices} warm=${warmAgain}`)
     }
     assert('board first-draw: every warmed preset finishes prepare() cleanly and returns undefined once warm (#781)', !bad.length, bad.join('; ') || `${targets.length} presets`)
   }
@@ -247,8 +254,48 @@ export async function boardFirstDrawChecks(assert: Assert) {
     const cleanAfter = !xrayBelt.localState?.()
     assert('board first-draw: localState toggles cleanly and xray-belt hold after worker idle does not rewind (#781, #811)', clean && noRewind && dirtyXray && cleanAfter, `s=${hold.s.toFixed(2)}`)
   }
+  // 8) ALGORITHMS (#781): the sliced warm-ups (above) leave the same moon, knot and frost as a cold build (a fresh module
+  //    copy, as goldens and exports draw it), and the engine's split Lloyd iteration matches the whole one bit for bit
+  {
+    const cold = (await import('../../src/widgets/boards/algorithms.ts?cold' as string)) as { algorithmsBoard: WidgetPreset[] }
+    const bad: string[] = []
+    for (const t of [0, 1.3, 5, 9.2, 21]) for (let i = 0; i < algorithmsBoard.length; i++) {
+      const a = algorithmsBoard[i], b = cold.algorithmsBoard[i], ctx = { t, frame: Math.round(t * 30), data: {}, grid: a.grid, pure: true }
+      if (!sameDots(sampleLayers(withChrome(a)(ctx), a.grid, a.style, dot480), sampleLayers(withChrome(b)(ctx), b.grid, b.style, dot480))) bad.push(`${a.id} t=${t}`)
+    }
+    const { stipple } = await import('../../src/engine/algo/stipple')
+    const mk = () => stipple({ w: 90, h: 90, n: 400, seed: 3, iterations: 8, density: (x, y) => Math.max(0, 1 - Math.hypot(x - 45, y - 45) / 44) })
+    const whole = mk(), split = mk()
+    let warmSteps = 0
+    while (split.warm(8, 333)) warmSteps++
+    for (let k = 0; k <= 8; k++) { const p = whole.frame(k), q = split.frame(k); if (p.some((v, j) => v !== q[j])) bad.push(`stipple frame ${k}`) }
+    assert('board first-draw: ALGORITHMS warm-ups draw what a cold build draws; a split Lloyd iteration is the whole one (#781)', !bad.length && warmSteps > 8, bad.slice(0, 4).join('; ') || `${warmSteps} stipple slices`)
+  }
 
-  // 8) A static card's entrance frames come from the worker (#794): each one is the buffer reveal of the card's frame,
+  // 9) CREST (#781): the attract loop goes to the sampling worker only for a visitor with no best and no run, and the
+  //    worker's copy (which can't read the best) draws the attract frames the main thread does
+  {
+    const g = globalThis as { WorkerGlobalScope?: unknown; localStorage?: unknown }
+    g.WorkerGlobalScope = function WorkerGlobalScope() {}
+    const inWorker = (await import('../../src/widgets/boards/levels-crest.ts?worker' as string)) as { lvCrest: WidgetPreset }
+    delete g.WorkerGlobalScope
+    const { lvCrest, resetCrest } = await import('../../src/widgets/boards/levels-crest')
+    resetCrest()
+    registerPresets([lvCrest])
+    const bad: string[] = []
+    for (const t of [0, .4, 3.25, 11, 23.9]) {
+      const ctx = { t, frame: Math.round(t * 60), data: { ...lvCrest.defaults }, grid: lvCrest.grid }
+      if (!sameDots(sampleLayers(withChrome(lvCrest)(ctx), lvCrest.grid, lvCrest.style, dot480), sampleLayers(withChrome(inWorker.lvCrest)(ctx), lvCrest.grid, lvCrest.style, dot480))) bad.push(`t=${t}`)
+    }
+    const idle = lvCrest.localState?.() === false, worker = workerIds.get(withChrome(lvCrest)) === lvCrest.id
+    lvCrest.layers({ t: 24.5, frame: 1470, data: { gas: 1, brake: 0 }, grid: lvCrest.grid })
+    const playing = lvCrest.localState?.() === true
+    resetCrest()
+    assert('board first-draw: CREST draws its attract loop in the worker and keeps runs on the main thread (#781)', !bad.length && idle && worker && playing,
+      `mismatch ${bad.join(',') || 'none'} idle=${idle} worker=${worker} playing=${playing}`)
+  }
+
+  // 10) A static card's entrance frames come from the worker (#794): each one is the buffer reveal of the card's frame,
   //    dot for dot (as a live card's are; the old DotInstance reveal differs only where a Float32 position rounds onto a
   //    cell edge, a dot that shows one frame sooner), and DotCanvas's static transient asks the worker for them
   {

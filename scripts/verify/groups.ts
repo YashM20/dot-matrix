@@ -308,8 +308,8 @@ export const groups: Group[] = [
   { name: 'lighthouse-sweep', run: async a => (await import('./lighthouse-sweep')).lighthouseSweepChecks(a) },
   // pond first-draw warm-ups, lazy init, worker-stub parity and waterfall rocks (#778)
   { name: 'pond-first-draw', ms: 2000, run: async a => (await import('./pond-first-draw')).pondFirstDrawChecks(a) },
-  // slow-board first-draw: reduced-motion re-prepare hold, revealBuffer, narrowForm worker, blue-noise slices (#781)
-  { name: 'board-first-draw', ms: 3000, run: async a => (await import('./board-first-draw')).boardFirstDrawChecks(a) },
+  // slow-board first-draw: reduced-motion re-prepare hold, revealBuffer, narrowForm worker, blue-noise slices, ALGORITHMS warm-ups, CREST in the worker (#781)
+  { name: 'board-first-draw', ms: 5000, run: async a => (await import('./board-first-draw')).boardFirstDrawChecks(a) },
   // verify group selection (#561): a card change runs its groups and skips unrelated ones, package.json runs all
   { name: 'select', ms: 6000, run: async a => (await import('./select-check')).selectChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure
