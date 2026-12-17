@@ -99,13 +99,31 @@ export function pointStore(cap = 256): PointStore {
 }
 
 /**
+ * Budget for a program's frames in a worker until it has run `IR_WARM_STEPS`, ms. Those frames run cold: the worker's
+ * engine hasn't optimised the program's closures yet, and in Node plasma's first frame takes 2 to 2.5 times as long as
+ * the frames after it. On a slow runner or phone that alone pushed plasma, about 10 ms a frame once warm, past
+ * `IR_FRAME_MS`, and the guard held it (#807). The worker is off the page's thread, so the extra time costs the page
+ * nothing. Once warm a program gets `IR_FRAME_MS`, so one that really needs more than that still pauses.
+ */
+export const IR_COLD_MS = 150
+/**
+ * Steps (dots × static cost) a program runs in a worker before it counts as warm: about one 144 × 144 frame of plasma
+ * (76 steps a dot). The remix graph's small thumbnails of the same program (about 100,000 steps each) don't warm it
+ * enough for its full frame, and a heavy program (thousands of steps a dot) is warm after its first frame.
+ */
+export const IR_WARM_STEPS = 1 << 20
+const RAN = 256
+
+/**
  * Run a batch. A batch holds the programs of several editor frames and thumbnails, so each program gets its own
  * `IR_FRAME_MS` budget (the same guard the page gives each card): one that runs past it is `paused`, and a cheap
  * program is never paused for the slow ones before it. Once the batch has run past one budget, or a program was
- * paused, the rest are `skip` (asked again in the next batch), so a batch stays near two budgets, well inside the
- * page's watchdog. `onStart(i)` is told before item `i` runs.
+ * paused, the rest are `skip` (asked again in the next batch). A cold program (`ran` holds under `IR_WARM_STEPS` for
+ * its source) gets what is left of `IR_COLD_MS` since the batch began, and never less than `IR_FRAME_MS`. So a batch
+ * stays near `IR_COLD_MS` or two budgets, well inside the page's watchdog. `onStart(i)` is told before item `i` runs.
+ * `ran` holds the steps each source has run in this worker: the worker keeps one for its whole life.
  */
-export function evaluateBatch(b: EvalBatch, store: PointStore, onStart: (index: number) => void = () => {}, now: () => number = () => performance.now()): ItemResult[] {
+export function evaluateBatch(b: EvalBatch, store: PointStore, onStart: (index: number) => void = () => {}, now: () => number = () => performance.now(), ran: Map<string, number> = new Map()): ItemResult[] {
   const results: ItemResult[] = [], t0 = now()
   let tripped = false
   b.items.forEach((it, index) => {
@@ -117,10 +135,13 @@ export function evaluateBatch(b: EvalBatch, store: PointStore, onStart: (index: 
     let program
     try { program = compileUntrusted(it.src) } catch { results.push({ status: 'error' }); return }
     onStart(index)
-    const guard = irGuard(IR_FRAME_MS, now)
+    const steps = ran.get(it.src) ?? 0, cold = steps < IR_WARM_STEPS, guard = irGuard(cold ? Math.max(IR_FRAME_MS, IR_COLD_MS - (now() - t0)) : IR_FRAME_MS, now)
     guard.begin()
     const f = guard.field(it.slot, program.info.cost, program(it.env)), values = new Float64Array(it.n)
     for (let i = 0; i < it.n; i++) values[i] = f(P[2 * i], P[2 * i + 1], 0, 0)
+    // a visitor's every edit is a new source: keep the newest `RAN` (a dropped one only gets the cold budget again)
+    ran.delete(it.src); ran.set(it.src, Math.min(IR_WARM_STEPS, steps + it.n * program.info.cost))
+    if (ran.size > RAN) ran.delete(ran.keys().next().value!)
     if (guard.state(it.slot) === 'paused') { tripped = true; results.push({ status: 'paused' }) }
     else results.push({ status: 'ok', values })
   })
