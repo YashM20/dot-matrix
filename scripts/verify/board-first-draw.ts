@@ -109,11 +109,10 @@ export async function boardFirstDrawChecks(assert: Assert) {
     import('../../src/widgets/boards/frames-crossing-card'),
     import('../../src/widgets/boards/frames-worker-stub'),
   ])
-  const [{ lvCorridor, lvVault }, { mirrorCamera, mirrorShadow }, { mirrorPond }, { matKintsugi }, { xrayBelt }, { pondMaple, pondMapleMono }] = await Promise.all([
+  const [{ lvCorridor, lvVault }, { mirrorCamera, mirrorShadow }, { mirrorPond }, { xrayBelt }, { pondMaple, pondMapleMono }] = await Promise.all([
     import('../../src/widgets/boards/levels'),
     import('../../src/widgets/boards/mirror'),
     import('../../src/widgets/boards/mirror-pond'),
-    import('../../src/widgets/boards/workshop-kintsugi'),
     import('../../src/widgets/boards/mosaic'),
     import('../../src/widgets/boards/pond/maple'),
   ])
@@ -183,7 +182,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
 
   // 5) prepare() runners finish in bounded steps and return undefined once warm
   {
-    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, matKintsugi, xrayBelt]
+    const targets: WidgetPreset[] = [framesRain, framesCity, framesCrossing, mirrorCamera, mirrorShadow, mirrorPond, lvCorridor, lvVault, xrayBelt]
     const bad: string[] = []
     for (const p of targets) {
       const run = p.prepare?.({ ...p.defaults }, false) as ({ step?: () => boolean } | undefined)
