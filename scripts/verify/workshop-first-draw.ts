@@ -7,6 +7,7 @@
  * - `koiPondSteps` ≡ `createKoiPond` (the bakes, and the world's state some steps in), for the canonical pond and two others
  * - `prepare()` on mat-kintsugi, mat-frost, mat-ice and pond-koi finishes in bounded slices, then returns undefined,
  *   and the frames drawn after it match goldens/workshop.json and goldens/pond.json
+ * - mat-kintsugi and mat-ice (main-thread worlds the worker build stubs out) are never sent to the sampling worker
  *
  *   tsx scripts/verify/workshop-first-draw.ts
  */
@@ -20,6 +21,8 @@ import { simAtStep } from '../../src/engine/sim/sim'
 import type { HeightRaster } from '../../src/engine/light/height'
 import { rngFor } from '../../src/engine/noise/dmath'
 import type { WidgetPreset } from '../../src/widgets/types'
+import { registerPresets, workerIds } from '../../src/widgets/registry'
+import { withChrome } from '../../src/widgets/chrome'
 import { freezeWallClock } from '../lib/freeze'
 import { goldenRow, type Entry } from '../lib/goldenKey'
 import { checker, type Assert } from '../lib/check'
@@ -139,6 +142,14 @@ export async function workshopFirstDrawChecks(assert: Assert) {
       }
       assert('workshop first-draw: kintsugi, frost, ice and koi prepare() in slices, then are warm, and their frames match the goldens (#781)', !bad.length, bad.join('; ') || info.join(', '))
     } finally { globalThis.Date = Real }
+  }
+
+  // 6) the cards whose worlds live on the main thread skip the sampling worker instead of failing there first
+  {
+    const { matIce } = await import('../../src/widgets/boards/workshop-ice')
+    registerPresets([matKintsugi, matIce])
+    const sent = [matKintsugi, matIce].filter(p => workerIds.has(withChrome(p))).map(p => p.id)
+    assert('workshop first-draw: mat-kintsugi and mat-ice are main-thread cards, never sent to the sampling worker (#781)', !sent.length, sent.join(', '))
   }
 }
 

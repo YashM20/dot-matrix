@@ -318,7 +318,7 @@ let sampled = 0, nextDirtyId = 1
 let prevLive: { id: number; key: string; reveal: number; fill: number; part: number; close: number; piecesStr: string; wordStr: string; shaded: Shaded } | null = null
 const PIECES_BOX: CellBounds = [6, 135, 72, 142], WORD_BOX: CellBounds = [72, 135, 138, 142]
 export const matKintsugi: WidgetPreset = {
-  ...tile, id: 'mat-kintsugi', name: 'Kintsugi',
+  ...tile, id: 'mat-kintsugi', name: 'Kintsugi', mainThread: true,
   credit: { by: ['Matthias Müller', 'Nuttapong Chentanez', 'Tae-Yong Kim'], title: 'Real Time Dynamic Fracture with Volumetric Approximate Convex Decompositions', source: 'https://doi.org/10.1145/2461912.2461934', note: 'the impact-aligned shard pattern' },
   defaults: { ...LIGHT_DEFAULTS, k: 0 },
   controls: [{ key: 'k', kind: 'button', box: [KIN.cx - KIN.R, KIN.cy - KIN.R, 2 * KIN.R, 2 * KIN.R], label: 'Strike the plate here' }],

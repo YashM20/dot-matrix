@@ -102,7 +102,7 @@ const iceWorld = once((): World => createWorld({
   },
 }))
 export const matIce: WidgetPreset = {
-  ...tile, id: 'mat-ice', name: 'Ice',
+  ...tile, id: 'mat-ice', name: 'Ice', mainThread: true,
   credit: [DLA, { ...KAJIYA_KAY, note: 'the glint along each branch' }],
   defaults: { ...LIGHT_DEFAULTS, k: 0 },
   controls: [{ key: 'k', kind: 'button', box: [0, 12, 144, 132], label: 'Breathe on the glass' }],
