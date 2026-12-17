@@ -12,7 +12,7 @@ import { maskByName, revealBuffer, revealDots } from '../../src/engine/motion'
 import { sampleLayers, sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { DotInstance } from '../../src/engine/types'
-import { keepStaticCanvas, staticFrameView } from '../../src/components/staticFrame'
+import { keepStaticCanvas, skipsEntrance, staticFrameView } from '../../src/components/staticFrame'
 import { createReplyGuard } from '../../src/components/workerGuard'
 import { narrowForm, withChrome } from '../../src/widgets/chrome'
 import { registerPresets, workerIds } from '../../src/widgets/registry'
@@ -40,6 +40,11 @@ export async function boardFirstDrawChecks(assert: Assert) {
   for (let i = 0; i < bn.length; i++) seen[Math.floor(bn[i] * 4096)] = 1
   const allRanks = bn.length === 4096 && seen.every(v => v === 1) && !stepBlueNoise(240)
   assert('board first-draw: stepBlueNoise builds the 64x64 table in bounded slices with every rank once (#781)', allRanks && (bnSlices === 0 || bnSlices >= 10), `slices=${bnSlices}`)
+
+  // 2a) an animated card off screen skips its board entrance (no invisible 30 fps redraws on the main thread); a card on
+  //     screen, a static card (its sight isn't tracked: always on screen) and other transients keep theirs (#781)
+  assert('board first-draw: an off-screen animated card skips its entrance; on-screen, static and other transients keep theirs (#781)',
+    skipsEntrance('enter', true, false) && !skipsEntrance('enter', true, true) && !skipsEntrance('enter', false, true) && !skipsEntrance('spring', true, false) && !skipsEntrance(null, true, false))
 
   // 2) DotCanvas helpers: reduced-motion re-prepare hold and worker reply guard (including backward clock seeks)
   {
