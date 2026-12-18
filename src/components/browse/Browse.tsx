@@ -12,8 +12,10 @@
  * The grid is paged (#691, ./paging.ts): a page of whole rows, then SHOW MORE adds the next, so the footer stays a few
  * screens down. A filter change starts at page one; the page count rides in ALL's history entry, so Back from a card
  * opens as many pages as were open. SHOW MORE hands focus to the first card it added.
+ * The browser skips the slots off the screen (#707, ./Browse.css): every slot stays in the DOM for Tab, find-in-page and
+ * screen readers, and the grid's column count (`--browse-cols`) lets the CSS size a skipped slot exactly.
  */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { BoardTitle } from '../DotName'
 import { useMinuteTick } from '../../hooks/useMinuteTick'
 import { replaceUrl } from '../../site/safe-url'
@@ -160,7 +162,7 @@ function AllCards({ onBoard, onOpen, cardPath }: BrowseProps) {
       <p className="browse-count" id={countId} role="status">{rows.length === ROWS.length ? `${rows.length} cards` : `${rows.length} of ${ROWS.length} cards`}</p>
     </search>
     {rows.length
-      ? <ul ref={grid} className="browse-grid" data-density="standard" data-day={any ? undefined : DAY} aria-labelledby={titleId}>
+      ? <ul ref={grid} className="browse-grid" data-density="standard" data-day={any ? undefined : DAY} aria-labelledby={titleId} style={{ '--browse-cols': cols } as CSSProperties}>
         {page.map((r, i) => { const live = mounted.has(r.slug)
           return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>

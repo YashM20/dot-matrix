@@ -19,6 +19,8 @@
  *  - no horizontal overflow at 390, 768, 1280 and 1920, in the dark and light schemes and a second accent.
  *  - the row under a card adds at most 24 px under it (32 where touch rules apply) and every action in it is a 24 × 24 target or more.
  *  - "Copied" (Copy link's bubble) overlaps no card, at LARGE, at the compact grid and on a phone.
+ *  - the slots far from the screen are skipped and sized exactly (#707, ./browse-skip.ts): a scroll to the end never
+ *    jumps or shifts, Tab reaches the last card, and Back from a card far down lands on it, at 1280, 390 and with a mouse.
  *  - Copy link on a card ALL hasn't mounted (#353) copies the shared link (the theme opt-in, a pond's day) and the
  *    toast says "link copied"; a refused write says "copy failed" with the link, and LINK shows no check.
  * `--shots <dir>` saves the PR screenshots there; 3× close-ups of a card's row (rest, hover, focus, copied, More open, and
@@ -37,6 +39,7 @@ import { tagSince } from '../../src/widgets/fresh'
 import { dailyOrder } from '../../src/components/browse/order'
 import { dayNumber } from '../../src/site/daily'
 import { pageSize } from '../../src/components/browse/paging'
+import { skipChecks } from './browse-skip'
 
 const { assert, done } = checker('browse')
 const args = process.argv.slice(2), shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : undefined
@@ -204,6 +207,7 @@ try {
   assert(`browse: SHOW MORE until it goes lists all ${ALL} cards`, every.n === ALL && every.more === null, `${every.n} listed, ${every.more}`)
   const whole = await measure(p, 'every card @1280')
   console.log(`measure (#691) @1280: first page ${before.nodes} elements, ${mb(before.heap)} MB; every card ${whole.nodes} elements, ${mb(whole.heap)} MB`)
+  await skipChecks(p, assert, '1280', enter, true)
   // a scroll to the bottom: the top cards leave, the bottom ones come, the total stays bounded
   const t0 = Date.now()
   for (let y = 0; y < 80 && await p.js<boolean>('innerHeight + scrollY < document.documentElement.scrollHeight - 4'); y++) { await p.js(`window.scrollBy(0, innerHeight * 1.2), 1`); await sleep(60) }
@@ -345,6 +349,8 @@ try {
         await open(m, `${base}?theme=${theme}`); await m.waitFor(`!!document.querySelector('.browse-item > .dot-card:not(.browse-ghost)')`, 15000); await sleep(1200)
         await rowStates(m, `row-all-${theme.split('_')[0]}`, '.browse-item')
       }
+      await open(m, base); await m.waitFor(`!!document.querySelector('.browse-more .pill-btn')`, 15000)
+      await showAll(m); await skipChecks(m, assert, '1280 with a mouse', enter)
       assert('browse: no page errors with a mouse', !m.logs.length, m.logs.slice(0, 3).join(' | '))
     } finally {
       await m.close()
@@ -391,6 +397,7 @@ try {
     await showAll(p)
     const phAll = await measure(p, 'every card @390')
     console.log(`measure (#691) @390: first page ${phFirst.nodes} elements, ${mb(phFirst.heap)} MB; every card ${phAll.nodes} elements, ${mb(phAll.heap)} MB`)
+    await skipChecks(p, assert, '390', enter)
     assert('browse: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
   })()
   await Promise.all([mouseTask, sweepTask])

@@ -121,6 +121,45 @@
   padding: var(--space-4)
 }
 
+/* ALL's off-screen slots (#707): every slot stays in the DOM (Tab, find-in-page and screen readers reach every card),
+   and the browser skips the style, layout and paint of the ones far from the screen. The first rows are on screen at
+   load and render as before. A skipped slot is sized exactly: a card is a square as wide as its column (no wider than
+   --card-max) over its row (CardRow.css: 16 px and a 4 px step, 28 px on touch), and the column is the grid's width
+   (100cqi, the board-grid container) shared by --browse-cols (Browse.tsx). So a slot keeps its height when it renders,
+   the scrollbar never jumps, and Back lands on the same card. A size that is right needs no `auto` to remember it, and
+   stays right when the window resizes. scripts/verify/all-rows.ts keeps the row heights in step with CardRow.css; the
+   ALL probe checks the sizes, the scroll, Tab and Back in a browser. Category pages (one grid per board) keep every
+   slot rendered. */
+.browse > .browse-grid {
+  --slot-row: calc(16px + var(--space-1));
+  /* what a slot's row reaches past the slot: an icon's 24 px band centred on the 16 px row (4 px), and on touch each
+     action's 44 px hit area from the 28 px row (16 px, into the grid gap). Paint containment clips at the padding box,
+     so the slot's padding takes it in, and a margin as large gives it back to the grid */
+  --slot-spill: var(--space-1)
+}
+
+@media (hover: none), (pointer: coarse) {
+  .browse > .browse-grid {
+    --slot-row: 28px;
+    --slot-spill: var(--space-4)
+  }
+}
+
+.browse > .browse-grid > .browse-item {
+  padding-bottom: var(--slot-spill);
+  margin-bottom: calc(-1 * var(--slot-spill))
+}
+
+.browse > .browse-grid > .browse-item:nth-child(n + 7) {
+  content-visibility: auto;
+  contain-intrinsic-size: none calc(min((100cqi - (var(--browse-cols) - 1) * var(--spacing-cardGap)) / var(--browse-cols), var(--card-max)) + var(--slot-row))
+}
+
+/* MORE's menu hangs over the next row: an open slot paints whole */
+.browse > .browse-grid > .browse-item:has(> .dot-card-row.open) {
+  content-visibility: visible
+}
+
 .browse-empty {
   display: grid;
   justify-items: start;

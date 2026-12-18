@@ -157,9 +157,12 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: the palette hover warm has no once-only flag', /const warmPalette = \(\) => \{\s*palettePanel\.prefetch\(\)\s*void warmPaletteItems\(\)/.test(cmd) && !/paletteWarmed/.test(cmd))
   assert('interaction: ThemeButton avoids React.lazy/Suspense fallback throttle', !/\blazy\s*\(/.test(themeBtn) && !/<Suspense\b/.test(themeBtn))
   assert('interaction: tools.css has no global html:has() modal watcher', !/html:has\(/.test(toolsCss))
-  // no display lock on ALL's off-screen slots: a lock on the whole slot moved the layout (layout probe, #705) and one on
-  // its row doubled the frames dropped while scrolling ALL at 4x CPU (perf-ab scroll, 769 to 1649), so neither returns
-  assert('interaction: ALL slots carry no content-visibility lock', !/content-visibility/.test(browseCss))
+  // ALL's one display lock is the whole slot's, sized exactly (#707, scripts/verify/all-rows.ts): a guessed slot size
+  // moved the layout (layout probe, #705) and a lock on the row alone doubled the frames dropped while scrolling ALL at
+  // 4x CPU (perf-ab scroll, 769 to 1649), so neither returns
+  const locks = [...browseCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*content-visibility:\s*auto/g)].map(m => m[1].trim())
+  assert('interaction: ALL locks only whole slots, never a row, and with no guessed size', locks.length === 1 && /> \.browse-item:nth-child\(n \+ \d+\)$/.test(locks[0])
+    && !/dot-card-row\s*\{[^}]*content-visibility/.test(browseCss) && !/browse-item--far/.test(browseCss), locks.join(' | '))
   // a warm ahead of an open (idle, hover, focus, a bare modifier) is quiet: on a stale deploy its missing chunk must not
   // reload the page under a hover (src/site/stale-deploy.ts); only a panel that really opens calls warm() for real
   const warmCalls = ['src/App.tsx', 'src/components/palette/CommandLayer.tsx', 'src/components/theme/ThemeButton.tsx', 'src/site/bar/BarTheme.tsx']
