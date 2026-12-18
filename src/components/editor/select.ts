@@ -6,6 +6,7 @@
  * `scripts/editor.ts` tests them in Node.
  */
 import { frameById, frameSize, groupOf, layerBounds, movable, nudgeLayer as nudge, pitchOf, resizeFrame, topDown, type EditorDoc, type EditorFrame, type LayerGroup, type Sel } from './doc'
+import { drawnAt } from './drawn'
 import type { Handle } from './input'
 
 /** World (or frame-local) box: x0, y0, x1, y1. */
@@ -102,7 +103,7 @@ export const frameBox = (f: EditorFrame): Box => { const { w, h } = frameSize(f)
 /** Frames a marquee (world box) touches: visible and unlocked, in document order. */
 export const marqueeFrames = (d: EditorDoc, b: Box) => d.frames.filter(f => !f.hidden && !f.locked && meets(frameBox(f), b)).map(f => f.id)
 /** Layers of `f` whose lit dots a marquee (frame-local box) touches: visible and unlocked, top first. */
-export const marqueeLayers = (f: EditorFrame, b: Box) => topDown(f.card).filter(l => { if (!l.visible || f.locks?.includes(l.id)) return false; const lb = layerBounds(f, l); return !!lb && meets(lb, b) }).map(l => l.id)
+export const marqueeLayers = (f: EditorFrame, b: Box) => topDown(f.card).filter(l => { if (!l.visible || f.locks?.includes(l.id)) return false; const lb = layerBounds(f, l, drawnAt(f)); return !!lb && meets(lb, b) }).map(l => l.id)
 /** The selection a marquee makes: what it touches, added to `base` when ⇧ is held (frame level). */
 export function marqueeSel(d: EditorDoc, b: Box, base: Sel, add: boolean): Sel {
   const hit = marqueeFrames(d, b)

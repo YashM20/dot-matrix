@@ -8,6 +8,7 @@ import { PAINT_LIVE, paintCells, paintLayer, type PaintLayer, type SitesLayer, t
 import { EXAMPLES } from '../dwitter/examples'
 import { forPlatform } from '../../site/keys'
 import { addFrame, addLayer, blankCard, copyFrames, copyLayers, drawingCard, editFrame, editLayer, encodeCells, frameById, hitFrame, hitLayer, layerOf, line, movable, newIRLayer, newTextLayer, nudgeLayer, paintCellAt, pitchOf, programCard, programSource, stamp, topDown, type EditorDoc, type EditorFrame } from './doc'
+import { drawnAt } from './drawn'
 import { dragCells, dragFramePos, draftFrame, pinchCam, PRESS_SLOP, resizeByHandle, type Handle } from './input'
 import { canResize, clickLayer, frameBox, framesBox, framesSel, inSel, layersSel, marqueeLayers, marqueeSel, normBox, resizeGroup, selCount, selFrames, selLayers, snapBox, toggleSel, type Box, type Gap, type Guide } from './select'
 import { dragSpecHandle } from './specHandles'
@@ -273,7 +274,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       op.current = { kind: 'pan', sx, sy, cam: getCam(), tapClear: true }
       return
     }
-    const l = hitLayer(f, wx - f.x, wy - f.y)
+    const l = hitLayer(f, wx - f.x, wy - f.y, drawnAt(f))
     if ((e.ctrlKey || e.metaKey) && !touch) {
       // Ctrl/⌘ on a frame: a drag marquees its layers; a click picks the layer under the pointer, even inside a group
       op.current = { kind: 'marquee', sx, sy, wx, wy, add: e.shiftKey, base: s.sel, frame: f.id, pick: l?.id, moved: false, touch }
@@ -299,7 +300,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       if (e.pointerType === 'touch') return
       glowRef.current = { x: sx, y: sy }; pasteDirtyRef.current = true
       const f = hitFrame(s.h.present, wx, wy, s.tool === 'move')
-      const l = f && s.tool === 'move' ? hitLayer(f, wx - f.x, wy - f.y) : undefined
+      const l = f && s.tool === 'move' ? hitLayer(f, wx - f.x, wy - f.y, drawnAt(f)) : undefined
       feedPointer(f && readsPointer(f) ? f : undefined, wx, wy)
       const frame = f?.id, layer = l?.id, keep = s.tool !== 'draw'
       setHover(h => (keep && sameHover(h, frame, layer) ? h : { frame, layer, sx, sy }))
@@ -464,7 +465,7 @@ export function useGestures(phone: boolean, space: boolean, refs: GestureRefs, v
       if (w) selectRange(...w)
       return
     }
-    const f = hitFrame(s.h.present, wx, wy, true), l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y) : undefined
+    const f = hitFrame(s.h.present, wx, wy, true), l = f && !f.locked ? hitLayer(f, wx - f.x, wy - f.y, drawnAt(f)) : undefined
     if (f && l && editableText(l)) startTyping(f.id, l.id, { range: word(f, l) })
   }
   const onCancel = (e: RPointerEvent<HTMLDivElement>) => { pointers.current.delete(e.pointerId); clearTimeout(hold.current); hold.current = undefined; arm(); if (op.current?.kind !== 'pinch') finish(false); else if (pointers.current.size < 2) op.current = undefined; settleCam() }

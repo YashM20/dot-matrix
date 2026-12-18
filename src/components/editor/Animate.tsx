@@ -14,6 +14,7 @@ import type { EditorFrame } from './doc'
 import { protoFire, protoTake, startProto, stopProto } from './proto'
 import { compiledOf } from './render'
 import { Bindings } from './BindingsPanel'
+import { driverOf } from './bindings'
 import { isParamKey } from '../studio/params'
 import { getEditor, useEditor } from './store'
 import { useTarget } from './target'
@@ -70,7 +71,8 @@ export function Animate() {
         <label className="ed-field"><span>NAME</span><input value={state.name} maxLength={32} spellCheck={false} aria-label="State name" onChange={e => { const next = renameState(c, state.name, e.target.value); if (next !== c) { card(() => next, `sname:${f.id}:${si}`); setPreview(f.id, next.states[si].name) } }} /></label>
         {si > 0 ? <button type="button" onClick={() => card(x => startAt(x, state.name))}>START HERE</button> : <span className="ed-hint">A prototype starts here.</span>}
       </div>}
-      {state && keys.map(k => <Num key={k} label={`DATA.${k}`} value={state.data[k] ?? c.data[k] ?? 0} step={.05} onChange={v => card(x => ({ ...x, states: x.states.map(s => (s.name === state.name ? { ...s, data: { ...s.data, [k]: v } } : s)) }), `state:${state.name}:${k}`)} />)}
+      {state && keys.map(k => { const src = driverOf(c, k) // a driven key's state value draws nothing: shown as driven
+        return <Num key={k} label={src ? `DATA.${k} · ${src}` : `DATA.${k}`} value={state.data[k] ?? c.data[k] ?? 0} step={.05} disabled={!!src} onChange={v => card(x => ({ ...x, states: x.states.map(s => (s.name === state.name ? { ...s, data: { ...s.data, [k]: v } } : s)) }), `state:${state.name}:${k}`)} /> })}
       {state && c.states.length > 1 && <div className="ed-row-btns"><button type="button" className="ed-danger" onClick={() => { card(x => ({ ...x, states: x.states.filter(s => s.name !== state.name), machine: x.machine.filter(m => m.from !== state.name && m.to !== state.name) })); setPreview(f.id, c.states[0].name) }}>REMOVE {state.name.toUpperCase()}</button></div>}
       {!proto && <p className="ed-hint">The change track goes from the first state to the second{c.machine.length ? ' (the first machine edge)' : ''}.</p>}
     </Section>

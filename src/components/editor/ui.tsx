@@ -89,12 +89,12 @@ export function Pick<T extends string | number>({ label, value, options, onChang
     {options.map(o => <option key={String(o)} value={String(o)}>{fmt(o)}</option>)}</select></label>
 }
 const fixed2 = (v: number) => v.toFixed(2)
-export function Slider({ label, hint, value, onChange, min, max, step, fmt = fixed2 }: { label: string; hint?: string; value: number; onChange: (v: number) => void; min: number; max: number; step: number; fmt?: (v: number) => string }) {
+export function Slider({ label, hint, value, onChange, min, max, step, fmt = fixed2, disabled }: { label: string; hint?: string; value: number; onChange: (v: number) => void; min: number; max: number; step: number; fmt?: (v: number) => string; disabled?: boolean }) {
   // the label holds only its text (one control per label); the slider announces its own exact value, and the
   // <output> (a polite live region) reads the formatted one, also when RESET or another control moves it
   const id = useId()
   return <div className="ed-slider"><label htmlFor={id}>{label}{hint && <small>{hint}</small>}</label>
-    <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} /><output htmlFor={id}>{fmt(value)}</output></div>
+    <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={e => onChange(Number(e.target.value))} /><output htmlFor={id}>{fmt(value)}</output></div>
 }
 export function Text({ label, value, onChange, max = 64, upper }: { label: string; value: string; onChange: (v: string) => void; max?: number; upper?: boolean }) {
   return <label className="ed-field ed-wide"><span>{label}</span><input value={value} maxLength={max} autoCapitalize={upper ? 'characters' : 'off'} spellCheck={false} onChange={e => onChange(upper ? e.target.value.toUpperCase() : e.target.value)} /></label>

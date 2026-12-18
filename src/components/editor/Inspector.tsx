@@ -25,6 +25,7 @@ import { getEditor, useEditor, type RightTab } from './store'
 import { useTarget } from './target'
 import { attempt } from './attempt'
 import { Pick, Section, Slider } from './ui'
+import { driverOf } from './bindings'
 
 // EXPORT's review folds load with the fold, not with the editor (device simulators, the fidelity scorecard)
 const Devices = lazy(() => import('./Review').then(m => ({ default: m.Devices })))
@@ -117,7 +118,9 @@ function CodeLayer({ f, l }: { f: EditorFrame; l: IRLayer | SitesLayer }) {
     </Section>
     <ShareSection share={share} link={link} copied={copied} onCopy={copy} />
     {keys.length > 0 && <Section title="DATA" aside="data.* sliders">
-      {keys.map(k => <Slider key={k} label={`data.${k}`} value={f.card.data[k] ?? 0} min={0} max={1} step={.01} onChange={v => card(c => ({ ...c, data: { ...c.data, [k]: v } }), `data:${k}`)} />)}
+      {keys.map(k => { const src = driverOf(f.card, k)
+        return src ? <Slider key={k} label={`data.${k}`} hint="driven" value={f.card.data[k] ?? 0} min={0} max={1} step={.01} disabled onChange={() => {}} fmt={() => src} />
+          : <Slider key={k} label={`data.${k}`} value={f.card.data[k] ?? 0} min={0} max={1} step={.01} onChange={v => card(c => ({ ...c, data: { ...c.data, [k]: v } }), `data:${k}`)} /> })}
     </Section>}
     <RemixGraph current={hash} version={version} />
   </>

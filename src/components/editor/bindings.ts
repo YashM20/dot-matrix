@@ -14,7 +14,7 @@
  */
 import { CARD_LIMITS, LFO_RATE, LFO_SHAPES } from '../studio/checks'
 import type { Binding, Lfo, SourceId, StudioCard } from '../studio/doc'
-import { DEFAULT_LFO } from '../studio/playback'
+import { DEFAULT_LFO, SOURCES } from '../studio/playback'
 import { drives, isParamKey, paramKey, paramOf, paramsOf } from '../studio/params'
 
 export const isTimeSource = (s?: SourceId) => s === 'lfo' || !!s?.startsWith('clock.')
@@ -23,6 +23,15 @@ export const isPointerSource = (s?: SourceId) => !!s?.startsWith('pointer.')
 export const boundToTime = (c: StudioCard) => c.bindings.some(b => drives(b) && isTimeSource(b.source))
 /** A pointer source drives something: the card wants the pointer. */
 export const boundToPointer = (c: StudioCard) => c.bindings.some(b => drives(b) && isPointerSource(b.source))
+const SOURCE_LABEL = new Map(SOURCES.map(s => [s.id, s.label]))
+/**
+ * The source that drives data key `key` each frame (its label, as BINDINGS names it), or undefined when none does. A
+ * driven key's DATA slider and state values would change nothing on the canvas, so the panels show it as driven instead.
+ */
+export function driverOf(c: Pick<StudioCard, 'bindings'>, key: string): string | undefined {
+  const b = c.bindings.find(x => x.key === key && drives(x))
+  return b ? SOURCE_LABEL.get(b.source!) ?? b.source : undefined
+}
 
 const clamp = (x: unknown, lo: number, hi: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d)
 /** A wave as v4 keeps it: a known shape (else sine), a rate in range and a depth 0..1 (else the v3 defaults). */

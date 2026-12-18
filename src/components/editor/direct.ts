@@ -12,7 +12,8 @@ import { foldText } from '../../data/text'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import type { LayerSpec } from '../../spec/types'
 import { LATTICES, paintCells, SITE_SIZES, TONES, type LayerTone, type PaintLayer, type SitesLayer, type SpecLayer, type StudioLayer, type TextLayer } from '../studio/doc'
-import { layerBounds, pitchOf, topDown, type EditorFrame } from './doc'
+import { layerBounds, pitchOf, topDown, type DrawnAt, type EditorFrame } from './doc'
+import { drawnAt } from './drawn'
 import { lineStep, linesOf } from '../studio/textLines'
 import type { Handle } from './input'
 
@@ -95,8 +96,11 @@ export function resizeSpecBounds(f: EditorFrame, l0: SpecLayer & { spec: Extract
   if (handle.includes('n')) { const d = Math.min(dy, h - 1); r += d; h -= d } else h = Math.max(1, h + dy)
   return { ...l0, spec: { ...s, bounds: [c, r, w, h] } }
 }
-/** The box a layer shows when selected, frame px: a spec field's declared bounds, else the bounds of its lit dots. */
-export const layerBox = (f: EditorFrame, l: StudioLayer): FBox | undefined => (hasBounds(l) ? specBox(f, l.spec) : layerBounds(f, l))
+/**
+ * The box a layer shows when selected, frame px: a spec field's declared bounds, else the bounds of its lit dots, for a
+ * bound layer where it drew (`at`). A React caller passes `at` from its own state, so a memoised render recomputes it.
+ */
+export const layerBox = (f: EditorFrame, l: StudioLayer, at: DrawnAt | undefined = drawnAt(f)): FBox | undefined => (hasBounds(l) ? specBox(f, l.spec) : layerBounds(f, l, at))
 
 // ── text in place ─────────────────────────────────────────────────────────────
 /** A layer whose text can be typed on the canvas: a text layer, or a spec text layer with literal `text` (not `bind`). */
