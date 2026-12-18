@@ -3,21 +3,22 @@
    note, which is placed absolutely. No accent: the playhead is the value tone. */
 .ed-stage:has(> .ed-strip) { display: flex; flex-direction: column }
 .ed-stage:has(> .ed-strip) > .ed-viewport { position: relative; inset: auto; flex: 1; min-height: 0 }
-.ed-stage:has(> .ed-strip) > .ed-note { bottom: calc(12px + var(--ed-strip-h, 0px)) }
-.ed-strip { flex: none; position: relative; z-index: var(--z-raise); display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); background: var(--surface); border-top: 1px solid var(--line); color: var(--label); font: 500 var(--fs-label-12)/1.2 var(--mono) }
+.ed-stage:has(> .ed-strip) > .ed-note { bottom: calc(var(--space-3) + var(--ed-strip-h, 0px)) }
+.ed-strip { flex: none; position: relative; z-index: var(--z-raise); display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3) var(--space-3); background: var(--surface); border-top: 1px solid var(--line); color: var(--label); font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono) }
 .ed-strip-head { display: flex; align-items: center; gap: var(--space-2) }
 .ed-strip-head .ed-t { min-width: 0; text-align: left }
 .ed-strip-len { color: var(--mute) }
 .ed-strip-tracks { --names: 148px; --p: 0; display: grid; max-height: 156px; overflow: hidden auto; overscroll-behavior: contain; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ew-resize }
 .ed-strip-row { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); align-items: center; min-height: 22px }
-.ed-strip-name { display: grid; padding-right: var(--space-2); overflow: hidden; color: var(--label); letter-spacing: .08em; white-space: nowrap; text-overflow: ellipsis; cursor: default }
-.ed-strip-name small { overflow: hidden; color: var(--mute); font-size: 10px; text-overflow: ellipsis }
+.ed-strip-name { display: grid; padding-right: var(--space-2); overflow: hidden; color: var(--label); letter-spacing: var(--track-label); white-space: nowrap; text-overflow: ellipsis; cursor: default }
+.ed-strip-name small { overflow: hidden; color: var(--mute); font-size: var(--fs-label-10); text-overflow: ellipsis }
 .ed-strip-lane { position: relative; align-self: stretch; display: flex; align-items: center }
 /* the playhead: one hairline per row, at --p of the lane */
-.ed-strip-lane::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--p) * 100%); width: 1px; margin-left: -.5px; background: var(--value); pointer-events: none }
-.ed-strip-ruler { height: 28px; border-bottom: 1px solid var(--line); outline: none }
-.ed-strip-ruler:focus-visible { box-shadow: inset 0 0 0 1px var(--line-hover) }
-.ed-strip-tick, .ed-strip-mark { position: absolute; padding-left: 3px; border-left: 1px solid var(--line); white-space: nowrap; pointer-events: none }
-.ed-strip-tick { bottom: 0; height: 10px; line-height: 10px; color: var(--mute); font-size: 10px }
-.ed-strip-mark { top: 0; height: 14px; line-height: 14px; color: var(--value); font-size: 10px; letter-spacing: .1em }
+.ed-strip-lane::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--p) * 100%); width: 1px; translate: -50% 0; background: var(--value); pointer-events: none }
+.ed-strip-ruler { height: 28px; border-bottom: 1px solid var(--line) }
+/* keyboard scrubbing: the editor's focus ring, drawn inside (the lanes clip what spills out), as on its tabs and menus */
+.ed-strip-ruler:focus-visible { outline-offset: var(--focus-in) }
+.ed-strip-tick, .ed-strip-mark { position: absolute; padding-left: var(--space-1); border-left: 1px solid var(--line); white-space: nowrap; pointer-events: none }
+.ed-strip-tick { bottom: 0; height: 10px; line-height: 1; color: var(--mute); font-size: var(--fs-label-10) }
+.ed-strip-mark { top: 0; height: 14px; line-height: 1; color: var(--value); font-size: var(--fs-label-10); letter-spacing: var(--track-caps); display: flex; align-items: center }
 .ed-strip-dots { display: block }
