@@ -3,7 +3,7 @@ import type { DotStyle, Field, GridConfig, Layer, Tone } from '../../engine/type
 import { hash01 } from '../../engine/math'
 import { createRaster, type Raster } from '../../engine/raster'
 import { halftone, halftoneStream } from '../../engine/halftone'
-import { portrait } from '../../widgets/boards/mirror'
+import { portrait } from '../../widgets/boards/mirror-portrait'
 import { layer, layoutFor, type WidgetContext } from '../../widgets/types'
 import { DotCanvas } from '../../components/DotCanvas'
 import { useTheme, useThemeTokens } from '../../site/theme/useTheme'

@@ -58,7 +58,8 @@ function split(n: number, seed: number): [number, number][] {
   return out
 }
 
-;(() => {
+/** Lay out the blocks, the buildings and the lane marks (once, from `ready`). */
+function layOut() {
   // the lots between the roads along one axis
   const lots: [number, number][] = []
   for (let i = 0; i < WS; i++) if (!road(i) && (i === 0 || road(i - 1))) { let j = i; while (j < WS && !road(j)) j++; lots.push([i, j]) }
@@ -77,7 +78,7 @@ function split(n: number, seed: number): [number, number][] {
     const k = y * WS + x
     if (!HEIGHT[k] && ((x % 32 === 0 && y % 4 < 2 && !road(y)) || (y % 32 === 0 && x % 4 < 2 && !road(x)))) KIND[k] = LANE
   }
-})()
+}
 
 const idx = (x: number, y: number) => ((Math.floor(y) & (WS - 1)) * WS) + (Math.floor(x) & (WS - 1))
 
@@ -106,14 +107,27 @@ function roof(k: number, mx: number, my: number, h: number): number {
 
 /** The city seen from straight above, baked once at half-site texels: roofs with their rims, streets, lane marks. */
 const GS = WS * 2
-const GROUND = new Float32Array(GS * GS)
-for (let j = 0; j < GS; j++) for (let i = 0; i < GS; i++) {
-  const mx = (i + .5) / 2, my = (j + .5) / 2, k = idx(mx, my)
-  GROUND[j * GS + i] = HEIGHT[k] > 0 ? roof(k, mx, my, HEIGHT[k]) : KIND[k] === LANE && !shadowed(mx, my, 0) ? STEP.lane : STEP.street
-}
+let GROUND = new Float32Array(0)
 const ground = (mx: number, my: number) => GROUND[(Math.floor(my * 2) & (GS - 1)) * GS + (Math.floor(mx * 2) & (GS - 1))]
 /** The tallest point in the city (a tower with its tank): the march starts there. */
-const TOP = HEIGHT.reduce((m, h) => Math.max(m, h), 0)
+let TOP = 0
+/**
+ * Build the city on its first bake, not when the module loads: the LEVELS chunk loads on every page that shows a LEVELS
+ * card, and in the browser LOCK-ON draws in the sampling worker, so the main thread never needs the city (#794).
+ */
+function ready() {
+  if (GROUND.length) return
+  layOut()
+  const g = new Float32Array(GS * GS)
+  for (let j = 0; j < GS; j++) for (let i = 0; i < GS; i++) {
+    const mx = (i + .5) / 2, my = (j + .5) / 2, k = idx(mx, my)
+    g[j * GS + i] = HEIGHT[k] > 0 ? roof(k, mx, my, HEIGHT[k]) : KIND[k] === LANE && !shadowed(mx, my, 0) ? STEP.lane : STEP.street
+  }
+  TOP = HEIGHT.reduce((m, h) => Math.max(m, h), 0)
+  GROUND = g
+}
+/** Built yet? (a check reads it: loading the module builds nothing). */
+export const cityBuilt = () => GROUND.length > 0
 
 /**
  * One card point (sites from the eye centre, in map axes): what the eye sees there. The march goes down from the
@@ -141,6 +155,7 @@ let near = new Uint8Array(0)
  * (`everywhere` marches every site: the slow reference the checks hold the fast bake to).
  */
 export function bakeCity(v: CityView, k: number, n: number, cx: number, cy: number, R: number, out: Float32Array, everywhere = false) {
+  ready()
   if (near.length !== n * n) near = new Uint8Array(n * n)
   near.fill(0)
   for (const [x0, y0, x1, y1, top] of TOWERS) {
