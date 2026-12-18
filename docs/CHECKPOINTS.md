@@ -68,7 +68,8 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 | 0.23 | none (between checkpoints) | sixteen cards, seven categories, the hosted MCP server and faster pages | **published** 2026-12-16 (PR #806, `CHANGELOG.md` 0.23) |
 | 0.24 | none (between checkpoints) | FLOW on POND, lighter loading for heavy boards and blog posts, and six small site fixes | **published** 2026-12-17 (`CHANGELOG.md` 0.24) |
 | 0.25 | none (between checkpoints) | FLOW's new loop, lighter loading for WORKSHOP, LEVELS, ALGORITHMS and DASHBOARDS, and two steadier probes | **published** 2026-12-17 (`CHANGELOG.md` 0.25) |
-| next | not picked | #794's next weekly sweep first (`docs/PROGRESS.md`), then the owner picks from Backlog and the parked milestones | waiting |
+| 0.26 | none (between checkpoints) | game demo loops in the worker, the #781 leftovers and the help sheet's first frame | **published** 2026-12-18 (`CHANGELOG.md` 0.26) |
+| next | none (code health) | the DotCanvas follow-ups and a pass over the tracking issues (`docs/PROGRESS.md`), then the owner picks from Backlog and the parked milestones | in progress |
 | later | Backlog | picked at a breather, highest priority first | waiting |
 
 ### CP6 · 0.18 · Stabilise (published 2026-11-16, PR #417)

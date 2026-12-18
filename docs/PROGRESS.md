@@ -4,22 +4,25 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-17)
+## Live run state: resume here (updated 2026-12-18)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.25 is published (2026-12-17).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.25):
-- **FLOW (#812, #814):** a new loop. The two pairs stay apart, each fuses and parts again at the loop's end, and the striped one body is gone. The loop is 60 s and the mass reads 355.
-- **Speed (#781, #794):** WORKSHOP and the koi pond (#815), LEVELS and ALGORITHMS (#818) and heavy static card entrances (#819) block a phone less while they load. Mobile TBT in Lighthouse on `/workshop/` went from 380 to 50 ms, on `/levels/` from 898 to 168 ms and on `/algorithms/` from 619 to 12 ms, with no card pixel moved. #781 is closed.
-- **Probes (#807, #816, #820):** `ir-worker` and `open-speed` retry a one-off stall, and the IR worker gives a cold program 150 ms a frame until it has run about one plasma frame of work. #807 is closed.
+**Now: 0.26 is published (2026-12-18).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.26):
+- **Game cards (#707, #824):** STACK, LANDER, LOCK-ON, KNOCK, HOPLINE and POISE draw their demo loop in the sampling worker. LANDER's attract frame at 4x CPU went from 11.84 to 1.18 ms on the main thread.
+- **#781 leftovers (#707, #823):** the kintsugi tap, the Hand Pond card and the Mirror portrait's warm-up and blink bake in slices or in the background, with no card pixel moved.
+- **Help sheet (#817, #822):** the sheet's top shows on the first frame after it opens, at any CPU speed. #817 is closed.
 
-**Before that:** 0.24 was published on 2026-12-17 (`CHANGELOG.md` 0.24).
+**Before that:** 0.25 was published on 2026-12-17 (`CHANGELOG.md` 0.25).
 
-**What's next, in order:**
-1. **#794 the weekly live sweep:** read its next run before picking more speed work. After #819, the card pages for `mirror-camera` (about 420 ms) and `pond-maple` (about 300 ms) still block a lot under real 4x throttling, and `/dashboards/` LCP is worth watching.
-2. **#817 the help sheet frame** (`status: later`): on a slow CPU the help panel can show one frame late. PR #816 left the app code alone, and its `raf` reading will show whether the probe or the page is at fault.
-3. **#707 parked speed ideas** (`status: later`).
+**What's next, in order** (the owner's pick on 2026-12-18, code health before new work):
+1. **DotCanvas's hand-kept effect deps:** audit the 11 suppressed `exhaustive-deps` warnings in `src/components/DotCanvas.tsx`, the bug class behind #815's stuck Kintsugi and Frost, and fix or document each.
+2. **A worker-drawn or banded first frame in DotCanvas:** closes the long first draw on the `mirror-camera` and `pond-maple` card pages, left open in #823.
+3. **Split the biggest files by concern:** `levels.ts` and `DotCanvas.tsx` first, after step 2 (#76 holds the file-size allowlist).
+4. **A pass over the open sub-issues of #71, #72, #73 and #12,** to close what's done and find work that needs no owner input.
+
+The weekly live sweep (#794) ranks the slow pages, #707 holds the parked speed ideas, and #825 the skip-audit follow-up from #558.
 
 **Closed milestones:** CP1 to CP8, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`).
 
@@ -67,8 +70,8 @@ How the CP3 cards and the #36 additions were built. The release summary is `CHAN
 **XM growth and wear (#21):** `mat-lichtenberg` (two-electrode dielectric breakdown, char lit through M1 relief), `mat-erosion` (droplet erosion through the day, checkpointed; each digit weathers since it last changed) and `mat-frost` (Reiter automaton on `hexSites`, one flake a day from a vetted table) on `/workshop/`; engine in `src/engine/matter/{lichtenberg,erosion,reiter}.ts` (in the determinism lint), checks in `scripts/materials.ts --only growth`. Frame budgets are warn-only: the plate's burn frames and the stone's new-minute frame run over 4 ms on a loaded box.
 
 
-## Status board (updated 2026-12-17)
-- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks), 0.23 (sixteen cards, categories and faster pages), 0.24 (FLOW and lighter loading) and 0.25 (FLOW's pairs and lighter boards) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
+## Status board (updated 2026-12-18)
+- **Checkpoints:** CP1 (0.13) to CP7 (0.19) are shipped and their milestones closed; so is CP8 (0.20, play, live data and guides); 0.21 (six card ideas and card tags), 0.22 (cards, polish and checks), 0.23 (sixteen cards, categories and faster pages), 0.24 (FLOW and lighter loading), 0.25 (FLOW's pairs and lighter boards) and 0.26 (game loops in the worker) shipped between checkpoints. What each shipped: `CHANGELOG.md`. What is next: the live run state above and `docs/CHECKPOINTS.md`.
 - Everything below is the round-1 and round-2 log, kept as written. Its "not merged" and "queued" notes predate PR #10 (round 2) and PR #78 (round 3), which merged that work.
 - [x] **E3 editor: editing on canvas** (on an agent worktree branch, based on `feat/round2` 0741d3b; `docs/EDITOR-PLAN.md` §4.2, §8.3). Not merged.
   - Sites handles: a ring's radius and sweep (the sweep snaps to the ring's own sites, so an arc ends on a dot of its track), a disc's radius, a line's ends; whole cells.

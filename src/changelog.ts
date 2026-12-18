@@ -15,6 +15,15 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.26', date: '2026-12-18', title: 'Game loops off the main thread, and quicker taps',
+    summary: 'The game cards play their demo loops without holding up the page, the kintsugi plate answers a tap sooner, and the help sheet opens cleanly on a slow phone.',
+    changes: [
+      { kind: 'improved', text: 'The game cards on LEVELS and ARCADE play their demo loop off the main thread, so those boards scroll and respond more smoothly while nobody plays.' },
+      { kind: 'improved', text: 'A tap on the kintsugi plate answers faster, the Hand Pond card opens with fewer stalls on a phone, and the Mirror portrait no longer stalls a frame when it first blinks.' },
+      { kind: 'fixed', text: 'On a slow phone or laptop, the help sheet’s top now shows on the first frame after you open it.' },
+    ],
+  },
+  {
     version: '0.25', date: '2026-12-17', title: 'FLOW’s new loop, and lighter boards',
     summary: 'FLOW’s two pairs of creatures now stay apart. WORKSHOP, LEVELS, ALGORITHMS and DASHBOARDS hold up a phone less while they load.',
     changes: [
