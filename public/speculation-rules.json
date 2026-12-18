@@ -22,7 +22,12 @@
       "eagerness": "moderate",
       "where": {
         "and": [
-          { "href_matches": ["/privacy{/}?", "/privacy.html", "/terms{/}?", "/terms.html"] },
+          {
+            "or": [
+              { "href_matches": ["/blog", "/blog/*", "/privacy{/}?", "/privacy.html", "/terms{/}?", "/terms.html"] },
+              { "and": [{ "href_matches": "/about{/}?" }, { "not": { "selector_matches": "#root a" } }] }
+            ]
+          },
           { "not": { "selector_matches": "a[href*=\"?\"]" } }
         ]
       }

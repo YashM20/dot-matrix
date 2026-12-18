@@ -97,6 +97,9 @@ async function preloads(p: Page) {
     status.set(`${e.key.action}:${new URL(e.key.url).pathname}`, `${e.status}${e.prerenderStatus ? ` (${e.prerenderStatus})` : e.prefetchStatus ? ` (${e.prefetchStatus})` : ''}`)
   }
   p.on('Preload.prerenderStatusUpdated', note); p.on('Preload.prefetchStatusUpdated', note)
+  // why Chrome may hold back: a preference, a saver mode or a holdback (said once per run), and a rules file it refused
+  p.on('Preload.preloadEnabledStateUpdated', e => { const off = Object.entries(e).filter(([, v]) => v === true).map(([k]) => k); if (off.length) status.set('enabled:', `off: ${off.join(', ')}`) })
+  p.on('Preload.ruleSetUpdated', e => { if (e.ruleSet?.errorType) status.set('rules:', `${e.ruleSet.errorType} ${e.ruleSet.errorMessage ?? ''}`) })
   await p.cdp('Preload.enable').catch(() => {})
   return status
 }
@@ -110,7 +113,14 @@ async function run(side: Side, target: string, beforeClick?: (p: Page) => Promis
     await p.waitFor(`document.readyState === 'complete' && !!document.querySelector('a[href="${target}"]')`, 15000)
     await sleep(1500)
     const status = await preloads(p)
-    const box = await p.js<{ x: number; y: number }>(`(() => { const a = document.querySelector('a[href="${target}"]'); a.scrollIntoView({ block: 'center' }); const r = a.getBoundingClientRect(); return { x: r.x + Math.min(r.width / 2, 20), y: r.y + r.height / 2 } })()`)
+    // the first link to it on screen (a page can hold a hidden copy), centred, then what the pointer will really touch
+    const box = await p.js<{ x: number; y: number; hit: string }>(`(() => {
+      const a = [...document.querySelectorAll('a[href="${target}"]')].find(x => x.checkVisibility() && x.getClientRects().length)
+      a.scrollIntoView({ block: 'center' })
+      const r = a.getClientRects()[0], x = r.x + Math.min(r.width / 2, 20), y = r.y + r.height / 2
+      return { x, y, hit: document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? String(document.elementFromPoint(x, y)?.tagName) }
+    })()`)
+    if (box.hit !== target) console.log(`  ${side} ${target}: the pointer lands on ${box.hit}`)
     await sleep(200)
     await p.mouse('mouseMoved', box.x, box.y, 0)
     const ready = (k: string) => /^(Ready|Success)/.test(status.get(k) ?? '')
@@ -125,7 +135,7 @@ async function run(side: Side, target: string, beforeClick?: (p: Page) => Promis
     for (let t = 0; t < 150 && !report; t++) { await sleep(100); report = s.reports.find(r => r.path === target) }
     await sleep(side === 'branch' && target.startsWith('/about') ? 6000 : 0) // TRENDING reads after the page settles and idles
     const served = s.hits.filter(h => h.path === target).map(h => h.purpose || 'navigation').join(' + ')
-    const kept = `${[...status].filter(([k]) => k.endsWith(`:${target}`)).map(([k, v]) => `${k.split(':')[0]} ${v}`).join(', ') || 'no speculation'}; served as ${served || 'nothing'}`
+    const kept = `${[...status].filter(([k]) => k.endsWith(`:${target}`) || k.endsWith(':')).map(([k, v]) => `${k.split(':')[0]} ${v}`).join(', ') || 'no speculation'}; served as ${served || 'nothing'}`
     s.reports.length = 0; s.hits.length = 0
     return { side, target, report, status: kept, trendingBefore, trendingAfter: trending().length - trendingBefore }
   } finally { await p.close() }

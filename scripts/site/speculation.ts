@@ -1,7 +1,7 @@
 /**
  * Speculation Rules check (#347, #707). `vercel.json` sends every page a `Speculation-Rules` header that names
  * `/speculation-rules.json`. Chromium prerenders the blog and ABOUT on hover (`moderate` eagerness), so they open at
- * once, and prefetches the legal pages. A header keeps the strict `script-src` CSP as it is: an inline rules script
+ * once, and prefetches them and the legal pages. A header keeps the strict `script-src` CSP as it is: an inline rules script
  * would need a hash. A prerender runs the page's script, so it is for those two documents only: they wait for the
  * visitor before they count a view, fetch for them or read storage again (src/site/activation.ts). A prerender of a
  * board or card page would boot the board app for a page nobody opened (likes, workers, WebGL).
@@ -10,7 +10,8 @@
  *    `moderate` eagerness;
  *  - every page gets the header, quoted as a structured string, and the file is served as
  *    `application/speculationrules+json`;
- *  - the rules, run against sample links, prerender the blog and ABOUT, prefetch privacy and terms, and leave the rest
+ *  - the rules, run against sample links, prerender the blog and ABOUT, prefetch them and the legal pages (where Chrome
+ *    holds a prerender back, a saver mode or a memory limit, the prefetch still runs), and leave the rest
  *    alone: the API, the registry, the analytics proxy, card pages (the runtime prefetch, src/site/prefetch.ts, loads
  *    their chunk), the lab, any link with a query (flags, MAKE, remix, share), every board and category, and ABOUT
  *    inside the app, which opens in place and loads no document;
@@ -127,9 +128,9 @@ export function checkSpeculation(assert: Assert, dir: string) {
   const hit = (rs: Rule[]) => (l: Link) => rs.some(r => matches(r.where ?? {}, l, unknown))
   const name = (l: Link) => `${l.href}${l.inApp ? ' (in the app)' : ''}`
   const places = placePaths(vercel).flatMap(href => [{ href }, { href, inApp: true }])
-  const unrendered = PRERENDER.filter(l => !hit(prerender)(l)), unfetched = PREFETCH.filter(l => !hit(prefetch)(l))
+  const unrendered = PRERENDER.filter(l => !hit(prerender)(l)), unfetched = [...PRERENDER, ...PREFETCH].filter(l => !hit(prefetch)(l))
   assert('speculation: the blog and ABOUT links prerender', !unrendered.length, unrendered.map(name).join(', ') || `${PRERENDER.length} links`)
-  assert('speculation: the privacy and terms links prefetch, and no prerender rule takes them', !unfetched.length && !PREFETCH.some(hit(prerender)), unfetched.map(name).join(', ') || `${PREFETCH.length} links`)
+  assert('speculation: the blog, ABOUT, privacy and terms links prefetch, and no prerender rule takes privacy or terms', !unfetched.length && !PREFETCH.some(hit(prerender)), unfetched.map(name).join(', ') || `${PRERENDER.length + PREFETCH.length} links`)
   const extra = [...SKIP, ...places].filter(hit(all))
   assert(`speculation: no rule reaches the API, registry, card pages, the lab, query links, the in-app ABOUT or a board or category page (${places.length / 2} paths)`, !extra.length && places.length > 100, extra.map(name).slice(0, 5).join(', ') || `${SKIP.length + places.length} links`)
   assert('speculation: the rules use only the selectors and href patterns this check knows', !unknown.size, [...unknown].join(', '))
