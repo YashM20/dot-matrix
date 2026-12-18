@@ -31,6 +31,9 @@
  *   load-c  (h2) the same for each of $PERF_LOAD_ROUTES (perf-ab.yml's `load_routes`), at Lighthouse's phone size, plus a
  *           card page's `card_px_ms`: navigation start to the first draw call on its card's canvas (#794)
  *           (412 × 823 at 1.75×, touch), plus the longest task (#707)
+ *   all-every  (k) ALL at Lighthouse's phone size with every card listed (#707): SHOW MORE pressed until it goes, then a
+ *           wheel scroll to the end; the main thread's style and layout time (CDP RecalcStyleDuration, LayoutDuration)
+ *           and task time for each part, the elements listed, dropped frames and blocking time in the scroll
  *   plate-tap  (j) a tap on kintsugi's plate on its card page: pointerdown to the first frame with the break, the
  *           Event Timing of the tap, and the long tasks over the 3 s after it (its seams start to fill 2 s on) (#707)
  *
@@ -59,7 +62,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 /** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -113,6 +116,15 @@ function jsKB(scripts: { url: string; at: number; bytes: number }[], from: numbe
     gz += gzCache.get(file)!
   }
   return { raw: raw / 1024, gz: gz / 1024 }
+}
+
+/** CDP's cumulative main-thread counters (seconds): TaskDuration, ScriptDuration, RecalcStyleDuration, LayoutDuration. */
+const counters = async (p: Page): Promise<Record<string, number>> => Object.fromEntries(((await p.cdp('Performance.getMetrics')).result?.metrics ?? []).map((m: { name: string; value: number }) => [m.name, m.value]))
+/** Style, layout and task ms between two `counters` reads, added to the report under `sc` with `prefix`. */
+function busy(sc: string, prefix: string, rate: number, a: Record<string, number>, b: Record<string, number> | null) {
+  report.add(sc, `${prefix}style_ms`, rate, b ? (b.RecalcStyleDuration - a.RecalcStyleDuration) * 1000 : null)
+  report.add(sc, `${prefix}layout_ms`, rate, b ? (b.LayoutDuration - a.LayoutDuration) * 1000 : null)
+  report.add(sc, `${prefix}task_ms`, rate, b ? (b.TaskDuration - a.TaskDuration) * 1000 : null)
 }
 
 async function load(p: Page, path: string, ready: string, rate: number): Promise<void> {
@@ -393,10 +405,12 @@ async function frames(rate: number, id: string, runs: number, pair = 0) {
 async function pageLoad(rate: number, path: string) {
   const { p, scripts } = await fresh(rate)
   try {
-    const from = performance.now()
+    await p.cdp('Performance.enable')
+    const m0 = await counters(p), from = performance.now()
     await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
     await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
     await settle(p, rate, 2000)
+    busy(`load${path}`, '', rate, m0, await counters(p))
     const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now() })`)
     report.add(`load${path}`, 'fcp_ms', rate, r.fcp)
     report.add(`load${path}`, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
@@ -428,10 +442,12 @@ async function mobile(rate: number) {
 async function mobileLoad(rate: number, path: string) {
   const { p, scripts } = await mobile(rate)
   try {
-    const from = performance.now()
+    await p.cdp('Performance.enable')
+    const m0 = await counters(p), from = performance.now()
     await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
     await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
     await settle(p, rate, 2000)
+    busy(`load-m${path}`, '', rate, m0, await counters(p))
     // card_px: the first draw call on the card page's canvas (INIT's draw hooks), ms from navigation start. A canvas
     // can't be the LCP element, so this is when a card page's card shows (#794); null on a page without a card stage
     const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number; px: number | null }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now(), px: (() => { const c = [...document.querySelectorAll('.wp-stage canvas')].map(c => c.__pcAt).filter(t => t !== undefined); return c.length ? Math.min(...c) : null })() })`)
@@ -444,6 +460,56 @@ async function mobileLoad(rate: number, path: string) {
     report.add(sc, 'longest_task_ms', rate, all.length ? Math.max(...all.map(([, d]) => d)) : 0)
     if (path.startsWith('/widget/')) report.add(sc, 'card_px_ms', rate, r.px)
     report.add(sc, 'js_gz', rate, jsKB(scripts, from).gz, 'kB')
+    errorsOf(p)
+  } finally { await p.close() }
+}
+
+/** (k): ALL at phone size with every card listed (#707). SHOW MORE by script until it goes (each press waits for its
+ * cards and a frame), settled; then a wheel scroll to the end, 1,000 px a step every 50 ms. */
+async function allEvery(rate: number) {
+  const { p } = await mobile(rate)
+  const sc = 'all-every', X = 206, Y = 400
+  try {
+    await p.cdp('Performance.enable')
+    await load(p, '/', `!!document.querySelector('.browse-more .pill-btn')`, rate)
+    const m0 = await counters(p)
+    let presses = 0
+    while (presses < 60 && await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`)) {
+      await p.js(`new Promise(done => { const n = document.querySelectorAll('.browse-item').length; document.querySelector('.browse-more .pill-btn').click()
+        const t = performance.now(), c = () => document.querySelectorAll('.browse-item').length > n || performance.now() - t > 10000 ? requestAnimationFrame(() => requestAnimationFrame(done)) : setTimeout(c, 10); c() })`, 30_000 * rate)
+      presses++
+    }
+    await settle(p, rate)
+    const m1 = await counters(p)
+    const listed = await p.js<{ items: number; nodes: number }>(`({ items: document.querySelectorAll('.browse-item').length, nodes: document.getElementsByTagName('*').length })`)
+    busy(sc, 'more_', rate, m0, m1)
+    report.add(sc, 'presses', rate, presses, 'count')
+    report.add(sc, 'cards', rate, listed.items, 'count')
+    report.add(sc, 'elements', rate, listed.nodes, 'count')
+    await p.js(`window.scrollTo({ top: 0, behavior: 'instant' }), 1`); await sleep(500)
+    await p.js(REC_START); await sleep(500)
+    await p.js(`(() => { __pc.rec.on = false; const t = __pc.rec.ts, d = t.slice(1).map((x, i) => x - t[i]).sort((a, b) => a - b); __pc.vsync = d[Math.floor(d.length / 2)]; return 1 })()`)
+    const m2 = await counters(p)
+    await p.js(REC_START)
+    const t0 = performance.now()
+    let steps = 0, bottom = false
+    while (steps < 400 && performance.now() - t0 < 60_000) {
+      await p.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: X, y: Y, deltaX: 0, deltaY: 1000 })
+      steps++
+      await sleep(50)
+      if (steps % 5 === 0) bottom = await p.js<boolean>('scrollY + innerHeight >= document.documentElement.scrollHeight - 4')
+      if (bottom) break
+    }
+    await sleep(500)
+    const f = await p.js<{ frames: number; span: number; dropped: number; max: number; from: number; to: number }>(frameStats)
+    const m3 = await counters(p)
+    const inWin = tasksIn(await p.js<[number, number][]>('__pc.lt'), f.from, f.to)
+    busy(sc, 'scroll_', rate, m2, m3)
+    report.add(sc, 'scroll_dropped_frames', rate, f.dropped, 'count')
+    report.add(sc, 'scroll_blocking_ms', rate, blocking(inWin))
+    report.add(sc, 'scroll_steps', rate, steps, 'count')
+    report.add(sc, 'cls', rate, cls(await p.js<[number, number][]>('__pc.ls')), 'score')
+    report.flag(sc, 'reached_bottom', rate, bottom)
     errorsOf(p)
   } finally { await p.close() }
 }
@@ -563,7 +629,7 @@ function errorsOf(p: Page) {
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
   input: rate => input({ phone, base: () => BASE, report: () => report, settle, errorsOf }, rate),
-  'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap,
+  'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap, 'all-every': allEvery,
   'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
