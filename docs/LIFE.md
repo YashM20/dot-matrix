@@ -18,7 +18,7 @@ A koi pond drawn the dot-matrix way, after daoho.dev's ASCII koi pond but with n
 | `steer.ts` + (L2) | `hashPoints`, `kNearest` (exact, index tie-break), `flock` (topological or metric boids) | Reynolds 1987; Ballerini et al. 2008 |
 | `loop.ts` (L2) | `seamBlend` (the koi pond's doubled seam k, for any scene: discrete slots, angles, turns, unit vectors) and `pressStep` (tap vs hold) | — |
 | `jelly.ts` `slime.ts` `fireflies.ts` `murmur.ts` `terrarium.ts` (L2) | The five L2 scenes: `create*` (the world) and `draw*` (state → tile raster) | see below |
-| `marble.ts` (X1) | Suminagashi: closed-form drops, tines and vortices (`marbleOps`, `marbleToneAt`, the op-major `marbleBake`), koi on closed harmonic paths whose recent path is a comb stroke, the visitor's drops and strokes in a small world, `drawMarble` | Lu, Jaffer et al., *Mathematical Marbling* (IEEE CG&A 2012) |
+| `marble.ts` (X1) | Suminagashi: closed-form drops, tines and vortices (`marbleOps`, `marbleToneAt`, the op-major `marbleBake`, in `marble-ops.ts`), koi on closed harmonic paths whose recent path is a comb stroke (`marble-koi.ts`), the visitor's drops and strokes in a small world (`marble-ink.ts`), `drawMarble` (`marble-draw.ts`); `marble.ts` holds the scene and re-exports the rest | Lu, Jaffer et al., *Mathematical Marbling* (IEEE CG&A 2012) |
 | `sky.ts` (L3) | Day and night, render-only: `nightness(hour)` (0 from 07 to 19, 1 from 21 to 05, linear at dusk and dawn), `nightTile` (an STBN dither, so a ramp spreads as blue noise), `moonAcross` | — |
 
 ## Pipeline
