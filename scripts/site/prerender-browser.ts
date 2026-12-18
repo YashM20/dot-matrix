@@ -9,6 +9,10 @@
  * the activation. Each run is a fresh Chrome: open the blog, rest the pointer on a link (a post, the bar's ABOUT) until
  * Chrome says the speculation is ready, then click. "Click to LCP" is the new page's LCP from the moment it was shown:
  * `lcp - activationStart` (at least 0) for a prerendered page, `lcp` for a page loaded on the click.
+ * Chrome refuses a prerender while a DevTools session sits on the page target itself (`IsPrerenderAllowed` in Chromium's
+ * devtools_instrumentation.cc: `HasSessionsWithoutTabTargetSupport`, final status `PrerenderingDisabledByDevTools`), and
+ * scripts/lib/cdp.ts attaches that way. So this probe has its own small client that attaches through the tab target, as
+ * Puppeteer does, and drives the page from the session the tab hands it.
  * Checks (branch side, then a report of both sides):
  *  - the blog post and ABOUT are prerendered on hover and opened from the prerender (`activationStart > 0`);
  *  - main's rules prerender nothing (the comparison is fair);
@@ -19,7 +23,9 @@
  *   npx tsx scripts/site/prerender-browser.ts [--runs 5] [--post living-matter]   (after vite build + postbuild)
  */
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http'
-import { findChrome, launch, sleep, type Page } from '../lib/cdp'
+import { rmSync } from 'node:fs'
+import { findChrome, seedFlags, sleep } from '../lib/cdp'
+import { startChrome } from '../lib/chrome'
 import { checker } from '../lib/check'
 import { serveVercel } from './serve'
 
@@ -89,6 +95,59 @@ function proxy(port: number, rules: string | null): { url: string; hits: Hit[]; 
 }
 const sides: Record<Side, ReturnType<typeof proxy>> = { main: proxy(PORT + 1, MAIN_RULES), branch: proxy(PORT + 2, null) }
 
+/** A page driven through its tab target (see the header): what `run` needs of scripts/lib/cdp.ts's `Page`, and no more. */
+interface Page {
+  cdp: (method: string, params?: Record<string, unknown>) => Promise<any>
+  js: <T = unknown>(expression: string) => Promise<T>
+  waitFor: (expression: string, ms: number) => Promise<boolean>
+  mouse: (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased', x: number, y: number) => Promise<void>
+  on: (method: string, fn: (params: any) => void) => void
+  close: () => Promise<void>
+}
+async function open(width: number, height: number): Promise<Page> {
+  const { proc, port, profile } = await startChrome(findChrome()!, ['--hide-scrollbars', '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+    `--window-size=${width},${height}`, ...(process.env.CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), 'about:blank'])
+  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json() as { webSocketDebuggerUrl: string }
+  const ws = new WebSocket(webSocketDebuggerUrl)
+  await new Promise((ok, fail) => { ws.addEventListener('open', ok, { once: true }); ws.addEventListener('error', fail, { once: true }) })
+  let seq = 0, pageSession = ''
+  const calls = new Map<number, (m: any) => void>(), listeners = new Map<string, ((params: any) => void)[]>()
+  ws.addEventListener('message', e => {
+    const m = JSON.parse(String(e.data))
+    if (m.id && calls.has(m.id)) { calls.get(m.id)!(m); calls.delete(m.id) }
+    else if (m.method) for (const fn of listeners.get(`${m.sessionId ?? ''}|${m.method}`) ?? []) fn(m.params)
+  })
+  const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<any>((ok, fail) => {
+    const id = ++seq, timer = setTimeout(() => { calls.delete(id); fail(new Error(`CDP ${method} timed out`)) }, 30_000)
+    calls.set(id, m => { clearTimeout(timer); if (m.error) fail(new Error(`CDP ${method}: ${m.error.message}`)); else ok(m.result) })
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
+  })
+  const on = (method: string, fn: (params: any) => void, session = pageSession) => { const k = `${session}|${method}`; listeners.set(k, [...listeners.get(k) ?? [], fn]) }
+  const { targetInfos } = await send('Target.getTargets', { filter: [{ type: 'tab' }] }) as { targetInfos: { targetId: string; type: string }[] }
+  const tab = targetInfos.find(t => t.type === 'tab')
+  if (!tab) throw new Error('Chrome lists no tab target')
+  const { sessionId: tabSession } = await send('Target.attachToTarget', { targetId: tab.targetId, flatten: true })
+  const attached = new Promise<string>(ok => on('Target.attachedToTarget', (e: { sessionId: string; targetInfo: { type: string; subtype?: string } }) => { if (e.targetInfo.type === 'page' && !e.targetInfo.subtype) ok(e.sessionId) }, tabSession))
+  await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, tabSession)
+  pageSession = await attached
+  const cdp = (method: string, params: Record<string, unknown> = {}) => send(method, params, pageSession)
+  const js = async <T,>(expression: string) => {
+    const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'eval failed')
+    return r.result?.value as T
+  }
+  const waitFor = async (expression: string, ms: number) => {
+    for (const end = performance.now() + ms; performance.now() < end; await sleep(100)) if (await js(expression).catch(() => false)) return true
+    return false
+  }
+  const mouse = async (type: string, x: number, y: number) => { await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 }) }
+  await cdp('Page.enable'); await cdp('Runtime.enable')
+  // the likes flag on (TRENDING reads with it), as scripts/lib/cdp.ts seeds flags: localStorage before any page script
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('dot480:flags',${JSON.stringify(JSON.stringify(seedFlags({ likes: true })))})}catch(e){}` })
+  const close = async () => { ws.close(); proc.kill(); await sleep(300); try { rmSync(profile, { recursive: true, force: true }) } catch { /* Chrome may still hold files */ } }
+  return { cdp, js, waitFor, mouse, on: (m, f) => on(m, f), close }
+}
+
 /** Speculation status updates from the Preload domain, by URL path. */
 async function preloads(p: Page) {
   const status = new Map<string, string>()
@@ -107,7 +166,7 @@ async function preloads(p: Page) {
 interface Run { side: Side; target: string; report?: Report; status: string; trendingBefore: number; trendingAfter: number }
 /** One fresh Chrome: open the blog, hover `target`'s link until the speculation is ready, then click it. */
 async function run(side: Side, target: string, beforeClick?: (p: Page) => Promise<void>): Promise<Run> {
-  const s = sides[side], p = await launch(1280, 800, { mouse: true, flags: { likes: true } })
+  const s = sides[side], p = await open(1280, 800)
   try {
     await p.cdp('Page.navigate', { url: `${s.url}/blog/` })
     await p.waitFor(`document.readyState === 'complete' && !!document.querySelector('a[href="${target}"]')`, 15000)
@@ -122,7 +181,7 @@ async function run(side: Side, target: string, beforeClick?: (p: Page) => Promis
     })()`)
     if (box.hit !== target) console.log(`  ${side} ${target}: the pointer lands on ${box.hit}`)
     await sleep(200)
-    await p.mouse('mouseMoved', box.x, box.y, 0)
+    await p.mouse('mouseMoved', box.x, box.y)
     const ready = (k: string) => /^(Ready|Success)/.test(status.get(k) ?? '')
     for (let t = 0; t < 60 && !ready(`Prerender:${target}`) && !ready(`Prefetch:${target}`); t++) await sleep(100)
     await sleep(500)
@@ -136,8 +195,9 @@ async function run(side: Side, target: string, beforeClick?: (p: Page) => Promis
     await sleep(side === 'branch' && target.startsWith('/about') ? 6000 : 0) // TRENDING reads after the page settles and idles
     const served = s.hits.filter(h => h.path === target).map(h => h.purpose || 'navigation').join(' + ')
     const kept = `${[...status].filter(([k]) => k.endsWith(`:${target}`) || k.endsWith(':')).map(([k, v]) => `${k.split(':')[0]} ${v}`).join(', ') || 'no speculation'}; served as ${served || 'nothing'}`
+    const trendingAfter = trending().length - trendingBefore
     s.reports.length = 0; s.hits.length = 0
-    return { side, target, report, status: kept, trendingBefore, trendingAfter: trending().length - trendingBefore }
+    return { side, target, report, status: kept, trendingBefore, trendingAfter }
   } finally { await p.close() }
 }
 
