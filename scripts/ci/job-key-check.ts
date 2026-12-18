@@ -11,6 +11,8 @@
  * - the checks that do read prose (or list the repo) are in the prose job, which has no marker and runs on every push;
  * - ci.yml skips a job on its own marker only, the gate knows every job by that id, and the preflight job hashes the
  *   same build env as the build job (scripts/ci/job-markers.ts, #787);
+ * - verify hits (#825, scripts/ci/verify-hits.ts): each run re-runs one found marker, the pick rotates by run number
+ *   and never takes a marker that wasn't found, and a job that fails on it names itself and its key;
  * - no code or config file sits under DENY (the typecheck, oxlint and Vite pick those up by folder, not by import).
  *
  *   npx tsx scripts/ci/job-key-check.ts    (CI: the prose job, on every push)
@@ -23,6 +25,7 @@ import { checker } from '../lib/check'
 import { DENY, deniedBy, hashInputs, JOB_IDS, jobOf, JOBS, type Entry, type Job, type JobId, type Setting } from './job-key'
 import { envInKey, globRe } from './dist-key'
 import { BUILD_ENV, missing, skippable } from './job-markers'
+import { audit as auditPick, AUDITS, failedLine, pick } from './verify-hits'
 
 const { assert, done } = checker('job key')
 const root = process.cwd()
@@ -183,6 +186,36 @@ assert('a job is skipped only when its marker exists, and verify only with all t
   && skippable(keys, have(...JOB_IDS)).join() === JOBS.join() && !skippable(keys, new Set()).length && !skippable(new Map(), have(...JOB_IDS)).length && !skippable(keys, new Set(['pass-static-y'])).length)
 assert('a skipped main push records what its PR saved and main lacks, nothing else', missing(keys, have('mcp'), have('mcp', 'build')).map(([id]) => id).join() === 'build')
 
+// ── verify hits: which found marker each run re-runs, and what a failure says ──────────────────────────────────────
+const week = Array.from({ length: 7 * 24 }, (_, i) => 4000 + i)
+assert('verify hits: the pick is the same for the same run and candidates', week.every(r => pick(JOB_IDS, r).join() === pick([...JOB_IDS].reverse(), r).join()))
+assert(`verify hits: ${AUDITS} marker per run, and ${JOB_IDS.length} runs in a row that skip everything audit every one`,
+  week.every(r => pick(JOB_IDS, r).length === AUDITS) && new Set(week.slice(0, JOB_IDS.length).flatMap(r => pick(JOB_IDS, r))).size === JOB_IDS.length)
+const some: JobId[] = ['static', 'verify-2', 'mcp']
+assert('verify hits: only found markers are picked, every one of them in time, and none from nothing',
+  week.every(r => pick(some, r).every(id => some.includes(id))) && some.every(id => week.some(r => pick(some, r).includes(id)))
+  && week.every(r => !pick([], r).length) && !pick(['nope'], 1).length && pick(JOB_IDS, Number.NaN).length === AUDITS)
+const at = (id: JobId) => week.find(r => pick(JOB_IDS, r)[0] === id)!
+const one = auditPick([...JOBS], at('build')), part = auditPick([...JOBS], at('verify-2')), none = auditPick([], 7)
+assert('verify hits: the audited job starts and every other found job still skips',
+  one.audit.join() === 'build' && one.skip.join() === JOBS.filter(j => j !== 'build').join() && one.parts.join() === '1,2,3')
+assert('verify hits: an audited verify part starts alone; the other two stay skipped on their markers',
+  part.audit.join() === 'verify-2' && !part.skip.includes('verify') && part.parts.join() === '2')
+assert('verify hits: nothing found, nothing audited', !none.audit.length && !none.skip.length && none.parts.join() === '1,2,3')
+const line = failedLine('build', 'pass-build-abc', true), plain = failedLine('verify-3', 'pass-verify-3-def', false)
+assert('verify hits: an audited job that fails names itself, its key and why the run fails',
+  line.includes('build failed') && line.includes('pass-build-abc') && /would have skipped/.test(line) && /job-key\.ts misses an input build reads/.test(line) && !/timing/.test(line))
+assert('verify hits: a timing job\'s failure says a slow runner can do it too; a forced run names its key',
+  /timing/.test(failedLine('frames', 'k', true)) && plain.startsWith('verify-3: these inputs passed before (pass-verify-3-def)') && /timing/.test(plain) && !/[\r\n]/.test(line + plain))
+const gated = JOBS.map(j => blocks.get(j) ?? ''), passStep = (b: string) => b.split(/^(?= {6}- )/m).find(x => x.includes('uses: ./.github/actions/job-pass')) ?? ''
+const failStep = (b: string) => b.split(/^(?= {6}- )/m).find(x => x.includes('name: Marker found but the job failed')) ?? ''
+assert('ci.yml: every gated job hands preflight\'s audit to its marker lookup and prints the lookup\'s failure line',
+  gated.every(b => passStep(b).includes('audit: ${{ needs.preflight.outputs.audit }}') && failStep(b).includes('WHY: ${{ steps.pass.outputs.failed }}') && failStep(b).includes("if: failure() && steps.pass.outputs.found == 'true'")))
+const verify = blocks.get('verify') ?? ''
+assert('ci.yml: preflight hands on the audit, verify starts only an audited part, and that part runs every group',
+  pre.includes('audit: ${{ steps.markers.outputs.audit }}') && pre.includes('verify_parts: ${{ steps.markers.outputs.verify-parts }}')
+  && verify.includes("part: ${{ fromJSON(needs.preflight.outputs.verify_parts || '[1, 2, 3]') }}") && verify.includes("steps.pass.outputs.audited != 'true' && 'HEAD^1'"))
+
 // ── the key: every input moves it, DENY moves nothing ───────────────────────────────────────────────────────────
 const base: Setting = { node: 'v22.0.0', platform: 'linux-x64', env: [['SITE_URL', 'https://example.test']] }
 const job: JobId = 'verify-1', ref = hashInputs(job, base, all).hash
@@ -218,7 +251,7 @@ assert('a new VITE_ variable changes the key', variant(all, { ...base, env: [...
 assert('each job has its own key', new Set(JOB_IDS.map(j => hashInputs(j, base, all).hash)).size === JOB_IDS.length)
 
 const FIXED = ['pnpm-lock.yaml', 'mcp/pnpm-lock.yaml', 'package.json', 'mcp/package.json', '.github/workflows/ci.yml', '.github/actions/setup/action.yml',
-  '.github/actions/job-pass/action.yml', '.github/actions/job-markers/action.yml', 'scripts/ci/job-key.ts', 'scripts/ci/job-markers.ts', 'scripts/ci/dist-key.ts', 'scripts/ci/parallel.ts', 'DESIGN.md', 'docs/DEPLOY.md',
+  '.github/actions/job-pass/action.yml', '.github/actions/job-markers/action.yml', 'scripts/ci/job-key.ts', 'scripts/ci/job-markers.ts', 'scripts/ci/verify-hits.ts', 'scripts/ci/dist-key.ts', 'scripts/ci/parallel.ts', 'DESIGN.md', 'docs/DEPLOY.md',
 ]
 const MUST = [...new Set([...FIXED, ...Object.values(JOB_ENTRIES).flat()])]
 const out = MUST.filter(f => !tracked.includes(f) || deniedBy(f))

@@ -7,7 +7,9 @@
 #   its steps and still reports success to the gate. Only a PR run without the `no-skip` label skips.
 # - save=true: no marker yet. The job's last step saves one, only if every step before it passed.
 # - found=true: a marker exists. A job that runs anyway (main, nightly, a dispatch, `no-skip`) and fails flags it:
-#   the same inputs passed before, so either a check is flaky or the key misses an input.
+#   the same inputs passed before, so either a check is flaky or the key misses an input. `failed` is that error line.
+# - audited=true: preflight picked this marker to re-run on this PR run (verify hits, #825, scripts/ci/verify-hits.ts),
+#   so the job runs in full though it found its marker. A failure then fails the run and names the marker.
 # The step summary says which marker hit, or why the job ran. A key it can't vouch for (an untracked file, say)
 # looks nothing up and saves nothing, so the job runs as it did before.
 name: Job pass marker
@@ -22,6 +24,9 @@ inputs:
   force-reason:
     description: Why the run doesn't skip, for the summary
     default: ''
+  audit:
+    description: "The marker ids preflight picked to re-run despite their marker (its audit output, ',build,')"
+    default: ''
 outputs:
   hit:
     description: "'true' when the job should skip its steps"
@@ -32,6 +37,12 @@ outputs:
   save:
     description: "'true' when the job should save the marker after every step passed"
     value: ${{ steps.decide.outputs.save }}
+  audited:
+    description: "'true' when this run re-runs the job despite its marker (verify hits)"
+    value: ${{ steps.decide.outputs.audited }}
+  failed:
+    description: The error line to print if the job fails after finding its marker
+    value: ${{ steps.decide.outputs.failed }}
   key:
     description: The marker's cache key
     value: ${{ steps.key.outputs.key }}
@@ -68,12 +79,16 @@ runs:
         FOUND: ${{ steps.lookup.outputs.cache-hit }}
         FORCE: ${{ inputs.force }}
         FORCE_REASON: ${{ inputs.force-reason }}
+        AUDIT: ${{ inputs.audit }}
       run: |
         dir="$RUNNER_TEMP/job-pass"
-        found=false hit=false save=false
+        found=false hit=false save=false audited=false
         [ "$CACHEABLE" = true ] && [ "$FOUND" = true ] && found=true
+        [ "$found" = true ] && [[ "$AUDIT" == *",$JOB,"* ]] && audited=true
         if [ "$CACHEABLE" != true ]; then
           line="▶ ran: no marker key (${REASON:-the key script failed}), so nothing was looked up or saved"
+        elif [ "$audited" = true ]; then
+          line="🔍 re-ran despite its marker: this run picked \`$KEY\` to prove the skip (verify hits, #825). A PR run would have skipped it, so a failure here fails the run: a flaky check or an input the key misses"
         elif [ "$found" = true ] && [ "$FORCE" = false ]; then
           hit=true
           line="⏭ skipped: its inputs match \`$KEY\`, saved by an earlier run where every step of this job passed. The key hashes $FILES tracked files (all but the prose this job doesn't read), Node and the build env. The job reports success. To run it anyway, add the \`no-skip\` label and re-run all jobs."
@@ -88,10 +103,17 @@ runs:
           jq -n --arg job "$JOB" --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg event "$GITHUB_EVENT_NAME" --arg ref "$GITHUB_REF" \
             '{job: $job, sha: $sha, run_id: $run, event: $event, ref: $ref}' > "$dir/marker.json"
         fi
+        failed=''
+        if [ "$found" = true ]; then
+          failed=$(node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/ci/verify-hits.ts --failed "$JOB" "$KEY" "$audited") \
+            || failed="$JOB: these inputs passed before ($KEY) and failed now"
+        fi
         {
           echo "hit=$hit"
           echo "found=$found"
           echo "save=$save"
+          echo "audited=$audited"
+          echo "failed=$failed"
         } >> "$GITHUB_OUTPUT"
         echo "$JOB: $line"
         printf '### Pass marker: %s\n\n%s\n' "$JOB" "$line" >> "$GITHUB_STEP_SUMMARY"
