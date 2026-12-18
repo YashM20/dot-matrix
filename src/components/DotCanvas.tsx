@@ -6,14 +6,14 @@ import { splitChunk } from '../site/split'
 import { acquireDotBuffer, releaseDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { remoteSampler, type RemoteSampler } from '../workers/client'
 import { quantizeTime, sharedClock } from '../engine/clock'
-import { DataSprings, duration as motionDuration, ease, maskByName, revealBuffer, revealDots, transitionDots, type MaskName } from '../engine/motion'
+import { duration as motionDuration, ease, maskByName, revealBuffer, type MaskName } from '../engine/motion'
 import { renderSVG } from '../engine/renderer/svgRenderer'
 import { svgHtml } from '../lib/trusted'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
 import { countVisible, gpuCache, gpuLayers, pickMode, type RenderMode } from './renderMode'
 import type { GPUPass } from '../engine/renderer/webgl/passes'
 import { dotGL, loadDotGL, subscribeDotGL } from './glLoader'
-import type { MigrateOptions, Migration } from '../engine/migrate'
+import type { MigrateOptions } from '../engine/migrate'
 import type { Control, ControlPatch, DotInstance, DotStyle, Field, GridConfig, Layer, ThemeTokens } from '../engine'
 // first-load code imports engine modules by path; a value import from the `../engine` barrel pulls every engine
 // module a lazy board uses into first load (docs/LIVING-MATTER-PLAN.md §6, F0.11). Type imports are fine.
@@ -24,6 +24,8 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
+import { INPUT_CUT_MS, stepTransient } from './transients'
+import { useTransients } from './useTransients'
 import { bandFirstFrame, bandSteps, estimateDots, runBands, type BandFrame } from './firstFrame'
 import { keepStaticCanvas, prepareDeps, skipsEntrance, staticFrameView } from './staticFrame'
 import { createReplyGuard } from './workerGuard'
@@ -113,42 +115,11 @@ export interface DotCanvasProps {
 }
 /** A static card with more visible dots than this takes its entrance frames from the sample worker (#794). */
 const WORKER_ENTER_DOTS = 4000
-const CHANGE_MS = 360
-const EXIT_MS = 220
-const MIGRATE_MS = 640
-// the dot migration (engine/migrate): its own chunk, fetched by the first card given a `migrate` target
-type MigrateModule = typeof import('../engine/migrate/migrate')
-let migrateModule: MigrateModule | null = null, migrateLoading: Promise<MigrateModule> | null = null
-const loadMigrate = () => (migrateLoading ??= import('../engine/migrate/migrate').then(m => (migrateModule = m), (error: unknown) => { migrateLoading = null; throw error }))
-/** Data-spring half-life (s): a value closes half the distance to its new target in this time. */
-const SPRING_HALFLIFE = .12
-/** A frame that lands this soon (ms) after input is a direct response: it cuts, never dissolves. */
-const INPUT_CUT_MS = 250
 /** A card stays on this thread this long (ms) after its input ends, so it can ease out of the input state (the light
  *  board's torch glides back to its orbit). The worker never sees the pointer, so it could only jump. */
 const SETTLE_MS = 600
 /** Live frames of a game started under reduced motion: still motion for everything but the game's own time. */
 const PLAYING = { reducedMotion: true, playing: true } as const
-
-/** Same dots, same look? (A re-sample that changed nothing must not trigger a change transition.) */
-function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {
-  if (a === b) return true
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    const p = a[i], q = b[i]
-    if (p.x !== q.x || p.y !== q.y || p.r !== q.r || p.opacity !== q.opacity || p.color !== q.color) return false
-  }
-  return true
-}
-
-/** Short-lived animation drawn over the sampled frame: the entrance, a change dissolve from the previous frame, or the exit (held blank at the end). */
-type Transient =
-  | { kind: 'enter'; t0: number | null }
-  | { kind: 'change'; t0: number | null; prev: DotInstance[] }
-  | { kind: 'exit'; t0: number | null; delay: number; mask?: MaskName; duration: number }
-  | { kind: 'burst'; t0: number | null; seconds: number }
-  | { kind: 'spring'; t0: number | null; data: Record<string, number> }
-  | { kind: 'migrate'; t0: number | null; m: Migration; delay: number; duration: number; back: boolean; out: DotInstance[] }
 
 /** Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated. */
 export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, onInput, onEngage, playing, prepare, localState, onDraw }: DotCanvasProps) {
@@ -236,107 +207,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs
-  // Transients start in layout effects on purpose (#207): each one starts from the frame on screen (`shownRef`) and
-  // hands the clock a ref, and neither may be read or written during render. A `key` would remount the card and
-  // drop that frame. The clock callbacks end them (`applyTransient`), like any subscription would.
-  const transientRef = useRef<Transient | null>(enterSpec ? { kind: 'enter', t0: null } : null)
-  const [transient, setTransient] = useState<Transient['kind'] | null>(enterSpec ? 'enter' : null)
-  const shownRef = useRef<DotInstance[]>(dots), firstRef = useRef(true)
-  // tick burst: a static card runs live for a moment after the tick (declared before the dissolve so it wins)
-  const tickRef = useRef(tick)
-  useLayoutEffect(() => {
-    if (tickRef.current === tick) return
-    tickRef.current = tick
-    if (!burst || !layers || animated || reducedMotion || !ready || transientRef.current?.kind === 'exit') return
-    transientRef.current = { kind: 'burst', t0: null, seconds: burst }
-    setTransient('burst')
-    // only a new `tick` gets past the first line: the other deps re-run it as a no-op
-  }, [tick, burst, layers, animated, reducedMotion, ready])
-
-  // data springs: re-target on every data change; a static card runs a `spring` transient that
-  // re-samples with the interpolated values (and skips the dissolve), a live card reads them per frame
-  const springsRef = useRef<DataSprings | null>(null), springGoalRef = useRef(''), springKickRef = useRef(false)
-  const springKey = springKeys?.join(',') ?? ''
-  // re-targets the springs on a data change only. What else it reads (ready, live, change, the input refs) decides how that
-  // change lands; the frames it starts sample in `applyTransient`, from the latest render
-  useLayoutEffect(() => {
-    springKickRef.current = false
-    if (!springKey) return
-    const all = JSON.parse(dataKey) as Record<string, number>, target: Record<string, number> = {}
-    for (const k of springKey.split(',')) if (typeof all[k] === 'number') target[k] = all[k]
-    if (!springsRef.current) springsRef.current = new DataSprings(SPRING_HALFLIFE)
-    const goal = JSON.stringify(target), springs = springsRef.current
-    const moved = springGoalRef.current !== '' && springGoalRef.current !== goal
-    springGoalRef.current = goal
-    const now = sharedClock().time()
-    // reduced motion / not yet entered / mid-entrance: jump straight to the new values
-    if (reducedMotion || !ready || change === false || transientRef.current?.kind === 'enter') { springsRef.current = new DataSprings(SPRING_HALFLIFE); springsRef.current.set(target, now); return }
-    // an active pointer drag owns its key and its demo handover directly until release
-    const drag = input.dragKeys.current
-    springs.set(target, now, drag.size ? k => drag.has(k) || k === handover : undefined)
-    if (!moved || live || !layers || springs.settled(now)) return
-    transientRef.current = { kind: 'spring', t0: null, data: all }
-    springKickRef.current = true
-    setTransient('spring')
-  }, [dataKey, springKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  // a new static frame (data edit, minute tick) dissolves from what is on screen now
-  useLayoutEffect(() => {
-    if (!ready) return
-    if (live) { shownRef.current = dots; return }
-    if (firstRef.current) { firstRef.current = false; shownRef.current = dots; return }
-    if (sameFrame(shownRef.current, dots)) return
-    if (springKickRef.current) { springKickRef.current = false; shownRef.current = dots; return }
-    // direct manipulation (drag, key, hover, press) answers at once instead of dissolving
-    if (performance.now() - input.inputAt.current < INPUT_CUT_MS) { shownRef.current = dots; return }
-    const running = transientRef.current?.kind
-    if (change !== false && !reducedMotion && (!running || running === 'change') && shownRef.current.length) {
-      transientRef.current = { kind: 'change', t0: null, prev: shownRef.current }
-      setTransient('change')
-    }
-    shownRef.current = dots
-    // every pass leaves `shownRef` on `dots`, so a re-run for `change` or `reducedMotion` alone stops at `sameFrame`
-  }, [dots, ready, live, change, reducedMotion, input.inputAt])
-
-  // exit: dissolve out and hold blank; if the exit is called off (user came back), enter again
-  const exitKey = exit && !reducedMotion ? `${exit.delay}|${exit.mask ?? ''}|${exit.duration ?? ''}` : ''
-  // keyed on `exitKey`, which is `exit` by value: a board hands a new `exit` object each render, and that must not restart the exit
-  useLayoutEffect(() => {
-    const running = transientRef.current?.kind
-    if (exitKey && exit) {
-      transientRef.current = { kind: 'exit', t0: null, delay: exit.delay, mask: exit.mask, duration: exit.duration ?? EXIT_MS }
-      setTransient('exit')
-    } else if (running === 'exit') {
-      transientRef.current = { kind: 'enter', t0: null }
-      setTransient('enter')
-    }
-  }, [exitKey]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // migrate: fly the frame on screen into the target's dots and hold; cleared → fly back to the frame
-  const migrateKey = migrate?.key ?? '', migrateTo = useRef<DotInstance[] | null>(null)
-  // keyed on `migrate.key`, the prop's contract (a new key re-targets): `migrate` is a new object each render
-  useLayoutEffect(() => {
-    const start = (migrateDots: MigrateModule['migrate']) => {
-      if (transientRef.current?.kind === 'exit') return
-      const running = transientRef.current?.kind
-      if (migrate) {
-        migrateTo.current = migrate.to
-        const m = migrateDots(shownRef.current, migrate.to, { stagger: .3, arc: .12, ease: ease.emphasized, ...migrate.options })
-        transientRef.current = { kind: 'migrate', t0: null, m, delay: reducedMotion ? 0 : migrate.delay ?? 0, duration: reducedMotion ? 0 : migrate.duration ?? MIGRATE_MS, back: false, out: [] }
-        setTransient('migrate')
-      } else if (running === 'migrate' && migrateTo.current) {
-        if (reducedMotion) { transientRef.current = null; setTransient(null); return }
-        const m = migrateDots(migrateTo.current, shownRef.current, { stagger: .3, arc: .12, ease: ease.emphasized })
-        transientRef.current = { kind: 'migrate', t0: null, m, delay: 0, duration: MIGRATE_MS, back: true, out: [] }
-        setTransient('migrate')
-      }
-    }
-    if (migrateModule) { start(migrateModule.migrate); return }
-    if (!migrate) return // nothing ever migrated on this page: nothing to fly back
-    let current = true
-    loadMigrate().then(m => { if (current) start(m.migrate) }, (error: unknown) => console.error('DotCanvas: migrate failed to load', error))
-    return () => { current = false }
-  }, [migrateKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { transientRef, transient, setTransient, shownRef, springsRef, springKey } = useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, live, dots, change, dataKey, springKeys, handover, input, exit, migrate })
 
   const visible = useMemo(() => countVisible(view), [view])
   // transients animate on canvas; a sparse card hands back to SVG when they finish
@@ -427,45 +298,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     drawnStat.dots += f.buf.n
     input.drawn(drawn)
   })
-  /** Apply the running transient (if any) to a frame at clock time `t`; ends it when complete. */
-  const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => {
-    const tr = transientRef.current
-    if (!tr) return frame
-    if (tr.t0 === null) tr.t0 = t
-    const elapsed = t - tr.t0, geometry = { cols: grid.cols, rows: grid.rows, pitch }
-    if (tr.kind === 'burst') {
-      if (elapsed >= tr.seconds || !layers) { transientRef.current = null; setTransient(null); return frame }
-      return sampleLayers(layers({ t: elapsed, since: elapsed, data: raw, grid, ...input.ixRef.current }), grid, style, theme)
-    }
-    if (tr.kind === 'exit') {
-      // never ends on its own: the blank frame holds until the card unmounts or the exit is cleared
-      const p = ease.accelerate(Math.min(1, Math.max(0, (elapsed - tr.delay / 1000) / (tr.duration / 1000))))
-      gpuFade.current = 1 - p
-      return revealDots(frame, { ...geometry, p, mask: maskByName(tr.mask), edge: .06, exit: true })
-    }
-    if (tr.kind === 'enter') {
-      const p = ease.decelerate(elapsed / ((enterSpec?.duration ?? motionDuration.enter) / 1000))
-      gpuFade.current = Math.min(1, Math.max(0, p))
-      if (p >= 1) { transientRef.current = null; setTransient(null); return frame }
-      return revealDots(frame, { ...geometry, p, mask: maskByName(enterSpec?.mask), edge: .06 })
-    }
-    if (tr.kind === 'migrate') {
-      // forward holds on the target (until cleared); the way back ends on the live frame
-      const p = tr.duration > 0 ? Math.min(1, Math.max(0, (elapsed - tr.delay / 1000) / (tr.duration / 1000))) : 1
-      if (tr.back && p >= 1) { transientRef.current = null; setTransient(null); return frame }
-      return tr.m.dots(p, tr.out)
-    }
-    if (tr.kind === 'spring') {
-      const springs = springsRef.current, now = sharedClock().time()
-      if (!springs || springs.settled(now) || !layers) { transientRef.current = null; setTransient(null); return frame }
-      const d = { ...tr.data, ...springs.at(now) }
-      try { return sampleLayers(layers({ t: animated ? 0 : tick, frame: 0, data: d, grid, ...input.ixRef.current }), grid, style, theme) }
-      catch { transientRef.current = null; setTransient(null); return frame }
-    }
-    const p = ease.standard(elapsed / (CHANGE_MS / 1000))
-    if (p >= 1) { transientRef.current = null; setTransient(null); return frame }
-    return transitionDots(tr.prev, frame, { ...geometry, p, mask: maskByName(change || undefined), edge: .05 })
-  }
+  /** Apply the running transient (if any) to a frame at clock time `t`; ends it when complete (./transients.ts). */
+  const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => stepTransient(frame, t, { ref: transientRef, setTransient, layers, data: raw, grid, pitch, style, theme, ix: input.ixRef, enter: enterSpec, springs: springsRef, gpuFade, stillT: animated ? 0 : tick, change })
 
   /**
    * One frame of a static card's transient. An Effect Event, so the clock's frames read the latest render: a burst, a
