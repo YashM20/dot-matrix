@@ -232,7 +232,7 @@ async function menusCard(rate: number) {
 
 /** (c): a card's page from its board, until the card's first drawn frame. */
 async function open(rate: number) {
-  for (const [name, board, id] of [['card.light', 'components', 'ui-toggle'], ['card.heavy', 'pond', 'pond-murmur']] as const) {
+  for (const [name, board, id] of [['card.light', 'components', 'ui-toggle'], ['card.heavy', 'pond', 'pond-murmur'], ['card.maple', 'pond', 'pond-maple']] as const) {
     const { p, scripts } = await fresh(rate)
     try {
       const link = openLink(id)
