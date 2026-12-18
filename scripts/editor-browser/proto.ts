@@ -44,6 +44,11 @@ export async function phoneProto() {
     await sleep(150); await p.tap(r.x, r.y); await sleep(400)
   }
   const st = () => p.js<Record<string, string> | null>(`window.__editor?.st ?? null`)
+  /**
+   * Inked pixels of a frame's canvas: brighter than its surface (the corner pixel, which no dot reaches) by more than 6.
+   * `h.lit` counts RGB sums over 90, which misses a dim state: DIM (k .35) draws 0.78 px dots at opacity .25, about 84.
+   */
+  const ink = (id: string) => p.js<{ n: number; max: number }>(`(() => { const c = document.querySelector(${JSON.stringify(`.ed-frame[data-frame="${id}"]`)}); if (!c) return { n: -1, max: 0 }; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s0 = d[0] + d[1] + d[2]; let n = 0, max = 0; for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i+1] + d[i+2] - s0; if (v > 6) n++; if (v > max) max = v } return { n, max } })()`)
   try {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: true })
     await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
@@ -81,19 +86,19 @@ export async function phoneProto() {
 
     // ── a tap fires the press edge; the transition draws between OFF and ON
     const r = (await h.frameRect(lamp))!
-    const off = (await h.lit(lamp)).n
+    const off = (await ink(lamp)).n
     await p.tap(...mid(r))
     const seen: number[] = []
-    for (let i = 0; i < 16; i++) { seen.push((await h.lit(lamp)).n); await sleep(70) }
+    for (let i = 0; i < 16; i++) { seen.push((await ink(lamp)).n); await sleep(70) }
     const s1 = await st(), on = Math.max(...seen)
     check('phone proto: a tap fires the press edge (OFF → ON) and the transition draws part way between them', s1?.[lamp] === 'on' && on > off + 100 && seen.some(n => n > off + 10 && n < on * .9), JSON.stringify({ off, seen }))
     await p.shot(join(out, 'proto-02-pressed.png'))
     const dim = await p.waitFor(`window.__editor?.st?.[${JSON.stringify(lamp)}] === 'dim'`, 4000)
     await sleep(500)
-    const dimN = (await h.lit(lamp)).n
-    check('phone proto: the after edge fires on its own (ON → DIM) and DIM draws fewer lit dots than ON', dim && dimN > 0 && dimN < on, `${dimN} vs ${on}`)
+    const dimInk = await ink(lamp), dimN = dimInk.n
+    check('phone proto: the after edge fires on its own (ON → DIM) and DIM draws fewer inked pixels than ON', dim && dimN > 0 && dimN < on, `${JSON.stringify(dimInk)} vs ${on}`)
     await p.tap(...mid(r)); await sleep(400)
-    const s2 = await st(), offAgain = (await h.lit(lamp)).n
+    const s2 = await st(), offAgain = (await ink(lamp)).n
     check('phone proto: the next tap takes DIM → OFF (0 ms: at once)', s2?.[lamp] === 'off' && offAgain <= off + 2, JSON.stringify({ s2, offAgain }))
     await p.shot(join(out, 'proto-03-off.png'))
 
