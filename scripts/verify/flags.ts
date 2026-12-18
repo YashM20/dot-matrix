@@ -87,9 +87,12 @@ function splitCheck(assert: Assert) {
   // DotCanvas draws through canvasDraw.ts and asks the worker from its frame hooks: every one of them is read
   const canvas = DOT_CANVAS.map(f => readFileSync(`src/components/${f}`, 'utf8')).join('\n'), worker = readFileSync('src/workers/sampleWorker.ts', 'utf8')
   const calls = (src: string) => src.match(/renderCanvasBuffer\([^\n]*/g) ?? []
-  const requests = canvas.match(/remote\.request\([^\n]*/g) ?? []
+  // every worker request, `remote.request(` or `remote?.request(`, in each frame hook: one hook's request can't hide the other's
+  const asked = (f: string) => readFileSync(`src/components/${f}`, 'utf8').match(/remote\??\.request\([^\n]*/g) ?? []
+  const requests = canvas.match(/remote\??\.request\([^\n]*/g) ?? []
+  const eachHook = ['useStaticFrames.ts', 'useLiveFrames.ts'].every(f => asked(f).length >= 1)
   assert('flags: split reaches both draw paths (DotCanvas passes splitChunk() to every renderCanvasBuffer and in every request\'s px.split; the worker passes splitFrom(req.px.split))',
-    calls(canvas).length >= 1 && calls(canvas).every(c => c.includes('splitChunk()')) && requests.length >= 1 && requests.every(r => /split: splitChunk\(\) \}/.test(r))
+    calls(canvas).length >= 1 && calls(canvas).every(c => c.includes('splitChunk()')) && requests.length >= 2 && eachHook && requests.every(r => /split: splitChunk\(\) \}/.test(r))
     && calls(worker).length === 1 && calls(worker)[0]!.includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${requests.length} requests / ${calls(worker).join(' | ')}`)
 }
 
