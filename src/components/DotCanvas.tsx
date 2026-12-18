@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
 import { renderCanvasBuffer, renderCanvasDirty } from '../engine/renderer/canvasBuffer'
@@ -30,7 +30,8 @@ import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
 import { shapeExt } from '../engine/renderer/ext'
-import { onMotionChange, reducedMotion as motionReduced } from '../site/motion'
+import { reducedMotion as motionReduced } from '../site/motion'
+import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasHooks'
 
 // the squares WebGL join hook (src/engine/squares/gl.ts): its own chunk, fetched by DotGL on the first join frame.
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
@@ -113,7 +114,6 @@ export interface DotCanvasProps {
 const CANVAS_THRESHOLD = 2000
 /** A static card with more visible dots than this takes its entrance frames from the sample worker (#794). */
 const WORKER_ENTER_DOTS = 4000
-const MAX_BACKING_SCALE = 3
 const CHANGE_MS = 360
 const EXIT_MS = 220
 const MIGRATE_MS = 640
@@ -130,46 +130,6 @@ const INPUT_CUT_MS = 250
 const SETTLE_MS = 600
 /** Live frames of a game started under reduced motion: still motion for everything but the game's own time. */
 const PLAYING = { reducedMotion: true, playing: true } as const
-
-const usePrefersReducedMotion = () => useSyncExternalStore(onMotionChange, () => motionReduced(), () => false)
-
-/** True while the element is (near) the viewport. Only observes when `enabled`, so static cards pay nothing. `onLeave`: called as it leaves (stable). */
-function useOnScreen(ref: RefObject<Element | null>, enabled: boolean, onLeave?: () => void): boolean {
-  const [onScreen, setOnScreen] = useState(true)
-  useEffect(() => {
-    const el = ref.current
-    if (!enabled || !el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver(([entry]) => { setOnScreen(entry.isIntersecting); if (!entry.isIntersecting) onLeave?.() }, { rootMargin: '64px' })
-    io.observe(el)
-    return () => { io.disconnect(); setOnScreen(true) }
-  }, [ref, enabled, onLeave])
-  return onScreen
-}
-
-/** Backing-store px per logical grid px: CSS upscale × devicePixelRatio, re-measured on resize and DPR change (zoom, monitor swap). */
-function useBackingScale(ref: RefObject<HTMLCanvasElement | null>, enabled: boolean, width: number): number {
-  const [scale, setScale] = useState(1)
-  useEffect(() => {
-    const canvas = ref.current
-    if (!enabled || !canvas) return
-    let mql: MediaQueryList | undefined
-    function measure() {
-      const css = canvas!.clientWidth / width || 1
-      setScale(Math.min(MAX_BACKING_SCALE, Math.max(1, Math.round(css * (window.devicePixelRatio || 1) * 4) / 4)))
-    }
-    function watchDpr() {
-      mql?.removeEventListener('change', onDprChange)
-      mql = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
-      mql.addEventListener('change', onDprChange)
-    }
-    function onDprChange() { measure(); watchDpr() }
-    const ro = new ResizeObserver(measure)
-    ro.observe(canvas)
-    watchDpr(); measure()
-    return () => { ro.disconnect(); mql?.removeEventListener('change', onDprChange) }
-  }, [ref, enabled, width])
-  return scale
-}
 
 /** Same dots, same look? (A re-sample that changed nothing must not trigger a change transition.) */
 function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {

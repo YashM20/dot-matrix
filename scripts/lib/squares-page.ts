@@ -212,7 +212,7 @@ async function forms(set: 'diamond' | 'motif', scale: number) {
 /**
  * Per-card frame cost in this browser (#416): `frames` consecutive frames at the card's fps after `warm` seconds of
  * warm-up, each sampled into one reused `DotBuffer` (the live path) and drawn with `renderCanvasBuffer` on a canvas at
- * the site's backing scale for a card `css` px wide at `dpr` (DotCanvas `useBackingScale`). The draw is timed through a
+ * the site's backing scale for a card `css` px wide at `dpr` (DotCanvas `useBackingScale`, src/components/canvasHooks.ts). The draw is timed through a
  * 1 px read, which makes Chrome raster what the fills recorded. Medians and p95 in ms. `split`: dots a split fill holds
  * (#434; 0 = one fill per tone and opacity step, the fill before the split), else the renderer's default.
  */
