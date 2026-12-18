@@ -31,6 +31,8 @@ export const INPUT_INIT = String.raw`(() => {
   const full = () => { const s = document.querySelectorAll('.browse-item'); return s.length > 0 && document.querySelectorAll('.browse-item .dot-card-row-open').length === s.length }
   // what changed, by time, to name a long frame by: rows built, the count's words, cards mounted, cards drawn
   I.marks = []
+  // a build that names its work with performance.measure('dm:<what>') (an instrumented head, #794): each one as a mark
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.name.startsWith('dm:')) I.marks.push([e.startTime, e.name.slice(3) + ' ' + Math.round(e.duration) + ' ms']) }).observe({ type: 'measure', buffered: true }) } catch (e) {}
   const last = { rows: 0, count: '', cards: 0 }, drawn = new WeakSet()
   const slug = el => { const li = el.closest('.browse-item'); return li ? li.dataset.slot : '?' }
   const look = () => {
