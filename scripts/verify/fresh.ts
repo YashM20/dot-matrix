@@ -4,7 +4,7 @@
  *  - the floor is the release before the current one in src/changelog.ts, and the build defines it from there;
  *  - a tag shows for the current release, the one before it and anything newer, never older; NEW wins over UPDATED;
  *  - at the build floor a card listed only under an older release has no tag; the current release lists its cards
- *    under ADDED or UPDATED, and each card it added is NEW;
+ *    under ADDED or UPDATED (none for a release with no card change, never an empty list), and each card it added is NEW;
  *  - ALL lists NEW and UPDATED first in its TAG menu and takes `?tag=new` from the address; UPDATED is listed exactly
  *    while a card at the floor is UPDATED (#524);
  *  - TRENDING (#690): one tag per card in the order NEW, UPDATED, TRENDING; ALL filters `?tag=trending` by the live list
@@ -57,10 +57,11 @@ export function freshChecks(assert: Assert) {
   const shown = expired.filter(s => cardTag(s, since) !== undefined)
   assert('fresh: at the current floor a card listed only under an older release has no tag', expired.length > 0 && !shown.length, `floor ${since}, ${expired.length} expired, shown: ${shown.join(', ')}`)
   // a release lane that adds a version to src/changelog.ts lists its cards under that version: the new ones in ADDED,
-  // the reworked ones in UPDATED. A release can add no card (0.25 only reworked FLOW), but it can't list none at all
+  // the reworked ones in UPDATED. A release can add no card (0.25 only reworked FLOW) or touch none on screen (0.26 was
+  // speed work only, with no golden moved), but a version it opens in either list holds at least one card
   const current = versions[0] ?? '0', fresh = tagged.filter(s => addedIn(s) === current)
-  const listed = (ADDED[current]?.length ?? 0) + (UPDATED[current]?.length ?? 0)
-  assert('fresh: the current release lists its cards under ADDED or UPDATED', listed > 0 && (!(current in ADDED) || fresh.length > 0), `${current}: ${fresh.length} under ADDED, ${UPDATED[current]?.length ?? 0} under UPDATED`)
+  const empty = ([['ADDED', ADDED], ['UPDATED', UPDATED]] as const).filter(([, l]) => current in l && !l[current]?.length).map(([n]) => n)
+  assert('fresh: the current release opens no empty card list under ADDED or UPDATED', !empty.length && (!(current in ADDED) || fresh.length > 0), `${current}: empty in ${empty.join(', ')}; ${fresh.length} under ADDED, ${UPDATED[current]?.length ?? 0} under UPDATED`)
   assert('fresh: every card the current release added is NEW', fresh.every(s => cardTag(s, since) === 'new'), `${current}: ${fresh.join(', ')}`)
   // any card whose add is inside the window is NEW, whatever its rework says
   const lost = ['0', '0.19', '0.20'].flatMap(f => tagged.filter(s => { const a = addedIn(s); return a && compareVersions(a, f) >= 0 && cardTag(s, f) !== 'new' }))

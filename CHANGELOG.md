@@ -3,6 +3,19 @@
 All notable engineering changes to Dot/480 are recorded here, newest first.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dot/480 is a personal website (https://matrix.reactopia.me, deployed from `main`), not a published package: there are no tagged or npm releases. From 0.14 on, an entry is one checkpoint (a GitHub milestone, see `docs/CHECKPOINTS.md`) and names its PRs; older entries are grouped by date, commit and PR. The visitor-facing notes live in the LOG tab (`src/changelog.ts`).
 
+## 0.26 · 2026-12-18 · Game loops in the worker and quicker taps (PRs #822 to #824)
+Published 2026-12-18, between checkpoints, with no milestone of its own. The game cards draw their demo loops off the main thread, the kintsugi plate answers a tap sooner, and the help sheet shows on its first frame on a slow CPU. No golden moved and no card was added or reworked on screen, so the release lists no card tags. The fragments fold into this entry and the LOG tab (this PR).
+### For visitors
+- **Game cards** (#707, #824): STACK, LANDER, LOCK-ON, KNOCK, HOPLINE and POISE play their demo loop off the main thread, so LEVELS and ARCADE scroll and respond more smoothly while nobody plays.
+- **Kintsugi, Hand Pond and Mirror** (#707, #823): a tap on the kintsugi plate answers sooner, the Hand Pond card opens with fewer stalls on a phone, and the Mirror portrait no longer stalls a frame on its first blink.
+- **Help sheet** (#817, #822): on a slow phone or laptop, the sheet's top shows on the first frame after you open it.
+### For contributors
+- **Game workers** (#707, #824): STACK, LANDER, LOCK-ON, KNOCK, HOPLINE and POISE draw their attract loop in the sampling worker (`localState`) and stay on the main thread only for a game in play or a stored best, as CREST does since #818. LANDER's attract frame at 4x CPU went from 11.84 to 1.18 ms on the main thread. `scripts/verify/game-worker.ts` checks that the worker's frames match.
+- **#781 leftovers** (#707, #823): a kintsugi tap reads a warp grid baked ahead (`fractureWarpSteps`), lights only the square round the impact until the cracked relief bakes in the background (`ambientOcclusionIn`, `normalRasterIn`), and bakes its mended relief ahead. `mirror-pond` builds its koi scene with `koiPondSteps`. `mirror-camera` warms up through `halftoneSteps` and row slices and bakes its blink still in the background. All frames match before and after (goldens, `board-first-draw.ts`, `workshop-first-draw.ts`). The camera's first draw still runs as one long task; a worker-drawn first frame is the next step.
+- **Help sheet** (#817, #822): the sheet asks for its peek frame in a layout effect, so the first frame after it mounts shows its panel at any CPU speed. `open-speed` checks that in frames and prints the runner's CPU and each open's gap from DOM to frame. #817 is closed.
+- **Card tags** (#498): no card was added or reworked on screen, so 0.26 lists no card under `ADDED` or `UPDATED`. `scripts/verify/fresh.ts` now accepts a release that lists no card, and still fails one that opens an empty list. With 0.26 current the floor is 0.25, so FLOW's 0.24 NEW expires and it shows UPDATED until 0.25's tags expire.
+- **Docs:** the run state at 0.26 (this PR).
+
 ## 0.25 · 2026-12-17 · FLOW's pairs and lighter boards (PRs #814 to #820)
 Published 2026-12-17, between checkpoints, with no milestone of its own. FLOW gets a new loop, and WORKSHOP, LEVELS, ALGORITHMS and the DASHBOARDS page block a phone less while they load. Two probes stop failing at random. Goldens moved only for FLOW: its two keys in `goldens/pond.json` changed, and no other card's hash moved. The fragments fold into this entry and the LOG tab (this PR).
 ### For visitors
