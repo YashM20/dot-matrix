@@ -304,8 +304,9 @@ export async function themeChecks(assert: Assert, { print = false } = {}): Promi
   const unwired = PAGE_CSS.filter(f => { const s = readFileSync(f, 'utf8'), a = s.indexOf('../tokens.css'), b = s.indexOf('../site/theme/themes.css'); return a < 0 || b < a })
   assert(`theme: the essay and legal pages import themes.css after tokens.css (${PAGE_CSS.join(', ')})`, !unwired.length, unwired.join(', '))
   // 900 B until T6; the custom hue (its stored CSS into a <style>) took it to ~935, the CARD SIZE to ~1010, the
-  // stored CSS shape test (#149) to ~1440, the closed intro line for the board page's static head (#644) to ~1600
-  assert(`theme: boot script ≤ 1600 B (${BOOT_SCRIPT.length} B, ${(await gz(BOOT_SCRIPT))} B gz)`, BOOT_SCRIPT.length <= 1600)
+  // stored CSS shape test (#149) to ~1440, the closed intro line for the board page's static head (#644) to ~1600, the
+  // second run on a prerendered page when it is shown (#707) to ~1750
+  assert(`theme: boot script ≤ 1760 B (${BOOT_SCRIPT.length} B, ${(await gz(BOOT_SCRIPT))} B gz)`, BOOT_SCRIPT.length <= 1760)
 
   // the boot script and the store resolve the same theme
   const { resolvePrefs, resolveScheme, themeTokens } = await import('../../src/site/theme/theme')
@@ -324,6 +325,18 @@ export async function themeChecks(assert: Assert, { print = false } = {}): Promi
     if (JSON.stringify(b) !== JSON.stringify(want)) mismatch.push(`${s || '(none)'} + ${st} + ${light ? 'light' : 'dark'} OS: boot ${JSON.stringify(b)} vs store ${JSON.stringify(want)}`)
   }
   assert(`theme: boot script ≡ store resolution (${searches.length * stored.length * 2} cases: URL, storage, OS scheme; attributes with CONTRAST: MORE, the custom hue's <style>, color-scheme and theme-color metas)`, !mismatch.length, mismatch.slice(0, 3).join('; '))
+  // a prerendered page opened after a THEME change in this tab (#707): the second run gives what a fresh boot gives
+  const prior = [null, '{"scheme":"dark","accent":"vite"}', `{"scheme":"light","accent":"custom","hue":212,"css":${cssJ}}`, '{"scheme":"light","accent":"amber","contrast":"more"}']
+  const unshown: string[] = []
+  for (const st of prior) for (const now of stored) for (const light of [false, true]) {
+    // a custom hue's <style> left from the first run styles only [data-accent="custom"]: not compared when it's off
+    const { styles: _n, ...again } = runBoot('', st, light, false, undefined, now), fresh = runBoot('', now, light)
+    if (again['data-accent'] !== 'custom') delete again.style
+    if (JSON.stringify(again) !== JSON.stringify(fresh)) unshown.push(`${st} then ${now}: ${JSON.stringify(again)} vs ${JSON.stringify(fresh)}`)
+  }
+  assert(`theme: a prerendered page boots again when shown, as a fresh load would (${prior.length * stored.length * 2} cases)`, !unshown.length, unshown.slice(0, 2).join('; '))
+  const twice = runBoot('', `{"accent":"custom","hue":212,"css":${cssJ}}`, false, false, undefined, `{"accent":"custom","hue":212,"css":${cssJ}}`)
+  assert('theme: the second run reuses the custom hue\'s <style> (one element on the page)', twice.styles === '1' && twice.style === customCss(212), JSON.stringify(twice.styles))
   // ?hue= (issue #34): the store reads it after boot; CONTRAST: MORE is in the boot cases above too (#187)
   const hueCases: [string, number | undefined][] = [['?hue=212', 212], ['?scheme=dark&hue=7', 7], ['?hue=-30', 330], ['?hue=720', 0], ['?hue=359.6', 0], ['?hue=12.4', 12], ['?hue=abc', undefined], ['?hue=', undefined], ['?hue=1e3', undefined], ['?hue=99999', undefined], ['?hue=212&accent=cobalt', undefined], ['?theme=light_vite&hue=212', undefined], ['?accent=custom&hue=90', 90]]
   const hueOff = hueCases.filter(([s, h]) => resolvePrefs(s, null).hue !== h).map(([s]) => s)
@@ -436,26 +449,35 @@ const gz = async (s: string) => (await import('node:zlib')).gzipSync(s, { level:
 /** Custom CSS as stored before CONTRAST: MORE: no `:where([data-contrast="more"] ...)` copy of the contrast block. */
 const dropMore = (css: string) => css.replace(/:where\(\[data-contrast="more"\][^{]*\{[^}]*\}/g, '')
 
-function runBoot(search: string, stored: string | null, prefersLight: boolean, blockStorage = false, cards?: string | null): Record<string, string> {
-  const attrs: Record<string, string> = {}, styles: { id: string; textContent: string }[] = []
+/**
+ * `shown`: the page is a prerender (#707), opened later with `shown` as the stored theme by then; the result is what the
+ * second run left, and `styles` counts the `<style id="theme-custom">` elements on the page.
+ */
+function runBoot(search: string, stored: string | null, prefersLight: boolean, blockStorage = false, cards?: string | null, shown?: string | null): Record<string, string> {
+  const attrs: Record<string, string> = {}, styles: { id: string; textContent: string }[] = [], dataset: Record<string, string> = {}
   const meta = (name: string) => ({ set content(v: string) { attrs[name] = v } })
   const metas: Record<string, object> = { 'meta[name=color-scheme]': meta('color-scheme'), 'meta[name=theme-color]': meta('theme-color') }
+  const on: (() => void)[] = []
+  const document = {
+    prerendering: shown !== undefined, addEventListener: (type: string, f: () => void) => { if (type === 'prerenderingchange') on.push(f) },
+    documentElement: { dataset }, querySelector: (q: string) => metas[q] ?? null, getElementById: (id: string) => styles.find(el => el.id === id) ?? null,
+    // the style element is appended before its id and text are set: read them back after the run
+    createElement: () => ({ id: '', textContent: '' }), head: { appendChild: (el: { id: string; textContent: string }) => { styles.push(el); return el } },
+  }
   const env = {
-    document: {
-      documentElement: { dataset: { set scheme(v: string) { attrs['data-scheme'] = v }, set accent(v: string) { attrs['data-accent'] = v }, set contrast(v: string) { attrs['data-contrast'] = v }, set cards(v: string) { attrs['data-cards'] = v } } }, querySelector: (q: string) => metas[q] ?? null,
-      // the style element is appended before its id and text are set: read them back after the run
-      createElement: () => ({ id: '', textContent: '' }), head: { appendChild: (el: { id: string; textContent: string }) => { styles.push(el); return el } },
-    },
-    location: { search },
+    document, location: { search },
     localStorage: { getItem: (k: string) => { if (blockStorage) throw new Error('SecurityError'); return k === 'dot480:cards' ? cards ?? null : stored } },
     matchMedia: (query: string) => ({ matches: prefersLight && query === '(prefers-color-scheme: light)' }),
     URLSearchParams,
   }
   // oxlint-disable-next-line no-new-func -- evaluating the exact inline script text is the point
   new Function(...Object.keys(env), BOOT_SCRIPT)(...Object.values(env))
+  if (shown !== undefined) { stored = shown; document.prerendering = false; on.forEach(f => f()) }
+  for (const [k, v] of Object.entries(dataset)) attrs[`data-${k}`] = v
   for (const el of styles) if (el.id === 'theme-custom') attrs.style = el.textContent
+  if (shown !== undefined) attrs.styles = String(styles.length)
   // the attribute order of the store's expectation (scheme, accent, style, metas); the card size only when asked for
-  const order = ['data-scheme', 'data-accent', 'data-contrast', 'style', 'color-scheme', 'theme-color', ...(cards === undefined ? [] : ['data-cards'])]
+  const order = ['data-scheme', 'data-accent', 'data-contrast', 'style', 'color-scheme', 'theme-color', ...(cards === undefined ? [] : ['data-cards']), 'styles']
   return Object.fromEntries(order.filter(k => k in attrs).map(k => [k, attrs[k]]))
 }
 

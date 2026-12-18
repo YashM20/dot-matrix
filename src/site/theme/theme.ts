@@ -32,6 +32,7 @@
 import type { ThemeTokens } from '../../engine/types'
 import { dot480 } from '../../engine/theme/tokens'
 import { isCustomCss } from './customPattern'
+import { onActivate } from '../activation'
 import { DEFAULT_ACCENT, DEFAULT_SCHEME, isAccent, isAccentChoice, isContrastPref, isSchemePref, parseHue, parseThemeName, themeName, type AccentChoice, type ContrastPref, type Scheme, type SchemePref, type ThemeKey } from './names'
 
 export const STORAGE_KEY = 'dot480:theme'
@@ -216,6 +217,17 @@ if (hasDom) {
     else fill(m)
   }, () => { /* offline: the boot theme stays */ })
 }
+
+// a prerendered page (#707) is shown later: the visitor may have picked another theme in this tab since. Read the stored
+// pick again (the boot script has just put its attributes back on <html>); a stored custom hue that stays keeps its CSS
+if (hasDom) onActivate(() => {
+  if (picks) return
+  const p = prefsOf(resolvePrefs(location.search, readStored())), h = p.custom?.hue
+  const custom = h === undefined ? undefined : prefs.custom?.hue === h && prefs.custom.css ? prefs.custom : make ? make(h) : p.custom
+  update({ ...p, ...(custom ? { custom } : {}) })
+  metas(state)
+  if (prefs.custom && !prefs.custom.css) void loadCustom().then(fill, () => { /* offline: the boot theme stays */ })
+})
 
 export const getTheme = (): ThemeState => state
 export function subscribeTheme(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb) } }

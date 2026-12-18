@@ -23,6 +23,10 @@
  * Then `data-intro="off"` when the visitor closed the intro line (localStorage `dot480:intro`, App's IntroLine), so a
  * board page's static head (scripts/site/board-head-html.ts, #644) leaves the line's room out on first paint too.
  *
+ * On a prerendered page (#707, src/site/activation.ts) it runs again when the visitor opens the page: they may have
+ * changed the theme in this tab since the prerender started. So a second run replaces the custom hue's `<style>` and
+ * takes `data-contrast` off when the pick is no longer MORE.
+ *
  * ES5 on purpose (it runs before any bundle) and wrapped in try: a blocked storage or an old browser
  * leaves the attributes unset, and the CSS falls back to `dark_signal`.
  */
@@ -35,7 +39,7 @@ const q1 = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 /** The stored custom CSS test (`isCustomCss` in customPattern.ts), built from the same sources. */
 const CSS_OK = `typeof j.css=='string'&&j.css.length<=${CUSTOM_CSS_MAX}&&RegExp('^('+R+'|${q1(CUSTOM_MEDIA)}'+R+'${q1('\\}')}|${q1(CUSTOM_WHERE)}'+R+')+$').test(j.css)`
 
-export const BOOT_SCRIPT = `(function(){try{var D=document,d=D.documentElement,q=new URLSearchParams(location.search),S=/^(system|dark|light)$/,A=/^(${ACCENTS.join('|')}|custom)$/,t=(q.get('theme')||'').split('_'),R='${q1(CUSTOM_RULE)}',j,s,a,c,m,f;if(!(S.test(t[0])&&A.test(t[1])))t=[];try{j=JSON.parse(localStorage.getItem('dot480:theme'))}catch(e){}j=j||{};c=typeof j.hue=='number'&&/^-?\\d{1,4}(\\.\\d+)?$/.test(j.hue)&&${CSS_OK};f=function(l,r,o){return l.filter(function(x){return r.test(x)&&(x!='custom'||c)})[0]||o};s=f([q.get('scheme'),t[0],j.scheme],S,'system');a=f([q.get('accent'),t[1],j.accent],A,'signal');if(s=='system')s=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.scheme=s;d.dataset.accent=a;if(f([q.get('contrast'),j.contrast],/^(system|more)$/)=='more')d.dataset.contrast='more';if(a=='custom')D.head.appendChild(m=D.createElement('style')).id='theme-custom',m.textContent=j.css;m=D.querySelector('meta[name=color-scheme]');if(m)m.content=s;m=D.querySelector('meta[name=theme-color]');if(m)m.content=s=='light'?'${NEUTRALS.light.bg}':'${NEUTRALS.dark.bg}';d.dataset.cards=/^[ms]$/.test(m=localStorage.getItem('dot480:cards'))?m:'l';if(localStorage.getItem('dot480:intro')=='off')d.dataset.intro='off'}catch(e){}})()`
+export const BOOT_SCRIPT = `(function(){var D=document;function b(){try{var d=D.documentElement,q=new URLSearchParams(location.search),S=/^(system|dark|light)$/,A=/^(${ACCENTS.join('|')}|custom)$/,t=(q.get('theme')||'').split('_'),R='${q1(CUSTOM_RULE)}',j,s,a,c,m,f;if(!(S.test(t[0])&&A.test(t[1])))t=[];try{j=JSON.parse(localStorage.getItem('dot480:theme'))}catch(e){}j=j||{};c=typeof j.hue=='number'&&/^-?\\d{1,4}(\\.\\d+)?$/.test(j.hue)&&${CSS_OK};f=function(l,r,o){return l.filter(function(x){return r.test(x)&&(x!='custom'||c)})[0]||o};s=f([q.get('scheme'),t[0],j.scheme],S,'system');a=f([q.get('accent'),t[1],j.accent],A,'signal');if(s=='system')s=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.dataset.scheme=s;d.dataset.accent=a;if(f([q.get('contrast'),j.contrast],/^(system|more)$/)=='more')d.dataset.contrast='more';else delete d.dataset.contrast;if(a=='custom')(m=D.getElementById('theme-custom')||D.head.appendChild(D.createElement('style'))).id='theme-custom',m.textContent=j.css;m=D.querySelector('meta[name=color-scheme]');if(m)m.content=s;m=D.querySelector('meta[name=theme-color]');if(m)m.content=s=='light'?'${NEUTRALS.light.bg}':'${NEUTRALS.dark.bg}';d.dataset.cards=/^[ms]$/.test(m=localStorage.getItem('dot480:cards'))?m:'l';if(localStorage.getItem('dot480:intro')=='off')d.dataset.intro='off'}catch(e){}}b();if(D.prerendering)D.addEventListener('prerenderingchange',b)})()`
 
 export const BOOT_START = '<!-- theme-boot -->', BOOT_END = '<!-- /theme-boot -->'
 /** The exact `<script>` element written into index.html (the CSP hash covers only the text between the tags). */

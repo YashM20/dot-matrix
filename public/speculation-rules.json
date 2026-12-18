@@ -1,5 +1,5 @@
 {
-  "prefetch": [
+  "prerender": [
     {
       "source": "document",
       "eagerness": "moderate",
@@ -7,11 +7,22 @@
         "and": [
           {
             "or": [
-              { "href_matches": ["/blog", "/blog/*", "/privacy{/}?", "/privacy.html", "/terms{/}?", "/terms.html"] },
+              { "href_matches": ["/blog", "/blog/*"] },
               { "and": [{ "href_matches": "/about{/}?" }, { "not": { "selector_matches": "#root a" } }] }
             ]
           },
-          { "not": { "href_matches": ["/api/*", "/r/*", "/ingest/*", "/widget/*", "/lab/*"] } },
+          { "not": { "selector_matches": "a[href*=\"?\"]" } }
+        ]
+      }
+    }
+  ],
+  "prefetch": [
+    {
+      "source": "document",
+      "eagerness": "moderate",
+      "where": {
+        "and": [
+          { "href_matches": ["/privacy{/}?", "/privacy.html", "/terms{/}?", "/terms.html"] },
           { "not": { "selector_matches": "a[href*=\"?\"]" } }
         ]
       }
