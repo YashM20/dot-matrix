@@ -40,6 +40,9 @@
  * pan-zoom: (#745) wheel, Ctrl+wheel, Hand, Space-drag, middle button and pinch end where they should with a few React
  *           commits a gesture; a click and the selection outline follow the live camera; frame times printed.
  *
+ * timeline: (#18) the strip under the canvas on desktop: lanes, a press and drag scrub the frame to t, the bound layer's box
+ *           on its drawn dots, Home / End, no strip in another tab or on a phone (scripts/editor-browser/timeline.ts).
+ *
  * first:   a cold MAKE load with the editor chunk held keeps the footer hidden; the first-visit tip covers no frame at
  *           1024 px or on a phone, its × (Enter) or the first edit hides it for good (#628; scripts/editor-browser/first.ts).
  *
@@ -62,6 +65,7 @@ import { firstVisit, HINT_OFF } from './editor-browser/first'
 import { landscape, phone, phoneProto } from './editor-browser/phone'
 import { perf } from './editor-browser/perf'
 import { panZoom } from './editor-browser/pan'
+import { desktopTimeline } from './editor-browser/timeline'
 import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase, setOut } from './editor-browser/shared'
 
 const args = process.argv.slice(2), onlyAt = args.indexOf('--only'), only = onlyAt >= 0 ? args[onlyAt + 1] : undefined
@@ -309,6 +313,8 @@ try {
     if (want('desktop-e3')) await desktop('e3')
     if (want('desktop-e5')) await desktop('e5')
   }
+  // #18: the timeline strip and bound layers (scripts/editor-browser/timeline.ts); in CI with the e3 slice
+  if (want('desktop') || want('desktop-e3') || want('desktop-timeline')) await desktopTimeline()
   // the first visit (#628): its own browser, so the tip and a cold load are really first; part of the e5 slice in CI
   if (want('desktop') || want('desktop-e5') || want('first')) await firstVisit()
   if (want('phone')) await phone('all')

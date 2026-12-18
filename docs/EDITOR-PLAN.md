@@ -6,7 +6,7 @@
 > their screens. Their URLs still work and open the editor on the matching tool. What the editor still uses
 > from the old code is listed in §7.3.
 >
-> **Since then (2026-11-06):** E5 and E6 shipped in 0.13 (PR #78), and the editor's imports were hardened in 0.16 (#143: links ask first, documents are validated, visitor programs run in a sandbox worker). MAKE is behind the `make` flag, off by default since #192, so visitors don't see it; `docs/DEPLOY.md` › Feature flags says how to turn it on in one browser. In 0.23 the layout fits the screen (#186), the first slice of E4 is in (§8.6, #18), and so are the E7 worker frames, zoom cache and WebGL frames (#19, done). Since then E4 gained bindings with sources and a phone pass of prototype mode (§8.7). The rest of E4 (the timeline strip, the extras) is planned.
+> **Since then (2026-11-06):** E5 and E6 shipped in 0.13 (PR #78), and the editor's imports were hardened in 0.16 (#143: links ask first, documents are validated, visitor programs run in a sandbox worker). MAKE is behind the `make` flag, off by default since #192, so visitors don't see it; `docs/DEPLOY.md` › Feature flags says how to turn it on in one browser. In 0.23 the layout fits the screen (#186), the first slice of E4 is in (§8.6, #18), and so are the E7 worker frames, zoom cache and WebGL frames (#19, done). Since then E4 gained bindings with sources and a phone pass of prototype mode (§8.7), then the timeline strip under the canvas (§8.8). The E4 extras are planned.
 >
 > **Why:** the owner's verdict on the four-tab MAKE: "changing layout/workspace and draw tabs isn't the proper
 > way — make it a full Figma-like editor, not the current experience." It must also work natively on a phone.
@@ -274,7 +274,7 @@ global keys (hold T = time machine). `X`, `` ` `` and ⌘K still reach the comma
   ease, ms, each drawn as small dot cards), states (preview one, add, rename, START HERE, edit its data), MACHINE
   (its edges: from, to, trigger, wait, mask, ease, ms) and BINDINGS (E4, §8.7: what each drives, its source, an
   LFO's shape, rate and depth, MIN and MAX). While this tab is
-  open, that frame previews the timeline at *t*. Everywhere else frames run live.
+  open, that frame previews the timeline at *t*, and on desktop the timeline strip shows under the canvas (§8.8). Everywhere else frames run live.
 - **CODE:**
   - A code layer: the Field IR editor (line:col errors; the last good program keeps drawing), START FROM AN
     EXAMPLE, the share link (`?make=code&p=…`, COPY LINK, its length and codec), and `data.*` sliders.
@@ -574,6 +574,38 @@ a state graph drawn in dots, hover and leave triggers, and a phone browser pass 
   (`scripts/editor-browser/proto.ts`, CI probe `editor-phone-proto` in the `editor-phone` group): a v3 document on a
   390 × 844 phone with notch and home bar insets, tapped through its states.
 
+### 8.8 What the E4 timeline strip added (#18)
+
+- **The strip** (`TimelineStrip.tsx`, `timeline.css`; the model in `timeline.ts`, no React): on desktop, while ANIMATE
+  is open with a frame selected (the one place a frame previews the timeline, §5), a strip under the canvas shows that
+  frame's timeline. The stage learns its height, so the canvas viewport ends above it. Its lanes, each a row of dots
+  sampled through the engine like ANIMATE's ease and mask cards: MOTION (the enter, change and exit spans), one per
+  data key the change track moves (its first state's value, the change's eased progress, then the second's), and one
+  per binding a source drives (an LFO's wave over the timeline; a clock, the pointer or a fixture doesn't follow *t*,
+  so its lane is flat at its reading and says LIVE). The ruler marks the seconds and the change pair's two states.
+  A press or drag anywhere on the lanes scrubs, the ruler is a slider (arrows 0.1 s, Shift 1 s, Home, End), and PLAY
+  runs it, all on the same *t* as ANIMATE's scrub. The playhead is the value tone; the strip has no accent. The spec
+  said nothing about the strip's look beyond its parts, so it follows ANIMATE's TRACKS. A phone has no strip: the
+  ANIMATE sheet keeps its scrub slider. The selected frame draws on this thread as before; the sample worker's request
+  already carries `timeline` and *t* and draws the same dots (checked).
+- **Bound layers where they drew** (`drawn.ts`): the render loop notes the inputs of every draw (timeline or live *t*,
+  previewed state, pointer, wall clock). A layer whose position, radius or angle a binding drives is hit tested,
+  boxed, marqueed and given its quick bar at the values it drew with (`layerDots(f, l, at)`), and the overlay draws
+  again as its frame does while such a layer is selected or under the pointer. Every other layer keeps its saved
+  values. A bound sites layer shows no direct handles: they would edit the saved value, which the canvas doesn't show.
+- **POINTER PRESSED stays 0 while editing.** In edit mode a press selects, drags or draws; feeding it to a binding
+  would move or resize the layer being grabbed at that moment. Prototype mode is where presses are input. BINDINGS says
+  so under a PRESSED binding.
+- **A driven key shows as driven:** the DATA sliders (DESIGN and CODE) and a state's DATA values for a key a source
+  drives are disabled and name the source, since a value saved there draws nothing (`driverOf`, `bindings.ts`).
+- **Checks:** `scripts/editor/timeline.ts` (`pnpm verify` group `editor-timeline`: the time mapping, lanes and marks,
+  a scrubbed *t* on the canvas and in the worker, the hit test, box and marquee of a bound layer at two draws, a
+  driven key); the browser pass `editor-browser.ts --only desktop-timeline` (`scripts/editor-browser/timeline.ts`,
+  run in CI with the `desktop-e3` slice): the strip opens under the canvas with its lanes and marks, a press and a drag
+  scrub the frame, the ring's box sits on its drawn dots at each *t*, Home and End, no strip in another tab or on a phone.
+- Left for later: moving a bound layer (a drag or nudge edits its saved place, which the binding overrides), keyframes
+  of a layer's own program (a layer that reads `t` has no parameter lane), and the worker drawing the selected frame.
+
 ## 9. Decisions
 
 - **Frames are cards, not boxes.** There is no nesting of frames, auto layout or constraints. A card is a grid
@@ -593,11 +625,10 @@ a state graph drawn in dots, hover and leave triggers, and a phone browser pass 
 | **E1 · tests + cleanup** (done, §8.1) | `scripts/editor.ts` in `pnpm verify`; `scripts/editor-browser.ts` (desktop + touch) replaces `studio-browser.ts` / `dots-browser.ts`; the old screens are deleted. Their CSS (`.pg-*`, `.st-*`, `.dw-layout`, `.draw-*`) goes with the CSS tokens pass (T0). |
 | **E2 · selection** (done, §4.1, §8.2) | Marquee and multi-select (⇧-click), group / ungroup layers inside a frame, alignment and distribute, copy / paste (frames and layers, also between tabs), Alt-drag duplicate, smart guides and spacing between frames, lock. |
 | **E3 · editing on canvas** (done, §4.2, §8.3) | Direct handles for sites (ring radius / sweep, line ends), text editing in place, lattice / tone quick toggles on the canvas, layer bounds for spec layers, eyedropper for the paint ink. |
-| **E4 · animate** (machine, prototype mode and bindings done, §8.6, §8.7) | State-machine edges (the old Studio's machine panel, recoverable at `c619dae`), bindings with sources (LFO, clock, pointer, fixtures), a preview / prototype mode that fires press / release edges (also on a phone), and, still to do, a real multi-track timeline strip under the canvas on desktop, then the extras (a state graph in dots, hover and leave triggers). |
+| **E4 · animate** (machine, prototype mode, bindings and the timeline strip done, §8.6–§8.8) | State-machine edges (the old Studio's machine panel, recoverable at `c619dae`), bindings with sources (LFO, clock, pointer, fixtures), a preview / prototype mode that fires press / release edges (also on a phone), a multi-track timeline strip under the canvas on desktop (done, §8.8), and, still to do, the extras (a state graph in dots, hover and leave triggers). |
 | **E5 · share** (done, §7.4, §8.4) | A link for a whole frame or document (deflated JSON, the CODE link's codec, a size cap), remix lineage (the old RemixGraph) in CODE, export of every device profile (`toDevice`) in EXPORT, the scorecard and bar sheet (the old `studio/sheet.ts`, recoverable at `c619dae`) as an EXPORT · QUALITY fold. |
 | **E6 · phone polish** (done, §4.3, §8.5) | Long-press context menu (duplicate / delete / order), haptics-free snap feedback, sheet detent memory, landscape layout with a side sheet, `visualViewport` handling when the keyboard is open, a share sheet (`navigator.share`). |
 | **E7 · performance** (done, #19) | Sample frames in the existing worker, let a zoomed-out canvas draw cached bitmaps, and use WebGL frames for GPU-tagged layers (the renderer rules apply per frame). Done: in a document of 8 frames or more (`WORKER_MIN_FRAMES`; smaller ones stay on the main thread, where the worker's startup and a third busy thread cost more than they save), a frame that has drawn once, is not selected, is not being painted and runs no visitor program goes to the sample worker as its card spec; the worker samples and draws it (`paintFrame`, the page's own call) and the page blits the bitmap (`src/workers/editorFrames.ts`, `editor/remote.ts`). Program frames stay with the IR sandbox worker. `editor-browser.ts --only perf` prints pan and zoom frame times, worker off and on. Zoom (`editor/zoomCache.ts`): while the zoom moves and for 150 ms after, each frame keeps the resolution it drew at and the browser scales it, then re-samples once; a frame whose dots are 2 CSS px apart or closer is zoomed out and draws at that threshold's resolution, so zooming about the overview crosses no resolution step; an animated frame refreshes 8 times a second zoomed out or while zooming (30 zoomed in and settled); a still frame's finished drawing is kept as a bitmap by frame id and card version (an edit makes a new card and drops the old ones), theme, previewed state and resolution, in a 32 MB least-recently-used cache, and put back instead of sampled when that frame is due at that key again. WebGL frames (`editor/glFrames.ts`): a frame whose layers carry GPU passes (today the GPU board's cards as preset frames) draws on WebGL2 when it works, by the board rule in DESIGN.md; its passes draw at their own density and its other layers as CPU dots, through the page's one shared WebGL2 context copied into the frame's canvas, so many GPU frames hold one context. Such a frame stays on this thread instead of the sample worker. A context lost or refused, a failed shader or a GPU timed too slow for `GPU_FRAME_MS` hands the frame back to Canvas. The timeline preview, a frame in the middle of a prototype transition and frames with a visitor program stay on Canvas (masks work on CPU dots; programs sample in the IR sandbox). Checks: `scripts/editor/gl.ts`. |
 
-**Next three:** E4 the multi-track timeline strip under the canvas on desktop; the phone follow-ups left by E6
-(long press in LAYERS rows and on empty canvas); then the E4 extras (a state graph drawn in dots, hover and leave
-triggers).
+**Next three:** the phone follow-ups left by E6 (long press in LAYERS rows and on empty canvas); the E4 extras (a
+state graph drawn in dots, hover and leave triggers); then moving a bound layer (§8.8, left for later).

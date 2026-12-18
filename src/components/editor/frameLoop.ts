@@ -12,6 +12,7 @@ import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoo
 import { selIds, type Guide } from './select'
 import { firingOf } from './machine'
 import { boundToPointer } from './bindings'
+import { forgetDrawn, noteDrawn } from './drawn'
 import { CUE_MS } from './phone'
 import { setEditor, getCam, getEditor, drew, type Camera } from './store'
 import { TEST_HOOKS } from '../../lib/testHooks'
@@ -74,7 +75,7 @@ export function registerFrame(id: string, canvas: HTMLCanvasElement): () => void
     return true
   }, () => markDirty(id))
   entries.set(id, { canvas, dirty: true, last: 0, remote })
-  return () => { remote.dispose(); entries.delete(id); cache.forget(id) }
+  return () => { remote.dispose(); entries.delete(id); cache.forget(id); forgetDrawn(id) }
 }
 
 /** `fn()`, or `fallback` when it throws. Outside the component: the compiler can't yet lower the render loop's try/catch. */
@@ -136,13 +137,13 @@ export function useFrameLoop(phone: boolean) {
         const bits = shot.still ? cache.get(f.id, shot) : undefined
         if (bits) {
           e.remote.local(); blit(e.canvas, bits); drew(f.id); stats.cached!++; delete stats.tl![f.id]
-          e.drawn = shot; e.dirty = false; e.last = now; e.broke = false
+          e.drawn = shot; e.dirty = false; e.last = now; e.broke = false; noteDrawn(f.id, o)
           return 0
         }
         // in a large document, a frame drawn once, not selected, not previewed on the timeline: the worker samples and rasterizes it
         if (many && p && !tl && !picked.has(f.id) && !firingOf(f.id) && !onGPU(f, o) && e.remote.ask(f, k, o)) {
           stats.asked!++; delete stats.tl![f.id]
-          e.drawn = shot; e.dirty = false; e.last = now
+          e.drawn = shot; e.dirty = false; e.last = now; noteDrawn(f.id, o)
           return 0
         }
         e.remote.local()
@@ -150,7 +151,7 @@ export function useFrameLoop(phone: boolean) {
         // a frame that breaks draws empty and says so once; one that drew may be autosaved (an import is held until then)
         if (error === undefined) { e.broke = false; if (!pending) drew(f.id) } else if (!e.broke) { e.broke = true; s.setNote(`frame "${f.card.name}" could not be drawn: ${error.slice(0, 120)}`) }
         stats.lastMs = ms; stats.maxMs = Math.max(stats.maxMs, ms); stats.drawn++
-        e.drawn = shot; e.dirty = false; e.last = now
+        e.drawn = shot; e.dirty = false; e.last = now; noteDrawn(f.id, o) // bound layers are hit and boxed where they drew (drawn.ts)
         // a complete still drawing is kept for when this frame is due again at the same key (a zoom step back, a state
         // toggled back); not one an edit just made, as the next edit would replace it (painting draws every tick)
         if (shot.still && (!p || p.card === f.card) && error === undefined && !pending && !stale) { const b = snapshot(e.canvas); if (b) cache.put(f.id, shot, b) }

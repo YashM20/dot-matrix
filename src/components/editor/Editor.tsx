@@ -29,6 +29,7 @@ import { useFillWindow, useKeyboard, useLayout, usePhoneScreen } from './screen'
 import { getCam, getEditor, useEditor, type Tool } from './store'
 import { selCount, selFrames, selLayers, type Align } from './select'
 import { startTyping } from './typing'
+import { TimelineStrip } from './TimelineStrip'
 import { DotIcon, type IconName } from './ui'
 import { Modal } from '../Modal'
 import { CloseIcon, MinusIcon, PlusIcon } from '../icons'
@@ -90,6 +91,7 @@ function EditorView({ mode, onExit }: EditorProps) {
         <div className="ed-stage">
           <FirstHint phone={phone} />
           <Canvas phone={phone} landscape={landscape} />
+          {!phone && <TimelineStrip />}
           {banner && <p className="ed-banner" role="alert">{banner}<button type="button" aria-label="Dismiss" onClick={() => setBanner('')}><span className="glyph-mark"><CloseIcon /></span></button></p>}
           {prompt && <ImportPrompt prompt={prompt} />}
           <p className="ed-note" role="status" aria-live="polite">{note}</p>

@@ -35,6 +35,7 @@ export function Bindings({ f, keys }: { f: EditorFrame; keys: readonly string[] 
           <Num label="MIN" value={b.min} step={b.step} onChange={min => set(i, { min }, `bmin:${f.id}:${i}`)} />
           <Num label="MAX" value={b.max} step={b.step} onChange={max => set(i, { max }, `bmax:${f.id}:${i}`)} />
         </div>
+        {b.source === 'pointer.down' && <p className="ed-hint">Reads 1 only in a prototype. While editing, a press selects and drags, so PRESSED stays 0 and the layer holds still under it.</p>}
         <div className="ed-row-btns"><button type="button" className="ed-danger" aria-label={`Remove binding ${name.get(b.key) ?? b.key}`} onClick={() => card(x => removeBinding(x, i))}>REMOVE</button></div>
       </div>
     ))}

@@ -97,6 +97,8 @@ export const groups: Group[] = [
   { name: 'editor-animate', run: async a => (await import('../editor/animate')).editorAnimateChecks(a) },
   // editor #18 (E4 bindings): document v4 and the v3 migration, each source at known times, layer parameters, worker = main thread
   { name: 'editor-bindings', run: async a => (await import('../editor/bindings')).editorBindingChecks(a) },
+  // editor #18 (E4 timeline): the strip's time mapping, lanes and marks, a scrubbed t on both paths; bound layers hit and boxed where they drew
+  { name: 'editor-timeline', run: async a => (await import('../editor/timeline')).editorTimelineChecks(a) },
   // editor #33: a ring's centre on its own, handles for spec generator params and raster windows, one undo step a drag
   { name: 'editor-handles', run: async a => (await import('../editor/handles')).editorHandleChecks(a) },
   // editor #19: which frames the sample worker may draw, its frames equal the main thread's, one paint path

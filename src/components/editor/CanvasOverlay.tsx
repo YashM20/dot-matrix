@@ -7,7 +7,7 @@
  * pan or zoom moves the marks with the frames and renders nothing (#745). Only the quick bar, placed in px to stay in
  * the viewport, reads the committed camera; it hides while a gesture moves the view.
  */
-import type { CSSProperties } from 'react'
+import { useSyncExternalStore, type CSSProperties } from 'react'
 import type { StudioLayer } from '../studio/doc'
 import { frameById, frameSize, layerOf, pitchOf, topDown, type EditorDoc, type EditorFrame, type Sel } from './doc'
 import type { Handle } from './input'
@@ -18,6 +18,7 @@ import { InText, LongPressMenu, QuickBar } from './OnCanvas'
 import { getEditor, useEditor, type EditorStore } from './store'
 import { camBox, camLen, camX, camY } from './view'
 import type { Hover } from './gestures'
+import { boundLayer, drawnVersion, subscribeDrawn } from './drawn'
 
 const CORNERS: Handle[] = ['nw', 'ne', 'sw', 'se']
 const SITE_LABEL: Record<string, string> = { c: 'Centre', r: 'Radius', sweep: 'Arc sweep', start: 'Arc start', a: 'Line start' }
@@ -99,7 +100,8 @@ function LayerMarks({ s }: { s: Selection }) {
     {pickedLayers.map(l => <div key={l.id} className={`ed-sel ed-sel--layer${hasBounds(l) ? ' ed-sel--bounds' : ''}`} data-layer-box={l.id} style={box(selFrame, layerBox(selFrame, l) ?? whole)}>
       {direct && hasBounds(l) && CORNERS.map(hd => <i key={hd} className={`ed-handle ${hd}`} data-bounds={hd} aria-label={`Bounds corner ${hd}`} />)}
     </div>)}
-    {direct && one?.kind === 'sites' && siteHandles(selFrame, one).map(hd => <i key={hd.id} className={`ed-handle ed-handle--site is-${hd.id}`} data-site={hd.id} aria-label={SITE_LABEL[hd.id] ?? 'Line end'}
+    {/* a bound layer moves with its binding: handles on its saved values would edit what the canvas doesn't show */}
+    {direct && one?.kind === 'sites' && !boundLayer(selFrame.card, one.id) && siteHandles(selFrame, one).map(hd => <i key={hd.id} className={`ed-handle ed-handle--site is-${hd.id}`} data-site={hd.id} aria-label={SITE_LABEL[hd.id] ?? 'Line end'}
       style={at(selFrame, hd.x, hd.y)} />)}
     {direct && isRaster(one) && <div className="ed-sel ed-sel--bounds" data-window-box={one.id} style={box(selFrame, windowBox(selFrame, one.spec))} />}
     {direct && one?.kind === 'spec' && specHandles(selFrame, one).map(hd => <i key={hd.id} className={`ed-handle ed-handle--site ed-handle--spec is-${hd.id}`} data-spec={hd.id} aria-label={specHandleLabel(hd.id)}
@@ -125,11 +127,23 @@ function SelectionTools({ s, phone, landscape }: { s: Selection; phone: boolean;
   return <QuickBar key={one.id} f={selFrame} l={one} phone={phone} landscape={landscape} vp={vpSize} box={[x0 * cam.z + cam.x, y0 * cam.z + cam.y, x1 * cam.z + cam.x, y1 * cam.z + cam.y]} />
 }
 
+const noop = () => () => {}
+/**
+ * A bound layer (E4) moves as its frame draws: while one is selected or under the pointer, the overlay draws again each
+ * time that frame does, so its box and quick bar stay on the dots (`drawn.ts`). Otherwise it subscribes to nothing.
+ */
+function useFollowDrawn(doc: EditorDoc, s: Selection, hover: Hover | undefined) {
+  const hf = hover?.frame && hover.layer ? frameById(doc, hover.frame) : undefined
+  const id = s.selFrame && s.pickedLayers.some(l => boundLayer(s.selFrame!.card, l.id)) ? s.selFrame.id : hf && boundLayer(hf.card, hover!.layer) ? hf.id : undefined
+  useSyncExternalStore(id ? subscribeDrawn : noop, () => (id ? drawnVersion(id) : 0))
+}
+
 export function CanvasOverlay({ phone, landscape, hover, draft, marq, snaps }: { phone: boolean; landscape: boolean; hover: Hover | undefined
   draft: [number, number, number, number] | undefined; marq: Box | undefined; snaps: { guides: Guide[]; gaps: Gap[] } | undefined }) {
   const doc = useEditor(x => x.h.present), tool = useEditor(x => x.tool), sel = useEditor(x => x.sel)
   const typing = useEditor(x => x.typing)
   const s = selectionOf(doc, sel, tool, typing)
+  useFollowDrawn(doc, s, hover)
   const typingFrame = typing ? frameById(doc, typing.frame) : undefined, typingLayer = typingFrame?.card.layers.find(l => l.id === typing?.layer)
   return (
     <div className="ed-overlay">

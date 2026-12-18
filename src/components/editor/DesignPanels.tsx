@@ -25,6 +25,7 @@ import { Num, Pick, Section, Seg, Slider, Text } from './ui'
 import { DistributeXIcon, DistributeYIcon, DownIcon, UpIcon } from '../icons'
 import { forPlatform } from '../../site/keys'
 import { isParamKey } from '../studio/params'
+import { driverOf } from './bindings'
 
 const GRIDS = { 'tile 144×144': SHARE_GRIDS.square, 'wide 216×108': SHARE_GRIDS.wide, 'tall 108×162': SHARE_GRIDS.tall, 'card 80×74': { ...CARD, pitch: 4 } } as const
 type GridName = keyof typeof GRIDS
@@ -162,7 +163,9 @@ function DataSection({ c }: { c: StudioCard }) {
   const keys = [...new Set([...c.bindings.map(b => b.key), ...Object.keys(c.data), ...compiledOf(c).keys])].filter(k => !isParamKey(k))
   if (!keys.length) return null
   return <Section title="DATA" aside="what the card shows">
-    {keys.map(k => { const b = c.bindings.find(x => x.key === k), v = c.data[k] ?? 0, lo = b?.min ?? Math.min(0, v), hi = b?.max ?? Math.max(1, v)
+    {keys.map(k => { const b = c.bindings.find(x => x.key === k), v = c.data[k] ?? 0, lo = b?.min ?? Math.min(0, v), hi = b?.max ?? Math.max(1, v), src = driverOf(c, k)
+      // a key a source drives (BINDINGS in ANIMATE) shows as driven: its saved value draws nothing
+      if (src) return <Slider key={k} label={k} hint="driven" value={v} min={lo} max={hi} step={b?.step ?? .01} disabled onChange={() => {}} fmt={() => src} />
       return <Slider key={k} label={k} value={v} min={lo} max={hi} step={b?.step ?? .01} onChange={x => card(y => ({ ...y, data: { ...y.data, [k]: x } }), `data:${k}`)} fmt={x => (Math.abs(x) >= 10 ? x.toFixed(0) : x.toFixed(2))} /> })}
   </Section>
 }
