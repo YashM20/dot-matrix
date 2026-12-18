@@ -67,8 +67,13 @@ export async function phoneProto() {
     const [lamp, pulse] = await h.frameIds()
 
     // the v3 LFO (no wave saved) animates its frame after the migration
-    const p0 = await h.lit(pulse); await sleep(500); const p1 = await h.lit(pulse)
-    check('phone proto: the v3 LFO binding drives its frame (two draws 0.5 s apart differ)', p0.n >= 0 && p0.sig !== p1.sig, JSON.stringify({ p0, p1 }))
+    // the pulse is one value over the whole card, so its quantized dots show only a few looks over the 2 s sine, and two
+    // reads 0.5 s apart can land on one look either side of a peak or trough: read across a whole period instead, and
+    // count the canvas draws (#837)
+    const d0 = await p.js<number>(`window.__editor?.drawn ?? 0`), looks = new Set<number>(), reads: number[] = []
+    for (let i = 0; i < 7; i++) { const r = await h.lit(pulse); if (r.n >= 0) looks.add(r.sig); reads.push(r.n); await sleep(350) }
+    const draws = (await p.js<number>(`window.__editor?.drawn ?? 0`)) - d0
+    check('phone proto: the v3 LFO binding drives its frame (it draws on and changes look across one 2 s period)', looks.size >= 2 && draws >= 10, JSON.stringify({ looks: looks.size, reads, draws }))
 
     // ── PROTOTYPE from the ANIMATE sheet: the sheet steps down so the frames are there to tap
     await tapEl('.ed-dock .ed-tool[aria-label^="Inspector"]'); await sleep(500)

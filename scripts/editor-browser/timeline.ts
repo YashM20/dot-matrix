@@ -42,7 +42,9 @@ export async function desktopTimeline() {
     const [id] = await h.frameIds()
     // select the frame, then its ring layer (LAYERS), then ANIMATE; fit the view above the strip
     await p.js(`document.querySelector('[data-frame-label=${q(id)}]').click()`); await sleep(300)
-    await p.js(`[...document.querySelectorAll('.ed-row--layer .ed-row-name')].find(b => b.textContent.includes('ring'))?.click()`); await sleep(300)
+    // the frame's layer list opens with its twist (selecting the frame alone keeps it shut)
+    await p.js(`document.querySelector('.ed-left .ed-tree-frame.within .ed-twist[aria-expanded="false"]')?.click()`); await sleep(300)
+    await p.js(`[...document.querySelectorAll('.ed-left .ed-tree-frame.within .ed-row--layer .ed-row-name')].find(b => b.textContent.includes('ring'))?.click()`); await sleep(300)
     const picked = await p.js<string | undefined>(`window.__editor?.layer`)
     check('timeline: the ring layer is selected from LAYERS', picked === 'ring', String(picked))
     await h.clickText('.ed-right [role=tab]', 'ANIMATE'); await sleep(600)
