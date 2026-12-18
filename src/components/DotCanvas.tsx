@@ -10,6 +10,7 @@ import { DataSprings, duration as motionDuration, ease, maskByName, revealBuffer
 import { renderSVG } from '../engine/renderer/svgRenderer'
 import { svgHtml } from '../lib/trusted'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
+import { countVisible, gpuCache, gpuLayers, pickMode, type RenderMode } from './renderMode'
 import type { GPUPass } from '../engine/renderer/webgl/passes'
 import { dotGL, loadDotGL, subscribeDotGL } from './glLoader'
 import type { MigrateOptions, Migration } from '../engine/migrate'
@@ -37,8 +38,7 @@ import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasH
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
 shapeExt.glLoad = () => import('../engine/squares/gl').then(m => { shapeExt.gl = m.glJoin })
 
-/** `webgl` (P5): the canvas surface drawn through the shared WebGL2 context; picked for cards with GPU layers when WebGL2 works. */
-export type RenderMode = 'svg' | 'canvas' | 'webgl'
+export type { RenderMode }
 export interface DotCanvasProps {
   field?: Field
   layers?: (ctx: WidgetContext) => Layer[]
@@ -111,7 +111,6 @@ export interface DotCanvasProps {
   /** Called once the card has drawn (`text` set on live frames so `DotWidget` skips a second `layers()` pass). */
   onDraw?: (text?: (string | undefined)[]) => void
 }
-const CANVAS_THRESHOLD = 2000
 /** A static card with more visible dots than this takes its entrance frames from the sample worker (#794). */
 const WORKER_ENTER_DOTS = 4000
 const CHANGE_MS = 360
@@ -140,15 +139,6 @@ function sameFrame(a: DotInstance[], b: DotInstance[]): boolean {
     if (p.x !== q.x || p.y !== q.y || p.r !== q.r || p.opacity !== q.opacity || p.color !== q.color) return false
   }
   return true
-}
-
-const gpuCache = new WeakMap<object, boolean>()
-/** Does the card's first frame carry GPU passes? (A throwing frame: no.) Cached per layers function so opening a card from a board skips re-running `layers(t = 0)` (#765). */
-function gpuLayers(layers: (ctx: WidgetContext) => Layer[], data: Record<string, number>, grid: WidgetContext['grid']): boolean {
-  let has = false
-  try { has = hasGPULayers(layers({ t: 0, frame: 0, data, grid, pure: true })) } catch { /* throwing frame: no GPU passes */ }
-  gpuCache.set(layers, has)
-  return has
 }
 
 /** Short-lived animation drawn over the sampled frame: the entrance, a change dissolve from the previous frame, or the exit (held blank at the end). */
@@ -348,14 +338,14 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     return () => { current = false }
   }, [migrateKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visible = useMemo(() => { let n = 0; for (const d of view) if (d.opacity > 0 && d.r > 0) n++; return n }, [view])
+  const visible = useMemo(() => countVisible(view), [view])
   // transients animate on canvas; a sparse card hands back to SVG when they finish
   // WebGL2 (P5): forced, or picked for a card whose layers carry GPU passes (`gpuIR` / `gpuValues`); it draws on the canvas surface
   // (`gpuWanted` above) when this browser can draw them; `gl` is the loaded renderer
   // a GPU timed too slow for the card's frame budget (engine/renderer/webgl/budget.ts, #626) draws it on the CPU instead
   const gpuCard = gpuWanted && !!gl && gl.webglReady() && !gl.gpuSlow()
   const webgl = forcedGL || gpuCard, gpuFade = useRef(1)
-  const mode: RenderMode = renderer && !forcedGL ? renderer : (webgl || animated || live || transient || visible > CANVAS_THRESHOLD ? 'canvas' : 'svg')
+  const mode = pickMode(renderer, { webgl, animated, live, transient: !!transient, visible })
   const markup = useMemo(() => mode === 'svg' ? renderSVG(view, width, height) : '', [mode, view, width, height])
   // wrapped per markup string: a TrustedHTML is an object, and React sets innerHTML again (a new <svg>) for a new one
   const svg = useMemo(() => markup && svgHtml(markup), [markup])
