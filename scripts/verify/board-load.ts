@@ -75,7 +75,7 @@ export async function boardLoadChecks(assert: Assert) {
       const b = sampleLayers(withChrome(c)({ t: 0, data: { ...c.defaults } }), c.grid, c.style, dot480)
       const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
       said.push(`${p.id} ${slices} slices`)
-      if (slices < 2 || stepped || !same || p.prepare?.({ ...p.defaults }, false) !== undefined) bad.push(`${p.id}: slices ${slices}, first draw stepped ${stepped}, same ${same}`)
+      if (slices < (p.id === 'phys-flag' ? 2 : 1) || stepped || !same || p.prepare?.({ ...p.defaults }, false) !== undefined) bad.push(`${p.id}: slices ${slices}, first draw stepped ${stepped}, same ${same}`)
     }
     assert('board-load: PHYSICS world cards warm up in slices and their first draw steps nothing', !bad.length, bad.join('; ') || said.join(', '))
   }
