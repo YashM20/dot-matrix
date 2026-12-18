@@ -198,6 +198,8 @@ export const groups: Group[] = [
   { name: 'card-prefetch', run: async a => (await import('./card-prefetch')).cardPrefetchChecks(a) },
   // ALL's paging (#691): whole-row pages, a filter change starts at page one, a page count from history is in range
   { name: 'paging', run: async a => (await import('./paging')).pagingChecks(a) },
+  // ALL's off-screen slots (#707): the skip rule and its slot size stay in step with CardRow.css
+  { name: 'all-rows', run: async a => (await import('./all-rows')).allRowsChecks(a) },
   // ALL's order of the day (#689): the same all day, new the next, every card once, a strong and mixed first page
   { name: 'daily-order', run: async a => (await import('./daily-order')).dailyOrderChecks(a) },
   // DOT STATES (#358) one hover, press and focus grammar for dot controls: every control rings on focus
