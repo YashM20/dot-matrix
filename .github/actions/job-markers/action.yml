@@ -1,6 +1,7 @@
 # Looks up every gated job's pass marker at once (#787, scripts/ci/job-markers.ts), before any of them starts.
 # - mode skip (the preflight job): `force` says whether the run may skip at all (only a PR without the `no-skip` label),
-#   and `hits` names the jobs ci.yml skips without a runner.
+#   and `hits` names the jobs ci.yml skips without a runner. `audit` names the one found marker this run re-runs anyway
+#   to prove the skip (verify hits, #825).
 # - mode record (a push to main that skipped, #562): one output per marker to copy from the merged PR to main.
 # The key takes the exact Node version. setup-node picks the newest 22 in the runner's tool cache, so this runs that
 # same binary straight from there, with no setup. If it isn't there, the runner's own node makes keys that match
@@ -29,6 +30,12 @@ outputs:
   hits:
     description: "The jobs to skip, each between commas (',static,verify,'); empty when every job starts"
     value: ${{ steps.markers.outputs.hits }}
+  audit:
+    description: "The marker ids to re-run despite their marker to prove the skip (',build,', scripts/ci/verify-hits.ts)"
+    value: ${{ steps.markers.outputs.audit }}
+  verify-parts:
+    description: "The verify parts to start, as JSON ('[2]' when one part is re-run); empty means all three"
+    value: ${{ steps.markers.outputs.verify-parts }}
   static:
     value: ${{ steps.markers.outputs.static }}
     description: The marker to record for this job, if any (and so on below)

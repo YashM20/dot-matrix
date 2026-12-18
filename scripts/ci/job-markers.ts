@@ -5,7 +5,9 @@
  *
  *   node scripts/ci/job-markers.ts --skip     `force=false` on a PR without the `no-skip` label; then
  *                                             `hits=,static,verify,…,` names the jobs ci.yml skips. The verify parts
- *                                             are one job here, so all three markers must exist.
+ *                                             are one job here, so all three markers must exist. One found marker
+ *                                             is left out of `hits` and re-run (`audit=,build,`, `verify-parts=[2]`
+ *                                             for a verify part), to prove the skip (scripts/ci/verify-hits.ts, #825).
  *   node scripts/ci/job-markers.ts --record   on a push to main that skips because its PR passed the same tree (#562):
  *                                             `<id>=<key>` for each marker the PR's runs saved and main lacks. A full
  *                                             run on main would have saved the same keys, and other PRs read only main's.
@@ -15,6 +17,7 @@
  */
 import { appendFileSync } from 'node:fs'
 import { currentSetting, hashInputs, JOB_IDS, jobOf, JOBS, trackedEntries, type JobId } from './job-key.ts'
+import { audit } from './verify-hits.ts'
 
 /** Build env only ci.yml's build job sets: in its key and no other (job-key-check.ts holds this to ci.yml). */
 export const BUILD_ENV = ['SITE_URL']
@@ -72,10 +75,13 @@ async function skip() {
   if (typeof keys === 'string') return say(`### Pass markers\n\nNo keys (${keys}), so every job starts.`)
   const found = await lookups, where = new Map<string, string>()
   refs.forEach((ref, i) => found[i].forEach(key => { if (!where.has(key)) where.set(key, ref) }))
-  const hits = skippable(keys, new Set(where.keys()))
+  const { skip: hits, audit: ids, parts } = audit(skippable(keys, new Set(where.keys())), Number(env('GITHUB_RUN_NUMBER')))
   out(`hits=,${hits.join(',')},`)
-  say(['### Pass markers', '', 'A skipped job passed every step before on the same inputs (docs/DEPLOY.md › CI). To run it anyway, add the `no-skip` label and re-run all jobs.', '', '| Marker | Job | Saved by |', '|---|---|---|',
-    ...[...keys].map(([id, key]) => `| \`${key}\` | ${hits.includes(jobOf(id)) ? '⏭ skipped' : '▶ starts'} | ${where.get(key) ?? 'not found'} |`)].join('\n'))
+  out(`audit=,${ids.join(',')},`)
+  out(`verify-parts=${JSON.stringify(parts)}`)
+  const state = (id: JobId) => ids.includes(id) ? '🔍 re-runs to prove the skip' : hits.includes(jobOf(id)) ? '⏭ skipped' : ids.some(a => jobOf(a) === jobOf(id)) ? '⏭ skipped, no runner' : '▶ starts'
+  say(['### Pass markers', '', 'A skipped job passed every step before on the same inputs (docs/DEPLOY.md › CI). To run it anyway, add the `no-skip` label and re-run all jobs. Each run re-runs one found marker anyway, to prove the skip (verify hits, #825).', '', '| Marker | Job | Saved by |', '|---|---|---|',
+    ...[...keys].map(([id, key]) => `| \`${key}\` | ${state(id)} | ${where.get(key) ?? 'not found'} |`)].join('\n'))
 }
 
 async function record() {

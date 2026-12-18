@@ -47,6 +47,8 @@ jobs:
       force: ${{ steps.markers.outputs.force }}
       force_reason: ${{ steps.markers.outputs.force-reason }}
       hits: ${{ steps.markers.outputs.hits }}
+      audit: ${{ steps.markers.outputs.audit }}
+      verify_parts: ${{ steps.markers.outputs.verify-parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,6 +72,9 @@ jobs:
       # `hits` names the jobs whose markers all exist, e.g. `,static,verify,`: their `if` below skips them without a
       # runner, and the gate counts them as passed. A miss or a failed lookup leaves the name out, and the job then
       # starts and looks up its own marker.
+      # Verify hits (#825, scripts/ci/verify-hits.ts): one found marker per run is left out of `hits` and named in
+      # `audit` (`,build,` or `,verify-2,`); its job starts and runs in full despite the marker, which proves the skip.
+      # The pick moves on by run number. An audited verify part starts alone (`verify_parts`), the others stay skipped.
       - name: Pass markers of every job
         id: markers
         continue-on-error: true
@@ -146,6 +151,7 @@ jobs:
           job: static
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
+          audit: ${{ needs.preflight.outputs.audit }}
 
       # `pnpm check:code`: typecheck (tsrs and its guard), oxlint, file size (warn > 500 lines, fail > 800, #76), headers
       # and URLs on the source pages and the analytics checks, read from package.json so the two can't drift apart. With
@@ -171,7 +177,9 @@ jobs:
 
       - name: Marker found but the job failed
         if: failure() && steps.pass.outputs.found == 'true'
-        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+        env:
+          WHY: ${{ steps.pass.outputs.failed }}
+        run: echo "::error::$WHY"
 
   # The headless acceptance harness (scripts/verify.ts), the slowest part of `pnpm check`, in three parts on three runners.
   # `--shard k/3` splits its groups (scripts/verify/groups.ts) by their cost so each group runs in exactly one part, and
@@ -185,7 +193,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        # all three, unless this run re-runs one part's marker to prove the skip (verify hits): then only that part
+        part: ${{ fromJSON(needs.preflight.outputs.verify_parts || '[1, 2, 3]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -204,18 +213,20 @@ jobs:
           job: verify-${{ matrix.part }}
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
+          audit: ${{ needs.preflight.outputs.audit }}
 
       # On a PR, --base skips the groups none of its changed files can reach (scripts/verify/select.ts, #561): each
       # skip prints a line saying why, and a shared file (package.json, the lockfile, this workflow) runs them all.
       # The nightly run, dispatches and main pushes that run CI pass no --base and run every group. A main push skips
       # CI on a tree a PR run passed (#562), so a PR run records its tree only when every part ran every group: the
-      # step after this one runs only then, and the gate checks it before it writes the record.
+      # step after this one runs only then, and the gate checks it before it writes the record. A part re-run to prove
+      # its marker (verify hits) passes no --base: the marker was saved by a run of every group.
       - name: Verify
         id: verify
         if: steps.pass.outputs.hit != 'true'
         timeout-minutes: 3
         env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+          BASE: ${{ github.event_name == 'pull_request' && steps.pass.outputs.audited != 'true' && 'HEAD^1' || '' }}
         run: pnpm verify --shard ${{ matrix.part }}/3 ${BASE:+--base "$BASE"}
 
       # the gate reads this step's result: success means this part skipped no group (verify wrote skipped=0), or its
@@ -234,7 +245,9 @@ jobs:
 
       - name: Marker found but the job failed
         if: failure() && steps.pass.outputs.found == 'true'
-        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+        env:
+          WHY: ${{ steps.pass.outputs.failed }}
+        run: echo "::error::$WHY"
 
   # Card state (#565, scripts/verify/card-state.ts): every card that animates or takes input runs its live frames twice
   # in two child processes, once with describe(), an export, X-ray and the GPU probe in between, and the frames must
@@ -259,6 +272,7 @@ jobs:
           job: card-state
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
+          audit: ${{ needs.preflight.outputs.audit }}
 
       - name: Card state
         if: steps.pass.outputs.hit != 'true'
@@ -275,7 +289,9 @@ jobs:
 
       - name: Marker found but the job failed
         if: failure() && steps.pass.outputs.found == 'true'
-        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+        env:
+          WHY: ${{ steps.pass.outputs.failed }}
+        run: echo "::error::$WHY"
 
   # the live-card frame budget (#522, scripts/frame-gate.ts): every animated CPU card, median of 12 s of frames read in
   # reference ms (raw ÷ the runner factor from the heavy cards' baselines). Fails past the budget × 1.25 after two
@@ -298,9 +314,11 @@ jobs:
           job: frames
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
+          audit: ${{ needs.preflight.outputs.audit }}
 
       # A marker hit counts as a pass here too: the code is the same as on the run that passed, and runner speed,
-      # which does vary, is not something the PR changed. Main and the nightly run time every card again.
+      # which does vary, is not something the PR changed. Main and the nightly run time every card again, and a PR run
+      # can pick this job for verify hits (#825) like any other.
       - name: Frame gate
         if: steps.pass.outputs.hit != 'true'
         env:
@@ -326,7 +344,9 @@ jobs:
 
       - name: Marker found but the job failed
         if: failure() && steps.pass.outputs.found == 'true'
-        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+        env:
+          WHY: ${{ steps.pass.outputs.failed }}
+        run: echo "::error::$WHY"
 
   build:
     name: build + site checks
@@ -351,6 +371,7 @@ jobs:
           job: build
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
+          audit: ${{ needs.preflight.outputs.audit }}
 
       # The built dist/ by input hash (#560): scripts/ci/dist-key.ts hashes every tracked file except the paths that
       # can't reach the build (its DENY list, which scripts/ci/dist-key-check.ts proves in the prose job), plus the
@@ -522,7 +543,9 @@ jobs:
 
       - name: Marker found but the job failed
         if: failure() && steps.pass.outputs.found == 'true'
-        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+        env:
+          WHY: ${{ steps.pass.outputs.failed }}
+        run: echo "::error::$WHY"
 
   # The MCP package has its own lockfile and imports site code (#193). React Doctor rides along as a report: it had
   # its own runner until #544, and a runner start plus setup cost more than the scan.
@@ -550,6 +573,7 @@ jobs:
           job: mcp
           force: ${{ needs.preflight.outputs.force }}
           force-reason: ${{ needs.preflight.outputs.force_reason }}
+          audit: ${{ needs.preflight.outputs.audit }}
 
       - name: Typecheck
         if: steps.pass.outputs.hit != 'true'
@@ -583,7 +607,9 @@ jobs:
 
       - name: Marker found but the job failed
         if: failure() && steps.pass.outputs.found == 'true'
-        run: echo "::error::these inputs passed before (${{ steps.pass.outputs.key }}) and failed now; a flaky check, or an input scripts/ci/job-key.ts misses"
+        env:
+          WHY: ${{ steps.pass.outputs.failed }}
+        run: echo "::error::$WHY"
 
   # Report-only: the board tables (mount, viewport frame, SVG bytes) beside the frame gate above, which gates the
   # live-card budget. It runs on PRs too (#522), so a card PR shows its board's frame before it merges.
@@ -700,6 +726,8 @@ jobs:
       # runs CI in full. Every verify part's "Every group ran" step must show success in this attempt's newest jobs;
       # a missing step, a skipped one or an API error records nothing (fail open toward running CI on main). Parts
       # preflight skipped on their markers ran every group before on the same inputs: a marker is saved only then.
+      # A part re-run to prove its marker (verify hits) runs every group, and the parts left out of the matrix then had
+      # their markers too.
       # The tree is the checked out merge commit's, the same one preflight and the jobs ran on.
       - name: Verify ran every group
         id: full

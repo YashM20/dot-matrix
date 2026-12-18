@@ -52,6 +52,11 @@ passes('every job passed', PR, [pre(), ...rest()])
 passes('jobs start after preflight and finish in turn', PR, [job('check tree', null)], [pre()], [pre(), ...rest({ 'frame budget': null })], [pre(), ...rest()])
 passes('every job skipped on its marker, prose still running at first', PR, [pre(ALL), ...rest({ ...skipped, 'prose checks': null })], [pre(ALL), ...rest(skipped)])
 passes('some jobs skipped on their markers, verify ran', PR, [pre('Passed before: ,static,frames,'), ...rest({ 'typecheck + lint': 'skipped', 'frame budget': 'skipped' })])
+// verify hits (#825): one verify part re-runs despite its marker, the matrix holds only that part, the rest skip
+const lone = { ...skipped, 'verify (1/3)': undefined, 'verify (2/3)': 'success', 'verify (3/3)': undefined }
+passes('verify hits: one verify part re-ran on its own, the other jobs skipped on their markers', PR, [pre('Passed before: ,static,card-state,frames,build,mcp,'), ...rest(lone)])
+fails('verify hits: the one verify part re-run failed', PR, [pre('Passed before: ,static,card-state,frames,build,mcp,'), ...rest({ ...lone, 'verify (2/3)': 'failure' })])
+fails('verify hits: the audited job failed while the others skipped', PR, [pre('Passed before: ,static,verify,card-state,frames,mcp,'), ...rest({ ...skipped, 'build + site checks': 'failure' })])
 passes('a failed API read in between', PR, 'fails', [job('check tree', null)], 'fails', [pre()], 'fails', [pre(), ...rest()])
 passes('main: the PR passed the same tree', 'push', [pre(TREE), ...rest(skipped)])
 passes('main, the nightly run and a dispatch with every job green', 'schedule', [pre(), ...rest()])

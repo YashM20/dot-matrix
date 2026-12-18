@@ -141,6 +141,10 @@ Pushes to `main`, the nightly run and dispatches never skip on a marker: they ru
 
 `scripts/ci/job-key-check.ts`, in the prose checks job, proves that a change to any input changes the key, that no job reads a path its own key leaves out, and that `ci.yml` skips each job on its own marker. A job that finds its marker, runs anyway and fails says so in an error line: the same inputs passed before, so a check is flaky or the key misses an input. The frame budget counts a marker hit as a pass: the code is the same, and runner speed is not something a PR changes.
 
+**Verify hits (#825).** The key check proves the key from what each job imports. Verify hits proves it by behaviour: every PR run that would skip jobs re-runs one of the markers it found anyway (`scripts/ci/verify-hits.ts`). The pick starts one marker further on each run number, so eight runs that skip everything audit all eight markers once, and a re-run of the same run picks the same one. It picks only from markers that were found. A verify part re-runs alone, with every group (no `--base`), and the other two parts stay skipped. The job's summary says it re-ran despite its marker. If it fails, `check + build` goes red and the job's error line names the job and the marker: either a check is flaky or the key misses a file the job reads. The cost is one job per PR run that skips anything, so a docs-only PR now waits for that job too.
+
+Timing checks may reuse a pass from another runner. The frame budget and verify's `timing: true` groups measure the runner as much as the code, and a PR doesn't change the runner, so a skip on the same inputs is as honest for them as for any check. They stay in the pick like every job, and the nightly run on `main` runs them in full every day. An audited timing job that fails says a slow runner can do that too: re-run the job to tell.
+
 ## Vercel project settings
 - **Framework:** Vite.
 - **Build command:** `pnpm mcp:bundle && pnpm build` (from `vercel.json`). `pnpm mcp:bundle` builds the hosted MCP server's bundle for `api/mcp.ts` (`docs/MCP-APP.md` › Hosted endpoint).
