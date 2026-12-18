@@ -354,7 +354,7 @@ Findings at a glance:
 
 ### B1. Card lifecycle (DotCanvas, DotWidget)
 
-`src/components/DotCanvas.tsx:173`, `src/components/DotWidget.tsx:102`. Implicit: `ready` (entrance delay), `onScreen` (IntersectionObserver), `engaged` and `live` (derived), `transient`, `mode` (renderer), `gpuCard` (memo), and the live effect's clock subscription and remote sampler.
+`src/components/DotCanvas.tsx:173`, `src/components/DotWidget.tsx:102`. Implicit: `ready` (entrance delay), `onScreen` (IntersectionObserver), `engaged` and `live` (derived), `transient`, `mode` (renderer, `renderMode.ts`), `gpuCard` (memo), and the live effect's clock subscription and remote sampler (`useLiveFrames.ts`).
 
 **States**
 - **waiting**: `enter` was set and its delay has not passed (`ready` false, `:193`). Nothing is sampled. Invariant: no clock subscription, no worker request.
@@ -419,7 +419,7 @@ bfcache: the page goes hidden on `pagehide` and visible on `pageshow`, so the cl
 
 ### B3. Transitions (enter, change, burst, spring, migrate, exit)
 
-`src/components/DotCanvas.tsx:164` (`Transient`), started in layout effects (`:220` to `:298`), advanced and ended by `applyTransient` (`:350`). Explicit: `transientRef.current.kind` plus `t0`, mirrored in the `transient` state that keeps the canvas mounted.
+`src/components/transients.ts` (`Transient`), started in layout effects (`src/components/useTransients.ts`), advanced and ended by `stepTransient` (`transients.ts`, DotCanvas's `applyTransient`). Explicit: `transientRef.current.kind` plus `t0`, mirrored in the `transient` state that keeps the canvas mounted.
 
 **States:** none, `enter`, `change`, `exit`, `burst`, `spring`, `migrate` (forward or back). Invariants: at most one runs; `t0` is the clock time of its first frame; `exit` never ends on its own (the blank frame holds until unmount or the exit is cleared); forward `migrate` holds on the target.
 
