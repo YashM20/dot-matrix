@@ -79,7 +79,7 @@ function centreAt(lam: number, total: number): [number, number] {
   return [rx, ry]
 }
 /** The fish's pose at life phase λ (pure; the card and the tap read it). */
-export function turingPose(t: Turing, lam: number): Pose {
+export function turingPose(t: Pick<Turing, 'spec'>, lam: number): Pose {
   const [lx, ly] = growth(t.spec, lam), px = ADULT_PX * lx, py = ADULT_PX * ly, total = SKIN_NX * px * 1.3
   const [cx, cy] = centreAt(lam, total), sec = lam * t.spec.period
   const [bx] = centreAt(Math.max(0, lam - .002), total), speed = Math.abs(cx - bx) / (.002 * t.spec.period)
@@ -147,7 +147,6 @@ export function createTuring(spec: TuringSpec, prebaked?: TuringPrebaked): Turin
   const skin = prebaked?.skin ?? createSkin(nx, ny, (i, j) => onBody((i + .5) / nx, -1 + 2 * (j + .5) / ny))
   const dt = 1 / TURING_RATE, len = Math.round(spec.period / dt), shift = Math.round(spec.lifeAt * len), T = spec.units / len
   const egg = prebaked?.egg ?? new Float32Array(size)
-  const t: Turing = { world: undefined as unknown as World, spec, skin, layout: { n, U, V, G, size }, len, shift, egg }
 
   // the egg: three seeded spots relaxed on the hatchling's body
   let baked = !!prebaked
@@ -177,7 +176,7 @@ export function createTuring(spec: TuringSpec, prebaked?: TuringPrebaked): Turin
     // a tap on the body (or a kick, at its middle) scratches the skin there clean; the spots around regrow into it
     const press = pressStep(s, G, inp.pointers[0], dt)
     if (press === PRESS_TAP || inp.kick) {
-      const p = turingPose(t, m / len), [x, y] = press === PRESS_TAP ? pressAt(s, G) : [p.headX - .45 * SKIN_NX * p.px, p.midY]
+      const p = turingPose({ spec }, m / len), [x, y] = press === PRESS_TAP ? pressAt(s, G) : [p.headX - .45 * SKIN_NX * p.px, p.midY]
       const [bx, by] = toBody(p, x, y)
       if (onBody(bx, by)) skinErase(skin, s, U, V, bx * nx, ((by + 1) / 2) * ny, SCRATCH_R / (SKIN_CELL * growth(spec, m / len)[0]))
     }
@@ -185,12 +184,12 @@ export function createTuring(spec: TuringSpec, prebaked?: TuringPrebaked): Turin
   }
 
   const blend = seamBlend({ size, discrete: pressDiscrete(G) })
-  t.world = createWorld({
+  const world = createWorld({
     size, dt, lead: 0, period: spec.period, gravity: [0, 0],
     every: 144, maxCheckpoints: 48, maxSteps: len + 144, idle: 5, heal: 2.5, maxLiveSteps: 4,
     init, step, blend,
   })
-  return t
+  return { world, spec, skin, layout: { n, U, V, G, size }, len, shift, egg }
 }
 
 /** Pointer map for a card: the world's units are card cells. */

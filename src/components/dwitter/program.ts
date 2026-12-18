@@ -32,7 +32,8 @@ function probeWatchdog(): number | undefined {
   const ms = TEST_HOOKS ? (globalThis as { __dotIrWatchdogMs?: unknown }).__dotIrWatchdogMs : undefined
   return typeof ms === 'number' && ms >= 1 && ms <= 1000 ? ms : undefined
 }
-if (TEST_HOOKS && typeof window !== 'undefined') (window as unknown as { __irSandbox?: unknown }).__irSandbox = userRemote.stats
+declare global { interface Window { __irSandbox?: typeof userRemote.stats } }
+if (TEST_HOOKS && typeof window !== 'undefined') window.__irSandbox = userRemote.stats
 
 /**
  * The remix graph's thumbnail guard with the programs in the sandbox worker. `graphLayers` (gallery.ts) hands each

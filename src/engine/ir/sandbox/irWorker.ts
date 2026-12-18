@@ -6,6 +6,7 @@
  */
 import { checkBatch, evaluateBatch, pointStore, type ItemResult, type WorkerReply } from './protocol'
 
+// cast: this file runs as a dedicated worker, but with the DOM lib loaded too the checker types `self` as Window
 const scope = self as unknown as DedicatedWorkerGlobalScope
 const store = pointStore()
 /** Steps each source has run in this worker: past `IR_WARM_STEPS` its closures are warm, and it gets the plain frame budget. */

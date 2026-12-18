@@ -337,8 +337,9 @@ export class DotGL {
       instances += m
     }
     if (joined.length) {
-      // the hook reads gl / program / loc off this DotGL, and gets the frame's uniforms setter and palette
-      if (!shapeExt.gl!.draw(this as unknown as GLJoinApi, joined, (p, a) => common(p as Prog, a), palette)) { gl.disable(gl.SCISSOR_TEST); return false }
+      // the hook gets gl / program / loc of this DotGL, the frame's uniforms setter and the palette
+      const api: GLJoinApi = { gl, program: (key, vs, fs) => this.program(key, vs, fs), loc: (p, name) => this.loc(p as Prog, name) }
+      if (!shapeExt.gl!.draw(api, joined, (p, a) => common(p as Prog, a), palette)) { gl.disable(gl.SCISSOR_TEST); return false }
       instances += joined.length
     }
     gl.bindVertexArray(null)

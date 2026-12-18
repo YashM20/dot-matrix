@@ -7,7 +7,7 @@ import {
   OP_ABS, OP_ADD, OP_ATAN, OP_BCAST, OP_CALL_DYN, OP_CLAMP, OP_COND, OP_COPY, OP_COS, OP_DIV, OP_EQ, OP_EXP, OP_FLOOR, OP_FRACT,
   OP_GE, OP_GT, OP_HASH, OP_LE, OP_LEN, OP_LOOP_END, OP_LOOP_INIT, OP_LT, OP_MAX, OP_MIN, OP_MIX, OP_MOD, OP_MUL, OP_NE, OP_NEG,
   OP_POW, OP_SDBOX, OP_SDCIRCLE, OP_SDRING, OP_SIGN, OP_SIN, OP_SMOOTH, OP_SPOW, OP_SQRT, OP_STEP, OP_SUB,
-  INV24, fix, fmix, hashScalar, runScalarOps, scalarOp, type DynCall, type VecProgram,
+  INV24, fix, fmix, hashScalar, runScalarOps, scalarOp, type VecProgram,
 } from './vec'
 
 /** Shared vector register scratch (grown as needed, never reallocated per frame; re-entrancy depth-guarded). */
@@ -22,7 +22,7 @@ function releaseVec() { vDepth-- }
 
 /** Execute `vecOps` across `len` columns; scalar registers inside loops run 1 op/iter, vector registers run `len` ops. */
 export function runVecOps(prog: VecProgram, S: Float64Array, V: Float64Array, len: number): void {
-  const ops = prog.vecOps, vSlot = prog.vSlot, dynCalls = prog.dynFns as unknown as DynCall[], M = irMath
+  const ops = prog.vecOps, vSlot = prog.vSlot, dynCalls = prog.dynFns, M = irMath
   for (let ip = 0, end = ops.length; ip < end; ip += 6) {
     const op = ops[ip], dst = ops[ip + 1], a = ops[ip + 2], b = ops[ip + 3], c = ops[ip + 4], d = ops[ip + 5]
     if (op === OP_LOOP_INIT) { S[dst] = a; continue }
@@ -272,7 +272,7 @@ export function runVecOps(prog: VecProgram, S: Float64Array, V: Float64Array, le
 
 /** Build a row-vectorized + scalar evaluator for one frame's scalar state `S`. */
 export function makeVecRunner(prog: VecProgram, S: Float64Array) {
-  const dynCalls = prog.dynFns as unknown as DynCall[], raw = prog.raw
+  const dynCalls = prog.dynFns, raw = prog.raw
   const hasFrame = prog.frameOps.length > 0, hasRow = prog.rowOps.length > 0, hasVec = prog.vecOps.length > 0
   const resR = prog.result, resSlot = prog.vSlot[resR], uSlot = prog.vSlot[0]
   let frameDone = !hasFrame, lastV = NaN

@@ -32,6 +32,9 @@ import { Preview, type PlaceMove } from './Preview'
 import '../theme/picker.css'
 import './wall.css'
 
+/** The last download report, for the probes (test builds only). */
+declare global { interface Window { __wallLast?: Record<string, unknown> } }
+
 /** Where the maker opens: a card by id, with the mounted card's own layers and data when it came from its menu. */
 export interface WallStart { id: string; preset?: WidgetPreset; card?: WallCard }
 type Picked = { id: string; preset: WidgetPreset; card: WallCard }
@@ -123,7 +126,7 @@ export function WallpaperMaker({ start, onClose }: { start: WallStart; onClose: 
   const videoOff = !animated || !!thisLoop?.still
   const shownFormat: Format = videoOff ? 'png' : format
 
-  const report = (r: Record<string, unknown>) => { if (TEST_HOOKS) (window as unknown as { __wallLast?: unknown }).__wallLast = r }
+  const report = (r: Record<string, unknown>) => { if (TEST_HOOKS) window.__wallLast = r }
   async function download() {
     if (job) return job.ctl.abort()
     if (!picked || !src || (shownFormat === 'video' && !thisLoop)) return

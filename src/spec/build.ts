@@ -12,7 +12,8 @@ import { latticeGrid } from '../engine/sampler/gridSampler'
 import type { Field, GridConfig, Layer, Tone } from '../engine/types'
 import { layoutFor, type WidgetContext, type WidgetPreset } from '../widgets/types'
 import { decodeSamples, fromBase64 } from './codec'
-import { SpecError, type CardSpec, type JoinLayerSpec, type LayerSpec, type TextLayerSpec, type ToneStopSpec } from './types'
+import { CARRIED_KEYS, pickDefined } from './keys'
+import { SpecError, type CardSpec, type JoinLayerSpec, type Json, type LayerSpec, type TextLayerSpec, type ToneStopSpec } from './types'
 import { validateSpec } from './validate'
 
 /** A preset built from a spec; `spec` keeps what a `WidgetPreset` has no slot for (theme, states, transitions). */
@@ -122,8 +123,9 @@ export function buildLayer(l: LayerSpec, grid: GridConfig, program: ProgramField
       return layer
     })
     case 'generator': return once(() => {
-      const M = layoutFor(layerGrid(grid, l)) as unknown as Record<string, (...args: unknown[]) => Field>
-      return { ...placement(l), field: tag(M[l.name](...(JSON.parse(JSON.stringify(l.params)) as unknown[]))) }
+      // validateSpec checked the params against GENERATOR_PARAMS[l.name]; the checker can't tie a name to its signature
+      const gen = layoutFor(layerGrid(grid, l))[l.name] as (...args: Json[]) => Field
+      return { ...placement(l), field: tag(gen(...(JSON.parse(JSON.stringify(l.params)) as Json[]))) }
     })
   }
 }
@@ -152,6 +154,7 @@ export function specToPreset(input: unknown): SpecPreset {
   if (readsTime(spec)) p.animated = true
   if (spec.controls) p.controls = JSON.parse(JSON.stringify(spec.controls))
   if (spec.springKeys) p.springKeys = [...spec.springKeys]
-  for (const k of ['live', 'clock', 'burst', 'chrome', 'label', 'bleed', 'media'] as const) if (spec[k] !== undefined) (p as unknown as Record<string, unknown>)[k] = spec[k]
+  const carried: Partial<WidgetPreset> = pickDefined(spec, CARRIED_KEYS)
+  Object.assign(p, carried)
   return p
 }

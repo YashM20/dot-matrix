@@ -15,7 +15,7 @@ function part<P extends object>(load: () => Promise<ComponentType<P>>) {
   return {
     start, landed: () => !!landed,
     /** The component itself once it is in, else a lazy one. Pick it once per mount (`useState`): the two are different types. */
-    pick: (): ComponentType<P> => landed ?? (Lazy as unknown as ComponentType<P>),
+    pick: (): ComponentType<P> | typeof Lazy => landed ?? Lazy,
   }
 }
 

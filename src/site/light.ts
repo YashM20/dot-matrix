@@ -207,11 +207,13 @@ export function createLightHub(env: LightEnv): LightHub {
 
 const SESSION_KEY = 'dot480:tilt'
 type PermissionFn = () => Promise<'granted' | 'denied' | 'default' | string>
-interface BrowserBits { win: Window & typeof globalThis; DOE: { requestPermission?: PermissionFn } }
+/** iOS 13+ adds `requestPermission` to the DeviceOrientationEvent constructor; the DOM typings don't have it. */
+type OrientationStatic = typeof DeviceOrientationEvent & { requestPermission?: PermissionFn }
+interface BrowserBits { win: Window & typeof globalThis; DOE: OrientationStatic }
 const browser = (): BrowserBits | null => {
   const w = (globalThis as { window?: Window & typeof globalThis }).window
   if (!w || typeof w.addEventListener !== 'function' || !('DeviceOrientationEvent' in w)) return null
-  return { win: w, DOE: (w as unknown as { DeviceOrientationEvent: { requestPermission?: PermissionFn } }).DeviceOrientationEvent }
+  return { win: w, DOE: w.DeviceOrientationEvent }
 }
 const session = {
   get(): string | null { try { return browser()?.win.sessionStorage?.getItem(SESSION_KEY) ?? null } catch { return null } },

@@ -26,6 +26,7 @@ async function loadPresetBoard(preset: string): Promise<void> {
   try { if (board) await loadBoard(board) } catch { /* the error reply sends the card to the main thread; the next card retries */ }
 }
 
+// cast: this file runs as a dedicated worker, but with the DOM lib loaded too the checker types `self` as Window
 const scope = self as unknown as DedicatedWorkerGlobalScope
 /** Single shared OffscreenCanvas for synchronous preset rasterization (transferToImageBitmap detaches cleanly). */
 let presetCanvas: OffscreenCanvas | undefined

@@ -39,7 +39,7 @@ export interface SocketLike { onopen: (() => void) | null; onmessage: ((e: { dat
 export interface ChannelLike { onmessage: ((e: { data: unknown }) => void) | null; close(): void }
 
 export function browserEnv(): SourceEnv {
-  const g = globalThis as unknown as Window & typeof globalThis
+  const g = globalThis
   let storage: SourceEnv['storage'] = null
   try { storage = g.localStorage ?? null } catch { /* storage blocked (privacy mode) */ }
   return {
@@ -55,8 +55,10 @@ export function browserEnv(): SourceEnv {
       return () => document.removeEventListener('visibilitychange', cb)
     },
     random: Math.random,
-    WebSocket: g.WebSocket as unknown as SourceEnv['WebSocket'],
-    BroadcastChannel: g.BroadcastChannel as unknown as SourceEnv['BroadcastChannel'],
+    // the DOM types the handler slots by what they are called with (an Event); the sources set handlers that read
+    // `e.data` and nothing else, so a single assertion fits: it still fails if either global stops being a constructor
+    WebSocket: g.WebSocket as SourceEnv['WebSocket'],
+    BroadcastChannel: g.BroadcastChannel as SourceEnv['BroadcastChannel'],
   }
 }
 

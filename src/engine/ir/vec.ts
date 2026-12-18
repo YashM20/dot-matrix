@@ -88,7 +88,7 @@ export interface VecProgram {
   frameOps: Int32Array
   rowOps: Int32Array
   vecOps: Int32Array
-  dynFns: FnName[]
+  dynFns: DynCall[]
   result: number
   resultVec: boolean
   raw: boolean
@@ -215,7 +215,7 @@ export function compileVec(ast: Node, data: string[], raw: boolean): VecProgram 
     frameOps: Int32Array.from(frameOps),
     rowOps: Int32Array.from(rowOps),
     vecOps: Int32Array.from(vecOps),
-    dynFns: dynCalls as unknown as FnName[],
+    dynFns: dynCalls,
     result, resultVec: stages[result] === S_VEC, raw,
   }
 }

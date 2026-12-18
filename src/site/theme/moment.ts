@@ -99,4 +99,4 @@ export function switchTheme(next: Partial<ThemePrefs>, from?: WipeOrigin): void 
 }
 
 // probes: the picks as the picker and ⌘K make them, without the UI (scripts/site/theme-speed.ts)
-if (TEST_HOOKS) { const w = window as unknown as { dot480?: Record<string, unknown> }; w.dot480 = { ...w.dot480, switchTheme, nextAccent } }
+if (TEST_HOOKS) window.dot480 = { ...window.dot480, switchTheme, nextAccent }

@@ -6,7 +6,8 @@ import type { ThemeTokens } from '../engine/types'
  */
 let lastTheme: ThemeTokens | undefined
 export function sameTheme(t: ThemeTokens): ThemeTokens {
-  const l = lastTheme as Record<string, unknown> | undefined, n = t as unknown as Record<string, unknown>, keys = Object.keys(n)
-  if (l && keys.length === Object.keys(l).length && keys.every(k => l[k] === n[k])) return lastTheme!
+  // a structured clone carries own enumerable keys only, so these are the theme's keys
+  const l = lastTheme, keys = Object.keys(t) as (keyof ThemeTokens)[]
+  if (l && keys.length === Object.keys(l).length && keys.every(k => l[k] === t[k])) return l
   return (lastTheme = t)
 }
