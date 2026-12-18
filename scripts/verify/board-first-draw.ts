@@ -245,6 +245,9 @@ export async function boardFirstDrawChecks(assert: Assert) {
       const want = halftone(mirrorPortrait(eyes), { step: 2, levels: 6 }).data
       if (got.length !== want.length || want.some((v, i) => !Object.is(v, got[i]))) bad.push(`still eyes=${eyes}`)
     }
+    // from a cold open still: an earlier group in this process may have baked it (and part of the blue-noise table),
+    // which left a warm-up of one task that says nothing about slicing
+    MC.forgetOpen()
     const run = mirrorCamera.prepare?.({ ...mirrorCamera.defaults }, false) as { step?: () => boolean } | undefined
     let worst = 0, tasks = 0
     if (run?.step) for (let more = true; more && tasks < 2000; tasks++) { const a = performance.now(); more = run.step(); worst = Math.max(worst, performance.now() - a) }

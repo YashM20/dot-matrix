@@ -410,4 +410,4 @@ export const mirrorBoard: WidgetPreset[] = [mirrorCamera, mirrorShadow, mirrorCo
 /** The test portrait rasterized below the label row, optionally with deterministic sensor noise (tests, bench). */
 export const mirrorPortrait = (eyes = 1, noise = 0): Raster => portraitRaster(eyes, noise)
 /** The camera card's stills in slices and the shut still's state (the first-draw check drives them). */
-export const mirrorCameraHooks = { stillSteps, shutBaked: () => !!shutHalftone }
+export const mirrorCameraHooks = { stillSteps, shutBaked: () => !!shutHalftone, forgetOpen: () => { openRaster = openHalftone = undefined } }
