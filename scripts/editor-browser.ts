@@ -59,7 +59,7 @@ import { desktopE3 } from './editor-browser/e3'
 import { desktopE5 } from './editor-browser/e5'
 import { desktopFit } from './editor-browser/fit'
 import { firstVisit, HINT_OFF } from './editor-browser/first'
-import { landscape, phone } from './editor-browser/phone'
+import { landscape, phone, phoneProto } from './editor-browser/phone'
 import { perf } from './editor-browser/perf'
 import { panZoom } from './editor-browser/pan'
 import { base, check, failures, helpers, mid, near, out, passes, PROGRAM, setBase, setOut } from './editor-browser/shared'
@@ -319,6 +319,7 @@ try {
     if (want('phone-e6')) await phone('e6')
   }
   if (want('landscape')) await landscape()
+  if (want('phone') || want('phone-proto')) await phoneProto() // #18: prototype mode on a phone (scripts/editor-browser/proto.ts)
   // #19: pan / zoom frame times on a large document, frames on the main thread vs in the sample worker (numbers in the log)
   if (only && want('perf')) await perf()
   // #745: pan and zoom end where they should with a few React commits a gesture, not one per event (scripts/editor-browser/pan.ts)

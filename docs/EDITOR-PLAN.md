@@ -6,7 +6,7 @@
 > their screens. Their URLs still work and open the editor on the matching tool. What the editor still uses
 > from the old code is listed in §7.3.
 >
-> **Since then (2026-11-06):** E5 and E6 shipped in 0.13 (PR #78), and the editor's imports were hardened in 0.16 (#143: links ask first, documents are validated, visitor programs run in a sandbox worker). MAKE is behind the `make` flag, off by default since #192, so visitors don't see it; `docs/DEPLOY.md` › Feature flags says how to turn it on in one browser. In 0.23 the layout fits the screen (#186), the first slice of E4 is in (§8.6, #18), and so are the E7 worker frames, zoom cache and WebGL frames (#19). The rest of E4 and E7 is planned.
+> **Since then (2026-11-06):** E5 and E6 shipped in 0.13 (PR #78), and the editor's imports were hardened in 0.16 (#143: links ask first, documents are validated, visitor programs run in a sandbox worker). MAKE is behind the `make` flag, off by default since #192, so visitors don't see it; `docs/DEPLOY.md` › Feature flags says how to turn it on in one browser. In 0.23 the layout fits the screen (#186), the first slice of E4 is in (§8.6, #18), and so are the E7 worker frames, zoom cache and WebGL frames (#19, done). Since then E4 gained bindings with sources and a phone pass of prototype mode (§8.7). The rest of E4 (the timeline strip, the extras) is planned.
 >
 > **Why:** the owner's verdict on the four-tab MAKE: "changing layout/workspace and draw tabs isn't the proper
 > way — make it a full Figma-like editor, not the current experience." It must also work natively on a phone.
@@ -74,13 +74,15 @@ row; the panels open as a side sheet at the right, under the top bar, with the s
 ## 3. Document model
 
 ```ts
-EditorDoc  { kind: 'dot480.editor', v: 3, name, frames: EditorFrame[] }          // src/components/editor/doc.ts
+EditorDoc  { kind: 'dot480.editor', v: 4, name, frames: EditorFrame[] }          // src/components/editor/doc.ts
 EditorFrame { id, x, y /* world px at 100 % */, theme: 'dot480' | 'deerflowMosaic', hidden?, source?, card: StudioCard,
               locked?, locks?: layerId[], groups?: LayerGroup[] }                   // v2 (E2)
 LayerGroup { id, name, layers: layerId[] /* adjacent in the stack, top → bottom */ }
 StudioCard  (src/components/studio/doc.ts): grid, style, layers, data, controls, bindings,
             states, machine, transitions, timeline, reference?, animated
 MachineEdge { from /* a state or '*' */, to, on: 'press' | 'release' | 'after' | 'manual', after? /* ms */, mask, ease, ms }  // v3 (E4)
+Binding    { key /* data key, or '@<layer id>.<param>' */, kind: 'slider' | 'source', min, max, step, source?, lfo? }  // v4 (E4)
+Lfo        { shape: 'sine' | 'triangle' | 'saw' | 'square', rate /* Hz */, depth /* 0..1 */ }
 StudioLayer = ir | text | sites | preset-layer | spec | paint (new)
 PaintLayer  { kind: 'paint', lattice, cols, rows, cells /* base64 u8, one per lattice cell */ }
 ```
@@ -103,7 +105,14 @@ PaintLayer  { kind: 'paint', lattice, cols, rows, cells /* base64 u8, one per la
   no new field. v3 keeps an edge's `on` to the four triggers; `normMachine` (`editor/machine.ts`) turns a v2 edge's
   free word into one (an unknown word becomes `manual`), gives an `after` edge a wait and drops edges to missing
   states. `validateDoc` runs it on every frame, so links and clips, which carry no version, open the same way.
-- **Persistence:** autosave to `localStorage['dot480.editor.v1']` (the slot keeps its name; it now holds v3).
+- **Bindings (v4, E4)** live in the card too (`bindings`, beside the sliders). A source binding drives its key each
+  frame from LFO, CLOCK (seconds, minutes, hours of the local day), POINTER (x, y, pressed) or a fixture (the live
+  board's weather and GitHub sample data), mapped onto MIN..MAX. The key is a data key or a layer parameter,
+  `@<layer id>.<param>` (`studio/params.ts`): a sites layer's cx, cy, r, start, sweep and a text layer's col, row.
+  Positions bind in whole cells. v3 kept an LFO without its wave; `normBindings` (`editor/bindings.ts`) gives it the
+  v3 sine (rate .5, depth 1, so it draws as before), drops a wave on any other source and a binding of a layer the
+  card no longer has. `validateDoc` runs it on every frame, like `normMachine`.
+- **Persistence:** autosave to `localStorage['dot480.editor.v1']` (the slot keeps its name; it now holds v4).
   `migrateDoc` loads a v1 document (a file, the autosave) as v2: v1 frames have no groups or locks, so only
   the version changes. A newer version, or malformed groups / locks, are rejected with a reason. The first visit is seeded with level-03,
   afterlight and the ripple program, plus the last Studio card if there was one. DOWNLOAD JSON and OPEN FILE
@@ -262,8 +271,9 @@ global keys (hold T = time machine). `X`, `` ` `` and ⌘K still reach the comma
   - A layer: name / tone / blend / lattice / visible, then fields for its kind: text, sites, paint (brush, ink,
     invert, clear, TRACE A PICTURE) or spec JSON.
 - **ANIMATE:** PROTOTYPE (E4, §8.6), the selected frame's timeline (play, scrub, length), the enter / change / exit tracks (mask,
-  ease, ms, each drawn as small dot cards), states (preview one, add, rename, START HERE, edit its data) and MACHINE
-  (its edges: from, to, trigger, wait, mask, ease, ms). While this tab is
+  ease, ms, each drawn as small dot cards), states (preview one, add, rename, START HERE, edit its data), MACHINE
+  (its edges: from, to, trigger, wait, mask, ease, ms) and BINDINGS (E4, §8.7: what each drives, its source, an
+  LFO's shape, rate and depth, MIN and MAX). While this tab is
   open, that frame previews the timeline at *t*. Everywhere else frames run live.
 - **CODE:**
   - A code layer: the Field IR editor (line:col errors; the last good program keeps drawing), START FROM AN
@@ -536,10 +546,33 @@ generator.
   tool and what each frame previewed. Only the canvas draws a transition; exports never do.
 - **Checks:** `scripts/editor/animate.ts` (`pnpm verify` group `editor-animate`).
 
-Not in slice 1 (left for later): bindings with sources (LFO, clock, pointer, fixtures) in the editor, the multi-track
-timeline strip under the canvas, a state graph drawn in dots, hover and leave triggers, and a phone browser pass of
-prototype mode. In a document of 8 frames or more, a frame not selected draws its transition on the main thread
+Not in slice 1 (left for later): bindings with sources (done, §8.7), the multi-track timeline strip under the canvas,
+a state graph drawn in dots, hover and leave triggers, and a phone browser pass of prototype mode (done, §8.7). In a document of 8 frames or more, a frame not selected draws its transition on the main thread
 (the sample worker has no runs) and goes back to the worker once it lands.
+
+### 8.7 What E4 bindings and the phone pass added (#18)
+
+- **Bindings with sources** (document v4, §3): BINDINGS in ANIMATE (`BindingsPanel.tsx`) lists the selected frame's
+  source bindings, one block each like a MACHINE edge: DRIVES (a data key, or a layer's position, radius or angle),
+  SOURCE, the LFO's SHAPE, RATE HZ and DEPTH, then MIN and MAX. + BINDING takes the first free target on an LFO
+  (a slider binding of that key becomes the source binding, its range kept); a new target takes a range that fits
+  it (a position spans the grid, an angle a turn). Every edit is one undo step. The spec says nothing about the UI
+  beyond the sources, so the panel copies the MACHINE rows.
+- **The model** (`bindings.ts`, `studio/params.ts`, `studio/playback.ts`, no React): `bindingsAt(card, t, now,
+  pointer)` gives a frame's bound values; the canvas (`frameDots`), the sample worker (`specDots`, the request now
+  carries the page's clock) and WebGL frames all call it, so a bound frame draws the same on every path. A bound
+  layer parameter reaches the compile through the frame's data: the sites or text layer places itself again each
+  frame, and only then. An LFO or clock binding makes a frame animate; a pointer binding makes it take the pointer.
+  The LFO reads the frame's t, so the timeline and exports show it. POINTER PRESSED is 1 while a press holds the
+  frame in prototype mode. Clocks read the local time (the Studio read minutes from the epoch, a half hour off in
+  zones like UTC+5:30).
+- **Prototype mode on a phone:** PROTOTYPE in the ANIMATE sheet lowers the sheet, so the frames are there to tap.
+  The bar reads PROTOTYPE · tap a frame (no Esc on a phone) and fits the screen; STOP is a 44 px target. While it
+  runs the selection bar and the editing tools step aside; the dock keeps LAYERS and the inspector.
+- **Checks:** `scripts/editor/bindings.ts` (`pnpm verify` group `editor-bindings`: v3 → v4, links, each source at known
+  times, layer parameters, edits, worker = main thread); the browser pass `editor-browser.ts --only phone-proto`
+  (`scripts/editor-browser/proto.ts`, CI probe `editor-phone-proto` in the `editor-phone` group): a v3 document on a
+  390 × 844 phone with notch and home bar insets, tapped through its states.
 
 ## 9. Decisions
 
@@ -560,11 +593,11 @@ prototype mode. In a document of 8 frames or more, a frame not selected draws it
 | **E1 · tests + cleanup** (done, §8.1) | `scripts/editor.ts` in `pnpm verify`; `scripts/editor-browser.ts` (desktop + touch) replaces `studio-browser.ts` / `dots-browser.ts`; the old screens are deleted. Their CSS (`.pg-*`, `.st-*`, `.dw-layout`, `.draw-*`) goes with the CSS tokens pass (T0). |
 | **E2 · selection** (done, §4.1, §8.2) | Marquee and multi-select (⇧-click), group / ungroup layers inside a frame, alignment and distribute, copy / paste (frames and layers, also between tabs), Alt-drag duplicate, smart guides and spacing between frames, lock. |
 | **E3 · editing on canvas** (done, §4.2, §8.3) | Direct handles for sites (ring radius / sweep, line ends), text editing in place, lattice / tone quick toggles on the canvas, layer bounds for spec layers, eyedropper for the paint ink. |
-| **E4 · animate** (slice 1 done, §8.6) | State-machine edges (the old Studio's machine panel, recoverable at `c619dae`), bindings with sources (LFO, clock, pointer, fixtures), a preview / prototype mode that fires press / release edges, and a real multi-track timeline strip under the canvas on desktop. |
+| **E4 · animate** (machine, prototype mode and bindings done, §8.6, §8.7) | State-machine edges (the old Studio's machine panel, recoverable at `c619dae`), bindings with sources (LFO, clock, pointer, fixtures), a preview / prototype mode that fires press / release edges (also on a phone), and, still to do, a real multi-track timeline strip under the canvas on desktop, then the extras (a state graph in dots, hover and leave triggers). |
 | **E5 · share** (done, §7.4, §8.4) | A link for a whole frame or document (deflated JSON, the CODE link's codec, a size cap), remix lineage (the old RemixGraph) in CODE, export of every device profile (`toDevice`) in EXPORT, the scorecard and bar sheet (the old `studio/sheet.ts`, recoverable at `c619dae`) as an EXPORT · QUALITY fold. |
 | **E6 · phone polish** (done, §4.3, §8.5) | Long-press context menu (duplicate / delete / order), haptics-free snap feedback, sheet detent memory, landscape layout with a side sheet, `visualViewport` handling when the keyboard is open, a share sheet (`navigator.share`). |
-| **E7 · performance** (frames in the worker and cached bitmaps done, #19) | Sample frames in the existing worker, let a zoomed-out canvas draw cached bitmaps, and use WebGL frames for GPU-tagged layers (the renderer rules apply per frame). Done: in a document of 8 frames or more (`WORKER_MIN_FRAMES`; smaller ones stay on the main thread, where the worker's startup and a third busy thread cost more than they save), a frame that has drawn once, is not selected, is not being painted and runs no visitor program goes to the sample worker as its card spec; the worker samples and draws it (`paintFrame`, the page's own call) and the page blits the bitmap (`src/workers/editorFrames.ts`, `editor/remote.ts`). Program frames stay with the IR sandbox worker. `editor-browser.ts --only perf` prints pan and zoom frame times, worker off and on. Zoom (`editor/zoomCache.ts`): while the zoom moves and for 150 ms after, each frame keeps the resolution it drew at and the browser scales it, then re-samples once; a frame whose dots are 2 CSS px apart or closer is zoomed out and draws at that threshold's resolution, so zooming about the overview crosses no resolution step; an animated frame refreshes 8 times a second zoomed out or while zooming (30 zoomed in and settled); a still frame's finished drawing is kept as a bitmap by frame id and card version (an edit makes a new card and drops the old ones), theme, previewed state and resolution, in a 32 MB least-recently-used cache, and put back instead of sampled when that frame is due at that key again. WebGL frames (`editor/glFrames.ts`): a frame whose layers carry GPU passes (today the GPU board's cards as preset frames) draws on WebGL2 when it works, by the board rule in DESIGN.md; its passes draw at their own density and its other layers as CPU dots, through the page's one shared WebGL2 context copied into the frame's canvas, so many GPU frames hold one context. Such a frame stays on this thread instead of the sample worker. A context lost or refused, a failed shader or a GPU timed too slow for `GPU_FRAME_MS` hands the frame back to Canvas. The timeline preview, a frame in the middle of a prototype transition and frames with a visitor program stay on Canvas (masks work on CPU dots; programs sample in the IR sandbox). Checks: `scripts/editor/gl.ts`. |
+| **E7 · performance** (done, #19) | Sample frames in the existing worker, let a zoomed-out canvas draw cached bitmaps, and use WebGL frames for GPU-tagged layers (the renderer rules apply per frame). Done: in a document of 8 frames or more (`WORKER_MIN_FRAMES`; smaller ones stay on the main thread, where the worker's startup and a third busy thread cost more than they save), a frame that has drawn once, is not selected, is not being painted and runs no visitor program goes to the sample worker as its card spec; the worker samples and draws it (`paintFrame`, the page's own call) and the page blits the bitmap (`src/workers/editorFrames.ts`, `editor/remote.ts`). Program frames stay with the IR sandbox worker. `editor-browser.ts --only perf` prints pan and zoom frame times, worker off and on. Zoom (`editor/zoomCache.ts`): while the zoom moves and for 150 ms after, each frame keeps the resolution it drew at and the browser scales it, then re-samples once; a frame whose dots are 2 CSS px apart or closer is zoomed out and draws at that threshold's resolution, so zooming about the overview crosses no resolution step; an animated frame refreshes 8 times a second zoomed out or while zooming (30 zoomed in and settled); a still frame's finished drawing is kept as a bitmap by frame id and card version (an edit makes a new card and drops the old ones), theme, previewed state and resolution, in a 32 MB least-recently-used cache, and put back instead of sampled when that frame is due at that key again. WebGL frames (`editor/glFrames.ts`): a frame whose layers carry GPU passes (today the GPU board's cards as preset frames) draws on WebGL2 when it works, by the board rule in DESIGN.md; its passes draw at their own density and its other layers as CPU dots, through the page's one shared WebGL2 context copied into the frame's canvas, so many GPU frames hold one context. Such a frame stays on this thread instead of the sample worker. A context lost or refused, a failed shader or a GPU timed too slow for `GPU_FRAME_MS` hands the frame back to Canvas. The timeline preview, a frame in the middle of a prototype transition and frames with a visitor program stay on Canvas (masks work on CPU dots; programs sample in the IR sandbox). Checks: `scripts/editor/gl.ts`. |
 
-**Next three:** E4 the state-machine edges (the old machine panel at `c619dae`) with a preview mode that fires
-press / release edges; E7 frames in the existing worker and cached bitmaps when zoomed out; then the phone
-follow-ups left by E6 (long press in LAYERS rows and on empty canvas).
+**Next three:** E4 the multi-track timeline strip under the canvas on desktop; the phone follow-ups left by E6
+(long press in LAYERS rows and on empty canvas); then the E4 extras (a state graph drawn in dots, hover and leave
+triggers).

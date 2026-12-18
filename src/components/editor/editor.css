@@ -336,6 +336,8 @@
 .ed-proto-bar button { min-height: 30px; padding: 0 var(--space-3); background: none; border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--value); font: inherit; letter-spacing: inherit; cursor: pointer }
 .ed-proto-bar button:hover, .ed-proto-bar button:focus-visible { border-color: var(--line-hover) }
 .ed-proto-bar button:active { background: var(--wash-press) }
+/* a phone: the bar stays inside the screen and STOP is a full touch target (scripts/editor-browser/proto.ts) */
+.is-phone .ed-proto-bar { max-width: calc(100% - var(--space-4)); padding-left: var(--space-2) } .is-phone .ed-proto-bar button { min-height: var(--tap); min-width: var(--tap) }
 
 /* ── shortcuts dialog ── */
 .ed-modal { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-4); background: color-mix(in srgb, var(--shade) 62%, transparent) }

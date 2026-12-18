@@ -9,7 +9,7 @@ import { reducedMotion } from '../../site/motion'
 import type { MachineEdge } from '../studio/doc'
 import { clearRuns, firingOf, hasMachine, runIds, runOf, setRun, startRun, take, tick, trigger, type Run } from './machine'
 import { frameById, hitFrame, type EditorDoc } from './doc'
-import { markDirty } from './frameLoop'
+import { markDirty, pressPointer } from './frameLoop'
 import { getEditor, useEditor, type Tool } from './store'
 
 let raf = 0, before: { tool: Tool; preview: Record<string, string> } | undefined
@@ -79,7 +79,8 @@ export function protoTake(id: string, e: MachineEdge, t = now()): boolean {
 }
 /**
  * Pointer input in prototype mode (Canvas.tsx, capture phase): a press on a frame fires its `press` edge, and the
- * release of that pointer (wherever it ends) the same frame's `release` edge. Returns true when it took the event
+ * release of that pointer (wherever it ends) the same frame's `release` edge. The press also holds the frame's pointer
+ * for bindings to `pointer.down` (`pressPointer`). Returns true when it took the event
  * (the gestures then never see it); a press on empty canvas is left to them (the hand pans).
  */
 export function protoPointer(type: 'down' | 'up', pointer: number, world?: { x: number; y: number }): boolean {
@@ -87,12 +88,15 @@ export function protoPointer(type: 'down' | 'up', pointer: number, world?: { x: 
   if (type === 'down') {
     const f = world && hitFrame(getEditor().h.present, world.x, world.y)
     if (!f) return false
-    pressed.set(pointer, f.id); protoFire(f.id, 'press')
+    pressed.set(pointer, f.id); pressPointer(f, true, world.x, world.y); protoFire(f.id, 'press')
     return true
   }
   const id = pressed.get(pointer)
   if (id === undefined) return false
-  pressed.delete(pointer); protoFire(id, 'release')
+  pressed.delete(pointer)
+  const f = frameById(getEditor().h.present, id)
+  if (f) pressPointer(f, false)
+  protoFire(id, 'release')
   return true
 }
 export { firingOf }

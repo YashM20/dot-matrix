@@ -13,8 +13,9 @@ import { dot480 } from '../../engine/theme/tokens'
 import type { DotInstance, DotStyle, Field, Layer } from '../../engine/types'
 import { userPrograms, userRemote } from '../dwitter/program'
 import { compileCard, type CompiledCard, type ProgramCache, type StudioCard } from '../studio/doc'
-import { firingFrame, sampleCard, stateData, timelineFrame, type FrameInput } from '../studio/playback'
+import { bindingsAt, firingFrame, sampleCard, stateData, timelineFrame, type FrameInput } from '../studio/playback'
 import { firingOf } from './machine'
+import { boundToTime } from './bindings'
 import { pitchOf, themeOf, type EditorFrame } from './doc'
 import { paintFrame } from '../../workers/editorFrames'
 
@@ -35,7 +36,8 @@ function liveOf(card: StudioCard): CompiledCard {
   if (!c) liveMemo.set(card, (c = compileCard(card, good, { guard: userPrograms, remote: userRemote })))
   return c
 }
-export const isAnimated = (card: StudioCard) => card.animated || compiledOf(card).usesT
+/** The frame changes with time: ANIMATED, a layer reads `t`, or an LFO or a clock drives a binding (E4, bindings.ts). */
+export const isAnimated = (card: StudioCard) => card.animated || compiledOf(card).usesT || boundToTime(card)
 
 export interface FrameDraw {
   /** Timeline preview at t (ANIMATE tab), else live at `t` in the previewed state. */
@@ -43,10 +45,12 @@ export interface FrameDraw {
   t: number
   state?: string
   pointer?: { x: number; y: number; down: boolean }
+  /** Wall clock, ms, for clock bindings (`Date.now()` when missing); the sample worker gets the same one. */
+  now?: number
 }
 /** A frame's dots, sampled at once on the main thread; `live`: with the canvas's compile (between `userRemote.begin` / `flush`). */
 export function frameDots(f: EditorFrame, o: FrameDraw, live = false): DotInstance[] {
-  const card = f.card, inp: FrameInput = { card, compiled: live ? liveOf(card) : compiledOf(card), theme: themeOf(f), pointer: o.pointer }
+  const card = f.card, inp: FrameInput = { card, compiled: live ? liveOf(card) : compiledOf(card), theme: themeOf(f), pointer: o.pointer, bound: bindingsAt(card, o.t, o.now ?? Date.now(), o.pointer) }
   if (o.timeline) return timelineFrame(inp, o.t)
   // prototype mode (E4): a frame between two states draws the edge's mask; only on the canvas, never in an export
   const firing = live ? firingOf(f.id) : undefined

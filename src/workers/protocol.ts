@@ -41,7 +41,8 @@ export interface EditorFrameRequest {
   kind: 'editor'; card: number; seq: number
   spec?: StudioCard
   theme: ThemeTokens
-  o: { timeline?: boolean; t: number; state?: string; pointer?: { x: number; y: number; down: boolean } }
+  /** How to sample it, as `editor/render.ts` `FrameDraw`; `now`: the page's wall clock for clock bindings. */
+  o: { timeline?: boolean; t: number; state?: string; pointer?: { x: number; y: number; down: boolean }; now?: number }
   px: { w: number; h: number }
 }
 /** The card unmounted: free its worker-side canvas. */

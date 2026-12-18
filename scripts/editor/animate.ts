@@ -1,6 +1,6 @@
 /**
  * #18 checks, E4 animate slice 1: the machine of a frame (states, edges, triggers) in the editor document. Edges keep to
- * the four triggers; a v2 document (and a link or a clip, which carry no version) opens as v3 with free words made
+ * the four triggers; a v2 document (and a link or a clip, which carry no version) opens as v3 (now v4, bindings.ts) with free words made
  * triggers and dangling edges dropped; a v3 document validates to itself; the machine travels in frame links and Studio
  * JSON; the pure runs (press, release, `*`, after, manual, reduced motion); a transition draws the edge's mask between
  * the two states' dots (through the engine) and ends on the target's; prototype mode fires press and release from the
@@ -35,15 +35,15 @@ export async function editorAnimateChecks(assert: Assert) {
   // ── v2 → v3: free words become triggers, dangling edges go, a v3 document is itself
   const old = lampCard([edge('off', 'on', 'Press '), edge('on', 'off', 'tap'), edge('*', 'off', undefined as unknown as string), edge('on', 'gone', 'press'), edge('off', 'on', 'after'), edge('on', 'off', 'release', { after: 300 })])
   const v2 = docOf(old, 2), v3 = docFromJSON(JSON.stringify(v2)), m = v3.frames[0].card.machine
-  assert('#18 migrate: a v2 document opens as v3; "Press " → press, unknown or missing words → manual, an edge to a missing state goes',
-    EDITOR_VERSION === 3 && v3.v === 3 && m.length === 5 && m.map(e => e.on).join() === 'press,manual,manual,after,release' && !m.some(e => e.to === 'gone'), m.map(e => e.on).join())
+  assert('#18 migrate: a v2 document opens as the current version (v4); "Press " → press, unknown or missing words → manual, an edge to a missing state goes',
+    EDITOR_VERSION === 4 && v3.v === EDITOR_VERSION && m.length === 5 && m.map(e => e.on).join() === 'press,manual,manual,after,release' && !m.some(e => e.to === 'gone'), m.map(e => e.on).join())
   assert('#18 migrate: an after edge gets a 1 s wait when it has none; a wait on any other edge is dropped',
     m[3].after === 1000 && m[4].after === undefined && !('after' in m[4]))
-  assert('#18 migrate: a v3 document validates to itself (nothing copied), and migrateDoc leaves it alone; v1 and v2 go to v3',
-    validateDoc(v3) === v3 && migrateDoc(v3) === v3 && (migrateDoc({ ...v2, v: 1 }) as EditorDoc).v === 3 && normMachine(v3.frames[0].card) === v3.frames[0].card)
+  assert('#18 migrate: a current document validates to itself (nothing copied), and migrateDoc leaves it alone; v1 and v2 go to the current version',
+    validateDoc(v3) === v3 && migrateDoc(v3) === v3 && (migrateDoc({ ...v2, v: 1 }) as EditorDoc).v === EDITOR_VERSION && normMachine(v3.frames[0].card) === v3.frames[0].card)
   const seed2 = { ...structuredClone(seedDoc()), v: 2 }, seeded = docFromJSON(JSON.stringify(seed2))
   const future = (() => { try { docFromJSON(JSON.stringify({ ...seed2, v: EDITOR_VERSION + 1 })); return '' } catch (e) { return (e as Error).message } })()
-  assert('#18 migrate: the v2 seed document opens as v3 with every frame; a v4 document is refused', seeded.v === 3 && seeded.frames.length === seed2.frames.length && /version/.test(future), future)
+  assert('#18 migrate: the v2 seed document opens as the current version with every frame; a newer document is refused', seeded.v === EDITOR_VERSION && seeded.frames.length === seed2.frames.length && /version/.test(future), future)
   const many = lampCard(Array.from({ length: MACHINE_LIMITS.edges + 1 }, () => edge('off', 'on', 'press')))
   const tooMany = (() => { try { docFromJSON(docToJSON(docOf(many))); return '' } catch (e) { return (e as Error).message } })()
   assert('#18 validate: more than 64 edges is refused with a reason; 64 opens', /65 edges/.test(tooMany) && !machineIssue(lampCard(Array.from({ length: 64 }, () => edge('off', 'on', 'press')))), tooMany)

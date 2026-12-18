@@ -7,7 +7,7 @@
 import type { GridConfig } from '../../engine/types'
 import { SPEC_LIMITS, type SpecIssue } from '../../spec/types'
 import { validateSpecControl, validateSpecLayer } from '../../spec/validate'
-import type { Binding, SitesLayer, SourceId, TextLayer } from './doc'
+import type { Binding, LfoShape, SitesLayer, SourceId, TextLayer } from './doc'
 
 export const CARD_LIMITS = {
   /**
@@ -20,7 +20,10 @@ export const CARD_LIMITS = {
   /** Dots one sites layer may place (the spec's cap on a sites list). */
   sites: SPEC_LIMITS.points,
 } as const
-export const SOURCE_IDS = ['lfo', 'clock.sec', 'clock.min', 'pointer.x', 'pointer.y', 'weather.temp', 'github.today'] as const satisfies readonly SourceId[]
+export const SOURCE_IDS = ['lfo', 'clock.sec', 'clock.min', 'clock.hour', 'pointer.x', 'pointer.y', 'pointer.down', 'weather.temp', 'github.today'] as const satisfies readonly SourceId[]
+export const LFO_SHAPES = ['sine', 'triangle', 'saw', 'square'] as const satisfies readonly LfoShape[]
+/** An LFO's rate range, cycles a second. */
+export const LFO_RATE = { min: .01, max: 20 } as const
 
 const big = (n: number) => Math.round(n).toLocaleString('en-US')
 const finite = (x: unknown, lo: number, hi: number): x is number => typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi
@@ -58,6 +61,13 @@ export function bindingsIssue(bindings: unknown): string | undefined {
     if (!finite(b.min, -1e12, 1e12) || !finite(b.max, -1e12, 1e12)) return `${w}.min and .max must be numbers in -1e12..1e12`
     if (!(b.min < b.max)) return `${w}.max must be more than min (${b.min})`
     if (!finite(b.step, 0, 1e12) || !(b.step > 0)) return `${w}.step must be a number above 0`
+    if (b.lfo !== undefined) {
+      const o = b.lfo
+      if (b.source !== 'lfo' || !o || typeof o !== 'object') return `${w}.lfo is only for an lfo source`
+      if (!(LFO_SHAPES as readonly string[]).includes(o.shape)) return `${w}.lfo.shape must be one of ${LFO_SHAPES.join(', ')}`
+      if (!finite(o.rate, LFO_RATE.min, LFO_RATE.max)) return `${w}.lfo.rate must be ${LFO_RATE.min}..${LFO_RATE.max} cycles a second`
+      if (!finite(o.depth, 0, 1)) return `${w}.lfo.depth must be 0..1`
+    }
   }
   return undefined
 }

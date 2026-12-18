@@ -2,7 +2,8 @@
  * The inspector's ANIMATE tab: the selected frame's timeline (play, scrub, length) and its enter / change / exit
  * tracks, its states (named data presets), its MACHINE (E4, #18: the edges between states, each with a trigger, a
  * mask, an ease and a length; the old Studio machine panel) and PROTOTYPE, which runs every frame's machine on the
- * canvas (`proto.ts`). The model is React-free in `machine.ts`.
+ * canvas (`proto.ts`), and BINDINGS (`BindingsPanel.tsx`: sources that drive data keys and layer parameters). The model is
+ * React-free in `machine.ts` and `bindings.ts`.
  */
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { ease, masks, type EaseName, type MaskName } from '../../engine/motion'
@@ -12,6 +13,8 @@ import { addEdge, MACHINE_LIMITS, removeEdge, renameState, runOf, setEdge, start
 import type { EditorFrame } from './doc'
 import { protoFire, protoTake, startProto, stopProto } from './proto'
 import { compiledOf } from './render'
+import { Bindings } from './BindingsPanel'
+import { isParamKey } from '../studio/params'
 import { getEditor, useEditor } from './store'
 import { useTarget } from './target'
 import { MiniDots, Num, Pick, Section, useCurve, useMask } from './ui'
@@ -44,7 +47,7 @@ export function Animate() {
   </>
   const c = f.card, L = c.timeline.length, cur = preview[f.id] ?? c.states[0]?.name
   const si = Math.max(0, c.states.findIndex(s => s.name === cur)), state = c.states[si]
-  const keys = [...new Set([...Object.keys(c.data), ...c.bindings.map(b => b.key), ...compiledOf(c).keys])]
+  const keys = [...new Set([...Object.keys(c.data), ...c.bindings.map(b => b.key), ...compiledOf(c).keys])].filter(k => !isParamKey(k))
   return <>
     <Prototype f={f} />
     {!proto && <Section title="TIMELINE" aside={`${f.card.name}`}>
@@ -72,6 +75,7 @@ export function Animate() {
       {!proto && <p className="ed-hint">The change track goes from the first state to the second{c.machine.length ? ' (the first machine edge)' : ''}.</p>}
     </Section>
     <Machine f={f} />
+    <Bindings f={f} keys={keys} />
   </>
 }
 
@@ -109,10 +113,12 @@ function Prototype({ f }: { f?: EditorFrame }) {
   const live = f && runOf(f.id)
   // the hold button: pointer or Space / Enter down presses the frame, up releases it
   const down = () => { if (f) protoFire(f.id, 'press') }, lift = () => { if (f) protoFire(f.id, 'release') }
+  // on a phone the sheet steps down when a prototype starts, so the frames are there to press
+  const start = () => { if (proto) return stopProto(); startProto(); if (getEditor().sheet) getEditor().setSheet(null) }
   const key = (e: KeyboardEvent, fn: () => void) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); fn() } }
   return <Section title="PROTOTYPE" aside={proto ? 'ON' : undefined}>
     <div className="ed-row-btns">
-      <button type="button" aria-pressed={proto} onClick={() => (proto ? stopProto() : startProto())}>{proto ? 'STOP' : 'PROTOTYPE'}</button>
+      <button type="button" aria-pressed={proto} onClick={start}>{proto ? 'STOP' : 'PROTOTYPE'}</button>
       {proto && live && <button type="button" onPointerDown={(e: PointerEvent) => { e.currentTarget.setPointerCapture?.(e.pointerId); down() }} onPointerUp={lift} onPointerCancel={lift}
         onKeyDown={e => key(e, down)} onKeyUp={e => key(e, lift)} aria-label={`Press frame ${f.card.name}`}>PRESS</button>}
     </div>
