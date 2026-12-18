@@ -209,10 +209,10 @@ export function gaugeDragChecks(assert: Assert) {
     assert('DataSprings.snap: hands control over immediately with zero velocity', snappedOk)
   }
 
-  // 5) DotCanvas reads DataSprings on the live clock and snaps active drag keys (its live frames, and the spring
-  //    transient's start in useTransients.ts)
+  // 5) DotCanvas reads DataSprings on the live clock and snaps active drag keys (its live frames in useLiveFrames.ts,
+  //    the spring transient's start in useTransients.ts)
   {
-    const live = readFileSync('src/components/DotCanvas.tsx', 'utf8'), transients = readFileSync('src/components/useTransients.ts', 'utf8')
+    const live = readFileSync('src/components/useLiveFrames.ts', 'utf8'), transients = readFileSync('src/components/useTransients.ts', 'utf8')
     assert('DotCanvas: live springs read sharedClock().time() instead of quantized frame t',
       /springsRef\.current\.at\(sharedClock\(\)\.time\(\)\)/.test(live))
     assert('DotCanvas: active drags snap their spring keys',

@@ -156,7 +156,8 @@ export async function firstFrameChecks(assert: Assert) {
   assert('first frame: pond-maple\'s and mirror-camera\'s first frames take over 30 steps of 4 rows or 512 dots (#794)', counts.every(c => c > 30), `${counts.join(', ')} steps`)
 
   // 6) DotCanvas: bands on the first live frame, live frames held until they land, the size curve on live frames
-  const src = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
+  //    (its live frames, src/components/useLiveFrames.ts)
+  const src = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
   const wired = /if \(!useGL && bandFirstFrame\(\{ local: liveLocal\(\), transient: tr\?\.kind, remounted: paintedRef\.current !== null && paintedRef\.current !== canvas \}, \(\) => estimateDots\(all, g\)\)\) \{\s*stopBand\(\)\s*bandRef\.current = \{ canvas, cancel: runBands\(bandSteps\(all, g, ls, theme, splitChunk\(\)\)/.test(src)
   const held = /if \(bandRef\.current && !sync\) return/.test(src) && src.indexOf('if (bandRef.current && !sync) return') < src.indexOf('const all = layers({ t, frame, data: d')
   const curve = /ls = sizeCurve \? \{ \.\.\.s, sizeCurve \} : s/.test(src) && /const next = sampleLayersInto\(all, g, ls, theme, local, from\)/.test(src)
