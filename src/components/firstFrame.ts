@@ -12,6 +12,14 @@ import type { GridConfig, Layer } from '../engine/types'
 /** A live card whose first frame may light more dots than this takes it from the worker. The static entrance's bar (#819). */
 export const WORKER_FIRST_DOTS = 4000
 
+/**
+ * A prebuilt card page's sampled facts (postbuild's `data-facts`) name a heavy card: its first frame will come from the
+ * worker, so the app starts the worker as the page loads (`warmWorker`, src/App.tsx). Malformed facts: no.
+ */
+export function heavyFacts(json: string | undefined): boolean {
+  try { const dots = (JSON.parse(json ?? '') as { dots?: unknown }).dots; return Number.isInteger(dots) && (dots as number) > WORKER_FIRST_DOTS } catch { return false }
+}
+
 /** Probe every this many cells (each way) of a field with no cells of its own: about 1/16 of its window is evaluated. */
 const PROBE = 4
 
@@ -57,11 +65,14 @@ const factor = (k: number | undefined) => (k !== undefined && Number.isFinite(k)
 const factors = (k: Layer['lattice']): [number, number] => (Array.isArray(k) ? [factor(k[0]), factor(k[1])] : [factor(k), factor(k)])
 
 /**
- * Does a live card's first frame, the one drawn before paint on a fresh canvas, go to the worker? When the worker can
- * draw this card (`remote`), the card keeps no local state right now (`local`: input, a game, live media), no transient
- * runs (an entrance's first frame is blank and draws nothing here; a burst, change or migration needs this thread), and
- * the frame is heavy. `dots` is asked last, so a card that fails a cheaper test never pays for the estimate.
+ * Does a live card's first frame, the one drawn before paint on a canvas its live frames haven't used yet, go to the
+ * worker? When the worker can draw this card (`remote`), the card keeps no local state right now (`local`: input, a
+ * game, live media), no transient runs (an entrance's first frame is blank and draws nothing here; a burst, change or
+ * migration needs this thread), the canvas isn't a blank one that replaced a canvas this card already drew on
+ * (`remounted`: a renderer switch; the card would vanish until the reply, where a fresh mount had nothing to show yet
+ * and a canvas that kept its frame keeps showing it), and the frame is heavy. `dots` is asked last, so a card that
+ * fails a cheaper test never pays for the estimate.
  */
-export function workerFirstFrame(o: { remote: boolean; local: boolean; transient: string | undefined }, dots: () => number): boolean {
-  return o.remote && !o.local && !o.transient && dots() > WORKER_FIRST_DOTS
+export function workerFirstFrame(o: { remote: boolean; local: boolean; transient: string | undefined; remounted: boolean }, dots: () => number): boolean {
+  return o.remote && !o.local && !o.transient && !o.remounted && dots() > WORKER_FIRST_DOTS
 }

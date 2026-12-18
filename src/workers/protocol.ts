@@ -12,7 +12,8 @@ import { maskByName, type MaskName } from '../engine/motion/masks'
 import { revealBuffer } from '../engine/motion/reveal'
 import type { DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
 import { narrowForm, withChrome } from '../widgets/chrome'
-import { registeredPreset } from '../widgets/registry'
+import { registeredPreset, workerIds } from '../widgets/registry'
+import { dot480 } from '../engine/theme/tokens'
 import type { StudioCard } from '../components/studio/doc'
 
 export interface SampleRequest {
@@ -46,10 +47,27 @@ export interface EditorFrameRequest {
 }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
+/**
+ * A heavy card's page is loading (#794): load the card's board now and draw it once, so the card's first frame request
+ * finds the board, the card's caches and warm code. No reply.
+ */
+export interface WarmRequest { kind: 'warm'; preset: string }
 export type SampleReply =
   | { kind: 'frame'; card: number; seq: number; t: number; n: number; capacity: number; bytes: ArrayBuffer; palette: readonly string[]; shape?: DotStyle['shape']; roundness?: number; pitch?: number; bitmap?: ImageBitmap; ext?: ArrayBuffer; joints?: JointGeom[] }
   | { kind: 'bitmap'; card: number; seq: number; t: number; bitmap: ImageBitmap }
   | { kind: 'error'; card: number; seq: number; message: string }
+
+/**
+ * A throwaway frame of a registered worker card at t = 0 on its own grid, style and the default theme (`WarmRequest`):
+ * it builds what the card's first frame builds (a baked still, a painted scene) and warms the sampler. Returns its dots,
+ * or -1 when the worker doesn't draw this card (not loaded, live media only, main-thread state) or the frame throws.
+ */
+export function warmSample(preset: string): number {
+  const p = registeredPreset(preset), layers = p && withChrome(p)
+  if (!p || !layers || workerIds.get(layers) !== p.id) return -1
+  try { return sampleLayersInto(layers({ t: 0, frame: 0, data: { ...p.defaults }, grid: p.grid }), p.grid, p.style, dot480, createDotBuffer(p.grid.cols * p.grid.rows)).n }
+  catch { return -1 }
+}
 
 /** Sample one frame of a registered preset; the reply's `bytes` must be transferred. */
 export function handleSample(req: SampleRequest): SampleReply {

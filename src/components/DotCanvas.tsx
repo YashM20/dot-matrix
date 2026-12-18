@@ -407,6 +407,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   useEffect(() => { onMode?.(webgl && mode === 'canvas' ? 'webgl' : mode) }, [mode, webgl, onMode])
 
   const bw = Math.round(width * scale), bh = Math.round(height * scale)
+  // the canvas this card last drew on (null: none yet). A live first frame on another, blank one draws here (./firstFrame.ts)
+  const paintedRef = useRef<HTMLCanvasElement | null>(null)
   const prepareCanvas = (canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')
     if (!context) return null
@@ -422,6 +424,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = raw, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[] | null) = frame) => {
     const context = prepareCanvas(canvas)
     if (!context) return
+    paintedRef.current = canvas
     context.clearRect(0, 0, width, height)
     if (!webgl || !gl || !gl.renderWebGL(context, frame, passes, theme, gpuFade.current, gl.GPU_FRAME_MS)) {
       const cpu = typeof fallback === 'function' ? fallback() : fallback
@@ -438,6 +441,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const drawBuffer = (canvas: HTMLCanvasElement, buf: DotBuffer, drawn: Record<string, number>, bitmap?: ImageBitmap, prev?: DotBuffer) => {
     const context = canvas.getContext('2d')
     if (!context) { bitmap?.close(); return }
+    paintedRef.current = canvas
     const resized = canvas.width !== bw || canvas.height !== bh
     if (resized) { canvas.width = bw; canvas.height = bh }
     if (bitmap && bitmap.width === canvas.width && bitmap.height === canvas.height) {
@@ -612,7 +616,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
         onDraw?.(all.map(l => l.field.text))
         // a heavy card's first frame comes from the worker, as its later frames do (./firstFrame.ts, #794): sampling and
         // drawing it here was the card page's long task. The canvas stays blank until the reply lands
-        if (!useGL && remote && workerFirstFrame({ remote: !remote.failed, local: liveLocal(), transient: tr?.kind }, () => estimateDots(all, g))) {
+        if (!useGL && remote && workerFirstFrame({ remote: !remote.failed, local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
           replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }), t)
           return
         }

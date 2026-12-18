@@ -93,14 +93,15 @@ export async function firstFrameChecks(assert: Assert) {
   const light = estimateDots(frameOf(clock.id, FIRST), clock.grid)
   let asked = 0
   const est = (n: number) => () => { asked++; return n }
-  const go = { remote: true, local: false, transient: undefined }
+  const go = { remote: true, local: false, transient: undefined, remounted: false }
   const rule = [
     workerFirstFrame(go, est(maple)), workerFirstFrame(go, est(camera)), !workerFirstFrame(go, est(light)),
     !workerFirstFrame({ ...go, local: true }, est(maple)), !workerFirstFrame({ ...go, transient: 'enter' }, est(maple)),
     !workerFirstFrame({ ...go, transient: 'burst' }, est(maple)), !workerFirstFrame({ ...go, remote: false }, est(maple)),
+    !workerFirstFrame({ ...go, remounted: true }, est(maple)),
   ]
-  assert('first frame: a heavy worker card\'s first live frame goes to the worker; a light card, local state, a transient or no worker keeps it here (#794)',
-    rule.every(Boolean) && asked === 3, `pond-maple ~${maple}, mirror-camera ~${camera}, ${clock.id} ~${light} dots (bar ${WORKER_FIRST_DOTS}); rule ${rule.map(r => (r ? 1 : 0)).join('')}; estimated ${asked} times for 7 asks`)
+  assert('first frame: a heavy worker card\'s first live frame goes to the worker; a light card, local state, a transient, a remounted blank canvas or no worker keeps it here (#794)',
+    rule.every(Boolean) && asked === 3, `pond-maple ~${maple}, mirror-camera ~${camera}, ${clock.id} ~${light} dots (bar ${WORKER_FIRST_DOTS}); rule ${rule.map(r => (r ? 1 : 0)).join('')}; estimated ${asked} times for 8 asks`)
 
   // 2) no heavy card reads as light: a card only needs sampling when the estimate says light
   const missed: string[] = []
@@ -126,7 +127,7 @@ export async function firstFrameChecks(assert: Assert) {
 
   // 4) DotCanvas asks the rule on the first live frame, before it samples, and sends that frame to the worker
   const src = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
-  const wired = /if \(!useGL && remote && workerFirstFrame\(\{ remote: !remote\.failed, local: liveLocal\(\), transient: tr\?\.kind \}, \(\) => estimateDots\(all, g\)\)\) \{\s*replies\.requested\(remote\.request\(t, frame, d, g, s, theme, \{ w: bw, h: bh, scale, split: splitChunk\(\) \}\), t\)\s*return/.test(src)
+  const wired = /if \(!useGL && remote && workerFirstFrame\(\{ remote: !remote\.failed, local: liveLocal\(\), transient: tr\?\.kind, remounted: paintedRef\.current !== null && paintedRef\.current !== canvas \}, \(\) => estimateDots\(all, g\)\)\) \{\s*replies\.requested\(remote\.request\(t, frame, d, g, s, theme, \{ w: bw, h: bh, scale, split: splitChunk\(\) \}\), t\)\s*return/.test(src)
   const before = src.indexOf('workerFirstFrame({') < src.indexOf('const next = sampleLayersInto(all')
   assert('first frame: DotCanvas sends a heavy card\'s first live frame to the worker before sampling it (#794)', wired && before)
 
@@ -144,6 +145,22 @@ export async function firstFrameChecks(assert: Assert) {
   if (worker[1] !== pureKeys[1]) same.push(`mirror-camera in the worker skips its blink (${worker[1]} vs ${pureKeys[1]})`)
   if (pureKeys[0] === pureKeys[1]) same.push('the blink frame is the open frame (bad test times)')
   assert('first frame: the worker\'s first frame is the main thread\'s, dot for dot, and mirror-camera blinks in the worker (#794)', !same.length, same.join('; ') || 'pond-maple, mirror-camera')
+
+  // 5b) a heavy card's page starts the worker as it loads: built facts over the bar (and only those) warm the card, and
+  //     the worker draws a throwaway frame of a card it draws (not of a main-thread card or one it doesn't know)
+  {
+    const { heavyFacts } = await import('../../src/components/firstFrame')
+    const { warmSample } = await import('../../src/workers/protocol')
+    const gate = [heavyFacts('{"dots":17248,"layerCount":2}'), !heavyFacts('{"dots":229}'), !heavyFacts(`{"dots":${WORKER_FIRST_DOTS}}`), !heavyFacts('{"dots":"many"}'), !heavyFacts('not json'), !heavyFacts(undefined)]
+    const warm = { maple: warmSample('pond-maple'), camera: warmSample('mirror-camera'), pond: warmSample('mirror-pond'), none: warmSample('no-such-card') }
+    const app = readFileSync(new URL('../../src/App.tsx', import.meta.url), 'utf8')
+    const wiredApp = /if \(meta!\.dataset\.slug && !reducedMotion\(\) && heavyFacts\(meta!\.dataset\.facts\)\) warmWorker\(meta!\.dataset\.slug\)/.test(app)
+    const worker = readFileSync(new URL('../../src/workers/sampleWorker.ts', import.meta.url), 'utf8')
+    const wiredWorker = /req\.kind === 'warm'\) \{ void loadPresetBoard\(req\.preset\)\.then\(\(\) => \{ if \(!waiting\.size\) warmSample\(req\.preset\) \}\)/.test(worker)
+    assert('first frame: a heavy card\'s page starts the worker and warms the card; light facts, main-thread and unknown cards don\'t (#794)',
+      gate.every(Boolean) && warm.maple > WORKER_FIRST_DOTS && warm.camera > WORKER_FIRST_DOTS && warm.pond === -1 && warm.none === -1 && wiredApp && wiredWorker,
+      `facts gate ${gate.map(g => (g ? 1 : 0)).join('')}; warm ${JSON.stringify(warm)}; App ${wiredApp}, worker ${wiredWorker}`)
+  }
 
   // 6) which camera cards the worker may draw
   const ids = widgetPresets.filter(p => p.media).map(p => `${p.id}:${workerIds.has(withChrome(p)) ? 'worker' : 'main'}`)
