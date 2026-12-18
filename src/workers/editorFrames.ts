@@ -12,7 +12,7 @@
  * watchdog (`src/engine/ir/sandbox`), and that stays their one place. Plain module, so a Node check can call `drawSpec`.
  */
 import { compileCard, type CompiledCard, type StudioCard } from '../components/studio/doc'
-import { sampleCard, stateData, timelineFrame, type FrameInput } from '../components/studio/playback'
+import { bindingsAt, sampleCard, stateData, timelineFrame, type FrameInput } from '../components/studio/playback'
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { widgetById } from '../widgets'
 import type { DotInstance, ThemeTokens } from '../engine/types'
@@ -42,7 +42,8 @@ export function specDots(req: EditorFrameRequest): { card: StudioCard; dots: Dot
   const at = specs.get(req.card)
   if (!at) throw new Error('no spec for this frame')
   const { card, compiled } = at, o = req.o
-  const inp: FrameInput = { card, compiled, theme: req.theme, pointer: o.pointer }
+  // bindings (E4) read the page's clock and pointer from the request, so a bound frame matches the page's draw
+  const inp: FrameInput = { card, compiled, theme: req.theme, pointer: o.pointer, bound: bindingsAt(card, o.t, o.now ?? Date.now(), o.pointer) }
   const dots = o.timeline ? timelineFrame(inp, o.t) : sampleCard(inp, o.t, stateData(card, o.state ?? card.states[0]?.name ?? ''))
   return { card, dots }
 }

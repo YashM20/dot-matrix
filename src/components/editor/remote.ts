@@ -54,7 +54,7 @@ export function frameChannel(canvas: HTMLCanvasElement, landed: (bitmap?: ImageB
       if (ch === undefined) ch = remoteFrames(onFrame, onError)
       if (!ch || ch.failed) return false
       const pitch = pitchOf(card), w = Math.max(1, Math.round(card.grid.cols * pitch * k)), h = Math.max(1, Math.round(card.grid.rows * pitch * k))
-      ch.request({ spec: sent === card ? undefined : card, theme: themeOf(f), o: { timeline: o.timeline, t: o.t, state: o.state, pointer: o.pointer }, px: { w, h } }, ++asked)
+      ch.request({ spec: sent === card ? undefined : card, theme: themeOf(f), o: { timeline: o.timeline, t: o.t, state: o.state, pointer: o.pointer, now: o.now }, px: { w, h } }, ++asked)
       sent = card
       return true
     },

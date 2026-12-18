@@ -414,7 +414,7 @@ function e2Checks(assert: Assert) {
   const badGroup = (() => { try { const x = structuredClone(g.doc); (x.frames[0].groups as unknown) = [{ id: 1 }]; docFromJSON(JSON.stringify(x)); return '' } catch (e) { return (e as Error).message } })()
   const dangling = structuredClone(g.doc); dangling.frames[0].groups![0].layers.push('ghost'); dangling.frames[0].locks = ['ghost']
   const tidied = docFromJSON(JSON.stringify(dangling)).frames[0]
-  assert('migrate: a v1 document and a v1 autosave load as the current version (v3 since #18) with every frame', mig.v === EDITOR_VERSION && mig.frames.length === v1.frames.length && migrateDoc(v1) !== v1 && migrateDoc(mig) === mig && loaded?.v === EDITOR_VERSION && loaded.frames.length === v1.frames.length)
+  assert('migrate: a v1 document and a v1 autosave load as the current version (v4 since #18) with every frame', mig.v === EDITOR_VERSION && mig.frames.length === v1.frames.length && migrateDoc(v1) !== v1 && migrateDoc(mig) === mig && loaded?.v === EDITOR_VERSION && loaded.frames.length === v1.frames.length)
   assert('migrate: a newer version or a malformed group is rejected; ids of missing layers are dropped', /version/.test(future) && /groups/.test(badGroup) && !tidied.groups![0].layers.includes('ghost') && !tidied.locks, `${future} | ${badGroup}`)
 
   // ── undo granularity: every command is one step, a gesture (Alt-drag copy + move) is one step

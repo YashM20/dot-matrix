@@ -41,7 +41,7 @@ const CARD_TAP_S = await cardTapSecs()
 const CARD_TAP_SLICES = 3
 
 export const PROBES: Probe[] = [
-  // editor (split into 4 desktop + 4 phone/landscape slices, ~10-56 s each)
+  // editor (split into 4 desktop + 5 phone/landscape slices, ~10-56 s each)
   { name: 'editor-core', group: 'editor', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-core'] },
   { name: 'editor-e2', group: 'editor', secs: 42, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e2'] },
   { name: 'editor-e3', group: 'editor', secs: 42, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'desktop-e3'] },
@@ -50,6 +50,7 @@ export const PROBES: Probe[] = [
   { name: 'editor-phone-e35', group: 'editor-phone', secs: 56, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e35'] },
   { name: 'editor-phone-e6', group: 'editor-phone', secs: 48, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-e6'] },
   { name: 'editor-landscape', group: 'editor-phone', secs: 10, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'landscape'] },
+  { name: 'editor-phone-proto', group: 'editor-phone', secs: 20, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'phone-proto'] },
   { name: 'editor-pan', group: 'editor', secs: 45, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'pan-zoom'] },
   { name: 'editor-perf', group: 'editor', secs: 70, args: ['scripts/editor-browser.ts', '$BASE', '--only', 'perf'] },
 

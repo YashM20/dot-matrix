@@ -20,6 +20,7 @@ import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { base64Bytes, BASE64, fromBase64, toBase64 } from '../../spec/codec'
 import { buildLayer, LAYER_KINDS, type LayerSpec } from '../../spec'
 import { bindingsIssue, controlsIssue, gridIssue, sitesIssue, specLayerIssue, textIssue } from './checks'
+import { boundParams, paramsAt } from './params'
 import { layoutFor, tileStyle, TILE, widgetById, withChrome, type WidgetContext, type WidgetPreset } from '../../widgets'
 
 export const STUDIO_VERSION = 1
@@ -70,8 +71,15 @@ export interface Motion { mask: MaskName; ease: EaseName; ms: number }
 export interface StudioState { name: string; data: Record<string, number> }
 /** One state-machine edge (MASTER-PLAN §3.6). `on`: its trigger; `after`: an after edge's wait, ms (editor/machine.ts). */
 export interface MachineEdge { from: string; to: string; on: string; mask: MaskName; ease: EaseName; ms: number; after?: number }
-export type SourceId = 'lfo' | 'clock.sec' | 'clock.min' | 'pointer.x' | 'pointer.y' | 'weather.temp' | 'github.today'
-export interface Binding { key: string; kind: 'slider' | 'source'; min: number; max: number; step: number; source?: SourceId }
+export type SourceId = 'lfo' | 'clock.sec' | 'clock.min' | 'clock.hour' | 'pointer.x' | 'pointer.y' | 'pointer.down' | 'weather.temp' | 'github.today'
+export type LfoShape = 'sine' | 'triangle' | 'saw' | 'square'
+/** An LFO source's wave (editor document v4): its shape, cycles a second and how far it swings about the middle, 0..1. */
+export interface Lfo { shape: LfoShape; rate: number; depth: number }
+/**
+ * A binding: `key` (a data key, or a layer parameter `@layer.param`, params.ts) is a slider over min..max, or driven by a
+ * source mapped onto min..max each frame (`boundValues`, playback.ts). `lfo` only on an LFO source.
+ */
+export interface Binding { key: string; kind: 'slider' | 'source'; min: number; max: number; step: number; source?: SourceId; lfo?: Lfo }
 
 export interface StudioCard {
   kind: 'dot480.studio'
@@ -283,21 +291,25 @@ export function compileCard(card: StudioCard, good: ProgramCache = new Map(), op
         if (guard) guarded.push(key)
         builders.push({ layer: l, build: ctx => { const env = () => contextEnv(ctx, card.grid), field = prog && guardIt(key, prog.info.cost, () => prog(env()), () => inWorker(key, prog, sourceOf.get(prog) ?? (l.src || '1'), env())); return field && { field, tone: tone('auto'), ...(lattice && { lattice }) } } })
       } else {
-        const { shape, cx, cy, r, x1, y1, spacing, start, sweep } = l.params
-        const geo = shape === 'line' ? L.dotLine(cx, cy, x1, y1, { spacing, size: l.size }) : shape === 'disc' ? L.dotDisc(cx, cy, r, { spacing, size: l.size }) : L.dotRing(cx, cy, r, { spacing, size: l.size, start, sweep })
+        // bound params (E4 bindings, params.ts) place the sites again each frame from the frame's data
+        const bound = boundParams(card, l), size = l.size
+        const place = ({ shape, cx, cy, r, x1, y1, spacing, start, sweep }: SitesLayer['params']) => shape === 'line' ? L.dotLine(cx, cy, x1, y1, { spacing, size }) : shape === 'disc' ? L.dotDisc(cx, cy, r, { spacing, size }) : L.dotRing(cx, cy, r, { spacing, size, start, sweep })
+        const geo0 = place(l.params)
         const isOne = (l.src || '1').trim() === '1'
         if (guard && !isOne) guarded.push(key)
-        builders.push({ layer: l, build: ctx => { const env = () => contextEnv(ctx, card.grid), field = prog && (isOne ? ONE : guardIt(key, prog.info.cost, () => prog(env()), () => inWorker(key, prog, sourceOf.get(prog) ?? (l.src || '1'), env()))); return field && { ...geo, field, tone: tone('idle') } } })
+        builders.push({ layer: l, build: ctx => { const env = () => contextEnv(ctx, card.grid), field = prog && (isOne ? ONE : guardIt(key, prog.info.cost, () => prog(env()), () => inWorker(key, prog, sourceOf.get(prog) ?? (l.src || '1'), env()))); return field && { ...(bound.length ? place(paramsAt(l.params, bound, ctx.data)) : geo0), field, tone: tone('idle') } } })
       }
     } else if (l.kind === 'text') {
-      const { text, col, row, align, scale, smooth } = l.params
+      const { text, align, scale, smooth } = l.params, bound = boundParams(card, l)
       const lines = linesOf(text.slice(0, 64)), step = lineStep(l.params, l.lattice)
-      const line = (s: string, r: number): Layer => l.lattice > 1
+      const line = (s: string, col: number, r: number): Layer => l.lattice > 1
         ? { ...L.big(s, col, r, { lattice: l.lattice, smooth, align, scale }), tone: tone('value') }
         : { field: textAt(card.grid, s, col, r, { align, scale, smooth }), tone: tone('value') }
       // one line: the one layer it always was; more: a layer per line that has text, each `step` rows down
-      const built: Layer | Layer[] = lines.length === 1 ? line(lines[0], row) : lines.flatMap((s, i) => (s.trim() ? [line(s, row + i * step)] : []))
-      builders.push({ layer: l, build: () => built })
+      const lay = ({ col, row }: TextLayer['params']): Layer | Layer[] => lines.length === 1 ? line(lines[0], col, row) : lines.flatMap((s, i) => (s.trim() ? [line(s, col, row + i * step)] : []))
+      const built = lay(l.params)
+      // a bound column or row (E4 bindings, params.ts) lays the text out again each frame, in whole cells
+      builders.push({ layer: l, build: bound.length ? ctx => lay(paramsAt(l.params, bound, ctx.data)) : () => built })
     } else if (l.kind === 'paint') {
       const sub = latticeGrid(card.grid, l.lattice), cells = paintCells(l), { cols, rows, id } = l
       const lattice = l.lattice > 1 ? l.lattice : undefined

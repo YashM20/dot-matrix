@@ -118,7 +118,8 @@ function CanvasView({ phone, landscape = false }: { phone: boolean; landscape?: 
         {frames.map(f => <FrameView key={f.id} f={f} />)}
       </div>
       {!proto && <CanvasOverlay phone={phone} landscape={landscape} hover={hover} draft={draft} marq={marq} snaps={snaps} />}
-      {proto && <div className="ed-proto-bar" role="status">PROTOTYPE · press a frame · Esc stops <button type="button" onClick={stopProto} onPointerDown={e => e.stopPropagation()}>STOP</button></div>}
+      {/* a phone has no Esc and little width: a shorter line, so the bar and its STOP fit the screen */}
+      {proto && <div className="ed-proto-bar" role="status">{phone ? 'PROTOTYPE · tap a frame' : 'PROTOTYPE · press a frame · Esc stops'} <button type="button" onClick={stopProto} onPointerDown={e => e.stopPropagation()}>STOP</button></div>}
     </div>
   )
 }

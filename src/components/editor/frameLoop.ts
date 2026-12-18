@@ -11,6 +11,7 @@ import { drawOnGPU, onGPU, whenGL } from './glFrames'
 import { bitmapCache, blit, frameK, refreshMs, snapshot, zoomWatch } from './zoomCache'
 import { selIds, type Guide } from './select'
 import { firingOf } from './machine'
+import { boundToPointer } from './bindings'
 import { CUE_MS } from './phone'
 import { setEditor, getCam, getEditor, drew, type Camera } from './store'
 import { TEST_HOOKS } from '../../lib/testHooks'
@@ -20,8 +21,9 @@ import { reducedMotion } from '../../site/motion'
 /** Render stats for the browser probes. `tl`: the timeline t each frame last drew at while ANIMATE previews it, so a
  *  probe can wait for the scrubbed frame itself instead of sleeping. `asked` / `landed`: frames asked of the sample
  *  worker and frames it drew (#19). `cached`: still frames put back from a cached bitmap; `held`: frames on screen that
- *  showed another resolution than the zoom wants as this tick began (held while zooming; 0 once it settled and they redrew). */
-declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number; cached?: number; held?: number } } }
+ *  showed another resolution than the zoom wants as this tick began (held while zooming; 0 once it settled and they redrew).
+ *  `st`: in prototype mode, the state each running frame shows (E4). */
+declare global { interface Window { __editor?: { frames: number; drawn: number; maxMs: number; lastMs: number; sel?: string; layer?: string; picks?: string[]; cues?: number; cueLit?: number; tl?: Record<string, number>; asked?: number; landed?: number; cached?: number; held?: number; st?: Record<string, string> } } }
 
 // ── render registry: one entry per mounted frame canvas ──────────────────────────────────────────
 /** What a frame canvas shows; `still`: it would look the same drawn again (no time, timeline, pointer or prototype transition), so cacheable. */
@@ -46,9 +48,17 @@ whenGL(id => { cache.forget(id); markDirty(id) }) // the WebGL renderer loaded: 
 export function feedPointer(f: EditorFrame | undefined, wx: number, wy: number) {
   for (const [id, en] of entries) if (en.pointer && id !== f?.id) { en.pointer = undefined; en.dirty = true }
   const en = f && entries.get(f.id)
-  if (f && en) { const p = pitchOf(f.card); en.pointer = { x: (wx - f.x) / p, y: (wy - f.y) / p, down: false }; en.dirty = true }
+  // a press held in prototype mode stays held while the pointer moves (`pressPointer` lets go)
+  if (f && en) { const p = pitchOf(f.card); en.pointer = { x: (wx - f.x) / p, y: (wy - f.y) / p, down: en.pointer?.down ?? false }; en.dirty = true }
 }
-export const readsPointer = (f: EditorFrame) => f.card.layers.some(l => (l.kind === 'ir' || l.kind === 'sites') && l.src.includes('pointer'))
+/** In prototype mode a press holds the frame under it (pointer bindings read `pressed`, E4); its release lets go where it was. */
+export function pressPointer(f: EditorFrame, down: boolean, wx?: number, wy?: number) {
+  const en = entries.get(f.id)
+  if (!en || !readsPointer(f)) return
+  const p = pitchOf(f.card), at = wx !== undefined && wy !== undefined ? { x: (wx - f.x) / p, y: (wy - f.y) / p } : en.pointer
+  if (at) { en.pointer = { x: at.x, y: at.y, down }; en.dirty = true }
+}
+export const readsPointer = (f: EditorFrame) => f.card.layers.some(l => (l.kind === 'ir' || l.kind === 'sites') && l.src.includes('pointer')) || boundToPointer(f.card)
 /** A card that cannot compile counts as still: the draw below reports it once. */
 const animates = (c: EditorFrame['card']) => { try { return isAnimated(c) } catch { return false } }
 
@@ -121,7 +131,7 @@ export function useFrameLoop(phone: boolean) {
         // an animated frame refreshes at full rate zoomed in, slower zoomed out or while zooming (zoomCache.ts)
         const due = e.dirty || !p || p.card !== f.card || p.theme !== f.theme || p.k !== k || p.state !== state || p.tl !== tl || (tl && p.t !== t) || (!tl && anim && now - e.last > refreshMs(c.z, pitch, zooming))
         if (!due || budget > 24) return 0 // past ~24 ms this tick: the rest draw next frame
-        const o = { timeline: tl, t, state, pointer: e.pointer }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer && !firingOf(f.id) }
+        const o = { timeline: tl, t, state, pointer: e.pointer, now: Date.now() }, shot: Drawn = { card: f.card, theme: f.theme, k, state, tl, t, still: !tl && !anim && !e.pointer && !firingOf(f.id) }
         // a still frame drawn before at this card, theme, state and resolution: put its bitmap back instead of sampling
         const bits = shot.still ? cache.get(f.id, shot) : undefined
         if (bits) {
@@ -149,7 +159,7 @@ export function useFrameLoop(phone: boolean) {
         if (!tl) delete stats.tl![f.id]; else if (!pending && !stale) stats.tl![f.id] = t
         return ms
       }, 0) // a frame too broken to place is skipped; the recovery screen says what broke
-      stats.held = held; stats.frames = d.frames.length; stats.sel = s.sel.frame; stats.layer = s.sel.layer; stats.picks = selIds(s.sel)
+      stats.held = held; stats.st = s.proto ? s.preview : undefined; stats.frames = d.frames.length; stats.sel = s.sel.frame; stats.layer = s.sel.layer; stats.picks = selIds(s.sel)
       const vpKey = `${s.vp.w}x${s.vp.h}x${dpr}`
       // the snap cue: lit while it lasts, fading (reduced motion: held), then drawn away once
       let cueNow: PasteCue | undefined

@@ -15,7 +15,7 @@
  * frame in the middle of a prototype transition (E4, `firingOf`: the edge's mask works on CPU dots too).
  */
 import { compileCard, type CompiledCard, type StudioCard } from '../studio/doc'
-import { stateData } from '../studio/playback'
+import { bindingsAt, stateData } from '../studio/playback'
 import { sampleLayers } from '../../engine/sampler/gridSampler'
 import { hasGPULayers } from '../../engine/renderer/webgl/tag'
 import type { Layer } from '../../engine/types'
@@ -77,9 +77,9 @@ export function onGPU(f: EditorFrame, o: FrameDraw): boolean {
   return ok
 }
 
-/** The layers of a frame at `o`: the same context the Canvas path samples with (`sampleCard`; no pointer, as no program reads it). */
+/** The layers of a frame at `o`: the same context the Canvas path samples with (`sampleCard`, its bindings included; no pointer, as no program reads it). */
 export const frameLayers = (card: StudioCard, o: FrameDraw): Layer[] =>
-  compiledOf(card).layers({ t: o.t, data: stateData(card, o.state ?? card.states[0]?.name ?? '') })
+  compiledOf(card).layers({ t: o.t, data: { ...stateData(card, o.state ?? card.states[0]?.name ?? ''), ...bindingsAt(card, o.t, o.now ?? Date.now(), o.pointer) } })
 
 /** Per frame canvas: the picture it last drew on WebGL2 and when the next one may start. */
 const spaced = new WeakMap<HTMLCanvasElement, { card: StudioCard; state?: string; next: number }>()

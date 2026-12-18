@@ -71,7 +71,7 @@ export const Editor = (props: EditorProps) => <EditorBoundary area="editor"><Edi
 
 function EditorView({ mode, onExit }: EditorProps) {
   const layout = useLayout(), phone = layout !== 'desktop', landscape = layout === 'landscape', kb = useKeyboard(phone), kbH = kb?.height
-  const sheet = useEditor(s => s.sheet), note = useEditor(s => s.note), shortcuts = useEditor(s => s.shortcuts)
+  const sheet = useEditor(s => s.sheet), note = useEditor(s => s.note), shortcuts = useEditor(s => s.shortcuts), proto = useEditor(s => s.proto)
   const [banner, setBanner] = useState('')
   const prompt = useLinkImports(mode, setBanner) // `?p=` / `?make&d=` links wait for KEEP
   probeCrash()
@@ -94,8 +94,9 @@ function EditorView({ mode, onExit }: EditorProps) {
           {prompt && <ImportPrompt prompt={prompt} />}
           <p className="ed-note" role="status" aria-live="polite">{note}</p>
           <OtherTabNote />
-          {phone && !sheet && <SelBar />}
-          {phone && !sheet && <PhoneTools />}
+          {/* a prototype edits nothing: the selection bar steps aside and the dock keeps only its two sheets */}
+          {phone && !sheet && !proto && <SelBar />}
+          {phone && !sheet && <PhoneTools proto={proto} />}
         </div>
         {!phone && <aside className="ed-right" aria-label="Inspector"><InspectorTabs /><InspectorBody /></aside>}
       </div>
@@ -196,13 +197,13 @@ function TopBar({ phone, onExit }: { phone: boolean; onExit?: () => void }) {
   )
 }
 
-function PhoneTools() {
+function PhoneTools({ proto }: { proto: boolean }) {
   const { setSheet } = getEditor()
   return <nav className="ed-dock" aria-label="Tools">
     <button type="button" className="ed-tool" aria-label="Layers" onClick={() => setSheet('layers')}><DotIcon name="layers" px={3} /></button>
     <span className="ed-dock-sep" aria-hidden="true" />
-    {TOOLS.filter(t => t.phone).map(t => <ToolButton key={t.id} t={t} phone />)}
-    <span className="ed-dock-sep" aria-hidden="true" />
+    {!proto && <>{TOOLS.filter(t => t.phone).map(t => <ToolButton key={t.id} t={t} phone />)}
+    <span className="ed-dock-sep" aria-hidden="true" /></>}
     <button type="button" className="ed-tool" aria-label="Inspector: design, animate, code, export" onClick={() => setSheet('inspector')}><DotIcon name="inspect" px={3} /></button>
   </nav>
 }

@@ -10,7 +10,7 @@ import type { Pointer } from '../../engine/context'
 import { themeTones, type ClipSource } from '../../export'
 import type { DotInstance, ThemeTokens } from '../../engine/types'
 import { CONTRIB_FIXTURE_NOW, contribFixture, mapContribs, mapWeather, WEATHER_FIXTURE } from '../../data'
-import type { Binding, CompiledCard, MachineEdge, Motion, SourceId, StudioCard } from './doc'
+import type { Binding, CompiledCard, Lfo, MachineEdge, Motion, SourceId, StudioCard } from './doc'
 
 export type Track = 'enter' | 'change' | 'exit'
 export interface TrackSpan { track: Track; t0: number; t1: number; motion: Motion }
@@ -86,36 +86,62 @@ export const edgesFrom = (card: StudioCard, state: string) => card.machine.filte
 
 // ── bindings ───────────────────────────────────────────────────────────────
 export const SOURCES: { id: SourceId; label: string }[] = [
-  { id: 'lfo', label: 'LFO sin(t)' },
+  { id: 'lfo', label: 'LFO' },
   { id: 'clock.sec', label: 'CLOCK SECONDS' },
   { id: 'clock.min', label: 'CLOCK MINUTES' },
+  { id: 'clock.hour', label: 'CLOCK HOURS' },
   { id: 'pointer.x', label: 'POINTER X' },
   { id: 'pointer.y', label: 'POINTER Y' },
+  { id: 'pointer.down', label: 'POINTER PRESSED' },
   { id: 'weather.temp', label: 'WEATHER TEMP (FIXTURE)' },
   { id: 'github.today', label: 'GITHUB TODAY (FIXTURE)' },
 ]
+/** The wave an `lfo` binding has when it carries none: the Studio's `.5 + .5 sin(πt)`, a sine every 2 s at full depth. */
+export const DEFAULT_LFO: Lfo = { shape: 'sine', rate: .5, depth: 1 }
+/** An LFO's 0..1 reading at t seconds: sine and triangle start mid-way and rising, a saw ramps 0 → 1, a square is high first; `depth` swings it about .5. */
+export function lfoValue(o: Lfo, t: number): number {
+  const p = (((t * o.rate) % 1) + 1) % 1
+  const w = o.shape === 'sine' ? .5 + .5 * Math.sin(2 * Math.PI * p)
+    : o.shape === 'triangle' ? (p < .25 ? .5 + 2 * p : p < .75 ? 1.5 - 2 * p : 2 * p - 1.5)
+    : o.shape === 'saw' ? p : p < .5 ? 1 : 0
+  return .5 + o.depth * (w - .5)
+}
 let fixtures: { temp: number; today: number; best: number } | undefined
 const fixture = () => fixtures ??= (() => {
   const w = mapWeather(WEATHER_FIXTURE, 'studio'), g = mapContribs(contribFixture(), CONTRIB_FIXTURE_NOW)
   return { temp: w.wxTemp, today: g.ghToday, best: Math.max(1, g.ghBest) }
 })()
-/** A source's 0..1 reading at time t (wall clock `now`, ms) and pointer (card u/v). */
-export function sourceValue(id: SourceId, t: number, now: number, pointer?: { u: number; v: number }): number {
+/** Ms since local midnight at wall clock `now`: the clock sources read the time a visitor's own clock shows. */
+const dayMs = (now: number) => { const d = new Date(now); return ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds() }
+/** The pointer a source reads: card u/v (0..1 over the grid) and whether it is pressed. */
+export interface SourcePointer { u: number; v: number; down?: boolean }
+/** A source's 0..1 reading at time t (seconds), local wall clock `now` (ms) and pointer; an LFO reads its wave (`lfo`). */
+export function sourceValue(id: SourceId, t: number, now: number, pointer?: SourcePointer, lfo: Lfo = DEFAULT_LFO): number {
   switch (id) {
-    case 'lfo': return .5 + .5 * Math.sin(t * Math.PI)
-    case 'clock.sec': return (now / 1000 % 60) / 60
-    case 'clock.min': return (now / 60000 % 60) / 60
+    case 'lfo': return lfoValue(lfo, t)
+    case 'clock.sec': return (dayMs(now) % 60_000) / 60_000
+    case 'clock.min': return (dayMs(now) % 3_600_000) / 3_600_000
+    case 'clock.hour': return dayMs(now) / 86_400_000
     case 'pointer.x': return pointer ? Math.max(0, Math.min(1, pointer.u)) : 0
     case 'pointer.y': return pointer ? Math.max(0, Math.min(1, pointer.v)) : 0
+    case 'pointer.down': return pointer?.down ? 1 : 0
     case 'weather.temp': return Math.max(0, Math.min(1, (fixture().temp + 10) / 50))
     case 'github.today': return Math.min(1, fixture().today / fixture().best)
   }
 }
 /** Values of every `source` binding, mapped onto its min..max. Slider bindings live in the data defaults. */
-export function boundValues(bindings: Binding[], t: number, now: number, pointer?: { u: number; v: number }): Record<string, number> | undefined {
+export function boundValues(bindings: Binding[], t: number, now: number, pointer?: SourcePointer): Record<string, number> | undefined {
   let out: Record<string, number> | undefined
-  for (const b of bindings) if (b.kind === 'source' && b.source) (out ??= {})[b.key] = b.min + (b.max - b.min) * sourceValue(b.source, t, now, pointer)
+  for (const b of bindings) if (b.kind === 'source' && b.source) (out ??= {})[b.key] = b.min + (b.max - b.min) * sourceValue(b.source, t, now, pointer, b.lfo)
   return out
+}
+/**
+ * A frame's bound values (E4, #18): its bindings at t, wall clock `now` and the pointer in card cells. The editor's
+ * canvas and the sample worker both call this with the same inputs, so a bound frame draws the same on either.
+ */
+export function bindingsAt(card: StudioCard, t: number, now: number, pointer?: { x: number; y: number; down: boolean }): Record<string, number> | undefined {
+  if (!card.bindings.length) return undefined
+  return boundValues(card.bindings, t, now, pointer && { u: pointer.x / card.grid.cols, v: pointer.y / card.grid.rows, down: pointer.down })
 }
 
 /** The timeline as a clip source: frame(t) is exactly what the preview shows at t (enter / change / exit included). */

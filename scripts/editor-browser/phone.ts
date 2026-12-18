@@ -7,6 +7,7 @@ import { phoneE5 } from './e5'
 import { E6_STUBS, holdAt, MENU, phoneE6 } from './e6'
 import { HINT_OFF } from './first'
 import { base, check, helpers, mid, near, out, PROGRAM } from './shared'
+export { phoneProto } from './proto'
 
 /** A phone on its side: the dock and the selection bar on one row, a side sheet, the menu inside the screen. */
 export async function landscape() {
