@@ -112,7 +112,12 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
 
   // scripts a probe imports (beside its own script, which picks it already)
   ['scripts/life*.ts', ['life']], ['scripts/ir.ts', ['webgl']], ['scripts/noise.ts', ['webgl', 'gates']],
+  // noise.ts loads these (not noise-iq.ts, which neither probe imports)
+  ['scripts/noise-kit.ts', ['webgl', 'gates']], ['scripts/noise-math.ts', ['webgl', 'gates']], ['scripts/noise-fields.ts', ['webgl', 'gates']],
+  ['scripts/noise-ir.ts', ['webgl', 'gates']], ['scripts/noise-det.ts', ['webgl', 'gates']], ['scripts/noise-budget.ts', ['webgl', 'gates']],
   ['scripts/editor-browser/**', ['editor', 'editor-phone']],
+  ['scripts/c10-browser/**', ['c10']],
+  ['scripts/site/theme-picker-*.ts', ['theme-picker']],
   ['scripts/site/browse-skip.ts', ['browse']],
 
   // nothing a probe loads
