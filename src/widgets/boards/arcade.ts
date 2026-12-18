@@ -10,7 +10,7 @@
  * clock. Until the first press each card plays its own attract loop, a pure function of `t`. Red is the board's one
  * accent: the thing you control (the cursor, the runner, the weight in hand).
  * The game state lives on the main thread. The worker build resolves this module to `./arcade-worker-stub.ts`, which
- * holds the three cards whose attract loop the worker draws while nobody plays (#707).
+ * holds the same four cards: the worker draws their attract loop while nobody plays (#707).
  */
 import { numberBoard } from '../numbered'
 import type { WidgetPreset } from '../types'
