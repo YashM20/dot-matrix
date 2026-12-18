@@ -28,7 +28,8 @@
  *           search; how long each input waits for the main thread (perf-compare/input.ts)
  *   load-a, load-b  (h) FCP, LCP, TBT and CLS for /, /components/ (a) and /widget/timer/, /widget/pond-murmur/ (b),
  *           from the browser's performance timeline (TBT from FCP until the page is settled)
- *   load-c  (h2) the same for each of $PERF_LOAD_ROUTES (perf-ab.yml's `load_routes`), at Lighthouse's phone size
+ *   load-c  (h2) the same for each of $PERF_LOAD_ROUTES (perf-ab.yml's `load_routes`), at Lighthouse's phone size, plus a
+ *           card page's `card_px_ms`: navigation start to the first draw call on its card's canvas (#794)
  *           (412 × 823 at 1.75×, touch), plus the longest task (#707)
  *   plate-tap  (j) a tap on kintsugi's plate on its card page: pointerdown to the first frame with the break, the
  *           Event Timing of the tap, and the long tasks over the 3 s after it (its seams start to fill 2 s on) (#707)
@@ -431,7 +432,9 @@ async function mobileLoad(rate: number, path: string) {
     await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
     await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
     await settle(p, rate, 2000)
-    const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now() })`)
+    // card_px: the first draw call on the card page's canvas (INIT's draw hooks), ms from navigation start. A canvas
+    // can't be the LCP element, so this is when a card page's card shows (#794); null on a page without a card stage
+    const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number; px: number | null }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now(), px: (() => { const c = [...document.querySelectorAll('.wp-stage canvas')].map(c => c.__pcAt).filter(t => t !== undefined); return c.length ? Math.min(...c) : null })() })`)
     const all = tasksIn(r.lt, 0, r.now), sc = `load-m${path}`
     report.add(sc, 'fcp_ms', rate, r.fcp)
     report.add(sc, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
@@ -439,6 +442,7 @@ async function mobileLoad(rate: number, path: string) {
     report.add(sc, 'cls', rate, cls(r.ls), 'score')
     report.add(sc, 'long_tasks', rate, all.length, 'count')
     report.add(sc, 'longest_task_ms', rate, all.length ? Math.max(...all.map(([, d]) => d)) : 0)
+    if (path.startsWith('/widget/')) report.add(sc, 'card_px_ms', rate, r.px)
     report.add(sc, 'js_gz', rate, jsKB(scripts, from).gz, 'kB')
     errorsOf(p)
   } finally { await p.close() }
