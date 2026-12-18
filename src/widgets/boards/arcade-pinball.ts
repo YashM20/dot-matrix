@@ -12,8 +12,12 @@
  * The score display across the top is the card's own header (its label is '', so it draws its number itself).
  * The sim steps at a fixed 60 Hz from the card clock, so the frame rate only sets how often it is drawn. Three balls;
  * the best score stays on the device. 20 s without input hands the card back to the attract loop.
- * The live game lives on the main thread with the input; the worker build resolves `./arcade.ts` to its stub.
+ * Threads: the live game lives on the main thread with the input. The attract loop is a pure function of `t`, so the
+ * sampling worker draws it while nobody plays and no best is stored (the worker can't read the best, it draws 0):
+ * `localState` keeps every other frame here (#707, as the arcade kit's games do). The worker build resolves
+ * `./arcade.ts` to its stub, which holds this card too.
  */
+import { sharedClock } from '../../engine/clock'
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { pinBot } from '../../game/pinball/bot'
@@ -29,6 +33,9 @@ export const LOOP = 15, STILL_T = 7.84
 /** Shortest flip a tap gives (s); seconds after game over before a press restarts; seconds idle before the attract loop. */
 const TAP_S = .12, RETRY_S = .8, IDLE_S = 20, MAX_GAP = .4, MAX_STEPS = 24
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
+/** How far (s) this thread's demo stays behind the board clock while the worker draws: a card taking turns draws up to
+ *  a frame late, and a demo ahead of its frame would rewind to a keyframe. */
+const DEMO_LAG = .1
 
 // ── attract: the autopilot at loop time t, stepped on from a cached game (rewound only when t goes back) ─────
 let demo: Pin = newPin(ATTRACT_SEED)
@@ -56,6 +63,17 @@ export function resetPinball() { Object.assign(S, { mode: 'attract', lastT: 0, a
 export const pinMode = (): PinMode => S.mode
 export const pinGame = (): Pin => S.s
 export const pinPlaying = () => S.mode === 'play'
+/**
+ * This card's frames stay here (`localState`): a game under way or over, or a stored best the worker can't read. While
+ * the worker draws, this thread's demo keeps up with the board clock (a step a frame, no drawing), so the first frame
+ * drawn here again (a hover) doesn't step up to a whole loop at once.
+ */
+export function pinLocal(): boolean {
+  if (S.mode !== 'attract' || bestOf(PIN_ID) > 0) return true
+  const now = sharedClock().time() - DEMO_LAG
+  if (now > 0) attractAt(now)
+  return false
+}
 
 /** The plunger's hit box (bottom right, over the lane); later controls sit on top. */
 export const PLUNGER_BOX: Control['box'] = [116, 96, 28, 48]
@@ -87,9 +105,10 @@ function start(t: number) {
 }
 
 function frame(ctx: WidgetContext): Layer[] {
-  if (IN_WORKER) throw new Error('the PINBALL card keeps its live game on the main thread')
   const t = ctx.t, still = !!ctx.reducedMotion
   const attract = () => draw(ctx, attractAt(still ? STILL_T : t), 'attract', still ? 0 : Math.floor(t * 6))
+  // the sampling worker only gets the frames `pinLocal` lets go: the attract loop, best 0. It reads no input
+  if (IN_WORKER) return attract()
   // a pure draw (#565: describe(), an export, X-ray) shows the table as it stands: a held flipper starts nothing there
   if (pureDraw(ctx)) return S.mode === 'attract' ? attract() : draw(ctx, S.s, S.mode, still ? 0 : Math.floor(t * 6))
   if (still && !ctx.playing) {
@@ -150,4 +169,5 @@ export const pinballCard: WidgetPreset = {
   animated: true, fps: 60, controls, keys: KEYS, defaults: { fl: 0, fr: 0, plunge: 0 },
   layers: frame,
   playing: pinPlaying,
+  localState: pinLocal,
 }
