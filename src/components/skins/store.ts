@@ -9,6 +9,7 @@ import { isSkinName, pickSkin, type SkinName } from '../../engine/display/names'
 import { replaceUrl } from '../../site/safe-url'
 import { useTransitionStore } from '../../hooks/useTransitionStore'
 import { beginSwitch, settleSwitch } from '../../site/switching'
+import { onActivate } from '../../site/activation'
 
 const KEY = 'dot480:skin'
 
@@ -24,6 +25,15 @@ let skin: SkinName = initialSkin()
 let changedAt = 0
 const listeners = new Set<() => void>()
 const emit = () => { for (const l of listeners) l() }
+
+// a prerendered page (#707): a DISPLAY picked in this tab after the prerender started shows once the page is opened
+if (typeof window !== 'undefined') onActivate(() => {
+  const next = initialSkin()
+  if (next === skin) return
+  skin = next
+  changedAt = performance.now() / 1000
+  emit()
+})
 
 export const getSkin = (): SkinName => skin
 export const skinChangedAt = (): number => changedAt

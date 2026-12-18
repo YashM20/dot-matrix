@@ -55,7 +55,10 @@ export function firstInput(): Promise<void> {
   })
 }
 
-/** Called once by each page's entry (the app, the blog, the lab). Waits for the page's own content (`onSettled`, #757). */
+/**
+ * Called once by each page's entry (the app, the blog, the lab). Waits for the page's own content (`onSettled`, #757),
+ * and on a prerendered page for the visitor to open it (#707): a prerender nobody opens counts no page view.
+ */
 export function initAnalytics() {
   if (!load || typeof window === 'undefined') return
   void firstInput()

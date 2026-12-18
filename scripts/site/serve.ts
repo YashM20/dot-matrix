@@ -60,12 +60,15 @@ export async function serveVercel(port: number, warm?: readonly string[]): Promi
     const o = route(vercel, DIST, path + url.search), headers = headersFor(vercel, path)
     // Vercel keeps the request's query on a redirect, merged into the destination's
     if ('redirect' in o) { res.writeHead(o.permanent ? 308 : 307, { ...headers, Location: o.redirect + (url.search ? (o.redirect.includes('?') ? '&' : '?') + url.search.slice(1) : '') }); res.end(); return }
-    const file = 'file' in o ? o.file : '404.html', status = 'file' in o ? 200 : 404, type = TYPES[extname(file)] ?? 'application/octet-stream'
+    // a Content-Type set in vercel.json wins, as on Vercel (the rules file must be application/speculationrules+json, #707)
+    const set = Object.entries(headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1]
+    const file = 'file' in o ? o.file : '404.html', status = 'file' in o ? 200 : 404, type = set ?? TYPES[extname(file)] ?? 'application/octet-stream'
     let body: Buffer
     try { body = readFileSync(join(DIST, file)) } catch { res.writeHead(404); res.end(); return }
     const accept = String(req.headers['accept-encoding'] ?? ''), enc = !TEXT.test(type) ? '' : /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : ''
     if (enc) body = await pack(enc, file, body)
-    res.writeHead(status, { ...headers, 'Content-Type': type, ...(enc ? { 'Content-Encoding': enc, Vary: 'Accept-Encoding' } : {}) })
+    const rest = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== 'content-type'))
+    res.writeHead(status, { ...rest, 'Content-Type': type, ...(enc ? { 'Content-Encoding': enc, Vary: 'Accept-Encoding' } : {}) })
     res.end(req.method === 'HEAD' ? undefined : body)
   })
   return new Promise(ok => server.listen(port, () => ok({ url: `http://localhost:${port}/`, stop: () => { server.closeAllConnections(); server.close() } })))

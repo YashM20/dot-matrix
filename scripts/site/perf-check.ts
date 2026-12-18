@@ -12,7 +12,7 @@
  *  - cold load (#348): `/`, each board page and each widget page (#540) preload the lazy chunks they are sure to need,
  *    and nothing more;
  *  - card pages (#651): each carries its card's sampled facts, so the page doesn't draw and sample its card twice;
- *  - Speculation Rules (#347, ./speculation.ts): the built rules file and its header prefetch the document pages only.
+ *  - Speculation Rules (#347, #707, ./speculation.ts): the built rules file and its header prerender the blog and ABOUT and prefetch the legal pages, nothing else.
  *
  *   npx tsx scripts/site/perf-check.ts [--dist <dir>]   → exit 1 on a failure (CI runs it after the build)
  */

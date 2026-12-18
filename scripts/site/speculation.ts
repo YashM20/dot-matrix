@@ -1,15 +1,21 @@
 /**
- * Speculation Rules check (#347). `vercel.json` sends every page a `Speculation-Rules` header that names
- * `/speculation-rules.json`, so Chromium prefetches the full-document pages (blog, about, privacy, terms) on hover with
- * `moderate` eagerness. A header keeps the strict `script-src` CSP as it is: an inline rules script would need a hash.
+ * Speculation Rules check (#347, #707). `vercel.json` sends every page a `Speculation-Rules` header that names
+ * `/speculation-rules.json`. Chromium prerenders the blog and ABOUT on hover (`moderate` eagerness), so they open at
+ * once, and prefetches them and the legal pages. A header keeps the strict `script-src` CSP as it is: an inline rules script
+ * would need a hash. A prerender runs the page's script, so it is for those two documents only: they wait for the
+ * visitor before they count a view, fetch for them or read storage again (src/site/activation.ts). A prerender of a
+ * board or card page would boot the board app for a page nobody opened (likes, workers, WebGL).
  * This checks, with no browser:
- *  - the rules file parses as JSON and holds prefetch rules only (a prerender would boot the board app: likes, analytics
- *    and WebGL for a page nobody opened), each a `document` rule with `moderate` eagerness;
+ *  - the rules file parses as JSON and holds prerender and prefetch rules only, each a `document` rule with
+ *    `moderate` eagerness;
  *  - every page gets the header, quoted as a structured string, and the file is served as
  *    `application/speculationrules+json`;
- *  - the rules, run against sample links, prefetch the document pages and skip the rest: the API, the registry, the
- *    analytics proxy, card pages (the runtime prefetch, src/site/prefetch.ts, loads their chunk), the lab, any link with a
- *    query (flags, MAKE, remix, share), boards, and ABOUT inside the app, which opens in place and loads no document.
+ *  - the rules, run against sample links, prerender the blog and ABOUT, prefetch them and the legal pages (where Chrome
+ *    holds a prerender back, a saver mode or a memory limit, the prefetch still runs), and leave the rest
+ *    alone: the API, the registry, the analytics proxy, card pages (the runtime prefetch, src/site/prefetch.ts, loads
+ *    their chunk), the lab, any link with a query (flags, MAKE, remix, share), every board and category, and ABOUT
+ *    inside the app, which opens in place and loads no document;
+ *  - a prerender rule names no path but the blog's and ABOUT's (`PRERENDER_PATHS`), so a new rule can't reach a board.
  *
  *   npx tsx scripts/site/speculation.ts [--dir <public|dist>]   → exit 1 on a failure (perf-check.ts runs it on dist/)
  */
@@ -68,26 +74,48 @@ export function matches(w: Where, l: Link, unknown: Set<string>): boolean {
   return true
 }
 
-const PREFETCH: Link[] = ['/blog', '/blog/', '/blog/dot-matrix-essay/', '/blog/#guides', '/privacy', '/privacy/#likes', '/terms', '/terms/', '/about/']
-  .map((href): Link => ({ href })).concat([{ href: '/blog/', inApp: true }, { href: '/privacy', inApp: true }])
+/** The only paths a prerender rule may name (outside a `not`): the blog's and ABOUT's. */
+export const PRERENDER_PATHS = ['/blog', '/blog/*', '/about{/}?']
+const links = (hrefs: string[], inApp = false) => hrefs.map((href): Link => ({ href, ...(inApp ? { inApp } : {}) }))
+const PRERENDER = [...links(['/blog', '/blog/', '/blog/dot-matrix-essay/', '/blog/make-your-first-card/', '/blog/#guides', '/about/', '/about', '/about/#boards']), ...links(['/blog/', '/blog/dot-matrix-essay/'], true)]
+const PREFETCH = [...links(['/privacy', '/privacy/#likes', '/privacy.html', '/terms', '/terms/']), ...links(['/privacy'], true)]
 const SKIP: Link[] = [
-  { href: '/about/', inApp: true }, { href: '/about', inApp: true },
-  ...['/api/likes', '/api/likes/cron', '/r/matrix-core.json', '/ingest/e', '/widget/clock/', '/lab/', '/', '/light/', '/ab12cd34',
-    '/?make', '/?make=compose', '/light/?remix=1', '/?tab=studio', '/light/?d=abc', '/blog/?flags=x', '/about/?x=1'].map(href => ({ href })),
+  ...links(['/about/', '/about', '/about/#boards'], true), // in the app, ABOUT opens in place and loads no document
+  ...links(['/api/likes', '/api/likes/cron', '/api/mcp', '/mcp', '/r/matrix-core.json', '/ingest/e', '/widget/clock/', '/widget/ab12cd34/', '/lab/', '/lab', '/', '/index.html',
+    '/light/', '/light', '/ab12cd34', '/ab12cd34/', '/?make', '/?make=compose', '/light/?remix=1', '/?tab=studio', '/light/?d=abc', '/blog/?flags=x', '/about/?x=1',
+    '/blogx', '/aboutx', '/about/x', '/blog.html', '/privacyx', '/essay', '/blog/../light/', 'https://other.test/blog/']),
 ]
+
+/** Every board and category page, from vercel.json's rewrites: none may be prerendered or prefetched. */
+function placePaths(vercel: { rewrites?: { source: string }[] }): string[] {
+  const ids = (vercel.rewrites ?? []).flatMap(r => /^\/:(?:board|category)\(([a-z0-9|-]+)\)$/.exec(r.source)?.[1].split('|') ?? [])
+  return ids.flatMap(id => [`/${id}/`, `/${id}`, `/${id}/#cards`])
+}
+
+/** The `href_matches` patterns a rule matches on (under an even number of `not`s): what it can reach. */
+function positives(w: Where | undefined, neg = false, out: string[] = []): string[] {
+  if (!w) return out
+  w.and?.forEach(x => positives(x, neg, out)); w.or?.forEach(x => positives(x, neg, out)); positives(w.not, !neg, out)
+  if (w.href_matches && !neg) out.push(...list(w.href_matches))
+  return out
+}
 
 export function checkSpeculation(assert: Assert, dir: string) {
   const file = join(dir, RULES_PATH.slice(1))
-  let rules: { prefetch?: Rule[]; prerender?: unknown } | undefined
+  let rules: { prefetch?: Rule[]; prerender?: Rule[] } | undefined
   try { rules = JSON.parse(readFileSync(file, 'utf8')) } catch (e) { rules = undefined; assert(`speculation: ${file} exists and parses as JSON`, false, String(e)) }
   if (!rules) return
   assert(`speculation: ${file} parses as JSON`, true)
-  const prefetch = rules.prefetch ?? []
-  assert('speculation: prefetch rules only (no prerender, which would boot the board app)', prefetch.length > 0 && Object.keys(rules).every(k => k === 'prefetch'), Object.keys(rules).join(', '))
-  assert('speculation: every rule is a document rule with moderate eagerness', prefetch.every(r => r.source === 'document' && r.eagerness === 'moderate' && !!r.where))
+  const prefetch = rules.prefetch ?? [], prerender = rules.prerender ?? [], all = [...prerender, ...prefetch]
+  assert('speculation: prerender and prefetch rules only', prerender.length > 0 && prefetch.length > 0 && Object.keys(rules).every(k => k === 'prefetch' || k === 'prerender'), Object.keys(rules).join(', '))
+  assert('speculation: every rule is a document rule with moderate eagerness (on hover, not on load)', all.every(r => r.source === 'document' && r.eagerness === 'moderate' && !!r.where))
+  // what a prerender rule can reach: the blog's and ABOUT's paths, and every rule names at least one (the sample links
+  // below catch a branch that matches on a selector alone)
+  const reach = prerender.map(r => positives(r.where)), open = reach.flat().filter(p => !PRERENDER_PATHS.includes(p))
+  assert(`speculation: a prerender rule names no path but ${PRERENDER_PATHS.join(', ')}`, !open.length && reach.every(p => p.length > 0), open.join(', '))
 
   // the header (vercel.json): every page names the rules file, and the file has the content type Chromium requires
-  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] }
+  const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[]; rewrites?: { source: string }[] }
   const header = (path: string, key: string) => vercel.headers.filter(b => sourceRegex(b.source).test(path)).flatMap(b => b.headers).filter(h => h.key.toLowerCase() === key).map(h => h.value)
   const pages = ['/', '/light/', '/widget/clock/', '/about/', '/blog/', '/blog/dot-matrix-essay/', '/privacy', '/terms', '/no/such/page']
   const off = pages.filter(p => header(p, 'speculation-rules').join() !== `"${RULES_PATH}"`)
@@ -97,11 +125,14 @@ export function checkSpeculation(assert: Assert, dir: string) {
 
   // the rules themselves, on sample links
   const unknown = new Set<string>()
-  const hit = (l: Link) => prefetch.some(r => matches(r.where ?? {}, l, unknown))
+  const hit = (rs: Rule[]) => (l: Link) => rs.some(r => matches(r.where ?? {}, l, unknown))
   const name = (l: Link) => `${l.href}${l.inApp ? ' (in the app)' : ''}`
-  const missed = PREFETCH.filter(l => !hit(l)), extra = SKIP.filter(hit)
-  assert('speculation: the blog, about, privacy and terms links prefetch', !missed.length, missed.map(name).join(', ') || `${PREFETCH.length} links`)
-  assert('speculation: no rule prefetches the API, registry, card pages, the lab, boards, query links or the in-app ABOUT', !extra.length, extra.map(name).join(', ') || `${SKIP.length} links`)
+  const places = placePaths(vercel).flatMap(href => [{ href }, { href, inApp: true }])
+  const unrendered = PRERENDER.filter(l => !hit(prerender)(l)), unfetched = [...PRERENDER, ...PREFETCH].filter(l => !hit(prefetch)(l))
+  assert('speculation: the blog and ABOUT links prerender', !unrendered.length, unrendered.map(name).join(', ') || `${PRERENDER.length} links`)
+  assert('speculation: the blog, ABOUT, privacy and terms links prefetch, and no prerender rule takes privacy or terms', !unfetched.length && !PREFETCH.some(hit(prerender)), unfetched.map(name).join(', ') || `${PRERENDER.length + PREFETCH.length} links`)
+  const extra = [...SKIP, ...places].filter(hit(all))
+  assert(`speculation: no rule reaches the API, registry, card pages, the lab, query links, the in-app ABOUT or a board or category page (${places.length / 2} paths)`, !extra.length && places.length > 100, extra.map(name).slice(0, 5).join(', ') || `${SKIP.length + places.length} links`)
   assert('speculation: the rules use only the selectors and href patterns this check knows', !unknown.size, [...unknown].join(', '))
 
   // the matcher itself: the subset's cases, and where the runtime has URLPattern (Node 24+), the same answer on every
@@ -114,9 +145,9 @@ export function checkSpeculation(assert: Assert, dir: string) {
   const URLP = (globalThis as { URLPattern?: new (p: string, base: string) => { test(u: URL): boolean } }).URLPattern
   if (URLP) {
     const pats = new Set<string>(), walk = (w?: Where) => { if (!w) return; w.and?.forEach(walk); w.or?.forEach(walk); walk(w.not); if (w.href_matches) list(w.href_matches).forEach(p => pats.add(p)) }
-    prefetch.forEach(r => walk(r.where))
-    const off = [...pats].flatMap(p => [...PREFETCH, ...SKIP].filter(l => t(p, l.href) !== new URLP(p, BASE).test(new URL(l.href, BASE))).map(l => `${p} on ${l.href}`))
-    assert(`speculation: the matcher agrees with URLPattern on ${pats.size} patterns and ${PREFETCH.length + SKIP.length} links`, !off.length, off.slice(0, 3).join(', '))
+    all.forEach(r => walk(r.where))
+    const off = [...pats].flatMap(p => [...PRERENDER, ...PREFETCH, ...SKIP].filter(l => t(p, l.href) !== new URLP(p, BASE).test(new URL(l.href, BASE))).map(l => `${p} on ${l.href}`))
+    assert(`speculation: the matcher agrees with URLPattern on ${pats.size} patterns and ${PRERENDER.length + PREFETCH.length + SKIP.length} links`, !off.length, off.slice(0, 3).join(', '))
   }
 }
 

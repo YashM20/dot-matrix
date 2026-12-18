@@ -60,7 +60,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/media/**', ['c6']], ['src/vision/**', ['c6']],
   ['src/components/ControlOverlay*', ['input']],
   ['src/essay/**', ['essay', 'csp', 'a11y-phone', 'header-steady']], ['src/blog/**', ['essay', 'csp', 'a11y-phone', 'header-steady']], ['docs/blog/**', ['essay', 'csp']],
-  ['src/site/analytics*', ['analytics', 'csp']], ['src/site/analytics/**', ['analytics', 'csp']],
+  ['src/site/analytics*', ['analytics', 'csp', 'prerender']], ['src/site/analytics/**', ['analytics', 'csp']],
+  // prerender on hover (#707): the rules, the gate a prerender waits behind, and the stores that read storage again
+  ['public/speculation-rules.json', ['prerender']], ['src/site/activation.ts', ['prerender', 'analytics', 'theme-picker', 'skins']],
   ['src/site/light.ts', ['light']],
   ['src/site/motion.ts', ['theme-picker', 'a11y-zoom', 'light', 'essay']],
   ['src/site/stale-deploy.ts', ['chunks']], ['src/components/LoadBoundary.tsx', ['chunks']], ['src/site/prefetch.ts', ['chunks', 'nav', 'mobile', 'card-open']],
