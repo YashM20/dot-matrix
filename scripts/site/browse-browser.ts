@@ -31,7 +31,9 @@ import { join } from 'node:path'
 import { launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 import { catalog } from '../../src/widgets/catalog'
-import { FEATURED, ROWS as CARDS } from '../../src/components/browse/data'
+import { FEATURED, ROWS as CARDS, rowsAt } from '../../src/components/browse/data'
+import { releases } from '../../src/changelog'
+import { tagSince } from '../../src/widgets/fresh'
 import { dailyOrder } from '../../src/components/browse/order'
 import { dayNumber } from '../../src/site/daily'
 import { pageSize } from '../../src/components/browse/paging'
@@ -257,12 +259,17 @@ try {
     tips: [...r.querySelectorAll('[data-tip]')].map(e => e.dataset.tip) }))(document.querySelector('.browse-item .dot-card-row'))`)
   assert('browse: the row names its card: Open (a link to its page), Copy link and More say whose, each with a tooltip',
     row.open === `Open ${row.name}` && row.link === `Copy link to ${row.name}` && row.more === `More for ${row.name}` && row.href === `/widget/${slug}/` && row.tips.join() === 'Open,Copy link,More', JSON.stringify(row))
-  // card tags (#498): ?tag=new lists only NEW cards, NEW leads the TAG menu, each row shows NEW and its Open says it
+  // card tags (#498): ?tag=new lists only NEW cards, NEW leads the TAG menu, each row shows NEW and its Open says it.
+  // A release can add no card (0.26), and then no card is NEW at the build's floor: NEW leaves the menu, as UPDATED does
+  // (#524), and ?tag=new lists every card. The floor is the build's, from src/changelog.ts as vite.config.ts reads it
+  const anyNew = rowsAt(tagSince(releases.map(r => r.version))).some(r => r.tags.includes('new'))
   await open(p, `${base}?tag=new`); await p.waitFor(`!!document.querySelector('.browse-item .dot-card-row-open')`, 15000)
-  const fresh = await p.js<{ n: number; tags: string[]; open: string; name: string; opt: string }>(`(() => { const items = [...document.querySelectorAll('.browse-item')], r = items[0].querySelector('.dot-card-row')
+  const fresh = await p.js<{ n: number; tags: string[]; open: string; name: string; opt: string; opts: string[] }>(`(() => { const items = [...document.querySelectorAll('.browse-item')], r = items[0].querySelector('.dot-card-row')
     return { n: items.length, tags: items.map(i => i.querySelector('.card-tag')?.textContent ?? ''), open: r.querySelector('.dot-card-row-open').getAttribute('aria-label'), name: r.querySelector('.dot-card-row-name').textContent,
-      opt: document.querySelector('.browse-field select option:nth-child(2)')?.textContent ?? '' } })()`)
-  assert('browse: ?tag=new lists only NEW cards, each tagged NEW, and Open says it after the name', fresh.n > 0 && fresh.tags.every(t => t === 'NEW') && fresh.open === `Open ${fresh.name}, new` && /^NEW \(\d+\)$/.test(fresh.opt), JSON.stringify(fresh))
+      opt: document.querySelector('.browse-field select option:nth-child(2)')?.textContent ?? '',
+      opts: [...document.querySelectorAll('.browse-field select option')].map(o => o.textContent ?? '') } })()`)
+  if (anyNew) assert('browse: ?tag=new lists only NEW cards, each tagged NEW, and Open says it after the name', fresh.n > 0 && fresh.tags.every(t => t === 'NEW') && fresh.open === `Open ${fresh.name}, new` && /^NEW \(\d+\)$/.test(fresh.opt), JSON.stringify(fresh))
+  else assert('browse: with no NEW card at the floor, TAG has no NEW and ?tag=new lists every card, none tagged NEW', fresh.n > 0 && !fresh.tags.includes('NEW') && !fresh.opts.some(o => /^NEW /.test(o)), JSON.stringify({ ...fresh, tags: undefined }))
   await open(p, `${base}?tag=clock`); await p.waitFor(`!!document.querySelector('.browse-item .dot-card-row-open') && !!document.querySelector('.browse-item .dot-card')`, 15000); await sleep(600)
   // MORE opens the menu under the row (below the card, never over it); Escape closes it back onto MORE
   // the row in the middle of the screen first: near the bottom edge the menu flips above, as it should (#133 gave it a second row)
