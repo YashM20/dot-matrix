@@ -42,11 +42,15 @@ export async function desktopTimeline() {
     const [id] = await h.frameIds()
     // select the frame, then its ring layer (LAYERS), then ANIMATE; fit the view above the strip
     await p.js(`document.querySelector('[data-frame-label=${q(id)}]').click()`); await sleep(300)
-    // the frame's layer list opens with its twist (selecting the frame alone keeps it shut)
+    // ?make opens with ASSETS on the left: LAYERS first, then the frame's layer list (its twist; selecting the frame
+    // alone keeps it shut), then the ring's row
+    await h.clickText('.ed-left [role=tab]', 'LAYERS'); await p.waitFor(`!!document.querySelector('.ed-left .ed-tree-frame.within')`, 5000)
     await p.js(`document.querySelector('.ed-left .ed-tree-frame.within .ed-twist[aria-expanded="false"]')?.click()`); await sleep(300)
-    await p.js(`[...document.querySelectorAll('.ed-left .ed-tree-frame.within .ed-row--layer .ed-row-name')].find(b => b.textContent.includes('ring'))?.click()`); await sleep(300)
-    const picked = await p.js<string | undefined>(`window.__editor?.layer`)
-    check('timeline: the ring layer is selected from LAYERS', picked === 'ring', String(picked))
+    await p.waitFor(`!!document.querySelector('.ed-left .ed-tree-frame.within .ed-row--layer')`, 5000)
+    await p.js(`[...document.querySelectorAll('.ed-left .ed-tree-frame.within .ed-row--layer .ed-row-name')].find(b => b.textContent.includes('ring'))?.click()`)
+    const picked = await p.waitFor(`window.__editor?.layer === 'ring'`, 5000)
+    const rows = await p.js<string[]>(`[...document.querySelectorAll('.ed-left .ed-row--layer .ed-row-name')].map(b => b.textContent)`)
+    check('timeline: the ring layer (bound) is selected from LAYERS like any layer', picked, `layer ${await p.js<string | undefined>(`window.__editor?.layer`)}; rows ${rows.join(' | ')}`)
     await h.clickText('.ed-right [role=tab]', 'ANIMATE'); await sleep(600)
     await p.js(`document.querySelector('.ed-zoom-pct').click()`); await sleep(200)
     await p.js(`[...document.querySelectorAll('.ed-menu button')].find(b => b.textContent.startsWith('Zoom to fit')).click()`); await sleep(600)
