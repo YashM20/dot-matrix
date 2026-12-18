@@ -249,8 +249,15 @@ export async function boardFirstDrawChecks(assert: Assert) {
     // which left a warm-up of one task that says nothing about slicing
     MC.forgetOpen()
     const run = mirrorCamera.prepare?.({ ...mirrorCamera.defaults }, false) as { step?: () => boolean } | undefined
+    // on a clock that moves 1 ms a read, so a task's 4 ms budget is a few slices on any runner (a warm JIT baked the
+    // whole still inside one real 4 ms budget on CI, which read as one task)
     let worst = 0, tasks = 0
-    if (run?.step) for (let more = true; more && tasks < 2000; tasks++) { const a = performance.now(); more = run.step(); worst = Math.max(worst, performance.now() - a) }
+    const realNow = performance.now.bind(performance)
+    let fake = 0
+    Object.defineProperty(performance, 'now', { value: () => ++fake, configurable: true, writable: true })
+    try {
+      if (run?.step) for (let more = true; more && tasks < 2000; tasks++) { const a = realNow(); more = run.step(); worst = Math.max(worst, realNow() - a) }
+    } finally { delete (performance as { now?: unknown }).now } // the own property goes; the prototype's now is back
     // 4 ms a task plus one slice (a few ms); the one-shot bakes were 30 to 40 ms each in Node
     assert('board first-draw: halftoneSteps ≡ halftone and mirror-camera\'s stills in slices ≡ its one-shot stills (#707)',
       !bad.length, bad.join('; ') || '24 rasters, 2 stills')
