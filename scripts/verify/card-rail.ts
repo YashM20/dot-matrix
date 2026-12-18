@@ -26,6 +26,7 @@ import { esc } from '../site/seo-html'
 import { flag } from '../../src/site/flags'
 import { widgetIndex } from '../widgets/meta'
 import { checker, type Assert } from '../lib/check'
+import { cssSource } from './css-source'
 import { releases } from '../../src/changelog'
 import { cardTag, tagSince, TAG_TEXT } from '../../src/widgets/fresh'
 import { creditsOf } from '../../src/widgets/types'
@@ -111,7 +112,7 @@ export async function cardRailChecks(assert: Assert) {
   assert(`rail: the name's height follows DotName's wrap (the longest name: ${long.slug})`, !off.length, off.join(', '))
 
   // the rules the overlay mirrors: a change to the page's CSS shows here (the rail's copy changes with it)
-  const page_ = read('src/components/widget/WidgetPage.css'), explore = read('src/site/app/explore.css'), chrome = read('src/site/app/chrome.css'), tag = read('src/components/CardTag.css')
+  const page_ = cssSource('src/components/widget/WidgetPage.css'), explore = read('src/site/app/explore.css'), chrome = read('src/site/app/chrome.css'), tag = read('src/components/CardTag.css')
   const pairs: [css: string, src: string, rail: string, skip?: string[]][] = [
     [page_, '.wp-eyebrow', `.${RAIL}-eyebrow`], [page_, '.wp-blurb', `.${RAIL}-blurb`], [page_, '.wp-credit', `.${RAIL}-credit`],
     [page_, '.wp-rail h1', `.${RAIL}-name`], [page_, '.wp-eyebrow .card-tag', `.${RAIL}-eyebrow .${RAIL}-tag`], // .wp's desktop rules (the app frame) are not the phone's

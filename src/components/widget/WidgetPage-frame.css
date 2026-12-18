@@ -1,0 +1,150 @@
+/* The card page's frame (WidgetPage.css, part 1 of 4): the desktop app frame, the toolbar's tooltips, the page's
+   top row, the stage the card fits in and the side panel's box. */
+
+/* the widget page is an app in the frame (#183): on a desktop the shell is exactly the viewport's height, the
+   page fills it (top bar, then the stage beside the side panel) and the footer is one slim line at the bottom.
+   Phones and short windows keep the document flow and scroll. */
+@media (min-width: 761px) and (min-height: 560px) {
+  .shell--widget {
+    display: flex;
+    flex-direction: column;
+    height: 100svh
+  }
+
+  .shell--widget > main,
+  .shell--widget > main > .wp {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0
+  }
+
+  .shell--widget .live-band {
+    display: none
+  }
+
+  .shell--widget > .bottom {
+    margin-top: var(--gap-group);
+    padding: var(--gap-group) 0
+  }
+
+  /* one row the height of the page's middle, both columns stretched to it: the side panel scrolls inside it and the
+     stage is a size container the card fits. Two classes, so the base rules further down (align-items: start, the
+     stage's column width) don't undo this: they did, and the panel and the card's caption ran on behind the footer */
+  .wp > .wp-main {
+    flex: 1 1 auto;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+    align-items: stretch
+  }
+
+  .wp-stagebox {
+    container-type: size
+  }
+
+  .wp-stagebox > .wp-stage {
+    width: min(100cqw, var(--wp-max), (100cqh - var(--space-7)) * var(--wp-ar))
+  }
+
+  .wp-rail {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain
+  }
+}
+
+/* ── toolbar: the shared group and its buttons live in src/site/app/pills.css (first load: NEXT BOARD uses them) ── */
+/* tooltips (src/site/app/tips.css): the top bar's open below, its first group's from the left edge; the panel's
+   first group's from the left edge too, so the panel's scroll box doesn't clip them */
+.wp-top [data-tip]::after {
+  top: calc(100% + var(--space-2));
+  bottom: auto
+}
+
+.wp-top > .pill:first-child [data-tip]::after,
+.wp-actions > .pill:first-child [data-tip]::after {
+  right: auto;
+  left: 0
+}
+
+/* ── page ────────────────────────────────────────────────────────────────────────── */
+/* while the card's board loads, the page holds a full screen: on a phone the square placeholder alone left the footer
+   in the first screen, and the card's arrival pushed it down (CLS 0.14; scripts/site/perf-check.ts) */
+.wp[aria-busy="true"] {
+  min-height: 100vh;
+  min-height: 100svh
+}
+
+.wp-loading {
+  width: min(648px, 100%);
+  aspect-ratio: 1;
+  margin: var(--gap-action) 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface)
+}
+
+/* desktop: the page's own top row, on the frame edge; a phone pins it (below) */
+.wp-top {
+  justify-content: space-between;
+  pointer-events: none
+}
+
+.wp-top > .pill {
+  pointer-events: auto
+}
+
+.wp-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  padding: 0 var(--space-2);
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-label)
+}
+
+.wp-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  align-items: start;
+  gap: var(--gap-group) var(--space-6);
+  margin-top: var(--gap-group)
+}
+
+/* the stage: on a desktop a size container (above), where the card takes the most of it it can at its own aspect,
+   up to its native size; in the flow it is the column's width */
+.wp-stagebox {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0
+}
+
+.wp-stage {
+  width: min(100%, var(--wp-max));
+  margin: 0
+}
+
+/* the caption's renderer, as wide as the longest (CANVAS: six mono characters and their tracking): an in-app open fills
+   it in after its first frame (#651), and the caption never rewraps when it does */
+.wp-renderer {
+  display: inline-block;
+  min-width: calc(6ch + 6 * var(--track-snug))
+}
+
+/* the pill bars carry the card's actions here */
+.wp-stage .dot-card-bar {
+  display: none
+}
+
+.wp-rail {
+  min-width: 0;
+  /* room for the focus rings at the scroll box's edges */
+  padding: var(--space-1);
+  color: var(--label);
+  font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono);
+  text-align: left
+}

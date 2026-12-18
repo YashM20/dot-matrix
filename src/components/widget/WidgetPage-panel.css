@@ -1,0 +1,215 @@
+/* The card page's side panel (WidgetPage.css, part 2 of 4): the eyebrow, name, blurb and credits, the like row's
+   place, the inline link, the toolbar, the chips, the facts table and the MORE menu. */
+
+.wp code {
+  display: inline;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  color: inherit;
+  font: inherit
+}
+
+.wp-eyebrow {
+  margin: 0 0 var(--space-2);
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-wide)
+}
+
+/* NEW or UPDATED after the number (CardTag.tsx, #498) */
+.wp-eyebrow .card-tag {
+  margin-left: var(--space-2)
+}
+
+/* the card's name in dot type (DotName.tsx, T6); the missing-card title stays text */
+.wp-rail h1 {
+  margin: 0 0 var(--space-3)
+}
+
+.wp-missing h1 {
+  margin: 0 0 var(--space-3);
+  color: var(--value);
+  font: 600 var(--fs-title-28)/var(--lh-tight) var(--sans);
+  letter-spacing: var(--track-snug)
+}
+
+.wp-blurb {
+  margin: 0 0 var(--space-4);
+  color: var(--label);
+  font: 400 var(--fs-copy-14)/var(--lh-body) var(--sans);
+  letter-spacing: 0
+}
+
+/* `credit` on a preset: who made the idea the card is built on */
+.wp-credit {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  color: var(--label);
+  font: 400 var(--fs-label-12)/var(--lh-body) var(--sans)
+}
+
+/* the like row's place (src/components/likes/slot.tsx, #758), held from the first paint so the credits and the toolbar
+   under it stay put when the button arrives: the button's height (likes.css › .lk-btn) and the row's step under it */
+.lk-slot {
+  min-height: 36px;
+  margin: 0 0 var(--gap-group)
+}
+
+.lk-slot > .lk {
+  margin: 0
+}
+
+@media (pointer: coarse) {
+  .lk-slot {
+    min-height: var(--tap)
+  }
+}
+
+/* the concept credit of the seven boards that rebuild the ESP-Mosaico sheets (ConceptCredit), under the card's own */
+.wp-rail .concept-credit {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4)
+}
+
+/* the inline link (DESIGN.md › Chrome components › link): marked at rest with a dotted underline, a solid one on
+   hover and press, the accent ring on keyboard focus */
+.wp-link {
+  color: var(--value);
+  text-decoration: underline dotted var(--line-hover);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px
+}
+
+.wp-link:hover,
+.wp-link:active,
+.wp-link:focus-visible {
+  text-decoration: underline solid var(--value)
+}
+
+/* touch: the links in the facts, the card links' rows and the trail take a 44 px tall touch area round their text
+   (WCAG 2.5.5, #187, #540); nothing moves */
+@media (pointer: coarse) {
+  :is(.wp-facts, .wp-crumbs) .wp-link {
+    position: relative
+  }
+
+  :is(.wp-facts, .wp-crumbs) .wp-link::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: calc(-1 * var(--space-1));
+    width: max(calc(100% + 2 * var(--space-1)), var(--tap));
+    height: var(--tap);
+    translate: 0 -50%
+  }
+}
+
+/* the panel's toolbar: the card's actions left, X-RAY and MORE right; a narrow panel wraps it as whole groups */
+.wp-actions {
+  flex-wrap: wrap;
+  margin: 0 0 var(--space-4)
+}
+
+.wp-go {
+  margin-left: auto
+}
+
+/* tags are labels, not controls (#185): no outline, no pill; a small dot leads each */
+.wp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--gap-group);
+  padding: 0;
+  list-style: none
+}
+
+.wp-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-wide);
+  cursor: default
+}
+
+.wp-chips li::before {
+  content: '';
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: 50%;
+  background: var(--dot-mid)
+}
+
+.wp-chips li + li {
+  margin-left: var(--space-2)
+}
+
+.wp-facts {
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-image: var(--hair-x) 1
+}
+
+/* the How it's made row, last in the rail (#540): it continues the links table above it, so one hairline between them */
+.wp-related + .wp-made {
+  border-top: 0
+}
+
+.wp-facts > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  border-image: var(--hair-x) 1
+}
+
+.wp-facts dt {
+  color: var(--mute);
+  font-size: var(--fs-label-12);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase
+}
+
+.wp-facts dd {
+  margin: 0;
+  color: var(--value);
+  overflow-wrap: anywhere
+}
+
+.wp-ids code + code {
+  margin-left: var(--space-2);
+  color: var(--label)
+}
+
+.wp-missing {
+  max-width: var(--measure);
+  margin: var(--gap-action) 0 0;
+  color: var(--label);
+  font: 400 var(--fs-copy-14)/var(--lh-body) var(--sans)
+}
+
+/* ── more menu (MoreMenu.tsx): the solid popover (its look and rows: src/site/app/raised.css), fixed under its button
+   with their right edges lined up and kept in the viewport by script ── */
+.wp-more {
+  position: fixed;
+  z-index: calc(var(--z-pinned) + 1);
+  top: 0;
+  left: 0;
+  width: max-content;
+  min-width: 208px;
+  max-width: calc(100cqi - 16px);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1)
+}
+
+/* the menu sits in MORE's pill, and a mouse or finger press sinks a pill of one button (touch.css), easing back over
+   --dur-out once the menu is open. A transformed pill scales the menu with it and becomes the fixed menu's containing
+   block, so it would open small, drift as the pill grows back, and land off its button when the transform ends. While
+   the menu is open the pill stays as it is (#598) */
+.pill:has(> .wp-more) {
+  transform: none !important;
+  transition: none
+}

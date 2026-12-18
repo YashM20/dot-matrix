@@ -1,0 +1,98 @@
+/* The card page by width (WidgetPage.css, part 3 of 4): the narrowest phones, the explore dock below and above
+   desktop width, and the phone layout with its pinned top pills. */
+
+/* the narrowest phones: REMIX keeps its icon only, so the toolbar stays one row */
+@media (max-width: 360px) {
+  .wp-remix {
+    padding: 0
+  }
+
+  .wp-remix .pill-label {
+    display: none
+  }
+}
+
+.wp-phone {
+  display: none !important
+}
+
+/* the explore dock repeats X-RAY; below desktop width it would sit over the panel */
+@media (max-width: 1100px) {
+  body:has(.wp) .pal-dock {
+    display: none
+  }
+}
+
+/* wider, the page has no top bar to hold it: it sits in the middle of the top pill row, at the pills' height, so it
+   covers none of the footer's links and takes no row of its own (the card keeps that height) */
+@media (min-width: 1101px) {
+  .shell--widget {
+    position: relative
+  }
+
+  /* its tips open below, like the top bar's (src/site/app/hero.css); it takes the toolbar's look: a 28 px row in
+     one hairline group */
+  .shell--widget .pal-dock {
+    position: absolute;
+    inset: var(--gap-group) auto auto 50%;
+    translate: -50% 0;
+    gap: 0;
+    padding: 0;
+    background: var(--surface);
+    border-radius: var(--radius-sm)
+  }
+
+  .shell--widget .pal-dock button {
+    min-height: 28px;
+    border-radius: 0
+  }
+}
+
+/* phones (and short windows below): the card, then the panel, in one scrolling column */
+@media (max-width: 760px) {
+  .wp-main {
+    grid-template-columns: minmax(0, 1fr)
+  }
+}
+
+/* phones: a full-width card, the panel under it */
+@media (max-width: 760px) {
+  /* the top pills stay pinned under the status bar (iOS-style); the page starts a group step under them (R5) */
+  .wp {
+    padding-top: calc(2 * var(--gap-group) + var(--pillbar-h) + env(safe-area-inset-top))
+  }
+
+  .wp-top {
+    position: fixed;
+    z-index: var(--z-pinned);
+    top: calc(var(--gap-group) + env(safe-area-inset-top));
+    left: max(var(--frame-inset), env(safe-area-inset-left));
+    right: max(var(--frame-inset), env(safe-area-inset-right))
+  }
+
+  .wp-main {
+    margin-top: 0
+  }
+
+  .wp-missing h1 {
+    font-size: var(--fs-title-24)
+  }
+
+  /* X-RAY moves into MORE: MORE is then the group's only button, with no hairline before it */
+  .wp-desk {
+    display: none
+  }
+
+  .wp-go > .wp-desk + .pill-btn {
+    border-left: 0;
+    border-start-start-radius: var(--radius-sm);
+    border-end-start-radius: var(--radius-sm)
+  }
+
+  .wp-phone {
+    display: flex !important
+  }
+
+}
+
+/* motion: the shared chrome states in src/site/app/chrome.css (in at once, out over --dur-out; none under reduced motion) */
