@@ -56,8 +56,10 @@ export function handleSample(req: SampleRequest): SampleReply {
   try {
     const p = registeredPreset(req.preset)
     if (!p) return { kind: 'error', card: req.card, seq: req.seq, message: `unknown preset ${req.preset}` }
-    const { grid, style, theme } = req
+    const { grid, theme } = req
     const src = p.narrow && grid.cols === p.narrow.grid.cols && grid.rows === p.narrow.grid.rows ? narrowForm(p) : p
+    // a size curve is a function, so no request carries one (DotCanvas sends the style's plain fields): the card's own (#794)
+    const style = req.style.sizeCurve || !src.style.sizeCurve ? req.style : { ...req.style, sizeCurve: src.style.sizeCurve }
     const buf = req.bytes && req.bytes.byteLength && req.capacity ? dotBufferOver(req.capacity, req.bytes, [], req.ext) : createDotBuffer(grid.cols * grid.rows)
     if (req.reveal && req.reveal.p <= 0 && !req.reveal.exit) {
       buf.n = 0; buf.palette = paletteOf(theme)

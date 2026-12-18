@@ -23,6 +23,7 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
+import { estimateDots, workerFirstFrame } from './firstFrame'
 import { keepStaticCanvas, prepareDeps, skipsEntrance, staticFrameView } from './staticFrame'
 import { createReplyGuard } from './workerGuard'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -566,8 +567,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     let failed = false
     const bindLive = input.bindLive
     // P5-B: a registered preset card is sampled in the worker (main thread only draws). On this thread instead
-    // while a transient runs, while a control is engaged (input answers without a worker round trip), for the
-    // first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
+    // while a transient runs, while a control is engaged (input answers without a worker round trip), for a light
+    // card's first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
     let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false
     let engagedAt = -Infinity
     const replies = createReplyGuard()
@@ -609,6 +610,12 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
           if (has) { liveCanvasRef.current = null; bump(); return }
         }
         onDraw?.(all.map(l => l.field.text))
+        // a heavy card's first frame comes from the worker, as its later frames do (./firstFrame.ts, #794): sampling and
+        // drawing it here was the card page's long task. The canvas stays blank until the reply lands
+        if (!useGL && remote && workerFirstFrame({ remote: !remote.failed, local: liveLocal(), transient: tr?.kind }, () => estimateDots(all, g))) {
+          replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }), t)
+          return
+        }
       }
       if (useGL) {
         hasPrev = false

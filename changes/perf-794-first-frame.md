@@ -1,0 +1,2 @@
+visitor: On a phone, the pages of big cards like Pond Maple and Mirror no longer stall for a moment while the card first draws.
+engineering: A live card that lights more than 4,000 dots (an estimate from its layers) takes its first frame from the sampling worker, mirror-camera's frames run in the worker while its camera is off (`idleWorker`), and the worker keeps a card's `sizeCurve`, which a request can't carry (#794).

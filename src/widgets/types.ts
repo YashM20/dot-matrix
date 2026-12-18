@@ -83,6 +83,11 @@ export interface WidgetPreset {
   /** Live media the host feeds into `ctx.media` (app-level capture in `src/media/`, started only by a control). */
   media?: 'camera'
   /**
+   * A `media` card whose frames are a pure function of ctx while its media is off: the sampling worker may draw those
+   * (it never sees `ctx.media`), and the host keeps its frames on the main thread while the media is on (#794).
+   */
+  idleWorker?: boolean
+  /**
    * `dark`: the card stays a dark inset on a light page, like a photo (src/site/theme/polarity.ts). For cards whose
    * light is the picture (lit spheres, emissive glass, halftone portraits, night scenes) and that print as negatives on paper.
    */
