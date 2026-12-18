@@ -19,6 +19,9 @@ import { checker, type Assert } from '../lib/check'
 import { seedFlags, type Flags } from '../lib/cdp'
 import { SHOT_SEED, shotFlags } from '../ci/shot-flags'
 
+/** DotCanvas and the modules it draws and asks the sample worker through (src/components). */
+const DOT_CANVAS = ['DotCanvas.tsx', 'canvasDraw.ts']
+
 export async function flagChecks(assert: Assert) {
   const deploy = readFileSync('docs/DEPLOY.md', 'utf8')
   // a flag's description is the line comment right above its registry entry (src/site/flags.ts)
@@ -80,12 +83,14 @@ function splitCheck(assert: Assert) {
   setFlag('split', null)
   assert('flags: split is off by default (split 0, one fill); on gives SPLIT_CHUNK; the palette offers the other state', off && on && splitChunk() === 0 && splitChunk(true) === SPLIT_CHUNK && splitChunk(false) === 0)
   assert('flags: splitFrom reads a whole number of dots from a message, anything else is 0', splitFrom(256) === 256 && [undefined, '256', -1, 0, 1.5, NaN, Infinity, 1e9, null].every(v => splitFrom(v) === 0))
-  // both call sites: DotCanvas's own draw and its worker request pass the flag, the worker passes what the request carries
-  const canvas = readFileSync('src/components/DotCanvas.tsx', 'utf8'), worker = readFileSync('src/workers/sampleWorker.ts', 'utf8')
+  // both call sites: DotCanvas's own draw and its worker request pass the flag, the worker passes what the request carries.
+  // DotCanvas draws through canvasDraw.ts and asks the worker from its frame hooks: every one of them is read
+  const canvas = DOT_CANVAS.map(f => readFileSync(`src/components/${f}`, 'utf8')).join('\n'), worker = readFileSync('src/workers/sampleWorker.ts', 'utf8')
   const calls = (src: string) => src.match(/renderCanvasBuffer\([^\n]*/g) ?? []
-  assert('flags: split reaches both draw paths (DotCanvas passes splitChunk() to every renderCanvasBuffer and in px.split; the worker passes splitFrom(req.px.split))',
-    calls(canvas).length >= 1 && calls(canvas).every(c => c.includes('splitChunk()')) && /remote\.request\([^\n]*split: splitChunk\(\) \}/.test(canvas)
-    && calls(worker).length === 1 && calls(worker)[0]!.includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${calls(worker).join(' | ')}`)
+  const requests = canvas.match(/remote\.request\([^\n]*/g) ?? []
+  assert('flags: split reaches both draw paths (DotCanvas passes splitChunk() to every renderCanvasBuffer and in every request\'s px.split; the worker passes splitFrom(req.px.split))',
+    calls(canvas).length >= 1 && calls(canvas).every(c => c.includes('splitChunk()')) && requests.length >= 1 && requests.every(r => /split: splitChunk\(\) \}/.test(r))
+    && calls(worker).length === 1 && calls(worker)[0]!.includes('splitFrom(req.px.split)'), `${calls(canvas).join(' | ')} / ${requests.length} requests / ${calls(worker).join(' | ')}`)
 }
 
 /** A fresh copy of the flags module in a fake browser: the address asks for flags, localStorage holds one override. */
