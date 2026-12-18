@@ -12,6 +12,7 @@ import { type WidgetContext, type WidgetPreset } from '../widgets/types'
 import { buildLayer, layerGrid, specLayerOf, type SpecPreset } from './build'
 import { encodeSamples, toBase64 } from './codec'
 import { GENERATOR_PARAMS } from './generators'
+import { CARRIED_KEYS, pickDefined } from './keys'
 import { SpecError, type CardSpec, type JoinLayerSpec, type LayerKind, type LayerSpec, type RasterLayerSpec, type Window } from './types'
 import { validateSpec } from './validate'
 
@@ -154,8 +155,9 @@ function convert(l: Layer, grid: GridConfig): LayerSpec | string {
 }
 
 /** Top-level keys in schema order, so exported JSON is byte-stable. */
-const ORDER = ['version', 'id', 'name', 'group', 'grid', 'style', 'theme', 'data', 'controls', 'layers', 'states', 'initial', 'transitions', 'springKeys', 'live', 'clock', 'burst', 'chrome', 'label', 'bleed', 'media'] as const
-const canonical = (s: CardSpec): CardSpec => Object.fromEntries(ORDER.filter(k => s[k] !== undefined).map(k => [k, s[k]])) as unknown as CardSpec
+const ORDER = ['version', 'id', 'name', 'group', 'grid', 'style', 'theme', 'data', 'controls', 'layers', 'states', 'initial', 'transitions', 'springKeys', ...CARRIED_KEYS] as const satisfies readonly (keyof CardSpec)[]
+/** `s` with its keys in schema order. ORDER holds every key, and a required key is never undefined, so the result is whole. */
+const canonical = (s: CardSpec): CardSpec => pickDefined(s, ORDER) as CardSpec
 
 /** Export a preset (see the module comment); `kinds` / `baked` say how each layer travelled. */
 export function exportPreset(p: WidgetPreset, opts: ExportOptions = {}): ExportReport {
@@ -166,7 +168,8 @@ export function exportPreset(p: WidgetPreset, opts: ExportOptions = {}): ExportR
   if (!sp || sp.group !== undefined) spec.group = p.group
   if (p.grid.pitch !== undefined) spec.grid.pitch = p.grid.pitch
   if (p.grid.aspect !== undefined) spec.grid.aspect = p.grid.aspect
-  for (const k of ['cornerRoundness', 'opacityMode', 'jitter', 'quantizeSteps', 'gap'] as const) if (p.style[k] !== undefined) (spec.style as unknown as Record<string, unknown>)[k] = p.style[k]
+  const style: Partial<CardSpec['style']> = pickDefined(p.style, ['cornerRoundness', 'opacityMode', 'jitter', 'quantizeSteps', 'gap'])
+  Object.assign(spec.style, style)
   if (sp?.theme) spec.theme = clone(sp.theme)
   const data = sp ? sp.data : p.defaults
   if (data) spec.data = { ...data }
@@ -175,7 +178,8 @@ export function exportPreset(p: WidgetPreset, opts: ExportOptions = {}): ExportR
   if (sp?.initial) spec.initial = sp.initial
   if (sp?.transitions) spec.transitions = clone(sp.transitions)
   if (p.springKeys) spec.springKeys = [...p.springKeys]
-  for (const k of ['live', 'clock', 'burst', 'chrome', 'label', 'bleed', 'media'] as const) if (p[k] !== undefined) (spec as unknown as Record<string, unknown>)[k] = p[k]
+  const carried: Partial<CardSpec> = pickDefined(p, CARRIED_KEYS)
+  Object.assign(spec, carried)
 
   const kinds: Record<LayerKind, number> = { ir: 0, text: 0, sites: 0, raster: 0, generator: 0 }, baked: ExportReport['baked'] = []
   const probe = { ...spec, layers: [] as LayerSpec[] }

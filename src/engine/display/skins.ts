@@ -26,7 +26,7 @@ export type AccentLit = 'vfd'
 export const accentLit = (skin: SkinName): skin is AccentLit => skin === 'vfd'
 
 /** '#RRGGBB' → sRGB 0..1. */
-export const rgbOf = (hex: string): Phosphor => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) as unknown as Phosphor
+export const rgbOf = (hex: string): Phosphor => { const c = (i: number) => parseInt(hex.slice(i, i + 2), 16) / 255; return [c(1), c(3), c(5)] }
 
 /**
  * The colour neutral light becomes on `skin`: VFD takes the accent's hue at full drive (max channel 1),
@@ -34,7 +34,8 @@ export const rgbOf = (hex: string): Phosphor => [1, 3, 5].map(i => parseInt(hex.
  */
 export function skinPhosphor(skin: AccentLit, accent: Phosphor): Phosphor {
   const m = Math.max(accent[0], accent[1], accent[2], 1e-3), w = SKIN_PHYSICS[skin].white
-  return accent.map(c => c / m + (1 - c / m) * w) as unknown as Phosphor
+  const lift = (c: number) => c / m + (1 - c / m) * w
+  return [lift(accent[0]), lift(accent[1]), lift(accent[2])]
 }
 
 /**

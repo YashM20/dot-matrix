@@ -40,6 +40,7 @@ export function migrateSpec(input: unknown): CardSpec {
   const out: CardSpec = {
     version: 1, id: json.id as string, name: (json.title ?? json.id) as string,
     grid: { cols: json.cols as number, rows: json.rows as number, ...(json.pitch !== undefined && { pitch: json.pitch as number }) },
+    // cast: migrateSpec is unvalidated by contract; loadSpec runs validateSpec on what it returns
     style: (isObj(json.style) ? json.style : { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, quantizeSteps }) as unknown as CardSpec['style'],
     layers: Array.isArray(json.layers) ? json.layers.map(layerV0) : [],
   }

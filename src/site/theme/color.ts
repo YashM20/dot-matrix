@@ -6,6 +6,8 @@
  */
 
 export type Rgb = readonly [r: number, g: number, b: number] // 0..1, gamma-encoded sRGB
+/** The three channels of `f(0)`, `f(1)`, `f(2)`, typed as a triple (`Array.map` widens to `number[]`). */
+const rgb3 = (f: (i: 0 | 1 | 2) => number): Rgb => [f(0), f(1), f(2)]
 export interface Oklch { L: number; C: number; h: number }
 
 const lin = (c: number) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
@@ -14,7 +16,7 @@ const gam = (c: number) => (c <= .0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) -
 export function hexToRgb(hex: string): Rgb {
   const h = hex.replace('#', '')
   const f = h.length === 3 ? h.split('').map(x => x + x).join('') : h.slice(0, 6)
-  return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16) / 255) as unknown as Rgb
+  return rgb3(i => parseInt(f.slice(2 * i, 2 * i + 2), 16) / 255)
 }
 const to8 = (c: number) => Math.round(Math.min(1, Math.max(0, c)) * 255)
 export const rgbToHex = (c: Rgb) => '#' + c.map(x => to8(x).toString(16).padStart(2, '0')).join('').toUpperCase()
@@ -47,7 +49,8 @@ export const gamutMisses: Oklch[] = []
 /** Hex of an OKLCH colour; callers clamp first (out-of-gamut channels are clipped and recorded). */
 export function fromOklch(c: Oklch): string {
   if (!inGamut(c, 1e-4)) gamutMisses.push(c)
-  return rgbToHex(linOf(c).map(x => gam(Math.min(1, Math.max(0, x)))) as unknown as Rgb)
+  const l = linOf(c)
+  return rgbToHex(rgb3(i => gam(Math.min(1, Math.max(0, l[i])))))
 }
 
 /** The most chroma ≤ `C` that fits sRGB at this L and h (binary search; L and h never move). */
@@ -80,7 +83,7 @@ export function apca(text: string, bg: string): number {
 /** `fg` at alpha `a` composited over an opaque `bg`. */
 export function over(fg: string, a: number, bg: string): string {
   const f = hexToRgb(fg), b = hexToRgb(bg)
-  return rgbToHex(f.map((x, i) => x * a + b[i] * (1 - a)) as unknown as Rgb)
+  return rgbToHex(rgb3(i => f[i] * a + b[i] * (1 - a)))
 }
 
 export type Cvd = 'protan' | 'deutan' | 'tritan'

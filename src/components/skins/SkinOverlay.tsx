@@ -51,7 +51,8 @@ function record(skin: SkinName, kind: 'frame' | 'render', ms: number, unshown = 
   if (kind === 'frame') p.frames++; else p.renders++
   if (unshown) p.unshown++
 }
-if (TEST_HOOKS && typeof window !== 'undefined') (window as unknown as { __skinPerf: typeof perf }).__skinPerf = perf
+declare global { interface Window { __skinPerf?: typeof perf } }
+if (TEST_HOOKS && typeof window !== 'undefined') window.__skinPerf = perf
 
 // every stage on the page renders from one frame loop (#583), and only while its card is in view
 let scheduler: StageScheduler | null = null

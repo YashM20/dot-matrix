@@ -20,8 +20,7 @@ export function DisplaySkinProvider({ children }: { children?: ReactNode }) {
   useEffect(() => {
     const onPop = () => setSkin(pickSkin(new URLSearchParams(window.location.search).get('skin'), null))
     window.addEventListener('popstate', onPop)
-    const w = window as unknown as { dot480?: Record<string, unknown> }
-    w.dot480 = { ...w.dot480, setSkin }
+    window.dot480 = { ...window.dot480, setSkin }
     return () => window.removeEventListener('popstate', onPop)
   }, [])
   return <>{children}<SwitchStatus /></>

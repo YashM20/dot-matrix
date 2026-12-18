@@ -153,7 +153,7 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
       unsub = sharedClock().subscribe({ fps: FPS, onFrame: () => draw(frame(now())) })
     }
     clearTimeout(minute)
-    if (o.preset.clock) minute = win.setTimeout(() => { render(); schedule() }, 60_000 - Date.now() % 60_000 + 20) as unknown as number
+    if (o.preset.clock) minute = win.setTimeout(() => { render(); schedule() }, 60_000 - Date.now() % 60_000 + 20)
   }
 
   // ── input ──
@@ -203,7 +203,7 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     if (!held) return
     const { c, at } = held
     held = null
-    release = win.setTimeout(() => apply(releaseValue(c)), Math.max(0, 120 - (Date.now() - at))) as unknown as number
+    release = win.setTimeout(() => apply(releaseValue(c)), Math.max(0, 120 - (Date.now() - at)))
   }
   const onKey = (e: KeyboardEvent) => {
     const cs = controls()

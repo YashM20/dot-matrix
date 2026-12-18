@@ -258,8 +258,10 @@ export const setAccent = (accent: AccentChoice) => setTheme({ accent })
 /** CONTRAST: MORE on (`more`) or off (`system`: the OS decides); persisted with the theme. */
 export const setContrast = (contrast: ContrastPref) => setTheme({ contrast })
 
+/** The theme tokens that hold a colour string (the rest are sizes). */
+type ColorToken = { [K in keyof ThemeTokens]-?: NonNullable<ThemeTokens[K]> extends string ? K : never }[keyof ThemeTokens]
 /** Engine token ← the CSS variable it is read from (scripts/site/theme.ts `ENGINE_VARS` checks themes.css declares them all). */
-const VARS: [keyof ThemeTokens, string][] = [['bg', '--bg'], ['surface', '--surface'], ['surfaceRaised', '--raised'], ['hairline', '--line'], ['dotIdle', '--dot-idle'], ['dotMid', '--dot-mid'], ['dotFaint', '--dot-faint'], ['value', '--value'], ['dotActive', '--red'], ['dotActiveDim', '--red-dim']]
+const VARS: [ColorToken, string][] = [['bg', '--bg'], ['surface', '--surface'], ['surfaceRaised', '--raised'], ['hairline', '--line'], ['dotIdle', '--dot-idle'], ['dotMid', '--dot-mid'], ['dotFaint', '--dot-faint'], ['value', '--value'], ['dotActive', '--red'], ['dotActiveDim', '--red-dim']]
 /** The tokens of a theme as its CSS declares them: read off `<html>` when it shows that theme, else off a hidden probe. */
 function fromCss(scheme: Scheme, accent: AccentChoice): ThemeTokens | undefined {
   const root = document.documentElement, own = root.dataset.scheme === scheme && root.dataset.accent === accent
@@ -268,7 +270,7 @@ function fromCss(scheme: Scheme, accent: AccentChoice): ThemeTokens | undefined 
   const cs = getComputedStyle(el), t: ThemeTokens = { ...dot480 }
   // --red-dim exists only in themes.css: without it the theme CSS isn't applied yet, so don't memoise a guess
   const ok = !!cs.getPropertyValue('--red-dim').trim()
-  for (const [k, v] of VARS) { const x = cs.getPropertyValue(v).trim(); if (x) (t as unknown as Record<string, unknown>)[k] = x }
+  for (const [k, v] of VARS) { const x = cs.getPropertyValue(v).trim(); if (x) t[k] = x }
   if (!own) el.remove()
   return ok ? t : undefined
 }
@@ -301,4 +303,6 @@ export function consoleSetTheme(next?: unknown): void {
 }
 
 // consoles, probes and the shell: `dot480.setTheme({ scheme: 'light', accent: 'custom', hue: 212 })`
-if (hasDom) { const w = window as unknown as { dot480?: Record<string, unknown> }; w.dot480 = { ...w.dot480, setTheme: consoleSetTheme, themeTokens, getTheme } }
+/** `window.dot480`: console and probe helpers. This module, moment.ts and the skin provider each add theirs. */
+declare global { interface Window { dot480?: Record<string, unknown> } }
+if (hasDom) window.dot480 = { ...window.dot480, setTheme: consoleSetTheme, themeTokens, getTheme }

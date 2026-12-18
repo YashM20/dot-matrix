@@ -38,7 +38,8 @@ const hold = () => { holders++ }, unhold = () => --holders
 let recorder: Recorder | null = null
 /** Saved clips this page session (the probes read them as `window.dot480Audio`, there while `TEST_HOOKS`). */
 const recordings: (Pick<Recording, 'kind' | 'mime' | 'seconds' | 'name'> & { size: number })[] = []
-if (TEST_HOOKS && typeof window !== 'undefined') (window as unknown as { dot480Audio?: unknown }).dot480Audio = { engine: audioEngine, recordings }
+declare global { interface Window { dot480Audio?: { engine: typeof audioEngine; recordings: typeof recordings } } }
+if (TEST_HOOKS && typeof window !== 'undefined') window.dot480Audio = { engine: audioEngine, recordings }
 let gestureHooked = false
 const hookGesture = () => {
   if (gestureHooked || typeof document === 'undefined') return
