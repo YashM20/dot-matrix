@@ -176,7 +176,16 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: the sheet tint cache keys on the accent and a custom hue', /dataset\.accent/.test(lockSrc) && /theme-custom/.test(lockSrc))
 }
 
+/** The palette's idle style warm-up reads no layout (#794): a forced layout there laid out a category page mid-build. */
+function checkWarmNoLayout(assert: Assert) {
+  const src = readFileSync('src/components/palette/viewCache.ts', 'utf8')
+  const body = /export function warmDialogStyles\(\)[^{]*\{([\s\S]*?)\n\}/.exec(src)?.[1] ?? ''
+  const reads = body.match(/\b(offset(Height|Width|Top|Left|Parent)|client(Height|Width)|scroll(Height|Width)|getBoundingClientRect|getComputedStyle|innerText)\b/g) ?? []
+  assert('interaction: the palette\'s idle style warm-up forces no layout', body.length > 0 && !reads.length, reads.join(', ') || (body ? '' : 'warmDialogStyles not found'))
+}
+
 export async function interactionPerfChecks(assert: Assert) {
+  checkWarmNoLayout(assert)
   // the palette's cards come from the static catalog: every card, and no board chunk loaded to list them
   const cards = new Set(paletteItems().filter(it => it.group === 'Card').map(it => it.id.slice(2)))
   const slugs = new Set(catalog.map(r => r[0]))
