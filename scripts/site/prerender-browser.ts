@@ -116,7 +116,7 @@ async function run(side: Side, target: string, beforeClick?: (p: Page) => Promis
     // the first link to it on screen (a page can hold a hidden copy), centred, then what the pointer will really touch
     const box = await p.js<{ x: number; y: number; hit: string }>(`(() => {
       const a = [...document.querySelectorAll('a[href="${target}"]')].find(x => x.checkVisibility() && x.getClientRects().length)
-      a.scrollIntoView({ block: 'center' })
+      a.scrollIntoView({ block: 'center', behavior: 'instant' })
       const r = a.getClientRects()[0], x = r.x + Math.min(r.width / 2, 20), y = r.y + r.height / 2
       return { x, y, hit: document.elementFromPoint(x, y)?.closest('a')?.getAttribute('href') ?? String(document.elementFromPoint(x, y)?.tagName) }
     })()`)
