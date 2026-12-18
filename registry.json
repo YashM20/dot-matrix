@@ -243,6 +243,26 @@
       ],
       "files": [
         {
+          "path": "src/widgets/boards/components-basic.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-basic.ts"
+        },
+        {
+          "path": "src/widgets/boards/components-controls.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-controls.ts"
+        },
+        {
+          "path": "src/widgets/boards/components-entry.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-entry.ts"
+        },
+        {
+          "path": "src/widgets/boards/components-feedback.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-feedback.ts"
+        },
+        {
           "path": "src/widgets/boards/components-kit.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/boards/components-kit.ts"
@@ -251,6 +271,11 @@
           "path": "src/widgets/boards/components-pickers.ts",
           "type": "registry:lib",
           "target": "lib/matrix/widgets/boards/components-pickers.ts"
+        },
+        {
+          "path": "src/widgets/boards/components-shared.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/widgets/boards/components-shared.ts"
         },
         {
           "path": "src/widgets/boards/components.ts",
