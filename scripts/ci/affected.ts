@@ -117,6 +117,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['scripts/noise-ir.ts', ['webgl', 'gates']], ['scripts/noise-det.ts', ['webgl', 'gates']], ['scripts/noise-budget.ts', ['webgl', 'gates']],
   ['scripts/editor-browser/**', ['editor', 'editor-phone']],
   ['scripts/c10-browser/**', ['c10']],
+  ['scripts/site/theme-picker-*.ts', ['theme-picker']],
   ['scripts/site/browse-skip.ts', ['browse']],
 
   // nothing a probe loads
