@@ -20,7 +20,7 @@ import { seedFlags, type Flags } from '../lib/cdp'
 import { SHOT_SEED, shotFlags } from '../ci/shot-flags'
 
 /** DotCanvas and the modules it draws and asks the sample worker through (src/components). */
-const DOT_CANVAS = ['DotCanvas.tsx', 'canvasDraw.ts']
+const DOT_CANVAS = ['DotCanvas.tsx', 'canvasDraw.ts', 'useStaticFrames.ts']
 
 export async function flagChecks(assert: Assert) {
   const deploy = readFileSync('docs/DEPLOY.md', 'utf8')
