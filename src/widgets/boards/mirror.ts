@@ -186,8 +186,6 @@ function warmShut(): void {
   warmSlices(stillSteps(0, (_r, h) => { shutHalftone ??= h }))(() => {})
 }
 const idleMemo = frameMemo()
-/** In the sample worker: no `window`, so `warmShut` never runs there, and a frame there may bake the shut still itself. */
-const IN_WORKER = typeof window === 'undefined' && 'WorkerGlobalScope' in globalThis
 /** One temporal-stability stream per live camera raster (the host keeps one raster per capture). */
 const streams = new WeakMap<Raster, HalftoneStream>()
 
@@ -210,7 +208,7 @@ const prompts = new Map<string, Layer>()
 const promptLayer = (s: string) => { let l = prompts.get(s); if (!l) prompts.set(s, (l = layer(T.text(s, 72, 130, { align: 'center' }), 'value'))); return l }
 
 export const mirrorCamera: WidgetPreset = {
-  id: 'mirror-camera', name: 'Mirror', label: '', group: 'photo', chrome: 'dots', bleed: true, animated: true, media: 'camera', idleWorker: true, grid: TILE, style: photoStyle,
+  id: 'mirror-camera', name: 'Mirror', label: '', group: 'photo', chrome: 'dots', bleed: true, animated: true, media: 'camera', grid: TILE, style: photoStyle,
   credit: { by: ['Robert Ulichney'], title: 'The void-and-cluster method for dither array generation (1993)', source: 'https://doi.org/10.1117/12.152707', note: 'the blue-noise thresholds' },
   defaults: { cam: 0, camState: 0 },
   controls: [cameraControl],
@@ -227,9 +225,8 @@ export const mirrorCamera: WidgetPreset = {
       ]
     }
     // test portrait: blinks for ~0.2 s every 4.5 s; the prompt pulses (on 0.8 s of each 1.2 s)
-    // a live first draw that lands in a blink before the shut still has baked skips that blink, so no main-thread frame
-    // bakes it. The sample worker draws this card while the camera is off (#794) and bakes it in its frame there
-    const pure = pureDraw(ctx), blink = (t % 4.5) > 4.3 && (pure || IN_WORKER || !!shutHalftone)
+    // a live first draw that lands in a blink before the shut still has baked skips that blink, so no frame bakes it
+    const pure = pureDraw(ctx), blink = (t % 4.5) > 4.3 && (pure || !!shutHalftone)
     if (!pure) warmShut()
     const prompt = PROMPT[state] ?? PROMPT[CAM.idle], [pw] = T.size(prompt)
     const showPrompt = state !== CAM.idle || t % 1.2 < .8

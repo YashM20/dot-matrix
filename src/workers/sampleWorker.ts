@@ -9,7 +9,7 @@
  * board's chunk once (the main thread drew that first frame itself; later frames keep the last one on screen until
  * the reply lands); a card whose board is unknown or fails to load gets an error reply and samples on the main thread.
  */
-import { handleSample, warmSample, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest, type WarmRequest } from './protocol'
+import { handleSample, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest } from './protocol'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
 import { splitFrom } from '../site/split'
 import { dotBufferOver } from '../engine/buffer/dotBuffer'
@@ -34,10 +34,8 @@ const canvases = new Map<number, OffscreenCanvas>()
 const waiting = new Set<number>()
 /** MAKE editor frames (#19): their module (the studio compile and playback) loads on the first editor request only. */
 let editor: Promise<typeof import('./editorFrames')> | undefined
-scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest | WarmRequest>) => {
+scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest>) => {
   const req = e.data
-  // a heavy card's page warming the card (#794); a frame request already waiting for the board does that work itself
-  if (req.kind === 'warm') { void loadPresetBoard(req.preset).then(() => { if (!waiting.size) warmSample(req.preset) }); return }
   if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
   if (req.kind === 'editor') { void editorFrame(req); return }
   req.theme = sameTheme(req.theme)

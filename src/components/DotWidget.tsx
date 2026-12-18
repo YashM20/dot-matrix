@@ -3,7 +3,7 @@ import { needsHold } from '../engine/interaction'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { narrowForm, withChrome } from '../widgets/chrome'
 import type { WidgetContext, WidgetPreset } from '../widgets/types'
-import { registeredPreset, workerIds } from '../widgets/registry'
+import { registeredPreset } from '../widgets/registry'
 import { findPreset } from '../widgets/manifest'
 import { cardFps, fpsTier } from '../widgets/fps'
 import { DotCanvas, type DotCanvasProps } from './DotCanvas'
@@ -41,23 +41,16 @@ const HAND_KEY = 'hand'
 const NONE: Record<string, number> = {}
 /** Until the media bridge reports: an idle camera and HAND mode off, as the hooks themselves start. */
 const IDLE_CAM = { camState: 0 }, IDLE_HAND = { hand: 0, handState: 0, handSeen: 0 }
-const keepPatch = (p: ControlPatch) => p, noSkip = () => false, mediaLocal = () => true
+const keepPatch = (p: ControlPatch) => p, noSkip = () => false
 /** The renderer the canvas last reported, read by X-ray's inspector (a ref: reporting it never re-renders the card). */
 function useRendererMode() {
   const ref = useRef('svg')
   const onMode = useCallback((m: string) => { ref.current = m }, []), mode = useCallback(() => ref.current, [])
   return { onMode, mode }
 }
-/**
- * A layer source with the camera's frame merged into every frame's context (the card itself stays pure in ctx). It keeps
- * the card's worker id (an `idleWorker` card): the worker draws its frames while the media is off (#794).
- */
-const withMedia = (layers: (ctx: WidgetContext) => Layer[], read: NonNullable<MediaState['read']>) => {
-  const f = (ctx: WidgetContext) => { const media = read(); return layers(media ? { ...ctx, media } : ctx) }
-  const id = workerIds.get(layers)
-  if (id) workerIds.set(f, id)
-  return f
-}
+/** A layer source with the camera's frame merged into every frame's context (the card itself stays pure in ctx). */
+const withMedia = (layers: (ctx: WidgetContext) => Layer[], read: NonNullable<MediaState['read']>) =>
+  (ctx: WidgetContext) => { const media = read(); return layers(media ? { ...ctx, media } : ctx) }
 
 export interface DotWidgetProps {
   /** Preset id from `widgetPresets` (ignored when `preset` is given). */
@@ -224,10 +217,6 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   const camData = media?.cam ?? (usesCamera ? IDLE_CAM : NONE), handData = media?.hand ?? (usesHand ? IDLE_HAND : NONE), read = media?.read
   const [spoken, onDraw] = useCardLabel(preset, merged)
   const layers = useMemo(() => preset && (preset.media && read ? withMedia(withChrome(preset), read) : withChrome(preset)), [preset, read])
-  // an `idleWorker` card's frames stay on the main thread while its media is on (asked for, starting or live): only this
-  // thread sees the feed. `cam` and `camState` are in the canvas's data, so the canvas re-subscribes when this flips
-  const ownLocal = preset?.localState, mediaOn = !!preset?.idleWorker && (!!merged.cam || !!camData.camState)
-  const localState = useMemo(() => (mediaOn ? mediaLocal : ownLocal), [mediaOn, ownLocal])
   // C10 X-ray slot: identity (same layers, no override) unless this card is X-rayed with a layer soloed / muted
   const xray = useFlag('xray') && !!XRayOverlay, make = useFlag('make')
   const [xview, setXView] = useState<XRayView | null>(null), skip = xview?.skip
@@ -252,7 +241,7 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
       <DotWidgetBar name={preset.name} cardKey={xr.key} hint={preset.chrome === 'dots' ? hint : undefined} touchHint={touchHint} letGo={letGo} xrOn={xr.on} xray={xray} make={make} onAct={onAct} />
       <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label}>
         <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys} handover={preset.handover}
-          playing={preset.playing} prepare={preset.prepare} localState={localState} onDraw={onDraw} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
+          playing={preset.playing} prepare={preset.prepare} localState={preset.localState} onDraw={onDraw} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}
           animated={!!(animated ?? preset.animated)} fps={fps} tick={tick} /></Suspense>}
         {xray && XRayBridge && <Suspense fallback={null}><XRayBridge xkey={xr.key} onView={setXView} /></Suspense>}

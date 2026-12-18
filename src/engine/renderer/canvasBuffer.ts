@@ -90,6 +90,45 @@ export function renderCanvasBuffer(ctx: Ctx, buf: DotBuffer, makePath: MakePath 
   return fills
 }
 
+/**
+ * `renderCanvasBuffer` in slices (#794): `trace(n)` traces about `n` more dots into the frame's paths and is true while
+ * dots remain; `fill(ctx)` then fills them, one fill per (tone, opacity step) in the order their first dot comes, as
+ * `renderCanvasBuffer` does: the same sub-paths in the same fills, so the same pixels. Its slot table and paths are its
+ * own, so other frames may draw between slices; `buf` must stay as it is until the fill. A frame that would split its
+ * fills (`splits`) draws through `renderCanvasBuffer` instead.
+ */
+export function renderBufferSteps(buf: DotBuffer, makePath: MakePath = newPath): { trace: (n: number) => boolean; fill: (ctx: Ctx) => number } {
+  const keys: number[] = [], paths: (PathSink & Path2D)[] = [], slotOf = new Map<number, number>()
+  let i = 0
+  return {
+    trace(n) {
+      const { r, opacity, tone } = buf, end = Math.min(buf.n, i + Math.max(1, n))
+      setupTrace(buf)
+      for (; i < end; i++) {
+        const ri = r[i], oi = opacity[i]
+        if (!(ri > 0) || !(oi > 0)) continue
+        const key = tone[i] * (STEPS + 1) + Math.round((oi < 1 ? oi : 1) * STEPS)
+        let s = slotOf.get(key)
+        if (s === undefined) { slotOf.set(key, (s = keys.length)); keys.push(key); paths.push(makePath()) }
+        traceDot(paths[s], i)
+      }
+      fb = fExt = fHalf = undefined
+      return i < buf.n
+    },
+    fill(ctx) {
+      for (let s = 0; s < keys.length; s++) {
+        ctx.globalAlpha = (keys[s] % (STEPS + 1)) / STEPS
+        ctx.fillStyle = buf.palette[Math.floor(keys[s] / (STEPS + 1))]
+        ctx.fill(paths[s])
+      }
+      ctx.globalAlpha = 1
+      return keys.length
+    },
+  }
+}
+/** Would `renderCanvasBuffer(ctx, buf, …, split)` split this frame's fills (a squares frame, `split` on)? */
+export const splits = (buf: DotBuffer, split: number): boolean => split > 0 && !!buf.join && (!shapeExt.bufferDot || !!shapeExt.bufferHalf)
+
 // `renderSplit`'s scratch, grown as needed and reused across frames (#434): no map, array or closure a frame, only paths
 /** Per dot: its fill slot (−1 = not drawn). `members`: the dots of the fills that split, slot by slot, in dot order. */
 let slotOfDot = new Int32Array(0), members = new Int32Array(0)

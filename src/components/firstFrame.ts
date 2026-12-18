@@ -1,24 +1,22 @@
 /**
- * Where a live card's first frame is drawn (#794). A card page mounts its card with no entrance, so the live effect's
- * first frame used to sample and draw the whole card in the mount task: on a phone that was the page's one long task
- * (pond-maple's 17,000 dots, mirror-camera's 12,000). A heavy card whose frames the sample worker can draw now asks the
- * worker for that frame too, as its later frames already do, and the main thread only blits the reply. A light card
- * keeps its first frame on this thread, so it shows at once.
+ * How a heavy live card draws its first frame (#794). A card page mounts its card with no entrance, so the live
+ * effect's first frame sampled and drew the whole card in the mount task: on a phone that was the page's long task
+ * (pond-maple's 17,000 dots, mirror-camera's 12,000). A heavy card now samples that frame in row bands and traces its
+ * paths in slices, a few ms a task (`../widgets/slices.ts`), and fills it once in the last task: the same dots in the
+ * same fills as the one-shot frame, so the same pixels. A light card keeps its one-shot first frame.
  *
- * Plain TypeScript (no React), so the rule is checked in Node (`scripts/verify/first-frame.ts`).
+ * Plain TypeScript (no React), so the rule and the steps are checked in Node (`scripts/verify/first-frame.ts`).
  */
-import type { GridConfig, Layer } from '../engine/types'
+import type { DotStyle, GridConfig, Layer, ThemeTokens } from '../engine/types'
+import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
+import { sampleLayersSteps } from '../engine/sampler/gridSampler'
+import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
+import { warmSlices } from '../widgets/slices'
 
-/** A live card whose first frame may light more dots than this takes it from the worker. The static entrance's bar (#819). */
-export const WORKER_FIRST_DOTS = 4000
-
-/**
- * A prebuilt card page's sampled facts (postbuild's `data-facts`) name a heavy card: its first frame will come from the
- * worker, so the app starts the worker as the page loads (`warmWorker`, src/App.tsx). Malformed facts: no.
- */
-export function heavyFacts(json: string | undefined): boolean {
-  try { const dots = (JSON.parse(json ?? '') as { dots?: unknown }).dots; return Number.isInteger(dots) && (dots as number) > WORKER_FIRST_DOTS } catch { return false }
-}
+/** A live card whose first frame may light more dots than this samples it in bands. The static entrance's worker bar (#819). */
+export const BAND_FIRST_DOTS = 4000
+/** Rows a sample step takes, dots a trace step takes, and about how long (ms) a task runs steps for. */
+export const BAND_ROWS = 4, TRACE_DOTS = 512, BAND_MS = 6
 
 /** Probe every this many cells (each way) of a field with no cells of its own: about 1/16 of its window is evaluated. */
 const PROBE = 4
@@ -65,14 +63,39 @@ const factor = (k: number | undefined) => (k !== undefined && Number.isFinite(k)
 const factors = (k: Layer['lattice']): [number, number] => (Array.isArray(k) ? [factor(k[0]), factor(k[1])] : [factor(k), factor(k)])
 
 /**
- * Does a live card's first frame, the one drawn before paint on a canvas its live frames haven't used yet, go to the
- * worker? When the worker can draw this card (`remote`), the card keeps no local state right now (`local`: input, a
- * game, live media), no transient runs (an entrance's first frame is blank and draws nothing here; a burst, change or
- * migration needs this thread), the canvas isn't a blank one that replaced a canvas this card already drew on
- * (`remounted`: a renderer switch; the card would vanish until the reply, where a fresh mount had nothing to show yet
- * and a canvas that kept its frame keeps showing it), and the frame is heavy. `dots` is asked last, so a card that
- * fails a cheaper test never pays for the estimate.
+ * Does a live card's first frame, the one drawn before paint on a canvas its live frames haven't used yet, go in bands?
+ * When the card keeps no local state right now (`local`: input answers at once), no transient runs (an entrance's first
+ * frame is blank and draws nothing; a burst, change or migration needs its frame now), the canvas isn't a blank one
+ * that replaced a canvas this card already drew on (`remounted`: a renderer switch, where the card would vanish until
+ * the last band), and the frame is heavy. `dots` is asked last, so a card that fails a cheaper test never pays for it.
  */
-export function workerFirstFrame(o: { remote: boolean; local: boolean; transient: string | undefined; remounted: boolean }, dots: () => number): boolean {
-  return o.remote && !o.local && !o.transient && !o.remounted && dots() > WORKER_FIRST_DOTS
+export function bandFirstFrame(o: { local: boolean; transient: string | undefined; remounted: boolean }, dots: () => number): boolean {
+  return !o.local && !o.transient && !o.remounted && dots() > BAND_FIRST_DOTS
+}
+
+/** A banded frame: its dots, and its traced fills (null: a frame that splits its fills draws through `renderCanvasBuffer`). */
+export interface BandFrame { buf: DotBuffer; fill: ((ctx: CanvasRenderingContext2D) => number) | null; steps: number }
+
+/** The steps of one banded frame: row bands of the sample, then slices of its trace. `step()` is true while steps remain. */
+export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number): { step: () => boolean; frame: BandFrame } {
+  const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
+  const frame: BandFrame = { buf, fill: null, steps: 0 }
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, sampled = false
+  const step = () => {
+    frame.steps++
+    if (!sampled) {
+      if (sample(BAND_ROWS)) return true
+      sampled = true
+      if (splits(buf, split)) return false
+      trace = renderBufferSteps(buf); frame.fill = trace.fill
+      return true
+    }
+    return trace!.trace(TRACE_DOTS)
+  }
+  return { step, frame }
+}
+
+/** Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel. */
+export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void): () => void {
+  return warmSlices(steps.step, BAND_MS)(() => done(steps.frame))
 }

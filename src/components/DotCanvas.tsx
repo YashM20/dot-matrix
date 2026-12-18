@@ -23,7 +23,7 @@ import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
 import { firstDraws } from './firstDraw'
-import { estimateDots, workerFirstFrame } from './firstFrame'
+import { bandFirstFrame, bandSteps, estimateDots, runBands, type BandFrame } from './firstFrame'
 import { keepStaticCanvas, prepareDeps, skipsEntrance, staticFrameView } from './staticFrame'
 import { createReplyGuard } from './workerGuard'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -407,8 +407,14 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   useEffect(() => { onMode?.(webgl && mode === 'canvas' ? 'webgl' : mode) }, [mode, webgl, onMode])
 
   const bw = Math.round(width * scale), bh = Math.round(height * scale)
-  // the canvas this card last drew on (null: none yet). A live first frame on another, blank one draws here (./firstFrame.ts)
+  // the canvas this card last drew on (null: none yet). A live first frame on another, blank one draws in one go (./firstFrame.ts)
   const paintedRef = useRef<HTMLCanvasElement | null>(null)
+  // a heavy card's first live frame, sampled and traced in slices (./firstFrame.ts, #794): live frames wait for it, and
+  // any other draw on the card cancels it. It outlives a re-subscription (the backing scale lands right after mount)
+  const bandRef = useRef<{ canvas: HTMLCanvasElement; cancel: () => void } | null>(null)
+  const stopBand = () => { bandRef.current?.cancel(); bandRef.current = null }
+  // unmount only: the band's own task checks that its canvas is still the card's
+  useEffect(() => () => { bandRef.current?.cancel(); bandRef.current = null }, [])
   const prepareCanvas = (canvas: HTMLCanvasElement) => {
     const context = canvas.getContext('2d')
     if (!context) return null
@@ -424,7 +430,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const draw = (canvas: HTMLCanvasElement, frame: DotInstance[], drawn: Record<string, number> = raw, passes: GPUPass[] = [], fallback: DotInstance[] | (() => DotInstance[] | null) = frame) => {
     const context = prepareCanvas(canvas)
     if (!context) return
-    paintedRef.current = canvas
+    stopBand(); paintedRef.current = canvas
     context.clearRect(0, 0, width, height)
     if (!webgl || !gl || !gl.renderWebGL(context, frame, passes, theme, gpuFade.current, gl.GPU_FRAME_MS)) {
       const cpu = typeof fallback === 'function' ? fallback() : fallback
@@ -441,7 +447,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const drawBuffer = (canvas: HTMLCanvasElement, buf: DotBuffer, drawn: Record<string, number>, bitmap?: ImageBitmap, prev?: DotBuffer) => {
     const context = canvas.getContext('2d')
     if (!context) { bitmap?.close(); return }
-    paintedRef.current = canvas
+    stopBand(); paintedRef.current = canvas
     const resized = canvas.width !== bw || canvas.height !== bh
     if (resized) { canvas.width = bw; canvas.height = bh }
     if (bitmap && bitmap.width === canvas.width && bitmap.height === canvas.height) {
@@ -456,6 +462,21 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     bitmap?.close()
     input.drawn(drawn)
   }
+  /**
+   * The banded first frame is done: fill it at the backing size of the latest render, as `drawBuffer` draws a full frame
+   * (an Effect Event: the band started in an earlier subscription, before the backing scale was measured).
+   */
+  const bandDone = useEffectEvent((canvas: HTMLCanvasElement, f: BandFrame, drawn: Record<string, number>) => {
+    bandRef.current = null
+    const context = canvasRef.current === canvas ? canvas.getContext('2d') : null
+    if (!context) return
+    if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh }
+    context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
+    if (f.fill) f.fill(context); else renderCanvasBuffer(context, f.buf, undefined, splitChunk())
+    paintedRef.current = canvas
+    drawnStat.dots += f.buf.n
+    input.drawn(drawn)
+  })
   /** Apply the running transient (if any) to a frame at clock time `t`; ends it when complete. */
   const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => {
     const tr = transientRef.current
@@ -554,7 +575,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
 
   // live frames straight from the master clock; a throwing frame keeps the last good one on screen
   const { cols, rows, pitch: gridPitch } = grid
-  const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap } = style
+  const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve } = style
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null)
   // a layout effect, so a static card that just became engaged (SVG → canvas) never shows a blank canvas.
   // The deps list every value its frames read that can change while the card stays live (`bw`, `bh` and `pitch` through
@@ -566,7 +587,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     if (!live || !ready || mode !== 'canvas' || !layers) return
     const canvas = canvasRef.current
     if (!canvas) return
-    const g = { cols, rows, pitch: gridPitch }, s = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
+    // the worker gets the style's plain fields (it takes a size curve from the card, src/workers/protocol.ts)
+    const g = { cols, rows, pitch: gridPitch }, s = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }, ls = sizeCurve ? { ...s, sizeCurve } : s
     const frameData = JSON.parse(dataKey) as Record<string, number>
     let failed = false
     const bindLive = input.bindLive
@@ -598,6 +620,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
       // a GPU frame that ran long spaces out the next ones, so drawing takes at most a third of the main thread (#626).
       // The frame that finds the GPU too slow draws nothing: sampling the whole card here held the main thread for
       // ~150 ms on a CI runner, and the next frame samples it off the main thread (the worker) once the card re-renders (#643)
+      // a banded first frame is still being sampled: it shows first, then the clock's frames go on
+      if (bandRef.current && !sync) return
       const useGL = !!(webgl && gl && gl.webglReady() && !gl.gpuSlow())
       const start = useGL ? performance.now() : 0
       if (useGL && !sync && start < gpuNext) return
@@ -614,26 +638,27 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
           if (has) { liveCanvasRef.current = null; bump(); return }
         }
         onDraw?.(all.map(l => l.field.text))
-        // a heavy card's first frame comes from the worker, as its later frames do (./firstFrame.ts, #794): sampling and
-        // drawing it here was the card page's long task. The canvas stays blank until the reply lands
-        if (!useGL && remote && workerFirstFrame({ remote: !remote.failed, local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
-          replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }), t)
+        // a heavy card's first frame is sampled and traced in slices of a few ms, then filled at once (./firstFrame.ts,
+        // #794): in one go it was the card page's long task. The canvas keeps what it shows until then
+        if (!useGL && bandFirstFrame({ local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
+          stopBand()
+          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk()), f => bandDone(canvas, f, frameData)) }
           return
         }
       }
       if (useGL) {
         hasPrev = false
-        const { cpu, passes } = gl!.splitGPULayers(all, g, s, gridPitch ?? theme.gridPx)
-        draw(canvas, applyTransient(sampleLayers(cpu, g, s, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, s, theme), t))
+        const { cpu, passes } = gl!.splitGPULayers(all, g, ls, gridPitch ?? theme.gridPx)
+        draw(canvas, applyTransient(sampleLayers(cpu, g, ls, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, ls, theme), t))
         gpuNext = gl!.nextFrameAt(start, performance.now() - start)
       } else if (p === 0) {
         hasPrev = false; local.n = 0; drawBuffer(canvas, local, frameData)
       } else if (tr && !entering) {
         hasPrev = false
-        draw(canvas, applyTransient(sampleLayers(all, g, s, theme), t), frameData)
+        draw(canvas, applyTransient(sampleLayers(all, g, ls, theme), t), frameData)
       } else {
         const from = p < 0 && hasPrev ? prev : undefined
-        const next = sampleLayersInto(all, g, s, theme, local, from)
+        const next = sampleLayersInto(all, g, ls, theme, local, from)
         if (p > 0 && p < 1) revealBuffer(next, { cols, rows, pitch, p, mask: maskByName(enterSpec?.mask), edge: .06 })
         drawBuffer(canvas, next, frameData, undefined, from)
         if (p < 0) { const swap = prev; prev = local; local = swap; hasPrev = true } else hasPrev = false
@@ -666,7 +691,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
     }
     const off = sharedClock().subscribe(sub), unbind = bindLive(sub)
     return () => { off(); unbind(); remote?.dispose(); releaseDotBuffer(local); releaseDotBuffer(prev) }
-  }, [live, ready, mode, webgl, gl, layers, cols, rows, gridPitch, shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, theme, dataKey, springKey, fps, motion, play, width, height, scale, boardOrder]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, ready, mode, webgl, gl, layers, cols, rows, gridPitch, shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve, theme, dataKey, springKey, fps, motion, play, width, height, scale, boardOrder]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // C7 display skins: post-raster stage around the surface (src/components/skins/); OLED = no-op wrapper
   const surface = <DisplaySurface mode={mode} dots={view} running={live || !!transient} fps={transient ? 30 : fps ?? (motion || play ? 12 : 30)} cols={grid.cols} rows={grid.rows} width={width} height={height} accent={theme.dotActive}>{mode === 'canvas'

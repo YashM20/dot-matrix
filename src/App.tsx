@@ -11,8 +11,6 @@ import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
 import { prefetchBoard } from './widgets/manifest'
-import { warmWorker } from './workers/client'
-import { heavyFacts } from './components/firstFrame'
 import { categoryById } from './widgets/categories'
 import { prefetchBoardPage, prefetchBoardView, prefetchCardPage, watchCards } from './site/prefetch'
 import { prefetching } from './site/stale-deploy'
@@ -201,11 +199,9 @@ const urlView = (mode?: Mode) => { const v = viewFromUrl(location.search, locati
 // A card address no built page answers for (`?card=`): a retired card's link opens the board it lived on. The list loads
 // only here, beside the card page's chunk, and `retired` says whether to wait for it (#785)
 let retired: Promise<typeof import('./widgets/removed') | null> | undefined
-// A heavy card's page (its built facts say so) also starts the sampling worker on the card now: the card's first frame
-// comes from the worker (#794), and this way the worker's start and chunks load beside the page's, not after its mount
-{ const v = urlView(), meta = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]'), hint = meta?.dataset.board
+{ const v = urlView(), hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board
   if (v.widget) {
-    if (hint) { prefetchBoard(hint); holdSettle(); if (meta!.dataset.slug && !reducedMotion() && heavyFacts(meta!.dataset.facts)) warmWorker(meta!.dataset.slug) } else { retired = import('./widgets/removed').catch(() => null); void prefetchCardPage() }
+    if (hint) { prefetchBoard(hint); holdSettle() } else { retired = import('./widgets/removed').catch(() => null); void prefetchCardPage() }
   } else if (v.view === 'EXPLORE') {
     // ALL's chunk starts with the page on `/`, beside the entry, so the grid renders as soon as it lands (#650), and a
     // board's page starts the board view, the board and its parts (#785); the view shows a chunk that fails

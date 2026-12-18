@@ -13,7 +13,7 @@ import { workerIds } from '../widgets/registry'
 import { flag } from '../site/flags'
 // the Trusted Types policies, before the worker starts (its script URL goes through the default policy)
 import '../lib/trusted'
-import type { DropRequest, SampleReply, SampleRequest, WarmRequest } from './protocol'
+import type { DropRequest, SampleReply, SampleRequest } from './protocol'
 
 let worker: Worker | null | undefined
 const cards = new Map<number, (reply: SampleReply) => void>()
@@ -32,14 +32,6 @@ function getWorker(): Worker | null {
     worker.addEventListener('error', e => { console.warn('sample worker failed, sampling on the main thread', e.message); fail() })
   } catch { worker = null }
   return worker
-}
-
-/**
- * Start the worker now and have it load and draw `preset` once (#794): a heavy card's page takes the card's first frame
- * from the worker, so the worker's start, its board chunk and the card's first build overlap the page's own load.
- */
-export function warmWorker(preset: string): void {
-  getWorker()?.postMessage({ kind: 'warm', preset } satisfies WarmRequest)
 }
 
 /** Preset id behind a layers function, if it is a registered preset's `withChrome(p)` the worker can rebuild (no live media). */
