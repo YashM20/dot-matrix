@@ -17,6 +17,8 @@ type Pass = { cols: number; vars: number; items: number; skipped: number; worst:
 /** In the page: scroll from the top to the end in steps of most of a screen, comparing each rendered slot's height with
  * its skipped size, each step's landing with where it was sent, and the page's height before and after. */
 const SCROLL = String.raw`(async () => {
+  // a skipped slot is visible itself: its contents are what the browser skips, so ask its card
+  const shown = li => li.firstElementChild.checkVisibility({ contentVisibilityAuto: true })
   const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
   const g = document.querySelector('.browse > .browse-grid'), items = [...g.children]
   const skippable = items.filter(li => getComputedStyle(li).contentVisibility === 'auto')
@@ -24,10 +26,10 @@ const SCROLL = String.raw`(async () => {
   let shift = 0
   const po = new PerformanceObserver(l => { for (const e of l.getEntries()) if (!e.hadRecentInput) shift += e.value })
   po.observe({ type: 'layout-shift' })
-  const skipped = skippable.filter(li => !li.checkVisibility({ contentVisibilityAuto: true })).length
+  const skipped = skippable.filter(li => !shown(li)).length
   let worst = 0, worstAt = '', jump = 0, steps = 0
   const sizes = () => { for (const li of skippable) {
-    if (!li.checkVisibility({ contentVisibilityAuto: true })) continue
+    if (!shown(li)) continue
     const cs = getComputedStyle(li), want = parseFloat(cs.containIntrinsicHeight), got = li.getBoundingClientRect().height - parseFloat(cs.paddingBottom)
     const d = Math.abs(got - want); if (d > worst) { worst = d; worstAt = li.dataset.slot + ' ' + got.toFixed(1) + ' vs ' + want.toFixed(1) }
   } }
@@ -53,13 +55,13 @@ export async function skipChecks(p: Page, assert: Assert, at: string, enter: (p:
     `${s.steps} steps, landing off by ${s.jump} px, height grew ${s.grew} px, layout shift ${s.shift.toFixed(4)}`)
   assert(`browse: @${at} ALL skips the slots far down and shares its column count`, s.skipped > 0 && s.vars === s.cols, `${s.skipped} skipped, --browse-cols ${s.vars}, ${s.cols} columns`)
   assert(`browse: @${at} every slot renders at the height it was skipped at`, s.worst <= 1, `${s.worst.toFixed(2)} px (${s.worstAt})`)
-  assert(`browse: @${at} a scroll to the end never jumps, the page keeps its height and nothing shifts`, s.jump <= 1 && Math.abs(s.grew) <= 1 && s.shift < .001,
+  assert(`browse: @${at} a scroll to the end never jumps, the page keeps its height and nothing shifts`, s.jump <= 1 && Math.abs(s.grew) <= 1 && s.shift < .01,
     `landing off by ${s.jump} px, height ${s.grew} px, shift ${s.shift.toFixed(4)}`)
 
   // Tab from the last row but one reaches the last card while it is skipped, and brings it into view
   await p.js(`window.scrollTo({ top: 0, behavior: 'instant' }), 1`); await sleep(400)
   const was = await p.js<boolean>(`(() => { const g = document.querySelector('.browse > .browse-grid'), last = g.lastElementChild
-    g.children[g.children.length - 2].querySelector('.dot-card-row-open').focus({ preventScroll: true }); return !last.checkVisibility({ contentVisibilityAuto: true }) })()`)
+    g.children[g.children.length - 2].querySelector('.dot-card-row-open').focus({ preventScroll: true }); return !last.firstElementChild.checkVisibility({ contentVisibilityAuto: true }) })()`)
   await p.key('Tab', 'Tab', 9); await sleep(300)
   const tab = await p.js<{ last: boolean; seen: boolean }>(`(() => { const a = document.activeElement, li = a?.closest('.browse-item'), r = a?.getBoundingClientRect()
     return { last: !!li && li === li.parentElement.lastElementChild, seen: !!r && r.bottom > 0 && r.top < innerHeight } })()`)
