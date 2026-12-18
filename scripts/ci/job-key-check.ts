@@ -92,6 +92,7 @@ const LITERAL_OK: Record<string, string> = {
 const UNKNOWN_OK: Record<string, string> = {
   'scripts/site/browsers.ts': 'imports a browser package from node_modules, outside the repo',
   'mcp/test/http.ts': 'imports the bundle mcp/scripts/bundle-http.ts just wrote, built from mcp/src',
+  'scripts/verify/board-load.ts': 'imports fresh copies of modules in src/widgets/boards (a query on the URL), none of them in DENY',
 }
 /** Files that list the repo, with why what they list can't change a gated job's result. */
 const LISTS = /\bls-files\b|['"]diff['"]\s*,\s*['"]--name-only['"]|readdirSync\(\s*(?:['"]\.['"]|root)\s*\)/
