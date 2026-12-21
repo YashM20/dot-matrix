@@ -157,6 +157,8 @@ const controls: Control[] = [{
 
 export const liveAurora: WidgetPreset = {
   id: 'live-aurora', name: 'Aurora', label: 'AURORA', group: 'photo', liveData: true, chrome: 'dots', grid: TILE,
+  // its scrub state stays on the main thread (`step`), and its sky layers read buffers each draw repaints (#794)
+  mainThread: true,
   // tone carries the light and size its spread, in quantized steps; opacity stays constant
   style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 5, opacityMode: 'constant' },
   inset: 'dark', animated: true,

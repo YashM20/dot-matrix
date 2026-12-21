@@ -4,13 +4,16 @@
  * - the sampling worker draws and samples it when the page already runs one and the card may draw there;
  * - else the main thread does it in idle slices: the draw in one, then the sample in bands of `FACT_ROWS` rows
  *   (`sampleLayersSteps`, the same dots as one go), as many bands a slice as the idle time left allows, at most
- *   `SLICE_MS` of them.
+ *   `SLICE_MS` of them;
+ * - except a card whose live frames draw on the main thread (`mainThread`): its layers read buffers every draw of it
+ *   repaints (a pond's tile raster, the aurora's sky), and the live card draws between two slices, so a later band
+ *   would sample a later frame. Its draw and sample share one slice, as before.
  * Its own chunk with the page: the first load never pulls it in.
  */
 import type { ThemeTokens } from '../../engine/types'
 import { createDotBuffer } from '../../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../../engine/sampler/gridSampler'
-import { defaultFrame, drawnFacts, factsGrid, litIn, type DrawnFacts } from '../../widgets/drawnFacts'
+import { defaultFrame, drawnFacts, factsFor, factsGrid, litIn, type DrawnFacts } from '../../widgets/drawnFacts'
 import { factsOf, type SampledFacts } from '../../widgets/meta'
 import type { WidgetPreset } from '../../widgets/types'
 import { forgetCard, workerCard, workerRunning } from '../../workers/client'
@@ -53,8 +56,13 @@ export function followFacts(p: WidgetPreset, theme: ThemeTokens, done: (facts: S
   return () => { live = false; if (at) forgetCard(at.card); stop() }
 }
 
-/** `factsFor` on the main thread in idle slices: the draw, then bands of `FACT_ROWS` rows. `idle` schedules a slice. */
+/**
+ * `factsFor` on the main thread in idle slices: the draw, then bands of `FACT_ROWS` rows (a `mainThread` card: both in
+ * one slice). `idle` schedules a slice.
+ */
 export function slicedFacts(p: WidgetPreset, theme: ThemeTokens, done: (facts: DrawnFacts) => void, idle: Idle = whenIdle): () => void {
+  // a main-thread card's frame is only whole until its next live draw: sample it in the slice that draws it
+  if (p.mainThread) { const stop = idle(() => done(factsFor(p, theme))); return () => stop() }
   let stop = idle(draw)
   const grid = factsGrid(p, theme)
   function draw() {

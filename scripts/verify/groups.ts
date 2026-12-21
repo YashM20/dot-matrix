@@ -346,8 +346,9 @@ export const groups: Group[] = [
   { name: 'group-order', ms: 45000, run: async a => (await import('./group-order')).groupOrderChecks(a) },
   // the shell's first render, round 2: glyph paths, bar parts a screen hides held back, no forced layout in ALL, a category page or the canvas scale (#794)
   { name: 'shell-render', run: async a => (await import('./shell-render')).shellRenderChecks(a) },
-  // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, no one-task sample (#794)
-  { name: 'follow-facts', ms: 8000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
+  // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, also with a live draw
+  // between slices; the largest slice is timed (#794)
+  { name: 'follow-facts', timing: true, ms: 12000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
   // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)
   { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
 ]
