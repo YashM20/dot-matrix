@@ -1,0 +1,101 @@
+/* The MAKE editor (editor.css, part 3 of 5): the phone layout (≤ 760 px), its dock, sheet and selection bar. */
+
+/* ── phone (≤ 760 px, the site's phone width; phone.ts PHONE_QUERY): the whole screen is the editor ── */
+/* the page stops scrolling through the shared lock (src/site/scroll-lock.ts); the class only hides the dock */
+html.ed-scroll-lock .pal-dock { display: none }
+.ed-root.is-phone {
+  --ed-hit: var(--tap);
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-app);
+  width: auto;
+  height: 100vh;
+  height: 100dvh; /* follows the iOS toolbar; the canvas is absolutely filled, so nothing jumps */
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)
+}
+.is-phone .ed-top { height: 52px; padding: 0 var(--space-1); gap: 0 }
+.is-phone .ed-ibtn, .is-phone .ed-tool { width: var(--tap); height: var(--tap); border-radius: var(--radius-panel) }
+.is-phone .ed-docname { text-align: left; padding-left: var(--space-1) }
+.is-phone .ed-zoom { border: 0; height: var(--tap) }
+.is-phone .ed-zoom-pct { height: var(--tap) !important; min-width: 52px !important }
+.is-phone .ed-body { display: block; position: relative }
+.is-phone .ed-stage { position: absolute; inset: 0 }
+.ed-dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: var(--space-1);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bg) 60%, transparent)
+}
+.ed-dock-sep { width: 1px; height: 26px; margin: 0 var(--space-1); background: var(--line) }
+.is-phone .ed-note { bottom: calc(70px + env(safe-area-inset-bottom)) }
+.ed-sheet {
+  /* inside the full-screen root: it follows the root up when a keyboard opens (E6) */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-sheet);
+  display: flex;
+  flex-direction: column;
+  /* a sheet: the raised glass (one blur; the canvas under it is still) */
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-top: 1px solid var(--line);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  box-shadow: var(--shadow-raised);
+  transition: height var(--dur-move) var(--ease);
+  padding-bottom: env(safe-area-inset-bottom)
+}
+.ed-sheet.dragging { transition: none }
+.ed-sheet-grab { flex: none; height: 24px; display: grid; place-items: center; touch-action: none; cursor: grab }
+/* .ed-sheet-grab i: the shared five-dot grab handle (src/site/mobile/sheet.css) */
+.ed-sheet-head { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-4); border-bottom: 1px solid var(--line); border-image: var(--hair-x) 1 }
+.ed-sheet-head > b { flex: 1; font: 600 var(--fs-label-12) var(--mono); letter-spacing: .16em; color: var(--value) }
+.ed-tabs--sheet { flex: 1; border: 0; padding: 0 }
+.ed-tabs--sheet button { height: var(--tap) }
+.ed-sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y }
+.ed-sheet-body .ed-pane, .ed-sheet-body .ed-insp { overflow: visible; padding-bottom: var(--space-5) }
+.is-phone .ed-row { min-height: var(--tap) }
+.is-phone .ed-row-name, .is-phone .ed-twist, .is-phone .ed-eye { height: var(--tap) }
+.is-phone .ed-eye, .is-phone .ed-twist { width: var(--tap) }
+.is-phone .ed-grip { width: 32px; height: var(--tap); font-size: var(--fs-label-12) }
+.is-phone .ed-field input, .is-phone .ed-field select, .is-phone .ed-field textarea, .is-phone .ed-search { min-height: var(--tap); font-size: var(--fs-copy-16) }
+.is-phone .ed-row-btns button, .is-phone .ed-chips button, .is-phone .ed-grid2 > button, .is-phone .ed-play, .is-phone .ed-seg button, .is-phone .ed-agroup h3 button, .is-phone .ed-mini-list button, .is-phone .ed-link { min-height: var(--tap) }
+.is-phone .ed-check { min-height: var(--tap) }
+.is-phone .ed-check input { width: 22px; height: 22px }
+.is-phone .ed-slider input { height: 36px }
+.is-phone .ed-flabel { height: 26px }
+.is-phone .ed-agrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)) }
+.is-phone .ed-asset { min-height: var(--tap) }
+.is-phone .ed-modal-card { max-height: 92dvh }
+@media (pointer: coarse) {
+  .ed-root { --ed-hit: var(--tap) }
+  /* tablets: every editor target is at least 40 px (phones get 44 from .is-phone) */
+  .ed-tool, .ed-ibtn { width: 40px; height: 40px }
+  .ed-textbtn, .ed-zoom > button, .ed-row-btns button, .ed-chips button, .ed-grid2 > button, .ed-play, .ed-seg button, .ed-menu button, .ed-proto-bar button { min-height: 40px }
+  /* 16 px fields: iOS zooms the page when a smaller one takes focus */
+  .ed-root input, .ed-root select, .ed-root textarea, .ed-root .dw-mirror { font-size: var(--fs-copy-16) !important }
+}
+/* phone: nothing smaller than 10 px (labels, kinds, sizes) */
+.is-phone .ed-field, .is-phone .ed-slider, .is-phone .ed-check, .is-phone .ed-sec h3, .is-phone .ed-tabs button, .is-phone .ed-row-btns button, .is-phone .ed-chips button, .is-phone .ed-seg button { font-size: var(--fs-label-12) }
+.is-phone .ed-row-name b, .is-phone .ed-row-name small, .is-phone .ed-sec h3 small, .is-phone .ed-slider small, .is-phone .ed-asset span, .is-phone .ed-asset small, .is-phone .ed-flabel small, .is-phone .ed-hint, .is-phone .ed-empty { font-size: var(--fs-label-12) }
+.is-phone .ed-row-name, .is-phone .ed-mini-list button { font-size: var(--fs-label-12) }
+:where([data-motion="reduce"]) .ed-sheet { transition: none }
+/* the full-screen phone editor is fixed: its section keeps a real height so the page under it is not collapsed */
+.make-view:has(> .ed-root.is-phone) { min-height: 100dvh }
+/* the phone editor is full-screen with its own back button and dock: the site's tab bar and top bar step aside (the
+   footer is gone on MAKE already, src/site/app/views.css) */
+.shell:has(.ed-root.is-phone) :is(.tabbar, .topbar) { display: none }
+
