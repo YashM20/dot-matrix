@@ -8,6 +8,7 @@ import type { Control } from '../../engine/context'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, layoutFor, tileStyle, type WidgetContext } from '../types'
 import { caption } from '../captions'
+import { warmSim, warmSlices, type WarmRunner } from '../warm'
 
 export const T = layoutFor(TILE)
 export const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true } as const
@@ -15,6 +16,12 @@ export type Pt = [number, number]
 export type Map2 = (x: number, y: number) => Pt
 const ident: Map2 = (x, y) => [x, y]
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x)
+/**
+ * A world card's warm-up before its first draw (`WidgetPreset.prepare`, #794): the pristine run to its loop start, in
+ * slices of about 4 ms. The first frame read up to 4 s of steps in one task: FLAG's cloth took 176 ms at 4x CPU in
+ * ALL's search, where a key waited on it. The steps are the ones `worldAt` would take, so the frame is the same.
+ */
+export const prepareWorld = (w: World) => (): WarmRunner | undefined => { const sim = warmSim(w.sim, 1); return sim && warmSlices(sim.step, 4) }
 /** Tilt from the light hub: gravity's direction on the screen, the fixture (0, 1) = the worlds' default gravity. */
 export const TILT = { gx: 0, gy: 1 }
 

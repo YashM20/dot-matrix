@@ -4,7 +4,7 @@
 import { PBD } from '../creditSources'
 import { clothInit, clothNearest, clothNormals, clothSize, clothStep, createCloth, createWorld, worldAt, type StepInput } from '../../engine/physics'
 import { layer, pureDraw, type WidgetPreset } from '../types'
-import { T, TILT, blendHead, clamp, frameOf, hint, mainThread, siteLayers, tile, touch, type Pt, type Site } from './physics-kit'
+import { T, TILT, blendHead, clamp, frameOf, hint, mainThread, prepareWorld, siteLayers, tile, touch, type Pt, type Site } from './physics-kit'
 import { flagPrint } from './physics-flag-print'
 
 // ── 03 FLAG ─────────────────────────────────────────────────────────────────
@@ -50,6 +50,7 @@ const FOCAL = 170
 const RAIL_Y = FY0 - 3, POLE_X = FX0 - 8, RAIL_X1 = FX0 + (FC - 1) * FSP + 8, CLEAR = 2.6, RAIL = { spacing: 2.4, size: 1 }
 export const physicsFlag: WidgetPreset = {
   id: 'phys-flag', name: 'Physics Flag', label: 'FLAG', numbered: true, ...tile, controls: touch('flag', 'Grab the flag'), defaults: { ...TILT },
+  prepare: prepareWorld(flagWorld),
   credit: PBD,
   layers: ctx => {
     mainThread()

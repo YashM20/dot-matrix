@@ -28,7 +28,7 @@ export function useHeldKeys(keys: Record<string, string> | undefined): Record<st
     const onDown = (e: KeyboardEvent) => {
       if (!Object.hasOwn(keys, e.code) || e.metaKey || e.ctrlKey || e.altKey) return
       const el = e.target as HTMLElement | null
-      if (pageKeeps(e.code, el, () => !!document.querySelector('.pal-backdrop, .pal-shell'))) return
+      if (pageKeeps(e.code, el, () => !!document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)'))) return
       e.preventDefault()
       if (down.has(e.code)) return
       down.add(e.code); publish()

@@ -43,20 +43,39 @@ export function handIn(x: number, y: number): boolean {
   return false
 }
 
-/** The hand mask and its dotted outline on the card grid, built once. */
-const mask = new Uint8Array(W * H), outline = new Uint8Array(W * H)
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wet(x, y) && handIn(x, y)) mask[y * W + x] = 1
-let ox0 = W, oy0 = H, ox1 = 0, oy1 = 0
-for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-  if (!mask[y * W + x]) continue
-  // an edge cell has a wet neighbour outside the hand (where the hand meets the bank it just ends: no edge there)
-  const out = (nx: number, ny: number) => !mask[ny * W + nx] && wet(nx, ny)
-  if (!(out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1))) continue
-  outline[y * W + x] = 1
-  ox0 = Math.min(ox0, x); oy0 = Math.min(oy0, y); ox1 = Math.max(ox1, x); oy1 = Math.max(oy1, y)
+const { cols: TC, rows: TR, pitch: P, ox: TX, oy: TY } = KOI_TILES
+const [PW, PH] = T.size(PROMPT.text)
+const PX0 = PROMPT.x - Math.floor(PW / 2)
+
+/**
+ * The hand mask and its dotted outline on the card grid, the tiles it stills and the cells no ring crosses. Built on
+ * the first draw, not when the module loads: the mirror board's chunk also loads where this card never draws (#794).
+ */
+interface Rest {
+  mask: Uint8Array
+  outline: Uint8Array
+  /** Tiles under the hand or within a cell of its edge, and the prompt's tiles: still water. */
+  handTiles: number[]
+  promptTiles: number[]
+  /** Card cells no ring crosses: the cleared tiles. */
+  blocked: Uint8Array
+  outlineField: Field
 }
-// dot it: walk the edge cells and keep one, skip the next (a staircase diagonal keeps its rhythm this way)
-{
+let built: Rest | undefined
+function rest(): Rest {
+  if (built) return built
+  const mask = new Uint8Array(W * H), outline = new Uint8Array(W * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wet(x, y) && handIn(x, y)) mask[y * W + x] = 1
+  let ox0 = W, oy0 = H, ox1 = 0, oy1 = 0
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (!mask[y * W + x]) continue
+    // an edge cell has a wet neighbour outside the hand (where the hand meets the bank it just ends: no edge there)
+    const out = (nx: number, ny: number) => !mask[ny * W + nx] && wet(nx, ny)
+    if (!(out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1))) continue
+    outline[y * W + x] = 1
+    ox0 = Math.min(ox0, x); oy0 = Math.min(oy0, y); ox1 = Math.max(ox1, x); oy1 = Math.max(oy1, y)
+  }
+  // dot it: walk the edge cells and keep one, skip the next (a staircase diagonal keeps its rhythm this way)
   const seen = new Uint8Array(W * H)
   for (let s = 0; s < W * H; s++) {
     if (!outline[s] || seen[s]) continue
@@ -74,30 +93,24 @@ for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
       i = next
     }
   }
-}
-
-const { cols: TC, rows: TR, pitch: P, ox: TX, oy: TY } = KOI_TILES
-const [PW, PH] = T.size(PROMPT.text)
-const PX0 = PROMPT.x - Math.floor(PW / 2)
-/** Tiles under the hand or within a cell of its edge, and the prompt's tiles: still water. */
-const handTiles: number[] = [], promptTiles: number[] = []
-/** Card cells no ring crosses: the cleared tiles. */
-const blocked = new Uint8Array(W * H)
-for (let ty = 0; ty < TR; ty++) for (let tx = 0; tx < TC; tx++) {
-  const x0 = TX + tx * P, y0 = TY + ty * P
-  let hit = false
-  for (let y = y0 - 1; y <= y0 + P && !hit; y++) for (let x = x0 - 1; x <= x0 + P && !hit; x++) if (x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x]) hit = true
-  const prompt = x0 + P > PX0 - 3 && x0 < PX0 + PW + 3 && y0 + P > PROMPT.y - 3 && y0 < PROMPT.y + PH + 3
-  if (hit) handTiles.push(ty * TC + tx)
-  if (prompt) promptTiles.push(ty * TC + tx)
-  if (hit || prompt) for (let y = y0; y < y0 + P; y++) for (let x = x0; x < x0 + P; x++) blocked[y * W + x] = 1
+  const handTiles: number[] = [], promptTiles: number[] = [], blocked = new Uint8Array(W * H)
+  for (let ty = 0; ty < TR; ty++) for (let tx = 0; tx < TC; tx++) {
+    const x0 = TX + tx * P, y0 = TY + ty * P
+    let hit = false
+    for (let y = y0 - 1; y <= y0 + P && !hit; y++) for (let x = x0 - 1; x <= x0 + P && !hit; x++) if (x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x]) hit = true
+    const prompt = x0 + P > PX0 - 3 && x0 < PX0 + PW + 3 && y0 + P > PROMPT.y - 3 && y0 < PROMPT.y + PH + 3
+    if (hit) handTiles.push(ty * TC + tx)
+    if (prompt) promptTiles.push(ty * TC + tx)
+    if (hit || prompt) for (let y = y0; y < y0 + P; y++) for (let x = x0; x < x0 + P; x++) blocked[y * W + x] = 1
+  }
+  const outlineField = cellField(outline, 1)
+  outlineField.bounds = [ox0, oy0, ox1, oy1]
+  return (built = { mask, outline, handTiles, promptTiles, blocked, outlineField })
 }
 
 /** This frame's rings on the card grid: 0 none, k + 1 the k-th tone of RING_TONES. Rewritten each frame. */
 const rings = new Uint8Array(W * H)
 const cellField = (data: Uint8Array, k: number): Field => (u, v) => (data[Math.round(v * (H - 1)) * W + Math.round(u * (W - 1))] === k ? 1 : 0)
-const outlineField = cellField(outline, 1)
-outlineField.bounds = [ox0, oy0, ox1, oy1]
 const ringFields = RING_TONES.map((_, k) => cellField(rings, k + 1))
 const promptField = T.text(PROMPT.text, PROMPT.x, PROMPT.y, { align: 'center' })
 
@@ -108,6 +121,7 @@ const promptField = T.text(PROMPT.text, PROMPT.x, PROMPT.y, { align: 'center' })
  * while the camera is off: once it is asked for or refused, the label row says so.
  */
 export function drawRest(r: TileRaster, t: number, still: boolean, prompt: boolean): Layer[] {
+  const { handTiles, promptTiles, blocked, outlineField } = rest()
   if (prompt) for (const i of promptTiles) clearTile(r, i % TC, (i / TC) | 0)
   for (const i of handTiles) if (r.bigTone[i] < 0) clearTile(r, i % TC, (i / TC) | 0)
   rings.fill(0)
@@ -138,5 +152,7 @@ function covered(r: TileRaster, tx: number, ty: number): boolean {
   return false
 }
 
-/** Read-outs for the checks. */
-export const restProbe = { mask, outline, handTiles, promptTiles }
+/** Read-outs for the checks: the hand, built on first use. */
+export const restProbe = () => { const { mask, outline, handTiles, promptTiles } = rest(); return { mask, outline, handTiles, promptTiles } }
+/** Built yet? (a check reads it: loading the module builds nothing). */
+export const restBuilt = () => !!built
