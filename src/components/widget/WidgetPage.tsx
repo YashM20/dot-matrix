@@ -32,7 +32,7 @@ import { readLikes } from '../likes/early'
 import { railPainted, railShowing } from './railHold'
 import { useHeldKeys } from './heldKeys'
 import { noteHeldKey } from '../../hooks/useControlInput'
-import { CardRail, sampled } from './CardRail'
+import { CardRail } from './CardRail'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -69,6 +69,8 @@ function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | u
   const facts = hint?.dataset.slug === slug ? parseSampledFacts(hint.dataset.facts) : undefined
   return facts && { facts, follows: hint!.dataset.factsFollow !== undefined }
 }
+/** True once the card's facts were sampled (`dots: -1` until then). */
+const sampled = (m: WidgetMeta) => m.dots >= 0
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
 function buildState(w: ResolvedWidget, b: BoardDef): State {

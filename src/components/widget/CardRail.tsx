@@ -27,7 +27,7 @@ import { CardLinks } from './CardLinks'
 import { tryLine } from '../../widgets/try'
 
 /** True once the card's facts were sampled (`dots: -1` until then, see WidgetPage.tsx). */
-export const sampled = (m: WidgetMeta) => m.dots >= 0
+const sampled = (m: WidgetMeta) => m.dots >= 0
 
 export interface CardRailProps {
   w: ResolvedWidget
