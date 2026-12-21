@@ -12,13 +12,14 @@
  * dot list it reads, `toDots`) beside the Canvas draw, and its pixels against the Canvas fill and the CPU reference at
  * each viewport's scale (PNGs in `.snapshots/card-time/`). On a runner WebGL2 is SwiftShader, a software rasterizer.
  *
- * Cost: the timed frames start `--warm` s into each card, but only the last `--warm-frames` frames before them
- * are drawn as a warm-up (12 settle the JIT and the shaders; drawing the whole 6 s again re-measured the same thing),
- * and the GL breakdown (draw alone, copy, plain and hook dots, about two more full draws a frame) runs on every
+ * Cost: the timed frames start `--warm` s into each card, but only the last `--warm-frames` frames before them are
+ * drawn as a warm-up (24 settle the JIT; with 12 the first board's p95 read high), `--gl-warm-frames` for WebGL2 (12
+ * compile the shaders, and each GL frame costs three full draws). Drawing the whole 6 s re-measured the same thing.
+ * The GL breakdown (draw alone, copy, plain and hook dots, about two more full draws a frame) runs on every
  * `--gl-every`-th timed frame. Each step's seconds go to the log; past 60% of the probe's deadline it warns, so the
  * probe's `secs` in scripts/ci/probe-list.ts gets updated before a slow runner hits the deadline.
  *
- *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--warm-frames 12] [--gl-every 4] [--parts sq-ammann] [--split sq-ammann] [--gl sq-ammann] [--sweep]
+ *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--warm-frames 24] [--gl-warm-frames 12] [--gl-every 4] [--parts sq-ammann] [--split sq-ammann] [--gl sq-ammann] [--sweep]
  * Report → `.snapshots/card-time/report.json`, and a table in the job summary.
  */
 import { execFileSync } from 'node:child_process'
@@ -32,7 +33,7 @@ import { SPLIT_CHUNK } from '../src/engine/renderer/canvasSplit'
 
 const argv = process.argv.slice(2)
 const opt = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def }
-const BOARDS = opt('boards', 'squares,scenes').split(','), FRAMES = +opt('frames', '48'), WARM = +opt('warm', '6'), WARM_FRAMES = +opt('warm-frames', '12'), GL_EVERY = +opt('gl-every', '4')
+const BOARDS = opt('boards', 'squares,scenes').split(','), FRAMES = +opt('frames', '48'), WARM = +opt('warm', '6'), WARM_FRAMES = +opt('warm-frames', '24'), GL_WARM_FRAMES = +opt('gl-warm-frames', '12'), GL_EVERY = +opt('gl-every', '4')
 const SPLIT = new Set(opt('split', 'sq-ammann').split(',').filter(Boolean)), SWEEP = argv.includes('--sweep'), GL = opt('gl', 'sq-ammann').split(',').filter(Boolean)
 const OUT = '.snapshots/card-time'
 const t0 = performance.now(), steps: [string, number][] = []
@@ -83,7 +84,7 @@ try {
     await p.js('SQ.loadGL()')
     for (const id of GL) for (const v of VIEWPORTS) {
       const b = boards.find(x => x.items.some(c => c.id === id)), css = Math.round(boardGrid(b?.density ?? 'standard', v).card)
-      const t = await p.js<{ scale: number; conv: number; conv95: number; gl: number; gl95: number; render: number; copy: number; plain: number; nPlain: number; hook: number; nHook: number; fell: number }>(`SQ.glTime(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${WARM_FRAMES}, ${GL_EVERY})`, 300_000)
+      const t = await p.js<{ scale: number; conv: number; conv95: number; gl: number; gl95: number; render: number; copy: number; plain: number; nPlain: number; hook: number; nHook: number; fell: number }>(`SQ.glTime(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${GL_WARM_FRAMES}, ${GL_EVERY})`, 300_000)
       step(`${id} @${v.id} webgl time`)
       const px = await p.js<{ scale: number; px: number; drawn: boolean; glCanvas: Record<string, number>; canvasRef: Record<string, number>; glRef: Record<string, number>; png: Record<string, string> }>(`SQ.glPixels(${JSON.stringify(id)}, [0, 1.3, 4.2], ${t.scale})`, 300_000)
       for (const [k, url] of Object.entries(px.png)) writeFileSync(join(OUT, `${id}-${v.id}-${k}.png`), Buffer.from(url.split(',')[1], 'base64'))
