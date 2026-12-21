@@ -17,11 +17,16 @@ export type Map2 = (x: number, y: number) => Pt
 const ident: Map2 = (x, y) => [x, y]
 export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x)
 /**
- * A world card's warm-up before its first draw (`WidgetPreset.prepare`, #794): the pristine run to its loop start, in
- * slices of about 4 ms. The first frame read up to 4 s of steps in one task: FLAG's cloth took 176 ms at 4x CPU in
- * ALL's search, where a key waited on it. The steps are the ones `worldAt` would take, so the frame is the same.
+ * A world card's warm-up before its first draw (`WidgetPreset.prepare`, #794): the pristine run, in slices of about 4 ms,
+ * to the time that draw will ask for: the shared clock's (`at`, chased while it moves) on a live card, the loop start for
+ * a still. The first frame read up to 4 s of steps in one task: FLAG's cloth took 176 ms at 4x CPU in ALL's search,
+ * where a key waited on it, and a card mounted with the clock at 5 s still stepped 150 more in its first live frame.
+ * The steps are the ones `worldAt` would take, so the frame is the same.
  */
-export const prepareWorld = (w: World) => (): WarmRunner | undefined => { const sim = warmSim(w.sim, 1); return sim && warmSlices(sim.step, 4) }
+export const prepareWorld = (w: World) => (_data: Record<string, number>, _reduced: boolean, at?: () => number): WarmRunner | undefined => {
+  const sim = warmSim(w.sim, 1, at)
+  return sim && warmSlices(sim.step, 4)
+}
 /** Tilt from the light hub: gravity's direction on the screen, the fixture (0, 1) = the worlds' default gravity. */
 export const TILT = { gx: 0, gy: 1 }
 

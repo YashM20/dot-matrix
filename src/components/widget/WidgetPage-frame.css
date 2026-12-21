@@ -148,3 +148,15 @@
   font: 500 var(--fs-label-12)/var(--lh-loose) var(--mono);
   text-align: left
 }
+
+/* an open from a board, ALL or a category draws the panel a few frames after its card (WidgetPage.tsx `railStart`,
+   #794): it fades in rather than popping in (no fade under reduced motion, a11y.css) */
+.wp-rail--late {
+  animation: wp-rail-in var(--dur-out) var(--ease)
+}
+
+@keyframes wp-rail-in {
+  from {
+    opacity: 0
+  }
+}

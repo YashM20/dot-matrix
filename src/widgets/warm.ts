@@ -4,7 +4,7 @@
  * Pure with respect to `layers()`: skipping warm-up (goldens, exports, Node checks) produces the exact same frame.
  */
 import { simAtStep, simLoop, simStep, type Sim } from '../engine/sim/sim'
-import { runWarm, type WarmRunner } from './slices'
+import { runWarm, WARM_SLACK, type WarmRunner } from './slices'
 
 export { runWarm, warmSlices, type WarmRunner } from './slices'
 
@@ -23,15 +23,22 @@ export function warmChain(steps: readonly (() => boolean)[]): WarmRunner | undef
 }
 
 /**
- * Runner for `WidgetPreset.prepare`: advances `sim` toward `target` (default the loop start `lead / dt`) in slices of
- * at most `chunk` steps, returning undefined once the target is already reached or checkpointed.
+ * Runner for `WidgetPreset.prepare`: advances `sim` toward a target step in slices of at most `chunk` steps, returning
+ * undefined once it is there (or checkpointed). The target is the loop start `lead / dt` by default, the step of
+ * `target` seconds, or, given a function (`prepare`'s `at`, #794), the step of the board time it reads. That one is read
+ * again on every slice, so a clock that moves while the card warms is chased, and the first live draw finds the run
+ * where it asks for it. A run past its target (the loop wrapped meanwhile) counts as warm: the draw rewinds to a
+ * checkpoint, at most `every` steps back.
  */
-export function warmSim(sim: Sim, chunk: number, targetT?: number): WarmRunner | undefined {
-  const target = targetT !== undefined ? simStep(sim, targetT) : simLoop(sim)[0]
-  if (target <= 0 || sim.checkpoints.has(target) || sim.head.n >= target) return undefined
+export function warmSim(sim: Sim, chunk: number, target?: number | (() => number)): WarmRunner | undefined {
+  const fixed = typeof target === 'number' ? simStep(sim, target) : simLoop(sim)[0]
+  const goal = typeof target === 'function' ? () => simStep(sim, target()) : () => fixed
+  const there = (n: number, slack = 0) => n <= 0 || sim.checkpoints.has(n) || sim.head.n >= n - slack
+  if (there(goal(), typeof target === 'function' ? WARM_SLACK : 0)) return undefined
   return runWarm(() => {
-    if (sim.checkpoints.has(target) || sim.head.n >= target) return false
-    simAtStep(sim, Math.min(target, sim.head.n + chunk))
-    return sim.head.n < target && !sim.checkpoints.has(target)
+    const n = goal()
+    if (there(n)) return false
+    simAtStep(sim, Math.min(n, sim.head.n + chunk))
+    return !there(goal())
   })
 }

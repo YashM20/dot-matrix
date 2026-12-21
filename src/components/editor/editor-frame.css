@@ -1,0 +1,183 @@
+/* The MAKE editor (editor.css, part 1 of 5): the root, the top bar and its tools, the left panel (layers tree, assets). */
+
+.ed-root {
+  --ed-bg: var(--bg);
+  --ed-panel: var(--panel);
+  --ed-sel: color-mix(in srgb, var(--red) 60%, transparent);
+  --ed-hit: var(--tap-min);
+  position: relative;
+  width: 100cqi;
+  margin-left: calc(50% - 50cqi);
+  height: var(--ed-h, calc(100dvh - 80px));
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  background: var(--ed-bg);
+  border-top: 1px solid var(--line);
+  color: var(--value);
+  text-align: left;
+  font: 500 var(--fs-label-12)/1.35 var(--mono);
+  -webkit-tap-highlight-color: transparent
+}
+.ed-root button { font: inherit; color: inherit; cursor: pointer }
+.ed-root button:disabled { cursor: default; opacity: .4 }
+/* focus is the site's accent ring (src/site/app/chrome.css); dense rows keep it close */
+.ed-root :focus-visible { outline-offset: 1px }
+
+/* ── top bar ── */
+.ed-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 46px;
+  /* the bar's tools start on the frame's left edge (T2); the canvas under it stays full-bleed */
+  padding: 0 max(var(--space-2), var(--frame-inset));
+  background: var(--ed-panel);
+  border-bottom: 1px solid var(--line);
+  flex: none
+}
+.ed-toolgroup { display: flex; gap: var(--space-1); padding-right: var(--space-2); margin-right: var(--space-1); border-right: 1px solid var(--line); border-image: var(--hair-y) 1 }
+.ed-tool, .ed-ibtn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-ctl)
+}
+.ed-tool:hover, .ed-tool:focus-visible, .ed-ibtn:hover:not(:disabled), .ed-ibtn:focus-visible:not(:disabled) { border-color: var(--line); background: var(--raised) }
+.ed-tool:active, .ed-ibtn:active:not(:disabled) { border-color: var(--line); background: color-mix(in srgb, var(--raised), var(--tint) 6%) }
+/* the active tool: the accent edge and its wash */
+.ed-tool.on { border-color: var(--ed-sel); background: var(--glow-wash) }
+.ed-tool kbd { position: absolute; right: 3px; bottom: 1px; font: 600 var(--fs-tag-8) var(--mono); color: var(--mute) }
+.ed-icon { display: block; pointer-events: none }
+.ed-docname { flex: 1; min-width: 0; text-align: center; color: var(--label); letter-spacing: .12em; text-transform: uppercase; font-size: var(--fs-label-12); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ed-textbtn {
+  min-height: 30px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: none;
+  letter-spacing: .12em;
+  font-size: var(--fs-label-12) !important;
+  font-weight: 600 !important
+}
+.ed-textbtn:hover, .ed-textbtn:focus-visible { border-color: var(--line-hover) }
+.ed-textbtn:active { background: var(--wash-press) }
+.ed-primary { border-color: color-mix(in srgb, var(--value) 55%, transparent) !important; color: var(--value) }
+.ed-zoom { position: relative; display: flex; align-items: center; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-pill); height: 30px }
+.ed-zoom > button { background: none; border: 0; min-width: 28px; height: 28px; padding: 0 var(--space-2); color: var(--label) }
+.ed-zoom > button:hover, .ed-zoom > button:focus-visible { color: var(--value) }
+.ed-zoom > button:active { background: var(--wash-press) }
+.ed-zoom-pct { min-width: 54px !important; color: var(--value) !important; font-variant-numeric: tabular-nums }
+.ed-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--z-menu);
+  display: grid;
+  min-width: 190px;
+  padding: var(--space-1)
+  /* surface, edge, radius and blur: the shared raised layer (src/site/app/raised.css) */
+}
+.ed-menu button { display: flex; justify-content: space-between; gap: var(--space-3); text-align: left; padding: var(--space-2) var(--space-2); background: none; border: 0 }
+.ed-menu button:hover, .ed-menu button:focus-visible { background: var(--wash-hover) }
+.ed-menu button:active { background: var(--wash-press) }
+.ed-menu button:focus-visible { outline-offset: var(--focus-in) }
+.ed-menu kbd, .ed-keys kbd { color: var(--mute); font: inherit }
+
+/* ── body: left panel · canvas · inspector ── */
+.ed-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 264px minmax(0, 1fr) 316px }
+/* the editor is the page on desktop (#186): it fills the window under the site bar (screen.ts useFillWindow) and only
+   its side panels scroll; the site footer steps aside from first load (src/site/app/views.css, keyed on MAKE) */
+/* a narrow desktop (761 to 1100 px, a tablet upright): slimmer panels leave the canvas room (at 768 px the full ones
+   left it 188 px), and the zoom steps give way to the zoom menu and the − / + keys so the top bar fits */
+@media (max-width: 1100px) {
+  .ed-body { grid-template-columns: 208px minmax(0, 1fr) 280px }
+  .ed-zoom > button:not(.ed-zoom-pct) { display: none }
+}
+.ed-left, .ed-right { min-height: 0; display: flex; flex-direction: column; background: var(--ed-panel) }
+.ed-left { border-right: 1px solid var(--line) }
+.ed-right { border-left: 1px solid var(--line) }
+.ed-tabs { display: flex; gap: var(--space-1); padding: 0 var(--space-2); border-bottom: 1px solid var(--line); flex: none }
+.ed-tabs button {
+  flex: 1;
+  height: 38px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  margin-bottom: -1px;
+  color: var(--mute);
+  font-size: var(--fs-label-12);
+  font-weight: 600;
+  letter-spacing: .14em
+}
+.ed-tabs button[aria-selected="true"] { color: var(--value); border-bottom-color: var(--value) }
+.ed-tabs button:hover, .ed-tabs button:focus-visible { color: var(--label) }
+.ed-tabs button:active { color: var(--value) }
+.ed-tabs button:focus-visible { outline-offset: var(--focus-in) }
+.ed-pane, .ed-insp { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-8) }
+.ed-empty, .ed-hint { color: var(--mute); font: 500 var(--fs-label-12)/1.5 var(--mono); margin: 0; padding: var(--space-1) 0 }
+.ed-hint:empty { padding: 0 } /* a live note (the TEXT field's undrawn characters) takes no room until it speaks */
+.ed-pane > .ed-empty { padding: var(--space-4) }
+.ed-hint b { color: var(--label); font-weight: 600 }
+
+/* layers tree */
+.ed-tree, .ed-tree-layers { list-style: none; margin: 0; padding: 0 }
+.ed-tree { padding: var(--space-2) 0 }
+.ed-row { display: flex; align-items: center; gap: var(--space-1); min-height: 30px; padding: 0 var(--space-2) 0 var(--space-1); border-radius: var(--radius-ctl); margin: 0 var(--space-2) }
+.ed-row:hover, .ed-row:has(:focus-visible) { background: var(--wash-hover) }
+.ed-row:active { background: var(--wash-press) }
+.ed-row-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  height: 28px;
+  padding: 0 var(--space-1);
+  background: none;
+  border: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--label)
+}
+.ed-row-name b { flex: none; color: var(--mute); font-size: var(--fs-label-12); font-weight: 600; letter-spacing: .1em; min-width: 30px }
+.ed-row-name small { flex: none; color: var(--mute); font-size: var(--fs-label-12); margin-left: auto; padding-left: var(--space-2) }
+/* a name people typed: it gives way first, with an ellipsis at its own end (dir="auto": an Arabic name ends on the left) */
+.ed-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ed-row--frame .ed-row-name { color: var(--value) }
+.ed-row--frame .ed-row-name b { min-width: 0 }
+.ed-tree-frame.on > .ed-row, .ed-row--layer.on { background: var(--raised); box-shadow: inset 0 0 0 1px var(--ed-sel) }
+.ed-row--layer.on .ed-row-name { color: var(--value) }
+.ed-tree-frame.off > .ed-row .ed-row-name, .ed-row--layer.off .ed-row-name { opacity: .45 }
+.ed-tree-layers .ed-row { margin-left: var(--space-4) }
+.ed-row.drag { opacity: .5 }
+.ed-row.drop { box-shadow: inset 0 2px 0 var(--value) }
+.ed-twist, .ed-eye { flex: none; width: 24px; height: 28px; padding: 0; background: none; border: 0; color: var(--mute) }
+.ed-eye[aria-pressed="false"] { color: var(--dim) }
+.ed-grip { flex: none; width: 16px; height: 28px; display: grid; place-items: center; color: var(--dim); cursor: grab; touch-action: none; user-select: none; font-size: var(--fs-tag-9) }
+.ed-grip:active { cursor: grabbing; color: var(--value) }
+.ed-err { color: var(--red-text); font-style: normal; font-size: var(--fs-label-12); letter-spacing: .1em }
+.ed-rename { flex: 1; min-width: 0; height: 26px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--value); font: inherit; padding: 0 var(--space-2) }
+.ed-tree-layers > .ed-empty { padding: var(--space-1) 0 var(--space-2) var(--space-6) }
+
+/* assets */
+.ed-assets { padding: var(--space-2) var(--space-2) var(--space-8) }
+.ed-search { width: 100%; height: 32px; padding: 0 var(--space-2); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-ctl); color: var(--value); font: inherit }
+.ed-agroup h3 { display: flex; justify-content: space-between; align-items: center; margin: var(--space-4) var(--space-1) var(--space-2); font: 600 var(--fs-label-12) var(--mono); letter-spacing: .14em; color: var(--label) }
+.ed-agroup h3 small { color: var(--mute); font-weight: 500; letter-spacing: .04em }
+.ed-agroup h3 button { background: none; border: 0; padding: var(--space-1) 0; font: inherit; letter-spacing: inherit; color: inherit; text-align: left }
+.ed-agrid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--space-2) }
+.ed-asset { width: 100%; display: grid; gap: var(--space-1); justify-items: start; padding: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-ctl); text-align: left; color: var(--label) }
+.ed-asset:hover, .ed-asset:focus-visible { border-color: var(--line-hover) }
+.ed-asset:active { background: color-mix(in srgb, var(--surface), var(--tint) 4%) }
+.ed-asset span { font-size: var(--fs-label-12); letter-spacing: .06em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100% }
+.ed-asset small { font-size: var(--fs-label-12); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100% }
+.ed-thumb { display: block; width: 100%; height: auto; aspect-ratio: auto; max-height: 112px; object-fit: contain; border-radius: var(--radius-sm); background: var(--surface) }
+.ed-thumb--photo { display: grid; place-items: center; aspect-ratio: 1; color: var(--mute); font-size: var(--fs-tag-9); letter-spacing: .2em; border: 1px dashed var(--line) }
+

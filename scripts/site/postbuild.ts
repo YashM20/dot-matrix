@@ -216,7 +216,7 @@ export function postbuild({ og = true } = {}) {
 }
 
 /** What a widget OG image depends on besides its card: the OG layout and the raster path. */
-const OG_SOURCES = ['scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts']
+const OG_SOURCES = ['scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', ...['gridSampler', 'steps', 'emit', 'composite', 'cells', 'sites', 'tone'].map(f => `src/engine/sampler/${f}.ts`)]
 /** A widget OG image's cache key: the OG sources' salt, the card, the text it draws (board title, card name) and its
  *  rows in `goldens/<board>.json`. */
 export const ogKey = (salt: string, slug: string, text: string, golden: Goldens): string =>

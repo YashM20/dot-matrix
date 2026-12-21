@@ -24,7 +24,7 @@
  *   easing   an easing keyword or function (ease-out, linear, cubic-bezier(), steps()) in transition* or animation*,
  *            and a transition or animation shorthand part with a non-zero duration and no var(--ease*). A
  *            `transition-duration` longhand is not checked: its rule, or the chrome base rule, sets the curve.
- *            The editor (src/components/editor/editor.css, MAKE behind a flag) skips these three for now (#355).
+ *            The editor (src/components/editor/editor-*.css, MAKE behind a flag) skips these three for now (#355).
  *
  * Consistency rules (docs/LAYOUT-THEME-PLAN.md §1b, §1c #15, §6; DESIGN.md › Chrome states):
  *   four-state  every selector with `:hover` has the same selector with `:active` and with `:focus-visible` (or
@@ -49,7 +49,7 @@ const ALLOW: { file: string; has: string; why: string }[] = [
   { file: 'src/site/app/skins.css', has: 'animation-duration: 1ms', why: 'reduced motion: jump to the end state but still fire animationend' },
   { file: 'src/components/xray/inspector.css', has: 'padding-bottom: min(42dvh, 400px)', why: 'room for the pinned canvas: mirrors its height cap, not rhythm' },
   { file: 'src/site/app/skins.css', has: 'grid-template-columns: 4px 44px 1fr', why: 'the skin menu swatch column: a preview width, not a tap target' },
-  { file: 'src/components/editor/editor.css', has: 'grid-template-columns: 44px 1fr', why: 'the score list number column: a text width, not a tap target' },
+  { file: 'src/components/editor/editor-extras.css', has: 'grid-template-columns: 44px 1fr', why: 'the score list number column: a text width, not a tap target' },
   { file: 'src/index.css', has: 'letter-spacing: .18px', why: "the page's base tracking (.01em of the 18 px body): every element inherits it as a length" },
   { file: 'src/index.css', has: 'font: var(--fs-lead-18)/145%', why: 'the body line is a length (26 px) that text setting only a size inherits; a factor would move every such line' },
   { file: 'src/site/app/chrome.css', has: 'letter-spacing: -.095em', why: 'the hero heading: display numerals set tight, one of a kind' },
@@ -63,8 +63,8 @@ const ALLOW: { file: string; has: string; why: string }[] = [
   { file: 'src/site/mobile/phone.css', has: 'animation: strip-fade linear', why: 'scroll-driven: progress follows the scroll 1:1' },
   { file: 'src/site/mobile/sheet.css', has: 'animation: sheet-scrim linear', why: 'scroll-driven: progress follows the scroll 1:1' },
 ]
-/** Stylesheets that skip tracking, leading and easing for now: the editor (MAKE, behind a flag) follows later (#355). */
-const LATER = new Set(['src/components/editor/editor.css'])
+/** Stylesheets that skip tracking, leading and easing for now: the editor's parts (MAKE, behind a flag) follow later (#355). */
+const LATER = new Set(['frame', 'canvas', 'phone', 'select', 'extras'].map(p => `src/components/editor/editor-${p}.css`))
 
 type Cat = 'colour' | 'spacing' | 'type' | 'radius' | 'duration' | 'z-index' | 'tap' | 'tracking' | 'leading' | 'easing'
 const RHYTHM: Cat[] = ['tracking', 'leading', 'easing']
@@ -173,8 +173,8 @@ const OUTLINE_OK: { file: string; sel: string; why: string }[] = [
   { file: 'src/essay/essay.css', sel: '.dot-a11y-ctl', why: 'in-card controls: the card draws focus as marching dots' },
   { file: 'src/site/app/dots.css', sel: '.dw-code textarea', why: 'the editor box shows focus: .dw-editor:focus-within' },
   { file: 'src/site/app/raised.css', sel: '.pal-input', why: 'the field row shows focus: .pal-field:focus-within' },
-  { file: 'src/components/editor/editor.css', sel: '.ed-viewport', why: 'the canvas shows focus: .ed-viewport:focus-visible' },
-  { file: 'src/components/editor/editor.css', sel: '.ed-field input:focus', why: 'fields show focus with the accent border' },
+  { file: 'src/components/editor/editor-canvas.css', sel: '.ed-viewport', why: 'the canvas shows focus: .ed-viewport:focus-visible' },
+  { file: 'src/components/editor/editor-canvas.css', sel: '.ed-field input:focus', why: 'fields show focus with the accent border' },
   { file: 'src/components/game/hive.css', sel: '.hive-screen', why: 'the full-screen game owns the screen; it has no other focus target' },
   { file: 'src/site/skip-link.css', sel: '#main:focus', why: 'not a control: the skip link focuses the page body only to start the Tab order there' },
 ]

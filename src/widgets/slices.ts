@@ -16,14 +16,35 @@ export function postTask(fn: () => void): void {
   poster(fn)
 }
 
-export type WarmRunner = ((done: () => void) => () => void) & { step: () => boolean }
+/**
+ * Steps a clock-chasing warm-up may leave to the first live draw (#794): the clock moves a step or so in the render
+ * between the warm-up's last slice and that draw, and a re-warm for each such step would only bounce the card.
+ */
+export const WARM_SLACK = 2
+
+type Host = { scheduler?: { yield?: () => Promise<void> }; navigator?: { scheduling?: { isInputPending?: () => boolean } } }
+/**
+ * Like `postTask`, but ahead of the page's other queued work: a `scheduler.yield()` continuation. A card alone on its card
+ * page warms up this way (#794): React's render passes for the rest of the page went between its slices, so the card
+ * showed after them. While input is waiting (`isInputPending`), or where there is no `scheduler.yield`, it's a plain task,
+ * so a key or a tap and the paint after it never wait behind a slice.
+ */
+export function postAhead(fn: () => void): void {
+  const g = globalThis as Host
+  if (g.scheduler?.yield && !g.navigator?.scheduling?.isInputPending?.()) void g.scheduler.yield().then(fn)
+  else postTask(fn)
+}
+
+/** A warm-up's runner: `run(done, ahead)` starts it (`ahead`: its slices go before other queued work, `postAhead`). */
+export type WarmRunner = ((done: () => void, ahead?: boolean) => () => void) & { step: () => boolean }
 
 /** Wrap a bounded slice stepper into a cancellable macrotask runner for `WidgetPreset.prepare`. */
 export function runWarm(step: () => boolean): WarmRunner {
-  const run = ((done: () => void) => {
+  const run = ((done: () => void, ahead = false) => {
+    const post = ahead ? postAhead : postTask
     let on = true
-    const next = () => { if (on) { if (step()) postTask(next); else done() } }
-    postTask(next)
+    const next = () => { if (on) { if (step()) post(next); else done() } }
+    post(next)
     return () => { on = false }
   }) as WarmRunner
   run.step = step

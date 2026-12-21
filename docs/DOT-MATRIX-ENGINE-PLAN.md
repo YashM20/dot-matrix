@@ -15,6 +15,8 @@ src/engine/                       framework-free TypeScript + browser Canvas/SVG
   describe.ts                     describe / describeBoard: pure text of a card from layers + data (MCP, aria-label, X-ray)
   theme/tokens.ts                 dot480, deerflowMosaic presets
   sampler/gridSampler.ts          sampleField, sampleLayers (lattices → sites → card grid), sampleLayersInto (→ DotBuffer), latticeGrid, colorFor, toneColor, cellU
+  sampler/steps.ts, composite.ts  its passes in row bands; the max-value composite, cell tones and the frame palette
+  sampler/emit.ts, cells.ts       one dot into the sink; cell geometry and windows (sites.ts: the site table, tone.ts: colorFor, toneColor)
   sampler/quantize.ts, jitter.ts  quantize; mulberry32, applyJitter
   buffer/dotBuffer.ts             DotBuffer (struct of arrays, one ArrayBuffer), TONE/paletteOf/toneIndex, pushDot, reserve, toDots adapter, pool
   renderer/shapePath.ts           circle / square / squircle paths, squircleExponent, bezierHandle

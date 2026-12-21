@@ -1,3 +1,5 @@
+import { quantizeTime, sharedClock } from '../engine/clock'
+
 /** Grid cell count at or below which a static surface (e.g. DotName, LiveBand) samples synchronously in render. */
 export const SYNC_CELLS = 2000
 /** Static main-thread first draws estimated past this many dots sample in row bands so no task blocks taps (#794). */
@@ -62,4 +64,13 @@ export function skipsEntrance(transient: string | null, motion: boolean, onScree
  */
 export function prepareDeps(prepare: unknown, turn: boolean, rev: number, dataKey: string, reducedMotion: boolean, prep: unknown): unknown[] {
   return [prepare, turn, rev, dataKey, reducedMotion, !!prep]
+}
+
+/**
+ * `prepare()`'s `at` (#794): on a card in motion, the board time its first live frame would draw at now. `useLiveFrames`
+ * draws that frame at the shared clock's time, quantized to the card's rate (12 fps unless it says), and the clock runs
+ * on while the card warms. A still draws at its own t, so it gets none.
+ */
+export function warmAt(motion: boolean, fps = 12): (() => number) | undefined {
+  return motion ? () => quantizeTime(sharedClock().time(), fps).t : undefined
 }

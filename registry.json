@@ -115,6 +115,16 @@
           "target": "lib/matrix/engine/renderer/svgRenderer.ts"
         },
         {
+          "path": "src/engine/sampler/cells.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/cells.ts"
+        },
+        {
+          "path": "src/engine/sampler/composite.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/composite.ts"
+        },
+        {
           "path": "src/engine/sampler/cover.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/sampler/cover.ts"
@@ -123,6 +133,11 @@
           "path": "src/engine/sampler/dirty.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/sampler/dirty.ts"
+        },
+        {
+          "path": "src/engine/sampler/emit.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/emit.ts"
         },
         {
           "path": "src/engine/sampler/ext.ts",
@@ -148,6 +163,21 @@
           "path": "src/engine/sampler/repeat.ts",
           "type": "registry:lib",
           "target": "lib/matrix/engine/sampler/repeat.ts"
+        },
+        {
+          "path": "src/engine/sampler/sites.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/sites.ts"
+        },
+        {
+          "path": "src/engine/sampler/steps.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/steps.ts"
+        },
+        {
+          "path": "src/engine/sampler/tone.ts",
+          "type": "registry:lib",
+          "target": "lib/matrix/engine/sampler/tone.ts"
         },
         {
           "path": "src/engine/theme/tokens.ts",

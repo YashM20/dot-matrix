@@ -16,6 +16,7 @@ import { useTheme, useThemeTokens } from '../../site/theme/useTheme'
 import { useDisplaySkin } from '../skins/store'
 import { SKINS } from '../../engine/display/names'
 import { reducedMotion } from '../../site/motion'
+import { grouped } from '../../lib/grouped'
 
 /** 5×7 dot type at a 4 px pitch, one dot of margin; the grid is as wide as the number (a digit more, a few cells more). */
 const PITCH = 4, ROWS = 9
@@ -23,7 +24,6 @@ const STYLE = { ...baseStyle, sizeMin: .3, sizeMax: .95, cornerRoundness: .25 }
 const EVERY_MS = 250
 
 // module functions: the React Compiler 1.0 hits an internal error on these method calls inside the component
-const grouped = (n: number) => n.toLocaleString('en')
 const colsFor = (text: string) => Math.ceil(textSize(text)[0]) + 1
 
 export function LiveBand() {
