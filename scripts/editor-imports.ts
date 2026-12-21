@@ -101,26 +101,7 @@ export async function editorImportChecks(assert: Assert) {
   const junk = loadSaved(kv), throws = loadSaved({ getItem: () => { throw new Error('denied') }, setItem: () => {} })
   assert('E5 recover: a saved document that fails its checks, or is not JSON, is not opened: the editor starts fresh and knows why; storage that throws reads as empty', !bad.doc && /16,384 × 16,384 px/.test(bad.error ?? '') && loadDoc(kv) === undefined && /not JSON/.test(junk.error ?? '') && !throws.doc && !throws.error, `${bad.error} | ${junk.error}`)
 
-  // ── a link waits to be confirmed, then stays out of the autosave until it draws once
-  useEditor.setState({ h: historyOf(seed), sel: {} })
-  const s = useEditor.getState, before = s().h.present, pending = s().stageLink(pf)
-  assert('E5 confirm: staging a link says what it holds and changes nothing until confirmed', !pending.already && pending.kind === 'frame' && pending.frames === 1 && /^Open frame ".+" from a link/.test(pending.summary) && s().h.present === before, pending.summary)
-  const ids = pending.confirm(), opened = Array.isArray(ids) ? ids : []
-  const heldBack = opened.length === 1 && s().h.present.frames.some(f => f.id === opened[0]) && !saveable(s().h.present).frames.some(f => f.id === opened[0])
-  const linked = s().h.present.frames.find(f => f.id === opened[0])
-  const linkKeys = (linked?.card.layers ?? []).flatMap(l => (l.kind === 'ir' ? [guardKey(linked!.card.grid, l.lattice, l.src || '1')] : []))
-  const ranBefore = linkKeys.every(k => userPrograms.state(k) === 'ok') // `pnpm verify` may have drawn this program in budget already
-  opened.forEach(drew)
-  const drawnOnly = opened.length === 1 && (ranBefore || !saveable(s().h.present).frames.some(f => f.id === opened[0])) // a program not in budget yet still holds it (#142)
-  userPrograms.begin()
-  for (const k of linkKeys) userPrograms.field(k, 1, () => 1)(.5, .5, 0, 0)
-  userPrograms.settle(); await new Promise(r => setTimeout(r, 0))
-  const released = opened.length === 1 && saveable(s().h.present).frames.some(f => f.id === opened[0])
-  assert('E5 confirm: a confirmed link is kept out of the autosave until it draws once and its programs kept to the frame budget; staged again it is open already', heldBack && drawnOnly && released && s().stageLink(pf).already, `${heldBack} ${drawnOnly} ${released}`)
-  const prog = s().stageProgram(EXAMPLES[1] ?? EXAMPLES[0]), n0 = s().h.present.frames.length
-  const pid = prog.confirm()
-  assert('E5 confirm: a shared program is staged the same way and held from the autosave once inserted', /^Open program ".+" from a link/.test(prog.summary) && s().h.present.frames.length === n0 + 1 && !saveable(s().h.present).frames.some(f => f.id === pid), prog.summary)
-  useEditor.setState({ h: historyOf(seed), sel: {} })
+  await linkHoldChecks(assert)
 
   // ── the accessibility overlay caps what it allocates from a card that skipped the checks
   const stub = { focus() {}, value: () => 0, set() {}, press() {} } as never
@@ -213,6 +194,34 @@ export async function editorImportChecks(assert: Assert) {
   kvR.setItem(EDITOR_KEY, JSON.stringify(docOf([blank(144, 144, 4, 0)])))
   const reset = resetEditorDoc(kvR), after = loadDoc(kvR)
   assert('E5 recover: RESET EDITOR DOCUMENT replaces the saved document with a fresh seed that opens', reset && !!after && after.frames.length === seed.frames.length && after.frames.every(f => f.id !== 'f0'))
+}
+
+/**
+ * A link waits to be confirmed, then stays out of the autosave until it draws once and its programs keep to the frame
+ * budget. Reads the shared user-program guard: `group-order` runs it after a scorecard that went over budget (#857).
+ */
+export async function linkHoldChecks(assert: Assert) {
+  const seed = seedDoc(), code = seed.frames[seed.frames.length - 1], pf = linkPayload(seed, [code.id])
+  if (typeof pf === 'string') { assert('E5 confirm: a frame to link', false, pf); return }
+  useEditor.setState({ h: historyOf(seed), sel: {} })
+  const s = useEditor.getState, before = s().h.present, pending = s().stageLink(pf)
+  assert('E5 confirm: staging a link says what it holds and changes nothing until confirmed', !pending.already && pending.kind === 'frame' && pending.frames === 1 && /^Open frame ".+" from a link/.test(pending.summary) && s().h.present === before, pending.summary)
+  const ids = pending.confirm(), opened = Array.isArray(ids) ? ids : []
+  const heldBack = opened.length === 1 && s().h.present.frames.some(f => f.id === opened[0]) && !saveable(s().h.present).frames.some(f => f.id === opened[0])
+  const linked = s().h.present.frames.find(f => f.id === opened[0])
+  const linkKeys = (linked?.card.layers ?? []).flatMap(l => (l.kind === 'ir' ? [guardKey(linked!.card.grid, l.lattice, l.src || '1')] : []))
+  const ranBefore = linkKeys.every(k => userPrograms.state(k) === 'ok') // `pnpm verify` may have drawn this program in budget already
+  opened.forEach(drew)
+  const drawnOnly = opened.length === 1 && (ranBefore || !saveable(s().h.present).frames.some(f => f.id === opened[0])) // a program not in budget yet still holds it (#142)
+  userPrograms.begin()
+  for (const k of linkKeys) userPrograms.field(k, 1, () => 1)(.5, .5, 0, 0)
+  userPrograms.settle(); await new Promise(r => setTimeout(r, 0))
+  const released = opened.length === 1 && saveable(s().h.present).frames.some(f => f.id === opened[0])
+  assert('E5 confirm: a confirmed link is kept out of the autosave until it draws once and its programs kept to the frame budget; staged again it is open already', heldBack && drawnOnly && released && s().stageLink(pf).already, `${heldBack} ${drawnOnly} ${released}`)
+  const prog = s().stageProgram(EXAMPLES[1] ?? EXAMPLES[0]), n0 = s().h.present.frames.length
+  const pid = prog.confirm()
+  assert('E5 confirm: a shared program is staged the same way and held from the autosave once inserted', /^Open program ".+" from a link/.test(prog.summary) && s().h.present.frames.length === n0 + 1 && !saveable(s().h.present).frames.some(f => f.id === pid), prog.summary)
+  useEditor.setState({ h: historyOf(seed), sel: {} })
 }
 
 if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('editor-imports.ts')) {

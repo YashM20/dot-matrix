@@ -5,7 +5,8 @@ import { useEditor } from '../../src/components/editor/store'
 import { MAX_FRAMES } from '../../src/components/editor/doc'
 import { selFrames } from '../../src/components/editor/select'
 import { viewFromUrl } from '../../src/site/views'
-import { cardPreset } from '../../src/components/studio/doc'
+import { cardPreset, guardKey } from '../../src/components/studio/doc'
+import { userPrograms } from '../../src/components/dwitter/program'
 import { decodeLink, encodeLink, lineage, LINK_MAX_ENCODED, linkId, linkPayload, LINKS_KEY, linkUrl, loadLinks, openLinkIn, recordLink } from '../../src/components/editor/link'
 import { deviceFile, DEVICE_IDS, deviceFrames, devicePixels, exportScale, plotterPlan } from '../../src/components/editor/devices'
 import { scoreCard } from '../../src/components/editor/quality'
@@ -116,6 +117,19 @@ export async function editorE5Checks(assert: Assert) {
   assert('E5 devices: a frame goes through toDevice onto every profile (TRMNL previewed at ¼, exported at 800×480)', dev.length === DEVICE_IDS.length && fullDev.length === DEVICE_IDS.length && trmnl?.cols === 200 && trmnlFull?.cols === 800 && trmnlFull.rows === 480 && dev.every(fr => fr.out.length === fr.cols * fr.rows && lit(fr) > .005), dev.map(fr => `${fr.profile.id} ${fr.cols}×${fr.rows} ${lit(fr).toFixed(2)}`).join(', '))
   const px = devicePixels(dev[0]), glyph = dev.find(fr => fr.profile.mask === 'round')!
   assert('E5 devices: pixels are one RGBA per device pixel (a round panel\'s missing corners near black), exports upscale in whole pixels, the plotter has a pen plan', px.length === dev[0].cols * dev[0].rows * 4 && devicePixels(glyph)[0] === 7 && exportScale(glyph) === 19 && exportScale(trmnlFull!) === 1 && /<svg/.test(fullDev.map(plotterPlan).find(Boolean) ?? '') && deviceFile('x', trmnl!) === 'x-trmnl-800x480-0.25.png')
+  editorScoreChecks(assert)
+}
+
+/**
+ * The scorecard on the ripple frame. It samples under the page's user-program guard (50 ms a frame), so a frame over
+ * budget on a loaded machine pauses ripple, and every later group in the process sees it paused: `editor-imports`
+ * then never releases a ripple link (#857). Scoring puts back the pause it made.
+ */
+export function editorScoreChecks(assert: Assert) {
+  const code = seedDoc().frames[2]
+  const keys = code.card.layers.flatMap(l => (l.kind === 'ir' ? [guardKey(code.card.grid, l.lattice, l.src || '1')] : []))
+  const paused = keys.filter(k => userPrograms.state(k) === 'paused')
   const score = scoreCard(cardPreset(code.card, compiledOf(code.card)))
+  for (const k of keys) if (!paused.includes(k)) userPrograms.resume(k)
   assert('E5 quality: the scorecard scores a frame (G1, G3 pass on the ripple frame; metrics counted)', score.g1.pass && score.g3.pass && score.metrics.dots > 1000 && score.metrics.histogram.length === 10, JSON.stringify({ g1: score.g1, g3: score.g3 }))
 }
