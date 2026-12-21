@@ -15,7 +15,8 @@
  * - React never touches it (`createRoot` clears only the root): the card page removes it in the commit that draws its
  *   rail (or its missing and failed states), App when the visitor leaves for another view, and CSS hides it the same
  *   frame as a backstop. While it shows, the loading page's square placeholder is hidden under its card frame, and so is the footer, which
- *   stands a screen down, where a long copy ends.
+ *   stands a screen down, where a long copy ends. A cold load draws its card a commit before its rail (#794): from then
+ *   the copy's frame and caption hide and the page's own card shows, with the copy's rail words still over the empty rail.
  *
  * It is `aria-hidden` (the crawlable block in the root carries the same words) and its links are plain spans.
  * Change a rule the rail mirrors and this file changes with it: `scripts/verify/card-rail.ts` checks the words,
@@ -96,6 +97,9 @@ export const RAIL_CSS = [
   '}',
   // .shell on a short touch screen (src/site/mobile/touch.css): its sides clear the notch
   `${SHORT_TOUCH}{.${R}{padding-inline:max(var(--frame-pad), env(safe-area-inset-left)) max(var(--frame-pad), env(safe-area-inset-right))}}`,
+  // a cold load draws the card before its rail (#794, src/components/widget/CardRail.tsx): from that commit the page's
+  // own card and caption show where the copy's frame stood, and the copy keeps only the rail's words until the rail draws
+  `body:has(#root .wp-stage) .${R}-stage{visibility:hidden}`,
   // gone the frame the page draws its rail, its missing or failed state, or another view (App and the page remove it too)
   `body:has(#root :is(.wp-rail,.wp--missing,.view-loading:not([aria-busy]),.shell:not(.shell--widget))) .${R}{display:none}`,
 ].join('')

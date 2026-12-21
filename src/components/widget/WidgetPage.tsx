@@ -6,15 +6,14 @@
  * grouped actions (export, share and remix, MORE), the like button and the facts; the panel scrolls on its own.
  * Phones stack it. X-RAY shows only while its flag is on. A missing widget is noindex.
  */
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react'
-import { DotName } from '../DotName'
+import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { dot480 } from '../../engine/theme/tokens'
 import { boardIds, boardLabel, cachedBoard, loadBoard, resolveCardId, type BoardDef } from '../../widgets/manifest'
 import { catalog } from '../../widgets/catalog'
 import { categoryById } from '../../widgets/categories'
-import { cardChips, deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
+import { deriveWidgetMeta, parseSampledFacts, type SampledFacts, type WidgetMeta } from '../../widgets/meta'
 import { cardFact } from '../../widgets/facts'
-import { creditsOf, type WidgetPreset } from '../../widgets/types'
+import type { WidgetPreset } from '../../widgets/types'
 import { canonicalWidgetUrl, resolveWidget, widgetPath, type ResolvedWidget, type WidgetRoute } from '../../site/routes'
 import { setNoIndex, setPageMeta } from '../../site/meta'
 import { widgetPageMeta, widgetTitle } from '../../site/widget-meta'
@@ -25,23 +24,15 @@ import { useXR } from '../xray/store'
 import type { Source } from '../../data/source'
 import { pick, useLiveData } from '../../data/useLiveData'
 import { DotWidget } from '../DotWidget'
-import { ConceptCredit } from '../ConceptCredit'
-import { conceptCredit, hasConcept } from '../../widgets/blurbs'
-import { onSettled, settle } from '../../site/settle'
+import { settle } from '../../site/settle'
 import { LoadFailed } from '../LoadBoundary'
 import { Pill, PillBar, PillButton } from './PillBar'
 import { BackIcon, NextIcon, PrevIcon } from '../icons'
-import { WidgetLike } from '../likes/slot'
 import { readLikes } from '../likes/early'
 import { railPainted, railShowing } from './railHold'
-import { TypeField } from './TypeField'
-import { CardTagMark } from '../CardTag'
-import { useCardTag } from '../useCardTag'
 import { useHeldKeys } from './heldKeys'
 import { noteHeldKey } from '../../hooks/useControlInput'
-import { CardActions } from './WidgetActions'
-import { CardLinks } from './CardLinks'
-import { tryLine } from '../../widgets/try'
+import { CardRail } from './CardRail'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -68,7 +59,6 @@ const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
  * sample never sits in front of the card. Until then the page shows no dot count, layers or renderer.
  */
 const UNSAMPLED: SampledFacts = { dots: -1, layerCount: 0, layers: [], ir: false, renderer: 'svg', keywords: [] }
-const sampled = (m: WidgetMeta) => m.dots >= 0
 /**
  * The card's sampled facts from a prebuilt page (postbuild's `data-facts`), when the page is this card's: the build
  * already drew and sampled it, so a cold load skips that second draw on the main thread (#651). `follows`: they follow
@@ -79,6 +69,8 @@ function builtFacts(slug: string): { facts: SampledFacts; follows: boolean } | u
   const facts = hint?.dataset.slug === slug ? parseSampledFacts(hint.dataset.facts) : undefined
   return facts && { facts, follows: hint!.dataset.factsFollow !== undefined }
 }
+/** True once the card's facts were sampled (`dots: -1` until then). */
+const sampled = (m: WidgetMeta) => m.dots >= 0
 type State = { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | ({ status: 'ok' } & Loaded)
 
 function buildState(w: ResolvedWidget, b: BoardDef): State {
@@ -122,8 +114,10 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
     }, () => { if (live) setResult({ slug: w.slug, state: { status: 'failed' } }) }) // the chunk didn't load (after the loader's retries)
     return () => { live = false }
   }, [w, sync])
-  // the built page's static rail paints its words before this page draws over it (./railHold.ts, #764)
-  const [held, setHeld] = useState(railShowing)
+  // the built page's static rail paints its words before this page draws over it (./railHold.ts, #764). Whether it
+  // showed at the start: while it does, a cold load draws its card before its panel (#794)
+  const [copied] = useState(railShowing)
+  const [held, setHeld] = useState(copied)
   useEffect(() => {
     if (!held) return
     let live = true
@@ -133,10 +127,12 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
   const state: State = !w ? { status: 'missing' } : held ? { status: 'loading' } : sync?.slug === w.slug ? sync.state : result?.slug === w.slug ? result.state : { status: 'loading' }
   const missing = state.status === 'missing'
   useEffect(() => { if (!missing) return; setNoIndex(true); return () => setNoIndex(false) }, [missing])
-  // the page is up (missing and failed included): the idle-time chunks App held for a cold card page load now (#617)
-  useEffect(() => { if (state.status !== 'loading') settle() }, [state.status])
-  // the built page's static rail (scripts/site/rail-html.ts, #617) goes in the commit that draws this page's own text
-  useLayoutEffect(() => { if (state.status !== 'loading') document.querySelector('.dot-rail')?.remove() }, [state.status])
+  // a missing or failed page is up: the idle-time chunks App held for a cold card page load now (#617), and the built
+  // page's static rail (scripts/site/rail-html.ts) goes in the commit that draws the page's own text. A card's page does
+  // both when its panel draws (./CardRail.tsx)
+  const ended = state.status === 'missing' || state.status === 'failed'
+  useEffect(() => { if (ended) settle() }, [ended])
+  useLayoutEffect(() => { if (ended) document.querySelector('.dot-rail')?.remove() }, [ended])
 
   if (state.status === 'loading') return <section className="wp" aria-busy="true"><div className="wp-loading" /></section>
   if (state.status === 'missing' || state.status === 'failed') return <section className="wp wp--missing">
@@ -145,12 +141,29 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
       ? <div className="wp-missing"><LoadFailed what="This card" /></div>
       : <div className="wp-missing"><h1>No widget “{route.key}”</h1><p>It may have been renamed or removed. Every card is on one of the boards.</p></div>}
   </section>
-  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} onBack={onBack} onHome={onHome} onCategory={onCategory} />
+  return <Loaded key={state.w.slug} {...state} copied={copied} onOpen={onOpen} onBoard={onBoard} onBack={onBack} onHome={onHome} onCategory={onCategory} />
 }
 
-function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard, onBack, onHome, onCategory }: Loaded & Omit<WidgetPageProps, 'route'>) {
+/**
+ * A cold load on a phone draws its card before its panel (#794, ./CardRail.tsx): the page this document was built for,
+ * the first time it draws, while the built page's static rail shows (`copied`). That copy has painted the panel's words
+ * already, so the panel can come later and the largest paint stays the copy's. A desktop has no copy: there the panel's
+ * text is the largest paint, and drawing it later cost LCP on desktop (A/B on #846), so it draws in one commit with the
+ * card, as does an in-app open (a board, ALL, PREV / NEXT), where the panel would blink.
+ */
+let firstDraw = true
+const coldLoad = (slug: string, copied: boolean) => firstDraw && copied && document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.slug === slug
+
+function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpen, onBoard, onBack, onHome, onCategory }: Loaded & { copied: boolean } & Omit<WidgetPageProps, 'route'>) {
+  // the panel: at once, or on a phone's cold load in a transition after the commit that draws the card
+  const [railIn, setRailIn] = useState(() => !coldLoad(w.slug, copied))
+  useEffect(() => {
+    firstDraw = false
+    if (!railIn) startTransition(() => setRailIn(true))
+  }, [railIn])
   const live = useLiveData(sources)
-  const factsRef = useRef<HTMLDListElement>(null), meta = useFollowedFacts(follows, factsRef, preset, w) ?? built
+  // the facts table is the panel's: a time-of-day card samples again once the table is on screen
+  const factsRef = useRef<HTMLDListElement>(null), meta = useFollowedFacts(railIn ? follows : undefined, factsRef, preset, w) ?? built
   // a card that sets words (`typing`): the field's text, as card data
   const [typed, setTyped] = useState<Record<string, number>>()
   // a game card's held keys (`keys`), as card data
@@ -162,7 +175,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
   const xrayOn = useFlag('xray')
   const xray = useXR(s => s.global || s.on.size > 0)
   const i = items.findIndex(p => p.id === preset.id), prev = items[(i - 1 + items.length) % items.length], next = items[(i + 1) % items.length]
-  const name = widgetTitle(preset.name), tag = useCardTag(preset.id)
+  const name = widgetTitle(preset.name)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2
   // the data the card shows now (live values, typed words, held keys), so the stage, exports and REMIX match
   const cardData = sources || typed || held ? { ...(sources ? pick(live, preset.defaults) : {}), ...typed, ...held } : undefined
@@ -182,17 +195,14 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // the concept credit lives on each card's page (the board view shows none): the card's own `concept`, else its board's
-  // default. The blurbs chunk comes with this page's (a static import, so the page's preload hints fetch it beside the
-  // board): the credit is a phone's largest text in the first screen, and it used to wait one more round trip (#617)
   // opened in the app from ALL, a category (#724) or a board (#693): the back pill names that place and goes back to its
   // history entry, so ALL keeps its filters and scroll and a category its scroll. Else it goes to the card's board
   const from = entryOrigin()?.from, fromAll = from === 'all', cat = from ? categoryById(from) : undefined, back = from && boardIds.includes(from) ? from : w.board
   const canPop = !!onBack && (fromAll || !!cat || back === from)
   const backLabel = fromAll ? 'ALL' : cat ? cat.label : boardLabel(back), backHref = fromAll ? '/' : cat ? `/${cat.id}/` : `/${back}/`
   const backTitle = fromAll ? 'Back to all cards' : cat ? `Back to ${cat.label}` : `Back to the ${boardLabel(back)} board`
-  const concept = hasConcept(w.board, preset) ? conceptCredit : undefined
-  return <section className="wp" aria-labelledby="wp-title">
+  // until the panel draws, the page is named by its card
+  return <section className="wp" {...(railIn ? { 'aria-labelledby': 'wp-title' } : { 'aria-label': name })}>
     <PillBar label="Navigation" className="wp-top">
       <Pill><PillButton label={backLabel} icon={<BackIcon />} title={backTitle} href={backHref} onClick={() => (canPop ? onBack!() : onBoard(back, w.slug))} /></Pill>
       {/* a one-card board has no other card to step to (#540): its page links the next board instead (CardLinks) */}
@@ -209,38 +219,13 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
         {/* the figure legend (docs/LAYOUT-THEME-PLAN.md §1c #14) */}
         <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px · <span className="wp-renderer">{sampled(meta) ? meta.renderer.toUpperCase() : '…'}</span></figcaption>
       </figure></div>
-      <aside className="wp-rail" aria-label="About this card">
-        {/* the card's number, then NEW or UPDATED when a recent release added or reworked it (#498) */}
-        <p className="wp-eyebrow">{boardLabel(w.board)} · {String(i + 1).padStart(2, '0')}{tag && <CardTagMark tag={tag} quiet={false} />}</p>
-        <h1 id="wp-title"><span className="sr-only">{name}</span><DotName text={name} pitch={4} /></h1>
-        <p className="wp-blurb">{meta.blurb}</p>
-        {preset.typing && <TypeField typing={preset.typing} onText={setTyped} />}
-        <WidgetLike uid={w.uid} name={name} />
-        {creditsOf(preset).map(c => <p key={c.source} className="wp-credit">by {c.by.join(', ')} · <a className="wp-link" href={c.source} target="_blank" rel="noopener noreferrer">{c.title}</a>{c.note && <> · {c.note}</>}</p>)}
-        {concept && <ConceptCredit credit={concept} />}
-        <CardActions w={w} preset={preset} name={name} cardData={cardData} stageRef={stage} xrayOn={xrayOn} xray={xray} onBoard={onBoard} />
-        <CardFacts w={w} meta={meta} phone={preset.narrow?.grid} onBoard={onBoard} factsRef={factsRef} />
-        <CardLinks slug={w.slug} board={w.board} name={preset.name} items={items} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
-        <CardMade key={w.slug} slug={w.slug} />
-      </aside>
+      {/* the panel's column, held empty and busy until it draws (the grid keeps the card's place and size) */}
+      {railIn
+        ? <CardRail w={w} preset={preset} items={items} index={i} name={name} meta={meta} cardData={cardData} onTyped={setTyped} stage={stage} factsRef={factsRef}
+          xrayOn={xrayOn} xray={xray} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
+        : <div className="wp-rail-wait" aria-busy="true" />}
     </div>
   </section>
-}
-
-/**
- * The card's "How it’s made" line (#540, src/widgets/made.ts), last in the rail so its arrival moves nothing. Its words
- * load after the page has drawn its card and text (`onSettled`, #617): a static import put them in this page's chunk
- * and cost the card page's largest paint on a phone. The static block (scripts/site/seo-html.ts) carries the line from
- * the start.
- */
-function CardMade({ slug }: { slug: string }) {
-  const [made, setMade] = useState<[string, string]>()
-  useEffect(() => {
-    let live = true
-    const stop = onSettled(() => void import('../../widgets/made').then(m => { const line = m.madeLine(slug); if (live && line) setMade([m.MADE, line]) }, () => {}))
-    return () => { live = false; stop() }
-  }, [slug])
-  return made ? <dl className="wp-facts wp-made"><div><dt>{made[0]}</dt><dd>{made[1]}</dd></div></dl> : null
 }
 
 /**
@@ -275,27 +260,4 @@ function useFollowedFacts(follows: Loaded['follows'], table: RefObject<HTMLEleme
 function whenIdle(fn: () => void): () => void {
   if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(fn, { timeout: 2000 }); return () => cancelIdleCallback(id) }
   const id = window.setTimeout(fn, 50); return () => clearTimeout(id)
-}
-
-/** What the card does (plain labels, not controls, #185), then the facts table, led by the Try line (#540). */
-function CardFacts({ w, meta, phone, onBoard, factsRef }: { w: ResolvedWidget; meta: WidgetMeta; phone?: { cols: number; rows: number }; onBoard: (board: string, slug?: string) => void; factsRef?: Ref<HTMLDListElement> }) {
-  const chips = cardChips(meta)
-  const tryIt = tryLine(w.slug)
-  const facts: [string, ReactNode][] = [
-    ...(tryIt ? [['Try', tryIt] as [string, string]] : []),
-    ['Board', <a key="b" className="wp-link" href={`/${w.board}/`} onClick={e => { if (e.button === 0 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); onBoard(w.board, w.slug) } }}>{boardLabel(w.board)}</a>],
-    ['Kind', meta.group],
-    // a card with a phone form (#467) names that grid too
-    ['Grid', `${meta.grid.cols} × ${meta.grid.rows} dots${phone ? `, ${phone.cols} × ${phone.rows} on a phone` : ''} · ${meta.grid.pitch} px pitch`],
-    ['Dots lit', sampled(meta) ? meta.dots.toLocaleString('en') : '…'],
-    ['Renderer', sampled(meta) ? meta.renderer.toUpperCase() : '…'],
-    ['Layers', sampled(meta) ? `${meta.layerCount} · ${meta.layers.join(', ')}` : '…'],
-    ...(meta.controls.length ? [['Controls', meta.controls.join(', ')] as [string, string]] : []),
-    ['Tags', meta.tags.join(' · ')],
-    ['Id', <span key="i" className="wp-ids"><code>{w.slug}</code> <code title="Permanent short id">{w.uid}</code></span>],
-  ]
-  return <>
-    {chips.length > 0 && <ul className="wp-chips" aria-label="What it does">{chips.map(c => <li key={c}>{c}</li>)}</ul>}
-    <dl className="wp-facts" ref={factsRef}>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-  </>
 }
