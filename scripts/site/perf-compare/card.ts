@@ -13,7 +13,7 @@
  */
 import { sleep, type Page } from '../../lib/cdp'
 import { blocking, CARD_DRAWN, openLink, tasksIn } from './page'
-import { frameLine, type Loaf } from './input'
+import { frameLine, traceEnd, traceStart, tracing, type Loaf } from './input'
 import type { Report } from './report'
 
 export interface CardCtx {
@@ -21,6 +21,8 @@ export interface CardCtx {
   page: (rate: number, phone: boolean) => Promise<Page>
   base: () => string
   report: () => Report
+  /** The side measured ('base' or 'head'), for trace file names. */
+  side: () => string
   settle: (p: Page, rate: number) => Promise<void>
   errorsOf: (p: Page) => void
 }
@@ -79,6 +81,9 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     await sleep(300)
     await p.waitFor('__pc.quietFor(500)', 3000 * rate)
     await p.js(`(${WATCH})(${CONDS}, ${15_000 * rate})`)
+    // `trace` > 0: a Chrome trace from just before the tap to 3 s after, at 4x (input.ts `tracing`)
+    const traced = tracing(rate, report.pair)
+    if (traced) await traceStart(p)
     if (phone) await p.tap(at.x, at.y)
     else {
       await p.mouse('mouseMoved', at.x, at.y, 0); await sleep(100)
@@ -87,6 +92,7 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     await p.waitFor('__pc.W.done', 16_000 * rate)
     await sleep(3000)
     const g = await p.js<Got>(`({ t0: __pc.W.t0, at: __pc.W.at, ev: __pc.ev, lt: __pc.lt, loaf: __pc.inp.loaf })`)
+    if (traced) await traceEnd(p, `trace-${ctx.side()}-${scenario}-${phone ? 'm' : 'd'}-${rate}x-${report.pair}`, { ...g, origin: await p.js<number>('performance.timeOrigin') })
     if (g.t0 === null) { report.notes.push(`${scenario} @${rate}×: the tap never landed`); return }
     const ms = (k: string) => (g.at[k] > 0 ? g.at[k] - g.t0! : null)
     const ev = g.ev.filter(e => e[3] && e[1] >= g.t0! - 1).map(e => e[2])

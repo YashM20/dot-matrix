@@ -44,7 +44,7 @@ on:
         description: 'Comma list of id@board the card-open slices open from their board (and one card from ALL)'
         default: 'pond-koi@pond,phys-flag@physics,home-clock@henry'
       trace:
-        description: 'Runs traced at 4x: load-c and load-d pages, input-slice taps and search keys (0 = none; traces slow the page, so do not report their numbers)'
+        description: 'Runs traced at 4x: load-c and load-d pages, card-open taps, input-slice taps and search keys (0 = none; traces slow the page, so do not report their numbers)'
         default: '0'
   # A dispatch needs a workflow GitHub already knows: one on main, or one that has run. Pushing this file to the
   # harness branch starts one run that skips every job, so the branch can be dispatched before the file is on main.
