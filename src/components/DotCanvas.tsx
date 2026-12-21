@@ -169,7 +169,6 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
   useEffect(() => prep?.(bump, !gated), prepareDeps(prepare, warmGo, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
   const warming = !!prepare && (!warmGo || !!prep)
-  useEffect(() => { if (!warming && warmedRef.current) { warmUps().done(warmedRef.current); warmedRef.current = null } }, [warming])
   // the draw turn, asked once the card is warm (a re-warm after it, on new data, doesn't ask again)
   const askedRef = useRef<Element | null>(null), waitWarm = gated && !granted && warming
   useEffect(() => {
@@ -245,6 +244,8 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   useEffect(() => {
     if (!ready) return
     if (askedRef.current) { firstDraws().done(askedRef.current); askedRef.current = null }
+    // the next card warms once this one has drawn, so its slices don't go before this card's first frame
+    if (warmedRef.current) { warmUps().done(warmedRef.current); warmedRef.current = null }
     if (!live) onDraw?.()
   }, [ready, live, onDraw])
 
