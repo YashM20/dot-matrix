@@ -12,6 +12,7 @@ import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
 import { warmSlices } from '../widgets/slices'
+import { gpuTag } from '../engine/renderer/webgl/tag'
 
 /** A live card whose first frame may light more dots than this samples it in bands. The static entrance's worker bar (#819). */
 export const BAND_FIRST_DOTS = 4000
@@ -23,7 +24,8 @@ const PROBE = 4
 
 /**
  * About how many dots a frame of `layers` lights, from the layers alone (nothing is sampled or drawn): a site layer's
- * sites; a field with cells on its own grid, its lit cells (a typed-array scan); any other field, its lit share of a
+ * sites; a field with cells on its own grid, its lit cells (a typed-array scan); a GPU field, every cell of
+ * its window (its program runs for each); any other field, its lit share of a
  * 1-in-16 probe of its window (`bounds`, else the whole grid of its lattice) times the window. Overlapping layers add up,
  * so a card with a full backdrop under its picture reads a little high.
  */
@@ -37,6 +39,9 @@ export function estimateDots(layers: readonly Layer[], grid: GridConfig): number
     const c0 = b ? Math.max(0, Math.floor(b[0])) : 0, r0 = b ? Math.max(0, Math.floor(b[1])) : 0
     const c1 = b ? Math.min(cols - 1, Math.ceil(b[2])) : cols - 1, r1 = b ? Math.min(rows - 1, Math.ceil(b[3])) : rows - 1
     if (c0 > c1 || r0 > r1) continue
+    // a GPU field drawn on the CPU (no WebGL2, or a GPU too slow) runs its program for every cell of its window, lit or
+    // not: count them all. Its lit share (a starfield's sparse stars) said light, and its first frame was one long task (#794)
+    if (gpuTag(f)) { n += (c1 - c0 + 1) * (r1 - r0 + 1); continue }
     const cells = f.cells
     if (cells && cells.cols === cols && cells.rows === rows) {
       const d = cells.data, m = cells.mask
