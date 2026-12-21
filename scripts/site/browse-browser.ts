@@ -20,7 +20,8 @@
  *  - the row under a card adds at most 24 px under it (32 where touch rules apply) and every action in it is a 24 × 24 target or more.
  *  - "Copied" (Copy link's bubble) overlaps no card, at LARGE, at the compact grid and on a phone.
  *  - the slots far from the screen are skipped and sized exactly (#707, ./browse-skip.ts): a scroll to the end never
- *    jumps or shifts, Tab reaches the last card, and Back from a card far down lands on it, at 1280, 390 and with a mouse.
+ *    jumps or shifts, Tab reaches the last card, and Back from a card far down lands on it, at 1280, 390 and with a mouse;
+ *    a category page's too (/dashboards/, #794), at 390 and with a mouse.
  *  - Copy link on a card ALL hasn't mounted (#353) copies the shared link (the theme opt-in, a pond's day) and the
  *    toast says "link copied"; a refused write says "copy failed" with the link, and LINK shows no check.
  * `--shots <dir>` saves the PR screenshots there; 3× close-ups of a card's row (rest, hover, focus, copied, More open, and
@@ -39,7 +40,7 @@ import { tagSince } from '../../src/widgets/fresh'
 import { dailyOrder } from '../../src/components/browse/order'
 import { dayNumber } from '../../src/site/daily'
 import { pageSize } from '../../src/components/browse/paging'
-import { skipChecks } from './browse-skip'
+import { categorySkip, skipChecks } from './browse-skip'
 
 const { assert, done } = checker('browse')
 const args = process.argv.slice(2), shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : undefined
@@ -351,6 +352,7 @@ try {
       }
       await open(m, base); await m.waitFor(`!!document.querySelector('.browse-more .pill-btn')`, 15000)
       await showAll(m); await skipChecks(m, assert, '1280 with a mouse', enter)
+      await categorySkip(m, assert, '1280 with a mouse', base, enter)
       assert('browse: no page errors with a mouse', !m.logs.length, m.logs.slice(0, 3).join(' | '))
     } finally {
       await m.close()
@@ -398,6 +400,7 @@ try {
     const phAll = await measure(p, 'every card @390')
     console.log(`measure (#691) @390: first page ${phFirst.nodes} elements, ${mb(phFirst.heap)} MB; every card ${phAll.nodes} elements, ${mb(phAll.heap)} MB`)
     await skipChecks(p, assert, '390', enter)
+    await categorySkip(p, assert, '390', base, enter)
     assert('browse: no page errors', !p.logs.length, p.logs.slice(0, 3).join(' | '))
   })()
   await Promise.all([mouseTask, sweepTask])
