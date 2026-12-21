@@ -1,2 +1,2 @@
-/** `pointerId` of HAND mode's synthetic pointer events ('HAND' in ASCII); the input layer reports it as `id: 'hand'`. */
-export const HAND_POINTER_ID = 0x48414e44
+// HAND mode's pointer id lives with the input layer's control math (one chunk with it, scripts/site/input-layer.ts)
+export { HAND_POINTER_ID } from '../engine/interaction/controls'

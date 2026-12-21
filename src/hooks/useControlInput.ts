@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, keyYOf, pick, releaseValue, toLocal, touchIntent } from '../engine/interaction'
+import { HAND_POINTER_ID, TOUCH, beginDrag, classifyMove, dragValue, holdTap, isTap, keyYOf, pick, releaseValue, toLocal, touchIntent } from '../engine/interaction'
 import { quantizeTime, sharedClock } from '../engine/clock'
 import type { ClockSubscriber, Control, ControlPatch, DragStart, GridConfig, Pointer, TouchIntent } from '../engine'
 import type { InteractionContext } from './useDotField'
 import { LATENCY_PROBE, resolveMarks, type LatencyMark } from './latencyProbe'
-import { HAND_POINTER_ID } from '../vision/pointerId'
 import { reducedMotion } from '../site/motion'
 
 /** How long a keyboard-pressed button stays down (ms). */
@@ -27,13 +26,6 @@ interface Candidate { down: Ev; last: Ev; key: string | null; intent: TouchInten
 const FLING_MS = 120
 /** `performance.now()` of the page's last scroll (any scroller), from one passive capture listener for every card. */
 let lastScroll = -Infinity, watchingScroll = false
-/** `performance.now()` of the last held key a card page sent its card (`WidgetPreset.keys`, #534). That input reaches the
- *  card as data, not through its controls, so a still it re-samples may start the card's game (DotCanvas). */
-let heldKeyAt = -Infinity
-/** A card page's held key went down (src/components/widget/WidgetPage.tsx). */
-export const noteHeldKey = () => { heldKeyAt = performance.now() }
-/** When a card page's held key last went down. */
-export const heldKeyTime = () => heldKeyAt
 function watchScroll() {
   if (watchingScroll || typeof window === 'undefined') return
   watchingScroll = true
