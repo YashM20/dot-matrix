@@ -80,6 +80,13 @@ export function allRowsChecks(assert: Assert) {
     /<section ref=\{categoryCols\} className="browse category"/.test(cat) && /setProperty\('--browse-cols'/.test(cols) && /new ResizeObserver\(\(\) => set\(colsOf\(grid\)\)\)/.test(cols),
     'Category.tsx\'s section takes categoryCols, which sets --browse-cols from a ResizeObserver')
 
+  // the cards of a grid take turns as a board's do (#794): each slot passes its place to its card as `boardOrder`, so cards
+  // entering together redraw on alternate frames (src/engine/clock.ts) instead of all in one
+  const slotTsx = readFileSync(join(root, 'src/components/browse/Slot.tsx'), 'utf8')
+  assert('all-rows: ALL\'s and a category page\'s cards take turns by their place in the grid',
+    /<DotWidget [^>]*boardOrder=\{order\}/.test(slotTsx) && /<Card row=\{r\} tick=\{tick\} order=\{order\} \/>/.test(slotTsx)
+    && [tsx, cat].every(f => /<Slot key=\{r\.slug\} row=\{r\} order=\{i\}/.test(f)), 'Slot passes order to DotWidget; Browse and Category pass each slot\'s index')
+
   // the row: CardRow.css's height and its step under the card, on a mouse and on touch
   const mouseRow = rule(scope(row), '.dot-card-row'), touchRow = rule(scope(row, TOUCH), '.dot-card-row')
   const rowMouse = px(mouseRow.get('height')) + px(mouseRow.get('margin-top'))

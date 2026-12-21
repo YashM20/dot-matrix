@@ -72,7 +72,7 @@ function CategoryPage({ id, onBoard, onCategory, onOpen, cardPath }: CategoryPro
         <ul className="browse-grid" data-density="standard" aria-labelledby={head}>
           {s.rows.map((r, k) => {
             const i = s.start + k, live = mounted.has(r.slug)
-            return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onOpen={onOpen} cardPath={cardPath} />
+            return <Slot key={r.slug} row={r} order={i} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onOpen={onOpen} cardPath={cardPath} />
           })}
         </ul>
       </section>
