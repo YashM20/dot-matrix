@@ -24,7 +24,7 @@ import { sourceRegex } from '../lib/vercel-source'
 import { boardChunks } from '../lib/board-chunks'
 import { STATIC_CLASS } from './seo-html'
 import { checkSpeculation } from './speculation'
-import { BLOG_MODULE, BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
+import { BLOG_MODULE, BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, INPUT_MODULE, WIDGET_PAGE_MODULE, boardModules, closure, entryOf, leadBoards, modulePreloads, readGraph, widgetBoardOf } from './preload'
 import { categories } from '../../src/widgets/categories'
 import { ALL_POSTS } from '../../src/blog/posts'
 import { IR_START } from '../../src/essay/figures/IrFrame'
@@ -148,12 +148,12 @@ else {
     return ok ? '' : `has ${has.join(', ') || 'none'}; needs ${need.join(', ')}`
   }
   const lead = leadBoards(), home = readFileSync(join(DIST, 'index.html'), 'utf8')
-  const homeDiff = diff(home, [BROWSE_MODULE, ...lead.map(id => mods.get(id) ?? id)])
-  assert(`perf: / preloads ALL's chunk and its first row's boards (${lead.join(', ')}), and nothing more`, lead.length > 0 && !homeDiff, homeDiff)
-  const badBoards = [...mods].map(([id, mod]) => [id, diff(readFileSync(join(DIST, id, 'index.html'), 'utf8'), [BOARD_VIEW_MODULE, mod])]).filter(([, d]) => d)
-  assert('perf: each board page preloads the board view and its own chunk, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
-  const badCategories = categories.map(c => [c.id, diff(readFileSync(join(DIST, c.id, 'index.html'), 'utf8'), [CATEGORY_MODULE, mods.get(c.boards[0]) ?? c.boards[0]])]).filter(([, d]) => d)
-  assert('perf: each category page preloads its own chunk and its first board\'s, and nothing more (#724)', !badCategories.length, badCategories.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; '))
+  const homeDiff = diff(home, [BROWSE_MODULE, ...lead.map(id => mods.get(id) ?? id), INPUT_MODULE])
+  assert(`perf: / preloads ALL's chunk, its first row's boards (${lead.join(', ')}) and the card input layer, and nothing more`, lead.length > 0 && !homeDiff, homeDiff)
+  const badBoards = [...mods].map(([id, mod]) => [id, diff(readFileSync(join(DIST, id, 'index.html'), 'utf8'), [BOARD_VIEW_MODULE, mod, INPUT_MODULE])]).filter(([, d]) => d)
+  assert('perf: each board page preloads the board view, its own chunk and the card input layer, and nothing more', mods.size > 0 && !badBoards.length, badBoards.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; ') || `${mods.size} boards`)
+  const badCategories = categories.map(c => [c.id, diff(readFileSync(join(DIST, c.id, 'index.html'), 'utf8'), [CATEGORY_MODULE, mods.get(c.boards[0]) ?? c.boards[0], INPUT_MODULE])]).filter(([, d]) => d)
+  assert('perf: each category page preloads its own chunk, its first board\'s and the card input layer, and nothing more (#724)', !badCategories.length, badCategories.slice(0, 3).map(([id, d]) => `${id}: ${d}`).join('; '))
   // #803: a post's HTML names only its small entry. Lighthouse adds every script that finished before the hero's paint to
   // LCP, so the page (React and all) starts once the hero is on screen; the index has no built top and preloads the page
   const ENTRY_MAX = 5 * 1024
@@ -176,10 +176,10 @@ else {
   // manifest's loader fetches (found by content, scripts/lib/board-chunks.ts), so the graph can't point at the wrong file
   const boardFiles = new Set(boardChunks(assets)), widgetPages = pages.filter(p => /^(widget\/[^/]+|[^/]+)\/index\.html$/.test(rel(p)) && widgetBoardOf(readFileSync(p, 'utf8')))
   const badWidgets = widgetPages.flatMap(p => {
-    const html = readFileSync(p, 'utf8'), id = widgetBoardOf(html)!, mod = mods.get(id), d = mod ? diff(html, [WIDGET_PAGE_MODULE, mod]) : `no loader for board ${id}`
+    const html = readFileSync(p, 'utf8'), id = widgetBoardOf(html)!, mod = mods.get(id), d = mod ? diff(html, [WIDGET_PAGE_MODULE, mod, INPUT_MODULE]) : `no loader for board ${id}`
     return d ? [`${rel(p)}: ${d}`] : !boardFiles.has(graph.modules[mod!]) ? [`${rel(p)}: ${graph.modules[mod!]} is not a board chunk`] : []
   })
-  assert('perf: each widget page preloads the card page and its board, and nothing more', widgetPages.length > 0 && !badWidgets.length, badWidgets.slice(0, 3).join('; ') || `${widgetPages.length} pages`)
+  assert('perf: each widget page preloads the card page, its board and the card input layer, and nothing more', widgetPages.length > 0 && !badWidgets.length, badWidgets.slice(0, 3).join('; ') || `${widgetPages.length} pages`)
   // #617: on a phone the concept credit is a henry card page's LCP text; its words (the blurbs chunk) load with the card
   // page's chunk, not one round trip after the card mounts
   const blurbsFile = graph.modules['src/widgets/blurbs'], timer = join(DIST, 'widget', 'timer', 'index.html')

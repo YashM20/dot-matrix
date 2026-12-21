@@ -12,8 +12,10 @@ import { dot480 } from '../engine/theme/tokens'
 import type { WidgetContext } from '../widgets/types'
 import { useDotField } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
-import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
-import { ControlOverlay } from './ControlOverlay'
+import type { ControlInput } from '../hooks/useControlInput'
+import { heldKeyTime } from '../hooks/heldKey'
+import { Interactive } from './interactive'
+import { NO_INPUT } from './inputLayer'
 import { firstDraws } from './firstDraw'
 import { useCanvasDraw } from './useCanvasDraw'
 import { useLiveFrames } from './useLiveFrames'
@@ -106,8 +108,16 @@ export interface DotCanvasProps {
   onDraw?: (text?: (string | undefined)[]) => void
 }
 
-/** Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated. */
-export function DotCanvas({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, onInput, onEngage, playing, prepare, localState, onDraw }: DotCanvasProps) {
+/**
+ * Field → Grid Sampler → Renderer. Picks SVG for sparse static output, Canvas above ~2000 dots or when animated.
+ * A card with controls draws through the input layer (./inputLayer.ts, its own chunk), which wraps `DotCanvasBody`.
+ */
+export function DotCanvas(props: DotCanvasProps) {
+  return props.controls?.length && props.layers ? <Interactive {...props} /> : <DotCanvasBody {...props} input={NO_INPUT} />
+}
+
+/** The card's surface; `input` is the input layer's (./InteractiveCanvas.tsx) or `NO_INPUT`. */
+export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480, animated, fps, tick = 0, boardOrder, burst, renderer, enter, exit, migrate, change = 'ign', springKeys, handover, onMode, className, controls, playing, prepare, localState, onDraw, input }: DotCanvasProps & { input: ControlInput }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const svgRef = useRef<HTMLDivElement>(null)
   const reducedMotion = usePrefersReducedMotion()
@@ -120,9 +130,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // live = drawn imperatively from the master clock (no React render per frame; the clock itself pauses
   // while the page is hidden). Otherwise the card is one sampled frame: t=0 for animated cards under
   // reduced motion or off-screen, `tick` for wall-clock cards.
-  // the hook tells `onEngage` when a hold grabs the card and when it lets go, from the events that do it
   const raw = data ?? {}
-  const input = useControlInput(controls, grid, raw, onInput, onEngage)
   const interactive = !!controls?.length && !!layers
   // engaged: a control is hovered, pressed or focused, so even a static card runs on the clock (glow, press
   // ripple and the marching focus ring read `t`); under reduced motion it stays a re-sampled still frame
@@ -241,12 +249,5 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const surface = <DisplaySurface mode={mode} dots={view} running={live || !!transient} fps={transient ? 30 : fps ?? (motion || play ? 12 : 30)} cols={grid.cols} rows={grid.rows} width={width} height={height} accent={theme.dotActive}>{mode === 'canvas'
     ? <canvas ref={canvasRef} className={className} style={{ width: '100%', height: 'auto', display: 'block', aspectRatio: `${width} / ${height}` }} aria-hidden="true" />
     : <div ref={svgRef} className={`dot-svg ${className ?? ''}`} style={{ aspectRatio: `${width} / ${height}`, width: '100%', height: 'auto' }} dangerouslySetInnerHTML={{ __html: svg }} aria-hidden="true" />}</DisplaySurface>
-  if (!interactive) return surface
-  // the root shows exactly the grid, so pointer coordinates map straight to cells (and it holds pointer capture)
-  return (
-    <div className="dot-a11y-root" {...input.handlers}>
-      {surface}
-      <ControlOverlay controls={controls!} grid={grid} data={raw} input={input} />
-    </div>
-  )
+  return surface
 }

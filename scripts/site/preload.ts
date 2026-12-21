@@ -8,7 +8,8 @@
  *  - `/<board>/` needs the board view's chunk (#785) and that board's;
  *  - `/<category>/` needs the category page's chunk and its first board's (#724);
  *  - `/blog/` needs the blog's page, which its small entry imports (#803);
- *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540).
+ *  - a widget page (`/widget/<slug>/` and its uid copies) needs the card page's chunk and its board's (#540);
+ *  - each of those four also needs the card input layer (`INPUT_MODULE`): every board waits for it.
  * Each root brings the chunks it imports statically, minus what the entry already loads (Vite preloads those itself).
  * Nothing speculative: a board the visitor might open next is the runtime prefetch's job (#346).
  *
@@ -45,6 +46,9 @@ export const BROWSE_MODULE = 'src/components/browse/Browse'
 export const BOARD_VIEW_MODULE = 'src/components/Board'
 /** A category page's own chunk (#724): a category page's hints are it and its first board. */
 export const CATEGORY_MODULE = 'src/components/browse/Category'
+/** The card input layer (src/components/inputLayer.ts): every board waits for it beside its own chunk, so each page
+ * that draws cards (`/`, a board, a category, a card page) names it too. */
+export const INPUT_MODULE = 'src/components/InteractiveCanvas'
 /** The card page's own chunk (WidgetPage, loaded by src/components/widget/chunk.ts): a widget page's hints are it and the card's board (#540). */
 export const WIDGET_PAGE_MODULE = 'src/components/widget/WidgetPage'
 /** The blog's page behind its small entry (#803): the index's hints. A post has none: its scripts wait for its built top (src/blog/main.tsx). */
