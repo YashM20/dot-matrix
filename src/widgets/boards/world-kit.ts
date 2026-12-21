@@ -7,15 +7,19 @@
  */
 import type { Layer, Tone } from '../../engine/types'
 import { MINUTE } from '../../engine/astro/calendar'
-import { TWILIGHT, ortho, sunHeight, unortho } from '../../engine/astro/geo'
+import { TWILIGHT, ortho, unortho } from '../../engine/astro/geo'
+import { cosD, sinD } from '../../engine/astro/moon'
 import { issSource, quakesSource } from '../../data/world'
 import { TILE, layer, layoutFor, tileStyle } from '../types'
 import { liveFooter } from './live-foot'
-import { isLand } from './world-land'
+import { LAND_COLS, LAND_ROWS, LAND_STEP, isLand, landGrid } from './world-land'
 
 export const T = layoutFor(TILE)
 export type Pt = [number, number]
-export interface Site { at: Pt; lat: number; lon: number; land: boolean }
+/** A site of the Earth: where it sits on the card, the point on Earth under it, and that point's `sinD`/`cosD` of latitude
+ *  (`sl`, `cl`), worked out once with the site so a draw's daylight test (`lightOf`) runs one trig call a site, not three. */
+export interface Site { at: Pt; lat: number; lon: number; land: boolean; sl: number; cl: number }
+const site = (at: Pt, lat: number, lon: number): Site => ({ at, lat, lon, land: isLand(lat, lon), sl: sinD(lat), cl: cosD(lat) })
 export interface Sun { lat: number; lon: number }
 
 /** Site spacing of the Earth, in cells. */
@@ -35,7 +39,7 @@ export function globeSites(g: Globe): Site[] {
     const x = i * SP, y = j * SP
     if (Math.hypot(x, y) > g.r - .6) continue
     const p = unortho(x / g.r, y / g.r, g.lat0, g.lon0)
-    if (p) out.push({ at: [g.cx + x, g.cy + y], lat: p.lat, lon: p.lon, land: isLand(p.lat, p.lon) })
+    if (p) out.push(site([g.cx + x, g.cy + y], p.lat, p.lon))
   }
   if (globes.size > 64) globes.clear()
   globes.set(key, out)
@@ -59,7 +63,7 @@ export function mapSites(m: FlatMap): Site[] {
   const w = 360 * m.k, h = (m.top - m.bottom) * m.k
   for (let y = SP / 2; y < h; y += SP) for (let x = SP / 2; x < w; x += SP) {
     const lat = m.top - y / m.k, lon = x / m.k - 180
-    out.push({ at: [m.x0 + x, m.y0 + y], lat, lon, land: isLand(lat, lon) })
+    out.push(site([m.x0 + x, m.y0 + y], lat, lon))
   }
   maps.set(key, out)
   return out
@@ -71,7 +75,11 @@ export const onMap = (m: FlatMap, lat: number, lon: number): Pt => [m.x0 + (lon 
 const LAND: [Tone, number][] = [['value', 2.1], ['idle', 1.9], ['mid', 1.8]]
 const SEA: [Tone, number][] = [['mid', 1], ['faint', .9], ['faint', .55]]
 const FLAT: [Tone, number][] = [['mid', 1.4], ['faint', .6]]
-const lightOf = (s: Site, sun: Sun) => { const h = sunHeight(s.lat, s.lon, sun); return h > .02 ? 0 : h > TWILIGHT ? 1 : 2 }
+/**
+ * 0 day, 1 twilight, 2 night at `s`, with `ss`/`cs` the sun's `sinD`/`cosD` of latitude: `sunHeight` (engine/astro/geo.ts)
+ * term for term, so the same number to the bit, with the site's latitude trig read from the site.
+ */
+const lightOf = (s: Site, sun: Sun, ss: number, cs: number) => { const h = s.sl * ss + s.cl * cs * cosD(s.lon - sun.lon); return h > .02 ? 0 : h > TWILIGHT ? 1 : 2 }
 /** Cells within reach of any of the `marks` (each [x, y, r]), one flag a TILE cell: a site is covered when its cell is. */
 const knocked = new Uint8Array(TILE.cols * TILE.rows)
 function knockMask(marks: [number, number, number][]): Uint8Array {
@@ -92,32 +100,37 @@ const covered = (p: Pt, mask: Uint8Array) => {
  */
 export function earth(sites: Site[], sun: Sun | null, marks: [number, number, number][] = []): Layer[] {
   const tiers = sun ? [...LAND, ...SEA] : FLAT, pts: Pt[][] = tiers.map(() => []), mask = marks.length ? knockMask(marks) : null
+  const ss = sun ? sinD(sun.lat) : 0, cs = sun ? cosD(sun.lat) : 0
   for (const s of sites) {
     if (mask && covered(s.at, mask)) continue
-    const i = sun ? (s.land ? 0 : 3) + lightOf(s, sun) : s.land ? 0 : 1
+    const i = sun ? (s.land ? 0 : 3) + lightOf(s, sun, ss, cs) : s.land ? 0 : 1
     pts[i].push(s.at)
   }
-  return tiers.map(([tone, size], i) => layer(T.dots(pts[i], size), tone))
+  // the sites sit on an SP lattice, further apart than any tier's gap (GAP × 2.1 < SP), so `minGap` would keep them all:
+  // a gap of 0 skips its hash of every site on every draw and keeps the same sites
+  return tiers.map(([tone, size], i) => layer(T.dots(pts[i], size, undefined, 0), tone))
 }
 
-/** The land's 2° cells (lat, lon, area weight) in scan order, and their total weight: found once, not every draw. */
-let landCells: { lat: Float64Array; lon: Float64Array; w: Float64Array; all: number } | null = null
-function landCellsOf() {
-  if (landCells) return landCells
-  const lat: number[] = [], lon: number[] = [], w: number[] = []
-  let all = 0
-  for (let la = 89; la > -90; la -= 2) {
-    const k = Math.cos((la * Math.PI) / 180)
-    for (let lo = -179; lo < 180; lo += 2) if (isLand(la, lo)) { lat.push(la); lon.push(lo); w.push(k); all += k }
-  }
-  return (landCells = { lat: Float64Array.from(lat), lon: Float64Array.from(lon), w: Float64Array.from(w), all })
-}
-/** Share of the land in daylight, weighted by area (2° cells). */
+/** Latitude of the land mask's row `r` and longitude of its column `c`: the centres of its 2° cells. */
+const cellLat = (r: number) => 90 - LAND_STEP / 2 - r * LAND_STEP, cellLon = (c: number) => -180 + LAND_STEP / 2 + c * LAND_STEP
+const rowA = new Float64Array(LAND_ROWS), rowB = new Float64Array(LAND_ROWS), rowW = new Float64Array(LAND_ROWS), colC = new Float64Array(LAND_COLS)
+/**
+ * Share of the land in daylight, weighted by area (2° cells): a land cell is lit when `sunHeight` > 0 at its centre.
+ * One pass over the land mask itself, in scan order (north to south, west to east), with no `isLand` call a cell. The
+ * height's terms are worked out once a row (`sinD(lat)·sinD(sun.lat)`, `cosD(lat)·cosD(sun.lat)`) and once a column
+ * (`cosD(lon − sun.lon)`) and summed as `sunHeight` sums them, so every cell gets the same number to the bit for 362 trig
+ * calls a draw, where a call a term for each of the 5,515 land cells made 27,575.
+ */
 export function landInDaylight(sun: Sun): number {
-  const c = landCellsOf()
-  let lit = 0
-  for (let i = 0; i < c.w.length; i++) if (sunHeight(c.lat[i], c.lon[i], sun) > 0) lit += c.w[i]
-  return c.all ? lit / c.all : 0
+  const g = landGrid(), ss = sinD(sun.lat), cs = cosD(sun.lat)
+  for (let r = 0; r < LAND_ROWS; r++) { const la = cellLat(r); rowA[r] = sinD(la) * ss; rowB[r] = cosD(la) * cs; rowW[r] = Math.cos((la * Math.PI) / 180) }
+  for (let c = 0; c < LAND_COLS; c++) colC[c] = cosD(cellLon(c) - sun.lon)
+  let lit = 0, all = 0
+  for (let r = 0, i = 0; r < LAND_ROWS; r++) {
+    const a = rowA[r], b = rowB[r], w = rowW[r]
+    for (let c = 0; c < LAND_COLS; c++, i++) if (g[i] === 1) { all += w; if (a + b * colC[c] > 0) lit += w }
+  }
+  return all ? lit / all : 0
 }
 
 // ── marks and text ────────────────────────────────────────────────────────────
