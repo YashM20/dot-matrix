@@ -33,7 +33,7 @@ export const VIEWPORTS: readonly Viewport[] = [
   { id: '1280', w: 1280, h: 800, scrollbar: 15, dpr: 1, phone: false, rowExtra: 20 },
   { id: '390', w: 390, h: 844, scrollbar: 0, dpr: 3, phone: true, rowExtra: 28 },
 ]
-/** DotCanvas's IntersectionObserver root margin (src/components/DotCanvas.tsx `useOnScreen`). */
+/** DotCanvas's IntersectionObserver root margin (src/components/canvasHooks.ts `useOnScreen`). */
 export const LIVE_MARGIN = 64
 const GAP = 16
 const CARD_MIN: Record<BoardDensity, number> = { hero: 340, pair: 340, standard: 240, dense: 200, wide: 340 }
