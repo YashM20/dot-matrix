@@ -2,11 +2,12 @@
  * The card page's side panel (./WidgetPage.tsx): the card's number, its name in dot type, the blurb, a typing card's
  * field, the like row, the credits, the toolbar, the facts table, the sideways links and the "How it's made" line.
  *
- * On a phone's cold load the page mounts this after its card (#794): the first commit draws the top bar and the card,
- * and the panel follows in a transition, which React renders in slices that yield to the browser. The page's first
- * render was one task of 33 to 50 ms on CI's runners (about 190 ms at 4x CPU) with all of it in. Until the panel lands
- * the built page's static copy of its words (scripts/site/rail-html.ts) stays on screen. A desktop, which has no copy,
- * and an in-app open draw the panel with the card (WidgetPage.tsx, `coldLoad`).
+ * On a phone's cold load and on an open from a board, ALL or a category, the page mounts this after its card (#794):
+ * the first commit draws the top bar and the card, and the panel follows in a transition, which React renders in
+ * slices that yield to the browser. The page's first render was one task of 33 to 50 ms on CI's runners (about 190 ms
+ * at 4x CPU) with all of it in. On a cold load the built page's static copy of its words (scripts/site/rail-html.ts)
+ * stays on screen until the panel lands; after an in-app open the panel fades in (`late`). A desktop's cold load and a
+ * step between two cards draw the panel with the card (WidgetPage.tsx, `railStart`).
  * The panel removes the copy in the commit that draws it, and only then is the page settled (`settle`, #617): the
  * idle-time chunks wait for the card and its text.
  */
@@ -26,6 +27,7 @@ import { useCardTag } from '../useCardTag'
 import { CardActions } from './WidgetActions'
 import { CardLinks } from './CardLinks'
 import { tryLine } from '../../widgets/try'
+import { grouped } from '../../lib/grouped'
 
 /** True once the card's facts were sampled (`dots: -1` until then, see WidgetPage.tsx). */
 const sampled = (m: WidgetMeta) => m.dots >= 0
@@ -46,13 +48,15 @@ export interface CardRailProps {
   factsRef: Ref<HTMLDListElement>
   xrayOn: boolean
   xray: boolean
+  /** Drawn a few frames after its card on an in-app open: it fades in rather than popping in. */
+  late?: boolean
   onOpen: (slug: string) => void
   onBoard: (board: string, slug?: string) => void
   onHome?: () => void
   onCategory?: (id: string) => void
 }
 
-export function CardRail({ w, preset, items, index, name, meta, cardData, onTyped, stage, factsRef, xrayOn, xray, onOpen, onBoard, onHome, onCategory }: CardRailProps) {
+export function CardRail({ w, preset, items, index, name, meta, cardData, onTyped, stage, factsRef, xrayOn, xray, late, onOpen, onBoard, onHome, onCategory }: CardRailProps) {
   const tag = useCardTag(preset.id)
   // the built page's static copy (scripts/site/rail-html.ts, #617) goes in the commit that draws this panel's words
   useLayoutEffect(() => { document.querySelector('.dot-rail')?.remove() }, [])
@@ -62,7 +66,7 @@ export function CardRail({ w, preset, items, index, name, meta, cardData, onType
   // default. The blurbs chunk comes with this page's (a static import, so the page's preload hints fetch it beside the
   // board): the credit is a phone's largest text in the first screen, and it used to wait one more round trip (#617)
   const concept = hasConcept(w.board, preset) ? conceptCredit : undefined
-  return <aside className="wp-rail" aria-label="About this card">
+  return <aside className={late ? 'wp-rail wp-rail--late' : 'wp-rail'} aria-label="About this card">
     {/* the card's number, then NEW or UPDATED when a recent release added or reworked it (#498) */}
     <p className="wp-eyebrow">{boardLabel(w.board)} · {String(index + 1).padStart(2, '0')}{tag && <CardTagMark tag={tag} quiet={false} />}</p>
     <h1 id="wp-title"><span className="sr-only">{name}</span><DotName text={name} pitch={4} /></h1>
@@ -104,7 +108,7 @@ function CardFacts({ w, meta, phone, onBoard, factsRef }: { w: ResolvedWidget; m
     ['Kind', meta.group],
     // a card with a phone form (#467) names that grid too
     ['Grid', `${meta.grid.cols} × ${meta.grid.rows} dots${phone ? `, ${phone.cols} × ${phone.rows} on a phone` : ''} · ${meta.grid.pitch} px pitch`],
-    ['Dots lit', sampled(meta) ? meta.dots.toLocaleString('en') : '…'],
+    ['Dots lit', sampled(meta) ? grouped(meta.dots) : '…'],
     ['Renderer', sampled(meta) ? meta.renderer.toUpperCase() : '…'],
     ['Layers', sampled(meta) ? `${meta.layerCount} · ${meta.layers.join(', ')}` : '…'],
     ...(meta.controls.length ? [['Controls', meta.controls.join(', ')] as [string, string]] : []),

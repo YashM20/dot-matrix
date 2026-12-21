@@ -145,18 +145,29 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
 }
 
 /**
- * A cold load on a phone draws its card before its panel (#794, ./CardRail.tsx): the page this document was built for,
- * the first time it draws, while the built page's static rail shows (`copied`). That copy has painted the panel's words
- * already, so the panel can come later and the largest paint stays the copy's. A desktop has no copy: there the panel's
- * text is the largest paint, and drawing it later cost LCP on desktop (A/B on #846), so it draws in one commit with the
- * card, as does an in-app open (a board, ALL, PREV / NEXT), where the panel would blink.
+ * The panel draws after its card (#794, ./CardRail.tsx), in a transition, except where it would cost a paint:
+ * - a desktop's cold load (the first draw, no static copy showing): there the panel's text is the largest paint, and
+ *   drawing it later cost LCP (A/B on #846), so it draws in one commit with the card;
+ * - a step from one card's page to another (PREV / NEXT, the arrow keys, Back between two cards): the old panel is still
+ *   on screen as the new page renders, and a later panel would blink.
+ * A phone's cold load has the static copy's words on screen until the panel lands. An open from a board, ALL or a
+ * category draws the top bar and the card in the tap's commit and the panel a few frames on, fading in (`late`): the
+ * whole page in one commit was 100 to 140 ms at 4x CPU before the tap painted.
  */
 let firstDraw = true
-const coldLoad = (slug: string, copied: boolean) => firstDraw && copied && document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.slug === slug
+/** A cold load: the page this document was built for, the first time it draws. */
+const coldLoad = (slug: string) => firstDraw && document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.slug === slug
+/** How the panel first draws: with the card (`atOnce`), after it, or after it fading in (`late`, an in-app open). */
+function railStart(slug: string, copied: boolean): { atOnce: boolean; late: boolean } {
+  if (coldLoad(slug)) return { atOnce: !copied, late: false }
+  const atOnce = !!document.querySelector('.wp-rail')
+  return { atOnce, late: !atOnce }
+}
 
 function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpen, onBoard, onBack, onHome, onCategory }: Loaded & { copied: boolean } & Omit<WidgetPageProps, 'route'>) {
-  // the panel: at once, or on a phone's cold load in a transition after the commit that draws the card
-  const [railIn, setRailIn] = useState(() => !coldLoad(w.slug, copied))
+  // the panel: at once, or in a transition after the commit that draws the card; `late` fades it in (an in-app open)
+  const [{ atOnce, late }] = useState(() => railStart(w.slug, copied))
+  const [railIn, setRailIn] = useState(atOnce)
   useEffect(() => {
     firstDraw = false
     if (!railIn) startTransition(() => setRailIn(true))
@@ -222,7 +233,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpe
       {/* the panel's column, held empty and busy until it draws (the grid keeps the card's place and size) */}
       {railIn
         ? <CardRail w={w} preset={preset} items={items} index={i} name={name} meta={meta} cardData={cardData} onTyped={setTyped} stage={stage} factsRef={factsRef}
-          xrayOn={xrayOn} xray={xray} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
+          xrayOn={xrayOn} xray={xray} late={late} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
         : <div className="wp-rail-wait" aria-busy="true" />}
     </div>
   </section>
