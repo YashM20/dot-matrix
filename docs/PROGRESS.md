@@ -9,18 +9,19 @@
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.26 is published (2026-12-18).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.26):
-- **Game cards (#707, #824):** STACK, LANDER, LOCK-ON, KNOCK, HOPLINE and POISE draw their demo loop in the sampling worker. LANDER's attract frame at 4x CPU went from 11.84 to 1.18 ms on the main thread.
-- **#781 leftovers (#707, #823):** the kintsugi tap, the Hand Pond card and the Mirror portrait's warm-up and blink bake in slices or in the background, with no card pixel moved.
-- **Help sheet (#817, #822):** the sheet's top shows on the first frame after it opens, at any CPU speed. #817 is closed.
+**Now: 0.27 is published (2026-12-21).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.27):
+- **Speed (#794, #707):** card pages, ALL, the category pages and the heavy boards answer taps sooner while they load. The live sweep finds no page over a limit (3 of 362 at the start). The DASHBOARDS worst tap at 4x CPU went from about 140 to 63 ms.
+- **MIRROR (#845, #848):** live camera frames are sampled in the worker; camera-off frames cost far less.
+- **First load (#852):** 142.27 kB gz, down from 149.45, with a guard on the card input chunks.
+- **Code health (#76, #827, #836, #838, #844, #856):** DotCanvas audited, split and compiled; no hand-written file over 500 lines; type escapes need a reason.
 
-**Before that:** 0.25 was published on 2026-12-17 (`CHANGELOG.md` 0.25).
+**Before that:** 0.26 was published on 2026-12-18 (`CHANGELOG.md` 0.26).
 
-**What's next, in order** (the owner's pick on 2026-12-18, code health before new work):
-1. **DotCanvas's hand-kept effect deps:** audit the 11 suppressed `exhaustive-deps` warnings in `src/components/DotCanvas.tsx`, the bug class behind #815's stuck Kintsugi and Frost, and fix or document each.
-2. **A worker-drawn or banded first frame in DotCanvas:** closes the long first draw on the `mirror-camera` and `pond-maple` card pages, left open in #823.
-3. **Split the biggest files by concern:** `levels.ts` and `DotCanvas.tsx` first, after step 2 (#76 holds the file-size allowlist).
-4. **A pass over the open sub-issues of #71, #72, #73 and #12,** to close what's done and find work that needs no owner input.
+**What's next, in order** (the lead's pick on 2026-12-21, from what the 0.27 lanes traced):
+1. **The app's entry module:** running `main` is the longest task on a phone's cold load of every card page, 78 to 104 ms at 4x CPU (#858).
+2. **The board shell's first React render:** about 120 ms at 4x on board pages, the same on /world/ and /live/ (#855).
+3. **#857:** LOCK-ON draws a different frame after some verify groups run in the same process, so some module state leaks.
+4. **Smaller leftovers on #794:** DotName's 20 ms forced layout, the first layout of a prerendered page (20 to 40 ms), /tree/'s TBT after #851, the mirror-camera first frame and Hand Pond on the main thread.
 
 The weekly live sweep (#794) ranks the slow pages, #707 holds the parked speed ideas, and #825 the skip-audit follow-up from #558.
 
@@ -33,6 +34,7 @@ The weekly live sweep (#794) ranks the slow pages, #707 holds the parked speed i
 - #52: the permission request to the tixy maintainer (it blocks the ports).
 - #540 item 13: Search Console and Bing setup (needs the owner's login). It is the last item open on #540.
 - #434: whether the SQUARES split fill goes on. It stays off, because it moved edge pixels by up to 50 levels.
+- #707 item 14: a GPU draw for sq-ammann. #843 measured it slower on CI's software GPU and moving edge pixels by up to 110 levels; a real GPU would likely be faster, so it's the owner's call.
 
 The worktree rules (junction-safe cleanup) are in `docs/CHECKPOINTS.md`.
 

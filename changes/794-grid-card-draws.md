@@ -1,2 +1,0 @@
-visitor: Category pages and ALL respond sooner to taps while cards load and fade in.
-engineering: Dense static grid cards (and static cards on pages already running the worker) take their entrance and settled frames from the sample worker with a per-card reveal buffer cache, racing a banded preview while a cold worker boots; light static pages stay off the worker, static first draws defer out of React render, and entering animated cards skip main-thread layers() on frame 0 (#794).

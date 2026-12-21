@@ -1,2 +1,0 @@
-visitor: The SQUARES, MIRROR, LEVELS and PHYSICS boards load with less waiting on a phone, and typing in ALL's search no longer stalls when the FLAG card comes up.
-engineering: SQUARES imports the test portrait from its own module instead of the MIRROR board, Hand Pond's hand and LOCK-ON's city build on first use, PHYSICS world cards warm up in slices before their first draw, and the palette's idle style warm-up no longer forces a layout; pinned by scripts/verify/board-load.ts and interaction-perf (#794, #707).

@@ -1,2 +1,0 @@
-visitor: The HEAL and WORLD TREE pages, LIGHT cards in ALL's search and EV Charge on DASHBOARDS keep a phone more responsive while they load.
-engineering: LIGHT builds its rasters and SECTOR LIGHT's tables on first use, HEAL and EV Charge warm up in slices before their first draw (`prepare`), and WORLD TREE grows only its crown at load and bakes the rest in slices; pinned by scripts/verify/board-load.ts (#794).
