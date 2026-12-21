@@ -46,6 +46,8 @@ function loadBests(): Record<string, number> {
   return bests
 }
 export const bestOf = (id: string) => loadBests()[id] ?? 0
+/** Read the bests from storage again. In Node (no localStorage) that drops the ones a check kept in memory (#857). */
+export const forgetBests = () => { bests = undefined }
 /** Keep `score` if it beats the stored best; true when it does. */
 export function saveBest(id: string, score: number): boolean {
   const b = loadBests()

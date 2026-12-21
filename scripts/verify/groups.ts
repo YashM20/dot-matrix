@@ -342,4 +342,6 @@ export const groups: Group[] = [
   { name: 'shell-layout', run: async a => (await import('./shell-layout')).shellLayoutChecks(a) },
   // entry module evaluation: no forced style recalc, lazy tables/stores, deferred mount and preload (#794)
   { name: 'entry-eval', ms: 1500, run: async a => (await import('./entry-eval')).entryEvalChecks(a) },
+  // groups in one process (#857): glyphs and arcade first, then card-meta, game-worker and transport see no state they left
+  { name: 'group-order', ms: 45000, run: async a => (await import('./group-order')).groupOrderChecks(a) },
 ]
