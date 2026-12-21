@@ -4,6 +4,9 @@
  * misses an own glyph falls through to it and is recorded. Then it builds every preset's layers (`withChrome(p)(ctx)`,
  * no sampling) at a few `t` values, with reduced motion, and with each control hovered, pressed and focused, and fails
  * naming the card and the code point. `foldText` / `sanitize` test with `hasOwn`, so text they fold never counts.
+ * Every build is a pure draw (`pure: true`, #565): a live press here started LOCK-ON's game and MOTION's voice note
+ * and left them running for the next group in the same process (#857). A pure draw changes no card state
+ * (scripts/verify/card-state.ts holds every card to that) and draws every character the live probes drew.
  * In `pnpm verify`; on its own: `pnpm exec tsx scripts/verify/glyphs.ts`.
  */
 import { bitmapFont, glyph } from '../../src/engine/fields/bitmapFont'
@@ -24,7 +27,7 @@ export function withMissRecorder<T>(fn: (missed: Set<string>) => T): T {
 
 /** The contexts a card is built in: `t` values, reduced motion, and each control hovered, pressed and focused. */
 function contexts(p: WidgetPreset): [string, WidgetContext][] {
-  const ctx = (t: number, more: Partial<WidgetContext> = {}): WidgetContext => ({ t, frame: Math.round(t * 60), data: { ...p.defaults }, grid: p.grid, ...more })
+  const ctx = (t: number, more: Partial<WidgetContext> = {}): WidgetContext => ({ t, frame: Math.round(t * 60), data: { ...p.defaults }, grid: p.grid, pure: true, ...more })
   const out: [string, WidgetContext][] = TIMES.map(t => [`t=${t}`, ctx(t)])
   out.push(['reduced motion', ctx(1.7, { reducedMotion: true })])
   for (const c of p.controls ?? []) for (const state of ['hover', 'pressed', 'focus'] as const) out.push([`${state} ${c.key}`, ctx(.5, { [state]: c.key })])

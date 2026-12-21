@@ -79,7 +79,7 @@ export async function gameWorkerChecks(assert: Assert) {
   const { registerPresets, workerIds } = await import('../../src/widgets/registry')
   const { withChrome } = await import('../../src/widgets/types')
   const { resetLock } = await import('../../src/widgets/boards/levels-hud')
-  const { saveBest } = await import('../../src/widgets/boards/arcade-kit')
+  const { saveBest, forgetBests } = await import('../../src/widgets/boards/arcade-kit')
   const sessions = {
     'lv-stack': (await import('../../src/widgets/boards/levels-stack')).stackSession, 'lv-lander': (await import('../../src/widgets/boards/levels-lander')).landerSession,
     'arc-knock': (await import('../../src/widgets/boards/arcade-knock')).knockSession, 'arc-hopline': (await import('../../src/widgets/boards/arcade-hopline')).hoplineSession,
@@ -105,6 +105,8 @@ export async function gameWorkerChecks(assert: Assert) {
   if (ps.find(p => p.id === 'lv-stack')?.localState?.() !== true) wrong.push('lv-stack: a stored best goes to the worker')
   saveBest('pinball', 5)
   if (ps.find(p => p.id === 'arc-pinball')?.localState?.() !== true) wrong.push('arc-pinball: a stored best goes to the worker')
+  // the bests were kept in memory only: drop them, so the next group in this process starts with none (#857)
+  forgetBests()
   assert('game worker: idle game cards go to the worker; a game in play or a stored best stays on the main thread (#707)', !wrong.length, wrong.join('; ') || `${ps.length} cards`)
 }
 
