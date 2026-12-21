@@ -19,6 +19,9 @@ export type CameraStatus = 'idle' | 'starting' | 'live' | 'denied' | 'error'
 export interface CameraTransfer {
   /** Session id for this capture start (worker keeps exposure, silhouette and halftone stream per session). */
   session: number
+  /** Capture raster dimensions (`preset.grid`), kept separate from any `DotWidget` `size` override sample grid. */
+  cols: number
+  rows: number
   box: CellBounds
   mirror: boolean
   /** Transferred frame handle (`VideoFrame` or `ImageBitmap`), closed by the worker after drawing. */
@@ -132,15 +135,16 @@ export function createCamera(grid: GridConfig, box: CellBounds = [0, 0, grid.col
     take() {
       if (checkEnded()) return null
       if (status !== 'live' || !video || !session) return null
-      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return { session, box, mirror, keep: true, waiting: true }
-      if (workerSent && video.currentTime === workerLastTime) return { session, box, mirror, keep: true }
+      const { cols, rows } = grid
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return { session, cols, rows, box, mirror, keep: true, waiting: true }
+      if (workerSent && video.currentTime === workerLastTime) return { session, cols, rows, box, mirror, keep: true }
       const curTime = video.currentTime, vw = video.videoWidth, vh = video.videoHeight
       // Tier 1: VideoFrame (synchronous, zero pixel copy on the main thread, transferable)
       if (!bitmapOnly && typeof VideoFrame === 'function') {
         try {
           const vf = new VideoFrame(video)
           workerLastTime = curTime; workerSent = true
-          return { session, box, mirror, frame: vf, vw: vf.displayWidth || vf.codedWidth || vw, vh: vf.displayHeight || vf.codedHeight || vh }
+          return { session, cols, rows, box, mirror, frame: vf, vw: vf.displayWidth || vf.codedWidth || vw, vh: vf.displayHeight || vf.codedHeight || vh }
         } catch {
           bitmapOnly = true
         }
@@ -151,7 +155,7 @@ export function createCamera(grid: GridConfig, box: CellBounds = [0, 0, grid.col
         return createImageBitmap(video).then(bmp => {
           if (status !== 'live' || session !== curSession) { bmp.close(); return null }
           workerLastTime = curTime; workerSent = true
-          return { session: curSession, box, mirror, frame: bmp, vw: bmp.width || vw, vh: bmp.height || vh }
+          return { session: curSession, cols, rows, box, mirror, frame: bmp, vw: bmp.width || vw, vh: bmp.height || vh }
         })
       }
       // Tier 3: neither API is available → caller falls back to main-thread `grab()`

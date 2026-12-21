@@ -61,18 +61,19 @@ function makeSession(grid: GridConfig, box: CellBounds, mirror: boolean): Sessio
 }
 
 /**
- * Update the session's luma raster from `req.frame` (or raw `rgba` in headless Node checks) and return
- * `ctx.media`, or `undefined` until the first video frame has been decoded.
+ * Update the session's luma raster (sized to `req.cols × req.rows`, the capture grid — kept separate from
+ * any `DotWidget` `size` override sample grid) from `req.frame` (or raw `rgba` in headless Node checks) and
+ * return `ctx.media`, or `undefined` until the first video frame has been decoded.
  */
-export function cameraMedia(req: CameraRequest, grid: GridConfig, rgba?: Uint8ClampedArray | Uint8Array): Record<string, Raster | undefined> | undefined {
+export function cameraMedia(req: CameraRequest, rgba?: Uint8ClampedArray | Uint8Array): Record<string, Raster | undefined> | undefined {
   const boxKey = req.box.join(',')
   let s = sessions.get(req.session)
-  if (!s || s.cols !== grid.cols || s.rows !== grid.rows || s.boxKey !== boxKey) {
+  if (!s || s.cols !== req.cols || s.rows !== req.rows || s.boxKey !== boxKey) {
     if (sessions.size >= MAX_SESSIONS) {
       const oldest = sessions.keys().next().value
       if (oldest !== undefined) sessions.delete(oldest)
     }
-    s = makeSession(grid, req.box, req.mirror)
+    s = makeSession({ cols: req.cols, rows: req.rows }, req.box, req.mirror)
     sessions.set(req.session, s)
   }
   if (rgba) {

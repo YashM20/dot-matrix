@@ -48,7 +48,7 @@ export function dropWorkerCamera(session: number): void {
 
 export interface RemoteSampler {
   /** Ask for the frame at `t`; returns the request's monotonic sequence number (0 if disposed or dropped while busy). */
-  request(t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px'], reveal?: SampleRequest['reveal'], pointer?: SampleRequest['pointer']): number
+  request(t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px'], reveal?: SampleRequest['reveal'], pointer?: SampleRequest['pointer'], wantText?: boolean): number
   /** True when this sampler transfers live camera frames (stays off the main thread while hovered or focused). */
   readonly camera: boolean
   /** The worker is gone or refused this card: sample on the main thread from now on. */
@@ -57,7 +57,7 @@ export interface RemoteSampler {
 }
 
 /** A remote sampler for `layers`, or null when it must be sampled on the main thread. */
-export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number) => void): RemoteSampler | null {
+export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[]) => void): RemoteSampler | null {
   const camFeed = workerCameraFeeds.get(layers)
   const preset = camFeed?.preset ?? workerPresetId(layers), w = preset ? getWorker() : null
   if (!preset || !w) return null
@@ -82,12 +82,12 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     buf.n = reply.n; buf.shape = reply.shape; buf.roundness = reply.roundness; buf.pitch = reply.pitch; buf.joints = reply.joints
     spare = front; front = buf
     if (pending) { const next = pending; pending = null; send(next) }
-    onFrame(buf, reply.t, reply.bitmap, reply.seq)
+    onFrame(buf, reply.t, reply.bitmap, reply.seq, reply.text)
   })
   return {
     camera: !!camFeed,
     get failed() { return failed || worker === null },
-    request(t, frame, data, grid, style, theme, px, reveal, pointer) {
+    request(t, frame, data, grid, style, theme, px, reveal, pointer, wantText) {
       if (disposed || (camFeed && inFlight)) return 0
       const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px, reveal, ...(pointer ? { pointer } : {}) }
       if (camFeed) {
@@ -99,11 +99,13 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
           if (!cam) { failed = true; inFlight = false; return 0 }
           if (cam.keep && !cam.waiting && camFeed.mode === 'frame' && sentLive) { inFlight = false; return 0 }
           if (cam.frame || (cam.keep && !cam.waiting)) sentLive = true
+          if (wantText && !cam.waiting) req.wantText = true
           req.camera = cam; send(req); return req.seq
         }
         if ('then' in taken) { inFlight = true; void taken.then(go, () => { failed = true; inFlight = false; if (disposed) cards.delete(card) }); return req.seq }
         return go(taken)
       }
+      if (wantText) req.wantText = true
       if (inFlight) pending = req; else send(req)
       return req.seq
     },

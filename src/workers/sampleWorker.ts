@@ -61,7 +61,7 @@ function answer(req: SampleRequest, raster: boolean) {
     try {
       if (!raster) { scope.postMessage({ kind: 'error', card: req.card, seq: req.seq, message: 'dropped' } satisfies SampleReply); return }
       if (!camMod) { scope.postMessage({ kind: 'error', card: req.card, seq: req.seq, message: 'camera module unavailable' } satisfies SampleReply); return }
-      media = camMod.cameraMedia(req.camera, req.grid)
+      media = camMod.cameraMedia(req.camera)
     } catch (error) {
       scope.postMessage({ kind: 'error', card: req.card, seq: req.seq, message: error instanceof Error ? error.message : String(error) } satisfies SampleReply)
       return

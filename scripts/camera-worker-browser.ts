@@ -33,7 +33,8 @@ const abAt = argv.indexOf('--ab')
 const AB = abAt >= 0 ? [argv[abAt + 1], argv[abAt + 2]] : null
 const URL_ARG = argv.find(a => /^https?:/.test(a))?.replace(/\/?$/, '/')
 const WINDOWS = Math.max(1, Number(opt('windows', '3')) || 3)
-const RATES = opt('rates', '1,4').split(',').map(Number).filter(r => r >= 1)
+const RATES = opt('rates', '1,4').split(',').map(Number).filter(r => Number.isFinite(r) && r >= 1)
+if (!RATES.length) throw new Error('camera-worker-browser: --rates must list at least one CPU rate >= 1')
 const WIN_MS = 2000
 
 const DISABLE_VF = `Object.defineProperty(window, 'VideoFrame', { value: undefined, configurable: true, writable: true });`
@@ -224,11 +225,11 @@ try {
   }
   console.log(`\n${lines.join('\n')}\n`)
 
-  for (const card of CARDS) {
-    const wk = results[`${card}|1|${modeSides[1].label}`] ?? []
-    const mn = results[`${card}|1|${modeSides[0].label}`] ?? []
+  for (const card of CARDS) for (const rate of RATES) {
+    const wk = results[`${card}|${rate}|${modeSides[1].label}`] ?? []
+    const mn = results[`${card}|${rate}|${modeSides[0].label}`] ?? []
     const errs = [...wk, ...mn].flatMap(x => x.errors)
-    assert(`camera-worker: ${card} runs live on Chrome fake camera in the worker with VideoFrame transfers and no errors`,
+    assert(`camera-worker: ${card} at ${rate}x CPU runs live on Chrome fake camera in the worker with VideoFrame transfers and no errors`,
       wk.length > 0 && med(wk.map(x => x.vf)) > 0 && med(wk.map(x => x.replies)) > 0 && med(wk.map(x => x.fps)) >= 5 && !errs.length,
       `vf=${Math.round(med(wk.map(x => x.vf)))}, replies=${Math.round(med(wk.map(x => x.replies)))}, fps=${med(wk.map(x => x.fps)).toFixed(1)}, errors=${errs.length}`)
   }

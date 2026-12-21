@@ -112,8 +112,8 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
     // a card page's held key (`WidgetPreset.keys`) engages the card too: a game the worker draws idle sees the press here (#781)
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - Math.max(engagedAt, heldKeyTime()) < SETTLE_MS }
     const liveLocal = () => engagedNow() || !!localState?.()
-    let camWorker = false
-    const remote = webgl || play ? null : remoteSampler(layers, (buf, _rt, bitmap, seq) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
+    let camWorker = false, drewText = false
+    const remote = webgl || play ? null : remoteSampler(layers, (buf, _rt, bitmap, seq, text) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
     camWorker = !!remote?.camera
     const rm = play ? PLAYING : undefined
     let gpuNext = -Infinity
@@ -142,7 +142,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       const p = !useGL && entering ? enterP(t) : -1
       if (!useGL && (!tr || entering) && remote && !remote.failed && (!sync || remote.camera) && (remote.camera || !liveLocal())) {
         const ptr = remote.camera ? input.ixRef.current?.pointers?.find(q => q.inside && !q.up) : undefined
-        replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined, ptr ? { x: ptr.x, y: ptr.y } : undefined), t)
+        replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined, ptr ? { x: ptr.x, y: ptr.y } : undefined, remote.camera && !drewText), t)
         if (!remote.failed) return
       }
       const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })

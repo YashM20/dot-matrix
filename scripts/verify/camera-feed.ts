@@ -143,7 +143,7 @@ export async function cameraFeedChecks(assert: Assert) {
   for (let f = 0; f < 20; f++) {
     const rgba = fakeRgba(grid.cols, grid.rows, f), t = f / 30
     mainLuma.pushRgba(rgba); mainFrame++
-    const wkMedia = cameraMedia({ session: SESSION, box, mirror: true }, grid, rgba)
+    const wkMedia = cameraMedia({ session: SESSION, cols: grid.cols, rows: grid.rows, box, mirror: true }, rgba)
     const camData = { ...mirrorCamera.defaults, cam: 1, camState: 2 }
     const shdData = { ...mirrorShadow.defaults, cam: 1, camState: 2 }
     const ptr = f >= 18 ? { x: 40 + f, y: 60 } : undefined
@@ -162,11 +162,32 @@ export async function cameraFeedChecks(assert: Assert) {
     if (replyKey(wkShd) !== mainShd) shdDiff.push(`f${f}`)
   }
   // keep: true reuses stored silhouette while parallax moves with t
-  const keepMedia = cameraMedia({ session: SESSION, box, mirror: true, keep: true }, grid)
+  const keepMedia = cameraMedia({ session: SESSION, cols: grid.cols, rows: grid.rows, box, mirror: true, keep: true })
   const keepMain = plainKey(sampleLayersInto(withChrome(mirrorShadow)({ t: 2.5, frame: 75, data: { ...mirrorShadow.defaults, cam: 1, camState: 2 }, grid, media: mainMedia }), grid, mirrorShadow.style, dot480, createDotBuffer(grid.cols * grid.rows)))
   const keepWk = handleSample({ kind: 'sample', card: 2, seq: 99, preset: mirrorShadow.id, t: 2.5, frame: 75, data: { ...mirrorShadow.defaults, cam: 1, camState: 2 }, grid, style: postedStyle(mirrorShadow.style), theme: dot480 }, keepMedia)
+
+  // 7b) DotWidget `size` override: sample grid (32x32 for size={{w:72,h:72}}) differs from capture grid (TILE 144x144)
+  const smallGrid = { cols: 32, rows: 32, pitch: grid.pitch }
+  const camSmallMain = plainKey(sampleLayersInto(withChrome(mirrorCamera)({ t: 2.5, frame: 75, data: { ...mirrorCamera.defaults, cam: 1, camState: 2 }, grid: smallGrid, media: mainMedia }), smallGrid, mirrorCamera.style, dot480, createDotBuffer(smallGrid.cols * smallGrid.rows)))
+  const camSmallWk = handleSample({ kind: 'sample', card: 1, seq: 100, preset: mirrorCamera.id, t: 2.5, frame: 75, data: { ...mirrorCamera.defaults, cam: 1, camState: 2 }, grid: smallGrid, style: postedStyle(mirrorCamera.style), theme: dot480, wantText: true }, keepMedia)
+  const shdSmallMain = plainKey(sampleLayersInto(withChrome(mirrorShadow)({ t: 2.5, frame: 75, data: { ...mirrorShadow.defaults, cam: 1, camState: 2 }, grid: smallGrid, media: mainMedia }), smallGrid, mirrorShadow.style, dot480, createDotBuffer(smallGrid.cols * smallGrid.rows)))
+  const shdSmallWk = handleSample({ kind: 'sample', card: 2, seq: 101, preset: mirrorShadow.id, t: 2.5, frame: 75, data: { ...mirrorShadow.defaults, cam: 1, camState: 2 }, grid: smallGrid, style: postedStyle(mirrorShadow.style), theme: dot480, wantText: true }, keepMedia)
+  const sizeOk = replyKey(camSmallWk) === camSmallMain && replyKey(shdSmallWk) === shdSmallMain
+  assert('camera feed: a DotWidget size override samples onto the smaller grid while keeping the preset-sized capture raster in the worker (#794)',
+    sizeOk, sizeOk ? '32x32 sample over 144x144 capture matches main thread' : 'size override mismatch')
+
+  // 7c) first live camera frame in the worker reports its drawn text for DotWidget's accessible label (`onDraw`)
+  const camText = camSmallWk.kind === 'frame' ? (camSmallWk.text ?? []).filter(Boolean).join(' ') : ''
+  const shdText = shdSmallWk.kind === 'frame' ? (shdSmallWk.text ?? []).filter(Boolean).join(' ') : ''
+  const noText = keepWk.kind === 'frame' && keepWk.text === undefined
+  const liveFramesSrc = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
+  const onDrawWired = /if \(text\) \{ drewText = true; onDraw\?\.\(text\) \}/.test(liveFramesSrc) && /remote\.camera && !drewText/.test(liveFramesSrc)
+  assert('camera feed: a live camera card\'s first worker frame returns drawn text for onDraw and skips it on later frames (#794)',
+    camText.includes('MIRROR') && camText.includes('REC') && shdText.includes('LIVE') && noText && onDrawWired,
+    `camera "${camText}", shadow "${shdText}", noText=${noText}, wired=${onDrawWired}`)
+
   dropCameraSession(SESSION)
-  const afterDrop = cameraMedia({ session: SESSION, box, mirror: true, keep: true }, grid)
+  const afterDrop = cameraMedia({ session: SESSION, cols: grid.cols, rows: grid.rows, box, mirror: true, keep: true })
   dropCameraSession(SESSION)
   assert('camera feed: worker live camera matches main thread dot for dot over 20 frames (halftoneStream, silhouette settle, pointer parallax, keep and drop) (#794)',
     !camDiff.length && !shdDiff.length && replyKey(keepWk) === keepMain && afterDrop === undefined,
@@ -199,37 +220,41 @@ async function fallbackAndDropChecks(assert: Assert) {
     g.Worker = MockWorker
     const { remoteSampler } = await import(`../../src/workers/client.ts?cam-check=${Date.now()}`) as typeof import('../../src/workers/client')
 
-    let takes = 0, closed = 0
+    let takes = 0, closed = 0, gotText: (string | undefined)[] | undefined
     const makeHandle = () => ({ displayWidth: 160, displayHeight: 120, close() { closed++ } }) as unknown as VideoFrame
     const feed: CameraRead = Object.assign(() => undefined, {
-      take: () => { takes++; return { session: 1, box: [0, 0, 143, 143] as [number, number, number, number], mirror: true, frame: makeHandle(), vw: 160, vh: 120 } },
+      take: () => { takes++; return { session: 1, cols: 144, rows: 144, box: [0, 0, 143, 143] as [number, number, number, number], mirror: true, frame: makeHandle(), vw: 160, vh: 120 } },
     })
     const layers = cardLayers(mirrorCamera, feed)
-    const remote = remoteSampler(layers, () => {})!
-    const s1 = remote.request(0, 0, { cam: 1, camState: 2 }, mirrorCamera.grid, postedStyle(mirrorCamera.style), dot480)
+    const remote = remoteSampler(layers, (_b, _t, _bmp, _seq, text) => { gotText = text })!
+    const s1 = remote.request(0, 0, { cam: 1, camState: 2 }, mirrorCamera.grid, postedStyle(mirrorCamera.style), dot480, undefined, undefined, undefined, true)
     const s2 = remote.request(1 / 30, 1, { cam: 1, camState: 2 }, mirrorCamera.grid, postedStyle(mirrorCamera.style), dot480) // busy → dropped!
-    const busyDropOk = s1 > 0 && s2 === 0 && takes === 1 && posted.length === 1 && posted[0].transfer.length === 1
+    const firstMsg = posted[0].msg as { card: number; wantText?: boolean }
+    const busyDropOk = s1 > 0 && s2 === 0 && takes === 1 && posted.length === 1 && posted[0].transfer.length === 1 && firstMsg.wantText === true
+    // reply with text delivers it to onFrame
+    onMsg!({ data: { kind: 'frame', card: firstMsg.card, seq: s1, t: 0, n: 0, capacity: 1, bytes: new ArrayBuffer(32), palette: [], text: ['MIRROR', 'REC'] } })
+    const textReplyOk = gotText?.join(' ') === 'MIRROR REC'
     // worker error → remote.failed becomes true (triggers main-thread fallback)
-    const cardId = (posted[0].msg as { card: number }).card
-    onMsg!({ data: { kind: 'error', card: cardId, seq: s1, message: 'no OffscreenCanvas in this worker' } })
+    const s3 = remote.request(2 / 30, 2, { cam: 1, camState: 2 }, mirrorCamera.grid, postedStyle(mirrorCamera.style), dot480)
+    onMsg!({ data: { kind: 'error', card: firstMsg.card, seq: s3, message: 'no OffscreenCanvas in this worker' } })
     const errFallbackOk = remote.failed
     remote.dispose()
 
     // async Tier 2 (createImageBitmap): busy frames drop while pending; dispose closes late bitmap
-    let resolveBmp: ((v: { session: number; box: [number, number, number, number]; mirror: boolean; frame: ImageBitmap } | null) => void) | null = null
+    let resolveBmp: ((v: { session: number; cols: number; rows: number; box: [number, number, number, number]; mirror: boolean; frame: ImageBitmap } | null) => void) | null = null
     let asyncTakes = 0
     const asyncFeed: CameraRead = Object.assign(() => undefined, {
-      take: () => { asyncTakes++; return new Promise<{ session: number; box: [number, number, number, number]; mirror: boolean; frame: ImageBitmap } | null>(r => { resolveBmp = r }) },
+      take: () => { asyncTakes++; return new Promise<{ session: number; cols: number; rows: number; box: [number, number, number, number]; mirror: boolean; frame: ImageBitmap } | null>(r => { resolveBmp = r }) },
     })
     const asyncRemote = remoteSampler(cardLayers(mirrorCamera, asyncFeed), () => {})!
     const a1 = asyncRemote.request(0, 0, { cam: 1, camState: 2 }, mirrorCamera.grid, postedStyle(mirrorCamera.style), dot480)
     const a2 = asyncRemote.request(1 / 30, 1, { cam: 1, camState: 2 }, mirrorCamera.grid, postedStyle(mirrorCamera.style), dot480)
     asyncRemote.dispose()
-    resolveBmp!({ session: 2, box: [0, 0, 143, 143], mirror: true, frame: { width: 160, height: 120, close() { closed++ } } as unknown as ImageBitmap })
+    resolveBmp!({ session: 2, cols: 144, rows: 144, box: [0, 0, 143, 143], mirror: true, frame: { width: 160, height: 120, close() { closed++ } } as unknown as ImageBitmap })
     await Promise.resolve()
     const asyncOk = a1 > 0 && a2 === 0 && asyncTakes === 1 && closed === 1
-    assert('camera feed: worker drops frames when busy (sync and async), transfers frame handles, closes late bitmaps on dispose, and falls back on worker error (#794)',
-      busyDropOk && errFallbackOk && asyncOk, `busyDrop=${busyDropOk}, errFallback=${errFallbackOk}, async=${asyncOk} (closed=${closed})`)
+    assert('camera feed: worker drops frames when busy (sync and async), transfers frame handles, delivers reply text, closes late bitmaps on dispose, and falls back on worker error (#794)',
+      busyDropOk && textReplyOk && errFallbackOk && asyncOk, `busyDrop=${busyDropOk}, text=${textReplyOk}, errFallback=${errFallbackOk}, async=${asyncOk} (closed=${closed})`)
 
     // 8b) camera.ts capture tiers: VideoFrame throws → createImageBitmap; neither present → canTransfer false (main thread)
     const makeStream = () => {
@@ -257,7 +282,7 @@ async function fallbackAndDropChecks(assert: Assert) {
     vTime = 0.033
     const t2 = await camBmp.take()
     const t2Keep = camBmp.take()
-    const tier2Ok = camBmp.canTransfer && !!t2 && 'frame' in t2 && !!t2.frame && t2.vw === 320 && !!t2Keep && !('then' in t2Keep) && t2Keep.keep === true
+    const tier2Ok = camBmp.canTransfer && !!t2 && 'frame' in t2 && !!t2.frame && t2.vw === 320 && t2.cols === 8 && t2.rows === 6 && !!t2Keep && !('then' in t2Keep) && t2Keep.keep === true && t2Keep.cols === 8 && t2Keep.rows === 6
     camBmp.stop()
     const stopOk = stopped.length === 1 && stopped[0] === t2?.session
     // unplugged track during take() leaves live and drops session
