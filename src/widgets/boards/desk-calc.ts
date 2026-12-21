@@ -15,6 +15,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
+import { frameMemo } from '../../engine/sampler/repeat'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { Cells, Tn, ease, pressReader, width1 } from './desk-kit'
@@ -112,13 +113,29 @@ function input(ctx: WidgetContext, still: boolean) {
 }
 
 // ── a frame ───────────────────────────────────────────────────────────────────
-const cells = new Cells()
+const liveCells = new Cells(), pureCells = new Cells()
+const liveMemo = frameMemo()
+const BODY_LAYER = layer(T.dots(rr(2, 66, 140, 77, 6)(0, 3.3), 1.5), 'mid')
+const DISP_LAYER = layer(T.dots(rr(8, 71, 128, 16, 3)(0, 2.2), 1), 'faint')
+const TAG_LAYERS = {
+  TOTAL: layer(T.text('TOTAL', 13, 76), 'idle'),
+  ENTRY: layer(T.text('ENTRY', 13, 76), 'idle'),
+  SUM: layer(T.text('SUM', 13, 76), 'idle'),
+} as const
+const KEY_LAYERS = KEYS.map(k => {
+  const pts = rr(k.x, k.y, k.w, KH, 3)(0, 2.2), txt = T.text(k.face, k.x + k.w / 2, k.y + 2, { align: 'center' })
+  return {
+    upBox: layer(T.dots(pts, 1), 'mid'), downBox: layer(T.dots(pts, 1), 'idle'),
+    upTxt: layer(txt, 'value'), downTxt: layer(txt, 'mid'),
+    outline: rr(k.x, k.y, k.w, KH, 3),
+  }
+})
+const said = (s: string) => s.replace(/ \*$/, ' total').replace(/ -$/, ' minus').replace(/ \+$/, ' plus').replace(/ C$/, ' clear')
+const BIG = { lattice: 1.4 }
+
 /** The tape: its edges and lines, each printing left to right, the paper rolling up a line after each. */
-function paintTape(c: Calc, t: number) {
-  // how far the paper has rolled: a line for each line printed and fed
-  const fed = c.lines.reduce((s, l) => s + ease((t - l.at - PRINT) / FEED), 0)
-  const roll = Math.round(fed * TAPE.lh)
-  for (let y = TAPE.top; y < TAPE.cut; y++) { cells.set(TAPE.x0, y, .8, Tn.Mid); cells.set(TAPE.x1, y, .8, Tn.Mid) }
+function paintTape(dst: Cells, c: Calc, t: number, roll: number) {
+  for (let y = TAPE.top; y < TAPE.cut; y++) { dst.set(TAPE.x0, y, .8, Tn.Mid); dst.set(TAPE.x1, y, .8, Tn.Mid) }
   c.lines.forEach((l, j) => {
     if (t < l.at || !l.text) return
     // line j prints on the print row once the j lines before it have rolled up, then rolls up with the rest
@@ -127,40 +144,57 @@ function paintTape(c: Calc, t: number) {
     if (y < TAPE.top) return
     const shown = Math.ceil(glyphs * Math.min(1, (t - l.at) / PRINT))
     // right-aligned like an adding machine's tape; the top rows fade where the paper curls away
-    cells.text(l.text, TAPE.x1 - 4 - width1(l.text), y, y < TAPE.top + 6 ? Tn.Mid : l.red ? Tn.Active : Tn.Value, TAPE.top, TAPE.cut - 2, shown)
+    dst.text(l.text, TAPE.x1 - 4 - width1(l.text), y, y < TAPE.top + 6 ? Tn.Mid : l.red ? Tn.Active : Tn.Value, TAPE.top, TAPE.cut - 2, shown)
   })
   // the cutter: a serrated edge across the tape, the slot it comes out of
-  for (let x = TAPE.x0 - 4; x <= TAPE.x1 + 4; x++) cells.set(x, TAPE.cut + (x & 1), 1, Tn.Value)
-  for (let x = TAPE.x0 - 8; x <= TAPE.x1 + 8; x++) cells.set(x, TAPE.cut + 3, .8, Tn.Mid)
+  for (let x = TAPE.x0 - 4; x <= TAPE.x1 + 4; x++) dst.set(x, TAPE.cut + (x & 1), 1, Tn.Value)
+  for (let x = TAPE.x0 - 8; x <= TAPE.x1 + 8; x++) dst.set(x, TAPE.cut + 3, .8, Tn.Mid)
 }
 
 export function calcLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing, live = !pureDraw(ctx)
   if (live) input(ctx, still)
   const t = still ? Infinity : ctx.t, c = S.own ? S.c : demoAt(still ? CALC_STILL : ctx.t)
-  cells.clear()
-  paintTape(c, t)
-  // the tape's last lines as words: the marks a reader would spell out are said (143 * is 143 total)
-  const said = (s: string) => s.replace(/ \*$/, ' total').replace(/ -$/, ' minus').replace(/ \+$/, ' plus').replace(/ C$/, ' clear')
-  const words = c.lines.filter(l => l.text && t >= l.at).slice(-4).map(l => said(l.text)).join(', ')
-  // the display: the entry as you type it, else the sum; the last sign beside it
-  const shown = c.entry ? grouped(Number(c.entry)) : grouped(c.sum), big = { lattice: 1.4 }
-  const clock = still ? 0 : ctx.t, out: Layer[] = [
-    { ...cells.layer(words) },
-    // the body and its display window
-    layer(T.dots(rr(2, 66, 140, 77, 6)(0, 3.3), 1.5), 'mid'),
-    layer(T.dots(rr(8, 71, 128, 16, 3)(0, 2.2), 1), 'faint'),
-    layer(T.big(shown, 130, 73.6, { ...big, align: 'right' }), 'value'),
-    // what the display shows, while the number leaves room for it
-    ...(shown.length <= 8 ? [layer(T.text(c.sign === '*' && !c.entry ? 'TOTAL' : c.entry ? 'ENTRY' : 'SUM', 13, 76), 'idle')] : []),
-  ]
-  for (const k of KEYS) {
-    const s = ui(ctx, k.id), down = s.pressed || (ctx.data[k.id] ?? 0) >= .5
-    out.push(layer(T.dots(rr(k.x, k.y, k.w, KH, 3)(0, 2.2), 1), down ? 'idle' : 'mid'))
-    out.push(layer(T.text(k.face, k.x + k.w / 2, k.y + 2, { align: 'center' }), down ? 'mid' : 'value'))
-    if (s.focus) out.push(marching(rr(k.x, k.y, k.w, KH, 3), clock, 2))
+  const fed = c.lines.reduce((s, l) => s + ease((t - l.at - PRINT) / FEED), 0)
+  const roll = Math.round(fed * TAPE.lh)
+  const shown = c.entry ? grouped(Number(c.entry)) : grouped(c.sum)
+  const tag = c.sign === '*' && !c.entry ? 'TOTAL' : c.entry ? 'ENTRY' : 'SUM'
+  const clock = still ? 0 : ctx.t
+  const build = (dst: Cells): Layer[] => {
+    dst.clear()
+    paintTape(dst, c, t, roll)
+    // the tape's last lines as words: the marks a reader would spell out are said (143 * is 143 total)
+    const words = c.lines.filter(l => l.text && t >= l.at).slice(-4).map(l => said(l.text)).join(', ')
+    const out: Layer[] = [
+      dst.layer(words),
+      BODY_LAYER,
+      DISP_LAYER,
+      layer(T.big(shown, 130, 73.6, { ...BIG, align: 'right' }), 'value'),
+      ...(shown.length <= 8 ? [TAG_LAYERS[tag]] : []),
+    ]
+    for (let i = 0; i < KEYS.length; i++) {
+      const k = KEYS[i], kl = KEY_LAYERS[i], s = ui(ctx, k.id), down = s.pressed || (ctx.data[k.id] ?? 0) >= .5
+      out.push(down ? kl.downBox : kl.upBox, down ? kl.downTxt : kl.upTxt)
+      if (s.focus) out.push(marching(kl.outline, clock, 2))
+    }
+    return out
   }
-  return out
+  if (!live) return build(pureCells)
+  let tapeKey = `${roll}|${shown}|${tag}`
+  for (let j = 0; j < c.lines.length; j++) {
+    const l = c.lines[j]
+    if (t < l.at || !l.text) continue
+    const y = TAPE.print + j * TAPE.lh - roll
+    if (y < TAPE.top) continue
+    tapeKey += `|${y},${Math.ceil([...l.text].length * Math.min(1, (t - l.at) / PRINT))},${l.red ? 1 : 0},${l.text}`
+  }
+  let uiKey = ''
+  for (let i = 0; i < KEYS.length; i++) {
+    const k = KEYS[i], s = ui(ctx, k.id), down = s.pressed || (ctx.data[k.id] ?? 0) >= .5
+    if (down) uiKey += `d${i}`
+    if (s.focus) uiKey += `f${i}:${clock}`
+  }
+  return liveMemo(`${tapeKey}#${uiKey}`, () => build(liveCells))
 }
 
 export const deskCalc: WidgetPreset = {
@@ -169,5 +203,6 @@ export const deskCalc: WidgetPreset = {
   defaults: Object.fromEntries(KEYS.map(k => [k.id, 0])),
   controls: calcControls,
   keys: PAGE_KEYS,
+  localState: () => S.own,
   layers: calcLayers,
 }

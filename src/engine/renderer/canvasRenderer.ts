@@ -13,17 +13,20 @@ function addDot(p: PathSink, dot: DotInstance): void {
  * `close: false` leaves the sub-paths open: `fill()` closes them implicitly (same pixels), and Chrome's
  * `closePath` is a large share of path building for thousands of dots.
  */
+let lastBN = -1, lastBF = 0, lastCN = -1, lastCF = 0
 export function addDotShape(p: PathSink, x: number, y: number, r: number, shape: DotInstance['shape'], n: number, close = true): void {
   if (shape === 'square') { p.rect(x - r, y - r, r * 2, r * 2); return }
   if (shape !== 'squircle') { p.moveTo(x + r, y); p.arc(x, y, r, 0, Math.PI * 2); if (close) p.closePath(); return }
   if (n > BEZIER_MAX_N) {
-    const c = r * cornerFraction(n), s = r - c
+    if (n !== lastCN) { lastCN = n; lastCF = cornerFraction(n) }
+    const c = r * lastCF, s = r - c
     p.moveTo(x - s, y - r); p.lineTo(x + s, y - r); p.arcTo(x + r, y - r, x + r, y - s, c)
     p.lineTo(x + r, y + s); p.arcTo(x + r, y + r, x + s, y + r, c)
     p.lineTo(x - s, y + r); p.arcTo(x - r, y + r, x - r, y + s, c)
     p.lineTo(x - r, y - s); p.arcTo(x - r, y - r, x - s, y - r, c)
   } else {
-    const k = r * bezierHandle(n)
+    if (n !== lastBN) { lastBN = n; lastBF = bezierHandle(n) }
+    const k = r * lastBF
     p.moveTo(x, y - r); p.bezierCurveTo(x + k, y - r, x + r, y - k, x + r, y)
     p.bezierCurveTo(x + r, y + k, x + k, y + r, x, y + r)
     p.bezierCurveTo(x - k, y + r, x - r, y + k, x - r, y)
