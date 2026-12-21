@@ -16,6 +16,8 @@ function decode(): Uint8Array {
   }
   return out
 }
+/** The decoded mask, one byte a cell (1 = land), row 0 at 90°N and column 0 at 180°W. */
+export const landGrid = (): Uint8Array => (grid ??= decode())
 /** Is the point at `lat` (°N) and `lon` (°E, any range) on land? */
 export function isLand(lat: number, lon: number): boolean {
   grid ??= decode()
