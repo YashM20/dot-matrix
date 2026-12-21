@@ -10,11 +10,16 @@ import { duration as motionDuration, ease, maskByName, revealDots } from '../eng
 import type { DotInstance, DotStyle, GridConfig, Layer, ThemeTokens } from '../engine'
 import type { WidgetContext } from '../widgets/types'
 import { plainStyle, seedStaticCache, staticFrameKey, type InteractionContext } from '../hooks/useDotField'
+import { heldKeyTime } from '../hooks/heldKey'
+import { createDotsBandDrawer, type BandDrawer } from '../engine/renderer/canvasBands'
+import { warmSlices } from '../widgets/slices'
 import { splitChunk } from '../site/split'
 import { gpuCache } from './renderMode'
-import { PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, keepStaticCanvas, skipsEntrance } from './staticFrame'
+import { BAND_MS } from './firstFrame'
+import { blitBand, type Surface } from './canvasDraw'
+import { PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, bandStaticDraw, keepStaticCanvas, skipsEntrance } from './staticFrame'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
-import type { Transient } from './transients'
+import { INPUT_CUT_MS, type Transient } from './transients'
 import type { useCanvasDraw } from './useCanvasDraw'
 import type { dotGL } from './glLoader'
 
@@ -87,11 +92,14 @@ export interface StaticFrameProps {
   setTransient: Dispatch<SetStateAction<Transient['kind'] | null>>
   shownRef: RefObject<DotInstance[]>
   applyTransient: (frame: DotInstance[], t: number) => DotInstance[]
+  surface: Surface
+  bandRef: Draws['bandRef']
+  inputAt: { readonly current: number }
   draw: Draws['draw']
   drawBuffer: Draws['drawBuffer']
 }
 
-export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, gl, gpuCard, gpuFadeRef, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled, onWorkerReply, onEnterFail, onGPU, onDraw, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer }: StaticFrameProps) {
+export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled, onWorkerReply, onEnterFail, onGPU, onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface, bandRef, inputAt, draw, drawBuffer }: StaticFrameProps) {
   // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
   // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
   // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
@@ -201,8 +209,15 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     return () => { finishingRef.current = null; workerRepliedRef.current = false; off(); remote?.dispose() }
   }, [ready, mainReady, workerEnter, transient, live, mode, width, height, scale, onScreen]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const staticBandDone = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, frame: DotInstance[], drawn: Record<string, number>) => {
+    if (bandRef.current?.canvas === canvas) bandRef.current = null
+    if (canvasRef.current === canvas) blitBand(surface, canvas, drawer, frame, drawn)
+    else drawer.dispose()
+  })
+
   // static frame (also the paused / reduced-motion frame of an animated card). Draws once per run, from this render;
-  // skips redrawing when the worker entrance already blitted the exact settled p = 1 frame onto this canvas (#794)
+  // skips redrawing when the worker entrance already blitted the exact settled p = 1 frame onto this canvas (#794).
+  // Dense CPU stills rasterize in disjoint device-pixel strips onto an OffscreenCanvas across tasks, then blit once.
   const keepStatic = keepStaticCanvas(held, layers, ready, live)
   useEffect(() => {
     if (keepStatic || mode !== 'canvas' || live || transient) return
@@ -212,6 +227,18 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     if (!dotsReady) return
     if (settled && settled.key === fieldKey && settled.canvas === canvas && settled.bw === bw && settled.bh === bh) return
     const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...raw }, grid, ...ix }, grid, style, theme) : null
-    if (still) draw(canvas, still.dots, raw, still.passes, dots); else draw(canvas, dots)
-  }, [ready, dotsReady, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard, fieldKey, settled]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (still) { draw(canvas, still.dots, raw, still.passes, dots); return }
+    const direct = !!(ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) || performance.now() - Math.max(inputAt.current, heldKeyTime()) < INPUT_CUT_MS
+    if (bandStaticDraw({ webgl, direct, dots: dots.length })) {
+      const drawer = createDotsBandDrawer(dots, bw, bh, scale)
+      if (drawer) {
+        surface.stopBand()
+        const stop = warmSlices(() => drawer.step(), BAND_MS)(() => staticBandDone(canvas, drawer, dots, raw), !enterSpec)
+        const job = { canvas, cancel: () => { stop(); drawer.dispose() } }
+        bandRef.current = job
+        return () => { if (bandRef.current === job) surface.stopBand(); else job.cancel() }
+      }
+    }
+    draw(canvas, dots)
+  }, [ready, dotsReady, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard, webgl, fieldKey, settled]) // eslint-disable-line react-hooks/exhaustive-deps
 }

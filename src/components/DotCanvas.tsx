@@ -247,7 +247,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => stepTransient(frame, t, { ref: transientRef, setTransient, layers, data: raw, grid, pitch, style, theme, ix: input.ixRef, enter: enterSpec, springs: springsRef, gpuFade, stillT: animated ? 0 : tick, change })
 
   // a static card's transient and its still (./useStaticFrames.ts)
-  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer })
+  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface: drawSurface, bandRef, inputAt: input.inputAt, draw, drawBuffer })
   // the first frame is on screen (or handed to the sample worker): the next grid card may go
   useEffect(() => {
     if (!ready || (!live && !workerEnter && !dotsReady)) return

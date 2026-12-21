@@ -160,7 +160,7 @@ export async function firstFrameChecks(assert: Assert) {
   const src = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
   // the hook's body bands the first frame, and DotCanvas still calls the hook (nothing here mounts DotCanvas)
   const called = /\buseLiveFrames\(\{/.test(readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8'))
-  const wired = called && /if \(!useGL && bandFirstFrame\(\{ local: liveLocal\(\), transient: tr\?\.kind, remounted: paintedRef\.current !== null && paintedRef\.current !== canvas \}, \(\) => estimateDots\(all, g\)\)\) \{\s*stopBand\(\)\s*bandRef\.current = \{ canvas, cancel: runBands\(bandSteps\(all, g, ls, theme, splitChunk\(\)\)/.test(src)
+  const wired = called && /if \(!useGL && bandFirstFrame\(\{ local: liveLocal\(\), transient: tr\?\.kind, remounted: paintedRef\.current !== null && paintedRef\.current !== canvas \}, \(\) => estimateDots\(all, g\)\)\) \{\s*stopBand\(\)\s*bandRef\.current = \{ canvas, cancel: runBands\(bandSteps\(all, g, ls, theme, splitChunk\(\)(?:, [^)]+)?\)/.test(src)
   const held = /if \(bandRef\.current && !sync\) return/.test(src) && src.indexOf('if (bandRef.current && !sync) return') < src.indexOf('const all = layers({ t, frame, data: d')
   const curve = /ls = sizeCurve \? \{ \.\.\.s, sizeCurve \} : s/.test(src) && /const next = sampleLayersInto\(all, g, ls, theme, local, from\)/.test(src)
   assert('first frame: DotCanvas samples a heavy first live frame in bands, holds live frames until it lands, and keeps the size curve on live frames (#794)', wired && held && curve, `bands ${wired}, held ${held}, curve ${curve}`)

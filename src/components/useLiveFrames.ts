@@ -90,6 +90,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
   const { cols, rows, pitch: gridPitch } = grid
   const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve } = style
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const currentPx = useEffectEvent(() => ({ bw, bh, scale }))
   // a layout effect, so a static card that just became engaged (SVG → canvas) never shows a blank canvas.
   // The deps list every value its frames read that can change while the card stays live (`bw`, `bh` and `pitch` through
   // `width`, `height`, `scale` and `theme`). Left out: refs and the card's own callbacks (`input.*`, `playing`, `localState`,
@@ -175,7 +176,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
         // #794): in one go it was the card page's long task. The canvas keeps what it shows until then
         if (!useGL && bandFirstFrame({ local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
           stopBand()
-          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk()), f => bandDone(canvas, f, frameData)) }
+          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk(), currentPx), f => bandDone(canvas, f, frameData), !enterSpec) }
           remote?.invalidate()
           return
         }

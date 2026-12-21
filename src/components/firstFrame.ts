@@ -11,6 +11,7 @@ import type { DotStyle, GridConfig, Layer, ThemeTokens } from '../engine/types'
 import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
+import { createBufferBandDrawer, type BandDrawer } from '../engine/renderer/canvasBands'
 import { warmSlices } from '../widgets/slices'
 import { gpuTag } from '../engine/renderer/webgl/tag'
 
@@ -78,29 +79,53 @@ export function bandFirstFrame(o: { local: boolean; transient: string | undefine
   return !o.local && !o.transient && !o.remounted && dots() > BAND_FIRST_DOTS
 }
 
-/** A banded frame: its dots, and its traced fills (null: a frame that splits its fills draws through `renderCanvasBuffer`). */
-export interface BandFrame { buf: DotBuffer; fill: ((ctx: CanvasRenderingContext2D) => number) | null; steps: number }
+/** Backing size and scale a strip-banded frame rasterized at (`./canvasDraw.ts` checks it before blitting). */
+export interface BandPx { bw: number; bh: number; scale: number }
 
-/** The steps of one banded frame: row bands of the sample, then slices of its trace. `step()` is true while steps remain. */
-export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number): { step: () => boolean; frame: BandFrame } {
+/** A banded frame: its dots, and its traced fills or pre-rasterized strip blit (`null`: draw through `renderCanvasBuffer`). */
+export interface BandFrame {
+  buf: DotBuffer
+  fill: ((ctx: CanvasRenderingContext2D) => number) | null
+  px?: BandPx
+  dispose?: () => void
+  steps: number
+}
+
+/**
+ * The steps of one banded frame: row bands of the sample, then either strip-banded `OffscreenCanvas` rasterization
+ * (when `getPx` is given and `OffscreenCanvas` is available, splitting both path building and Skia's fill flush) or
+ * slices of `renderBufferSteps` (`step()` is true while steps remain).
+ */
+export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame } {
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
-  let trace: ReturnType<typeof renderBufferSteps> | null = null, sampled = false
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false
   const step = () => {
     frame.steps++
     if (!sampled) {
       if (sample(BAND_ROWS)) return true
       sampled = true
       if (splits(buf, split)) return false
+      const px = getPx?.()
+      if (px) {
+        drawer = createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
+        if (drawer) {
+          frame.px = { bw: px.bw, bh: px.bh, scale: px.scale }
+          frame.fill = ctx => drawer!.blit(ctx)
+          frame.dispose = () => drawer!.dispose()
+          return true
+        }
+      }
       trace = renderBufferSteps(buf); frame.fill = trace.fill
       return true
     }
-    return trace!.trace(TRACE_DOTS)
+    return drawer ? drawer.step() : trace!.trace(TRACE_DOTS)
   }
   return { step, frame }
 }
 
 /** Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel. */
-export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void): () => void {
-  return warmSlices(steps.step, BAND_MS)(() => done(steps.frame))
+export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void, ahead = false): () => void {
+  const stop = warmSlices(steps.step, BAND_MS)(() => done(steps.frame), ahead)
+  return () => { stop(); steps.frame.dispose?.() }
 }

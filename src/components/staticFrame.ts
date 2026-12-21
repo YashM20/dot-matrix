@@ -1,4 +1,5 @@
 import { quantizeTime, sharedClock } from '../engine/clock'
+import { BAND_DRAW_DOTS } from '../engine/renderer/canvasBands'
 
 /** Grid cell count at or below which a static surface (e.g. DotName, LiveBand) samples synchronously in render. */
 export const SYNC_CELLS = 2000
@@ -64,6 +65,11 @@ export function skipsEntrance(transient: string | null, motion: boolean, onScree
  */
 export function prepareDeps(prepare: unknown, turn: boolean, rev: number, dataKey: string, reducedMotion: boolean, prep: unknown): unknown[] {
   return [prepare, turn, rev, dataKey, reducedMotion, !!prep]
+}
+
+/** True when a static Canvas still should rasterize in horizontal strips across tasks instead of one synchronous fill (#794). */
+export function bandStaticDraw(o: { webgl: boolean; direct: boolean; dots: number }): boolean {
+  return !o.webgl && !o.direct && o.dots > BAND_DRAW_DOTS
 }
 
 /**

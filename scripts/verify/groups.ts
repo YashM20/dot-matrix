@@ -348,4 +348,6 @@ export const groups: Group[] = [
   { name: 'shell-render', run: async a => (await import('./shell-render')).shellRenderChecks(a) },
   // live frame cost and canvas-path first frames (#794): worker repeat-skip, DESK tools in worker, printer dirty region, open form paths, sliced band fills
   { name: 'live-frames', ms: 4000, run: async a => (await import('./live-frames')).liveFrameChecks(a) },
+  // strip-banded Canvas first draws (#794): static dense stills and live heavy first frames rasterized per strip on OffscreenCanvas
+  { name: 'canvas-bands', ms: 4000, run: async a => (await import('./canvas-bands')).canvasBandChecks(a) },
 ]

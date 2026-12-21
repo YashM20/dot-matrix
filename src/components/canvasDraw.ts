@@ -4,6 +4,7 @@
  */
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { renderCanvasBuffer, renderCanvasDirty } from '../engine/renderer/canvasBuffer'
+import type { BandDrawer } from '../engine/renderer/canvasBands'
 import type { DotBuffer } from '../engine/buffer/dotBuffer'
 import type { GPUPass } from '../engine/renderer/webgl/passes'
 import type { DotInstance, ThemeTokens } from '../engine'
@@ -91,12 +92,32 @@ export function drawBufferFrame(s: Surface, canvas: HTMLCanvasElement, buf: DotB
 /** Fill a finished banded first frame at the surface's backing size, as `drawBufferFrame` draws a full frame. */
 export function fillBand(s: Surface, canvas: HTMLCanvasElement, f: BandFrame, drawn: Record<string, number>) {
   const context = canvas.getContext('2d')
-  if (!context) return
+  if (!context) { f.dispose?.(); return }
   const { bw, bh, width, height, scale } = s
   if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh }
   context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
-  if (f.fill) f.fill(context); else renderCanvasBuffer(context, f.buf, undefined, splitChunk())
+  const samePx = !f.px || (f.px.bw === bw && f.px.bh === bh && f.px.scale === scale)
+  if (f.fill && samePx) f.fill(context)
+  else { f.dispose?.(); renderCanvasBuffer(context, f.buf, undefined, splitChunk()) }
   s.painted.current = canvas
   drawnStat.dots += f.buf.n
+  s.input.drawn(drawn)
+}
+
+/** Blit a finished strip-banded static still onto `canvas` at once (falls back to one-shot draw if size moved). */
+export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDrawer, dots: DotInstance[], drawn: Record<string, number>) {
+  const context = canvas.getContext('2d')
+  if (!context) { drawer.dispose(); return }
+  const { bw, bh, width, height, scale } = s
+  if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh }
+  if (drawer.bw === bw && drawer.bh === bh && drawer.scale === scale) {
+    drawer.blit(context)
+  } else {
+    drawer.dispose()
+    context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
+    renderCanvas(context, dots)
+  }
+  s.painted.current = canvas
+  drawnStat.dots += dots.length
   s.input.drawn(drawn)
 }
