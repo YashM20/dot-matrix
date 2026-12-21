@@ -420,7 +420,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
-          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
+          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/**', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
           restore-keys: og-
 
       # the file names before the build; the prune step compares them after, so main saves only when an image changed
@@ -509,7 +509,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.cache/dot480-og
-          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/gridSampler.ts', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
+          key: og-${{ hashFiles('goldens/**', 'scripts/og.ts', 'scripts/lib/raster.ts', 'scripts/lib/cards.ts', 'scripts/lib/stats.ts', 'src/engine/sampler/**', 'scripts/site/postbuild.ts', 'src/widgets/**') }}
 
       - name: Upload site
         if: steps.pass.outputs.hit != 'true'
