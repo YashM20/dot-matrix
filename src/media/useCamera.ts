@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CellBounds, GridConfig } from '../engine/types'
-import type { Raster } from '../engine/raster'
 import type { CameraStatus } from './camera'
+import type { CameraRead } from './cameraCore'
+import { dropWorkerCamera } from '../workers/client'
 
 type CameraCore = typeof import('./cameraCore')
 let core: CameraCore | null = null, loading: Promise<CameraCore> | null = null
@@ -19,7 +20,7 @@ export interface CameraFeed {
    * `camera` = luma; `silhouette` = what differs from the room as first seen (0..1) and `motion` = a decaying
    * motion history, both computed on first read in a frame (cards that never read them pay nothing).
    */
-  read: () => Record<string, Raster | undefined> | undefined
+  read: CameraRead
 }
 
 /**
@@ -38,7 +39,7 @@ export function useCamera(enabled: boolean, on: boolean, grid: GridConfig | unde
     loadCore().then(m => { if (live) setMod(m) }, () => { if (live) setStatus('error') })
     return () => { live = false }
   }, [enabled, mod])
-  const cam = useMemo(() => (mod && enabled && cols && rows ? mod.createCamera({ cols, rows }, boxKey ? (boxKey.split(',').map(Number) as CellBounds) : undefined, { onStatus: setStatus }) : null), [mod, enabled, cols, rows, boxKey])
+  const cam = useMemo(() => (mod && enabled && cols && rows ? mod.createCamera({ cols, rows }, boxKey ? (boxKey.split(',').map(Number) as CellBounds) : undefined, { onStatus: setStatus, onStop: dropWorkerCamera }) : null), [mod, enabled, cols, rows, boxKey])
   // switched off: always idle (a denial is forgotten, so the next tap asks again)
   const status: CameraStatus = on ? raw : 'idle'
   useEffect(() => {
@@ -52,11 +53,7 @@ export function useCamera(enabled: boolean, on: boolean, grid: GridConfig | unde
   // silhouette / motion: a background model over the card's own luma, fed once per new camera frame
   const vision = useMemo(() => (mod && cam ? mod.visionOf(cam, cols, rows) : null), [mod, cam, cols, rows])
   useEffect(() => { if (on) vision?.reset() }, [on, vision])
-  const read = useCallback(() => {
-    if (!cam || cam.status !== 'live') return undefined
-    cam.grab()
-    return cam.frame ? vision?.media : undefined
-  }, [cam, vision])
+  const read = useMemo((): CameraRead => (mod ? mod.makeCameraRead(cam, vision) : () => undefined), [mod, cam, vision])
   // device tilt (phones): parallax for cards that read it; desktops never fire the event
   const [tilt, setTilt] = useState<[number, number] | null>(null)
   useEffect(() => {

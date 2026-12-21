@@ -1,0 +1,2 @@
+visitor: On a phone, a card's page answers taps sooner while it first loads: the card shows first and the rest of the page follows a moment later.
+engineering: On a phone's cold load a card page commits its top bar and card first and mounts the side panel (`CardRail`) in a transition, so React renders it in slices while the static rail copy keeps its words on screen; desktops and in-app opens keep one commit (#794, #846).

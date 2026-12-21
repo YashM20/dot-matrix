@@ -89,7 +89,7 @@ const SHOTS: Shot[] = [
   { name: 'workshop', path: 'workshop/', ready: BOARD, full: true },
   { name: 'about', path: 'about/', ready: STATIC('.about-intro'), full: true },
   { name: 'make', path: '?make=tune', ready: EDITOR, editor: true },
-  { name: 'widget-timer', path: 'widget/timer/', ready: `!document.querySelector('.wp[aria-busy], .view-loading') && !!document.querySelector('.wp canvas, .wp svg, [data-card-id] canvas, [data-card-id] svg')`, full: true },
+  { name: 'widget-timer', path: 'widget/timer/', ready: `!document.querySelector('.wp[aria-busy], .wp [aria-busy], .view-loading') && !!document.querySelector('.wp canvas, .wp svg, [data-card-id] canvas, [data-card-id] svg')`, full: true },
   // the blog (blog.html; vite.config.ts serves it for /blog/ paths): the index, the essay as a post, a markdown post
   { name: 'blog', path: 'blog/', ready: `${STATIC('.post-list .post-tile')} && !!document.querySelector('.hero canvas, .hero .dot-svg')`, full: true },
   { name: 'essay', path: 'blog/dot-matrix-essay/', ready: `${STATIC('.hero .dot-title')} && !!document.querySelector('.hero canvas, .hero .dot-svg')`, full: true },
