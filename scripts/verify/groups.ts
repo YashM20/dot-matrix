@@ -338,6 +338,10 @@ export const groups: Group[] = [
   { name: 'gpu-compile', ms: 1500, run: async a => (await import('./gpu-compile')).gpuCompileChecks(a) },
   // static entrance worker path, reveal buffer cache, deferred first draws and live p=0 skip (#794)
   { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
+  // the board page shell's first commit: no layout read or state update in its layout effects, DotName's wrap before the paint (#794)
+  { name: 'shell-layout', run: async a => (await import('./shell-layout')).shellLayoutChecks(a) },
+  // entry module evaluation: no forced style recalc, lazy tables/stores, deferred mount and preload (#794)
+  { name: 'entry-eval', ms: 1500, run: async a => (await import('./entry-eval')).entryEvalChecks(a) },
   // groups in one process (#857): glyphs and arcade first, then card-meta, game-worker and transport see no state they left
   { name: 'group-order', ms: 45000, run: async a => (await import('./group-order')).groupOrderChecks(a) },
 ]

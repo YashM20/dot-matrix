@@ -8,6 +8,16 @@ import { ChevronDownIcon } from './icons'
 import { scrollBehavior } from '../site/motion'
 import { inPlace } from '../site/inPlace'
 
+/** Scrolls each open tab or board to the middle of its strip, where the strip scrolls. Reads layout: call it only where
+ * layout is already clean (a ResizeObserver callback). */
+function centre(picked: HTMLElement[], behavior: ScrollBehavior) {
+  for (const el of picked) {
+    const strip = el.closest<HTMLElement>('.board-groups, .board-tabs')
+    if (!strip || strip.scrollWidth <= strip.clientWidth) continue
+    strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior })
+  }
+}
+
 /**
  * Board picker (docs/UX-PLAN.md §4.2, #724): one row of tabs, ALL (every card, the home view, #315) and the seven
  * categories (`src/widgets/categories.ts`), then, inside a category, a quieter row of its boards (its subcategories).
@@ -39,16 +49,18 @@ export function BoardPicker({ board, all, category, onPick, onPickAll, onPickCat
   // place before the first paint. A smooth scroll runs on the compositor, and Chrome stops looking for the page's
   // largest paint at the first compositor scroll: on a page load that one often came before the first paint, so the
   // page had no LCP until much later (#644). Later moves still slide.
+  // The strips are read in a ResizeObserver's first callback, never in this commit (#794): it runs after the browser's
+  // own layout and before the paint, so the read forces no layout of its own (on a cold board page that forced layout
+  // was the whole page's first layout, inside React's first commit) and the strips still paint in place.
   const placed = useRef(false)
   useLayoutEffect(() => {
     const behavior: ScrollBehavior = placed.current ? scrollBehavior() : 'instant'
     placed.current = true
-    for (const el of root.current?.querySelectorAll<HTMLElement>('.selected') ?? []) {
-      const strip = el.closest<HTMLElement>('.board-groups, .board-tabs')
-      if (!strip) continue
-      if (strip.scrollWidth <= strip.clientWidth) continue
-      strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior })
-    }
+    const picked = [...root.current?.querySelectorAll<HTMLElement>('.selected') ?? []]
+    if (!picked.length || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { ro.disconnect(); centre(picked, behavior) })
+    for (const el of picked) ro.observe(el)
+    return () => ro.disconnect()
   }, [board, category, all])
   const tab = (id: string, on: boolean, page: boolean) => ({
     role: 'tab', id: `${ids}-${id}`, 'aria-selected': on, 'aria-controls': on && !all ? `${ids}-boards` : undefined,
