@@ -11,6 +11,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { countOf, dailyVisit, ensureBot, gpc, local, programItem, sendForget, sendLike, sendVisit, setLocal, subscribeLocal, today, updateLocal, type Fail, type Program } from './client'
 import { RememberSheet } from './RememberSheet'
 import { HeartIcon } from '../icons'
+import { grouped } from '../../lib/grouped'
 import './likes.css'
 
 export interface LikeButtonProps {
@@ -117,7 +118,7 @@ export default function LikeButton({ item: widgetItem, program, name, compact }:
     <button type="button" className="lk-btn" aria-pressed={liked} aria-label={label} aria-disabled={paused || busy || undefined} onClick={click}>
       <span className="lk-glyph glyph-mark" aria-hidden="true"><HeartIcon filled={liked} /></span>
       <span className="lk-label">{liked ? 'LIKED' : 'LIKE'}</span>
-      {shown > 0 && <span className="lk-count">{shown.toLocaleString('en')}</span>}
+      {shown > 0 && <span className="lk-count">{grouped(shown)}</span>}
     </button>
     <span className="lk-note" aria-hidden="true">{visible}</span>
     {!compact && mine.c === 'r' && <button type="button" className="lk-forget" aria-disabled={busy || undefined} onClick={() => void forget()}>Forget this browser</button>}
