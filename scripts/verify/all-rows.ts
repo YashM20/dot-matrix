@@ -1,8 +1,8 @@
 /**
  * ALL's off-screen slots (#707, src/components/browse/Browse.css): the browser skips the slots far from the screen
  * (`content-visibility: auto`) and sizes each skipped one from CSS alone, so the size has to be the size it renders at.
- *  - the skip rule is on ALL's own grid only (a category page's grids sit one level down and keep every slot rendered),
- *    from a later row on, with a `contain-intrinsic-size` built from the column count Browse.tsx shares (`--browse-cols`),
+ *  - the skip rule is on ALL's own grid from a later row on, and on a category page's grids (one level down, one per
+ *    board) past its first board's first rows (#794), with a `contain-intrinsic-size` built from the column count Browse.tsx shares (`--browse-cols`),
  *    the grid's width, the card cap and the row's height;
  *  - that row height is CardRow.css's row: its height and its step under the card, on a mouse and on touch;
  *  - the slot's spill (padding in, margin out) covers what the row reaches past the slot, an icon's 24 px band and a
@@ -64,8 +64,28 @@ export function allRowsChecks(assert: Assert) {
   assert('all-rows: a skipped slot is sized from the columns, the grid\'s width, the card cap and the row',
     /^none calc\(/.test(size) && ['--browse-cols', '100cqi', '--card-max', '--spacing-cardGap', '--slot-row'].every(k => size.includes(k)), size)
   assert('all-rows: ALL shares its column count with the CSS', /style=\{\{ '--browse-cols': cols \}/.test(tsx))
-  assert('all-rows: a category page\'s grids sit inside a section, not under .browse itself (no skip there)',
-    /<section[^>]*className="category-sub"[\s\S]*?<ul className="browse-grid"/.test(cat) && !/--browse-cols/.test(cat))
+
+  // a category page (#794): its grids sit one level down, one per board, and skip the same way past the first board's
+  // first two rows, sized by the same rule from the column count `categoryCols` shares
+  const cols = readFileSync(join(root, 'src/components/browse/categoryCols.ts'), 'utf8')
+  const catGrid = '.category-sub > .browse-grid', catItem = `${catGrid} > .browse-item`
+  const catSkip = rule(scope(browse), catItem)
+  assert('all-rows: a category page\'s grids sit inside a section per board', /<section[^>]*className="category-sub"[\s\S]*?<ul className="browse-grid"/.test(cat))
+  assert('all-rows: a category page skips its slots, sized as ALL\'s are', catSkip.get('content-visibility') === 'auto' && catSkip.get('contain-intrinsic-size') === size,
+    `${catSkip.get('content-visibility')}; ${catSkip.get('contain-intrinsic-size')}`)
+  const lead = [...browse.matchAll(/\.category-sub:first-of-type > \.browse-grid > \.browse-item:nth-child\(-n \+ (\d+)\)\s*\{([^}]*)\}/g)]
+  assert('all-rows: a category page renders its first board\'s first rows as ALL does', lead.length === 1 && Number(lead[0][1]) === from - 1 && /content-visibility:\s*visible/.test(lead[0][2]),
+    `${lead.length} rules, up to slot ${lead[0]?.[1]} (ALL skips from ${from})`)
+  assert('all-rows: a category page shares its column count with the CSS, without a render or a layout read of its own',
+    /<section ref=\{categoryCols\} className="browse category"/.test(cat) && /setProperty\('--browse-cols'/.test(cols) && /new ResizeObserver\(\(\) => set\(colsOf\(grid\)\)\)/.test(cols),
+    'Category.tsx\'s section takes categoryCols, which sets --browse-cols from a ResizeObserver')
+
+  // the cards of a grid take turns as a board's do (#794): each slot passes its place to its card as `boardOrder`, so cards
+  // entering together redraw on alternate frames (src/engine/clock.ts) instead of all in one
+  const slotTsx = readFileSync(join(root, 'src/components/browse/Slot.tsx'), 'utf8')
+  assert('all-rows: ALL\'s and a category page\'s cards take turns by their place in the grid',
+    /<DotWidget [^>]*boardOrder=\{order\}/.test(slotTsx) && /<Card row=\{r\} tick=\{tick\} order=\{order\} \/>/.test(slotTsx)
+    && [tsx, cat].every(f => /<Slot key=\{r\.slug\} row=\{r\} order=\{i\}/.test(f)), 'Slot passes order to DotWidget; Browse and Category pass each slot\'s index')
 
   // the row: CardRow.css's height and its step under the card, on a mouse and on touch
   const mouseRow = rule(scope(row), '.dot-card-row'), touchRow = rule(scope(row, TOUCH), '.dot-card-row')
@@ -85,6 +105,12 @@ export function allRowsChecks(assert: Assert) {
   assert('all-rows: the slot takes the spill in as padding and gives it back as margin',
     it.get('padding-bottom') === 'var(--slot-spill)' && it.get('margin-bottom') === 'calc(-1 * var(--slot-spill))', JSON.stringify([...it]))
   assert('all-rows: an open MORE menu turns the skip off', rule(scope(browse), `${item}:has(> .dot-card-row.open)`).get('content-visibility') === 'visible')
+  // a category page's grids take the same row, spill and open menu (one rule each with ALL's, so they can't drift apart)
+  const same = (a: Map<string, string>, b: Map<string, string>) => a.size > 0 && JSON.stringify([...a]) === JSON.stringify([...b])
+  const spillOf = (sel: string) => new Map([...rule(scope(browse), sel)].filter(([k]) => /^(padding|margin)-bottom$/.test(k)))
+  assert('all-rows: a category page\'s slots take ALL\'s row height, spill and open menu',
+    same(rule(scope(browse), grid), rule(scope(browse), catGrid)) && same(rule(scope(browse, TOUCH), grid), rule(scope(browse, TOUCH), catGrid))
+    && same(spillOf(item), spillOf(catItem)) && rule(scope(browse), `${catItem}:has(> .dot-card-row.open)`).get('content-visibility') === 'visible')
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('verify/all-rows.ts')) {

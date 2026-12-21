@@ -1,0 +1,2 @@
+visitor: Category pages answer taps sooner while their cards load.
+engineering: A category page skips the layout of its slots far from the screen (content-visibility, sized from the column count categoryCols shares), as ALL does, and grid cards on ALL and category pages take turns drawing as a board's do (boardOrder), so a tap no longer waits behind a whole-page layout or every entering card's redraw in one frame (#794).

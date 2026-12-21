@@ -5,7 +5,8 @@
  * one window for every section) and its rows come in batches (`useRowLimit`), so a category of 61 cards mounts only
  * the few near the screen. Lazy: its own chunk, loaded when a category opens. The boards' lines come with it
  * (`widgets/blurbs` as a static import, preloaded with the page), so no line lands late and pushes the cards down (#780).
- * It ends as a board's page does (`NextBoard`): HOW IT WORKS, then the next category (#804).
+ * It ends as a board's page does (`NextBoard`): HOW IT WORKS, then the next category (#804). The browser skips the
+ * slots far from the screen, as on ALL (./Browse.css, `categoryCols` shares the column count that sizes them, #794).
  */
 import { useId, useMemo } from 'react'
 import { BoardTitle } from '../DotName'
@@ -21,6 +22,7 @@ import { boardRows, cardCount, categoryTitle, type Row } from './data'
 import { useWindow } from './useWindow'
 import { Slot } from './Slot'
 import { useRowLimit } from './useRowLimit'
+import { categoryCols } from './categoryCols'
 import { useHeadHold } from '../headHold'
 import './Browse.css'
 import './Category.css'
@@ -54,7 +56,7 @@ function CategoryPage({ id, onBoard, onCategory, onOpen, cardPath }: CategoryPro
   const { mounted, slot } = useWindow()
   const tick = useMinuteTick(), [limit] = useRowLimit(total)
   if (!c) return null
-  return <><section className="browse category" aria-labelledby={titleId}>
+  return <><section ref={categoryCols} className="browse category" aria-labelledby={titleId}>
     <BoardTitle title={categoryTitle(c)} id={titleId} />
     <p className="board-blurb">{c.blurb}</p>
     {sections.map(s => {
@@ -70,7 +72,7 @@ function CategoryPage({ id, onBoard, onCategory, onOpen, cardPath }: CategoryPro
         <ul className="browse-grid" data-density="standard" aria-labelledby={head}>
           {s.rows.map((r, k) => {
             const i = s.start + k, live = mounted.has(r.slug)
-            return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onOpen={onOpen} cardPath={cardPath} />
+            return <Slot key={r.slug} row={r} order={i} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onOpen={onOpen} cardPath={cardPath} />
           })}
         </ul>
       </section>

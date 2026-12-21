@@ -164,7 +164,7 @@ function AllCards({ onBoard, onOpen, cardPath }: BrowseProps) {
     {rows.length
       ? <ul ref={grid} className="browse-grid" data-density="standard" data-day={any ? undefined : DAY} aria-labelledby={titleId} style={{ '--browse-cols': cols } as CSSProperties}>
         {page.map((r, i) => { const live = mounted.has(r.slug)
-          return <Slot key={r.slug} row={r} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
+          return <Slot key={r.slug} row={r} order={i} live={live} full={live || i < limit} tick={live ? tick : 0} slot={slot} onBoard={onBoard} onOpen={onOpen} cardPath={cardPath} /> })}
       </ul>
       : <div className="browse-empty"><p>No card matches these filters.</p><button type="button" className="browse-clear" onClick={clear}>CLEAR THE FILTERS</button></div>}
     {shown < rows.length && <div className="browse-more"><div className="pill">
