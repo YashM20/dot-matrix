@@ -22,17 +22,16 @@ export function postTask(fn: () => void): void {
  */
 export const WARM_SLACK = 2
 
-type Sched = { yield?: () => Promise<void>; postTask?: (fn: () => void, o: { priority: 'user-blocking' }) => Promise<unknown> }
+type Host = { scheduler?: { yield?: () => Promise<void> }; navigator?: { scheduling?: { isInputPending?: () => boolean } } }
 /**
- * Like `postTask`, but ahead of the page's other queued work where the browser can: a `scheduler.yield()` continuation,
- * else a user-blocking `scheduler.postTask`, else `postTask`. Input and rendering still go first. A card alone on its page
- * warms up this way (#794): on a card page, React's render passes for the rest of the page went between its slices, so
- * the card showed after them.
+ * Like `postTask`, but ahead of the page's other queued work: a `scheduler.yield()` continuation. A card alone on its card
+ * page warms up this way (#794): React's render passes for the rest of the page went between its slices, so the card
+ * showed after them. While input is waiting (`isInputPending`), or where there is no `scheduler.yield`, it's a plain task,
+ * so a key or a tap and the paint after it never wait behind a slice.
  */
 export function postAhead(fn: () => void): void {
-  const s = (globalThis as { scheduler?: Sched }).scheduler
-  if (s?.yield) void s.yield().then(fn)
-  else if (s?.postTask) void s.postTask(fn, { priority: 'user-blocking' })
+  const g = globalThis as Host
+  if (g.scheduler?.yield && !g.navigator?.scheduling?.isInputPending?.()) void g.scheduler.yield().then(fn)
   else postTask(fn)
 }
 

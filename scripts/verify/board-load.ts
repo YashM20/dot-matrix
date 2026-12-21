@@ -172,7 +172,7 @@ export async function boardLoadChecks(assert: Assert) {
     assert('board-load: PHYSICS and HEAL warm up to the clock\'s time, so a first live draw at 5 s steps nothing', !bad.length, bad.join('; ') || said.join(', '))
   }
   // a card alone on its page starts its runner `ahead`: each slice waits on a `scheduler.yield()` continuation, which
-  // goes before the page's other queued work (React's render passes for the rest of the card page went between FLAG's
+  // goes before the page's other queued work unless input is waiting (React's render passes for the rest of the card page went between FLAG's
   // slices); a grid card's runner keeps plain tasks (#794)
   {
     const { runWarm } = await import('../../src/widgets/slices')
@@ -184,7 +184,13 @@ export async function boardLoadChecks(assert: Assert) {
     try {
       const run = (ahead: boolean) => new Promise<number>(res => { let n = 0; const from = yields; runWarm(() => ++n < 3)(() => res(yields - from), ahead) })
       const ahead = await run(true), plain = await run(false)
-      assert('board-load: a lone card\'s warm-up slices go ahead of queued work (scheduler.yield), a grid card\'s don\'t', ahead === 3 && plain === 0, `ahead ${ahead} yields, plain ${plain}`)
+      // while input waits, a lone card's slices are plain tasks too: a key and its paint go first (#851 review)
+      const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+      Object.defineProperty(globalThis, 'navigator', { value: { scheduling: { isInputPending: () => true } }, configurable: true })
+      let pending = -1
+      try { pending = await run(true) } finally { if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete (globalThis as { navigator?: unknown }).navigator }
+      assert('board-load: a lone card\'s warm-up slices go ahead of queued work (scheduler.yield) unless input waits; a grid card\'s never do', ahead === 3 && plain === 0 && pending === 0,
+        `ahead ${ahead} yields, plain ${plain}, with input pending ${pending}`)
     } finally { g.scheduler = had; g.MessageChannel = mc }
   }
   // WORLD TREE: loading tree-grow bakes nothing past the crown; the card's prepare bakes the rest in slices
