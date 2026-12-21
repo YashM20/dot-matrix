@@ -11,7 +11,8 @@ import { duration as motionDuration, ease, maskByName, revealBuffer, type DataSp
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
 import type { DotInstance, DotStyle, GridConfig, Layer, ThemeTokens } from '../engine'
 import type { WidgetContext } from '../widgets/types'
-import { heldKeyTime, type ControlInput } from '../hooks/useControlInput'
+import type { ControlInput } from '../hooks/useControlInput'
+import { heldKeyTime } from '../hooks/heldKey'
 import { splitChunk } from '../site/split'
 import { fillBand, type Surface } from './canvasDraw'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
@@ -163,6 +164,8 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       if (useGL) {
         hasPrev = false
         const { cpu, passes } = gl!.splitGPULayers(all, g, ls, gridPitch ?? theme.gridPx)
+        // its programs are still compiling: keep what the canvas shows and try on the next frame, never wait here (#794)
+        if (gl!.gpuCompiling(passes)) return
         draw(canvas, applyTransient(sampleLayers(cpu, g, ls, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, ls, theme), t))
         gpuNext = gl!.nextFrameAt(start, performance.now() - start)
       } else if (p === 0) {

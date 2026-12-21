@@ -65,7 +65,7 @@ src/spec/                         card spec v1 (framework-free, above widgets): 
 src/workers/                      protocol.ts (handleSample), sampleWorker.ts (module worker), client.ts (remoteSampler, workerPresetId)
 ── app level (React / browser; imports the engine, never the reverse) ──
 src/App.tsx                       tabs BOARDS · GALLERY · WORKSPACE · STUDIO · LOG · DOTS · DRAW (essay.html is a separate entry)
-src/components/                   DotCanvas (renderer choice, clock, worker, transitions), DotWidget, Board, BoardPicker, useBlurbs, ControlOverlay (a11y), Changelog
+src/components/                   DotCanvas (renderer choice, clock, worker, transitions), DotWidget, Board, BoardPicker, useBlurbs, InteractiveCanvas (the input layer: useControlInput and ControlOverlay, a lazy chunk every board waits for), Changelog
   playground/                     WORKSPACE: WidgetGallery, ControlsPanel, DataEditor, ExportPanel, PhotoUpload, TransitionLab
   palette/                        command layer: ⌘K Palette, dot Shell (backtick: command table `shellHelp`, line editing `shellLine`, commands `shellRun`, screen `shellScreen`), shared command api, fuzzy, reduced-motion override
   xray/                           X-ray overlay + inspector, probe ("why this dot"), remix → DOTS, time machine

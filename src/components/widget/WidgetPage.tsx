@@ -31,7 +31,7 @@ import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { readLikes } from '../likes/early'
 import { railPainted, railShowing } from './railHold'
 import { useHeldKeys } from './heldKeys'
-import { noteHeldKey } from '../../hooks/useControlInput'
+import { noteHeldKey } from '../../hooks/heldKey'
 import { CardRail } from './CardRail'
 import './WidgetPage.css'
 
