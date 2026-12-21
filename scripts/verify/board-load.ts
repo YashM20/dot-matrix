@@ -24,6 +24,11 @@
  *     laptop, /widget/cinema-exit-14/'s and /widget/cinema-keeper/'s longest task. They bake in slices first now.
  *   - LOCK's IDLE stepped its Gray-Scott lead-in (about 78 steps) in the first draw. It warms up to the clock in slices.
  *   - MIRROR's Hand Pond built its hand mask in the first draw after its warm-up. The warm-up builds it now.
+ *   - MOSAIC's Thermal Monitor worked out its heat and filled its tone ramp in the board's first-draw effect (the dot
+ *     estimate reads the ramp's bounds), most of a 58 ms task on /mosaic/ at 4x. Its warm-up does both now, the ramp's
+ *     pass in a task of its own, and EV Charge and Vision Camera fill their ramps the same way after their rows.
+ *   - POND's KOI drew its first frame's scene inside React's commit (54 to 59 ms traced at 4x on /widget/pond-koi/).
+ *     Its warm-up draws that scene into the raster now and the frame finds it there, and it warms to the clock.
  *   - WORLD's MOUNTAIN TRAIL built its whole scene (the peak's relief, a 580k-point projection splat run twice, the
  *     sites) in one go, and its hiker's aria-valuetext asked for it during the card's render: /world/'s and
  *     /widget/world-trail/'s longest task. The readout reads the heights only now, and `prepare` bakes the scene in
@@ -87,6 +92,7 @@ const FRESH = {
   'cinema': () => import(`../../src/widgets/boards/cinema.ts?fresh=${++loads}`),
   'glyph': () => import(`../../src/widgets/boards/glyph.ts?fresh=${++loads}`),
   'mirror-pond': () => import(`../../src/widgets/boards/mirror-pond.ts?fresh=${++loads}`),
+  'pond-koi': () => import(`../../src/widgets/boards/pond/koi.ts?fresh=${++loads}`),
 }
 const fresh = <T>(name: keyof typeof FRESH): Promise<T> => FRESH[name]() as Promise<T>
 /** Run a warm-up runner's slices to the end (at most `max`); the slices it took. */
@@ -288,6 +294,43 @@ export async function boardLoadChecks(assert: Assert) {
     const slices = drain(pond.prepare?.({}, false, at))
     assert('board-load: Hand Pond builds its hand mask and warms its world to the clock before the first draw',
       slices >= 2 && restBuilt() && pond.prepare?.({}, false, at) === undefined, `${slices} slices, hand built ${restBuilt()}`)
+  }
+  // POND's KOI: the warm-up chases the clock and draws the first frame's scene into the raster; that frame then draws
+  // nothing more and shows the dots a cold draw shows, and the next frame draws as before. A minute that turns
+  // mid-check changes the hour the scene is drawn for, so the check runs once more then
+  {
+    type Koi = typeof import('../../src/widgets/boards/pond/koi')
+    const minute = () => new Date().getMinutes()
+    const run = async () => {
+      const m0 = minute(), warm = await fresh<Koi>('pond-koi'), cold = await fresh<Koi>('pond-koi'), p = warm.pondKoi, at = () => 2
+      const slices = drain(p.prepare?.({ ...p.defaults }, false, at)), predrawn = warm.koiDraws()
+      const a = dotsOf(p, 2), first = warm.koiDraws()
+      const b = dotsOf(cold.pondKoi, 2), same = sameDots(a, b)
+      dotsOf(p, 2 + 1 / 30)
+      const next = warm.koiDraws(), again = p.prepare?.({ ...p.defaults }, false, at)
+      return { m0, m1: minute(), slices, predrawn, first, same, next, again, n: a.length }
+    }
+    let r = await run()
+    if (r.m0 !== r.m1) r = await run()
+    assert("board-load: POND's KOI warms to the clock and draws its first frame's scene before that frame, which draws what a cold draw does",
+      r.slices >= 2 && r.predrawn === 1 && r.first === 1 && r.same && r.next === 2 && r.again === undefined,
+      `${r.slices} slices, drawn ahead ${r.predrawn}, after the first frame ${r.first}, after the next ${r.next}, same ${r.same}, ${r.n} dots`)
+  }
+  // Thermal Monitor: the heat in row slices, then the ramp's pass over its cells in a task of its own, before the first
+  // draw; the same dots as a cold draw
+  {
+    type Photo = typeof import('../../src/widgets/boards/mosaic-photo')
+    const warm = await fresh<Photo>('mosaic-photo'), cold = await fresh<Photo>('mosaic-photo')
+    const p = warm.thermalMonitor, atLoad = warm.heatRowsLeft()
+    const run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
+    let slices = 0, rowsDoneAt = -1
+    while (run?.step && slices < 500) { slices++; const more = run.step(); if (rowsDoneAt < 0 && warm.heatRowsLeft() === 0) rowsDoneAt = slices; if (!more) break }
+    const a = sampleLayers(withChrome(p)({ t: 0, data: { ...p.defaults } }), p.grid, p.style, dot480)
+    const b = sampleLayers(withChrome(cold.thermalMonitor)({ t: 0, data: { ...p.defaults } }), p.grid, p.style, dot480)
+    const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+    assert('board-load: Thermal Monitor works out its heat in slices and fills its ramp in a slice of its own before the first draw, and draws what a cold draw does',
+      atLoad === 78 && slices >= 2 && rowsDoneAt === slices - 1 && cold.heatRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
+      `${atLoad} rows at load, ${slices} slices (rows done in ${rowsDoneAt}), same ${same}, ${a.length} dots`)
   }
   // MOUNTAIN TRAIL: the hiker's readout builds no scene (in a process that loaded nothing else: the scene is module state)
   {

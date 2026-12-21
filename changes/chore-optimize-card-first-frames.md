@@ -1,0 +1,2 @@
+visitor: The MOSAIC board and the koi pond open with less waiting on phones.
+engineering: Card first frames round 2 (#794): Thermal Monitor works out its heat in row slices and all three MOSAIC photo cards fill their tone ramps in a warm-up task of their own, not in the board's first-draw effect; POND's koi warms its world to the board clock and draws its first frame's scene in its warm-up, so that frame no longer draws it inside React's commit.

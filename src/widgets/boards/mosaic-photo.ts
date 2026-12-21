@@ -6,12 +6,63 @@
 import { clamp, hash01, len, smoothstep } from '../../engine/math'
 import { cellU } from '../../engine/sampler/gridSampler'
 import { TILE, layer, toneRamp, type WidgetPreset } from '../types'
-import { warmSlices, type WarmRunner } from '../slices'
+import { runWarm, type WarmRunner } from '../slices'
+import type { Layer } from '../../engine/types'
 import {
   N, T, TAG_H, along, bbox, boltGlyph, cap, cells, dotPath, frame, inPoly, menuGlyph, num, photoStyle, segDist, tag, tagW,
   type Box, type Pt,
 } from './mosaic-kit'
 
+/**
+ * A still field's value at every card cell of `box`, worked out a few rows at a time before the first draw (`prepare`,
+ * #794), so `toneRamp`'s fill reads a table instead of lighting thousands of cells inside the card's first sample. A cell
+ * is read from the table only at the exact point the sampler asks for (`cellU(c) * N`, the same arithmetic as the
+ * fill), so the values are the ones `f` gives; any other point, or a draw before the warm-up is done, works it out
+ * directly.
+ */
+function rowTable(f: (x: number, y: number) => number, box: Box) {
+  const { cols: COLS, rows: ROWS } = TILE, table = new Float64Array(COLS * ROWS)
+  let next = box[1]
+  /** Work out the next `n` rows. True while rows remain. */
+  const step = (n: number): boolean => {
+    for (let k = 0; k < n && next <= box[3]; k++, next++) {
+      const y = cellU(next, ROWS) * N
+      for (let c = box[0]; c <= box[2]; c++) table[next * COLS + c] = f(cellU(c, COLS) * N, y)
+    }
+    return next <= box[3]
+  }
+  const left = () => Math.max(0, box[3] + 1 - next)
+  return {
+    at: (x: number, y: number) => {
+      const c = Math.round(x), r = Math.round(y)
+      if (r < box[1] || r > box[3] || c < box[0] || c > box[2] || x !== cellU(c, COLS) * N || y !== cellU(r, ROWS) * N) return f(x, y)
+      // the first draw came before the warm-up finished: the rest now (the table then serves every later read)
+      if (r >= next) step(Infinity)
+      return table[r * COLS + c]
+    },
+    left,
+    step,
+  }
+}
+/**
+ * `prepare` for a card whose `ramp` (a `toneRamp`) reads `table`: the table's rows, about 4 ms of them a task, then in a
+ * task of its own the ramp's one pass over its cells. `toneRamp` makes that pass on first use, which was the first read
+ * of its bounds: the dot estimate in the card's first-draw effect (Thermal Monitor's was most of a 58 ms task on /mosaic/
+ * at 4x, #794). Undefined once both are done.
+ */
+function warmRamp(table: ReturnType<typeof rowTable>, ramp: Layer[]): () => WarmRunner | undefined {
+  let filled = false
+  return () => (table.left() || !filled ? runWarm(() => {
+    if (table.left()) {
+      const end = performance.now() + 4
+      while (table.step(1) && performance.now() < end);
+      return true
+    }
+    // the bounds' getter makes the pass (once; a draw that came first made it already)
+    if (!filled) { void ramp[0].field.bounds; filled = true }
+    return false
+  }) : undefined)
+}
 // ── 01 thermal monitor ──────────────────────────────────────────────────────────────────────────
 // Mug in a thermal camera: hot core white, body red, cool halo grey (one accent, no false colour).
 const MUG_X = 68.5
@@ -40,13 +91,18 @@ const mugHeat = (x: number, y: number) => {
 const PANEL: [number, number, number, number] = [19, 32, 101, 109]
 // the heat split into its three tones, mugHeat evaluated once per cell: cool halo grey, warm body red,
 // hot core white (dot size = heat). Red → white is dithered: the hotter a cell, the likelier it is white.
-const HEAT = toneRamp(cells(mugHeat, PANEL), [
+// mugHeat at each cell of the panel, worked out in row slices before the first draw (`rowTable`, #794)
+const heatLit = rowTable(mugHeat, PANEL)
+/** Rows of the panel still to work out (a check reads it). */
+export const heatRowsLeft = heatLit.left
+const HEAT = toneRamp(cells(heatLit.at, PANEL), [
   { at: .05, tone: 'mid', value: h => .25 + h * 1.2 },
   { at: .42, tone: 'active', value: h => .45 + .55 * clamp((h - .42) / .3) },
   { at: .76, blend: .2, tone: 'value', value: h => .7 + .3 * clamp((h - .9) / .1) },
 ])
 export const thermalMonitor: WidgetPreset = {
   id: 'thermal-monitor', name: 'Thermal Monitor', label: 'THERMAL MONITOR', numbered: true, group: 'photo', chrome: 'dots', grid: TILE, style: photoStyle,
+  prepare: warmRamp(heatLit, HEAT),
   layers: () => [
     num(thermalMonitor), ...menuGlyph,
     // sensor frame, then the heat
@@ -144,37 +200,6 @@ const car = (x: number, y: number) => {
 // the tone already darkens the shadow bands, so dot size only spans .3–1 (a faint dot stays a visible dot)
 const carDot = (h: number) => .3 + .7 * h
 /**
- * A still field's value at every card cell of `box`, worked out a few rows at a time before the first draw (`prepare`,
- * #794), so `toneRamp`'s fill reads a table instead of lighting thousands of cells inside the card's first sample. A cell
- * is read from the table only at the exact point the sampler asks for (`cellU(c) * N`, the same arithmetic as the
- * fill), so the values are the ones `f` gives; any other point, or a draw before the warm-up is done, works it out
- * directly. `rows`: rows of the box per slice.
- */
-function rowTable(f: (x: number, y: number) => number, box: Box, rows = 1) {
-  const { cols: COLS, rows: ROWS } = TILE, table = new Float64Array(COLS * ROWS)
-  let next = box[1]
-  /** Work out the next `n` rows. True while rows remain. */
-  const step = (n: number): boolean => {
-    for (let k = 0; k < n && next <= box[3]; k++, next++) {
-      const y = cellU(next, ROWS) * N
-      for (let c = box[0]; c <= box[2]; c++) table[next * COLS + c] = f(cellU(c, COLS) * N, y)
-    }
-    return next <= box[3]
-  }
-  const left = () => Math.max(0, box[3] + 1 - next)
-  return {
-    at: (x: number, y: number) => {
-      const c = Math.round(x), r = Math.round(y)
-      if (r < box[1] || r > box[3] || c < box[0] || c > box[2] || x !== cellU(c, COLS) * N || y !== cellU(r, ROWS) * N) return f(x, y)
-      // the first draw came before the warm-up finished: the rest now (the table then serves every later read)
-      if (r >= next) step(Infinity)
-      return table[r * COLS + c]
-    },
-    left,
-    prepare: (): WarmRunner | undefined => (left() ? warmSlices(() => step(rows), 4) : undefined),
-  }
-}
-/**
  * The car's light at every card cell of its box, lit in row slices before the first draw. `toneRamp` lit all 7,200
  * cells inside the card's first sample: on /dashboards/ that was the longest frame a tap waited in (49 ms of sampling
  * at 4x CPU).
@@ -189,7 +214,7 @@ const CAR = toneRamp(cells(carLit.at, CAR_BOX), [
 export const evCharge: WidgetPreset = {
   id: 'ev-charge', name: 'EV Charge', label: 'EV CHARGE', numbered: true, group: 'icon', inset: 'dark', chrome: 'dots', grid: TILE, style: photoStyle,
   defaults: { charge: 0.78 },
-  prepare: carLit.prepare,
+  prepare: warmRamp(carLit, CAR),
   layers: ({ data }) => {
     const pct = String(Math.round(data.charge * 100)), w = T.size(pct)[0] * 3
     return [
@@ -303,7 +328,7 @@ const brackets = ([x0, y0, x1, y1]: Box, arm = 4) => [
 ]
 export const visionCamera: WidgetPreset = {
   id: 'vision-camera', name: 'Vision Camera', label: 'VISION CAMERA', numbered: true, group: 'composite', inset: 'dark', chrome: 'dots', grid: TILE, style: photoStyle,
-  prepare: deskLit.prepare,
+  prepare: warmRamp(deskLit, DESK),
   layers: () => [
     num(visionCamera), ...menuGlyph,
     ...DESK,
