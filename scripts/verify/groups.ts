@@ -334,4 +334,6 @@ export const groups: Group[] = [
   { name: 'select', ms: 6000, run: async a => (await import('./select-check')).selectChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure
   { name: 'touching', run: async () => (await import('../touching')).touchingReport() },
+  // static entrance worker path, reveal buffer cache, deferred first draws and live p=0 skip (#794)
+  { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
 ]

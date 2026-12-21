@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { MaskName } from '../engine/motion'
 import { renderSVG } from '../engine/renderer/svgRenderer'
 import { svgHtml } from '../lib/trusted'
-import { countVisible, gpuCache, gpuLayers, pickMode, type RenderMode } from './renderMode'
+import { countVisible, gpuCache, pickMode, type RenderMode } from './renderMode'
 import { dotGL, loadDotGL, subscribeDotGL } from './glLoader'
 import type { MigrateOptions } from '../engine/migrate'
 import type { Control, ControlPatch, DotInstance, DotStyle, Field, GridConfig, Layer, ThemeTokens } from '../engine'
@@ -19,10 +19,11 @@ import { NO_INPUT } from './inputLayer'
 import { firstDraws } from './firstDraw'
 import { useCanvasDraw } from './useCanvasDraw'
 import { useLiveFrames } from './useLiveFrames'
-import { useStaticFrames } from './useStaticFrames'
-import { INPUT_CUT_MS, stepTransient } from './transients'
+import { useStaticFrames, type SettledFrame } from './useStaticFrames'
+import { INPUT_CUT_MS, stepTransient, type Transient } from './transients'
 import { useTransients } from './useTransients'
-import { prepareDeps, staticFrameView } from './staticFrame'
+import { prepareDeps, staticFrameView, usesWorkerEnter } from './staticFrame'
+import { workerAvailable, workerPresetId } from '../workers/client'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
@@ -174,27 +175,29 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // by presence only: each render makes a new runner, and that must not restart the one already running
   useEffect(() => prep?.(bump), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1.
-  // A live card's first frame that finds GPU passes says so in state (`gpuFound`, ./useLiveFrames.ts): the compiler keeps
-  // the cache read below in a memo slot keyed on the props it reads, so a re-render alone would not see the cache change
-  // (held in an object: a state setter would call a function given to it)
+  // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; both live and static cards
+  // probe on their first frame (in the worker or in `useDotField`'s effect, never during React render) and report via
+  // `gpuFound`: the compiler keeps the cache read below in a memo slot keyed on the props it reads
   const [gpuFound, setGpuFound] = useState<{ layers: unknown } | null>(null)
-  const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuFound?.layers === layers || (gpuCache.get(layers) ?? (!live && gpuLayers(layers, { ...raw }, grid)))))
+  const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuFound?.layers === layers || !!gpuCache.get(layers)))
   const needsGL = gpuWanted || forcedGL, glPending = needsGL && gl === null
   useEffect(() => { if (needsGL) loadDotGL() }, [needsGL])
   const ready = turn && !prep && !glPending
 
-  // a live card reads the latest interaction per frame; the static frame re-samples only on a committed change.
-  // A live card draws every frame itself, so it skips the static sample (a data edit, or a board-shared key that
-  // reaches every card on the board, would otherwise re-sample in render for nothing); it samples again on going static
-  // under reduced motion every still frame says so (`ctx.reducedMotion`, engine/context.ts), at rest too: a loop then
-  // shows its `settled` frame instead of its empty start (#238), and a card with a live world (the pond) keeps its
-  // pristine still instead of forking on a tap (L-pond.md L3.5)
+  // the `transient` state lives here so `useDotField` knows when a static card's entrance runs in the sample worker (#794)
+  const [transient, setTransient] = useState<Transient['kind'] | null>(enterSpec ? 'enter' : null)
+  const [enterFailed, setEnterFailed] = useState(false)
+  const [settled, setSettled] = useState<SettledFrame | null>(null)
+  if ((live || (transient && transient !== 'enter')) && settled) setSettled(null)
+  const workerEnter = usesWorkerEnter({ ready, live, transient, webgl: forcedGL || gpuWanted, svg: renderer === 'svg', workerPreset: !!(layers && workerPresetId(layers)), workerOk: workerAvailable(), failed: enterFailed })
+
+  // a live card reads the latest interaction per frame; a static card's entrance runs in the sample worker without sampling
+  // here, and non-worker first draws defer out of React render (`useDotField`, #794).
   const ix = live ? undefined : reducedMotion ? { ...input.ix, reducedMotion: true } : input.ix
-  const dots = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, ready && !live, ix)
+  const { dots, ready: dotsReady, key: fieldKey } = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, ready && !live && !workerEnter, ix, { settled, inputAt: input.inputAt, onGPU: found => setGpuFound({ layers: found }) })
   const [held, setHeld] = useState<{ src: typeof layers; dots: DotInstance[] }>({ src: layers, dots })
-  if (prepare && ready && !live && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
-  const view = staticFrameView(held, layers, dots, ready, live)
+  if (prepare && ready && !live && dotsReady && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
+  const view = staticFrameView(held, layers, dots, ready && dotsReady, live)
   const pitch = grid.pitch ?? theme.gridPx
   const width = grid.cols * pitch, height = grid.rows * pitch
   // the still this card's own press (or a held key on its page) just re-sampled started (or resumed) a game: hand it the clock.
@@ -206,7 +209,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { transientRef, transient, setTransient, shownRef, springsRef, springKey } = useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, live, dots, change, dataKey, springKeys, handover, input, exit, migrate })
+  const { transientRef, shownRef, springsRef, springKey } = useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, dotsReady, live, dots, transient, setTransient, change, dataKey, springKeys, handover, input, exit, migrate })
 
   const visible = countVisible(view)
   // transients animate on canvas; a sparse card hands back to SVG when they finish
@@ -234,13 +237,13 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => stepTransient(frame, t, { ref: transientRef, setTransient, layers, data: raw, grid, pitch, style, theme, ix: input.ixRef, enter: enterSpec, springs: springsRef, gpuFade, stillT: animated ? 0 : tick, change })
 
   // a static card's transient and its still (./useStaticFrames.ts)
-  useStaticFrames({ canvasRef, layers, raw, grid, style, theme, animated, tick, boardOrder, enterSpec, ready, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, visible, width, height, scale, bw, bh, dots, view, held, ix, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer })
-  // the first frame is on screen (drawn by the effects above, in this same commit): the next grid card may go
+  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer })
+  // the first frame is on screen (or handed to the sample worker): the next grid card may go
   useEffect(() => {
-    if (!ready) return
+    if (!ready || (!live && !workerEnter && !dotsReady)) return
     if (askedRef.current) { firstDraws().done(askedRef.current); askedRef.current = null }
-    if (!live) onDraw?.()
-  }, [ready, live, onDraw])
+    if (!live && !workerEnter && !(settled && settled.key === fieldKey)) onDraw?.()
+  }, [ready, live, workerEnter, dotsReady, settled, fieldKey, onDraw])
 
   // live frames straight from the master clock (./useLiveFrames.ts)
   useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef: gpuFade, applyTransient, surface: drawSurface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU: found => setGpuFound({ layers: found }) })

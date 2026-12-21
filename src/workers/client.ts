@@ -41,6 +41,11 @@ export function workerPresetId(layers: object): string | undefined {
   return workerIds.get(layers)
 }
 
+/** True when the sampling worker can be used on this page (does not spawn the worker on its own). */
+export function workerAvailable(): boolean {
+  return typeof Worker !== 'undefined' && flag('worker') && worker !== null
+}
+
 /** Free a stopped camera capture's worker-side state (never spawns a worker on its own). */
 export function dropWorkerCamera(session: number): void {
   if (worker) worker.postMessage({ kind: 'dropCamera', session } satisfies DropCameraRequest)
@@ -57,7 +62,7 @@ export interface RemoteSampler {
 }
 
 /** A remote sampler for `layers`, or null when it must be sampled on the main thread. */
-export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[]) => void): RemoteSampler | null {
+export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[], gpu?: boolean) => void): RemoteSampler | null {
   const camFeed = workerCameraFeeds.get(layers)
   const preset = camFeed?.preset ?? workerPresetId(layers), w = preset ? getWorker() : null
   if (!preset || !w) return null
@@ -82,7 +87,7 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     buf.n = reply.n; buf.shape = reply.shape; buf.roundness = reply.roundness; buf.pitch = reply.pitch; buf.joints = reply.joints
     spare = front; front = buf
     if (pending) { const next = pending; pending = null; send(next) }
-    onFrame(buf, reply.t, reply.bitmap, reply.seq, reply.text)
+    onFrame(buf, reply.t, reply.bitmap, reply.seq, reply.text, reply.gpu)
   })
   return {
     camera: !!camFeed,

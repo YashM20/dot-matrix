@@ -114,7 +114,12 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
     const engagedNow = () => { const ix = input.ixRef.current, now = performance.now(); if (ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) engagedAt = now; return now - Math.max(engagedAt, heldKeyTime()) < SETTLE_MS }
     const liveLocal = () => engagedNow() || !!localState?.()
     let camWorker = false, drewText = false
-    const remote = webgl || play ? null : remoteSampler(layers, (buf, _rt, bitmap, seq, text) => { const kind = transientRef.current?.kind; if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close() })
+    const remote = webgl || play ? null : remoteSampler(layers, (buf, _rt, bitmap, seq, text, gpu) => {
+      if (gpu && !renderer && gpuCache.get(layers) === undefined) { gpuCache.set(layers, true); liveCanvasRef.current = null; onGPU(layers); bitmap?.close(); return }
+      if (!gpu && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
+      const kind = transientRef.current?.kind
+      if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close()
+    })
     camWorker = !!remote?.camera
     const rm = play ? PLAYING : undefined
     let gpuNext = -Infinity
@@ -143,8 +148,14 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       const p = !useGL && entering ? enterP(t) : -1
       if (!useGL && (!tr || entering) && remote && !remote.failed && (!sync || remote.camera) && (remote.camera || !liveLocal())) {
         const ptr = remote.camera ? input.ixRef.current?.pointers?.find(q => q.inside && !q.up) : undefined
-        replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined, ptr ? { x: ptr.x, y: ptr.y } : undefined, remote.camera && !drewText), t)
+        replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined, ptr ? { x: ptr.x, y: ptr.y } : undefined, !drewText), t)
         if (!remote.failed) return
+      }
+      // an entering animated card's frame 0 (p === 0) draws zero dots and hands all later frames to the worker: skip the
+      // main-thread `layers()` call here (e.g. cinema scenes building on mount) and let the worker report text and GPU tags (#794)
+      if (sync && p === 0 && !useGL && remote && !remote.failed && !liveLocal()) {
+        hasPrev = false; local.n = 0; drawBuffer(canvas, local, frameData)
+        return
       }
       const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
       if (sync) {

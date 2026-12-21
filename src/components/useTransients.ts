@@ -2,7 +2,7 @@
  * DotCanvas's transient starts (./transients.ts has the transients and draws their frames): the entrance state, a tick
  * burst, data springs, the change dissolve, the exit and the dot migration, each in a layout effect.
  */
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { sharedClock } from '../engine/clock'
 import { DataSprings, ease } from '../engine/motion'
 import type { DotInstance, Layer } from '../engine'
@@ -26,18 +26,21 @@ export interface TransientProps extends Pick<DotCanvasProps, 'burst' | 'animated
   layers: ((ctx: WidgetContext) => Layer[]) | undefined
   reducedMotion: boolean
   ready: boolean
+  dotsReady: boolean
   live: boolean
   dots: DotInstance[]
+  transient: Transient['kind'] | null
+  setTransient: Dispatch<SetStateAction<Transient['kind'] | null>>
   change: NonNullable<DotCanvasProps['change']>
   dataKey: string
   input: ControlInput
 }
 
 /**
- * Starts the card's transients from its props and the frame on screen. Returns the running one (`transientRef`, and the
- * `transient` state that keeps the canvas mounted), the frame on screen (`shownRef`) and the data springs.
+ * Starts the card's transients from its props and the frame on screen. Returns the running one (`transientRef`),
+ * the frame on screen (`shownRef`) and the data springs.
  */
-export function useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, live, dots, change, dataKey, springKeys, handover, input, exit, migrate }: TransientProps) {
+export function useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, dotsReady, live, dots, transient, setTransient, change, dataKey, springKeys, handover, input, exit, migrate }: TransientProps) {
   // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
   // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
   // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
@@ -47,7 +50,6 @@ export function useTransients({ enterSpec, tick, burst, layers, animated, reduce
   // hands the clock a ref, and neither may be read or written during render. A `key` would remount the card and
   // drop that frame. The clock callbacks end them (`applyTransient`), like any subscription would.
   const transientRef = useRef<Transient | null>(enterSpec ? { kind: 'enter', t0: null } : null)
-  const [transient, setTransient] = useState<Transient['kind'] | null>(enterSpec ? 'enter' : null)
   const shownRef = useRef<DotInstance[]>(dots), firstRef = useRef(true)
   // tick burst: a static card runs live for a moment after the tick (declared before the dissolve so it wins)
   const tickRef = useRef(tick)
@@ -58,7 +60,7 @@ export function useTransients({ enterSpec, tick, burst, layers, animated, reduce
     transientRef.current = { kind: 'burst', t0: null, seconds: burst }
     setTransient('burst')
     // only a new `tick` gets past the first line: the other deps re-run it as a no-op
-  }, [tick, burst, layers, animated, reducedMotion, ready])
+  }, [tick, burst, layers, animated, reducedMotion, ready, setTransient])
 
   // data springs: re-target on every data change; a static card runs a `spring` transient that
   // re-samples with the interpolated values (and skips the dissolve), a live card reads them per frame
@@ -90,6 +92,7 @@ export function useTransients({ enterSpec, tick, burst, layers, animated, reduce
   useLayoutEffect(() => {
     if (!ready) return
     if (live) { shownRef.current = dots; return }
+    if (!dotsReady) return
     if (firstRef.current) { firstRef.current = false; shownRef.current = dots; return }
     if (sameFrame(shownRef.current, dots)) return
     if (springKickRef.current) { springKickRef.current = false; shownRef.current = dots; return }
@@ -102,7 +105,7 @@ export function useTransients({ enterSpec, tick, burst, layers, animated, reduce
     }
     shownRef.current = dots
     // every pass leaves `shownRef` on `dots`, so a re-run for `change` or `reducedMotion` alone stops at `sameFrame`
-  }, [dots, ready, live, change, reducedMotion, input.inputAt])
+  }, [dots, ready, dotsReady, live, change, reducedMotion, input.inputAt, setTransient])
 
   // exit: dissolve out and hold blank; if the exit is called off (user came back), enter again
   const exitKey = exit && !reducedMotion ? `${exit.delay}|${exit.mask ?? ''}|${exit.duration ?? ''}` : ''
@@ -148,5 +151,5 @@ export function useTransients({ enterSpec, tick, burst, layers, animated, reduce
     return () => { current = false }
   }, [migrateKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { transientRef, transient, setTransient, shownRef, springsRef, springKey }
+  return { transientRef, shownRef, springsRef, springKey }
 }

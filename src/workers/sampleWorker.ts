@@ -9,7 +9,7 @@
  * board's chunk once (the main thread drew that first frame itself; later frames keep the last one on screen until
  * the reply lands); a card whose board is unknown or fails to load gets an error reply and samples on the main thread.
  */
-import { handleSample, type DropCameraRequest, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest } from './protocol'
+import { handleSample, type DropCameraRequest, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest, type StaticRevealCache } from './protocol'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
 import { splitFrom } from '../site/split'
 import { dotBufferOver } from '../engine/buffer/dotBuffer'
@@ -32,6 +32,8 @@ const scope = self as unknown as DedicatedWorkerGlobalScope
 /** Single shared OffscreenCanvas for synchronous preset rasterization (transferToImageBitmap detaches cleanly). */
 let presetCanvas: OffscreenCanvas | undefined
 const canvases = new Map<number, OffscreenCanvas>()
+/** Cached un-revealed static frames for cards currently running their entrance reveal (#794). */
+const staticCache: StaticRevealCache = new Map()
 /** Cards whose request waits for a board chunk; a drop meanwhile removes the card, so no canvas is made for it. */
 const waiting = new Set<number>()
 /** MAKE editor frames (#19): their module (the studio compile and playback) loads on the first editor request only. */
@@ -43,7 +45,7 @@ let camLoading: Promise<typeof import('./cameraFrames') | undefined> | undefined
 scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest | DropCameraRequest>) => {
   const req = e.data
   if (req.kind === 'dropCamera') { camMod?.dropCameraSession(req.session); void camLoading?.then(m => m?.dropCameraSession(req.session)); return }
-  if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
+  if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); staticCache.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
   if (req.kind === 'editor') { void editorFrame(req); return }
   req.theme = sameTheme(req.theme)
   if (registeredPreset(req.preset) && (!req.camera || camMod)) { answer(req, true); return }
@@ -69,7 +71,7 @@ function answer(req: SampleRequest, raster: boolean) {
       req.camera.frame?.close()
     }
   }
-  const reply = handleSample(req, media)
+  const reply = handleSample(req, media, staticCache)
   if (reply.kind !== 'frame') { scope.postMessage(reply); return }
   if (raster && req.px && typeof OffscreenCanvas !== 'undefined') {
     const { w, h, scale } = req.px

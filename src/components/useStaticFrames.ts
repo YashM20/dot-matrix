@@ -1,38 +1,62 @@
 /**
- * DotCanvas's static frames: a static card's transient (a short 30 fps clock subscription, the heavy card's entrance
- * asked of the sample worker) and its still, drawn once per run. Live frames are ./useLiveFrames.ts.
+ * DotCanvas's static frames: a static card's transient (a short 30 fps clock subscription, with entrance frames
+ * sampled, revealed and rasterized in the sample worker) and its still, drawn once per run. Live frames are ./useLiveFrames.ts.
  */
-import { useEffect, useEffectEvent, useLayoutEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { remoteSampler, type RemoteSampler } from '../workers/client'
+import { toDots, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sharedClock } from '../engine/clock'
 import { duration as motionDuration, ease } from '../engine/motion'
 import type { DotInstance, DotStyle, GridConfig, Layer, ThemeTokens } from '../engine'
 import type { WidgetContext } from '../widgets/types'
-import type { InteractionContext } from '../hooks/useDotField'
+import { plainStyle, seedStaticCache, staticFrameKey, type InteractionContext } from '../hooks/useDotField'
 import { splitChunk } from '../site/split'
+import { gpuCache } from './renderMode'
 import { keepStaticCanvas, skipsEntrance } from './staticFrame'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
 import type { Transient } from './transients'
 import type { useCanvasDraw } from './useCanvasDraw'
 import type { dotGL } from './glLoader'
 
-/** A static card with more visible dots than this takes its entrance frames from the sample worker (#794). */
-const WORKER_ENTER_DOTS = 4000
-
 type Draws = ReturnType<typeof useCanvasDraw>
+
+/** A worker entrance's final settled frame (`p = 1`): its key, dots and the canvas backing size it already blitted to. */
+export interface SettledFrame {
+  key: string
+  dots: DotInstance[]
+  canvas: HTMLCanvasElement
+  bw: number
+  bh: number
+}
+
+interface Finishing {
+  seq: number
+  key: string
+  stillT: number
+  dataKey: string
+  g: GridConfig
+  s: DotStyle
+  theme: ThemeTokens
+  bw: number
+  bh: number
+}
 
 export interface StaticFrameProps {
   canvasRef: RefObject<HTMLCanvasElement | null>
   layers: ((ctx: WidgetContext) => Layer[]) | undefined
   raw: Record<string, number>
+  dataKey: string
   grid: GridConfig
   style: DotStyle
   theme: ThemeTokens
   animated: boolean | undefined
   tick: number
   boardOrder: number | undefined
+  renderer: RenderMode | undefined
   enterSpec: DotCanvasProps['enter']
   ready: boolean
+  dotsReady: boolean
+  workerEnter: boolean
   live: boolean
   motion: boolean
   onScreen: boolean
@@ -41,7 +65,6 @@ export interface StaticFrameProps {
   gl: ReturnType<typeof dotGL>
   gpuCard: boolean
   gpuFadeRef: { current: number }
-  visible: number
   width: number
   height: number
   scale: number
@@ -52,6 +75,12 @@ export interface StaticFrameProps {
   view: DotInstance[]
   held: { src: unknown; dots: DotInstance[] }
   ix: InteractionContext | undefined
+  fieldKey: string
+  settled: SettledFrame | null
+  onSettled: (frame: SettledFrame) => void
+  onEnterFail: () => void
+  onGPU: (layers: (ctx: WidgetContext) => Layer[]) => void
+  onDraw: DotCanvasProps['onDraw']
   transient: Transient['kind'] | null
   transientRef: RefObject<Transient | null>
   setTransient: Dispatch<SetStateAction<Transient['kind'] | null>>
@@ -61,26 +90,68 @@ export interface StaticFrameProps {
   drawBuffer: Draws['drawBuffer']
 }
 
-export function useStaticFrames({ canvasRef, layers, raw, grid, style, theme, animated, tick, boardOrder, enterSpec, ready, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef, visible, width, height, scale, bw, bh, dots, view, held, ix, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer }: StaticFrameProps) {
+export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, gl, gpuCard, gpuFadeRef, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled, onEnterFail, onGPU, onDraw, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer }: StaticFrameProps) {
   // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
   // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
   // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
   'use no memo'
+  const finishingRef = useRef<Finishing | null>(null)
+  const drewTextRef = useRef(false)
+
+  const currentKey = () => {
+    const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, s = plainStyle(style)
+    return { g, s, stillT: animated ? 0 : tick, key: layers ? staticFrameKey(layers, theme, g, s, animated ? 0 : tick, dataKey, ix ? JSON.stringify(ix) : '') : '' }
+  }
+
   /**
    * One frame of a static card's transient. An Effect Event, so the clock's frames read the latest render: a burst, a
-   * spring or a heavy card's entrance that is running when the data, theme or dot style change draws with the new ones.
-   * As a closure in the subscription below it kept the props it subscribed with until the transient ended.
+   * spring or a card's entrance that is running when the data, theme or dot style change draws with the new ones.
+   * For a registered static card's entrance, every frame (including the final `p = 1` still) comes from the sample
+   * worker as an `ImageBitmap`, so the main thread only blits and never samples or traces the card during entrance (#794).
    */
   const transientFrame = useEffectEvent((canvas: HTMLCanvasElement, t: number, remote: RemoteSampler | null) => {
     const tr = transientRef.current
-    if (remote && !remote.failed && tr?.kind === 'enter' && tr.t0 !== null) {
-      const p = ease.decelerate((t - tr.t0) / ((enterSpec?.duration ?? motionDuration.enter) / 1000))
-      const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap } = style
-      const g = { cols: grid.cols, rows: grid.rows, pitch: grid.pitch }, s = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
-      if (p < 1) { remote.request(t, 0, raw, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, { p, mask: enterSpec?.mask, edge: .06 }); return }
+    if (workerEnter && tr?.kind === 'enter') {
+      if (!remote || remote.failed) { finishingRef.current = null; onEnterFail(); return }
+      if (tr.t0 === null) tr.t0 = t
+      const dur = (enterSpec?.duration ?? motionDuration.enter) / 1000
+      const p = dur > 0 ? ease.decelerate((t - tr.t0) / dur) : 1
+      if (p <= 0) { draw(canvas, []); return }
+      const { g, s, stillT, key } = currentKey()
+      if (p < 1) { remote.request(stillT, 0, raw, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, { p, mask: enterSpec?.mask, edge: .06 }, undefined, !drewTextRef.current); return }
+      const f = finishingRef.current
+      if (f && f.key === key && f.bw === bw && f.bh === bh) return
+      const seq = remote.request(stillT, 0, raw, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, { p: 1, mask: enterSpec?.mask, edge: .06 }, undefined, !drewTextRef.current)
+      if (seq) finishingRef.current = { seq, key, stillT, dataKey, g, s, theme, bw, bh }
+      return
     }
     draw(canvas, applyTransient(shownRef.current, t))
   })
+
+  const workerReply = useEffectEvent((canvas: HTMLCanvasElement, buf: DotBuffer, bitmap: ImageBitmap | undefined, seq: number, text: (string | undefined)[] | undefined, gpu: boolean | undefined) => {
+    if (gpu && !renderer && layers && gpuCache.get(layers) === undefined) {
+      gpuCache.set(layers, true); onGPU(layers); bitmap?.close(); return
+    }
+    if (!gpu && layers && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
+    if (transientRef.current?.kind !== 'enter') { bitmap?.close(); return }
+    if (text) { drewTextRef.current = true; onDraw?.(text) }
+    drawBuffer(canvas, buf, raw, bitmap)
+    const done = finishingRef.current
+    if (done && seq === done.seq) {
+      const { key } = currentKey()
+      finishingRef.current = null
+      if (done.key === key && done.bw === bw && done.bh === bh) {
+        const d = toDots(buf)
+        seedStaticCache(layers!, done.theme, done.g, done.s, done.stillT, done.dataKey, d, !!ix?.reducedMotion)
+        transientRef.current = null
+        startTransition(() => {
+          onSettled({ key: done.key, dots: d, canvas, bw: done.bw, bh: done.bh })
+          setTransient(null)
+        })
+      }
+    }
+  })
+
   // an animated card off screen as its entrance would start skips it (./staticFrame.ts): decided in render, so it costs no
   // second commit, and the ref the clock reads lets it go before paint. Counted: an exit called off enters again
   const [skips, setSkips] = useState(0)
@@ -88,37 +159,40 @@ export function useStaticFrames({ canvasRef, layers, raw, grid, style, theme, an
   useLayoutEffect(() => {
     if (skips && transientRef.current?.kind === 'enter') { transientRef.current = null; gpuFadeRef.current = 1 }
   }, [skips, transientRef, gpuFadeRef])
+
   // transient on a static card: a short-lived 30 fps clock subscription (first frame drawn before paint). The deps start
   // and stop it; what it reads besides only matters when it starts (the turn order, whether the worker draws the
   // entrance), and its frames go through `transientFrame`
   useLayoutEffect(() => {
     if (!ready || !transient || live || mode !== 'canvas') return
+    if (!workerEnter && transient === 'enter' && !dotsReady) return
     const canvas = canvasRef.current
     if (!canvas) return
     const clock = sharedClock()
-    transientFrame(canvas, clock.time(), null)
+    // every registered static card's entrance frames (light and heavy) come from the sample worker, rasterized on
+    // OffscreenCanvas, so the main thread only blits each ImageBitmap instead of tracing and rasterizing dots at 30 fps
+    // for 420 ms (#794). The worker caches the sampled buffer once per card entrance and also returns the final p = 1 frame.
+    const remote = workerEnter && layers ? remoteSampler(layers, (buf, _t, bitmap, seq, text, gpu) => workerReply(canvas, buf, bitmap, seq, text, gpu)) : null
+    if (workerEnter && !remote) { onEnterFail(); return }
+    transientFrame(canvas, clock.time(), remote)
     // a board card's entrance takes turns like a live card (#312): cards entering together redraw on alternate frames
     const order = transient === 'enter' ? boardOrder : undefined
-    // a heavy card's entrance frames come from the sample worker, rasterized, as a live card's do (#794): redrawing its
-    // ~6000 dots here at 30 fps held the main thread ~20 ms a frame on a phone-sized category page. A light card keeps
-    // this thread, so a page of light cards (home, ALL) doesn't start the worker before its first paint. The last frame
-    // (p = 1) is the static frame drawn here, so the card ends on the same pixels.
-    const remote = transient === 'enter' && !webgl && layers && visible > WORKER_ENTER_DOTS ? remoteSampler(layers, (buf, _t, bitmap) => { if (transientRef.current?.kind === 'enter') drawBuffer(canvas, buf, raw, bitmap); else bitmap?.close() }) : null
     const onFrame = (t: number) => transientFrame(canvas, t, remote)
     const off = clock.subscribe({ fps: 30, order, staggerable: () => transientRef.current?.kind === 'enter', onFrame })
-    return () => { off(); remote?.dispose() }
-  }, [ready, transient, live, mode, width, height, scale, onScreen]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { finishingRef.current = null; off(); remote?.dispose() }
+  }, [ready, dotsReady, workerEnter, transient, live, mode, width, height, scale, onScreen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // static frame (also the paused / reduced-motion frame of an animated card). Draws once per run, from this render; every
-  // input of the still it draws (layers, data, tick, ix, grid, style, theme) also re-samples `dots`, so it never misses one.
-  // `draw` and `raw` are new each render, and redrawing the static frame on every render would be waste
+  // static frame (also the paused / reduced-motion frame of an animated card). Draws once per run, from this render;
+  // skips redrawing when the worker entrance already blitted the exact settled p = 1 frame onto this canvas (#794)
   const keepStatic = keepStaticCanvas(held, layers, ready, live)
   useEffect(() => {
     if (keepStatic || mode !== 'canvas' || live || transient) return
     const canvas = canvasRef.current
     if (!canvas) return
     if (!ready) { draw(canvas, view); return }
+    if (!dotsReady) return
+    if (settled && settled.key === fieldKey && settled.canvas === canvas && settled.bw === bw && settled.bh === bh) return
     const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...raw }, grid, ...ix }, grid, style, theme) : null
     if (still) draw(canvas, still.dots, raw, still.passes, dots); else draw(canvas, dots)
-  }, [ready, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, dotsReady, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard, fieldKey, settled]) // eslint-disable-line react-hooks/exhaustive-deps
 }
