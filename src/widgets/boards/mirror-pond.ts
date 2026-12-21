@@ -27,7 +27,7 @@ import { ONSET } from '../../audio/onset'
 import { ELIAS_WATER } from '../creditSources'
 import { warmSim, warmSlices, type WarmRunner } from '../warm'
 import { KOI_SPEC, KOI_TILES, koiSdf } from './pond/koi'
-import { drawRest } from './mirror-pond-rest'
+import { drawRest, restBuilt, restStep } from './mirror-pond-rest'
 import { caption, frameOf, hourNow, labelLine, mainThread, T, tile, touch } from './pond/shared'
 
 /** The flow grid: FW × FH cells of FK × FK card cells from row FY (the pond's tiles: 144 × 132 cells). */
@@ -44,12 +44,14 @@ const getRaster = () => (rasterCache ??= createTileRaster(KOI_SPEC.card, KOI_TIL
 let building: KoiPondSteps | null = null, splatted = false
 /**
  * The first draw's warm-up (#707), a few ms a task, as pond-koi's (#781): build the scene in slices (`koiPondSteps`, the
- * same pond `createKoiPond` builds in one go), run the world to the loop start (4 steps a slice, at most 6 slices a
- * task), the blue-noise table the water reads, then one splat of each koi so its code runs warm in the first frame.
+ * same pond `createKoiPond` builds in one go), run the world to the board time its first live frame draws at (`at`,
+ * #794; the loop start without it, 4 steps a slice, at most 6 slices a task), the blue-noise table the water reads, one
+ * splat of each koi so its code runs warm in the first frame, then the rest state's hand mask (`restStep`), which the
+ * first draw built in one go: /widget/mirror-pond/'s longest task.
  */
-function preparePond(): WarmRunner | undefined {
-  let sim = pondCache ? warmSim(pondCache.world.sim, 4) : null, koi = 0
-  if (pondCache && !sim && blueNoiseReady() && splatted) return undefined
+function preparePond(_data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined {
+  let sim = pondCache ? warmSim(pondCache.world.sim, 4, at) : null, koi = 0
+  if (pondCache && !sim && blueNoiseReady() && splatted && restBuilt()) return undefined
   return warmSlices(() => {
     if (!pondCache) {
       building ??= koiPondSteps(KOI_SPEC)
@@ -58,13 +60,13 @@ function preparePond(): WarmRunner | undefined {
       building = null
     }
     const pond = pondCache
-    if (sim === null) sim = warmSim(pond.world.sim, 4) ?? undefined
+    if (sim === null) sim = warmSim(pond.world.sim, 4, at) ?? undefined
     if (sim?.step()) return true
     sim = undefined
     if (stepBlueNoise(240)) return true
     if (koi < pond.spec.koi.length && !splatted) { warmKoiTiles(pond, worldAt(pond.world, 0, undefined, true), koi++); return true }
     splatted = true
-    return false
+    return restStep()
   }, 4, 6)
 }
 
