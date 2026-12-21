@@ -96,6 +96,9 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
   report.add(scenario, 'median_delay_ms', rate, waits.length ? waits[Math.floor(waits.length / 2)] : null)
   report.add(scenario, 'inputs_in_long_tasks', rate, ins.length ? inLong : null, 'count')
   report.add(scenario, 'worst_event_ms', rate, ins.length ? Math.max(16, ...ev) : null)
+  // the median interaction (Event Timing reports only those of 16 ms or more: a quicker one counts as 16) (#794)
+  const evs = [...ev.map(v => Math.max(16, v)), ...Array(Math.max(0, ins.length - ev.length)).fill(16)].sort((a, b) => a - b)
+  report.add(scenario, 'median_event_ms', rate, evs.length ? evs[Math.floor(evs.length / 2)] : null)
   report.add(scenario, 'long_tasks', rate, lt.length, 'count')
   report.add(scenario, 'blocking_ms', rate, blocking(lt))
   // what held them up, for the first two runs: each input that waited over 50 ms, and the frame it waited in
@@ -113,7 +116,7 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
  * trace slows the page, so take it in its own dispatch, not in one whose numbers you report. */
 const TRACE = process.env.PERF_TRACE === '1', TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 1
 const CATS = ['-*', 'devtools.timeline', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
-  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler']
+  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler', 'benchmark', 'cc', 'viz', 'gpu']
 const tracing = (rate: number, pair: number) => TRACE && rate > 1 && pair < TRACE_RUNS
 async function traceStart(p: Page) {
   await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
@@ -165,6 +168,19 @@ async function loadTaps(ctx: InputCtx, rate: number, scenario: string, path: str
 const KEYS: (string | number)[] = [...'clock', 700, ...Array(5).fill('Backspace'), 700, ...'ring', 1000]
 
 /** ALL settled, then keys in the search box at a steady 220 ms, with the pauses in `KEYS`. */
+/** `PERF_TRACE_RUNS` > 0: a Chrome trace of the search keys in the first that many runs at 4x (#794); `side` names the file. */
+const KEY_TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 0
+/** The interaction with the longest Event Timing in the window: its key, start, duration, and the frames inside it (#794). */
+function worstNote(scenario: string, rate: number, pair: number, w: Log, from: number, to: number): string | null {
+  const ev = w.ev.filter(e => e[3] && e[1] >= from && e[1] <= to).sort((a, b) => b[2] - a[2])[0]
+  if (!ev) return null
+  const [name, start, dur] = ev, keys = w.at.filter(([, t]) => t >= from && t <= to)
+  const k = keys.findIndex(([, t]) => Math.abs(t - start) < 2)
+  const frames = w.loaf.filter(([s, d]) => s + d > start && s < start + dur).map(f => `[${Math.round(f[0] - start)} ms in] ${frameLine(f, w.marks)}`)
+  const marks = w.marks.filter(([t]) => t >= start && t <= start + dur).map(([t, m]) => `${Math.round(t - start)}:${m}`)
+  return `${scenario} @${rate}× run ${pair}: worst event ${name} #${k} at ${Math.round(start - from)} ms, ${Math.round(dur)} ms; frames: ${frames.join(' | ') || 'none over 50 ms'}; marks: ${marks.join(', ')}`
+}
+
 async function searchKeys(ctx: InputCtx, rate: number) {
   const p = await ctx.phone(rate), report = ctx.report(), scenario = 'all.search.keys'
   try {
@@ -173,6 +189,8 @@ async function searchKeys(ctx: InputCtx, rate: number) {
     await ctx.settle(p, rate)
     await p.js(`(document.querySelector('.browse-field--q input').focus(), 1)`)
     await sleep(500)
+    const traced = rate > 1 && report.pair < KEY_TRACE_RUNS
+    if (traced) await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
     const from = await now(p)
     let next = performance.now()
     for (const k of KEYS) {
@@ -186,7 +204,10 @@ async function searchKeys(ctx: InputCtx, rate: number) {
     await sleep(Math.max(0, next - performance.now()))
     await p.waitFor('__pc.quietFor(500)', 2000 * rate)
     const w = await grab(p), to = await now(p)
+    if (traced) await traceEnd(p, `trace-${ctx.side()}-search-${report.pair}`, { ...w, from, to })
     record(report, scenario, rate, w, from, to)
+    const note = worstNote(scenario, rate, report.pair, w, from, to)
+    if (note) report.notes.push(note)
     const st = await p.js<{ q: string; count: string }>(`({ q: document.querySelector('.browse-field--q input').value, count: document.querySelector('.browse-count')?.textContent ?? '' })`)
     report.flag(scenario, 'typed_ring', rate, st.q === 'ring' && / of /.test(st.count))
     ctx.errorsOf(p)
