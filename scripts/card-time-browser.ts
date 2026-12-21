@@ -8,7 +8,11 @@
  * src/engine/renderer/canvasSplit.ts), and with `--sweep` each `--parts` card gets a sweep of split sizes (dots a fill;
  * slow, so CI leaves it out).
  *
- *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--parts sq-ammann] [--split sq-ammann] [--sweep]
+ * `--gl` cards (default `sq-ammann`, #707 item 14) are also drawn through the WebGL2 dot renderer: its time (with the
+ * dot list it reads, `toDots`) beside the Canvas draw, and its pixels against the Canvas fill and the CPU reference at
+ * each viewport's scale (PNGs in `.snapshots/card-time/`). On a runner WebGL2 is SwiftShader, a software rasterizer.
+ *
+ *   npx tsx scripts/card-time-browser.ts [--boards squares,scenes] [--frames 48] [--warm 6] [--parts sq-ammann] [--split sq-ammann] [--gl sq-ammann] [--sweep]
  * Report → `.snapshots/card-time/report.json`, and a table in the job summary.
  */
 import { execFileSync } from 'node:child_process'
@@ -23,14 +27,14 @@ import { SPLIT_CHUNK } from '../src/engine/renderer/canvasSplit'
 const argv = process.argv.slice(2)
 const opt = (name: string, def: string) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : def }
 const BOARDS = opt('boards', 'squares,scenes').split(','), FRAMES = +opt('frames', '48'), WARM = +opt('warm', '6')
-const SPLIT = new Set(opt('split', 'sq-ammann').split(',').filter(Boolean)), SWEEP = argv.includes('--sweep')
+const SPLIT = new Set(opt('split', 'sq-ammann').split(',').filter(Boolean)), SWEEP = argv.includes('--sweep'), GL = opt('gl', 'sq-ammann').split(',').filter(Boolean)
 const OUT = '.snapshots/card-time'
 mkdirSync(OUT, { recursive: true })
 execFileSync('npx', ['esbuild', 'scripts/lib/squares-page.ts', '--bundle', '--format=iife', '--platform=browser', '--target=es2022', `--outfile=${OUT}/page.js`, '--log-level=warning'], { stdio: 'inherit', shell: true })
 const html = resolve(OUT, 'page.html')
 writeFileSync(html, `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><script>${readFileSync(join(OUT, 'page.js'), 'utf8').replace(/<\/script/gi, '<\\/script')}</script></body></html>`)
 
-interface Time { id: string; scale: number; dots: number; sample: number; sample95: number; draw: number; draw95: number; split?: number; split95?: number }
+interface Time { id: string; scale: number; dots: number; sample: number; sample95: number; draw: number; draw95: number; split?: number; split95?: number; gl?: number; gl95?: number; conv?: number }
 const p = await launch(900, 900, { testHooks: false })
 const rows: (Time & { board: string; viewport: string })[] = []
 try {
@@ -59,6 +63,24 @@ try {
     for (const split of [0, 64, 128, 256, 512, 1024, 2048]) { const r = await p.js<Time>(`SQ.time(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr}, ${split})`, 300_000); sweep.push(`${split || 'one'} ${r.draw} / ${r.draw95}`) }
     console.log(`${id} @${v.id} draw by split size (dots a fill: median / p95 ms): ${sweep.join(', ')}`)
   }
+  // `--gl`: the same frames through WebGL2, and its pixels against the Canvas fill (#707 item 14)
+  const info = await p.js<{ webgl2: boolean; renderer?: string }>('SQ.info()')
+  console.log(`\nWebGL2: ${JSON.stringify(info)}`)
+  if (info.webgl2 && GL.length) {
+    await p.js('SQ.loadGL()')
+    for (const id of GL) for (const v of VIEWPORTS) {
+      const b = boards.find(x => x.items.some(c => c.id === id)), css = Math.round(boardGrid(b?.density ?? 'standard', v).card)
+      const t = await p.js<{ scale: number; conv: number; conv95: number; gl: number; gl95: number; fell: number }>(`SQ.glTime(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr})`, 300_000)
+      const px = await p.js<{ scale: number; px: number; drawn: boolean; glCanvas: Record<string, number>; canvasRef: Record<string, number>; glRef: Record<string, number>; png: Record<string, string> }>(`SQ.glPixels(${JSON.stringify(id)}, [0, 1.3, 4.2], ${t.scale})`, 300_000)
+      for (const [k, url] of Object.entries(px.png)) writeFileSync(join(OUT, `${id}-${v.id}-${k}.png`), Buffer.from(url.split(',')[1], 'base64'))
+      const row = rows.find(r => r.id === id && r.viewport === v.id)
+      if (row) Object.assign(row, { gl: t.gl, gl95: t.gl95, conv: t.conv })
+      const f = (d: Record<string, number>) => `${d.changed} px differ, ${d.over3} by > 3, ${d.over16} by > 16, max ${d.max}, mean ${d.mean}`
+      console.log(`  ${id} @${v.id} ×${t.scale} webgl: toDots ${t.conv} / ${t.conv95}  draw ${t.gl} / ${t.gl95} ms${t.fell ? `, ${t.fell} frames fell back to Canvas` : ''}`)
+      console.log(`    pixels over 3 frames (${px.px} px${px.drawn ? '' : ', GL refused a frame'}): webgl vs canvas ${f(px.glCanvas)}`)
+      console.log(`    against the CPU reference: canvas ${f(px.canvasRef)} | webgl ${f(px.glRef)}`)
+    }
+  }
   // what draws the canvas here: chrome://gpu's feature status (a runner has no GPU: software, or SwiftShader for WebGL)
   await p.cdp('Page.navigate', { url: 'chrome://gpu' })
   const text = `(document.querySelector('info-view')?.shadowRoot?.textContent ?? document.body?.innerText ?? '')`
@@ -68,5 +90,5 @@ try {
   if (p.logs.length) console.log(p.logs.slice(0, 6).join('\n'))
 } finally { await p.close() }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({ frames: FRAMES, warm: WARM, rows }, null, 1))
-const md = ['| board | viewport | card | scale | sample (ms) | draw (ms) | draw p95 (ms) | split fill (ms) | split fill p95 (ms) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows.map(r => `| ${r.board} | ${r.viewport} | \`${r.id}\` | ${r.scale} | ${r.sample} | ${r.draw} | ${r.draw95} | ${r.split ?? ''} | ${r.split95 ?? ''} |`)]
+const md = ['| board | viewport | card | scale | sample (ms) | draw (ms) | draw p95 (ms) | split fill (ms) | split fill p95 (ms) | WebGL2 (ms) | WebGL2 p95 (ms) |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows.map(r => `| ${r.board} | ${r.viewport} | \`${r.id}\` | ${r.scale} | ${r.sample} | ${r.draw} | ${r.draw95} | ${r.split ?? ''} | ${r.split95 ?? ''} | ${r.gl === undefined ? '' : `${r.gl} (+${r.conv} toDots)`} | ${r.gl95 ?? ''} |`)]
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n### Card frame cost in Chrome (#416)\n\n${md.join('\n')}\n`)
