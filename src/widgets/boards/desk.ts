@@ -19,14 +19,16 @@
  * `./desk-worker-stub.ts`.
  */
 import type { Control } from '../../engine/context'
-import type { Field, Layer, Tone } from '../../engine/types'
+import type { CellBounds, Field, Layer, Tone } from '../../engine/types'
 import { pick } from '../../engine/interaction/controls'
+import { stampDirty } from '../../engine/sampler/dirty'
+import { frameMemo } from '../../engine/sampler/repeat'
 import { textOf } from '../../data/text'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { FORM, L2, receiptOf, type Receipt } from './desk-receipt'
 import { HOME, planOf, printAt } from './desk-print'
-import { BODY, NY2, PT, PY, TB, bankLit, bankRest, cellTone, cells, lat, latOrigin, latTone, paint, pins } from './desk-paint'
+import { BODY, CART, HEAD, NY2, PT, PY, TB, latOrigin, liveTarget, makePaintTarget, paint, type PaintTarget } from './desk-paint'
 import { visitKey, visitNow } from './desk-visit'
 import { deskCalc } from './desk-calc'
 import { deskLabel } from './desk-label'
@@ -54,6 +56,7 @@ const S = {
 export function resetDesk() {
   Object.assign(S, { lastT: -Infinity, k0: 0, t0: 0, own: false, live: false, queue: false, wait: false, typed: '', typedSeen: 0, cut: -Infinity, cutFrom: -Infinity, cutAt: -Infinity, held: { print: false, tear: false }, stillKey: '' })
   S.typedOn.clear(); S.drags.clear(); S.taps.clear(); S.forms.clear()
+  lastLiveFullKey = ''; lastBandKey = ''
 }
 /** Receipts a pure draw read (an export draws many frames): kept apart, so the live paper's receipts never change. */
 const peeked = new Map<string, Receipt>()
@@ -161,12 +164,32 @@ export const deskPlaying = () => S.wait || (S.live && S.lastT - S.t0 < planOf(fo
 // ── a frame ───────────────────────────────────────────────────────────────────
 const TONES: Tone[] = ['faint', 'faint', 'mid', 'value', 'active', 'idle']
 const cellIdx = (u: number, v: number) => Math.round(v * (TILE.rows - 1)) * TILE.cols + Math.round(u * (TILE.cols - 1))
-const cellField: Field = (u, v) => cells[cellIdx(u, v)]
-const cellLayer: Layer = { field: cellField, toneOf: (_v, u, v) => TONES[cellTone[cellIdx(u, v)]] }
-const latLayer = (oy: number): Layer => {
-  const rows = Math.floor((TILE.rows - oy) / 2), at = (u: number, v: number) => Math.round(v * (rows - 1)) * L2 + Math.round(u * (L2 - 1))
-  return { field: (u, v) => lat[at(u, v)], lattice: 2, origin: [0, oy], toneOf: (_v, u, v) => TONES[latTone[at(u, v)]] }
+const pureTarget = makePaintTarget()
+const cellLayerFor = (dst: PaintTarget, text: string, dirty?: CellBounds): Layer => {
+  const field: Field = Object.assign((u: number, v: number) => dst.cells[cellIdx(u, v)], {
+    text,
+    cells: { cols: TILE.cols, rows: TILE.rows, data: dst.cells, tones: dst.cellToneIdx },
+  })
+  return { field, toneOf: (_v, u, v) => TONES[dst.cellTone[cellIdx(u, v)]], ...(dirty ? { dirty } : {}) }
 }
+const latLayerFor = (dst: PaintTarget, oy: number, dirty?: CellBounds | null): Layer => {
+  const rows = Math.floor((TILE.rows - oy) / 2), at = (u: number, v: number) => Math.round(v * (rows - 1)) * L2 + Math.round(u * (L2 - 1))
+  const field: Field = (u, v) => dst.lat[at(u, v)]
+  field.cells = { cols: L2, rows, data: dst.lat.subarray(0, L2 * rows), tones: dst.latToneIdx.subarray(0, L2 * rows) }
+  return { field, lattice: 2, origin: [0, oy], toneOf: (_v, u, v) => TONES[dst.latTone[at(u, v)]], ...(dirty !== undefined ? { dirty } : {}) }
+}
+const ON_LINE_DOT = layer(T.dots([[4, 138]], 2.4), 'value')
+const ON_LINE_TXT = layer(T.text('ON LINE', 9, 135), 'idle')
+const PRINT_OUTLINE = rr(PRINT_BTN.x, PRINT_BTN.y, PRINT_BTN.w, PRINT_BTN.h, 3)
+const TEAR_OUTLINE = rr(TEAR_BTN.x, TEAR_BTN.y, TEAR_BTN.w, TEAR_BTN.h, 3)
+const PAPER_OUTLINE = rr(1, PT, 141, BODY - PT - 2, 4)
+const PRINT_BOX_UP = layer(T.dots(PRINT_OUTLINE(0, 2.2), 1), 'mid'), PRINT_BOX_DN = layer(T.dots(PRINT_OUTLINE(0, 2.2), 1), 'idle')
+const TEAR_BOX_UP = layer(T.dots(TEAR_OUTLINE(0, 2.2), 1), 'mid'), TEAR_BOX_DN = layer(T.dots(TEAR_OUTLINE(0, 2.2), 1), 'idle')
+const PRINT_TXT = layer(T.text('PRINT', PRINT_BTN.x + PRINT_BTN.w / 2, 135, { align: 'center' }), 'value')
+const TEAR_TXT = layer(T.text('TEAR', TEAR_BTN.x + TEAR_BTN.w / 2, 135, { align: 'center' }), 'value')
+const HEAD_DIRTY: CellBounds = [0, HEAD.top - 2, TILE.cols - 1, CART.bottom + 1]
+const liveMemo = frameMemo()
+let dirtySeq = 0, lastBandKey = '', lastBandToken = 0, lastLiveFullKey = ''
 
 export function deskLayers(ctx: WidgetContext): Layer[] {
   // a pure draw (#565: describe(), an export, X-ray) draws the paper as it stands and keeps nothing, not even a receipt read
@@ -184,33 +207,44 @@ export function deskLayers(ctx: WidgetContext): Layer[] {
   const r = form(k), st = printAt(r, u), hx = st.head
   const tearing = Math.max(0, ...[...S.drags.values()].map(d => Math.min(1, d.dy / TEAR_DY)))
   const fade = still || !Number.isFinite(S.cutAt) ? 1 : Math.min(1, (t - S.cutAt) / GONE)
-  paint({ k, st, forms: j => (j >= k - 2 && j <= k ? form(j) : undefined), cut: S.cut, cutFrom: S.cutFrom, fade, tearing }, hx)
-  const oy = latOrigin(st.feed)
-  const words = Object.assign(cellField, { text: r.text })
   const clock = still ? 0 : t
-  return [
-    layer(T.text(`NO ${String(k + 1).padStart(4, '0')}`, 143, 0, { align: 'right' }), 'idle'),
-    { ...cellLayer, field: words },
-    latLayer(oy),
-    layer(T.dots(pins.slice(), 2.6), 'value'),
-    // the head's pin bank: a lamp per pin, lit while it strikes
-    layer(T.dots(bankRest.slice(), 1.8), 'faint'),
-    layer(T.dots(bankLit.slice(), 2.2), 'value'),
-    // the front panel: the ON LINE lamp, PRINT and TEAR
-    layer(T.dots([[4, 138]], 2.4), 'value'),
-    layer(T.text('ON LINE', 9, 135), 'idle'),
-    layer(T.dots(rr(PRINT_BTN.x, PRINT_BTN.y, PRINT_BTN.w, PRINT_BTN.h, 3)(0, 2.2), 1), ui(ctx, 'print').pressed ? 'idle' : 'mid'),
-    layer(T.text('PRINT', PRINT_BTN.x + PRINT_BTN.w / 2, 135, { align: 'center' }), 'value'),
-    layer(T.dots(rr(TEAR_BTN.x, TEAR_BTN.y, TEAR_BTN.w, TEAR_BTN.h, 3)(0, 2.2), 1), ui(ctx, 'tear').pressed ? 'idle' : 'mid'),
-    layer(T.text('TEAR', TEAR_BTN.x + TEAR_BTN.w / 2, 135, { align: 'center' }), 'value'),
-    ...(ui(ctx, 'print').focus ? [marching(rr(PRINT_BTN.x, PRINT_BTN.y, PRINT_BTN.w, PRINT_BTN.h, 3), clock, 2)] : []),
-    ...(ui(ctx, 'tear').focus ? [marching(rr(TEAR_BTN.x, TEAR_BTN.y, TEAR_BTN.w, TEAR_BTN.h, 3), clock, 2)] : []),
-    ...(ui(ctx, 'paper').focus ? [marching(rr(1, PT, 141, BODY - PT - 2, 4), clock, 0)] : []),
-  ]
+  const pUi = ui(ctx, 'print'), tUi = ui(ctx, 'tear'), paperUi = ui(ctx, 'paper')
+  const bandKey = `${k}|${st.feed}|${S.cut}|${S.cutFrom}|${fade}|${tearing}|${pUi.pressed ? 1 : 0}|${tUi.pressed ? 1 : 0}|${pUi.focus ? clock : ''}|${tUi.focus ? clock : ''}|${paperUi.focus ? clock : ''}|${r.text}`
+  const fullKey = `${bandKey}|${st.head}|${st.firing ? 1 : 0}|${st.band}|${st.dir}`
+  const build = (dst: PaintTarget, dirty?: CellBounds): Layer[] => {
+    paint({ k, st, forms: j => (j >= k - 2 && j <= k ? form(j) : undefined), cut: S.cut, cutFrom: S.cutFrom, fade, tearing }, hx, dst)
+    const oy = latOrigin(st.feed)
+    const noDirty = dirty ? { dirty: null } : {}
+    return [
+      { ...layer(T.text(`NO ${String(k + 1).padStart(4, '0')}`, 143, 0, { align: 'right' }), 'idle'), ...noDirty },
+      cellLayerFor(dst, r.text, dirty),
+      latLayerFor(dst, oy, dirty),
+      { ...layer(T.dots(dst.pins.slice(), 2.6), 'value'), ...(dirty ? { dirty } : {}) },
+      // the head's pin bank: a lamp per pin, lit while it strikes
+      { ...layer(T.dots(dst.bankRest.slice(), 1.8), 'faint'), ...(dirty ? { dirty } : {}) },
+      { ...layer(T.dots(dst.bankLit.slice(), 2.2), 'value'), ...(dirty ? { dirty } : {}) },
+      // the front panel: the ON LINE lamp, PRINT and TEAR
+      { ...ON_LINE_DOT, ...noDirty },
+      { ...ON_LINE_TXT, ...noDirty },
+      { ...(pUi.pressed ? PRINT_BOX_DN : PRINT_BOX_UP), ...noDirty },
+      { ...PRINT_TXT, ...noDirty },
+      { ...(tUi.pressed ? TEAR_BOX_DN : TEAR_BOX_UP), ...noDirty },
+      { ...TEAR_TXT, ...noDirty },
+      ...(pUi.focus ? [marching(PRINT_OUTLINE, clock, 2)] : []),
+      ...(tUi.focus ? [marching(TEAR_OUTLINE, clock, 2)] : []),
+      ...(paperUi.focus ? [marching(PAPER_OUTLINE, clock, 0)] : []),
+    ]
+  }
+  if (!live) return build(pureTarget)
+  if (fullKey === lastLiveFullKey) return liveMemo(fullKey, () => build(liveTarget))
+  const canDirty = bandKey === lastBandKey && !pUi.focus && !tUi.focus && !paperUi.focus
+  const fromTok = lastBandToken, toTok = ++dirtySeq
+  lastBandKey = bandKey; lastBandToken = toTok; lastLiveFullKey = fullKey
+  return liveMemo(fullKey, () => stampDirty(build(liveTarget, canDirty ? HEAD_DIRTY : undefined), canDirty ? fromTok : -1, toTok))
 }
 
 export const deskPrinter: WidgetPreset = {
-  id: ID, name: 'Printer', label: 'PRINTER', group: 'composite', chrome: 'dots', grid: TILE, animated: true,
+  id: ID, name: 'Printer', label: 'PRINTER', group: 'composite', chrome: 'dots', grid: TILE, animated: true, mainThread: true,
   style: tileStyle,
   defaults: { paper: 0, print: 0, tear: 0, words: 0 },
   controls: deskControls,

@@ -97,9 +97,9 @@ export function renderCanvasBuffer(ctx: Ctx, buf: DotBuffer, makePath: MakePath 
  * own, so other frames may draw between slices; `buf` must stay as it is until the fill. A frame that would split its
  * fills (`splits`) draws through `renderCanvasBuffer` instead.
  */
-export function renderBufferSteps(buf: DotBuffer, makePath: MakePath = newPath): { trace: (n: number) => boolean; fill: (ctx: Ctx) => number } {
+export function renderBufferSteps(buf: DotBuffer, makePath: MakePath = newPath): { trace: (n: number) => boolean; fill: (ctx: Ctx) => number; fillCount: () => number; fillNext: (ctx: Ctx) => boolean } {
   const keys: number[] = [], paths: (PathSink & Path2D)[] = [], slotOf = new Map<number, number>()
-  let i = 0
+  let i = 0, fi = 0
   return {
     trace(n) {
       const { r, opacity, tone } = buf, end = Math.min(buf.n, i + Math.max(1, n))
@@ -114,6 +114,16 @@ export function renderBufferSteps(buf: DotBuffer, makePath: MakePath = newPath):
       }
       fb = fExt = fHalf = undefined
       return i < buf.n
+    },
+    fillCount: () => keys.length,
+    fillNext(ctx) {
+      if (fi >= keys.length) { ctx.globalAlpha = 1; return false }
+      const s = fi++
+      ctx.globalAlpha = (keys[s] % (STEPS + 1)) / STEPS
+      ctx.fillStyle = buf.palette[Math.floor(keys[s] / (STEPS + 1))]
+      ctx.fill(paths[s])
+      if (fi >= keys.length) { ctx.globalAlpha = 1; return false }
+      return true
     },
     fill(ctx) {
       for (let s = 0; s < keys.length; s++) {

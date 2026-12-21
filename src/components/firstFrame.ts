@@ -78,14 +78,35 @@ export function bandFirstFrame(o: { local: boolean; transient: string | undefine
   return !o.local && !o.transient && !o.remounted && dots() > BAND_FIRST_DOTS
 }
 
-/** A banded frame: its dots, and its traced fills (null: a frame that splits its fills draws through `renderCanvasBuffer`). */
-export interface BandFrame { buf: DotBuffer; fill: ((ctx: CanvasRenderingContext2D) => number) | null; steps: number }
+/** Backing-store dimensions for offscreen rasterization during a banded first frame. */
+export interface BandSurface { bw: number; bh: number; scale: number }
+/** Pre-rasterized offscreen canvas ready to blit once in `fillBand` if the surface size still matches. */
+export interface BandStage extends BandSurface { canvas: OffscreenCanvas | HTMLCanvasElement }
+/** A banded frame: its dots, its traced fills (null: a frame that splits its fills draws through `renderCanvasBuffer`), and an optional pre-rasterized stage. */
+export interface BandFrame { buf: DotBuffer; fill: ((ctx: CanvasRenderingContext2D) => number) | null; stage?: BandStage | null; steps: number }
 
-/** The steps of one banded frame: row bands of the sample, then slices of its trace. `step()` is true while steps remain. */
-export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number): { step: () => boolean; frame: BandFrame } {
+function makeStage(bw: number, bh: number, scale: number): { canvas: OffscreenCanvas | HTMLCanvasElement; ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D } | null {
+  if (!(bw > 0) || !(bh > 0)) return null
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const canvas = new OffscreenCanvas(bw, bh), ctx = canvas.getContext('2d')
+    if (ctx) { ctx.setTransform(scale, 0, 0, scale, 0, 0); return { canvas, ctx } }
+  }
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas')
+    canvas.width = bw; canvas.height = bh
+    const ctx = canvas.getContext('2d')
+    if (ctx) { ctx.setTransform(scale, 0, 0, scale, 0, 0); return { canvas, ctx } }
+  }
+  return null
+}
+
+/** The steps of one banded frame: row bands of the sample, slices of its trace, then optional sliced fills onto a staging canvas. `step()` is true while steps remain. */
+export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number): { step: () => boolean; frame: BandFrame; raster: (getSize: () => BandSurface) => void } {
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
-  const frame: BandFrame = { buf, fill: null, steps: 0 }
-  let trace: ReturnType<typeof renderBufferSteps> | null = null, sampled = false
+  const frame: BandFrame = { buf, fill: null, stage: null, steps: 0 }
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, sampled = false, traced = false
+  let getSize: (() => BandSurface) | null = null
+  let stage: { canvas: OffscreenCanvas | HTMLCanvasElement; ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D; bw: number; bh: number; scale: number } | null = null
   const step = () => {
     frame.steps++
     if (!sampled) {
@@ -95,12 +116,29 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
       trace = renderBufferSteps(buf); frame.fill = trace.fill
       return true
     }
-    return trace!.trace(TRACE_DOTS)
+    if (!traced) {
+      if (trace!.trace(TRACE_DOTS)) return true
+      traced = true
+      if (!getSize || trace!.fillCount() < 1) return false
+      const sz = getSize(), s = makeStage(sz.bw, sz.bh, sz.scale)
+      if (!s) return false
+      stage = { ...s, ...sz }
+      return true
+    }
+    if (stage) {
+      const cur = getSize!()
+      if (cur.bw !== stage.bw || cur.bh !== stage.bh || cur.scale !== stage.scale) { stage = null; frame.stage = null; return false }
+      if (trace!.fillNext(stage.ctx as CanvasRenderingContext2D)) return true
+      frame.stage = { canvas: stage.canvas, bw: stage.bw, bh: stage.bh, scale: stage.scale }
+      stage = null
+    }
+    return false
   }
-  return { step, frame }
+  return { step, frame, raster: fn => { getSize = fn } }
 }
 
 /** Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel. */
-export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void): () => void {
+export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void, getSize?: () => BandSurface): () => void {
+  if (getSize) steps.raster(getSize)
   return warmSlices(steps.step, BAND_MS)(() => done(steps.frame))
 }

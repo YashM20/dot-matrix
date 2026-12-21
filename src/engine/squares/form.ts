@@ -73,47 +73,47 @@ export type FormSink = OutlineSink & { bezierCurveTo(ax: number, ay: number, bx:
 const C = Math.SQRT1_2
 /** A reusable sink that turns everything by π/4 about (x, y) (y down: clockwise on screen); a rect becomes a 4-point polygon. */
 class Turned implements FormSink {
-  p!: FormSink; x = 0; y = 0
-  set(p: FormSink, x: number, y: number) { this.p = p; this.x = x; this.y = y; return this }
+  p!: FormSink; x = 0; y = 0; close = true
+  set(p: FormSink, x: number, y: number, close = true) { this.p = p; this.x = x; this.y = y; this.close = close; return this }
   private tx(px: number, py: number) { return this.x + C * (px - this.x - (py - this.y)) }
   private ty(px: number, py: number) { return this.y + C * (px - this.x + (py - this.y)) }
   moveTo(x: number, y: number) { this.p.moveTo(this.tx(x, y), this.ty(x, y)) }
   lineTo(x: number, y: number) { this.p.lineTo(this.tx(x, y), this.ty(x, y)) }
   arc(cx: number, cy: number, r: number, a0: number, a1: number, ccw: boolean, ex: number, ey: number) { this.p.arc(this.tx(cx, cy), this.ty(cx, cy), r, a0 + QUARTER, a1 + QUARTER, ccw, this.tx(ex, ey), this.ty(ex, ey)) }
   bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number) { this.p.bezierCurveTo(this.tx(ax, ay), this.ty(ax, ay), this.tx(bx, by), this.ty(bx, by), this.tx(x, y), this.ty(x, y)) }
-  rect(x: number, y: number, w: number, h: number) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); this.closePath() }
+  rect(x: number, y: number, w: number, h: number) { this.moveTo(x, y); this.lineTo(x + w, y); this.lineTo(x + w, y + h); this.lineTo(x, y + h); if (this.close) this.closePath() }
   closePath() { this.p.closePath() }
 }
 const turnedSink = new Turned()
 /** A full circle as two half arcs (an SVG arc can't start and end at one point); counter-clockwise for a hole. */
-function circle(p: OutlineSink, x: number, y: number, r: number, ccw: boolean): void {
+function circle(p: OutlineSink, x: number, y: number, r: number, ccw: boolean, close = true): void {
   const s = ccw ? -1 : 1
   p.moveTo(x + r, y)
   p.arc(x, y, r, 0, s * Math.PI, ccw, x - r, y)
   p.arc(x, y, r, s * Math.PI, s * 2 * Math.PI, ccw, x + r, y)
-  p.closePath()
+  if (close) p.closePath()
 }
 /** The X of a cross-stitch: two diagonal bars (|y − x| ≤ t, |y + x| ≤ t) clipped to the box of half side s, clockwise. */
-function stitch(p: OutlineSink, x: number, y: number, s: number): void {
+function stitch(p: OutlineSink, x: number, y: number, s: number, close = true): void {
   const t = STITCH_ARM * s, a = s - t
   p.moveTo(x - s, y - s); p.lineTo(x - a, y - s); p.lineTo(x, y - t); p.lineTo(x + a, y - s)
   p.lineTo(x + s, y - s); p.lineTo(x + s, y - a); p.lineTo(x + t, y); p.lineTo(x + s, y + a)
   p.lineTo(x + s, y + s); p.lineTo(x + a, y + s); p.lineTo(x, y + t); p.lineTo(x - a, y + s)
   p.lineTo(x - s, y + s); p.lineTo(x - s, y + a); p.lineTo(x - t, y); p.lineTo(x - s, y - a)
-  p.closePath()
+  if (close) p.closePath()
 }
 /**
  * Append a form dot (centre x, y, half side s, exponent n; `rot45`; motif code) as clockwise sub-paths, holes
- * counter-clockwise. A circle (n ≤ 2) turns only its stitch.
+ * counter-clockwise. A circle (n ≤ 2) turns only its stitch. `close: false` leaves sub-paths open for Canvas `fill`.
  */
-export function formOutline(p: FormSink, x: number, y: number, s: number, n: number, rot45: boolean, motif: number): void {
-  const q: FormSink = rot45 && (n > 2 || motif === STITCH) ? turnedSink.set(p, x, y) : p
-  if (motif === STITCH) { stitch(q, x, y, s); return }
-  if (n <= 2) circle(p, x, y, s, false)
+export function formOutline(p: FormSink, x: number, y: number, s: number, n: number, rot45: boolean, motif: number, close = true): void {
+  const q: FormSink = rot45 && (n > 2 || motif === STITCH) ? turnedSink.set(p, x, y, close) : p
+  if (motif === STITCH) { stitch(q, x, y, s, close); return }
+  if (n <= 2) circle(p, x, y, s, false, close)
   // a square (n = ∞) comes back closed: a rect, or a turned rect's polygon
-  else if (!rectOutline(q, x, y, s, s, n)) p.closePath()
-  if (motif === BEAD) circle(p, x, y, BEAD_HOLE * s, true)
-  else if (motif === STUD) { circle(p, x, y, (STUD_RING + STUD_HALF) * s, true); circle(p, x, y, (STUD_RING - STUD_HALF) * s, false) }
+  else if (!rectOutline(q, x, y, s, s, n) && close) p.closePath()
+  if (motif === BEAD) circle(p, x, y, BEAD_HOLE * s, true, close)
+  else if (motif === STUD) { circle(p, x, y, (STUD_RING + STUD_HALF) * s, true, close); circle(p, x, y, (STUD_RING - STUD_HALF) * s, false, close) }
 }
 /** Is (px, py) inside the form dot of `formOutline`? The CPU reference for every renderer. */
 export function insideForm(px: number, py: number, cx: number, cy: number, s: number, n: number, rot45: boolean, motif: number): boolean {
