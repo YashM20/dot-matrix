@@ -324,6 +324,8 @@ export const groups: Group[] = [
   { name: 'first-frame', ms: 25000, run: async a => (await import('./first-frame')).firstFrameChecks(a) },
   // React Compiler coverage: DotCanvas and its hooks compile with no skip or bail-out, per-render reads stay out of memo slots
   { name: 'compiler', ms: 3000, run: async a => (await import('./compiler')).compilerChecks(a) },
+  // camera cards' live frames: one layers function until the camera is live, mirror-shadow camera-off in the worker (#794)
+  { name: 'camera-feed', ms: 1500, run: async a => (await import('./camera-feed')).cameraFeedChecks(a) },
   // workshop first-draw: sliced AO, fracture, Reiter, DLA and koi bakes ≡ one-shot; warmed workshop and koi cards match goldens (#781)
   { name: 'workshop-first-draw', ms: 3000, run: async a => (await import('./workshop-first-draw')).workshopFirstDrawChecks(a) },
   // verify group selection (#561): a card change runs its groups and skips unrelated ones, package.json runs all
