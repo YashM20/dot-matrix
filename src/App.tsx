@@ -27,7 +27,7 @@ import { SkipLink } from './site/SkipLink'
 import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
 import { startTrending } from './site/trending'
-import { cardTransition } from './site/viewTransition'
+import { blurLeaving, cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
@@ -325,6 +325,7 @@ export default function App() {
     for (const k of BROWSE_PARAMS) q.delete(k)
     push(widgetPath(slug) + (q.size ? `?${q}` : ''), origin)
     toTop()
+    blurLeaving() // the tapped OPEN leaves in this commit: blurred first, it forces no layout there (#794)
     setWidget({ key: slug, scope: '', via: 'path' })
   }
   const openFromAll = (slug: string) => openWidget(slug, { from: 'all', hops: 1 })
@@ -382,7 +383,8 @@ export default function App() {
   const at = `${place}|${all ? '*' : category ? `@${category}` : board}`
   // the built page's static head (./site/static-head.ts) leaves once the place is not the one it was built for
   useLayoutEffect(() => { dropHead(widget ? '' : at) }, [widget, at])
-  const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
+  // the card page covers the place: the place behind it swaps at once (#794)
+  const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS, !!widget)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
   if (widget) return <div className="shell shell--widget">
