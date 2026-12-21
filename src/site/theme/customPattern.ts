@@ -17,6 +17,7 @@ export const CUSTOM_MEDIA = String.raw`@media \(prefers-contrast: more\)\{`
 export const CUSTOM_WHERE = String.raw`:where\(\[data-contrast="more"\], \[data-contrast="more"\] \*\)`
 /** The longest stored CSS considered (today's is ~1.9 kB). */
 export const CUSTOM_CSS_MAX = 8192
-const pattern = new RegExp(`^(${CUSTOM_RULE}|${CUSTOM_MEDIA}${CUSTOM_RULE}\\}|${CUSTOM_WHERE}${CUSTOM_RULE})+$`)
+let pattern: RegExp | undefined
 /** True when `css` may be painted as the custom theme (the boot script runs the same test). */
-export const isCustomCss = (css: unknown): css is string => typeof css === 'string' && css.length <= CUSTOM_CSS_MAX && pattern.test(css)
+export const isCustomCss = (css: unknown): css is string => typeof css === 'string' && css.length <= CUSTOM_CSS_MAX
+  && (pattern ??= new RegExp(`^(${CUSTOM_RULE}|${CUSTOM_MEDIA}${CUSTOM_RULE}\\}|${CUSTOM_WHERE}${CUSTOM_RULE})+$`)).test(css)

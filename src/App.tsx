@@ -1,26 +1,24 @@
 import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
 import { BoardView } from './components/BoardView'
-import { VIEW_EXIT_MS, startBoard } from './components/boardChunk'
+import { VIEW_EXIT_MS } from './components/boardChunk'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker } from './components/BoardPicker'
 import { BrowseView } from './components/browse/BrowseView'
 import { WidgetPageView } from './components/widget/WidgetPageView'
-import { startBrowse } from './components/browse/chunk'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
 import { scheduleIdle, warmComponent } from './hooks/warmComponent'
-import { prefetchBoard } from './widgets/manifest'
 import { categoryById } from './widgets/categories'
-import { prefetchBoardPage, prefetchBoardView, prefetchCardPage, watchCards } from './site/prefetch'
+import { prefetchBoardPage, prefetchBoardView, watchCards } from './site/prefetch'
 import { prefetching } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
-import { holdSettle, onSettled } from './site/settle'
+import { onSettled } from './site/settle'
 import { ABOUT_PATH, boardPath, syncUrl } from './site/paths'
 import { dropMeta, showMeta } from './site/show-meta'
 import { flag } from './site/flags'
-import { replace } from './site/safe-url'
+import { clearRetired, readBootView, retiredLookup, urlView } from './site/boot'
 import { entryOrigin, keepScroll, nextOrigin, push, toTop, type Origin } from './site/history'
 import { BROWSE_PARAMS } from './site/browse'
 import { useFlag } from './site/useFlag'
@@ -32,12 +30,6 @@ import { startTrending } from './site/trending'
 import { cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
-// every cold page draws cards, so the card and its row ride with the entry although only lazy views use them: left to the
-// bundler they became some 20 small chunks that home, a board and a card page all fetched at once anyway (#785)
-import './components/DotWidget'
-import './components/CardRow'
-import './components/DotName'
-import './hooks/useMinuteTick'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
 import './site/app/chrome.css'
@@ -189,24 +181,6 @@ function CommandLayer(props: CommandLayerProps) {
   }, [ready, loaded])
   return ready && loaded ? <LoadBoundary fallback={null}><CommandLayerPanel {...props} /><ReplayKey ev={pending} /></LoadBoundary> : null
 }
-// Deep links (all resolved in src/site/views.ts): `/<board>/` or ?board=<id> opens a board, ?make=<mode> a MAKE
-// mode (?make=code&p=<encoded> a shared Field IR program), /about/ the about page, /widget/<slug|uid>/ (or /<uid>,
-// or the old ?card=<id>) one card on its own page; every old ?tab= still opens the view it became.
-// MAKE behind its flag (src/site/flags.ts): off, a MAKE URL opens the board it names (the home board for `?make`)
-const urlView = (mode?: Mode) => { const v = viewFromUrl(location.search, location.pathname, mode); return v.view === 'MAKE' && !flag('make') ? { ...v, view: 'EXPLORE' as const } : v }
-// a prebuilt widget page names its board (postbuild's dot480:widget meta): fetch that chunk alongside the page's
-// and hold the idle-time chunks until the card page has drawn (#617), so they don't race the card for a slow phone's link
-// A card address no built page answers for (`?card=`): a retired card's link opens the board it lived on. The list loads
-// only here, beside the card page's chunk, and `retired` says whether to wait for it (#785)
-let retired: Promise<typeof import('./widgets/removed') | null> | undefined
-{ const v = urlView(), hint = document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.board
-  if (v.widget) {
-    if (hint) { prefetchBoard(hint); holdSettle() } else { retired = import('./widgets/removed').catch(() => null); void prefetchCardPage() }
-  } else if (v.view === 'EXPLORE') {
-    // ALL's chunk starts with the page on `/`, beside the entry, so the grid renders as soon as it lands (#650), and a
-    // board's page starts the board view, the board and its parts (#785); the view shows a chunk that fails
-    if (v.all) startBrowse(); else if (!v.category) startBoard(v.board).catch(() => {})
-  } }
 /** One line of intent above the boards (docs/UX-PLAN.md §5.1): dismissible, and it stays dismissed. */
 function IntroLine() {
   'use no memo'
@@ -261,27 +235,19 @@ function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onP
     </Suspense>
   </LoadBoundary>
 }
-// ?tab=essay, /privacy, /terms: those are their own pages (the essay is a post on the blog, blog.html; privacy.html and
-// terms.html; each a separate Vite entry);
-// the visit's theme params (?theme= / ?scheme= / ?accent=) go along, the pages' boot script reads them too
-const handoff = urlView()
-if (handoff.essay || handoff.legal) {
-  const keep = location.search.match(/\b(theme|scheme|accent)=[^&]*/g)
-  replace(`${handoff.legal ? `/${handoff.legal}.html` : '/blog/dot-matrix-essay/'}${keep ? `?${keep.join('&')}` : ''}${location.hash}`)
-}
-
 export default function App() {
-  const [view, setView] = useState<View>(() => urlView().view)
-  const [mode, setMode] = useState<Mode>(() => urlView().mode)
-  const [board, setBoard] = useState(() => urlView().board)
+  const [start] = useState(readBootView)
+  const [view, setView] = useState<View>(start.view)
+  const [mode, setMode] = useState<Mode>(start.mode)
+  const [board, setBoard] = useState(start.board)
   // EXPLORE's ALL (every card, on `/`), a category's page (#724), or the board above
-  const [all, setAll] = useState(() => urlView().all)
-  const [category, setCategory] = useState<string | undefined>(() => urlView().category)
-  const [widget, setWidget] = useState<WidgetRoute | undefined>(() => urlView().widget)
+  const [all, setAll] = useState(start.all)
+  const [category, setCategory] = useState<string | undefined>(start.category)
+  const [widget, setWidget] = useState<WidgetRoute | undefined>(start.widget)
   const [boards, setBoards] = useState(false) // the phone board sheet
-  const [asking, setAsking] = useState(!!retired)
-  useEffect(() => { void retired?.then(m => {
-    retired = undefined
+  const [asking, setAsking] = useState(() => !!retiredLookup())
+  useEffect(() => { void retiredLookup()?.then(m => {
+    clearRetired()
     const v = viewFromUrl(location.search, location.pathname, undefined, m?.removedCardBoard)
     if (!v.widget) { setBoard(v.board); setAll(v.all); setWidget(undefined) }
     setAsking(false)

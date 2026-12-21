@@ -19,35 +19,55 @@ const store = (): Storage | null => { try { return typeof window === 'undefined'
 const stored = (): boolean | null => {
   try { const v = store()?.getItem(KEY); return v === 'on' ? true : v === 'off' ? false : null } catch { return null }
 }
-let override: boolean | null = stored()
+let override: boolean | null | undefined
+const getOverride = (): boolean | null => (override === undefined ? (override = stored()) : override)
 const listeners = new Set<() => void>()
 type Win = Pick<Window, 'matchMedia'>
-const mql = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(QUERY) : null
+let mql: MediaQueryList | null | undefined
+const getMql = (): MediaQueryList | null => {
+  if (mql !== undefined) return mql
+  mql = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(QUERY) : null
+  if (typeof mql?.addEventListener === 'function') mql.addEventListener('change', changed)
+  return mql
+}
 
 export const reducedMotion = (win?: Win | null): boolean => {
-  if (override !== null) return override
-  if (win === undefined) return !!mql?.matches
+  const o = getOverride()
+  if (o !== null) return o
+  if (win === undefined) return !!getMql()?.matches
   try { return !!win?.matchMedia?.(QUERY).matches } catch { return false }
 }
 export const scrollBehavior = (): ScrollBehavior => (reducedMotion() ? 'auto' : 'smooth')
-export const motionSetting = (): MotionSetting => (override === null ? 'system' : override ? 'on' : 'off')
+export const motionSetting = (): MotionSetting => { const o = getOverride(); return o === null ? 'system' : o ? 'on' : 'off' }
 
 /** Hear the answer change (the setting or the OS query). Returns the unsubscribe. */
 export function onMotionChange(cb: () => void): () => void {
+  getMql()
   listeners.add(cb)
   return () => { listeners.delete(cb) }
 }
 
+function syncAttr() {
+  if (typeof document === 'undefined') return
+  const want = reducedMotion() ? 'reduce' : 'full'
+  if (document.documentElement.dataset.motion !== want) document.documentElement.dataset.motion = want
+}
+
 function changed() {
-  if (typeof document !== 'undefined') document.documentElement.dataset.motion = reducedMotion() ? 'reduce' : 'full'
+  syncAttr()
   for (const l of [...listeners]) l()
 }
 
 export function setReducedMotion(s: MotionSetting) {
   override = s === 'system' ? null : s === 'on'
   try { if (s === 'system') store()?.removeItem(KEY); else store()?.setItem(KEY, s) } catch { /* storage blocked: this page only */ }
+  getMql()
   changed()
 }
 
-if (typeof mql?.addEventListener === 'function') mql.addEventListener('change', changed)
-changed()
+// a saved override beats the OS before first paint; with no override CSS's @media fallback already matches the OS, so
+// writing data-motion waits a task and avoids dirtying <html> styles during module evaluation (#794)
+if (typeof document !== 'undefined') {
+  if (getOverride() !== null) syncAttr()
+  else setTimeout(() => { getMql(); syncAttr() }, 0)
+}

@@ -76,10 +76,10 @@ export function settleChecks(assert: Assert) {
   const theme = readFileSync('src/site/theme/theme.ts', 'utf8'), skins = readFileSync('src/components/skins/store.ts', 'utf8')
   assert('settle: the theme and DISPLAY stores read storage again when a prerender is shown', /onActivate\(\(\) => \{[\s\S]{0,120}resolvePrefs\(location\.search, readStored\(\)\)/.test(theme) && /onActivate\(\(\) => \{\s*const next = initialSkin\(\)/.test(skins))
 
-  const app = readFileSync('src/App.tsx', 'utf8'), page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
+  const app = readFileSync('src/App.tsx', 'utf8'), boot = readFileSync('src/site/boot.ts', 'utf8'), main = readFileSync('src/main.tsx', 'utf8'), page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
   const idle = /const useIdle = \(\) => \{[\s\S]*?\n\}/.exec(app)?.[0] ?? ''
   assert('settle: App\'s idle hook waits for the page to settle', /onSettled\(/.test(idle))
-  assert('settle: App holds a cold card page', /prefetchBoard\(hint\); holdSettle\(\)/.test(app))
+  assert('settle: App holds a cold card page', /prefetchBoard\(hint\); holdSettle\(\)/.test(boot) && /\bbootApp\(\)/.test(main))
   const rail = readFileSync('src/components/widget/CardRail.tsx', 'utf8')
   assert('settle: the card page settles once its panel draws (#794), or at once when missing or failed', /useEffect\(\(\) => \{ if \(ended\) settle\(\) \}, \[ended\]\)/.test(page) && /useEffect\(\(\) => \{ settle\(\) \}, \[\]\)/.test(rail))
 }
