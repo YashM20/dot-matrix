@@ -4,8 +4,9 @@
  *
  * The bundler splits modules by who imports them, and these have two sets of importers: the layer itself
  * (`InteractiveCanvas` and what only it imports), and the control math in `engine/interaction/controls.ts`, which boards,
- * the editor, describe() and the hand tracker import too. So `controls.ts` is the one door to `controlValueText` and
- * `HAND_POINTER_ID`, and those land in its chunk. A chunk group in vite.config.ts made one chunk, but it also stopped
+ * the editor, describe() and the hand tracker use too. So `controlValueText` and `HAND_POINTER_ID` are defined in
+ * `controls.ts` (their old modules re-export them): a re-export alone doesn't do it, since the bundler links a user
+ * straight to the module that holds the code. A chunk group in vite.config.ts made one chunk, but it also stopped
  * rolldown merging the shared first-load chunks: first load went from 10 files to 20 and grew 3.4 kB.
  */
 export const INPUT_LAYER_MODULES = [
