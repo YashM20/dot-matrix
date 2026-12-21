@@ -9,7 +9,7 @@
  * board's chunk once (the main thread drew that first frame itself; later frames keep the last one on screen until
  * the reply lands); a card whose board is unknown or fails to load gets an error reply and samples on the main thread.
  */
-import { handleSample, type DropCameraRequest, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest, type StaticRevealCache } from './protocol'
+import { handleSample, type DropCameraRequest, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest, type StaticRevealCache, type WarmReply, type WarmRequest } from './protocol'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
 import { splitFrom } from '../site/split'
 import { dotBufferOver } from '../engine/buffer/dotBuffer'
@@ -42,8 +42,14 @@ let editor: Promise<typeof import('./editorFrames')> | undefined
 let camMod: typeof import('./cameraFrames') | undefined
 let camLoading: Promise<typeof import('./cameraFrames') | undefined> | undefined
 
-scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest | DropCameraRequest>) => {
+scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest | DropCameraRequest | WarmRequest>) => {
   const req = e.data
+  if (req.kind === 'warm') {
+    const reply = () => scope.postMessage({ kind: 'warm', preset: req.preset } satisfies WarmReply)
+    if (registeredPreset(req.preset)) { reply(); return }
+    void loadPresetBoard(req.preset).then(reply)
+    return
+  }
   if (req.kind === 'dropCamera') { camMod?.dropCameraSession(req.session); void camLoading?.then(m => m?.dropCameraSession(req.session)); return }
   if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); staticCache.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
   if (req.kind === 'editor') { void editorFrame(req); return }

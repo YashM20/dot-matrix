@@ -69,6 +69,10 @@ export interface EditorFrameRequest {
   o: { timeline?: boolean; t: number; state?: string; pointer?: { x: number; y: number; down: boolean }; now?: number }
   px: { w: number; h: number }
 }
+/** Pre-load the board chunk behind `preset` in the worker so its first frame doesn't wait on module fetch (#794). */
+export interface WarmRequest { kind: 'warm'; preset: string }
+/** Reply to a `WarmRequest` once the board chunk is loaded (not routed to per-card handlers). */
+export interface WarmReply { kind: 'warm'; preset: string }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
 /** A camera capture stopped: free its worker-side luma, silhouette and halftone stream state. */

@@ -1,8 +1,10 @@
 /**
  * Grid card first-draw and static entrance regression checks (#794):
- *  - Every registered static card (light and heavy, no dot-count bar) takes its 420 ms entrance frames and its
- *    settled `p = 1` frame from the sample worker (`usesWorkerEnter`, `useStaticFrames.ts`), so the main thread
- *    never redraws dots at 30 fps or redraws the settled canvas twice.
+ *  - Dense static cards (above `WORKER_ENTER_DOTS`) start the sample worker for their 420 ms entrance and `p = 1`
+ *    settled frame, and any registered static card on a page already running the worker reuses it; light static
+ *    pages like /components/ stay below `WORKER_ENTER_DOTS` and never fetch the 26 kB worker chunk.
+ *  - While a cold worker boots on the first dense card, the main thread races a banded sample (`needMainSample`)
+ *    and draws low-p preview frames (`<= PREVIEW_MAX_DOTS`, capped by `PREVIEW_MAX_MS`) until the worker replies.
  *  - The worker caches each static card's sampled `DotBuffer` once per entrance (`StaticRevealCache`), serves
  *    subsequent reveal frames from that cached buffer bit-identically (plain and squares `ext` frames), refreshes
  *    on data/theme change, never caches animated cards, and evicts on `p = 1`.
@@ -20,7 +22,7 @@ import { installSquares } from '../../src/engine/squares'
 import { deerflowMosaic, dot480 } from '../../src/engine/theme/tokens'
 import type { DotInstance } from '../../src/engine/types'
 import { estimateDots } from '../../src/components/firstFrame'
-import { BAND_STATIC_DOTS, SYNC_CELLS, deferStaticSample, usesWorkerEnter } from '../../src/components/staticFrame'
+import { BAND_STATIC_DOTS, PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, SYNC_CELLS, WORKER_ENTER_DOTS, deferStaticSample, needMainSample, usesWorkerEnter } from '../../src/components/staticFrame'
 import { withChrome } from '../../src/widgets/chrome'
 import { registerPresets } from '../../src/widgets/registry'
 import { handleSample, type SampleReply, type StaticRevealCache } from '../../src/workers/protocol'
@@ -49,17 +51,20 @@ const replyDots = (reply: Extract<SampleReply, { kind: 'frame' }>) => {
 
 export async function staticEntranceChecks(assert: Assert) {
   installSquares()
-  const [{ mosaicBoard }, { squaresBoard }, { cinemaBoard }, { gpuStarfield }] = await Promise.all([
+  const [{ mosaicBoard }, { componentsBoard }, { squaresBoard }, { cinemaBoard }, { gpuStarfield }] = await Promise.all([
     import('../../src/widgets/boards/mosaic'),
+    import('../../src/widgets/boards/components'),
     import('../../src/widgets/boards/squares'),
     import('../../src/widgets/boards/cinema'),
     import('../../src/widgets/boards/gpu'),
   ])
 
-  // 1) Worker entrance rule: all registered static cards (light and heavy), gated only by surface / worker availability
+  // 1) Worker entrance rule: dense static cards start the worker, pages already running it reuse it, light pages stay off it
   {
-    const base = { ready: true, live: false, transient: 'enter', webgl: false, svg: false, workerPreset: true, workerOk: true, failed: false }
+    const base = { ready: true, live: false, transient: 'enter', webgl: false, svg: false, workerPreset: true, workerOk: true, workerActive: false, dense: true, failed: false }
     const ok = usesWorkerEnter(base)
+      && usesWorkerEnter({ ...base, dense: false, workerActive: true })
+      && !usesWorkerEnter({ ...base, dense: false, workerActive: false })
       && !usesWorkerEnter({ ...base, ready: false })
       && !usesWorkerEnter({ ...base, live: true })
       && !usesWorkerEnter({ ...base, transient: 'change' })
@@ -69,14 +74,38 @@ export async function staticEntranceChecks(assert: Assert) {
       && !usesWorkerEnter({ ...base, workerPreset: false })
       && !usesWorkerEnter({ ...base, workerOk: false })
       && !usesWorkerEnter({ ...base, failed: true })
+    const mainOk = needMainSample({ ready: true, live: false, workerEnter: false, bootRace: false })
+      && !needMainSample({ ready: true, live: false, workerEnter: true, bootRace: false })
+      && needMainSample({ ready: true, live: false, workerEnter: true, bootRace: true })
+      && !needMainSample({ ready: false, live: false, workerEnter: false, bootRace: true })
+      && !needMainSample({ ready: true, live: true, workerEnter: false, bootRace: true })
     const staticSrc = readFileSync(new URL('../../src/components/useStaticFrames.ts', import.meta.url), 'utf8')
     const canvasSrc = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
-    const noBar = !/WORKER_ENTER_DOTS/.test(staticSrc)
+    const workerSrc = readFileSync(new URL('../../src/workers/sampleWorker.ts', import.meta.url), 'utf8')
     const settles = /\{ p: 1, mask: enterSpec\?\.mask, edge: \.06 \}/.test(staticSrc)
       && /if \(settled && settled\.key === fieldKey && settled\.canvas === canvas && settled\.bw === bw && settled\.bh === bh\) return/.test(staticSrc)
-    const wired = /usesWorkerEnter\(/.test(canvasSrc) && /ready && !live && !workerEnter/.test(canvasSrc)
-    assert('static entrance: every registered static card takes entrance and p=1 from the worker with no dot-count bar (#794)',
-      ok && noBar && settles && wired, `rule=${ok} noBar=${noBar} settles=${settles} wired=${wired}`)
+    const bootRace = /const mainReady = workerEnter \|\| dotsReady/.test(staticSrc)
+      && /preview\.length <= PREVIEW_MAX_DOTS/.test(staticSrc)
+      && /PREVIEW_MAX_MS/.test(staticSrc)
+      && /if \(req\.kind === 'warm'\)/.test(workerSrc)
+      && /warmWorker\(found\)/.test(canvasSrc)
+      && /needMainSample\(/.test(canvasSrc)
+    const wired = /usesWorkerEnter\(/.test(canvasSrc) && /workerActive: ready && workerRunning\(\)/.test(canvasSrc)
+    // /components/ static cards all stay below WORKER_ENTER_DOTS (zero worker chunk fetch on light UI pages);
+    // /dashboards/ (mosaic) top static cards all exceed WORKER_ENTER_DOTS
+    const bad: string[] = []
+    for (const p of componentsBoard.filter(x => !x.animated && !x.clock && !x.media)) {
+      const est = estimateDots(withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid: p.grid, pure: true }), p.grid)
+      if (est > WORKER_ENTER_DOTS) bad.push(`components/${p.id}: est ${est} > ${WORKER_ENTER_DOTS}`)
+    }
+    for (const id of ['thermal-monitor', 'ev-charge', 'codex-usage', 'fitness-rings', 'henry-sleep', 'ai-assistant']) {
+      const p = mosaicBoard.find(x => x.id === id)!
+      const est = estimateDots(withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid: p.grid, pure: true }), p.grid)
+      if (est <= WORKER_ENTER_DOTS) bad.push(`mosaic/${id}: est ${est} <= ${WORKER_ENTER_DOTS}`)
+    }
+    assert('static entrance: dense cards start the worker and race a preview on cold boot; /components/ stays off the worker (#794)',
+      ok && mainOk && settles && bootRace && wired && !bad.length && PREVIEW_MAX_DOTS > 0 && PREVIEW_MAX_MS > 0,
+      bad.join('; ') || `rule=${ok} main=${mainOk} settles=${settles} bootRace=${bootRace} wired=${wired}`)
   }
 
   // 2) Worker static reveal cache: samples once per entrance, matches uncached dot-for-dot (plain and squares), evicts on p=1
@@ -128,8 +157,8 @@ export async function staticEntranceChecks(assert: Assert) {
     const canvasSrc = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
     const hookSrc = readFileSync(new URL('../../src/hooks/useDotField.ts', import.meta.url), 'utf8')
     const noRenderGpu = !/\bgpuLayers\(/.test(canvasSrc)
-    const defers = /deferStaticSample\(/.test(hookSrc) && /estimateDots\(all, g\) > BAND_STATIC_DOTS/.test(hookSrc) && /sampleLayersSteps\(all, g, ls, theme, buf\)/.test(hookSrc)
-    const layoutGuard = /layoutRanRef\.current === reqKey/.test(hookSrc) && /!directNow && estimateDots\(all, g\) > BAND_STATIC_DOTS/.test(hookSrc)
+    const defers = /deferStaticSample\(/.test(hookSrc) && /estimateDots\(all, g\)/.test(hookSrc) && /onDense && est > WORKER_ENTER_DOTS/.test(hookSrc) && /sampleLayersSteps\(all, g, ls, theme, buf\)/.test(hookSrc)
+    const layoutGuard = /layoutRanRef\.current === reqKey/.test(hookSrc) && /!directNow && est > BAND_STATIC_DOTS/.test(hookSrc)
     // dashboards' top static cards exceed BAND_STATIC_DOTS and band to exact sampleLayersInto parity
     const bad: string[] = []
     for (const id of ['thermal-monitor', 'ev-charge', 'codex-usage', 'fitness-rings']) {

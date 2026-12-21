@@ -8,7 +8,7 @@ import { staticLayers } from '../widgets/registry'
 import { warmSlices } from '../widgets/slices'
 import { BAND_MS, BAND_ROWS, estimateDots } from '../components/firstFrame'
 import { gpuCache } from '../components/renderMode'
-import { BAND_STATIC_DOTS, deferStaticSample } from '../components/staticFrame'
+import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample } from '../components/staticFrame'
 import { INPUT_CUT_MS } from '../components/transients'
 import { heldKeyTime } from './heldKey'
 
@@ -23,6 +23,8 @@ export interface DotFieldOptions {
   inputAt?: { readonly current: number }
   /** Called when `layers()` returns GPU passes, so `DotCanvas` switches to WebGL2 without calling `layers()` in render. */
   onGPU?: (layers: (ctx: WidgetContext) => Layer[]) => void
+  /** Called during an entrance when the card's dot estimate exceeds `WORKER_ENTER_DOTS`, to start the worker (#794). */
+  onDense?: (layers: (ctx: WidgetContext) => Layer[]) => void
 }
 
 export interface DotFieldResult {
@@ -128,7 +130,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hasHit, defer, reqKey])
 
-  const inputAt = opts?.inputAt, onGPU = opts?.onGPU
+  const inputAt = opts?.inputAt, onGPU = opts?.onGPU, onDense = opts?.onDense
   // track whether `useLayoutEffect` actually sampled `reqKey`: a parent `useLayoutEffect` (WidgetPage's `noteHeldKey`)
   // runs after this child's `useLayoutEffect`, so `direct` can flip true between `useLayoutEffect` and `useEffect`.
   const layoutRanRef = useRef('')
@@ -163,7 +165,9 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
       const has = hasGPULayers(all); gpuCache.set(layers, has)
       if (has && onGPU) { onGPU(layers); return }
     }
-    if (!directNow && estimateDots(all, g) > BAND_STATIC_DOTS) {
+    const est = !directNow ? estimateDots(all, g) : 0
+    if (onDense && est > WORKER_ENTER_DOTS) onDense(layers)
+    if (!directNow && est > BAND_STATIC_DOTS) {
       const buf = createDotBuffer(cols * rows)
       const step = sampleLayersSteps(all, g, ls, theme, buf)
       return warmSlices(() => step(BAND_ROWS), BAND_MS)(() => {

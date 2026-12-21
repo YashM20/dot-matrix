@@ -2,6 +2,20 @@
 export const SYNC_CELLS = 2000
 /** Static main-thread first draws estimated past this many dots sample in row bands so no task blocks taps (#794). */
 export const BAND_STATIC_DOTS = 1500
+/**
+ * A static card estimated past this many dots starts the sample worker for its entrance (#794). Every static card on
+ * /components/ (245 to 1,564 estimated dots) stays under it so light UI pages never fetch the 26 kB worker chunk;
+ * dense grid cards (like /dashboards/, 2,019 to 14,139 estimated dots) exceed it, and once the worker is already
+ * running on a page any registered static card reuses it at zero extra JS cost.
+ */
+export const WORKER_ENTER_DOTS = 1600
+/**
+ * While a cold worker is booting for the first dense card, the main thread may draw early low-p reveal frames up
+ * to this many visible dots so 1x paints right away without creating long tasks at 4x (#794).
+ */
+export const PREVIEW_MAX_DOTS = 2500
+/** If a main-thread boot-race preview draw takes longer than this (ms), stop previewing and wait for the worker. */
+export const PREVIEW_MAX_MS = 10
 
 /** True when a static sample should defer out of React render into an effect (never for cache hits or tiny surfaces). */
 export function deferStaticSample(o: { enabled: boolean; cached: boolean; cells: number }): boolean {
@@ -9,11 +23,16 @@ export function deferStaticSample(o: { enabled: boolean; cached: boolean; cells:
 }
 
 /**
- * True when a static card takes its entrance frames from the sample worker (#794): both light and heavy registered
- * cards, so the main thread stops redrawing dots at 30 fps for 420 ms and only blits each frame's `ImageBitmap`.
+ * True when a static card takes its entrance frames from the sample worker (#794): when the worker is already
+ * running on this page (`workerActive`) or this card's dot estimate passed `WORKER_ENTER_DOTS` (`dense`).
  */
-export function usesWorkerEnter(o: { ready: boolean; live: boolean; transient: string | null; webgl: boolean; svg: boolean; workerPreset: boolean; workerOk: boolean; failed: boolean }): boolean {
-  return o.ready && !o.live && o.transient === 'enter' && !o.webgl && !o.svg && o.workerPreset && o.workerOk && !o.failed
+export function usesWorkerEnter(o: { ready: boolean; live: boolean; transient: string | null; webgl: boolean; svg: boolean; workerPreset: boolean; workerOk: boolean; workerActive: boolean; dense: boolean; failed: boolean }): boolean {
+  return o.ready && !o.live && o.transient === 'enter' && !o.webgl && !o.svg && o.workerPreset && o.workerOk && !o.failed && (o.workerActive || o.dense)
+}
+
+/** True when `useDotField` should sample on the main thread: non-worker cards, or the first dense card racing a cold worker boot. */
+export function needMainSample(o: { ready: boolean; live: boolean; workerEnter: boolean; bootRace: boolean }): boolean {
+  return o.ready && !o.live && (!o.workerEnter || o.bootRace)
 }
 
 /** True when the canvas should hold its last drawn static frame while `prepare()` re-warms under reduced motion (#781). */

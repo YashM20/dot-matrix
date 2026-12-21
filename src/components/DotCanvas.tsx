@@ -22,8 +22,8 @@ import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames, type SettledFrame } from './useStaticFrames'
 import { INPUT_CUT_MS, stepTransient, type Transient } from './transients'
 import { useTransients } from './useTransients'
-import { prepareDeps, staticFrameView, usesWorkerEnter } from './staticFrame'
-import { workerAvailable, workerPresetId } from '../workers/client'
+import { needMainSample, prepareDeps, staticFrameView, usesWorkerEnter } from './staticFrame'
+import { warmWorker, workerAvailable, workerPresetId, workerReady, workerRunning } from '../workers/client'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
@@ -187,14 +187,22 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // the `transient` state lives here so `useDotField` knows when a static card's entrance runs in the sample worker (#794)
   const [transient, setTransient] = useState<Transient['kind'] | null>(enterSpec ? 'enter' : null)
   const [enterFailed, setEnterFailed] = useState(false)
+  const [denseEnter, setDenseEnter] = useState(false)
+  const [bootRace, setBootRace] = useState(false)
   const [settled, setSettled] = useState<SettledFrame | null>(null)
   if ((live || (transient && transient !== 'enter')) && settled) setSettled(null)
-  const workerEnter = usesWorkerEnter({ ready, live, transient, webgl: forcedGL || gpuWanted, svg: renderer === 'svg', workerPreset: !!(layers && workerPresetId(layers)), workerOk: workerAvailable(), failed: enterFailed })
+  if ((live || transient !== 'enter') && bootRace) setBootRace(false)
+  const workerEnter = usesWorkerEnter({ ready, live, transient, webgl: forcedGL || gpuWanted, svg: renderer === 'svg', workerPreset: !!(layers && workerPresetId(layers)), workerOk: ready && workerAvailable(), workerActive: ready && workerRunning(), dense: denseEnter, failed: enterFailed })
+  const canStartWorker = !!(ready && !live && transient === 'enter' && !workerEnter && !forcedGL && !gpuWanted && renderer !== 'svg' && layers && workerPresetId(layers) && workerAvailable() && !enterFailed)
 
-  // a live card reads the latest interaction per frame; a static card's entrance runs in the sample worker without sampling
-  // here, and non-worker first draws defer out of React render (`useDotField`, #794).
+  // a live card reads the latest interaction per frame; a dense static card starts the worker (racing a banded
+  // main-thread preview while the worker boots so 1x paints right away), and once the worker is running later cards
+  // skip main-thread sampling altogether (#794).
   const ix = live ? undefined : reducedMotion ? { ...input.ix, reducedMotion: true } : input.ix
-  const { dots, ready: dotsReady, key: fieldKey } = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, ready && !live && !workerEnter, ix, { settled, inputAt: input.inputAt, onGPU: found => setGpuFound({ layers: found }) })
+  const { dots, ready: dotsReady, key: fieldKey } = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, needMainSample({ ready, live, workerEnter, bootRace }), ix, {
+    settled, inputAt: input.inputAt, onGPU: found => setGpuFound({ layers: found }),
+    onDense: canStartWorker ? found => { if (warmWorker(found)) { setDenseEnter(true); if (!workerReady()) setBootRace(true) } } : undefined,
+  })
   const [held, setHeld] = useState<{ src: typeof layers; dots: DotInstance[] }>({ src: layers, dots })
   if (prepare && ready && !live && dotsReady && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
   const view = staticFrameView(held, layers, dots, ready && dotsReady, live)
@@ -237,7 +245,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => stepTransient(frame, t, { ref: transientRef, setTransient, layers, data: raw, grid, pitch, style, theme, ix: input.ixRef, enter: enterSpec, springs: springsRef, gpuFade, stillT: animated ? 0 : tick, change })
 
   // a static card's transient and its still (./useStaticFrames.ts)
-  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer })
+  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer })
   // the first frame is on screen (or handed to the sample worker): the next grid card may go
   useEffect(() => {
     if (!ready || (!live && !workerEnter && !dotsReady)) return
