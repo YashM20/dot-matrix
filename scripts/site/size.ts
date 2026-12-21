@@ -143,7 +143,9 @@ if (!board) for (const [mark, what] of [[/uniform vec4 uPalette/, 'the WebGL dot
 // with code left after tree-shaking): one of them in first load means a value import crept back
 const LAZY_ONLY = ['src/site/pondMemory.ts', 'src/site/card-kind.ts', 'src/site/widget-meta.ts', 'src/engine/renderer/webgl/passes.ts', 'src/media/MediaBridge.tsx', 'src/media/useCamera.ts', 'src/media/useHand.ts', 'src/components/xray/useXRay.ts', 'src/components/xray/actions.ts', 'src/hooks/menuWiring.ts',
   // #785: the board view, the words of the page meta, the retired cards
-  'src/components/Board.tsx', 'src/components/NextBoard.tsx', 'src/data/useLiveData.ts', 'src/site/meta.ts', 'src/site/place-meta.ts', 'src/widgets/categoryText.ts', 'src/widgets/removed.ts']
+  'src/components/Board.tsx', 'src/components/NextBoard.tsx', 'src/data/useLiveData.ts', 'src/site/meta.ts', 'src/site/place-meta.ts', 'src/widgets/categoryText.ts', 'src/widgets/removed.ts',
+  // the card input layer: it loads beside every board (src/components/inputLayer.ts)
+  'src/components/InteractiveCanvas.tsx', 'src/hooks/useControlInput.ts', 'src/components/ControlOverlay.tsx', 'src/engine/interaction/controls.ts']
 if (!board && report) for (const mod of LAZY_ONLY) {
   const hits = m.files.filter(({ f }) => report[f]?.[mod]).map(x => x.f)
   if (hits.length) { console.error(`${mod} is in first load (${hits.join(', ')})`); if (check) failed = true }

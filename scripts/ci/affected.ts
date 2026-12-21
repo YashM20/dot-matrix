@@ -17,7 +17,7 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, posix } from 'node:path'
 import { boardIds } from '../../src/widgets/manifest'
-import { boardModules, BROWSE_MODULE, CHUNK_GRAPH, closure, entryOf, leadBoards, pageHints, readGraph } from '../site/preload'
+import { boardModules, BROWSE_MODULE, CHUNK_GRAPH, closure, entryOf, INPUT_MODULE, leadBoards, pageHints, readGraph } from '../site/preload'
 import { SIZE_MODULES, type ModuleReport } from '../site/size-modules'
 import { boardEntries, boardFiles, boardsOf } from './board-files'
 import { readyChecks } from './card-tap-plan'
@@ -32,7 +32,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // shared code and the CI itself: every probe
   ['src/engine/**', ALL], ['src/hooks/**', ALL], ['src/lib/*.ts', ALL], ['src/workers/**', ALL],
   ['src/widgets/types*', ALL], ['src/widgets/chrome*', ALL], ['src/widgets/manifest*', ALL], ['src/widgets/categories.ts', ALL],
-  ['src/components/DotCanvas*', ALL], ['src/components/DotWidget*', ALL], ['src/components/firstDraw*', ALL],
+  ['src/components/DotCanvas*', ALL], ['src/components/InteractiveCanvas*', ALL], ['src/components/interactive.ts', ALL], ['src/components/inputLayer.ts', ALL], ['src/components/DotWidget*', ALL], ['src/components/firstDraw*', ALL],
   ['src/components/CardRow*', ALL], ['src/components/cardActs.ts', ALL], ['src/components/copyLink.ts', ALL],
   ['scripts/lib/**', ALL], ['scripts/ci/**', ALL], ['.github/workflows/probes.yml', ALL], ['.github/actions/**', ALL],
   ['vite.config.ts', ALL], ['index.html', ALL], ['package.json', ALL], ['pnpm-lock.yaml', ALL], ['tsconfig*.json', ALL],
@@ -160,7 +160,7 @@ const resolveSrc = (p: string) => [p, `${p}.ts`, `${p}.tsx`, `${p}/index.ts`, `$
 function firstLoadFiles(): { files: string[]; built: boolean } {
   const modMap = boardModules()
   const measuredMods = [...new Set([...leadBoards(), 'henry', 'mosaic'])].map(id => modMap.get(id)).filter((m): m is string => Boolean(m))
-  const roots = ['src/main.tsx', BROWSE_MODULE, ...measuredMods, 'src/workers/sampleWorker.ts']
+  const roots = ['src/main.tsx', BROWSE_MODULE, ...measuredMods, INPUT_MODULE, 'src/workers/sampleWorker.ts']
     .map(resolveSrc).filter((f): f is string => Boolean(f))
   const seen = new Set<string>(), q = [...roots]
   while (q.length) {
@@ -187,7 +187,7 @@ function firstLoadFiles(): { files: string[]; built: boolean } {
       const imports = (f: string) => g.chunks[f]?.imports ?? []
       const chunks = new Set([
         ...closure(imports, [entry]),
-        ...pageHints(g, entry, [BROWSE_MODULE, ...measuredMods]).js,
+        ...pageHints(g, entry, [BROWSE_MODULE, ...measuredMods, INPUT_MODULE]).js,
       ])
       for (const [mod, chunk] of Object.entries(g.modules)) {
         if (chunks.has(chunk)) { const f = resolveSrc(mod); if (f) seen.add(f) }

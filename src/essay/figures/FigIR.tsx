@@ -5,6 +5,8 @@ import { compileUntrusted, contextEnv, IRError, irGuard, type IRProgram } from '
 import { encodeShare, shareUrl, SHARE_GRIDS } from '../../lib/share'
 import { tileStyle, type WidgetContext } from '../../widgets/types'
 import { DotCanvas } from '../../components/DotCanvas'
+// the input layer, with the figure: it draws a card with controls on its first frame
+import '../../components/InteractiveCanvas'
 import { useThemeTokens } from '../../site/theme/useTheme'
 import { IR_START, IrFrame } from './IrFrame'
 

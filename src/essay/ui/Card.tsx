@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ControlPatch, ThemeTokens } from '../../engine'
 import { DotCanvas } from '../../components/DotCanvas'
+// the input layer, with the figure: it draws a card with controls on its first frame
+import '../../components/InteractiveCanvas'
 import { themeTokens } from '../../site/theme/theme'
 import { useTheme } from '../../site/theme/useTheme'
 import { withChrome, type WidgetPreset } from '../../widgets/types'

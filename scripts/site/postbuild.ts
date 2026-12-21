@@ -50,7 +50,7 @@ import { boardBlurbs } from '../../src/widgets/blurbs'
 import { boardLabel } from '../../src/widgets/manifest'
 import type { WidgetMeta } from '../../src/widgets/meta'
 import { pageFacts, widgetIndex, type PageFacts } from '../widgets/meta'
-import { BLOG_MODULE, BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
+import { BLOG_MODULE, BOARD_VIEW_MODULE, BROWSE_MODULE, CATEGORY_MODULE, CHUNK_GRAPH, INPUT_MODULE, WIDGET_PAGE_MODULE, boardModules, entryOf, hintTags, leadBoards, pageHints, readGraph, withHints } from './preload'
 
 const DIST = 'dist'
 const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -163,13 +163,13 @@ export function coldHints(html: string): { home: string[]; board: (id: string) =
   if (!existsSync(CHUNK_GRAPH) || !entry) { console.warn(`site: no ${CHUNK_GRAPH}, so no cold-load hints`); return { home: [], board: () => [], category: () => [], widget: () => [] } }
   const g = readGraph(), mods = boardModules(), mod = (id: string) => mods.get(id) ?? (() => { throw new Error(`preload: no loader for board ${id}`) })()
   const lead = leadBoards()
-  const home = hintTags(pageHints(g, entry, [BROWSE_MODULE, ...lead.map(mod)]))
+  const home = hintTags(pageHints(g, entry, [BROWSE_MODULE, ...lead.map(mod), INPUT_MODULE]))
   console.log(`site: cold-load hints, / has ${home.length} (ALL + ${lead.join(', ')})`)
   // a card's page: the card page's chunk and the card's board (one list per board, shared by its cards)
   const byBoard = new Map<string, string[]>()
-  const widget = (id: string) => byBoard.get(id) ?? byBoard.set(id, hintTags(pageHints(g, entry, [WIDGET_PAGE_MODULE, mod(id)]))).get(id)!
+  const widget = (id: string) => byBoard.get(id) ?? byBoard.set(id, hintTags(pageHints(g, entry, [WIDGET_PAGE_MODULE, mod(id), INPUT_MODULE]))).get(id)!
   // a category's page (#724): its own chunk and its first board's, whose cards open the page
-  return { home, board: id => hintTags(pageHints(g, entry, [BOARD_VIEW_MODULE, mod(id)])), category: first => hintTags(pageHints(g, entry, [CATEGORY_MODULE, mod(first)])), widget }
+  return { home, board: id => hintTags(pageHints(g, entry, [BOARD_VIEW_MODULE, mod(id), INPUT_MODULE])), category: first => hintTags(pageHints(g, entry, [CATEGORY_MODULE, mod(first), INPUT_MODULE])), widget }
 }
 
 export function postbuild({ og = true } = {}) {
