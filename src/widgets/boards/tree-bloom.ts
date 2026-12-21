@@ -1,5 +1,5 @@
 /**
- * The world tree's light and air (#454, #456), baked once: the glowing core low in the trunk, the blossom canopy of
+ * The world tree's light and air (#454, #456), baked once (bake parts of `./tree-grow.ts`, after the bark): the glowing core low in the trunk, the blossom canopy of
  * the crown, the backlight behind the crown's centre and the mist around the tree. All of it is dot sites or a mask
  * on the bark lattice; `./tree-draw.ts` decides tones per frame.
  * - Core: bark cells round the trunk's axis, a hand's width above the ground, glow from inside (the one accent,
@@ -13,7 +13,7 @@
  */
 import { hash01 } from '../../engine/math'
 import { dexp, dpow, fbm2 } from '../../engine/noise'
-import { GROUND, NX, NY, SEED, barkAcross, barkNode, clumps, crown, yOf, type Pt } from './tree-grow'
+import { GROUND, NX, NY, SEED, addBake, barkAcross, barkNode, clumps, crown, yOf, type Pt } from './tree-grow'
 
 // ── the core ──────────────────────────────────────────────────────────────────
 /**
@@ -23,12 +23,14 @@ import { GROUND, NX, NY, SEED, barkAcross, barkNode, clumps, crown, yOf, type Pt
 export const CORE_Y = GROUND - 17, CORE_H = 14
 /** Per bark lattice cell: how strongly it glows from inside (0 = not at all). */
 export const core = new Float32Array(NX * NY)
-for (let at = 0; at < NX * NY; at++) {
-  const n = barkNode[at]
-  if (n < 0 || n >= crown.count) continue
-  const dy = (yOf((at / NX) | 0) - CORE_Y) / CORE_H, w = 1 - Math.abs(barkAcross[at]) / .95
-  if (Math.abs(dy) < 1 && w > 0) core[at] = w * (1 - dy * dy) * (.85 + .15 * hash01(at, 3, SEED))
-}
+addBake(() => {
+  for (let at = 0; at < NX * NY; at++) {
+    const n = barkNode[at]
+    if (n < 0 || n >= crown.count) continue
+    const dy = (yOf((at / NX) | 0) - CORE_Y) / CORE_H, w = 1 - Math.abs(barkAcross[at]) / .95
+    if (Math.abs(dy) < 1 && w > 0) core[at] = w * (1 - dy * dy) * (.85 + .15 * hash01(at, 3, SEED))
+  }
+})
 
 // ── the canopy ────────────────────────────────────────────────────────────────
 /** The share of clumps that catch a pulse's red; the canopy's site spacing (cells). */
@@ -89,18 +91,24 @@ function canopyOf(): Canopy {
     node: Int32Array.from(N), clump: Int32Array.from(C), red: Uint8Array.from(clumps, (_, k) => (hash01(k, SEED, 21) < BLOOM_RED ? 1 : 0)),
   }
 }
-export const canopy = canopyOf()
+export let canopy!: Canopy
+addBake(() => { canopy = canopyOf() })
 /** Per crown node: how deep inside a clump it sits (0 = outside); thin twigs there hide under the blossoms. */
-export const covered = Float32Array.from({ length: crown.count }, (_, i) => {
-  let m = 0
-  for (const c of clumps) m = Math.max(m, 1 - ((crown.x[i] - c.x) ** 2 + (crown.y[i] - c.y) ** 2) / (c.r * c.r))
-  return m
+export let covered!: Float32Array
+addBake(() => {
+  covered = Float32Array.from({ length: crown.count }, (_, i) => {
+    let m = 0
+    for (const c of clumps) m = Math.max(m, 1 - ((crown.x[i] - c.x) ** 2 + (crown.y[i] - c.y) ** 2) / (c.r * c.r))
+    return m
+  })
 })
 
 // ── backlight and mist ────────────────────────────────────────────────────────
 export interface Haze { x: Float32Array; y: Float32Array; k: Float32Array }
 /** Backlight: k = 0 at the centre … 1 at the rim. */
-export const backlight: Haze = (() => {
+export let backlight!: Haze
+addBake(() => { backlight = backlightOf() })
+function backlightOf(): Haze {
   const X: number[] = [], Y: number[] = [], Kk: number[] = []
   for (let gy = LIGHT[1] - LIGHT_R; gy <= LIGHT[1] + LIGHT_R; gy += 1.9) for (let gx = LIGHT[0] - LIGHT_R * 1.35; gx <= LIGHT[0] + LIGHT_R * 1.35; gx += 1.9) {
     const x = gx + (hash01(gx * 10, gy * 10, 31) - .5) * 1.2, y = gy + (hash01(gx * 10, gy * 10, 37) - .5) * 1.2
@@ -108,9 +116,11 @@ export const backlight: Haze = (() => {
     if (k < 1 && hash01(gx * 10, gy * 10, 41) < .9 * dpow(1 - k, 1.2)) { X.push(x); Y.push(y); Kk.push(k) }
   }
   return { x: Float32Array.from(X), y: Float32Array.from(Y), k: Float32Array.from(Kk) }
-})()
+}
 /** Mist: k = how thick the mist is there (0..1); thicker in a band along the ground. */
-export const mist: Haze = (() => {
+export let mist!: Haze
+addBake(() => { mist = mistOf() })
+function mistOf(): Haze {
   const X: number[] = [], Y: number[] = [], Kk: number[] = []
   for (let gy = 12; gy < 143; gy += 2.8) for (let gx = 1.5; gx < 143; gx += 2.8) {
     const x = gx + (hash01(gx * 10, gy * 10, 51) - .5) * 2, y = gy + (hash01(gx * 10, gy * 10, 53) - .5) * 2
@@ -120,4 +130,4 @@ export const mist: Haze = (() => {
     if (hash01(gx * 10, gy * 10, 57) < .62 * k) { X.push(x); Y.push(y); Kk.push(k) }
   }
   return { x: Float32Array.from(X), y: Float32Array.from(Y), k: Float32Array.from(Kk) }
-})()
+}

@@ -9,6 +9,15 @@
  *   - PHYSICS' world cards stepped their whole lead-in (up to 4 s of steps) in the first draw: FLAG's cloth was a
  *     176 ms task at 4x when it came up in ALL's search. They warm up in slices first now (`prepare`), and the first
  *     draw after it steps nothing and shows the frame a cold draw shows.
+ *   - LIGHT built every card's rasters (heights, normals, the ON AIR bloom, SECTOR LIGHT's tables) when its chunk
+ *     loaded: 62 to 97 ms at 4x in ALL's search, where any key can bring a LIGHT card up. Each builds on first use now.
+ *   - HEAL stepped each run's whole lead-in (90 and 42 automaton steps) in the first draw, /heal/'s longest task. Both
+ *     cards warm up in slices first now, like PHYSICS.
+ *   - WORLD TREE grew its roots, sprigs, bark and blossoms when its chunk loaded: 31 ms of a runner in one task on
+ *     /widget/tree-timelines/. Only the crown (the tip controls need it) grows at load now; the rest are bake parts
+ *     the card's `prepare` runs in slices, and a draw that comes first finishes them.
+ *   - MOSAIC's EV Charge lit its car's 7,200 cells inside its first sample: on /dashboards/ the longest frame a tap
+ *     waited in. The card lights them in row slices before the first draw now, and draws the same dots.
  * Run alone: `pnpm exec tsx scripts/verify/board-load.ts`.
  */
 import { readFileSync } from 'node:fs'
@@ -48,6 +57,11 @@ const FRESH = {
   'physics-ink': () => import(`../../src/widgets/boards/physics-ink.ts?fresh=${++loads}`),
   'physics-pit': () => import(`../../src/widgets/boards/physics-pit.ts?fresh=${++loads}`),
   'physics-splash': () => import(`../../src/widgets/boards/physics-splash.ts?fresh=${++loads}`),
+  'light': () => import(`../../src/widgets/boards/light.ts?fresh=${++loads}`),
+  'light-sector-scene': () => import(`../../src/widgets/boards/light-sector-scene.ts?fresh=${++loads}`),
+  'heal': () => import(`../../src/widgets/boards/heal.ts?fresh=${++loads}`),
+  'tree-grow': () => import(`../../src/widgets/boards/tree-grow.ts?fresh=${++loads}`),
+  'mosaic-photo': () => import(`../../src/widgets/boards/mosaic-photo.ts?fresh=${++loads}`),
 }
 const fresh = <T>(name: keyof typeof FRESH): Promise<T> => FRESH[name]() as Promise<T>
 
@@ -89,6 +103,63 @@ export async function boardLoadChecks(assert: Assert) {
       if (slices < (p.id === 'phys-flag' ? 2 : 1) || stepped || !same || p.prepare?.({ ...p.defaults }, false) !== undefined) bad.push(`${p.id}: slices ${slices}, first draw stepped ${stepped}, same ${same}`)
     }
     assert('board-load: PHYSICS world cards warm up in slices and their first draw steps nothing', !bad.length, bad.join('; ') || said.join(', '))
+  }
+  // LIGHT: loading the board builds no raster and no SECTOR LIGHT table; drawing its cards builds them
+  {
+    const light = await fresh<typeof import('../../src/widgets/boards/light')>('light')
+    const scene = await fresh<typeof import('../../src/widgets/boards/light-sector-scene')>('light-sector-scene')
+    const atLoad = light.lightBuilt(), sceneAtLoad = scene.sceneBuilt()
+    for (const p of light.lightBoard) p.layers({ t: 0, data: { ...p.defaults }, grid: p.grid })
+    scene.paint({ t: 0, beams: [1], glare: 0, boat: [44, 63], pitch: 0 })
+    assert('board-load: LIGHT builds its rasters and tables on first use, not at load', atLoad === 0 && !sceneAtLoad && light.lightBuilt() === 5 && scene.sceneBuilt() && scene.toneAt(36, 60) >= 0,
+      `at load ${atLoad} assets, scene ${sceneAtLoad}; after a draw ${light.lightBuilt()}, scene ${scene.sceneBuilt()}`)
+  }
+  // HEAL: each run's lead-in in slices before the first draw; that draw then steps nothing and matches a cold one
+  {
+    const warm = await fresh<typeof import('../../src/widgets/boards/heal')>('heal'), cold = await fresh<typeof import('../../src/widgets/boards/heal')>('heal')
+    const bad: string[] = [], said: string[] = []
+    warm.healBoard.forEach((p, k) => {
+      const run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
+      let slices = 0
+      while (run?.step && slices < 2000) { slices++; if (!run.step()) break }
+      const r = warm.healRuns[k], before = r.stepsTaken, c = cold.healBoard[k]
+      const a = sampleLayers(withChrome(p)({ t: 0, data: { ...p.defaults } }), p.grid, p.style, dot480), stepped = r.stepsTaken - before
+      const b = sampleLayers(withChrome(c)({ t: 0, data: { ...c.defaults } }), c.grid, c.style, dot480)
+      const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+      said.push(`${p.id} ${slices} slices to step ${r.start}`)
+      if (slices < 1 || stepped || !same || p.prepare?.({ ...p.defaults }, false) !== undefined) bad.push(`${p.id}: slices ${slices}, first draw stepped ${stepped}, same ${same}`)
+    })
+    assert('board-load: HEAL warms its runs in slices and the first draw steps nothing', !bad.length, bad.join('; ') || said.join(', '))
+  }
+  // WORLD TREE: loading tree-grow bakes nothing past the crown; the card's prepare bakes the rest in slices
+  {
+    const grow = await fresh<typeof import('../../src/widgets/boards/tree-grow')>('tree-grow')
+    const left = grow.bakeLeft(), rootsAtLoad = grow.roots
+    while (grow.bakeStep());
+    const freshOk = left === 3 && rootsAtLoad === undefined && grow.bakeLeft() === 0 && grow.roots.count > 0 && grow.bark.some(v => v > 0)
+    const tree = await import('../../src/widgets/boards/tree')
+    const p = tree.treeTimelines, run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
+    let slices = 0
+    while (run?.step && slices < 200) { slices++; if (!run.step()) break }
+    const { bakeLeft } = await import('../../src/widgets/boards/tree-grow')
+    const warmOk = bakeLeft() === 0 && p.prepare?.({ ...p.defaults }, false) === undefined && p.layers({ t: 0, data: { ...p.defaults }, grid: p.grid }).length > 0
+    assert('board-load: WORLD TREE bakes past the crown only in its warm-up or first draw', freshOk && warmOk,
+      `fresh: ${left} parts left at load, roots at load ${rootsAtLoad === undefined ? 'none' : 'built'}; card: ${slices} slices, ${bakeLeft()} left`)
+  }
+  // EV Charge: the car's cells lit in slices before the first draw, the same dots as a cold draw
+  {
+    type Photo = typeof import('../../src/widgets/boards/mosaic-photo')
+    const warm = await fresh<Photo>('mosaic-photo'), cold = await fresh<Photo>('mosaic-photo')
+    const p = warm.evCharge, c = cold.evCharge, atLoad = warm.carRowsLeft()
+    const run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
+    let slices = 0
+    while (run?.step && slices < 500) { slices++; if (!run.step()) break }
+    const a = sampleLayers(withChrome(p)({ t: 0, data: { ...p.defaults } }), p.grid, p.style, dot480)
+    const b = sampleLayers(withChrome(c)({ t: 0, data: { ...c.defaults } }), c.grid, c.style, dot480)
+    const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+    assert('board-load: EV Charge lights its car in slices before the first draw and draws what a cold draw does',
+      atLoad === 50 && slices >= 2 && warm.carRowsLeft() === 0 && cold.carRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
+      `${atLoad} rows at load, ${slices} slices, same ${same}, ${a.length} dots`)
   }
 }
 

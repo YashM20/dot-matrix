@@ -16,7 +16,7 @@ import { hash01 } from '../../engine/math'
 import { dsin } from '../../engine/noise'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor } from '../types'
-import { GROUND, K, LIMB_R, NX, NY, ORIGIN, ROOT_R, bark, barkAcross, barkDist, barkNode, crown, crownSprigs, onBark, owner, radiusOf, roots, xOf, yOf, type Branches, type Pt, type Sprigs, type Timeline } from './tree-grow'
+import { GROUND, K, LIMB_R, NX, NY, ORIGIN, ROOT_R, addBake, bakeAll, bark, barkAcross, barkDist, barkNode, crown, crownSprigs, onBark, owner, radiusOf, roots, xOf, yOf, type Branches, type Pt, type Sprigs, type Timeline } from './tree-grow'
 import { backlight, canopy, core, covered, mist } from './tree-bloom'
 
 const T = layoutFor(TILE)
@@ -29,9 +29,13 @@ export const CORE_BREATH = 10, BLOOM_CATCH = 24
 /** Above this row the bark is crown limbs, drawn a step darker than the blossoms they hold. */
 const FORK = 70
 let rootDepth = 0, crownReach = 0
-for (let i = 0; i < roots.count; i++) rootDepth = Math.min(rootDepth, roots.dist[i])
-for (let i = 0; i < crown.count; i++) crownReach = Math.max(crownReach, crown.dist[i])
-export const PULSE_DUR = (crownReach - rootDepth + PULSE_W) / PULSE_SPEED
+/** How long a pulse runs (s), from the deepest root tip to the farthest twig: a bake part, after the roots. */
+export let PULSE_DUR = 0
+addBake(() => {
+  for (let i = 0; i < roots.count; i++) rootDepth = Math.min(rootDepth, roots.dist[i])
+  for (let i = 0; i < crown.count; i++) crownReach = Math.max(crownReach, crown.dist[i])
+  PULSE_DUR = (crownReach - rootDepth + PULSE_W) / PULSE_SPEED
+})
 /** Fronts (path distance) of the pulses running at loop time `lt`. */
 export function pulseFronts(lt: number): number[] {
   const out: number[] = []
@@ -122,6 +126,7 @@ const pulseAt = (fronts: number[], d: number) => { let p = 0; for (const f of fr
 const pulseGlow = (fronts: number[], d: number) => { let g = 0; for (const f of fronts) if (d <= f + 1.5 && d > f - PULSE_W) g = Math.max(g, 1 - Math.max(0, f - d) / PULSE_W); return g }
 
 export function drawTree(f: TreeFrame): Layer[] {
+  bakeAll()
   const still = f.lt === null, fronts = still ? [] : pulseFronts(f.lt!), b = new Buckets(), out: Layer[] = []
   const breathe = still ? .9 : .8 + .2 * dsin(f.lt! * 6.2832 / CORE_BREATH)
   // the red tip first, so nothing grey lands on it

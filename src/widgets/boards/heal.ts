@@ -6,12 +6,13 @@
  * goldens and films are stable; a scratch takes that card live until it is left alone through a loop wrap.
  * One red on the board: the regrowth front on the first card (cells whose alpha rose over the last 8 steps).
  */
-import { ncaAliveCount, ncaErase, ncaDamage, ncaSeed, ncaGrowth, ncaLift, ncaMapField, ncaModel, ncaPhase, ncaRun, ncaRunAt, ncaRunPeek, ncaScratch, ncaStepAt, type NcaGrid, type NcaRun } from '../../engine/nca'
+import { ncaAliveCount, ncaErase, ncaDamage, ncaSeed, ncaGrowth, ncaLift, ncaMapField, ncaModel, ncaPhase, ncaRun, ncaRunAt, ncaRunAtStep, ncaRunPeek, ncaScratch, ncaStepAt, type NcaGrid, type NcaRun } from '../../engine/nca'
 import type { Field, Layer } from '../../engine/types'
 import type { Control } from '../../engine/context'
 import { lizardNca } from '../../assets/nca/lizard'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetCredit, type WidgetPreset } from '../types'
 import { railFooter } from '../captions'
+import { warmSlices, type WarmRunner } from '../slices'
 
 const T = layoutFor(TILE)
 const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true } as const
@@ -74,6 +75,21 @@ function body(g: NcaGrid, skip?: Float32Array): Layer[] {
  */
 const reseed = (g: NcaGrid) => { g.cells.fill(0); ncaSeed(g, SEED_X, model.seedAt[1]) }
 const at = (s: number) => Math.round(s / DT)
+/**
+ * A card's warm-up before its first draw (`WidgetPreset.prepare`, #794): the run from its seed to the loop start, one
+ * step at a time in slices of about 4 ms. The first frame stepped the whole lead-in (90 steps for HEAL, 42 for X-RAY)
+ * in one task, the /heal/ page's longest. The steps are the ones `ncaRunAt` would take, so the frame is the same.
+ * Warm already: a scratched run, or one with the checkpoint a jump to the loop start rewinds to.
+ */
+export const prepareRun = (run: NcaRun) => (): WarmRunner | undefined => {
+  const k = Math.floor(Math.max(0, run.start - run.history) / run.every) * run.every
+  if (run.live || run.n >= run.start || run.checkpoints.has(k)) return undefined
+  return warmSlices(() => {
+    if (run.live || run.n >= run.start) return false
+    ncaRunAtStep(run, run.n + 1)
+    return run.n < run.start
+  }, 4)
+}
 
 // ── 01 Heal: a scripted cut takes the top half (head, front legs: ~48% of the body) at 5 s and it regrows, the regrowth front in red; at 12 s
 // it starts again from one seed cell. Loop [3 s, 15 s): t = 0 is already grown.
@@ -85,6 +101,7 @@ const growth = new Float32Array(W * H)
 export const healMirror: WidgetPreset = {
   id: 'heal-mirror', name: 'Heal Mirror', label: 'HEAL  SCRATCH ME', ...tile, credit,
   controls: scratchPad('Scratch the lizard with the pointer or the arrow keys'), defaults: { sx: .5, sy: .5 },
+  prepare: prepareRun(heroRun),
   layers: ctx => {
     // a pure draw (#565: describe(), an export, X-ray) reads the lizard as it stands and scratches nothing
     const pure = pureDraw(ctx)
@@ -113,6 +130,7 @@ const xrayRun = ncaRun({
 })
 export const healXray: WidgetPreset = {
   id: 'heal-xray', name: 'Heal X-Ray', label: 'HEAL  HIDDEN STATE', ...tile, credit,
+  prepare: prepareRun(xrayRun),
   layers: ctx => {
     const g = ncaRunAt(xrayRun, ctx.t), out: Layer[] = []
     XRAY.forEach((ch, k) => {
