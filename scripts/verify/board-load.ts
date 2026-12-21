@@ -233,10 +233,14 @@ export async function boardLoadChecks(assert: Assert) {
     const suns = [{ lat: 0, lon: 0 }, { lat: 23.4, lon: 120 }, { lat: -23.4, lon: -75 }, { lat: 10.2, lon: 179.9 }]
     const off = suns.filter(s => landInDaylight(s) !== scan(s))
     assert('board-load: DAY AND NIGHT reads its land off the mask in one pass, with the full scan\'s share to the bit', !off.length, off.map(s => `${s.lat},${s.lon}`).join('; '))
-    // the per-cell isLand and trig scan took ~1.3 ms a warm call on a laptop, the one pass ~0.06 ms
-    let best = Infinity
-    for (let i = 0; i < 100; i++) { const t0 = performance.now(); landInDaylight({ lat: 10 + i * .1, lon: i * 3.6 - 180 }); best = Math.min(best, performance.now() - t0) }
-    assert('board-load: DAY AND NIGHT\'s land share ≤ 0.4 ms a draw (fastest of 100)', best <= .4, `${best.toFixed(3)} ms`)
+    // the per-cell scan (an isLand and a sunHeight call for each of 16,200 cells, ~1.3 ms a warm draw) stays gone: the
+    // share and the earth's light test read the mask and the sites' own trig. Read off the source: a wall-clock budget
+    // can't gate in a group that shares the runner
+    const kitSrc = readFileSync(resolve(BOARDS, 'world-kit.ts'), 'utf8')
+    const body = (name: RegExp) => { const at = kitSrc.search(name); return at < 0 ? '' : kitSrc.slice(at, kitSrc.indexOf('\n}', at) + 2) }
+    const share = body(/^export function landInDaylight/m), light = kitSrc.match(/^const lightOf = .*$/m)?.[0] ?? ''
+    const calls = [...`${share}\n${light}`.matchAll(/\b(isLand|sunHeight)\(/g)].map(m => m[1])
+    assert('board-load: DAY AND NIGHT\'s share and the earth\'s light test call no isLand or sunHeight a cell', !!share && !!light && !calls.length, calls.join(', ') || 'none')
   }
   // WORLD's earth: each site's daylight step is `sunHeight`'s, from the latitude trig kept on the site, and the tiers keep
   // every site `minGap` would keep (they skip its hash: the lattice is wider than any tier's gap)
