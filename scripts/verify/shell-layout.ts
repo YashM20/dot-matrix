@@ -25,8 +25,9 @@ const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url),
 /** The shell a cold board page renders first, and the board's own title. */
 export const SHELL_FILES = ['src/App.tsx', 'src/site/app/bars.tsx', 'src/components/BoardPicker.tsx', 'src/components/BoardView.tsx', 'src/components/Board.tsx', 'src/components/DotName.tsx']
 
-/** A read that needs layout to be clean (it forces a layout when it isn't). */
-const LAYOUT_READ = /\.(?:client|scroll|offset)(?:Width|Height|Left|Top)\b|getBoundingClientRect|getClientRects|getComputedStyle|\.innerText\b/
+/** A read that needs layout to be clean (it forces a layout when it isn't). `innerWidth` too: on a phone page it lays
+ * the page out first (37 ms traced at 4x in a category page's commit, #794). */
+export const LAYOUT_READ = /\.(?:client|scroll|offset)(?:Width|Height|Left|Top)\b|getBoundingClientRect|getClientRects|getComputedStyle|\.innerText\b|\binner(?:Width|Height)\b/
 /** A React state setter called by name (`setWidth(`), not a method (`style.setProperty(`). */
 const SET_STATE = /(?<![.\w])set[A-Z]\w*\(/
 
@@ -44,7 +45,7 @@ function argsAt(src: string, open: number): string {
 const calls = (src: string, call: string) => [...src.matchAll(new RegExp(`\\b${call}\\(`, 'g'))].map(m => ({ at: m.index, args: argsAt(src, m.index + m[0].length - 1) }))
 
 /** `src` with the arguments of every `new ResizeObserver(...)` taken out: its callback runs where layout is clean. */
-function withoutObservers(src: string): string {
+export function withoutObservers(src: string): string {
   let out = src
   for (const { args } of calls(src, 'new ResizeObserver').reverse()) out = out.replace(args, '')
   return out
@@ -52,7 +53,7 @@ function withoutObservers(src: string): string {
 
 /** Names of the file's top-level functions whose own body reads layout: `function centre(` up to its closing `}` at
  * the line start, or a one-line `const fit = ...`. */
-function readers(src: string): string[] {
+export function readers(src: string): string[] {
   const names: string[] = []
   for (const m of src.matchAll(/^(?:export )?(?:function (\w+)\(|const (\w+) = )/gm)) {
     const close = src.indexOf('\n}', m.index), eol = src.indexOf('\n', m.index)

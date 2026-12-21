@@ -19,6 +19,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
+import { frameMemo } from '../../engine/sampler/repeat'
 import { GLYPH_ADVANCE } from '../../engine/fields/bitmapFont'
 import { textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
@@ -123,7 +124,8 @@ function input(ctx: WidgetContext, still: boolean) {
 }
 
 // ── a frame ───────────────────────────────────────────────────────────────────
-const cells = new Cells()
+const liveCells = new Cells(), pureCells = new Cells()
+const liveMemo = frameMemo()
 const at = (cx: number, cy: number, r: number, a: number): Pt => [cx + r * dcos(a), cy + r * dsin(a)]
 /** The bar a character swings, on the segment (keyboard order round it). */
 const FAN = 'QWERTYUIOPASDFGHJKLZXCVBNM0123456789,.-'
@@ -133,6 +135,8 @@ const barDots = (i: number, lift = 0): Pt[] => {
   const a = ((SEG.a0 + (i * (SEG.a1 - SEG.a0)) / (SEG.bars - 1)) / 360) * TAU
   return [0, 1, 2, 3, 4].map(j => at(SEG.cx, SEG.cy, SEG.r0 + (j * (SEG.r1 - SEG.r0)) / 4 - lift, a))
 }
+const REST_BARS: Pt[][] = Array.from({ length: SEG.bars }, (_, i) => barDots(i))
+const ALL_REST_BARS = layer(T.dots(REST_BARS.flat(), 1.2), 'mid')
 
 /** A line as it reads, the last letter struck in each column. */
 const lineText = (line: View['page']['lines'][number]) => {
@@ -140,20 +144,20 @@ const lineText = (line: View['page']['lines'][number]) => {
   for (const g of line) cols[g.col] = g.ch
   return Array.from(cols, c => c ?? ' ').join('').trim()
 }
-/** The paper, its lines and the type guide into `cells`; returns the paper's left and right columns. */
-function paintPaper(v: View, red: boolean): [number, number] {
+/** The paper, its lines and the type guide into `dst`; returns the paper's left and right columns. */
+function paintPaper(dst: Cells, v: View, red: boolean): [number, number] {
   const left = PAPER.gx - 2 - Math.round(v.carriage * GLYPH_ADVANCE), drop = Math.round((1 - v.feed) * PAPER.lh)
   const pl = left - PAPER.margin, pr = left + LINE * GLYPH_ADVANCE - 1 + PAPER.margin, n = v.page.lines.length
-  for (let y = PAPER.top; y < PLATEN.y0; y++) { cells.set(pl, y, .8, Tn.Mid); cells.set(pr, y, .8, Tn.Mid) }
+  for (let y = PAPER.top; y < PLATEN.y0; y++) { dst.set(pl, y, .8, Tn.Mid); dst.set(pr, y, .8, Tn.Mid) }
   v.page.lines.forEach((line, j) => {
     const y = PAPER.print - (n - 1 - j) * PAPER.lh + drop
     // a line leaves whole at the window's top (like the calculator's tape, #641); the top line fades as the paper curls
     if (y < PAPER.top) return
-    for (const g of line) cells.text(g.ch, left + g.col * GLYPH_ADVANCE, y, y < PAPER.top + 6 ? Tn.Mid : g.red ? Tn.Active : Tn.Value, PAPER.top, PLATEN.y0 - 2)
+    for (const g of line) dst.text(g.ch, left + g.col * GLYPH_ADVANCE, y, y < PAPER.top + 6 ? Tn.Mid : g.red ? Tn.Active : Tn.Value, PAPER.top, PLATEN.y0 - 2)
   })
   // the type guide: a tray under the letter that strikes next, the ribbon across it in the half that is up
-  cells.set(PAPER.gx - 5, 50, 1, Tn.Value); cells.set(PAPER.gx + 5, 50, 1, Tn.Value)
-  for (let x = PAPER.gx - 5; x <= PAPER.gx + 5; x++) cells.set(x, 51, 1, red ? Tn.Active : Tn.Value)
+  dst.set(PAPER.gx - 5, 50, 1, Tn.Value); dst.set(PAPER.gx + 5, 50, 1, Tn.Value)
+  for (let x = PAPER.gx - 5; x <= PAPER.gx + 5; x++) dst.set(x, 51, 1, red ? Tn.Active : Tn.Value)
   return [pl, pr]
 }
 /** The platen across the carriage, its ribs turning past as it moves; the knobs; the return lever on the left. Sites the
@@ -168,7 +172,19 @@ function carriage(pl: number, pr: number, shift: number): Pt[][] {
 /** Each key's ring of sites, worked out once. */
 const RINGS: [string, Pt[]][] = [...ROUND.map((k): [string, Pt[]] => [k.id, circle(k.cx, k.cy, R)(0, 2.2)]), ...WIDE.map((k): [string, Pt[]] => [k.id, rr(k.x, k.y, k.w, k.h, 3)(0, 2.2)])]
 /** The body's edge, open at the top where the basket sits. */
-const BODY_EDGE = clear(rr(BODY.x, BODY.y, BODY.w, BODY.h, 6), ([x, y]) => !(y < BODY.y + 2 && Math.abs(x - SEG.cx) < SEG.r1 + 3))(0, 3.3)
+const BODY_LAYER = layer(T.dots(clear(rr(BODY.x, BODY.y, BODY.w, BODY.h, 6), ([x, y]) => !(y < BODY.y + 2 && Math.abs(x - SEG.cx) < SEG.r1 + 3))(0, 3.3), 1.5), 'mid')
+const BELL_REST = layer(T.dots(circle(BELL_AT[0], BELL_AT[1], 4)(0, 2), 1.2), 'mid')
+const BELL_RING_0 = layer(T.dots(circle(BELL_AT[0], BELL_AT[1], 4)(0, 2), 1.2), 'active')
+const BELL_RING_1 = layer(T.dots(circle(BELL_AT[0] + .6, BELL_AT[1], 4)(0, 2), 1.2), 'active')
+const BELL_RAYS = layer(T.dots([-1, 1].flatMap(s => [-.5, 0, .5].map((a): Pt => [BELL_AT[0] + s * 6.5 * dcos(a), BELL_AT[1] + 6.5 * dsin(a)])), 1), 'active')
+const SWITCH_TEXT = (['BLACK', 'RED'] as const).map((s, i) => ({
+  value: layer(T.text(s, SWITCH.xs[i], 0), 'value'),
+  idle: layer(T.text(s, SWITCH.xs[i], 0), 'idle'),
+  mid: layer(T.text(s, SWITCH.xs[i], 0), 'mid'),
+}))
+const SWITCH_OUTLINE = rr(SWITCH.box[0], LABEL_SWITCH.row, SWITCH.box[2] - 1, 0, 0)
+const ROUND_OUTLINES = ROUND.map(k => circle(k.cx, k.cy, R))
+const WIDE_OUTLINES = WIDE.map(k => rr(k.x, k.y, k.w, k.h, 3))
 function spool(c: Pt, turn: number): Pt[] {
   const out: Pt[] = []
   for (let i = 0; i < 14; i++) out.push(at(c[0], c[1], SPOOL_R, (i / 14) * TAU))
@@ -181,47 +197,61 @@ export function typeLayers(ctx: WidgetContext): Layer[] {
   if (live) input(ctx, still)
   const t = still && S.own ? Infinity : still ? TYPE_STILL : ctx.t
   const m: Machine = S.own ? S.m : demoAt(t), v = viewAt(m, t)
-  cells.clear()
-  const red = (ctx.data.ribbon ?? 0) >= .5 ? 1 : 0, [pl, pr] = paintPaper(v, !!red), shift = Math.round(v.carriage * GLYPH_ADVANCE)
+  const red = (ctx.data.ribbon ?? 0) >= .5 ? 1 : 0, shift = Math.round(v.carriage * GLYPH_ADVANCE), drop = Math.round((1 - v.feed) * PAPER.lh)
   // the key the machine is pressing (the demo's, a typed word's, a queued press as it comes up)
   const busy = m.strokes.find(s => t >= s.at && t < s.at + STRIKE), down = busy && (busy.kind === 'ch' ? keyOf(busy.ch) : busy.kind === 'bs' ? 'kbs' : 'kret')
   const isDown = (id: string) => ui(ctx, id).pressed || (ctx.data[id] ?? 0) >= .5 || down === id
-  for (const k of ROUND) cells.text(k.ch, k.cx - 2, k.cy - 3, isDown(k.id) ? Tn.Mid : Tn.Value)
-  for (const k of WIDE) if (k.face) cells.text(k.face, k.x + Math.round((k.w - (k.face.length * GLYPH_ADVANCE - 1)) / 2), k.y + 2, isDown(k.id) ? Tn.Mid : Tn.Value)
-  const words = v.page.lines.slice(-3).map(lineText).filter(Boolean).join(' / ')
   const ringing = v.bell < BELL, wob = ringing && Math.floor(v.bell / .06) % 2 ? .6 : 0
-  const [band, ribs, knobs, lever] = carriage(pl, pr, shift)
-  const ups: Pt[] = [], downs: Pt[] = []
-  for (const [id, sites] of RINGS) (isDown(id) ? downs : ups).push(...sites)
-  // the basket's bars at rest; the one in flight runs up its line until its head meets the guide
-  const struck = v.bar ? barOf(v.bar.ch) : -1, bars: Pt[] = []
-  for (let i = 0; i < SEG.bars; i++) if (i !== struck) bars.push(...barDots(i))
-  const fly = v.bar ? barDots(struck, v.bar.k * (SEG.r0 - 2)) : []
+  const struck = v.bar ? barOf(v.bar.ch) : -1
   const sw = ui(ctx, 'ribbon'), clock = still ? 0 : ctx.t
   const typed = v.page.typed
-  return [
-    cells.layer(words),
-    // the label row switch: the ribbon's half
-    ...(['BLACK', 'RED'] as const).map((s, i) => layer(T.text(s, SWITCH.xs[i], 0), i === red ? 'value' : sw.hover ? 'idle' : 'mid')),
-    ...(sw.focus ? [marching(rr(SWITCH.box[0], LABEL_SWITCH.row, SWITCH.box[2] - 1, 0, 0), clock, 0)] : []),
-    // the carriage: the platen and its ribs, the knobs, the return lever
-    layer(T.dots(band, 1.2), 'mid'),
-    layer(T.dots(ribs, 1.4), 'faint'),
-    layer(T.dots(knobs, 4), 'mid'),
-    layer(T.dots(lever, 1.6), 'value'),
-    // the body, the segment, the spools turning a little with each letter, the bell
-    layer(T.dots(BODY_EDGE, 1.5), 'mid'),
-    layer(T.dots(bars, 1.2), 'mid'),
-    ...(fly.length ? [layer(T.dots(fly.slice(1), 1.4), 'value'), layer(T.dots([fly[0]], 2.4), 'value')] : []),
-    ...SPOOLS.map((c, i) => layer(T.dots(spool(c, (i ? 1 : -1) * typed / 40), 1.2), 'mid')),
-    layer(T.dots(circle(BELL_AT[0] + wob, BELL_AT[1], 4)(0, 2), 1.2), ringing ? 'active' : 'mid'),
-    ...(ringing && wob ? [layer(T.dots([-1, 1].flatMap(s => [-.5, 0, .5].map((a): Pt => [BELL_AT[0] + s * 6.5 * dcos(a), BELL_AT[1] + 6.5 * dsin(a)])), 1), 'active')] : []),
-    // the keys: rings up and down, the faces are in the cell layer
-    layer(T.dots(ups, 1), 'mid'),
-    layer(T.dots(downs, 1), 'idle'),
-    ...ROUND.filter(k => ui(ctx, k.id).focus).map(k => marching(circle(k.cx, k.cy, R), clock, 1.5)),
-    ...WIDE.filter(k => ui(ctx, k.id).focus).map(k => marching(rr(k.x, k.y, k.w, k.h, 3), clock, 2)),
-  ]
+  const build = (dst: Cells): Layer[] => {
+    dst.clear()
+    const [pl, pr] = paintPaper(dst, v, !!red)
+    for (const k of ROUND) dst.text(k.ch, k.cx - 2, k.cy - 3, isDown(k.id) ? Tn.Mid : Tn.Value)
+    for (const k of WIDE) if (k.face) dst.text(k.face, k.x + Math.round((k.w - (k.face.length * GLYPH_ADVANCE - 1)) / 2), k.y + 2, isDown(k.id) ? Tn.Mid : Tn.Value)
+    const words = v.page.lines.slice(-3).map(lineText).filter(Boolean).join(' / ')
+    const [band, ribs, knobs, lever] = carriage(pl, pr, shift)
+    const ups: Pt[] = [], downs: Pt[] = []
+    for (const [id, sites] of RINGS) (isDown(id) ? downs : ups).push(...sites)
+    let barsLayer: Layer
+    if (struck < 0) barsLayer = ALL_REST_BARS
+    else { const bars: Pt[] = []; for (let i = 0; i < SEG.bars; i++) if (i !== struck) bars.push(...REST_BARS[i]); barsLayer = layer(T.dots(bars, 1.2), 'mid') }
+    const fly = v.bar ? barDots(struck, v.bar.k * (SEG.r0 - 2)) : []
+    return [
+      dst.layer(words),
+      SWITCH_TEXT[0][0 === red ? 'value' : sw.hover ? 'idle' : 'mid'],
+      SWITCH_TEXT[1][1 === red ? 'value' : sw.hover ? 'idle' : 'mid'],
+      ...(sw.focus ? [marching(SWITCH_OUTLINE, clock, 0)] : []),
+      layer(T.dots(band, 1.2), 'mid'),
+      layer(T.dots(ribs, 1.4), 'faint'),
+      layer(T.dots(knobs, 4), 'mid'),
+      layer(T.dots(lever, 1.6), 'value'),
+      BODY_LAYER,
+      barsLayer,
+      ...(fly.length ? [layer(T.dots(fly.slice(1), 1.4), 'value'), layer(T.dots([fly[0]], 2.4), 'value')] : []),
+      ...SPOOLS.map((c, i) => layer(T.dots(spool(c, (i ? 1 : -1) * typed / 40), 1.2), 'mid')),
+      ringing ? (wob ? BELL_RING_1 : BELL_RING_0) : BELL_REST,
+      ...(ringing && wob ? [BELL_RAYS] : []),
+      layer(T.dots(ups, 1), 'mid'),
+      layer(T.dots(downs, 1), 'idle'),
+      ...ROUND.flatMap((k, i) => (ui(ctx, k.id).focus ? [marching(ROUND_OUTLINES[i], clock, 1.5)] : [])),
+      ...WIDE.flatMap((k, i) => (ui(ctx, k.id).focus ? [marching(WIDE_OUTLINES[i], clock, 2)] : [])),
+    ]
+  }
+  if (!live) return build(pureCells)
+  let pageKey = `${red}|${shift}|${drop}|${typed}|${ringing ? (wob ? 2 : 1) : 0}|${struck}:${v.bar ? v.bar.k : ''}|${sw.hover ? 1 : 0}|${sw.focus ? clock : ''}`
+  const n = v.page.lines.length
+  for (let j = 0; j < n; j++) {
+    const y = PAPER.print - (n - 1 - j) * PAPER.lh + drop
+    if (y < PAPER.top) continue
+    pageKey += `|${y}:`
+    for (const g of v.page.lines[j]) pageKey += `${g.col}${g.red ? '!' : ''}${g.ch}`
+  }
+  let kKey = ''
+  for (const k of ROUND) { const s = ui(ctx, k.id); if (isDown(k.id)) kKey += `d${k.id}`; if (s.focus) kKey += `f${k.id}:${clock}` }
+  for (const k of WIDE) { const s = ui(ctx, k.id); if (isDown(k.id)) kKey += `d${k.id}`; if (s.focus) kKey += `f${k.id}:${clock}` }
+  return liveMemo(`${pageKey}#${kKey}`, () => build(liveCells))
 }
 
 export const deskTypewriter: WidgetPreset = {
@@ -231,5 +261,6 @@ export const deskTypewriter: WidgetPreset = {
   controls: typeControls,
   keys: PAGE_KEYS,
   typing: { key: 'words', label: 'Type a line', placeholder: 'Type here', max: 40 },
+  localState: () => S.own,
   layers: typeLayers,
 }
