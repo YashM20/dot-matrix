@@ -16,8 +16,9 @@ import type { Layer } from '../../engine/types'
 import { layer, type WidgetPreset } from '../types'
 import { clock, marching, rr, ui } from '../dot-controls'
 import { T, grouped, tile, type Pt } from './world-kit'
-import { heightAt } from './world-trail-terrain'
-import { COLS, LAT, ROWS, TOP, sceneOf, silhouette, terrainLayer, type Scene } from './world-trail-scene'
+import { warmSlices, type WarmRunner } from '../slices'
+import { heightAt, heightsOf, type Heights } from './world-trail-terrain'
+import { COLS, LAT, ROWS, TOP, sceneBuilt, sceneOf, sceneStep, silhouette, terrainLayer, type Scene } from './world-trail-scene'
 
 const SUN_S = 30, WALK_S = 24, REST_S = 4
 /** The still under reduced motion: sun phase and the share of the trail walked. */
@@ -36,8 +37,8 @@ function now(t: number, data: Record<string, number>, still: boolean) {
 }
 
 /** The point on the trail `d` metres along it (grid cells) and its height. */
-function along(s: Scene, d: number): { x: number; y: number; z: number } {
-  const p = s.peak, n = p.dist.length
+function along(p: Heights, d: number): { x: number; y: number; z: number } {
+  const n = p.dist.length
   let i = 1
   while (i < n - 1 && p.dist[i] < d) i++
   const f = Math.max(0, Math.min(1, (d - p.dist[i - 1]) / Math.max(1e-6, p.dist[i] - p.dist[i - 1])))
@@ -58,7 +59,7 @@ function trailOf(s: Scene) {
   const out: { at: Pt; d: number }[] = [], total = s.peak.dist[s.peak.dist.length - 1]
   let last: Pt | null = null
   for (let d = 0; d <= total; d += 15) {
-    const q = along(s, d), c = onScreen(s, q.x, q.y, q.z)
+    const q = along(s.peak, d), c = onScreen(s, q.x, q.y, q.z)
     if (!c) { last = null; continue }
     if (!last || Math.hypot(c[0] - last[0], c[1] - last[1]) >= 2.6) { out.push({ at: c, d }); last = c }
   }
@@ -104,12 +105,12 @@ function profile(s: Scene, walk: number): Layer[] {
   const ground: Pt[] = [], walked: Pt[] = [], ahead: Pt[] = [], cur = 1 + Math.round(walk * 71) * 2
   let curTop = PB
   for (let x = 1; x <= 143; x += 2) {
-    const e = along(s, ((x - 1) / 142) * total).z, y = Math.round((PB - ((e - e0) / Math.max(1, e1 - e0)) * (PB - top)) / 2) * 2
+    const e = along(p, ((x - 1) / 142) * total).z, y = Math.round((PB - ((e - e0) / Math.max(1, e1 - e0)) * (PB - top)) / 2) * 2
     if (x === cur) { curTop = y; continue }
     ;(x < cur ? walked : ahead).push([x, y])
     for (let yy = y + 2; yy <= PB; yy += 2) ground.push([x, yy])
   }
-  const here = along(s, walk * total).z
+  const here = along(p, walk * total).z
   return [
     layer(T.dots(ground, .8), 'faint'), layer(T.dots(ahead, 1.3), 'mid'), layer(T.dots(walked, 1.3), 'idle'),
     layer(T.dots(Array.from({ length: Math.floor((PB - curTop) / 2) + 1 }, (_, j): Pt => [cur, curTop + j * 2]), 1.3), 'value'),
@@ -120,23 +121,30 @@ function profile(s: Scene, walk: number): Layer[] {
 }
 
 const km = (m: number) => (m / 1000).toFixed(1)
-const walkText = (v: number) => { const s = sceneOf(), total = s.peak.dist[s.peak.dist.length - 1]; return `${km(v * total)} of ${km(total)} km, ${grouped(along(s, v * total).z)} m up` }
+// the readout needs only the heights: it runs in the card's render (aria-valuetext), before the scene's warm-up
+const walkText = (v: number) => { const p = heightsOf('fuji'), total = p.dist[p.dist.length - 1]; return `${km(v * total)} of ${km(total)} km, ${grouped(along(p, v * total).z)} m up` }
 const sunText = (v: number) => (v < .2 ? 'early morning, sun in the east' : v < .4 ? 'morning sun' : v < .6 ? 'midday sun' : v < .8 ? 'afternoon sun' : 'evening, sun in the west')
 const controls: Control[] = [
   { key: 'walk', kind: 'slider', min: 0, max: 1, step: .01, box: PROFILE, label: 'Hiker on the Yoshida Trail', map: x => (x - 1) / 142, valueText: walkText },
   { key: 'sun', kind: 'slider', min: 0, max: 1, step: .02, box: MAP, label: 'Sun', map: x => x / 143, valueText: sunText },
 ]
 
+/**
+ * The warm-up before the first draw (`WidgetPreset.prepare`, #794): the scene's bake (peak relief, projection, sites)
+ * in slices of about 4 ms. A draw that comes first finishes it at once, so the frame is the same either way.
+ */
+export const prepareTrail = (): WarmRunner | undefined => (sceneBuilt() ? undefined : warmSlices(sceneStep, 4))
+
 export const worldTrail: WidgetPreset = {
   id: 'world-trail', name: 'Mountain Trail', label: 'MOUNTAIN TRAIL', group: 'composite', ...tile, animated: true, controls,
-  defaults: { walk: -1, sun: -1 },
+  defaults: { walk: -1, sun: -1 }, prepare: prepareTrail,
   credit: [
     { by: ['NASA', 'USGS'], title: 'SRTM 1 arc-second elevation (public domain)', source: 'https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-srtm-1', note: 'the terrain, from the Terrain Tiles open dataset on AWS' },
     { by: ['OpenStreetMap contributors'], title: '© OpenStreetMap contributors (ODbL)', source: 'https://www.openstreetmap.org/copyright', note: 'the Yoshida Trail' },
   ],
   layers: ctx => {
     const s = sceneOf(), still = !!ctx.reducedMotion, t = still ? 0 : ctx.t, { sun, walk } = now(t, ctx.data, still)
-    const p = s.peak, total = p.dist[p.dist.length - 1], dots = trailOf(s), h = along(s, walk * total), hiker = onScreen(s, h.x, h.y, h.z)
+    const p = s.peak, total = p.dist[p.dist.length - 1], dots = trailOf(s), h = along(p, walk * total), hiker = onScreen(s, h.x, h.y, h.z)
     skip.fill(0)
     for (const q of dots) clearAround(q.at, 1.6)
     if (hiker) clearAround(hiker, 3.6)

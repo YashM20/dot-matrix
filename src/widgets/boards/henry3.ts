@@ -6,6 +6,8 @@
 import { clamp, hash01, len } from '../../engine/math'
 import type { Field, Tone } from '../../engine/types'
 import { TAU, TILE, layer, layoutFor, tileStyle, toneRamp, type WidgetPreset } from '../types'
+import { cellU } from '../../engine/sampler/gridSampler'
+import { warmSlices, type WarmRunner } from '../slices'
 import { scrubber, type ScrubSpec } from '../dot-controls'
 
 const T = layoutFor(TILE)
@@ -149,8 +151,33 @@ const halftone = (x: number, y: number) => {
   return smooth ? Math.min(LADDER, Math.floor(lum * LADDER + blueish(Math.round(x), Math.round(y)))) / LADDER : lum
 }
 const dotSize = (q: number) => .25 + .75 * q
+/**
+ * The halftone at every card cell, worked out a few rows at a time before the first draw (`prepare`, #794).
+ * `toneRamp` evaluated all 20,736 cells inside the card's first sample: /widget/silhouette/'s longest task. A cell is
+ * read from the table only at the exact point the sampler asks for (`cellU(c) * 143`, the fill's own arithmetic), so
+ * the values are the ones `halftone` gives; any other point, or a draw before the warm-up is done, works it out directly.
+ */
+const SIDE = TILE.cols, toned = new Float64Array(SIDE * SIDE)
+let tonedRow = 0
+/** Work out the next `n` rows. True while rows remain. */
+function toneRows(n: number): boolean {
+  for (let k = 0; k < n && tonedRow < SIDE; k++, tonedRow++) {
+    const y = cellU(tonedRow, SIDE) * 143
+    for (let c = 0; c < SIDE; c++) toned[tonedRow * SIDE + c] = halftone(cellU(c, SIDE) * 143, y)
+  }
+  return tonedRow < SIDE
+}
+const tonedAt = (u: number, v: number) => {
+  const x = u * 143, y = v * 143, c = Math.round(x), r = Math.round(y)
+  if (c < 0 || r < 0 || c >= SIDE || r >= SIDE || u !== cellU(c, SIDE) || v !== cellU(r, SIDE)) return halftone(x, y)
+  // the first draw came before the warm-up finished: the rest now (the table then serves every later read)
+  if (r >= tonedRow) toneRows(Infinity)
+  return toned[r * SIDE + c]
+}
+/** Rows of the halftone still to work out (a check reads it). */
+export const silhouetteRowsLeft = () => SIDE - tonedRow
 /** The scene never changes: `toneRamp` evaluates each cell once and splits the ladder into four tones. */
-const SKYLINE = toneRamp((u, v) => halftone(u * 143, v * 143), [
+const SKYLINE = toneRamp(tonedAt, [
   { at: .1, tone: 'faint', value: dotSize },
   { at: .25, tone: 'mid', value: dotSize },
   { at: .5, tone: 'idle', value: dotSize },
@@ -160,6 +187,7 @@ export const afterSilhouette: WidgetPreset = {
   id: 'silhouette', name: 'Silhouette', label: '', group: 'photo', chrome: 'dots', bleed: true, grid: TILE,
   // halftone: every dot fully lit, luminance carried by dot size and tone
   style: { ...tileStyle, sizeMin: 0, sizeMax: 1.2, quantizeSteps: 0, opacityMode: 'constant' },
+  prepare: (): WarmRunner | undefined => (silhouetteRowsLeft() ? warmSlices(() => toneRows(2), 4) : undefined),
   layers: () => [
     ...SKYLINE,
     layer(T.dotRing(132, 11, 5, { spacing: 1.2, size: 1.3 }), 'active'),
