@@ -30,7 +30,8 @@ export function cardTransition(slug: string, update: () => void, flush: (fn: () 
   const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void> } }
   if (!doc.startViewTransition || doc.hidden || reducedMotion()) return update()
   if (now) { flush(update); restoreScroll(); return }
-  const find = (not?: Element) => [...doc.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(slug)}"]`)].find(e => e !== not && e.isConnected)
+  // never a card on a page kept hidden behind the card page (`data-kept`, src/components/browse/kept.ts, #794)
+  const find = (not?: Element) => [...doc.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(slug)}"]:not([data-kept] *)`)].find(e => e !== not && e.isConnected)
   const from = find()
   let to: HTMLElement | undefined
   mark(from, true)

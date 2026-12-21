@@ -5,6 +5,7 @@ import { VIEW_EXIT_MS } from './components/boardChunk'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker } from './components/BoardPicker'
 import { BrowseView } from './components/browse/BrowseView'
+import { keptPlace, type KeptState } from './components/browse/kept'
 import { WidgetPageView } from './components/widget/WidgetPageView'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
@@ -204,21 +205,26 @@ interface PlaceViewProps {
   onOpen: (slug: string) => void; onOpenInCategory: (slug: string) => void; onExit: () => void
   /** An in-app link (the changelog's), opened in place. */
   onGo: (href: string) => void
+  /** Kept behind a card page (#794, src/components/browse/kept.ts): mounted, hidden from sight, Tab, find-in-page
+   * and screen readers, and its grid frozen until Back shows it again. */
+  kept?: boolean
 }
 /** The place on screen inside its load boundary: EXPLORE (ALL or one board), ABOUT, or MAKE's editor. */
-function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onPick, onPickAll, onPickCategory, onSheet, onOpen, onOpenInCategory, onExit, onGo }: PlaceViewProps) {
+function PlaceView({ place, shownBoard, leaving, board, all, category, mode, onPick, onPickAll, onPickCategory, onSheet, onOpen, onOpenInCategory, onExit, onGo, kept = false }: PlaceViewProps) {
   const shownAll = shownBoard === '*', shownCategory = shownBoard.startsWith('@') ? shownBoard.slice(1) : undefined, heroBeside = useHeroBeside()
   const toBoard = (id: string) => { window.scrollTo(0, 0); onPick(id) }
   return <LoadBoundary key={place} fallback={viewFailed}>
     <Suspense fallback={<section className="view-loading" aria-busy="true" />}>
     {place === 'EXPLORE' ? (
-      <section className={`boards-view${shownAll ? ' boards-view--hero' : ''}`} role="tabpanel" aria-labelledby="tab-EXPLORE">
+      // kept: no tab panel (the card page has no tabs to name it), and out of sight, Tab and screen readers
+      <section className={`boards-view${shownAll ? ' boards-view--hero' : ''}`} role={kept ? undefined : 'tabpanel'} aria-labelledby={kept ? undefined : 'tab-EXPLORE'}
+        data-kept={kept ? '' : undefined} inert={kept} aria-hidden={kept || undefined}>
         <IntroLine />
         <BoardPicker board={board} all={all} category={category} onPick={onPick} onPickAll={onPickAll} onPickCategory={onPickCategory} onSheet={onSheet} />
         {shownAll && heroBeside && <Hero />}
         {shownAll
-          ? <BrowseView onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} />
-          : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} onCategory={onPickCategory} />
+          ? <BrowseView onOpen={onOpen} cardPath={widgetPath} onBoard={toBoard} kept={kept} />
+          : shownCategory ? <Category key={shownCategory} id={shownCategory} onOpen={onOpenInCategory} cardPath={widgetPath} onBoard={toBoard} onCategory={onPickCategory} kept={kept} />
           : <BoardView id={shownBoard} board={board} leaving={leaving} onPick={onPick} />}
         {shownAll && !heroBeside && <Hero />}
       </section>
@@ -385,30 +391,32 @@ export default function App() {
   const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
-  if (widget) return <div className="shell shell--widget">
+  // ALL or a category page stays mounted behind a card page opened from it, hidden, and Back shows it again (#794,
+  // ./components/browse/kept.ts): the tap no longer tears its grid down. One tree for both shells, so <main> and the
+  // place in it keep their nodes; the bars and the command layer still mount afresh for a card page (their keys)
+  const onCardPage = !!widget
+  const [last, setLast] = useState<KeptState>(() => ({ card: onCardPage, shown, kept: '' }))
+  const kept = keptPlace(last, onCardPage, shown, at)
+  if (last.card !== onCardPage || last.shown !== shown || last.kept !== kept) setLast({ card: onCardPage, shown, kept })
+  return <div className={onCardPage ? 'shell shell--widget' : 'shell'} data-view={onCardPage ? undefined : view}>
     <SkipLink />
+    {!onCardPage && <TopBar view={view} mode={mode} all={all} board={board} category={category} onView={setView} onBoards={() => setBoards(true)} />}
     <main id="main" tabIndex={-1}>
-      <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}>{asking ? <section className="view-loading" aria-busy="true" /> : <WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} />}</Suspense></LoadBoundary>
-      <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />
-    </main>
-    {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
-    <TabBar mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
-    <SiteFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
-    <AmbientGate />
-  </div>
-  return <div className="shell" data-view={view}>
-    <SkipLink />
-    <TopBar view={view} mode={mode} all={all} board={board} category={category} onView={setView} onBoards={() => setBoards(true)} />
-    <main id="main" tabIndex={-1}>
-    <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>
-    <PlaceView place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} category={category} mode={mode}
+    {!onCardPage && <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>}
+    {widget && <LoadBoundary key={`w:${widget.key}`} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}>{asking ? <section className="view-loading" aria-busy="true" /> : <WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} />}</Suspense></LoadBoundary>}
+    {(!onCardPage || kept) && <PlaceView key="place" kept={!!kept} place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} category={category} mode={mode}
       onPick={pickBoard} onPickAll={showAll} onPickCategory={pickCategory} onSheet={() => setBoards(true)} onOpen={openFromAll} onOpenInCategory={openFromCategory}
-      onExit={() => setView('EXPLORE')} onGo={goHref} />
+      onExit={() => setView('EXPLORE')} onGo={goHref} />}
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
-    <CommandLayer tab={place} board={board} all={all} category={category} setTab={go} setBoard={layerBoard} setCategory={layerCategory} />
+    {onCardPage
+      ? <CommandLayer key="layer-card" tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />
+      : <CommandLayer key="layer" tab={place} board={board} all={all} category={category} setTab={go} setBoard={layerBoard} setCategory={layerCategory} />}
     </main>
-    {boards && <LoadBoundary fallback={null}><BoardSheet board={all || category ? undefined : board} category={category} onClose={() => setBoards(false)}
+    {!onCardPage && boards && <LoadBoundary fallback={null}><BoardSheet board={all || category ? undefined : board} category={category} onClose={() => setBoards(false)}
       onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} onCategory={id => { window.scrollTo(0, 0); pickCategory(id) }} /></LoadBoundary>}
-    <TabBar view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
-    <SiteFooter onAbout={() => setView('ABOUT')} /><AmbientGate /></div>
+    {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
+    {onCardPage
+      ? <TabBar key="tabs-card" mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
+      : <TabBar key="tabs" view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />}
+    <SiteFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} /><AmbientGate /></div>
 }

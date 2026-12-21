@@ -353,4 +353,8 @@ export const groups: Group[] = [
   { name: 'follow-facts', timing: true, ms: 12000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
   // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)
   { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
+  // a card opened from ALL or a category page keeps that page mounted behind it, hidden, at most one (#794)
+  { name: 'kept-place', run: async a => (await import('./kept-place')).keptPlaceChecks(a) },
+  // the cards' entrance delays on one shared timer: no timeout per card, none cleared on unmount (#794)
+  { name: 'enter-timer', run: async a => (await import('./enter-timer')).enterTimerChecks(a) },
 ]
