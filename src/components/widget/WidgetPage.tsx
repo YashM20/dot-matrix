@@ -179,7 +179,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoa
     if (items.length < 2 || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
     const el = e.target as HTMLElement | null
     if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.closest('.dot-card, [role="toolbar"], .pal-backdrop, .tm-bar'))) return
-    if (document.querySelector('.pal-backdrop, .pal-shell')) return
+    if (document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)')) return
     e.preventDefault()
     onOpen((e.key === 'ArrowLeft' ? prev : next).id)
   })

@@ -10,7 +10,7 @@ import type { Field, Tone } from '../../engine/types'
 import { hash01 } from '../../engine/math'
 import { createRaster } from '../../engine/raster'
 import { halftone } from '../../engine/halftone'
-import { portrait } from '../../widgets/boards/mirror'
+import { portrait } from '../../widgets/boards/mirror-portrait'
 import { TILE, tileStyle, type WidgetContext, type WidgetPreset } from '../../widgets/types'
 
 const W = TILE.cols, H = TILE.rows, TOP = 11

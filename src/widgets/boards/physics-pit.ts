@@ -5,7 +5,7 @@ import { createParticles, createWorld, nearestParticle, particlesSize, particles
 import { hash01 } from '../../engine/math'
 import type { Tone } from '../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../types'
-import { BODY_BOTTOM, T, TILT, clamp, frameOf, hint, mainThread, siteLayers, tile, touch, type Pt, type Site } from './physics-kit'
+import { BODY_BOTTOM, T, TILT, clamp, frameOf, hint, mainThread, prepareWorld, siteLayers, tile, touch, type Pt, type Site } from './physics-kit'
 
 // ── 05 PIT ──────────────────────────────────────────────────────────────────
 // 45 dot sprites in four sizes. They pour in from above, the autopilot throws two and shakes the pit, then
@@ -52,6 +52,7 @@ export const pitWorld = createWorld({
 const discSize = (r: number) => (2 * r) / .95
 export const physicsPit: WidgetPreset = {
   id: 'phys-pit', name: 'Physics Pit', label: 'PIT', numbered: true, ...tile, controls: touch('pit', 'Throw a dot'), defaults: { ...TILT },
+  prepare: prepareWorld(pitWorld),
   layers: ctx => {
     mainThread()
     const s = worldAt(pitWorld, ctx.t, frameOf(ctx, 'pit'), pureDraw(ctx)), sites: Site[] = [], grab = s[P_GRAB]

@@ -176,7 +176,28 @@ function checkMenuSourceInvariants(assert: Assert) {
   assert('interaction: the sheet tint cache keys on the accent and a custom hue', /dataset\.accent/.test(lockSrc) && /theme-custom/.test(lockSrc))
 }
 
+/** The palette's idle style warm-up reads no layout (#794): a forced layout there laid out a category page mid-build. */
+function checkWarmNoLayout(assert: Assert) {
+  const src = readFileSync('src/components/palette/viewCache.ts', 'utf8')
+  const body = /export function warmDialogStyles\(\)[^{]*\{([\s\S]*?)\n\}/.exec(src)?.[1] ?? ''
+  const reads = body.match(/\b(offset(Height|Width|Top|Left|Parent)|client(Height|Width)|scroll(Height|Width)|getBoundingClientRect|getClientRects|getComputedStyle|innerText|scroll(Top|Left)|client(Top|Left))\b/g) ?? []
+  assert('interaction: the palette\'s idle style warm-up forces no layout', body.length > 0 && !reads.length, reads.join(', ') || (body ? '' : 'warmDialogStyles not found'))
+}
+
+/** The warm-up host holds a `.pal-backdrop` and a `.help-sheet` for two frames; a key in them must not count as an
+ *  open overlay, or `?`, `T`, card and game keys are dropped while it is up (#839 review). */
+function checkWarmNotOverlay(assert: Assert) {
+  const files = ['src/components/editor/Editor.tsx', 'src/components/widget/heldKeys.ts', 'src/components/widget/WidgetPage.tsx', 'src/components/palette/CommandLayer.tsx']
+  const bad: string[] = []
+  for (const f of files)
+    for (const m of readFileSync(f, 'utf8').matchAll(/document\.querySelector\('([^']*\.pal-(?:backdrop|shell)[^']*)'\)/g))
+      if (!m[1].includes(':not(.warm-probe *)') && !m[1].includes(':modal')) bad.push(`${f}: ${m[1]}`)
+  assert('interaction: overlay checks skip the palette\'s style warm-up host', !bad.length, bad.join('; '))
+}
+
 export async function interactionPerfChecks(assert: Assert) {
+  checkWarmNoLayout(assert)
+  checkWarmNotOverlay(assert)
   // the palette's cards come from the static catalog: every card, and no board chunk loaded to list them
   const cards = new Set(paletteItems().filter(it => it.group === 'Card').map(it => it.id.slice(2)))
   const slugs = new Set(catalog.map(r => r[0]))
