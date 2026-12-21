@@ -159,11 +159,13 @@ async function move(ctx: CardCtx, rate: number, phone: boolean, m: Move) {
 /** The board opens (`PERF_OPEN_CARDS`, `<id>@<board>` items; default three cards) and one from ALL. */
 const CARDS = (process.env.PERF_OPEN_CARDS || 'pond-koi@pond,phys-flag@physics,home-clock@henry').split(',').map(s => s.trim().split('@')).filter(([id, b]) => /^[a-z0-9-]+$/.test(id) && /^[a-z0-9-]+$/.test(b ?? ''))
 const CATEGORY = /^\/[a-z0-9-]+\/$/.test(process.env.PERF_OPEN_CATEGORY ?? '') ? process.env.PERF_OPEN_CATEGORY! : '/dashboards/'
-/** `PERF_OPEN_MOVES`: which moves run (default all): board, all, cat, board-all, back. */
-const MOVES = new Set((process.env.PERF_OPEN_MOVES || 'board,all,cat,board-all,back').split(',').map(s => s.trim()))
+/** Which moves a slice runs: `card-open` and `card-open-d` the opens from a board and ALL, `card-nav` and `card-nav-d`
+ * the open from a category, a board from ALL and Back to a board (`PERF_OPEN_MOVES` overrides both). */
+const movesOf = (nav: boolean) => new Set((process.env.PERF_OPEN_MOVES || (nav ? 'cat,board-all,back' : 'board,all')).split(',').map(s => s.trim()))
 const ROW_OPEN = '.browse-item a.dot-card-row-open'
 
-export async function cardOpen(ctx: CardCtx, rate: number, phone: boolean) {
+export async function cardOpen(ctx: CardCtx, rate: number, phone: boolean, nav = false) {
+  const MOVES = movesOf(nav)
   const report = () => ctx.report()
   const fixed = (sel: string) => async () => sel
   const picked = (scenario: string, sel: string) => async (p: Page) => {

@@ -23,7 +23,7 @@ on:
         description: 'Ref measured against it (branch, tag or sha)'
         required: true
       slices:
-        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, card-idle, card-tap, plate-tap, all-every, card-open, card-open-d, load-d'
+        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, card-idle, card-tap, plate-tap, all-every, card-open, card-open-d, load-d, card-nav, card-nav-d'
         default: 'menus,menus-all,menus-card,open,back,scroll,blog,frames,load-a,load-b'
       runs:
         description: 'Runs a side (1 to 15); each run measures base and head at 1x and 4x CPU'
@@ -82,7 +82,7 @@ jobs:
           HEAD: ${{ inputs.head }}
         run: |
           [ -n "$BASE" ] && [ -n "$HEAD" ] || { echo "::error::base and head must both name a ref"; exit 1; }
-          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d load-d "
+          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d load-d card-nav card-nav-d "
           picked=()
           IFS=',' read -ra asked <<< "$SLICES"
           for s in "${asked[@]}"; do

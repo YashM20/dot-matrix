@@ -65,7 +65,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
 let SIDE = 'base'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d', 'load-d'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d', 'load-d', 'card-nav', 'card-nav-d'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -673,6 +673,8 @@ const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>>
   'load-d': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r, true) },
   'card-open': rate => cardOpen(cardCtx, rate, true),
   'card-open-d': rate => cardOpen(cardCtx, rate, false),
+  'card-nav': rate => cardOpen(cardCtx, rate, true, true),
+  'card-nav-d': rate => cardOpen(cardCtx, rate, false, true),
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }
