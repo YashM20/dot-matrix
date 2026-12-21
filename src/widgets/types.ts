@@ -83,6 +83,11 @@ export interface WidgetPreset {
   /** Live media the host feeds into `ctx.media` (app-level capture in `src/media/`, started only by a control). */
   media?: 'camera'
   /**
+   * Live camera frames may be sampled in the sampling worker (#794): `'frame'` skips redundant ticks when the
+   * video has not advanced (`mirror-camera`), `'live'` keeps sampling on clock ticks for time/pointer parallax (`mirror-shadow`).
+   */
+  workerCamera?: 'frame' | 'live'
+  /**
    * `dark`: the card stays a dark inset on a light page, like a photo (src/site/theme/polarity.ts). For cards whose
    * light is the picture (lit spheres, emissive glass, halftone portraits, night scenes) and that print as negatives on paper.
    */

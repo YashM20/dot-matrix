@@ -121,7 +121,7 @@ export function widgetBody(w: WidgetRow, widgets: readonly WidgetRow[] = []): st
 /** The card's "How it’s made" line (`src/widgets/made.ts`, #540) after the links, where the card page shows it last in its rail. */
 export const madeHtml = (slug: string) => { const m = madeLine(slug); return m ? `<dl><dt>${MADE}</dt><dd>${esc(m)}</dd></dl>` : '' }
 
-/** The card page's "what it does" chips and facts table (`CardFacts` in src/components/widget/WidgetPage.tsx), as text,
+/** The card page's "what it does" chips and facts table (`CardFacts` in src/components/widget/CardRail.tsx), as text,
  * led by the Try line (`src/widgets/try.ts`, #540). */
 function cardFacts(w: WidgetRow): string {
   const chips = cardChips(w).map(c => c.toLowerCase())
