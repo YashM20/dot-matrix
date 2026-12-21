@@ -120,7 +120,8 @@ export async function cardRailChecks(assert: Assert) {
     [tag, '.card-tag', `.${RAIL}-tag`, ['margin-left:var(--space-2)']], [tag, '.card-tag::before', `.${RAIL}-tag::before`],
     [page_, '.wp', `.${RAIL}-wp`, ['display:grid', 'grid-template-columns:minmax(0,1fr)', 'row-gap:var(--gap-group)', 'display:flex', 'flex:11auto', 'flex-direction:column', 'min-height:0']],
     [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
-    [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
+    // the stage's frame hides once the page's own stage is in (#794): a rule of the copy's, not one it mirrors
+    [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0', 'visibility:hidden']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
     [page_, '.wp-renderer', `.${RAIL}-renderer`], [page_, '.lk-slot', `.${RAIL}-like`],
     // the toolbar (its height is a pill's: --pillbar-h), the chips, and the facts table's first row under the table's top line (#777)
     [page_, '.wp-actions', `.${RAIL}-acts`, ['flex-wrap:wrap', 'height:var(--pillbar-h)']],
@@ -165,8 +166,8 @@ export async function cardRailChecks(assert: Assert) {
   assert('rail: the face\'s preload asks for high priority', preload.includes(`href="/assets/${file}"`) && preload.includes('fetchpriority="high"'), preload)
 
   // the app removes the class the overlay is built with
-  const removes = ['src/App.tsx', 'src/components/widget/WidgetPage.tsx'].filter(f => !read(f).includes(`document.querySelector('.${RAIL}')?.remove()`))
-  assert('rail: App and the card page remove the overlay by its class', !removes.length, removes.join(', '))
+  const removes = ['src/App.tsx', 'src/components/widget/WidgetPage.tsx', 'src/components/widget/CardRail.tsx'].filter(f => !read(f).includes(`document.querySelector('.${RAIL}')?.remove()`))
+  assert('rail: App, the card page (missing, failed) and its panel remove the overlay by its class', !removes.length, removes.join(', '))
 
   // inject: after the root, outside it, and once on a rerun
   const html = '<html><head>\n  </head><body><div id="root"></div><script></script></body></html>', tail = `<div class="${RAIL}"></div>`

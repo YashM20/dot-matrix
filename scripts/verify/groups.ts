@@ -290,6 +290,8 @@ export const groups: Group[] = [
   { name: 'card-made', run: async a => (await import('./card-made')).cardMadeChecks(a) },
   // card page static rail (#617): the overlay's words, name height and mirrored rules match the card page
   { name: 'card-rail', run: async a => (await import('./card-rail')).cardRailChecks(a) },
+  // card page first render (#794): a cold load draws its card a commit before the side panel
+  { name: 'card-first-render', run: async a => (await import('./card-first-render')).cardFirstRenderChecks(a) },
   // board page static head (#644): the overlay's words, name box and mirrored rules match the board page
   { name: 'board-head', run: async a => (await import('./board-head')).boardHeadChecks(a) },
   // static heads of /, the category pages, ABOUT and the one-card boards (#780): their largest text, its place and rules
