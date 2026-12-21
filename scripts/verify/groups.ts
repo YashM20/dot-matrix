@@ -334,4 +334,6 @@ export const groups: Group[] = [
   { name: 'select', ms: 6000, run: async a => (await import('./select-check')).selectChecks(a) },
   // touching dots in site layers (#225, macro review): a report, never a failure
   { name: 'touching', run: async () => (await import('../touching')).touchingReport() },
+  // GPU cards' first frame: programs compile without a wait in the frame's task, the warm-up, the CPU first frame in bands (#794)
+  { name: 'gpu-compile', ms: 1500, run: async a => (await import('./gpu-compile')).gpuCompileChecks(a) },
 ]
