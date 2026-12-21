@@ -17,6 +17,9 @@
  *    ends the hold;
  *  - #772: leaving the page (`pagehide`) writes the entry only when its scroll is out of date: a `replaceState` as the
  *    page goes into the back/forward cache gets it evicted.
+ *  - #794: ./open-swap.ts, on the same fake browser: a card's view transition pauses the hold until its update, a hold at
+ *    the top reads no layout, the control that started a move is blurred before the swap, and the place behind a card's
+ *    page swaps at once.
  * The browser half is the nav probe's `sheet-*` and `scroll:*` checks (scripts/site/nav.ts).
  * On its own: `npx tsx scripts/verify/history.ts`.
  */
@@ -109,6 +112,8 @@ function fakeBrowser() {
   const reset = (url: string) => { entries.splice(0, entries.length, { url, state: null }); index = 0; fire('pageshow') }
   return { entries, at: () => index, page, calls, fire, scroll, reset, advance, useClock, urls: () => entries.map(e => new URL(e.url).pathname) }
 }
+
+export type FakeBrowser = ReturnType<typeof fakeBrowser>
 
 const sheetOf = (s: unknown) => (s as { sheet?: string } | null)?.sheet
 
@@ -314,6 +319,9 @@ export async function historyChecks(assert: Assert) {
     b.fire('pagehide')
     const savedY = (history.state as { y?: number } | null)?.y
     assert('history: leaving right after a scroll still saves it (#772)', savedY === 640, `y ${savedY}`)
+
+    // #794: in-app moves between a board and a card's page: the hold, the focus and the place behind the card page
+    await (await import('./open-swap')).openSwapChecks(assert, b)
   } finally {
     for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }
   }

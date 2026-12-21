@@ -33,6 +33,7 @@ import { railPainted, railShowing } from './railHold'
 import { useHeldKeys } from './heldKeys'
 import { noteHeldKey } from '../../hooks/heldKey'
 import { CardRail } from './CardRail'
+import { followFacts } from './followFacts'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -241,11 +242,11 @@ function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpe
 
 /**
  * Facts that follow the time of day (#651): the page shows the build's, sampled at a pinned time, and samples the card
- * again at the visitor's time once the facts table comes on screen, after a frame, when the main thread is idle. So the
- * second draw never sits in front of a paint or a tap, and a phone that never scrolls down to the table never pays for
- * it. The rows keep their shape, so nothing moves; "Dots lit" may change by a few dots. An in-app open (`now`) has no
- * built facts: it samples the same way after its first frame, wherever the table is. Undefined until then (and for
- * every other card).
+ * again at the visitor's time once the facts table comes on screen, after a frame: in the sampling worker, or in idle
+ * slices (./followFacts.ts, #794). So the second draw never sits in front of a paint or a tap, and a phone that never
+ * scrolls down to the table never pays for it. The rows keep their shape, so nothing moves; "Dots lit" may change by a
+ * few dots. An in-app open (`now`) has no built facts: it samples the same way after its first frame, wherever the
+ * table is. Undefined until then (and for every other card).
  */
 function useFollowedFacts(follows: Loaded['follows'], table: RefObject<HTMLElement | null>, preset: WidgetPreset, w: ResolvedWidget): WidgetMeta | undefined {
   const [fresh, setFresh] = useState<WidgetMeta>()
@@ -258,17 +259,11 @@ function useFollowedFacts(follows: Loaded['follows'], table: RefObject<HTMLEleme
       if (done) return
       done = true
       io?.disconnect()
-      frame = requestAnimationFrame(() => { stop = whenIdle(() => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480))) })
+      frame = requestAnimationFrame(() => { stop = followFacts(preset, dot480, f => setFresh(deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, f))) })
     }
     if (io && el) io.observe(el)
     else run()
     return () => { done = true; io?.disconnect(); cancelAnimationFrame(frame); stop?.() }
   }, [follows, table, preset, w])
   return fresh
-}
-
-/** Run `fn` when the main thread is idle, at most 2 s on (a short timer where requestIdleCallback is missing: Safari). */
-function whenIdle(fn: () => void): () => void {
-  if (typeof requestIdleCallback === 'function') { const id = requestIdleCallback(fn, { timeout: 2000 }); return () => cancelIdleCallback(id) }
-  const id = window.setTimeout(fn, 50); return () => clearTimeout(id)
 }
