@@ -27,8 +27,6 @@ interface Candidate { down: Ev; last: Ev; key: string | null; intent: TouchInten
 const FLING_MS = 120
 /** `performance.now()` of the page's last scroll (any scroller), from one passive capture listener for every card. */
 let lastScroll = -Infinity, watchingScroll = false
-// the card page imports `noteHeldKey` from here; it lives in ./heldKey.ts, which every card reads
-export { heldKeyTime, noteHeldKey } from './heldKey'
 function watchScroll() {
   if (watchingScroll || typeof window === 'undefined') return
   watchingScroll = true

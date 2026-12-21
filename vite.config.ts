@@ -8,6 +8,7 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
+import { isInputLayer } from './scripts/site/input-layer.ts'
 import { blogFacts } from './scripts/site/blog-meta.ts'
 import { releases } from './src/changelog.ts'
 import { liveReleases, tagSince } from './src/widgets/fresh.ts'
@@ -182,5 +183,12 @@ export default defineConfig({
     plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts', '/light-sector': './src/widgets/boards/light-sector-worker-stub.ts' }), workerRegistry()],
     rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js' } },
   },
-  build: pages.length ? { rolldownOptions: { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } } : {},
+  build: {
+    rolldownOptions: {
+      ...(pages.length ? { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } : {}),
+      // the card input layer in one chunk (scripts/site/input-layer.ts). Only its own modules: with their dependencies
+      // (the default) the group would take DotCanvas, the clock and React with it, and first load would import it
+      output: { codeSplitting: { groups: [{ name: 'input-layer', test: isInputLayer, includeDependenciesRecursively: false }] } },
+    },
+  },
 })
