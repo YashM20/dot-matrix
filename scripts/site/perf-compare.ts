@@ -31,6 +31,7 @@
  *   load-c  (h2) the same for each of $PERF_LOAD_ROUTES (perf-ab.yml's `load_routes`), at Lighthouse's phone size, plus a
  *           card page's `card_px_ms`: navigation start to the first draw call on its card's canvas (#794)
  *           (412 × 823 at 1.75×, touch), plus the longest task (#707)
+ *   load-d  load-c's routes and numbers on a desktop (1280 × 800, mouse) (#794)
  *   all-every  (k) ALL at Lighthouse's phone size with every card listed (#707): SHOW MORE pressed until it goes, then a
  *           wheel scroll to the end; the main thread's style and layout time (CDP RecalcStyleDuration, LayoutDuration)
  *           and task time for each part, the elements listed, dropped frames and blocking time in the scroll
@@ -64,7 +65,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
 let SIDE = 'base'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d', 'load-d'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -443,9 +444,22 @@ async function mobile(rate: number) {
   p.on('Network.loadingFinished', e => { const r = byId.get(e.requestId); if (r) r.bytes = e.encodedDataLength ?? 0 })
   return { p, scripts }
 }
-/** (h2): one first visit at phone size, settled (#707). */
-async function mobileLoad(rate: number, path: string) {
-  const { p, scripts } = await mobile(rate)
+/** A first-visit desktop page (W × H, mouse) at `rate`, with the in-page input log and the script fetch log (load-d, #794). */
+async function desktop(rate: number) {
+  const p = await launch(W, H, { mouse: true })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INIT })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INPUT_INIT })
+  await p.cdp('Network.enable')
+  if (!report.chrome) report.chrome = (await p.cdp('Browser.getVersion')).result?.product ?? ''
+  if (rate > 1) await p.cdp('Emulation.setCPUThrottlingRate', { rate })
+  const scripts: { url: string; at: number; bytes: number }[] = [], byId = new Map<string, { url: string; at: number; bytes: number }>()
+  p.on('Network.requestWillBeSent', e => { const u = String(e.request?.url ?? ''); if (/\.m?js(\?|$)/.test(u)) { const r = { url: u, at: performance.now(), bytes: 0 }; byId.set(e.requestId, r); scripts.push(r) } })
+  p.on('Network.loadingFinished', e => { const r = byId.get(e.requestId); if (r) r.bytes = e.encodedDataLength ?? 0 })
+  return { p, scripts }
+}
+/** (h2): one first visit at phone size (or a desktop's, `desk`: load-d), settled (#707). */
+async function mobileLoad(rate: number, path: string, desk = false) {
+  const { p, scripts } = await (desk ? desktop(rate) : mobile(rate)), m = desk ? 'd' : 'm'
   try {
     await p.cdp('Performance.enable')
     const m0 = await counters(p), from = performance.now(), traced = tracing(rate, report.pair)
@@ -455,13 +469,13 @@ async function mobileLoad(rate: number, path: string) {
     await settle(p, rate, 2000)
     // the longest frames of the first two runs, with their scripts and forced layout, to name the longest task (#794)
     const loaf = await p.js<Loaf[]>('__pc.inp.loaf')
-    if (report.pair <= 1) for (const f of loaf.filter(([, d]) => d > 50).sort((a, b) => b[1] - a[1]).slice(0, 3)) report.notes.push(`load-m${path} @${rate}× run ${report.pair}: at ${Math.round(f[0])} ms ${frameLine(f)}`)
-    if (traced) await traceEnd(p, `trace-${SIDE}-load-m${path.replace(/\//g, '.')}-${rate}x-${report.pair}`, { loaf, origin: await p.js<number>('performance.timeOrigin') })
-    busy(`load-m${path}`, '', rate, m0, await counters(p))
+    if (report.pair <= 1) for (const f of loaf.filter(([, d]) => d > 50).sort((a, b) => b[1] - a[1]).slice(0, 3)) report.notes.push(`load-${m}${path} @${rate}× run ${report.pair}: at ${Math.round(f[0])} ms ${frameLine(f)}`)
+    if (traced) await traceEnd(p, `trace-${SIDE}-load-${m}${path.replace(/\//g, '.')}-${rate}x-${report.pair}`, { loaf, origin: await p.js<number>('performance.timeOrigin') })
+    busy(`load-${m}${path}`, '', rate, m0, await counters(p))
     // card_px: the first draw call on the card page's canvas (INIT's draw hooks), ms from navigation start. A canvas
     // can't be the LCP element, so this is when a card page's card shows (#794); null on a page without a card stage
     const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number; px: number | null }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now(), px: (() => { const c = [...document.querySelectorAll('.wp-stage canvas')].map(c => c.__pcAt).filter(t => t !== undefined); return c.length ? Math.min(...c) : null })() })`)
-    const all = tasksIn(r.lt, 0, r.now), sc = `load-m${path}`
+    const all = tasksIn(r.lt, 0, r.now), sc = `load-${m}${path}`
     report.add(sc, 'fcp_ms', rate, r.fcp)
     report.add(sc, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
     report.add(sc, 'tbt_ms', rate, r.fcp === null ? null : blocking(tasksIn(r.lt, r.fcp, r.now)))
@@ -656,6 +670,7 @@ const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>>
   input: rate => input({ phone, base: () => BASE, side: () => SIDE, report: () => report, settle, errorsOf }, rate),
   'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap, 'all-every': allEvery,
   'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
+  'load-d': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r, true) },
   'card-open': rate => cardOpen(cardCtx, rate, true),
   'card-open-d': rate => cardOpen(cardCtx, rate, false),
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
