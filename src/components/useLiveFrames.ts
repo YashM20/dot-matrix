@@ -163,6 +163,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
           const has = hasGPULayers(all); gpuCache.set(layers, has)
           if (has) { liveCanvasRef.current = null; onGPU(layers); return }
         }
+        drewText = true
         onDraw?.(all.map(l => l.field.text))
         // a heavy card's first frame is sampled and traced in slices of a few ms, then filled at once (./firstFrame.ts,
         // #794): in one go it was the card page's long task. The canvas keeps what it shows until then

@@ -181,7 +181,7 @@ export async function cameraFeedChecks(assert: Assert) {
   const shdText = shdSmallWk.kind === 'frame' ? (shdSmallWk.text ?? []).filter(Boolean).join(' ') : ''
   const noText = keepWk.kind === 'frame' && keepWk.text === undefined
   const liveFramesSrc = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
-  const onDrawWired = /if \(text\) \{ drewText = true; onDraw\?\.\(text\) \}/.test(liveFramesSrc) && /remote\.camera && !drewText/.test(liveFramesSrc)
+  const onDrawWired = /if \(text\) \{ drewText = true; onDraw\?\.\(text\) \}/.test(liveFramesSrc) && /!drewText\), t\)/.test(liveFramesSrc)
   assert('camera feed: a live camera card\'s first worker frame returns drawn text for onDraw and skips it on later frames (#794)',
     camText.includes('MIRROR') && camText.includes('REC') && shdText.includes('LIVE') && noText && onDrawWired,
     `camera "${camText}", shadow "${shdText}", noText=${noText}, wired=${onDrawWired}`)

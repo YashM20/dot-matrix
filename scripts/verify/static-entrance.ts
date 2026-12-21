@@ -129,6 +129,7 @@ export async function staticEntranceChecks(assert: Assert) {
     const hookSrc = readFileSync(new URL('../../src/hooks/useDotField.ts', import.meta.url), 'utf8')
     const noRenderGpu = !/\bgpuLayers\(/.test(canvasSrc)
     const defers = /deferStaticSample\(/.test(hookSrc) && /estimateDots\(all, g\) > BAND_STATIC_DOTS/.test(hookSrc) && /sampleLayersSteps\(all, g, ls, theme, buf\)/.test(hookSrc)
+    const layoutGuard = /layoutRanRef\.current === reqKey/.test(hookSrc) && /!directNow && estimateDots\(all, g\) > BAND_STATIC_DOTS/.test(hookSrc)
     // dashboards' top static cards exceed BAND_STATIC_DOTS and band to exact sampleLayersInto parity
     const bad: string[] = []
     for (const id of ['thermal-monitor', 'ev-charge', 'codex-usage', 'fitness-rings']) {
@@ -142,7 +143,7 @@ export async function staticEntranceChecks(assert: Assert) {
       if (!sameDots(toDots(buf), toDots(one))) bad.push(`${id}: banded mismatch`)
     }
     assert('static entrance: static first draws defer out of render, band heavy cards in slices, and skip gpuLayers in render (#794)',
-      ruleOk && noRenderGpu && defers && !bad.length, bad.join('; ') || `rule=${ruleOk} noRenderGpu=${noRenderGpu} defers=${defers}`)
+      ruleOk && noRenderGpu && defers && layoutGuard && !bad.length, bad.join('; ') || `rule=${ruleOk} noRenderGpu=${noRenderGpu} defers=${defers} layoutGuard=${layoutGuard}`)
   }
 
   // 4) Live entering card skips main-thread layers() on p === 0; worker reports gpu tag

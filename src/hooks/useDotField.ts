@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sampleField, sampleLayers, sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { createDotBuffer, toDots } from '../engine/buffer/dotBuffer'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
@@ -129,11 +129,15 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   }, [enabled, hasHit, defer, reqKey])
 
   const inputAt = opts?.inputAt, onGPU = opts?.onGPU
+  // track whether `useLayoutEffect` actually sampled `reqKey`: a parent `useLayoutEffect` (WidgetPage's `noteHeldKey`)
+  // runs after this child's `useLayoutEffect`, so `direct` can flip true between `useLayoutEffect` and `useEffect`.
+  const layoutRanRef = useRef('')
   // direct user edits on a static card sample before paint (still out of render) so input feedback has zero frame delay
   useLayoutEffect(() => {
     if (!defer) return
     const direct = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
     if (!direct) return
+    layoutRanRef.current = reqKey
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     const dots = sampleSource(field, layers, g, ls, theme, t, dataKey, extra, cacheKey, onGPU)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sampling moved out of render on purpose (#794)
@@ -143,9 +147,8 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
 
   // first draws and non-direct updates sample after paint, in row bands when heavy so no task blocks taps (#794)
   useEffect(() => {
-    if (!defer) return
-    const direct = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
-    if (direct) return
+    if (!defer || layoutRanRef.current === reqKey) return
+    const directNow = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     if (!layers) {
       const dots = sampleSource(field, undefined, g, ls, theme, t, dataKey, extra, '', onGPU)
@@ -160,7 +163,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
       const has = hasGPULayers(all); gpuCache.set(layers, has)
       if (has && onGPU) { onGPU(layers); return }
     }
-    if (estimateDots(all, g) > BAND_STATIC_DOTS) {
+    if (!directNow && estimateDots(all, g) > BAND_STATIC_DOTS) {
       const buf = createDotBuffer(cols * rows)
       const step = sampleLayersSteps(all, g, ls, theme, buf)
       return warmSlices(() => step(BAND_ROWS), BAND_MS)(() => {
