@@ -62,6 +62,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 /** The side being measured: its URL, its build folder (for gzip sizes) and its report. A/B mode switches them. */
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
+let SIDE = 'base'
 const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
@@ -628,7 +629,7 @@ function errorsOf(p: Page) {
 
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
-  input: rate => input({ phone, base: () => BASE, report: () => report, settle, errorsOf }, rate),
+  input: rate => input({ phone, base: () => BASE, side: () => SIDE, report: () => report, settle, errorsOf }, rate),
   'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap, 'all-every': allEvery,
   'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
@@ -640,7 +641,7 @@ const servers = AB ? await Promise.all(AB.map((dir, k) => serveDist(4318 + k, di
 const sides: (Side & { url: string })[] = AB
   ? AB.map((dir, k) => ({ ...sideOf(k ? 'head' : 'base', dir, new Report(only.join('+'), RUNS, RATES)), url: servers[k].url }))
   : [{ name: 'base', ref: '', sha: '', dir: 'dist', report, url: BASE }]
-const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; report = s.report }
+const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; SIDE = s.name; report = s.report }
 const order = (i: number) => (i % 2 ? [...sides].reverse() : sides)
 const BLOCKS = Math.min(3, RUNS)
 /** The cards the frames slice times (`PERF_FRAME_CARDS`, a comma list of ids; perf-ab.yml's `frame_cards` input). */

@@ -15,6 +15,7 @@
  * duration of those interactions, input to the next paint, what INP counts; 16 means 16 or less), and the window's
  * long tasks and blocking time. `rows_done_ms`: from navigation to every slot holding its row.
  */
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { sleep, type Page } from '../../lib/cdp'
 import { blocking, tasksIn } from './page'
 import type { Report } from './report'
@@ -63,6 +64,8 @@ export interface InputCtx {
   phone: (rate: number) => Promise<Page>
   /** The side's site root, `…/`. */
   base: () => string
+  /** The side measured now (`base` or `head`), for trace file names. */
+  side: () => string
   report: () => Report
   settle: (p: Page, rate: number) => Promise<void>
   errorsOf: (p: Page) => void
@@ -104,10 +107,36 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
   if (long.length) report.notes.push(`${scenario} @${rate}× run ${report.pair}: ${long.length} long frames: ${long.map(f => frameLine(f, w.marks)).join(' | ')}`)
 }
 
+/** `PERF_TRACE=1`: a Chrome trace of each tap scenario in the first `PERF_TRACE_RUNS` runs (default 1) at 4x, saved as
+ * .snapshots/perf-compare/trace-<side>-<scenario>-<rate>x-<run>.json with the page's input log beside it (#794). The
+ * trace slows the page, so take it in its own dispatch, not in one whose numbers you report. */
+const TRACE = process.env.PERF_TRACE === '1', TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 1
+const CATS = ['-*', 'devtools.timeline', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
+  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler']
+const tracing = (rate: number, pair: number) => TRACE && rate > 1 && pair < TRACE_RUNS
+async function traceStart(p: Page) {
+  await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
+}
+async function traceEnd(p: Page, file: string, log: unknown) {
+  const done = new Promise<string>(res => p.on('Tracing.tracingComplete', e => res(String(e.stream))))
+  await p.cdp('Tracing.end')
+  const stream = await done, parts: string[] = []
+  for (;;) {
+    const r = (await p.cdp('IO.read', { handle: stream, size: 4 << 20 }, 60_000)).result
+    parts.push(r.base64Encoded ? Buffer.from(r.data, 'base64').toString('utf8') : r.data)
+    if (r.eof) break
+  }
+  await p.cdp('IO.close', { handle: stream })
+  mkdirSync('.snapshots/perf-compare', { recursive: true })
+  writeFileSync(`.snapshots/perf-compare/${file}.json`, parts.join(''))
+  writeFileSync(`.snapshots/perf-compare/${file}.log.json`, JSON.stringify(log))
+}
+
 /** From navigation: a tap every 150 ms on the blurb until the rows are built and the page is quiet (2 s at least). */
 async function loadTaps(ctx: InputCtx, rate: number, scenario: string, path: string) {
-  const p = await ctx.phone(rate), report = ctx.report()
+  const p = await ctx.phone(rate), report = ctx.report(), traced = tracing(rate, report.pair)
   try {
+    if (traced) await traceStart(p)
     await p.cdp('Page.navigate', { url: ctx.base() + path.replace(/^\//, '') })
     if (!await p.waitFor(`!!document.querySelector('.browse .board-blurb')`, 30_000 * rate)) { report.notes.push(`${scenario} @${rate}×: no blurb to tap`); return }
     const at = await p.js<{ x: number; y: number }>(`(() => { const r = document.querySelector('.browse .board-blurb').getBoundingClientRect(); return { x: Math.round(Math.min(innerWidth - 20, r.left + 40)), y: Math.round(Math.max(10, Math.min(innerHeight - 10, r.top + r.height / 2))) } })()`)
@@ -120,6 +149,7 @@ async function loadTaps(ctx: InputCtx, rate: number, scenario: string, path: str
     }
     await sleep(300)
     const w = await grab(p), to = await now(p)
+    if (traced) await traceEnd(p, `trace-${ctx.side()}-${scenario}-${rate}x-${report.pair}`, { ...w, from, to, origin: await p.js<number>('performance.timeOrigin') })
     record(report, scenario, rate, w, from, to)
     report.add(scenario, 'rows_done_ms', rate, w.rowsDone)
     report.flag(scenario, 'rows_done_in_window', rate, w.rowsDone !== null && w.rowsDone <= to)
@@ -158,9 +188,13 @@ async function searchKeys(ctx: InputCtx, rate: number) {
   } finally { await p.close() }
 }
 
+/** The category pages tapped while they load (`PERF_INPUT_ROUTES`, perf-ab.yml's `input_routes`; default /dashboards/,
+ * named `cat.load.taps`; another is `cat.load.taps.<id>`). */
+const CAT_ROUTES = (process.env.PERF_INPUT_ROUTES || '/dashboards/').split(',').map(s => s.trim()).filter(s => /^\/[a-z0-9-]+\/$/.test(s))
+
 /** One run of the slice at `rate`. */
 export async function input(ctx: InputCtx, rate: number) {
-  await loadTaps(ctx, rate, 'cat.load.taps', '/dashboards/')
+  for (const r of CAT_ROUTES) await loadTaps(ctx, rate, r === '/dashboards/' ? 'cat.load.taps' : `cat.load.taps${r.replace(/\/$/, '').replace(/\//g, '.')}`, r)
   await loadTaps(ctx, rate, 'all.load.taps', '/')
   await searchKeys(ctx, rate)
 }

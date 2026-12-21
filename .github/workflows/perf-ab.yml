@@ -37,6 +37,12 @@ on:
       load_routes:
         description: 'Comma list of paths the load-c slice opens at phone size'
         default: '/widget/mirror-camera/,/widget/pond-maple/'
+      input_routes:
+        description: 'Comma list of category paths the input slice taps while they load'
+        default: '/dashboards/'
+      trace:
+        description: 'Runs of the input slice traced at 4x (0 = none; traces slow the page, so do not report their numbers)'
+        default: '0'
   # A dispatch needs a workflow GitHub already knows: one on main, or one that has run. Pushing this file to the
   # harness branch starts one run that skips every job, so the branch can be dispatched before the file is on main.
   push:
@@ -220,6 +226,9 @@ jobs:
           PERF_FRAME_CARDS: ${{ inputs.frame_cards }}
           PERF_BLOG_POSTS: ${{ inputs.blog_posts }}
           PERF_LOAD_ROUTES: ${{ inputs.load_routes }}
+          PERF_INPUT_ROUTES: ${{ inputs.input_routes }}
+          PERF_TRACE: ${{ inputs.trace != '0' && '1' || '0' }}
+          PERF_TRACE_RUNS: ${{ inputs.trace }}
         run: ./node_modules/.bin/tsx scripts/site/perf-compare.ts --ab ab/base/dist ab/head/dist --only "$SLICE" --runs "$RUNS"
 
       - name: Upload
