@@ -4,6 +4,9 @@
  * file with the babel plugin and the options vite.config.ts gives it, and fails when:
  *  - a listed component or hook is skipped (`'use no memo'`) or bails out (a `CompileError`, e.g.
  *    preserve-manual-memoization, which kept DotCanvas uncompiled), or isn't compiled at all;
+ *  - one of the three effect hooks left uncompiled for first-load bytes (#844: compiling them too put first load over the
+ *    150 kB budget) is compiled, or skipped for any reason but its `'use no memo'`. Compiling one is a size decision:
+ *    change OPTED_OUT with `scripts/site/size.ts --check` beside it;
  *  - a read DotCanvas makes on every render on purpose lands in a memo slot. `prepare()` reads more than its arguments
  *    (a warm cache, the clock, the date) and the GPU budget moves on its own, so a slot keyed on the props would freeze
  *    them: a card that never finishes warming, or a GPU found too slow that keeps drawing on the GPU.
@@ -22,11 +25,10 @@ const PLUGIN = require.resolve('babel-plugin-react-compiler')
 const COMPILED: Record<string, string[]> = {
   'src/components/DotCanvas.tsx': ['DotCanvas'],
   'src/components/useCanvasDraw.ts': ['useCanvasDraw'],
-  'src/components/useLiveFrames.ts': ['useLiveFrames'],
-  'src/components/useStaticFrames.ts': ['useStaticFrames'],
-  'src/components/useTransients.ts': ['useTransients'],
   'src/components/canvasHooks.ts': ['', 'useOnScreen', 'useBackingScale'],
 }
+/** DotCanvas's effect hooks, kept out of the compiler by `'use no memo'` for first-load bytes. */
+const OPTED_OUT = ['src/components/useLiveFrames.ts', 'src/components/useStaticFrames.ts', 'src/components/useTransients.ts']
 /** Calls in DotCanvas's compiled code that must run on every render, outside any `if ($[i] !== …)` memo block. */
 const PER_RENDER = ['prepare(raw, reducedMotion)', 'gl.webglReady()', 'gl.gpuSlow()']
 
@@ -72,6 +74,11 @@ export function compilerChecks(assert: Assert) {
       const slots = memoized(code), frozen = PER_RENDER.filter(c => !code.includes(c) || slots.some(s => s.includes(c)))
       assert('compiler: DotCanvas asks prepare() and the GPU budget on every render, outside the memo slots', !frozen.length, frozen.join(', ') || PER_RENDER.join(', '))
     }
+  }
+  for (const file of OPTED_OUT) {
+    const { events } = compile(file)
+    const odd = events.filter(e => !(e.kind === 'CompileSkip' && /directive/.test(e.reason ?? e.detail?.reason ?? '')))
+    assert(`compiler: ${file} stays out of the compiler by its 'use no memo' only`, events.length > 0 && !odd.length, odd.map(why).join('; ') || 'skipped by directive')
   }
   // the check reads a bail-out: a hand memo the compiler can't keep must show as an error here
   const probe = 'import { useCallback, useState } from "react"\nexport function Probe() {\n  const [a, setA] = useState(false), off = useCallback(() => setA(false), [])\n  return <button onClick={off}>{String(a)}</button>\n}\n'

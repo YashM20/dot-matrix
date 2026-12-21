@@ -72,6 +72,10 @@ export interface LiveFrameProps extends Pick<DotCanvasProps, 'fps' | 'boardOrder
 }
 
 export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef, applyTransient, surface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU }: LiveFrameProps) {
+  // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
+  // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
+  // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
+  'use no memo'
   /**
    * The banded first frame is done: fill it at the backing size of the latest render, as `drawBuffer` draws a full frame
    * (an Effect Event: the band started in an earlier subscription, before the backing scale was measured).

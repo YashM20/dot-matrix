@@ -38,6 +38,10 @@ export interface TransientProps extends Pick<DotCanvasProps, 'burst' | 'animated
  * `transient` state that keeps the canvas mounted), the frame on screen (`shownRef`) and the data springs.
  */
 export function useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, live, dots, change, dataKey, springKeys, handover, input, exit, migrate }: TransientProps) {
+  // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
+  // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
+  // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
+  'use no memo'
   // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs
   // Transients start in layout effects on purpose (#207): each one starts from the frame on screen (`shownRef`) and
   // hands the clock a ref, and neither may be read or written during render. A `key` would remount the card and

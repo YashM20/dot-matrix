@@ -62,6 +62,10 @@ export interface StaticFrameProps {
 }
 
 export function useStaticFrames({ canvasRef, layers, raw, grid, style, theme, animated, tick, boardOrder, enterSpec, ready, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef, visible, width, height, scale, bw, bh, dots, view, held, ix, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer }: StaticFrameProps) {
+  // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
+  // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
+  // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
+  'use no memo'
   /**
    * One frame of a static card's transient. An Effect Event, so the clock's frames read the latest render: a burst, a
    * spring or a heavy card's entrance that is running when the data, theme or dot style change draws with the new ones.
