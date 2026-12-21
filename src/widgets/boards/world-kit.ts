@@ -100,14 +100,24 @@ export function earth(sites: Site[], sun: Sun | null, marks: [number, number, nu
   return tiers.map(([tone, size], i) => layer(T.dots(pts[i], size), tone))
 }
 
+/** The land's 2° cells (lat, lon, area weight) in scan order, and their total weight: found once, not every draw. */
+let landCells: { lat: Float64Array; lon: Float64Array; w: Float64Array; all: number } | null = null
+function landCellsOf() {
+  if (landCells) return landCells
+  const lat: number[] = [], lon: number[] = [], w: number[] = []
+  let all = 0
+  for (let la = 89; la > -90; la -= 2) {
+    const k = Math.cos((la * Math.PI) / 180)
+    for (let lo = -179; lo < 180; lo += 2) if (isLand(la, lo)) { lat.push(la); lon.push(lo); w.push(k); all += k }
+  }
+  return (landCells = { lat: Float64Array.from(lat), lon: Float64Array.from(lon), w: Float64Array.from(w), all })
+}
 /** Share of the land in daylight, weighted by area (2° cells). */
 export function landInDaylight(sun: Sun): number {
-  let lit = 0, all = 0
-  for (let lat = 89; lat > -90; lat -= 2) {
-    const w = Math.cos((lat * Math.PI) / 180)
-    for (let lon = -179; lon < 180; lon += 2) if (isLand(lat, lon)) { all += w; if (sunHeight(lat, lon, sun) > 0) lit += w }
-  }
-  return all ? lit / all : 0
+  const c = landCellsOf()
+  let lit = 0
+  for (let i = 0; i < c.w.length; i++) if (sunHeight(c.lat[i], c.lon[i], sun) > 0) lit += c.w[i]
+  return c.all ? lit / c.all : 0
 }
 
 // ── marks and text ────────────────────────────────────────────────────────────
