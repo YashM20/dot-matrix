@@ -25,11 +25,11 @@ export function remoteFrames(onFrame: (bitmap: ImageBitmap, token: number) => vo
   const at = workerCard(reply => {
     const token = inFlight ?? 0
     inFlight = undefined
-    if (disposed) { forgetCard(card); if (reply.kind !== 'error') reply.bitmap?.close(); return }
+    if (disposed) { forgetCard(card); if (reply.kind === 'bitmap' || reply.kind === 'frame') reply.bitmap?.close(); return }
     if (reply.kind === 'error') { pending = null; onError(reply.message); return }
     if (pending) { const next = pending; pending = null; send(next.req, next.token) }
     if (reply.kind === 'bitmap') onFrame(reply.bitmap, token)
-    else reply.bitmap?.close()
+    else if (reply.kind === 'frame') reply.bitmap?.close()
   })
   if (!at) return null
   const { w, card } = at

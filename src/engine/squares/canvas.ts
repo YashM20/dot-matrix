@@ -20,7 +20,7 @@ export function canvasDot(p: PathSink, d: DotInstance): boolean {
   if (d.join !== undefined && d.joint) { canvasJoin(p, d.x, d.y, d.r, d.join, d.joint, hs); return true }
   const n = shapeExponent(d.shape, d.roundness)
   // a rotated / motif cell carries aspect 1 (the routing mark); a rect cell (aspect ≠ 1) ignores both
-  if ((d.rot || d.motif) && hs === d.r) { formOutline(p, d.x, d.y, d.r, n, !!d.rot, d.motif ? MOTIFS.indexOf(d.motif as never) : 0); return true }
+  if ((d.rot || d.motif) && hs === d.r) { formOutline(p, d.x, d.y, d.r, n, !!d.rot, d.motif ? MOTIFS.indexOf(d.motif as never) : 0, false); return true }
   if (d.aspect === undefined) return false
   rectOutline(p, d.x, d.y, d.r, hs, n)
   return true
@@ -31,7 +31,7 @@ export function bufferDot(p: PathSink, buf: DotBuffer, i: number): boolean {
   if (j !== 0xFFFF) { canvasJoin(p, buf.x[i], buf.y[i], r, j & 0xFFF, buf.joints![j >> 12], hs); return true }
   const n = f !== 15 ? squircleExponent(f / 8) : shapeExponent(buf.shape, buf.roundness)
   if (a) { rectOutline(p, buf.x[i], buf.y[i], r, hs, n); return true }
-  if (form > 15) { formOutline(p, buf.x[i], buf.y[i], r, n, (form & ROT45) !== 0, form >> MOTIF_SHIFT); return true }
+  if (form > 15) { formOutline(p, buf.x[i], buf.y[i], r, n, (form & ROT45) !== 0, form >> MOTIF_SHIFT, false); return true }
   if (f !== 15) { addDotShape(p, buf.x[i], buf.y[i], r, 'squircle', n, false); return true }
   return false
 }
