@@ -16,8 +16,8 @@
  */
 import type { Control, ThemeTokens } from '../engine'
 import { sampleLayers } from '../engine/sampler/gridSampler'
-import { hasGPULayers } from '../engine/renderer/webgl'
-import { withChrome, type WidgetPreset } from './types'
+import type { WidgetPreset } from './types'
+import { defaultFrame, drawnFacts, factsGrid, type DrawnFacts } from './drawnFacts'
 import { shortPath, widgetPath } from '../site/routes'
 
 /** Everything known about one widget. `scope` is '' for the site's own widgets (orgs / workspaces later). */
@@ -83,11 +83,6 @@ export function cardChips(m: Partial<Pick<WidgetMeta, 'animated' | 'live' | 'clo
 
 export interface WidgetFacts { uid: string; board: string; boards?: string[]; version?: string; aliases?: string[]; scope?: string }
 
-const layerKind = (l: ReturnType<WidgetPreset['layers']>[number]): string => {
-  const f = l.field as typeof l.field & { gpu?: unknown }, from = f.from
-  return f.gpu ? 'gpu' : from && 'ir' in from ? 'ir' : f.text ? 'text' : from && 'gen' in from ? from.gen : l.sites ? 'sites' : l.lattice ? 'lattice' : 'field'
-}
-
 /** The half of a widget's metadata that takes a full draw and sample of its default frame (#651). */
 export type SampledFacts = Pick<WidgetMeta, 'dots' | 'layerCount' | 'layers' | 'ir' | 'renderer' | 'keywords'>
 
@@ -95,16 +90,17 @@ const tagsOf = (p: WidgetPreset) => (cardBlurbs[p.id]?.[1] ?? '').split(/\s+/).f
 
 /** Draw and sample a widget's default frame (t = 0, its defaults) and read off what `WidgetMeta` needs from it. */
 export function sampleWidget(p: WidgetPreset, theme: ThemeTokens): SampledFacts {
-  const grid = { ...p.grid, pitch: p.grid.pitch ?? theme.gridPx }
   // the default frame at t = 0, as a pure draw (it moves no card state: the widget page shows the live card beside it)
-  let layers: ReturnType<WidgetPreset['layers']> = []
-  try { layers = withChrome(p)({ t: 0, frame: 0, data: { ...p.defaults }, grid, pure: true }) } catch { /* a card that cannot draw headless still gets metadata */ }
+  const grid = factsGrid(p, theme), layers = defaultFrame(p, grid)
   let dots = 0
-  try { for (const d of sampleLayers(layers, grid, p.style, theme)) if (d.opacity > 0 && d.r > 0) dots++ } catch { /* idem */ }
-  const kinds = [...new Set(layers.map(layerKind))], text = new Set<string>()
-  for (const l of layers) for (const w of (l.field.text ?? '').toLowerCase().split(/[^a-z0-9]+/)) if (w.length > 2) text.add(w)
-  const renderer = hasGPULayers(layers) ? 'webgl' as const : p.animated || dots > 2000 ? 'canvas' as const : 'svg' as const
-  return { dots, layerCount: layers.length, layers: kinds, ir: kinds.includes('ir'), renderer, keywords: [...new Set([...tagsOf(p), ...text])] }
+  try { for (const d of sampleLayers(layers, grid, p.style, theme)) if (d.opacity > 0 && d.r > 0) dots++ } catch { /* a card that cannot draw headless still gets metadata */ }
+  return factsOf(p, drawnFacts(layers, dots))
+}
+
+/** `SampledFacts` from what the default frame showed (./drawnFacts.ts): its tags and the renderer rule added. */
+export function factsOf(p: WidgetPreset, d: DrawnFacts): SampledFacts {
+  const renderer = d.gpu ? 'webgl' as const : p.animated || d.dots > 2000 ? 'canvas' as const : 'svg' as const
+  return { dots: d.dots, layerCount: d.layerCount, layers: d.layers, ir: d.layers.includes('ir'), renderer, keywords: [...new Set([...tagsOf(p), ...d.words])] }
 }
 
 const RENDERERS: readonly string[] = ['svg', 'canvas', 'webgl']

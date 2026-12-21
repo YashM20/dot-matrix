@@ -338,4 +338,6 @@ export const groups: Group[] = [
   { name: 'gpu-compile', ms: 1500, run: async a => (await import('./gpu-compile')).gpuCompileChecks(a) },
   // static entrance worker path, reveal buffer cache, deferred first draws and live p=0 skip (#794)
   { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
+  // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, no one-task sample (#794)
+  { name: 'follow-facts', ms: 8000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
 ]
