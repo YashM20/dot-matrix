@@ -62,10 +62,28 @@ interface Rest {
   outlineField: Field
 }
 let built: Rest | undefined
+/** The hand mask so far, and its rows done: the card's warm-up (`restStep`) fills it a few rows a task. */
+let mask: Uint8Array | undefined, maskRows = 0
+/** Fill the hand mask up to row `end` (exclusive). */
+function maskTo(end: number): Uint8Array {
+  const m = (mask ??= new Uint8Array(W * H))
+  for (; maskRows < Math.min(end, H); maskRows++) for (let x = 0, y = maskRows; x < W; x++) if (wet(x, y) && handIn(x, y)) m[y * W + x] = 1
+  return m
+}
+/**
+ * One slice of the build for the card's warm-up (#794): `MASK_ROWS` rows of the hand mask, then the rest in one go (it
+ * reads only the mask's edge). True while slices remain. The rest built this way is the one a first draw builds.
+ */
+const MASK_ROWS = 8
+export function restStep(): boolean {
+  if (built) return false
+  if (maskRows < H) { maskTo(maskRows + MASK_ROWS); return true }
+  rest()
+  return false
+}
 function rest(): Rest {
   if (built) return built
-  const mask = new Uint8Array(W * H), outline = new Uint8Array(W * H)
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wet(x, y) && handIn(x, y)) mask[y * W + x] = 1
+  const mask = maskTo(H), outline = new Uint8Array(W * H)
   let ox0 = W, oy0 = H, ox1 = 0, oy1 = 0
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     if (!mask[y * W + x]) continue

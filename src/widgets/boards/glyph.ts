@@ -17,6 +17,7 @@ import { TAU, TILE, layer, layoutFor, tileCircleStyle, tileStyle, type LatticeFi
 import { numberBoard } from '../numbered'
 import { dotText } from './henry'
 import { PRESS, states, transportGlyph, ui, type Shape } from '../dot-controls'
+import { warmSim, type WarmRunner } from '../warm'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -274,13 +275,23 @@ const N = 60, K = 2.1, R = 63, OX = 72, OY = 78
 const rd = grayScott({ w: N, h: N, feed: .037, kill: .06, du: .05, dv: .025, seed: 7, blobs: 14, sub: 12, every: 12, radius: [1, 2] })
 /** Sim seconds: LEAD of head start, then LOOP on repeat at RATE sim-s per board second (150 s per regrowth). */
 const LEAD = 1, LOOP = 11, RATE = .06
+/** Seconds into the loop at board time t. */
+const phaseAt = (t: number) => (((t * RATE + 5.5) % LOOP) + LOOP) % LOOP
+/**
+ * The warm-up before the first draw (`prepare`, #794): the sim's lead-in, one step a task, up to the sim time the first
+ * frame draws at (`at`, the board clock, read again each slice; the still's t 0 without it). The first draw stepped all
+ * of it, about 78 steps: /widget/lock-idle/'s longest task. A run that skips it draws the same frame.
+ */
+export const prepareIdle = (_data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined =>
+  warmSim(rd, 1, at ? () => LEAD + phaseAt(at()) : LEAD + phaseAt(0))
 /** The top band is 1.6 on the 2.1 lattice, so the brightest strokes keep a gap between dots. */
 const BANDS = [{ at: .3, size: 1.6, tone: 'value' }, { at: .24, size: 1.3, tone: 'idle' }, { at: .17, size: 1.2, tone: 'mid' }, { at: .1, size: .8, tone: 'faint' }] as const
 export const glyphIdle: WidgetPreset = {
   id: 'lock-idle', name: 'Idle', label: 'IDLE', numbered: true, group: 'scatter', ...tile,
   credit: GRAY_SCOTT,
+  prepare: prepareIdle,
   layers: ({ t }) => {
-    const ph = (((t * RATE + 5.5) % LOOP) + LOOP) % LOOP, g = simAt(rd, LEAD + ph)
+    const ph = phaseAt(t), g = simAt(rd, LEAD + ph)
     const fade = clamp01(2 * Math.min(ph, LOOP - ph)) // dims in over the first half sim-second, out over the last
     const bands: Pt[][] = BANDS.map(() => [])
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
