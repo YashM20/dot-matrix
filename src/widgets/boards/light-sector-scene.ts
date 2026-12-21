@@ -54,7 +54,6 @@ const FOG = 1.35
  * table lookup is far cheaper than hashing each lattice corner. `k` picks an independent field (a row offset).
  */
 const NT = new Float32Array(256 * 256)
-for (let i = 0; i < NT.length; i++) NT[i] = hash01(i & 255, i >> 8, 0x5ec7)
 function noise(x: number, y: number, k: number): number {
   y += k * 37
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy)
@@ -67,14 +66,34 @@ function noise(x: number, y: number, k: number): number {
 // point, its row's nearness and whether it lies in the red arc ─
 const DIST = new Float32Array(COLS * ROWS), FAR = new Float32Array(COLS * ROWS), BANK_Y = new Float32Array(ROWS)
 const SEA_X = new Float32Array(COLS * ROWS), IN_ARC = new Uint8Array(COLS * ROWS)
-for (let y = 0; y < ROWS; y++) {
-  BANK_Y[y] = FOG * (.18 * smoothstep(HOR - 12, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
-  for (let x = 0; x < COLS; x++) {
-    const i = y * COLS + x
-    if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .3 - .3) * Math.exp(-DIST[i] / 12); continue }
-    const [X, Z] = seaAt(x + .5, y + .5)
-    SEA_X[i] = X; IN_ARC[i] = sectorOf(X, Z) > .5 ? 1 : 0
+/** The lighthouse's cells (white lamp and red lamp), the lantern's sides and the head's solid cells: see `ready`. */
+let TOWER: ReturnType<typeof lighthouse> = [], TOWER_RED: ReturnType<typeof lighthouse> = []
+let SIDES = new Set<number>(), HEAD_KEEP = new Set<number>()
+let built = false
+/** Built yet? (a check reads it: loading the module builds nothing). */
+export const sceneBuilt = () => built
+/**
+ * Fill the static tables on the first paint, not when the module loads (#794): the LIGHT chunk loads wherever a LIGHT
+ * card might show (ALL's search, every card page of the board), and this card never draws on most of them.
+ */
+function ready() {
+  if (built) return
+  built = true
+  for (let i = 0; i < NT.length; i++) NT[i] = hash01(i & 255, i >> 8, 0x5ec7)
+  for (let y = 0; y < ROWS; y++) {
+    BANK_Y[y] = FOG * (.18 * smoothstep(HOR - 12, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
+    for (let x = 0; x < COLS; x++) {
+      const i = y * COLS + x
+      if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .3 - .3) * Math.exp(-DIST[i] / 12); continue }
+      const [X, Z] = seaAt(x + .5, y + .5)
+      SEA_X[i] = X; IN_ARC[i] = sectorOf(X, Z) > .5 ? 1 : 0
+    }
   }
+  TOWER = lighthouse(false); TOWER_RED = lighthouse(true)
+  SIDES = new Set(LANTERN_SIDES.map(([x, y]) => y * COLS + x))
+  /** The lighthouse's solid cells (roof, gallery, tower; not the mullions): a flash's bloom paints round them. */
+  HEAD_KEEP = new Set(TOWER.map(([x, y]) => y * COLS + x))
+  for (const [x, y] of MULLIONS) HEAD_KEEP.delete(y * COLS + x)
 }
 
 // ── the beams ───────────────────────────────────────────────────────────────────────────────────────
@@ -119,6 +138,7 @@ export interface SceneState {
 
 /** Paint one frame into the lattice tables. Returns whether the boat sits in the red sector (the lamp shows red). */
 export function paint(s: SceneState): boolean {
+  ready()
   val.fill(0); tone.fill(0); sky.fill(0)
   const drift = s.t * .35, g = s.glare
   for (let y = TOP; y <= HOR; y++) for (let x = 0; x < COLS; x++) {
@@ -163,11 +183,6 @@ export function paint(s: SceneState): boolean {
   return red
 }
 
-const TOWER = lighthouse(false), TOWER_RED = lighthouse(true)
-const SIDES = new Set(LANTERN_SIDES.map(([x, y]) => y * COLS + x))
-/** The lighthouse's solid cells (roof, gallery, tower; not the mullions): a flash's bloom paints round them. */
-const HEAD_KEEP = new Set(TOWER.map(([x, y]) => y * COLS + x))
-for (const [x, y] of MULLIONS) HEAD_KEEP.delete(y * COLS + x)
 function sea(s: SceneState) {
   const t = s.t
   for (let y = HOR + 1; y < ROWS; y++) {
