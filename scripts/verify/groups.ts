@@ -322,6 +322,8 @@ export const groups: Group[] = [
   { name: 'game-worker', ms: 6000, run: async a => (await import('./game-worker')).gameWorkerChecks(a) },
   // a heavy live card's first frame from the sampling worker: the rule, the dot estimate, worker ≡ main thread, mirror-camera idle in the worker (#794)
   { name: 'first-frame', ms: 25000, run: async a => (await import('./first-frame')).firstFrameChecks(a) },
+  // React Compiler coverage: DotCanvas and its hooks compile with no skip or bail-out, per-render reads stay out of memo slots
+  { name: 'compiler', ms: 3000, run: async a => (await import('./compiler')).compilerChecks(a) },
   // camera cards' live frames: one layers function until the camera is live, mirror-shadow camera-off in the worker (#794)
   { name: 'camera-feed', ms: 1500, run: async a => (await import('./camera-feed')).cameraFeedChecks(a) },
   // workshop first-draw: sliced AO, fracture, Reiter, DLA and koi bakes ≡ one-shot; warmed workshop and koi cards match goldens (#781)

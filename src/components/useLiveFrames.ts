@@ -67,11 +67,14 @@ export interface LiveFrameProps extends Pick<DotCanvasProps, 'fps' | 'boardOrder
   stopBand: Draws['stopBand']
   bandRef: Draws['bandRef']
   paintedRef: Draws['paintedRef']
-  bump: () => void
+  /** The first frame found GPU passes in `layers`: the card re-renders to pick WebGL2. */
+  onGPU: (layers: (ctx: WidgetContext) => Layer[]) => void
 }
 
-export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef, applyTransient, surface, draw, drawBuffer, stopBand, bandRef, paintedRef, bump }: LiveFrameProps) {
-  // DotCanvas is not compiled (React Compiler, preserve-manual-memoization), and neither are the hooks split out of it
+export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef, applyTransient, surface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU }: LiveFrameProps) {
+  // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
+  // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
+  // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
   'use no memo'
   /**
    * The banded first frame is done: fill it at the backing size of the latest render, as `drawBuffer` draws a full frame
@@ -143,7 +146,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       if (sync) {
         if (!renderer && gpuCache.get(layers) === undefined) {
           const has = hasGPULayers(all); gpuCache.set(layers, has)
-          if (has) { liveCanvasRef.current = null; bump(); return }
+          if (has) { liveCanvasRef.current = null; onGPU(layers); return }
         }
         onDraw?.(all.map(l => l.field.text))
         // a heavy card's first frame is sampled and traced in slices of a few ms, then filled at once (./firstFrame.ts,
