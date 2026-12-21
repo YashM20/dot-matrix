@@ -186,17 +186,17 @@ export function seo() {
   const home = homeHeadHtml(), about = aboutHeadHtml()
   // the page's title name in dots, drawn here so the first commit doesn't sample it (./dot-name-html.ts, #794)
   const titleName = (title: string) => nameTableHead([[splitTitle(title)[0], BOARD_PITCH]])
-  fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd()), ...boardHead, home.head, titleName(ALL_TITLE)], home.body)
+  fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd()), ...boardHead, titleName(ALL_TITLE), home.head], home.body)
   for (const c of categories) {
     const head = categoryHeadHtml(c.id)
-    fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`])), ...boardHead, head.head, titleName(categoryTitle(c))], head.body)
+    fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`])), ...boardHead, titleName(categoryTitle(c)), head.head], head.body)
   }
   for (const id of boardIds) {
     const cards = cardsOf(id, widgets), head = boardHeadHtml(id), ld = [jsonLd(boardLd(id, cards)), jsonLd(crumbsLd(...boardCrumbs(id)))]
     const name = titleName(boardMeta(id)!.title)
-    fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [...ld, ...boardHead, head.head, name] : [...ld, name], head?.body)
+    fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [...ld, ...boardHead, name, head.head] : [...ld, name], head?.body)
   }
-  fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd()), ...boardHead, about.head, titleName(ABOUT_TITLE)], about.body)
+  fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd()), ...boardHead, titleName(ABOUT_TITLE), about.head], about.body)
   // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
   const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontHead]
   for (const w of widgets) {
