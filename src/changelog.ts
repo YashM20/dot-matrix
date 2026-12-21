@@ -15,6 +15,17 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.27', date: '2026-12-21', title: 'Quicker pages everywhere',
+    summary: 'Card pages, ALL and the category pages answer taps sooner while they load, the heavy boards hold up a phone less, and the MIRROR cameras run off the main thread.',
+    changes: [
+      { kind: 'improved', text: 'A card’s page shows the card first and the rest a moment later, and opening a card from a board or ALL shows it sooner. Cards that warm up before they draw show up to 150 ms sooner on a slow phone.' },
+      { kind: 'improved', text: 'ALL scrolls smoothly with every card listed, and taps on DASHBOARDS, ART and UI KIT wait far less while the cards fade in.' },
+      { kind: 'improved', text: 'SQUARES, MIRROR, LEVELS, PHYSICS, HEAL, WORLD TREE, LIGHT, WORLD and the GPU cards hold up a phone less while they load. Our weekly check of every page now finds none over its limit.' },
+      { kind: 'improved', text: 'With the camera on, Mirror and Shadow read and draw each frame in the background, so the page stays smooth. The frames never leave your device.' },
+      { kind: 'improved', text: 'In Chrome, the blog and ABOUT open at once when you rest the pointer on a link to them first.' },
+    ],
+  },
+  {
     version: '0.26', date: '2026-12-18', title: 'Game loops off the main thread, and quicker taps',
     summary: 'The game cards play their demo loops without holding up the page, the kintsugi plate answers a tap sooner, and the help sheet opens cleanly on a slow phone.',
     changes: [
