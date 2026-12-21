@@ -7,9 +7,11 @@
  * Plain module so headless checks can call `handleSample` without a Worker.
  */
 import { sampleLayersInto } from '../engine/sampler/gridSampler'
-import { createDotBuffer, dotBufferOver, paletteOf } from '../engine/buffer/dotBuffer'
+import { createDotBuffer, dotBufferOver, paletteOf, reserve, type DotBuffer } from '../engine/buffer/dotBuffer'
+import { samplerExt } from '../engine/sampler/ext'
 import { maskByName, type MaskName } from '../engine/motion/masks'
 import { revealBuffer } from '../engine/motion/reveal'
+import { hasGPULayers } from '../engine/renderer/webgl/tag'
 import type { CellBounds, DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
 import type { Raster } from '../engine/raster'
 import { narrowForm, withChrome } from '../widgets/chrome'
@@ -67,17 +69,51 @@ export interface EditorFrameRequest {
   o: { timeline?: boolean; t: number; state?: string; pointer?: { x: number; y: number; down: boolean }; now?: number }
   px: { w: number; h: number }
 }
+/** Pre-load the board chunk behind `preset` in the worker so its first frame doesn't wait on module fetch (#794). */
+export interface WarmRequest { kind: 'warm'; preset: string }
+/** Reply to a `WarmRequest` once the board chunk is loaded (not routed to per-card handlers). */
+export interface WarmReply { kind: 'warm'; preset: string }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
 /** A camera capture stopped: free its worker-side luma, silhouette and halftone stream state. */
 export interface DropCameraRequest { kind: 'dropCamera'; session: number }
 export type SampleReply =
-  | { kind: 'frame'; card: number; seq: number; t: number; n: number; capacity: number; bytes: ArrayBuffer; palette: readonly string[]; shape?: DotStyle['shape']; roundness?: number; pitch?: number; bitmap?: ImageBitmap; ext?: ArrayBuffer; joints?: JointGeom[]; text?: (string | undefined)[] }
+  | { kind: 'frame'; card: number; seq: number; t: number; n: number; capacity: number; bytes: ArrayBuffer; palette: readonly string[]; shape?: DotStyle['shape']; roundness?: number; pitch?: number; bitmap?: ImageBitmap; ext?: ArrayBuffer; joints?: JointGeom[]; text?: (string | undefined)[]; gpu?: boolean }
   | { kind: 'bitmap'; card: number; seq: number; t: number; bitmap: ImageBitmap }
   | { kind: 'error'; card: number; seq: number; message: string }
 
+/** Per-card cached base buffer for a static card's entrance reveal, so 30 fps reveal frames sample once (#794). */
+export interface StaticRevealEntry {
+  key: string
+  theme: ThemeTokens
+  buf: DotBuffer
+  text?: (string | undefined)[]
+  gpu?: boolean
+}
+export type StaticRevealCache = Map<number, StaticRevealEntry>
+
+function copyDotBuffer(src: DotBuffer, dst: DotBuffer): void {
+  const n = src.n
+  if (n > dst.capacity) reserve(dst, n)
+  dst.x.set(src.x.subarray(0, n)); dst.y.set(src.y.subarray(0, n)); dst.r.set(src.r.subarray(0, n))
+  dst.opacity.set(src.opacity.subarray(0, n)); dst.tone.set(src.tone.subarray(0, n))
+  dst.n = n; dst.palette = src.palette; dst.shape = src.shape; dst.roundness = src.roundness; dst.pitch = src.pitch; dst.joints = src.joints
+  if (src.ext) {
+    if (!dst.ext) samplerExt.attach?.(dst, new ArrayBuffer(7 * dst.capacity))
+    dst.aspect!.set(src.aspect!.subarray(0, n)); dst.join!.set(src.join!.subarray(0, n)); dst.form!.set(src.form!.subarray(0, n))
+  } else {
+    dst.ext = dst.aspect = dst.join = dst.form = undefined
+  }
+}
+
+function cloneDotBuffer(src: DotBuffer): DotBuffer {
+  const out = createDotBuffer(Math.max(16, src.n))
+  copyDotBuffer(src, out)
+  return out
+}
+
 /** Sample one frame of a registered preset; the reply's `bytes` must be transferred. */
-export function handleSample(req: SampleRequest, media?: Record<string, Raster | undefined>): SampleReply {
+export function handleSample(req: SampleRequest, media?: Record<string, Raster | undefined>, staticCache?: StaticRevealCache): SampleReply {
   try {
     const p = registeredPreset(req.preset)
     if (!p) return { kind: 'error', card: req.card, seq: req.seq, message: `unknown preset ${req.preset}` }
@@ -86,17 +122,36 @@ export function handleSample(req: SampleRequest, media?: Record<string, Raster |
     // a size curve is a function, so no request carries one (DotCanvas sends the style's plain fields): the card's own (#794)
     const style = req.style.sizeCurve || !src.style.sizeCurve ? req.style : { ...req.style, sizeCurve: src.style.sizeCurve }
     const buf = req.bytes && req.bytes.byteLength && req.capacity ? dotBufferOver(req.capacity, req.bytes, [], req.ext) : createDotBuffer(grid.cols * grid.rows)
-    let text: (string | undefined)[] | undefined
+    let text: (string | undefined)[] | undefined, gpu: boolean | undefined
     if (req.reveal && req.reveal.p <= 0 && !req.reveal.exit) {
       buf.n = 0; buf.palette = paletteOf(theme)
     } else {
-      const pointers = req.pointer ? [{ id: 0, x: req.pointer.x, y: req.pointer.y, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }] : undefined
-      const layers = withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid, ...(media ? { media } : {}), ...(pointers ? { pointers } : {}) })
-      if (req.wantText) text = layers.map(l => l.field.text)
-      sampleLayersInto(layers, grid, style, theme, buf)
-      if (req.reveal) revealBuffer(buf, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch ?? theme.gridPx, p: req.reveal.p, mask: maskByName(req.reveal.mask), edge: req.reveal.edge, exit: req.reveal.exit })
+      const cacheable = !!(staticCache && req.reveal && !p.animated && !req.camera && !req.pointer)
+      const key = cacheable ? `${req.preset}|${req.t}|${JSON.stringify([grid, req.style, req.data])}` : ''
+      const hit = cacheable ? staticCache!.get(req.card) : undefined
+      if (hit && hit.key === key && hit.theme === theme) {
+        copyDotBuffer(hit.buf, buf)
+        if (req.wantText) text = hit.text
+        gpu = hit.gpu
+      } else {
+        const pointers = req.pointer ? [{ id: 0, x: req.pointer.x, y: req.pointer.y, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }] : undefined
+        const layers = withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid, ...(media ? { media } : {}), ...(pointers ? { pointers } : {}) })
+        gpu = hasGPULayers(layers) || undefined
+        if (req.wantText || cacheable) text = layers.map(l => l.field.text)
+        sampleLayersInto(layers, grid, style, theme, buf)
+        if (cacheable && (req.reveal!.p < 1 || req.reveal!.exit)) {
+          staticCache!.set(req.card, { key, theme, buf: cloneDotBuffer(buf), text, gpu })
+        } else if (!cacheable) {
+          staticCache?.delete(req.card)
+        }
+        if (!req.wantText) text = undefined
+      }
+      if (req.reveal) {
+        revealBuffer(buf, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch ?? theme.gridPx, p: req.reveal.p, mask: maskByName(req.reveal.mask), edge: req.reveal.edge, exit: req.reveal.exit })
+        if (cacheable && req.reveal.p >= 1 && !req.reveal.exit) staticCache!.delete(req.card)
+      }
     }
-    return { kind: 'frame', card: req.card, seq: req.seq, t: req.t, n: buf.n, capacity: buf.capacity, bytes: buf.bytes, palette: buf.palette, shape: buf.shape, roundness: buf.roundness, pitch: buf.pitch, ext: buf.ext, joints: buf.joints, ...(text ? { text } : {}) }
+    return { kind: 'frame', card: req.card, seq: req.seq, t: req.t, n: buf.n, capacity: buf.capacity, bytes: buf.bytes, palette: buf.palette, shape: buf.shape, roundness: buf.roundness, pitch: buf.pitch, ext: buf.ext, joints: buf.joints, ...(text ? { text } : {}), ...(gpu ? { gpu } : {}) }
   } catch (error) {
     return { kind: 'error', card: req.card, seq: req.seq, message: error instanceof Error ? error.message : String(error) }
   }

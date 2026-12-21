@@ -15,14 +15,16 @@ import { workerIds } from '../widgets/registry'
 import { flag } from '../site/flags'
 // the Trusted Types policies, before the worker starts (its script URL goes through the default policy)
 import '../lib/trusted'
-import type { CameraRequest, DropCameraRequest, DropRequest, SampleReply, SampleRequest } from './protocol'
+import type { CameraRequest, DropCameraRequest, DropRequest, SampleReply, SampleRequest, WarmReply, WarmRequest } from './protocol'
 
 let worker: Worker | null | undefined
+let ready = false
+const warmed = new Set<string>()
 const cards = new Map<number, (reply: SampleReply) => void>()
 let nextCard = 1
 
 function fail() {
-  worker?.terminate(); worker = null
+  worker?.terminate(); worker = null; ready = false; warmed.clear()
   for (const handle of cards.values()) handle({ kind: 'error', card: 0, seq: -1, message: 'worker failed' })
 }
 function getWorker(): Worker | null {
@@ -30,7 +32,11 @@ function getWorker(): Worker | null {
   if (typeof Worker === 'undefined' || !flag('worker')) return (worker = null)
   try {
     worker = new Worker(new URL('./sampleWorker.ts', import.meta.url), { type: 'module' })
-    worker.addEventListener('message', (e: MessageEvent<SampleReply>) => cards.get(e.data.card)?.(e.data))
+    worker.addEventListener('message', (e: MessageEvent<SampleReply | WarmReply>) => {
+      ready = true
+      if (e.data.kind === 'warm') return
+      cards.get(e.data.card)?.(e.data)
+    })
     worker.addEventListener('error', e => { console.warn('sample worker failed, sampling on the main thread', e.message); fail() })
   } catch { worker = null }
   return worker
@@ -39,6 +45,29 @@ function getWorker(): Worker | null {
 /** Preset id behind a layers function, if it is a registered preset's `withChrome(p)` the worker can rebuild (no live media). */
 export function workerPresetId(layers: object): string | undefined {
   return workerIds.get(layers)
+}
+
+/** True when the sampling worker can be used on this page (does not spawn the worker on its own). */
+export function workerAvailable(): boolean {
+  return typeof Worker !== 'undefined' && flag('worker') && worker !== null
+}
+
+/** True once a sampling worker has been started on this page (so another card can reuse it with zero extra JS). */
+export function workerRunning(): boolean {
+  return worker !== undefined && worker !== null
+}
+
+/** True once the sampling worker has booted and answered at least one message. */
+export function workerReady(): boolean {
+  return ready && worker !== null
+}
+
+/** Start the worker and pre-load the board chunk behind `layers` before its first entrance frame asks for it (#794). */
+export function warmWorker(layers: object): boolean {
+  const preset = workerPresetId(layers), w = preset ? getWorker() : null
+  if (!preset || !w) return false
+  if (!warmed.has(preset)) { warmed.add(preset); w.postMessage({ kind: 'warm', preset } satisfies WarmRequest) }
+  return true
 }
 
 /** Free a stopped camera capture's worker-side state (never spawns a worker on its own). */
@@ -57,7 +86,7 @@ export interface RemoteSampler {
 }
 
 /** A remote sampler for `layers`, or null when it must be sampled on the main thread. */
-export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[]) => void): RemoteSampler | null {
+export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[], gpu?: boolean) => void): RemoteSampler | null {
   const camFeed = workerCameraFeeds.get(layers)
   const preset = camFeed?.preset ?? workerPresetId(layers), w = preset ? getWorker() : null
   if (!preset || !w) return null
@@ -82,7 +111,7 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     buf.n = reply.n; buf.shape = reply.shape; buf.roundness = reply.roundness; buf.pitch = reply.pitch; buf.joints = reply.joints
     spare = front; front = buf
     if (pending) { const next = pending; pending = null; send(next) }
-    onFrame(buf, reply.t, reply.bitmap, reply.seq, reply.text)
+    onFrame(buf, reply.t, reply.bitmap, reply.seq, reply.text, reply.gpu)
   })
   return {
     camera: !!camFeed,
