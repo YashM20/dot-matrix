@@ -70,13 +70,14 @@ try {
     await p.js('SQ.loadGL()')
     for (const id of GL) for (const v of VIEWPORTS) {
       const b = boards.find(x => x.items.some(c => c.id === id)), css = Math.round(boardGrid(b?.density ?? 'standard', v).card)
-      const t = await p.js<{ scale: number; conv: number; conv95: number; gl: number; gl95: number; fell: number }>(`SQ.glTime(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr})`, 300_000)
+      const t = await p.js<{ scale: number; conv: number; conv95: number; gl: number; gl95: number; render: number; copy: number; plain: number; nPlain: number; hook: number; nHook: number; fell: number }>(`SQ.glTime(${JSON.stringify(id)}, ${FRAMES}, ${WARM}, ${css}, ${v.dpr})`, 300_000)
       const px = await p.js<{ scale: number; px: number; drawn: boolean; glCanvas: Record<string, number>; canvasRef: Record<string, number>; glRef: Record<string, number>; png: Record<string, string> }>(`SQ.glPixels(${JSON.stringify(id)}, [0, 1.3, 4.2], ${t.scale})`, 300_000)
       for (const [k, url] of Object.entries(px.png)) writeFileSync(join(OUT, `${id}-${v.id}-${k}.png`), Buffer.from(url.split(',')[1], 'base64'))
       const row = rows.find(r => r.id === id && r.viewport === v.id)
       if (row) Object.assign(row, { gl: t.gl, gl95: t.gl95, conv: t.conv })
       const f = (d: Record<string, number>) => `${d.changed} px differ, ${d.over3} by > 3, ${d.over16} by > 16, max ${d.max}, mean ${d.mean}`
       console.log(`  ${id} @${v.id} ×${t.scale} webgl: toDots ${t.conv} / ${t.conv95}  draw ${t.gl} / ${t.gl95} ms${t.fell ? `, ${t.fell} frames fell back to Canvas` : ''}`)
+      console.log(`    medians: GL draw alone ${t.render}, copy into the 2D canvas ${t.copy}; ${t.nPlain} plain dots alone ${t.plain}, ${t.nHook} joined and turned cells alone ${t.hook} ms`)
       console.log(`    pixels over 3 frames (${px.px} px${px.drawn ? '' : ', GL refused a frame'}): webgl vs canvas ${f(px.glCanvas)}`)
       console.log(`    against the CPU reference: canvas ${f(px.canvasRef)} | webgl ${f(px.glRef)}`)
     }

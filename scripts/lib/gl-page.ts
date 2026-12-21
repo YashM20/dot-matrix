@@ -6,7 +6,7 @@
  */
 import { sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { renderCanvasBuffer } from '../../src/engine/renderer/canvasBuffer'
-import { renderWebGL } from '../../src/engine/renderer/webgl/dotgl'
+import { renderWebGL, sharedDotGL, type RenderOptions } from '../../src/engine/renderer/webgl/dotgl'
 import { squircleExponent } from '../../src/engine/renderer/shapePath'
 import { createDotBuffer, toDots } from '../../src/engine/buffer/dotBuffer'
 import { dot480 as theme } from '../../src/engine/theme/tokens'
@@ -26,25 +26,36 @@ const q = (xs: number[], f: number) => { const s = [...xs].sort((x, y) => x - y)
 
 /**
  * `SQ.time`'s frames drawn on WebGL2: `toDots` (the GL path reads a dot list) and the GL draw with its copy into the
- * card's 2D canvas, each timed apart, through a 1 px read of the 2D canvas. `fell`: frames the GL renderer refused.
+ * card's 2D canvas, each timed apart, through a 1 px read of the 2D canvas. Where the GL time goes: the draw alone
+ * (waited for with a 1 px read of the GL canvas), the copy, and the draw of the plain dots alone and of the squares
+ * hook's dots alone (joined and turned cells). `fell`: frames the GL renderer refused.
  */
 export function glTime(id: string, frames: number, warm: number, css: number, dpr: number) {
   const { p, w, h } = size(id), grid = p.grid, lf = withChrome(p), fps = p.fps ?? 12
-  const scale = Math.min(3, Math.max(1, Math.round(css / w * dpr * 4) / 4)), S = canvas(w, h, scale)
-  const buf = createDotBuffer(grid.cols * grid.rows), conv: number[] = [], draw: number[] = []
-  let fell = 0
+  const scale = Math.min(3, Math.max(1, Math.round(css / w * dpr * 4) / 4)), S = canvas(w, h, scale), gl = sharedDotGL()!, px = new Uint8Array(4)
+  const buf = createDotBuffer(grid.cols * grid.rows), conv: number[] = [], draw: number[] = [], render: number[] = [], copy: number[] = [], plain: number[] = [], hook: number[] = []
+  let fell = 0, nPlain = 0, nHook = 0
+  const o = (dots: DotInstance[]): RenderOptions => ({ width: w, height: h, scale, dots, passes: [], theme })
+  const timed = (dots: DotInstance[]) => { const a = performance.now(); if (!gl.render(o(dots))) fell++; gl.gl!.readPixels(0, 0, 1, 1, gl.gl!.RGBA, gl.gl!.UNSIGNED_BYTE, px); return performance.now() - a }
   const frame = (t: number, keep: boolean) => {
     sampleLayersInto(lf({ t, data: { ...p.defaults } }), grid, p.style, theme, buf)
     const a = performance.now(), dots = toDots(buf), b = performance.now()
     clear(S, scale)
     if (!renderWebGL(S.ctx, dots, [], theme)) fell++
     S.ctx.getImageData(0, 0, 1, 1)
-    if (keep) { conv.push(b - a); draw.push(performance.now() - b) }
+    const c = performance.now()
+    // the same frame again, its draw and its copy apart, then each kind of dot alone
+    const r = timed(dots), d = performance.now()
+    gl.blit(S.ctx); S.ctx.getImageData(0, 0, 1, 1)
+    const e = performance.now(), sq = dots.filter(x => x.join !== undefined || x.aspect), pl = dots.filter(x => !(x.join !== undefined || x.aspect))
+    nPlain = pl.length; nHook = sq.length
+    const tp = timed(pl), th = timed(sq)
+    if (keep) { conv.push(b - a); draw.push(c - b); render.push(r); copy.push(e - d); plain.push(tp); hook.push(th) }
   }
   const n0 = Math.round(warm * fps)
   for (let n = 1; n <= n0; n++) frame(n / fps, false)
   for (let n = 1; n <= frames; n++) frame((n0 + n) / fps, true)
-  return { id, scale, dots: buf.n, conv: q(conv, .5), conv95: q(conv, .95), gl: q(draw, .5), gl95: q(draw, .95), fell }
+  return { id, scale, dots: buf.n, conv: q(conv, .5), conv95: q(conv, .95), gl: q(draw, .5), gl95: q(draw, .95), render: q(render, .5), copy: q(copy, .5), plain: q(plain, .5), nPlain, hook: q(hook, .5), nHook, fell }
 }
 
 interface Diff { changed: number; over3: number; over16: number; max: number; mean: number }
