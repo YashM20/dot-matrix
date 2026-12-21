@@ -1,12 +1,13 @@
-import type { Control, ControlPatch, DotStyle, Layer, ThemeTokens } from '../engine'
+import type { Control, ControlPatch, DotStyle, ThemeTokens } from '../engine'
 import { needsHold } from '../engine/interaction'
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { narrowForm, withChrome } from '../widgets/chrome'
+import { narrowForm } from '../widgets/chrome'
 import type { WidgetContext, WidgetPreset } from '../widgets/types'
 import { registeredPreset } from '../widgets/registry'
 import { findPreset } from '../widgets/manifest'
 import { cardFps, fpsTier } from '../widgets/fps'
 import { DotCanvas, type DotCanvasProps } from './DotCanvas'
+import { cardLayers, usedFeed } from './cardFeed'
 import type { MediaState } from '../media/MediaBridge'
 import type { XRayHook, XRayView } from './xray/useXRay'
 import { cardAction, useXR, type CardAction } from './xray/store'
@@ -48,9 +49,6 @@ function useRendererMode() {
   const onMode = useCallback((m: string) => { ref.current = m }, []), mode = useCallback(() => ref.current, [])
   return { onMode, mode }
 }
-/** A layer source with the camera's frame merged into every frame's context (the card itself stays pure in ctx). */
-const withMedia = (layers: (ctx: WidgetContext) => Layer[], read: NonNullable<MediaState['read']>) =>
-  (ctx: WidgetContext) => { const media = read(); return layers(media ? { ...ctx, media } : ctx) }
 
 export interface DotWidgetProps {
   /** Preset id from `widgetPresets` (ignored when `preset` is given). */
@@ -214,9 +212,11 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
   const usesHand = !!preset?.controls?.some(c => c.key === HAND_KEY), usesCamera = preset?.media === 'camera'
   const [media, setMedia] = useState<MediaState | null>(null)
   const { merged, onInput } = useCardData(preset, data, shared, sharedKeys, onShared, media?.intercept ?? keepPatch)
-  const camData = media?.cam ?? (usesCamera ? IDLE_CAM : NONE), handData = media?.hand ?? (usesHand ? IDLE_HAND : NONE), read = media?.read
+  const camData = media?.cam ?? (usesCamera ? IDLE_CAM : NONE), handData = media?.hand ?? (usesHand ? IDLE_HAND : NONE)
   const [spoken, onDraw] = useCardLabel(preset, merged)
-  const layers = useMemo(() => preset && (preset.media && read ? withMedia(withChrome(preset), read) : withChrome(preset)), [preset, read])
+  // the camera's frame merged into each frame's context (the card stays pure in ctx), only while a feed is in use (./cardFeed.ts)
+  const feed = usedFeed(media, !!merged.mic)
+  const layers = useMemo(() => preset && cardLayers(preset, feed), [preset, feed])
   // C10 X-ray slot: identity (same layers, no override) unless this card is X-rayed with a layer soloed / muted
   const xray = useFlag('xray') && !!XRayOverlay, make = useFlag('make')
   const [xview, setXView] = useState<XRayView | null>(null), skip = xview?.skip
