@@ -424,6 +424,8 @@ async function pageLoad(rate: number, path: string) {
 
 /** The routes the load-c slice opens (`PERF_LOAD_ROUTES`, a comma list of paths; perf-ab.yml's `load_routes`). */
 const LOAD_ROUTES = (process.env.PERF_LOAD_ROUTES || '/widget/mirror-camera/,/widget/pond-maple/').split(',').map(s => s.trim()).filter(s => /^\/[a-z0-9/-]*$/.test(s))
+/** Board cards whose first draw load-c times on a board page (`PERF_PX_CARDS`, a comma list of card ids; #794). */
+const PX_CARDS = (process.env.PERF_PX_CARDS || 'phys-splash,phys-ink,phys-flag,phys-pit,heal-mirror,heal-xray,tree-timelines,tree-canopy').split(',').map(s => s.trim())
 /** A first-visit page at Lighthouse's phone size (412 × 823 at 1.75×, touch) at `rate`, with the script fetch log (#707). */
 async function mobile(rate: number) {
   const p = await launch(412, 823)
@@ -459,6 +461,10 @@ async function mobileLoad(rate: number, path: string) {
     report.add(sc, 'long_tasks', rate, all.length, 'count')
     report.add(sc, 'longest_task_ms', rate, all.length ? Math.max(...all.map(([, d]) => d)) : 0)
     if (path.startsWith('/widget/')) report.add(sc, 'card_px_ms', rate, r.px)
+    // on a board: each listed card's first draw call (#794 warm-ups), ms from navigation start; a card that never drew
+    // in the window (too far down) is left out
+    else for (const [id, at] of await p.js<[string, number][]>(`[...document.querySelectorAll('[data-card-id]')].flatMap(el => { const c = el.querySelector('canvas'); return c && c.__pcAt !== undefined ? [[el.dataset.cardId, c.__pcAt]] : [] })`))
+      if (PX_CARDS.includes(id)) report.add(sc, `px_${id}_ms`, rate, at)
     report.add(sc, 'js_gz', rate, jsKB(scripts, from).gz, 'kB')
     errorsOf(p)
   } finally { await p.close() }
