@@ -13,7 +13,8 @@
  * first listener for it, a capture listener on window: the time it waited for the main thread), `inputs_in_long_tasks`
  * (inputs whose timestamp falls inside a long task, one over 50 ms), `worst_event_ms` (the longest Event Timing
  * duration of those interactions, input to the next paint, what INP counts; 16 means 16 or less), and the window's
- * long tasks and blocking time. `rows_done_ms`: from navigation to every slot holding its row.
+ * long tasks and blocking time. `rows_done_ms`: from navigation to every slot holding its row; `first_card_ms` and
+ * `fourth_card_ms`: from navigation to the first and the fourth card drawn.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { sleep, type Page } from '../../lib/cdp'
@@ -152,6 +153,10 @@ async function loadTaps(ctx: InputCtx, rate: number, scenario: string, path: str
     if (traced) await traceEnd(p, `trace-${ctx.side()}-${scenario}-${rate}x-${report.pair}`, { ...w, from, to, origin: await p.js<number>('performance.timeOrigin') })
     record(report, scenario, rate, w, from, to)
     report.add(scenario, 'rows_done_ms', rate, w.rowsDone)
+    // how soon cards show: the first card drawn and the fourth (a phone's first screen), from navigation (#794)
+    const drew = w.marks.filter(([, m]) => m.startsWith('drew ')).map(([t]) => t).sort((a, b) => a - b)
+    report.add(scenario, 'first_card_ms', rate, drew.length ? drew[0] : null)
+    report.add(scenario, 'fourth_card_ms', rate, drew.length >= 4 ? drew[3] : null)
     report.flag(scenario, 'rows_done_in_window', rate, w.rowsDone !== null && w.rowsDone <= to)
     ctx.errorsOf(p)
   } finally { await p.close() }
