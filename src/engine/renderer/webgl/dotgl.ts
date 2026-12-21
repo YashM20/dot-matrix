@@ -427,13 +427,15 @@ const refusedOnSoftware = (gl: DotGL, passes: GPUPass[]) => passDots(passes) > P
 
 /**
  * Set up WebGL2 ahead of the first GPU frame, in a task of its own (#794): the context, and the compile of the two
- * programs every frame uses, started but not waited on. A software rasterizer starts no compile (its big frames draw on
- * the CPU). The loader calls it when the renderer's chunk arrives, a task before any card draws with it.
+ * programs every frame uses, started but not waited on. The loader calls it when the renderer's chunk arrives, a task
+ * before any card draws with it. A software rasterizer compiles nothing and marks the page slow (`gpuSlow`) at once:
+ * its GPU cards then draw on the CPU from their first frame, instead of a GPU frame refused and a second render.
  */
 export function warmDotGL(gl: DotGL | null = sharedDotGL()): void {
   if (!gl?.ok) return
   gl.software ??= softwareGL(gl.rendererName())
-  if (!gl.software) gl.prepare()
+  if (gl.software) gl.slow = true
+  else gl.prepare()
 }
 
 /**

@@ -1,2 +1,2 @@
 visitor: The GPU cards open without a pause: their first frame no longer holds the page while the browser sets up WebGL or draws the stars without it.
-engineering: WebGL2 programs compile without a wait in the frame's task (KHR_parallel_shader_compile when offered, else the status is read a task later), the loader sets up the context a task before cards draw, and a GPU card drawn on the CPU bands its first frame (#794).
+engineering: WebGL2 programs compile without a wait in the frame's task (KHR_parallel_shader_compile when offered, else the status is read a task later), the loader sets up the context a task before cards draw (a software rasterizer reads slow from there), and a GPU card drawn on the CPU bands its first frame (#794, #853).

@@ -3,7 +3,8 @@
  * first frame of a GPU card. One check per fix:
  *   - a live frame never waits on a compile in the task that started it, and with KHR_parallel_shader_compile not until
  *     the GPU says it is done (`gpuCompiling`, src/engine/renderer/webgl/programs.ts)
- *   - the loader's warm-up starts the shared programs ahead of the first frame, and none on a software rasterizer
+ *   - the loader's warm-up starts the shared programs ahead of the first frame; a software rasterizer starts none and
+ *     marks the page slow, so its GPU cards draw on the CPU from their first frame
  *   - a GPU card drawn on the CPU counts every cell of its window, so its first frame goes in bands (firstFrame.ts)
  * Run alone: `pnpm exec tsx scripts/verify/gpu-compile.ts`.
  */
@@ -68,8 +69,9 @@ export async function gpuCompileChecks(assert: Assert) {
   {
     const hw = fakeGL({ parallel: true }), sw = fakeGL({ parallel: true, renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)' })
     warmDotGL(hw.dot); warmDotGL(sw.dot)
-    assert('gpu compile: the warm-up starts the 2 shared programs and waits on none; a software rasterizer starts none (#794)',
-      hw.log.linked === 2 && hw.log.linkAsked + hw.log.completionAsked === 0 && sw.log.linked === 0, `hardware ${hw.log.linked} started, ${hw.log.linkAsked} waited; software ${sw.log.linked} started`)
+    assert('gpu compile: the warm-up starts the 2 shared programs and waits on none; a software rasterizer starts none and reads slow (#794)',
+      hw.log.linked === 2 && hw.log.linkAsked + hw.log.completionAsked === 0 && !hw.dot.slow && sw.log.linked === 0 && sw.dot.slow,
+      `hardware ${hw.log.linked} started, ${hw.log.linkAsked} waited, slow ${hw.dot.slow}; software ${sw.log.linked} started, slow ${sw.dot.slow}`)
   }
   // a GPU card on the CPU (no WebGL2: Lighthouse's Chrome) samples every cell of its window: its first frame goes in bands
   {
