@@ -42,11 +42,11 @@ input,
   overflow: visible
 }
 
-.glyph circle {
+.glyph path {
   fill: currentColor;
   opacity: .28
 }
 
-.glyph circle.on {
+.glyph path.on {
   opacity: 1
 }
