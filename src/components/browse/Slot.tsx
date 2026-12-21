@@ -18,14 +18,17 @@ const Ghost = () => <div className="dot-card browse-ghost" aria-hidden="true" />
 /** A slot whose board chunk failed (after the loader's retries): the card's square with the error state. */
 const Failed = () => <LoadFailed what="This card" className="dot-card browse-ghost" />
 
-/** One card, once its board chunk has landed (the slot suspends until then). */
-function Card({ row, tick }: { row: Row; tick: number }) {
+/** One card, once its board chunk has landed (the slot suspends until then). `order` is its place in the grid, so the
+ * cards drawing together take turns as a board's do (#794: entering together, each frame redrew all of them). */
+function Card({ row, tick, order }: { row: Row; tick: number; order: number }) {
   const preset = use(loadBoard(row.board)).items.find(p => p.id === row.slug)
-  return preset ? <DotWidget type={preset.id} preset={preset} tick={preset.clock ? tick : undefined} enter={ENTER} /> : <Ghost />
+  return preset ? <DotWidget type={preset.id} preset={preset} tick={preset.clock ? tick : undefined} enter={ENTER} boardOrder={order} /> : <Ghost />
 }
 
 interface SlotProps {
   row: Row
+  /** The slot's place in the grid (a board's `boardOrder`): cards drawing together take turns by it (src/engine/clock.ts). */
+  order: number
   /** The card may mount (near the screen, `useWindow`). */
   live: boolean
   /** The row under the card is built; until then an empty row of the same height holds its place. */
@@ -40,10 +43,10 @@ interface SlotProps {
 }
 /** One grid slot: the card (or its ghost) over its row. Memoized, so a batch of rows or a card mounting renders only the
  * slots it changes. */
-export const Slot = memo(function Slot({ row: r, live, full, tick, slot, onBoard, onOpen, cardPath }: SlotProps) {
+export const Slot = memo(function Slot({ row: r, order, live, full, tick, slot, onBoard, onOpen, cardPath }: SlotProps) {
   const go = (e: MouseEvent, run: () => void) => { if (!plain(e)) return; e.preventDefault(); run() }
   return <li className="browse-item" data-slot={r.slug} data-card-board={r.board} ref={slot(r.slug)}>
-    {live ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} /></Suspense></LoadBoundary> : <Ghost />}
+    {live ? <LoadBoundary fallback={<Failed />}><Suspense fallback={<Ghost />}><Card row={r} tick={tick} order={order} /></Suspense></LoadBoundary> : <Ghost />}
     {full
       ? <CardRow id={r.slug} name={r.name} href={cardPath(r.slug)} onOpen={onOpen}
         meta={onBoard && <a href={`/${r.board}/`} className="browse-board" tabIndex={-1} onClick={e => go(e, () => onBoard(r.board))} {...intent(() => prefetchBoard(r.board))}>
