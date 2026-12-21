@@ -39,8 +39,8 @@ import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 const BUDGET_KB = 150
 /** Past this the check warns without failing (#785): the room under the budget is there to be used, and this line says when it is going. */
 const WARN_KB = 146
-/** The render-blocking stylesheet's budget, kB gz (#794: 19.8 before the CSS diet). */
-const CSS_BUDGET_KB = 18
+/** The render-blocking stylesheet's budget, kB gz (#794: 19.8 before the CSS diet, 15.6 after it, so about 1 kB of room). */
+const CSS_BUDGET_KB = 16.5
 /** Rules that load with the lazy part that draws them (#794), by a selector only they have: the layer
  * (src/components/layer/), ABOUT and its changelog, the DOTS code box and the board grid (src/components/Board.css).
  * One of them in the first-load sheet means its CSS import moved back into first load. */
