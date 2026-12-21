@@ -115,7 +115,6 @@ export const firstDraws = (): DrawQueue => (shared ??= createDrawQueue())
  * The page's warm-up queue (#794): a grid card with a `prepare` warms up here before it asks `firstDraws` for its turn,
  * from further out (`WARM_NEAR`) and without waiting for its entrance delay, so its warm-up is done by the time it is
  * near enough to draw. One warm-up at a time, on-screen cards first; each runs in slices, so input and other cards' draws
- * go between them. `done` once the card has drawn, so the next warm-up doesn't go before that first frame (a card that
- * stays out of draw range frees its turn after `STUCK_MS`).
+ * go between them. `done` when the card is warm.
  */
 export const warmUps = (): DrawQueue => (warm ??= createDrawQueue({ observe: sharedObserver(WARM_NEAR) }))
