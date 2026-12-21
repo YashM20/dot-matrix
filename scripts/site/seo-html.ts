@@ -38,12 +38,17 @@ export const jsonLd = (o: object) => `<script type="application/ld+json">${JSON.
 
 /**
  * The class of the static block, and the head styles that hide it while the app loads and show it without JS. Hidden,
- * it sits off-screen with `content-visibility: auto`, so the browser skips its layout and its text's shaping and font
- * lookups: on main that block was most of a card page's first layout, before any script ran (#794). Its words stay in
- * the DOM and the accessibility tree, and a link focused in it brings it back into layout.
+ * it is a 1 px clip. At phone width (`SKIP_WIDTH`, where the static rail or board head paints the first words) it also
+ * sits off-screen with `content-visibility: auto`, so the browser skips its layout, its text's shaping and its font
+ * lookups: on main that was most of the first layout of a phone's card or board page, before any script ran (#794).
+ * Wider, nothing else is laid out before the app, so the block stays: its layout there resolves the page's fonts in a
+ * short task while the scripts load, and skipping it moved that work into React's first render (a longer longest task
+ * at 4x CPU, perf-ab). Its words stay in the DOM and the accessibility tree, and a link focused in it brings it back.
  */
 export const STATIC_CLASS = 'dot-static'
-const HIDE = `.${STATIC_CLASS}{position:absolute;left:-9999px;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;content-visibility:auto;contain-intrinsic-size:1px 1px}`
+export const SKIP_WIDTH = 760
+const HIDE = `.${STATIC_CLASS}{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}`
+  + `@media (max-width:${SKIP_WIDTH}px){.${STATIC_CLASS}{left:-9999px;content-visibility:auto;contain-intrinsic-size:1px 1px}}`
 const SHOW = `.${STATIC_CLASS}{position:static;width:auto;height:auto;margin:0 auto;padding:24px;overflow:visible;clip:auto;clip-path:none;white-space:normal;content-visibility:visible;contain-intrinsic-size:none;max-width:68ch;font:16px/1.6 system-ui,sans-serif}`
   + `.${STATIC_CLASS} a{color:inherit}.${STATIC_CLASS} pre{white-space:pre-wrap}`
 export const staticStyles = (): string => `<style>${HIDE}</style><noscript><style>${SHOW}</style></noscript>`
