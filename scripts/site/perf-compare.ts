@@ -53,7 +53,8 @@ import { sideOf, writeAb, type Side } from './perf-compare/ab'
 import { BACK_BTN, blocking, CARD_DRAWN, CARD_MORE_BTN, CARD_MORE_OPEN, cls, DISPLAY_BTN, DISPLAY_OPEN, HELP_BTN, HELP_OPEN, INIT, LIST_SHOWN, openLink, PALETTE_BTN, PALETTE_FULL, PALETTE_OPEN,
   ROW_MORE_BTN, ROW_MORE_OPEN, tasksIn, THEME_BTN, THEME_OPEN } from './perf-compare/page'
 import { Report } from './perf-compare/report'
-import { input, INPUT_INIT, PHONE } from './perf-compare/input'
+import { frameLine, input, INPUT_INIT, PHONE, traceEnd, traceStart, tracing, type Loaf } from './perf-compare/input'
+import { cardOpen, type CardCtx } from './perf-compare/card'
 
 const argv = process.argv.slice(2)
 const opt = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d }
@@ -63,7 +64,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
 let SIDE = 'base'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -431,6 +432,7 @@ async function mobile(rate: number) {
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: 412, height: 823, deviceScaleFactor: 1.75, mobile: true })
   await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INIT })
+  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INPUT_INIT })
   await p.cdp('Network.enable')
   if (!report.chrome) report.chrome = (await p.cdp('Browser.getVersion')).result?.product ?? ''
   if (rate > 1) await p.cdp('Emulation.setCPUThrottlingRate', { rate })
@@ -444,10 +446,15 @@ async function mobileLoad(rate: number, path: string) {
   const { p, scripts } = await mobile(rate)
   try {
     await p.cdp('Performance.enable')
-    const m0 = await counters(p), from = performance.now()
+    const m0 = await counters(p), from = performance.now(), traced = tracing(rate, report.pair)
+    if (traced) await traceStart(p)
     await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
     await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
     await settle(p, rate, 2000)
+    // the longest frames of the first two runs, with their scripts and forced layout, to name the longest task (#794)
+    const loaf = await p.js<Loaf[]>('__pc.inp.loaf')
+    if (report.pair <= 1) for (const f of loaf.filter(([, d]) => d > 50).sort((a, b) => b[1] - a[1]).slice(0, 3)) report.notes.push(`load-m${path} @${rate}× run ${report.pair}: at ${Math.round(f[0])} ms ${frameLine(f)}`)
+    if (traced) await traceEnd(p, `trace-${SIDE}-load-m${path.replace(/\//g, '.')}-${rate}x-${report.pair}`, { loaf, origin: await p.js<number>('performance.timeOrigin') })
     busy(`load-m${path}`, '', rate, m0, await counters(p))
     // card_px: the first draw call on the card page's canvas (INIT's draw hooks), ms from navigation start. A canvas
     // can't be the LCP element, so this is when a card page's card shows (#794); null on a page without a card stage
@@ -627,11 +634,24 @@ function errorsOf(p: Page) {
   p.logs.length = 0
 }
 
+/** The card-open slices' pages (perf-compare/card.ts): the phone is load-c's, the desktop `fresh`, both with the input log. */
+const cardCtx: CardCtx = {
+  page: async (rate, isPhone) => {
+    if (isPhone) return (await mobile(rate)).p
+    const { p } = await fresh(rate)
+    await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INPUT_INIT })
+    return p
+  },
+  base: () => BASE, report: () => report, settle: (p, rate) => settle(p, rate, 1500), errorsOf,
+}
+
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
   input: rate => input({ phone, base: () => BASE, side: () => SIDE, report: () => report, settle, errorsOf }, rate),
   'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap, 'all-every': allEvery,
   'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
+  'card-open': rate => cardOpen(cardCtx, rate, true),
+  'card-open-d': rate => cardOpen(cardCtx, rate, false),
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
 }
