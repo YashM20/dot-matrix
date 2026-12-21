@@ -83,6 +83,7 @@ export async function targetsChecks(assert: Assert) {
 
     let connect: Buffer | null = null, publish: Buffer | null = null, disconnected = false
     const broker = await listen(createTcp(sock => sock.on('data', d => {
+      if (typeof d === 'string') return // no setEncoding here; @types/node 25 types data as string | Buffer
       for (let i = 0; i < d.length;) {
         let len = 0, mul = 1, j = i + 1
         for (;; j++) { len += (d[j] & 127) * mul; mul *= 128; if (!(d[j] & 128)) break }
