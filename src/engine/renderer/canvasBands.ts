@@ -61,14 +61,23 @@ export interface BandDrawer<B = ImageBitmap> {
 }
 
 export interface BandFactories<B = ImageBitmap> {
-  makeSurface?: (w: number, h: number) => StripSurface<B>
+  makeSurface: (w: number, h: number) => StripSurface<B>
   makePath?: () => PathSink & Path2D
-  closeBitmap?: (b: B) => void
+  closeBitmap: (b: B) => void
 }
 
-const defaultSurface = (w: number, h: number): StripSurface => new OffscreenCanvas(w, h) as unknown as StripSurface
+const defaultSurface = (w: number, h: number): StripSurface<ImageBitmap> => {
+  const c = new OffscreenCanvas(w, h)
+  return {
+    get width() { return c.width }, set width(v: number) { c.width = v },
+    get height() { return c.height }, set height(v: number) { c.height = v },
+    getContext: () => c.getContext('2d'),
+    transferToImageBitmap: () => c.transferToImageBitmap(),
+  }
+}
 const defaultPath = (): PathSink & Path2D => new Path2D()
 const defaultClose = (b: ImageBitmap) => b.close()
+const DEFAULT_FACTORIES: BandFactories<ImageBitmap> = { makeSurface: defaultSurface, makePath: defaultPath, closeBitmap: defaultClose }
 
 /** True when this environment supports `OffscreenCanvas.transferToImageBitmap()`. */
 export function canBandOffscreen(): boolean {
@@ -101,12 +110,10 @@ function buildDrawer<B>(
   slotColor: readonly string[], slotAlpha: readonly number[],
   buckets: readonly number[][], dotSlot: Int32Array, visible: number,
   traceAt: (p: PathSink, i: number) => void,
-  factories?: BandFactories<B>,
-): BandDrawer<B> | null {
-  const makeSurface = factories?.makeSurface ?? (defaultSurface as unknown as (w: number, h: number) => StripSurface<B>)
-  const makePath = factories?.makePath ?? defaultPath
-  const closeBitmap = factories?.closeBitmap ?? (defaultClose as unknown as (b: B) => void)
-  if (!factories?.makeSurface && !canBandOffscreen()) return null
+  factories: BandFactories<B>,
+): BandDrawer<B> {
+  const { makeSurface, closeBitmap } = factories
+  const makePath = factories.makePath ?? defaultPath
   const ys = stripBounds(bh, k)
   const numSlots = slotColor.length
   const bitmaps: (B | null)[] = new Array<B | null>(k).fill(null)
@@ -191,9 +198,11 @@ function bucketDot(i: number, y: number, hy: number, scale: number, bh: number, 
  * Strip-banded drawer for a static `DotInstance[]` frame (`useStaticFrames.ts`). Returns `null` if the canvas is too
  * small, has too few dots or `OffscreenCanvas` is unavailable (caller draws synchronously via `renderCanvas`).
  */
-export function createDotsBandDrawer<B = ImageBitmap>(dots: readonly DotInstance[], bw: number, bh: number, scale: number, factories?: BandFactories<B>): BandDrawer<B> | null {
+export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, bh: number, scale: number): BandDrawer<ImageBitmap> | null
+export function createDotsBandDrawer<B>(dots: readonly DotInstance[], bw: number, bh: number, scale: number, factories: BandFactories<B>): BandDrawer<B> | null
+export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, bh: number, scale: number, factories?: BandFactories<ImageBitmap>): BandDrawer<ImageBitmap> | null {
   if (bw < 1 || bh < 2 || !(scale > 0)) return null
-  if (!factories?.makeSurface && !canBandOffscreen()) return null
+  if (!factories && !canBandOffscreen()) return null
   const n = dots.length
   const k = stripCount(n, bh)
   if (k < 2) return null
@@ -218,16 +227,18 @@ export function createDotsBandDrawer<B = ImageBitmap>(dots: readonly DotInstance
     visible++
     bucketDot(i, d.y, dotHalfY(d), scale, bh, k, ys, buckets)
   }
-  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, (p, i) => addDot(p, dots[i]), factories)
+  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, (p, i) => addDot(p, dots[i]), factories ?? DEFAULT_FACTORIES)
 }
 
 /**
  * Strip-banded drawer for a `DotBuffer` frame (`firstFrame.ts` / `useLiveFrames.ts`). Returns `null` if the canvas is
  * too small, has too few dots or `OffscreenCanvas` is unavailable.
  */
-export function createBufferBandDrawer<B = ImageBitmap>(buf: DotBuffer, bw: number, bh: number, scale: number, factories?: BandFactories<B>): BandDrawer<B> | null {
+export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, scale: number): BandDrawer<ImageBitmap> | null
+export function createBufferBandDrawer<B>(buf: DotBuffer, bw: number, bh: number, scale: number, factories: BandFactories<B>): BandDrawer<B> | null
+export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, scale: number, factories?: BandFactories<ImageBitmap>): BandDrawer<ImageBitmap> | null {
   if (bw < 1 || bh < 2 || !(scale > 0)) return null
-  if (!factories?.makeSurface && !canBandOffscreen()) return null
+  if (!factories && !canBandOffscreen()) return null
   const n = buf.n
   const k = stripCount(n, bh)
   if (k < 2) return null
@@ -254,5 +265,5 @@ export function createBufferBandDrawer<B = ImageBitmap>(buf: DotBuffer, bw: numb
     visible++
     bucketDot(i, y[i], halfY(i), scale, bh, k, ys, buckets)
   }
-  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, trace, factories)
+  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, trace, factories ?? DEFAULT_FACTORIES)
 }
