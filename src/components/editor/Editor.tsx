@@ -250,7 +250,7 @@ function useShortcuts(phone: boolean) {
     // keys that raise no event (synthetic ones) fall back to navigator.clipboard and this browser's last copy
     let raised = false
     const onClip = (e: ClipboardEvent) => {
-      if (editable(e.target) || textSelected() || document.querySelector('.pal-backdrop, .pal-shell')) return
+      if (editable(e.target) || textSelected() || document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)')) return
       raised = true
       if (e.type === 'paste') { e.preventDefault(); paste(e.clipboardData?.getData('text/plain')); return }
       const json = e.type === 'cut' ? cutSel() : copySel()
@@ -260,7 +260,7 @@ function useShortcuts(phone: boolean) {
     // not allowed (or no answer): this browser's copy still pastes
     const toSystem = (json?: string) => { if (json) void copyText(json) }
     const onKey = (e: KeyboardEvent) => {
-      if (editable(e.target) || (e.target instanceof Element && e.target.closest('.ed-confirm, .ed-tip')) || document.querySelector('.pal-backdrop, .pal-shell')) return
+      if (editable(e.target) || (e.target instanceof Element && e.target.closest('.ed-confirm, .ed-tip')) || document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)')) return
       const s = getEditor(), d = s.h.present, mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase()
       const f = frameById(d, s.sel.frame), l = layerOf(d, s.sel)
       const used = () => { e.preventDefault(); e.stopImmediatePropagation() }

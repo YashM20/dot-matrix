@@ -20,6 +20,7 @@ import type { DotInstance, GridConfig, Layer } from '../../src/engine/types'
 import { widgetById, withChrome } from '../../src/widgets'
 import { squareStyle, squaresBoard } from '../../src/widgets/boards/squares'
 import { split, why } from './split-page'
+import { glPixels, glTime } from './gl-page'
 
 installSquares()
 const theme = dot480
@@ -288,4 +289,4 @@ function info() {
   return { webgl2: true, renderer: ext ? gl.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.gl.getParameter(gl.gl.RENDERER) }
 }
 
-;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, why, splitRef, ids: () => squaresBoard.map(p => p.id) }
+;(window as unknown as { SQ: unknown }).SQ = { info, loadGL, card, cracks, lines, forms, time, parts, split, why, splitRef, glTime, glPixels: (id: string, ts: number[], scale: number) => glPixels(id, ts, scale, reference), ids: () => squaresBoard.map(p => p.id) }

@@ -5,7 +5,7 @@ import { STABLE_FLUIDS } from '../creditSources'
 import { createFluid, createWorld, fluidSize, fluidSplat, fluidStep, worldAt, worldStep, type StepInput } from '../../engine/physics'
 import type { Field, Tone } from '../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../types'
-import { T, TILT, clamp, frameOf, mainThread, siteLayers, tile, touch, type Map2, type Site } from './physics-kit'
+import { T, TILT, clamp, frameOf, mainThread, prepareWorld, siteLayers, tile, touch, type Map2, type Site } from './physics-kit'
 
 // ── 02 INK ──────────────────────────────────────────────────────────────────
 // A 48×38 tank on a 3-cell lattice. Each drop lands with downward speed and sinks (ink is heavier than
@@ -29,6 +29,7 @@ export const inkWorld = createWorld({ size: fluidSize(fluid), dt: I_DT, lead: 3,
 const inkTone = (v: number): Tone => (v >= .86 ? 'value' : v >= .68 ? 'idle' : v >= .48 ? 'mid' : 'faint')
 export const physicsInk: WidgetPreset = {
   id: 'phys-ink', name: 'Physics Ink', label: 'INK', numbered: true, ...tile, controls: touch('ink', 'Stir the ink'), defaults: { ...TILT },
+  prepare: prepareWorld(inkWorld),
   credit: STABLE_FLUIDS,
   layers: ctx => {
     mainThread()
