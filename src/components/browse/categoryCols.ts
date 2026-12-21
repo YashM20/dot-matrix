@@ -11,8 +11,9 @@
  */
 
 /** The columns to size the skipped slots at before the grid is laid out (Browse.tsx's `firstCols`; repeated there, so
- * ALL's chunk and a category's share no extra chunk). */
-const firstCols = () => (window.innerWidth < 520 ? (document.documentElement.dataset.cards === 's' ? 2 : 1) : 3)
+ * ALL's chunk and a category's share no extra chunk). A media query, not `innerWidth`: this runs in the page's commit,
+ * where `innerWidth` forced the whole page's layout (37 ms traced at 4x on /dashboards/, #794). */
+const firstCols = () => (matchMedia('(max-width: 519.98px)').matches ? (document.documentElement.dataset.cards === 's' ? 2 : 1) : 3)
 /** The grid's column count, as laid out: its resolved tracks. */
 const colsOf = (el: Element) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length || 1
 
