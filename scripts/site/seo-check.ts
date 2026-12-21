@@ -39,6 +39,7 @@ import { cardsOf, origin, readWidgets } from './seo'
 import { esc, STATIC_CLASS } from './seo-html'
 import { staticHeads } from './board-head-html'
 import { RAIL } from './rail-html'
+import { NAME_TABLE_ID } from '../../src/components/dotNameTable'
 import { blogBoards } from '../../src/blog/post-cards'
 import { flag } from '../../src/site/flags'
 import { readVercel, route as routeIn, show } from './vercel-routes'
@@ -199,6 +200,16 @@ const noCopy = locs.flatMap(l => {
   return ok ? [] : [path]
 })
 assert(`seo: every sitemap page's largest text is in its HTML for a phone's first paint (${staticHead.size} static heads, the card pages' rails, #780)`, !noCopy.length, noCopy.slice(0, 6).join(', '))
+// the page's own dot name, drawn at build time (#794, scripts/site/dot-name-html.ts): every page with a static head
+// and every card page carries it, so DotName's first commit samples nothing; scripts/verify/dot-name.ts checks its pixels
+const NAME_JSON = new RegExp(`<script type="application/json" id="${NAME_TABLE_ID}">([^<]*)</script>`)
+const noName = locs.flatMap(l => {
+  const path = l.slice(origin.length), o = route(path, true)
+  if (!('file' in o) || !(staticHead.has(path) || path.startsWith('/widget/'))) return []
+  const json = NAME_JSON.exec(readFileSync(join(DIST, o.file), 'utf8'))?.[1]
+  try { return json && Object.keys(JSON.parse(json)).length ? [] : [path] } catch { return [path] }
+})
+assert('seo: every page with a dot title carries its name drawn at build time (#794)', !noName.length, noName.slice(0, 6).join(', '))
 
 // ── crawlable roots ──
 const read = (f: string) => readFileSync(join(DIST, f), 'utf8')
