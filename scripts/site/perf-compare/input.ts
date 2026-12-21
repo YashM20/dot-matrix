@@ -72,12 +72,12 @@ export interface InputCtx {
   errorsOf: (p: Page) => void
 }
 
-type Loaf = [start: number, duration: number, renderStart: number, scripts: [what: string, ms: number, layoutMs: number][]]
+export type Loaf = [start: number, duration: number, renderStart: number, scripts: [what: string, ms: number, layoutMs: number][]]
 interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null; loaf: Loaf[]; marks: [number, string][] }
 const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone, loaf: __pc.inp.loaf, marks: __pc.inp.marks })`)
 
 /** A long frame in a line: its length, its scripts by time (the top three) and its rendering (style, layout, paint). */
-function frameLine([start, dur, render, scripts]: Loaf, marks: [number, string][] = []): string {
+export function frameLine([start, dur, render, scripts]: Loaf, marks: [number, string][] = []): string {
   const top = [...scripts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([w, ms, lay]) => `${w} ${Math.round(ms)} ms${lay >= 5 ? ` (forced layout ${Math.round(lay)})` : ''}`)
   const rendering = render > 0 ? start + dur - render : 0
   const did = marks.filter(([t]) => t >= start && t <= start + dur).map(([, m]) => m)
@@ -117,11 +117,11 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
 const TRACE = process.env.PERF_TRACE === '1', TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 1
 const CATS = ['-*', 'devtools.timeline', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
   'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler', 'benchmark', 'cc', 'viz', 'gpu']
-const tracing = (rate: number, pair: number) => TRACE && rate > 1 && pair < TRACE_RUNS
-async function traceStart(p: Page) {
+export const tracing = (rate: number, pair: number) => TRACE && rate > 1 && pair < TRACE_RUNS
+export async function traceStart(p: Page) {
   await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
 }
-async function traceEnd(p: Page, file: string, log: unknown) {
+export async function traceEnd(p: Page, file: string, log: unknown) {
   const done = new Promise<string>(res => p.on('Tracing.tracingComplete', e => res(String(e.stream))))
   await p.cdp('Tracing.end')
   const stream = await done, parts: string[] = []
