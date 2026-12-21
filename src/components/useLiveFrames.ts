@@ -176,6 +176,8 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       if (useGL) {
         hasPrev = false
         const { cpu, passes } = gl!.splitGPULayers(all, g, ls, gridPitch ?? theme.gridPx)
+        // its programs are still compiling: keep what the canvas shows and try on the next frame, never wait here (#794)
+        if (gl!.gpuCompiling(passes)) return
         draw(canvas, applyTransient(sampleLayers(cpu, g, ls, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, ls, theme), t))
         gpuNext = gl!.nextFrameAt(start, performance.now() - start)
       } else if (p === 0) {

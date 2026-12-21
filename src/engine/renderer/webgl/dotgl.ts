@@ -5,7 +5,8 @@
  * with one `drawImage` (GPU→GPU in Chromium/Firefox/Safari). Cards draw one after another from the
  * shared clock, so the shared drawing buffer is never needed across tasks. Context loss: every
  * GPU object is dropped, `render()` reports false (the caller draws on canvas 2D), and the next frame
- * after `webglcontextrestored` rebuilds programs and buffers lazily.
+ * after `webglcontextrestored` rebuilds programs and buffers lazily. Programs compile without holding the main thread
+ * where a live frame can wait for them (`gpuCompiling`, ./programs.ts, #794).
  */
 import type { DotInstance, ThemeTokens } from '../../types'
 import { colorFor, toneColor } from '../../sampler/gridSampler'
@@ -18,6 +19,7 @@ export { gpuStill, splitGPULayers } from './passes'
 // and the frame budget (#626) the same way: first load never imports ./budget.ts by value
 export { GPU_FRAME_MS, nextFrameAt } from './budget'
 import { DOTS_VS, DOT_FS, EVAL_VS, LATTICE_VS, PALETTE_SIZE, evalFS } from './shaders'
+import { Programs, type Prog, type Sources } from './programs'
 
 type RGBA = [number, number, number, number]
 const colors = new Map<string, RGBA>()
@@ -62,7 +64,6 @@ class Palette {
   }
 }
 
-interface Prog { p: WebGLProgram; u: Map<string, WebGLUniformLocation | null> }
 interface Target { tex: WebGLTexture; fbo: WebGLFramebuffer | null; w: number; h: number }
 export interface RenderOptions {
   /** Card size in card px and backing px per card px. */
@@ -75,6 +76,11 @@ export interface RenderOptions {
   /** Cap on each pass's instances (the timing draws of `measure`); unset draws them all. */
   limit?: number
 }
+
+/** The programs every frame draws with (`render` asks for both), and an IR pass's value program. */
+const BASE: [string, Sources][] = [['lattice', () => [LATTICE_VS, DOT_FS]], ['dots', () => [DOTS_VS, DOT_FS]]]
+const evalKey = (ir: NonNullable<GPUPass['tag']['ir']>) => `eval\n${ir.glsl}\n${ir.data.length}`
+const evalSrc = (ir: NonNullable<GPUPass['tag']['ir']>): Sources => () => [EVAL_VS, evalFS(ir.glsl, ir.data.length)]
 
 const shapeN = (d: DotInstance) => (d.shape === 'square' ? 0 : d.shape === 'squircle' ? squircleExponent(d.roundness ?? 0) : 2)
 const safe = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
@@ -95,7 +101,7 @@ export class DotGL {
   slow = false
   /** The context runs on a software rasterizer (`softwareGL`, #643); undefined until the first budgeted frame asks. */
   software?: boolean
-  private progs = new Map<string, Prog | null>()
+  private progs: Programs | null = null
   private buf: WebGLBuffer | null = null
   private vao: WebGLVertexArrayObject | null = null
   private emptyVao: WebGLVertexArrayObject | null = null
@@ -119,26 +125,31 @@ export class DotGL {
     this.gl = gl
     if (!gl) return
     this.floatTargets = !!gl.getExtension('EXT_color_buffer_float')
-  }
-  private drop() { this.progs.clear(); this.targets.clear(); this.uv.clear(); this.buf = null; this.vao = null; this.emptyVao = null }
-  get ok(): boolean { return !!this.gl && !this.lost && !this.gl.isContextLost() }
-
-  private program(key: string, vs: string, fs: string): Prog | null {
-    if (this.progs.has(key)) return this.progs.get(key)!
-    const gl = this.gl!
-    const sh = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s }
-    const v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs), p = gl.createProgram()!
-    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p)
-    let prog: Prog | null = { p, u: new Map() }
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-      const log = [gl.getShaderInfoLog(v), gl.getShaderInfoLog(f), gl.getProgramInfoLog(p)].filter(Boolean).join('\n')
+    this.progs = new Programs(gl, (key, log) => {
       console.error(`DotGL: program "${key.slice(0, 40)}" failed\n${log}`)
       this.lastError = log
-      prog = null
-    }
-    gl.deleteShader(v); gl.deleteShader(f)
-    this.progs.set(key, prog)
-    return prog
+    })
+  }
+  private drop() { this.progs?.clear(); this.targets.clear(); this.uv.clear(); this.buf = null; this.vao = null; this.emptyVao = null }
+  get ok(): boolean { return !!this.gl && !this.lost && !this.gl.isContextLost() }
+
+  /** The program now: compiled and linked, waiting for the GPU if it has to (null: it failed). */
+  private program(key: string, src: Sources): Prog | null { return this.progs!.get(key, src) }
+
+  /**
+   * Are the programs a frame with these passes draws with ready, without waiting on their compile (./programs.ts)?
+   * Starts the ones not started. True also when a program failed or the context is gone: `render` then says so.
+   */
+  prepare(passes: GPUPass[] = []): boolean {
+    const progs = this.progs
+    if (!this.ok || !progs) return true
+    let ready = true
+    const ask = (key: string, src: Sources) => { if (progs.poll(key, src) === false) ready = false }
+    for (const [key, src] of BASE) ask(key, src)
+    // the value program runs only into a float target; without one the values are sampled on the CPU
+    if (this.floatTargets) for (const p of passes) if (p.tag.ir) ask(evalKey(p.tag.ir), evalSrc(p.tag.ir))
+    if (!ready) this.gl!.flush()
+    return ready
   }
   /** Last shader compile/link log (null = none failed). */
   lastError: string | null = null
@@ -170,7 +181,7 @@ export class DotGL {
   private values(pass: GPUPass, slot: number, palette: Palette, theme: ThemeTokens): Target | null {
     const gl = this.gl!, t = this.target(pass.cols, pass.rows, slot), ir = pass.tag.ir
     if (ir && t.fbo) {
-      const prog = this.program(`eval\n${ir.glsl}\n${ir.data.length}`, EVAL_VS, evalFS(ir.glsl, ir.data.length))
+      const prog = this.program(evalKey(ir), evalSrc(ir))
       if (!prog) return null
       gl.useProgram(prog.p)
       const env = ir.env, ptr = env.pointer
@@ -283,7 +294,7 @@ export class DotGL {
     // join frames need the lazy GL hook: until it has loaded, Canvas draws them (false)
     if (joined.length && !shapeExt.gl) { shapeExt.glLoad?.(); return false }
     // value textures first (they switch framebuffers and viewports)
-    const lattice = this.program('lattice', LATTICE_VS, DOT_FS), dotProg = this.program('dots', DOTS_VS, DOT_FS)
+    const lattice = this.program(...BASE[0]), dotProg = this.program(...BASE[1])
     if (!lattice || !dotProg) return false
     const tones = passes.map(p => (p.tone && p.tone !== 'auto' ? palette.of(toneColor(p.tone, .5, theme)) : -1))
     const tex: (Target | null)[] = passes.map((p, i) => this.values(p, i, palette, theme))
@@ -338,7 +349,7 @@ export class DotGL {
     }
     if (joined.length) {
       // the hook gets gl / program / loc of this DotGL, the frame's uniforms setter and the palette
-      const api: GLJoinApi = { gl, program: (key, vs, fs) => this.program(key, vs, fs), loc: (p, name) => this.loc(p as Prog, name) }
+      const api: GLJoinApi = { gl, program: (key, vs, fs) => this.program(key, () => [vs, fs]), loc: (p, name) => this.loc(p as Prog, name) }
       if (!shapeExt.gl!.draw(api, joined, (p, a) => common(p as Prog, a), palette)) { gl.disable(gl.SCISSOR_TEST); return false }
       instances += joined.length
     }
@@ -411,6 +422,33 @@ export const webglReady = (): boolean => !!sharedDotGL()?.ok
 /** This page's GPU was timed too slow for a budgeted frame (./budget.ts): GPU cards draw on the CPU at their own pitch. */
 export const gpuSlow = (): boolean => !!shared?.slow
 
+/** A frame of this many pass dots on a software rasterizer is drawn on the CPU (`renderWebGL`): it compiles nothing. */
+const refusedOnSoftware = (gl: DotGL, passes: GPUPass[]) => passDots(passes) > PROBE_INSTANCES && (gl.software ??= softwareGL(gl.rendererName()))
+
+/**
+ * Set up WebGL2 ahead of the first GPU frame, in a task of its own (#794): the context, and the compile of the two
+ * programs every frame uses, started but not waited on. The loader calls it when the renderer's chunk arrives, a task
+ * before any card draws with it. A software rasterizer compiles nothing and marks the page slow (`gpuSlow`) at once:
+ * its GPU cards then draw on the CPU from their first frame, instead of a GPU frame refused and a second render.
+ */
+export function warmDotGL(gl: DotGL | null = sharedDotGL()): void {
+  if (!gl?.ok) return
+  gl.software ??= softwareGL(gl.rendererName())
+  if (gl.software) gl.slow = true
+  else gl.prepare()
+}
+
+/**
+ * True while the programs a live frame with these passes needs are still compiling: the caller keeps the frame it shows
+ * and tries again on its next frame, instead of waiting for the GPU in this task (./programs.ts, #794). False when the
+ * frame can draw now, or will not draw on the GPU at all (no WebGL2, a slow GPU, a big frame on a software rasterizer).
+ */
+export function gpuCompiling(passes: GPUPass[]): boolean {
+  const gl = shared
+  if (!gl?.ok || gl.slow || refusedOnSoftware(gl, passes)) return false
+  return !gl.prepare(passes)
+}
+
 /**
  * Draw a card's dots (and GPU passes) into its 2D canvas through the shared WebGL2 context. The card
  * size and backing scale are read from the context (canvas size and its current transform). Returns
@@ -428,8 +466,7 @@ export function renderWebGL(ctx: CanvasRenderingContext2D, dots: DotInstance[], 
   if (total > PROBE_INSTANCES) {
     if (gl.slow) return false
     // a software rasterizer is too slow for any frame this big: no timing draws, which block the page (#643)
-    gl.software ??= softwareGL(gl.rendererName())
-    if (gl.software) { gl.slow = true; return false }
+    if (refusedOnSoftware(gl, passes)) { gl.slow = true; return false }
     gl.cost ??= gl.measure(o, budget) ?? undefined
     if (gl.cost && overBudget(gl.cost, total, budget)) { gl.slow = true; return false }
   }
