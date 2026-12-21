@@ -28,7 +28,7 @@ import type { Assert } from './lib/check'
 /** Files allowed to build code: the IR module itself and the registered card presets. */
 const TRUSTED = ['src/engine/', 'src/widgets/boards/ir.ts', 'src/widgets/boards/gpu.ts']
 /** Visitor callers: each must compile through `compileUntrusted`. */
-const VISITOR = ['src/components/dwitter/program.ts', 'src/components/studio/doc.ts', 'src/essay/figures/FigIR.tsx', 'src/spec/build.ts']
+const VISITOR = ['src/components/dwitter/program.ts', 'src/components/studio/doc-compile.ts', 'src/essay/figures/FigIR.tsx', 'src/spec/build.ts']
 const FORBIDDEN: [string, RegExp][] = [
   ['irProgram(', /\birProgram\s*\(/], ['compileJS(', /\bcompileJS\s*\(/], ['emitJS(', /\bemitJS\s*\(/], ['new Function', /\bnew\s+Function\b/],
   ["mode: 'function'", /\bmode\s*:\s*['"`]function['"`]/], ['irMode', /\birMode\b/],
