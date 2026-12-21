@@ -20,6 +20,10 @@
  *     waited in. The card lights them in row slices before the first draw now, and draws the same dots.
  *   - MOSAIC's Vision Camera worked out its desk's 16,272 cells inside its first sample, /widget/vision-camera/'s
  *     longest task. It works them out in row slices before the first draw now (the car's helper), and draws the same dots.
+ *   - CINEMA's posters baked their scenes (57 x 57 lattice dots, 9 samples each) in the first draw: up to 190 ms of a
+ *     laptop, /widget/cinema-exit-14/'s and /widget/cinema-keeper/'s longest task. They bake in slices first now.
+ *   - LOCK's IDLE stepped its Gray-Scott lead-in (about 78 steps) in the first draw. It warms up to the clock in slices.
+ *   - MIRROR's Hand Pond built its hand mask in the first draw after its warm-up. The warm-up builds it now.
  *   - WORLD's MOUNTAIN TRAIL built its whole scene (the peak's relief, a 580k-point projection splat run twice, the
  *     sites) in one go, and its hiker's aria-valuetext asked for it during the card's render: /world/'s and
  *     /widget/world-trail/'s longest task. The readout reads the heights only now, and `prepare` bakes the scene in
@@ -80,8 +84,22 @@ const FRESH = {
   'mosaic-photo': () => import(`../../src/widgets/boards/mosaic-photo.ts?fresh=${++loads}`),
   'world-trail-scene': () => import(`../../src/widgets/boards/world-trail-scene.ts?fresh=${++loads}`),
   'henry3': () => import(`../../src/widgets/boards/henry3.ts?fresh=${++loads}`),
+  'cinema': () => import(`../../src/widgets/boards/cinema.ts?fresh=${++loads}`),
+  'glyph': () => import(`../../src/widgets/boards/glyph.ts?fresh=${++loads}`),
+  'mirror-pond': () => import(`../../src/widgets/boards/mirror-pond.ts?fresh=${++loads}`),
 }
 const fresh = <T>(name: keyof typeof FRESH): Promise<T> => FRESH[name]() as Promise<T>
+/** Run a warm-up runner's slices to the end (at most `max`); the slices it took. */
+function drain(run: unknown, max = 5000): number {
+  const r = run as { step?: () => boolean } | undefined
+  let n = 0
+  while (r?.step && n < max) { n++; if (!r.step()) break }
+  return n
+}
+/** One card frame's dots, sampled with its chrome. */
+const dotsOf = (p: WidgetPreset, t: number) => sampleLayers(withChrome(p)({ t, data: { ...p.defaults }, pure: true }), p.grid, p.style, dot480)
+const sameDots = (a: ReturnType<typeof dotsOf>, b: ReturnType<typeof dotsOf>) =>
+  a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
 
 export async function boardLoadChecks(assert: Assert) {
   // SQUARES reaches the portrait, not the MIRROR board
@@ -242,6 +260,34 @@ export async function boardLoadChecks(assert: Assert) {
     assert('board-load: Vision Camera works out its desk in slices before the first draw and draws what a cold draw does',
       atLoad === 113 && slices >= 2 && warm.deskRowsLeft() === 0 && cold.deskRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
       `${atLoad} rows at load, ${slices} slices, same ${same}, ${a.length} dots`)
+  }
+  // CINEMA: each poster bakes its scene in slices before the first draw (a busy scene's row was 14 ms of a laptop), and
+  // draws what a cold draw does
+  {
+    type Cin = typeof import('../../src/widgets/boards/cinema')
+    const warm = (await fresh<Cin>('cinema')).cinemaBoard, cold = (await fresh<Cin>('cinema')).cinemaBoard
+    const bad = warm.flatMap((p, i) => {
+      const slices = drain(p.prepare?.({}, false)), same = sameDots(dotsOf(p, 1.5), dotsOf(cold[i], 1.5))
+      return slices >= 2 && same && p.prepare?.({}, false) === undefined ? [] : [`${p.id}: ${slices} slices, same ${same}`]
+    })
+    assert('board-load: CINEMA posters bake their scenes in slices before the first draw and draw what a cold draw does', !bad.length, bad.join('; ') || `${warm.length} posters`)
+  }
+  // LOCK's IDLE: the Gray-Scott lead-in in slices up to the clock's sim time, so the first live draw steps nothing
+  {
+    type Lock = typeof import('../../src/widgets/boards/glyph')
+    const warm = (await fresh<Lock>('glyph')).glyphIdle, cold = (await fresh<Lock>('glyph')).glyphIdle, at = () => 5
+    const slices = drain(warm.prepare?.({}, false, at)), again = warm.prepare?.({}, false, at), same = sameDots(dotsOf(warm, 5), dotsOf(cold, 5))
+    const still = (await fresh<Lock>('glyph')).glyphIdle, stillSlices = drain(still.prepare?.({}, true))
+    assert("board-load: LOCK's IDLE warms its sim to the clock in slices and draws what a cold draw does",
+      slices >= 40 && again === undefined && same && stillSlices >= 40 && still.prepare?.({}, true) === undefined, `${slices} slices to t 5, still ${stillSlices}, same ${same}`)
+  }
+  // Hand Pond: the warm-up builds the rest state's hand mask too (the first draw built it in one go) and chases the clock
+  {
+    const pond = (await fresh<typeof import('../../src/widgets/boards/mirror-pond')>('mirror-pond')).mirrorPond
+    const { restBuilt } = await import('../../src/widgets/boards/mirror-pond-rest'), at = () => 2
+    const slices = drain(pond.prepare?.({}, false, at))
+    assert('board-load: Hand Pond builds its hand mask and warms its world to the clock before the first draw',
+      slices >= 2 && restBuilt() && pond.prepare?.({}, false, at) === undefined, `${slices} slices, hand built ${restBuilt()}`)
   }
   // MOUNTAIN TRAIL: the hiker's readout builds no scene (in a process that loaded nothing else: the scene is module state)
   {

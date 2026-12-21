@@ -18,6 +18,7 @@ import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, asLabel, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
 import { caption } from '../captions'
 import { numberBoard, pad2 } from '../numbered'
+import { warmSlices, type WarmRunner } from '../slices'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -43,19 +44,13 @@ const SS = [-K / 3, 0, K / 3]
  * like its 0–9 → .3–1 map), so mid-tones read as dots and only true void is empty.
  */
 const tone = (v: number) => (v < FLOOR ? 0 : .25 + .75 * v)
-function bake(f: Luma): Float32Array {
-  const out = new Float32Array(NX * NY)
-  for (let r = 0; r < NY; r++) {
-    const y = yOf(r)
-    if (y < Y0 || y > Y1) continue
-    for (let c = 0; c < NX; c++) {
-      const x = xOf(c)
-      let s = 0
-      for (const dy of SS) for (const dx of SS) s += clamp(f(x + dx, y + dy))
-      out[r * NX + c] = tone(s / 9)
-    }
-  }
-  return out
+/** Bake lattice dot `i` (row-major) of the scene `f` into `out` (rows outside the scene stay void). */
+function bakeDot(f: Luma, out: Float32Array, i: number): void {
+  const c = i % NX, y = yOf((i - c) / NX), x = xOf(c)
+  if (y < Y0 || y > Y1) return
+  let s = 0
+  for (const dy of SS) for (const dx of SS) s += clamp(f(x + dx, y + dy))
+  out[i] = tone(s / 9)
 }
 const onLattice = (field: Field, tone: Tone): Layer => layer({ field, lattice: K, origin: ORIGIN }, tone)
 
@@ -153,8 +148,13 @@ function dropSpecks(m: Float32Array, min: number) {
 }
 function poster(s: Spec): WidgetPreset {
   let scene: Float32Array | undefined, red: Float32Array | undefined, moat: Uint8Array | undefined, liveCells: number[] | undefined
+  // the scene's bake so far: the warm-up (`prepare`) runs it in slices, a first draw finishes it at once
+  const baking = new Float32Array(NX * NY)
+  let baked = 0
+  const bakeDots = (n: number) => { for (let k = 0; k < n && baked < NX * NY; k++) bakeDot(s.scene, baking, baked++); return baked < NX * NY }
   const prep = () => {
-    scene = bake(s.scene)
+    bakeDots(Infinity)
+    scene = baking
     // the red mark is a light source: hard, read at the dot centre only (no partial red dots)
     red = new Float32Array(NX * NY)
     for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) red[r * NX + c] = s.red(xOf(c), yOf(r)) > .5 ? 1 : 0
@@ -174,6 +174,8 @@ function poster(s: Spec): WidgetPreset {
     id: s.id, name: s.title.toLowerCase().replace(/(^|\s)\S/g, ch => ch.toUpperCase()), label: '', numbered: true, group: 'photo', chrome: 'dots', animated: true, grid: TILE,
     credit: HENRY_AFTERLIGHT,
     style: { ...tileStyle, sizeMin: 0, sizeMax: 1.05, quantizeSteps: 0 },
+    // the bake before the first draw (#794), 8 dots a slice (a busy scene's row is 14 ms of a laptop): the page's longest task
+    prepare: (): WarmRunner | undefined => (scene ? undefined : warmSlices(() => { if (bakeDots(8)) return true; prep(); return false }, 4)),
     layers: ({ t }) => {
       if (!scene) prep()
       const base = scene!, mark = red!, ring = moat!, title = textAt(SUB, reelTitle(s.title, t, s.n), s.at[0], s.at[1]), cut = knockout(title)
