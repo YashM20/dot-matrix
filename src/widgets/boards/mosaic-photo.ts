@@ -48,10 +48,11 @@ function rowTable(f: (x: number, y: number) => number, box: Box) {
  * `prepare` for a card whose `ramp` (a `toneRamp`) reads `table`: the table's rows, about 4 ms of them a task, then in a
  * task of its own the ramp's one pass over its cells. `toneRamp` makes that pass on first use, which was the first read
  * of its bounds: the dot estimate in the card's first-draw effect (Thermal Monitor's was most of a 58 ms task on /mosaic/
- * at 4x, #794). Undefined once both are done.
+ * at 4x, #794). Undefined once both are done. Without a `ramp`, the rows only: Vision Camera's card page warms ahead of
+ * the page's render, and its 16,272-cell pass there measured a little worse than leaving it to the draw.
  */
-function warmRamp(table: ReturnType<typeof rowTable>, ramp: Layer[]): () => WarmRunner | undefined {
-  let filled = false
+function warmRamp(table: ReturnType<typeof rowTable>, ramp?: Layer[]): () => WarmRunner | undefined {
+  let filled = !ramp
   return () => (table.left() || !filled ? runWarm(() => {
     if (table.left()) {
       const end = performance.now() + 4
@@ -59,7 +60,7 @@ function warmRamp(table: ReturnType<typeof rowTable>, ramp: Layer[]): () => Warm
       return true
     }
     // the bounds' getter makes the pass (once; a draw that came first made it already)
-    if (!filled) { void ramp[0].field.bounds; filled = true }
+    if (!filled) { void ramp![0].field.bounds; filled = true }
     return false
   }) : undefined)
 }
@@ -328,7 +329,7 @@ const brackets = ([x0, y0, x1, y1]: Box, arm = 4) => [
 ]
 export const visionCamera: WidgetPreset = {
   id: 'vision-camera', name: 'Vision Camera', label: 'VISION CAMERA', numbered: true, group: 'composite', inset: 'dark', chrome: 'dots', grid: TILE, style: photoStyle,
-  prepare: warmRamp(deskLit, DESK),
+  prepare: warmRamp(deskLit),
   layers: () => [
     num(visionCamera), ...menuGlyph,
     ...DESK,

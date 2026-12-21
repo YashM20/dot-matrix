@@ -26,7 +26,7 @@
  *   - MIRROR's Hand Pond built its hand mask in the first draw after its warm-up. The warm-up builds it now.
  *   - MOSAIC's Thermal Monitor worked out its heat and filled its tone ramp in the board's first-draw effect (the dot
  *     estimate reads the ramp's bounds), most of a 58 ms task on /mosaic/ at 4x. Its warm-up does both now, the ramp's
- *     pass in a task of its own, and EV Charge and Vision Camera fill their ramps the same way after their rows.
+ *     pass in a task of its own, and EV Charge fills its ramp the same way after its rows.
  *   - POND's KOI drew its first frame's scene inside React's commit (54 to 59 ms traced at 4x on /widget/pond-koi/).
  *     Its warm-up draws that scene into the raster now and the frame finds it there, and it warms to the clock.
  *   - WORLD's MOUNTAIN TRAIL built its whole scene (the peak's relief, a 580k-point projection splat run twice, the
