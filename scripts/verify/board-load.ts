@@ -18,6 +18,8 @@
  *     the card's `prepare` runs in slices, and a draw that comes first finishes them.
  *   - MOSAIC's EV Charge lit its car's 7,200 cells inside its first sample: on /dashboards/ the longest frame a tap
  *     waited in. The card lights them in row slices before the first draw now, and draws the same dots.
+ *   - MOSAIC's Vision Camera worked out its desk's 16,272 cells inside its first sample, /widget/vision-camera/'s
+ *     longest task. It works them out in row slices before the first draw now (the car's helper), and draws the same dots.
  *   - WORLD's MOUNTAIN TRAIL built its whole scene (the peak's relief, a 580k-point projection splat run twice, the
  *     sites) in one go, and its hiker's aria-valuetext asked for it during the card's render: /world/'s and
  *     /widget/world-trail/'s longest task. The readout reads the heights only now, and `prepare` bakes the scene in
@@ -224,6 +226,21 @@ export async function boardLoadChecks(assert: Assert) {
     const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
     assert('board-load: EV Charge lights its car in slices before the first draw and draws what a cold draw does',
       atLoad === 50 && slices >= 2 && warm.carRowsLeft() === 0 && cold.carRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
+      `${atLoad} rows at load, ${slices} slices, same ${same}, ${a.length} dots`)
+  }
+  // Vision Camera: the desk's cells worked out in slices before the first draw, the same dots as a cold draw
+  {
+    type Photo = typeof import('../../src/widgets/boards/mosaic-photo')
+    const warm = await fresh<Photo>('mosaic-photo'), cold = await fresh<Photo>('mosaic-photo')
+    const p = warm.visionCamera, c = cold.visionCamera, atLoad = warm.deskRowsLeft()
+    const run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
+    let slices = 0
+    while (run?.step && slices < 500) { slices++; if (!run.step()) break }
+    const a = sampleLayers(withChrome(p)({ t: 0, data: { ...p.defaults } }), p.grid, p.style, dot480)
+    const b = sampleLayers(withChrome(c)({ t: 0, data: { ...c.defaults } }), c.grid, c.style, dot480)
+    const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+    assert('board-load: Vision Camera works out its desk in slices before the first draw and draws what a cold draw does',
+      atLoad === 113 && slices >= 2 && warm.deskRowsLeft() === 0 && cold.deskRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
       `${atLoad} rows at load, ${slices} slices, same ${same}, ${a.length} dots`)
   }
   // MOUNTAIN TRAIL: the hiker's readout builds no scene (in a process that loaded nothing else: the scene is module state)
