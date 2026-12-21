@@ -29,7 +29,7 @@ export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); r
 
 /** The open sheets' entries, each with what closes its sheet. */
 const open = new Map<string, () => void>()
-let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, pages: number | undefined
+let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, pages: number | undefined, paused = false
 
 /** How many pages of cards ALL showed on this entry (#691), if it named any. */
 export const entryPages = (): number | undefined => entry().pages
@@ -113,6 +113,9 @@ let stopHold = () => {}, swapping = () => false, step: (() => boolean) | undefin
  * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types. A
  * touch that lands before the first frame (a phone still busy drawing the view) gets that first step, then ends the
  * hold: without it a card opened far down ALL kept ALL's scroll (#804).
+ * A step reads nothing while the old view is leaving, and nothing at all for the top (#794): `scrollY` and the page's
+ * height force a layout when the page has changed since the last frame, and `scrollTo` with both coordinates at 0
+ * needs none (a top is never clamped). So a new entry (a card opened in the app, `toTop`) costs no layout per frame.
  */
 const SETTLE = 1000, MAX = 4000
 function hold(y: number) {
@@ -124,19 +127,24 @@ function hold(y: number) {
     cancelAnimationFrame(raf)
     for (const t of INPUT) removeEventListener(t, input, true)
     holding = false
-    lastY = scrollY
+    // the page sat at `y` on the last step: no read needed
+    lastY = since >= 0 ? y : scrollY
     stopHold = () => {}
     step = undefined
   }
-  const input = () => { if (!stepped) go(); stop() }
+  // a touch while a view transition waits for its update belongs to the old view (`pauseHold`)
+  const input = () => { if (paused) return; if (!stepped) go(); stop() }
   /** One step of the hold: scrolls to `y` if it can; true once the page sits there. */
   const go = () => {
     stepped = true
-    const max = document.documentElement.scrollHeight - innerHeight, busy = swapping()
-    if (!busy && max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
-    return !busy && Math.abs(scrollY - y) <= 1
+    if (swapping()) return false
+    if (y === 0) { scrollTo({ left: 0, top: 0, behavior: 'instant' }); return true }
+    const max = document.documentElement.scrollHeight - innerHeight
+    if (max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
+    return Math.abs(scrollY - y) <= 1
   }
   const tick = () => {
+    if (paused) { raf = requestAnimationFrame(tick); return }
     const now = performance.now(), there = go()
     if (!there) since = -1; else if (since < 0) since = now
     if ((since >= 0 && now - since >= SETTLE) || now - t0 >= MAX) return stop()
@@ -148,6 +156,14 @@ function hold(y: number) {
   // from the next frame: by then the app has rendered the popped entry (and marked a view swap)
   raf = requestAnimationFrame(tick)
 }
+
+/**
+ * A card's view transition from its start to its update (./viewTransition.ts): the old view stays on screen for its
+ * snapshot, so the hold takes no step on it. A step there read the old page's height, which forced the style and
+ * layout of the whole board in the frame before the snapshot (30 to 60 ms on a phone at 4x CPU, #794), and could
+ * scroll the old view before it was snapshotted. The update's `restoreScroll` takes the first step instead.
+ */
+export const pauseHold = (on: boolean) => { paused = on }
 
 /**
  * Back or Forward is putting an entry's scroll back: `restoreScroll` takes that step now instead of on the next frame,
