@@ -2,7 +2,7 @@
  * DotCanvas's static frames: a static card's transient (a short 30 fps clock subscription, the heavy card's entrance
  * asked of the sample worker) and its still, drawn once per run. Live frames are ./useLiveFrames.ts.
  */
-import { useEffect, useEffectEvent, useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { remoteSampler, type RemoteSampler } from '../workers/client'
 import { sharedClock } from '../engine/clock'
 import { duration as motionDuration, ease } from '../engine/motion'
@@ -62,8 +62,6 @@ export interface StaticFrameProps {
 }
 
 export function useStaticFrames({ canvasRef, layers, raw, grid, style, theme, animated, tick, boardOrder, enterSpec, ready, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef, visible, width, height, scale, bw, bh, dots, view, held, ix, transient, transientRef, setTransient, shownRef, applyTransient, draw, drawBuffer }: StaticFrameProps) {
-  // DotCanvas is not compiled (React Compiler, preserve-manual-memoization), and neither are the hooks split out of it
-  'use no memo'
   /**
    * One frame of a static card's transient. An Effect Event, so the clock's frames read the latest render: a burst, a
    * spring or a heavy card's entrance that is running when the data, theme or dot style change draws with the new ones.
@@ -79,6 +77,13 @@ export function useStaticFrames({ canvasRef, layers, raw, grid, style, theme, an
     }
     draw(canvas, applyTransient(shownRef.current, t))
   })
+  // an animated card off screen as its entrance would start skips it (./staticFrame.ts): decided in render, so it costs no
+  // second commit, and the ref the clock reads lets it go before paint. Counted: an exit called off enters again
+  const [skips, setSkips] = useState(0)
+  if (ready && !live && mode === 'canvas' && skipsEntrance(transient, motion, onScreen)) { setSkips(skips + 1); setTransient(null) }
+  useLayoutEffect(() => {
+    if (skips && transientRef.current?.kind === 'enter') { transientRef.current = null; gpuFadeRef.current = 1 }
+  }, [skips, transientRef, gpuFadeRef])
   // transient on a static card: a short-lived 30 fps clock subscription (first frame drawn before paint). The deps start
   // and stop it; what it reads besides only matters when it starts (the turn order, whether the worker draws the
   // entrance), and its frames go through `transientFrame`
@@ -86,7 +91,6 @@ export function useStaticFrames({ canvasRef, layers, raw, grid, style, theme, an
     if (!ready || !transient || live || mode !== 'canvas') return
     const canvas = canvasRef.current
     if (!canvas) return
-    if (skipsEntrance(transient, motion, onScreen)) { transientRef.current = null; gpuFadeRef.current = 1; setTransient(null); return }
     const clock = sharedClock()
     transientFrame(canvas, clock.time(), null)
     // a board card's entrance takes turns like a live card (#312): cards entering together redraw on alternate frames
