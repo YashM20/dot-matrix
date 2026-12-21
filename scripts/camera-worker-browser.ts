@@ -88,7 +88,7 @@ const INSTRUMENT = `(() => {
   }
 })()`
 
-/** Deterministic 320x240 synthetic camera stream for pixel parity (4:3 aspect exercises cover-crop; L-shape checks mirror). */
+/** Deterministic 320x240 synthetic camera stream for pixel parity (4:3 cover-crop aligned to 5 px; L-shape checks mirror). */
 const stillCamScript = (kind: 'camera' | 'shadow') => `
 window.__dotTestCamera = async () => {
   const W = 320, H = 240, c = document.createElement('canvas'); c.width = W; c.height = H
@@ -98,20 +98,21 @@ window.__dotTestCamera = async () => {
     if (${JSON.stringify(kind)} === 'camera') {
       g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
       g.fillStyle = '#fff'
-      g.fillRect(58, 34, 42, 168)
-      g.fillRect(58, 160, 118, 42)
-      g.beginPath(); g.arc(218, 86, 36, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#000'; g.fillRect(72, 174, 24, 16)
+      g.fillRect(70, 30, 45, 165)
+      g.fillRect(70, 155, 115, 40)
+      g.fillRect(190, 50, 55, 55)
+      g.fillStyle = '#000'; g.fillRect(80, 165, 25, 15)
     } else {
       g.fillStyle = '#606060'; g.fillRect(0, 0, W, H)
-      if (n >= 22) {
+      // Hold background for 45 ticks (~1.5 s) so both 20 fps main-thread and 30 fps worker clear the 15-frame settle
+      if (n >= 45) {
         g.fillStyle = '#f2f2f2'
-        g.fillRect(68, 42, 46, 152)
-        g.fillRect(68, 148, 114, 46)
+        g.fillRect(70, 40, 45, 150)
+        g.fillRect(70, 145, 115, 45)
       }
     }
     n++
-    if (n < 200) setTimeout(draw, 33)
+    if (n < 220) setTimeout(draw, 33)
   }
   draw()
   return c.captureStream(30)
@@ -166,7 +167,7 @@ async function capturePixels(url: string, id: 'mirror-camera' | 'mirror-shadow',
   const init = `${stillCamScript(kind)}\n${opts.init ?? ''}`
   const p = await openCard(url, id, { worker: opts.worker, init })
   try {
-    await sleep(kind === 'shadow' ? 1400 : 700)
+    await sleep(kind === 'shadow' ? 1900 : 700)
     return await p.js<{ w: number; h: number; rgba: number[] }>(`(() => {
       const c = document.querySelector('.wp-stage canvas'), g = c.getContext('2d')
       const img = g.getImageData(0, 0, c.width, c.height)

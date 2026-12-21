@@ -73,14 +73,6 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     inFlight = true
     try { w.postMessage(req, moved) } catch { req.camera?.frame?.close(); failed = true; inFlight = false }
   }
-  const sendCam = (cam: CameraRequest | null, s: number, t: number, frame: number, data: Record<string, number>, grid: GridConfig, style: DotStyle, theme: ThemeTokens, px?: SampleRequest['px'], reveal?: SampleRequest['reveal'], pointer?: SampleRequest['pointer']): number => {
-    if (disposed || failed) { cam?.frame?.close(); inFlight = false; if (disposed) cards.delete(card); return 0 }
-    if (!cam) { failed = true; inFlight = false; return 0 }
-    if (cam.keep && !cam.waiting && camFeed!.mode === 'frame' && sentLive) { inFlight = false; return 0 }
-    if (cam.frame || (cam.keep && !cam.waiting)) sentLive = true
-    send({ kind: 'sample', card, seq: s, preset, t, frame, data, grid, style, theme, px, reveal, camera: cam, ...(pointer ? { pointer } : {}) })
-    return s
-  }
   cards.set(card, reply => {
     inFlight = false
     if (disposed) cards.delete(card)
@@ -96,21 +88,22 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     camera: !!camFeed,
     get failed() { return failed || worker === null },
     request(t, frame, data, grid, style, theme, px, reveal, pointer) {
-      if (disposed) return 0
+      if (disposed || (camFeed && inFlight)) return 0
+      const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px, reveal, ...(pointer ? { pointer } : {}) }
       if (camFeed) {
         // drop camera frames while the worker (or an async ImageBitmap capture) is busy: never queue video handles
-        if (inFlight) return 0
         const taken = camFeed.take()
         if (!taken) { failed = true; return 0 }
-        const s = ++seq
-        if ('then' in taken) {
-          inFlight = true
-          void taken.then(cam => sendCam(cam, s, t, frame, data, grid, style, theme, px, reveal, pointer), () => { failed = true; inFlight = false; if (disposed) cards.delete(card) })
-          return s
+        const go = (cam: CameraRequest | null) => {
+          if (disposed || failed) { cam?.frame?.close(); inFlight = false; if (disposed) cards.delete(card); return 0 }
+          if (!cam) { failed = true; inFlight = false; return 0 }
+          if (cam.keep && !cam.waiting && camFeed.mode === 'frame' && sentLive) { inFlight = false; return 0 }
+          if (cam.frame || (cam.keep && !cam.waiting)) sentLive = true
+          req.camera = cam; send(req); return req.seq
         }
-        return sendCam(taken, s, t, frame, data, grid, style, theme, px, reveal, pointer)
+        if ('then' in taken) { inFlight = true; void taken.then(go, () => { failed = true; inFlight = false; if (disposed) cards.delete(card) }); return req.seq }
+        return go(taken)
       }
-      const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px, reveal }
       if (inFlight) pending = req; else send(req)
       return req.seq
     },
