@@ -18,12 +18,23 @@
  *     the card's `prepare` runs in slices, and a draw that comes first finishes them.
  *   - MOSAIC's EV Charge lit its car's 7,200 cells inside its first sample: on /dashboards/ the longest frame a tap
  *     waited in. The card lights them in row slices before the first draw now, and draws the same dots.
+ *   - WORLD's MOUNTAIN TRAIL built its whole scene (the peak's relief, a 580k-point projection splat run twice, the
+ *     sites) in one go, and its hiker's aria-valuetext asked for it during the card's render: /world/'s and
+ *     /widget/world-trail/'s longest task. The readout reads the heights only now, and `prepare` bakes the scene in
+ *     slices; the sliced scene is the one-go scene, value for value.
+ *   - HENRY3's Silhouette worked out all 20,736 halftone cells inside its first sample, /widget/silhouette/'s longest
+ *     task. It works them out in row slices before the first draw now, and draws the same dots.
+ *   - WORLD's DAY AND NIGHT scanned the 16,200-cell land mask on every draw for its "% of land in daylight"; the land
+ *     cells are listed once now, and the share is the same number.
  * Run alone: `pnpm exec tsx scripts/verify/board-load.ts`.
  */
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
+import { controlValueText } from '../../src/engine/controlText'
+import { sunHeight } from '../../src/engine/astro/geo'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { World } from '../../src/engine/physics'
 import { withChrome } from '../../src/widgets/chrome'
@@ -62,6 +73,8 @@ const FRESH = {
   'heal': () => import(`../../src/widgets/boards/heal.ts?fresh=${++loads}`),
   'tree-grow': () => import(`../../src/widgets/boards/tree-grow.ts?fresh=${++loads}`),
   'mosaic-photo': () => import(`../../src/widgets/boards/mosaic-photo.ts?fresh=${++loads}`),
+  'world-trail-scene': () => import(`../../src/widgets/boards/world-trail-scene.ts?fresh=${++loads}`),
+  'henry3': () => import(`../../src/widgets/boards/henry3.ts?fresh=${++loads}`),
 }
 const fresh = <T>(name: keyof typeof FRESH): Promise<T> => FRESH[name]() as Promise<T>
 
@@ -161,9 +174,74 @@ export async function boardLoadChecks(assert: Assert) {
       atLoad === 50 && slices >= 2 && warm.carRowsLeft() === 0 && cold.carRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
       `${atLoad} rows at load, ${slices} slices, same ${same}, ${a.length} dots`)
   }
+  // MOUNTAIN TRAIL: the hiker's readout builds no scene (in a process that loaded nothing else: the scene is module state)
+  {
+    const out = execFileSync(process.execPath, [...process.execArgv, resolve('scripts/verify/board-load.ts'), '--trail-readout'], { encoding: 'utf8' })
+    const said = JSON.parse(out.trim().split('\n').pop()!) as { text: string; built: boolean }
+    assert("board-load: MOUNTAIN TRAIL's hiker readout (aria-valuetext, in render) builds no scene", !said.built && / km, [\d,]+ m up$/.test(said.text), `${said.text}; scene built ${said.built}`)
+  }
+  // MOUNTAIN TRAIL: nothing baked at load; the bake runs in slices to the scene a one-go build gives. The peak and the
+  // projection are cached in the terrain module, which another group may have built: then only the fit and the sites
+  // are left, 3 slices, and 3 is the floor
+  {
+    type Scene = typeof import('../../src/widgets/boards/world-trail-scene')
+    const warm = await fresh<Scene>('world-trail-scene'), atLoad = warm.sceneBuilt()
+    let slices = 0
+    while (warm.sceneStep() && slices < 5000) slices++
+    const a = warm.sceneOf(), b = (await fresh<Scene>('world-trail-scene')).buildScene({ az: .2, tilt: .08, cols: warm.COLS, rows: warm.ROWS, cx: 0, cy: 0, scale: 1, exag: 1.7, dist: 200 }, 1.6, 9)
+    const keys = ['sites', 'nx', 'ny', 'nz', 'relief', 'snow', 'fog', 'gx', 'gy'] as const
+    const same = keys.every(k => a[k].length === b[k].length && a[k].every((v, i) => Object.is(v, b[k][i]))) && ['gx', 'gy', 'depth'].every(k => {
+      const x = a.pr[k as 'gx'], y = b.pr[k as 'gx']
+      return x.length === y.length && x.every((v, i) => Object.is(v, y[i]))
+    })
+    const { worldTrail } = await import('../../src/widgets/boards/world-trail'), run = worldTrail.prepare?.({ ...worldTrail.defaults }, false) as { step?: () => boolean } | undefined
+    let cardSlices = 0
+    while (run?.step && cardSlices < 5000) { cardSlices++; if (!run.step()) break }
+    assert('board-load: MOUNTAIN TRAIL bakes its scene in slices, to the scene a one-go build gives',
+      !atLoad && slices >= 3 && same && worldTrail.prepare?.({ ...worldTrail.defaults }, false) === undefined,
+      `scene at load ${atLoad}, ${slices} slices, same ${same}, ${a.sites.length} sites`)
+  }
+  // Silhouette: the halftone in row slices before the first draw, the same dots as a cold draw
+  {
+    type H3 = typeof import('../../src/widgets/boards/henry3')
+    const warm = await fresh<H3>('henry3'), cold = await fresh<H3>('henry3')
+    const p = warm.afterSilhouette, c = cold.afterSilhouette, atLoad = warm.silhouetteRowsLeft()
+    const run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
+    let slices = 0
+    while (run?.step && slices < 500) { slices++; if (!run.step()) break }
+    const a = sampleLayers(withChrome(p)({ t: 0, data: { ...p.defaults } }), p.grid, p.style, dot480)
+    const b = sampleLayers(withChrome(c)({ t: 0, data: { ...c.defaults } }), c.grid, c.style, dot480)
+    const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+    assert('board-load: Silhouette works out its halftone in slices before the first draw and draws what a cold draw does',
+      atLoad === 144 && slices >= 2 && warm.silhouetteRowsLeft() === 0 && cold.silhouetteRowsLeft() === 0 && same && p.prepare?.({ ...p.defaults }, false) === undefined,
+      `${atLoad} rows at load, ${slices} slices, same ${same}, ${a.length} dots`)
+  }
+  // DAY AND NIGHT: the share of land in daylight from the listed land cells is the full scan's number
+  {
+    const { landInDaylight } = await import('../../src/widgets/boards/world-kit'), { isLand } = await import('../../src/widgets/boards/world-land')
+    const scan = (sun: { lat: number; lon: number }) => {
+      let lit = 0, all = 0
+      for (let lat = 89; lat > -90; lat -= 2) {
+        const w = Math.cos((lat * Math.PI) / 180)
+        for (let lon = -179; lon < 180; lon += 2) if (isLand(lat, lon)) { all += w; if (sunHeight(lat, lon, sun) > 0) lit += w }
+      }
+      return all ? lit / all : 0
+    }
+    const suns = [{ lat: 0, lon: 0 }, { lat: 23.4, lon: 120 }, { lat: -23.4, lon: -75 }, { lat: 10.2, lon: 179.9 }]
+    const off = suns.filter(s => landInDaylight(s) !== scan(s))
+    assert('board-load: DAY AND NIGHT reads its land from a list made once, with the full scan\'s share', !off.length, off.map(s => `${s.lat},${s.lon}`).join('; '))
+  }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+/** `--trail-readout`: in this fresh process, the trail hiker's aria-valuetext, and whether it built the scene. */
+async function trailReadout() {
+  const { worldTrail } = await import('../../src/widgets/boards/world-trail'), { sceneBuilt } = await import('../../src/widgets/boards/world-trail-scene')
+  const walk = worldTrail.controls!.find(c => c.key === 'walk')!
+  console.log(JSON.stringify({ text: controlValueText(walk, { ...worldTrail.defaults }, 'walk'), built: sceneBuilt() }))
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv.includes('--trail-readout')) await trailReadout()
+else if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { assert, done } = checker('board-load')
   await boardLoadChecks(assert)
   done('board-load checks pass')
