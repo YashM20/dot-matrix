@@ -4,7 +4,9 @@
  * luminance field in cell space, lit once and split into tones by `toneRamp`.
  */
 import { clamp, hash01, len, smoothstep } from '../../engine/math'
+import { cellU } from '../../engine/sampler/gridSampler'
 import { TILE, layer, toneRamp, type WidgetPreset } from '../types'
+import { warmSlices, type WarmRunner } from '../slices'
 import {
   N, T, TAG_H, along, bbox, boltGlyph, cap, cells, dotPath, frame, inPoly, menuGlyph, num, photoStyle, segDist, tag, tagW,
   type Box, type Pt,
@@ -141,13 +143,42 @@ const car = (x: number, y: number) => {
 /** The car never changes: `toneRamp` lights each cell once and splits it into shadow → highlight tones. */
 // the tone already darkens the shadow bands, so dot size only spans .3–1 (a faint dot stays a visible dot)
 const carDot = (h: number) => .3 + .7 * h
-const CAR = toneRamp(cells(car, [0, 48, N, 97]), [
+/**
+ * The car's light at every card cell of its box, lit a few rows at a time before the first draw (`prepare`, #794).
+ * `toneRamp` lit all 7,200 cells inside the card's first sample: on /dashboards/ that was the longest frame a tap
+ * waited in (49 ms of sampling at 4x CPU). A cell is read from the table only at the exact point the sampler asks
+ * for (`cellU(c) * N`, the same arithmetic as the fill), so the values are the ones `car` gives; any other point,
+ * or a draw before the warm-up is done, lights it directly.
+ */
+const CAR_BOX: Box = [0, 48, N, 97], { cols: CAR_COLS, rows: CAR_ROWS } = TILE
+const carLit = new Float64Array(CAR_COLS * CAR_ROWS)
+let carRow = CAR_BOX[1]
+/** Light the next `n` rows of the car's box. True while rows remain. */
+function lightCarRows(n: number): boolean {
+  for (let k = 0; k < n && carRow <= CAR_BOX[3]; k++, carRow++) {
+    const y = cellU(carRow, CAR_ROWS) * N
+    for (let c = CAR_BOX[0]; c <= CAR_BOX[2]; c++) carLit[carRow * CAR_COLS + c] = car(cellU(c, CAR_COLS) * N, y)
+  }
+  return carRow <= CAR_BOX[3]
+}
+const litCar = (x: number, y: number) => {
+  const c = Math.round(x), r = Math.round(y)
+  if (r < CAR_BOX[1] || r > CAR_BOX[3] || c < CAR_BOX[0] || c > CAR_BOX[2] || x !== cellU(c, CAR_COLS) * N || y !== cellU(r, CAR_ROWS) * N) return car(x, y)
+  // the first draw came before the warm-up finished: light the rest now (the table then serves every later read)
+  if (r >= carRow) lightCarRows(Infinity)
+  return carLit[r * CAR_COLS + c]
+}
+/** Rows of the car still to light (a check reads it). */
+export const carRowsLeft = () => Math.max(0, CAR_BOX[3] + 1 - carRow)
+const prepareCar = (): WarmRunner | undefined => (carRowsLeft() ? warmSlices(() => lightCarRows(1), 4) : undefined)
+const CAR = toneRamp(cells(litCar, CAR_BOX), [
   { at: .05, tone: 'faint', value: carDot }, { at: .16, tone: 'mid', value: carDot },
   { at: .34, tone: 'idle', value: carDot }, { at: .62, tone: 'value', value: carDot },
 ])
 export const evCharge: WidgetPreset = {
   id: 'ev-charge', name: 'EV Charge', label: 'EV CHARGE', numbered: true, group: 'icon', inset: 'dark', chrome: 'dots', grid: TILE, style: photoStyle,
   defaults: { charge: 0.78 },
+  prepare: prepareCar,
   layers: ({ data }) => {
     const pct = String(Math.round(data.charge * 100)), w = T.size(pct)[0] * 3
     return [

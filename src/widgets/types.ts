@@ -110,7 +110,10 @@ export interface WidgetPreset {
    * frame again. Idle, the card is a still like any other.
    */
   playing?: () => boolean
-  /** Keeps live state on the main thread and skips the sampling worker. */
+  /**
+   * Skips the sampling worker: the card keeps live state on the main thread, or its frames mostly repeat (`frameMemo`),
+   * which cost the main thread nothing to draw while the worker would rasterize and send each one.
+   */
   mainThread?: boolean
   /** True once a card has live local state mutated by input: stays on the main thread instead of using the worker (#781). */
   localState?: () => boolean

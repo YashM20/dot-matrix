@@ -6,8 +6,6 @@ import type { DotInstance } from '../engine'
 import { drawBufferFrame, drawFrame, type Surface } from './canvasDraw'
 
 export function useCanvasDraw(raw: Record<string, number>, at: Omit<Surface, 'painted' | 'stopBand'>) {
-  // DotCanvas is not compiled (React Compiler, preserve-manual-memoization), and neither are the hooks split out of it
-  'use no memo'
   // the canvas this card last drew on (null: none yet). A live first frame on another, blank one draws in one go (./firstFrame.ts)
   const paintedRef = useRef<HTMLCanvasElement | null>(null)
   // a heavy card's first live frame, sampled and traced in slices (./firstFrame.ts, #794): live frames wait for it, and

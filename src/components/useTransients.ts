@@ -38,7 +38,9 @@ export interface TransientProps extends Pick<DotCanvasProps, 'burst' | 'animated
  * `transient` state that keeps the canvas mounted), the frame on screen (`shownRef`) and the data springs.
  */
 export function useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, live, dots, change, dataKey, springKeys, handover, input, exit, migrate }: TransientProps) {
-  // DotCanvas is not compiled (React Compiler, preserve-manual-memoization), and neither are the hooks split out of it
+  // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
+  // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
+  // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
   'use no memo'
   // the ref drives frames; the `transient` state only keeps the canvas renderer mounted while one runs
   // Transients start in layout effects on purpose (#207): each one starts from the frame on screen (`shownRef`) and
@@ -104,16 +106,20 @@ export function useTransients({ enterSpec, tick, burst, layers, animated, reduce
 
   // exit: dissolve out and hold blank; if the exit is called off (user came back), enter again
   const exitKey = exit && !reducedMotion ? `${exit.delay}|${exit.mask ?? ''}|${exit.duration ?? ''}` : ''
-  // keyed on `exitKey`, which is `exit` by value: a board hands a new `exit` object each render, and that must not restart the exit
+  // the state follows `exitKey` in render (React's "adjust state when a prop changes"), so the exit costs no second commit.
+  // Seen as '' at mount, so a card that mounts mid-exit starts it. `exitKey` is `exit` by value: a board hands a new
+  // `exit` object each render, and that must not restart the exit
+  const [exitSeen, setExitSeen] = useState('')
+  if (exitSeen !== exitKey) {
+    setExitSeen(exitKey)
+    if (exitKey) setTransient('exit')
+    else if (transient === 'exit') setTransient('enter')
+  }
+  // and the ref the clock reads follows it before paint, in the same commit (the state and the ref name the same kind)
   useLayoutEffect(() => {
-    const running = transientRef.current?.kind
-    if (exitKey && exit) {
-      transientRef.current = { kind: 'exit', t0: null, delay: exit.delay, mask: exit.mask, duration: exit.duration ?? EXIT_MS }
-      setTransient('exit')
-    } else if (running === 'exit') {
-      transientRef.current = { kind: 'enter', t0: null }
-      setTransient('enter')
-    }
+    if (exitKey && exit) transientRef.current = { kind: 'exit', t0: null, delay: exit.delay, mask: exit.mask, duration: exit.duration ?? EXIT_MS }
+    else if (transientRef.current?.kind === 'exit') transientRef.current = { kind: 'enter', t0: null }
+    // keyed on `exitKey` for the reason above; `exit` is read only when the key says it changed
   }, [exitKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // migrate: fly the frame on screen into the target's dots and hold; cleared → fly back to the frame

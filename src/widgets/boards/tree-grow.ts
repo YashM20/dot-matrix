@@ -1,5 +1,7 @@
 /**
- * The world tree's growth (#454, #456), baked once at module load and pure from then on.
+ * The world tree's growth (#454, #456), baked once and pure from then on. The crown, its timelines and the tips the
+ * controls sit on are grown when the module loads; the rest (roots, sprigs, bark, and `./tree-bloom.ts`'s light and
+ * air) are bake parts (`bakeStep`), run in slices before the first draw (#794) or all at once by any draw that comes first.
  * - Crown and roots: two space colonisation runs (Runions et al. 2007, `engine/life/grow.ts`). Guide attractors on the
  *   trunk's line pull the first nodes straight up, so the trunk rises before it forks; the roots grow down and spread
  *   wide just under the ground. Every node keeps the iteration it was born in, so a timeline scrubs its growth.
@@ -95,7 +97,25 @@ function rootSpec(): ColonySpec {
   return { seed: SEED + 1, root: [[BASE[0], GROUND + 1]], attractors: att, influence: 12, kill: 2.6, step: 2, tropism: [0, 1, .06], maxNodes: 700, maxIterations: 120 }
 }
 export const crown = branchesOf(colonise(crownSpec()), 1, 0, 5)
-export const roots = branchesOf(colonise(rootSpec()), -1)
+/** The roots: a bake part (`bakeStep`), set before any draw reads them. */
+export let roots!: Branches
+
+// ── the bake: what no control needs, built after the module loads ─────────────
+/**
+ * The bake parts in order, each one piece of work of a few ms. The tree's modules add theirs as they load (grow, then
+ * bloom, then draw), so a part only reads what the parts before it built. The tree board's chunk built all of them at
+ * load: 31 ms of a runner's main thread in one task, about 125 ms at 4x CPU on /widget/tree-timelines/ (#794).
+ */
+const parts: (() => void)[] = []
+let baked = 0
+export const addBake = (part: () => void) => { parts.push(part) }
+/** Run the next bake part. True while parts remain. */
+export function bakeStep(): boolean { if (baked < parts.length) parts[baked++](); return baked < parts.length }
+/** Finish the bake (a draw calls it first: a no-op once baked). */
+export function bakeAll() { while (bakeStep()); }
+/** Parts left to bake (a check reads it: loading the modules bakes nothing). */
+export const bakeLeft = () => parts.length - baked
+addBake(() => { roots = branchesOf(colonise(rootSpec()), -1); onBark.roots = new Uint8Array(roots.count) })
 
 /** Card-cell radius of a node: pipe thickness, the trunk stouter, with a flared foot where it meets the ground. */
 export function radiusOf(b: Branches, i: number): number {
@@ -174,7 +194,9 @@ export function sprigsOf(b: Branches, seed: number): Sprigs {
   }
   return { x: Float32Array.from(xs), y: Float32Array.from(ys), start, end }
 }
-export const crownSprigs = sprigsOf(crown, SEED)
+/** The crown's sprigs: a bake part. */
+export let crownSprigs!: Sprigs
+addBake(() => { crownSprigs = sprigsOf(crown, SEED) })
 
 // ── the bark lattice ──────────────────────────────────────────────────────────
 export const K = 2, ORIGIN: Pt = [0, 0]
@@ -189,7 +211,7 @@ export const yOf = (r: number) => ORIGIN[1] + (r + .5) * K - .5
  */
 export const bark = new Float32Array(NX * NY), barkNode = new Int32Array(NX * NY).fill(-1), barkDist = new Float32Array(NX * NY), barkAcross = new Float32Array(NX * NY)
 /** Per crown / root node: covered by the bark lattice (its twig site is not drawn). */
-export const onBark = { crown: new Uint8Array(crown.count), roots: new Uint8Array(roots.count) }
+export const onBark = { crown: new Uint8Array(crown.count), roots: new Uint8Array(0) }
 function bakeBark() {
   const across = new Float32Array(NX * NY).fill(2)
   const stamp = (b: Branches, i: number, base: number, cover: Uint8Array, min: number) => {
@@ -227,7 +249,7 @@ function bakeBark() {
     bark[at] = Math.max(.14, Math.min(1, v))
   }
 }
-bakeBark()
+addBake(bakeBark)
 
 // ── a new timeline split from a branch ────────────────────────────────────────
 /** A small colony grown from `at` (card cells) along `heading` (unit), bent to one side by `side` (±1). */

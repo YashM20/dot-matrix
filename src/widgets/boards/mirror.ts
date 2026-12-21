@@ -135,8 +135,12 @@ const MIRROR_LABEL = insetLabel('MIRROR')
 const prompts = new Map<string, Layer>()
 const promptLayer = (s: string) => { let l = prompts.get(s); if (!l) prompts.set(s, (l = layer(T.text(s, 72, 130, { align: 'center' }), 'value'))); return l }
 
+/**
+ * Stays on the main thread with its camera off (#794): the test portrait repeats between its prompt pulses and blinks, and
+ * a repeated frame draws nothing there. In the worker each frame would be rasterized and blitted again.
+ */
 export const mirrorCamera: WidgetPreset = {
-  id: 'mirror-camera', name: 'Mirror', label: '', group: 'photo', chrome: 'dots', bleed: true, animated: true, media: 'camera', grid: TILE, style: photoStyle,
+  id: 'mirror-camera', name: 'Mirror', label: '', group: 'photo', chrome: 'dots', bleed: true, animated: true, media: 'camera', mainThread: true, grid: TILE, style: photoStyle,
   credit: { by: ['Robert Ulichney'], title: 'The void-and-cluster method for dither array generation (1993)', source: 'https://doi.org/10.1117/12.152707', note: 'the blue-noise thresholds' },
   defaults: { cam: 0, camState: 0 },
   controls: [cameraControl],

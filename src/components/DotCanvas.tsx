@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { MaskName } from '../engine/motion'
 import { renderSVG } from '../engine/renderer/svgRenderer'
 import { svgHtml } from '../lib/trusted'
@@ -113,10 +113,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const reducedMotion = usePrefersReducedMotion()
   const motion = !!animated && !reducedMotion
   // reduced motion: a game the visitor started takes the clock until it ends, the card leaves view or the page hides
-  const [playRun, setPlayRun] = useState(false), stopPlay = useCallback(() => setPlayRun(false), [])
+  const [playRun, setPlayRun] = useState(false)
   const playable = !!animated && reducedMotion && !!playing && !!layers, play = playable && playRun
   // the observed element is whichever renderer is mounted; `mode` is stable for animated cards (always canvas unless forced)
-  const onScreen = useOnScreen(renderer === 'svg' ? svgRef : canvasRef, motion || playable, stopPlay)
+  const onScreen = useOnScreen(renderer === 'svg' ? svgRef : canvasRef, motion || playable, () => setPlayRun(false))
   // live = drawn imperatively from the master clock (no React render per frame; the clock itself pauses
   // while the page is hidden). Otherwise the card is one sampled frame: t=0 for animated cards under
   // reduced motion or off-screen, `tick` for wall-clock cards.
@@ -130,10 +130,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const live = (((motion || play) && onScreen) || engaged) && !!layers
   useEffect(() => {
     if (!play) return
-    const hide = () => { if (document.hidden) stopPlay() }
+    const hide = () => { if (document.hidden) setPlayRun(false) }
     document.addEventListener('visibilitychange', hide)
     return () => document.removeEventListener('visibilitychange', hide)
-  }, [play, stopPlay])
+  }, [play])
 
   // entrance: sampling waits for the stagger delay, so a board spreads its sampling cost over the stagger
   const [enterSpec] = useState(() => (enter && !motionReduced() ? enter : undefined))
@@ -166,8 +166,12 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   // by presence only: each render makes a new runner, and that must not restart the one already running
   useEffect(() => prep?.(bump), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1
-  const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuCache.get(layers) ?? (!live && gpuLayers(layers, { ...raw }, grid))))
+  // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1.
+  // A live card's first frame that finds GPU passes says so in state (`gpuFound`, ./useLiveFrames.ts): the compiler keeps
+  // the cache read below in a memo slot keyed on the props it reads, so a re-render alone would not see the cache change
+  // (held in an object: a state setter would call a function given to it)
+  const [gpuFound, setGpuFound] = useState<{ layers: unknown } | null>(null)
+  const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuFound?.layers === layers || (gpuCache.get(layers) ?? (!live && gpuLayers(layers, { ...raw }, grid)))))
   const needsGL = gpuWanted || forcedGL, glPending = needsGL && gl === null
   useEffect(() => { if (needsGL) loadDotGL() }, [needsGL])
   const ready = turn && !prep && !glPending
@@ -187,14 +191,16 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const width = grid.cols * pitch, height = grid.rows * pitch
   // the still this card's own press (or a held key on its page) just re-sampled started (or resumed) a game: hand it the clock.
   // Keyed on the new still on purpose: `playing()` only says so after the press re-sampled it, and a later change to
-  // `onScreen` or `playRun` must not restart a game the visitor left
+  // `onScreen` or `playRun` must not restart a game the visitor left. It sets state from an effect because nothing sooner
+  // knows: the game's own state (`playing()`) says so only once that still is drawn, and the press time is a ref
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the game after the commit, see above
     if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { transientRef, transient, setTransient, shownRef, springsRef, springKey } = useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, live, dots, change, dataKey, springKeys, handover, input, exit, migrate })
 
-  const visible = useMemo(() => countVisible(view), [view])
+  const visible = countVisible(view)
   // transients animate on canvas; a sparse card hands back to SVG when they finish
   // WebGL2 (P5): forced, or picked for a card whose layers carry GPU passes (`gpuIR` / `gpuValues`); it draws on the canvas surface
   // (`gpuWanted` above) when this browser can draw them; `gl` is the loaded renderer
@@ -202,8 +208,10 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const gpuCard = gpuWanted && !!gl && gl.webglReady() && !gl.gpuSlow()
   const webgl = forcedGL || gpuCard, gpuFade = useRef(1)
   const mode = pickMode(renderer, { webgl, animated, live, transient: !!transient, visible })
+  // memoized by hand: the compiler leaves both of these to run on every render (it doesn't memoize what it takes for a
+  // plain value), and the markup walks every dot. Wrapped per markup string: a TrustedHTML is an object, and React sets
+  // innerHTML again (a new <svg>) for a new one
   const markup = useMemo(() => mode === 'svg' ? renderSVG(view, width, height) : '', [mode, view, width, height])
-  // wrapped per markup string: a TrustedHTML is an object, and React sets innerHTML again (a new <svg>) for a new one
   const svg = useMemo(() => markup && svgHtml(markup), [markup])
   // an SVG frame is drawn once per new dot list: it counts toward the dots this visit has drawn (src/site/stats.ts)
   // `visible` moves only with `view`, and so does `svg` (renderSVG draws exactly the dots `visible` counts): no double count
@@ -227,7 +235,7 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   }, [ready, live, onDraw])
 
   // live frames straight from the master clock (./useLiveFrames.ts)
-  useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef: gpuFade, applyTransient, surface: drawSurface, draw, drawBuffer, stopBand, bandRef, paintedRef, bump })
+  useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef: gpuFade, applyTransient, surface: drawSurface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU: found => setGpuFound({ layers: found }) })
 
   // C7 display skins: post-raster stage around the surface (src/components/skins/); OLED = no-op wrapper
   const surface = <DisplaySurface mode={mode} dots={view} running={live || !!transient} fps={transient ? 30 : fps ?? (motion || play ? 12 : 30)} cols={grid.cols} rows={grid.rows} width={width} height={height} accent={theme.dotActive}>{mode === 'canvas'

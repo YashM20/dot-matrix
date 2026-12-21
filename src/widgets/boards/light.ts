@@ -20,6 +20,15 @@ const K = 2, LG = latticeGrid(TILE, K), LAT = T.lattice(K, 0, 0)
 /** Card cell → lattice cell (the inverse of the sampler's lattice centre mapping). */
 const toLat = (c: number) => (c + .5) / K - .5
 const BODY = { lattice: 1.3 }
+/**
+ * Built on first use, never at import (#794): ALL's search and every card page with a LIGHT card load this chunk, and
+ * its rasters (heights, normals, blooms) took 62 to 97 ms at 4x CPU in the module's evaluation.
+ */
+const once = <V>(make: () => V) => { let v: V | undefined; return () => (v ??= make()) }
+/** How many of the board's lazy assets are built (a check reads it: loading the module builds none). */
+let builtCount = 0
+const lazy = <V>(make: () => V) => once(() => { builtCount++; return make() })
+export const lightBuilt = () => builtCount
 
 /**
  * Tone bands of one lit field: each band is its own layer, so the shadow side drops to faint and the
@@ -47,18 +56,17 @@ function gloss(diffuse: Field, specular: Field, from: number, bands = BANDS): La
 // A round power button: a domed plate with the power glyph raised out of it. The pointer is a torch
 // held over the card; without one the torch circles slowly. Keyboard: the XY control parks it.
 const BTN = { cx: 35.75, cy: 37.5, r: 27 }
-const glyph = sdfUnion(
-  sdfSubtract(sdfRing(LG, BTN.cx, BTN.cy + 1.5, 12.5, 2.3), sdfBox(LG, BTN.cx, BTN.cy - 10, 5.6, 6)),
-  sdfBox(LG, BTN.cx, BTN.cy - 6, 2.3, 8.5, 2.3),
-)
-const PLATE = heightRaster(sdfCircle(LG, BTN.cx, BTN.cy, BTN.r), { shape: 'round', width: 7, height: 5 }, LG)
-/** A one-dot contour just outside the plate, so the button keeps its edge on the side the torch leaves dark. */
-const RIM = dim(sample(outline({ ...PLATE, data: PLATE.mask }, 1, { side: 'outer' })), .45)
-const BUTTON = (() => {
-  const plate = PLATE
+const torchAssets = lazy(() => {
+  const glyph = sdfUnion(
+    sdfSubtract(sdfRing(LG, BTN.cx, BTN.cy + 1.5, 12.5, 2.3), sdfBox(LG, BTN.cx, BTN.cy - 10, 5.6, 6)),
+    sdfBox(LG, BTN.cx, BTN.cy - 6, 2.3, 8.5, 2.3),
+  )
+  const plate = heightRaster(sdfCircle(LG, BTN.cx, BTN.cy, BTN.r), { shape: 'round', width: 7, height: 5 }, LG)
+  /** A one-dot contour just outside the plate, so the button keeps its edge on the side the torch leaves dark. */
+  const rim = dim(sample(outline({ ...plate, data: plate.mask }, 1, { side: 'outer' })), .45)
   const raised = heightRaster(glyph, { shape: 'round', width: 2.3, height: 3 }, LG)
-  return normalRaster(stackHeights(plate, raised))
-})()
+  return { rim, button: normalRaster(stackHeights(plate, raised)) }
+})
 /** The idle torch: a slow circle round the button. */
 const orbitAt = (t: number): [number, number] => { const a = t * .45 - 2.2; return [BTN.cx + 22 * Math.sin(a), BTN.cy - 22 * Math.cos(a)] }
 /** Seconds the light takes to glide from one source (pointer, keyboard, orbit) to the next. */
@@ -108,10 +116,11 @@ export const lightTorch: WidgetPreset = {
   defaults: { lx: .3, ly: .7 },
   controls: [{ key: 'lx', keyY: 'ly', kind: 'xy', box: [16, 18, 112, 112], label: 'Torch position' }],
   layers: ctx => {
-    const into = createRaster(BUTTON.grid, BUTTON.space), { specular } = illuminate(BUTTON, torchLight(ctx), { ambient: .04, shininess: 24, into })
+    const { rim, button } = torchAssets()
+    const into = createRaster(button.grid, button.space), { specular } = illuminate(button, torchLight(ctx), { ambient: .04, shininess: 24, into })
     const diffuse = sample(settle(into, TORCH_BANDS))
     // the flat face sits in the mid band; only slopes turned to the torch climb to idle, the far ones fall to faint
-    return [layer(LAT.at(RIM), 'mid'), ...gloss(diffuse, specular, .35, TORCH_BANDS)]
+    return [layer(LAT.at(rim), 'mid'), ...gloss(diffuse, specular, .35, TORCH_BANDS)]
   },
 }
 
@@ -119,9 +128,11 @@ export const lightTorch: WidgetPreset = {
 // A gloss sphere under the board's sun (the time-of-day light): Lambert body in three bands,
 // the Phong highlight two size steps up, and a soft contact shadow cut out of a faint floor.
 const ORB = { cx: 35.75, cy: 33, r: 21 }
-const SPHERE = normalRaster(heightRaster(sdfCircle(LG, ORB.cx, ORB.cy, ORB.r), { width: ORB.r }, LG))
-/** The orb's own coverage: the floor never shows through its dark underside. */
-const BODY_MASK = sample({ ...SPHERE, data: SPHERE.mask })
+const orbAssets = lazy(() => {
+  const sphere = normalRaster(heightRaster(sdfCircle(LG, ORB.cx, ORB.cy, ORB.r), { width: ORB.r }, LG))
+  /** The orb's own coverage: the floor never shows through its dark underside. */
+  return { sphere, bodyMask: sample({ ...sphere, data: sphere.mask }) }
+})
 /**
  * The board-wide light: the sun of the wall-clock hour (`sunAt`), shared by the orb and the materials,
  * so the whole board is lit from one side and the light walks across it over the day.
@@ -149,8 +160,9 @@ export const lightOrb: WidgetPreset = {
   // the light is the sun of the wall-clock hour: re-sampled on the minute tick, no frame loop
   id: 'light-orb', name: 'Orb', group: 'composite', inset: 'dark', chrome: 'dots', clock: true, grid: TILE, style: tileStyle,
   layers: () => {
-    const L = boardSun(), diffuse = lambert(SPHERE, L, { ambient: .16 }), specular = phong(SPHERE, L, [0, 0, 1], 60)
-    const shadow = contactShadow(L), floor: Field = (u, v) => floorDots(u, v) * (1 - shadow(u, v)) * (1 - BODY_MASK(u, v))
+    const { sphere, bodyMask } = orbAssets()
+    const L = boardSun(), diffuse = lambert(sphere, L, { ambient: .16 }), specular = phong(sphere, L, [0, 0, 1], 60)
+    const shadow = contactShadow(L), floor: Field = (u, v) => floorDots(u, v) * (1 - shadow(u, v)) * (1 - bodyMask(u, v))
     floor.bounds = floorDots.bounds
     return [layer(LAT.at(floor), 'mid'), ...gloss(diffuse, specular, .3)]
   },
@@ -162,9 +174,6 @@ export const lightOrb: WidgetPreset = {
 const SIGN = { k: 1.6, text: 'ON AIR', y: 52 }
 const SIGN_LAT = T.lattice(SIGN.k, 0, 0), SG = latticeGrid(TILE, SIGN.k)
 const SIGN_W = T.size(SIGN.text, { smooth: true })[0], SIGN_X = Math.round((SG.cols - SIGN_W) / 2), SIGN_Y = Math.round(SIGN.y / SIGN.k)
-// the bloom's mask is the plain glyph at 2×2 per pixel; the letters themselves are that glyph on a lattice twice as coarse
-const letters = SIGN_LAT.text(SIGN.text, SIGN_X, SIGN_Y, { scale: 2 }), LETTERS = T.big(SIGN.text, SIGN_X * SIGN.k, SIGN_Y * SIGN.k, { lattice: SIGN.k * 2 })
-const SIGN_R = rasterize(letters, SG), GLOW_R = bloom(SIGN_R, 4.5, { strength: 1, gap: 1 })
 /** Closed counters (the insides of O, A and R): cells off the letters that a flood from the grid's edge never reaches. */
 const counters = (r: Raster): Uint8Array => {
   const { cols, rows } = r.grid, out = new Uint8Array(cols * rows).fill(1), stack: number[] = []
@@ -175,13 +184,18 @@ const counters = (r: Raster): Uint8Array => {
   for (let i = 0; i < out.length; i++) if (r.data[i] >= .5) out[i] = 0
   return out
 }
-// a lamp's halo falls off slower than a gaussian: lift the tail so the outer dots still read. The counters stay dark,
-// so the letters read as letters and the glow sits round them.
-const HOLES = counters(SIGN_R)
-for (let i = 0; i < GLOW_R.data.length; i++) GLOW_R.data[i] = HOLES[i] ? 0 : GLOW_R.data[i] ** .7
-const GLOW = sample(GLOW_R)
+const onAirAssets = lazy(() => {
+  // the bloom's mask is the plain glyph at 2×2 per pixel; the letters themselves are that glyph on a lattice twice as coarse
+  const letters = SIGN_LAT.text(SIGN.text, SIGN_X, SIGN_Y, { scale: 2 }), shown = T.big(SIGN.text, SIGN_X * SIGN.k, SIGN_Y * SIGN.k, { lattice: SIGN.k * 2 })
+  const signR = rasterize(letters, SG), glowR = bloom(signR, 4.5, { strength: 1, gap: 1 })
+  // a lamp's halo falls off slower than a gaussian: lift the tail so the outer dots still read. The counters stay dark,
+  // so the letters read as letters and the glow sits round them.
+  const holes = counters(signR)
+  for (let i = 0; i < glowR.data.length; i++) glowR.data[i] = holes[i] ? 0 : glowR.data[i] ** .7
+  return { letters: shown, glow: sample(glowR), frame: signFrame() }
+})
 /** The sign's frame: a dotted rounded rectangle on the card pitch, in mid, a few cells clear of the bloom. */
-const frame = (() => {
+function signFrame() {
   const x0 = 6, y0 = 34, w = 132, h = 62, r = 10, spacing = 3.3, pts: [number, number][] = []
   const straightW = w - 2 * r, straightH = h - 2 * r, per = 2 * (straightW + straightH) + 2 * Math.PI * r, n = Math.round(per / spacing), step = per / n
   for (let i = 0; i < n; i++) {
@@ -197,16 +211,19 @@ const frame = (() => {
     const a = d / r; pts.push([x0 + r - r * Math.cos(a), y0 + r - r * Math.sin(a)])
   }
   return T.dots(pts, 1.5)
-})()
+}
 export const lightOnAir: WidgetPreset = {
   // no label row: the sign says ON AIR (#699)
   id: 'light-on-air', name: 'On Air', label: '', group: 'composite', inset: 'dark', chrome: 'dots', animated: true, grid: TILE, style: tileStyle,
-  layers: ({ t }) => [
-    layer(frame, 'mid'),
-    layer(SIGN_LAT.at(dim(GLOW, .78 + .14 * Math.sin(t * 1.7))), 'activeDim'),
-    layer(LETTERS, 'active'),
-    layer(T.big('STUDIO 2', 72, 116, { ...BODY, align: 'center' }), 'idle'),
-  ],
+  layers: ({ t }) => {
+    const { frame, glow, letters } = onAirAssets()
+    return [
+      layer(frame, 'mid'),
+      layer(SIGN_LAT.at(dim(glow, .78 + .14 * Math.sin(t * 1.7))), 'activeDim'),
+      layer(letters, 'active'),
+      layer(T.big('STUDIO 2', 72, 116, { ...BODY, align: 'center' }), 'idle'),
+    ]
+  },
 }
 
 // ── MATERIALS ───────────────────────────────────────────────────────────────
@@ -214,7 +231,7 @@ export const lightOnAir: WidgetPreset = {
 // of the wall-clock hour (`sunAt`), or the pointer as a torch while it is over the card.
 const BALL = { cx: 35.75, cy: 36.5, r: 22 }
 const BALL_SDF = sdfCircle(LG, BALL.cx, BALL.cy, BALL.r)
-const BALL_N = normalRaster(heightRaster(BALL_SDF, { width: BALL.r }, LG))
+const ballNormals = lazy(() => normalRaster(heightRaster(BALL_SDF, { width: BALL.r }, LG)))
 const AT = { lattice: K, origin: [0, 0] as [number, number] }
 /**
  * The board light: the pointer as a torch over this card (or the torch control while it has keyboard
@@ -242,7 +259,7 @@ function materialCard(id: string, name: string, note: string, body: (ctx: Widget
   }
 }
 /** The lit bulb: full dots, one size step down on the outer ring (the limb of a glowing ball). */
-const BALL_LIGHT = rasterize((u, v) => { const d = BALL_SDF(u, v); return d > 0 ? 0 : d > -5 ? .75 : 1 }, LG)
+const ballLight = lazy(() => rasterize((u, v) => { const d = BALL_SDF(u, v); return d > 0 ? 0 : d > -5 ? .75 : 1 }, LG))
 /** The board light as a unit direction seen from the ball (a torch: from the ball's centre). */
 function dirOf(light: Light): Vec3 {
   const v: Vec3 = Array.isArray(light) ? light as Vec3 : [(light as { at: Vec3 }).at[0] - BALL.cx, (light as { at: Vec3 }).at[1] - BALL.cy, (light as { at: Vec3 }).at[2]]
@@ -251,7 +268,7 @@ function dirOf(light: Light): Vec3 {
 }
 /** Per-cell field over the ball's normals (mask ≥ .5), as a lattice-cell raster. */
 function ballCells(fn: (nx: number, ny: number, nz: number) => number): Field {
-  const n = BALL_N, out = createRaster(n.grid, n.space, n.bounds), cols = n.grid.cols, b = n.bounds ?? [0, 0, cols - 1, n.grid.rows - 1]
+  const n = ballNormals(), out = createRaster(n.grid, n.space, n.bounds), cols = n.grid.cols, b = n.bounds ?? [0, 0, cols - 1, n.grid.rows - 1]
   for (let r = b[1]; r <= b[3]; r++) for (let c = b[0]; c <= b[2]; c++) { const i = r * cols + c; if (n.mask[i] >= .5) out.data[i] = fn(n.x[i], n.y[i], n.z[i]) }
   return sample(out)
 }
@@ -299,7 +316,7 @@ const FABRIC_AMBIENT = .22, FABRIC_TOP = 4
 function velvet(light: Light): Layer[] {
   const L = dirOf(light)
   const sheen = ballCells((nx, ny, nz) => (nz < .34 && nx * L[0] + ny * L[1] < .1 ? .5 : 0))
-  const cloth = fabric(BALL_N, light, { ...AT, ambient: FABRIC_AMBIENT, top: FABRIC_TOP }).cloth
+  const cloth = fabric(ballNormals(), light, { ...AT, ambient: FABRIC_AMBIENT, top: FABRIC_TOP }).cloth
   const under: Field = (u, v) => (sheen(u, v) ? 0 : cloth(u, v))
   under.bounds = cloth.bounds
   return [...banded(under, [[.1, .3, 'faint'], [.3, .6, 'mid'], [.6, 2, 'idle']]), layer(LAT.at(sheen), 'mid')]
@@ -311,10 +328,10 @@ const aboveCaption = (l: Layer): Layer => {
   g.bounds = f.bounds
   return { ...l, field: g }
 }
-export const lightEmissive = materialCard('light-emissive', 'Emissive', 'BLOOM', () => emissive(BALL_LIGHT, { ...AT, radius: 4.5, lift: .7, coreTone: 'value', haloBands: [[.1, .45, 'faint'], [.45, 2, 'mid']] }).layers.map(aboveCaption), false)
+export const lightEmissive = materialCard('light-emissive', 'Emissive', 'BLOOM', () => emissive(ballLight(), { ...AT, radius: 4.5, lift: .7, coreTone: 'value', haloBands: [[.1, .45, 'faint'], [.45, 2, 'mid']] }).layers.map(aboveCaption), false)
 /** The studio with a flatter horizon: a near-level line reads as the room's horizon, where a steep bend read as a frowning mouth. */
 const METAL_STUDIO = { ...STUDIO, bend: .12 }
-export const lightMetal = materialCard('light-metal', 'Metal', 'ENVIRONMENT', ctx => metal(BALL_N, boardLight(ctx), { ...AT, studio: METAL_STUDIO }).layers)
+export const lightMetal = materialCard('light-metal', 'Metal', 'ENVIRONMENT', ctx => metal(ballNormals(), boardLight(ctx), { ...AT, studio: METAL_STUDIO }).layers)
 export const lightFabric = materialCard('light-fabric', 'Fabric', 'BAYER 4', ctx => velvet(boardLight(ctx)))
 
 export const lightBoard = [lightTorch, lightOrb, lightOnAir, lightGloss, lightEmissive, lightMetal, lightFabric, ...sectorCards]
