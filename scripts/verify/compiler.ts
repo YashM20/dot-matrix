@@ -23,7 +23,8 @@ const PLUGIN = require.resolve('babel-plugin-react-compiler')
 
 /** The files and the components and hooks in each that must compile (`''`: an arrow assigned to a const). */
 const COMPILED: Record<string, string[]> = {
-  'src/components/DotCanvas.tsx': ['DotCanvas'],
+  'src/components/DotCanvas.tsx': ['DotCanvas', 'DotCanvasBody'],
+  'src/components/InteractiveCanvas.tsx': ['InteractiveCanvas'],
   'src/components/useCanvasDraw.ts': ['useCanvasDraw'],
   'src/components/canvasHooks.ts': ['', 'useOnScreen', 'useBackingScale'],
 }

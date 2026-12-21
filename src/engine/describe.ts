@@ -6,9 +6,9 @@
  */
 import type { Control, FrameContext } from './context'
 import type { GridConfig, Layer } from './types'
-import { controlValueText } from './controlText'
+import { controlValueText } from './interaction/controls'
 
-// a card's control in words; its own file so the site's control overlay takes it without the rest of describe()
+// a card's control in words; it lives with the control math, so the site's control overlay takes it without the rest of describe()
 export { controlValueText }
 
 /** What `describe` needs from a card (structurally a widget preset; the engine does not import widgets). */
