@@ -1,0 +1,274 @@
+/* The layer (src/components/layer/layer.css): the ⌘K palette, the shell and the boss screen. Was part of
+   src/site/app/raised.css (#794): the glass and popover looks they share with first-load menus stay there. */
+.pal {
+  width: min(620px, calc(100% - 24px));
+  overflow: hidden;
+  text-align: left
+}
+
+.pal-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  border-image: var(--hair-x) 1
+}
+
+/* the field always holds focus while the palette is open: its dotted rule turns accent */
+.pal-field:focus-within {
+  border-image: repeating-linear-gradient(90deg, var(--red) 0 var(--hair-dot), transparent 0 var(--hair-pitch)) 1
+}
+
+.pal-prompt {
+  flex: none;
+  white-space: nowrap;
+  color: var(--red-text);
+  font: 600 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-caps)
+}
+
+.pal-input {
+  flex: 1;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  color: var(--value);
+  caret-color: var(--red);
+  font: 500 var(--fs-copy-14) var(--mono)
+}
+
+.pal-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2);
+  max-height: min(52vh, 420px);
+  overflow: auto
+}
+
+.pal-list--growing {
+  min-height: min(52vh, 420px)
+}
+
+/* a group of rows under its heading (Boards, Pages, Actions, Cards; #682) */
+.pal-sec + .pal-sec {
+  margin-top: var(--space-2)
+}
+
+.pal-head {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--mute);
+  font: 600 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  -webkit-user-select: none;
+  user-select: none
+}
+
+/* a row: one name (and a board's blurb under it), quiet meta and a row's own key at the right */
+.pal-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-ctl);
+  color: var(--label);
+  font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-snug);
+  cursor: pointer
+}
+
+/* the highlighted row (pointer or arrows, one at a time): a raised wash and a hairline ring, no accent, no motion */
+.pal-item--sel {
+  background-color: var(--wash-hover);
+  box-shadow: inset 0 0 0 1px var(--line-hover);
+  color: var(--value)
+}
+
+.pal-item:active {
+  background-color: var(--wash-press)
+}
+
+.pal-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0
+}
+
+.pal-text,
+.pal-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+/* the matched letters: the accent's text colour, the palette's one accent besides the caret */
+.pal-text mark {
+  background: none;
+  color: var(--red-text)
+}
+
+.pal-sub {
+  color: var(--mute)
+}
+
+.pal-meta {
+  flex: none;
+  color: var(--mute);
+  letter-spacing: var(--track-label);
+  white-space: nowrap
+}
+
+.pal-hint {
+  flex: none
+}
+
+.pal-empty {
+  padding: var(--space-4);
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono)
+}
+
+/* the keys, one quiet line under the list: words, no keycaps */
+.pal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--line);
+  border-image: var(--hair-x) 1;
+  color: var(--mute);
+  font: 500 var(--fs-label-12)/var(--lh-snug) var(--mono);
+  letter-spacing: var(--track-label)
+}
+
+.pal-foot b {
+  color: var(--label);
+  font-weight: 600
+}
+
+.pal-shell {
+  position: fixed;
+  left: 50%;
+  top: 0;
+  margin: 0;
+  transform: translateX(-50%);
+  z-index: calc(var(--z-sheet) + 2);
+  width: min(1000px, 100cqi);
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  box-shadow: var(--shadow-raised);
+  text-align: left
+}
+
+.pal-shell-screen {
+  position: relative;
+  container-type: inline-size;
+  /* one dot of the screen's grid (--cols wide), resolved in the children against this container */
+  --d: calc(100cqi / var(--cols))
+}
+
+/* the output (role="log") and the line, as real text on the screen's cell grid: transparent, so the dots show,
+   but selectable, copyable and linkable; scrolling it scrolls the dots. One character = 6 dots, one row = 9 */
+.pal-shell-log,
+.pal-shell-input {
+  position: absolute;
+  margin: 0;
+  border: 0;
+  color: transparent;
+  background: none;
+  font: 400 calc(var(--d) * 8) / calc(var(--d) * 9) var(--mono);
+  letter-spacing: calc(var(--d) * 6 - 1ch);
+  white-space: pre;
+  cursor: text
+}
+
+.pal-shell-log {
+  top: calc(var(--d) * 3);
+  left: calc(var(--d) * 3);
+  width: calc(var(--d) * 6 * var(--chars));
+  height: calc(var(--d) * 9 * var(--lines));
+  padding: 0;
+  list-style: none;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none
+}
+
+.pal-shell-log::-webkit-scrollbar {
+  display: none
+}
+
+.pal-shell-row {
+  display: block;
+  height: calc(var(--d) * 9);
+  overflow: hidden;
+  scroll-snap-align: start
+}
+
+.pal-shell-log ::selection {
+  background: var(--selection);
+  color: transparent
+}
+
+.pal-shell-log a {
+  color: transparent;
+  text-decoration: underline dotted var(--mute);
+  text-underline-offset: calc(var(--d) * 1.5)
+}
+
+.pal-shell-input {
+  top: calc(var(--d) * (3 + 9 * var(--lines)));
+  left: 0;
+  width: 100%;
+  height: calc(var(--d) * 9);
+  padding: 0 0 0 calc(var(--d) * 15);
+  opacity: 0
+}
+
+.pal-shell-foot {
+  margin-top: var(--space-2);
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-caps)
+}
+
+.pal-boss {
+  align-items: center;
+  padding-top: 0;
+  background: color-mix(in srgb, var(--shade) 82%, transparent)
+}
+
+.pal-boss-card {
+  width: min(520px, calc(100cqi - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  text-align: center
+}
+
+.pal-boss-title {
+  margin: 0;
+  color: var(--red-text);
+  font: 600 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-wide)
+}
+
+/* FLEE is a .btn (src/site/controls.css) */
+.pal-boss-flee {
+  align-self: center
+}
+
+@media(max-width:640px) {
+  .xr-time {
+    flex-wrap: wrap
+  }
+
+}

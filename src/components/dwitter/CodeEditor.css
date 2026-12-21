@@ -1,5 +1,5 @@
-/* App styles: the DOTS tab (Field IR REPL, share link, remix graph) */
-/* ── DOTS tab (Dwitter for dots): Field IR REPL, share link, remix graph ── */
+/* The DOTS code box (CodeEditor.tsx) and its status line, in the editor's inspector. Was src/site/app/dots.css (#794):
+   it loads with the editor's chunk, the only place that draws it */
 
 .dw-editor {
   display: grid;

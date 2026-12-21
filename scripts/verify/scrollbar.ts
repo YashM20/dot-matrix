@@ -22,10 +22,10 @@ import { root } from './select'
 const SCROLL_CSS = 'src/site/scroll.css'
 /** The bars hidden on purpose: the stylesheet and the selector that hides it (`scrollbar-width: none` and the WebKit part). */
 export const HIDDEN: { file: string; sel: string; why: string }[] = [
-  { file: 'src/site/app/raised.css', sel: '.pal-shell-log', why: 'the shell log: a screen of dot text that scrolls by line' },
+  { file: 'src/components/layer/palette.css', sel: '.pal-shell-log', why: 'the shell log: a screen of dot text that scrolls by line' },
   { file: 'src/site/mobile/phone.css', sel: '.board-picker .board-tabs', why: 'the phone board tabs: a swipe strip' },
   { file: 'src/site/mobile/phone.css', sel: '.board-picker .board-groups', why: 'the phone category chips (#724): a swipe strip' },
-  { file: 'src/site/mobile/sheet.css', sel: '.sheet', why: 'the sheet: its scroll is the drag between snap stops' },
+  { file: 'src/components/layer/sheet.css', sel: '.sheet', why: 'the sheet: its scroll is the drag between snap stops' },
 ]
 /** The pages that load the style: the app and the essay (the blog, the lab and the legal pages through it). */
 const LOADERS = ['src/index.css', 'src/essay/essay.css']

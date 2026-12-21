@@ -44,7 +44,7 @@ const ROOT = 'src'
 const TOKEN_FILES = new Set(['src/tokens.css', 'src/site/theme/themes.css'])
 /** Intentional exceptions: file + a substring of `prop: value`, with the reason. Keep it short. */
 const ALLOW: { file: string; has: string; why: string }[] = [
-  { file: 'src/site/app/xray.css', has: 'xr-flash 1.2s', why: 'X-RAY outline flash: a one-shot effect, not chrome motion' },
+  { file: 'src/components/layer/time.css', has: 'xr-flash 1.2s', why: 'X-RAY outline flash: a one-shot effect, not chrome motion' },
   { file: 'src/site/app/skins.css', has: 'skin-nixie-flicker 5.3s', why: 'nixie flicker loop period: display physics' },
   { file: 'src/site/app/skins.css', has: 'animation-duration: 1ms', why: 'reduced motion: jump to the end state but still fire animationend' },
   { file: 'src/components/xray/inspector.css', has: 'padding-bottom: min(42dvh, 400px)', why: 'room for the pinned canvas: mirrors its height cap, not rhythm' },
@@ -55,13 +55,13 @@ const ALLOW: { file: string; has: string; why: string }[] = [
   { file: 'src/site/app/chrome.css', has: 'letter-spacing: -.095em', why: 'the hero heading: display numerals set tight, one of a kind' },
   { file: 'src/site/app/chrome.css', has: 'font: 500 var(--fs-h1-hero)/.86', why: 'the hero heading: display numerals set tight, one of a kind' },
   { file: 'src/essay/essay.css', has: 'font: var(--fs-label-12)/1.9', why: 'the contents list: the row pitch spaces the links as targets, not as reading rhythm' },
-  { file: 'src/site/app/dots.css', has: 'font: var(--fs-label-12)/18px', why: 'the code editor: the textarea and its highlight mirror share one pixel row height' },
+  { file: 'src/components/dwitter/CodeEditor.css', has: 'font: var(--fs-label-12)/18px', why: 'the code editor: the textarea and its highlight mirror share one pixel row height' },
   { file: 'src/site/app/tips.css', has: 'font: 500 var(--fs-label-12)/22px', why: 'the tooltip bubble: its line height is its height' },
   { file: 'src/components/CardRow.css', has: 'line-height: 18px', why: 'the card row tooltip bubble: its line height is its height' },
-  { file: 'src/site/app/raised.css', has: 'calc(var(--d) * 8) / calc(var(--d) * 9)', why: "the shell: text sits on the screen's dot grid, one row = 9 dots" },
-  { file: 'src/site/app/raised.css', has: 'letter-spacing: calc(var(--d) * 6 - 1ch)', why: "the shell: one character = 6 dots of the screen's grid" },
+  { file: 'src/components/layer/palette.css', has: 'calc(var(--d) * 8) / calc(var(--d) * 9)', why: "the shell: text sits on the screen's dot grid, one row = 9 dots" },
+  { file: 'src/components/layer/palette.css', has: 'letter-spacing: calc(var(--d) * 6 - 1ch)', why: "the shell: one character = 6 dots of the screen's grid" },
   { file: 'src/site/mobile/phone.css', has: 'animation: strip-fade linear', why: 'scroll-driven: progress follows the scroll 1:1' },
-  { file: 'src/site/mobile/sheet.css', has: 'animation: sheet-scrim linear', why: 'scroll-driven: progress follows the scroll 1:1' },
+  { file: 'src/components/layer/sheet.css', has: 'animation: sheet-scrim linear', why: 'scroll-driven: progress follows the scroll 1:1' },
 ]
 /** Stylesheets that skip tracking, leading and easing for now: the editor's parts (MAKE, behind a flag) follow later (#355). */
 const LATER = new Set(['frame', 'canvas', 'phone', 'select', 'extras'].map(p => `src/components/editor/editor-${p}.css`))
@@ -171,8 +171,8 @@ console.log(`css tokens: ${violations} raw literal(s) in ${files.length - TOKEN_
 const OUTLINE_OK: { file: string; sel: string; why: string }[] = [
   { file: 'src/site/app/input.css', sel: '.dot-a11y-ctl', why: 'in-card controls: the card draws focus as marching dots (DESIGN.md › Interaction)' },
   { file: 'src/essay/essay.css', sel: '.dot-a11y-ctl', why: 'in-card controls: the card draws focus as marching dots' },
-  { file: 'src/site/app/dots.css', sel: '.dw-code textarea', why: 'the editor box shows focus: .dw-editor:focus-within' },
-  { file: 'src/site/app/raised.css', sel: '.pal-input', why: 'the field row shows focus: .pal-field:focus-within' },
+  { file: 'src/components/dwitter/CodeEditor.css', sel: '.dw-code textarea', why: 'the editor box shows focus: .dw-editor:focus-within' },
+  { file: 'src/components/layer/palette.css', sel: '.pal-input', why: 'the field row shows focus: .pal-field:focus-within' },
   { file: 'src/components/editor/editor-canvas.css', sel: '.ed-viewport', why: 'the canvas shows focus: .ed-viewport:focus-visible' },
   { file: 'src/components/editor/editor-canvas.css', sel: '.ed-field input:focus', why: 'fields show focus with the accent border' },
   { file: 'src/components/game/hive.css', sel: '.hive-screen', why: 'the full-screen game owns the screen; it has no other focus target' },

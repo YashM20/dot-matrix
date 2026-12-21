@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react'
 import type { IRError } from '../../engine/ir'
+import './CodeEditor.css'
 
 interface Props {
   value: string

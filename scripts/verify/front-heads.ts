@@ -86,7 +86,7 @@ export function frontHeadChecks(assert: Assert) {
 
   // the rules the copies mirror
   const css = flat(BOARD_HEAD_CSS.replaceAll('var(--rail-sans)', 'var(--sans)'))
-  const of = { browse: read('src/components/browse/Browse.css'), cat: read('src/components/browse/Category.css'), views: read('src/site/app/views.css'), explore: read('src/site/app/explore.css'), grid: read('src/site/app/grid.css'), row: read('src/components/CardRow.css'), phone: read('src/site/mobile/phone.css') }
+  const of = { browse: read('src/components/browse/Browse.css'), cat: read('src/components/browse/Category.css'), views: read('src/site/app/views.css'), about: read('src/components/About.css'), explore: read('src/site/app/explore.css'), grid: read('src/components/Board.css'), row: read('src/components/CardRow.css'), phone: read('src/site/mobile/phone.css') }
   const base = (src: string) => flat(src).split('@media')[0]
   const diff = (name: string, a: Set<string>, b: Set<string>, skip: readonly string[] = []) => {
     const ignore = new Set(skip), x = [...a].filter(d => !b.has(d) && !ignore.has(d)), y = [...b].filter(d => !a.has(d) && !ignore.has(d))
@@ -97,10 +97,10 @@ export function frontHeadChecks(assert: Assert) {
     ...diff('.category-head', rules(of.cat, '.category-head'), rules(css, `.${H}-head`)),
     ...diff('.category-blurb', rules(of.cat, '.category-blurb'), rules(css, `.${H}-line`)),
     ...diff('.category-sub:first-of-type', rules(base(of.cat), '.category-sub:first-of-type'), rules(css.split('@media (max-width:359px)')[0], `.${H}-first`)),
-    ...diff('.about-jump', rules(of.views, '.about-jump'), rules(css, `.${H}-jump`)), ...diff('.about-jump a', rules(base(of.views), '.about-jump a'), rules(css.split('@media (max-width:760px) and')[0], `.${H}-jump span`)),
-    ...diff('.about-lede', rules(of.views, '.about-lede'), rules(css, `.${H}-lede`)),
+    ...diff('.about-jump', rules(of.about, '.about-jump'), rules(css, `.${H}-jump`)), ...diff('.about-jump a', rules(base(of.about), '.about-jump a'), rules(css.split('@media (max-width:760px) and')[0], `.${H}-jump span`)),
+    ...diff('.about-lede', rules(of.about, '.about-lede'), rules(css, `.${H}-lede`)),
   ]
-  assert('front heads: the copies mirror the pages\' rules (Browse.css, Category.css, views.css)', !drift.length, drift.join('; '))
+  assert('front heads: the copies mirror the pages\' rules (Browse.css, Category.css, About.css)', !drift.length, drift.join('; '))
   const has = (where: string, got: Set<string>, ...ds: string[]) => ds.filter(d => !got.has(d.replace(/\s+/g, ''))).map(d => `${where} ${d}`)
   const OVERHANG = 'margin-block:calc((var(--tap-min) - var(--tap)) / 2)'
   const coarse = '(pointer:coarse)', narrow = '(max-width:359px)', touchRow = '(hover:none), (pointer:coarse)'
@@ -108,7 +108,7 @@ export function frontHeadChecks(assert: Assert) {
     ...has('.browse', rules(of.browse, '.browse'), 'margin-top: var(--gap-group)'), ...has('.about-view', rules(of.views, '.about-view'), 'padding-top: var(--gap-action)'),
     ...has('.category-head a', rules(of.cat, '.category-head a'), 'min-height: var(--tap-min)', 'font-weight: 600', 'color: var(--value)'), ...has('touch .category-head a', rules(media(of.cat, coarse), '.category-head a'), 'min-height:var(--tap)', OVERHANG),
     ...has('touch copy link', rules(media(css, '(max-width:760px) and (pointer:coarse)'), `.${H}-link`), OVERHANG),
-    ...has('touch .about-jump a', rules(media(of.views, coarse), '.about-jump a'), 'min-height:var(--tap)'),
+    ...has('touch .about-jump a', rules(media(of.about, coarse), '.about-jump a'), 'min-height:var(--tap)'),
     ...has('narrow .browse title and line', rules(media(of.browse, narrow), '.browse > .board-title, .browse > .board-blurb'), 'display:none'),
     ...has('narrow first board', rules(media(of.cat, narrow), '.category > .category-sub:first-of-type'), 'margin-top:0'),
     // the one card and its row, then the intro

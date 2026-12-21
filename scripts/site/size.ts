@@ -39,6 +39,12 @@ import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 const BUDGET_KB = 150
 /** Past this the check warns without failing (#785): the room under the budget is there to be used, and this line says when it is going. */
 const WARN_KB = 146
+/** The render-blocking stylesheet's budget, kB gz (#794: 19.8 before the CSS diet). */
+const CSS_BUDGET_KB = 18
+/** Rules that load with the lazy part that draws them (#794), by a selector only they have: the layer
+ * (src/components/layer/), ABOUT and its changelog, the DOTS code box and the board grid (src/components/Board.css).
+ * One of them in the first-load sheet means its CSS import moved back into first load. */
+const LAZY_CSS = ['.pal-shell-log', '.sheet-rest', '.tools-grid', '.xr-time-label', '.log-release', '.about-keys', '.dw-mirror', '.board-grid[data-density']
 const args = process.argv.slice(2)
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const num = (name: string) => { const v = opt(name); if (v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n)) throw new Error(`${name} wants a number in kB, got "${v}"`); return n }
@@ -83,7 +89,11 @@ function measure(dist: string, board?: string, page?: string) {
     return { id, chunk, kb: chunk ? kbOf(closure([chunk], workerInit)) : NaN }
   })
   const css = [...html.matchAll(/href="\/assets\/([^"]+\.css)"/g)].map(m => m[1])
+  // the render-blocking stylesheet: what the first style pass parses before any script runs (#794)
+  const sheets = [...html.slice(0, html.indexOf('</head>')).matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*href="\/assets\/([^"]+\.css)"/g)].map(m => m[1])
+  const sheetText = sheets.map(f => readFileSync(join(assets, f), 'utf8')).join('\n')
   return {
+    sheets, sheetText, sheetKb: sheets.reduce((s, f) => s + gz(f), 0) / 1024, sheetRawKb: sheetText.length / 1024,
     files, total: files.reduce((s, x) => s + x.kb, 0), hints, hintsKb: kbOf(hints), cssKb: css.reduce((s, f) => s + gz(f), 0) / 1024,
     worker, workerKb: worker ? kbOf(workerInit) : NaN, workerInit: [...workerInit], workerBoards,
     workerAllKb: kbOf(workerChunks), workerChunks, read: (f: string) => readFileSync(join(assets, f), 'utf8'),
@@ -131,6 +141,12 @@ else if (showWorker) {
 let failed = false
 if (check && !board && m.total > WARN_KB && m.total <= BUDGET_KB) console.log(`${process.env.CI ? '::warning::' : 'warning: '}first load is ${m.total.toFixed(2)} kB gz, ${(BUDGET_KB - m.total).toFixed(2)} under the ${BUDGET_KB} kB budget: look for something a cold page doesn't need (--modules)`)
 if (check && m.total > BUDGET_KB) { console.error('over budget'); failed = true }
+if (!board && !page) {
+  console.log(`first-load CSS: ${m.sheetRawKb.toFixed(2)} kB raw, ${m.sheetKb.toFixed(2)} kB gz in ${m.sheets.join(', ') || 'no sheet'}, budget ${CSS_BUDGET_KB} kB gz`)
+  if (check && m.sheetKb > CSS_BUDGET_KB) { console.error(`first-load CSS is over its ${CSS_BUDGET_KB} kB gz budget`); failed = true }
+  const back = LAZY_CSS.filter(sel => m.sheetText.includes(sel))
+  if (back.length) { console.error(`first-load CSS holds rules that load with their own chunk (${back.join(', ')}): import their CSS from the lazy module that draws them`); if (check) failed = true }
+}
 // the Field IR core (parser, GLSL emitter) is lazy since F0.11; its strings in first load mean a static import crept back
 // (usually a value import from the `src/engine` barrel, or `passes.ts` importing `../../ir`)
 const irIn = board ? [] : m.files.filter(({ f }) => /is a function; call it as|ir_sdBox/.test(readFileSync(join(dist, 'assets', f), 'utf8'))).map(x => x.f)
