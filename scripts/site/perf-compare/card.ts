@@ -98,6 +98,10 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     report.add(scenario, 'long_tasks', rate, lt.length, 'count')
     report.add(scenario, 'longest_task_ms', rate, lt.length ? Math.max(...lt.map(([, d]) => d)) : 0)
     report.add(scenario, 'blocking_ms', rate, blocking(lt))
+    // the longest idle-callback script in a long frame over the 3 s (0: none in a frame over 50 ms): the card page's
+    // time-of-day facts sample ran there (#794)
+    const idle = g.loaf.filter(([s, d]) => d > 50 && s + d > g.t0! && s < g.t0! + 3000).flatMap(([, , , sc]) => sc.filter(([w]) => w.includes('IdleRequestCallback')).map(([, ms]) => ms))
+    report.add(scenario, 'idle_script_ms', rate, idle.length ? Math.max(...idle) : 0)
     if (report.pair <= 1) {
       const long = g.loaf.filter(([s, d]) => d > 50 && s + d > g.t0! && s < g.t0! + 3000).sort((a, b) => b[1] - a[1]).slice(0, 2)
       for (const f of long) report.notes.push(`${scenario} @${rate}× run ${report.pair}: +${Math.round(f[0] - g.t0)} ms ${frameLine(f)}`)
