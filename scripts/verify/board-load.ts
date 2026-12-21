@@ -37,8 +37,19 @@ function reach(file: string, seen = new Set<string>()): Set<string> {
   return seen
 }
 
-/** A fresh instance of a module (its own copy of every module-level value), as a page that just loaded it has. */
-const fresh = <T>(file: string): Promise<T> => import(`${pathToFileURL(resolve(BOARDS, file)).href}?fresh=${Date.now()}`) as Promise<T>
+let loads = 0
+/** Fresh instances of a module (each its own copy of every module-level value), as a page that just loaded it has.
+ *  Each import names its file, so the verify scan (scripts/lib/import-graph.ts) can follow it, and a counter, not the
+ *  clock, keeps two loads in one millisecond apart. */
+const FRESH = {
+  'mirror-pond-rest': () => import(`../../src/widgets/boards/mirror-pond-rest.ts?fresh=${++loads}`),
+  'levels-hud-city': () => import(`../../src/widgets/boards/levels-hud-city.ts?fresh=${++loads}`),
+  'physics-flag': () => import(`../../src/widgets/boards/physics-flag.ts?fresh=${++loads}`),
+  'physics-ink': () => import(`../../src/widgets/boards/physics-ink.ts?fresh=${++loads}`),
+  'physics-pit': () => import(`../../src/widgets/boards/physics-pit.ts?fresh=${++loads}`),
+  'physics-splash': () => import(`../../src/widgets/boards/physics-splash.ts?fresh=${++loads}`),
+}
+const fresh = <T>(name: keyof typeof FRESH): Promise<T> => FRESH[name]() as Promise<T>
 
 export async function boardLoadChecks(assert: Assert) {
   // SQUARES reaches the portrait, not the MIRROR board
@@ -49,14 +60,14 @@ export async function boardLoadChecks(assert: Assert) {
   }
   // Hand Pond's hand: nothing built at load, built by the first draw
   {
-    const rest = await fresh<typeof import('../../src/widgets/boards/mirror-pond-rest')>('mirror-pond-rest.ts')
+    const rest = await fresh<typeof import('../../src/widgets/boards/mirror-pond-rest')>('mirror-pond-rest')
     const atLoad = rest.restBuilt()
     const hand = rest.restProbe()
     assert('board-load: mirror-pond builds its hand on first use, not at load', !atLoad && rest.restBuilt() && hand.handTiles.length > 0 && hand.outline.some(Boolean), `at load ${atLoad}, tiles ${hand.handTiles.length}`)
   }
   // LOCK-ON's city: nothing built at load, built by the first bake
   {
-    const city = await fresh<typeof import('../../src/widgets/boards/levels-hud-city')>('levels-hud-city.ts')
+    const city = await fresh<typeof import('../../src/widgets/boards/levels-hud-city')>('levels-hud-city')
     const atLoad = city.cityBuilt(), out = new Float32Array(48 * 48)
     city.bakeCity({ x: 40, y: 40, scale: .6, alt: 40 }, 3, 48, 72, 72, 70, out)
     assert('board-load: LOCK-ON builds its city on the first bake, not at load', !atLoad && city.cityBuilt() && out.some(v => v > 0), `at load ${atLoad}`)
@@ -64,8 +75,8 @@ export async function boardLoadChecks(assert: Assert) {
   // PHYSICS: the lead-in in slices before the first draw; that draw then steps nothing and matches a cold one
   {
     const bad: string[] = [], said: string[] = []
-    for (const [file, world, card] of [['physics-flag', 'flagWorld', 'physicsFlag'], ['physics-ink', 'inkWorld', 'physicsInk'], ['physics-pit', 'pitWorld', 'physicsPit'], ['physics-splash', 'splashWorld', 'physicsSplash']]) {
-      const warm = await fresh<Record<string, unknown>>(`${file}.ts`), cold = await fresh<Record<string, unknown>>(`${file}.ts`)
+    for (const [file, world, card] of [['physics-flag', 'flagWorld', 'physicsFlag'], ['physics-ink', 'inkWorld', 'physicsInk'], ['physics-pit', 'pitWorld', 'physicsPit'], ['physics-splash', 'splashWorld', 'physicsSplash']] as const) {
+      const warm = await fresh<Record<string, unknown>>(file), cold = await fresh<Record<string, unknown>>(file)
       const p = warm[card] as WidgetPreset, w = warm[world] as World, c = cold[card] as WidgetPreset
       const run = p.prepare?.({ ...p.defaults }, false) as { step?: () => boolean } | undefined
       let slices = 0
