@@ -16,6 +16,12 @@ export function postTask(fn: () => void): void {
   poster(fn)
 }
 
+/**
+ * Steps a clock-chasing warm-up may leave to the first live draw (#794): the clock moves a step or so in the render
+ * between the warm-up's last slice and that draw, and a re-warm for each such step would only bounce the card.
+ */
+export const WARM_SLACK = 2
+
 export type WarmRunner = ((done: () => void) => () => void) & { step: () => boolean }
 
 /** Wrap a bounded slice stepper into a cancellable macrotask runner for `WidgetPreset.prepare`. */

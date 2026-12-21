@@ -14,13 +14,13 @@ import { useDotField } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
-import { firstDraws } from './firstDraw'
+import { firstDraws, warmUps } from './firstDraw'
 import { useCanvasDraw } from './useCanvasDraw'
 import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames } from './useStaticFrames'
 import { INPUT_CUT_MS, stepTransient } from './transients'
 import { useTransients } from './useTransients'
-import { prepareDeps, staticFrameView } from './staticFrame'
+import { prepareDeps, staticFrameView, warmAt } from './staticFrame'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
@@ -98,8 +98,8 @@ export interface DotCanvasProps {
    * page is hidden, with `ctx.playing` and `ctx.reducedMotion` on every frame. Then the card is a still again.
    */
   playing?: () => boolean
-  /** Optional chunked warm-up before first draw (`WidgetPreset.prepare`, #778). */
-  prepare?: (data: Record<string, number>, reducedMotion: boolean) => ((done: () => void) => () => void) | undefined
+  /** Optional chunked warm-up before first draw (`WidgetPreset.prepare`, #778); `at` reads the first live frame's t (#794). */
+  prepare?: (data: Record<string, number>, reducedMotion: boolean, at?: () => number) => ((done: () => void) => () => void) | undefined
   /** True once a card has live local state mutated by input: stays on the main thread (#781). */
   localState?: () => boolean
   /** Called once the card has drawn (`text` set on live frames so `DotWidget` skips a second `layers()` pass). */
@@ -149,22 +149,35 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const [granted, setGranted] = useState(!gated)
   const gl = useSyncExternalStore(subscribeDotGL, dotGL, dotGL)
   const forcedGL = renderer === 'webgl', waitForcedGL = forcedGL && gl === null
-  const askedRef = useRef<Element | null>(null)
+
+  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw. A grid card warms once it
+  // nears the screen, in its own queue (./firstDraw.ts `warmUps`, #794): during its entrance delay and before it asks for
+  // its draw turn, so it is warm when that turn comes and never holds the draw queue while it warms
+  const [warmGo, setWarmGo] = useState(!gated), warmedRef = useRef<Element | null>(null)
   useEffect(() => {
-    if (!gated || !delayed || waitForcedGL) return
+    if (!gated || !prepare) return
+    const el = canvasRef.current ?? svgRef.current
+    if (!el) { setWarmGo(true); return }
+    warmedRef.current = el
+    return warmUps().request(el, () => setWarmGo(true))
+  }, [gated, prepare])
+  const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
+  const bump = () => setRev(n => n + 1)
+  const prep = prepare && warmGo ? prepare(raw, reducedMotion, warmAt(motion, fps)) : undefined
+  // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
+  // by presence only: each render makes a new runner, and that must not restart the one already running
+  useEffect(() => prep?.(bump), prepareDeps(prepare, warmGo, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
+  const warming = !!prepare && (!warmGo || !!prep)
+  useEffect(() => { if (!warming && warmedRef.current) { warmUps().done(warmedRef.current); warmedRef.current = null } }, [warming])
+  // the draw turn, asked once the card is warm (a re-warm after it, on new data, doesn't ask again)
+  const askedRef = useRef<Element | null>(null), waitWarm = gated && !granted && warming
+  useEffect(() => {
+    if (!gated || !delayed || waitForcedGL || waitWarm) return
     const el = canvasRef.current ?? svgRef.current
     if (!el) { setGranted(true); return }
     askedRef.current = el
     return firstDraws().request(el, () => setGranted(true))
-  }, [gated, delayed, waitForcedGL])
-
-  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw
-  const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
-  const bump = () => setRev(n => n + 1)
-  const prep = prepare && turn ? prepare(raw, reducedMotion) : undefined
-  // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
-  // by presence only: each render makes a new runner, and that must not restart the one already running
-  useEffect(() => prep?.(bump), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gated, delayed, waitForcedGL, waitWarm])
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1.
   // A live card's first frame that finds GPU passes says so in state (`gpuFound`, ./useLiveFrames.ts): the compiler keeps

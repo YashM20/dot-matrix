@@ -12,7 +12,7 @@ import type { Control } from '../../engine/context'
 import { lizardNca } from '../../assets/nca/lizard'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetCredit, type WidgetPreset } from '../types'
 import { railFooter } from '../captions'
-import { warmSlices, type WarmRunner } from '../slices'
+import { WARM_SLACK, warmSlices, type WarmRunner } from '../slices'
 
 const T = layoutFor(TILE)
 const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true } as const
@@ -76,18 +76,23 @@ function body(g: NcaGrid, skip?: Float32Array): Layer[] {
 const reseed = (g: NcaGrid) => { g.cells.fill(0); ncaSeed(g, SEED_X, model.seedAt[1]) }
 const at = (s: number) => Math.round(s / DT)
 /**
- * A card's warm-up before its first draw (`WidgetPreset.prepare`, #794): the run from its seed to the loop start, one
- * step at a time in slices of about 4 ms. The first frame stepped the whole lead-in (90 steps for HEAL, 42 for X-RAY)
- * in one task, the /heal/ page's longest. The steps are the ones `ncaRunAt` would take, so the frame is the same.
- * Warm already: a scratched run, or one with the checkpoint a jump to the loop start rewinds to.
+ * A card's warm-up before its first draw (`WidgetPreset.prepare`, #794): the run from its seed to the step that draw
+ * will ask for, one step at a time in slices of about 4 ms: the shared clock's (`at`, chased while it moves) on a live
+ * card, the loop start for a still. The first frame stepped the whole lead-in (90 steps for HEAL, 42 for X-RAY) in one
+ * task, the /heal/ page's longest, and more past it when the clock had run on. The steps are the ones `ncaRunAt` would
+ * take, so the frame is the same. Warm already: a scratched run, one at the step or a few short of it (`WARM_SLACK`),
+ * one past it (the loop wrapped), or one with the checkpoint a jump there rewinds to.
  */
-export const prepareRun = (run: NcaRun) => (): WarmRunner | undefined => {
-  const k = Math.floor(Math.max(0, run.start - run.history) / run.every) * run.every
-  if (run.live || run.n >= run.start || run.checkpoints.has(k)) return undefined
+export const prepareRun = (run: NcaRun) => (_data: Record<string, number>, _reduced: boolean, at?: () => number): WarmRunner | undefined => {
+  const goal = at ? () => ncaStepAt(run, at()) : () => run.start
+  const there = (n: number, slack = 0) => run.live || run.n >= n - slack
+  const n = goal(), k = Math.floor(Math.max(0, n - run.history) / run.every) * run.every
+  if (there(n, at ? WARM_SLACK : 0) || run.checkpoints.has(k)) return undefined
   return warmSlices(() => {
-    if (run.live || run.n >= run.start) return false
+    const n = goal()
+    if (there(n)) return false
     ncaRunAtStep(run, run.n + 1)
-    return run.n < run.start
+    return !there(goal())
   }, 4)
 }
 

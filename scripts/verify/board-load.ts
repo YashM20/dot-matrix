@@ -131,6 +131,33 @@ export async function boardLoadChecks(assert: Assert) {
     })
     assert('board-load: HEAL warms its runs in slices and the first draw steps nothing', !bad.length, bad.join('; ') || said.join(', '))
   }
+  // PHYSICS and HEAL mounted with the shared clock at 5 s, and it runs on while they warm: the warm-up chases the time the
+  // first live frame asks for (`at`), so that frame steps nothing and shows what a cold draw there shows (#794). On main
+  // the warm-up stopped at the loop start and FLAG's first live frame stepped 150 more in one task.
+  {
+    const bad: string[] = [], said: string[] = []
+    type Steps = (m: Record<string, unknown>) => number
+    const world = (name: string): Steps => m => (m[name] as World).sim.stepsTaken
+    const nca = (k: number): Steps => m => (m.healRuns as { stepsTaken: number }[])[k].stepsTaken
+    const cards: [keyof typeof FRESH, string, Steps][] = [['physics-flag', 'physicsFlag', world('flagWorld')], ['physics-ink', 'physicsInk', world('inkWorld')],
+      ['physics-pit', 'physicsPit', world('pitWorld')], ['physics-splash', 'physicsSplash', world('splashWorld')], ['heal', 'healMirror', nca(0)], ['heal', 'healXray', nca(1)]]
+    for (const [file, card, steps] of cards) {
+      const warm = await fresh<Record<string, unknown>>(file), cold = await fresh<Record<string, unknown>>(file)
+      const p = warm[card] as WidgetPreset, c = cold[card] as WidgetPreset
+      let clock = 5
+      const at = () => Math.floor(clock * 12 + 1e-9) / 12 // the shared clock at a 12 fps card's rate, as `warmAt` reads it
+      const run = p.prepare?.({ ...p.defaults }, false, at) as { step?: () => boolean } | undefined
+      let slices = 0
+      while (run?.step && slices < 5000) { slices++; clock += .02; if (!run.step()) break } // 20 ms of board time a slice
+      const t = at(), before = steps(warm), again = p.prepare?.({ ...p.defaults }, false, at)
+      const a = sampleLayers(withChrome(p)({ t, data: { ...p.defaults }, grid: p.grid }), p.grid, p.style, dot480), stepped = steps(warm) - before
+      const b = sampleLayers(withChrome(c)({ t, data: { ...c.defaults } }), c.grid, c.style, dot480)
+      const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+      said.push(`${p.id} ${slices} slices to t ${t.toFixed(2)}`)
+      if (slices < 2 || stepped || !same || again !== undefined) bad.push(`${p.id}: slices ${slices}, first live draw at t ${t.toFixed(2)} stepped ${stepped}, same ${same}, warm again ${again === undefined}`)
+    }
+    assert('board-load: PHYSICS and HEAL warm up to the clock\'s time, so a first live draw at 5 s steps nothing', !bad.length, bad.join('; ') || said.join(', '))
+  }
   // WORLD TREE: loading tree-grow bakes nothing past the crown; the card's prepare bakes the rest in slices
   {
     const grow = await fresh<typeof import('../../src/widgets/boards/tree-grow')>('tree-grow')

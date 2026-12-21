@@ -30,7 +30,7 @@ const COMPILED: Record<string, string[]> = {
 /** DotCanvas's effect hooks, kept out of the compiler by `'use no memo'` for first-load bytes. */
 const OPTED_OUT = ['src/components/useLiveFrames.ts', 'src/components/useStaticFrames.ts', 'src/components/useTransients.ts']
 /** Calls in DotCanvas's compiled code that must run on every render, outside any `if ($[i] !== …)` memo block. */
-const PER_RENDER = ['prepare(raw, reducedMotion)', 'gl.webglReady()', 'gl.gpuSlow()']
+const PER_RENDER = ['prepare(raw, reducedMotion, warmAt(motion, fps))', 'gl.webglReady()', 'gl.gpuSlow()']
 
 type CompilerEvent = { kind: string; fnName?: string | null; reason?: string; detail?: { reason?: string; description?: string } }
 

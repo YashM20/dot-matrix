@@ -14,6 +14,8 @@
 
 /** How far beyond the viewport a card counts as near: half a screen on every side. */
 export const NEAR = '50%'
+/** How far beyond the viewport a grid card starts its warm-up (`prepare`, `warmUps` below): a screen on every side. */
+export const WARM_NEAR = '100%'
 /** A granted card that never reports back (it threw, or unmounted mid-render) frees its turn after this many ms. */
 export const STUCK_MS = 250
 
@@ -80,8 +82,8 @@ export function createDrawQueue(opts: DrawQueueOptions = {}): DrawQueue {
   }
 }
 
-/** One IntersectionObserver for every waiting card; without one, every card counts as seen. */
-function sharedObserver(): NonNullable<DrawQueueOptions['observe']> {
+/** One IntersectionObserver for every waiting card, `margin` out; without one, every card counts as seen. */
+function sharedObserver(margin = NEAR): NonNullable<DrawQueueOptions['observe']> {
   if (typeof IntersectionObserver === 'undefined') return (_el, report) => { report({ near: true, seen: true }); return () => {} }
   const reports = new Map<Element, (s: Sight) => void>()
   let io: IntersectionObserver | null = null
@@ -91,7 +93,7 @@ function sharedObserver(): NonNullable<DrawQueueOptions['observe']> {
       const r = e.boundingClientRect
       reports.get(e.target)?.({ near: e.isIntersecting, seen: e.isIntersecting && r.bottom > 0 && r.top < h && r.right > 0 && r.left < w })
     }
-  }, { rootMargin: NEAR })
+  }, { rootMargin: margin })
   return (el, report) => {
     io ??= make()
     reports.set(el, report); io.observe(el)
@@ -106,6 +108,13 @@ function channelPost(): NonNullable<DrawQueueOptions['post']> {
   return fn => { queue.push(fn); ch.port2.postMessage(0) }
 }
 
-let shared: DrawQueue | undefined
+let shared: DrawQueue | undefined, warm: DrawQueue | undefined
 /** The page's queue (lazily created; browser only). */
 export const firstDraws = (): DrawQueue => (shared ??= createDrawQueue())
+/**
+ * The page's warm-up queue (#794): a grid card with a `prepare` warms up here before it asks `firstDraws` for its turn,
+ * from further out (`WARM_NEAR`) and without waiting for its entrance delay, so its warm-up is done by the time it is
+ * near enough to draw. One warm-up at a time, on-screen cards first; each runs in slices, so input and other cards' draws
+ * go between them. `done` when the card is warm.
+ */
+export const warmUps = (): DrawQueue => (warm ??= createDrawQueue({ observe: sharedObserver(WARM_NEAR) }))
