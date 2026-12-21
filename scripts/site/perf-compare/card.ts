@@ -68,7 +68,8 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     let sel = link
     if (!sel) {
       // ALL: the first open link fully on screen, marked so the tap finds it
-      const picked = await p.js<string | null>(`(() => { for (const a of document.querySelectorAll('.browse-item a.dot-card-row-open')) { const r = a.getBoundingClientRect(); if (r.top > 60 && r.bottom < innerHeight - 80) { a.setAttribute('data-pc-pick', ''); return a.getAttribute('href') } } return null })()`)
+      // (else the first one, which the tap scrolls into view)
+      const picked = await p.js<string | null>(`(() => { const all = [...document.querySelectorAll('.browse-item a.dot-card-row-open')]; const a = all.find(a => { const r = a.getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight - 80 }) ?? all[0]; if (!a) return null; a.setAttribute('data-pc-pick', ''); return a.getAttribute('href') })()`)
       if (!picked) { report.notes.push(`${scenario} @${rate}×: no open link on screen`); return }
       if (rate === 1 && report.pair === 0) report.notes.push(`${scenario}: opens ${picked}`)
       sel = '[data-pc-pick]'
