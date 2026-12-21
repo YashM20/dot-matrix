@@ -124,6 +124,12 @@ const RETRY_MS = [500, 1500]
 /** A failed board stays failed this long, so a re-render (React's `use()`, the next worker frame) fetches nothing. */
 export const FAILED_HOLD_MS = 30_000
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
+/**
+ * What a board waits for beside its chunk: the app sets the card input layer's chunk (src/components/inputLayer.ts),
+ * so a board's interactive cards never wait on it. The sample worker leaves it unset.
+ */
+export const boardGate: { wait?: () => Promise<unknown> } = {}
+const gated = (load: () => Promise<BoardContents>) => () => boardGate.wait ? Promise.all([load(), boardGate.wait()]).then(([c]) => c) : load()
 async function tryLoad(load: () => Promise<BoardContents>): Promise<BoardContents> {
   for (let i = 0; ; i++) {
     try { return await load() } catch (e) { if (i >= RETRY_MS.length) throw e; await pause(RETRY_MS[i]) }
@@ -143,7 +149,7 @@ export function loadBoard(id: string): Promise<BoardDef> {
   let p = loaded.get(entry.id)
   if (!p) {
     const { load, ...meta } = entry
-    const q: Promise<BoardDef> = tryLoad(load).then((contents: BoardContents) => {
+    const q: Promise<BoardDef> = tryLoad(gated(load)).then((contents: BoardContents) => {
       registerPresets(contents.items)
       const def = { ...meta, ...contents }
       resolved.set(entry.id, def)
