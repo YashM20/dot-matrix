@@ -12,7 +12,8 @@
  * Both now read in a ResizeObserver's callback, which runs after the browser's own layout and before the paint. This
  * scans the shell's files: no `useLayoutEffect` body reads layout or sets state, outside a ResizeObserver callback,
  * either itself or through a function of the same file that reads layout. It also checks that DotName applies a new
- * wrap before the paint without a ResizeObserver loop, and that the scan catches main's old code.
+ * wrap before the paint without a ResizeObserver loop, starting from the window's width so a long name on a phone
+ * needs no second render, and that the scan catches main's old code.
  * On its own: `node_modules/.bin/tsx scripts/verify/shell-layout.ts`.
  */
 import { readFileSync } from 'node:fs'
@@ -116,6 +117,8 @@ export function shellLayoutChecks(assert: Assert) {
   assert('shell: DotName renders a new wrap before the paint (flushSync) and stops watching its box for that render, so the new height is no ResizeObserver loop',
     /ro\.unobserve\(el\)\s*flushSync\(\(\) => setWidth\(w\)\)\s*frame = requestAnimationFrame\(\(\) => ro\.observe\(el\)\)/.test(name)
     && /=== now\.wrapped\) return setWidth\(w\)/.test(name) && /useMemo\(\(\) => wrapped\.split\('\\n'\), \[wrapped\]\)/.test(name))
+  assert('shell: DotName\'s first wrap is at the window\'s width (no layout read; the box is never wider), so a name that wraps on a phone has its lines in the first commit',
+    /useState\(\(\) => typeof window === 'undefined' \? 0 : window\.innerWidth\)/.test(name))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

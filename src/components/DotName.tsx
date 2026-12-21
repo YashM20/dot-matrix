@@ -30,7 +30,9 @@ export function BoardTitle({ title, id }: { title: string; id?: string }) {
 
 export function DotName({ text, pitch = 3, className = '' }: { text: string; pitch?: number; className?: string }) {
   const box = useRef<HTMLSpanElement>(null)
-  const [width, setWidth] = useState(0)
+  // first guess: the window's width, which needs no layout. The box is never wider, so a name that wraps there wraps
+  // in the box too, and the first commit already has its lines; the box's own width follows from its observer
+  const [width, setWidth] = useState(() => typeof window === 'undefined' ? 0 : window.innerWidth)
   const upper = text.toUpperCase()
   // the wrap as a string, so a width that keeps the same lines keeps the same layers (no new sample)
   const wrapped = nameLines(upper, width, pitch).join('\n')
