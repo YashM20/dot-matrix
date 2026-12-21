@@ -340,4 +340,6 @@ export const groups: Group[] = [
   { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
   // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, no one-task sample (#794)
   { name: 'follow-facts', ms: 8000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
+  // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)
+  { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
 ]
