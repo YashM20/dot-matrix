@@ -25,7 +25,8 @@ import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from
 import { caption } from '../captions'
 import { pad2 } from '../numbered'
 import { circle, marching, ui } from '../dot-controls'
-import { SEED, TIPS, crown, owner, roots, sprigsOf, splitColony, timelines, type Branches, type Sprigs, type Timeline } from './tree-grow'
+import { SEED, TIPS, bakeAll, bakeLeft, bakeStep, crown, owner, roots, sprigsOf, splitColony, timelines, type Branches, type Sprigs, type Timeline } from './tree-grow'
+import { warmSlices, type WarmRunner } from '../slices'
 import { drawTree, type Shown } from './tree-draw'
 
 // ── the loop ──────────────────────────────────────────────────────────────────
@@ -91,12 +92,13 @@ function input(ctx: WidgetContext) {
 }
 
 // ── hover: the path from a branch down to the foot ───────────────────────────
-const marks = { crown: new Uint8Array(crown.count), roots: new Uint8Array(roots.count) }
+const marks = { crown: new Uint8Array(crown.count), roots: new Uint8Array(0) }
 function hoverPath(ctx: WidgetContext): typeof marks | null {
   const p = ctx.pointers?.find(q => q.inside && !q.down && !q.up)
   if (!p || !ctx.hover?.startsWith('tip')) return null
   const hit = nearest(p.x, p.y, 10)
   if (!hit) return null
+  if (marks.roots.length !== roots.count) marks.roots = new Uint8Array(roots.count)
   marks.crown.fill(0); marks.roots.fill(0)
   const m = hit.set === crown ? marks.crown : marks.roots
   for (let i = hit.i; i >= 0; i = hit.set.parent[i]) m[i] = 1
@@ -111,7 +113,14 @@ export const treeControls: Control[] = TIPS.map((_, k) => {
   return { key: `tip${k}`, kind: 'button', box: [x0, 10, x1 - x0, 134], label: `Split a new timeline from branch ${k + 1} of ${TIPS.length}` }
 })
 
+/**
+ * The warm-up before the first draw (`WidgetPreset.prepare`, #794): the tree's bake parts (`./tree-grow.ts`) in slices
+ * of about 4 ms. A draw that comes first bakes what is left at once, so the frame is the same either way.
+ */
+export const prepareTree = (): WarmRunner | undefined => (bakeLeft() ? warmSlices(bakeStep, 4) : undefined)
+
 export function treeLayers(ctx: WidgetContext): Layer[] {
+  bakeAll()
   // a pure draw (#565: describe(), an export, X-ray) draws the splits as they stand and keeps nothing
   const live = !pureDraw(ctx)
   if (live) input(ctx)
@@ -148,6 +157,7 @@ export const treeTimelines: WidgetPreset = {
   id: 'tree-timelines', name: 'World Tree', label: 'WORLD TREE', group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true,
   defaults: Object.fromEntries(TIPS.map((_, k) => [`tip${k}`, 0])),
   controls: treeControls,
+  prepare: prepareTree,
   credit: [
     { by: ['Adam Runions', 'Brendan Lane', 'Przemyslaw Prusinkiewicz'], title: 'Modeling trees with a space colonization algorithm (2007)', source: 'https://algorithmicbotany.org/papers/colonization.egwnp2007.html', note: 'how the crown, the roots and every new timeline grow' },
     { by: ['Przemyslaw Prusinkiewicz', 'Aristid Lindenmayer'], title: 'The Algorithmic Beauty of Plants (1990)', source: 'https://algorithmicbotany.org/papers/#abop', note: 'the L-system sprigs on the twig tips' },
