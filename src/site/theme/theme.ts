@@ -112,7 +112,8 @@ const writeStored = (s: string): void => { try { localStorage.setItem(STORAGE_KE
 
 /** The prefs without the `fromUrl` flag. */
 const prefsOf = (r: ThemePrefs): ThemePrefs => ({ scheme: r.scheme, accent: r.accent, ...(r.custom ? { custom: r.custom } : {}), ...(r.contrast === 'more' ? { contrast: r.contrast } : {}) })
-const first = hasDom ? resolvePrefs(location.search, readStored()) : undefined
+const firstRaw = hasDom ? readStored() : null
+const first = hasDom ? resolvePrefs(location.search, firstRaw) : undefined
 let prefs: ThemePrefs = first ? prefsOf(first) : { scheme: DEFAULT_SCHEME, accent: DEFAULT_ACCENT }
 let state: ThemeState = derive(prefs)
 const listeners = new Set<() => void>()
@@ -169,8 +170,8 @@ function apply(s: ThemeState, animate = false): void {
 function metas(s: ThemeState): void {
   const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name=${name}]`)
   const cs = meta('color-scheme'), tc = meta('theme-color'), bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
-  if (cs) cs.content = s.resolved
-  if (tc && bg) tc.content = bg
+  if (cs && cs.content !== s.resolved) cs.content = s.resolved
+  if (tc && bg && tc.content !== bg) tc.content = bg
 }
 
 function update(next: ThemePrefs): void {
@@ -196,14 +197,14 @@ function fill(m: CustomMod): boolean {
 mq?.addEventListener?.('change', () => { if (prefs.scheme === 'system') update({ ...prefs }) })
 mqMore?.addEventListener?.('change', () => update({ ...prefs }))
 // the boot script set the attributes already (this only repairs a page whose boot script was blocked); the exact
-// theme-color needs the CSS, which has loaded by the time the bundle runs
+// theme-color read (`getComputedStyle`) and custom-CSS repair wait a task so module evaluation forces no style recalc (#794)
 apply(state)
-if (hasDom) {
+if (hasDom) setTimeout(() => {
   metas(state)
   // the custom CSS the boot script copied from storage: without a valid stored hue behind it, it goes at once; with
   // one, the generator's CSS for that hue replaces it, and the stored copy is rewritten to match (`cleanStored`)
   if (!prefs.custom) document.getElementById(CUSTOM_ID)?.remove()
-  const raw = readStored(), h = first?.hue
+  const raw = firstRaw, h = first?.hue
   if (prefs.custom || h !== undefined || 'css' in storedObject(raw)) void loadCustom().then(m => {
     const clean = cleanStored(raw, x => m.customHue(x).css)
     // unless a pick stored something else meanwhile
@@ -216,7 +217,7 @@ if (hasDom) {
     else if (!picks && again?.accent === 'custom' && prefs.accent !== 'custom' && again.custom) update({ ...prefs, accent: 'custom', custom: m.customHue(again.custom.hue) })
     else fill(m)
   }, () => { /* offline: the boot theme stays */ })
-}
+}, 0)
 
 // a prerendered page (#707) is shown later: the visitor may have picked another theme in this tab since. Read the stored
 // pick again (the boot script has just put its attributes back on <html>); a stored custom hue that stays keeps its CSS

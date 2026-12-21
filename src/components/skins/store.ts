@@ -20,7 +20,8 @@ function initialSkin(): SkinName {
   return pickSkin(new URLSearchParams(window.location.search).get('skin'), stored)
 }
 
-let skin: SkinName = initialSkin()
+let skin: SkinName | undefined
+const currentSkin = (): SkinName => (skin ??= initialSkin())
 /** Seconds (performance clock) of the last switch: cards time their refresh from it. */
 let changedAt = 0
 const listeners = new Set<() => void>()
@@ -29,19 +30,19 @@ const emit = () => { for (const l of listeners) l() }
 // a prerendered page (#707): a DISPLAY picked in this tab after the prerender started shows once the page is opened
 if (typeof window !== 'undefined') onActivate(() => {
   const next = initialSkin()
-  if (next === skin) return
+  if (next === currentSkin()) return
   skin = next
   changedAt = performance.now() / 1000
   emit()
 })
 
-export const getSkin = (): SkinName => skin
+export const getSkin = (): SkinName => currentSkin()
 export const skinChangedAt = (): number => changedAt
 export function subscribeSkin(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb) } }
 
 /** Switch every board to `name` (ignored if unknown). Updates `?skin=` (dropped for the default) and localStorage. */
 export function setSkin(name: string): void {
-  if (!isSkinName(name) || name === skin) return
+  if (!isSkinName(name) || name === currentSkin()) return
   skin = name
   changedAt = performance.now() / 1000
   try { localStorage.setItem(KEY, name) } catch { /* storage blocked */ }

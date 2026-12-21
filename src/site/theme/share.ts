@@ -9,10 +9,11 @@
 import { getTheme } from './theme'
 
 const KEY = 'dot480:share-theme'
-let on = (() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })()
+let on: boolean | undefined
+const readOn = (): boolean => (on ??= (() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })())
 const listeners = new Set<() => void>()
 
-export const shareTheme = (): boolean => on
+export const shareTheme = (): boolean => readOn()
 export function subscribeShareTheme(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb) } }
 export function setShareTheme(next: boolean): void {
   on = next
@@ -22,7 +23,7 @@ export function setShareTheme(next: boolean): void {
 
 /** `url` as it should be shared: with the visitor's theme when they opted in (replacing any theme params), else as is. */
 export function withTheme(url: string): string {
-  if (!on) return url
+  if (!readOn()) return url
   const u = new URL(url, location.href)
   const t = getTheme()
   for (const p of ['scheme', 'accent', 'theme', 'hue', 'contrast']) u.searchParams.delete(p)

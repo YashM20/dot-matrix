@@ -29,16 +29,18 @@ export function parseTrending(raw: string | null, now: number): readonly string[
 }
 
 const stored = () => { try { return localStorage.getItem(TRENDING_KEY) } catch { return null } }
-let list: readonly string[] = typeof localStorage === 'undefined' ? EMPTY : parseTrending(stored(), Date.now())
+let list: readonly string[] | undefined
+const current = (): readonly string[] => (list ??= typeof localStorage === 'undefined' ? EMPTY : parseTrending(stored(), Date.now()))
 const listeners = new Set<() => void>()
 const show = (next: readonly string[]) => {
-  if (next.length === list.length && next.every((s, i) => s === list[i])) return
+  const cur = current()
+  if (next.length === cur.length && next.every((s, i) => s === cur[i])) return
   list = next
   listeners.forEach(l => l())
 }
 
 /** The trending card slugs now (a stable array between changes, for `useSyncExternalStore`). */
-export const trendingCards = (): readonly string[] => list
+export const trendingCards = (): readonly string[] => current()
 export const subscribeTrending = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 
 /** A fresh list from the API: kept with the time, and shown. */

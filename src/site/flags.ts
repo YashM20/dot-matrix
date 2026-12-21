@@ -92,32 +92,33 @@ function resolve(): Values {
   return out
 }
 
-let values = resolve()
+let values: Values | undefined
+const getValues = (): Values => (values ??= resolve())
 const notify = () => listeners.forEach(l => l())
 
 /** The flag's value for this page. */
-export const flag = (id: FlagId): boolean => values[id]
+export const flag = (id: FlagId): boolean => getValues()[id]
 
 /**
  * Saves an override for this browser (`null` drops it) and notifies subscribers. A killed flag stays off.
  */
 export function setFlag(id: FlagId, on: boolean | null) {
-  const s = saved()
+  const cur = getValues(), s = saved()
   if (on === null) delete s[id]; else s[id] = on
   save(s)
   const p = paramOf(id)
   if (p) write(`dot480:${p}`, null) // the older key would otherwise outlive the override
   const next = flagKilled(id) ? false : on ?? resolve()[id]
-  if (next === values[id]) return
-  values = { ...values, [id]: next }
+  if (next === cur[id]) return
+  values = { ...cur, [id]: next }
   notify()
 }
 
 // another tab saved an override
 const onStorage = (e: StorageEvent) => {
   if (e.key !== KEY && e.key !== null) return
-  const next = resolve()
-  if (FLAGS.some(f => next[f.id] !== values[f.id])) { values = next; notify() }
+  const cur = getValues(), next = resolve()
+  if (FLAGS.some(f => next[f.id] !== cur[f.id])) { values = next; notify() }
 }
 
 export function subscribeFlags(listener: () => void) {
