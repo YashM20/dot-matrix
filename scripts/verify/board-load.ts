@@ -180,7 +180,9 @@ export async function boardLoadChecks(assert: Assert) {
     const said = JSON.parse(out.trim().split('\n').pop()!) as { text: string; built: boolean }
     assert("board-load: MOUNTAIN TRAIL's hiker readout (aria-valuetext, in render) builds no scene", !said.built && / km, [\d,]+ m up$/.test(said.text), `${said.text}; scene built ${said.built}`)
   }
-  // MOUNTAIN TRAIL: nothing baked at load; the bake runs in slices to the scene a one-go build gives
+  // MOUNTAIN TRAIL: nothing baked at load; the bake runs in slices to the scene a one-go build gives. The peak and the
+  // projection are cached in the terrain module, which another group may have built: then only the fit and the sites
+  // are left, 3 slices, and 3 is the floor
   {
     type Scene = typeof import('../../src/widgets/boards/world-trail-scene')
     const warm = await fresh<Scene>('world-trail-scene'), atLoad = warm.sceneBuilt()
@@ -196,7 +198,7 @@ export async function boardLoadChecks(assert: Assert) {
     let cardSlices = 0
     while (run?.step && cardSlices < 5000) { cardSlices++; if (!run.step()) break }
     assert('board-load: MOUNTAIN TRAIL bakes its scene in slices, to the scene a one-go build gives',
-      !atLoad && slices >= 10 && same && worldTrail.prepare?.({ ...worldTrail.defaults }, false) === undefined,
+      !atLoad && slices >= 3 && same && worldTrail.prepare?.({ ...worldTrail.defaults }, false) === undefined,
       `scene at load ${atLoad}, ${slices} slices, same ${same}, ${a.sites.length} sites`)
   }
   // Silhouette: the halftone in row slices before the first draw, the same dots as a cold draw
