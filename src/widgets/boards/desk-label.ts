@@ -15,7 +15,8 @@
  * (#565) draws them as they stand and changes nothing.
  */
 import type { Control } from '../../engine/context'
-import type { Layer } from '../../engine/types'
+import type { Field, Layer } from '../../engine/types'
+import { frameMemo } from '../../engine/sampler/repeat'
 import { GLYPH_ADVANCE, glyph } from '../../engine/fields/bitmapFont'
 import { textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
@@ -139,32 +140,43 @@ function input(ctx: WidgetContext, still: boolean) {
 }
 
 // ── a frame ───────────────────────────────────────────────────────────────────
-/** The tape's raster on its lattice: 0 none, 1 tape, 2 a raised letter. */
-const tapeCells = new Uint8Array(LC * TAPE.rows)
-function paintTape(tape: Punch[], t: number) {
-  tapeCells.fill(0)
-  const out = tape.filter(p => p.at <= t)
-  // how far each letter has stepped out: one letter for its own punch and each after it
-  const steps = out.map(p => ease((t - p.at - .06) / FEED))
-  let after = 0
-  const lefts: number[] = new Array(out.length)
-  for (let j = out.length - 1; j >= 0; j--) { after += steps[j]; lefts[j] = TAPE.die - GLYPH_ADVANCE + 1 - Math.round(after * GLYPH_ADVANCE) }
+/** Lattice rows from the tape's top to the card's foot: what a lattice layer's v spans. */
+const LROWS = Math.floor((TILE.rows - TAPE.y) / K)
+/** The tape's raster on its lattice: 0 none, 1 tape, 2 a raised letter; separate live/pure stores so pureDraw never clobbers liveMemo. */
+const makeTapeBuf = () => ({ cells: new Uint8Array(LC * TAPE.rows), bg: new Float32Array(LC * LROWS), fg: new Float32Array(LC * LROWS) })
+const liveTape = makeTapeBuf(), pureTape = makeTapeBuf()
+const liveMemo = frameMemo()
+
+function paintTape(dst: ReturnType<typeof makeTapeBuf>, out: Punch[], lefts: number[]) {
+  dst.cells.fill(0); dst.bg.fill(0); dst.fg.fill(0)
   // the tape runs from the die back past the first letter, with a leader before it
   const start = Math.max(0, (out.length ? lefts[0] : TAPE.die - GLYPH_ADVANCE) - 3)
-  for (let r = 0; r < TAPE.rows; r++) for (let c = start; c < TAPE.die; c++) tapeCells[r * LC + c] = 1
+  for (let r = 0; r < TAPE.rows; r++) {
+    const off = r * LC
+    for (let c = start; c < TAPE.die; c++) { dst.cells[off + c] = 1; dst.bg[off + c] = .5 }
+  }
   out.forEach((p, j) => glyph(p.ch).forEach((bits, gy) => bits.forEach((on, gx) => {
     const c = lefts[j] + gx
-    if (on && c >= 0 && c < TAPE.die) tapeCells[(TAPE.glyphRow + gy) * LC + c] = 2
+    if (on && c >= 0 && c < TAPE.die) {
+      const idx = (TAPE.glyphRow + gy) * LC + c
+      dst.cells[idx] = 2; dst.bg[idx] = 0; dst.fg[idx] = 1
+    }
   })))
   return out.map(p => p.ch).join('').trim()
 }
-/** Lattice rows from the tape's top to the card's foot: what a lattice layer's v spans. */
-const LROWS = Math.floor((TILE.rows - TAPE.y) / K)
-const tapeAt = (u: number, v: number) => { const r = Math.round(v * (LROWS - 1)); return r < TAPE.rows ? tapeCells[r * LC + Math.round(u * (LC - 1))] : 0 }
-const tapeLayer = (text: string): Layer[] => [
-  { field: (u, v) => (tapeAt(u, v) === 1 ? .5 : 0), lattice: K, origin: [0, TAPE.y], tone: 'active' },
-  { field: Object.assign((u: number, v: number) => (tapeAt(u, v) === 2 ? 1 : 0), { text }), lattice: K, origin: [0, TAPE.y], tone: 'value' },
-]
+const tapeLayer = (dst: ReturnType<typeof makeTapeBuf>, text: string): Layer[] => {
+  const at = (u: number, v: number) => { const r = Math.round(v * (LROWS - 1)); return r < TAPE.rows ? dst.cells[r * LC + Math.round(u * (LC - 1))] : 0 }
+  const bgField: Field = (u, v) => (at(u, v) === 1 ? .5 : 0)
+  bgField.cells = { cols: LC, rows: LROWS, data: dst.bg }
+  bgField.bounds = [0, 0, TAPE.die - 1, TAPE.rows - 1]
+  const fgField: Field = Object.assign((u: number, v: number) => (at(u, v) === 2 ? 1 : 0), { text })
+  fgField.cells = { cols: LC, rows: LROWS, data: dst.fg }
+  fgField.bounds = [0, 0, TAPE.die - 1, TAPE.rows - 1]
+  return [
+    { field: bgField, lattice: K, origin: [0, TAPE.y], tone: 'active' },
+    { field: fgField, lattice: K, origin: [0, TAPE.y], tone: 'value' },
+  ]
+}
 
 /** The wheel's ticks, one per letter, turned so letter `pos` is at the top; the knurl round its rim turning with it. */
 function wheelSites(pos: number): { ticks: Pt[]; top: Pt; knurl: Pt[] } {
@@ -191,6 +203,21 @@ function reel(fed: number): Pt[] {
   return out
 }
 
+const HEAD_LAYER = layer(T.dots(rr(HEAD.x, HEAD.y, HEAD.w, HEAD.h, 5)(0, 3.3), 1.5), 'mid')
+const DIE_SITES: Pt[] = Array.from({ length: 10 }, (_, i): Pt => [HEAD.x - 1, TAPE.y - 3 + i * 4])
+const DIE_UP = layer(T.dots(DIE_SITES, 1.2), 'mid'), DIE_DOWN = layer(T.dots(DIE_SITES, 1.2), 'value')
+const REEL_HUB = layer(T.dots([[REEL.cx, REEL.cy]], 3), 'idle')
+const BODY_LAYER = layer(T.dots(rr(2, 56, 140, 86, 8)(0, 3.3), 1.5), 'mid')
+const POINTER_LAYER = layer(T.dots([[WHEEL.cx, WHEEL.cy - WHEEL.knurl - 4]], 2.2), 'idle')
+const WHEEL_OUTLINE = circle(WHEEL.cx, WHEEL.cy, WHEEL.knurl)
+const TRIG_OUTLINE = rr(TRIGGER.x, TRIGGER.y, TRIGGER.w, TRIGGER.h, 6)
+const TRIG_UP = layer(T.dots(rr(TRIGGER.x, TRIGGER.y, TRIGGER.w, TRIGGER.h, 6)(0, 3.3), 1.5), 'mid')
+const TRIG_DOWN = layer(T.dots(rr(TRIGGER.x, TRIGGER.y + 4, TRIGGER.w, TRIGGER.h - 4, 6)(0, 3.3), 1.5), 'idle')
+const gripLayer = (dy: number) => layer(T.dots(Array.from({ length: 7 }, (_, i): Pt[] => [[TRIGGER.x + 7, TRIGGER.y + dy + 12 + i * 8], [TRIGGER.x + TRIGGER.w - 7, TRIGGER.y + dy + 12 + i * 8]]).flat().filter(p => p[1] < TRIGGER.y + TRIGGER.h - 6), 1.4), 'faint')
+const GRIP_UP = gripLayer(0), GRIP_DOWN = gripLayer(4)
+const PUNCH_UP = layer(T.text('PUNCH', TRIGGER.x + TRIGGER.w / 2, 133, { align: 'center' }), 'value')
+const PUNCH_DOWN = layer(T.text('PUNCH', TRIGGER.x + TRIGGER.w / 2, 133, { align: 'center' }), 'mid')
+
 export function labelLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing, live = !pureDraw(ctx)
   if (live) input(ctx, still)
@@ -200,38 +227,43 @@ export function labelLayers(ctx: WidgetContext): Layer[] {
   else { tape = still ? [...S.tape, ...S.run] : S.tape; wheel = S.run.length && !still ? wheelOver(S.run, t, S.tape.length ? indexOf(S.tape[S.tape.length - 1].ch) : S.runFrom) : S.shown }
   // a pure draw of a word being punched shows the punches it has struck, which the next live frame moves to the tape
   if (S.own && !still && !live) tape = [...S.tape, ...S.run.filter(p => p.at <= t)]
-  const words = paintTape(tape, t)
+  const out = tape.filter(p => p.at <= t)
+  // how far each letter has stepped out: one letter for its own punch and each after it
+  const steps = out.map(p => ease((t - p.at - .06) / FEED))
+  let after = 0
+  const lefts: number[] = new Array(out.length)
+  for (let j = out.length - 1; j >= 0; j--) { after += steps[j]; lefts[j] = TAPE.die - GLYPH_ADVANCE + 1 - Math.round(after * GLYPH_ADVANCE) }
   // the trigger is in while a key or pointer holds it, and for a moment round each strike
   const s = ui(ctx, 'punch'), hit = tape.some(p => Math.abs(t - p.at) < SQUEEZE) || (S.own && S.run.some(p => Math.abs(t - p.at) < SQUEEZE))
-  const squeezed = s.pressed || (ctx.data.punch ?? 0) >= .5 || hit, dy = squeezed ? 4 : 0
-  const w = wheelSites(wheel), sw = ui(ctx, 'wheel'), clock = still ? 0 : ctx.t
-  const { x, y, w: tw, h: th } = TRIGGER
-  return [
-    ...tapeLayer(words),
-    // the head the tape comes out of, the die's mark across the tape
-    layer(T.dots(rr(HEAD.x, HEAD.y, HEAD.w, HEAD.h, 5)(0, 3.3), 1.5), 'mid'),
-    layer(T.dots(Array.from({ length: 10 }, (_, i): Pt => [HEAD.x - 1, TAPE.y - 3 + i * 4]), 1.2), squeezed ? 'value' : 'mid'),
-    // the tape's reel in the head, turning a little with each letter fed
-    layer(T.dots(reel(tape.filter(p => p.at <= t).length), 1.3), 'mid'),
-    layer(T.dots([[REEL.cx, REEL.cy]], 3), 'idle'),
-    // the body
-    layer(T.dots(rr(2, 56, 140, 86, 8)(0, 3.3), 1.5), 'mid'),
-    // the wheel: the knurl, a tick per letter, the one at the top under the pointer, the letter in the hub
-    layer(T.dots(w.knurl, 1.2), 'faint'),
-    layer(T.dots(w.ticks, 1.4), 'mid'),
-    layer(T.dots([w.top], 2.6), 'value'),
-    layer(T.dots([[WHEEL.cx, WHEEL.cy - WHEEL.knurl - 4]], 2.2), 'idle'),
-    layer(T.big(face(Math.round(wheel)), WHEEL.cx, WHEEL.cy - 10.5, { lattice: 3, align: 'center' }), 'value'),
-    // the letters either side of it on the wheel
-    layer(T.text(face(Math.round(wheel) - 1), WHEEL.cx - 19, WHEEL.cy - 3, { align: 'center' }), 'mid'),
-    layer(T.text(face(Math.round(wheel) + 1), WHEEL.cx + 19, WHEEL.cy - 3, { align: 'center' }), 'mid'),
-    ...(sw.focus ? [marching(circle(WHEEL.cx, WHEEL.cy, WHEEL.knurl), clock, 3)] : []),
-    // the trigger: a grip that squeezes in on a punch, PUNCH under it
-    layer(T.dots(rr(x, y + dy, tw, th - dy, 6)(0, 3.3), 1.5), squeezed ? 'idle' : 'mid'),
-    layer(T.dots(Array.from({ length: 7 }, (_, i): Pt[] => [[x + 7, y + dy + 12 + i * 8], [x + tw - 7, y + dy + 12 + i * 8]]).flat().filter(p => p[1] < y + th - 6), 1.4), 'faint'),
-    layer(T.text('PUNCH', x + tw / 2, 133, { align: 'center' }), squeezed ? 'mid' : 'value'),
-    ...(s.focus ? [marching(rr(x, y, tw, th, 6), clock, 3)] : []),
-  ]
+  const squeezed = s.pressed || (ctx.data.punch ?? 0) >= .5 || hit
+  const sw = ui(ctx, 'wheel'), clock = still ? 0 : ctx.t
+  const build = (dst: ReturnType<typeof makeTapeBuf>): Layer[] => {
+    const words = paintTape(dst, out, lefts)
+    const w = wheelSites(wheel)
+    return [
+      ...tapeLayer(dst, words),
+      HEAD_LAYER,
+      squeezed ? DIE_DOWN : DIE_UP,
+      layer(T.dots(reel(out.length), 1.3), 'mid'),
+      REEL_HUB,
+      BODY_LAYER,
+      layer(T.dots(w.knurl, 1.2), 'faint'),
+      layer(T.dots(w.ticks, 1.4), 'mid'),
+      layer(T.dots([w.top], 2.6), 'value'),
+      POINTER_LAYER,
+      layer(T.big(face(Math.round(wheel)), WHEEL.cx, WHEEL.cy - 10.5, { lattice: 3, align: 'center' }), 'value'),
+      layer(T.text(face(Math.round(wheel) - 1), WHEEL.cx - 19, WHEEL.cy - 3, { align: 'center' }), 'mid'),
+      layer(T.text(face(Math.round(wheel) + 1), WHEEL.cx + 19, WHEEL.cy - 3, { align: 'center' }), 'mid'),
+      ...(sw.focus ? [marching(WHEEL_OUTLINE, clock, 3)] : []),
+      squeezed ? TRIG_DOWN : TRIG_UP,
+      squeezed ? GRIP_DOWN : GRIP_UP,
+      squeezed ? PUNCH_DOWN : PUNCH_UP,
+      ...(s.focus ? [marching(TRIG_OUTLINE, clock, 3)] : []),
+    ]
+  }
+  if (!live) return build(pureTape)
+  const key = `${out.map((p, j) => `${p.ch}${lefts[j]}`).join(',')}|${wheel}|${squeezed ? 1 : 0}|${sw.focus ? `w${clock}` : ''}${s.focus ? `p${clock}` : ''}`
+  return liveMemo(key, () => build(liveTape))
 }
 
 export const deskLabel: WidgetPreset = {
@@ -240,5 +272,6 @@ export const deskLabel: WidgetPreset = {
   defaults: { wheel: 0, punch: 0, word: 0 },
   controls: labelControls,
   typing: { key: 'word', label: 'Punch a label', placeholder: 'Type a word', max: 12 },
+  localState: () => S.own,
   layers: labelLayers,
 }

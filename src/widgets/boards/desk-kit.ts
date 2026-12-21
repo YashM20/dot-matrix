@@ -9,6 +9,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
+import { TONE } from '../../engine/buffer/dotBuffer'
 import { GLYPH_ADVANCE, glyph } from '../../engine/fields/bitmapFont'
 import { pick } from '../../engine/interaction/controls'
 import { TILE, type WidgetContext } from '../types'
@@ -18,15 +19,18 @@ export const COLS = TILE.cols, ROWS = TILE.rows
 export const Tn = { None: 0, Faint: 1, Mid: 2, Value: 3, Active: 4, Idle: 5 } as const
 export type Tn = typeof Tn[keyof typeof Tn]
 const TONES: Tone[] = ['faint', 'faint', 'mid', 'value', 'active', 'idle']
+const TN_IDX = [-1, TONE.faint, TONE.mid, TONE.value, TONE.active, TONE.idle]
 
 /** A 144 × 144 raster of dot values and tones, drawn as one cell layer. */
 export class Cells {
   readonly v = new Float32Array(COLS * ROWS)
   readonly tn = new Uint8Array(COLS * ROWS)
-  clear() { this.v.fill(0); this.tn.fill(Tn.None) }
+  readonly tnIdx = new Int8Array(COLS * ROWS).fill(-1)
+  clear() { this.v.fill(0); this.tn.fill(Tn.None); this.tnIdx.fill(-1) }
   set(x: number, y: number, v: number, tn: Tn) {
     if (x < 0 || x >= COLS || y < 0 || y >= ROWS) return
-    this.v[y * COLS + x] = v; this.tn[y * COLS + x] = tn
+    const i = y * COLS + x
+    this.v[i] = v; this.tn[i] = tn; this.tnIdx[i] = TN_IDX[tn]
   }
   /** A 5 × 7 line, top-left at (x, y), only rows inside [top, bottom]; the first `n` glyphs (all by default). */
   text(s: string, x: number, y: number, tn: Tn, top = 0, bottom = ROWS - 1, n = Infinity) {
@@ -38,6 +42,7 @@ export class Cells {
   layer(text: string): Layer {
     const at = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + Math.round(u * (COLS - 1))
     const field: Field = Object.assign((u: number, v: number) => this.v[at(u, v)], { text })
+    field.cells = { cols: COLS, rows: ROWS, data: this.v, tones: this.tnIdx }
     return { field, toneOf: (_v, u, v) => TONES[this.tn[at(u, v)]] }
   }
 }

@@ -346,6 +346,8 @@ export const groups: Group[] = [
   { name: 'group-order', ms: 45000, run: async a => (await import('./group-order')).groupOrderChecks(a) },
   // the shell's first render, round 2: glyph paths, bar parts a screen hides held back, no forced layout in ALL, a category page or the canvas scale (#794)
   { name: 'shell-render', run: async a => (await import('./shell-render')).shellRenderChecks(a) },
+  // live frame cost and canvas-path first frames (#794): worker repeat-skip, DESK tools in worker, printer dirty region, open form paths, sliced band fills
+  { name: 'live-frames', ms: 4000, run: async a => (await import('./live-frames')).liveFrameChecks(a) },
   // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, also with a live draw
   // between slices; the largest slice is timed (#794)
   { name: 'follow-facts', timing: true, ms: 12000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
