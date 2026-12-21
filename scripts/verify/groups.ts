@@ -338,6 +338,10 @@ export const groups: Group[] = [
   { name: 'gpu-compile', ms: 1500, run: async a => (await import('./gpu-compile')).gpuCompileChecks(a) },
   // static entrance worker path, reveal buffer cache, deferred first draws and live p=0 skip (#794)
   { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
+  // the board page shell's first commit: no layout read or state update in its layout effects, DotName's wrap before the paint (#794)
+  { name: 'shell-layout', run: async a => (await import('./shell-layout')).shellLayoutChecks(a) },
+  // entry module evaluation: no forced style recalc, lazy tables/stores, deferred mount and preload (#794)
+  { name: 'entry-eval', ms: 1500, run: async a => (await import('./entry-eval')).entryEvalChecks(a) },
   // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, no one-task sample (#794)
   { name: 'follow-facts', ms: 8000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
   // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)

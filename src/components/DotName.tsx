@@ -6,6 +6,7 @@
  * canvas is decoration (`aria-hidden`): the heading around it carries the name as text.
  */
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { DotCanvas } from './DotCanvas'
 import type { DotStyle, GridConfig } from '../engine/types'
 import { textAt, textSize } from '../engine/layout'
@@ -29,18 +30,35 @@ export function BoardTitle({ title, id }: { title: string; id?: string }) {
 
 export function DotName({ text, pitch = 3, className = '' }: { text: string; pitch?: number; className?: string }) {
   const box = useRef<HTMLSpanElement>(null)
-  const [width, setWidth] = useState(0)
+  // first guess: the window's width, which needs no layout. The box is never wider, so a name that wraps there wraps
+  // in the box too, and the first commit already has its lines; the box's own width follows from its observer
+  const [width, setWidth] = useState(() => typeof window === 'undefined' ? 0 : window.innerWidth)
+  const upper = text.toUpperCase()
+  // the wrap as a string, so a width that keeps the same lines keeps the same layers (no new sample)
+  const wrapped = nameLines(upper, width, pitch).join('\n')
+  const shown = useRef({ upper, pitch, wrapped })
+  useLayoutEffect(() => { shown.current = { upper, pitch, wrapped } })
+  // The box is read in its ResizeObserver's callback only (#794). That runs after the browser's own layout and before
+  // the paint, so the read forces no layout: in a layout effect it forced the page's first layout inside React's commit,
+  // and its state update pulled the commit's passive effects into the same task. When the width moves the wrap, the
+  // new lines render at once (`flushSync`), so a long name never paints on one line first. The box stops being watched
+  // for that render (the name's new height changes it, which would be a ResizeObserver loop) and again from the next frame.
   useLayoutEffect(() => {
     const el = box.current?.parentElement
-    if (!el) return
-    const measure = () => setWidth(el.clientWidth)
-    const ro = new ResizeObserver(measure)
-    ro.observe(el); measure()
-    return () => ro.disconnect()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth, now = shown.current
+      if (nameLines(now.upper, w, now.pitch).join('\n') === now.wrapped) return setWidth(w)
+      ro.unobserve(el)
+      flushSync(() => setWidth(w))
+      frame = requestAnimationFrame(() => ro.observe(el))
+    })
+    ro.observe(el)
+    return () => { ro.disconnect(); cancelAnimationFrame(frame) }
   }, [])
   const theme = useThemeTokens()
-  const upper = text.toUpperCase()
-  const lines = useMemo(() => nameLines(upper, width, pitch), [upper, width, pitch])
+  const lines = useMemo(() => wrapped.split('\n'), [wrapped])
   const cols = Math.max(...lines.map(l => Math.ceil(textSize(l)[0]))) + 1
   const grid = useMemo<GridConfig>(() => ({ cols, rows: lines.length * LINE - 1, pitch }), [cols, lines.length, pitch])
   const layers = useMemo(() => { const l = lines.map((s, i) => layer(textAt(grid, s, 0, 1 + i * LINE), 'value')); return () => l }, [grid, lines])

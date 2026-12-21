@@ -22,12 +22,13 @@ export function bayerTable(k = 3): Float32Array {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) out[y * n + x] = (m[y][x] + .5) / (n * n)
   return out
 }
-const B8 = bayerTable(3)
+let b8: Float32Array | undefined
+const getB8 = () => (b8 ??= bayerTable(3))
 const frac = (x: number) => x - Math.floor(x)
 
 export const masks = {
   /** Classic 8×8 ordered dither — the "digital" dissolve. */
-  bayer: ((c, r) => B8[(r & 7) * 8 + (c & 7)]) as Mask,
+  bayer: ((c, r) => getB8()[(r & 7) * 8 + (c & 7)]) as Mask,
   /** Interleaved gradient noise (Jimenez 2014): cheap, low-discrepancy, less grid-like than Bayer. */
   ign: ((c, r) => frac(52.9829189 * frac(0.06711056 * c + 0.00583715 * r))) as Mask,
   /** Hash noise: no structure at all (sparkly). */
