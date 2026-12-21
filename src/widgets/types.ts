@@ -122,9 +122,10 @@ export interface WidgetPreset {
    * work in small tasks and calls `done` when ready (returning a cancel callback), or `undefined` when already warm.
    * Pure with respect to `layers()` output: skipping it draws the exact same frame synchronously. `at`, on a live card,
    * reads the board time its first live frame would draw at if it drew now (the shared clock, which moves while the card
-   * warms): a run that hangs on t warms up to it, so that frame steps nothing (#794). Absent: the card's still, t 0.
+   * warms): a run that hangs on t warms up to it, so that frame steps nothing (#794). Absent: the card's still, t 0. The
+   * host may start the runner with `ahead` (a card alone on its page): its slices then go before other queued work.
    */
-  prepare?: (data: Record<string, number>, reducedMotion: boolean, at?: () => number) => ((done: () => void) => () => void) | undefined
+  prepare?: (data: Record<string, number>, reducedMotion: boolean, at?: () => number) => ((done: () => void, ahead?: boolean) => () => void) | undefined
   layers(ctx: WidgetContext): Layer[]
 }
 export interface NarrowForm { below: number; grid: GridConfig; controls?: Control[]; layers(ctx: WidgetContext): Layer[] }

@@ -158,6 +158,22 @@ export async function boardLoadChecks(assert: Assert) {
     }
     assert('board-load: PHYSICS and HEAL warm up to the clock\'s time, so a first live draw at 5 s steps nothing', !bad.length, bad.join('; ') || said.join(', '))
   }
+  // a card alone on its page starts its runner `ahead`: each slice waits on a `scheduler.yield()` continuation, which
+  // goes before the page's other queued work (React's render passes for the rest of the card page went between FLAG's
+  // slices); a grid card's runner keeps plain tasks (#794)
+  {
+    const { runWarm } = await import('../../src/widgets/slices')
+    // plain slices post on a MessageChannel, whose port would keep Node running: hide it, so they fall back to a timer
+    const g = globalThis as { scheduler?: unknown; MessageChannel?: unknown }, had = g.scheduler, mc = g.MessageChannel
+    let yields = 0
+    g.scheduler = { yield: () => { yields++; return Promise.resolve() } }
+    g.MessageChannel = undefined
+    try {
+      const run = (ahead: boolean) => new Promise<number>(res => { let n = 0; const from = yields; runWarm(() => ++n < 3)(() => res(yields - from), ahead) })
+      const ahead = await run(true), plain = await run(false)
+      assert('board-load: a lone card\'s warm-up slices go ahead of queued work (scheduler.yield), a grid card\'s don\'t', ahead === 3 && plain === 0, `ahead ${ahead} yields, plain ${plain}`)
+    } finally { g.scheduler = had; g.MessageChannel = mc }
+  }
   // WORLD TREE: loading tree-grow bakes nothing past the crown; the card's prepare bakes the rest in slices
   {
     const grow = await fresh<typeof import('../../src/widgets/boards/tree-grow')>('tree-grow')

@@ -1,0 +1,2 @@
+visitor: PHYSICS and HEAL cards no longer hold a phone for a moment when they first show after the page has been running a while, and board cards with a warm-up show sooner.
+engineering: Warm-ups take the clock time the first live frame will draw at (`prepare`'s `at`, chased while the clock moves), and grid cards warm in their own near-screen queue (`warmUps`) before they ask for a draw turn; pinned by scripts/verify/board-load.ts (#794).

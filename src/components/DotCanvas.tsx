@@ -99,7 +99,7 @@ export interface DotCanvasProps {
    */
   playing?: () => boolean
   /** Optional chunked warm-up before first draw (`WidgetPreset.prepare`, #778); `at` reads the first live frame's t (#794). */
-  prepare?: (data: Record<string, number>, reducedMotion: boolean, at?: () => number) => ((done: () => void) => () => void) | undefined
+  prepare?: (data: Record<string, number>, reducedMotion: boolean, at?: () => number) => ((done: () => void, ahead?: boolean) => () => void) | undefined
   /** True once a card has live local state mutated by input: stays on the main thread (#781). */
   localState?: () => boolean
   /** Called once the card has drawn (`text` set on live frames so `DotWidget` skips a second `layers()` pass). */
@@ -165,8 +165,9 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const bump = () => setRev(n => n + 1)
   const prep = prepare && warmGo ? prepare(raw, reducedMotion, warmAt(motion, fps)) : undefined
   // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
-  // by presence only: each render makes a new runner, and that must not restart the one already running
-  useEffect(() => prep?.(bump), prepareDeps(prepare, warmGo, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
+  // by presence only: each render makes a new runner, and that must not restart the one already running. A card alone on
+  // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
+  useEffect(() => prep?.(bump, !gated), prepareDeps(prepare, warmGo, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
   const warming = !!prepare && (!warmGo || !!prep)
   useEffect(() => { if (!warming && warmedRef.current) { warmUps().done(warmedRef.current); warmedRef.current = null } }, [warming])
   // the draw turn, asked once the card is warm (a re-warm after it, on new data, doesn't ask again)

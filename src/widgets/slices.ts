@@ -22,14 +22,30 @@ export function postTask(fn: () => void): void {
  */
 export const WARM_SLACK = 2
 
-export type WarmRunner = ((done: () => void) => () => void) & { step: () => boolean }
+type Sched = { yield?: () => Promise<void>; postTask?: (fn: () => void, o: { priority: 'user-blocking' }) => Promise<unknown> }
+/**
+ * Like `postTask`, but ahead of the page's other queued work where the browser can: a `scheduler.yield()` continuation,
+ * else a user-blocking `scheduler.postTask`, else `postTask`. Input and rendering still go first. A card alone on its page
+ * warms up this way (#794): on a card page, React's render passes for the rest of the page went between its slices, so
+ * the card showed after them.
+ */
+export function postAhead(fn: () => void): void {
+  const s = (globalThis as { scheduler?: Sched }).scheduler
+  if (s?.yield) void s.yield().then(fn)
+  else if (s?.postTask) void s.postTask(fn, { priority: 'user-blocking' })
+  else postTask(fn)
+}
+
+/** A warm-up's runner: `run(done, ahead)` starts it (`ahead`: its slices go before other queued work, `postAhead`). */
+export type WarmRunner = ((done: () => void, ahead?: boolean) => () => void) & { step: () => boolean }
 
 /** Wrap a bounded slice stepper into a cancellable macrotask runner for `WidgetPreset.prepare`. */
 export function runWarm(step: () => boolean): WarmRunner {
-  const run = ((done: () => void) => {
+  const run = ((done: () => void, ahead = false) => {
+    const post = ahead ? postAhead : postTask
     let on = true
-    const next = () => { if (on) { if (step()) postTask(next); else done() } }
-    postTask(next)
+    const next = () => { if (on) { if (step()) post(next); else done() } }
+    post(next)
     return () => { on = false }
   }) as WarmRunner
   run.step = step
