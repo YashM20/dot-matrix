@@ -5,8 +5,8 @@
  * And three reads in the views' commits forced the page's layout. This pins each fix:
  *
  * - The bars' 5×5 glyphs are two paths each (lit and dim), not 25 circles: same dots, about 125 fewer first nodes.
- * - The bar parts this screen hides (`display: none`) stay out of the first commit and come in after it, in a
- *   transition. The check reads which parts bars.tsx holds back on a phone and on a desktop, and that the CSS hides
+ * - The bar parts this screen hides (`display: none`) stay out of the first commit and come in after the next paint,
+ *   in a transition. The check reads which parts bars.tsx holds back on a phone and on a desktop, and that the CSS hides
  *   each one there, so a part that shows is never held back.
  * - ALL's grid reads its columns in its ResizeObserver's callback only (it forced a 31 ms layout in its commit).
  * - The first column guess of ALL and of a category page is a media query: `innerWidth` forced a 37 ms layout in a
@@ -133,8 +133,8 @@ export function shellRenderChecks(assert: Assert) {
   for (const p of [...onDesk, 'tabbar']) {
     assert(`shell: .${p}, held back on a desktop, is display: none outside the phone layout (#794)`, hides(baseRules, p))
   }
-  assert('shell: the held-back parts come in from the first commit\'s effect, in a transition, and every later bar renders whole',
-    /useEffect\(\(\) => \{ if \(!all\) startTransition\(\(\) => \{ whole = true; setAll\(true\) \}\) \}, \[all\]\)/.test(bars)
+  assert('shell: the held-back parts come in after the next paint (a task queued from rAF), in a transition, and every later bar renders whole',
+    /const f = requestAnimationFrame\(\(\) => \{ t = window\.setTimeout\(\(\) => startTransition\(\(\) => \{ whole = true; setAll\(true\) \}\)\) \}\)\s*return \(\) => \{ cancelAnimationFrame\(f\); clearTimeout\(t\) \}/.test(bars)
     && /const \[all, setAll\] = useState\(whole\)/.test(bars) && /matchMedia\(PHONE_BARS\)\.matches \? 'phone' : 'desktop'/.test(bars)
     && /const later = useBarsLater\(\), phone = later === 'phone', desk = later === 'desktop'/.test(bars))
 

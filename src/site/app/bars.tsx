@@ -24,13 +24,20 @@ let whole = false
 /**
  * Which bar parts to leave out of this render, those this screen hides: 'phone', 'desktop', or none (#794). The page's
  * first commit is its longest task on a cold load, and React makes every node in it, seen or not. So the first commit
- * leaves out what this screen hides, and the rest comes in from the commit's effects, in a transition React splits
- * into short tasks. Hidden parts take no room, so nothing moves; from then on every bar renders whole.
+ * leaves out what this screen hides, and the rest comes in after the next paint (a task queued from a rAF callback
+ * runs after that frame's paint), in a transition React splits into short tasks. Right after the commit, it held back
+ * a fast phone's first paint by 10 to 25 ms. Hidden parts take no room, so nothing moves; from then on every bar
+ * renders whole.
  */
 function useBarsLater(): 'phone' | 'desktop' | null {
   'use no memo'
   const [all, setAll] = useState(whole)
-  useEffect(() => { if (!all) startTransition(() => { whole = true; setAll(true) }) }, [all])
+  useEffect(() => {
+    if (all) return
+    let t = 0
+    const f = requestAnimationFrame(() => { t = window.setTimeout(() => startTransition(() => { whole = true; setAll(true) })) })
+    return () => { cancelAnimationFrame(f); clearTimeout(t) }
+  }, [all])
   return all || typeof matchMedia === 'undefined' ? null : matchMedia(PHONE_BARS).matches ? 'phone' : 'desktop'
 }
 /** The views on offer: MAKE only while its flag is on. */
