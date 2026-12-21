@@ -28,6 +28,7 @@
  *           search; how long each input waits for the main thread (perf-compare/input.ts)
  *   load-a, load-b  (h) FCP, LCP, TBT and CLS for /, /components/ (a) and /widget/timer/, /widget/pond-murmur/ (b),
  *           from the browser's performance timeline (TBT from FCP until the page is settled)
+ *   load-d  (h) load-a's desktop first visit for each of $PERF_LOAD_ROUTES, plus the longest task
  *   load-c  (h2) the same for each of $PERF_LOAD_ROUTES (perf-ab.yml's `load_routes`), at Lighthouse's phone size, plus a
  *           card page's `card_px_ms`: navigation start to the first draw call on its card's canvas (#794)
  *           (412 × 823 at 1.75×, touch), plus the longest task (#707)
@@ -64,7 +65,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
 let SIDE = 'base'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'load-d', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -419,6 +420,7 @@ async function pageLoad(rate: number, path: string) {
     report.add(`load${path}`, 'tbt_ms', rate, r.fcp === null ? null : blocking(tasksIn(r.lt, r.fcp, r.now)))
     report.add(`load${path}`, 'cls', rate, cls(r.ls), 'score')
     report.add(`load${path}`, 'long_tasks', rate, tasksIn(r.lt, 0, r.now).length, 'count')
+    report.add(`load${path}`, 'longest_task_ms', rate, Math.max(0, ...tasksIn(r.lt, 0, r.now).map(([, d]) => d)))
     report.add(`load${path}`, 'js_gz', rate, jsKB(scripts, from).gz, 'kB')
     errorsOf(p)
   } finally { await p.close() }
@@ -656,6 +658,7 @@ const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>>
   input: rate => input({ phone, base: () => BASE, side: () => SIDE, report: () => report, settle, errorsOf }, rate),
   'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap, 'all-every': allEvery,
   'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
+  'load-d': async rate => { for (const r of LOAD_ROUTES) await pageLoad(rate, r) },
   'card-open': rate => cardOpen(cardCtx, rate, true),
   'card-open-d': rate => cardOpen(cardCtx, rate, false),
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },

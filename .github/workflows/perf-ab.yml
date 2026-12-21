@@ -23,7 +23,7 @@ on:
         description: 'Ref measured against it (branch, tag or sha)'
         required: true
       slices:
-        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, card-idle, card-tap, plate-tap, all-every, card-open, card-open-d'
+        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, load-d, card-idle, card-tap, plate-tap, all-every, card-open, card-open-d'
         default: 'menus,menus-all,menus-card,open,back,scroll,blog,frames,load-a,load-b'
       runs:
         description: 'Runs a side (1 to 15); each run measures base and head at 1x and 4x CPU'
@@ -35,7 +35,7 @@ on:
         description: 'Comma list of post slugs the blog slice opens (each on /blog/<slug>/)'
         default: 'living-matter'
       load_routes:
-        description: 'Comma list of paths the load-c slice opens at phone size'
+        description: 'Comma list of paths the load-c slice opens at phone size (load-d at desktop size)'
         default: '/widget/mirror-camera/,/widget/pond-maple/'
       input_routes:
         description: 'Comma list of category paths the input slice taps while they load'
@@ -82,7 +82,7 @@ jobs:
           HEAD: ${{ inputs.head }}
         run: |
           [ -n "$BASE" ] && [ -n "$HEAD" ] || { echo "::error::base and head must both name a ref"; exit 1; }
-          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d "
+          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c load-d card-idle card-tap plate-tap all-every card-open card-open-d "
           picked=()
           IFS=',' read -ra asked <<< "$SLICES"
           for s in "${asked[@]}"; do
