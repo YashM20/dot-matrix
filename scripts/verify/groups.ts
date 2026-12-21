@@ -338,4 +338,6 @@ export const groups: Group[] = [
   { name: 'gpu-compile', ms: 1500, run: async a => (await import('./gpu-compile')).gpuCompileChecks(a) },
   // static entrance worker path, reveal buffer cache, deferred first draws and live p=0 skip (#794)
   { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
+  // groups in one process (#857): glyphs and arcade first, then card-meta, game-worker and transport see no state they left
+  { name: 'group-order', ms: 45000, run: async a => (await import('./group-order')).groupOrderChecks(a) },
 ]

@@ -6,8 +6,10 @@
  * - Frames 0 to 23: a tap at the centre (frames 1 to 3) and a press held over the first break (frames 8 to 13), on
  *   whatever control the page's `pick()` finds under them.
  * - Then one episode of 6 frames per held key and per control: a tap on the control's centre (frames 0 and 1), then a
- *   press held over a break (down on 2, the break after 3, up on 5). Drag controls (slider, knob, crank, xy and touch
- *   surfaces) move a few cells while held. A key is 1 from frame 2 to 4 and 0 after, as `useHeldKeys` sends it.
+ *   press held over a break (down on 2, the break after 4, up on 5). Drag controls (slider, knob, crank, xy and touch
+ *   surfaces) move a few cells while held. A key is 1 from frame 2 to 4 and 0 after, as `useHeldKeys` sends it, with
+ *   the break after 4. Each break comes on the last held frame, so the next live frame lets go: a press still held
+ *   after the break would write over any state a pure frame moved, and hide it (#857).
  * Control values change by the engine's own rules (`beginDrag`, `dragValue`, `releaseValue`), as the host applies them.
  */
 import type { Control, Pointer } from '../../src/engine/context'
@@ -67,7 +69,7 @@ export function inputScript(p: WidgetPreset): Step[] {
   if (keyed.length) for (const k of keyed) data[k] = 0
   for (const key of keyed) for (let j = 0; j < 6; j++) {
     data[key] = j >= 2 && j <= 4 ? 1 : 0
-    push({ pointers: [], data, ...(j === 3 && { brk: 'light' as const }) })
+    push({ pointers: [], data, ...(j === 4 && { brk: 'light' as const }) })
   }
 
   // controls: a tap on the centre, then a press held over a break; drag controls move while held
@@ -85,7 +87,7 @@ export function inputScript(p: WidgetPreset): Step[] {
     for (let j = 0; j < 3; j++) {
       const x = cx + j * move, y = cy - j * move * .7, v = j ? [move / DT, -move * .7 / DT] : [0, 0]
       data = { ...data, ...dragValue(c, start, { x, y }) }
-      push({ pointers: [ptr(hold, x, y, tHold, steps.length, 'down', v)], data, pressed: c.key, hover: c.key, ...(j === 1 && { brk: 'light' as const }) })
+      push({ pointers: [ptr(hold, x, y, tHold, steps.length, 'down', v)], data, pressed: c.key, hover: c.key, ...(j === 2 && { brk: 'light' as const }) })
     }
     data = { ...data, ...releaseValue(c) }
     push({ pointers: [ptr(hold, cx + 2 * move, cy - 1.4 * move, tHold, steps.length, 'up')], data })

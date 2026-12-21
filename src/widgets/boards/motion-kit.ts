@@ -10,7 +10,7 @@
  * grammar), so these cards read as the same kit set in motion.
  */
 import type { Layer, Tone } from '../../engine/types'
-import { TAU, TILE, dim, layer, layoutFor, tileCircleStyle, type LatticeField, type WidgetContext, type WidgetPreset } from '../types'
+import { TAU, TILE, dim, layer, layoutFor, pureDraw, tileCircleStyle, type LatticeField, type WidgetContext, type WidgetPreset } from '../types'
 import { OUTLINE, PRESS, marching, rr, rrect, ui } from './components-kit'
 import { railFooter } from '../captions'
 import { polar } from '../dials'
@@ -59,10 +59,13 @@ const starts = new Map<string, number>()
 /**
  * Seconds since the card's loop last started: the last press on the card (the button held, or a pointer's
  * press time), else the board clock's 0. A clock that went back past the press (a fresh board) reads from 0.
+ * A pure draw (#565: describe(), an export, X-ray) reads the start as it stands: a held press there restarts nothing,
+ * or the loop would jump to the X-ray's time once the press lets go (#857).
  */
 export function loopAge(ctx: WidgetContext, id: string): number {
   const t = ctx.t
   let s = starts.get(id) ?? 0
+  if (pureDraw(ctx)) return t >= s ? t - s : Math.max(0, t)
   if (ctx.pressed === REPLAY || (ctx.data[REPLAY] ?? 0) >= .5) s = t
   for (const p of ctx.pointers ?? []) if (p.tDown > s && p.tDown <= t + .25) s = p.tDown
   if (s !== (starts.get(id) ?? 0)) starts.set(id, s)

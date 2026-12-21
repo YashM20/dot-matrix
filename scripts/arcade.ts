@@ -19,6 +19,7 @@ import { POISE_LIMIT, poise, settlePan } from '../src/game/mini/poise'
 import { autoplay, replay, stateHash, type MiniGame, type MiniState } from '../src/game/mini/types'
 import { arcadeBoard } from '../src/widgets/boards/arcade'
 import { hoplineSession } from '../src/widgets/boards/arcade-hopline'
+import { forgetBests } from '../src/widgets/boards/arcade-kit'
 import { knockSession } from '../src/widgets/boards/arcade-knock'
 import { poiseSession } from '../src/widgets/boards/arcade-poise'
 import { withChrome, type WidgetContext, type WidgetPreset } from '../src/widgets/types'
@@ -153,6 +154,9 @@ export function arcadeChecks(assert: Assert): void {
     assert('arcade: POISE reads the wrapping stepper by direction', wrap.side === -1 && wrapLeft.side === -1 && wrapLeft.turns === 4)
     poiseSession.reset()
     hoplineSession.reset()
+    // the games above ended and kept their bests in memory (Node has no localStorage): a best keeps a card off the
+    // sampling worker, so the next group in this process (game-worker) would see it (#857)
+    forgetBests()
   }
 
   // ── the cards ──
