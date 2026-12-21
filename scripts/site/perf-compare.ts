@@ -46,7 +46,7 @@
  *   pnpm exec tsx scripts/site/perf-compare.ts --ab <base dist> <head dist> --only menus [--runs 9]
  * Output: .snapshots/perf-compare/ab-<slice>.json and .md. Sides are named by $PC_BASE_REF/_SHA and $PC_HEAD_REF/_SHA.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { sideOf, writeAb, type Side } from './perf-compare/ab'
@@ -424,6 +424,25 @@ async function pageLoad(rate: number, path: string) {
 
 /** The routes the load-c slice opens (`PERF_LOAD_ROUTES`, a comma list of paths; perf-ab.yml's `load_routes`). */
 const LOAD_ROUTES = (process.env.PERF_LOAD_ROUTES || '/widget/mirror-camera/,/widget/pond-maple/').split(',').map(s => s.trim()).filter(s => /^\/[a-z0-9/-]*$/.test(s))
+let SIDE = 'base'
+/** `PERF_TRACE_RUNS` > 0: a Chrome trace of each load-c page in the first that many runs at 4x, saved as
+ * .snapshots/perf-compare/trace-<side>-<route>-<run>.json (#794). Traces slow the page: don't report their numbers. */
+const TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 0
+const CATS = ['-*', 'devtools.timeline', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
+  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler']
+async function traceEnd(p: Page, file: string) {
+  const done = new Promise<string>(res => p.on('Tracing.tracingComplete', e => res(String(e.stream))))
+  await p.cdp('Tracing.end')
+  const stream = await done, parts: string[] = []
+  for (;;) {
+    const r = (await p.cdp('IO.read', { handle: stream, size: 4 << 20 }, 60_000)).result
+    parts.push(r.base64Encoded ? Buffer.from(r.data, 'base64').toString('utf8') : r.data)
+    if (r.eof) break
+  }
+  await p.cdp('IO.close', { handle: stream })
+  mkdirSync('.snapshots/perf-compare', { recursive: true })
+  writeFileSync(`.snapshots/perf-compare/${file}.json`, parts.join(''))
+}
 /** Board cards whose first draw load-c times on a board page (`PERF_PX_CARDS`, a comma list of card ids; #794). */
 const PX_CARDS = (process.env.PERF_PX_CARDS || 'phys-splash,phys-ink,phys-flag,phys-pit,heal-mirror,heal-xray,tree-timelines,tree-canopy').split(',').map(s => s.trim())
 /** A first-visit page at Lighthouse's phone size (412 × 823 at 1.75×, touch) at `rate`, with the script fetch log (#707). */
@@ -445,6 +464,8 @@ async function mobileLoad(rate: number, path: string) {
   const { p, scripts } = await mobile(rate)
   try {
     await p.cdp('Performance.enable')
+    const traced = rate > 1 && report.pair < TRACE_RUNS
+    if (traced) await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
     const m0 = await counters(p), from = performance.now()
     await p.cdp('Page.navigate', { url: BASE + path.replace(/^\//, '') })
     await p.waitFor(`document.readyState === 'complete' && __pc.fcp !== null`, 30_000 * rate)
@@ -454,6 +475,7 @@ async function mobileLoad(rate: number, path: string) {
     // can't be the LCP element, so this is when a card page's card shows (#794); null on a page without a card stage
     const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number; px: number | null }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now(), px: (() => { const c = [...document.querySelectorAll('.wp-stage canvas')].map(c => c.__pcAt).filter(t => t !== undefined); return c.length ? Math.min(...c) : null })() })`)
     const all = tasksIn(r.lt, 0, r.now), sc = `load-m${path}`
+    if (traced) await traceEnd(p, `trace-${SIDE}-${path.replace(/^\/|\/$/g, '').replace(/\//g, '.')}-${report.pair}`)
     report.add(sc, 'fcp_ms', rate, r.fcp)
     report.add(sc, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
     report.add(sc, 'tbt_ms', rate, r.fcp === null ? null : blocking(tasksIn(r.lt, r.fcp, r.now)))
@@ -646,7 +668,7 @@ const servers = AB ? await Promise.all(AB.map((dir, k) => serveDist(4318 + k, di
 const sides: (Side & { url: string })[] = AB
   ? AB.map((dir, k) => ({ ...sideOf(k ? 'head' : 'base', dir, new Report(only.join('+'), RUNS, RATES)), url: servers[k].url }))
   : [{ name: 'base', ref: '', sha: '', dir: 'dist', report, url: BASE }]
-const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; report = s.report }
+const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; report = s.report; SIDE = s.name }
 const order = (i: number) => (i % 2 ? [...sides].reverse() : sides)
 const BLOCKS = Math.min(3, RUNS)
 /** The cards the frames slice times (`PERF_FRAME_CARDS`, a comma list of ids; perf-ab.yml's `frame_cards` input). */
