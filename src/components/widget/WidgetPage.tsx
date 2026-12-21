@@ -114,8 +114,10 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
     }, () => { if (live) setResult({ slug: w.slug, state: { status: 'failed' } }) }) // the chunk didn't load (after the loader's retries)
     return () => { live = false }
   }, [w, sync])
-  // the built page's static rail paints its words before this page draws over it (./railHold.ts, #764)
-  const [held, setHeld] = useState(railShowing)
+  // the built page's static rail paints its words before this page draws over it (./railHold.ts, #764). Whether it
+  // showed at the start: while it does, a cold load draws its card before its panel (#794)
+  const [copied] = useState(railShowing)
+  const [held, setHeld] = useState(copied)
   useEffect(() => {
     if (!held) return
     let live = true
@@ -139,19 +141,22 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
       ? <div className="wp-missing"><LoadFailed what="This card" /></div>
       : <div className="wp-missing"><h1>No widget “{route.key}”</h1><p>It may have been renamed or removed. Every card is on one of the boards.</p></div>}
   </section>
-  return <Loaded key={state.w.slug} {...state} onOpen={onOpen} onBoard={onBoard} onBack={onBack} onHome={onHome} onCategory={onCategory} />
+  return <Loaded key={state.w.slug} {...state} copied={copied} onOpen={onOpen} onBoard={onBoard} onBack={onBack} onHome={onHome} onCategory={onCategory} />
 }
 
 /**
- * A cold load draws its card before its panel (#794, ./CardRail.tsx): the page this document was built for, the first
- * time it draws. An in-app open (a board, ALL, PREV / NEXT) draws both in one commit, so the panel never blinks.
+ * A cold load on a phone draws its card before its panel (#794, ./CardRail.tsx): the page this document was built for,
+ * the first time it draws, while the built page's static rail shows (`copied`). That copy has painted the panel's words
+ * already, so the panel can come later and the largest paint stays the copy's. A desktop has no copy: there the panel's
+ * text is the largest paint, and drawing it later cost LCP on desktop (A/B on #846), so it draws in one commit with the
+ * card, as does an in-app open (a board, ALL, PREV / NEXT), where the panel would blink.
  */
 let firstDraw = true
-const coldLoad = (slug: string) => firstDraw && document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.slug === slug
+const coldLoad = (slug: string, copied: boolean) => firstDraw && copied && document.querySelector<HTMLMetaElement>('meta[name="dot480:widget"]')?.dataset.slug === slug
 
-function Loaded({ w, preset, items, meta: built, sources, follows, onOpen, onBoard, onBack, onHome, onCategory }: Loaded & Omit<WidgetPageProps, 'route'>) {
-  // the panel: at once, or on a cold load in a transition after the commit that draws the card
-  const [railIn, setRailIn] = useState(() => !coldLoad(w.slug))
+function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpen, onBoard, onBack, onHome, onCategory }: Loaded & { copied: boolean } & Omit<WidgetPageProps, 'route'>) {
+  // the panel: at once, or on a phone's cold load in a transition after the commit that draws the card
+  const [railIn, setRailIn] = useState(() => !coldLoad(w.slug, copied))
   useEffect(() => {
     firstDraw = false
     if (!railIn) startTransition(() => setRailIn(true))

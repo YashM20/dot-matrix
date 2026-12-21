@@ -2,11 +2,12 @@
  * The card page's side panel (./WidgetPage.tsx): the card's number, its name in dot type, the blurb, a typing card's
  * field, the like row, the credits, the toolbar, the facts table, the sideways links and the "How it's made" line.
  *
- * On a cold load the page mounts this after its card (#794): the first commit draws the top bar and the card, and the
- * panel follows in a transition, which React renders in slices that yield to the browser. The page's first render was
- * one task of 33 to 50 ms on CI's runners (about 190 ms at 4x CPU) with all of it in. Until the panel lands, a phone
- * keeps the built page's static copy of its words (scripts/site/rail-html.ts) and a desktop holds the column empty.
- * The panel removes that copy in the commit that draws it, and only then is the page settled (`settle`, #617): the
+ * On a phone's cold load the page mounts this after its card (#794): the first commit draws the top bar and the card,
+ * and the panel follows in a transition, which React renders in slices that yield to the browser. The page's first
+ * render was one task of 33 to 50 ms on CI's runners (about 190 ms at 4x CPU) with all of it in. Until the panel lands
+ * the built page's static copy of its words (scripts/site/rail-html.ts) stays on screen. A desktop, which has no copy,
+ * and an in-app open draw the panel with the card (WidgetPage.tsx, `coldLoad`).
+ * The panel removes the copy in the commit that draws it, and only then is the page settled (`settle`, #617): the
  * idle-time chunks wait for the card and its text.
  */
 import { useEffect, useLayoutEffect, useState, type ReactNode, type Ref, type RefObject } from 'react'

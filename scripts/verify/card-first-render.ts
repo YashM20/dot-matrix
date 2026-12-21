@@ -3,8 +3,9 @@
  * card leaves the side panel out, and the panel follows in a transition. That render was one task of 33 to 50 ms on
  * CI's runners (about 190 ms at 4x CPU) with the panel in it. Checks, without a browser:
  *
- * - the page starts without its panel only on a cold load (the built page's own card, the first time it draws) and
- *   mounts it with `startTransition` from an effect, so an in-app open draws both at once and never blinks;
+ * - the page starts without its panel only on a cold load while the static copy shows (the built page's own card, the
+ *   first time it draws, on a phone) and mounts it with `startTransition` from an effect, so an in-app open draws both
+ *   at once and never blinks, and a desktop, whose largest paint is the panel's own text, keeps it in the first commit;
  * - the column the panel will take is held by a placeholder that is not `.wp-rail` (the static copy hides once
  *   `.wp-rail` is in the root, scripts/site/rail-html.ts) and is busy, so screenshots wait for the panel;
  * - the copy's frame and caption step aside once the page's own stage is in, so a phone sees the card from that commit;
@@ -23,9 +24,10 @@ export function cardFirstRenderChecks(assert: Assert) {
   const page = read('src/components/widget/WidgetPage.tsx'), rail = read('src/components/widget/CardRail.tsx')
   const loaded = /function Loaded\([\s\S]*?\n\}/.exec(page)?.[0] ?? ''
 
-  assert('first render: a cold load starts without the panel, and only the built page\'s own card the first time it draws',
-    /const coldLoad = \(slug: string\) => firstDraw && document\.querySelector<HTMLMetaElement>\('meta\[name="dot480:widget"\]'\)\?\.dataset\.slug === slug/.test(page)
-    && /useState\(\(\) => !coldLoad\(w\.slug\)\)/.test(loaded))
+  assert('first render: only a cold load with the static copy showing starts without the panel (the built page\'s own card, the first time it draws)',
+    /const coldLoad = \(slug: string, copied: boolean\) => firstDraw && copied && document\.querySelector<HTMLMetaElement>\('meta\[name="dot480:widget"\]'\)\?\.dataset\.slug === slug/.test(page)
+    && /useState\(\(\) => !coldLoad\(w\.slug, copied\)\)/.test(loaded)
+    && /const \[copied\] = useState\(railShowing\)\s*const \[held, setHeld\] = useState\(copied\)/.test(page) && /<Loaded key=\{state\.w\.slug\} \{\.\.\.state\} copied=\{copied\}/.test(page))
   assert('first render: the panel mounts in a transition from an effect, and later opens draw it at once',
     /useEffect\(\(\) => \{\s*firstDraw = false\s*if \(!railIn\) startTransition\(\(\) => setRailIn\(true\)\)\s*\}, \[railIn\]\)/.test(loaded))
   const wait = /: <div className="([\w-]+)" aria-busy="true" \/>\}/.exec(loaded)?.[1]
