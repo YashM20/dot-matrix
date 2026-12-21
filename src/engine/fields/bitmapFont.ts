@@ -1,6 +1,5 @@
 import type { Field } from '../types'
 const rows = (data: string[]) => data.map(row => [...row].map(bit => bit === '1'))
-export const bitmapFont: Record<string, boolean[][]> = {}
 // 5×7 hand-authored glyph set — the typography system of Dot/480. Upper-case only; lower-case is folded up.
 const glyphs: Record<string, string[]> = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
@@ -46,7 +45,20 @@ const glyphs: Record<string, string[]> = {
   '[': ['01110', '01000', '01000', '01000', '01000', '01000', '01110'], ']': ['01110', '00010', '00010', '00010', '00010', '00010', '01110'],
   '|': ['00100', '00100', '00100', '00100', '00100', '00100', '00100'], '@': ['01110', '10001', '10111', '10101', '10111', '10000', '01111'],
 }
-for (const [key, value] of Object.entries(glyphs)) bitmapFont[key] = rows(value)
+// decoded lazily per glyph on first read so cold loads don't allocate ~560 arrays at module evaluation (#794);
+// keeps Object.prototype and prototype-chain miss traps (scripts/verify/glyphs.ts) and Object.hasOwn intact
+const decoded: Record<string, boolean[][]> = Object.create(null)
+const decode = (k: string) => decoded[k] ?? (decoded[k] = rows(glyphs[k]))
+export const bitmapFont: Record<string, boolean[][]> = new Proxy<Record<string, boolean[][]>>({}, {
+  get(t, k, r) { return typeof k === 'string' && Object.hasOwn(glyphs, k) ? decode(k) : Reflect.get(t, k, r) },
+  has(t, k) { return (typeof k === 'string' && Object.hasOwn(glyphs, k)) || Reflect.has(t, k) },
+  ownKeys() { return Object.keys(glyphs) },
+  getOwnPropertyDescriptor(t, k) {
+    return typeof k === 'string' && Object.hasOwn(glyphs, k)
+      ? { configurable: true, enumerable: true, writable: true, value: decode(k) }
+      : Reflect.getOwnPropertyDescriptor(t, k)
+  },
+})
 /**
  * The dense forms of `%` and `*` (2×2 rings, a full 5-dot cross) for density ramps that pick glyphs by ink, ASCII art
  * and the pond's TYPE look: there more ink is the point. Text uses the light forms above.

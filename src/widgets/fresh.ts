@@ -46,16 +46,18 @@ const releaseOf = (lists: Lists) => {
   for (const [v, slugs] of Object.entries(lists)) for (const s of slugs) if (!out.has(s) || compareVersions(v, out.get(s)!) > 0) out.set(s, v)
   return out
 }
-const added = releaseOf(ADDED), updated = releaseOf(UPDATED)
+let added: Map<string, string> | undefined, updated: Map<string, string> | undefined
+const addedMap = () => (added ??= releaseOf(ADDED))
+const updatedMap = () => (updated ??= releaseOf(UPDATED))
 /** The release that added `slug`, and the release of its last rework (the checks read these). */
-export const addedIn = (slug: string) => added.get(slug)
-export const updatedIn = (slug: string) => updated.get(slug)
+export const addedIn = (slug: string) => addedMap().get(slug)
+export const updatedIn = (slug: string) => updatedMap().get(slug)
 /** Every slug with a release line (the checks hold each to a real card). */
-export const taggedSlugs = (): string[] => [...new Set([...added.keys(), ...updated.keys()])]
+export const taggedSlugs = (): string[] => [...new Set([...addedMap().keys(), ...updatedMap().keys()])]
 
 /** The card's tag at floor `since` (the build's by default), or undefined. NEW wins over UPDATED. */
 export function cardTag(slug: string, since: string = TAG_SINCE): CardTag | undefined {
-  const a = added.get(slug), u = updated.get(slug)
+  const a = addedMap().get(slug), u = updatedMap().get(slug)
   if (a && compareVersions(a, since) >= 0) return 'new'
   if (u && compareVersions(u, since) >= 0) return 'updated'
 }

@@ -338,4 +338,6 @@ export const groups: Group[] = [
   { name: 'gpu-compile', ms: 1500, run: async a => (await import('./gpu-compile')).gpuCompileChecks(a) },
   // static entrance worker path, reveal buffer cache, deferred first draws and live p=0 skip (#794)
   { name: 'static-entrance', ms: 3000, run: async a => (await import('./static-entrance')).staticEntranceChecks(a) },
+  // entry module evaluation: no forced style recalc, lazy tables/stores, deferred mount and preload (#794)
+  { name: 'entry-eval', ms: 1500, run: async a => (await import('./entry-eval')).entryEvalChecks(a) },
 ]
