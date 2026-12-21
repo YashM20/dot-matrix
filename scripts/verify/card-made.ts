@@ -2,7 +2,7 @@
  * Card "How it’s made" line checks for `pnpm verify` (#540, round two): every line in `src/widgets/made.ts` names a
  * card that exists, is plain text of 20 to 50 words and is its own, and the card page's static block
  * (`scripts/site/seo-html.ts`) carries it after the facts and the links, where the page shows it last in its rail
- * (`CardMade`, src/components/widget/WidgetPage.tsx, which loads the line after the page has drawn).
+ * (`CardMade`, src/components/widget/CardRail.tsx, which loads the line after the page has drawn).
  * On its own: `node_modules/.bin/tsx scripts/verify/card-made.ts`.
  */
 import { readFileSync } from 'node:fs'
@@ -42,7 +42,7 @@ export function cardMadeChecks(assert: Assert) {
 
   // the card page loads the lines after it has drawn: a static import would put them back in its chunk (perf-check
   // checks the built chunk too)
-  const page = readFileSync(new URL('../../src/components/widget/WidgetPage.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../src/components/widget/CardRail.tsx', import.meta.url), 'utf8')
   assert('made: the card page imports the lines only with a dynamic import', !/^import\b[^\n]*['"][./]*widgets\/made['"]/m.test(page) && /import\(['"]\.\.\/\.\.\/widgets\/made['"]\)/.test(page))
 }
 

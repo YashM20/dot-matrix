@@ -79,7 +79,8 @@ export function cardMetaChecks(assert: Assert) {
   assert('card meta: src/widgets/facts.ts is up to date and matches every card\'s sampled facts (#765)', !staleFacts && !badFact.length,
     badFact.length ? badFact.slice(0, 6).join(', ') : staleFacts ? `run tsx scripts/widgets/facts.ts --write, or the goldens workflow` : `${index.length} cards`)
 
-  const page = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8')
+  // the page and its panel (the facts table, #794)
+  const page = ['WidgetPage', 'CardRail'].map(f => readFileSync(`src/components/widget/${f}.tsx`, 'utf8')).join('\n')
   assert('card meta: the card page derives its metadata with the build\'s facts (or the generated table on in-app opens), and samples none before painting',
     /built = builtFacts\(w\.slug\) \?\? cardFact\(w\.slug\)\n\s*const meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts \?\? UNSAMPLED\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
   const again = /function useFollowedFacts[\s\S]*?\n\}/.exec(page)?.[0] ?? ''

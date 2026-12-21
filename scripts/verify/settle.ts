@@ -80,7 +80,8 @@ export function settleChecks(assert: Assert) {
   const idle = /const useIdle = \(\) => \{[\s\S]*?\n\}/.exec(app)?.[0] ?? ''
   assert('settle: App\'s idle hook waits for the page to settle', /onSettled\(/.test(idle))
   assert('settle: App holds a cold card page', /prefetchBoard\(hint\); holdSettle\(\)/.test(app))
-  assert('settle: the card page settles once it is past loading', /if \(state\.status !== 'loading'\) settle\(\)/.test(page))
+  const rail = readFileSync('src/components/widget/CardRail.tsx', 'utf8')
+  assert('settle: the card page settles once its panel draws (#794), or at once when missing or failed', /useEffect\(\(\) => \{ if \(ended\) settle\(\) \}, \[ended\]\)/.test(page) && /useEffect\(\(\) => \{ settle\(\) \}, \[\]\)/.test(rail))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
