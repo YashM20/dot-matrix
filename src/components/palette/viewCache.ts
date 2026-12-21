@@ -32,7 +32,12 @@ export function warmPaletteView() {
 }
 
 let stylesWarmed = false
-/** Pre-warms Blink style-matching, font shaping and UA dialog/input caches once during idle; removed synchronously before paint (#683). */
+/**
+ * Pre-warms Blink style-matching, font shaping and UA dialog/input caches once during idle (#683). The hidden host is
+ * styled and laid out by the next frame, with whatever else the page has pending, and removed the frame after. Reading
+ * its size here forced that layout inside the idle callback instead: on a category page still building its rows, a
+ * 76 to 94 ms forced layout at 4x CPU, the longest wait a tap had there (#794).
+ */
 export function warmDialogStyles() {
   if (stylesWarmed || typeof document === 'undefined' || !document.body) return
   stylesWarmed = true
@@ -97,6 +102,5 @@ export function warmDialogStyles() {
   sheet.append(panel)
   host.append(pal, sheet)
   document.body.append(host)
-  void host.offsetHeight
-  host.remove()
+  requestAnimationFrame(() => requestAnimationFrame(() => host.remove()))
 }
