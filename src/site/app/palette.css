@@ -129,7 +129,7 @@
   contain: layout style
 }
 
-/* hidden scratch host used once during idle to pre-warm dialog selector and input caches, removed synchronously (#683) */
+/* hidden scratch host used once during idle to pre-warm dialog selector and input caches, removed a frame later (#683, #794) */
 .warm-probe {
   position: fixed;
   inset: 0;

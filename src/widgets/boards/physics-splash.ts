@@ -10,7 +10,7 @@ import { hash01 } from '../../engine/math'
 import type { DotInstance } from '../../engine/types'
 import { layer, pureDraw, type WidgetPreset } from '../types'
 import { minGap } from '../sites'
-import { BODY_BOTTOM, T, TILT, clamp, frameOf, hint, mainThread, siteLayers, tile, touch, type Pt, type Site } from './physics-kit'
+import { BODY_BOTTOM, T, TILT, clamp, frameOf, hint, mainThread, prepareWorld, siteLayers, tile, touch, type Pt, type Site } from './physics-kit'
 
 // ── 01 SPLASH ───────────────────────────────────────────────────────────────
 // The word's dots are discs: static obstacles while home, dynamic once a swipe hits them. 1.5 s after the
@@ -111,6 +111,7 @@ export const splashWorld = createWorld({
 const SPLASH_CAPTION = ['08:42  PLATFORM 3', '08:47  PLATFORM 1']
 export const physicsSplash: WidgetPreset = {
   id: 'phys-splash', name: 'Physics Splash', label: 'SPLASH', numbered: true, ...tile, controls: touch('splash', 'Splash the word'), defaults: { ...TILT },
+  prepare: prepareWorld(splashWorld),
   layers: ctx => {
     mainThread()
     const s = worldAt(splashWorld, ctx.t, frameOf(ctx, 'splash'), pureDraw(ctx)), n = worldStep(splashWorld, ctx.t), sites: Site[] = []

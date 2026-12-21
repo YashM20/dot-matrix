@@ -421,7 +421,7 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
       if (konami === KONAMI.length) { konami = 0; api.boss(); return }
       if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'k') { e.preventDefault(); setShell(false); togglePalette(); return }
       if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target)) return
-      const overlayOpen = document.querySelector('.pal-backdrop, .pal-shell, .pal-boss, .help-sheet')
+      const overlayOpen = document.querySelector(':is(.pal-backdrop, .pal-shell, .pal-boss, .help-sheet):not(.warm-probe *)')
       if (k === '`' && !overlayOpen) { e.preventDefault(); setShell(true); return }
       if (overlayOpen) return
       if (k === '?') { e.preventDefault(); quickCtrl?.openHelp(); return }
