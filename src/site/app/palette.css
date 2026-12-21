@@ -68,51 +68,6 @@
   background-color: var(--glow-wash)
 }
 
-.pal-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 76px;
-  transform: translateX(-50%);
-  /* centred on its own width, up to the screen less a margin (left: 50% alone would cap it at half the screen) */
-  width: max-content;
-  max-width: calc(100vw - var(--space-6));
-  z-index: var(--z-toast);
-  pointer-events: none
-}
-
-.pal-toast span {
-  display: block;
-  padding: var(--space-2) var(--space-3);
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-ctl);
-  box-shadow: var(--shadow-raised);
-  color: var(--value);
-  font: 500 var(--fs-label-12) var(--mono);
-  letter-spacing: var(--track-label);
-  text-align: center;
-  /* a long note wraps (the time machine's at 320 px, a copy that failed shows the whole URL) */
-  overflow-wrap: anywhere
-}
-
-.pal-fps {
-  position: fixed;
-  left: 14px;
-  bottom: 14px;
-  z-index: var(--z-dock);
-  padding: var(--space-1) var(--space-2);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-ctl);
-  color: var(--mute);
-  font: 600 var(--fs-label-12) var(--mono);
-  letter-spacing: var(--track-caps)
-}
-
-.pal-fps b {
-  color: var(--value)
-}
-
 /* the scrim only: the palette itself is the one blurred layer (no blur stacking). Both are modal <dialog>s: no UA
    border or side padding */
 .pal-backdrop,

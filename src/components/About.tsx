@@ -16,6 +16,7 @@ import { KeyTables } from './KeyTables'
 import { AboutBoards } from './AboutBoards'
 import { ABOUT_JUMP, ABOUT_TITLE, aboutLede } from './aboutText'
 import { useHeadHold } from './headHold'
+import './About.css'
 
 /** `onGo` opens the changelog's in-app links in place (App's view state). On a cold phone load the page's static head
  * paints its words first (#780). */

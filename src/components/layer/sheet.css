@@ -1,4 +1,5 @@
-/* Phone styles: the bottom sheet, its grab handle, the boards sheet and sheet rows */
+/* The layer (src/components/layer/layer.css): the bottom sheet, the boards sheet and the sheet rows. Was
+   src/site/mobile/sheet.css (#794): the grab handle, which the editor and the X-ray inspector share, is in src/site/mobile/shell.css. */
 /* ── bottom sheet (one component, src/components/Sheet.tsx): a modal <dialog> that is a scroll-snap sheet ──
    The dialog fills the screen and scrolls between two stops: the empty rest above the panel (closed) and the
    panel's end (open). Dragging the panel or its list down past the top is the browser's own scroll; settling
@@ -90,15 +91,6 @@
   scroll-snap-align: end
 }
 
-/* grab handle (one look): five dots, drawn like everything else */
-.sheet-grab i,
-.ed-sheet-grab i,
-.xr-panel .xr-grip::before {
-  width: 36px;
-  height: 4px;
-  border-radius: 0;
-  background: radial-gradient(circle, var(--line-hover) 1.6px, transparent 2px) -2px 0 / 8px 4px repeat-x
-}
 
 .sheet-grab {
   display: flex;

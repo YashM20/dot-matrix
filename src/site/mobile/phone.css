@@ -193,28 +193,11 @@
     outline-offset: var(--focus-in)
   }
 
-  /* the floating dock is folded into TOOLS; what stayed fixed sits clear of the tab bar */
+  /* the floating dock is folded into TOOLS (what stayed fixed moves clear of the tab bar in
+     src/components/layer/layer-phone.css) */
   .pal-dock {
     display: none
   }
-
-  .pal-toast {
-    bottom: calc(var(--tabbar-h) + 14px)
-  }
-
-  .pal-fps {
-    bottom: calc(var(--tabbar-h) + 10px)
-  }
-
-  .xr-time {
-    bottom: calc(var(--tabbar-h) + 10px)
-  }
-
-  .xr-time button {
-    min-height: 40px;
-    min-width: 40px
-  }
-
 
   /* board picker: both rows are edge-to-edge strips that scroll sideways under the thumb */
   .board-picker .board-groups,
@@ -356,25 +339,14 @@
     text-align: left
   }
 
-  .bottom a,
-  .about-view .log-link,
-  .about-links a {
+  /* (ABOUT's links and the changelog's take the same 44 px targets: src/components/About.css, Changelog.css) */
+  .bottom a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-width: var(--tap);
     min-height: var(--tap);
     padding-inline: var(--space-1)
-  }
-
-  /* ABOUT's links: 44 px lines, so the targets don't overlap (#187), on the frame's left edge */
-  .about-links {
-    gap: 0 var(--space-4)
-  }
-
-  .about-links a {
-    justify-content: flex-start;
-    padding-inline: 0
   }
 
   /* the links as 44 px targets in balanced lines: the · between them drop out (font-size 0) for a space, so no line
@@ -388,69 +360,10 @@
     font-size: var(--fs-label-12)
   }
 
-  /* ⌘K palette as a tall sheet: the field near the top (clear of the keyboard), results under it */
+  /* ⌘K palette as a tall sheet on the bottom edge (the palette's own rules: src/components/layer/layer-phone.css) */
   .pal-backdrop {
     align-items: flex-end;
     padding: 0
-  }
-
-  .pal {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: calc(100dvh - env(safe-area-inset-top) - 28px);
-    padding-bottom: env(safe-area-inset-bottom);
-    border-bottom: 0;
-    border-radius: var(--radius-card) var(--radius-card) 0 0;
-    /* ⌘K opens with no motion; the transition is only the drag snapping back */
-    transition: transform var(--dur-move) var(--ease)
-  }
-
-  .pal-grab {
-    display: flex
-  }
-
-  .pal-field {
-    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4)
-  }
-
-  .pal-prompt,
-  .pal-foot,
-  .pal-hint {
-    display: none
-  }
-
-  /* 16 px: iOS doesn't zoom the page into the field */
-  .pal-input {
-    min-height: var(--tap);
-    font-size: var(--fs-copy-16)
-  }
-
-  .pal-cancel {
-    display: block;
-    min-height: var(--tap);
-    padding: 0 var(--space-2);
-    border: 0;
-    background: none;
-    color: var(--label);
-    font: 600 var(--fs-label-12) var(--mono);
-    letter-spacing: var(--track-caps);
-    cursor: pointer
-  }
-
-  .pal-list {
-    flex: 1;
-    max-height: none;
-    overscroll-behavior: contain
-  }
-
-  .pal-item {
-    min-height: 48px;
-    font-size: var(--fs-label-12)
-  }
-
-  .pal-shell {
-    padding-top: calc(var(--space-4) + env(safe-area-inset-top))
   }
 }
 

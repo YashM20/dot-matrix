@@ -67,7 +67,7 @@
   /* a wide board's 16:9 card: as wide as fits a card no taller than 62svh (padding included), up to the frame */
   --card-max-wide: calc((62svh - 2 * var(--spacing-cardPad)) * 16 / 9 + 2 * var(--spacing-cardPad));
   /* board density (BoardMeta.density): the narrowest a card gets before the grid drops a column. The grid
-     queries in src/site/app/grid.css mirror these numbers: change both together (DESIGN.md › Board grid) */
+     queries in src/components/Board.css and src/site/app/grid.css mirror these numbers: change both together (DESIGN.md › Board grid) */
   --card-min-hero: 340px;               /* showpieces: 3 columns in the frame, 2 on a tablet; pair boards stop at 2 */
   --card-min-standard: 240px;           /* the default: up to 5 columns at 1440 (COMPACT), 2 on a tablet, 1 on a phone */
   --card-min-dense: 200px;              /* dashboards of small tiles: up to 6 columns (COMPACT) */

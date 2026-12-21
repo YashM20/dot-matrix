@@ -49,7 +49,9 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/export/**', ['editor', 'chunks', 'wallpaper']],
   ['src/components/wallpaper/**', ['wallpaper', 'chunks', 'header-steady']],
   ['src/components/xray/**', ['c10']], ['src/components/palette/**', ['c10', 'analytics', 'break-ui', 'a11y-keys', 'wallpaper', 'header-steady', 'open-speed']],
-  ['src/site/app/xray.css', ['c10']], ['src/site/app/palette.css', ['c10', 'break-ui', 'open-speed']],
+  ['src/site/app/palette.css', ['c10', 'break-ui', 'open-speed']],
+  // the layer's styles (#794): the time machine, the palette, the sheets and the tools, with their phone rules
+  ['src/components/layer/**', ['c10', 'break-ui', 'open-speed', 'mobile', 'mobile-boards', 'a11y-keys', 'header-steady', 'menu-flash']],
   ['src/components/browse/**', ['browse', 'open-speed', 'nav', 'card-open']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh*.ts', ['browse']],
   ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
   ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady', 'open-speed']],
@@ -84,7 +86,8 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'ambient']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
   ['src/components/Changelog.tsx', ['layout', 'mobile', 'a11y-keys']], ['src/site/app/views.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'editor']],
-  ['src/site/app/log.css', ['layout', 'mobile', 'a11y-keys']],
+  ['src/components/Changelog.css', ['layout', 'mobile', 'a11y-keys']], ['src/components/About.css', ['layout', 'layout-narrow', 'mobile', 'a11y-keys']],
+  ['src/components/KeyTables.css', ['layout', 'mobile', 'a11y-keys']],
   // ambient mode (#667): the gate, the address, the view, the daily pick and its list
   ['src/site/ambient*', ['ambient']], ['src/components/ambient/**', ['ambient']], ['src/site/daily.ts', ['ambient']], ['src/widgets/ambient.ts', ['ambient']],
   ['src/lab/**', ['csp']], ['src/legal/**', ['essay', 'layout', 'csp', 'a11y-phone']],
