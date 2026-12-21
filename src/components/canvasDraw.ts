@@ -94,12 +94,8 @@ export function fillBand(s: Surface, canvas: HTMLCanvasElement, f: BandFrame, dr
   if (!context) return
   const { bw, bh, width, height, scale } = s
   if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh }
-  if (f.stage && f.stage.bw === bw && f.stage.bh === bh && f.stage.scale === scale) {
-    context.setTransform(1, 0, 0, 1, 0, 0); context.clearRect(0, 0, bw, bh); context.drawImage(f.stage.canvas, 0, 0)
-  } else {
-    context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
-    if (f.fill) f.fill(context); else renderCanvasBuffer(context, f.buf, undefined, splitChunk())
-  }
+  context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
+  if (f.fill) f.fill(context); else renderCanvasBuffer(context, f.buf, undefined, splitChunk())
   s.painted.current = canvas
   drawnStat.dots += f.buf.n
   s.input.drawn(drawn)

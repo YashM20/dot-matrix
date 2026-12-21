@@ -55,7 +55,8 @@ export async function liveFrameChecks(assert: Assert) {
   const { dirtyWindow } = await import('../../src/engine/sampler/dirty')
   const { renderCanvasBuffer, renderBufferSteps } = await import('../../src/engine/renderer/canvasBuffer')
   const { installSquares } = await import('../../src/engine/squares')
-  const { bandSteps } = await import('../../src/components/firstFrame')
+  const { addDotShape } = await import('../../src/engine/renderer/canvasRenderer')
+  const { bezierHandle, cornerFraction } = await import('../../src/engine/renderer/shapePath')
   const { dot480 } = await import('../../src/engine/theme/tokens')
   installSquares()
   registerPresets([...mirrorBoard, ...deskBoard, sqAmmann])
@@ -144,7 +145,7 @@ export async function liveFrameChecks(assert: Assert) {
       wall?.field.cells ? `${wall.field.cells.cols}x${wall.field.cells.rows}` : 'none')
   }
 
-  // 5) Canvas formOutline omits closePath on sq-ammann + renderBufferSteps.fillNext matches renderCanvasBuffer + bandSteps.raster
+  // 5) Canvas formOutline omits closePath on sq-ammann + addDotShape cached squircle factors match exact formulas
   {
     const buf = sampleLayersInto(withChrome(sqAmmann)({ t: 1.25, frame: 15, data: { ...sqAmmann.defaults }, grid: sqAmmann.grid }), sqAmmann.grid, sqAmmann.style, dot480, createDotBuffer(sqAmmann.grid.cols * sqAmmann.grid.rows))
     let closeCalls = 0
@@ -164,41 +165,26 @@ export async function liveFrameChecks(assert: Assert) {
     renderCanvasBuffer(ctxFull as never, buf, mkRec as never, 0)
     const st = renderBufferSteps(buf, mkRec as never)
     while (st.trace(512));
-    let nextCalls = 0
-    while (st.fillNext(ctxStep as never)) nextCalls++
-    assert('live frames: sq-ammann Canvas path emits zero closePath calls and sliced fillNext matches full renderCanvasBuffer (#794)',
-      closeCalls === 0 && logFull.length > 1 && nextCalls >= logFull.length - 1 && logFull.join('\n') === logStep.join('\n'),
+    st.fill(ctxStep as never)
+    assert('live frames: sq-ammann Canvas path emits zero closePath calls and renderBufferSteps matches full renderCanvasBuffer (#794)',
+      closeCalls === 0 && logFull.length > 1 && logFull.join('\n') === logStep.join('\n'),
       `closeCalls=${closeCalls}, fills=${logFull.length}/${logStep.length}`)
 
-    // bandSteps.raster slices fills onto a staging OffscreenCanvas and aborts if size changes mid-raster
-    const g = globalThis as { Path2D?: unknown; OffscreenCanvas?: unknown }
-    const savedP2D = g.Path2D, savedOC = g.OffscreenCanvas
-    let stageFills = 0
-    g.Path2D = function Path2D() { return new Proxy({}, { get: () => () => {} }) }
-    g.OffscreenCanvas = class MockOffscreen {
-      width: number; height: number
-      constructor(w: number, h: number) { this.width = w; this.height = h }
-      getContext() { return { globalAlpha: 1, fillStyle: '', setTransform() {}, fill() { stageFills++ } } }
+    // cached squircle bezier/corner factors update across varying exponents
+    let factorOk = true
+    for (const n of [2, 4, 4, 8, 9.5, 9.5, 32, 2.5]) {
+      const rec = mkRec()
+      addDotShape(rec, 10, 20, 5, 'squircle', n, false)
+      const first = rec.ops[1]
+      if (n > 8) {
+        const c = 5 * cornerFraction(n), s = 5 - c
+        if (first !== `L${10 + s},${20 - 5}`) factorOk = false
+      } else {
+        const k = 5 * bezierHandle(n)
+        if (first !== `C${10 + k},${20 - 5},${10 + 5},${20 - k},${10 + 5},${20}`) factorOk = false
+      }
     }
-    try {
-      const ls = withChrome(sqAmmann)({ t: 1.25, frame: 15, data: { ...sqAmmann.defaults }, grid: sqAmmann.grid, pure: true })
-      const job = bandSteps(ls, sqAmmann.grid, sqAmmann.style, dot480, 0)
-      job.raster(() => ({ bw: 324, bh: 324, scale: 1 }))
-      let steps = 0
-      while (job.step() && steps < 5000) steps++
-      const firstStageFills = stageFills, okStage = !!job.frame.stage && job.frame.stage.bw === 324 && firstStageFills === logFull.length
-      // resize mid-raster clears stage so fillBand falls back cleanly
-      let sz = { bw: 324, bh: 324, scale: 1 }
-      const job2 = bandSteps(ls, sqAmmann.grid, sqAmmann.style, dot480, 0)
-      job2.raster(() => sz)
-      let s2 = 0
-      while (job2.step() && s2 < 5000) { s2++; if (s2 === steps - 2) sz = { bw: 648, bh: 648, scale: 2 } }
-      assert('live frames: bandSteps.raster pre-rasterizes fills in steps onto a staging canvas and falls back on resize (#794)',
-        okStage && job2.frame.stage === null, `stageFills=${firstStageFills}/${logFull.length}, stage=${!!job.frame.stage}, resizedStage=${job2.frame.stage}`)
-    } finally {
-      if (savedP2D === undefined) delete g.Path2D; else g.Path2D = savedP2D
-      if (savedOC === undefined) delete g.OffscreenCanvas; else g.OffscreenCanvas = savedOC
-    }
+    assert('live frames: addDotShape cached squircle factors match exact bezierHandle and cornerFraction across exponents (#794)', factorOk)
   }
 
   // 6) useLiveFrames wires main-thread stable-frame skip and worker `same` reply

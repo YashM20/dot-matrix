@@ -7,7 +7,6 @@
  * Pure in t: it paints into the raster after the scene and keeps no state, so a pure draw is the same as a live one.
  */
 import { T_IDLE, clearTile, type TileRaster } from '../../engine/life'
-import { TONE } from '../../engine/buffer/dotBuffer'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer } from '../types'
 import { KOI_TILES, koiSdf } from './pond/koi'
@@ -130,14 +129,15 @@ function rest(): Rest {
   return (built = { mask, outline, handTiles, promptTiles, blocked, outlineField })
 }
 
-/** This frame's rings on the card grid: 0 none, k + 1 the k-th tone of RING_TONES. Rewritten each frame. */
-const rings = new Uint8Array(W * H)
-const ringVals = new Float32Array(W * H), ringTones = new Int8Array(W * H).fill(-1)
-const RING_TONE_IDX = [TONE.value, TONE.idle, TONE.mid]
+/** This frame's rings on the card grid: one Float32Array per tone of RING_TONES, rewritten each frame. */
+const ringVals = RING_TONES.map(() => new Float32Array(W * H))
 const cellField = (data: Uint8Array, k: number): Field => (u, v) => (data[Math.round(v * (H - 1)) * W + Math.round(u * (W - 1))] === k ? 1 : 0)
-const ringField: Field = (u, v) => ringVals[Math.round(v * (H - 1)) * W + Math.round(u * (W - 1))]
-ringField.cells = { cols: W, rows: H, data: ringVals, tones: ringTones }
-const ringLayer: Layer = { field: ringField, toneOf: (_v, u, v) => RING_TONES[Math.max(0, rings[Math.round(v * (H - 1)) * W + Math.round(u * (W - 1))] - 1)] }
+const ringFields = ringVals.map(buf => {
+  const f: Field = (u, v) => buf[Math.round(v * (H - 1)) * W + Math.round(u * (W - 1))]
+  f.cells = { cols: W, rows: H, data: buf }
+  return f
+})
+const ringLayers = RING_TONES.map((tone, k) => layer(ringFields[k], tone))
 const promptField = T.text(PROMPT.text, PROMPT.x, PROMPT.y, { align: 'center' })
 
 /**
@@ -150,8 +150,8 @@ export function drawRest(r: TileRaster, t: number, still: boolean, prompt: boole
   const { handTiles, promptTiles, blocked, outlineField } = rest()
   if (prompt) for (const i of promptTiles) clearTile(r, i % TC, (i / TC) | 0)
   for (const i of handTiles) if (r.bigTone[i] < 0) clearTile(r, i % TC, (i / TC) | 0)
-  rings.fill(0); ringVals.fill(0); ringTones.fill(-1)
-  let x0 = W, y0 = H, x1 = 0, y1 = 0
+  const bx0 = [W, W, W], by0 = [H, H, H], bx1 = [-1, -1, -1], by1 = [-1, -1, -1]
+  for (let k = 0; k < ringVals.length; k++) ringVals[k].fill(0)
   const ph = still ? .2 : (t / RINGS.period) % 1
   for (let k = 0; k < RINGS.n; k++) {
     const a = (ph + k / RINGS.n) % 1, R = RINGS.r0 + (RINGS.r1 - RINGS.r0) * a, tone = Math.min(RING_TONES.length - 1, Math.floor(a * RING_TONES.length))
@@ -163,12 +163,15 @@ export function drawRest(r: TileRaster, t: number, still: boolean, prompt: boole
       if (tx < 0 || ty < 0 || tx >= TC || ty >= TR || covered(r, tx, ty)) continue
       clearTile(r, tx, ty)
       const idx = y * W + x
-      rings[idx] = tone + 1; ringVals[idx] = 1; ringTones[idx] = RING_TONE_IDX[tone]
-      if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y
+      for (let j = 0; j < ringVals.length; j++) ringVals[j][idx] = j === tone ? 1 : 0
+      if (x < bx0[tone]) bx0[tone] = x; if (y < by0[tone]) by0[tone] = y
+      if (x > bx1[tone]) bx1[tone] = x; if (y > by1[tone]) by1[tone] = y
     }
   }
-  ringField.bounds = [Math.min(x0, x1), Math.min(y0, y1), x1, y1]
-  const out: Layer[] = [ringLayer, layer(outlineField, 'value')]
+  for (let k = 0; k < ringFields.length; k++) {
+    ringFields[k].bounds = bx1[k] >= bx0[k] ? [bx0[k], by0[k], bx1[k], by1[k]] : [0, 0, -1, -1]
+  }
+  const out: Layer[] = [...ringLayers, layer(outlineField, 'value')]
   return prompt ? [...out, layer(promptField, 'value')] : out
 }
 
