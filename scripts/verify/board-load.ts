@@ -147,6 +147,55 @@ export async function boardLoadChecks(assert: Assert) {
     })
     assert('board-load: HEAL warms its runs in slices and the first draw steps nothing', !bad.length, bad.join('; ') || said.join(', '))
   }
+  // PHYSICS and HEAL mounted with the shared clock at 5 s, and it runs on while they warm: the warm-up chases the time the
+  // first live frame asks for (`at`), so that frame steps nothing and shows what a cold draw there shows (#794). On main
+  // the warm-up stopped at the loop start and FLAG's first live frame stepped 150 more in one task.
+  {
+    const bad: string[] = [], said: string[] = []
+    type Steps = (m: Record<string, unknown>) => number
+    const world = (name: string): Steps => m => (m[name] as World).sim.stepsTaken
+    const nca = (k: number): Steps => m => (m.healRuns as { stepsTaken: number }[])[k].stepsTaken
+    const cards: [keyof typeof FRESH, string, Steps][] = [['physics-flag', 'physicsFlag', world('flagWorld')], ['physics-ink', 'physicsInk', world('inkWorld')],
+      ['physics-pit', 'physicsPit', world('pitWorld')], ['physics-splash', 'physicsSplash', world('splashWorld')], ['heal', 'healMirror', nca(0)], ['heal', 'healXray', nca(1)]]
+    for (const [file, card, steps] of cards) {
+      const warm = await fresh<Record<string, unknown>>(file), cold = await fresh<Record<string, unknown>>(file)
+      const p = warm[card] as WidgetPreset, c = cold[card] as WidgetPreset
+      let clock = 5
+      const at = () => Math.floor(clock * 12 + 1e-9) / 12 // the shared clock at a 12 fps card's rate, as `warmAt` reads it
+      const run = p.prepare?.({ ...p.defaults }, false, at) as { step?: () => boolean } | undefined
+      let slices = 0
+      while (run?.step && slices < 5000) { slices++; clock += .02; if (!run.step()) break } // 20 ms of board time a slice
+      const t = at(), before = steps(warm), again = p.prepare?.({ ...p.defaults }, false, at)
+      const a = sampleLayers(withChrome(p)({ t, data: { ...p.defaults }, grid: p.grid }), p.grid, p.style, dot480), stepped = steps(warm) - before
+      const b = sampleLayers(withChrome(c)({ t, data: { ...c.defaults } }), c.grid, c.style, dot480)
+      const same = a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
+      said.push(`${p.id} ${slices} slices to t ${t.toFixed(2)}`)
+      if (slices < 2 || stepped || !same || again !== undefined) bad.push(`${p.id}: slices ${slices}, first live draw at t ${t.toFixed(2)} stepped ${stepped}, same ${same}, warm again ${again === undefined}`)
+    }
+    assert('board-load: PHYSICS and HEAL warm up to the clock\'s time, so a first live draw at 5 s steps nothing', !bad.length, bad.join('; ') || said.join(', '))
+  }
+  // a card alone on its page starts its runner `ahead`: each slice waits on a `scheduler.yield()` continuation, which
+  // goes before the page's other queued work unless input is waiting (React's render passes for the rest of the card page went between FLAG's
+  // slices); a grid card's runner keeps plain tasks (#794)
+  {
+    const { runWarm } = await import('../../src/widgets/slices')
+    // plain slices post on a MessageChannel, whose port would keep Node running: hide it, so they fall back to a timer
+    const g = globalThis as { scheduler?: unknown; MessageChannel?: unknown }, had = g.scheduler, mc = g.MessageChannel
+    let yields = 0
+    g.scheduler = { yield: () => { yields++; return Promise.resolve() } }
+    g.MessageChannel = undefined
+    try {
+      const run = (ahead: boolean) => new Promise<number>(res => { let n = 0; const from = yields; runWarm(() => ++n < 3)(() => res(yields - from), ahead) })
+      const ahead = await run(true), plain = await run(false)
+      // while input waits, a lone card's slices are plain tasks too: a key and its paint go first (#851 review)
+      const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+      Object.defineProperty(globalThis, 'navigator', { value: { scheduling: { isInputPending: () => true } }, configurable: true })
+      let pending = -1
+      try { pending = await run(true) } finally { if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete (globalThis as { navigator?: unknown }).navigator }
+      assert('board-load: a lone card\'s warm-up slices go ahead of queued work (scheduler.yield) unless input waits; a grid card\'s never do', ahead === 3 && plain === 0 && pending === 0,
+        `ahead ${ahead} yields, plain ${plain}, with input pending ${pending}`)
+    } finally { g.scheduler = had; g.MessageChannel = mc }
+  }
   // WORLD TREE: loading tree-grow bakes nothing past the crown; the card's prepare bakes the rest in slices
   {
     const grow = await fresh<typeof import('../../src/widgets/boards/tree-grow')>('tree-grow')

@@ -1,0 +1,2 @@
+visitor: PHYSICS and HEAL cards no longer hold a phone for a moment when they first show after the page has run a while, and a card page with a warm-up shows its card sooner.
+engineering: Warm-ups take the clock time the first live frame will draw at (`prepare`'s `at`, chased while the clock moves), and a card alone on its page runs its warm-up slices ahead of other queued work (`postAhead`, `scheduler.yield`); pinned by scripts/verify/board-load.ts (#794).

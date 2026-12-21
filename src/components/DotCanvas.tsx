@@ -22,7 +22,7 @@ import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames } from './useStaticFrames'
 import { INPUT_CUT_MS, stepTransient } from './transients'
 import { useTransients } from './useTransients'
-import { prepareDeps, staticFrameView } from './staticFrame'
+import { prepareDeps, staticFrameView, warmAt } from './staticFrame'
 import { DisplaySurface } from './skins/DisplaySurface'
 // card touch policy (pan-y drag pads, engaged state): every interactive surface needs it, the essay's figures too;
 // ./touch.css is pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
@@ -100,8 +100,8 @@ export interface DotCanvasProps {
    * page is hidden, with `ctx.playing` and `ctx.reducedMotion` on every frame. Then the card is a still again.
    */
   playing?: () => boolean
-  /** Optional chunked warm-up before first draw (`WidgetPreset.prepare`, #778). */
-  prepare?: (data: Record<string, number>, reducedMotion: boolean) => ((done: () => void) => () => void) | undefined
+  /** Optional chunked warm-up before first draw (`WidgetPreset.prepare`, #778); `at` reads the first live frame's t (#794). */
+  prepare?: (data: Record<string, number>, reducedMotion: boolean, at?: () => number) => ((done: () => void, ahead?: boolean) => () => void) | undefined
   /** True once a card has live local state mutated by input: stays on the main thread (#781). */
   localState?: () => boolean
   /** Called once the card has drawn (`text` set on live frames so `DotWidget` skips a second `layers()` pass). */
@@ -166,13 +166,15 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     return firstDraws().request(el, () => setGranted(true))
   }, [gated, delayed, waitForcedGL])
 
-  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw
+  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw. A live card warms up to the
+  // time its first live frame will draw at (`warmAt`, the shared clock, #794)
   const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
   const bump = () => setRev(n => n + 1)
-  const prep = prepare && turn ? prepare(raw, reducedMotion) : undefined
+  const prep = prepare && turn ? prepare(raw, reducedMotion, warmAt(motion, fps)) : undefined
   // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
-  // by presence only: each render makes a new runner, and that must not restart the one already running
-  useEffect(() => prep?.(bump), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
+  // by presence only: each render makes a new runner, and that must not restart the one already running. A card alone on
+  // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
+  useEffect(() => prep?.(bump, !gated), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1.
   // A live card's first frame that finds GPU passes says so in state (`gpuFound`, ./useLiveFrames.ts): the compiler keeps
