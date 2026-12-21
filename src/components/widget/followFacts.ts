@@ -3,7 +3,8 @@
  * visitor's time. In one idle task it was 62 to 66 ms at 4x CPU after a desktop open of pond-koi (#794). Now:
  * - the sampling worker draws and samples it when the page already runs one and the card may draw there;
  * - else the main thread does it in idle slices: the draw in one, then the sample in bands of `FACT_ROWS` rows
- *   (`sampleLayersSteps`, the same dots as one go), as many bands a slice as the idle time left allows.
+ *   (`sampleLayersSteps`, the same dots as one go), as many bands a slice as the idle time left allows, at most
+ *   `SLICE_MS` of them.
  * Its own chunk with the page: the first load never pulls it in.
  */
 import type { ThemeTokens } from '../../engine/types'
@@ -19,6 +20,11 @@ import type { FactsReply, FactsRequest, SampleReply } from '../../workers/protoc
 export const FACT_ROWS = 8
 /** Idle ms a slice leaves unused before it starts another band. */
 const SPARE_MS = 3
+/**
+ * Most ms of bands in one slice. An idle period runs up to 50 ms, and filling it made pond-koi's slice a 45 ms task at
+ * 4x CPU (perf-ab, #794): a tap landing then waited for it.
+ */
+export const SLICE_MS = 4
 
 type Idle = (fn: (deadline?: IdleDeadline) => void) => () => void
 /** Run `fn` when the main thread is idle, at most 2 s on (a short timer where requestIdleCallback is missing: Safari). */
@@ -57,9 +63,10 @@ export function slicedFacts(p: WidgetPreset, theme: ThemeTokens, done: (facts: D
     try { step = sampleLayersSteps(layers, grid, p.style, theme, buf) } catch { done(drawnFacts(layers, 0)); return }
     const band = (deadline?: IdleDeadline) => {
       let more: boolean
+      const end = performance.now() + SLICE_MS
       try {
         do more = step(FACT_ROWS)
-        while (more && (deadline?.timeRemaining() ?? 0) > SPARE_MS)
+        while (more && (deadline?.timeRemaining() ?? 0) > SPARE_MS && performance.now() < end)
       } catch { done(drawnFacts(layers, 0)); return }
       if (more) stop = idle(band)
       else done(drawnFacts(layers, litIn(buf)))
