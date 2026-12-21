@@ -17,7 +17,7 @@
 export const INIT = String.raw`(() => {
   if (window.__pc) return
   const raf = window.requestAnimationFrame.bind(window)
-  const P = window.__pc = { lt: [], ev: [], ls: [], lcp: [], fcp: null, raf, inRaf: 0, work: null, pokes: new Set(), titles: {} }
+  const P = window.__pc = { lt: [], ev: [], ls: [], lcp: [], fcp: null, raf, inRaf: 0, work: null, slowRaf: [], pokes: new Set(), titles: {} }
   const obs = (type, fn, extra) => { try { new PerformanceObserver(l => { for (const e of l.getEntries()) fn(e) }).observe(Object.assign({ type, buffered: true }, extra || {})) } catch (e) {} }
   obs('longtask', e => P.lt.push([e.startTime, e.duration]))
   obs('event', e => P.ev.push([e.name, e.startTime, e.duration, e.interactionId || 0]), { durationThreshold: 16 })
@@ -36,7 +36,13 @@ export const INIT = String.raw`(() => {
   window.requestAnimationFrame = cb => raf(ts => {
     P.inRaf++
     const t = performance.now()
-    try { return cb(ts) } finally { P.inRaf--; if (P.work) P.work.push([ts, performance.now() - t]) }
+    try { return cb(ts) } finally {
+      P.inRaf--
+      const d = performance.now() - t
+      if (P.work) P.work.push([ts, d])
+      // a slow callback by its source (the wrapper hides it from the long-animation-frame entries)
+      if (d >= 8 && P.slowRaf.length < 500) P.slowRaf.push([t, d, String(cb).replace(/\s+/g, ' ').slice(0, 180)])
+    }
   })
   // drawn: a canvas with a draw call, or an SVG surface holding a shape
   P.drawn = root => {

@@ -49,13 +49,34 @@ export const INPUT_INIT = String.raw`(() => {
     if (I.rowsDone === null && full()) I.rowsDone = t
   }
   new MutationObserver(look).observe(document, { childList: true, subtree: true })
+  // stylesheets added and loaded, and the view transition's steps (#794: what lands in the frame before it starts)
+  const base = u => String(u || '').replace(/^.*\//, '').slice(0, 40)
+  new MutationObserver(ms => {
+    for (const m of ms) for (const n of m.addedNodes) {
+      if (n.nodeName === 'STYLE') I.marks.push([performance.now(), 'style+'])
+      if (n.nodeName !== 'LINK' || !/stylesheet/.test(n.rel || '')) continue
+      const name = base(n.href)
+      I.marks.push([performance.now(), 'css+ ' + name])
+      n.addEventListener('load', () => I.marks.push([performance.now(), 'css loaded ' + name]), { once: true })
+    }
+  }).observe(document, { childList: true, subtree: true })
+  const svt = document.startViewTransition
+  if (svt) document.startViewTransition = function () {
+    I.marks.push([performance.now(), 'vt start'])
+    const vt = svt.apply(this, arguments)
+    vt.updateCallbackDone.then(() => I.marks.push([performance.now(), 'vt updated']), () => {})
+    vt.ready.then(() => I.marks.push([performance.now(), 'vt ready']), () => {})
+    vt.finished.then(() => I.marks.push([performance.now(), 'vt finished']), () => {})
+    return vt
+  }
+  addEventListener('popstate', () => I.marks.push([performance.now(), 'popstate']), { capture: true })
   P.pokes.add(look)
   // long animation frames, for what held an input up: [start, duration, renderStart, scripts [what, ms]]
   I.loaf = []
   const name = u => String(u || '').replace(/^.*\//, '').replace(/-[\w-]{8}\.js$/, '')
   try {
     new PerformanceObserver(l => { for (const e of l.getEntries()) I.loaf.push([e.startTime, e.duration, e.renderStart,
-      e.scripts.map(x => [x.invokerType + ' ' + String(x.invoker).slice(0, 40) + ' @' + name(x.sourceURL) + (x.sourceFunctionName ? ' ' + x.sourceFunctionName : ''), x.duration, x.forcedStyleAndLayoutDuration])]) })
+      e.scripts.map(x => [x.invokerType + ' ' + String(x.invoker).slice(0, 40) + ' @' + name(x.sourceURL) + (x.sourceFunctionName ? ' ' + x.sourceFunctionName : ''), x.duration, x.forcedStyleAndLayoutDuration, x.startTime])]) })
       .observe({ type: 'long-animation-frame', buffered: true })
   } catch (e) {}
 })()`
@@ -72,7 +93,7 @@ export interface InputCtx {
   errorsOf: (p: Page) => void
 }
 
-export type Loaf = [start: number, duration: number, renderStart: number, scripts: [what: string, ms: number, layoutMs: number][]]
+export type Loaf = [start: number, duration: number, renderStart: number, scripts: [what: string, ms: number, layoutMs: number, at?: number][]]
 interface Log { at: [string, number, number][]; ev: [string, number, number, number][]; lt: [number, number][]; rowsDone: number | null; loaf: Loaf[]; marks: [number, string][] }
 const grab = (p: Page) => p.js<Log>(`({ at: __pc.inp.at, ev: __pc.ev, lt: __pc.lt, rowsDone: __pc.inp.rowsDone, loaf: __pc.inp.loaf, marks: __pc.inp.marks })`)
 
