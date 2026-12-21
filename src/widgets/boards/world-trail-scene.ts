@@ -8,7 +8,7 @@
  */
 import type { Field, Layer, Tone } from '../../engine/types'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
-import { fineAt, fitView, heightAt, normalAt, peakOf, project, reliefAt, shadowAt, type Peak, type Projected, type View } from './world-trail-terrain'
+import { drain, fineAt, fitView, heightAt, normalAt, peakBaking, projecting, reliefAt, shadowAt, type Peak, type Projected, type View } from './world-trail-terrain'
 
 /** Terrain lattice: sites LAT cells apart, ROWS rows from card row TOP down, across the whole card. */
 export const LAT = 2, TOP = 16, ROWS = 42
@@ -42,25 +42,42 @@ function noise(x: number, y: number): number {
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy
 }
 
-let scene: Scene | null = null
-export const sceneOf = (): Scene => (scene ??= buildScene(HOME, ZOOM, HEAD))
+let scene: Scene | null = null, baking: Generator<void, Scene> | null = null
+/**
+ * One slice of the card's scene bake (#794), true while slices remain: the card's warm-up (`prepare`) runs these in
+ * small tasks. Built in one go, the peak's relief, the projection and the sites were the /world/ page's longest task.
+ */
+export function sceneStep(): boolean {
+  if (scene) return false
+  const r = (baking ??= sceneBaking(HOME, ZOOM, HEAD)).next()
+  if (!r.done) return true
+  scene = r.value; baking = null
+  return false
+}
+/** The card's scene; a draw that comes before the warm-up ends finishes the bake at once, so it draws the same. */
+export const sceneOf = (): Scene => { while (sceneStep()); return scene! }
+export const sceneBuilt = () => scene !== null
 /** The scene through camera `home`, zoomed so the summit sits `head` sites down (`sceneOf` is the card's). */
-export function buildScene(home: View, zoom: number, head: number): Scene {
-  const peak = peakOf('fuji'), pr = project(peak, fitView(peak, home, 0, head, zoom)), list: number[] = []
+export const buildScene = (home: View, zoom: number, head: number): Scene => drain(sceneBaking(home, zoom, head))
+function* sceneBaking(home: View, zoom: number, head: number, sites = 600): Generator<void, Scene> {
+  const peak = yield* peakBaking('fuji'), view = fitView(peak, home, 0, head, zoom)
+  yield
+  const pr = yield* projecting(peak, view), list: number[] = []
   for (let k = 0; k < COLS * ROWS; k++) if (pr.gx[k] === pr.gx[k]) list.push(k)
   const n = list.length, s: Scene = {
     peak, pr, sites: Int32Array.from(list),
     nx: new Float32Array(n), ny: new Float32Array(n), nz: new Float32Array(n), relief: new Float32Array(n), snow: new Uint8Array(n), fog: new Float32Array(n),
     gx: new Float32Array(n), gy: new Float32Array(n),
   }
-  list.forEach((k, i) => {
-    const x = pr.gx[k], y = pr.gy[k], [a, b, c] = normalAt(peak, x, y, home.exag), r = reliefAt(peak, x, y), row = Math.floor(k / COLS)
+  for (let i = 0; i < n; i++) {
+    const k = list[i], x = pr.gx[k], y = pr.gy[k], [a, b, c] = normalAt(peak, x, y, home.exag), r = reliefAt(peak, x, y), row = Math.floor(k / COLS)
     s.nx[i] = a; s.ny[i] = b; s.nz[i] = c; s.relief[i] = Math.max(-1, Math.min(1, .5 * r + .8 * fineAt(peak, x, y))); s.gx[i] = x; s.gy[i] = y
     s.snow[i] = heightAt(peak, x, y) > SNOW + 520 * r + 160 * (noise(x / 2.2, y / 2.2) - .5) ? 1 : 0
     // the foreground falls off into the dark: the lower third of the map fades toward its bottom edge
     const u = Math.max(0, (row - ROWS * .68) / (ROWS * .32))
     s.fog[i] = 1 - .85 * u * u * (3 - 2 * u)
-  })
+    if (i % sites === sites - 1) yield
+  }
   return s
 }
 /** Per screen column, the first row with ground (ROWS where there is none): the mountain's silhouette. */
