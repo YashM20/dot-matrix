@@ -365,7 +365,7 @@ export async function boardFirstDrawChecks(assert: Assert) {
 
   // 10) A static card's entrance frames come from the worker (#794): each one is the buffer reveal of the card's frame,
   //    dot for dot (as a live card's are; the old DotInstance reveal differs only where a Float32 position rounds onto a
-  //    cell edge, a dot that shows one frame sooner), and DotCanvas's static transient asks the worker for them
+  //    cell edge, a dot that shows one frame sooner), and DotCanvas's static transient (useStaticFrames.ts) asks the worker for them
   {
     const statics = mosaicBoard.filter(p => !p.animated && !p.clock && !p.media)
     registerPresets(statics)
@@ -381,8 +381,10 @@ export async function boardFirstDrawChecks(assert: Assert) {
         if (!sameDots(got, want)) { bad.push(`${p.id} p=${pv}: ${got.length} vs ${want.length}`); break }
       }
     }
-    const src = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
-    const asks = /transient === 'enter' && !webgl && layers && visible > WORKER_ENTER_DOTS \? remoteSampler\(layers/.test(src) && /remote\.request\(t, 0, raw[^\n]*\{ p, mask: enterSpec\?\.mask, edge: \.06 \}\); return \}/.test(src)
+    const src = readFileSync(new URL('../../src/components/useStaticFrames.ts', import.meta.url), 'utf8')
+    // the hook's body asks the worker, and DotCanvas still calls the hook (the parity loop above calls the sampler directly)
+    const called = /\buseStaticFrames\(\{/.test(readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8'))
+    const asks = called && /transient === 'enter' && !webgl && layers && visible > WORKER_ENTER_DOTS \? remoteSampler\(layers/.test(src) && /remote\.request\(t, 0, raw[^\n]*\{ p, mask: enterSpec\?\.mask, edge: \.06 \}\); return \}/.test(src)
     assert('board first-draw: static cards take their entrance frames from the worker, each the reveal of the card frame (#794)', statics.length > 3 && !bad.length && asks, bad.slice(0, 3).join('; ') || `${statics.length} cards, worker path ${asks}`)
   }
 }
