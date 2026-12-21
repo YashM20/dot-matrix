@@ -24,8 +24,11 @@
  *     slices; the sliced scene is the one-go scene, value for value.
  *   - HENRY3's Silhouette worked out all 20,736 halftone cells inside its first sample, /widget/silhouette/'s longest
  *     task. It works them out in row slices before the first draw now, and draws the same dots.
- *   - WORLD's DAY AND NIGHT scanned the 16,200-cell land mask on every draw for its "% of land in daylight"; the land
- *     cells are listed once now, and the share is the same number.
+ *   - WORLD's DAY AND NIGHT scanned the 16,200-cell land mask on every draw for its "% of land in daylight", with an
+ *     `isLand` call and three trig calls a cell: most of /widget/world-daynight/'s longest task, the card's first draw in
+ *     the page's first React render. One pass over the decoded mask now, with the trig worked out a row and a column,
+ *     and the share is the same number to the bit. The earth's sites keep their latitude trig, so a draw's daylight test
+ *     is one trig call a site, and the earth's tiers skip a `minGap` pass that never dropped a site.
  * Run alone: `pnpm exec tsx scripts/verify/board-load.ts`.
  */
 import { execFileSync } from 'node:child_process'
@@ -34,7 +37,7 @@ import { dirname, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import { controlValueText } from '../../src/engine/controlText'
-import { sunHeight } from '../../src/engine/astro/geo'
+import { TWILIGHT, sunHeight } from '../../src/engine/astro/geo'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { World } from '../../src/engine/physics'
 import { withChrome } from '../../src/widgets/chrome'
@@ -229,7 +232,28 @@ export async function boardLoadChecks(assert: Assert) {
     }
     const suns = [{ lat: 0, lon: 0 }, { lat: 23.4, lon: 120 }, { lat: -23.4, lon: -75 }, { lat: 10.2, lon: 179.9 }]
     const off = suns.filter(s => landInDaylight(s) !== scan(s))
-    assert('board-load: DAY AND NIGHT reads its land from a list made once, with the full scan\'s share', !off.length, off.map(s => `${s.lat},${s.lon}`).join('; '))
+    assert('board-load: DAY AND NIGHT reads its land off the mask in one pass, with the full scan\'s share to the bit', !off.length, off.map(s => `${s.lat},${s.lon}`).join('; '))
+    // the per-cell isLand and trig scan took ~1.3 ms a warm call on a laptop, the one pass ~0.06 ms
+    let best = Infinity
+    for (let i = 0; i < 100; i++) { const t0 = performance.now(); landInDaylight({ lat: 10 + i * .1, lon: i * 3.6 - 180 }); best = Math.min(best, performance.now() - t0) }
+    assert('board-load: DAY AND NIGHT\'s land share ≤ 0.4 ms a draw (fastest of 100)', best <= .4, `${best.toFixed(3)} ms`)
+  }
+  // WORLD's earth: each site's daylight step is `sunHeight`'s, from the latitude trig kept on the site, and the tiers keep
+  // every site `minGap` would keep (they skip its hash: the lattice is wider than any tier's gap)
+  {
+    const kit = await import('../../src/widgets/boards/world-kit'), { GAP, minGap } = await import('../../src/widgets/sites')
+    const views = [kit.mapSites({ x0: 1, y0: 16, k: 142 / 360, top: 80, bottom: -58 }), kit.globeSites({ cx: 72, cy: 70, r: 43, lat0: 20, lon0: -40 })]
+    const bad: string[] = []
+    for (const [v, sites] of views.entries()) for (const sun of [{ lat: 23.4, lon: 120 }, { lat: -11.5, lon: -47.2 }, null]) {
+      const layers = kit.earth(sites, sun, [[50, 40, 7.5]]) as { sites?: [number, number][]; size?: number }[]
+      for (const [i, l] of layers.entries()) if (minGap(l.sites!, GAP * l.size!).length !== l.sites!.length) bad.push(`view ${v} tier ${i} drops sites`)
+      if (sun) {
+        const step = (h: number) => (h > .02 ? 0 : h > TWILIGHT ? 1 : 2), want = new Map<string, number>()
+        for (const s of sites) want.set(`${s.at}`, (s.land ? 0 : 3) + step(sunHeight(s.lat, s.lon, sun)))
+        for (const [i, l] of layers.entries()) for (const p of l.sites!) if (want.get(`${p}`) !== i) bad.push(`view ${v} site ${p} in tier ${i}, not ${want.get(`${p}`)}`)
+      }
+    }
+    assert('board-load: WORLD\'s earth lights each site as sunHeight does and keeps every site without a minGap pass', !bad.length, bad.slice(0, 4).join('; '))
   }
 }
 
