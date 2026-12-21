@@ -82,18 +82,21 @@ export interface RemoteSampler {
   readonly camera: boolean
   /** The worker is gone or refused this card: sample on the main thread from now on. */
   readonly failed: boolean
+  /** Mark the canvas as changed locally so the next worker request cannot skip drawing as unchanged. */
+  invalidate(): void
   dispose(): void
 }
 
 /** A remote sampler for `layers`, or null when it must be sampled on the main thread. */
-export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[], gpu?: boolean) => void): RemoteSampler | null {
+export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: number, bitmap: ImageBitmap | undefined, seq: number, text?: (string | undefined)[], gpu?: boolean) => void, onSame?: (t: number, seq: number, text?: (string | undefined)[], gpu?: boolean) => void): RemoteSampler | null {
   const camFeed = workerCameraFeeds.get(layers)
   const preset = camFeed?.preset ?? workerPresetId(layers), w = preset ? getWorker() : null
   if (!preset || !w) return null
   const card = nextCard++
   let seq = 0, inFlight = false, pending: SampleRequest | null = null, front: DotBuffer | null = null, spare: DotBuffer | null = null, failed = false, disposed = false
-  let sentLive = false
+  let sentLive = false, needFresh = true
   const send = (req: SampleRequest) => {
+    if (needFresh) req.fresh = true
     if (spare) { req.bytes = spare.bytes; req.capacity = spare.capacity; req.ext = spare.ext; spare = null }
     const moved: Transferable[] = []
     if (req.bytes) moved.push(req.bytes)
@@ -106,16 +109,23 @@ export function remoteSampler(layers: object, onFrame: (buf: DotBuffer, t: numbe
     inFlight = false
     if (disposed) cards.delete(card)
     if (reply.kind === 'error') { failed = true; console.warn('sample worker:', reply.message); return }
+    if (reply.kind === 'same') {
+      if (reply.bytes && reply.capacity) spare = dotBufferOver(reply.capacity, reply.bytes, [], reply.ext)
+      if (pending) { const next = pending; pending = null; send(next) }
+      if (!disposed) onSame?.(reply.t, reply.seq, reply.text, reply.gpu)
+      return
+    }
     if (disposed || reply.kind !== 'frame') { reply.bitmap?.close(); return }
     const buf = dotBufferOver(reply.capacity, reply.bytes, reply.palette, reply.ext)
     buf.n = reply.n; buf.shape = reply.shape; buf.roundness = reply.roundness; buf.pitch = reply.pitch; buf.joints = reply.joints
-    spare = front; front = buf
+    spare = front; front = buf; needFresh = false
     if (pending) { const next = pending; pending = null; send(next) }
     onFrame(buf, reply.t, reply.bitmap, reply.seq, reply.text, reply.gpu)
   })
   return {
     camera: !!camFeed,
     get failed() { return failed || worker === null },
+    invalidate() { needFresh = true },
     request(t, frame, data, grid, style, theme, px, reveal, pointer, wantText) {
       if (disposed || (camFeed && inFlight)) return 0
       const req: SampleRequest = { kind: 'sample', card, seq: ++seq, preset, t, frame, data, grid, style, theme, px, reveal, ...(pointer ? { pointer } : {}) }

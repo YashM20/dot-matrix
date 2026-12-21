@@ -110,7 +110,7 @@
     height: 17px
   }
 
-  .topbar-search .glyph circle:not(.on) {
+  .topbar-search .glyph path:not(.on) {
     opacity: 0
   }
 
