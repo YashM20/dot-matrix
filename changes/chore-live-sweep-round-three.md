@@ -1,0 +1,2 @@
+visitor: The WORLD page, the Mountain Trail card and the Silhouette card keep a phone more responsive while they load.
+engineering: MOUNTAIN TRAIL's hiker readout reads only the heights, its scene bakes in slices before the first draw (`prepare`) with no wasted projection pass, Silhouette works out its halftone in row slices before its first draw, and DAY AND NIGHT lists its land cells once; pinned by scripts/verify/board-load.ts (#794).

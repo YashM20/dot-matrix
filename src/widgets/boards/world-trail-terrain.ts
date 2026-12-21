@@ -3,12 +3,16 @@
  * and a camera that tilts the terrain into perspective on a coarse lattice. Projection runs when the view changes
  * (a z-buffer of the terrain, one visible ground point per lattice site); lighting runs per frame (one normal dot
  * the sun per site), so the sun can cross every frame.
+ *
+ * The peak and the projection are bakes in slices (#794): `peakBaking` and `projecting` yield between rows, so the
+ * card's warm-up (`./world-trail-scene.ts`) spreads them over small tasks. `peakOf` and `project` run them through.
  */
 import { PACK } from './world-land'
 import { PEAK_DATA, TRAIL_N as N, TRAIL_Q as Q, type PeakData } from './world-trail-data'
 
 export type Pt = [number, number]
-export interface Peak {
+/** The decoded tile and its trail: all the hiker's readout needs. */
+export interface Heights {
   data: PeakData
   /** Heights (m), N × N, north up. */
   h: Float32Array
@@ -19,45 +23,74 @@ export interface Peak {
   summit: Pt
   /** The trail in grid cells, the distance walked (m, along the real trail) and the height (m) at each point. */
   path: Pt[]; dist: number[]; elev: number[]
+}
+export interface Peak extends Heights {
   /** Per grid cell, how much it stands above (ridge, > 0) or sinks below (gully, < 0) the ground around it, -1…1. */
   relief: Float32Array
   /** The same at the scale of one cell's neighbours: the erosion lines of the cone. */
   fine: Float32Array
 }
 
-const peaks = new Map<string, Peak>()
-export function peakOf(id: string): Peak {
-  let p = peaks.get(id)
+/** Run a bake to its end at once. */
+export function drain<T>(g: Generator<void, T>): T {
+  let r = g.next()
+  while (!r.done) r = g.next()
+  return r.value
+}
+
+/** PACK's characters to their values (`PACK.indexOf` per character was most of the decode). */
+const UNPACK = new Int8Array(128).fill(-1)
+for (let i = 0; i < PACK.length; i++) UNPACK[PACK.charCodeAt(i)] = i
+const heights = new Map<string, Heights>()
+/** The tile's heights and the trail, decoded once: no relief, so the hiker's readout stays cheap. */
+export function heightsOf(id: string): Heights {
+  let p = heights.get(id)
   if (p) return p
   const data = PEAK_DATA.find(d => d.id === id) ?? PEAK_DATA[0], h = new Float32Array(N * N), s = data.heights
-  h[0] = (PACK.indexOf(s[0]) * 64 + PACK.indexOf(s[1])) * Q
+  h[0] = (UNPACK[s.charCodeAt(0)] * 64 + UNPACK[s.charCodeAt(1)]) * Q
   for (let i = 1, k = 2; i < N * N; i++, k++) {
-    const z = PACK.indexOf(s[k]), d = z & 1 ? -(z + 1) / 2 : z / 2
+    const z = UNPACK[s.charCodeAt(k)], d = z & 1 ? -(z + 1) / 2 : z / 2
     h[i] = (i % N ? h[i - 1] : h[i - N]) + d * Q
   }
   let top = -1e9, low = 1e9, summit: Pt = [0, 0]
   for (let i = 0; i < h.length; i++) { if (h[i] > top) { top = h[i]; summit = [i % N, Math.floor(i / N)] } low = Math.min(low, h[i]) }
   const cell = (data.km * 1000) / N, path: Pt[] = [], dist: number[] = [], elev: number[] = []
   for (let i = 0; i < data.path.length; i += 3) { path.push([data.path[i] / 10, data.path[i + 1] / 10]); dist.push(data.path[i + 2]) }
+  p = { data, h, cell, top, low, summit, path, dist, elev }
+  for (const q of path) elev.push(heightAt(p, q[0], q[1]))
+  heights.set(id, p)
+  return p
+}
+
+const peaks = new Map<string, Peak>()
+/** The peak with its relief, `rows` grid rows a slice. */
+export function* peakBaking(id: string, rows = 16): Generator<void, Peak> {
+  const hit = peaks.get(id)
+  if (hit) return hit
+  const base = heightsOf(id), { h, cell } = base
+  yield
   const relief = new Float32Array(N * N)
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let sum = 0, n = 0
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const u = x + i, w = y + j; if ((i || j) && u >= 0 && w >= 0 && u < N && w < N) { sum += h[w * N + u]; n++ } }
-    relief[y * N + x] = Math.max(-1, Math.min(1, (h[y * N + x] - sum / n) / (cell * .35)))
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let sum = 0, n = 0
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const u = x + i, w = y + j; if ((i || j) && u >= 0 && w >= 0 && u < N && w < N) { sum += h[w * N + u]; n++ } }
+      relief[y * N + x] = Math.max(-1, Math.min(1, (h[y * N + x] - sum / n) / (cell * .35)))
+    }
+    if (y % rows === rows - 1) yield
   }
   const fine = new Float32Array(N * N)
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
     const i = y * N + x, m = (h[i - 1] + h[i + 1] + h[i - N] + h[i + N]) / 4
     fine[i] = Math.max(-1, Math.min(1, (h[i] - m) / (cell * .06)))
   }
-  p = { data, h, cell, top, low, summit, path, dist, elev, relief, fine }
-  for (const q of path) elev.push(heightAt(p, q[0], q[1]))
+  const p: Peak = { ...base, relief, fine }
   peaks.set(id, p)
   return p
 }
+export const peakOf = (id: string): Peak => drain(peakBaking(id))
 
 /** Height (m) at grid point (x, y), bilinear, clamped to the tile. */
-export function heightAt(p: Peak, x: number, y: number): number {
+export function heightAt(p: Pick<Heights, 'h'>, x: number, y: number): number {
   const cx = Math.max(0, Math.min(N - 1.001, x)), cy = Math.max(0, Math.min(N - 1.001, y)), i = Math.floor(cx), j = Math.floor(cy), fx = cx - i, fy = cy - j, h = p.h
   const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1]
   return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
@@ -118,7 +151,7 @@ export interface Projected {
  * resting on the bottom edge. Cards fit once at their home view and keep that fit while the camera orbits.
  */
 export function fitView(p: Peak, v: View, margin = 1, top = margin, zoom = 0): View {
-  const probe = project(p, { ...v, scale: 1, cx: 0, cy: 0, cols: 0, rows: 0 })
+  const probe = projector(p, { ...v, scale: 1, cx: 0, cy: 0, cols: 0, rows: 0 })
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
   for (let j = 0; j < N; j += 3) for (let i = 0; i < N; i += 3) {
     if (!inside(i, j)) continue
@@ -138,28 +171,43 @@ const inside = (x: number, y: number) => (x - (N - 1) / 2) ** 2 + (y - (N - 1) /
 const keyOf = (id: string, v: View) => `${id}|${v.az.toFixed(3)}|${v.tilt}|${v.cols}|${v.rows}|${v.cx}|${v.cy}|${v.scale}|${v.exag}|${v.dist}`
 const views = new Map<string, Projected>()
 
-/** The terrain seen through `v`: a z-buffer splat of the tile, sampled at least 2 × 2 a grid cell. Cached per peak and view. */
-export function project(p: Peak, v: View): Projected {
-  const key = keyOf(p.data.id, v), hit = views.get(key)
-  if (hit) return hit
+/** Grid point → screen site (fractional) and depth through `v`; the projection's numbers, for a splat to inline. */
+function projector(p: Peak, v: View) {
   const c = (N - 1) / 2, sa = Math.sin(v.az), ca = Math.cos(v.az), st = Math.sin(v.tilt), ct = Math.cos(v.tilt), f = v.scale * v.dist
   const zk = v.exag / p.cell
-  const projectPt = (x: number, y: number, z: number): [number, number, number] => {
+  const project = (x: number, y: number, z: number): [number, number, number] => {
     // east, north from the centre; forward points away from the camera, right is screen right
     const e = x - c, n = c - y, fw = -(e * sa + n * ca), rt = -e * ca + n * sa
     const zz = (z - p.low) * zk, up = fw * st + zz * ct, depth = v.dist + fw * ct - zz * st
     return [v.cx + (f * rt) / depth, v.cy - (f * up) / depth, depth]
   }
+  return { c, sa, ca, st, ct, f, zk, project }
+}
+
+/**
+ * The terrain seen through `v`: a z-buffer splat of the tile, sampled at least 2 × 2 a grid cell, `rows` splat rows a
+ * slice. Cached per peak and view.
+ */
+export function* projecting(p: Peak, v: View, rows = 24): Generator<void, Projected> {
+  const key = keyOf(p.data.id, v), hit = views.get(key)
+  if (hit) return hit
+  const { c, sa, ca, st, ct, f, zk, project: projectPt } = projector(p, v), low = p.low, cols = v.cols, dist = v.dist, vx = v.cx, vy = v.cy
   const n = v.cols * v.rows, gx = new Float32Array(n).fill(NaN), gy = new Float32Array(n).fill(NaN), depth = new Float32Array(n).fill(Infinity)
   // splat finely enough that the nearest ground still lands on every site it covers (no banding up close)
   const S = Math.max(2, Math.min(6, Math.ceil(1.6 * f / Math.max(1, v.dist - N * .7))))
-  for (let j = 0; j <= (N - 1) * S; j++) for (let i = 0; i <= (N - 1) * S; i++) {
-    const x = i / S, y = j / S
-    if (!inside(x, y)) continue
-    const [sx, sy, d] = projectPt(x, y, heightAt(p, x, y)), ix = Math.round(sx), iy = Math.round(sy)
-    if (ix < 0 || iy < 0 || ix >= v.cols || iy >= v.rows) continue
-    const k = iy * v.cols + ix
-    if (d < depth[k]) { depth[k] = d; gx[k] = x; gy[k] = y }
+  for (let j = 0; j <= (N - 1) * S; j++) {
+    for (let i = 0; i <= (N - 1) * S; i++) {
+      const x = i / S, y = j / S
+      if (!inside(x, y)) continue
+      // projectPt's arithmetic inline, in the same order (the same numbers, with no array a point)
+      const e = x - c, nn = c - y, fw = -(e * sa + nn * ca), rt = -e * ca + nn * sa
+      const zz = (heightAt(p, x, y) - low) * zk, up = fw * st + zz * ct, d = dist + fw * ct - zz * st
+      const ix = Math.round(vx + (f * rt) / d), iy = Math.round(vy - (f * up) / d)
+      if (ix < 0 || iy < 0 || ix >= cols || iy >= v.rows) continue
+      const k = iy * cols + ix
+      if (d < depth[k]) { depth[k] = d; gx[k] = x; gy[k] = y }
+    }
+    if (j % rows === rows - 1) yield
   }
   // a site the splat skipped between two ground sites above and below takes the nearer one (no pinholes)
   for (let iy = 1; iy < v.rows - 1; iy++) for (let ix = 0; ix < v.cols; ix++) {
@@ -173,3 +221,4 @@ export function project(p: Peak, v: View): Projected {
   views.set(key, out)
   return out
 }
+export const project = (p: Peak, v: View): Projected => drain(projecting(p, v))
