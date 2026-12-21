@@ -57,7 +57,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/components/likes/**', ['likes', 'break-ui']], ['src/site/trending*', ['likes', 'browse']], ['src/components/useCardTag.ts', ['likes', 'browse']], ['src/lib/likes/**', ['likes']], ['api/**', ['likes']],
   ['src/components/game/**', ['game']], ['src/game/**', ['game']],
   ['src/audio/**', ['audio']],
-  ['src/media/**', ['c6']], ['src/vision/**', ['c6']],
+  ['src/media/**', ['c6', 'camera-worker']], ['src/vision/**', ['c6', 'camera-worker']],
   ['src/components/ControlOverlay*', ['input']],
   ['src/essay/**', ['essay', 'csp', 'a11y-phone', 'header-steady']], ['src/blog/**', ['essay', 'csp', 'a11y-phone', 'header-steady']], ['docs/blog/**', ['essay', 'csp']],
   ['src/site/analytics*', ['analytics', 'csp', 'prerender']], ['src/site/analytics/**', ['analytics', 'csp']],
@@ -103,7 +103,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   // the HIVE worlds split out of levels.ts (#76): the game reads the sky, runner, queen and cursor through it
   ['src/widgets/boards/levels-corridor.ts', ['game', 'c10']], ['src/widgets/boards/levels-vault.ts', ['game', 'c10']], ['src/widgets/boards/levels-surface.ts', ['game', 'c10']], ['src/widgets/boards/levels-warren.ts', ['game', 'c10']], ['src/widgets/boards/levels-space.ts', ['game', 'c10']], ['src/widgets/boards/levels-screens.ts', ['game', 'c10']], ['src/widgets/boards/levels-shared.ts', ['game', 'c10']],
   ['src/widgets/boards/levels-hud*', ['game']], ['src/widgets/boards/instrument.ts', ['audio']],
-  ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6']], ['src/widgets/boards/mirror-pond*', ['c6', 'life']],
+  ['src/widgets/boards/audio.ts', ['audio']], ['src/widgets/boards/scope.ts', ['audio']], ['src/widgets/boards/mirror.ts', ['c6', 'camera-worker']], ['src/widgets/boards/mirror-pond*', ['c6', 'life']],
   ['src/widgets/boards/mosaic.ts', ['skins']], ['src/widgets/boards/mosaic-kit.ts', ['skins']], ['src/widgets/boards/mosaic-photo.ts', ['skins']], ['src/widgets/boards/mosaic-charts.ts', ['skins']], ['src/widgets/boards/mosaic-apps.ts', ['skins']],
   ['src/widgets/boards/components*', ['skins', 'layout', 'layout-narrow']],
   ['src/widgets/boards/dash*', ['input']],

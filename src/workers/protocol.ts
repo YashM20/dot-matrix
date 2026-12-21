@@ -10,10 +10,23 @@ import { sampleLayersInto } from '../engine/sampler/gridSampler'
 import { createDotBuffer, dotBufferOver, paletteOf } from '../engine/buffer/dotBuffer'
 import { maskByName, type MaskName } from '../engine/motion/masks'
 import { revealBuffer } from '../engine/motion/reveal'
-import type { DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
+import type { CellBounds, DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
+import type { Raster } from '../engine/raster'
 import { narrowForm, withChrome } from '../widgets/chrome'
 import { registeredPreset } from '../widgets/registry'
 import type { StudioCard } from '../components/studio/doc'
+
+/** Live camera frame transferred into the sampling worker (or `{ keep: true }` to reuse the session's last frame). */
+export interface CameraRequest {
+  session: number
+  box: CellBounds
+  mirror: boolean
+  frame?: VideoFrame | ImageBitmap
+  vw?: number
+  vh?: number
+  keep?: boolean
+  waiting?: boolean
+}
 
 export interface SampleRequest {
   kind: 'sample'; card: number; seq: number; preset: string
@@ -30,6 +43,10 @@ export interface SampleRequest {
   px?: { w: number; h: number; scale: number; split?: number }
   /** Optional buffer-level reveal applied in the worker (e.g. card entrance). */
   reveal?: { p: number; mask?: MaskName; edge?: number; exit?: boolean }
+  /** Live camera frame for this request (transferred `VideoFrame` / `ImageBitmap`, or `keep` to reuse session state). */
+  camera?: CameraRequest
+  /** Active pointer inside the card in cell coordinates (live camera hover parallax in the worker). */
+  pointer?: { x: number; y: number }
 }
 /**
  * One MAKE editor frame (#19, E7): the frame's card as its plain spec (sent only when it changed since the last
@@ -47,13 +64,15 @@ export interface EditorFrameRequest {
 }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
+/** A camera capture stopped: free its worker-side luma, silhouette and halftone stream state. */
+export interface DropCameraRequest { kind: 'dropCamera'; session: number }
 export type SampleReply =
   | { kind: 'frame'; card: number; seq: number; t: number; n: number; capacity: number; bytes: ArrayBuffer; palette: readonly string[]; shape?: DotStyle['shape']; roundness?: number; pitch?: number; bitmap?: ImageBitmap; ext?: ArrayBuffer; joints?: JointGeom[] }
   | { kind: 'bitmap'; card: number; seq: number; t: number; bitmap: ImageBitmap }
   | { kind: 'error'; card: number; seq: number; message: string }
 
 /** Sample one frame of a registered preset; the reply's `bytes` must be transferred. */
-export function handleSample(req: SampleRequest): SampleReply {
+export function handleSample(req: SampleRequest, media?: Record<string, Raster | undefined>): SampleReply {
   try {
     const p = registeredPreset(req.preset)
     if (!p) return { kind: 'error', card: req.card, seq: req.seq, message: `unknown preset ${req.preset}` }
@@ -65,7 +84,8 @@ export function handleSample(req: SampleRequest): SampleReply {
     if (req.reveal && req.reveal.p <= 0 && !req.reveal.exit) {
       buf.n = 0; buf.palette = paletteOf(theme)
     } else {
-      sampleLayersInto(withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid }), grid, style, theme, buf)
+      const pointers = req.pointer ? [{ id: 0, x: req.pointer.x, y: req.pointer.y, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }] : undefined
+      sampleLayersInto(withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid, ...(media ? { media } : {}), ...(pointers ? { pointers } : {}) }), grid, style, theme, buf)
       if (req.reveal) revealBuffer(buf, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch ?? theme.gridPx, p: req.reveal.p, mask: maskByName(req.reveal.mask), edge: req.reveal.edge, exit: req.reveal.exit })
     }
     return { kind: 'frame', card: req.card, seq: req.seq, t: req.t, n: buf.n, capacity: buf.capacity, bytes: buf.bytes, palette: buf.palette, shape: buf.shape, roundness: buf.roundness, pitch: buf.pitch, ext: buf.ext, joints: buf.joints }

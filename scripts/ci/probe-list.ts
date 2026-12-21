@@ -135,6 +135,7 @@ export const PROBES: Probe[] = [
   { name: 'game', secs: 23, args: ['scripts/game-browser.ts', '$BASE'] },
   { name: 'wallpaper', secs: 22, args: ['scripts/site/wallpaper-browser.ts'], env: { DOT_PROBE_DEADLINE_S: '150' } },
   { name: 'c6', secs: 31, args: ['scripts/c6-browser.ts', '--url', '$HOST'] },
+  { name: 'camera-worker', secs: 75, exclusive: true, args: ['scripts/camera-worker-browser.ts', '$BASE'], timeoutMin: 6 },
   { name: 'analytics', secs: 84, weight: 2, args: ['scripts/site/analytics-browser.ts'] },
   // prerender on hover (#707): a fresh Chrome a run, hover then click, main's rules against this tree's; times click to LCP
   { name: 'prerender', secs: 200, timeoutMin: 8, exclusive: true, args: ['scripts/site/prerender-browser.ts'] },

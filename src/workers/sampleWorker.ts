@@ -9,10 +9,11 @@
  * board's chunk once (the main thread drew that first frame itself; later frames keep the last one on screen until
  * the reply lands); a card whose board is unknown or fails to load gets an error reply and samples on the main thread.
  */
-import { handleSample, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest } from './protocol'
+import { handleSample, type DropCameraRequest, type DropRequest, type EditorFrameRequest, type SampleReply, type SampleRequest } from './protocol'
 import { renderCanvasBuffer } from '../engine/renderer/canvasBuffer'
 import { splitFrom } from '../site/split'
 import { dotBufferOver } from '../engine/buffer/dotBuffer'
+import type { Raster } from '../engine/raster'
 import { loadBoard } from '../widgets/manifest'
 import { registeredPreset } from '../widgets/registry'
 import { catalog } from '../widgets/catalog'
@@ -35,19 +36,40 @@ const canvases = new Map<number, OffscreenCanvas>()
 const waiting = new Set<number>()
 /** MAKE editor frames (#19): their module (the studio compile and playback) loads on the first editor request only. */
 let editor: Promise<typeof import('./editorFrames')> | undefined
-scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest>) => {
+/** Live camera luma / silhouette state (#794): loaded on the first camera request only so other boards never fetch it. */
+let camMod: typeof import('./cameraFrames') | undefined
+let camLoading: Promise<typeof import('./cameraFrames') | undefined> | undefined
+
+scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest | DropCameraRequest>) => {
   const req = e.data
+  if (req.kind === 'dropCamera') { camMod?.dropCameraSession(req.session); void camLoading?.then(m => m?.dropCameraSession(req.session)); return }
   if (req.kind === 'drop') { canvases.delete(req.card); waiting.delete(req.card); void editor?.then(m => m.dropSpec(req.card)); return }
   if (req.kind === 'editor') { void editorFrame(req); return }
   req.theme = sameTheme(req.theme)
-  if (registeredPreset(req.preset)) { answer(req, true); return }
+  if (registeredPreset(req.preset) && (!req.camera || camMod)) { answer(req, true); return }
   waiting.add(req.card)
-  void loadPresetBoard(req.preset).then(() => answer(req, waiting.delete(req.card)))
+  const loads: Promise<unknown>[] = []
+  if (!registeredPreset(req.preset)) loads.push(loadPresetBoard(req.preset))
+  if (req.camera && !camMod) loads.push((camLoading ??= import('./cameraFrames').then(m => (camMod = m), () => { camLoading = undefined; return undefined })))
+  void Promise.all(loads).then(() => answer(req, waiting.delete(req.card)))
 })
 
 /** Sample (and, when asked and the card is still mounted, rasterize) one frame and post it back. */
 function answer(req: SampleRequest, raster: boolean) {
-  const reply = handleSample(req)
+  let media: Record<string, Raster | undefined> | undefined
+  if (req.camera) {
+    try {
+      if (!raster) { scope.postMessage({ kind: 'error', card: req.card, seq: req.seq, message: 'dropped' } satisfies SampleReply); return }
+      if (!camMod) { scope.postMessage({ kind: 'error', card: req.card, seq: req.seq, message: 'camera module unavailable' } satisfies SampleReply); return }
+      media = camMod.cameraMedia(req.camera, req.grid)
+    } catch (error) {
+      scope.postMessage({ kind: 'error', card: req.card, seq: req.seq, message: error instanceof Error ? error.message : String(error) } satisfies SampleReply)
+      return
+    } finally {
+      req.camera.frame?.close()
+    }
+  }
+  const reply = handleSample(req, media)
   if (reply.kind !== 'frame') { scope.postMessage(reply); return }
   if (raster && req.px && typeof OffscreenCanvas !== 'undefined') {
     const { w, h, scale } = req.px
