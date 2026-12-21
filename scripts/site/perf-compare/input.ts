@@ -95,6 +95,9 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
   report.add(scenario, 'median_delay_ms', rate, waits.length ? waits[Math.floor(waits.length / 2)] : null)
   report.add(scenario, 'inputs_in_long_tasks', rate, ins.length ? inLong : null, 'count')
   report.add(scenario, 'worst_event_ms', rate, ins.length ? Math.max(16, ...ev) : null)
+  // the median interaction (Event Timing reports only those of 16 ms or more: a quicker one counts as 16) (#794)
+  const evs = [...ev.map(v => Math.max(16, v)), ...Array(Math.max(0, ins.length - ev.length)).fill(16)].sort((a, b) => a - b)
+  report.add(scenario, 'median_event_ms', rate, evs.length ? evs[Math.floor(evs.length / 2)] : null)
   report.add(scenario, 'long_tasks', rate, lt.length, 'count')
   report.add(scenario, 'blocking_ms', rate, blocking(lt))
   // what held them up, for the first two runs: each input that waited over 50 ms, and the frame it waited in
