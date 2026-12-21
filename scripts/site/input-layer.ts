@@ -1,10 +1,12 @@
 /**
- * The card input layer (src/components/inputLayer.ts): the modules only a card with controls runs. vite.config.ts puts
- * them in one chunk (`input-layer`), and size.ts fails if one of them shows up in first load.
+ * The card input layer (src/components/inputLayer.ts): the modules only a card with controls runs. size.ts fails if one
+ * of them shows up in first load, or if they ship in more than two chunks.
  *
- * Left to itself the bundler split them into five chunks, one per set of importers: boards import `pick`, the X-ray's
- * describe imports `controlValueText`, the hand tracker imports `HAND_POINTER_ID`. Every board waits for this chunk
- * anyway, so those importers lose nothing by loading it whole.
+ * The bundler splits modules by who imports them, and these have two sets of importers: the layer itself
+ * (`InteractiveCanvas` and what only it imports), and the control math in `engine/interaction/controls.ts`, which boards,
+ * the editor, describe() and the hand tracker import too. So `controls.ts` is the one door to `controlValueText` and
+ * `HAND_POINTER_ID`, and those land in its chunk. A chunk group in vite.config.ts made one chunk, but it also stopped
+ * rolldown merging the shared first-load chunks: first load went from 10 files to 20 and grew 3.4 kB.
  */
 export const INPUT_LAYER_MODULES = [
   'src/components/InteractiveCanvas.tsx',
@@ -13,11 +15,7 @@ export const INPUT_LAYER_MODULES = [
   'src/hooks/latencyProbe.ts',
   'src/engine/interaction/controls.ts',
   'src/engine/controlText.ts',
-  'src/vision/pointerId.ts',
 ] as const
 
-/** Chunk group test: a module id (absolute, either slash) that is one of `INPUT_LAYER_MODULES`. */
-export const isInputLayer = (id: string) => {
-  const path = id.replace(/\\/g, '/')
-  return INPUT_LAYER_MODULES.some(m => path.endsWith(`/${m}`))
-}
+/** At most this many chunks hold the layer: its own and the control math's. */
+export const INPUT_LAYER_CHUNKS = 2

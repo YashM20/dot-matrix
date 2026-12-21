@@ -6,6 +6,11 @@
  */
 import type { Control } from '../context'
 import { clamp } from '../math'
+// the input layer's other shared pieces come through here, so the app bundles them in one chunk with this module
+// (scripts/site/input-layer.ts): the bundler splits modules by who imports them
+export { controlValueText } from '../controlText'
+/** `pointerId` of HAND mode's synthetic pointer events ('HAND' in ASCII); the input layer reports it as `id: 'hand'`. */
+export const HAND_POINTER_ID = 0x48414e44
 
 export interface CellPoint { x: number; y: number }
 /** The subset of a DOMRect `toLocal` needs. */
