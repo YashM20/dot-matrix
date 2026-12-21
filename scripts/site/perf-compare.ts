@@ -656,7 +656,7 @@ function errorsOf(p: Page) {
 
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {
   menus, 'menus-all': menusAll, 'menus-card': menusCard, open, back, scroll, blog,
-  input: rate => input({ phone, base: () => BASE, report: () => report, settle, errorsOf }, rate),
+  input: rate => input({ phone, base: () => BASE, report: () => report, side: () => SIDE, settle, errorsOf }, rate),
   'card-idle': cardIdle, 'card-tap': cardTap, 'plate-tap': plateTap, 'all-every': allEvery,
   'load-c': async rate => { for (const r of LOAD_ROUTES) await mobileLoad(rate, r) },
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },

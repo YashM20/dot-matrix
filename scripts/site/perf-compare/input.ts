@@ -15,6 +15,7 @@
  * duration of those interactions, input to the next paint, what INP counts; 16 means 16 or less), and the window's
  * long tasks and blocking time. `rows_done_ms`: from navigation to every slot holding its row.
  */
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { sleep, type Page } from '../../lib/cdp'
 import { blocking, tasksIn } from './page'
 import type { Report } from './report'
@@ -64,6 +65,8 @@ export interface InputCtx {
   /** The side's site root, `…/`. */
   base: () => string
   report: () => Report
+  /** The side measured now, for trace file names. */
+  side?: () => string
   settle: (p: Page, rate: number) => Promise<void>
   errorsOf: (p: Page) => void
 }
@@ -130,6 +133,35 @@ async function loadTaps(ctx: InputCtx, rate: number, scenario: string, path: str
 const KEYS: (string | number)[] = [...'clock', 700, ...Array(5).fill('Backspace'), 700, ...'ring', 1000]
 
 /** ALL settled, then keys in the search box at a steady 220 ms, with the pauses in `KEYS`. */
+/** `PERF_TRACE_RUNS` > 0: a Chrome trace of the search keys in the first that many runs at 4x (#794); `side` names the file. */
+const TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 0
+const CATS = ['-*', 'devtools.timeline', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
+  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'scheduler', 'benchmark', 'cc', 'viz', 'gpu']
+async function traceEnd(p: Page, file: string, log: unknown) {
+  const done = new Promise<string>(res => p.on('Tracing.tracingComplete', e => res(String(e.stream))))
+  await p.cdp('Tracing.end')
+  const stream = await done, parts: string[] = []
+  for (;;) {
+    const r = (await p.cdp('IO.read', { handle: stream, size: 4 << 20 }, 60_000)).result
+    parts.push(r.base64Encoded ? Buffer.from(r.data, 'base64').toString('utf8') : r.data)
+    if (r.eof) break
+  }
+  await p.cdp('IO.close', { handle: stream })
+  mkdirSync('.snapshots/perf-compare', { recursive: true })
+  writeFileSync(`.snapshots/perf-compare/${file}.json`, parts.join(''))
+  writeFileSync(`.snapshots/perf-compare/${file}.log.json`, JSON.stringify(log))
+}
+/** The interaction with the longest Event Timing in the window: its key, start, duration, and the frames inside it (#794). */
+function worstNote(scenario: string, rate: number, pair: number, w: Log, from: number, to: number): string | null {
+  const ev = w.ev.filter(e => e[3] && e[1] >= from && e[1] <= to).sort((a, b) => b[2] - a[2])[0]
+  if (!ev) return null
+  const [name, start, dur] = ev, keys = w.at.filter(([, t]) => t >= from && t <= to)
+  const k = keys.findIndex(([, t]) => Math.abs(t - start) < 2)
+  const frames = w.loaf.filter(([s, d]) => s + d > start && s < start + dur).map(f => `[${Math.round(f[0] - start)} ms in] ${frameLine(f, w.marks)}`)
+  const marks = w.marks.filter(([t]) => t >= start && t <= start + dur).map(([t, m]) => `${Math.round(t - start)}:${m}`)
+  return `${scenario} @${rate}× run ${pair}: worst event ${name} #${k} at ${Math.round(start - from)} ms, ${Math.round(dur)} ms; frames: ${frames.join(' | ') || 'none over 50 ms'}; marks: ${marks.join(', ')}`
+}
+
 async function searchKeys(ctx: InputCtx, rate: number) {
   const p = await ctx.phone(rate), report = ctx.report(), scenario = 'all.search.keys'
   try {
@@ -138,6 +170,8 @@ async function searchKeys(ctx: InputCtx, rate: number) {
     await ctx.settle(p, rate)
     await p.js(`(document.querySelector('.browse-field--q input').focus(), 1)`)
     await sleep(500)
+    const traced = rate > 1 && report.pair < TRACE_RUNS
+    if (traced) await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
     const from = await now(p)
     let next = performance.now()
     for (const k of KEYS) {
@@ -151,7 +185,10 @@ async function searchKeys(ctx: InputCtx, rate: number) {
     await sleep(Math.max(0, next - performance.now()))
     await p.waitFor('__pc.quietFor(500)', 2000 * rate)
     const w = await grab(p), to = await now(p)
+    if (traced) await traceEnd(p, `trace-${ctx.side?.() ?? 'x'}-search-${report.pair}`, { ...w, from, to })
     record(report, scenario, rate, w, from, to)
+    const note = worstNote(scenario, rate, report.pair, w, from, to)
+    if (note) report.notes.push(note)
     const st = await p.js<{ q: string; count: string }>(`({ q: document.querySelector('.browse-field--q input').value, count: document.querySelector('.browse-count')?.textContent ?? '' })`)
     report.flag(scenario, 'typed_ring', rate, st.q === 'ring' && / of /.test(st.count))
     ctx.errorsOf(p)
