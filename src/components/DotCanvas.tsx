@@ -14,7 +14,7 @@ import { useDotField } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
 import { heldKeyTime, useControlInput } from '../hooks/useControlInput'
 import { ControlOverlay } from './ControlOverlay'
-import { firstDraws, warmUps } from './firstDraw'
+import { firstDraws } from './firstDraw'
 import { useCanvasDraw } from './useCanvasDraw'
 import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames } from './useStaticFrames'
@@ -149,36 +149,24 @@ export function DotCanvas({ field, layers, data, grid, style, theme = dot480, an
   const [granted, setGranted] = useState(!gated)
   const gl = useSyncExternalStore(subscribeDotGL, dotGL, dotGL)
   const forcedGL = renderer === 'webgl', waitForcedGL = forcedGL && gl === null
-
-  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw. A grid card warms once it
-  // nears the screen, in its own queue (./firstDraw.ts `warmUps`, #794): during its entrance delay and before it asks for
-  // its draw turn, so it is warm when that turn comes and never holds the draw queue while it warms
-  const [warmGo, setWarmGo] = useState(!gated), warmedRef = useRef<Element | null>(null)
+  const askedRef = useRef<Element | null>(null)
   useEffect(() => {
-    if (!gated || !prepare) return
-    const el = canvasRef.current ?? svgRef.current
-    if (!el) { setWarmGo(true); return }
-    warmedRef.current = el
-    return warmUps().request(el, () => setWarmGo(true))
-  }, [gated, prepare])
-  const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
-  const bump = () => setRev(n => n + 1)
-  const prep = prepare && warmGo ? prepare(raw, reducedMotion, warmAt(motion, fps)) : undefined
-  // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
-  // by presence only: each render makes a new runner, and that must not restart the one already running. A card alone on
-  // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
-  useEffect(() => prep?.(bump, !gated), prepareDeps(prepare, warmGo, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
-  const warming = !!prepare && (!warmGo || !!prep)
-  useEffect(() => { if (!warming && warmedRef.current) { warmUps().done(warmedRef.current); warmedRef.current = null } }, [warming])
-  // the draw turn, asked once the card is warm (a re-warm after it, on new data, doesn't ask again)
-  const askedRef = useRef<Element | null>(null), waitWarm = gated && !granted && warming
-  useEffect(() => {
-    if (!gated || !delayed || waitForcedGL || waitWarm) return
+    if (!gated || !delayed || waitForcedGL) return
     const el = canvasRef.current ?? svgRef.current
     if (!el) { setGranted(true); return }
     askedRef.current = el
     return firstDraws().request(el, () => setGranted(true))
-  }, [gated, delayed, waitForcedGL, waitWarm])
+  }, [gated, delayed, waitForcedGL])
+
+  // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw. A live card warms up to the
+  // time its first live frame will draw at (`warmAt`, the shared clock, #794)
+  const dataKey = JSON.stringify(raw), turn = delayed && granted, [rev, setRev] = useState(0)
+  const bump = () => setRev(n => n + 1)
+  const prep = prepare && turn ? prepare(raw, reducedMotion, warmAt(motion, fps)) : undefined
+  // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
+  // by presence only: each render makes a new runner, and that must not restart the one already running. A card alone on
+  // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
+  useEffect(() => prep?.(bump, !gated), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; live cards probe on frame 1.
   // A live card's first frame that finds GPU passes says so in state (`gpuFound`, ./useLiveFrames.ts): the compiler keeps
