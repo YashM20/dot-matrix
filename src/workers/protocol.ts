@@ -18,6 +18,7 @@ import type { Raster } from '../engine/raster'
 import { narrowForm, withChrome } from '../widgets/chrome'
 import { registeredPreset } from '../widgets/registry'
 import type { StudioCard } from '../components/studio/doc'
+import type { DrawnFacts } from '../widgets/drawnFacts'
 
 /** Live camera frame transferred into the sampling worker (or `{ keep: true }` to reuse the session's last frame). */
 export interface CameraRequest {
@@ -76,6 +77,12 @@ export interface EditorFrameRequest {
 export interface WarmRequest { kind: 'warm'; preset: string }
 /** Reply to a `WarmRequest` once the board chunk is loaded (not routed to per-card handlers). */
 export interface WarmReply { kind: 'warm'; preset: string }
+/**
+ * A card's facts (`widgets/drawnFacts.ts`): its default frame drawn and sampled here, so the card page's time-of-day
+ * facts cost the main thread nothing (#794). The reply goes to `card`'s handler (`client.ts` `workerCard`).
+ */
+export interface FactsRequest { kind: 'facts'; card: number; preset: string; theme: ThemeTokens }
+export type FactsReply = { kind: 'facts'; card: number; facts: DrawnFacts } | { kind: 'error'; card: number; seq: number; message: string }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
 /** A camera capture stopped: free its worker-side luma, silhouette and halftone stream state. */
