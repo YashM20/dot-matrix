@@ -364,4 +364,7 @@ export const groups: Group[] = [
   { name: 'enter-timer', run: async a => (await import('./enter-timer')).enterTimerChecks(a) },
   // strip-banded Canvas first draws (#794): static dense stills and live heavy first frames rasterized per strip on OffscreenCanvas
   { name: 'canvas-bands', ms: 4000, run: async a => (await import('./canvas-bands')).canvasBandChecks(a) },
+  // the sampler's first run (#794): one DotBuffer shape from birth, the composite's clamp and the band loops' quantize as
+  // safe() and shown() give them, a lattice pass's geometry once a pass
+  { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
 ]
