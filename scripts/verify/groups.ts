@@ -353,6 +353,8 @@ export const groups: Group[] = [
   { name: 'follow-facts', timing: true, ms: 12000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
   // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)
   { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
+  // each built page's dot name: every wrap of every board and card name is the pipeline's live frame, the DOM DotCanvas gives (#794)
+  { name: 'dot-name', ms: 9000, run: async a => (await import('./dot-name')).dotNameChecks(a) },
   // strip-banded Canvas first draws (#794): static dense stills and live heavy first frames rasterized per strip on OffscreenCanvas
   { name: 'canvas-bands', ms: 4000, run: async a => (await import('./canvas-bands')).canvasBandChecks(a) },
 ]
