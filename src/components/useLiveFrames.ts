@@ -177,6 +177,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
         drewText = true
         onDraw?.(all.map(l => l.field.text))
         // a fresh card page's first frame (t = 0) from its HTML, the dots this would sample (`builtframe`, src/site/builtFrame.ts, #794)
+        if (document.getElementById('dot-ff') && !(t === 0 && frame === 0)) console.warn(`builtframe: first frame at t ${t} frame ${frame}`)
         const built = !useGL && !tr && t === 0 && frame === 0 && flag('builtframe') && !liveLocal() ? takeBuiltFrame(workerPresetId(layers), frameKey(g, gridPitch ?? theme.gridPx, ls, frameData)) : null
         if (built) {
           built.palette = framePalette(theme, all).palette; built.shape = ls.shape; built.roundness = ls.cornerRoundness; built.pitch = gridPitch ?? theme.gridPx

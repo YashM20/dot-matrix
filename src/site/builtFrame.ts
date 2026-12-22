@@ -63,5 +63,8 @@ export function takeBuiltFrame(id: string | undefined, key: string): DotBuffer |
   if (!el) return null
   el.remove()
   const d = el.dataset
+  // MEASURE ONLY: say why a built frame was not drawn
+  if (!(id && d.card === id && d.key === key)) console.warn(`builtframe: skipped, card ${id} vs ${d.card}, key ${key} vs ${d.key}`)
+  else console.warn('builtframe: drawn')
   return id && d.card === id && d.key === key ? decodeFrame(el.textContent ?? '', Number(d.n)) : null
 }
