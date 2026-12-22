@@ -4,7 +4,10 @@
  */
 import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sampleLayers } from '../engine/sampler/gridSampler'
-import { remoteSampler } from '../workers/client'
+import { remoteSampler, workerPresetId } from '../workers/client'
+import { framePalette } from '../engine/sampler/composite'
+import { flag } from '../site/flags'
+import { frameKey, takeBuiltFrame } from '../site/builtFrame'
 import { quantizeTime, sharedClock } from '../engine/clock'
 import { duration as motionDuration, ease, maskByName, type DataSprings } from '../engine/motion'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
@@ -173,6 +176,13 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
         }
         drewText = true
         onDraw?.(all.map(l => l.field.text))
+        // a fresh card page's first frame (t = 0) from its HTML, the dots this would sample (`builtframe`, src/site/builtFrame.ts, #794)
+        const built = !useGL && !tr && t === 0 && frame === 0 && flag('builtframe') && !liveLocal() ? takeBuiltFrame(workerPresetId(layers), frameKey(g, gridPitch ?? theme.gridPx, ls, frameData)) : null
+        if (built) {
+          built.palette = framePalette(theme, all).palette; built.shape = ls.shape; built.roundness = ls.cornerRoundness; built.pitch = gridPitch ?? theme.gridPx
+          stopBand(); kept.drop(); remote?.invalidate(); drawBuffer(canvas, built, frameData); replies.drewLocal()
+          return
+        }
         // a heavy card's first frame is sampled and traced in slices of a few ms, then filled at once (./firstFrame.ts,
         // #794): in one go it was the card page's long task. The canvas keeps what it shows until then
         if (!useGL && bandFirstFrame({ local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {

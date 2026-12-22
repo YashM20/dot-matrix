@@ -385,4 +385,7 @@ export const groups: Group[] = [
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
   { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
+  // a card page's first frame from its HTML (`builtframe`, off): the frame the page would sample at t = 0, bit for bit,
+  // only for cards whose first frame is the same every time, drawn only for its card, grid, style and data (#794)
+  { name: 'built-frame', ms: 10000, run: async a => (await import('./built-frame')).builtFrameChecks(a) },
 ]
