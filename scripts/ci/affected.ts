@@ -81,7 +81,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/app/bars.tsx', ['browse', 'mobile', 'nav', 'layout', 'layout-narrow', 'a11y-keys', 'editor-phone', 'analytics', 'break-ui', 'header-steady', 'open-speed']],
   ['src/site/inPlace.ts', ['browse', 'mobile', 'nav', 'a11y-keys']],
   // the built pages' static heads (#780): the copy and the pages whose boxes it mirrors
-  ...['scripts/site/board-head-html.ts', 'scripts/site/seo.ts', 'src/site/static-head.ts', 'src/components/headHold.ts', 'src/components/aboutText.ts', 'src/components/browse/**', 'src/components/About.tsx', 'src/components/Board*.tsx',
+  ...['scripts/site/board-head-html.ts', 'scripts/site/static-name.ts', 'scripts/site/dot-name-html.ts', 'scripts/site/seo.ts', 'src/site/static-head.ts', 'src/components/headHold.ts', 'src/components/aboutText.ts', 'src/components/browse/**', 'src/components/About.tsx', 'src/components/Board*.tsx',
     'src/components/BoardPicker*', 'src/site/mobile/**', 'src/site/app/explore.css', 'src/site/app/views.css'].map((g): [string, string[]] => [g, ['static-head']]),
   // ABOUT: its anchors open the fold they point into (a11y-keys about-anchor, #405)
   ['src/components/About.tsx', ['layout', 'layout-narrow', 'mobile', 'a11y-keys', 'ambient']], ['src/components/aboutAnchors.ts', ['a11y-keys']],
@@ -149,7 +149,7 @@ const LIGHTHOUSE_GLOBS = [
   'src/vision/pointerId.ts',
   'src/widgets/*',
   'src/widgets/boards/henry*', 'src/widgets/boards/mosaic*', 'src/widgets/boards/components-kit.ts',
-  'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/rail-html.ts', 'scripts/site/chunk-graph.ts',
+  'scripts/site/postbuild.ts', 'scripts/site/preload.ts', 'scripts/site/seo*.ts', 'scripts/site/rail-html.ts', 'scripts/site/static-name.ts', 'scripts/site/dot-name-html.ts', 'scripts/site/chunk-graph.ts',
   'scripts/ci/lighthouse*.ts',
 ]
 const LIGHTHOUSE_RE = LIGHTHOUSE_GLOBS.map(rx)

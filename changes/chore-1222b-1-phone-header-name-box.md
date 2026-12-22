@@ -1,0 +1,2 @@
+visitor: On a phone, a board's or card's dotted name now shows with the rest of the page header on first paint, so it no longer pops in a moment later.
+engineering: The phone static heads (board head and card rail) carry the page's dot name as the build's SVG at each wrap a phone can reach, picked by container queries and painted in `--value`; `scripts/verify/static-name.ts` and the static-head probe check it is the page's own pixels (#794).
