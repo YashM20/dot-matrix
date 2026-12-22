@@ -72,7 +72,8 @@ const cacheOf = (path: string) => vercel.headers.filter(b => sourceRegex(b.sourc
 const maxAge = (v: string) => Number(/max-age=(\d+)/.exec(v)?.[1] ?? 0)
 const asset = files.map(rel).find(f => /^assets\/.+\.js$/.test(f)) ?? 'assets/x.js'
 assert('perf: hashed /assets/ are cached for a year, immutable', maxAge(cacheOf(`/${asset}`)) >= 31536000 && /immutable/.test(cacheOf(`/${asset}`)), cacheOf(`/${asset}`))
-for (const p of ['/og/default.png', '/og/blog/blog-hero.png', '/favicon.svg', '/favicon.ico', '/icons/apple-touch-icon.png'])
+// the manifest too (#794): every page links it, and with no lifetime each page view asks the CDN for it again
+for (const p of ['/og/default.png', '/og/blog/blog-hero.png', '/favicon.svg', '/favicon.ico', '/manifest.webmanifest', '/icons/apple-touch-icon.png'])
   assert(`perf: ${p} has a cache lifetime of at least a day`, maxAge(cacheOf(p)) >= 86400, cacheOf(p) || 'none (Vercel revalidates every request)')
 
 // ── images ──
