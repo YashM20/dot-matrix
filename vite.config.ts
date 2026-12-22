@@ -8,7 +8,7 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
-import { lazyShared } from './scripts/site/chunking.ts'
+import { cardsGroup, workerKitGroup } from './scripts/site/chunking.ts'
 import { blogFacts } from './scripts/site/blog-meta.ts'
 import { releases } from './src/changelog.ts'
 import { liveReleases, tagSince } from './src/widgets/fresh.ts'
@@ -181,8 +181,9 @@ export default defineConfig({
   worker: {
     format: 'es',
     plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts', '/light-sector': './src/widgets/boards/light-sector-worker-stub.ts' }), workerRegistry()],
-    rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js' } },
+    // its board helpers in one file (scripts/site/chunking.ts, #794)
+    rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js', codeSplitting: { groups: [workerKitGroup()] } } },
   },
-  // the lazy chunks views share, merged where tiny (scripts/site/chunking.ts, #794: one file is one CDN request)
-  build: { rolldownOptions: { ...(pages.length ? { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } : {}), output: { codeSplitting: { groups: [lazyShared()] } } } },
+  // the card runtime the views share in one file (scripts/site/chunking.ts, #794: one file is one CDN request)
+  build: { rolldownOptions: { ...(pages.length ? { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } : {}), output: { codeSplitting: { groups: [cardsGroup()] } } } },
 })

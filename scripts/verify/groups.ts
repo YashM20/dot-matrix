@@ -385,4 +385,7 @@ export const groups: Group[] = [
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
   { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
+  // the chunk groups that cut the files a visit fetches: the card runtime and the worker's board helpers, never a
+  // first-load module or what the blog index loads, and no group that imports a board importing it back (#794)
+  { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
 ]
