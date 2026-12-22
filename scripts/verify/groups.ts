@@ -366,6 +366,9 @@ export const groups: Group[] = [
   { name: 'canvas-bands', ms: 4000, run: async a => (await import('./canvas-bands')).canvasBandChecks(a) },
   // a main-thread card's entrance (#794): reveal frames mask a copy, so each samples only its dirty cells (/desk/'s printer)
   { name: 'live-reveal', ms: 1500, run: async a => (await import('./live-reveal')).liveRevealChecks(a) },
+  // the sampler's first run (#794): one DotBuffer shape from birth, the composite's clamp and the band loops' quantize as
+  // safe() and shown() give them, a lattice pass's geometry once a pass
+  { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
   // the card page's desktop frame: the shell and footer resolve the same before and after the card chunk's CSS, so the footer never jumps (#794)
   { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
 ]

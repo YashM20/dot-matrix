@@ -31,11 +31,16 @@ export function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0
     const g = layers[l].field, f = withCell(g, step(cols), step(rows)), [lc0, lr0, lc1, lr1] = windowOf(g, cols, rows), cells = g.cells
     const c0 = Math.max(wc0, lc0), r0 = Math.max(wr0, lr0), c1 = Math.min(wc1, lc1), r1 = Math.min(wr1, lr1)
     if (c0 > c1 || r0 > r1) continue
+    // Per cell, a number in (0, 1] is its own `safe(x)`: no call for the common case. A card's first frame runs these
+    // loops before the engine has optimized them, where each call costs (#794). Only a positive value is written, so a
+    // value `safe` takes to 0 (not a number, NaN, 0 or less) is skipped at once; above 1 it still goes through `safe`
     // a raster on this very grid (`Field.cells`): read its cells, the values the field would return
     if (cells && cells.cols === cols && cells.rows === rows) {
       const D = cells.data, M = cells.mask
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-        const k = r * cols + c, value = safe(M && M[k] < 0 ? 0 : D[k]), i = (r - wr0) * width + (c - wc0)
+        const k = r * cols + c, x = M && M[k] < 0 ? 0 : D[k]
+        if (!(typeof x === 'number' && x > 0)) continue
+        const value = x <= 1 ? x : safe(x), i = (r - wr0) * width + (c - wc0)
         if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
       }
       continue
@@ -44,8 +49,11 @@ export function composite(layers: Layer[], grid: GridConfig, win: Window = [0, 0
     const R = !g.footprint && g.evalRow, out = R && new Float64Array(Math.max(0, c1 - c0 + 1))
     for (let r = r0; r <= r1; r++) {
       if (R) R(us, c0, c1, vs[r], out as Float64Array)
+      const v = vs[r]
       for (let c = c0; c <= c1; c++) {
-        const value = safe(R ? (out as Float64Array)[c - c0] : f(us[c], vs[r])), i = (r - wr0) * width + (c - wc0)
+        const x = R ? (out as Float64Array)[c - c0] : f(us[c], v)
+        if (!(typeof x === 'number' && x > 0)) continue
+        const value = x <= 1 ? x : safe(x), i = (r - wr0) * width + (c - wc0)
         if (value > 0 && value >= best[i]) { best[i] = value; owner[i] = l + 1 }
       }
     }
