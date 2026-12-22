@@ -371,6 +371,8 @@ export const groups: Group[] = [
   { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
   // the card page's desktop frame: the shell and footer resolve the same before and after the card chunk's CSS, so the footer never jumps (#794)
   { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
+  // a phone's static head paints the page's dot name from the HTML: the pipeline's frame of the wrap its box takes, at every phone width (#794)
+  { name: 'static-name', ms: 12000, run: async a => (await import('./static-name')).staticNameChecks(a) },
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only (#794)
   { name: 'first-load-css', run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
