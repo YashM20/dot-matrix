@@ -10,6 +10,7 @@ import { SwitchStatus } from '../theme/SwitchBusy'
  * live region that says a theme or DISPLAY pick is applying (#578).
  */
 export function DisplaySkinProvider({ children }: { children?: ReactNode }) {
+  'use no memo' // first-load bytes: its effects name their dependencies and its children come from the parent (#794)
   // `<html data-skin>` follows with the cards (#578): changing it restyles the page, which the pick's first frame skips
   const skin = useDisplaySkinLater()
   useEffect(() => {
