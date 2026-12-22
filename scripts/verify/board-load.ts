@@ -74,25 +74,26 @@ function reach(file: string, seen = new Set<string>()): Set<string> {
 let loads = 0
 /** Fresh instances of a module (each its own copy of every module-level value), as a page that just loaded it has.
  *  Each import names its file, so the verify scan (scripts/lib/import-graph.ts) can follow it, and a counter, not the
- *  clock, keeps two loads in one millisecond apart. */
+ *  clock, keeps two loads in one millisecond apart. The query names this file too: sweep-warm.ts keeps its own counter,
+ *  and in one verify worker a shared `?fresh=3` handed this check sweep-warm's warmed copy of light.ts (#794). */
 const FRESH = {
-  'mirror-pond-rest': () => import(`../../src/widgets/boards/mirror-pond-rest.ts?fresh=${++loads}`),
-  'levels-hud-city': () => import(`../../src/widgets/boards/levels-hud-city.ts?fresh=${++loads}`),
-  'physics-flag': () => import(`../../src/widgets/boards/physics-flag.ts?fresh=${++loads}`),
-  'physics-ink': () => import(`../../src/widgets/boards/physics-ink.ts?fresh=${++loads}`),
-  'physics-pit': () => import(`../../src/widgets/boards/physics-pit.ts?fresh=${++loads}`),
-  'physics-splash': () => import(`../../src/widgets/boards/physics-splash.ts?fresh=${++loads}`),
-  'light': () => import(`../../src/widgets/boards/light.ts?fresh=${++loads}`),
-  'light-sector-scene': () => import(`../../src/widgets/boards/light-sector-scene.ts?fresh=${++loads}`),
-  'heal': () => import(`../../src/widgets/boards/heal.ts?fresh=${++loads}`),
-  'tree-grow': () => import(`../../src/widgets/boards/tree-grow.ts?fresh=${++loads}`),
-  'mosaic-photo': () => import(`../../src/widgets/boards/mosaic-photo.ts?fresh=${++loads}`),
-  'world-trail-scene': () => import(`../../src/widgets/boards/world-trail-scene.ts?fresh=${++loads}`),
-  'henry3': () => import(`../../src/widgets/boards/henry3.ts?fresh=${++loads}`),
-  'cinema': () => import(`../../src/widgets/boards/cinema.ts?fresh=${++loads}`),
-  'glyph': () => import(`../../src/widgets/boards/glyph.ts?fresh=${++loads}`),
-  'mirror-pond': () => import(`../../src/widgets/boards/mirror-pond.ts?fresh=${++loads}`),
-  'pond-koi': () => import(`../../src/widgets/boards/pond/koi.ts?fresh=${++loads}`),
+  'mirror-pond-rest': () => import(`../../src/widgets/boards/mirror-pond-rest.ts?fresh=board-load-${++loads}`),
+  'levels-hud-city': () => import(`../../src/widgets/boards/levels-hud-city.ts?fresh=board-load-${++loads}`),
+  'physics-flag': () => import(`../../src/widgets/boards/physics-flag.ts?fresh=board-load-${++loads}`),
+  'physics-ink': () => import(`../../src/widgets/boards/physics-ink.ts?fresh=board-load-${++loads}`),
+  'physics-pit': () => import(`../../src/widgets/boards/physics-pit.ts?fresh=board-load-${++loads}`),
+  'physics-splash': () => import(`../../src/widgets/boards/physics-splash.ts?fresh=board-load-${++loads}`),
+  'light': () => import(`../../src/widgets/boards/light.ts?fresh=board-load-${++loads}`),
+  'light-sector-scene': () => import(`../../src/widgets/boards/light-sector-scene.ts?fresh=board-load-${++loads}`),
+  'heal': () => import(`../../src/widgets/boards/heal.ts?fresh=board-load-${++loads}`),
+  'tree-grow': () => import(`../../src/widgets/boards/tree-grow.ts?fresh=board-load-${++loads}`),
+  'mosaic-photo': () => import(`../../src/widgets/boards/mosaic-photo.ts?fresh=board-load-${++loads}`),
+  'world-trail-scene': () => import(`../../src/widgets/boards/world-trail-scene.ts?fresh=board-load-${++loads}`),
+  'henry3': () => import(`../../src/widgets/boards/henry3.ts?fresh=board-load-${++loads}`),
+  'cinema': () => import(`../../src/widgets/boards/cinema.ts?fresh=board-load-${++loads}`),
+  'glyph': () => import(`../../src/widgets/boards/glyph.ts?fresh=board-load-${++loads}`),
+  'mirror-pond': () => import(`../../src/widgets/boards/mirror-pond.ts?fresh=board-load-${++loads}`),
+  'pond-koi': () => import(`../../src/widgets/boards/pond/koi.ts?fresh=board-load-${++loads}`),
 }
 const fresh = <T>(name: keyof typeof FRESH): Promise<T> => FRESH[name]() as Promise<T>
 /** Run a warm-up runner's slices to the end (at most `max`); the slices it took. */
