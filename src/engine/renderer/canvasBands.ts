@@ -16,7 +16,7 @@ import { easedRoundness, squircleExponent } from './shapePath'
 import { shapeExt } from './ext'
 
 /** Target visible dots per horizontal strip (fewer, taller strips cut snapshot/overlap cost while staying under 50 ms at 4x). */
-export const STRIP_DOTS = 3200
+export const STRIP_DOTS = 3500
 /** Upper bound on horizontal strips per frame. */
 export const MAX_STRIPS = 6
 
@@ -107,10 +107,16 @@ export function stripCount(dots: number, bh: number): number {
   return Math.min(bh, MAX_STRIPS, Math.max(2, Math.ceil(dots / STRIP_DOTS)))
 }
 
-/** Exact integer device-pixel Y boundaries `[ys[0]=0, ..., ys[k]=bh]` dividing `[0, bh)` into `k` disjoint strips. */
+/**
+ * Exact integer device-pixel Y boundaries `[ys[0]=0, ..., ys[k]=bh]` dividing `[0, bh)` into `k` disjoint strips.
+ * Strips `0..k-2` share identical height `Math.floor(bh / k)` so the single reused `OffscreenCanvas` avoids
+ * destroying and reallocating its backing store between strips.
+ */
 export function stripBounds(bh: number, k: number): Int32Array {
   const ys = new Int32Array(k + 1)
-  for (let s = 0; s <= k; s++) ys[s] = Math.round((s * bh) / k)
+  const base = Math.floor(bh / k)
+  for (let s = 0; s < k; s++) ys[s] = s * base
+  ys[k] = bh
   return ys
 }
 
@@ -197,17 +203,11 @@ function buildDrawer<B>(
 }
 
 /** Place dot `i` into every strip bucket `[0..k)` whose device-pixel Y range `[ys[s], ys[s+1])` its outline touches. */
-function bucketDot(i: number, y: number, hy: number, scale: number, bh: number, k: number, ys: Int32Array, buckets: number[][]): void {
+function bucketDot(i: number, y: number, hy: number, scale: number, bh: number, k: number, base: number, buckets: number[][]): void {
   const top = Math.floor((y - hy) * scale) - 1, bot = Math.ceil((y + hy) * scale) + 1
   if (bot < 0 || top >= bh) return
   const y0 = top < 0 ? 0 : top, y1 = bot >= bh ? bh - 1 : bot
-  let s0 = Math.floor((y0 * k) / bh), s1 = Math.floor((y1 * k) / bh)
-  if (s0 >= k) s0 = k - 1
-  if (s1 >= k) s1 = k - 1
-  while (s0 > 0 && ys[s0] > y0) s0--
-  while (s0 + 1 < k && ys[s0 + 1] <= y0) s0++
-  while (s1 > 0 && ys[s1] > y1) s1--
-  while (s1 + 1 < k && ys[s1 + 1] <= y1) s1++
+  const s0 = Math.min(k - 1, Math.floor(y0 / base)), s1 = Math.min(k - 1, Math.floor(y1 / base))
   for (let s = s0; s <= s1; s++) buckets[s].push(i)
 }
 
@@ -223,7 +223,7 @@ export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, b
   const n = dots.length
   const k = stripCount(n, bh)
   if (k < 2) return null
-  const ys = stripBounds(bh, k)
+  const base = Math.floor(bh / k)
   const buckets: number[][] = Array.from({ length: k }, () => [])
   const byColor = new Map<string, number[]>(), slotColor: string[] = [], slotAlpha: number[] = []
   const dotSlot = new Int32Array(n)
@@ -242,7 +242,7 @@ export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, b
     }
     dotSlot[i] = slot
     visible++
-    bucketDot(i, d.y, dotHalfY(d), scale, bh, k, ys, buckets)
+    bucketDot(i, d.y, dotHalfY(d), scale, bh, k, base, buckets)
   }
   return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, (p, i) => addDot(p, dots[i]), factories ?? DEFAULT_FACTORIES)
 }
@@ -259,7 +259,7 @@ export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, s
   const n = buf.n
   const k = stripCount(n, bh)
   if (k < 2) return null
-  const ys = stripBounds(bh, k)
+  const base = Math.floor(bh / k)
   const buckets: number[][] = Array.from({ length: k }, () => [])
   const slotOf = new Map<number, number>(), slotColor: string[] = [], slotAlpha: number[] = []
   const dotSlot = new Int32Array(n)
@@ -280,7 +280,7 @@ export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, s
     }
     dotSlot[i] = slot
     visible++
-    bucketDot(i, y[i], halfY(i), scale, bh, k, ys, buckets)
+    bucketDot(i, y[i], halfY(i), scale, bh, k, base, buckets)
   }
   return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, trace, factories ?? DEFAULT_FACTORIES)
 }

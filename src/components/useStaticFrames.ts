@@ -12,7 +12,7 @@ import type { WidgetContext } from '../widgets/types'
 import { plainStyle, seedStaticCache, staticFrameKey, type InteractionContext } from '../hooks/useDotField'
 import { heldKeyTime } from '../hooks/heldKey'
 import type { BandDrawer } from '../engine/renderer/canvasBands'
-import { canvasBands, deviceSlow, staticBufferOf } from './bandsLoader'
+import { canvasBands, staticBufferOf, willBand } from './bandsLoader'
 import { warmSlices } from '../widgets/slices'
 import { splitChunk } from '../site/split'
 import { gpuCache } from './renderMode'
@@ -231,20 +231,19 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...raw }, grid, ...ix }, grid, style, theme) : null
     if (still) { draw(canvas, still.dots, raw, still.passes, dots); return }
     const direct = !!(ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) || performance.now() - Math.max(inputAt.current, heldKeyTime()) < INPUT_CUT_MS
-    const meta = staticBufferOf(dots)
-    const slow = meta ? meta.slow : deviceSlow()
-    if (bandStaticDraw({ webgl, direct, slow, dots: dots.length })) {
+    const buf = staticBufferOf(dots)
+    if (bandStaticDraw({ webgl, direct, slow: willBand(dots.length), dots: dots.length })) {
       const bands = canvasBands()
-      const drawer = bands ? (meta ? bands.createBufferBandDrawer(meta.buf, bw, bh, scale) : bands.createDotsBandDrawer(dots, bw, bh, scale)) : null
+      const drawer = bands ? (buf ? bands.createBufferBandDrawer(buf, bw, bh, scale) : bands.createDotsBandDrawer(dots, bw, bh, scale)) : null
       if (drawer) {
         surface.stopBand()
-        const stop = warmSlices(() => drawer.step(), BAND_MS)(() => staticBandDone(canvas, drawer, dots, raw, meta?.buf))
+        const stop = warmSlices(() => drawer.step(), BAND_MS)(() => staticBandDone(canvas, drawer, dots, raw, buf))
         const job = { canvas, cancel: () => { stop(); drawer.dispose() } }
         bandRef.current = job
         return () => { if (bandRef.current === job) surface.stopBand(); else job.cancel() }
       }
     }
-    if (!webgl && meta) drawStaticBuffer(surface, canvas, meta.buf, dots.length, raw)
+    if (!webgl && buf) drawStaticBuffer(surface, canvas, buf, dots.length, raw)
     else draw(canvas, dots)
   }, [ready, dotsReady, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard, webgl, fieldKey, settled]) // eslint-disable-line react-hooks/exhaustive-deps
 }

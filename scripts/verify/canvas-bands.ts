@@ -17,7 +17,7 @@ import type { Assert } from '../lib/check'
 import type { DotInstance } from '../../src/engine/types'
 import type { PathSink } from '../../src/engine/renderer/canvasRenderer'
 import { createBufferBandDrawer, createDotsBandDrawer, MAX_STRIPS, stripBounds, stripCount, type BandFactories, type BlitCtx, type StripSurface } from '../../src/engine/renderer/canvasBands'
-import { BAND_DRAW_DOTS, isSlowSample, SLOW_MS_PER_1K } from '../../src/components/bandsLoader'
+import { BAND_DRAW_DOTS, BAND_DRAW_MS, isSlowDraw, MIN_SLOW_MS_PER_1K } from '../../src/components/bandsLoader'
 import { bandStaticDraw } from '../../src/components/staticFrame'
 
 interface FakeBitmap { id: number; w: number; h: number; ty: number; fills: { alpha: number; color: string; ops: string }[]; closed: boolean }
@@ -89,15 +89,19 @@ export async function canvasBandChecks(assert: Assert) {
       && !bandStaticDraw({ webgl: false, direct: false, slow: true, dots: BAND_DRAW_DOTS })
       && !bandStaticDraw({ webgl: true, direct: false, slow: true, dots: 15000 })
       && !bandStaticDraw({ webgl: false, direct: true, slow: true, dots: 15000 })
-    // 1x-class (~1.5 ms/1k dots) stays fast; 4x-class (~5 ms/1k dots) bands; sparse cards stay off
-    const speedOk = !isSlowSample(20, 13000) && isSlowSample(75, 13000) && !isSlowSample(20, 2000) && SLOW_MS_PER_1K > 2
+    // 1x-class (~1.8 ms/1k dots) skips banding even at 20k dots; 4x-class (~7 ms/1k) bands dense cards (>= 6k) and skips sparse ones
+    const speedOk = !isSlowDraw(1.8, 20000) && !isSlowDraw(2.5, 13000) && isSlowDraw(7.0, 8000) && isSlowDraw(7.0, 20000)
+      && !isSlowDraw(7.0, 3000) && !isSlowDraw(7.0, 2000) && MIN_SLOW_MS_PER_1K >= 3 && BAND_DRAW_MS >= 40
     let partOk = true
     for (const bh of [2, 17, 576, 864, 1001]) {
-      const k = stripCount(13044, bh), ys = stripBounds(bh, k)
+      const k = stripCount(13044, bh), ys = stripBounds(bh, k), base = Math.floor(bh / k)
       if (ys[0] !== 0 || ys[k] !== bh || k > MAX_STRIPS) partOk = false
-      for (let s = 0; s < k; s++) if (ys[s + 1] <= ys[s]) partOk = false
+      for (let s = 0; s < k; s++) {
+        if (ys[s + 1] <= ys[s]) partOk = false
+        if (s < k - 1 && ys[s + 1] - ys[s] !== base) partOk = false
+      }
     }
-    assert('canvas bands: bandStaticDraw rule, 1x vs 4x speed gate and disjoint integer stripBounds partition (#794)', ruleOk && speedOk && partOk, `rule=${ruleOk} speed=${speedOk} part=${partOk}`)
+    assert('canvas bands: bandStaticDraw rule, 1x vs 4x draw-speed gate and uniform disjoint stripBounds partition (#794)', ruleOk && speedOk && partOk, `rule=${ruleOk} speed=${speedOk} part=${partOk}`)
   }
 
   // 2) Global first-seen fill order preserved even when a lower strip sees groups in reversed order
@@ -181,7 +185,7 @@ export async function canvasBandChecks(assert: Assert) {
       const bw = p.grid.cols * pitch, bh = p.grid.rows * pitch
       const env = makeMockEnv()
       const drawer = createBufferBandDrawer(buf, bw, bh, 1, env.factories)
-      if (!drawer || drawer.strips < 4 || drawer.strips > MAX_STRIPS) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
+      if (!drawer || drawer.strips < 2 || drawer.strips > MAX_STRIPS) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
       // cancel mid-way test on a second drawer
       const cancelEnv = makeMockEnv()
       const cancelDrawer = createBufferBandDrawer(buf, bw, bh, 1, cancelEnv.factories)!
@@ -207,21 +211,24 @@ export async function canvasBandChecks(assert: Assert) {
       !bad.length, bad.slice(0, 4).join('; ') || 'sq-ammann, pond-maple')
   }
 
-  // 5) Wiring + lazy chunk check (canvasBands stays out of first load, strips use plain postTask so they never preempt page paint)
+  // 5) Wiring + lazy chunk + early canvas mount check
   {
     const staticSrc = readFileSync(new URL('../../src/components/useStaticFrames.ts', import.meta.url), 'utf8')
     const liveSrc = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
     const drawSrc = readFileSync(new URL('../../src/components/canvasDraw.ts', import.meta.url), 'utf8')
     const firstSrc = readFileSync(new URL('../../src/components/firstFrame.ts', import.meta.url), 'utf8')
     const loaderSrc = readFileSync(new URL('../../src/components/bandsLoader.ts', import.meta.url), 'utf8')
-    const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc].every(s => !/^import\s+(?!type\b).*renderer\/canvasBands/m.test(s))
-    const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc)
+    const dotCanvasSrc = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
+    const fieldSrc = readFileSync(new URL('../../src/hooks/useDotField.ts', import.meta.url), 'utf8')
+    const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc, dotCanvasSrc, fieldSrc].every(s => !/^import\s+(?!type\b).*renderer\/canvasBands/m.test(s))
+    const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc) && /maybeLoadCanvasBands\(/.test(fieldSrc) && /maybeLoadCanvasBands\(/.test(firstSrc)
+    const earlyCanvas = /onCanvas\?\.\(layers\)/.test(fieldSrc) && /denseCanvas\?\.layers === layers/.test(dotCanvasSrc)
     const noAhead = !/runBands\([^)]*!enterSpec/.test(liveSrc) && !/staticBandDone\([^)]*\),\s*!enterSpec/.test(staticSrc)
     const ok = /bandStaticDraw\(/.test(staticSrc) && /createBufferBandDrawer\(/.test(staticSrc) && /drawStaticBuffer\(/.test(staticSrc)
       && /currentPx/.test(liveSrc) && /drawer\.bw === bw && drawer\.bh === bh && drawer\.scale === scale/.test(drawSrc)
-      && noStaticImport && lazyLoad && noAhead
-    assert('canvas bands: canvasBands loads lazily out of first load, fast devices draw DotBuffer directly, strips never preempt page paint (#794)',
-      ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} noAhead=${noAhead}`)
+      && noStaticImport && lazyLoad && earlyCanvas && noAhead
+    assert('canvas bands: lazy chunk, early dense canvas mount, direct DotBuffer 1x draw and no page-paint preemption (#794)',
+      ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} earlyCanvas=${earlyCanvas} noAhead=${noAhead}`)
   }
 }
 

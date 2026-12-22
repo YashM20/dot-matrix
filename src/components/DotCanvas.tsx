@@ -22,6 +22,7 @@ import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames, type SettledFrame } from './useStaticFrames'
 import { INPUT_CUT_MS, stepTransient, type Transient } from './transients'
 import { useTransients } from './useTransients'
+import { BAND_DRAW_DOTS } from './bandsLoader'
 import { needMainSample, prepareDeps, staticFrameView, usesWorkerEnter, warmAt } from './staticFrame'
 import { warmWorker, workerAvailable, workerPresetId, workerReady, workerRunning } from '../workers/client'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -190,6 +191,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const [transient, setTransient] = useState<Transient['kind'] | null>(enterSpec ? 'enter' : null)
   const [enterFailed, setEnterFailed] = useState(false)
   const [denseEnter, setDenseEnter] = useState(false)
+  const [denseCanvas, setDenseCanvas] = useState<{ layers: unknown } | null>(null)
   const [bootRace, setBootRace] = useState(false)
   const [settled, setSettled] = useState<SettledFrame | null>(null)
   if ((live || (transient && transient !== 'enter')) && settled) setSettled(null)
@@ -204,6 +206,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const { dots, ready: dotsReady, key: fieldKey } = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, needMainSample({ ready, live, workerEnter, bootRace }), ix, {
     settled, inputAt: input.inputAt, onGPU: found => setGpuFound({ layers: found }),
     onDense: canStartWorker ? found => { if (warmWorker(found)) { setDenseEnter(true); if (!workerReady()) setBootRace(true) } } : undefined,
+    onCanvas: !renderer ? found => setDenseCanvas({ layers: found }) : undefined,
   })
   const [held, setHeld] = useState<{ src: typeof layers; dots: DotInstance[] }>({ src: layers, dots })
   if (prepare && ready && !live && dotsReady && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
@@ -228,7 +231,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // a GPU timed too slow for the card's frame budget (engine/renderer/webgl/budget.ts, #626) draws it on the CPU instead
   const gpuCard = gpuWanted && !!gl && gl.webglReady() && !gl.gpuSlow()
   const webgl = forcedGL || gpuCard, gpuFade = useRef(1)
-  const mode = pickMode(renderer, { webgl, animated, live, transient: !!transient, visible })
+  const mode = pickMode(renderer, { webgl, animated, live, transient: !!transient, visible: !dotsReady && denseCanvas?.layers === layers ? BAND_DRAW_DOTS : visible })
   // memoized by hand: the compiler leaves both of these to run on every render (it doesn't memoize what it takes for a
   // plain value), and the markup walks every dot. Wrapped per markup string: a TrustedHTML is an object, and React sets
   // innerHTML again (a new <svg>) for a new one

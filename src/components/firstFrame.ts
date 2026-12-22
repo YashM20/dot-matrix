@@ -12,7 +12,7 @@ import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
 import type { BandDrawer } from '../engine/renderer/canvasBands'
-import { canvasBands, loadCanvasBands, noteSampleSpeed } from './bandsLoader'
+import { canvasBands, maybeLoadCanvasBands, willBand } from './bandsLoader'
 import { warmSlices } from '../widgets/slices'
 import { gpuTag } from '../engine/renderer/webgl/tag'
 
@@ -98,21 +98,17 @@ export interface BandFrame {
  * slices of `renderBufferSteps` (`step()` is true while steps remain).
  */
 export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame } {
-  if (getPx) loadCanvasBands()
+  if (getPx) maybeLoadCanvasBands(grid.cols * grid.rows)
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
-  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, sampleMs = 0
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false
   const step = () => {
     frame.steps++
     if (!sampled) {
-      const t0 = performance.now()
-      const more = sample(BAND_ROWS)
-      sampleMs += performance.now() - t0
-      if (more) return true
+      if (sample(BAND_ROWS)) return true
       sampled = true
       if (splits(buf, split)) return false
-      const slow = noteSampleSpeed(sampleMs, buf.n)
-      const px = slow ? getPx?.() : undefined
+      const px = willBand(buf.n) ? getPx?.() : undefined
       const bands = px ? canvasBands() : null
       if (px && bands) {
         drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale)

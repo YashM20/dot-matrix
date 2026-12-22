@@ -7,7 +7,7 @@ import type { WidgetContext } from '../widgets/types'
 import { staticLayers } from '../widgets/registry'
 import { warmSlices } from '../widgets/slices'
 import { BAND_MS, BAND_ROWS, estimateDots } from '../components/firstFrame'
-import { BAND_DRAW_DOTS, loadCanvasBands, noteSampleSpeed, noteStaticBuffer } from '../components/bandsLoader'
+import { BAND_DRAW_DOTS, maybeLoadCanvasBands, noteStaticBuffer } from '../components/bandsLoader'
 import { gpuCache } from '../components/renderMode'
 import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample } from '../components/staticFrame'
 import { INPUT_CUT_MS } from '../components/transients'
@@ -26,6 +26,8 @@ export interface DotFieldOptions {
   onGPU?: (layers: (ctx: WidgetContext) => Layer[]) => void
   /** Called during an entrance when the card's dot estimate exceeds `WORKER_ENTER_DOTS`, to start the worker (#794). */
   onDense?: (layers: (ctx: WidgetContext) => Layer[]) => void
+  /** Called when a deferred static sample estimates past `BAND_DRAW_DOTS`, so `<canvas>` mounts and resolves backing scale during sampling (#794). */
+  onCanvas?: (layers: (ctx: WidgetContext) => Layer[]) => void
 }
 
 export interface DotFieldResult {
@@ -131,7 +133,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hasHit, defer, reqKey])
 
-  const inputAt = opts?.inputAt, onGPU = opts?.onGPU, onDense = opts?.onDense
+  const inputAt = opts?.inputAt, onGPU = opts?.onGPU, onDense = opts?.onDense, onCanvas = opts?.onCanvas
   // track whether `useLayoutEffect` actually sampled `reqKey`: a parent `useLayoutEffect` (WidgetPage's `noteHeldKey`)
   // runs after this child's `useLayoutEffect`, so `direct` can flip true between `useLayoutEffect` and `useEffect`.
   const layoutRanRef = useRef('')
@@ -169,18 +171,15 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     const est = !directNow ? estimateDots(all, g) : 0
     if (onDense && est > WORKER_ENTER_DOTS) onDense(layers)
     if (!directNow && est > BAND_STATIC_DOTS) {
-      if (est > BAND_DRAW_DOTS) loadCanvasBands()
+      if (est > BAND_DRAW_DOTS) {
+        onCanvas?.(layers)
+        maybeLoadCanvasBands(est)
+      }
       const buf = createDotBuffer(cols * rows)
       const step = sampleLayersSteps(all, g, ls, theme, buf)
-      let sampleMs = 0
-      return warmSlices(() => {
-        const t0 = performance.now()
-        const more = step(BAND_ROWS)
-        sampleMs += performance.now() - t0
-        return more
-      }, BAND_MS)(() => {
+      return warmSlices(() => step(BAND_ROWS), BAND_MS)(() => {
         const dots = toDots(buf)
-        noteStaticBuffer(dots, buf, noteSampleSpeed(sampleMs, buf.n))
+        noteStaticBuffer(dots, buf)
         if (cacheKey) putCache(cacheKey, dots)
         setAsyncRes({ key: reqKey, src, dots })
       })
