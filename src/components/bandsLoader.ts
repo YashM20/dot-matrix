@@ -31,16 +31,6 @@ export const loadCanvasBands = (): Promise<BandsModule | null> =>
 export const isSlowDraw = (msPer1k: number, dots: number): boolean =>
   dots >= BAND_DRAW_DOTS && msPer1k >= MIN_SLOW_MS_PER_1K && msPer1k * (dots / 1000) >= BAND_DRAW_MS
 
-/**
- * Sampling time (ms) of a first frame past which it draws in strips even when the probe read fast (#794). The probe
- * takes 2 to 3 ms, and at 4x CPU on a fast runner it read under `MIN_SLOW_MS_PER_1K` in about one load in four:
- * pond-maple then drew its 17,000 colour dots in one 80 to 130 ms task. Its sampling, tens of ms of the same frame,
- * read 20 to 25 ms at 1x and 80 to 96 ms at 4x on the same runners.
- */
-export const SLOW_SAMPLE_MS = 40
-/** Pure rule: a frame of `dots` dots whose sampling took `ms` draws in strips, whatever the probe read. */
-export const slowSample = (ms: number, dots: number): boolean => dots >= BAND_DRAW_DOTS && ms >= SLOW_SAMPLE_MS
-
 /** True when a card with `dots` dots should split its first Canvas draw into horizontal strips on this device. */
 export const willBand = (dots: number): boolean => dots >= BAND_DRAW_DOTS && isSlowDraw(drawMsPer1k(), dots)
 
