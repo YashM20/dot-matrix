@@ -215,9 +215,10 @@ async function forms(set: 'diamond' | 'motif', scale: number) {
  * warm-up, each sampled into one reused `DotBuffer` (the live path) and drawn with `renderCanvasBuffer` on a canvas at
  * the site's backing scale for a card `css` px wide at `dpr` (DotCanvas `useBackingScale`, src/components/canvasHooks.ts). The draw is timed through a
  * 1 px read, which makes Chrome raster what the fills recorded. Medians and p95 in ms. `split`: dots a split fill holds
- * (#434; 0 = one fill per tone and opacity step, the fill before the split), else the renderer's default.
+ * (#434; 0 = one fill per tone and opacity step, the fill before the split), else the renderer's default. `warmFrames`:
+ * draw only the last this many frames of the warm-up (the timed frames still start at `warm` s), else all of them.
  */
-function time(id: string, frames: number, warm: number, css: number, dpr: number, split?: number) {
+function time(id: string, frames: number, warm: number, css: number, dpr: number, split?: number, warmFrames = Infinity) {
   const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx, w = grid.cols * pitch, h = grid.rows * pitch
   const scale = Math.min(3, Math.max(1, Math.round(css / w * dpr * 4) / 4)), S = surface(w, h, scale), lf = withChrome(p), fps = p.fps ?? 12
   const buf = createDotBuffer(grid.cols * grid.rows), sample: number[] = [], draw: number[] = []
@@ -230,7 +231,7 @@ function time(id: string, frames: number, warm: number, css: number, dpr: number
     if (keep) { sample.push(b - a); draw.push(performance.now() - b) }
   }
   const n0 = Math.round(warm * fps)
-  for (let n = 1; n <= n0; n++) frame(n / fps, false)
+  for (let n = Math.max(1, n0 - warmFrames + 1); n <= n0; n++) frame(n / fps, false)
   for (let n = 1; n <= frames; n++) frame((n0 + n) / fps, true)
   const q = (xs: number[], f: number) => { const s = [...xs].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(f * s.length))].toFixed(2) }
   return { id, scale, dots: buf.n, sample: q(sample, .5), sample95: q(sample, .95), draw: q(draw, .5), draw95: q(draw, .95) }

@@ -15,10 +15,24 @@
  * (#693). The transition could only cross-fade, and that cost a frame for the old snapshot, then a 250 ms fade over
  * the page (#707). So the page swaps at once, at the entry's own scroll; its cards dissolve in on their own as they
  * mount.
+ *
+ * Between the transition's start and its update the old view is on screen for its snapshot, so the scroll hold takes no
+ * step on it (./history.ts `pauseHold`, #794). The update blurs the control that started it (the tapped OPEN, the back
+ * pill) before the swap (`blurLeaving`).
  */
 import { reducedMotion } from './motion'
-import { restoreScroll } from './history'
+import { pauseHold, restoreScroll } from './history'
 const mark = (el: HTMLElement | null | undefined, on: boolean) => { if (el) { el.style.viewTransitionName = on ? 'dm-card' : ''; el.classList.toggle('vt-fly', on) } }
+
+/**
+ * Blurs the focused control if it is in the view about to leave (#794). React removing a focused element fires its
+ * blur in the middle of the commit, and that forced a layout of the half-swapped page (14 to 20 ms on a phone at 4x
+ * CPU). Blurred first, while the old page is still laid out, it costs nothing. Focus ends on the body either way.
+ */
+export function blurLeaving(): void {
+  const a = document.activeElement as HTMLElement | null
+  if (a && a !== document.body && a.closest?.('#main')) a.blur()
+}
 
 /**
  * Run `update` (the board ⇄ widget swap for card `slug`) as a view transition, or at once when one isn't possible.
@@ -28,16 +42,20 @@ const mark = (el: HTMLElement | null | undefined, on: boolean) => { if (el) { el
  */
 export function cardTransition(slug: string, update: () => void, flush: (fn: () => void) => void, scroll?: boolean, now?: boolean): void {
   const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void> } }
-  if (!doc.startViewTransition || doc.hidden || reducedMotion()) return update()
-  if (now) { flush(update); restoreScroll(); return }
+  if (!doc.startViewTransition || doc.hidden || reducedMotion()) { blurLeaving(); return update() }
+  if (now) { blurLeaving(); flush(update); restoreScroll(); return }
   // never a card on a page kept hidden behind the card page (`data-kept`, src/components/browse/kept.ts, #794)
   const find = (not?: Element) => [...doc.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(slug)}"]:not([data-kept] *)`)].find(e => e !== not && e.isConnected)
   const from = find()
   let to: HTMLElement | undefined
   mark(from, true)
+  // the update always runs, even for a transition that is skipped, so it ends the pause
+  pauseHold(true)
   const done = () => mark(to, false)
   doc.startViewTransition(async () => {
+    pauseHold(false)
     mark(from, false)
+    blurLeaving()
     flush(update)
     // Back / Forward: the entry's own scroll goes back before the new snapshot, and wins over bringing the card into
     // view (no frame runs while this callback waits, so the hold in ./history.ts would only catch up after it, #693)

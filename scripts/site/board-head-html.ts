@@ -78,7 +78,7 @@ export const BOARD_HEAD_CSS = [
   `.${H}-card{width:100%;max-width:var(--card-max);margin:var(--gap-group) auto 0;aspect-ratio:1}`,
   `.${H}-row{height:16px;margin-top:var(--space-1)}`,
   `.${H}-intro-text{max-width:var(--measure);margin:var(--gap-action) 0 0;color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);text-wrap:pretty}`,
-  // ABOUT (src/site/app/views.css): .about-view's top step, .about-jump, .about-lede
+  // ABOUT (src/site/app/views.css: .about-view's top step; src/components/About.css: .about-jump, .about-lede)
   `.${H}-about{container:${H}-board/inline-size;padding-top:calc(var(--app-top) + var(--gap-action))}`,
   `.${H}-jump{display:flex;flex-wrap:wrap;gap:var(--space-2) var(--space-5);margin:var(--gap-group) 0 0;font:500 var(--fs-label-12) var(--mono);letter-spacing:var(--track-wide)}`,
   `.${H}-jump span{display:inline-flex;align-items:center;min-height:24px;color:var(--label);text-decoration:none}`,

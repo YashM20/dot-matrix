@@ -60,7 +60,7 @@ html.ed-scroll-lock .pal-dock { display: none }
 }
 .ed-sheet.dragging { transition: none }
 .ed-sheet-grab { flex: none; height: 24px; display: grid; place-items: center; touch-action: none; cursor: grab }
-/* .ed-sheet-grab i: the shared five-dot grab handle (src/site/mobile/sheet.css) */
+/* .ed-sheet-grab i: the shared five-dot grab handle (src/site/mobile/shell.css) */
 .ed-sheet-head { flex: none; display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-4); border-bottom: 1px solid var(--line); border-image: var(--hair-x) 1 }
 .ed-sheet-head > b { flex: 1; font: 600 var(--fs-label-12) var(--mono); letter-spacing: .16em; color: var(--value) }
 .ed-tabs--sheet { flex: 1; border: 0; padding: 0 }

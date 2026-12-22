@@ -1,0 +1,52 @@
+/* The key tables (KeyTables.tsx) and the columns that hold them, on ABOUT and in the help sheet (palette/HelpSheet.tsx).
+   Was part of src/site/app/views.css (#794). */
+.about-cols {
+  display: grid;
+  max-width: calc(2 * var(--measure));
+  margin-top: var(--gap-action);
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--gap-group) var(--gap-action)
+}
+
+.about-credits h3,
+.about-keys h3 {
+  margin: 0 0 var(--space-2);
+  color: var(--mute);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-wide)
+}
+
+.about-keys dl {
+  margin: 0
+}
+
+.about-keys dl > div {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) 1fr;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--line);
+  border-image: var(--hair-x) 1;
+  font: 400 var(--fs-label-12)/var(--lh-body) var(--mono)
+}
+
+.about-keys dt {
+  color: var(--value)
+}
+
+.about-keys kbd {
+  font: inherit;
+  overflow-wrap: anywhere
+}
+
+.about-keys dd {
+  margin: 0;
+  color: var(--label)
+}
+
+@media(max-width:760px) {
+
+  .about-keys dl > div {
+    grid-template-columns: 1fr
+  }
+}

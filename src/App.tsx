@@ -28,20 +28,19 @@ import { SkipLink } from './site/SkipLink'
 import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
 import { startTrending } from './site/trending'
-import { cardTransition } from './site/viewTransition'
+import { blurLeaving, cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
-// the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet
+// the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet.
+// What no first view uses loads with the lazy part that draws it (#794): the layer (palette, sheets, time machine) with
+// components/Sheet.tsx, ABOUT and its changelog with components/About.tsx, the DOTS code box with the editor
 import './site/app/chrome.css'
 import './site/app/explore.css'
 import './site/app/grid.css'
 import './site/app/hero.css'
 import './site/app/a11y.css'
-import './site/app/log.css'
 import './site/app/input.css'
-import './site/app/dots.css'
-import './site/app/xray.css'
 import './site/app/tips.css'
 import './site/app/palette.css'
 import './site/app/pills.css'
@@ -52,8 +51,6 @@ import './site/app/ring.css'
 import './site/app/views.css'
 import './site/app/makers.css'
 import './site/mobile/shell.css'
-import './site/mobile/sheet.css'
-import './site/mobile/tools.css'
 import './site/mobile/phone.css'
 import './site/mobile/touch.css'
 import { reducedMotion } from './site/motion'
@@ -331,6 +328,7 @@ export default function App() {
     for (const k of BROWSE_PARAMS) q.delete(k)
     push(widgetPath(slug) + (q.size ? `?${q}` : ''), origin)
     toTop()
+    blurLeaving() // the tapped OPEN leaves in this commit: blurred first, it forces no layout there (#794)
     setWidget({ key: slug, scope: '', via: 'path' })
   }
   const openFromAll = (slug: string) => openWidget(slug, { from: 'all', hops: 1 })
@@ -388,7 +386,8 @@ export default function App() {
   const at = `${place}|${all ? '*' : category ? `@${category}` : board}`
   // the built page's static head (./site/static-head.ts) leaves once the place is not the one it was built for
   useLayoutEffect(() => { dropHead(widget ? '' : at) }, [widget, at])
-  const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS)
+  // the card page covers the place: the place behind it swaps at once (#794)
+  const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS, !!widget)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
   // ALL or a category page stays mounted behind a card page opened from it, hidden, and Back shows it again (#794,

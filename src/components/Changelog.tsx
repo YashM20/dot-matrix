@@ -2,6 +2,7 @@ import { useId, type MouseEvent } from 'react'
 import { releases, upcoming, type Release } from '../changelog'
 import { useFlag } from '../site/useFlag'
 import { NextIcon, OpenIcon } from './icons'
+import './Changelog.css'
 
 /** The blog and the lab are their own pages; every other link is a view of this app. */
 const ownPage = (href: string) => /^\/(blog|lab)\//.test(href)

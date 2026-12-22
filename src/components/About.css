@@ -1,0 +1,100 @@
+/* ABOUT's bands (About.tsx): the intro, its anchors and links, the shortcuts fold and the credits. Was part of
+   src/site/app/views.css and src/site/mobile/phone.css (#794): no first view uses them (a cold /about/ paints the
+   prerendered head first, scripts/site/board-head-html.ts), so they load with ABOUT's chunk. The view's own top step
+   (.about-view) stays in first load. The key tables: KeyTables.css; the changelog: Changelog.css. */
+.about-intro {
+  text-align: left
+}
+
+.about-lede {
+  max-width: var(--measure);
+  margin: var(--gap-group) 0 0;
+  color: var(--label);
+  font: 400 var(--fs-lead-18)/var(--lh-loose) var(--sans);
+  text-wrap: pretty
+}
+
+/* in-page anchors under the title (#405): src/components/aboutAnchors.ts opens a fold before it scrolls */
+.about-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--gap-group) 0 0;
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-wide)
+}
+
+.about-jump a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--label);
+  text-decoration: none
+}
+
+.about-jump a:hover,
+.about-jump a:focus-visible,
+.about-jump a:active {
+  color: var(--value)
+}
+
+@media (pointer: coarse) {
+  .about-jump a {
+    min-height: var(--tap)
+  }
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--gap-group) 0 0;
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-label)
+}
+
+.about-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--value)
+}
+
+/* touch: the key tables sit in a closed fold (About.tsx); the fold is MAKE's "More" look (makers.css) */
+.about-fold {
+  margin-top: var(--gap-action)
+}
+
+.about-fold > summary {
+  min-height: var(--tap)
+}
+
+.about-fold .about-cols {
+  margin-top: var(--gap-group)
+}
+
+.about-credits {
+  margin-top: var(--gap-action)
+}
+
+/* phones: ABOUT's links as 44 px targets in lines that don't overlap (#187), on the frame's left edge (the footer's
+   links have the same targets, src/site/mobile/phone.css) */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .about-links a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding-inline: var(--space-1)
+  }
+
+  .about-links {
+    gap: 0 var(--space-4)
+  }
+
+  .about-links a {
+    justify-content: flex-start;
+    padding-inline: 0
+  }
+}

@@ -1,5 +1,5 @@
-/* App styles: the time machine bar and the card flash (the palette's "go to card"). The X-ray overlay and
-   inspector styles load with their lazy chunks (src/components/xray/overlay.css, inspector.css) */
+/* The layer (src/components/layer/layer.css): the time machine bar and the card flash (the palette's "go to card"),
+   the toast and the FPS meter. Was src/site/app/xray.css and part of src/site/app/palette.css (#794). */
 .xr-flash {
   animation: xr-flash 1.2s var(--ease)
 }
@@ -74,4 +74,49 @@
 
 .xr-time-go {
   color: var(--value) !important
+}
+
+.pal-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  /* centred on its own width, up to the screen less a margin (left: 50% alone would cap it at half the screen) */
+  width: max-content;
+  max-width: calc(100vw - var(--space-6));
+  z-index: var(--z-toast);
+  pointer-events: none
+}
+
+.pal-toast span {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  box-shadow: var(--shadow-raised);
+  color: var(--value);
+  font: 500 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-label);
+  text-align: center;
+  /* a long note wraps (the time machine's at 320 px, a copy that failed shows the whole URL) */
+  overflow-wrap: anywhere
+}
+
+.pal-fps {
+  position: fixed;
+  left: 14px;
+  bottom: 14px;
+  z-index: var(--z-dock);
+  padding: var(--space-1) var(--space-2);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  color: var(--mute);
+  font: 600 var(--fs-label-12) var(--mono);
+  letter-spacing: var(--track-caps)
+}
+
+.pal-fps b {
+  color: var(--value)
 }
