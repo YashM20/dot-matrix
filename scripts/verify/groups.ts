@@ -379,6 +379,9 @@ export const groups: Group[] = [
   // React's startup on a cold card page: the bars' second render only for a bar with parts held back, after the page
   // settles; a phone's card page footer once the page has settled (#794)
   { name: 'shell-startup', run: async a => (await import('./shell-startup')).shellStartupChecks(a) },
+  // a pond card back after a gap (Back to /pond/, a scroll): its first live frame goes on from where its world was,
+  // with no replay of the gap; a heal after dropped time picks the pristine run up at the live step (#794)
+  { name: 'pond-resume', ms: 12000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
   { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },

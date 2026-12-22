@@ -106,7 +106,7 @@ export const pondTuring: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const tu = getTuring()
-    state = worldAt(tu.world, ctx.t, frameOf(ctx, 'turing', turingUnits), pureDraw(ctx))
+    state = worldAt(tu.world, ctx.t, frameOf(ctx, 'turing', turingUnits), pureDraw(ctx), !ctx.reducedMotion)
     const lam = lifeOf(tu, worldStep(tu.world, ctx.t)), [lx, ly] = growth(tu.spec, lam)
     pose = turingPose(tu, lam); spots = turingSpots(tu, state, lx, ly)
     const er = 1.3 + 1.5 * (pose.px / ADULT_PX)

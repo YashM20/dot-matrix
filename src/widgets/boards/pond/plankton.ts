@@ -40,7 +40,7 @@ export const pondPlankton: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const pl = getPlankton(), r = getRaster()
-    const s = worldAt(pl.world, ctx.reducedMotion ? PLANKTON_STILL_T : ctx.t, frameOf(ctx, 'plankton', planktonUnits), pureDraw(ctx)), { n, X, Y } = pl.layout
+    const s = worldAt(pl.world, ctx.reducedMotion ? PLANKTON_STILL_T : ctx.t, frameOf(ctx, 'plankton', planktonUnits), pureDraw(ctx), !ctx.reducedMotion), { n, X, Y } = pl.layout
     planktonDensity(pl, s, r)
     const creatures = planktonCreatures(pl, s), nuclei = new Set(creatures.map(c => c.nucleus))
     const dots: [number, number][] = [], loose: [number, number][] = [], red: [number, number][] = []

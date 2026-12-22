@@ -14,6 +14,13 @@
  *   at the same step (`healBlend`, else `blend`), and once there the world is pristine again.
  *   A non-finite time, or a touch at a time before the live run (remount, scrub), drops back to pristine at once. A
  *   read before the live run with no input (a still, a description at t 0) shows the pristine run and keeps the live state.
+ * - **resume** (a card's own clock, `worldAt(…, resume)`, #794): board time runs on while a card is away (scrolled off,
+ *   or the visitor on another page). A pristine run that came back would replay the whole gap in one frame (hundreds of
+ *   ms). Instead, when a live frame lands more than `RESUME_GAP` from the last one it showed (or before it), the world
+ *   goes on one step from where it was: its time runs `skew` seconds behind the board's. Nobody saw the gap, so there
+ *   is nothing to jump. A heal that ends behind the board's time (frames too slow) rejoins the pristine run where it is.
+ *   Draw-only calls (X-ray, a description, an export) and calls without `resume` (reduced motion, Node checks) read
+ *   board time as it is, so a pure frame does not depend on where the card has been.
  *
  * Input is handed over per frame in the world's own units (the card maps card cells to world units); the runner
  * interpolates each pointer across the steps of a frame and derives its velocity from the motion, so strokes
@@ -127,7 +134,16 @@ export interface World {
   /** Reused per-step pointer records. */
   pool: StepPointer[]
   input: StepInput
+  /** Board time minus world time, for calls on the card's clock (`resume`); 0 until a gap. */
+  skew: number
+  /** World time of the last `resume` live frame (NaN before the first). */
+  lastT: number
+  /** The skew the last `worldAt` call used (`worldStep` reads it). */
+  shift: number
 }
+
+/** Seconds between two live frames past which a `resume` frame goes on from where it was instead of catching up. */
+export const RESUME_GAP = .25
 
 const lerpAll = (a: Float32Array, b: Float32Array, k: number) => { for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * k }
 const finite = (s: Float32Array) => { for (let i = 0; i < s.length; i++) if (s[i] - s[i] !== 0) return false; return true }
@@ -157,7 +173,7 @@ export function createWorld(spec: WorldSpec): World {
   return {
     spec, sim, mode: 'pristine', live: new Float32Array(spec.size), liveN: 0, liveT: 0, lastInput: -Infinity, lastBusy: -Infinity, healLeft: 0,
     liveSteps: 0, dropped: 0, resets: 0, prev: new Map(), prevKick: false, pool: [], held: [],
-    input: { pointers: [], gx, gy, kick: false, live: 0, quiet: 0 },
+    input: { pointers: [], gx, gy, kick: false, live: 0, quiet: 0 }, skew: 0, lastT: NaN, shift: 0,
   }
 }
 
@@ -167,9 +183,13 @@ export function worldFold(w: World, n: number): number {
   return len === Infinity || n < start ? n : start + (((n - start) % len) + len) % len
 }
 
-/** Back to the pristine run (drops the live state). */
-export function worldReset(w: World): void {
+/** Back to the pristine run (drops the live state), on the clock the world keeps. */
+function dropLive(w: World): void {
   w.mode = 'pristine'; w.healLeft = 0; w.liveSteps = 0; w.prev.clear(); w.prevKick = false; w.lastInput = -Infinity; w.lastBusy = -Infinity; w.held.length = 0
+}
+/** A fresh start: back to the pristine run at board time (drops the live state and the card's clock). */
+export function worldReset(w: World): void {
+  dropLive(w); w.skew = 0; w.lastT = NaN; w.shift = 0
 }
 
 /** Does this frame carry input that changes the world? (A still pointer that is not down does not.) */
@@ -199,15 +219,39 @@ function remember(w: World, f: FrameInput | undefined) {
  * the call never came.
  */
 export function worldPeek(w: World, t: number): Float32Array {
-  return w.mode === 'pristine' || !Number.isFinite(t) || t < w.liveT - .25 ? simView(w.sim, t) : w.live
+  return w.mode === 'pristine' || !Number.isFinite(t) || t - w.skew < w.liveT - .25 ? simView(w.sim, t) : w.live
+}
+
+/**
+ * A world time `tw` in the middle of step `n`, so `simStep(sim, tw) === n` (n from the run: at or past the loop start).
+ */
+const stepTime = (sim: Sim, n: number) => { const [start, len] = simLoop(sim); return (n - (len === Infinity ? 0 : start) + .5) * sim.dt }
+
+/**
+ * The world time a live frame on the card's clock would show at board time `t`, without moving anything (a warm-up
+ * reads it to step the run to where the card's next frame will be): past a gap, one step on from the last one shown.
+ */
+export function worldTime(w: World, t: number): number {
+  const tw = t - w.skew, gap = tw - w.lastT
+  return w.mode === 'pristine' && (gap > RESUME_GAP || gap < 0) ? w.lastT + w.spec.dt : tw
+}
+/** The same for a live frame, which moves the clock there. */
+function resumeAt(w: World, t: number): number {
+  const tw = worldTime(w, t)
+  if (tw !== t - w.skew) w.skew = t - tw
+  return (w.lastT = tw)
 }
 
 /**
  * The world's state at board time `t` with this frame's input. The array is owned by the world: read it
  * this frame, do not keep it. With no input ever, this is `simView` of the pristine run (pure in t).
  * `peek`: the call only draws (`worldPeek`).
+ * `resume`: a live frame on the card's own clock (see the header): past a gap it goes on from where the world was. Leave
+ * it off for reduced motion, whose still is a fixed board time. A draw-only call reads board time either way.
  */
-export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): Float32Array {
+export function worldAt(w: World, t: number, frame?: FrameInput, peek = false, resume = false): Float32Array {
+  w.shift = 0
+  if (resume && !peek && Number.isFinite(t)) { const tw = resumeAt(w, t); w.shift = t - tw; t = tw }
   if (peek) return worldPeek(w, t)
   const touch = engaged(w, frame)
   if (w.mode === 'pristine') {
@@ -216,12 +260,12 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): 
     w.liveN = simStep(w.sim, t); w.liveT = t; w.mode = 'live'; w.liveSteps = 0
     // the touching frame's pointers become the interpolation start, so the first step sees their motion
   }
-  if (!Number.isFinite(t)) { worldReset(w); return simView(w.sim, t) }
+  if (!Number.isFinite(t)) { dropLive(w); return simView(w.sim, t) }
   if (t < w.liveT - .25) {
     // a still read from before the live run (no input: the card's text described at t 0, a reduced-motion frame)
     // shows the pristine run there and leaves the live state alone; a touch back there starts over
     if (!touch) return simView(w.sim, t)
-    worldReset(w); return simView(w.sim, t)
+    dropLive(w); return simView(w.sim, t)
   }
   const { dt } = w.spec, maxLive = w.spec.maxLiveSteps ?? 8
   let steps = Math.floor((t - w.liveT) / dt + 1e-9)
@@ -250,7 +294,7 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): 
       if (w.mode === 'heal') {
         const target = simAtStep(w.sim, w.liveN);
         (w.spec.healBlend ?? w.spec.blend ?? lerpAll)(w.live, target, 1 / Math.max(1, w.healLeft))
-        if (--w.healLeft <= 0) { worldReset(w); return simView(w.sim, t) }
+        if (--w.healLeft <= 0) { dropLive(w); return simView(w.sim, resume ? rejoin(w, t) : t) }
       }
     }
     w.liveT += steps * dt
@@ -261,7 +305,7 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): 
     for (const p of frame?.pointers ?? []) if (!w.prev.has(p.id)) w.prev.set(p.id, { x: p.x, y: p.y, down: false })
     if (frame?.pokes) for (const v of frame.pokes) w.held.push(v)
   }
-  if (!finite(w.live)) { w.resets++; worldReset(w); return simView(w.sim, t) }
+  if (!finite(w.live)) { w.resets++; dropLive(w); return simView(w.sim, t) }
   if (w.mode === 'live') {
     if (w.spec.busy?.(w.live, w.liveN)) w.lastBusy = t
     if (t - Math.max(w.lastInput, w.lastBusy) > (w.spec.idle ?? 3)) { w.mode = 'heal'; w.healLeft = Math.max(1, Math.round((w.spec.heal ?? 1.5) / dt)) }
@@ -269,8 +313,21 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false): 
   return w.live
 }
 
+/**
+ * A heal that ended on the card's clock: when frames were too slow the live run dropped time, so its step is behind
+ * the one the world time `tw` reads. The pristine run picks up at the live run's step (no jump, no replay of the
+ * dropped time); returns the world time to show.
+ */
+function rejoin(w: World, tw: number): number {
+  const [, len] = simLoop(w.sim), d = simStep(w.sim, tw) - w.liveN
+  if ((len === Infinity ? d : ((d % len) + len) % len) <= 1) return tw // the usual step's rounding, as without `resume`
+  const at = stepTime(w.sim, w.liveN)
+  w.skew += tw - at; w.shift = w.skew; w.lastT = at
+  return at
+}
+
 /** The loop-folded step the last `worldAt(w, t)` showed (schedules drawn outside the state, e.g. a falling drop). */
-export const worldStep = (w: World, t: number): number => (w.mode === 'pristine' ? simStep(w.sim, t) : w.liveN)
+export const worldStep = (w: World, t: number): number => (w.mode === 'pristine' ? simStep(w.sim, t - w.shift) : w.liveN)
 
 /** Numeric id for a pointer; the camera hand (`'hand'`) gets a fixed id that touch/mouse ids never use. */
 export const pointerNum = (id: number | 'hand'): number => (id === 'hand' ? -1 : id)
