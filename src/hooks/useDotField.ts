@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { sampleField, sampleLayers, sampleLayersSteps } from '../engine/sampler/gridSampler'
-import { createDotBuffer, toDots } from '../engine/buffer/dotBuffer'
+import { createDotBuffer, toDots, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
 import type { DotInstance, DotStyle, Field, FrameContext, GridConfig, Layer, ThemeTokens } from '../engine'
 import type { WidgetContext } from '../widgets/types'
 import { staticLayers } from '../widgets/registry'
-import { warmSlices } from '../widgets/slices'
-import { BAND_MS, BAND_ROWS, estimateDots } from '../components/firstFrame'
+import { postTask } from '../widgets/slices'
+import { BAND_MS, BAND_ROWS, estimateDots, runSteps } from '../components/firstFrame'
+import { BAND_DRAW_DOTS, maybeLoadCanvasBands, noteStaticBuffer } from '../components/bandsLoader'
 import { gpuCache } from '../components/renderMode'
 import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample } from '../components/staticFrame'
 import { INPUT_CUT_MS } from '../components/transients'
@@ -25,6 +26,17 @@ export interface DotFieldOptions {
   onGPU?: (layers: (ctx: WidgetContext) => Layer[]) => void
   /** Called during an entrance when the card's dot estimate exceeds `WORKER_ENTER_DOTS`, to start the worker (#794). */
   onDense?: (layers: (ctx: WidgetContext) => Layer[]) => void
+  /** Called when a deferred static sample estimates past `BAND_DRAW_DOTS`, so `<canvas>` mounts and resolves backing scale during sampling (#794). */
+  onCanvas?: (layers: (ctx: WidgetContext) => Layer[]) => void
+  /**
+   * Ref to a direct-from-`DotBuffer` painter (`useStaticFrames`): when set, paints the sampled buffer onto the mounted
+   * `<canvas>` (directly at 1x or in strips at 4x) before `toDots(buf)` and the React re-render (#794).
+   */
+  onBufferRef?: { current: ((buf: DotBuffer, key: string, done: (canvas: HTMLCanvasElement, bw: number, bh: number) => void) => (() => void) | null) | undefined }
+  /** Called with the materialized `dots` and already-painted canvas surface so `useStaticFrames` skips a duplicate draw. */
+  onBufferSettled?: (frame: { key: string; dots: DotInstance[]; canvas: HTMLCanvasElement; bw: number; bh: number }) => void
+  /** Solo card page refs: once the page painted and `<canvas>` mounted, remaining sample slices use `postAhead`. */
+  sampleAhead?: { readonly canvas: { readonly current: HTMLCanvasElement | null }; readonly painted: { readonly current: boolean } }
 }
 
 export interface DotFieldResult {
@@ -130,7 +142,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hasHit, defer, reqKey])
 
-  const inputAt = opts?.inputAt, onGPU = opts?.onGPU, onDense = opts?.onDense
+  const inputAt = opts?.inputAt, onGPU = opts?.onGPU, onDense = opts?.onDense, onCanvas = opts?.onCanvas, onBufferRef = opts?.onBufferRef, onBufferSettled = opts?.onBufferSettled, sampleAhead = opts?.sampleAhead
   // track whether `useLayoutEffect` actually sampled `reqKey`: a parent `useLayoutEffect` (WidgetPage's `noteHeldKey`)
   // runs after this child's `useLayoutEffect`, so `direct` can flip true between `useLayoutEffect` and `useEffect`.
   const layoutRanRef = useRef('')
@@ -170,11 +182,28 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     if (!directNow && est > BAND_STATIC_DOTS) {
       const buf = createDotBuffer(cols * rows)
       const step = sampleLayersSteps(all, g, ls, theme, buf)
-      return warmSlices(() => step(BAND_ROWS), BAND_MS)(() => {
+      let stopDraw: (() => void) | null = null, alive = true
+      if (est > BAND_DRAW_DOTS) {
+        onCanvas?.(layers)
+        if (!onDense) postTask(() => { if (alive) maybeLoadCanvasBands(est) })
+      }
+      const finish = (settledCanvas?: HTMLCanvasElement, sbw?: number, sbh?: number) => {
+        if (!alive) return
         const dots = toDots(buf)
+        noteStaticBuffer(dots, buf)
         if (cacheKey) putCache(cacheKey, dots)
+        if (settledCanvas && sbw && sbh) onBufferSettled?.({ key: reqKey, dots, canvas: settledCanvas, bw: sbw, bh: sbh })
         setAsyncRes({ key: reqKey, src, dots })
-      })
+      }
+      const stopSample = runSteps(() => step(BAND_ROWS), () => {
+        if (!alive) return
+        if (buf.n > BAND_DRAW_DOTS && onBufferRef?.current) {
+          stopDraw = onBufferRef.current(buf, reqKey, (c, sbw, sbh) => postTask(() => finish(c, sbw, sbh)))
+          if (stopDraw) return
+        }
+        finish()
+      }, sampleAhead ? () => sampleAhead.painted.current && sampleAhead.canvas.current !== null : false, BAND_MS)
+      return () => { alive = false; stopSample(); stopDraw?.() }
     }
     try {
       const dots = sampleLayers(all, g, ls, theme)

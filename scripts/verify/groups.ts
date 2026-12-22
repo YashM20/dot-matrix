@@ -362,4 +362,6 @@ export const groups: Group[] = [
   { name: 'dot-name-box', ms: 9000, run: async a => (await import('./dot-name-box')).dotNameBoxChecks(a) },
   // the cards' entrance delays on one shared timer: no timeout per card, none cleared on unmount (#794)
   { name: 'enter-timer', run: async a => (await import('./enter-timer')).enterTimerChecks(a) },
+  // strip-banded Canvas first draws (#794): static dense stills and live heavy first frames rasterized per strip on OffscreenCanvas
+  { name: 'canvas-bands', ms: 4000, run: async a => (await import('./canvas-bands')).canvasBandChecks(a) },
 ]
