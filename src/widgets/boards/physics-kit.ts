@@ -3,7 +3,7 @@
  * moving dots as site layers, the footer hint and the blend that heals a world back onto its loop. Only the physics
  * board's own modules import it (the worker build stubs the board, `./physics-worker-stub.ts`).
  */
-import { framePointers, type FrameInput, type World } from '../../engine/physics'
+import { framePointers, worldTime, type FrameInput, type World } from '../../engine/physics'
 import type { Control } from '../../engine/context'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, layoutFor, tileStyle, type WidgetContext } from '../types'
@@ -21,10 +21,11 @@ export const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > h
  * to the time that draw will ask for: the shared clock's (`at`, chased while it moves) on a live card, the loop start for
  * a still. The first frame read up to 4 s of steps in one task: FLAG's cloth took 176 ms at 4x CPU in ALL's search,
  * where a key waited on it, and a card mounted with the clock at 5 s still stepped 150 more in its first live frame.
- * The steps are the ones `worldAt` would take, so the frame is the same.
+ * The steps are the ones `worldAt` would take, so the frame is the same. Back on a board it left, a live card goes on
+ * from where it was (`worldTime`, #794), so there is nothing to chase.
  */
-export const prepareWorld = (w: World) => (_data: Record<string, number>, _reduced: boolean, at?: () => number): WarmRunner | undefined => {
-  const sim = warmSim(w.sim, 1, at)
+export const prepareWorld = (w: World) => (_data: Record<string, number>, reduced: boolean, at?: () => number): WarmRunner | undefined => {
+  const sim = warmSim(w.sim, 1, at && !reduced ? () => worldTime(w, at()) : at)
   return sim && warmSlices(sim.step, 4)
 }
 /** Tilt from the light hub: gravity's direction on the screen, the fixture (0, 1) = the worlds' default gravity. */

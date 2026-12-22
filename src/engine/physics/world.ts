@@ -19,6 +19,9 @@
  *   ms). Instead, when a live frame lands more than `RESUME_GAP` from the last one it showed (or before it), the world
  *   goes on one step from where it was: its time runs `skew` seconds behind the board's. Nobody saw the gap, so there
  *   is nothing to jump. A heal that ends behind the board's time (frames too slow) rejoins the pristine run where it is.
+ *   A touch leaves the pristine run where it started. Its quiet frames after the last input move that run toward the
+ *   live step a little at a time (`catchUp`), and the heal waits until it is there: the heal's first step used to
+ *   replay the whole touch in one frame. Touch frames cost what they did.
  *   Draw-only calls (X-ray, a description, an export) and calls without `resume` (reduced motion, Node checks) read
  *   board time as it is, so a pure frame does not depend on where the card has been.
  *
@@ -29,7 +32,7 @@
  * GPU note: a world only sees `step(state, n, input)`. A GPU backend can keep the state in buffers and read it
  * back for checkpoints; the runner's contract (fixed dt, folded n, blend) does not change.
  */
-import { createSim, simAtStep, simLoop, simStep, simView, type Sim } from '../sim'
+import { createSim, simAtStep, simCost, simLoop, simStep, simView, type Sim } from '../sim'
 
 /** A pointer as the step sees it: position and velocity in world units (per second). */
 export interface StepPointer {
@@ -300,6 +303,7 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false, r
     w.liveT += steps * dt
     w.held.length = 0; input.pokes = undefined
     remember(w, frame)
+    if (resume && !touch && w.mode === 'live') catchUp(w, steps)
   } else if (touch) {
     // same quantized t (a pointer event between ticks): keep the old pointer as the interpolation start
     for (const p of frame?.pointers ?? []) if (!w.prev.has(p.id)) w.prev.set(p.id, { x: p.x, y: p.y, down: false })
@@ -308,9 +312,24 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false, r
   if (!finite(w.live)) { w.resets++; dropLive(w); return simView(w.sim, t) }
   if (w.mode === 'live') {
     if (w.spec.busy?.(w.live, w.liveN)) w.lastBusy = t
-    if (t - Math.max(w.lastInput, w.lastBusy) > (w.spec.idle ?? 3)) { w.mode = 'heal'; w.healLeft = Math.max(1, Math.round((w.spec.heal ?? 1.5) / dt)) }
+    if (t - Math.max(w.lastInput, w.lastBusy) > (w.spec.idle ?? 3) && (!resume || simCost(w.sim, w.liveN) === 0)) {
+      w.mode = 'heal'; w.healLeft = Math.max(1, Math.round((w.spec.heal ?? 1.5) / dt))
+    }
   }
   return w.live
+}
+
+/** Pristine steps a quiet live frame on the card's clock may take per live step, to catch up before the heal. */
+export const CATCH_UP = 2
+/**
+ * A quiet live frame on the card's clock (no input) that took `steps` live steps: the pristine run, left where the touch
+ * started, moves toward the live step by at most `CATCH_UP` steps per live step (and `RESUME_GAP` of time), so it is
+ * there when the heal starts (the heal blends onto it). The heal waits for it, so it never replays the touch in a frame.
+ */
+function catchUp(w: World, steps: number): void {
+  if (!Number.isFinite(w.spec.idle ?? 3)) return // never heals
+  const need = simCost(w.sim, w.liveN), budget = Math.min(CATCH_UP * steps, Math.ceil(RESUME_GAP / w.spec.dt))
+  if (need > 0) simAtStep(w.sim, w.liveN - Math.max(0, need - budget))
 }
 
 /**

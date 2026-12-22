@@ -54,7 +54,7 @@ export const physicsFlag: WidgetPreset = {
   credit: PBD,
   layers: ctx => {
     mainThread()
-    const s = worldAt(flagWorld, ctx.t, frameOf(ctx, 'flag'), pureDraw(ctx))
+    const s = worldAt(flagWorld, ctx.t, frameOf(ctx, 'flag'), pureDraw(ctx), !ctx.reducedMotion)
     clothNormals(cloth, s)
     const sites: Site[] = [], rings: Pt[] = [], behind: Pt[] = []
     for (let p = 0; p < cloth.n; p++) {

@@ -114,7 +114,7 @@ export const physicsSplash: WidgetPreset = {
   prepare: prepareWorld(splashWorld),
   layers: ctx => {
     mainThread()
-    const s = worldAt(splashWorld, ctx.t, frameOf(ctx, 'splash'), pureDraw(ctx)), n = worldStep(splashWorld, ctx.t), sites: Site[] = []
+    const s = worldAt(splashWorld, ctx.t, frameOf(ctx, 'splash'), pureDraw(ctx), !ctx.reducedMotion), n = worldStep(splashWorld, ctx.t), sites: Site[] = []
     for (let i = 0; i < PTR; i++) {
       const m = s[S_MODE + i], x = s[sp.X + i], y = s[sp.Y + i]
       if (m === HOME) sites.push({ x, y, size: SL, tone: 'value' })

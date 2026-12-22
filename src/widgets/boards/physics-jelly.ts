@@ -96,7 +96,7 @@ export const physicsJelly: WidgetPreset = {
   credit: PBD,
   layers: ctx => {
     mainThread()
-    const s = worldAt(jellyWorld, ctx.t, frameOf(ctx, 'jelly'), pureDraw(ctx)), [x0, x1] = jellyRaster(s, ctx.t)
+    const s = worldAt(jellyWorld, ctx.t, frameOf(ctx, 'jelly'), pureDraw(ctx), !ctx.reducedMotion), [x0, x1] = jellyRaster(s, ctx.t)
     let bottom = -Infinity
     for (let i = 0; i < soft.n; i++) bottom = Math.max(bottom, s[soft.Y + i])
     // contact shadow: the floor under the jelly lights up, narrowing as it leaves the floor

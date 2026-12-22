@@ -27,6 +27,8 @@ const ptr = (x: number, y: number, down: boolean, id = 1): Pointer => ({ id, x, 
 // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
 const frame = (p: WidgetPreset, t: number, pointers?: Pointer[], data: Record<string, number> = {}) =>
   sampleLayers(withChrome(p)({ t, grid: p.grid, data, pointers }), p.grid, p.style, dot480)
+// a still at board time t (X-ray, an export, a golden): live frames go on from where the card was after a gap (#794)
+const still = (p: WidgetPreset, t: number) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, pure: true }), p.grid, p.style, dot480)
 const worldOf = (p: WidgetPreset) => physicsWorlds[physicsBoard.indexOf(p)]
 // the sim cards (the wind tunnel after them has no world; scripts/physics-tunnel.ts checks it)
 const simCards = physicsBoard.slice(0, physicsWorlds.length)
@@ -43,9 +45,9 @@ export function physicsChecks(assert: Assert): void {
   const ts = [0, 1.3, 7.7, 3600.2]
   let same = true
   for (const p of simCards) {
-    const fwd = ts.map(t => hashDots(frame(p, t))), back = [...ts].reverse().map(t => hashDots(frame(p, t))).reverse()
+    const fwd = ts.map(t => hashDots(still(p, t))), back = [...ts].reverse().map(t => hashDots(still(p, t))).reverse()
     simReset(worldOf(p).sim)
-    const cold = ts.map(t => hashDots(frame(p, t)))
+    const cold = ts.map(t => hashDots(still(p, t)))
     if (fwd.some((h, i) => h !== back[i] || h !== cold[i])) { same = false; console.log(`  ${p.id}: ${fwd} / ${back} / ${cold}`) }
   }
   assert('physics: pristine cards are pure in t (forward = reverse = cold replay, t up to 3600 s)', same)
