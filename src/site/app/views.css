@@ -10,6 +10,40 @@
   display: none
 }
 
+/* the card page's app frame on a desktop (#183; the page inside it is in src/components/widget/WidgetPage-frame.css):
+   the shell is the viewport's height and the footer one slim line at its bottom. First load, so the footer paints
+   there while the card's chunk loads: in the chunk's CSS, the footer first painted below the 100svh placeholder and
+   then jumped up into view when the chunk landed (CLS 0.0063 on most desktop card pages, #794) */
+@media (min-width: 761px) and (min-height: 560px) {
+  .shell--widget {
+    display: flex;
+    flex-direction: column;
+    height: 100svh
+  }
+
+  .shell--widget > main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0
+  }
+
+  /* the placeholder fills the frame's middle, not a whole screen (.view-loading, tap.css) */
+  .shell--widget > main > .view-loading {
+    flex: 1 1 auto;
+    min-height: 0
+  }
+
+  .shell--widget .live-band {
+    display: none
+  }
+
+  .shell--widget > .bottom {
+    margin-top: var(--gap-group);
+    padding: var(--gap-group) 0
+  }
+}
+
 /* ABOUT: bands in the frame (intro, figure, shortcuts, changelog), on the frame's left edge. The bands load with
    ABOUT's chunk (src/components/About.css, KeyTables.css, Changelog.css, #794); the view's top step is here */
 .about-view {
