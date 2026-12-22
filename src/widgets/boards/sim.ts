@@ -9,6 +9,7 @@ import { fallingSand, grayScott, life, lifeStamp, SAND, SAND_B, simMapField, sim
 import type { Field, Layer } from '../../engine/types'
 import { TILE, layer, layoutFor, tileStyle, type WidgetPreset } from '../types'
 import { railFooter } from '../captions'
+import { warmSim, type WarmRunner } from '../warm'
 
 const T = layoutFor(TILE)
 const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle } as const
@@ -44,9 +45,16 @@ function rdBand(t: number, band: 0 | 1 | 2, fade: number): Field {
     return b !== band ? 0 : (band === 2 ? 1 : band === 1 ? .8 : .4) * k
   })
 }
+/**
+ * The warm-up before the first draw (`prepare`, #794): the run up to the board time the first frame draws at (`at`, read
+ * again each slice; the loop start without it), two steps a task. The first draw stepped all of it, up to 240 steps of
+ * a 72 x 58 grid: /widget/sim-rd/'s longest task. A run that skips it draws the same frame.
+ */
+export const prepareRd = (_data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined => warmSim(rd, 2, at)
 export const simRd: WidgetPreset = {
   id: 'sim-rd', name: 'Reaction-Diffusion', label: 'SIM  REACTION', ...tile, animated: true,
   credit: GRAY_SCOTT,
+  prepare: prepareRd,
   layers: ctx => {
     const t = ctx.t, fade = loopFade(rd, t)
     return [

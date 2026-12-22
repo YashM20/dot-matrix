@@ -25,7 +25,8 @@ import { pad2 } from '../numbered'
 import { circle, marching, rr, ui, type Shape } from '../dot-controls'
 import { smoothstep } from '../../engine/math'
 import { CX, CY, scenes } from './optics-scenes'
-import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, collarSites, compose, outlineSites, tone, yOf } from './optics-view'
+import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, bakeStep, collarSites, compose, isBaked, outlineSites, tone, yOf } from './optics-view'
+import { warmSlices, type WarmRunner } from '../warm'
 
 const T = layoutFor(TILE)
 /** A scene's time (s), the loop (s), when the loop fires the shutter in a scene, and the wipe's length (s). */
@@ -68,6 +69,21 @@ export function resetOptics() {
 const auto = (lt: number) => { const k = Math.floor(lt / SEG), s = lt - k * SEG; return { k, s, ring: scenes[k].sharp + drift(k, s) } }
 /** The loop time reduced motion holds: the first scene, sharp. */
 export const STILL = 10
+/**
+ * The warm-up before the first draw (`prepare`, #794): the scenes the first frame shows, baked in slices (the one at the
+ * board time it draws at, `at`, read again each slice, and the next one in its shutter's wipe; the still's scene under
+ * reduced motion). The first draw baked its scene in one go, 3 x 3 samples a dot and five blur levels:
+ * /widget/optics-finder/'s longest task. A run that skips it draws the same frame.
+ */
+export function prepareOptics(_data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
+  const want = () => {
+    if (S.own) return [S.scene]
+    const a = auto(rm ? STILL : loopTime(at?.() ?? 0))
+    return a.s >= FIRE ? [a.k, (a.k + 1) % scenes.length] : [a.k]
+  }
+  if (want().every(isBaked)) return undefined
+  return warmSlices(() => { for (const k of want()) if (bakeStep(k)) return true; return false })
+}
 /** The visitor takes the ring where the loop has it (no jump), keyed to the keys' value `keys`. */
 function own(lt: number, keys: number) {
   if (S.own) return
@@ -238,6 +254,7 @@ export const opticsViewfinder: WidgetPreset = {
   defaults: { ring: scenes[0].sharp, shutter: 0 },
   controls: opticsControls,
   playing: opticsPlaying,
+  prepare: prepareOptics,
   credit: [
     { by: ['Dave Fischer'], title: 'A split-image screen and prism ring, out of focus, seen through an SLR viewfinder (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Focus-screen-1.jpg', note: 'mechanics: the split circle and its microprism collar' },
   ],

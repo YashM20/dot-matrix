@@ -355,7 +355,10 @@ export const groups: Group[] = [
   { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
   // each built page's dot name: every wrap of every board and card name is the pipeline's live frame, the DOM DotCanvas gives (#794)
   { name: 'dot-name', ms: 9000, run: async a => (await import('./dot-name')).dotNameChecks(a) },
-  // a card opened from ALL or a category page leaves that page behind it, hidden, until idle, at most one (#794)
+  // live sweep round 5: SIM's Reaction-Diffusion and OPTICS' Viewfinder warm up in slices before the first draw, the
+  // same frame as a cold draw (#794)
+  { name: 'sweep-warm', ms: 3000, run: async a => (await import('./sweep-warm')).sweepWarmChecks(a) },
+  // a card opened from ALL or a category page leaves that page behind it, hidden, until it unmounts after the first frame, at most one (#794)
   { name: 'kept-place', run: async a => (await import('./kept-place')).keptPlaceChecks(a) },
   // the cards' entrance delays on one shared timer: no timeout per card, none cleared on unmount (#794)
   { name: 'enter-timer', run: async a => (await import('./enter-timer')).enterTimerChecks(a) },
