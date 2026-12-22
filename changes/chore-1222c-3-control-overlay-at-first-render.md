@@ -1,0 +1,2 @@
+visitor: Boards with many controls, like DESK and COMPONENTS, do less work while their cards first appear.
+engineering: A card's control overlay (its a11y elements and hit pads) mounts on its own turn instead of with the card: one card per task, cards near the screen first and the rest in idle time, so a board's cards no longer bring every control's elements into their first style and layout pass (`src/components/overlayQueue.ts`, `scripts/verify/overlay-queue.ts`, #794).

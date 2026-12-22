@@ -382,4 +382,7 @@ export const groups: Group[] = [
   // a pond card back after a gap (Back to /pond/, a scroll): its first live frame goes on from where its world was,
   // with no replay of the gap; a heal after dropped time picks the pristine run up at the live step (#794)
   { name: 'pond-resume', ms: 12000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },
+  // a board's control overlays (a11y elements and hit pads) mount one card per task: near the screen first, the rest in
+  // idle time, never re-rendering the card (#794)
+  { name: 'overlay-queue', run: async a => (await import('./overlay-queue')).overlayQueueChecks(a) },
 ]
