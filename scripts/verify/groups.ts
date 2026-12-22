@@ -373,4 +373,7 @@ export const groups: Group[] = [
   { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
   // a phone's static head paints the page's dot name from the HTML: the pipeline's frame of the wrap its box takes, at every phone width (#794)
   { name: 'static-name', ms: 12000, run: async a => (await import('./static-name')).staticNameChecks(a) },
+  // /desk/'s chunk on the main thread: the calculator, label maker and typewriter (drawn in the worker until pressed)
+  // build their layers on their first frame, not at import (#794)
+  { name: 'desk-import', run: async a => (await import('./desk-import')).deskImportChecks(a) },
 ]
