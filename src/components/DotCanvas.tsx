@@ -30,6 +30,7 @@ import { DisplaySurface } from './skins/DisplaySurface'
 import { shapeExt } from '../engine/renderer/ext'
 import { reducedMotion as motionReduced } from '../site/motion'
 import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasHooks'
+import { afterDelay } from './enterTimer'
 
 // the squares WebGL join hook (src/engine/squares/gl.ts): its own chunk, fetched by DotGL on the first join frame.
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
@@ -147,11 +148,8 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // entrance: sampling waits for the stagger delay, so a board spreads its sampling cost over the stagger
   const [enterSpec] = useState(() => (enter && !motionReduced() ? enter : undefined))
   const [delayed, setDelayed] = useState(!enterSpec)
-  useEffect(() => {
-    if (!enterSpec) return
-    const id = window.setTimeout(() => setDelayed(true), enterSpec.delay)
-    return () => window.clearTimeout(id)
-  }, [enterSpec])
+  // on the page's shared timer (./enterTimer.ts, #794): a grid's cards share one timeout and unmount without clearing any
+  useEffect(() => enterSpec ? afterDelay(enterSpec.delay, () => setDelayed(true)) : undefined, [enterSpec])
   // a grid card (one with an entrance, under reduced motion too) then waits for its turn near the screen: one first
   // draw per task, on-screen cards first (./firstDraw.ts, #312). Its pixels stay the same; only when they are sampled moves
   const [gated] = useState(() => !!enter)

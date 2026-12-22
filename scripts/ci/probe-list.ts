@@ -178,7 +178,7 @@ export const PROBES: Probe[] = [
         name: `card-tap-${k + 1}`, group: 'card-tap', secs: [82, 43, 43][k] ?? Math.ceil(CARD_TAP_S / CARD_TAP_SLICES) + 6, exclusive: true,
         args: ['scripts/site/card-tap.ts', '$BASE', '--slice', `${k + 1}/${CARD_TAP_SLICES}`], timeoutMin: 8,
       }))),
-  { name: 'card-time', secs: 48, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
+  { name: 'card-time', secs: 75, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
 ]
 
 /** All valid probe targets: individual probe names plus logical `group` aliases. */

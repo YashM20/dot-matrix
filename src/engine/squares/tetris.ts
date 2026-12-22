@@ -127,16 +127,28 @@ const garbageRow = (row: Int16Array, w: number, seed: number, n: number) => { ro
  * style) one more garbage row rises from the floor after every `rise`-th placement (0 = never), so the stack
  * stays busy. The game stops early when no move fits or a rise would push a cell out of the top.
  */
-export function tetris({ w = 10, h = 18, seed = 1, max = 400, garbage = 0, rise = 0 }: { w?: number; h?: number; seed?: number; max?: number; garbage?: number; rise?: number } = {}): TetrisHistory {
+export function tetris(o: TetrisOptions = {}): TetrisHistory {
+  const run = tetrisRun(o)
+  run.step(Infinity)
+  return run.history!
+}
+
+export interface TetrisOptions { w?: number; h?: number; seed?: number; max?: number; garbage?: number; rise?: number }
+/**
+ * The same game in slices (#794): `step(n)` makes up to `n` more placements (the colouring once the game is over) and
+ * returns true while work remains; `history` is set once it has returned false, the same history `tetris` returns.
+ */
+export function tetrisRun({ w = 10, h = 18, seed = 1, max = 400, garbage = 0, rise = 0 }: TetrisOptions = {}): { step: (n: number) => boolean; history?: TetrisHistory } {
   const wh = w * h, board = new Int16Array(wh).fill(EMPTY)
   const boards = new Int16Array((max + 1) * wh), locked = new Int16Array(max * wh)
   const lines = new Int32Array(max + 1), score = new Int32Array(max + 1), kinds = new Uint8Array(max + 1), placements: Placement[] = []
   let rows = 0
   for (let r = h - garbage; r < h; r++) garbageRow(board.subarray(r * w, r * w + w), w, seed, rows++)
   boards.set(board, 0)
-  let total = 0, points = 0, k = 0
+  let total = 0, points = 0, k = 0, over = false
   const bits = new Int32Array(h)
-  for (; k < max; k++) {
+  /** One placement; false when the game is over (no move fits, or the stack topped out after this one). */
+  const place = (): boolean => {
     const kind = (kinds[k] = bagKind(seed, k))
     // the AI works on row bitmasks; the id board is what the card draws
     for (let r = 0; r < h; r++) { let b = 0; for (let c = 0; c < w; c++) if (board[r * w + c] !== EMPTY) b |= 1 << c; bits[r] = b }
@@ -153,7 +165,7 @@ export function tetris({ w = 10, h = 18, seed = 1, max = 400, garbage = 0, rise 
         if (v > best) { best = v; rot = ri; x = px; y = py }
       }
     })
-    if (rot < 0) break
+    if (rot < 0) return false
     for (const [cx, cy] of ROTATIONS[kind][rot]) board[(y + cy) * w + x + cx] = k
     locked.set(board, k * wh)
     const cleared: number[] = []
@@ -175,29 +187,43 @@ export function tetris({ w = 10, h = 18, seed = 1, max = 400, garbage = 0, rise 
     }
     placements.push({ kind, rot, x, y, id: k, cleared, rise: up })
     boards.set(board, (k + 1) * wh); lines[k + 1] = total; score[k + 1] = points
-    if (topped) { k++; break }
+    k++
+    return !topped
   }
-  kinds[k] = bagKind(seed, k)
-  const count = k
-  // colouring: every pair of pieces that is 4-adjacent in any state (locked, or after a clear) is an edge
-  const adj: Set<number>[] = Array.from({ length: count }, () => new Set())
-  const scan = (b: Int16Array, o: number) => {
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
-      const a = b[o + r * w + c]
-      if (a < 0) continue
-      const right = c + 1 < w ? b[o + r * w + c + 1] : -1, down = r + 1 < h ? b[o + (r + 1) * w + c] : -1
-      if (right >= 0 && right !== a) { adj[a].add(right); adj[right].add(a) }
-      if (down >= 0 && down !== a) { adj[a].add(down); adj[down].add(a) }
+  /** The end of the game: the NEXT preview and the colouring. */
+  const finish = (): TetrisHistory => {
+    kinds[k] = bagKind(seed, k)
+    const count = k
+    // colouring: every pair of pieces that is 4-adjacent in any state (locked, or after a clear) is an edge
+    const adj: Set<number>[] = Array.from({ length: count }, () => new Set())
+    const scan = (b: Int16Array, o: number) => {
+      for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+        const a = b[o + r * w + c]
+        if (a < 0) continue
+        const right = c + 1 < w ? b[o + r * w + c + 1] : -1, down = r + 1 < h ? b[o + (r + 1) * w + c] : -1
+        if (right >= 0 && right !== a) { adj[a].add(right); adj[right].add(a) }
+        if (down >= 0 && down !== a) { adj[a].add(down); adj[down].add(a) }
+      }
     }
+    for (let i = 1; i <= count; i++) { scan(locked, (i - 1) * wh); scan(boards, i * wh) }
+    const colour = new Uint8Array(Math.max(1, count))
+    for (let id = 0; id < count; id++) {
+      const used = new Set<number>()
+      for (const o of adj[id]) if (o < id) used.add(colour[o])
+      let c = 0
+      while (used.has(c)) c++
+      colour[id] = c
+    }
+    return { w, h, count, placements, kinds, boards: boards.subarray(0, (count + 1) * wh), locked: locked.subarray(0, count * wh), lines: lines.subarray(0, count + 1), score: score.subarray(0, count + 1), colour }
   }
-  for (let i = 1; i <= count; i++) { scan(locked, (i - 1) * wh); scan(boards, i * wh) }
-  const colour = new Uint8Array(Math.max(1, count))
-  for (let id = 0; id < count; id++) {
-    const used = new Set<number>()
-    for (const o of adj[id]) if (o < id) used.add(colour[o])
-    let c = 0
-    while (used.has(c)) c++
-    colour[id] = c
+  const run: { step: (n: number) => boolean; history?: TetrisHistory } = {
+    step: n => {
+      if (run.history) return false
+      for (let i = 0; i < n && !over; i++) if (k >= max || !place()) over = true
+      if (!over) return true
+      run.history = finish()
+      return false
+    },
   }
-  return { w, h, count, placements, kinds, boards: boards.subarray(0, (count + 1) * wh), locked: locked.subarray(0, count * wh), lines: lines.subarray(0, count + 1), score: score.subarray(0, count + 1), colour }
+  return run
 }

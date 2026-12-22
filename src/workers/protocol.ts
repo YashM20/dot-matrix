@@ -7,16 +7,18 @@
  * Plain module so headless checks can call `handleSample` without a Worker.
  */
 import { sampleLayersInto } from '../engine/sampler/gridSampler'
+import { isStable } from '../engine/sampler/repeat'
 import { createDotBuffer, dotBufferOver, paletteOf, reserve, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { samplerExt } from '../engine/sampler/ext'
 import { maskByName, type MaskName } from '../engine/motion/masks'
 import { revealBuffer } from '../engine/motion/reveal'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
-import type { CellBounds, DotStyle, GridConfig, JointGeom, ThemeTokens } from '../engine/types'
+import type { CellBounds, DotStyle, GridConfig, JointGeom, Layer, ThemeTokens } from '../engine/types'
 import type { Raster } from '../engine/raster'
 import { narrowForm, withChrome } from '../widgets/chrome'
 import { registeredPreset } from '../widgets/registry'
 import type { StudioCard } from '../components/studio/doc'
+import type { DrawnFacts } from '../widgets/drawnFacts'
 
 /** Live camera frame transferred into the sampling worker (or `{ keep: true }` to reuse the session's last frame). */
 export interface CameraRequest {
@@ -54,6 +56,8 @@ export interface SampleRequest {
   pointer?: { x: number; y: number }
   /** Also return the drawn layers' text strings (`Field.text`) so `DotWidget`'s accessible label updates (`onDraw`). */
   wantText?: boolean
+  /** Ignore any worker-side cached identical frame (e.g. after a local main-thread draw). */
+  fresh?: boolean
 }
 /**
  * One MAKE editor frame (#19, E7): the frame's card as its plain spec (sent only when it changed since the last
@@ -73,12 +77,19 @@ export interface EditorFrameRequest {
 export interface WarmRequest { kind: 'warm'; preset: string }
 /** Reply to a `WarmRequest` once the board chunk is loaded (not routed to per-card handlers). */
 export interface WarmReply { kind: 'warm'; preset: string }
+/**
+ * A card's facts (`widgets/drawnFacts.ts`): its default frame drawn and sampled here, so the card page's time-of-day
+ * facts cost the main thread nothing (#794). The reply goes to `card`'s handler (`client.ts` `workerCard`).
+ */
+export interface FactsRequest { kind: 'facts'; card: number; preset: string; theme: ThemeTokens }
+export type FactsReply = { kind: 'facts'; card: number; facts: DrawnFacts } | { kind: 'error'; card: number; seq: number; message: string }
 /** The card unmounted: free its worker-side canvas. */
 export interface DropRequest { kind: 'drop'; card: number }
 /** A camera capture stopped: free its worker-side luma, silhouette and halftone stream state. */
 export interface DropCameraRequest { kind: 'dropCamera'; session: number }
 export type SampleReply =
   | { kind: 'frame'; card: number; seq: number; t: number; n: number; capacity: number; bytes: ArrayBuffer; palette: readonly string[]; shape?: DotStyle['shape']; roundness?: number; pitch?: number; bitmap?: ImageBitmap; ext?: ArrayBuffer; joints?: JointGeom[]; text?: (string | undefined)[]; gpu?: boolean }
+  | { kind: 'same'; card: number; seq: number; t: number; bytes?: ArrayBuffer; capacity?: number; ext?: ArrayBuffer; text?: (string | undefined)[]; gpu?: boolean }
   | { kind: 'bitmap'; card: number; seq: number; t: number; bitmap: ImageBitmap }
   | { kind: 'error'; card: number; seq: number; message: string }
 
@@ -91,6 +102,16 @@ export interface StaticRevealEntry {
   gpu?: boolean
 }
 export type StaticRevealCache = Map<number, StaticRevealEntry>
+
+/** Per-card last rendered stable frame (`stableLayers`), so unchanged live frames skip sampling and rasterization (#794). */
+export interface StableFrameEntry {
+  layers: Layer[]
+  key: string
+  theme: ThemeTokens
+  text?: (string | undefined)[]
+  gpu?: boolean
+}
+export type StableFrameCache = Map<number, StableFrameEntry>
 
 function copyDotBuffer(src: DotBuffer, dst: DotBuffer): void {
   const n = src.n
@@ -112,8 +133,13 @@ function cloneDotBuffer(src: DotBuffer): DotBuffer {
   return out
 }
 
+function stableKey(req: SampleRequest, style: DotStyle): string {
+  const { grid, px } = req
+  return `${req.preset}|${grid.cols},${grid.rows},${grid.pitch ?? ''}|${style.shape},${style.sizeMin},${style.sizeMax},${style.cornerRoundness ?? ''},${style.opacityMode ?? ''},${style.jitter ?? ''},${style.quantizeSteps ?? ''},${style.gap ?? ''}|${px ? `${px.w},${px.h},${px.scale},${px.split ?? 0}` : ''}`
+}
+
 /** Sample one frame of a registered preset; the reply's `bytes` must be transferred. */
-export function handleSample(req: SampleRequest, media?: Record<string, Raster | undefined>, staticCache?: StaticRevealCache): SampleReply {
+export function handleSample(req: SampleRequest, media?: Record<string, Raster | undefined>, staticCache?: StaticRevealCache, stableCache?: StableFrameCache): SampleReply {
   try {
     const p = registeredPreset(req.preset)
     if (!p) return { kind: 'error', card: req.card, seq: req.seq, message: `unknown preset ${req.preset}` }
@@ -121,35 +147,57 @@ export function handleSample(req: SampleRequest, media?: Record<string, Raster |
     const src = p.narrow && grid.cols === p.narrow.grid.cols && grid.rows === p.narrow.grid.rows ? narrowForm(p) : p
     // a size curve is a function, so no request carries one (DotCanvas sends the style's plain fields): the card's own (#794)
     const style = req.style.sizeCurve || !src.style.sizeCurve ? req.style : { ...req.style, sizeCurve: src.style.sizeCurve }
-    const buf = req.bytes && req.bytes.byteLength && req.capacity ? dotBufferOver(req.capacity, req.bytes, [], req.ext) : createDotBuffer(grid.cols * grid.rows)
+    const revealing = !!(req.reveal && (req.reveal.p < 1 || req.reveal.exit))
     let text: (string | undefined)[] | undefined, gpu: boolean | undefined
     if (req.reveal && req.reveal.p <= 0 && !req.reveal.exit) {
+      stableCache?.delete(req.card)
+      const buf = req.bytes && req.bytes.byteLength && req.capacity ? dotBufferOver(req.capacity, req.bytes, [], req.ext) : createDotBuffer(grid.cols * grid.rows)
       buf.n = 0; buf.palette = paletteOf(theme)
-    } else {
-      const cacheable = !!(staticCache && req.reveal && !p.animated && !req.camera && !req.pointer)
-      const key = cacheable ? `${req.preset}|${req.t}|${JSON.stringify([grid, req.style, req.data])}` : ''
-      const hit = cacheable ? staticCache!.get(req.card) : undefined
-      if (hit && hit.key === key && hit.theme === theme) {
-        copyDotBuffer(hit.buf, buf)
-        if (req.wantText) text = hit.text
-        gpu = hit.gpu
-      } else {
-        const pointers = req.pointer ? [{ id: 0, x: req.pointer.x, y: req.pointer.y, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }] : undefined
-        const layers = withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid, ...(media ? { media } : {}), ...(pointers ? { pointers } : {}) })
-        gpu = hasGPULayers(layers) || undefined
-        if (req.wantText || cacheable) text = layers.map(l => l.field.text)
-        sampleLayersInto(layers, grid, style, theme, buf)
-        if (cacheable && (req.reveal!.p < 1 || req.reveal!.exit)) {
-          staticCache!.set(req.card, { key, theme, buf: cloneDotBuffer(buf), text, gpu })
-        } else if (!cacheable) {
-          staticCache?.delete(req.card)
+      return { kind: 'frame', card: req.card, seq: req.seq, t: req.t, n: buf.n, capacity: buf.capacity, bytes: buf.bytes, palette: buf.palette, shape: buf.shape, roundness: buf.roundness, pitch: buf.pitch, ext: buf.ext, joints: buf.joints }
+    }
+    const cacheable = !!(staticCache && req.reveal && !p.animated && !req.camera && !req.pointer)
+    const key = cacheable ? `${req.preset}|${req.t}|${JSON.stringify([grid, req.style, req.data])}` : ''
+    const hit = cacheable ? staticCache!.get(req.card) : undefined
+    let layers: Layer[] | undefined
+    if (!hit || hit.key !== key || hit.theme !== theme) {
+      const pointers = req.pointer ? [{ id: 0, x: req.pointer.x, y: req.pointer.y, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 }] : undefined
+      layers = withChrome(src)({ t: req.t, frame: req.frame, data: req.data, grid, ...(media ? { media } : {}), ...(pointers ? { pointers } : {}) })
+      // unchanged stable frame: skip sampling, path building and rasterization; hand the spare buffer straight back (#794)
+      if (stableCache && !revealing && !req.camera && !req.fresh && isStable(layers)) {
+        const sk = stableKey(req, style), prev = stableCache.get(req.card)
+        if (prev && prev.layers === layers && prev.key === sk && prev.theme === theme) {
+          return {
+            kind: 'same', card: req.card, seq: req.seq, t: req.t,
+            ...(req.bytes && req.capacity ? { bytes: req.bytes, capacity: req.capacity } : {}),
+            ...(req.ext ? { ext: req.ext } : {}),
+            ...(req.wantText && prev.text ? { text: prev.text } : {}),
+            ...(prev.gpu ? { gpu: prev.gpu } : {}),
+          }
         }
-        if (!req.wantText) text = undefined
       }
-      if (req.reveal) {
-        revealBuffer(buf, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch ?? theme.gridPx, p: req.reveal.p, mask: maskByName(req.reveal.mask), edge: req.reveal.edge, exit: req.reveal.exit })
-        if (cacheable && req.reveal.p >= 1 && !req.reveal.exit) staticCache!.delete(req.card)
+    }
+    const buf = req.bytes && req.bytes.byteLength && req.capacity ? dotBufferOver(req.capacity, req.bytes, [], req.ext) : createDotBuffer(grid.cols * grid.rows)
+    if (hit && hit.key === key && hit.theme === theme) {
+      copyDotBuffer(hit.buf, buf)
+      if (req.wantText) text = hit.text
+      gpu = hit.gpu
+    } else {
+      gpu = hasGPULayers(layers!) || undefined
+      const wantStable = !!(stableCache && !revealing && !req.camera && isStable(layers!))
+      if (req.wantText || cacheable || wantStable) text = layers!.map(l => l.field.text)
+      sampleLayersInto(layers!, grid, style, theme, buf)
+      if (cacheable && (req.reveal!.p < 1 || req.reveal!.exit)) {
+        staticCache!.set(req.card, { key, theme, buf: cloneDotBuffer(buf), text, gpu })
+      } else if (!cacheable) {
+        staticCache?.delete(req.card)
       }
+      if (wantStable) stableCache!.set(req.card, { layers: layers!, key: stableKey(req, style), theme, text, gpu })
+      else stableCache?.delete(req.card)
+      if (!req.wantText) text = undefined
+    }
+    if (req.reveal) {
+      revealBuffer(buf, { cols: grid.cols, rows: grid.rows, pitch: grid.pitch ?? theme.gridPx, p: req.reveal.p, mask: maskByName(req.reveal.mask), edge: req.reveal.edge, exit: req.reveal.exit })
+      if (cacheable && req.reveal.p >= 1 && !req.reveal.exit) staticCache!.delete(req.card)
     }
     return { kind: 'frame', card: req.card, seq: req.seq, t: req.t, n: buf.n, capacity: buf.capacity, bytes: buf.bytes, palette: buf.palette, shape: buf.shape, roundness: buf.roundness, pitch: buf.pitch, ext: buf.ext, joints: buf.joints, ...(text ? { text } : {}), ...(gpu ? { gpu } : {}) }
   } catch (error) {

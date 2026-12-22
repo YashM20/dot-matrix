@@ -4,6 +4,7 @@
  */
 import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
+import { isStable } from '../engine/sampler/repeat'
 import { acquireDotBuffer, releaseDotBuffer } from '../engine/buffer/dotBuffer'
 import { remoteSampler } from '../workers/client'
 import { quantizeTime, sharedClock } from '../engine/clock'
@@ -107,7 +108,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
     // P5-B: a registered preset card is sampled in the worker (main thread only draws). On this thread instead
     // while a transient runs, while a control is engaged (input answers without a worker round trip), for a light
     // card's first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
-    let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false
+    let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false, lastStable: Layer[] | null = null
     let engagedAt = -Infinity
     const replies = createReplyGuard()
     // a card page's held key (`WidgetPreset.keys`) engages the card too: a game the worker draws idle sees the press here (#781)
@@ -118,7 +119,12 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       if (gpu && !renderer && gpuCache.get(layers) === undefined) { gpuCache.set(layers, true); liveCanvasRef.current = null; onGPU(layers); bitmap?.close(); return }
       if (!gpu && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
       const kind = transientRef.current?.kind
-      if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } hasPrev = false; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close()
+      if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } hasPrev = false; lastStable = null; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close()
+    }, (_rt, seq, text, gpu) => {
+      if (gpu && !renderer && gpuCache.get(layers) === undefined) { gpuCache.set(layers, true); liveCanvasRef.current = null; onGPU(layers); return }
+      if (!gpu && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
+      const kind = transientRef.current?.kind
+      if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } input.drawn(frameData) }
     })
     camWorker = !!remote?.camera
     const rm = play ? PLAYING : undefined
@@ -154,7 +160,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       // an entering animated card's frame 0 (p === 0) draws zero dots and hands all later frames to the worker: skip the
       // main-thread `layers()` call here (e.g. cinema scenes building on mount) and let the worker report text and GPU tags (#794)
       if (sync && p === 0 && !useGL && remote && !remote.failed && !liveLocal()) {
-        hasPrev = false; local.n = 0; drawBuffer(canvas, local, frameData)
+        hasPrev = false; lastStable = null; remote.invalidate(); local.n = 0; drawBuffer(canvas, local, frameData)
         return
       }
       const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
@@ -170,27 +176,35 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
         if (!useGL && bandFirstFrame({ local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
           stopBand()
           bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk()), f => bandDone(canvas, f, frameData)) }
+          remote?.invalidate()
           return
         }
       }
+      remote?.invalidate()
       if (useGL) {
-        hasPrev = false
+        hasPrev = false; lastStable = null
         const { cpu, passes } = gl!.splitGPULayers(all, g, ls, gridPitch ?? theme.gridPx)
         // its programs are still compiling: keep what the canvas shows and try on the next frame, never wait here (#794)
         if (gl!.gpuCompiling(passes)) return
         draw(canvas, applyTransient(sampleLayers(cpu, g, ls, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, ls, theme), t))
         gpuNext = gl!.nextFrameAt(start, performance.now() - start)
       } else if (p === 0) {
-        hasPrev = false; local.n = 0; drawBuffer(canvas, local, frameData)
+        hasPrev = false; lastStable = null; local.n = 0; drawBuffer(canvas, local, frameData)
       } else if (tr && !entering) {
-        hasPrev = false
+        hasPrev = false; lastStable = null
         draw(canvas, applyTransient(sampleLayers(all, g, ls, theme), t), frameData)
       } else {
         const from = p < 0 && hasPrev ? prev : undefined
+        // identical stable frame already on this canvas: skip buffer copy, diff and draw (#794)
+        if (from && lastStable === all && isStable(all) && canvas.width === bw && canvas.height === bh) {
+          input.drawn(frameData)
+          replies.drewLocal()
+          return
+        }
         const next = sampleLayersInto(all, g, ls, theme, local, from)
         if (p > 0 && p < 1) revealBuffer(next, { cols, rows, pitch, p, mask: maskByName(enterSpec?.mask), edge: .06 })
         drawBuffer(canvas, next, frameData, undefined, from)
-        if (p < 0) { const swap = prev; prev = local; local = swap; hasPrev = true } else hasPrev = false
+        if (p < 0) { const swap = prev; prev = local; local = swap; hasPrev = true; lastStable = isStable(all) ? all : null } else { hasPrev = false; lastStable = null }
       }
       replies.drewLocal()
     }

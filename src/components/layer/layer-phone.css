@@ -1,0 +1,129 @@
+/* The layer (src/components/layer/layer.css) on phones and touch: was part of src/site/mobile/phone.css and
+   src/site/mobile/touch.css (#794), in the order they had there */
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  /* what stayed fixed sits clear of the tab bar */
+  .pal-toast {
+    bottom: calc(var(--tabbar-h) + 14px)
+  }
+
+  .pal-fps {
+    bottom: calc(var(--tabbar-h) + 10px)
+  }
+
+  .xr-time {
+    bottom: calc(var(--tabbar-h) + 10px)
+  }
+
+  .xr-time button {
+    min-height: 40px;
+    min-width: 40px
+  }
+
+  /* ⌘K palette as a tall sheet: the field near the top (clear of the keyboard), results under it */
+  .pal {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: calc(100dvh - env(safe-area-inset-top) - 28px);
+    padding-bottom: env(safe-area-inset-bottom);
+    border-bottom: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    /* ⌘K opens with no motion; the transition is only the drag snapping back */
+    transition: transform var(--dur-move) var(--ease)
+  }
+
+  .pal-grab {
+    display: flex
+  }
+
+  .pal-field {
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4)
+  }
+
+  .pal-prompt,
+  .pal-foot,
+  .pal-hint {
+    display: none
+  }
+
+  /* 16 px: iOS doesn't zoom the page into the field */
+  .pal-input {
+    min-height: var(--tap);
+    font-size: var(--fs-copy-16)
+  }
+
+  .pal-cancel {
+    display: block;
+    min-height: var(--tap);
+    padding: 0 var(--space-2);
+    border: 0;
+    background: none;
+    color: var(--label);
+    font: 600 var(--fs-label-12) var(--mono);
+    letter-spacing: var(--track-caps);
+    cursor: pointer
+  }
+
+  .pal-list {
+    flex: 1;
+    max-height: none;
+    overscroll-behavior: contain
+  }
+
+  .pal-item {
+    min-height: 48px;
+    font-size: var(--fs-label-12)
+  }
+
+  .pal-shell {
+    padding-top: calc(var(--space-4) + env(safe-area-inset-top))
+  }
+}
+
+/* short landscape: the palette fills the screen */
+@media (max-height: 500px) and (pointer: coarse) {
+  .pal {
+    height: calc(100dvh - 12px)
+  }
+}
+
+/* touch: no keyboard-only hints or tools */
+@media (pointer: coarse) {
+  .pal-hint,
+  .pal-foot,
+  .pal-prompt,
+  .tools-grid .tool-shell {
+    display: none
+  }
+
+  .tools-grid .tool-share {
+    grid-column: 1 / -1
+  }
+}
+
+/* LAB and BLOG (on phones the header has no room for them): a full row each at the end of the tools */
+.tools-grid .tool-lab,
+.tools-grid .tool-blog {
+  grid-column: 1 / -1
+}
+
+/* touch: the sheet rows take the press fill (the press-sink list is in src/site/mobile/touch.css) */
+@media (hover: none) {
+  :is(.sheet li button, .skin-list button):active {
+    background-color: color-mix(in srgb, var(--tint) 6%, transparent)
+  }
+}
+
+/* reduced motion: data-motion from src/site/motion.ts (the palette setting, else the OS) */
+:where([data-motion="reduce"]) .sheet,
+:where([data-motion="reduce"]) .sheet::backdrop,
+:where([data-motion="reduce"]) .pal {
+  animation: none;
+  transition: none
+}
+
+/* TILT (light hub) sits beside SHARE: on touch, SHARE gives up its full row when TILT is there */
+.tools-grid .tool-tilt + .tool-share,
+.tools-grid .tool-tilt + .tool-pond + .tool-share {
+  grid-column: auto
+}

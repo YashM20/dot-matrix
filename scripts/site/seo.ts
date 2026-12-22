@@ -21,7 +21,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { boardIds, boardLabel, boardManifest } from '../../src/widgets/manifest'
+import { boardIds, boardLabel, boardManifest, boardMeta } from '../../src/widgets/manifest'
 import { categories, categoryById, categoryOf } from '../../src/widgets/categories'
 import { categoryMeta } from '../../src/site/place-meta'
 import { boardBlurbs } from '../../src/widgets/blurbs'
@@ -36,8 +36,11 @@ import { notFoundPage } from './notfound'
 import { blogFacts } from './blog-meta'
 import { postTopHead, postTopHtml } from './post-top-html'
 import { CHUNK_GRAPH, entryOf, postChunks, readGraph } from './preload'
-import { OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
-import { aboutHeadHtml, BOARD_HEAD_CSS, HEAD as BOARD_HEAD, boardHeadHtml, categoryHeadHtml, homeHeadHtml } from './board-head-html'
+import { NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
+import { aboutHeadHtml, BOARD_HEAD_CSS, BOARD_PITCH, HEAD as BOARD_HEAD, boardHeadHtml, categoryHeadHtml, homeHeadHtml, splitTitle } from './board-head-html'
+import { nameTableHead } from './dot-name-html'
+import { ALL_TITLE, categoryTitle } from '../../src/components/browse/data'
+import { ABOUT_TITLE } from '../../src/components/aboutText'
 import { boards } from '../../src/widgets'
 
 const DIST = 'dist'
@@ -181,23 +184,28 @@ export function seo() {
   const fontHead = railFontHead()
   const boardHead = [`<style>${BOARD_HEAD_CSS}</style><noscript><style>.${BOARD_HEAD}{display:none!important}</style></noscript>`, ...fontHead]
   const home = homeHeadHtml(), about = aboutHeadHtml()
-  fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd()), ...boardHead, home.head], home.body)
+  // the page's title name in dots, drawn here so the first commit doesn't sample it (./dot-name-html.ts, #794)
+  const titleName = (title: string) => nameTableHead([[splitTitle(title)[0], BOARD_PITCH]])
+  fill('index.html', 'root', homeBody(widgets), [jsonLd(homeLd()), ...boardHead, titleName(ALL_TITLE), home.head], home.body)
   for (const c of categories) {
     const head = categoryHeadHtml(c.id)
-    fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`])), ...boardHead, head.head], head.body)
+    fill(join(c.id, 'index.html'), 'root', categoryBody(c.id, widgets), [jsonLd(categoryLd(c.id)), jsonLd(crumbsLd([c.label, `/${c.id}/`])), ...boardHead, titleName(categoryTitle(c)), head.head], head.body)
   }
   for (const id of boardIds) {
     const cards = cardsOf(id, widgets), head = boardHeadHtml(id), ld = [jsonLd(boardLd(id, cards)), jsonLd(crumbsLd(...boardCrumbs(id)))]
-    fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [...ld, ...boardHead, head.head] : ld, head?.body)
+    const name = titleName(boardMeta(id)!.title)
+    fill(join(id, 'index.html'), 'root', boardBody(id, cards), head ? [...ld, ...boardHead, name, head.head] : [...ld, name], head?.body)
   }
-  fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd()), ...boardHead, about.head], about.body)
+  fill(join('about', 'index.html'), 'root', aboutBody(), [jsonLd(aboutLd()), ...boardHead, titleName(ABOUT_TITLE), about.head], about.body)
   // a card page paints its rail's text from the HTML on a phone (#617): the overlay, its rules and the sans face's preload
   const railHead = [`<style>${RAIL_CSS}</style><noscript><style>.${RAIL}{display:none!important}</style></noscript>`, ...fontHead]
   for (const w of widgets) {
     const body = widgetBody(w, widgets), crumbs = jsonLd(crumbsLd(...boardCrumbs(w.board), [widgetTitle(w.name), w.url]))
     const items = boardItems(w.board), preset = items.find(p => p.id === w.slug)
     const rail = preset && railHtml(w, preset, items)
-    for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, rail ? [crumbs, ...railHead, rail.head] : [crumbs], rail?.body)
+    // the card's name in dots as its rail draws it (`widgetTitle(preset.name)` at `NAME_PITCH`, #794)
+    const name = preset ? [nameTableHead([[widgetTitle(preset.name), NAME_PITCH]])] : []
+    for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, rail ? [crumbs, ...railHead, rail.head, ...name] : [crumbs, ...name], rail?.body)
   }
   // blog.html is what `/blog/<anything>` falls back to: it carries the index, like postbuild's copy
   for (const file of ['blog.html', join('blog', 'index.html')]) fill(file, 'blog', blogIndexBody())

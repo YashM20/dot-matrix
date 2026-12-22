@@ -5,6 +5,7 @@
  * card is a pure function of ctx; the host feeds `ctx.media.camera` only after the toggle grants access.
  */
 import { clamp, hash01 } from '../../engine/math'
+import { TONE } from '../../engine/buffer/dotBuffer'
 import type { Control } from '../../engine/context'
 import type { Field, Tone } from '../../engine/types'
 import { createRaster, type Raster } from '../../engine/raster'
@@ -136,11 +137,11 @@ const prompts = new Map<string, Layer>()
 const promptLayer = (s: string) => { let l = prompts.get(s); if (!l) prompts.set(s, (l = layer(T.text(s, 72, 130, { align: 'center' }), 'value'))); return l }
 
 /**
- * Stays on the main thread with its camera off (#794): the test portrait repeats between its prompt pulses and blinks, and
- * a repeated frame draws nothing there. In the worker each frame would be rasterized and blitted again.
+ * Camera-off frames run in the sampling worker (#794): entrance reveal frames stay off the main thread, and repeated
+ * idle frames (`idleMemo`) return `same` from the worker with zero rasterization or blit.
  */
 export const mirrorCamera: WidgetPreset = {
-  id: 'mirror-camera', name: 'Mirror', label: '', group: 'photo', chrome: 'dots', bleed: true, animated: true, media: 'camera', mainThread: true, workerCamera: 'frame', grid: TILE, style: photoStyle,
+  id: 'mirror-camera', name: 'Mirror', label: '', group: 'photo', chrome: 'dots', bleed: true, animated: true, media: 'camera', workerCamera: 'frame', grid: TILE, style: photoStyle,
   credit: { by: ['Robert Ulichney'], title: 'The void-and-cluster method for dither array generation (1993)', source: 'https://doi.org/10.1117/12.152707', note: 'the blue-noise thresholds' },
   defaults: { cam: 0, camState: 0 },
   controls: [cameraControl],
@@ -203,7 +204,24 @@ const audience = () => {
 }
 const HAND_S = 30
 const shadowTone = (v: number): Tone => (v >= .8 ? 'value' : v >= .55 ? 'idle' : v >= .3 ? 'mid' : 'faint')
+const shadowToneIdx = (v: number): number => (v >= .8 ? TONE.value : v >= .55 ? TONE.idle : v >= .3 ? TONE.mid : TONE.faint)
 const shadowControl: Control = { key: 'cam', kind: 'toggle', box: [0, 0, 144, 144], label: 'Shadow puppet: start or stop the webcam (video stays on this device)' }
+let wallBaseCache: Float32Array | undefined
+const wallBase = () => {
+  if (!wallBaseCache) {
+    const b = new Float32Array(WALL.cols * WALL.rows)
+    for (let r = 0; r < WALL.rows; r++) {
+      const y = WALL_TOP + r * WALL_K + (WALL_K - 1) / 2, row = r * WALL.cols
+      for (let c = 0; c < WALL.cols; c++) {
+        const x = c * WALL_K + (WALL_K - 1) / 2
+        b[row + c] = .14 + .02 * Math.sin(x * .7 + y * .3)
+      }
+    }
+    wallBaseCache = b
+  }
+  return wallBaseCache
+}
+const wallVals = new Float32Array(WALL.cols * WALL.rows), wallTones = new Int8Array(WALL.cols * WALL.rows)
 
 /** Parallax in -1..1: device tilt, else the pointer over the card, else (fixture) a slow sway. */
 function parallax(ctx: WidgetContext): [number, number] {
@@ -223,31 +241,43 @@ export const mirrorShadow: WidgetPreset = {
     const { t, data, media } = ctx, sil = media?.silhouette
     const live = !!sil, [px, py] = parallax(ctx)
     // far plane (wall + spot) shifts against the near plane (the shadow): depth from relative motion
-    const lx = 72 - px * 4, ly = 72 - py * 3, sx = px * 9, sy = py * 6, R = 62
-    const cols = TILE.cols, fixture = live ? null : audience(), hand = live ? null : handPath(t)
-    const hx = hand ? 30 + hand.x * 90 : 0, hy = hand ? 40 + hand.y * 36 : 0
+    const lx = 72 - px * 4, ly = 72 - py * 3, sx = px * 9, sy = py * 6, R = 62, R2 = R * R
+    const cols = TILE.cols, rows = TILE.rows, fixture = live ? null : audience(), hand = live ? null : handPath(t)
+    const hx = hand ? 30 + hand.x * 90 : 0, hy = hand ? 40 + hand.y * 36 : 0, pinch = hand ? hand.pinch : 0
+    // generous bounding box of handAt(..., HAND_S = 30): dx in [-26, +18], dy >= -33 (forearm extends down to frame edge)
+    const hx0 = hx - 28, hx1 = hx + 20, hy0 = hy - 35
     // text plates stay clear (lattice dots would hide the label / prompt): rows under the label, the bottom two lines
     const plateTop = live ? 144 : 122
+    const silData = sil?.data
     /** Occlusion 0..1 at card cell (x, y) of the object plane. */
     const occ = (x: number, y: number) => {
       const c = Math.round(x), r = Math.round(y)
-      if (c < 0 || r < 0 || c >= cols || r >= TILE.rows) return 0
-      if (sil) return sil.data[r * cols + c]
-      return fixture![r * cols + c] || (hand && handAt(x, y, hx, hy, HAND_S, hand.pinch) ? 1 : 0)
+      if (c < 0 || r < 0 || c >= cols || r >= rows) return 0
+      if (silData) return silData[r * cols + c]
+      return fixture![r * cols + c] || (hand && x >= hx0 && x <= hx1 && y >= hy0 && handAt(x, y, hx, hy, HAND_S, pinch) ? 1 : 0)
     }
-    const field: Field = (u, v) => {
-      const x = Math.round(u * (WALL.cols - 1)) * WALL_K + (WALL_K - 1) / 2, y = WALL_TOP + Math.round(v * (WALL.rows - 1)) * WALL_K + (WALL_K - 1) / 2
-      if (y >= plateTop) return 0
-      const d = Math.hypot(x - lx, y - ly), spot = d >= R ? 0 : d <= R - 7 ? 1 : (R - d) / 7
-      const wall = .14 + .02 * Math.sin(x * .7 + y * .3)
-      if (!spot) return wall
-      // the shadow grows away from the lamp (×1.12 about the light); its edge is averaged over the site, then cut at
-      // half, so the shape stays one crisp mass on the lattice
-      const ox = lx + (x - lx) / 1.12 - sx, oy = ly + (y - ly) / 1.12 - sy
-      const o = (occ(ox, oy) * 2 + occ(ox - 1, oy) + occ(ox + 1, oy) + occ(ox, oy - 1) + occ(ox, oy + 1)) / 6
-      if (o >= .5) return wall
-      return Math.max(wall, .36 + .64 * spot * (1 - .25 * (d / R) ** 2))
+    const base = wallBase(), wc = WALL.cols, wr = WALL.rows, inv112 = 1 / 1.12
+    const vals = pureDraw(ctx) ? new Float32Array(wc * wr) : wallVals
+    const tones = pureDraw(ctx) ? new Int8Array(wc * wr) : wallTones
+    for (let r = 0; r < wr; r++) {
+      const y = WALL_TOP + r * WALL_K + (WALL_K - 1) / 2, rowOff = r * wc
+      if (y >= plateTop) { vals.fill(0, rowOff, rowOff + wc); tones.fill(-1, rowOff, rowOff + wc); continue }
+      const dy = y - ly, dy2 = dy * dy, oy = ly + dy * inv112 - sy
+      for (let c = 0; c < wc; c++) {
+        const x = c * WALL_K + (WALL_K - 1) / 2, dx = x - lx, d2 = dx * dx + dy2, i = rowOff + c
+        const w = base[i]
+        if (d2 >= R2) { vals[i] = w; tones[i] = TONE.faint; continue }
+        const ox = lx + dx * inv112 - sx
+        const o = (occ(ox, oy) * 2 + occ(ox - 1, oy) + occ(ox + 1, oy) + occ(ox, oy - 1) + occ(ox, oy + 1)) / 6
+        if (o >= .5) { vals[i] = w; tones[i] = TONE.faint; continue }
+        const d = Math.sqrt(d2), spot = d <= R - 7 ? 1 : (R - d) / 7
+        const v = Math.max(w, .36 + .64 * spot * (1 - .25 * (d / R) ** 2))
+        vals[i] = v; tones[i] = shadowToneIdx(v)
+      }
     }
+    const kx = wc - 1, ky = wr - 1
+    const field: Field = (u, v) => vals[Math.round(v * ky) * wc + Math.round(u * kx)]
+    field.cells = { cols: wc, rows: wr, data: vals, tones }
     const wall: Layer = { ...T.lattice(WALL_K, 0, WALL_TOP).at(field), toneOf: shadowTone }
     const state = live ? CAM.live : data.cam && !data.camState ? CAM.starting : data.camState ?? CAM.idle
     if (live) return [wall, ...liveTag('LIVE')]

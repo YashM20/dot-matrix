@@ -16,6 +16,7 @@
  * screen readers, and the grid's column count (`--browse-cols`) lets the CSS size a skipped slot exactly.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { BoardTitle } from '../DotName'
 import { useMinuteTick } from '../../hooks/useMinuteTick'
 import { replaceUrl } from '../../site/safe-url'
@@ -58,25 +59,40 @@ const asked = () => { const t = wantedTag(); return t && tagCountOf(t) ? t : '' 
 
 /** The grid's column count, as laid out: its resolved tracks. */
 const colsOf = (el: HTMLElement) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length || 1
+/** A screen too narrow for two standard cards, as a media query: `innerWidth` forces a layout when the page has
+ * changed since the last one (37 ms traced at 4x in a category page's commit, #794), and a media query does not. */
+const NARROW = '(max-width: 519.98px)'
 /** The columns to build the first page at, before the grid is laid out: a phone too narrow for two standard cards
  * shows one (two at COMPACT, `data-cards="s"`), anything wider starts at LARGE's three. A phone's first page is then
  * built once at its 12 cards, where it was built at 24, laid out and cut back in the same task (#650). A wrong guess
  * is put right before paint, as every guess was. */
-const firstCols = () => (window.innerWidth < 520 ? (document.documentElement.dataset.cards === 's' ? 2 : 1) : 3)
-/** Columns ALL's grid has (`firstCols` until it is measured). Read before paint, and again when the grid or its first
- * slot resizes: CARD SIZE changes the columns without changing the grid's width. */
+const firstCols = () => (matchMedia(NARROW).matches ? (document.documentElement.dataset.cards === 's' ? 2 : 1) : 3)
+/**
+ * Columns ALL's grid has (`firstCols` until it is measured). Read before paint, and again when the grid or its first
+ * slot resizes: CARD SIZE changes the columns without changing the grid's width.
+ * The grid is read in its ResizeObserver's callback only (#794): that runs after the browser's own layout and before
+ * the paint, so the read forces no layout. Read in a layout effect, it forced the page's layout inside ALL's commit
+ * (31 ms traced at 4x on a phone). A count that differs renders at once (`flushSync`), before the paint, with the grid
+ * unwatched for that render: the new count changes the grid's height, which would be a ResizeObserver loop.
+ */
 function useCols(grid: RefObject<HTMLUListElement | null>, first: string | undefined) {
   const [cols, setCols] = useState(firstCols)
+  const seen = useRef(cols)
+  useLayoutEffect(() => { seen.current = cols })
   useLayoutEffect(() => {
     const el = grid.current
-    if (!el) return
-    const read = () => setCols(colsOf(el))
-    read()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(read)
-    ro.observe(el)
-    if (el.firstElementChild) ro.observe(el.firstElementChild)
-    return () => ro.disconnect()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let frame = 0
+    const watch = () => { ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild) }
+    const ro = new ResizeObserver(() => {
+      const n = colsOf(el)
+      if (n === seen.current) return
+      ro.disconnect()
+      flushSync(() => setCols(n))
+      frame = requestAnimationFrame(watch)
+    })
+    watch()
+    return () => { ro.disconnect(); cancelAnimationFrame(frame) }
   }, [grid, first])
   return cols
 }

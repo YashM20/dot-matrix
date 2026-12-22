@@ -12,8 +12,8 @@
  * Both now read in a ResizeObserver's callback, which runs after the browser's own layout and before the paint. This
  * scans the shell's files: no `useLayoutEffect` body reads layout or sets state, outside a ResizeObserver callback,
  * either itself or through a function of the same file that reads layout. It also checks that DotName applies a new
- * wrap before the paint without a ResizeObserver loop, starting from the window's width so a long name on a phone
- * needs no second render, and that the scan catches main's old code.
+ * wrap before the paint without a ResizeObserver loop, starting from its box's CSS width at the window's width so a
+ * long name on a phone needs no second render, and that the scan catches main's old code.
  * On its own: `node_modules/.bin/tsx scripts/verify/shell-layout.ts`.
  */
 import { readFileSync } from 'node:fs'
@@ -25,8 +25,9 @@ const read = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url),
 /** The shell a cold board page renders first, and the board's own title. */
 export const SHELL_FILES = ['src/App.tsx', 'src/site/app/bars.tsx', 'src/components/BoardPicker.tsx', 'src/components/BoardView.tsx', 'src/components/Board.tsx', 'src/components/DotName.tsx']
 
-/** A read that needs layout to be clean (it forces a layout when it isn't). */
-const LAYOUT_READ = /\.(?:client|scroll|offset)(?:Width|Height|Left|Top)\b|getBoundingClientRect|getClientRects|getComputedStyle|\.innerText\b/
+/** A read that needs layout to be clean (it forces a layout when it isn't). `innerWidth` too: on a phone page it lays
+ * the page out first (37 ms traced at 4x in a category page's commit, #794). */
+export const LAYOUT_READ = /\.(?:client|scroll|offset)(?:Width|Height|Left|Top)\b|getBoundingClientRect|getClientRects|getComputedStyle|\.innerText\b|\binner(?:Width|Height)\b/
 /** A React state setter called by name (`setWidth(`), not a method (`style.setProperty(`). */
 const SET_STATE = /(?<![.\w])set[A-Z]\w*\(/
 
@@ -44,7 +45,7 @@ function argsAt(src: string, open: number): string {
 const calls = (src: string, call: string) => [...src.matchAll(new RegExp(`\\b${call}\\(`, 'g'))].map(m => ({ at: m.index, args: argsAt(src, m.index + m[0].length - 1) }))
 
 /** `src` with the arguments of every `new ResizeObserver(...)` taken out: its callback runs where layout is clean. */
-function withoutObservers(src: string): string {
+export function withoutObservers(src: string): string {
   let out = src
   for (const { args } of calls(src, 'new ResizeObserver').reverse()) out = out.replace(args, '')
   return out
@@ -52,7 +53,7 @@ function withoutObservers(src: string): string {
 
 /** Names of the file's top-level functions whose own body reads layout: `function centre(` up to its closing `}` at
  * the line start, or a one-line `const fit = ...`. */
-function readers(src: string): string[] {
+export function readers(src: string): string[] {
   const names: string[] = []
   for (const m of src.matchAll(/^(?:export )?(?:function (\w+)\(|const (\w+) = )/gm)) {
     const close = src.indexOf('\n}', m.index), eol = src.indexOf('\n', m.index)
@@ -117,8 +118,10 @@ export function shellLayoutChecks(assert: Assert) {
   assert('shell: DotName renders a new wrap before the paint (flushSync) and stops watching its box for that render, so the new height is no ResizeObserver loop',
     /ro\.unobserve\(el\)\s*flushSync\(\(\) => setWidth\(w\)\)\s*frame = requestAnimationFrame\(\(\) => ro\.observe\(el\)\)/.test(name)
     && /=== now\.wrapped\) return setWidth\(w\)/.test(name) && /useMemo\(\(\) => wrapped\.split\('\\n'\), \[wrapped\]\)/.test(name))
-  assert('shell: DotName\'s first wrap is at the window\'s width (no layout read; the box is never wider), so a name that wraps on a phone has its lines in the first commit',
-    /useState\(\(\) => typeof window === 'undefined' \? 0 : window\.innerWidth\)/.test(name))
+  // the box's width at the window's width as the CSS gives it (./dotNameBox.ts); scripts/verify/dot-name-box.ts checks the wraps
+  assert('shell: DotName\'s first wrap is at its box\'s CSS width for the window\'s width from media queries (no layout read, no innerWidth), so a name that wraps on a phone has its lines in the first commit',
+    /useState\(\(\) => typeof matchMedia === 'undefined' \? 0 : boxWidth\(at, mediaWidth\(\)\)\)/.test(name)
+    && !LAYOUT_READ.test(name.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/new ResizeObserver\([\s\S]*?\n {4}\}\)/, '')))
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

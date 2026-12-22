@@ -38,7 +38,7 @@ function dimmed(root: HTMLElement): string | null {
   return (cachedTint = `rgb(${[0, 1, 2].map(i => Math.round(s[i] * a + b[i] * (1 - a))).join(', ')})`)
 }
 
-/** No scrim shows under reduced motion where the sheet's scrim rides a scroll timeline (src/site/mobile/sheet.css). */
+/** No scrim shows under reduced motion where the sheet's scrim rides a scroll timeline (src/components/layer/sheet.css). */
 const scrimShows = () => !(document.documentElement.dataset.motion === 'reduce' && CSS.supports('animation-timeline: scroll()'))
 
 export function lockScroll({ scrim = false }: { scrim?: boolean } = {}): () => void {

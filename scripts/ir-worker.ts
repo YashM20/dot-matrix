@@ -144,7 +144,8 @@ export async function irWorkerChecks(assert: Assert) {
   let cm: Mode = 'crash'
   const crash = fakeRemote(() => cm), cg = irGuard(1e9), cc = compileCard(card, new Map(), { guard: cg, remote: crash.remote })
   crash.remote.begin(); draw(card, cc, ENVS[0]); crash.remote.flush()
-  await tick(20)
+  // the fake worker reports the crash on a timer: wait for it, not a fixed 20 ms a busy event loop can outrun
+  for (let i = 0; i < 200 && !(crash.spawned[0]?.terminated && cg.state(key) === 'paused'); i++) await tick(10)
   cm = 'ok'
   const crashed = crash.spawned[0].terminated && cg.state(key) === 'paused' && crash.remote.active
   cg.resume(key)

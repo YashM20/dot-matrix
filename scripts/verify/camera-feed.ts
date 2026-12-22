@@ -1,8 +1,7 @@
 /**
  * Camera cards' live frames (#794).
- *  - Camera off (#845): a camera card's layers function stays the same from mount until its camera goes live (or mic
- *    turns on); mirror-shadow runs in the worker and mirror-camera stays on the main thread (where repeated idle frames
- *    draw nothing).
+ *  - Camera off (#845, #794): a camera card's layers function stays the same from mount until its camera goes live (or mic
+ *    turns on); mirror-shadow and mirror-camera run in the worker (repeated idle frames skip rasterization as `same`).
  *  - Camera live (lane 4): mirror-camera and mirror-shadow transfer `VideoFrame` (sync, zero pixel copy) or
  *    `ImageBitmap` (async fallback) to the sampling worker, which runs the same auto-exposure luma, silhouette and
  *    halftone stream off the main thread, dropping frames instead of queueing when busy, and falling back to the main
@@ -83,11 +82,11 @@ export async function cameraFeedChecks(assert: Assert) {
   const fedOk = fedOnce === fedAgain && fedOnce !== withChrome(mirrorCamera) && liveWords.includes('REC') && !plainWords.includes('REC')
   assert('camera feed: a live feed gets one layers function per feed, and its frames reach ctx.media (#794)', fedOk, `live "${liveWords}", camera off "${plainWords}"`)
 
-  // 3) camera-off worker rule: mirror-shadow's plain layers only (a fed function is never in workerIds)
+  // 3) camera-off worker rule: mirror-shadow and mirror-camera's plain layers (a fed function is never in workerIds; mirror-pond stays main-thread)
   const inWorker = (f: object) => workerIds.has(f)
-  const workerOk = workerIds.get(withChrome(mirrorShadow)) === mirrorShadow.id && !inWorker(cardLayers(mirrorShadow, live)) && !inWorker(fedOnce)
-    && !inWorker(withChrome(mirrorCamera)) && !inWorker(withChrome(mirrorPond))
-  assert('camera feed: the worker draws mirror-shadow with its camera off, never a fed card in workerIds, and not mirror-camera or mirror-pond (#794)', workerOk,
+  const workerOk = workerIds.get(withChrome(mirrorShadow)) === mirrorShadow.id && workerIds.get(withChrome(mirrorCamera)) === mirrorCamera.id
+    && !inWorker(cardLayers(mirrorShadow, live)) && !inWorker(fedOnce) && !inWorker(withChrome(mirrorPond))
+  assert('camera feed: the worker draws mirror-shadow and mirror-camera with their camera off, never a fed card in workerIds, and not mirror-pond (#794)', workerOk,
     `shadow ${inWorker(withChrome(mirrorShadow))}, camera ${inWorker(withChrome(mirrorCamera))}, pond ${inWorker(withChrome(mirrorPond))}, fed ${inWorker(fedOnce)}`)
 
   // 4) camera-off parity: worker mirror-shadow ≡ main thread
