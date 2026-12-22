@@ -20,35 +20,15 @@
     top: 8px;
     left: calc(50% + 4px)
   }
-
-  .pal {
-    height: calc(100dvh - 12px)
-  }
 }
 
-/* touch: form fields at 16 px so iOS doesn't zoom the page on focus; no keyboard-only hints or tools */
+/* touch: form fields at 16 px so iOS doesn't zoom the page on focus (the palette and the tools sheet drop their
+   keyboard-only hints and tools in src/components/layer/layer-phone.css) */
 @media (pointer: coarse) {
   /* (the MAKE editor sizes its own selects: a wider one there would push its rows past the screen) */
   :is(input:not([type]), input[type="text"], input[type="search"], input[type="number"], input[type="url"], input[type="email"], input[type="password"], select, textarea) {
     font-size: var(--fs-copy-16) !important
   }
-
-  .pal-hint,
-  .pal-foot,
-  .pal-prompt,
-  .tools-grid .tool-shell {
-    display: none
-  }
-
-  .tools-grid .tool-share {
-    grid-column: 1 / -1
-  }
-}
-
-/* LAB and BLOG (on phones the header has no room for them): a full row each at the end of the tools */
-.tools-grid .tool-lab,
-.tools-grid .tool-blog {
-  grid-column: 1 / -1
 }
 
 /* touch: press feedback instead of hover, and no hover colour left stuck after a tap. The press-sink list: the one
@@ -69,10 +49,6 @@
 
   .tabbar .glyph {
     transition: transform var(--dur-out) var(--ease)
-  }
-
-  :is(.sheet li button, .skin-list button):active {
-    background-color: color-mix(in srgb, var(--tint) 6%, transparent)
   }
 
   .board-group-tabs a:not(.selected):hover {
@@ -106,15 +82,9 @@
   }
 }
 
-/* reduced motion: data-motion from src/site/motion.ts (the palette setting, else the OS) */
-:where([data-motion="reduce"]) .sheet,
-:where([data-motion="reduce"]) .sheet::backdrop,
-:where([data-motion="reduce"]) .pal {
-  animation: none;
-  transition: none
-}
-
-/* the press-sink list needs nothing here: --press-sink is 1 (tokens.css) and a11y.css zeroes the transitions */
+/* reduced motion: data-motion from src/site/motion.ts (the palette setting, else the OS; the sheet and the palette:
+   src/components/layer/layer-phone.css). The press-sink list needs nothing here: --press-sink is 1 (tokens.css) and
+   a11y.css zeroes the transitions */
 :where([data-motion="reduce"]) .tabbar :is(a, button):active .glyph {
   transform: none
 }
@@ -155,10 +125,4 @@
     --fade-l: var(--fade);
     --fade-r: 0px
   }
-}
-
-/* TILT (light hub) sits beside SHARE: on touch, SHARE gives up its full row when TILT is there */
-.tools-grid .tool-tilt + .tool-share,
-.tools-grid .tool-tilt + .tool-pond + .tool-share {
-  grid-column: auto
 }

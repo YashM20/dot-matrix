@@ -348,6 +348,11 @@ export const groups: Group[] = [
   { name: 'shell-render', run: async a => (await import('./shell-render')).shellRenderChecks(a) },
   // live frame cost and canvas-path first frames (#794): worker repeat-skip, DESK tools in worker, printer dirty region, open form paths, sliced band fills
   { name: 'live-frames', ms: 4000, run: async a => (await import('./live-frames')).liveFrameChecks(a) },
+  // a time-of-day card's facts on its page: the worker's and the idle slices' match sampleWidget, also with a live draw
+  // between slices; the largest slice is timed (#794)
+  { name: 'follow-facts', timing: true, ms: 12000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
+  // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)
+  { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
   // each built page's dot name: every wrap of every board and card name is the pipeline's live frame, the DOM DotCanvas gives (#794)
   { name: 'dot-name', ms: 9000, run: async a => (await import('./dot-name')).dotNameChecks(a) },
 ]

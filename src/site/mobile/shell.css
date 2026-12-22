@@ -50,3 +50,20 @@ input,
 .glyph path.on {
   opacity: 1
 }
+
+/* the grab handle (one look): five dots, drawn like everything else. The bottom sheet itself loads with the layer
+   (src/components/layer/sheet.css); this look is shared with the editor's sheet and the X-ray inspector (#794) */
+.sheet-grab i,
+.ed-sheet-grab i,
+.xr-panel .xr-grip::before {
+  width: 36px;
+  height: 4px;
+  border-radius: 0;
+  background: radial-gradient(circle, var(--line-hover) 1.6px, transparent 2px) -2px 0 / 8px 4px repeat-x
+}
+
+/* one blur at a time: while a sheet or the palette is up, the bars under its scrim stop blurring (Modal.tsx, #683) */
+:is(.topbar, .tabbar)[data-under-layer] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important
+}

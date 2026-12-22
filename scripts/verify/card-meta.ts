@@ -84,9 +84,10 @@ export function cardMetaChecks(assert: Assert) {
   assert('card meta: the card page derives its metadata with the build\'s facts (or the generated table on in-app opens), and samples none before painting',
     /built = builtFacts\(w\.slug\) \?\? cardFact\(w\.slug\)\n\s*const meta = deriveWidgetMeta\(preset, \{[^}]*\}, dot480, built\?\.facts \?\? UNSAMPLED\)/.test(page) && /dataset\.slug === slug \? parseSampledFacts\(/.test(page))
   const again = /function useFollowedFacts[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
-  const idle = /function whenIdle[\s\S]*?\n\}/.exec(page)?.[0] ?? ''
-  assert('card meta: facts that follow the time, or an in-app open\'s, are sampled again once the facts table is on screen, after a frame, in idle time',
-    /new IntersectionObserver\(/.test(again) && /requestAnimationFrame\(\(\) => \{ stop = whenIdle\(/.test(again) && /deriveWidgetMeta\(preset, \{[^}]*\}, dot480\)\)/.test(again)
+  const idle = /export const whenIdle[\s\S]*?\n\}/.exec(readFileSync('src/components/widget/followFacts.ts', 'utf8'))?.[0] ?? ''
+  // the sample itself goes to the worker or to idle slices (./follow-facts.ts, #794)
+  assert('card meta: facts that follow the time, or an in-app open\'s, are sampled again once the facts table is on screen, after a frame, off the paint',
+    /new IntersectionObserver\(/.test(again) && /requestAnimationFrame\(\(\) => \{ stop = followFacts\(/.test(again) && /deriveWidgetMeta\(preset, \{[^}]*\}, dot480, f\)\)/.test(again)
     && /requestIdleCallback\(fn, \{ timeout: \d+ \}\)/.test(idle) && /<dl className="wp-facts" ref=\{factsRef\}>/.test(page))
   // the caption keeps a renderer slot as wide as the longest name from the first paint, so filling it in moves nothing
   assert('card meta: the caption holds its renderer slot before the card is sampled (no rewrap when it fills in)',

@@ -42,11 +42,7 @@
     gap: var(--space-2) var(--space-5)
   }
 
-  .log-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px
-  }
+  /* (the changelog's release link: src/components/Changelog.css) */
 }
 
 /* coarse pointers (tablets and phones): every chrome target is at least 40 px; text tabs grow their box, not

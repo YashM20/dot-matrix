@@ -4,6 +4,7 @@
  */
 import { keySections } from '../site/shortcuts'
 import { KeyWords } from './KeyWords'
+import './KeyTables.css'
 
 export function KeyTables({ make }: { make: boolean }) {
   return <>{keySections(make).map(s => <div key={s.title} className="about-keys">

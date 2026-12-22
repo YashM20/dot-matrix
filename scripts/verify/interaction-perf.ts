@@ -141,7 +141,7 @@ function checkMenuSourceInvariants(assert: Assert) {
   const app = readFileSync('src/App.tsx', 'utf8')
   const cmd = readFileSync('src/components/palette/CommandLayer.tsx', 'utf8')
   const themeBtn = readFileSync('src/components/theme/ThemeButton.tsx', 'utf8')
-  const toolsCss = readFileSync('src/site/mobile/tools.css', 'utf8')
+  const toolsCss = readFileSync('src/components/layer/tools.css', 'utf8')
   const browseCss = readFileSync('src/components/browse/Browse.css', 'utf8')
   assert('interaction: CommandLayer avoids React.lazy/Suspense fallback throttle on its panels', !/\blazy\s*\(/.test(cmd) && !/<Suspense\b/.test(cmd))
   assert('interaction: CommandLayer does not call warmPaletteItems synchronously inside the Palette chunk loader', !/import\(['"]\.\/Palette['"]\)\.then\([^)]*warmPaletteItems/.test(cmd))
