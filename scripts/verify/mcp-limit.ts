@@ -9,8 +9,9 @@ import { K } from '../../api/_lib/ledger'
 import { MemoryStore } from '../../api/_lib/memory'
 import { makeLimit } from '../../api/_lib/mcp-limit'
 import { checker, type Assert } from '../lib/check'
+import { PRODUCTION_ORIGIN } from '../lib/production'
 
-const req = (ip: string) => new Request('https://matrix.reactopia.me/mcp', { method: 'POST', headers: { 'x-real-ip': ip } })
+const req = (ip: string) => new Request(`${PRODUCTION_ORIGIN}/mcp`, { method: 'POST', headers: { 'x-real-ip': ip } })
 
 export async function mcpLimitChecks(assert: Assert) {
   let clock = Date.UTC(2026, 11, 9, 12, 0, 5)

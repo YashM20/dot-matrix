@@ -1,6 +1,7 @@
 # The SEO audit with free tools, on demand (docs/HARNESS.md › SEO audit): builds this ref once, then runs
 # sharded Lighthouse (scripts/ci/lighthouse.ts, 5 shards), the W3C Nu HTML checker and lychee in parallel, and merges
-# the results into one run summary and `seo-audit` artifact. `live=true` also runs Lighthouse on the production site.
+# the results into one run summary and `seo-audit` artifact. Lighthouse on production is probes.yml's `lighthouse-live`
+# (a few named routes, capped: docs/DEPLOY.md, CDN budget).
 # Report only: no keys, no paid services.
 # The sweep (#786, docs/HARNESS.md › Live sweep) is its other half: on a dispatch with `sweep=true`, `sweep-plan`
 # builds this ref once, the `sweep` jobs serve that build on their runners and measure every page of its sitemap on
@@ -12,10 +13,6 @@ name: seo-audit
 on:
   workflow_dispatch:
     inputs:
-      live:
-        description: 'Also run Lighthouse on the production site: 24 page loads (12 routes, mobile and desktop, 1 run each), about 2,500 CDN requests of the monthly cap'
-        type: boolean
-        default: false
       sweep:
         description: Measure every sitemap page of a build of this ref, served on the runners, instead (the sweep; loads nothing from production)
         type: boolean
@@ -88,14 +85,8 @@ jobs:
 
       - name: Plan Lighthouse shards
         id: plan
-        env:
-          LIVE: ${{ inputs.live }}
         run: |
-          if [ "$LIVE" = true ]; then
-            m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"},{"target":"live","slice":"1/5","id":"live-1"},{"target":"live","slice":"2/5","id":"live-2"},{"target":"live","slice":"3/5","id":"live-3"},{"target":"live","slice":"4/5","id":"live-4"},{"target":"live","slice":"5/5","id":"live-5"}]'
-          else
-            m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"}]'
-          fi
+          m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"}]'
           echo "lh_matrix=$m" >> "$GITHUB_OUTPUT"
 
       - name: Upload dist
@@ -162,7 +153,6 @@ jobs:
         run: |
           LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
           set -- --out "lh-$TARGET" --slice "$SLICE" --bin "$LH_BIN" --budget 340
-          [ "$TARGET" = live ] && set -- "$@" --base "$ORIGIN/"
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts "$@" || echo "lighthouse: $TARGET $SLICE failed"
 
       - name: Upload shard
@@ -290,18 +280,11 @@ jobs:
           pattern: seo-lh-build-*
           path: seo-audit/lh-build
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.live
-        with:
-          pattern: seo-lh-live-*
-          path: seo-audit/lh-live
-          merge-multiple: true
 
       - name: Summary
         timeout-minutes: 2
         run: |
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge seo-audit/lh-build
-          if [ -d seo-audit/lh-live ]; then ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge seo-audit/lh-live; fi
           ./node_modules/.bin/tsx scripts/site/seo-audit.ts seo-audit | tee seo-audit/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload reports

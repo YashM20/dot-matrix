@@ -3,7 +3,8 @@
 # jobs reuse that dist/ and a cached node_modules. A PR push runs the probes its changes reach (scripts/ci/affected.ts)
 # plus a smoke set (a package.json or lockfile change reaches every probe); a push to main, a dispatch with `probes=all` and a PR labelled `full-probes` run every probe.
 # Lighthouse runs on pushes to main (4 shards), on PRs that touch site/perf/SEO files or carry the `lighthouse` label,
-# and on workflow_dispatch with `lighthouse=build|live|both`.
+# and on workflow_dispatch with `lighthouse=build|live|both`. `live` loads production, so it runs only on a dispatch,
+# only on the routes named, mobile only, at most 20 audits (the `lighthouse-live` job; CDN budget in docs/DEPLOY.md).
 # Report-only for now: this workflow is not part of the `check + build` gate in ci.yml.
 name: probes
 
@@ -48,7 +49,7 @@ on:
         description: 'Boards the card-tap probe opens with every live card timed, e.g. kinetic,desk (empty = every board, one card each)'
         default: ''
       lighthouse:
-        description: 'Lighthouse on the SEO routes (scripts/ci/lighthouse.ts): build, live, both or none (a dispatch skips it unless asked)'
+        description: 'Lighthouse (scripts/ci/lighthouse.ts): build, live, both or none. live loads production: lighthouse_routes only, mobile, routes x runs at most 20 audits, each about 200 of the Vercel team''s 1M CDN requests a month (4K at most)'
         default: none
       lighthouse_routes:
         description: 'Lighthouse on these routes only, e.g. /,/mosaic/ (empty = the SEO routes); a focused run keeps the traces'
@@ -128,6 +129,7 @@ jobs:
       boards: ${{ steps.pick.outputs.boards }}
       shards: ${{ steps.matrix.outputs.shards }}
       lh_matrix: ${{ steps.pick.outputs.lh_matrix }}
+      lh_live: ${{ steps.pick.outputs.lh_live }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,6 +216,7 @@ jobs:
           # Lighthouse: main pushes run the full SEO set across 4 shards; PRs run the 3-route mobile check only when
           # site/perf/SEO files change or the PR has the `lighthouse` label; dispatches run when asked (or via `files`).
           lh_matrix='[]'
+          lh_live=false
           lh_why='skipped (no site/perf/SEO files changed; add the `lighthouse` label or dispatch `-f lighthouse=build` to run)'
           if [ "$EVENT" = workflow_dispatch ] && [ -n "$ASKED_FILES" ]; then
             if [ "$(./node_modules/.bin/tsx scripts/ci/affected.ts --files "$ASKED_FILES" --lighthouse)" = true ]; then
@@ -223,15 +226,14 @@ jobs:
           elif [ "$EVENT" = workflow_dispatch ]; then
             if [ "$ASKED_LH" != none ]; then
               lh_why="asked for: $ASKED_LH"
-              if [ -n "$LH_ROUTES" ]; then
-                if [ "$ASKED_LH" = both ]; then lh_matrix='[{"target":"build","slice":"","id":"build"},{"target":"live","slice":"","id":"live"}]'
-                else lh_matrix="[{\"target\":\"$ASKED_LH\",\"slice\":\"\",\"id\":\"$ASKED_LH\"}]"; fi
-              else
-                if [ "$ASKED_LH" = both ]; then
-                  lh_matrix='[{"target":"build","slice":"1/4","id":"build-1"},{"target":"build","slice":"2/4","id":"build-2"},{"target":"build","slice":"3/4","id":"build-3"},{"target":"build","slice":"4/4","id":"build-4"},{"target":"live","slice":"1/4","id":"live-1"},{"target":"live","slice":"2/4","id":"live-2"},{"target":"live","slice":"3/4","id":"live-3"},{"target":"live","slice":"4/4","id":"live-4"}]'
-                else
-                  lh_matrix="[{\"target\":\"$ASKED_LH\",\"slice\":\"1/4\",\"id\":\"$ASKED_LH-1\"},{\"target\":\"$ASKED_LH\",\"slice\":\"2/4\",\"id\":\"$ASKED_LH-2\"},{\"target\":\"$ASKED_LH\",\"slice\":\"3/4\",\"id\":\"$ASKED_LH-3\"},{\"target\":\"$ASKED_LH\",\"slice\":\"4/4\",\"id\":\"$ASKED_LH-4\"}]"
-                fi
+              # production (live) is its own job, on the named routes only: see lighthouse-live below
+              if [ "$ASKED_LH" = live ] || [ "$ASKED_LH" = both ]; then
+                if [ -n "$LH_ROUTES" ]; then lh_live=true; lh_why="$lh_why (production: $LH_ROUTES, mobile)"
+                else lh_why="$lh_why; production skipped: it needs lighthouse_routes (at most 20 audits, CDN budget)"; echo "::warning title=lighthouse live::production runs only on the routes named in lighthouse_routes"; fi
+              fi
+              if [ "$ASKED_LH" = build ] || [ "$ASKED_LH" = both ]; then
+                if [ -n "$LH_ROUTES" ]; then lh_matrix='[{"target":"build","slice":"","id":"build"}]'
+                else lh_matrix='[{"target":"build","slice":"1/4","id":"build-1"},{"target":"build","slice":"2/4","id":"build-2"},{"target":"build","slice":"3/4","id":"build-3"},{"target":"build","slice":"4/4","id":"build-4"}]'; fi
               fi
             else lh_why='skipped on dispatch by default'
             fi
@@ -253,6 +255,7 @@ jobs:
           echo "probes=$probes" >> "$GITHUB_OUTPUT"
           echo "boards=$boards" >> "$GITHUB_OUTPUT"
           echo "lh_matrix=$lh_matrix" >> "$GITHUB_OUTPUT"
+          echo "lh_live=$lh_live" >> "$GITHUB_OUTPUT"
 
       # which shards have work (a bad name fails here, before any shard starts)
       - name: Shards
@@ -460,7 +463,6 @@ jobs:
         run: |
           LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
           set -- --out lh --runs "$LH_RUNS" --bin "$LH_BIN" --budget "$BUDGET"
-          [ "$TARGET" = live ] && set -- "$@" --base https://matrix.reactopia.me/
           [ -n "$SLICE" ] && set -- "$@" --slice "$SLICE"
           [ -n "$LH_ROUTES" ] && set -- "$@" --routes "$LH_ROUTES" --trace
           if [ "$EVENT" = pull_request ] || [ "$JOB_ID" = pr ]; then set -- "$@" --routes /,/henry/,/mosaic/ --forms mobile --timeout 90; fi
@@ -471,6 +473,68 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse-${{ matrix.job.id }}
+          path: lh
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Lighthouse on production: a dispatch with `lighthouse=live|both` and `lighthouse_routes`, mobile only. Never on a
+  # push, PR or schedule. scripts/lib/production.ts refuses a run over DOT480_PRODUCTION_LOADS audits (routes x runs,
+  # retries included), so one run is at most 20 audits, about 4K of the Vercel team's 1M CDN requests a month
+  # (docs/DEPLOY.md, CDN budget). scripts/verify/production-loads.ts checks this job keeps that shape.
+  lighthouse-live:
+    name: lighthouse live
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && needs.build.outputs.lh_live == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOT480_PRODUCTION_LOADS: '20'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+      - name: Cache Lighthouse CLI
+        id: lh
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dot480-lighthouse-${{ env.LH_VERSION }}
+          key: lh-pnpm-${{ runner.os }}-${{ runner.arch }}-node22-${{ env.LH_VERSION }}
+      - name: Setup pnpm
+        if: steps.lh.outputs.cache-hit != 'true' && steps.nm.outputs.cache-hit == 'true'
+        timeout-minutes: 2
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install Lighthouse CLI
+        if: steps.lh.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+        run: |
+          dir="$HOME/.cache/dot480-lighthouse-$LH_VERSION"
+          mkdir -p "$dir"
+          [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
+          pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
+      - name: Lighthouse on production
+        timeout-minutes: 12
+        env:
+          LH_ROUTES: ${{ inputs.lighthouse_routes }}
+          LH_RUNS: ${{ inputs.lighthouse_runs }}
+        run: |
+          LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
+          ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --base https://matrix.reactopia.me/ --routes "$LH_ROUTES" --forms mobile --runs "$LH_RUNS" --trace --out lh --bin "$LH_BIN" --budget 700
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-live
           path: lh
           retention-days: 7
           if-no-files-found: ignore

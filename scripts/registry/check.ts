@@ -19,12 +19,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registryItemSchema, registrySchema } from 'shadcn/schema'
 import { checker } from '../lib/check'
+import { PRODUCTION_ORIGIN } from '../lib/production'
 
 const { assert, done } = checker('registry')
 /** Node itself runs the scripts and the pinned CLI (no shell, same on every OS). */
 const node = (args: string[]) => execFileSync(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })
 const SHADCN = 'node_modules/shadcn/dist/index.js'
-const BASE = 'https://matrix.reactopia.me/r/'
+const BASE = `${PRODUCTION_ORIGIN}/r/`
 const SHARED_UTILS = 'https://yash.reactopia.me/r/utils.json'
 const ALLOWED_PACKAGES = new Set(['react'])
 
@@ -34,7 +35,7 @@ catch (e) { assert('registry.json and card wrappers up to date', false, String((
 const index = JSON.parse(readFileSync('registry.json', 'utf8'))
 const parsed = registrySchema.safeParse(index)
 assert('registry.json passes the shadcn registry schema', parsed.success, parsed.success ? '' : parsed.error.message)
-assert('registry name and homepage', index.name === 'matrix' && index.homepage === 'https://matrix.reactopia.me')
+assert('registry name and homepage', index.name === 'matrix' && index.homepage === PRODUCTION_ORIGIN)
 
 const dirArg = process.argv.indexOf('--dir'), given = dirArg > 0 ? process.argv[dirArg + 1] : undefined
 const out = given ?? mkdtempSync(join(tmpdir(), 'matrix-registry-'))
