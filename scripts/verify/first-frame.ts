@@ -162,7 +162,9 @@ export async function firstFrameChecks(assert: Assert) {
   const called = /\buseLiveFrames\(\{/.test(readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8'))
   const wired = called && /if \(!useGL && bandFirstFrame\(\{ local: liveLocal\(\), transient: tr\?\.kind, remounted: paintedRef\.current !== null && paintedRef\.current !== canvas \}, \(\) => estimateDots\(all, g\)\)\) \{\s*stopBand\(\)\s*bandRef\.current = \{ canvas, cancel: runBands\(bandSteps\(all, g, ls, theme, splitChunk\(\)(?:, [^)]+)?\)/.test(src)
   const held = /if \(bandRef\.current && !sync\) return/.test(src) && src.indexOf('if (bandRef.current && !sync) return') < src.indexOf('const all = layers({ t, frame, data: d')
-  const curve = /ls = sizeCurve \? \{ \.\.\.s, sizeCurve \} : s/.test(src) && /const next = sampleLayersInto\(all, g, ls, theme, local, from\)/.test(src)
+  // the main-thread CPU frame samples in ./liveCpu.ts with the style it is handed (#794)
+  const cpu = readFileSync(new URL('../../src/components/liveCpu.ts', import.meta.url), 'utf8')
+  const curve = /ls = sizeCurve \? \{ \.\.\.s, sizeCurve \} : s/.test(src) && /kept\.frame\(all, g, ls, theme,/.test(src) && /next = sampleLayersInto\(all, grid, style, theme, local, from\)/.test(cpu)
   assert('first frame: DotCanvas samples a heavy first live frame in bands, holds live frames until it lands, and keeps the size curve on live frames (#794)', wired && held && curve, `bands ${wired}, held ${held}, curve ${curve}`)
 
   // 7) the worker, sent the style's plain fields, draws what the main thread draws (pond-maple; mirror-camera's size curve)
