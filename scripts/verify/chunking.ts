@@ -1,7 +1,7 @@
 /**
  * The chunk groups (#794, scripts/site/chunking.ts) on a small made-up graph, so the rule can't drift without a build:
  *  - a module two card views import joins `cards`; one only one view imports stays out; one the blog or the lab can
- *    reach too joins its own part (`cards-lab`), so a lab or blog page never loads code that imports the site's entry;
+ *    reach too joins its own part (`cards-shared`), so a lab or blog page never loads code that imports the site's entry;
  *  - a helper `BOARD_SHARE` boards import joins, one fewer boards' helper stays out, and a board's own module stays out;
  *  - first-load modules stay out, even when the views share them, and so does what the blog index loads;
  *  - the worker's group takes the board rule, and the startup modules boards import (with their imports), never the entry;
@@ -58,8 +58,8 @@ export function chunkingChecks(assert: Assert) {
   const cards = grouping(g, { name: 'cards', views: true })
   const kit = grouping(g, { name: 'kit', views: false })
   const at = (pick: (id: string) => string | null, p: string) => pick(resolve(p))
-  assert('chunking: a module two card views import joins cards, and so do its imports', at(cards, 'src/app-only.ts') === 'cards' && at(cards, 'src/card-dep.ts') === 'cards-lab')
-  assert('chunking: what the lab reaches too goes in its own part, so a lab page never loads code that imports the site entry (#897)', at(cards, 'src/card.ts') === 'cards-lab' && at(cards, 'src/fig.ts') === null)
+  assert('chunking: a module two card views import joins cards, and so do its imports', at(cards, 'src/app-only.ts') === 'cards' && at(cards, 'src/card-dep.ts') === 'cards-shared')
+  assert('chunking: what the lab reaches too goes in its own part, so a lab page never loads code that imports the site entry (#897)', at(cards, 'src/card.ts') === 'cards-shared' && at(cards, 'src/fig.ts') === null)
   assert('chunking: a module one view imports stays out', at(cards, 'src/only-board.ts') === null)
   assert('chunking: first-load modules stay out, even when the views share them', at(cards, 'src/react.ts') === null && at(cards, MANIFEST) === null)
   assert("chunking: what the blog index loads stays out (a post list doesn't fetch the card runtime)", at(cards, 'src/posts.ts') === null)

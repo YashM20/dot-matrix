@@ -16,8 +16,9 @@ import { join, relative } from 'node:path'
 import { boardIds } from '../../src/widgets/manifest'
 
 /** The most files a cold view of each kind fetches before anything lazy. Before the chunk groups (#794): 45 on `/`, 57 on the
- * largest board page (/mirror/), 68 on the largest card page and 14 on the blog; after: 21, 36, 44 and 14. */
-export const LIMITS = { home: 21, board: 36, card: 44, blog: 14 } as const
+ * largest board page (/mirror/), 68 on the largest card page and 14 on the blog; after: 22, 37, 45 and 14 (one each for the
+ * part of `cards` the blog and the lab share, #897). */
+export const LIMITS = { home: 22, board: 37, card: 45, blog: 14 } as const
 type Kind = keyof typeof LIMITS
 
 const argv = process.argv.slice(2)
