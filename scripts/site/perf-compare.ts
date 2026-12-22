@@ -648,7 +648,7 @@ const cardCtx: CardCtx = {
     await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INPUT_INIT })
     return p
   },
-  base: () => BASE, report: () => report, settle: (p, rate) => settle(p, rate, 1500), errorsOf,
+  base: () => BASE, report: () => report, settle: (p, rate) => settle(p, rate, 1500), errorsOf, side: () => SIDE,
 }
 
 const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>> = {

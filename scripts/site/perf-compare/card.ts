@@ -13,7 +13,7 @@
  */
 import { sleep, type Page } from '../../lib/cdp'
 import { blocking, CARD_DRAWN, openLink, tasksIn } from './page'
-import { frameLine, type Loaf } from './input'
+import { frameLine, traceEnd, traceStart, tracing, type Loaf } from './input'
 import type { Report } from './report'
 
 export interface CardCtx {
@@ -23,6 +23,8 @@ export interface CardCtx {
   report: () => Report
   settle: (p: Page, rate: number) => Promise<void>
   errorsOf: (p: Page) => void
+  /** The side measured (A/B), for trace file names. */
+  side: () => string
 }
 
 /** After the next pointerdown, the end of the first frame in which each condition holds (`__pc.W.at`). */
@@ -79,6 +81,9 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     await sleep(300)
     await p.waitFor('__pc.quietFor(500)', 3000 * rate)
     await p.js(`(${WATCH})(${CONDS}, ${15_000 * rate})`)
+    // perf/1222c: a trace of the open from just before the tap (PERF_TRACE, its first PERF_TRACE_RUNS runs at 4x)
+    const traced = tracing(rate, report.pair)
+    if (traced) await traceStart(p)
     if (phone) await p.tap(at.x, at.y)
     else {
       await p.mouse('mouseMoved', at.x, at.y, 0); await sleep(100)
@@ -87,6 +92,7 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     await p.waitFor('__pc.W.done', 16_000 * rate)
     await sleep(3000)
     const g = await p.js<Got>(`({ t0: __pc.W.t0, at: __pc.W.at, ev: __pc.ev, lt: __pc.lt, loaf: __pc.inp.loaf })`)
+    if (traced) await traceEnd(p, `trace-${ctx.side()}-${scenario}-${rate}x-${report.pair}`, { ...g, origin: await p.js<number>('performance.timeOrigin') })
     if (g.t0 === null) { report.notes.push(`${scenario} @${rate}×: the tap never landed`); return }
     const ms = (k: string) => (g.at[k] > 0 ? g.at[k] - g.t0! : null)
     const ev = g.ev.filter(e => e[3] && e[1] >= g.t0! - 1).map(e => e[2])
@@ -98,6 +104,8 @@ async function openOne(ctx: CardCtx, rate: number, phone: boolean, scenario: str
     report.add(scenario, 'long_tasks', rate, lt.length, 'count')
     report.add(scenario, 'longest_task_ms', rate, lt.length ? Math.max(...lt.map(([, d]) => d)) : 0)
     report.add(scenario, 'blocking_ms', rate, blocking(lt))
+    // perf/1222c: every run's card_ms and its long tasks (start from the tap : length), to read the two modes untraced
+    if (!phone) report.notes.push(`${scenario} @${rate}x run ${report.pair}: card ${ms('card') === null ? '-' : Math.round(ms('card')!)} ms, tasks ${lt.map(([s, d]) => `+${Math.round(s - g.t0!)}:${Math.round(d)}`).join(' ')}`)
     if (report.pair <= 1) {
       const long = g.loaf.filter(([s, d]) => d > 50 && s + d > g.t0! && s < g.t0! + 3000).sort((a, b) => b[1] - a[1]).slice(0, 2)
       for (const f of long) report.notes.push(`${scenario} @${rate}× run ${report.pair}: +${Math.round(f[0] - g.t0)} ms ${frameLine(f)}`)
