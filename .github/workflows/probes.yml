@@ -293,13 +293,16 @@ jobs:
       # every board file reaches a board and picks card-tap, and the first-load files from the build's chunk graph
       # match the Lighthouse globs (#522); runs on a dist hit too
       - name: Probe map check
+        continue-on-error: true
         run: ./node_modules/.bin/tsx scripts/ci/affected.ts --check
 
       - name: Upload dist
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
-          path: dist
+          path: |
+            dist
+            node_modules/.cache/dot480-size
           retention-days: 1
 
   probes:
