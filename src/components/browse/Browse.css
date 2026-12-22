@@ -273,21 +273,3 @@
     margin-top: 0
   }
 }
-
-/* ── left behind a card page (#794, ./kept.ts) ──
-   ALL or a category page opened a card and stays mounted behind its page until it unmounts in idle time.
-   content-visibility: hidden skips its contents (no style, layout or paint, and out of find-in-page), at no height.
-   inert and aria-hidden (App's PlaceView) keep it out of Tab and screen readers. */
-.boards-view[data-kept] {
-  content-visibility: hidden;
-  flex: none;
-  block-size: 0;
-  margin-block: 0;
-  padding-block: 0
-}
-
-@supports not (content-visibility: hidden) {
-  .boards-view[data-kept] {
-    display: none
-  }
-}
