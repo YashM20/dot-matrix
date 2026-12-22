@@ -273,7 +273,11 @@ async function back(rate: number) {
     if (!picked) { report.notes.push(`back @${rate}×: no open link on screen at y=${wantY}`); return }
     addShown('all.open', rate, await press(p, scripts, '[data-pc-pick]', CARD_DRAWN, rate))
     await settle(p, rate, 500)
+    // `trace` > 0: a Chrome trace of the back press at 4x (#794: Back to a kept ALL)
+    const traced = tracing(rate, report.pair)
+    if (traced) await traceStart(p)
     const s = await press(p, scripts, BACK_BTN, LIST_SHOWN, rate)
+    if (traced) await traceEnd(p, `trace-${SIDE}-all.back-${rate}x-${report.pair}`, { origin: await p.js<number>('performance.timeOrigin') })
     addShown('all.back', rate, s)
     await sleep(500)
     const st = await p.js<{ path: string; search: string; tab: boolean; y: number }>(`({ path: location.pathname, search: location.search, tab: !!document.querySelector('.board-group-tabs [data-board="all"][aria-current="page"]'), y: Math.round(scrollY) })`)
