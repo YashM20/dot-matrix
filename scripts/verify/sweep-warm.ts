@@ -73,6 +73,7 @@ export async function sweepWarmChecks(assert: Assert) {
     assert("sweep warm: OPTICS' warm-up bakes the scene at the clock, and the next one in its shutter's wipe, before the first draw",
       first && next && prepareOptics({}, false, () => wipe) === undefined, `${slices} tasks for scene ${k}, ${slices2} for scene ${k2}, baked before ${had.join(' ')}`)
   }
+  await sweepWarmRound6(assert)
 }
 
 /**
@@ -129,6 +130,5 @@ export async function sweepWarmRound6(assert: Assert) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { assert, done } = checker('sweep-warm')
   await sweepWarmChecks(assert)
-  await sweepWarmRound6(assert)
   done('sweep warm checks pass')
 }
