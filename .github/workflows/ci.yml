@@ -470,6 +470,7 @@ jobs:
       # - the registry's cheap checks: registry.json up to date, the shadcn schemas, matrix- prefixes (the install
       #   test stays local, pnpm registry:test)
       # - first-load JS ≤ 150 kB gz (docs/WEB-PLAN.md §1)
+      # - files per cold page view: `/`, every board and card page and the blog stay at or under their limits (#794, scripts/site/requests.ts)
       # - the theme checks: verify → themeChecks ran without dist/, so it skipped the "dist/index.html kept the boot
       #   script byte for byte" check (the CSP hash in vercel.json); this run gates that one too
       # - headers: each inline script's sha256 in the CSP, the CSP and hardening headers on every built path
@@ -485,6 +486,7 @@ jobs:
           pnpm exec tsx scripts/ci/parallel.ts --
           "tsx scripts/registry/check.ts --dir dist/r"
           "tsx scripts/site/size.ts --check --modules 80"
+          "tsx scripts/site/requests.ts --check"
           "tsx scripts/site/theme.ts --check"
           "tsx scripts/site/headers.ts"
           "tsx scripts/site/seo-check.ts"
