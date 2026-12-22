@@ -16,11 +16,13 @@ import { urlForView, VIEWS, type Mode, type View } from '../views'
 import { scrollBehavior } from '../motion'
 import { inPlace } from '../inPlace'
 import { intent, prefetchAbout } from '../prefetch'
-import { glyphOf, PHONE_BARS } from './barParts'
+import { onSettled } from '../settle'
+import { glyphOf, PHONE_BARS, startsWhole, type BarHides } from './barParts'
 
 const WAKE = { onPointerEnter: wakeLayer, onFocus: wakeLayer, onPointerDown: wakeLayer }
 
 let whole = false
+const screenNow = () => typeof matchMedia === 'undefined' ? null : matchMedia(PHONE_BARS).matches ? 'phone' : 'desktop'
 /**
  * Which bar parts to leave out of this render, those this screen hides: 'phone', 'desktop', or none (#794). The page's
  * first commit is its longest task on a cold load, and React makes every node in it, seen or not. So the first commit
@@ -28,17 +30,20 @@ let whole = false
  * runs after that frame's paint), in a transition React splits into short tasks. Right after the commit, it held back
  * a fast phone's first paint by 10 to 25 ms. Hidden parts take no room, so nothing moves; from then on every bar
  * renders whole.
+ * A bar this screen hides nothing of (`hides`: the tab bar on a phone) renders whole at once, with no second render.
+ * The rest waits for the page to settle as well (../settle.ts): on a cold card page that is once its card and its
+ * text are up, so the second render stays off the card's path (8 ms at 4x CPU on a phone). Other pages settle at once.
  */
-function useBarsLater(): 'phone' | 'desktop' | null {
+function useBarsLater(hides: BarHides = 'both'): 'phone' | 'desktop' | null {
   'use no memo'
-  const [all, setAll] = useState(whole)
+  const [all, setAll] = useState(() => startsWhole(screenNow(), hides, whole))
   useEffect(() => {
     if (all) return
-    let t = 0
-    const f = requestAnimationFrame(() => { t = window.setTimeout(() => startTransition(() => { whole = true; setAll(true) })) })
-    return () => { cancelAnimationFrame(f); clearTimeout(t) }
+    let f = 0, t = 0
+    const off = onSettled(() => { f = requestAnimationFrame(() => { t = window.setTimeout(() => startTransition(() => { whole = true; setAll(true) })) }) })
+    return () => { off(); cancelAnimationFrame(f); clearTimeout(t) }
   }, [all])
-  return all || typeof matchMedia === 'undefined' ? null : matchMedia(PHONE_BARS).matches ? 'phone' : 'desktop'
+  return all ? null : screenNow()
 }
 /** The views on offer: MAKE only while its flag is on. */
 const useViews = (): readonly View[] => useFlag('make') ? VIEWS : VIEWS.filter(v => v !== 'MAKE')
@@ -141,8 +146,8 @@ export function TopBar({ view, mode, all, board, category, onView, onBoards }: T
 export function TabBar({ view, mode, board, all = true, onView, onBoards }: { view?: View; mode: Mode; board: string; all?: boolean; onView: (v: View) => void; onBoards?: () => void }) {
   'use no memo'
   const busy = useXR(s => s.global || s.on.size > 0 || s.frozen), views = useViews()
-  // the tab bar is phones only: elsewhere it comes in after the first commit (useBarsLater)
-  if (useBarsLater() === 'desktop') return null
+  // the tab bar is phones only: elsewhere it comes in after the first commit (useBarsLater); a phone shows all of it
+  if (useBarsLater('desktop') === 'desktop') return null
   const pick = (v: View) => {
     if (v !== view) { window.scrollTo(0, 0); return onView(v) }
     if (v === 'EXPLORE' && window.scrollY < 8) onBoards?.(); else toTop()

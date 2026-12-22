@@ -129,13 +129,15 @@ export function shellRenderChecks(assert: Assert) {
   const onDesk = heldBack(bars, 'desk')
   assert('shell: on a desktop the top bar holds back the place\'s name and search, and nothing else',
     onDesk.join(' ') === 'topbar-place topbar-search', onDesk.join(' '))
-  assert('shell: on a desktop the tab bar is left out of the first commit', /if \(useBarsLater\(\) === 'desktop'\) return null/.test(bars))
+  assert('shell: on a desktop the tab bar is left out of the first commit', /if \(useBarsLater\('desktop'\) === 'desktop'\) return null/.test(bars))
   for (const p of [...onDesk, 'tabbar']) {
     assert(`shell: .${p}, held back on a desktop, is display: none outside the phone layout (#794)`, hides(baseRules, p))
   }
+  // the page settling first, and no second render for a bar with nothing held back: ./shell-startup.ts
   assert('shell: the held-back parts come in after the next paint (a task queued from rAF), in a transition, and every later bar renders whole',
-    /const f = requestAnimationFrame\(\(\) => \{ t = window\.setTimeout\(\(\) => startTransition\(\(\) => \{ whole = true; setAll\(true\) \}\)\) \}\)\s*return \(\) => \{ cancelAnimationFrame\(f\); clearTimeout\(t\) \}/.test(bars)
-    && /const \[all, setAll\] = useState\(whole\)/.test(bars) && /matchMedia\(PHONE_BARS\)\.matches \? 'phone' : 'desktop'/.test(bars)
+    /f = requestAnimationFrame\(\(\) => \{ t = window\.setTimeout\(\(\) => startTransition\(\(\) => \{ whole = true; setAll\(true\) \}\)\) \}\)/.test(bars)
+    && /return \(\) => \{ off\(\); cancelAnimationFrame\(f\); clearTimeout\(t\) \}/.test(bars)
+    && /useState\(\(\) => startsWhole\(screenNow\(\), hides, whole\)\)/.test(bars) && /matchMedia\(PHONE_BARS\)\.matches \? 'phone' : 'desktop'/.test(bars)
     && /const later = useBarsLater\(\), phone = later === 'phone', desk = later === 'desktop'/.test(bars))
 
   // 3. ALL reads its columns in its observer only

@@ -371,4 +371,7 @@ export const groups: Group[] = [
   { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
   // the card page's desktop frame: the shell and footer resolve the same before and after the card chunk's CSS, so the footer never jumps (#794)
   { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
+  // React's startup on a cold card page: the bars' second render only for a bar with parts held back, after the page
+  // settles; a phone's card page footer once the page has settled (#794)
+  { name: 'shell-startup', run: async a => (await import('./shell-startup')).shellStartupChecks(a) },
 ]

@@ -14,7 +14,7 @@ import { prefetchBoardPage, prefetchBoardView, watchCards } from './site/prefetc
 import { prefetching } from './site/stale-deploy'
 import { widgetPath, type WidgetRoute } from './site/routes'
 import { onLayerWake } from './site/layer'
-import { onSettled } from './site/settle'
+import { isSettled, onSettled } from './site/settle'
 import { ABOUT_PATH, boardPath, syncUrl } from './site/paths'
 import { dropMeta, showMeta } from './site/show-meta'
 import { flag } from './site/flags'
@@ -29,6 +29,7 @@ import { noteView } from './site/visit'
 import { startTrending } from './site/trending'
 import { blurLeaving, cardTransition } from './site/viewTransition'
 import { TabBar, TopBar } from './site/app/bars'
+import { CARD_FRAME } from './site/app/barParts'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
 // the app's styles, then the phone styles over them: the order is the cascade, keep it
 // the header mark (site/brand/mark.css) and the skip link come through src/index.css: shared modules, one stylesheet.
@@ -100,6 +101,15 @@ function SiteFooter({ onAbout }: { onAbout: () => void }) {
     <div className="bottom-row"><span>MATRIX · <b>EVERY PIXEL IS A DOT SAMPLED FROM A FIELD</b></span>
       <span><a href="/blog/dot-matrix-essay/">HOW IT WORKS</a> · {lab && <><a href="/lab/">LAB</a> · </>}<a href="/blog/">BLOG</a> · <a href="/about/" onClick={e => { e.preventDefault(); onAbout() }}>ABOUT</a> · <a href="https://github.com/YashM20/dot-matrix">SOURCE</a> · <a href="/privacy">PRIVACY</a> · <a href="/terms">TERMS</a></span></div>
   </footer>
+}
+/** A card page's footer (#794). In the desktop frame it is one line in view from the first paint. On a phone it sits
+ * below a full screen (the loading placeholder holds 100svh) until the card is up, so a cold load renders it once the
+ * page has settled: out of the shell's first commit, off the card's path. */
+function CardFooter({ onAbout }: { onAbout: () => void }) {
+  'use no memo'
+  const [shown, show] = useState(() => isSettled() || matchMedia(CARD_FRAME).matches)
+  useEffect(() => shown ? undefined : onSettled(() => show(true)), [shown])
+  return shown ? <SiteFooter onAbout={onAbout} /> : null
 }
 // MAKE is one editor (docs/EDITOR-PLAN.md): frames on an infinite canvas, layers, a contextual inspector.
 // The old modes (TUNE / COMPOSE / CODE / DRAW) are ways into it. Lazy: no other view loads the editor.
@@ -392,7 +402,7 @@ export default function App() {
     </main>
     {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
     <TabBar mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
-    <SiteFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
+    <CardFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
     <AmbientGate />
   </div>
   return <div className="shell" data-view={view}>
