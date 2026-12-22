@@ -80,5 +80,12 @@ export function pressReader(controls: readonly Control[], keys: readonly string[
   }
 }
 
+/**
+ * `make()` on the first call, the same value after. The calculator, the label maker and the typewriter build their
+ * fixed parts (key caps, the body's outline, rasters) this way: the sampling worker draws them until a visitor
+ * presses a key, so the main thread loads their code with the printer's and builds nothing it doesn't draw (#794).
+ */
+export const once = <V>(make: () => V) => { let v: V | undefined; return () => (v ??= make()) }
+
 /** Smoothstep. */
 export const ease = (p: number) => { const q = Math.min(1, Math.max(0, p)); return q * q * (3 - 2 * q) }
