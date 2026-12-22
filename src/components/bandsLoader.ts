@@ -9,25 +9,25 @@ import type { DotInstance } from '../engine/types'
 
 /** Minimum dot count before a static Canvas still considers strip-banded rasterization. */
 export const BAND_DRAW_DOTS = 2500
-/** Minimum measured Canvas draw+flush cost (ms per 1,000 dots) to ever band (1x CI ~1.5-2.2, 4x ~6-9). */
-export const MIN_SLOW_MS_PER_1K = 3.2
+/** Minimum measured Canvas draw+flush cost (ms per 1,000 dots) to ever band (1x CI ~1.5-2.5, 4x ~6-10). */
+export const MIN_SLOW_MS_PER_1K = 3.8
 /** Predicted single-task Canvas draw+flush time (ms) above which a dense first frame splits into strips. */
 export const BAND_DRAW_MS = 42
 
 const PROBE_DOTS = 512
 const PROBE_FILLS = 4
 
-type BandsModule = typeof import('../engine/renderer/canvasBands')
-let mod: BandsModule | null = null, loading: Promise<void> | null = null
+export type BandsModule = typeof import('../engine/renderer/canvasBands')
+let mod: BandsModule | null = null, loading: Promise<BandsModule | null> | null = null
 let cachedMsPer1k: number | null = null
 const staticBuffers = new WeakMap<DotInstance[], DotBuffer>()
 
 /** The strip drawer module once loaded, else null (never imported eagerly into first load). */
 export const canvasBands = (): BandsModule | null => mod
 
-/** Start fetching the strip drawer chunk once (only called when the speed probe says this device needs strips). */
-export function loadCanvasBands(): void {
-  loading ??= import('../engine/renderer/canvasBands').then(m => { mod = m }, () => { loading = null })
+/** Start fetching the strip drawer chunk once and return its promise. */
+export function loadCanvasBands(): Promise<BandsModule | null> {
+  return (loading ??= import('../engine/renderer/canvasBands').then(m => (mod = m), () => { loading = null; return null }))
 }
 
 /**
@@ -36,8 +36,7 @@ export function loadCanvasBands(): void {
  */
 function measureDrawMsPer1k(): number {
   if (typeof OffscreenCanvas === 'undefined' || typeof OffscreenCanvas.prototype.transferToImageBitmap !== 'function' || typeof Path2D === 'undefined') return 0
-  const c = new OffscreenCanvas(256, 128)
-  const ctx = c.getContext('2d')
+  const c = new OffscreenCanvas(256, 128), ctx = c.getContext('2d')
   if (!ctx) return 0
   const run = (total: number, fills: number) => {
     const per = total / fills, r = 3.2, k = r * 0.552
@@ -51,9 +50,7 @@ function measureDrawMsPer1k(): number {
         p.bezierCurveTo(x - k, y + r, x - r, y + k, x - r, y)
         p.bezierCurveTo(x - r, y - k, x - k, y - r, x, y - r)
       }
-      ctx.globalAlpha = 0.25 + f * 0.25
-      ctx.fillStyle = '#000'
-      ctx.fill(p)
+      ctx.globalAlpha = 0.25 + f * 0.25; ctx.fillStyle = '#000'; ctx.fill(p)
     }
     ctx.globalAlpha = 1
     c.transferToImageBitmap().close()
@@ -81,10 +78,8 @@ export function willBand(dots: number): boolean {
 }
 
 /** Probe speed once and preload the lazy strip drawer chunk only when `dots` will band on this device. */
-export function maybeLoadCanvasBands(dots: number): boolean {
-  if (!willBand(dots)) return false
-  loadCanvasBands()
-  return true
+export function maybeLoadCanvasBands(dots: number): Promise<BandsModule | null> | null {
+  return willBand(dots) ? loadCanvasBands() : null
 }
 
 /** Attach a banded static sample's `DotBuffer` to its `DotInstance[]` so `useStaticFrames` draws from typed arrays. */

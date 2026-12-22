@@ -12,8 +12,8 @@ import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
 import type { BandDrawer } from '../engine/renderer/canvasBands'
-import { canvasBands, maybeLoadCanvasBands, willBand } from './bandsLoader'
-import { warmSlices } from '../widgets/slices'
+import { canvasBands, maybeLoadCanvasBands, willBand, type BandsModule } from './bandsLoader'
+import { postAhead, postTask } from '../widgets/slices'
 import { gpuTag } from '../engine/renderer/webgl/tag'
 
 /** A live card whose first frame may light more dots than this samples it in bands. The static entrance's worker bar (#819). */
@@ -97,38 +97,79 @@ export interface BandFrame {
  * (when `getPx` is given and `OffscreenCanvas` is available, splitting both path building and Skia's fill flush) or
  * slices of `renderBufferSteps` (`step()` is true while steps remain).
  */
-export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame } {
-  if (getPx) maybeLoadCanvasBands(grid.cols * grid.rows)
+export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame; wait?: () => Promise<BandsModule | null> | null } {
+  const pending = getPx ? maybeLoadCanvasBands(grid.cols * grid.rows) : null
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
-  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, waiting: Promise<BandsModule | null> | null = null
+  const startDraw = (bands: BandsModule | null) => {
+    const px = bands ? getPx?.() : undefined
+    if (px && bands) {
+      drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
+      if (drawer) {
+        frame.px = { bw: px.bw, bh: px.bh, scale: px.scale }
+        frame.fill = ctx => drawer!.blit(ctx)
+        frame.dispose = () => drawer!.dispose()
+        return
+      }
+    }
+    trace = renderBufferSteps(buf); frame.fill = trace.fill
+  }
   const step = () => {
     frame.steps++
     if (!sampled) {
       if (sample(BAND_ROWS)) return true
       sampled = true
       if (splits(buf, split)) return false
-      const px = willBand(buf.n) ? getPx?.() : undefined
-      const bands = px ? canvasBands() : null
-      if (px && bands) {
-        drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
-        if (drawer) {
-          frame.px = { bw: px.bw, bh: px.bh, scale: px.scale }
-          frame.fill = ctx => drawer!.blit(ctx)
-          frame.dispose = () => drawer!.dispose()
-          return true
-        }
+      if (getPx && willBand(buf.n)) {
+        const bands = canvasBands()
+        if (bands) { startDraw(bands); return true }
+        if (pending) { waiting = pending; return true }
       }
-      trace = renderBufferSteps(buf); frame.fill = trace.fill
+      startDraw(null)
+      return true
+    }
+    if (waiting) {
+      waiting = null
+      startDraw(canvasBands())
       return true
     }
     return drawer ? drawer.step() : trace!.trace(TRACE_DOTS)
   }
-  return { step, frame }
+  return { step, frame, wait: () => waiting }
 }
 
-/** Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel. */
-export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void): () => void {
-  const stop = warmSlices(steps.step, BAND_MS)(() => done(steps.frame))
-  return () => { stop(); steps.frame.dispose?.() }
+/**
+ * Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel.
+ * `ahead`: when true (or returns true, e.g. on a solo card page after its first paint), uses `postAhead` so strips run
+ * back to back without delaying the page's first paint or pending input.
+ */
+export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void, ahead: boolean | (() => boolean) = false): () => void {
+  let on = true
+  const post = (fn: () => void) => ((typeof ahead === 'function' ? ahead() : ahead) ? postAhead : postTask)(fn)
+  const tick = () => {
+    if (!on) return
+    const end = performance.now() + BAND_MS
+    while (true) {
+      const wait = steps.wait?.()
+      if (wait) { void wait.then(() => { if (on) post(tick) }); return }
+      if (!steps.step()) { done(steps.frame); return }
+      if (performance.now() >= end) { post(tick); return }
+    }
+  }
+  post(tick)
+  return () => { on = false; steps.frame.dispose?.() }
+}
+
+/** Run one strip per macrotask on a `BandDrawer`, calling `done` in the final strip's task. */
+export function runStrips(drawer: BandDrawer, done: () => void, ahead: boolean | (() => boolean) = false): () => void {
+  let on = true
+  const post = (fn: () => void) => ((typeof ahead === 'function' ? ahead() : ahead) ? postAhead : postTask)(fn)
+  const tick = () => {
+    if (!on) return
+    if (drawer.step()) post(tick)
+    else done()
+  }
+  post(tick)
+  return () => { on = false; drawer.dispose() }
 }

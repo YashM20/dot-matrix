@@ -116,7 +116,7 @@ export function drawStaticBuffer(s: Surface, canvas: HTMLCanvasElement, buf: Dot
 }
 
 /** Blit a finished strip-banded static still onto `canvas` at once (falls back to one-shot draw if size moved). */
-export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDrawer, dots: DotInstance[], drawn: Record<string, number>, buf?: DotBuffer) {
+export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDrawer, dotsCount: number, drawn: Record<string, number>, buf?: DotBuffer, dots?: DotInstance[]) {
   const context = canvas.getContext('2d')
   if (!context) { drawer.dispose(); return }
   const { bw, bh, width, height, scale } = s
@@ -126,9 +126,9 @@ export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDraw
   } else {
     drawer.dispose()
     context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
-    if (buf) renderCanvasBuffer(context, buf, undefined, splitChunk()); else renderCanvas(context, dots)
+    if (buf) renderCanvasBuffer(context, buf, undefined, splitChunk()); else if (dots) renderCanvas(context, dots)
   }
   s.painted.current = canvas
-  drawnStat.dots += dots.length
+  drawnStat.dots += dotsCount
   s.input.drawn(drawn)
 }

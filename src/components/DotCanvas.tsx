@@ -10,7 +10,7 @@ import type { Control, ControlPatch, DotInstance, DotStyle, Field, GridConfig, L
 // module a lazy board uses into first load (docs/LIVING-MATTER-PLAN.md §6, F0.11). Type imports are fine.
 import { dot480 } from '../engine/theme/tokens'
 import type { WidgetContext } from '../widgets/types'
-import { useDotField } from '../hooks/useDotField'
+import { useDotField, type DotFieldOptions } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
 import type { ControlInput } from '../hooks/useControlInput'
 import { heldKeyTime } from '../hooks/heldKey'
@@ -22,7 +22,7 @@ import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames, type SettledFrame } from './useStaticFrames'
 import { INPUT_CUT_MS, stepTransient, type Transient } from './transients'
 import { useTransients } from './useTransients'
-import { BAND_DRAW_DOTS } from './bandsLoader'
+import { BAND_DRAW_DOTS, maybeLoadCanvasBands } from './bandsLoader'
 import { needMainSample, prepareDeps, staticFrameView, usesWorkerEnter, warmAt } from './staticFrame'
 import { warmWorker, workerAvailable, workerPresetId, workerReady, workerRunning } from '../workers/client'
 import { DisplaySurface } from './skins/DisplaySurface'
@@ -176,7 +176,10 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // deps from `prepareDeps` (./staticFrame.ts, checked in Node): not a literal list, so the lint can't read it. `prep` counts
   // by presence only: each render makes a new runner, and that must not restart the one already running. A card alone on
   // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
-  useEffect(() => prep?.(bump, !gated), prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (prep && motion) maybeLoadCanvasBands(grid.cols * grid.rows)
+    return prep?.(bump, !gated)
+  }, prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; both live and static cards
   // probe on their first frame (in the worker or in `useDotField`'s effect, never during React render) and report via
@@ -194,6 +197,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const [denseCanvas, setDenseCanvas] = useState<{ layers: unknown } | null>(null)
   const [bootRace, setBootRace] = useState(false)
   const [settled, setSettled] = useState<SettledFrame | null>(null)
+  const onBufferRef = useRef<NonNullable<DotFieldOptions['onBufferRef']>['current']>(undefined)
   if ((live || (transient && transient !== 'enter')) && settled) setSettled(null)
   if ((live || transient !== 'enter') && bootRace) setBootRace(false)
   const workerEnter = usesWorkerEnter({ ready, live, transient, webgl: forcedGL || gpuWanted, svg: renderer === 'svg', workerPreset: !!(layers && workerPresetId(layers)), workerOk: ready && workerAvailable(), workerActive: ready && workerRunning(), dense: denseEnter, failed: enterFailed })
@@ -207,6 +211,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     settled, inputAt: input.inputAt, onGPU: found => setGpuFound({ layers: found }),
     onDense: canStartWorker ? found => { if (warmWorker(found)) { setDenseEnter(true); if (!workerReady()) setBootRace(true) } } : undefined,
     onCanvas: !renderer ? found => setDenseCanvas({ layers: found }) : undefined,
+    onBufferRef, onBufferSettled: setSettled,
   })
   const [held, setHeld] = useState<{ src: typeof layers; dots: DotInstance[] }>({ src: layers, dots })
   if (prepare && ready && !live && dotsReady && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
@@ -250,7 +255,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => stepTransient(frame, t, { ref: transientRef, setTransient, layers, data: raw, grid, pitch, style, theme, ix: input.ixRef, enter: enterSpec, springs: springsRef, gpuFade, stillT: animated ? 0 : tick, change })
 
   // a static card's transient and its still (./useStaticFrames.ts)
-  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface: drawSurface, bandRef, inputAt: input.inputAt, draw, drawBuffer })
+  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, gated, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface: drawSurface, bandRef, inputAt: input.inputAt, draw, drawBuffer, onBufferRef })
   // the first frame is on screen (or handed to the sample worker): the next grid card may go
   useEffect(() => {
     if (!ready || (!live && !workerEnter && !dotsReady)) return

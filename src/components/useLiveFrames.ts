@@ -2,7 +2,7 @@
  * DotCanvas's live frames: a card that runs on the master clock draws each frame itself, sampled here or in the sample
  * worker, through WebGL2 for GPU layers, with a heavy card's first frame in bands (./firstFrame.ts).
  */
-import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
 import { isStable } from '../engine/sampler/repeat'
 import { acquireDotBuffer, releaseDotBuffer } from '../engine/buffer/dotBuffer'
@@ -90,6 +90,12 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
   const { cols, rows, pitch: gridPitch } = grid
   const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve } = style
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const pagePaintedRef = useRef(false)
+  useEffect(() => {
+    let on = true
+    const id = requestAnimationFrame(() => { if (on) pagePaintedRef.current = true })
+    return () => { on = false; cancelAnimationFrame(id) }
+  }, [])
   const currentPx = useEffectEvent(() => ({ bw, bh, scale }))
   // a layout effect, so a static card that just became engaged (SVG → canvas) never shows a blank canvas.
   // The deps list every value its frames read that can change while the card stays live (`bw`, `bh` and `pitch` through
@@ -176,7 +182,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
         // #794): in one go it was the card page's long task. The canvas keeps what it shows until then
         if (!useGL && bandFirstFrame({ local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
           stopBand()
-          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk(), currentPx), f => bandDone(canvas, f, frameData)) }
+          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk(), currentPx), f => bandDone(canvas, f, frameData), () => !enterSpec && pagePaintedRef.current) }
           remote?.invalidate()
           return
         }

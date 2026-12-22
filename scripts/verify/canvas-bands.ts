@@ -223,12 +223,13 @@ export async function canvasBandChecks(assert: Assert) {
     const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc, dotCanvasSrc, fieldSrc].every(s => !/^import\s+(?!type\b).*renderer\/canvasBands/m.test(s))
     const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc) && /maybeLoadCanvasBands\(/.test(fieldSrc) && /maybeLoadCanvasBands\(/.test(firstSrc)
     const earlyCanvas = /onCanvas\?\.\(layers\)/.test(fieldSrc) && /denseCanvas\?\.layers === layers/.test(dotCanvasSrc)
-    const noAhead = !/runBands\([^)]*!enterSpec/.test(liveSrc) && !/staticBandDone\([^)]*\),\s*!enterSpec/.test(staticSrc)
+    const directBuf = /onBufferRef\.current = paintStaticBuffer/.test(staticSrc) && /onBufferRef\?\.current/.test(fieldSrc)
+    const paintGuardedAhead = /!enterSpec && pagePaintedRef\.current/.test(liveSrc) && /!gated && pagePaintedRef\.current/.test(staticSrc)
     const ok = /bandStaticDraw\(/.test(staticSrc) && /createBufferBandDrawer\(/.test(staticSrc) && /drawStaticBuffer\(/.test(staticSrc)
       && /currentPx/.test(liveSrc) && /drawer\.bw === bw && drawer\.bh === bh && drawer\.scale === scale/.test(drawSrc)
-      && noStaticImport && lazyLoad && earlyCanvas && noAhead
-    assert('canvas bands: lazy chunk, early dense canvas mount, direct DotBuffer 1x draw and no page-paint preemption (#794)',
-      ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} earlyCanvas=${earlyCanvas} noAhead=${noAhead}`)
+      && noStaticImport && lazyLoad && earlyCanvas && directBuf && paintGuardedAhead
+    assert('canvas bands: lazy chunk, early dense canvas mount, pre-toDots direct DotBuffer draw and post-paint ahead guard (#794)',
+      ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} earlyCanvas=${earlyCanvas} directBuf=${directBuf} paintGuardedAhead=${paintGuardedAhead}`)
   }
 }
 
