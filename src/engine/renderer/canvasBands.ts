@@ -279,8 +279,12 @@ function bucketDot(i: number, y: number, hy: number, scale: number, bh: number, 
 
 /** The fine bands of a canvas `bh` device pixels tall: `FINE_BANDS`, or one a row on a very short one. */
 const bandsFor = (bh: number) => Math.min(FINE_BANDS, bh)
-/** No `factories`: the browser's `OffscreenCanvas` (the caller checks `canBandOffscreen`, else gets null). */
-const factoriesOf = <B>(o: BandOptions<B>) => o.factories ?? (canBandOffscreen() ? DEFAULT_FACTORIES as unknown as BandFactories<B> : null)
+/** No `factories`: the browser's `OffscreenCanvas` (where there is none, null: the caller draws at once). */
+const factoriesOf = <B>(o: BandOptions<B>) => {
+  if (o.factories) return o.factories
+  // cast: without test factories B is its default, ImageBitmap, which is what the browser's factories make
+  return canBandOffscreen() ? DEFAULT_FACTORIES as unknown as BandFactories<B> : null
+}
 
 /**
  * Strip-banded drawer for a static `DotInstance[]` frame (`useStaticFrames.ts`). Returns `null` if the canvas is too
