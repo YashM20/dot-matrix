@@ -1,0 +1,2 @@
+visitor: The Echo, Hat and Sector Light cards open on their own pages without holding up taps while they get ready.
+engineering: OLDSCHOOL's Echo steps its feedback texture to the clock, SQUARES' Hat bakes its floor and LIGHT's Sector Light builds its scene tables in slices before the first draw; the sweep now measures a production build served on the runner instead of the live site, and no longer runs on a schedule (#794).
