@@ -1,8 +1,5 @@
 /* App styles (src/App.tsx imports these in order; the cascade depends on it): base, chrome states, the top bar, card chrome, the bottom bar */
-/* tokens: src/tokens.css (DESIGN.md); page base: src/index.css */
-* {
-  box-sizing: border-box
-}
+/* tokens: src/tokens.css (DESIGN.md); page base: src/index.css (Tailwind's preflight there makes every box border-box) */
 
 /* body is the page's width container: 100cqi below it is the viewport without the scrollbar (full-bleed widths) */
 body {
@@ -14,14 +11,31 @@ body {
 /* ── chrome states (DESIGN.md › Chrome states): rest, hover, press, focus, disabled ──────────────────────────────
    The rest state carries the transition, so hover and press come in at once (--dur-in) and fade out over
    --dur-out. Hover is a lightness lift (--wash-hover), press one step more (--wash-press), never a colour change;
-   the accent glow is for active, focus and live only. No layout shift: states change colour, never size. */
-:where(button, a, summary, [role="tab"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"]) {
+   the accent glow is for active, focus and live only. No layout shift: states change colour, never size.
+   One :where() per selector (#794): a browser files a rule under its last tag, class or attribute and tests it only
+   on elements that have one, and it can look inside a one-item :where() but not a longer list, which it tests on
+   every element. scripts/verify/first-load-css.ts */
+:where(button),
+:where(a),
+:where(summary),
+:where([role="tab"]),
+:where([role="option"]),
+:where([role="menuitem"]),
+:where([role="menuitemradio"]),
+:where([role="radio"]) {
   transition-property: color, background-color, border-color, box-shadow, opacity, transform;
   transition-duration: var(--dur-out);
   transition-timing-function: var(--ease)
 }
 
-:where(button, a, summary, [role="tab"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"]):is(:hover, :active, :focus-visible) {
+:where(button):is(:hover, :active, :focus-visible),
+:where(a):is(:hover, :active, :focus-visible),
+:where(summary):is(:hover, :active, :focus-visible),
+:where([role="tab"]):is(:hover, :active, :focus-visible),
+:where([role="option"]):is(:hover, :active, :focus-visible),
+:where([role="menuitem"]):is(:hover, :active, :focus-visible),
+:where([role="menuitemradio"]):is(:hover, :active, :focus-visible),
+:where([role="radio"]):is(:hover, :active, :focus-visible) {
   transition-duration: var(--dur-in) !important
 }
 
