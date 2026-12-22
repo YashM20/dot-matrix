@@ -20,13 +20,11 @@ import type { CameraRequest, DropCameraRequest, DropRequest, SampleReply, Sample
 let worker: Worker | null | undefined
 let ready = false
 const warmed = new Set<string>()
-/** Presets whose board chunk the worker has loaded (and, for a primed warm-up, sampled once). */
-const loaded = new Set<string>()
 const cards = new Map<number, (reply: SampleReply) => void>()
 let nextCard = 1
 
 function fail() {
-  worker?.terminate(); worker = null; ready = false; warmed.clear(); loaded.clear()
+  worker?.terminate(); worker = null; ready = false; warmed.clear()
   for (const handle of cards.values()) handle({ kind: 'error', card: 0, seq: -1, message: 'worker failed' })
 }
 function getWorker(): Worker | null {
@@ -36,7 +34,7 @@ function getWorker(): Worker | null {
     worker = new Worker(new URL('./sampleWorker.ts', import.meta.url), { type: 'module' })
     worker.addEventListener('message', (e: MessageEvent<SampleReply | WarmReply>) => {
       ready = true
-      if (e.data.kind === 'warm') { loaded.add(e.data.preset); return }
+      if (e.data.kind === 'warm') return
       cards.get(e.data.card)?.(e.data)
     })
     worker.addEventListener('error', e => { console.warn('sample worker failed, sampling on the main thread', e.message); fail() })
@@ -70,25 +68,6 @@ export function warmWorker(layers: object): boolean {
   if (!preset || !w) return false
   if (!warmed.has(preset)) { warmed.add(preset); w.postMessage({ kind: 'warm', preset } satisfies WarmRequest) }
   return true
-}
-
-/**
- * A card page's card, by its id, as the page opens (#794, the `workerfirst` flag): start the worker, load the card's
- * board there and sample it once, while this thread still loads the page. A page opened by uid, or a card the worker
- * doesn't know, only boots the worker. False with the flag off or without a worker.
- */
-export function primeWorker(id: string): boolean {
-  if (!flag('workerfirst')) return false
-  const w = getWorker()
-  if (!w) return false
-  if (!warmed.has(id)) { warmed.add(id); w.postMessage({ kind: 'warm', preset: id, prime: true } satisfies WarmRequest) }
-  return true
-}
-
-/** True once the worker has loaded (and primed) the board of the preset behind `layers`. */
-export function workerHas(layers: object): boolean {
-  const preset = workerPresetId(layers)
-  return !!preset && worker !== null && worker !== undefined && loaded.has(preset)
 }
 
 /** Free a stopped camera capture's worker-side state (never spawns a worker on its own). */

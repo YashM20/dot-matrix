@@ -73,11 +73,8 @@ export interface EditorFrameRequest {
   o: { timeline?: boolean; t: number; state?: string; pointer?: { x: number; y: number; down: boolean }; now?: number }
   px: { w: number; h: number }
 }
-/**
- * Pre-load the board chunk behind `preset` in the worker so its first frame doesn't wait on module fetch (#794).
- * `prime`: then sample one pure frame of it (`./prime.ts`), so the card's first real request runs warm code.
- */
-export interface WarmRequest { kind: 'warm'; preset: string; prime?: boolean }
+/** Pre-load the board chunk behind `preset` in the worker so its first frame doesn't wait on module fetch (#794). */
+export interface WarmRequest { kind: 'warm'; preset: string }
 /** Reply to a `WarmRequest` once the board chunk is loaded (not routed to per-card handlers). */
 export interface WarmReply { kind: 'warm'; preset: string }
 /**

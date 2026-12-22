@@ -1,2 +1,2 @@
 visitor: none
-engineering: A card page's first live frame can come from the sample worker behind the new `workerfirst` release flag, off by default: the worker starts as the page opens, loads and samples the card once, and the card's first frame is its reply (#794).
+engineering: Behind the new `builtframe` release flag, off by default, the build writes a live card's first frame (t = 0) into its card page and the page draws those dots instead of sampling them; the other option, the sample worker drawing that frame, measured slower and is not kept (#794).
