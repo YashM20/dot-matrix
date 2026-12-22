@@ -65,10 +65,19 @@ export function toneIndex(tone: Tone | undefined, value: number): number {
   }
 }
 
-/** A buffer over `bytes` (or a fresh one) holding `capacity` dots; a squares `ext` store is attached by its hook. */
+/**
+ * A buffer over `bytes` (or a fresh one) holding `capacity` dots; a squares `ext` store is attached by its hook. Every
+ * field is set here, the optional ones to undefined, in one order: each buffer then has one object shape from birth, so
+ * `pushDot` and the sampler see a single shape on a card's first frame instead of one per order the fields were added
+ * in (#794, checked by scripts/verify/sampler-cold.ts).
+ */
 export function dotBufferOver(capacity: number, bytes = new ArrayBuffer(capacity * BYTES_PER_DOT), palette: readonly string[] = [], ext?: ArrayBuffer): DotBuffer {
   const c = capacity, f = 4 * c
-  const buf: DotBuffer = { x: new Float32Array(bytes, 0, c), y: new Float32Array(bytes, f, c), r: new Float32Array(bytes, 2 * f, c), opacity: new Float32Array(bytes, 3 * f, c), tone: new Uint8Array(bytes, 4 * f, c), n: 0, capacity: c, bytes, palette }
+  const buf: DotBuffer = {
+    x: new Float32Array(bytes, 0, c), y: new Float32Array(bytes, f, c), r: new Float32Array(bytes, 2 * f, c), opacity: new Float32Array(bytes, 3 * f, c), tone: new Uint8Array(bytes, 4 * f, c), n: 0, capacity: c, bytes, palette,
+    shape: undefined, roundness: undefined, pitch: undefined, ext: undefined, aspect: undefined, join: undefined, form: undefined, joints: undefined,
+    baseStart: undefined, cols: undefined, rows: undefined, dirtyId: undefined, style: undefined,
+  }
   if (ext) samplerExt.attach?.(buf, ext)
   return buf
 }
