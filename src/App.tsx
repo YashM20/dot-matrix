@@ -133,6 +133,7 @@ type CommandLayerProps = Parameters<typeof import('./components/palette/CommandL
 const layerKey = (e: KeyboardEvent) => ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === '`' || e.key === 'x' || e.key === 'X' || e.key === '?'))
 /** Re-dispatches the key that mounted the layer; rendered after it, so its effect runs once the layer listens. */
 function ReplayKey({ ev }: { ev: KeyboardEvent | null }) {
+  'use no memo' // first-load bytes: it renders nothing, and its effect names its one dependency (#794)
   useEffect(() => {
     if (!ev) return
     const target = ev.target instanceof Node && ev.target.isConnected ? ev.target : window

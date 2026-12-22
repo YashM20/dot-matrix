@@ -87,6 +87,7 @@ function DockGhost() {
  * longest task (#794). The dots don't touch, so one path per tone paints the same.
  */
 function Glyph({ rows }: { rows: string }) {
+  'use no memo' // first-load bytes: its paths are cached by glyphOf, so memo slots buy nothing (#794)
   const [on, off] = glyphOf(rows)
   return <svg className="glyph" viewBox="0 0 5 5" aria-hidden="true"><path d={off} /><path className="on" d={on} /></svg>
 }
