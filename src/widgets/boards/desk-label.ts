@@ -21,7 +21,7 @@ import { GLYPH_ADVANCE, glyph } from '../../engine/fields/bitmapFont'
 import { textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { circle, marching, rr, ui } from '../dot-controls'
-import { ease, pressReader } from './desk-kit'
+import { ease, once, pressReader } from './desk-kit'
 import { dcos, dsin } from '../../engine/noise/trig'
 
 const T = layoutFor(TILE)
@@ -144,7 +144,6 @@ function input(ctx: WidgetContext, still: boolean) {
 const LROWS = Math.floor((TILE.rows - TAPE.y) / K)
 /** The tape's raster on its lattice: 0 none, 1 tape, 2 a raised letter; separate live/pure stores so pureDraw never clobbers liveMemo. */
 const makeTapeBuf = () => ({ cells: new Uint8Array(LC * TAPE.rows), bg: new Float32Array(LC * LROWS), fg: new Float32Array(LC * LROWS) })
-const liveTape = makeTapeBuf(), pureTape = makeTapeBuf()
 const liveMemo = frameMemo()
 
 function paintTape(dst: ReturnType<typeof makeTapeBuf>, out: Punch[], lefts: number[]) {
@@ -203,20 +202,26 @@ function reel(fed: number): Pt[] {
   return out
 }
 
-const HEAD_LAYER = layer(T.dots(rr(HEAD.x, HEAD.y, HEAD.w, HEAD.h, 5)(0, 3.3), 1.5), 'mid')
-const DIE_SITES: Pt[] = Array.from({ length: 10 }, (_, i): Pt => [HEAD.x - 1, TAPE.y - 3 + i * 4])
-const DIE_UP = layer(T.dots(DIE_SITES, 1.2), 'mid'), DIE_DOWN = layer(T.dots(DIE_SITES, 1.2), 'value')
-const REEL_HUB = layer(T.dots([[REEL.cx, REEL.cy]], 3), 'idle')
-const BODY_LAYER = layer(T.dots(rr(2, 56, 140, 86, 8)(0, 3.3), 1.5), 'mid')
-const POINTER_LAYER = layer(T.dots([[WHEEL.cx, WHEEL.cy - WHEEL.knurl - 4]], 2.2), 'idle')
+/** The machine's fixed parts and the tape's two rasters, built on its first frame (`once`, #794). */
+const parts = once(() => {
+  const dieSites: Pt[] = Array.from({ length: 10 }, (_, i): Pt => [HEAD.x - 1, TAPE.y - 3 + i * 4])
+  const gripLayer = (dy: number) => layer(T.dots(Array.from({ length: 7 }, (_, i): Pt[] => [[TRIGGER.x + 7, TRIGGER.y + dy + 12 + i * 8], [TRIGGER.x + TRIGGER.w - 7, TRIGGER.y + dy + 12 + i * 8]]).flat().filter(p => p[1] < TRIGGER.y + TRIGGER.h - 6), 1.4), 'faint')
+  return {
+    live: makeTapeBuf(), pure: makeTapeBuf(),
+    head: layer(T.dots(rr(HEAD.x, HEAD.y, HEAD.w, HEAD.h, 5)(0, 3.3), 1.5), 'mid'),
+    dieUp: layer(T.dots(dieSites, 1.2), 'mid'), dieDown: layer(T.dots(dieSites, 1.2), 'value'),
+    reelHub: layer(T.dots([[REEL.cx, REEL.cy]], 3), 'idle'),
+    body: layer(T.dots(rr(2, 56, 140, 86, 8)(0, 3.3), 1.5), 'mid'),
+    pointer: layer(T.dots([[WHEEL.cx, WHEEL.cy - WHEEL.knurl - 4]], 2.2), 'idle'),
+    trigUp: layer(T.dots(rr(TRIGGER.x, TRIGGER.y, TRIGGER.w, TRIGGER.h, 6)(0, 3.3), 1.5), 'mid'),
+    trigDown: layer(T.dots(rr(TRIGGER.x, TRIGGER.y + 4, TRIGGER.w, TRIGGER.h - 4, 6)(0, 3.3), 1.5), 'idle'),
+    gripUp: gripLayer(0), gripDown: gripLayer(4),
+    punchUp: layer(T.text('PUNCH', TRIGGER.x + TRIGGER.w / 2, 133, { align: 'center' }), 'value'),
+    punchDown: layer(T.text('PUNCH', TRIGGER.x + TRIGGER.w / 2, 133, { align: 'center' }), 'mid'),
+  }
+})
 const WHEEL_OUTLINE = circle(WHEEL.cx, WHEEL.cy, WHEEL.knurl)
 const TRIG_OUTLINE = rr(TRIGGER.x, TRIGGER.y, TRIGGER.w, TRIGGER.h, 6)
-const TRIG_UP = layer(T.dots(rr(TRIGGER.x, TRIGGER.y, TRIGGER.w, TRIGGER.h, 6)(0, 3.3), 1.5), 'mid')
-const TRIG_DOWN = layer(T.dots(rr(TRIGGER.x, TRIGGER.y + 4, TRIGGER.w, TRIGGER.h - 4, 6)(0, 3.3), 1.5), 'idle')
-const gripLayer = (dy: number) => layer(T.dots(Array.from({ length: 7 }, (_, i): Pt[] => [[TRIGGER.x + 7, TRIGGER.y + dy + 12 + i * 8], [TRIGGER.x + TRIGGER.w - 7, TRIGGER.y + dy + 12 + i * 8]]).flat().filter(p => p[1] < TRIGGER.y + TRIGGER.h - 6), 1.4), 'faint')
-const GRIP_UP = gripLayer(0), GRIP_DOWN = gripLayer(4)
-const PUNCH_UP = layer(T.text('PUNCH', TRIGGER.x + TRIGGER.w / 2, 133, { align: 'center' }), 'value')
-const PUNCH_DOWN = layer(T.text('PUNCH', TRIGGER.x + TRIGGER.w / 2, 133, { align: 'center' }), 'mid')
 
 export function labelLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing, live = !pureDraw(ctx)
@@ -236,34 +241,34 @@ export function labelLayers(ctx: WidgetContext): Layer[] {
   // the trigger is in while a key or pointer holds it, and for a moment round each strike
   const s = ui(ctx, 'punch'), hit = tape.some(p => Math.abs(t - p.at) < SQUEEZE) || (S.own && S.run.some(p => Math.abs(t - p.at) < SQUEEZE))
   const squeezed = s.pressed || (ctx.data.punch ?? 0) >= .5 || hit
-  const sw = ui(ctx, 'wheel'), clock = still ? 0 : ctx.t
+  const sw = ui(ctx, 'wheel'), clock = still ? 0 : ctx.t, P = parts()
   const build = (dst: ReturnType<typeof makeTapeBuf>): Layer[] => {
     const words = paintTape(dst, out, lefts)
     const w = wheelSites(wheel)
     return [
       ...tapeLayer(dst, words),
-      HEAD_LAYER,
-      squeezed ? DIE_DOWN : DIE_UP,
+      P.head,
+      squeezed ? P.dieDown : P.dieUp,
       layer(T.dots(reel(out.length), 1.3), 'mid'),
-      REEL_HUB,
-      BODY_LAYER,
+      P.reelHub,
+      P.body,
       layer(T.dots(w.knurl, 1.2), 'faint'),
       layer(T.dots(w.ticks, 1.4), 'mid'),
       layer(T.dots([w.top], 2.6), 'value'),
-      POINTER_LAYER,
+      P.pointer,
       layer(T.big(face(Math.round(wheel)), WHEEL.cx, WHEEL.cy - 10.5, { lattice: 3, align: 'center' }), 'value'),
       layer(T.text(face(Math.round(wheel) - 1), WHEEL.cx - 19, WHEEL.cy - 3, { align: 'center' }), 'mid'),
       layer(T.text(face(Math.round(wheel) + 1), WHEEL.cx + 19, WHEEL.cy - 3, { align: 'center' }), 'mid'),
       ...(sw.focus ? [marching(WHEEL_OUTLINE, clock, 3)] : []),
-      squeezed ? TRIG_DOWN : TRIG_UP,
-      squeezed ? GRIP_DOWN : GRIP_UP,
-      squeezed ? PUNCH_DOWN : PUNCH_UP,
+      squeezed ? P.trigDown : P.trigUp,
+      squeezed ? P.gripDown : P.gripUp,
+      squeezed ? P.punchDown : P.punchUp,
       ...(s.focus ? [marching(TRIG_OUTLINE, clock, 3)] : []),
     ]
   }
-  if (!live) return build(pureTape)
+  if (!live) return build(P.pure)
   const key = `${out.map((p, j) => `${p.ch}${lefts[j]}`).join(',')}|${wheel}|${squeezed ? 1 : 0}|${sw.focus ? `w${clock}` : ''}${s.focus ? `p${clock}` : ''}`
-  return liveMemo(key, () => build(liveTape))
+  return liveMemo(key, () => build(P.live))
 }
 
 export const deskLabel: WidgetPreset = {
