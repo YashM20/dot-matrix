@@ -11,7 +11,8 @@
  *   toolbar's place and the chips above it: on a card with a short blurb that line is the first screen's largest text;
  * - its sentences are cut into the same text nodes as React's (`cut`): a browser rounds each node's box, and one node
  *   in place of three left the copy a pixel narrower than the page, whose own text then counted as a larger LCP (#777);
- * - the dot name's height comes from DotName's own wrap (src/components/dotNameLines.ts) as container queries;
+ * - the dot name's height comes from DotName's own wrap (src/components/dotNameLines.ts) as container queries, and its
+ *   box holds the name's built SVG at each wrap a phone reaches (./static-name.ts);
  * - React never touches it (`createRoot` clears only the root): the card page removes it in the commit that draws its
  *   rail (or its missing and failed states), App when the visitor leaves for another view, and CSS hides it the same
  *   frame as a backstop. While it shows, the loading page's square placeholder is hidden under its card frame, and so is the footer, which
@@ -31,7 +32,8 @@ import { tryLine } from '../../src/widgets/try'
 import { creditsOf, type WidgetPreset } from '../../src/widgets/types'
 import { widgetTitle } from '../../src/site/widget-meta'
 import { dot480 } from '../../src/engine/theme/tokens'
-import { nameHeight, nameLines } from '../../src/components/dotNameLines'
+import { nameHeight } from '../../src/components/dotNameLines'
+import { nameSvgCss, staticName, type StaticName } from './static-name'
 import { darkInset } from '../../src/site/theme/polarity'
 import { THEME_TABLE } from '../../src/site/theme/table'
 import { ACCENTS } from '../../src/site/theme/names'
@@ -72,6 +74,7 @@ export const RAIL_CSS = [
   `.${R}-tag{display:inline-flex;flex-shrink:0;align-items:center;gap:var(--space-1);color:var(--label);white-space:nowrap}`,
   `.${R}-tag::before{content:"";width:var(--space-1);height:var(--space-1);border-radius:50%;background:var(--dot-mid)}`,
   `.${R}-name{margin:0 0 var(--space-3)}`,
+  nameSvgCss(R),
   `.${R}-blurb{margin:0 0 var(--space-4);color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);letter-spacing:0}`,
   // .lk-slot: the like row's place, held while the likes flag is on (#758)
   `.${R}-like{min-height:36px;margin:0 0 var(--gap-group)}`,
@@ -143,13 +146,11 @@ export function insetCss(): string {
   }).join('')
 }
 
-/** The name's height rules: one line count per width band of the rail, as DotName wraps it there. */
-export function nameRules(name: string): string {
-  const upper = widgetTitle(name).toUpperCase(), at = (w: number) => nameLines(upper, w, NAME_PITCH).length
-  const rules = [`.${R}-name{height:${nameHeight(at(1), NAME_PITCH)}px}`]
-  for (let w = 2; w <= 800; w++) if (at(w) !== at(w - 1)) rules.push(`@container ${R}-rail (min-width:${w}px){.${R}-name{height:${nameHeight(at(w), NAME_PITCH)}px}}`)
-  return rules.join('')
-}
+/** The name's height rules (one line count per width band of the rail, as DotName wraps it there) and its SVGs. */
+export const railName = (name: string): StaticName =>
+  staticName(R, `${R}-rail`, widgetTitle(name).toUpperCase(), NAME_PITCH, 'rail', lines => `height:${nameHeight(lines.length, NAME_PITCH)}px`)
+/** The name's rules alone. */
+export const nameRules = (name: string): string => railName(name).css
 
 /** A sentence from its parts, cut into one text node a part, as React writes them (an empty comment between two nodes). */
 const cut = (...parts: (string | number)[]) => parts.map(p => esc(String(p))).join('<!---->')
@@ -178,7 +179,7 @@ export interface Rail { head: string; body: string }
  */
 export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { id: string }[]): Rail {
   // the visitor's display skin is theirs to pick and the HTML can't see it: the copy assumes the default, OLED
-  const dark = darkInset(preset, 'oled')
+  const dark = darkInset(preset, 'oled'), name = railName(preset.name)
   const i = items.findIndex(p => p.id === preset.id), num = String(i + 1).padStart(2, '0'), tag = railTag(preset.id)
   const pitch = (preset.grid.pitch ?? dot480.gridPx) * 2, max = preset.grid.cols * pitch + 32
   const grid = w.grid ?? { cols: preset.grid.cols, rows: preset.grid.rows, pitch: preset.grid.pitch ?? dot480.gridPx }
@@ -194,6 +195,6 @@ export function railHtml(w: WidgetRow, preset: WidgetPreset, items: readonly { i
   const eyebrow = `${esc(boardLabel(w.board))} · ${num}${tag ? `<span class="${R}-tag">${TAG_TEXT[tag]}</span>` : ''}`
   const body = `<div class="${R}" aria-hidden="true"><div class="${R}-wp"><div class="${R}-stage"><figure class="${R}-fig" style="--wp-max:${max}px">`
     + `<div class="${R}-card"${dark ? ' data-scheme="dark"' : ''}></div><figcaption class="fig-cap">${cap}</figcaption></figure></div>`
-    + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name"></div><p class="${R}-blurb" elementtiming="${R}">${esc(w.blurb)}</p>${type}${like}${credits}${concept}${facts}</div></div></div>`
-  return { head: `<style>${nameRules(preset.name)}${dark ? insetCss() : ''}</style>`, body }
+    + `<div class="${R}-rail"><p class="${R}-eyebrow">${eyebrow}</p><div class="${R}-name">${name.svgs}</div><p class="${R}-blurb" elementtiming="${R}">${esc(w.blurb)}</p>${type}${like}${credits}${concept}${facts}</div></div></div>`
+  return { head: `<style>${name.css}${dark ? insetCss() : ''}</style>`, body }
 }
