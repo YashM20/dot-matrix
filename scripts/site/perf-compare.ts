@@ -34,6 +34,8 @@
  *   all-every  (k) ALL at Lighthouse's phone size with every card listed (#707): SHOW MORE pressed until it goes, then a
  *           wheel scroll to the end; the main thread's style and layout time (CDP RecalcStyleDuration, LayoutDuration)
  *           and task time for each part, the elements listed, dropped frames and blocking time in the scroll
+ *   requests  (l) requests a visit sends, counted at a server that answers as Vercel does: `/`, a board, a card page
+ *           and its back control, cold and warm, the speculation rules and the card prefetch (perf-compare/requests.ts)
  *   plate-tap  (j) a tap on kintsugi's plate on its card page: pointerdown to the first frame with the break, the
  *           Event Timing of the tap, and the long tasks over the 3 s after it (its seams start to fill 2 s on) (#707)
  *
@@ -55,6 +57,7 @@ import { BACK_BTN, blocking, CARD_DRAWN, CARD_MORE_BTN, CARD_MORE_OPEN, cls, DIS
 import { Report } from './perf-compare/report'
 import { frameLine, input, INPUT_INIT, PHONE, traceEnd, traceStart, tracing, type Loaf } from './perf-compare/input'
 import { cardOpen, type CardCtx } from './perf-compare/card'
+import { countingServer, requests, type Counter } from './perf-compare/requests'
 
 const argv = process.argv.slice(2)
 const opt = (k: string, d: string) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d }
@@ -64,7 +67,7 @@ if (AB && AB.some(d => !d || d.startsWith('--'))) { console.error('perf-compare:
 let BASE = (argv.find(a => /^https?:/.test(a)) ?? 'http://localhost:4317/').replace(/\/?$/, '/')
 let DIST = 'dist'
 let SIDE = 'base'
-const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d'] as const
+const SLICES = ['menus', 'menus-all', 'menus-card', 'open', 'back', 'scroll', 'blog', 'frames', 'input', 'load-a', 'load-b', 'load-c', 'card-idle', 'card-tap', 'plate-tap', 'all-every', 'card-open', 'card-open-d', 'requests'] as const
 type Slice = typeof SLICES[number]
 const only = opt('only', '').split(',').filter(Boolean) as Slice[]
 const bad = only.filter(s => !SLICES.includes(s))
@@ -660,6 +663,7 @@ const RUNNERS: Record<Exclude<Slice, 'frames'>, (rate: number) => Promise<void>>
   'card-open-d': rate => cardOpen(cardCtx, rate, false),
   'load-a': async rate => { for (const r of ['/', '/components/']) await pageLoad(rate, r) },
   'load-b': async rate => { for (const r of ['/widget/timer/', '/widget/pond-murmur/']) await pageLoad(rate, r) },
+  requests: rate => requests({ counter: () => COUNTER!, report: () => report, errorsOf, notes: () => report.notes }, rate, report.pair === 0),
 }
 
 // one side (a URL) or two (A/B: both builds served here); `order(i)` flips them on odd runs
@@ -667,7 +671,10 @@ const servers = AB ? await Promise.all(AB.map((dir, k) => serveDist(4318 + k, di
 const sides: (Side & { url: string })[] = AB
   ? AB.map((dir, k) => ({ ...sideOf(k ? 'head' : 'base', dir, new Report(only.join('+'), RUNS, RATES)), url: servers[k].url }))
   : [{ name: 'base', ref: '', sha: '', dir: 'dist', report, url: BASE }]
-const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; SIDE = s.name; report = s.report }
+// the requests slice: a counting server a side (perf-compare/requests.ts), as Vercel answers
+const countServers: Counter[] = only.includes('requests') ? await Promise.all((AB ?? ['dist']).map((dir, k) => countingServer(4328 + k, dir))) : []
+let COUNTER: Counter | undefined = countServers[0]
+const measure = (s: typeof sides[number]) => { BASE = s.url; DIST = s.dir; SIDE = s.name; report = s.report; COUNTER = countServers[s.name === 'head' ? 1 : 0] }
 const order = (i: number) => (i % 2 ? [...sides].reverse() : sides)
 const BLOCKS = Math.min(3, RUNS)
 /** The cards the frames slice times (`PERF_FRAME_CARDS`, a comma list of ids; perf-ab.yml's `frame_cards` input). */
@@ -721,7 +728,7 @@ try {
     process.stdout.write(report.markdown())
     console.log(`perf-compare: wrote ${file}`)
   }
-  for (const s of servers) s.stop()
+  for (const s of [...servers, ...countServers]) s.stop()
 }
 const errors = sides.reduce((n, s) => n + s.report.errors.length, 0)
 if (errors) { console.error(`perf-compare: ${errors} page error(s)`); process.exit(1) }

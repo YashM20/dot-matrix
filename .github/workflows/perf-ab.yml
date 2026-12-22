@@ -23,7 +23,7 @@ on:
         description: 'Ref measured against it (branch, tag or sha)'
         required: true
       slices:
-        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, card-idle, card-tap, plate-tap, all-every, card-open, card-open-d'
+        description: 'Comma list of perf-compare slices: menus, menus-all, menus-card, open, back, scroll, blog, frames, input, load-a, load-b, load-c, card-idle, card-tap, plate-tap, all-every, card-open, card-open-d, requests'
         default: 'menus,menus-all,menus-card,open,back,scroll,blog,frames,load-a,load-b'
       runs:
         description: 'Runs a side (1 to 15); each run measures base and head at 1x and 4x CPU'
@@ -82,7 +82,7 @@ jobs:
           HEAD: ${{ inputs.head }}
         run: |
           [ -n "$BASE" ] && [ -n "$HEAD" ] || { echo "::error::base and head must both name a ref"; exit 1; }
-          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d "
+          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d requests "
           picked=()
           IFS=',' read -ra asked <<< "$SLICES"
           for s in "${asked[@]}"; do
@@ -178,9 +178,11 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: perf-site-${{ matrix.side }}
+          # vercel.json: the requests slice answers with the side's own headers (Cache-Control)
           path: |
             site/dist
             site/perf-ab-site.json
+            site/vercel.json
           retention-days: 1
 
   ab:
