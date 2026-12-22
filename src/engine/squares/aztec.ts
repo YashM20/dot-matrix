@@ -67,9 +67,21 @@ export function ownerGrid(ds: Domino[], n: number): Int32Array {
 
 /** Shuffle from the empty diamond up to `orders`, coins from `seed` (p = the chance of a horizontal pair). */
 export function aztecShuffle(orders: number, seed: number, p = .5): AztecHistory {
-  const steps: ShuffleStep[] = []
-  let tiling: Domino[] = [], bad = 0
-  for (let n = 1; n <= orders; n++) {
+  const run = aztecRun(orders, seed, p)
+  while (run.step()) { /* one order a step */ }
+  return run.history
+}
+
+/**
+ * The same shuffle in slices (#794): `step()` grows the tiling by one order and returns true while orders remain;
+ * `history` is the history so far (complete once `step` has returned false), the same one `aztecShuffle` returns.
+ */
+export function aztecRun(orders: number, seed: number, p = .5): { step: () => boolean; history: AztecHistory } {
+  const history: AztecHistory = { orders, steps: [], bad: 0 }
+  let tiling: Domino[] = [], n = 0
+  const step = (): boolean => {
+    if (n >= orders) return false
+    n++
     const before = tiling, m = n - 1, s = 2 * m, own = ownerGrid(before, m), dead = new Uint8Array(before.length)
     const at = (x: number, y: number) => (x < -m || y < -m || x >= m || y >= m ? -1 : own[(y + m) * s + x + m])
     before.forEach((d, i) => {
@@ -95,15 +107,16 @@ export function aztecShuffle(orders: number, seed: number, p = .5): AztecHistory
     for (let y = -n; y < n; y++) for (let x = -n; x < n; x++) {
       const j = (y + n) * t + x + n
       if (!open[j]) continue
-      if (x + 1 >= n || y + 1 >= n || !open[j + 1] || !open[j + t] || !open[j + t + 1]) { bad++; open[j] = 0; continue }
+      if (x + 1 >= n || y + 1 >= n || !open[j + 1] || !open[j + t] || !open[j + t + 1]) { history.bad++; open[j] = 0; continue }
       open[j] = open[j + 1] = open[j + t] = open[j + t + 1] = 0
       if (rand() < p) born.push({ x, y: y + 1, dir: dirOf(x, y + 1, n, true), born: n }, { x, y, dir: dirOf(x, y, n, true), born: n })
       else born.push({ x, y, dir: dirOf(x, y, n, false), born: n }, { x: x + 1, y, dir: dirOf(x + 1, y, n, false), born: n })
     }
-    steps.push({ order: n, before, dead, slid, born })
+    history.steps.push({ order: n, before, dead, slid, born })
     tiling = slid.concat(born)
+    return n < orders
   }
-  return { orders, steps, bad }
+  return { step, history }
 }
 /** The tiling of the order-n diamond (n ≥ 1) from a history. */
 export const tilingAt = (h: AztecHistory, n: number): Domino[] => (n <= 0 ? [] : h.steps[n - 1].slid.concat(h.steps[n - 1].born))

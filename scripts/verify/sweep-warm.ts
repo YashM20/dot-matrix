@@ -6,6 +6,11 @@
  * - OPTICS' Viewfinder bakes the scenes its first frame shows (the next one too in the shutter's wipe), rows of a level
  *   a slice; the sliced bake is the same arrays as the bake in one go, for every scene.
  *
+ * Round 6: four more cards whose first draw baked something in one go, each with a warm-up that does it in slices and a
+ * first draw that then draws what a cold one does: FRACTALS' Flame (its chaos game, sliced in `engine/fractal`), SQUARES'
+ * Stack (the game, `tetrisRun`) and Arctic (the shuffle, `aztecRun`, then the frame at the clock), LIGHT's Torch (the
+ * button's rasters, a stage a slice). The engine's sliced runs give what their one-go calls give.
+ *
  * On its own: `node_modules/.bin/tsx scripts/verify/sweep-warm.ts`.
  */
 import { pathToFileURL } from 'node:url'
@@ -27,6 +32,11 @@ function drain(run: unknown, max = 5000): number {
   while (r?.step && n < max) { n++; if (!r.step()) break }
   return n
 }
+const fresh = <M>(file: string) => import(`../../src/widgets/boards/${file}.ts?fresh=${++loads}`) as Promise<M>
+type Fractals = typeof import('../../src/widgets/boards/fractals-density')
+type Squares = typeof import('../../src/widgets/boards/squares')
+type Arctic = typeof import('../../src/widgets/boards/squaresArctic')
+type Light = typeof import('../../src/widgets/boards/light')
 const dotsOf = (p: WidgetPreset, t: number) => sampleLayers(withChrome(p)({ t, data: { ...p.defaults }, pure: true }), p.grid, p.style, dot480)
 const sameDots = (a: ReturnType<typeof dotsOf>, b: ReturnType<typeof dotsOf>) =>
   a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
@@ -63,6 +73,58 @@ export async function sweepWarmChecks(assert: Assert) {
     assert("sweep warm: OPTICS' warm-up bakes the scene at the clock, and the next one in its shutter's wipe, before the first draw",
       first && next && prepareOptics({}, false, () => wipe) === undefined, `${slices} tasks for scene ${k}, ${slices2} for scene ${k2}, baked before ${had.join(' ')}`)
   }
+  await sweepWarmRound6(assert)
+}
+
+/**
+ * `drain` on a clock that moves 5 ms a read: each task's 4 ms budget then runs one slice, so the count is the card's
+ * slices on any runner (a warm JIT runs several in one real budget).
+ */
+function drainOne(run: unknown): number {
+  let fake = 0
+  Object.defineProperty(performance, 'now', { value: () => (fake += 5), configurable: true, writable: true })
+  try { return drain(run) } finally { delete (performance as { now?: unknown }).now }
+}
+/**
+ * Round 6: a card warmed by its own `prepare` (to the clock `t`) draws the dots a cold copy draws, the warm-up took more
+ * than one task, and a second `prepare` has nothing left to do.
+ */
+async function warmCard(assert: Assert, label: string, load: () => Promise<WidgetPreset>, ts: number[], minSlices: number) {
+  const warm = await load(), cold = await load(), said: string[] = []
+  let ok = true
+  for (const t of ts) {
+    const slices = drainOne(warm.prepare?.({ ...warm.defaults }, false, () => t)), again = warm.prepare?.({ ...warm.defaults }, false, () => t)
+    const same = sameDots(dotsOf(warm, t), dotsOf(cold, t))
+    if (slices < (t === ts[0] ? minSlices : 0) || again !== undefined || !same) ok = false
+    said.push(`t ${t}: ${slices} slices, same ${same}`)
+  }
+  assert(`sweep warm: ${label} warms up in slices before the first draw and draws what a cold draw does`, ok, said.join('; '))
+}
+
+/** Round 6's four cards, and the engine's sliced runs against their one-go calls. */
+export async function sweepWarmRound6(assert: Assert) {
+  {
+    const { chaosGame, chaosGameRun } = await import('../../src/engine/fractal')
+    const o = { maps: [[.5, 0, 0, .5, 0, 0], [.5, 0, 0, .5, .5, 0], [.5, 0, 0, .5, .25, .5]] as const, w: 40, h: 30, window: [0, 0, 1, 1] as const, steps: 9000, seed: 5, address: true, variation: { kind: 'twist', amp: .3, omega: .4 } as const }
+    const one = chaosGame(o), run = chaosGameRun(o)
+    let n = 0
+    while (run.step(777)) n++
+    const same = n === 11 && one.hits.every((v, i) => v === run.hist.hits[i]) && one.address!.every((v, i) => Object.is(v, run.hist.address![i])) && one.max === run.hist.max && one.covered === run.hist.covered
+    const { tetris, tetrisRun } = await import('../../src/engine/squares/tetris'), to = { w: 10, h: 18, seed: 3, max: 400, garbage: 6, rise: 12 }
+    const tg = tetris(to), tr = tetrisRun(to)
+    while (tr.step(7)) { /* 7 placements a slice */ }
+    const th = tr.history!, tsame = th.count === tg.count && th.boards.every((v, i) => v === tg.boards[i]) && th.colour.every((v, i) => v === tg.colour[i]) && th.score.every((v, i) => v === tg.score[i])
+    const { aztecShuffle, aztecRun, tilingAt } = await import('../../src/engine/squares/aztec'), ag = aztecShuffle(29, 1992), ar = aztecRun(29, 1992)
+    while (ar.step()) { /* an order a slice */ }
+    const key = (h: typeof ag) => JSON.stringify([h.bad, tilingAt(h, 29), h.steps.map(s => [...s.dead])])
+    const asame = key(ag) === key(ar.history)
+    assert('sweep warm: the chaos game, the falling-blocks game and the domino shuffle in slices match their one-go runs',
+      same && tsame && asame, `chaos ${same} (${n} slices), game ${tsame} (${th.count} placements), shuffle ${asame}`)
+  }
+  await warmCard(assert, "FRACTALS' Flame", async () => (await fresh<Fractals>('fractals-density')).frFlame, [3, 40], 40)
+  await warmCard(assert, "SQUARES' Stack", async () => (await fresh<Squares>('squares')).sqStack, [3, 61.7], 40)
+  await warmCard(assert, "SQUARES' Arctic", async () => (await fresh<Arctic>('squaresArctic')).sqArctic, [0, 5.3, 11.1], 25)
+  await warmCard(assert, "LIGHT's Torch", async () => (await fresh<Light>('light')).lightTorch, [3, 9], 4)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
