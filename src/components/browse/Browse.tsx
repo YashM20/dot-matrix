@@ -14,8 +14,8 @@
  * opens as many pages as were open. SHOW MORE hands focus to the first card it added.
  * The browser skips the slots off the screen (#707, ./Browse.css): every slot stays in the DOM for Tab, find-in-page and
  * screen readers, and the grid's column count (`--browse-cols`) lets the CSS size a skipped slot exactly.
- * A card opened from here leaves ALL mounted behind its page, hidden (`kept`, ./kept.ts, #794): the grid, the cards and
- * the columns stay as they are, the page count leaves the card's entry alone, and Back shows it all again at once.
+ * A card opened from here leaves ALL mounted behind its page, hidden, until it unmounts in idle time (`kept`, ./kept.ts,
+ * #794): nothing in it changes meanwhile, and it names no page count (a fresh ALL may be up by then, after a quick Back).
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
@@ -44,7 +44,7 @@ export interface BrowseProps {
   /** A card page's path (`widgetPath`, src/site/routes.ts): passed in, so this chunk doesn't import the routes module
    * (sharing it would split it out of the first-load entry into a chunk of its own). */
   cardPath: (slug: string) => string
-  /** Hidden behind a card page (./kept.ts): nothing here changes until it shows again. */
+  /** Left behind a card page, hidden until it unmounts (./kept.ts): nothing here changes meanwhile. */
   kept?: boolean
 }
 
@@ -88,8 +88,8 @@ function useCols(grid: RefObject<HTMLUListElement | null>, first: string | undef
     let frame = 0
     const watch = () => { ro.observe(el); if (el.firstElementChild) ro.observe(el.firstElementChild) }
     const ro = new ResizeObserver(() => {
-      // kept behind a card page, the grid keeps its count (a browser without content-visibility hides it with
-      // display: none, which reads as one column); showing it again calls back here with its real width
+      // left behind a card page, the grid keeps its count (a browser without content-visibility hides it with
+      // display: none, which reads as one column)
       if (hidden.current) return
       const n = colsOf(el)
       if (n === seen.current) return
@@ -142,13 +142,14 @@ function AllCards({ onBoard, onOpen, cardPath, kept = false }: BrowseProps) {
   const grid = useRef<HTMLUListElement>(null), cols = useCols(grid, rows[0]?.slug, kept)
   const shown = shownCount(pg.pages, rows.length, cols), page = rows.slice(0, shown)
   // the entry keeps the page count (src/site/history.ts); a change after the first is written at once (a reload keeps it)
-  // kept behind a card page, ALL names no pages: they belong to ALL's own entry, which the card's push already wrote
+  // ALL left behind a card page names no pages: they belong to ALL's own entry, which the card's push already wrote,
+  // and a fresh ALL (Back before this one unmounts) names its own, which this one's unmount must not clear
   const named = useRef(false)
   useLayoutEffect(() => {
-    if (kept) return showPages()
+    if (kept) return
     showPages(pg.pages, named.current && pg.pages !== entryPages()); named.current = true
+    return () => showPages()
   }, [pg.pages, kept])
-  useLayoutEffect(() => () => showPages(), [])
   const { mounted, slot } = useWindow(kept)
   const tick = useHeldTick(kept), [limit, raise] = useRowLimit(shown)
   // SHOW MORE: the next page, and focus on its first card's OPEN (the row's tab stop). A key press scrolls it into view;

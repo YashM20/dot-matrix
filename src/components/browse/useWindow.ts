@@ -4,12 +4,14 @@
  * clock go with it); one that comes near mounts on the next frame, a few per frame, so a fast scroll or a long
  * jump never builds dozens of cards in one task. Cards that are mounted still pause off screen on their own
  * (DotCanvas's `useOnScreen`), as on the boards.
- * Kept behind a card page (`frozen`, ./kept.ts, #794), the window holds the cards it has: the observer still notes
- * what is near, but no card mounts or unmounts until the page shows again. A hidden page's slots read as far away,
- * and unmounting its cards then would be the teardown that keeping the page saves, one frame later.
+ * Left behind a card page (`frozen`, ./kept.ts, #794), the window mounts no card, and its cards go in one idle task
+ * of their own once the card page's first frame is out: the observer reads a hidden page's slots as far away, and
+ * following it would unmount them in the frame after the tap. App unmounts the rest of the page in a later idle task.
  */
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useMinuteTick } from '../../hooks/useMinuteTick'
+import { scheduleIdle } from '../../hooks/warmComponent'
 
 /** How far beyond the viewport a slot counts as near: one screen above and one below. */
 const MARGIN = '100% 0px'
@@ -21,7 +23,7 @@ type Ref = (el: HTMLElement | null) => void
 /** One grid's window (exported for scripts/verify/kept-place.ts, which drives it with a fake observer). */
 export function createWindow(publish: (shown: ReadonlySet<string>) => void) {
   const near = new Set<string>(), els = new Map<string, HTMLElement>(), refs = new Map<string, Ref>()
-  let shown: ReadonlySet<string> = new Set<string>(), raf = 0, frozen = false
+  let shown: ReadonlySet<string> = new Set<string>(), raf = 0, frozen = false, drain = () => {}
   const pump = () => {
     raf = 0
     if (frozen) return
@@ -57,18 +59,29 @@ export function createWindow(publish: (shown: ReadonlySet<string>) => void) {
     }
     return ref
   }
-  /** Holds the window (`on`) or lets it follow the observer again. A thaw waits for the observer's next word: the
-   * slots read as far away while hidden, and the frame that shows them again runs its rAF callbacks before the
-   * observer has looked, so a pump then would unmount every card and mount them back two a frame. */
-  const freeze = (on: boolean) => {
+  /** Holds the window (`on`): no card mounts, and the cards it has go in one idle task after the next frame, their own
+   * commit (`later`: that wait, swappable for a check). A thaw waits for the observer's next word. */
+  const freeze = (on: boolean, later: (fn: () => void) => () => void = afterFrameIdle) => {
+    if (on === frozen) return
     frozen = on
-    if (on) { cancelAnimationFrame(raf); raf = 0 }
+    drain()
+    drain = () => {}
+    if (!on) return
+    cancelAnimationFrame(raf); raf = 0
+    drain = later(() => { if (frozen && shown.size) { shown = new Set(); flushSync(() => publish(shown)) } })
   }
-  return { slot, freeze, stop: () => { cancelAnimationFrame(raf); raf = 0 } }
+  return { slot, freeze, stop: () => { cancelAnimationFrame(raf); raf = 0; drain() } }
+}
+
+/** `fn` in an idle task after the next frame (1.5 s at the most); returns its cancel. */
+function afterFrameIdle(fn: () => void) {
+  let cancel = () => {}
+  const raf = requestAnimationFrame(() => { cancel = scheduleIdle(fn, 1500) })
+  return () => { cancelAnimationFrame(raf); cancel() }
 }
 
 /** `mounted`: the slot keys whose card may run now. `slot(key)`: the ref to put on that slot's element (it carries
- * `data-slot={key}`). `frozen`: kept behind a card page, nothing mounts or unmounts. */
+ * `data-slot={key}`). `frozen`: left behind a card page, nothing mounts, and the cards drain in idle time. */
 export function useWindow(frozen = false) {
   const [mounted, setMounted] = useState<ReadonlySet<string>>(() => new Set())
   const [win] = useState(() => createWindow(setMounted))
@@ -77,8 +90,8 @@ export function useWindow(frozen = false) {
   return { mounted, slot: win.slot }
 }
 
-/** The minute tick for a grid's clock cards, held while the grid is kept behind a card page (no hidden card re-renders
- * for it), and the current one again as it shows. */
+/** The minute tick for a grid's clock cards, held while the grid is left behind a card page (no hidden card
+ * re-renders for it). */
 export function useHeldTick(held: boolean) {
   const tick = useMinuteTick()
   const [shown, setShown] = useState(tick)

@@ -5,7 +5,7 @@ import { VIEW_EXIT_MS } from './components/boardChunk'
 import { LoadBoundary, LoadFailed } from './components/LoadBoundary'
 import { BoardPicker } from './components/BoardPicker'
 import { BrowseView } from './components/browse/BrowseView'
-import { keptPlace, type KeptState } from './components/browse/kept'
+import { dropped, nextKept, type KeptState } from './components/browse/kept'
 import { WidgetPageView } from './components/widget/WidgetPageView'
 import { CloseIcon, NextIcon } from './components/icons'
 import { useExitSwap } from './hooks/useExitSwap'
@@ -202,8 +202,8 @@ interface PlaceViewProps {
   onOpen: (slug: string) => void; onOpenInCategory: (slug: string) => void; onExit: () => void
   /** An in-app link (the changelog's), opened in place. */
   onGo: (href: string) => void
-  /** Kept behind a card page (#794, src/components/browse/kept.ts): mounted, hidden from sight, Tab, find-in-page
-   * and screen readers, and its grid frozen until Back shows it again. */
+  /** Left behind a card page (#794, src/components/browse/kept.ts): still mounted, hidden from sight, Tab,
+   * find-in-page and screen readers, its grid frozen and its cards drained, until it unmounts. */
   kept?: boolean
 }
 /** The place on screen inside its load boundary: EXPLORE (ALL or one board), ABOUT, or MAKE's editor. */
@@ -390,22 +390,35 @@ export default function App() {
   const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS, !!widget)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
-  // ALL or a category page stays mounted behind a card page opened from it, hidden, and Back shows it again (#794,
-  // ./components/browse/kept.ts): the tap no longer tears its grid down. One tree for both shells, so <main> and the
-  // place in it keep their nodes; the bars and the command layer still mount afresh for a card page (their keys)
+  // a card page opened from ALL or a category page leaves that page behind it, hidden, and it unmounts once the card
+  // page's first frame is out and the page is idle (#794, ./components/browse/kept.ts): the tap no longer tears its grid
+  // down. One tree for both shells, so <main> and the page in it keep their nodes; the bars and the command layer still
+  // mount afresh for a card page (their keys). Each page is keyed by its generation: the one left behind keeps its key
   const onCardPage = !!widget
-  const [last, setLast] = useState<KeptState>(() => ({ card: onCardPage, shown, kept: '' }))
-  const kept = keptPlace(last, onCardPage, shown, at)
-  if (last.card !== onCardPage || last.shown !== shown || last.kept !== kept) setLast({ card: onCardPage, shown, kept })
+  const [kept, setKept] = useState<KeptState>(() => ({ card: onCardPage, shown, gen: 0, left: null }))
+  const keptNow = nextKept(kept, onCardPage, shown, at)
+  if (keptNow !== kept) setKept(keptNow)
+  const left = keptNow.left
+  // its cards go in one idle task (./components/browse/useWindow.ts), the rest in a later one, each its own commit
+  useEffect(() => {
+    if (!left) return
+    let raf = 0, cancel = () => {}
+    raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
+      raf = 0
+      cancel = scheduleIdle(() => { cancel = scheduleIdle(() => flushSync(() => setKept(dropped)), 1500) }, 1500)
+    }) })
+    return () => { cancelAnimationFrame(raf); cancel() }
+  }, [left])
+  const placeProps = { board, all, category, mode, onPick: pickBoard, onPickAll: showAll, onPickCategory: pickCategory, onSheet: () => setBoards(true),
+    onOpen: openFromAll, onOpenInCategory: openFromCategory, onExit: () => setView('EXPLORE'), onGo: goHref }
   return <div className={onCardPage ? 'shell shell--widget' : 'shell'} data-view={onCardPage ? undefined : view}>
     <SkipLink />
     {!onCardPage && <TopBar view={view} mode={mode} all={all} board={board} category={category} onView={setView} onBoards={() => setBoards(true)} />}
     <main id="main" tabIndex={-1}>
     {!onCardPage && <h1 className="sr-only">MATRIX dot-matrix UI engine</h1>}
     {widget && <LoadBoundary key={`w:${widget.key}`} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}>{asking ? <section className="view-loading" aria-busy="true" /> : <WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} />}</Suspense></LoadBoundary>}
-    {(!onCardPage || kept) && <PlaceView key="place" kept={!!kept} place={shownPlace} shownBoard={shownBoard} leaving={leaving} board={board} all={all} category={category} mode={mode}
-      onPick={pickBoard} onPickAll={showAll} onPickCategory={pickCategory} onSheet={() => setBoards(true)} onOpen={openFromAll} onOpenInCategory={openFromCategory}
-      onExit={() => setView('EXPLORE')} onGo={goHref} />}
+    {left && <PlaceView key={`place-${left.gen}`} kept place={left.shown.split('|')[0]!} shownBoard={left.shown.split('|')[1]!} leaving={false} {...placeProps} />}
+    {!onCardPage && <PlaceView key={`place-${keptNow.gen}`} place={shownPlace} shownBoard={shownBoard} leaving={leaving} {...placeProps} />}
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     {onCardPage
       ? <CommandLayer key="layer-card" tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />

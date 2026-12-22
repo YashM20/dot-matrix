@@ -16,8 +16,8 @@
  *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, a second page
  *    shown by SHOW MORE (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then
  *    the card's `‹ ALL` pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, open
- *    tab, ALL chip and cards listed, and the same scroll (±40 px); `kept:<how>@<width>`: on the card page, ALL is kept
- *    behind it, hidden (#794). Every card page opened far down checks its card is
+ *    tab, ALL chip and cards listed, and the same scroll (±40 px); `kept:<how>@<width>`: the card page leaves ALL
+ *    behind it, hidden, then drops it once idle (#794). Every card page opened far down checks its card is
  *    on screen too (#767).
  *  - `cat-*@<width>` (1280 and 390, #724): from ALL, ArrowRight moves focus to the first category without opening it
  *    (`cat-arrow`) and Enter opens its page (`cat-open`); the page shows that category's boards as chips and as headed
@@ -265,12 +265,12 @@ const ALL_STATE = `({ url: location.pathname + location.search, q: document.quer
   chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', n: document.querySelectorAll('.browse-item').length, y: Math.round(scrollY) })`
 type AllState = { url: string; q: string; tag: string; group: string; chip: string; n: number; y: number }
 
-/** #794: ALL kept behind the card page: one copy, out of Tab and screen readers (`inert`, `aria-hidden`), its contents
- * skipped (so find-in-page skips them), and a kept card's canvas reads as off screen (`seen`), so the cards pause. */
+/** #794: ALL left behind the card page as it opens: one copy, out of Tab and screen readers (`inert`, `aria-hidden`), its
+ * contents skipped (so find-in-page skips them), and a left-behind card's canvas reads as off screen (`seen`). */
 const KEPT = `(async () => { const all = document.querySelectorAll('[data-kept]'), el = all[0], c = el?.querySelector('.browse-grid canvas')
-  const seen = c ? await new Promise(r => { const io = new IntersectionObserver(([e]) => { io.disconnect(); r(e.isIntersecting) }); io.observe(c) }) : null
-  return el ? { n: all.length, browses: document.querySelectorAll('.browse').length, inert: el.inert, aria: el.getAttribute('aria-hidden'), cv: getComputedStyle(el).contentVisibility,
-    shown: !!el.querySelector('.browse-item')?.checkVisibility(), h: Math.round(el.getBoundingClientRect().height), seen } : { n: 0 } })()`
+  const k = el ? { n: all.length, browses: document.querySelectorAll('.browse').length, inert: el.inert, aria: el.getAttribute('aria-hidden'), cv: getComputedStyle(el).contentVisibility,
+    shown: !!el.querySelector('.browse-item')?.checkVisibility(), h: Math.round(el.getBoundingClientRect().height) } : { n: 0 }
+  return { ...k, seen: c ? await new Promise(r => { const io = new IntersectionObserver(([e]) => { io.disconnect(); r(e.isIntersecting) }); io.observe(c) }) : null } })()`
 
 /** #693: open a card from ALL, filtered and far down, then come back by the pill and by Back. */
 async function backAll(p: Page, W: number) {
@@ -287,10 +287,11 @@ async function backAll(p: Page, W: number) {
     const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)
     if (!slug || was.y < 600) { check(`back-all:${id}`, false, `nothing to open far down (scrollY ${was.y}, slot ${slug || 'none'})`); continue }
     await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
+    const k = await p.js<{ n: number; browses?: number; inert?: boolean; aria?: string; cv?: string; shown?: boolean; h?: number; seen?: boolean | null }>(KEPT)
     const opened = await settle(p), top = await cardAtTop(p)
     check(`card-top:${id}`, opened === `widget:${slug}` && top.ok, `${opened || 'nothing'} at ${top.said}; want widget:${slug} at the top`)
-    const k = await p.js<{ n: number; browses?: number; inert?: boolean; aria?: string; cv?: string; shown?: boolean; h?: number; seen?: boolean | null }>(KEPT)
-    check(`kept:${id}`, k.n === 1 && k.browses === 1 && k.inert === true && k.aria === 'true' && k.cv === 'hidden' && !k.shown && k.h === 0 && k.seen !== true, JSON.stringify(k))
+    const gone = await p.waitFor(`!document.querySelector('[data-kept], .browse')`, 6000)
+    check(`kept:${id}`, k.n === 1 && k.browses === 1 && k.inert === true && k.aria === 'true' && k.cv === 'hidden' && !k.shown && k.h === 0 && k.seen !== true && gone, `${JSON.stringify(k)}, then ${gone ? 'dropped' : 'still there after 6 s'}`)
     if (how === 'pill') await press(p, '.wp-top a[href="/"]'); else await step(p, -1)
     const v = await settle(p)
     await sleep(1500) // ALL's cards mount; the scroll hold settles

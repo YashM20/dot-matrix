@@ -7,7 +7,7 @@
  * (`widgets/blurbs` as a static import, preloaded with the page), so no line lands late and pushes the cards down (#780).
  * It ends as a board's page does (`NextBoard`): HOW IT WORKS, then the next category (#804). The browser skips the
  * slots far from the screen, as on ALL (./Browse.css, `categoryCols` shares the column count that sizes them, #794).
- * A card opened from here keeps the page mounted behind it, hidden, as ALL does (./kept.ts).
+ * A card opened from here leaves the page behind it, hidden, until it unmounts in idle time, as ALL does (./kept.ts).
  */
 import { useId, useMemo } from 'react'
 import { BoardTitle } from '../DotName'
@@ -37,7 +37,7 @@ export interface CategoryProps {
   onOpen: (slug: string) => void
   /** A card page's path (`widgetPath`), passed in as ALL's is. */
   cardPath: (slug: string) => string
-  /** Hidden behind a card page opened from here (./kept.ts, #794): its window and clock cards hold until it shows. */
+  /** Left behind a card page opened from here (./kept.ts, #794): its window and clock cards hold until it unmounts. */
   kept?: boolean
 }
 

@@ -274,11 +274,10 @@
   }
 }
 
-/* ── kept behind a card page (#794, ./kept.ts) ──
-   ALL or a category page opened a card and stays mounted behind its page. content-visibility: hidden skips its
-   contents (no style, layout or paint, and out of find-in-page) but keeps their layout for Back, so the page shows
-   again without laying out from scratch. Only the block size goes to zero: the width stays the frame's, so that
-   layout still fits. inert and aria-hidden (App's PlaceView) keep it out of Tab and screen readers. */
+/* ── left behind a card page (#794, ./kept.ts) ──
+   ALL or a category page opened a card and stays mounted behind its page until it unmounts in idle time.
+   content-visibility: hidden skips its contents (no style, layout or paint, and out of find-in-page), at no height.
+   inert and aria-hidden (App's PlaceView) keep it out of Tab and screen readers. */
 .boards-view[data-kept] {
   content-visibility: hidden;
   flex: none;
