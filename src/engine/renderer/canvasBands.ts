@@ -88,7 +88,10 @@ export interface BandDrawer<B = ImageBitmap> {
   /** Strips rasterized so far (the rows left at blit time are drawn in the blit). */
   readonly strips: number
   readonly dots: number
-  /** Trace, fill and snapshot the next horizontal strip. Returns true while rows are left that don't fit one strip. */
+  /**
+   * Trace, fill and snapshot the next horizontal strip. Returns true while rows are left; false, without drawing, once
+   * they fit one strip (the blit draws them, in its own task).
+   */
   step(): boolean
   /**
    * Blit every rasterized strip onto `ctx` and draw the rows left straight onto it, clipped to them, in one pass;
@@ -229,7 +232,8 @@ function buildDrawer<B>(
       cur = end
       if (list.length >= MIN_COST_DOTS) perDot = (now() - t0) / list.length
       while (cur < k && !buckets[cur].length) cur++
-      return cur < k && !restFits()
+      // rows left, a strip's worth or the blit's: either way in a task of their own
+      return cur < k
     },
     blit(ctx) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)

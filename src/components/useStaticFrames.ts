@@ -16,7 +16,7 @@ import { canvasBands, drawMsPer1k, loadCanvasBands, staticBufferOf, willBand, ty
 import { splitChunk } from '../site/split'
 import { gpuCache } from './renderMode'
 import { runSteps } from './firstFrame'
-import { blitBand, drawStaticBuffer, type Surface } from './canvasDraw'
+import { drawStaticBuffer, type Surface } from './canvasDraw'
 import { PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, bandStaticDraw, keepStaticCanvas, skipsEntrance } from './staticFrame'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
 import { INPUT_CUT_MS, type Transient } from './transients'
@@ -217,7 +217,8 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
   const staticBandDone = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, dotsCount: number, drawn: Record<string, number>, buf?: DotBuffer, frame?: DotInstance[], after?: (c: HTMLCanvasElement, sbw: number, sbh: number) => void) => {
     if (bandRef.current?.canvas === canvas) bandRef.current = null
     if (canvasRef.current !== canvas) { drawer.dispose(); return }
-    blitBand(surface, canvas, drawer, dotsCount, drawn, buf, frame)
+    // a drawer exists only once the strip chunk has loaded, and its blit is in it
+    canvasBands()!.blitBand(surface, canvas, drawer, dotsCount, drawn, buf, frame)
     if (after) { onDraw?.(); after(canvas, surface.bw, surface.bh) }
   })
 

@@ -1,5 +1,6 @@
 /**
- * Lazy loader and Canvas draw-speed gate for strip-banded first draws (`../engine/renderer/canvasBands.ts`, #794).
+ * Lazy loader and Canvas draw-speed gate for strip-banded first draws (`./bandDraw.ts`, the engine's
+ * `renderer/canvasBands.ts` and the static blit, #794).
  * Kept out of first load: a one-time Path2D squircle probe (~0.6 ms at 1x, ~2.5 ms at 4x; no OffscreenCanvas flush)
  * measures real main-thread path speed once per session. Fast (1x-class) devices skip both the lazy chunk download
  * and OffscreenCanvas strips, drawing directly from the sampled `DotBuffer` in one pass.
@@ -15,7 +16,7 @@ export const MIN_SLOW_MS_PER_1K = 1.5
 /** Predicted Path2D build time (ms; ~2x total with Skia fill flush) above which a dense first frame splits into strips. */
 export const BAND_DRAW_MS = 12
 
-export type BandsModule = typeof import('../engine/renderer/canvasBands')
+export type BandsModule = typeof import('./bandDraw')
 let mod: BandsModule | null = null, loading: Promise<BandsModule | null> | null = null
 let cachedMsPer1k: number | null = null
 const staticBuffers = new WeakMap<DotInstance[], DotBuffer>()
@@ -25,7 +26,7 @@ export const canvasBands = (): BandsModule | null => mod
 
 /** Start fetching the strip drawer chunk once and return its promise. */
 export const loadCanvasBands = (): Promise<BandsModule | null> =>
-  (loading ??= import('../engine/renderer/canvasBands').then(m => (mod = m), () => { loading = null; return null }))
+  (loading ??= import('./bandDraw').then(m => (mod = m), () => { loading = null; return null }))
 
 /** Measure main-thread Path2D squircle build cost (ms per 1,000 dots) once per session, without flushing Skia. */
 function measureDrawMsPer1k(): number {

@@ -1,7 +1,7 @@
 /**
  * Pond first-draw regression checks (#778): verifies bounded warm-up steps per slice, zero replay steps after warm-up,
  * bit-identical chunked warmers for Turing and Marble, worker-stub numbering parity, pixel-identical waterfall rocks,
- * and the waterfall's sliced frames (#794).
+ * the waterfall's sliced frames and the maple scene's sliced build (#794).
  *
  *   tsx scripts/verify/pond-first-draw.ts
  */
@@ -37,7 +37,7 @@ const sameBytes = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
   return true
 }
 
-export function pondFirstDrawChecks(assert: Assert) {
+export async function pondFirstDrawChecks(assert: Assert) {
   // 1) Each sim-backed pond card warms up in bounded step slices and leaves 0 lead-in steps for frame 0
   const simOf: Record<string, { sim: ReturnType<typeof pondProbe.koi.pond.world.sim.checkpoints.get> extends never ? never : typeof pondProbe.jelly.world.sim; rm?: boolean }> = {
     'pond-koi': { sim: pondProbe.koi.pond.world.sim },
@@ -128,6 +128,33 @@ export function pondFirstDrawChecks(assert: Assert) {
   assert('pond first-draw: waterfall paintRocks matches reference scan pixel for pixel (#778)', fast.v.length === W * H && sameBytes(fast.v, ref.v) && sameBytes(fast.tone, ref.tone))
 
   waterfallWarmChecks(assert)
+  await mapleWarmChecks(assert)
+}
+
+/**
+ * MAPLE's warm-up (#794): the scene's one-time build (17 ms at 1x inside the card page's first `layers()`) runs in
+ * slices first. A fresh copy of the scene module built a slice at a time holds the scene the cached copy built in one
+ * go; the cards warm up in slices and then have nothing left to do.
+ */
+async function mapleWarmChecks(assert: Assert) {
+  type Scene = typeof import('../../src/widgets/boards/pond/maple-scene')
+  const fresh = await import(`../../src/widgets/boards/pond/maple-scene.ts?fresh=${Date.now()}`) as Scene
+  const whole = await import('../../src/widgets/boards/pond/maple-scene')
+  let slices = 0
+  while (fresh.warmScene()) slices++
+  const same = fresh.sceneReady() && sameBytes(fresh.getRef(), whole.getRef()) && sameBytes(fresh.getMapleAt(), whole.getMapleAt())
+    && [0, 1.25, 7.5].every(t => fresh.poseKey(t) === whole.poseKey(t))
+  const bad: string[] = []
+  for (const id of ['pond-maple', 'pond-maple-mono']) {
+    const card = pondBoard.find(p => p.id === id)!
+    if (!card.prepare) { bad.push(`${id}: no warm-up`); continue }
+    const run = card.prepare({}, false, () => 2.5) as { step?: () => boolean } | undefined
+    let n = 0
+    while (run?.step && n < 500) { n++; if (!run.step()) break }
+    if (card.prepare?.({}, false, () => 2.5) !== undefined) bad.push(`${id}: warm after ${n} slices still has work`)
+  }
+  assert("pond first-draw: MAPLE builds its scene in slices to the same scene as in one go, then has nothing left (#794)",
+    slices >= 8 && same && !bad.length, `${slices + 1} slices, same ${same}${bad.length ? `; ${bad.join('; ')}` : ''}`)
 }
 
 /**
@@ -166,6 +193,6 @@ function waterfallWarmChecks(assert: Assert) {
 
 if (/verify[\\/]pond-first-draw\.ts$/.test(process.argv[1] ?? '')) {
   const { assert, done } = checker('pond first-draw')
-  pondFirstDrawChecks(assert)
+  await pondFirstDrawChecks(assert)
   done('pond first-draw checks passed')
 }

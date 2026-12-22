@@ -158,7 +158,8 @@ export async function canvasBandChecks(assert: Assert) {
     while (drawer.step()) steps++
     const strips = drawer.strips
     env.blit(drawer)
-    if (strips && steps !== strips) bad.push(`${id}: steps=${steps} vs strips=${strips}`)
+    // a step a strip, and one more that hands the rows left to the blit (in a task of its own)
+    if (steps !== strips + (env.direct.length ? 1 : 0)) bad.push(`${id}: steps=${steps} vs strips=${strips}`)
     for (const b of env.blits) if (b.dx !== 0 || b.dy !== -b.bmp.ty || !b.bmp.closed) { bad.push(`${id}: bad blit dx=${b.dx} dy=${b.dy} ty=${b.bmp.ty} closed=${b.bmp.closed}`); break }
     let bottom = 0
     for (const b of [...env.created, ...env.direct]) {
@@ -244,10 +245,12 @@ export async function canvasBandChecks(assert: Assert) {
     const drawSrc = readFileSync(new URL('../../src/components/canvasDraw.ts', import.meta.url), 'utf8')
     const firstSrc = readFileSync(new URL('../../src/components/firstFrame.ts', import.meta.url), 'utf8')
     const loaderSrc = readFileSync(new URL('../../src/components/bandsLoader.ts', import.meta.url), 'utf8')
+    const bandDrawSrc = readFileSync(new URL('../../src/components/bandDraw.ts', import.meta.url), 'utf8')
     const dotCanvasSrc = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
     const fieldSrc = readFileSync(new URL('../../src/hooks/useDotField.ts', import.meta.url), 'utf8')
-    const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc, dotCanvasSrc, fieldSrc].every(s => !/^import\s+(?!type\b).*renderer\/canvasBands/m.test(s))
-    const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc)
+    // the strip chunk (bandDraw.ts: canvasBands and the static blit) is only ever imported lazily
+    const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc, dotCanvasSrc, fieldSrc, loaderSrc].every(s => !/^import\s+(?!type\b).*(renderer\/canvasBands|\/bandDraw)/m.test(s))
+    const lazyLoad = /import\(['"]\.\/bandDraw['"]\)/.test(loaderSrc) && /from '\.\.\/engine\/renderer\/canvasBands'/.test(bandDrawSrc)
       && /postTask\(\(\) => \{ if \(alive\) maybeLoadCanvasBands\(/.test(fieldSrc)
       && /postTask\(\(\) => \{ if \(alive\) maybeLoadCanvasBands\(/.test(dotCanvasSrc)
       && /frame\.steps === 0 && getPx/.test(firstSrc)
@@ -255,7 +258,7 @@ export async function canvasBandChecks(assert: Assert) {
     const directBuf = /onBufferRef\.current = paintStaticBuffer/.test(staticSrc) && /onBufferRef\?\.current/.test(fieldSrc)
     const paintGuardedAhead = /!enterSpec && pagePaintedRef\.current/.test(liveSrc) && /!gated && pagePaintedRef\.current/.test(staticSrc) && /id2 = requestAnimationFrame\(\(\) => \{ if \(on\) pagePaintedRef\.current = true \}\)/.test(dotCanvasSrc)
     const ok = /bandStaticDraw\(/.test(staticSrc) && /createBufferBandDrawer\(/.test(staticSrc) && /drawStaticBuffer\(/.test(staticSrc)
-      && /currentPx/.test(liveSrc) && /drawer\.bw === s\.bw && drawer\.bh === s\.bh && drawer\.scale === s\.scale/.test(drawSrc)
+      && /currentPx/.test(liveSrc) && /drawer\.bw === s\.bw && drawer\.bh === s\.bh && drawer\.scale === s\.scale/.test(bandDrawSrc)
       && noStaticImport && lazyLoad && earlyCanvas && directBuf && paintGuardedAhead
     assert('canvas bands: lazy chunk, early dense canvas mount, pre-toDots direct DotBuffer draw and post-paint ahead guard (#794)',
       ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} earlyCanvas=${earlyCanvas} directBuf=${directBuf} paintGuardedAhead=${paintGuardedAhead}`)
