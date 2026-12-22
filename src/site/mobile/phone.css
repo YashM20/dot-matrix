@@ -168,9 +168,12 @@
     white-space: nowrap
   }
 
-  /* five tabs (MAKE on): tighter tracking, so the words fit their narrower columns at the default size */
-  .tabbar:has(> :nth-child(5)) a,
-  .tabbar:has(> :nth-child(5)) button {
+  /* five tabs (MAKE on): tighter tracking, so the words fit their narrower columns at the default size. Counted from
+     the first tab (a quantity query), not with :has(> :nth-child(5)): that argument matches any element, so every node
+     the page added restyled every link and button on it (#794) */
+  .tabbar > a:first-child:nth-last-child(n+5),
+  .tabbar > a:first-child:nth-last-child(n+5) ~ a,
+  .tabbar > a:first-child:nth-last-child(n+5) ~ button {
     letter-spacing: var(--track-label)
   }
 

@@ -1,0 +1,2 @@
+visitor: Boards with many cards, like COMPONENTS and DESK, do less work on a phone while their cards appear.
+engineering: The phone tab bar counts its five tabs with a quantity query instead of `.tabbar:has(> :nth-child(5))`, whose any-node argument made every node the page added restyle every link and button on it, and each card's control overlay mounts on its own turn, near the screen first and the rest in idle time (`src/components/overlayQueue.ts`, `scripts/verify/has-args.ts`, `scripts/verify/overlay-queue.ts`, #794).
