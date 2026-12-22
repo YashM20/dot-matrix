@@ -3,7 +3,7 @@
  *  - a module two card views import joins `cards`; one only one view imports stays out;
  *  - a helper `BOARD_SHARE` boards import joins, one fewer boards' helper stays out, and a board's own module stays out;
  *  - first-load modules stay out, even when the views share them, and so does what the blog index loads;
- *  - the worker's group takes the board rule only;
+ *  - the worker's group takes the board rule, and the startup modules boards import (with their imports), never the entry;
  *  - a member that imports a board which imports members back fails the build.
  * The real build's result (files per page view) is pinned by scripts/site/requests.ts.
  * On its own: `pnpm exec tsx scripts/verify/chunking.ts`.
@@ -31,7 +31,9 @@ export function chunkingChecks(assert: Assert) {
   const [board, page, all, cat] = VIEWS
   const boards = Array.from({ length: BOARD_SHARE }, (_, i) => `src/widgets/boards/b${i}.ts`)
   const edges: Record<string, string[]> = {
-    'src/main.tsx': ['src/react.ts', MANIFEST],
+    'src/main.tsx': ['src/react.ts', MANIFEST, 'src/core.ts'],
+    'src/core.ts': ['src/core-dep.ts'],
+    'src/core-dep.ts': [],
     [board]: ['src/react.ts', 'src/card.ts', 'src/only-board.ts'],
     [page]: ['src/card.ts', 'src/posts.ts'],
     [all]: ['src/card.ts'],
@@ -44,7 +46,7 @@ export function chunkingChecks(assert: Assert) {
     'src/helper.ts': [],
     'src/rare.ts': [],
   }
-  boards.forEach((b, i) => { edges[b] = ['src/helper.ts', ...(i ? [] : ['src/rare.ts'])] })
+  boards.forEach((b, i) => { edges[b] = ['src/helper.ts', ...(i ? [] : ['src/rare.ts', 'src/core.ts'])] })
   const g = graph(edges, boards, ['src/main.tsx', 'blog.html'])
   const cards = grouping(g, { name: 'cards', views: true })
   const kit = grouping(g, { name: 'kit', views: false })
@@ -54,7 +56,9 @@ export function chunkingChecks(assert: Assert) {
   assert('chunking: first-load modules stay out, even when the views share them', at(cards, 'src/react.ts') === null && at(cards, MANIFEST) === null)
   assert("chunking: what the blog index loads stays out (a post list doesn't fetch the card runtime)", at(cards, 'src/posts.ts') === null)
   assert(`chunking: a helper ${BOARD_SHARE} boards import joins, one board's helper and a board's own module stay out`, at(cards, 'src/helper.ts') === 'cards' && at(cards, 'src/rare.ts') === null && at(cards, boards[0]) === null)
-  assert("chunking: the worker's group takes the board rule only", at(kit, 'src/helper.ts') === 'kit' && at(kit, 'src/card.ts') === null)
+  assert("chunking: the worker's group takes the board rule, not the views'", at(kit, 'src/helper.ts') === 'kit' && at(kit, 'src/card.ts') === null)
+  assert("chunking: the worker's group takes the startup modules a board imports, with their imports, and never the entry", at(kit, 'src/core.ts') === 'kit' && at(kit, 'src/core-dep.ts') === 'kit' && at(kit, 'src/react.ts') === null && at(kit, 'src/main.tsx') === null)
+  assert('chunking: the page groups leave those startup modules to the bundler', at(cards, 'src/core.ts') === null)
   // a member importing a board that imports members back: the two chunks would import each other
   const loop = graph({ ...edges, 'src/card.ts': ['src/react.ts', 'src/card-dep.ts', boards[1]] }, boards, ['src/main.tsx'])
   let threw = ''

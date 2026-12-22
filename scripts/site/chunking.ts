@@ -6,11 +6,13 @@
  *  - `boot` (the page's first load): see `bootOf`;
  *  - `cards` (the page): the lazy modules two or more card views load (the board view, the card page, ALL, a category),
  *    and the board helpers `BOARD_SHARE` or more boards import. Every view that draws a card loads it.
- *  - `kit` (the sample worker): the board helpers `BOARD_SHARE` or more boards import. The worker fetched each as its own file.
+ *  - `kit` (the sample worker): the board helpers `BOARD_SHARE` or more boards import, and the worker's own startup
+ *    modules that boards import too (with a group in the build, the bundler no longer folds those into the worker's
+ *    entry: four more files). The worker fetched each helper as its own file.
  * A view or board that uses part of a group loads all of it, a few kB more than it runs, in one file instead of ten.
  * Nothing is copied: each module still lives in one chunk.
  *
- * Left out of `cards` and `kit`: first-load modules (`initial`: a group that pulled them in stopped the bundler merging
+ * Left out of `cards` (and of `kit`, but for the startup modules above): first-load modules (`initial`: a group that pulled them in stopped the bundler merging
  * the shared first-load chunks, scripts/site/input-layer.ts; `boot` merges those itself), a board's own module (its loader names its
  * chunk), and what the blog index loads (a post list shouldn't fetch the card runtime). `includeDependenciesRecursively:
  * false` keeps a module's first-load imports where the bundler puts them; the groups are closed under their other
@@ -77,6 +79,8 @@ const idOf = (graph: ModuleGraph, path: string, cwd = process.cwd()) => {
  * about. `views` adds the card-view rule (the page build); the worker build has the board rule only.
  */
 export function grouping(graph: ModuleGraph, o: { name: string; views: boolean; cwd?: string }) {
+  // the worker: its startup modules that boards import, beside the board rule (see the header)
+  const startup = o.views ? () => false : startupShared(graph)
   const initial = initialOf(graph), id = (p: string) => idOf(graph, p, o.cwd)
   const manifest = id(MANIFEST)
   const boards = manifest ? graph.getModuleInfo(manifest)!.dynamicallyImportedIds : []
@@ -85,13 +89,22 @@ export function grouping(graph: ModuleGraph, o: { name: string; views: boolean; 
   const boardSet = new Set(boards)
   const byBoards = shares(graph, boards, stop)
   const byViews = o.views ? shares(graph, VIEWS.map(id).filter((x): x is string => !!x), stop) : new Map<string, number>()
-  const member = (m: string) => !stop(m) && !boardSet.has(m) && ((byViews.get(m) ?? 0) >= 2 || (byBoards.get(m) ?? 0) >= BOARD_SHARE)
+  const member = (m: string) => startup(m) || (!stop(m) && !boardSet.has(m) && ((byViews.get(m) ?? 0) >= 2 || (byBoards.get(m) ?? 0) >= BOARD_SHARE))
   // The one way out of the group and back in is a board's module (first-load and the blog's modules import nothing
   // lazy, and a member's other imports are members): a member that imports a board which imports members would make
   // the two chunks import each other, and the board could run before the helpers it calls. Fail the build instead.
   const loops = boards.filter(b => graph.getModuleInfo(b)!.importers.some(member) && [...closure(graph, b, stop)].some(m => m !== b && member(m)))
   if (loops.length) throw new Error(`chunking: the ${o.name} group imports boards that import it back (${loops.map(b => b.replace(/^.*[\\/]src[\\/]/, 'src/')).join(', ')}): raise their helpers' BOARD_SHARE or keep the board out of the view`)
   return (m: string): string | null => (member(m) ? o.name : null)
+}
+
+/** First-load modules some board reaches: they and their imports, never an entry. Downward closed, so the group that
+ * holds them never imports the entry's chunk back. */
+function startupShared(graph: ModuleGraph, cwd = process.cwd()) {
+  const initial = initialOf(graph), manifest = idOf(graph, MANIFEST, cwd)
+  const boards = manifest ? graph.getModuleInfo(manifest)!.dynamicallyImportedIds : []
+  const reached = new Set(boards.flatMap(b => [...closure(graph, b, () => false)]))
+  return (m: string) => initial(m) && reached.has(m) && !graph.getModuleInfo(m)?.isEntry
 }
 
 /** The site's page, and the pages that share first-load code with it (repo paths of the HTML entries). */
