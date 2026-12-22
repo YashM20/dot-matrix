@@ -9,18 +9,32 @@
  *   grid the build didn't), no squares channels or joints (the format has no room for them), no GPU passes;
  * - the frame is the same under two wall clocks, two `Math.random` streams, both themes (dark, PAPER) and on a second
  *   call: a clock card, a card that rolls dice or one whose first call moves its own state gets none.
- * The page still checks the grid, style and data it samples for against the frame's key before drawing it.
+ * The frame is sampled in the look the card page draws its card in (`cardPageLook`). The page still checks the grid,
+ * style and data it samples for against the frame's key before drawing it, so a look that drifts costs the speed-up,
+ * never the pixels.
  */
 import { sampleLayersInto } from '../../src/engine/sampler/gridSampler'
 import { hasGPULayers } from '../../src/engine/renderer/webgl/tag'
 import { dot480 } from '../../src/engine/theme/tokens'
 import { createDotBuffer, type DotBuffer } from '../../src/engine/buffer/dotBuffer'
-import type { ThemeTokens } from '../../src/engine/types'
+import type { DotStyle, GridConfig, ThemeTokens } from '../../src/engine/types'
 import { PAPER } from '../../src/site/theme/dots'
 import { flag } from '../../src/site/flags'
 import { BUILT_FRAME_ID, encodeFrame, frameKey } from '../../src/site/builtFrame'
 import { withChrome } from '../../src/widgets/chrome'
 import type { WidgetPreset } from '../../src/widgets/types'
+
+/** The card page's density, in card pitches (src/components/widget/WidgetPage.tsx: `density = pitch × 2`). */
+export const PAGE_DENSITY = 2
+
+/**
+ * The grid and style a card page samples its card on: twice the card's pitch, its dot sizes scaled to match, as
+ * DotWidget's `cardLook` does for a `density`.
+ */
+export function cardPageLook(p: WidgetPreset): { grid: GridConfig; style: DotStyle } {
+  const native = p.grid.pitch ?? dot480.gridPx, pitch = native * PAGE_DENSITY, k = pitch / native
+  return { grid: { ...p.grid, pitch }, style: { ...p.style, sizeMin: p.style.sizeMin * k, sizeMax: p.style.sizeMax * k } }
+}
 
 /** Two wall clocks a card could tell apart: a winter morning and a summer night. */
 const CLOCKS = [new Date(2026, 0, 1, 9, 41).getTime(), new Date(2026, 6, 15, 21, 17, 33).getTime()]
@@ -52,10 +66,10 @@ export function builtFrame(p: WidgetPreset): { buf: DotBuffer; key: string } | s
   if (!p.animated) return 'not live'
   if (p.media) return 'live media'
   if (p.narrow) return 'narrow form'
-  const data = { ...(p.defaults ?? {}) }
+  const data = { ...(p.defaults ?? {}) }, { grid, style } = cardPageLook(p)
   const sample = (clock: number, seed: number, theme: ThemeTokens) => pinned(clock, seed, () => {
-    const layers = withChrome(p)({ t: 0, frame: 0, data: { ...data }, grid: p.grid })
-    return { gpu: hasGPULayers(layers), buf: sampleLayersInto(layers, p.grid, p.style, theme, createDotBuffer(p.grid.cols * p.grid.rows)) }
+    const layers = withChrome(p)({ t: 0, frame: 0, data: { ...data }, grid })
+    return { gpu: hasGPULayers(layers), buf: sampleLayersInto(layers, grid, style, theme, createDotBuffer(grid.cols * grid.rows)) }
   })
   let a, b, c
   try { a = sample(CLOCKS[0], 1, dot480); b = sample(CLOCKS[1], 2, PAPER); c = sample(CLOCKS[0], 1, dot480) } catch { return 'threw' }
@@ -63,7 +77,7 @@ export function builtFrame(p: WidgetPreset): { buf: DotBuffer; key: string } | s
   if (a.buf.ext || a.buf.joints) return 'squares channels'
   if (!a.buf.n) return 'blank'
   if (!same(a.buf, b.buf) || !same(a.buf, c.buf)) return 'not the same every time'
-  return { buf: a.buf, key: frameKey(p.grid, p.grid.pitch ?? dot480.gridPx, p.style, data) }
+  return { buf: a.buf, key: frameKey(grid, grid.pitch!, style, data) }
 }
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
