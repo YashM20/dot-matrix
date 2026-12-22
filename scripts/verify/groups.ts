@@ -364,4 +364,6 @@ export const groups: Group[] = [
   { name: 'enter-timer', run: async a => (await import('./enter-timer')).enterTimerChecks(a) },
   // strip-banded Canvas first draws (#794): static dense stills and live heavy first frames rasterized per strip on OffscreenCanvas
   { name: 'canvas-bands', ms: 4000, run: async a => (await import('./canvas-bands')).canvasBandChecks(a) },
+  // a main-thread card's entrance (#794): reveal frames mask a copy, so each samples only its dirty cells (/desk/'s printer)
+  { name: 'live-reveal', ms: 1500, run: async a => (await import('./live-reveal')).liveRevealChecks(a) },
 ]

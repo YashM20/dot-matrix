@@ -3,12 +3,10 @@
  * worker, through WebGL2 for GPU layers, with a heavy card's first frame in bands (./firstFrame.ts).
  */
 import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
-import { isStable } from '../engine/sampler/repeat'
-import { acquireDotBuffer, releaseDotBuffer } from '../engine/buffer/dotBuffer'
+import { sampleLayers } from '../engine/sampler/gridSampler'
 import { remoteSampler } from '../workers/client'
 import { quantizeTime, sharedClock } from '../engine/clock'
-import { duration as motionDuration, ease, maskByName, revealBuffer, type DataSprings } from '../engine/motion'
+import { duration as motionDuration, ease, maskByName, type DataSprings } from '../engine/motion'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
 import type { DotInstance, DotStyle, GridConfig, Layer, ThemeTokens } from '../engine'
 import type { WidgetContext } from '../widgets/types'
@@ -19,6 +17,7 @@ import { fillBand, type Surface } from './canvasDraw'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
 import { bandFirstFrame, bandSteps, estimateDots, runBands, type BandFrame } from './firstFrame'
 import type { dotGL } from './glLoader'
+import { liveCpu } from './liveCpu'
 import { gpuCache } from './renderMode'
 import { INPUT_CUT_MS, type Transient } from './transients'
 import type { useCanvasDraw } from './useCanvasDraw'
@@ -110,7 +109,8 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
     // P5-B: a registered preset card is sampled in the worker (main thread only draws). On this thread instead
     // while a transient runs, while a control is engaged (input answers without a worker round trip), for a light
     // card's first frame and when no worker is available — into a reused DotBuffer unless a transient needs DotInstance[]
-    let local = acquireDotBuffer(cols * rows), prev = acquireDotBuffer(cols * rows), hasPrev = false, lastStable: Layer[] | null = null
+    // (./liveCpu.ts: the last whole frame, kept for a dirty sample, also through the entrance's reveal)
+    const kept = liveCpu(cols * rows)
     let engagedAt = -Infinity
     const replies = createReplyGuard()
     // a card page's held key (`WidgetPreset.keys`) engages the card too: a game the worker draws idle sees the press here (#781)
@@ -121,7 +121,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       if (gpu && !renderer && gpuCache.get(layers) === undefined) { gpuCache.set(layers, true); liveCanvasRef.current = null; onGPU(layers); bitmap?.close(); return }
       if (!gpu && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
       const kind = transientRef.current?.kind
-      if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } hasPrev = false; lastStable = null; drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close()
+      if ((!kind || kind === 'enter') && (camWorker || !liveLocal()) && replies.accept(seq)) { if (text) { drewText = true; onDraw?.(text) } kept.drop(); drawBuffer(canvas, buf, frameData, bitmap) } else bitmap?.close()
     }, (_rt, seq, text, gpu) => {
       if (gpu && !renderer && gpuCache.get(layers) === undefined) { gpuCache.set(layers, true); liveCanvasRef.current = null; onGPU(layers); return }
       if (!gpu && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
@@ -162,7 +162,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       // an entering animated card's frame 0 (p === 0) draws zero dots and hands all later frames to the worker: skip the
       // main-thread `layers()` call here (e.g. cinema scenes building on mount) and let the worker report text and GPU tags (#794)
       if (sync && p === 0 && !useGL && remote && !remote.failed && !liveLocal()) {
-        hasPrev = false; lastStable = null; remote.invalidate(); local.n = 0; drawBuffer(canvas, local, frameData)
+        remote.invalidate(); drawBuffer(canvas, kept.blank(), frameData)
         return
       }
       const all = layers({ t, frame, data: d, grid: g, ...input.ixRef.current, ...rm })
@@ -184,29 +184,27 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       }
       remote?.invalidate()
       if (useGL) {
-        hasPrev = false; lastStable = null
+        kept.drop()
         const { cpu, passes } = gl!.splitGPULayers(all, g, ls, gridPitch ?? theme.gridPx)
         // its programs are still compiling: keep what the canvas shows and try on the next frame, never wait here (#794)
         if (gl!.gpuCompiling(passes)) return
         draw(canvas, applyTransient(sampleLayers(cpu, g, ls, theme), t), frameData, passes, () => gl!.gpuSlow() ? null : applyTransient(sampleLayers(all, g, ls, theme), t))
         gpuNext = gl!.nextFrameAt(start, performance.now() - start)
       } else if (p === 0) {
-        hasPrev = false; lastStable = null; local.n = 0; drawBuffer(canvas, local, frameData)
+        drawBuffer(canvas, kept.blank(), frameData)
       } else if (tr && !entering) {
-        hasPrev = false; lastStable = null
+        kept.drop()
         draw(canvas, applyTransient(sampleLayers(all, g, ls, theme), t), frameData)
       } else {
-        const from = p < 0 && hasPrev ? prev : undefined
-        // identical stable frame already on this canvas: skip buffer copy, diff and draw (#794)
-        if (from && lastStable === all && isStable(all) && canvas.width === bw && canvas.height === bh) {
+        // the entrance masks a copy, so each reveal frame samples only what changed (#794); null: the identical stable
+        // frame is already on this canvas, so no copy, diff or draw
+        const f = kept.frame(all, g, ls, theme, p, { cols, rows, pitch, mask: maskByName(enterSpec?.mask), edge: .06 }, canvas.width === bw && canvas.height === bh)
+        if (!f) {
           input.drawn(frameData)
           replies.drewLocal()
           return
         }
-        const next = sampleLayersInto(all, g, ls, theme, local, from)
-        if (p > 0 && p < 1) revealBuffer(next, { cols, rows, pitch, p, mask: maskByName(enterSpec?.mask), edge: .06 })
-        drawBuffer(canvas, next, frameData, undefined, from)
-        if (p < 0) { const swap = prev; prev = local; local = swap; hasPrev = true; lastStable = isStable(all) ? all : null } else { hasPrev = false; lastStable = null }
+        drawBuffer(canvas, f.buf, frameData, undefined, f.from)
       }
       replies.drewLocal()
     }
@@ -235,6 +233,6 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       sub.onFrame(t, frame, true)
     }
     const off = sharedClock().subscribe(sub), unbind = bindLive(sub)
-    return () => { off(); unbind(); remote?.dispose(); releaseDotBuffer(local); releaseDotBuffer(prev) }
+    return () => { off(); unbind(); remote?.dispose(); kept.dispose() }
   }, [live, ready, mode, webgl, gl, layers, cols, rows, gridPitch, shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve, theme, dataKey, springKey, fps, motion, play, width, height, scale, boardOrder]) // eslint-disable-line react-hooks/exhaustive-deps
 }
