@@ -371,4 +371,7 @@ export const groups: Group[] = [
   { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
   // the card page's desktop frame: the shell and footer resolve the same before and after the card chunk's CSS, so the footer never jumps (#794)
   { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
+  // /desk/'s chunk on the main thread: the calculator, label maker and typewriter (drawn in the worker until pressed)
+  // build their layers on their first frame, not at import (#794)
+  { name: 'desk-import', run: async a => (await import('./desk-import')).deskImportChecks(a) },
 ]
