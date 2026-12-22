@@ -198,6 +198,12 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const [bootRace, setBootRace] = useState(false)
   const [settled, setSettled] = useState<SettledFrame | null>(null)
   const onBufferRef = useRef<NonNullable<DotFieldOptions['onBufferRef']>['current']>(undefined)
+  const pagePaintedRef = useRef(false)
+  useEffect(() => {
+    let on = true
+    const id = requestAnimationFrame(() => { if (on) pagePaintedRef.current = true })
+    return () => { on = false; cancelAnimationFrame(id) }
+  }, [])
   if ((live || (transient && transient !== 'enter')) && settled) setSettled(null)
   if ((live || transient !== 'enter') && bootRace) setBootRace(false)
   const workerEnter = usesWorkerEnter({ ready, live, transient, webgl: forcedGL || gpuWanted, svg: renderer === 'svg', workerPreset: !!(layers && workerPresetId(layers)), workerOk: ready && workerAvailable(), workerActive: ready && workerRunning(), dense: denseEnter, failed: enterFailed })
@@ -212,6 +218,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     onDense: canStartWorker ? found => { if (warmWorker(found)) { setDenseEnter(true); if (!workerReady()) setBootRace(true) } } : undefined,
     onCanvas: !renderer ? found => setDenseCanvas({ layers: found }) : undefined,
     onBufferRef, onBufferSettled: setSettled,
+    sampleAhead: !gated ? { canvas: canvasRef, painted: pagePaintedRef } : undefined,
   })
   const [held, setHeld] = useState<{ src: typeof layers; dots: DotInstance[] }>({ src: layers, dots })
   if (prepare && ready && !live && dotsReady && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
@@ -255,7 +262,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const applyTransient = (frame: DotInstance[], t: number): DotInstance[] => stepTransient(frame, t, { ref: transientRef, setTransient, layers, data: raw, grid, pitch, style, theme, ix: input.ixRef, enter: enterSpec, springs: springsRef, gpuFade, stillT: animated ? 0 : tick, change })
 
   // a static card's transient and its still (./useStaticFrames.ts)
-  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, gated, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface: drawSurface, bandRef, inputAt: input.inputAt, draw, drawBuffer, onBufferRef })
+  useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, gated, pagePaintedRef, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef: gpuFade, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled: setSettled, onWorkerReply: () => setBootRace(false), onEnterFail: () => setEnterFailed(true), onGPU: found => setGpuFound({ layers: found }), onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface: drawSurface, bandRef, inputAt: input.inputAt, draw, drawBuffer, onBufferRef })
   // the first frame is on screen (or handed to the sample worker): the next grid card may go
   useEffect(() => {
     if (!ready || (!live && !workerEnter && !dotsReady)) return
@@ -264,7 +271,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   }, [ready, live, workerEnter, dotsReady, settled, fieldKey, onDraw])
 
   // live frames straight from the master clock (./useLiveFrames.ts)
-  useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef: gpuFade, applyTransient, surface: drawSurface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU: found => setGpuFound({ layers: found }) })
+  useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, pagePaintedRef, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef: gpuFade, applyTransient, surface: drawSurface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU: found => setGpuFound({ layers: found }) })
 
   // C7 display skins: post-raster stage around the surface (src/components/skins/); OLED = no-op wrapper
   const surface = <DisplaySurface mode={mode} dots={view} running={live || !!transient} fps={transient ? 30 : fps ?? (motion || play ? 12 : 30)} cols={grid.cols} rows={grid.rows} width={width} height={height} accent={theme.dotActive}>{mode === 'canvas'

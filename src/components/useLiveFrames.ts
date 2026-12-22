@@ -2,7 +2,7 @@
  * DotCanvas's live frames: a card that runs on the master clock draws each frame itself, sampled here or in the sample
  * worker, through WebGL2 for GPU layers, with a heavy card's first frame in bands (./firstFrame.ts).
  */
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sampleLayers, sampleLayersInto } from '../engine/sampler/gridSampler'
 import { isStable } from '../engine/sampler/repeat'
 import { acquireDotBuffer, releaseDotBuffer } from '../engine/buffer/dotBuffer'
@@ -39,6 +39,7 @@ export interface LiveFrameProps extends Pick<DotCanvasProps, 'fps' | 'boardOrder
   style: DotStyle
   theme: ThemeTokens
   enterSpec: DotCanvasProps['enter']
+  pagePaintedRef: RefObject<boolean>
   input: ControlInput
   /** The card's data (`JSON.stringify`) and its spring keys (comma-joined). */
   dataKey: string
@@ -73,7 +74,7 @@ export interface LiveFrameProps extends Pick<DotCanvasProps, 'fps' | 'boardOrder
   onGPU: (layers: (ctx: WidgetContext) => Layer[]) => void
 }
 
-export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef, applyTransient, surface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU }: LiveFrameProps) {
+export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boardOrder, renderer, enterSpec, pagePaintedRef, localState, playing, onDraw, input, dataKey, springKey, live, ready, mode, webgl, gl, motion, play, setPlayRun, width, height, scale, bw, bh, pitch, transientRef, setTransient, springsRef, gpuFadeRef, applyTransient, surface, draw, drawBuffer, stopBand, bandRef, paintedRef, onGPU }: LiveFrameProps) {
   // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
   // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
   // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
@@ -90,12 +91,6 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
   const { cols, rows, pitch: gridPitch } = grid
   const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve } = style
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null)
-  const pagePaintedRef = useRef(false)
-  useEffect(() => {
-    let on = true
-    const id = requestAnimationFrame(() => { if (on) pagePaintedRef.current = true })
-    return () => { on = false; cancelAnimationFrame(id) }
-  }, [])
   const currentPx = useEffectEvent(() => ({ bw, bh, scale }))
   // a layout effect, so a static card that just became engaged (SVG → canvas) never shows a blank canvas.
   // The deps list every value its frames read that can change while the card stays live (`bw`, `bh` and `pitch` through

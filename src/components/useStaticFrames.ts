@@ -15,7 +15,7 @@ import type { BandDrawer } from '../engine/renderer/canvasBands'
 import { canvasBands, loadCanvasBands, staticBufferOf, willBand, type BandsModule } from './bandsLoader'
 import { splitChunk } from '../site/split'
 import { gpuCache } from './renderMode'
-import { runStrips } from './firstFrame'
+import { runSteps } from './firstFrame'
 import { blitBand, drawStaticBuffer, type Surface } from './canvasDraw'
 import { PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, bandStaticDraw, keepStaticCanvas, skipsEntrance } from './staticFrame'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
@@ -60,6 +60,7 @@ export interface StaticFrameProps {
   renderer: RenderMode | undefined
   enterSpec: DotCanvasProps['enter']
   gated: boolean
+  pagePaintedRef: RefObject<boolean>
   ready: boolean
   dotsReady: boolean
   workerEnter: boolean
@@ -101,7 +102,7 @@ export interface StaticFrameProps {
   onBufferRef: NonNullable<DotFieldOptions['onBufferRef']>
 }
 
-export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, gated, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled, onWorkerReply, onEnterFail, onGPU, onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface, bandRef, inputAt, draw, drawBuffer, onBufferRef }: StaticFrameProps) {
+export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, theme, animated, tick, boardOrder, renderer, enterSpec, gated, pagePaintedRef, ready, dotsReady, workerEnter, live, motion, onScreen, mode, webgl, gl, gpuCard, gpuFadeRef, width, height, scale, bw, bh, dots, view, held, ix, fieldKey, settled, onSettled, onWorkerReply, onEnterFail, onGPU, onDraw, transient, transientRef, setTransient, shownRef, applyTransient, surface, bandRef, inputAt, draw, drawBuffer, onBufferRef }: StaticFrameProps) {
   // not compiled, on purpose: the body is effects with hand-kept deps, so the compiler's memo slots would buy little and
   // cost first-load bytes (DotCanvas is first-load; compiling this and its two siblings put it over the 150 kB budget).
   // DotCanvas itself compiles. scripts/verify/compiler.ts keeps both sides as they are
@@ -211,12 +212,6 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     return () => { finishingRef.current = null; workerRepliedRef.current = false; off(); remote?.dispose() }
   }, [ready, mainReady, workerEnter, transient, live, mode, width, height, scale, onScreen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pagePaintedRef = useRef(false)
-  useEffect(() => {
-    let on = true
-    const id = requestAnimationFrame(() => { if (on) pagePaintedRef.current = true })
-    return () => { on = false; cancelAnimationFrame(id) }
-  }, [])
   const staticAhead = () => !gated && pagePaintedRef.current
 
   const staticBandDone = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, dotsCount: number, drawn: Record<string, number>, buf?: DotBuffer, frame?: DotInstance[], after?: (c: HTMLCanvasElement, sbw: number, sbh: number) => void) => {
@@ -226,6 +221,14 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     if (after) { onDraw?.(); after(canvas, surface.bw, surface.bh) }
   })
 
+  const startBand = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, dotsCount: number, buf?: DotBuffer, frame?: DotInstance[], after?: (c: HTMLCanvasElement, sbw: number, sbh: number) => void) => {
+    surface.stopBand()
+    const stop = runSteps(() => drawer.step(), () => staticBandDone(canvas, drawer, dotsCount, raw, buf, frame, after), staticAhead, 0)
+    const job = { canvas, cancel: () => { stop(); drawer.dispose() } }
+    bandRef.current = job
+    return () => { if (bandRef.current === job) surface.stopBand(); else job.cancel() }
+  })
+
   // Direct-from-DotBuffer first draw for dense static cards (#794): paints right after sampleLayersSteps finishes,
   // before toDots(buf) and the React re-render, using the <canvas> mounted early via onCanvas.
   const paintStaticBuffer = useEffectEvent((buf: DotBuffer, _key: string, done: (c: HTMLCanvasElement, sbw: number, sbh: number) => void): (() => void) | null => {
@@ -233,27 +236,14 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     const canvas = canvasRef.current
     if (!canvas || bw < 1 || bh < 2) return null
     const direct = !!(ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) || performance.now() - Math.max(inputAt.current, heldKeyTime()) < INPUT_CUT_MS
-    if (!bandStaticDraw({ webgl, direct, slow: willBand(buf.n), dots: buf.n })) {
-      drawStaticBuffer(surface, canvas, buf, buf.n, raw)
-      onDraw?.()
-      done(canvas, bw, bh)
-      return () => {}
-    }
+    const paintNow = () => { drawStaticBuffer(surface, canvas, buf, buf.n, raw); onDraw?.(); done(canvas, surface.bw, surface.bh) }
+    if (!bandStaticDraw({ webgl, direct, slow: willBand(buf.n), dots: buf.n })) { paintNow(); return () => {} }
     let alive = true, stop: (() => void) | null = null
     const start = (bands: BandsModule | null) => {
       if (!alive || canvasRef.current !== canvas) return
       const drawer = bands?.createBufferBandDrawer(buf, surface.bw, surface.bh, surface.scale) ?? null
-      if (!drawer) {
-        drawStaticBuffer(surface, canvas, buf, buf.n, raw)
-        onDraw?.()
-        done(canvas, surface.bw, surface.bh)
-        return
-      }
-      surface.stopBand()
-      const cancelStrips = runStrips(drawer, () => staticBandDone(canvas, drawer, buf.n, raw, buf, undefined, done), staticAhead)
-      const job = { canvas, cancel: () => { alive = false; cancelStrips() } }
-      bandRef.current = job
-      stop = () => { if (bandRef.current === job) surface.stopBand(); else job.cancel() }
+      if (!drawer) { paintNow(); return }
+      stop = startBand(canvas, drawer, buf.n, buf, undefined, done)
     }
     const loaded = canvasBands()
     if (loaded) start(loaded)
@@ -282,13 +272,7 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     if (bandStaticDraw({ webgl, direct, slow: willBand(dots.length), dots: dots.length })) {
       const bands = canvasBands()
       const drawer = bands ? (buf ? bands.createBufferBandDrawer(buf, bw, bh, scale) : bands.createDotsBandDrawer(dots, bw, bh, scale)) : null
-      if (drawer) {
-        surface.stopBand()
-        const stop = runStrips(drawer, () => staticBandDone(canvas, drawer, dots.length, raw, buf, dots), staticAhead)
-        const job = { canvas, cancel: stop }
-        bandRef.current = job
-        return () => { if (bandRef.current === job) surface.stopBand(); else job.cancel() }
-      }
+      if (drawer) return startBand(canvas, drawer, dots.length, buf, dots)
     }
     if (!webgl && buf) drawStaticBuffer(surface, canvas, buf, dots.length, raw)
     else draw(canvas, dots)

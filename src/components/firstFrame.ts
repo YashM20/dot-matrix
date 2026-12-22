@@ -97,12 +97,14 @@ export interface BandFrame {
  * (when `getPx` is given and `OffscreenCanvas` is available, splitting both path building and Skia's fill flush) or
  * slices of `renderBufferSteps` (`step()` is true while steps remain).
  */
-export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame; wait?: () => Promise<BandsModule | null> | null } {
+export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame; takeWait?: () => Promise<BandsModule | null> | null } {
   const pending = getPx ? maybeLoadCanvasBands(grid.cols * grid.rows) : null
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
-  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, waiting: Promise<BandsModule | null> | null = null
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, drawReady = false
+  let waiting: Promise<BandsModule | null> | null = null
   const startDraw = (bands: BandsModule | null) => {
+    drawReady = true
     const px = bands ? getPx?.() : undefined
     if (px && bands) {
       drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
@@ -129,47 +131,40 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
       startDraw(null)
       return true
     }
-    if (waiting) {
+    if (!drawReady) {
       waiting = null
       startDraw(canvasBands())
       return true
     }
     return drawer ? drawer.step() : trace!.trace(TRACE_DOTS)
   }
-  return { step, frame, wait: () => waiting }
+  return { step, frame, takeWait: () => { const w = waiting; waiting = null; return w } }
 }
 
 /**
- * Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel.
- * `ahead`: when true (or returns true, e.g. on a solo card page after its first paint), uses `postAhead` so strips run
- * back to back without delaying the page's first paint or pending input.
+ * Run `step()` over macrotasks (~`ms` per task; `ms = 0` runs one step per task), calling `done()` when `step()`
+ * returns false. `ahead`: when true (or returns true), uses `postAhead` after the page's first paint so strips run
+ * back to back without delaying page paint or pending input.
  */
-export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void, ahead: boolean | (() => boolean) = false): () => void {
+export function runSteps(step: () => boolean, done: () => void, ahead: boolean | (() => boolean) = false, ms = BAND_MS, takeWait?: () => Promise<unknown> | null): () => void {
   let on = true
   const post = (fn: () => void) => ((typeof ahead === 'function' ? ahead() : ahead) ? postAhead : postTask)(fn)
   const tick = () => {
     if (!on) return
-    const end = performance.now() + BAND_MS
+    const end = ms > 0 ? performance.now() + ms : 0
     while (true) {
-      const wait = steps.wait?.()
+      const wait = takeWait?.()
       if (wait) { void wait.then(() => { if (on) post(tick) }); return }
-      if (!steps.step()) { done(steps.frame); return }
+      if (!step()) { done(); return }
       if (performance.now() >= end) { post(tick); return }
     }
   }
   post(tick)
-  return () => { on = false; steps.frame.dispose?.() }
+  return () => { on = false }
 }
 
-/** Run one strip per macrotask on a `BandDrawer`, calling `done` in the final strip's task. */
-export function runStrips(drawer: BandDrawer, done: () => void, ahead: boolean | (() => boolean) = false): () => void {
-  let on = true
-  const post = (fn: () => void) => ((typeof ahead === 'function' ? ahead() : ahead) ? postAhead : postTask)(fn)
-  const tick = () => {
-    if (!on) return
-    if (drawer.step()) post(tick)
-    else done()
-  }
-  post(tick)
-  return () => { on = false; drawer.dispose() }
+/** Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel. */
+export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void, ahead: boolean | (() => boolean) = false): () => void {
+  const stop = runSteps(steps.step, () => done(steps.frame), ahead, BAND_MS, steps.takeWait)
+  return () => { stop(); steps.frame.dispose?.() }
 }

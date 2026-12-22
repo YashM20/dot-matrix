@@ -18,6 +18,7 @@ import type { DotInstance } from '../../src/engine/types'
 import type { PathSink } from '../../src/engine/renderer/canvasRenderer'
 import { createBufferBandDrawer, createDotsBandDrawer, MAX_STRIPS, stripBounds, stripCount, type BandFactories, type BlitCtx, type StripSurface } from '../../src/engine/renderer/canvasBands'
 import { BAND_DRAW_DOTS, BAND_DRAW_MS, isSlowDraw, MIN_SLOW_MS_PER_1K } from '../../src/components/bandsLoader'
+import { runSteps } from '../../src/components/firstFrame'
 import { bandStaticDraw } from '../../src/components/staticFrame'
 
 interface FakeBitmap { id: number; w: number; h: number; ty: number; fills: { alpha: number; color: string; ops: string }[]; closed: boolean }
@@ -230,6 +231,31 @@ export async function canvasBandChecks(assert: Assert) {
       && noStaticImport && lazyLoad && earlyCanvas && directBuf && paintGuardedAhead
     assert('canvas bands: lazy chunk, early dense canvas mount, pre-toDots direct DotBuffer draw and post-paint ahead guard (#794)',
       ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} earlyCanvas=${earlyCanvas} directBuf=${directBuf} paintGuardedAhead=${paintGuardedAhead}`)
+  }
+
+  // 6) Regression check for runSteps async chunk wait (takeWait must consume the promise once and finish without looping)
+  {
+    let stepCalls = 0, waitChecks = 0, finished = false
+    let pending: Promise<void> | null = null
+    let release!: () => void
+    const gate = new Promise<void>(r => { release = r })
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('runSteps hung on async wait')), 2000)
+      runSteps(
+        () => {
+          stepCalls++
+          if (stepCalls === 1) { pending = gate; return true }
+          return stepCalls < 3
+        },
+        () => { finished = true; clearTimeout(timer); resolve() },
+        false,
+        0,
+        () => { waitChecks++; const w = pending; pending = null; return w },
+      )
+      setTimeout(() => release(), 10)
+    })
+    assert('canvas bands: runSteps consumes pending chunk wait once and finishes cleanly (#794)',
+      finished && stepCalls === 3 && waitChecks >= 3, `finished=${finished} steps=${stepCalls} waits=${waitChecks}`)
   }
 }
 
