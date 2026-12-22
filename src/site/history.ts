@@ -58,6 +58,7 @@ export function push(to: string, origin?: Origin) {
   const next = origin ? { ...origin } : null
   if (entry().sheet) return replaceUrl(to, next)
   saveY()
+  dropRoom()
   pushUrl(to, next)
 }
 
@@ -107,7 +108,39 @@ function listen() {
 }
 
 const INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-let stopHold = () => {}, swapping = () => false, step: (() => boolean) | undefined
+let stopHold = () => {}, swapping = () => false, lay: (() => void) | undefined
+/** The scroll a hold put back before its swap (`restoreScroll`), while that hold lasts; -1 for none. */
+let laidY = -1
+
+/**
+ * Room for a scroll put back before the new view is there (#794): the root is at least `y` and a screen tall, so the
+ * scroll is not clamped by the page that is leaving or by the new one while its cards mount. `100vh` is never less than
+ * the window's height, and needs no read. A ResizeObserver on the body (it fires after layout, so its reads cost
+ * nothing) drops the room once the page's own content is tall enough, and keeps a held scroll in place; the room goes
+ * at the latest `MAX` ms on, or when another view or hold starts.
+ */
+let roomY = -1, roomTimer = 0, watch: ResizeObserver | undefined
+function makeRoom(y: number) {
+  roomY = y
+  document.documentElement.style.minHeight = `calc(${y}px + 100vh)`
+  window.clearTimeout(roomTimer)
+  roomTimer = window.setTimeout(dropRoom, MAX)
+  if (!watch && typeof ResizeObserver === 'function') {
+    watch = new ResizeObserver(es => laidOut(es[0].borderBoxSize?.[0]?.blockSize ?? es[0].contentRect.height))
+    watch.observe(document.body)
+  }
+}
+function dropRoom() {
+  window.clearTimeout(roomTimer)
+  if (roomY >= 0) document.documentElement.style.minHeight = ''
+  roomY = -1
+  if (laidY < 0) { watch?.disconnect(); watch = undefined }
+}
+/** After a layout (the body's height `h`): a held scroll that moved goes back, and room the page no longer needs goes. */
+function laidOut(h: number) {
+  if (laidY >= 0 && Math.abs(scrollY - laidY) > 1 && (roomY >= 0 || h - innerHeight >= laidY - 1)) scrollTo({ top: laidY, behavior: 'instant' })
+  if (roomY >= 0 && h - innerHeight >= roomY - 1) dropRoom()
+}
 /**
  * Scrolls to `y` and holds it while the view mounts: each frame, once the old view has left (`swapping`) and the page
  * is tall enough, until it has sat there for `SETTLE` ms or `MAX` ms pass, or the reader scrolls, taps or types. A
@@ -116,13 +149,16 @@ let stopHold = () => {}, swapping = () => false, step: (() => boolean) | undefin
  * A step reads nothing while the old view is leaving, and nothing at all for the top (#794): `scrollY` and the page's
  * height force a layout when the page has changed since the last frame, and `scrollTo` with both coordinates at 0
  * needs none (a top is never clamped). So a new entry (a card opened in the app, `toTop`) costs no layout per frame.
+ * A scroll put back before the swap (`restoreScroll`) reads nothing in its steps either: the room holds it, and the
+ * body's ResizeObserver (`laidOut`) puts it back after a layout that moved it.
  */
 const SETTLE = 1000, MAX = 4000
 function hold(y: number) {
   stopHold()
+  dropRoom()
   holding = true
   const t0 = performance.now()
-  let raf = 0, since = -1, stepped = false
+  let raf = 0, since = -1, stepped = false, laid = false
   const stop = () => {
     cancelAnimationFrame(raf)
     for (const t of INPUT) removeEventListener(t, input, true)
@@ -130,7 +166,9 @@ function hold(y: number) {
     // the page sat at `y` on the last step: no read needed
     lastY = since >= 0 ? y : scrollY
     stopHold = () => {}
-    step = undefined
+    lay = undefined
+    laidY = -1
+    if (roomY < 0) dropRoom()
   }
   // a touch while a view transition waits for its update belongs to the old view (`pauseHold`)
   const input = () => { if (paused) return; if (!stepped) go(); stop() }
@@ -139,6 +177,7 @@ function hold(y: number) {
     stepped = true
     if (swapping()) return false
     if (y === 0) { scrollTo({ left: 0, top: 0, behavior: 'instant' }); return true }
+    if (laid) return true
     const max = document.documentElement.scrollHeight - innerHeight
     if (max >= y - 1 && Math.abs(scrollY - y) > 1) scrollTo({ top: y, behavior: 'instant' })
     return Math.abs(scrollY - y) <= 1
@@ -152,7 +191,14 @@ function hold(y: number) {
   }
   for (const t of INPUT) addEventListener(t, input, { capture: true, passive: true })
   stopHold = stop
-  step = go
+  // before the swap (`restoreScroll`): room for `y`, then the scroll, on the page that is leaving
+  lay = () => {
+    if (y === 0 || swapping()) { go(); return }
+    makeRoom(y)
+    scrollTo({ top: y, behavior: 'instant' })
+    laid = stepped = true
+    laidY = y
+  }
   // from the next frame: by then the app has rendered the popped entry (and marked a view swap)
   raf = requestAnimationFrame(tick)
 }
@@ -167,12 +213,15 @@ export const pauseHold = (on: boolean) => { paused = on }
 
 /**
  * Back or Forward is putting an entry's scroll back: `restoreScroll` takes that step now instead of on the next frame,
- * and says whether a hold is on (true even while the page is still too short; the hold keeps trying). A view
- * transition calls it right after its update (./viewTransition.ts): the browser runs no frame while the update callback
- * waits, and the new view would otherwise be shown, and snapshotted, at the old page's scroll (#693). The card page on
- * a wide screen fits the window, so that scroll is 0.
+ * and says whether a hold is on. Call it right before the swap, while the page that is leaving is still laid out
+ * (./viewTransition.ts: first thing in a view transition's update, or before the swap to ALL): the root makes room for
+ * the scroll and the page scrolls there, so the new view is laid out once, by the browser, already at its scroll. The
+ * browser runs no frame while a transition's update waits, and the new view would otherwise be shown, and
+ * snapshotted, at the old page's scroll (#693). Taken after the swap, the step read the new page's height and forced
+ * its whole layout inside the update (36 ms on a phone at 4x CPU, 60 on a desktop, #794). The card page on a wide
+ * screen fits the window, so that scroll is 0.
  */
-export const restoreScroll = (): boolean => { if (!step) return false; step(); return true }
+export const restoreScroll = (): boolean => { if (!lay) return false; lay(); return true }
 
 /** A card page opened in the app starts at the top (#693), held there while it mounts, as a Back to a new entry would. */
 export const toTop = () => { if (keeping) hold(0) }

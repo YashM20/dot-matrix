@@ -9,7 +9,12 @@
  *  - the control that started the move (the tapped OPEN, the back pill) is blurred inside the update, before the swap,
  *    and not before the old snapshot (a focused element that React removes blurs mid-commit and forces a layout);
  *  - `useExitSwap`: the place behind a card's page swaps at once, so Back from a card shows its board, not ALL (the
- *    card's URL reads as ALL), inside the transition.
+ *    card's URL reads as ALL), inside the transition;
+ *  - Back to a board far down, or to ALL: the scroll goes back before the swap, on the leaving page, with room for it
+ *    (the root's min-height), and nothing reads the layout after the swap (the step read the new page's height, which
+ *    forced its whole layout inside the update). A page shorter than the scroll until its cards load stays at the
+ *    scroll; the room goes once the page is tall enough, at the latest after the hold's `MAX`, or with a new view;
+ *    Forward and Back again land the same way, and a scroll moved during the hold goes back after the next layout.
  */
 import { readFileSync } from 'node:fs'
 import { createElement, useState } from 'react'
@@ -47,16 +52,17 @@ export async function openSwapChecks(assert: Assert, b: FakeBrowser) {
   const app = readFileSync('src/App.tsx', 'utf8'), open = app.slice(app.indexOf('const openWidget'), app.indexOf('const openFromAll'))
   assert('open-swap: a card opened from ALL or a category blurs its OPEN before the commit', /blurLeaving\(\)[\s\S]*setWidget\(/.test(open), open.slice(0, 200))
 
-  const { push, pauseHold } = await import('../../src/site/history')
+  const { push, pauseHold, toTop } = await import('../../src/site/history')
   const { cardTransition } = await import('../../src/site/viewTransition')
   // count the reads that force a layout: the scroll, the window's height, the page's height
   let reads = 0
   const yGet = Object.getOwnPropertyDescriptor(globalThis, 'scrollY')!, hGet = Object.getOwnPropertyDescriptor(globalThis, 'innerHeight')!
   Object.defineProperty(globalThis, 'scrollY', { get: () => { reads++; return b.page.y }, configurable: true })
   Object.defineProperty(globalThis, 'innerHeight', { get: () => { reads++; return b.page.inner }, configurable: true })
-  const doc = document as unknown as Record<string, unknown>
-  const root = doc.documentElement
-  doc.documentElement = { dataset: {}, get scrollHeight() { reads++; return b.page.height } }
+  const sh = Object.getOwnPropertyDescriptor(b.root, 'scrollHeight')!
+  Object.defineProperty(b.root, 'scrollHeight', { get: () => { reads++; return sh.get!.call(b.root) }, configurable: true })
+  // the browser's layout step: what a ResizeObserver reads there costs no layout, so it is not counted
+  const layout = () => { const r = reads; b.layout(); reads = r }
   const scrolls: { left?: number; top: number }[] = [], scrollTo = g.scrollTo as (o: { top: number }) => void
   g.scrollTo = (o: { left?: number; top: number }) => { scrolls.push(o); scrollTo(o) }
   // a focused control in the view, and the cards the transition finds before and after its update
@@ -96,10 +102,70 @@ export async function openSwapChecks(assert: Assert, b: FakeBrowser) {
     cardTransition('pond-koi', () => order.push('update'), f => f(), true, true)
     assert('open-swap: a focused control outside the view keeps its focus', order.join(' ') === 'update', order.join(' '))
     pauseHold(false)
+    b.advance(1200)
+
+    // Back to a board far down: the card page (short, at the top), then the back pill. The board's update renders a
+    // page shorter than the scroll at first (its cards still loading), then the cards come in
+    b.reset('https://x/pond/')
+    b.page.height = 6000; b.scroll(1200); b.advance(200)
+    push('/widget/pond-murmur/', { from: 'pond', hops: 1 }); toTop()
+    b.page.height = 900; b.advance(1200)
+    const backTo = async (y: number, short: number) => {
+      history.back(); b.advance(0) // the popstate: a hold for the board's scroll
+      reads = 0
+      let swapped = -1
+      cardTransition('pond-murmur', () => { b.page.height = short; cards = [card()]; swapped = reads }, f => f())
+      b.advance(48)
+      await pending!()
+      return { y: b.page.y, before: swapped, after: reads - swapped, room: b.root.style.minHeight, want: y }
+    }
+    const back = await backTo(1200, 900)
+    assert('open-swap: Back to a board puts its scroll back before the swap, and reads no layout after it (#794)', back.y === 1200 && back.before === 0 && back.after === 0, JSON.stringify(back))
+    assert('open-swap: a board shorter than its scroll until its cards load still lands at the scroll (#794)', back.y === 1200 && back.room === 'calc(1200px + 100vh)', JSON.stringify(back))
+    b.advance(300)
+    assert('open-swap: the hold that put it back reads no layout while it lasts', reads === 0 && b.page.y === 1200, `${reads} reads, scrollY ${b.page.y}`)
+    b.page.y = 400 // something moved the page during the hold (no input): the next layout puts it back
+    layout()
+    assert('open-swap: a scroll moved during the hold goes back after the next layout', b.page.y === 1200, `scrollY ${b.page.y}`)
+    b.page.height = 6000; layout()
+    assert('open-swap: the room goes once the page is tall enough, and the scroll stays', b.root.style.minHeight === '' && b.page.y === 1200, `${b.root.style.minHeight || 'no room'}, scrollY ${b.page.y}`)
+    b.advance(1200)
+    assert('open-swap: the hold ends, and nothing is left watching', !b.observers.size, `${b.observers.size} observers`)
+
+    // Forward to the card, then Back again: the same scroll, on a board as short at first
+    history.forward(); b.advance(0)
+    cardTransition('pond-murmur', () => { b.page.height = 900; cards = [card()] }, f => f())
+    b.advance(48); await pending!(); b.advance(1200)
+    const fwd = b.page.y
+    const again = await backTo(1200, 900)
+    assert('open-swap: Forward then Back lands on the same scroll (#794)', fwd === 0 && again.y === 1200 && again.after === 0, `card at ${fwd}, then ${JSON.stringify(again)}`)
+    // a board that never gets that tall: the room goes after the hold's MAX, and the page settles where it can
+    b.advance(4200)
+    assert('open-swap: room the page never fills goes after the hold\'s MAX', b.root.style.minHeight === '' && b.page.y === 100 && !b.observers.size, `${b.root.style.minHeight || 'no room'}, scrollY ${b.page.y}`)
+    // a new view (a push) drops the room at once
+    b.page.height = 6000; b.advance(200)
+    await backTo(1200, 900)
+    push('/widget/pond-koi/', { from: 'pond', hops: 1 })
+    assert('open-swap: a new view drops the room at once', b.root.style.minHeight === '', b.root.style.minHeight)
+    b.advance(4200)
+
+    // Back to ALL (no transition) far down, ALL short while its rows mount: the scroll, then the swap, in the popstate
+    b.reset('https://x/')
+    b.page.height = 6000; b.scroll(2400); b.advance(200)
+    push('/widget/timer/', { from: 'all', hops: 1 }); toTop()
+    b.page.height = 900; b.advance(1200)
+    history.back(); b.advance(0)
+    reads = 0
+    let atSwap = -1
+    cardTransition('timer', () => { b.page.height = 1600; atSwap = reads }, f => f(), true, true)
+    const all = { y: b.page.y, before: atSwap, after: reads - atSwap }
+    b.advance(300)
+    assert('open-swap: Back to ALL puts its scroll back before the swap and reads no layout, then or while it holds (#794)', all.y === 2400 && all.before === 0 && all.after === 0 && reads === 0 && b.page.y === 2400, `${JSON.stringify(all)}, ${reads} reads, scrollY ${b.page.y}`)
+    b.page.height = 6000; layout(); b.advance(1200)
   } finally {
     Object.defineProperty(globalThis, 'scrollY', yGet)
     Object.defineProperty(globalThis, 'innerHeight', hGet)
-    doc.documentElement = root
+    Object.defineProperty(b.root, 'scrollHeight', sh)
     g.scrollTo = scrollTo
   }
 }

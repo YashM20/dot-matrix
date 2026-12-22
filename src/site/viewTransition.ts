@@ -17,8 +17,9 @@
  * mount.
  *
  * Between the transition's start and its update the old view is on screen for its snapshot, so the scroll hold takes no
- * step on it (./history.ts `pauseHold`, #794). The update blurs the control that started it (the tapped OPEN, the back
- * pill) before the swap (`blurLeaving`).
+ * step on it (./history.ts `pauseHold`, #794). The update puts Back's scroll back first, on the old page, then blurs the
+ * control that started it (the tapped OPEN, the back pill) before the swap (`blurLeaving`). Nothing after the swap
+ * reads the layout: the browser lays the new view out once, for its snapshot.
  */
 import { reducedMotion } from './motion'
 import { pauseHold, restoreScroll } from './history'
@@ -43,7 +44,8 @@ export function blurLeaving(): void {
 export function cardTransition(slug: string, update: () => void, flush: (fn: () => void) => void, scroll?: boolean, now?: boolean): void {
   const doc = document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void> } }
   if (!doc.startViewTransition || doc.hidden || reducedMotion()) { blurLeaving(); return update() }
-  if (now) { blurLeaving(); flush(update); restoreScroll(); return }
+  // the scroll first, while the leaving page is laid out: the new view then needs no read to be put at its scroll
+  if (now) { restoreScroll(); blurLeaving(); flush(update); return }
   const find = (not?: Element) => [...doc.querySelectorAll<HTMLElement>(`[data-card-id="${CSS.escape(slug)}"]`)].find(e => e !== not && e.isConnected)
   const from = find()
   let to: HTMLElement | undefined
@@ -53,14 +55,15 @@ export function cardTransition(slug: string, update: () => void, flush: (fn: () 
   const done = () => mark(to, false)
   doc.startViewTransition(async () => {
     pauseHold(false)
+    // Back / Forward: the entry's own scroll goes back before the new snapshot, and wins over bringing the card into
+    // view (no frame runs while this callback waits, so the hold in ./history.ts would only catch up after it, #693).
+    // It goes first, on the old page, laid out for its snapshot: after the swap it forced the new page's layout (#794)
+    const held = restoreScroll()
     mark(from, false)
     blurLeaving()
     flush(update)
-    // Back / Forward: the entry's own scroll goes back before the new snapshot, and wins over bringing the card into
-    // view (no frame runs while this callback waits, so the hold in ./history.ts would only catch up after it, #693)
-    const held = restoreScroll()
     for (let i = 0; !(to = find(from)) && i < 28; i++) await new Promise(r => setTimeout(r, 16))
-    if (held) restoreScroll(); else if (scroll) to?.scrollIntoView({ block: 'center' })
+    if (!held && scroll) to?.scrollIntoView({ block: 'center' })
     mark(to, true)
   }).finished.then(done, done)
 }
