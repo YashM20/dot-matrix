@@ -34,7 +34,10 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
   const card = (id: string) => pondBoard.find(p => p.id === id) as WidgetPreset
   // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
   const frame = (p: WidgetPreset, t: number, extra: object = {}) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, ...extra }), p.grid, p.style, dot480)
-  const key = (p: WidgetPreset, t: number) => JSON.stringify(frame(p, t))
+  // a draw-only frame (#565): the card as it stands at board time t. A live frame after a gap goes on from where the
+  // world was instead (`worldAt`'s resume, #794), so checks that jump about in t draw these
+  const drawn = (p: WidgetPreset, t: number) => frame(p, t, { pure: true })
+  const key = (p: WidgetPreset, t: number) => JSON.stringify(drawn(p, t))
   const reds = (dots: ReturnType<typeof frame>) => dots.filter(d => d.color === dot480.dotActive)
   const tapAt = (w: World, t0: number, x: number, y: number) => {
     let t = t0
@@ -79,7 +82,7 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
     let bad = 0, nred = 0
     for (const t of [0, 1.3, 9, 17, 25]) {
       const fs = slimeFoods(sl, worldAt(sl.world, t)).filter(f => f.on)
-      for (const d of reds(frame(card('pond-slime'), t))) { nred++; const [cx, cy] = cellOf(d); if (!fs.some(f => Math.hypot(f.x - cx, f.y - cy) <= 2.5)) bad++ }
+      for (const d of reds(drawn(card('pond-slime'), t))) { nred++; const [cx, cy] = cellOf(d); if (!fs.some(f => Math.hypot(f.x - cx, f.y - cy) <= 2.5)) bad++ }
     }
     assert('pond-slime: red only on food', nred > 0 && bad === 0, `${nred} red dots, ${bad} off food`)
     // tap: add a food, then the world heals back
@@ -150,7 +153,7 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
     let bad = 0, nred = 0
     for (const t of [0, 1.3, 5.1, 12.4, 20.7]) {
       const flash = new Set(flyViews(f, worldAt(W, t)).filter(v => v.age < .2).map(v => tileOfCell(Math.floor(v.x), Math.floor(v.y))))
-      for (const d of reds(frame(p, t))) { nred++; const [cx, cy] = cellOf(d); if (!flash.has(tileOfCell(cx, cy))) bad++ }
+      for (const d of reds(drawn(p, t))) { nred++; const [cx, cy] = cellOf(d); if (!flash.has(tileOfCell(cx, cy))) bad++ }
     }
     assert('pond-fireflies: red only on flashing flies', nred > 0 && bad === 0, `${nred} red dots, ${bad} off a flashing fly`)
     // tap: every fly within 30 cells fires now
@@ -202,7 +205,7 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
     let bad = 0, nred = 0
     for (const t of [0, 1.3, 6.2, 14.9, 31]) {
       const fv = falconView(m, worldAt(W, t)), ft = [Math.floor(fv.x / 4), Math.floor((fv.y - 11) / 4)]
-      for (const d of reds(frame(p, t))) { nred++; const [cx, cy] = cellOf(d), tx = Math.floor(cx / 4), ty = Math.floor((cy - 11) / 4); if (Math.abs(tx - ft[0]) > 2 || Math.abs(ty - ft[1]) > 2) bad++ }
+      for (const d of reds(drawn(p, t))) { nred++; const [cx, cy] = cellOf(d), tx = Math.floor(cx / 4), ty = Math.floor((cy - 11) / 4); if (Math.abs(tx - ft[0]) > 2 || Math.abs(ty - ft[1]) > 2) bad++ }
     }
     assert('pond-murmur: red only on the falcon', nred > 0 && bad === 0, `${nred} red dots, ${bad} away from the falcon`)
     // a tap swoops
@@ -238,7 +241,7 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
     for (const t of [0, 1.3, 20, 55]) {
       const shown = creeperShown(t) * c.iterations, fresh = creeperGrowing(t) ? creeperShown(t - 1) * c.iterations : Infinity, ok = new Set<number>()
       for (let i = 0; i < c.count; i++) if (c.born[i] <= shown && c.born[i] > fresh) ok.add(tileOfCell(Math.floor(c.x[i]), Math.floor(c.y[i])))
-      for (const d of reds(frame(p, t))) { nred++; const [cx, cy] = cellOf(d); if (!ok.has(tileOfCell(cx, cy))) bad++ }
+      for (const d of reds(drawn(p, t))) { nred++; const [cx, cy] = cellOf(d); if (!ok.has(tileOfCell(cx, cy))) bad++ }
     }
     assert('pond-terrarium: red only on newest growth (born in the last second of display)', nred > 0 && bad === 0, `${nred} red dots, ${bad} elsewhere; creeper ${c.count} nodes`)
     const s0 = worldAt(W, 0), carrying = antViews(T, s0).filter(v => v.carrying).length
@@ -276,7 +279,7 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
     for (const t of [0, 1.3, 8.8, 19.5]) {
       const s = worldAt(W, t), ok = new Set<number>()
       for (let b = 0; b < NB; b++) { const v = bellView(j, s, b); for (const side of [-1, 1]) { const a = .1 * v.H, bb = side * .35 * v.R; ok.add(tileOfCell(Math.floor(v.x + v.ax * a - v.ay * bb), Math.floor(v.y + v.ay * a + v.ax * bb))) } }
-      for (const d of reds(frame(p, t))) { nred++; const [cx, cy] = cellOf(d); if (!ok.has(tileOfCell(cx, cy))) bad++ }
+      for (const d of reds(drawn(p, t))) { nred++; const [cx, cy] = cellOf(d); if (!ok.has(tileOfCell(cx, cy))) bad++ }
     }
     assert('pond-jelly: red only on gonads', nred > 0 && bad === 0, `${nred} red dots, ${bad} off the gonads`)
     const { s: s1, at } = tapAt(W, 12, 72, 80)
@@ -298,16 +301,16 @@ export async function lifeL2Checks(assert: Assert, pond: () => Promise<typeof im
       const ts = [0, 1.3, 7.7, 3600.2], first = ts.map(t => key(p, t))
       simReset(sim)
       const again = [...ts].reverse().map(t => key(p, t)).reverse()
-      const chroma = frame(p, 0).concat(frame(p, 1.3)).filter(d => ![dot480.dotFaint, dot480.dotMid, dot480.dotIdle, dot480.value, dot480.dotActive].includes(d.color)).length
+      const chroma = drawn(p, 0).concat(drawn(p, 1.3)).filter(d => ![dot480.dotFaint, dot480.dotMid, dot480.dotIdle, dot480.value, dot480.dotActive].includes(d.color)).length
       assert(`${id}: pristine is pure in t (0, 1.3, 7.7, 3600.2, any order, after a cold replay); one accent (dotActive only, no dotActiveDim)`, first.every((k, i) => k === again[i]) && chroma === 0, `${chroma} off-palette dots`)
       // seam: the frame across the wrap changes little
-      const dt = W.spec.dt, a = new Set(frame(p, (len - 1) * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`)), b = new Set(frame(p, len * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`))
+      const dt = W.spec.dt, a = new Set(drawn(p, (len - 1) * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`)), b = new Set(drawn(p, len * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`))
       let diff = 0
       for (const d of a) if (!b.has(d)) diff++
       for (const d of b) if (!a.has(d)) diff++
       const share = diff / Math.max(a.size, b.size)
       // a normal frame-to-frame change, for scale
-      const c1 = new Set(frame(p, 20 * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`)), c2 = new Set(frame(p, 21 * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`))
+      const c1 = new Set(drawn(p, 20 * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`)), c2 = new Set(drawn(p, 21 * dt).map(d => `${d.x},${d.y},${d.r},${d.color}`))
       let nd = 0
       for (const d of c1) if (!c2.has(d)) nd++
       for (const d of c2) if (!c1.has(d)) nd++

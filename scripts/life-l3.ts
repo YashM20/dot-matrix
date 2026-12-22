@@ -58,6 +58,10 @@ export async function lifeL3Checks(assert: Assert, pond: () => Promise<typeof im
   // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
   const frame = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, ...extra } as Parameters<WidgetPreset['layers']>[0]), p.grid, p.style, dot480)
   const key = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => JSON.stringify(frame(p, t, extra))
+  // a draw-only frame (#565): the card as it stands at board time t. A live frame after a gap goes on from where the
+  // world was instead (`worldAt`'s resume, #794), so checks that jump about in t draw these
+  const drawn = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => frame(p, t, { ...extra, pure: true })
+  const drawnKey = (p: WidgetPreset, t: number, extra: Record<string, unknown> = {}) => JSON.stringify(drawn(p, t, extra))
   const koiCard = card('pond-koi'), P = pondProbe.koi.pond, W = P.world
   const resetAll = () => { for (const w of pondWorlds) { worldReset(w); simReset(w.sim) } }
 
@@ -68,8 +72,8 @@ export async function lifeL3Checks(assert: Assert, pond: () => Promise<typeof im
     for (const p of pondBoard.filter(q => L2_FRAMES[q.id])) {
       const ts = p.id === 'pond-koi' ? [0, 1.3, 2.9, 4.4, 5.9] : [0, 1.3, 7.7, 21.2, 33.3]
       ts.forEach((t, i) => {
-        if (fnvStr(key(p, t)) !== L2_FRAMES[p.id][i]) bad.push(`${p.id}@${t}`)
-        if (fnvStr(key(p, t, { data: { ...p.defaults } })) !== L2_FRAMES[p.id][i]) bad.push(`${p.id}@${t} (defaults)`)
+        if (fnvStr(drawnKey(p, t)) !== L2_FRAMES[p.id][i]) bad.push(`${p.id}@${t}`)
+        if (fnvStr(drawnKey(p, t, { data: { ...p.defaults } })) !== L2_FRAMES[p.id][i]) bad.push(`${p.id}@${t} (defaults)`)
       })
       if (world(p.id).mode !== 'pristine') bad.push(`${p.id} not pristine`)
     }
@@ -219,7 +223,7 @@ export async function lifeL3Checks(assert: Assert, pond: () => Promise<typeof im
     const body = createBodyRaster(), g = KOI_TYPE_TILES
     let redOut = 0, red = 0, lattice = 0
     for (const t of [0, 1.3, 7.7, 21.2]) {
-      const dots = frame(koiCard, t, typeData), s = worldAt(W, t), cover = new Set<number>()
+      const dots = drawn(koiCard, t, typeData), s = worldAt(W, t), cover = new Set<number>()
       for (let i = 0; i < 6; i++) {
         const o = P.layout.KOI + KOI_SLOTS * i
         bodyRaster(P.bodies[i], P.chains[i], s, s[o + 5], s[o + 6], body, koiBulge(P, s, i))
@@ -233,25 +237,25 @@ export async function lifeL3Checks(assert: Assert, pond: () => Promise<typeof im
         if (!cover.has(Math.floor((cy - g.oy) / 8) * g.cols + Math.floor((cx - g.ox) / 6))) redOut++
       }
     }
-    assert('pond-koi: TYPE look: red only on koi, no lattice dots, and it differs from DOTS', red > 0 && redOut === 0 && key(koiCard, 1.3, typeData) !== key(koiCard, 1.3), `${red} red dots, ${redOut} off the koi, ${lattice} large dots`)
+    assert('pond-koi: TYPE look: red only on koi, no lattice dots, and it differs from DOTS', red > 0 && redOut === 0 && drawnKey(koiCard, 1.3, typeData) !== drawnKey(koiCard, 1.3), `${red} red dots, ${redOut} off the koi, ${lattice} large dots`)
     for (let i = 0; i < 6; i++) frame(koiCard, 5 + i / 30, typeData)
     const fr = medianLoaded(i => frame(koiCard, 5.3 + i / 30, typeData), 15)
     assert('pond-koi: TYPE frame (step + layers + sample) ≤ 4 ms median warm × load', fr.ms <= 4 * fr.load, fmtLoaded(fr))
     // the switch is drawn at rest (#269: a phone has no hover); hover underlines the chosen option, focus marches it
     // the underline row (LABEL_SWITCH.row, 10) and the switch's columns (from DOTS at 92), in pixels at 2.25 a cell
     const uRow = (d: { y: number }) => d.y > 9 * 2.25 && d.y < 11 * 2.25, left = 91 * 2.25
-    const rest = frame(koiCard, 0), under = (f: typeof rest) => f.filter(d => uRow(d) && d.x > left).length
-    const hover = frame(koiCard, 0, { hover: 'glyphs' }), focus = [0, .1].map(t => frame(koiCard, t, { focus: 'glyphs' }))
-    const still = [0, .1].map(t => frame(koiCard, t, { focus: 'glyphs', reducedMotion: true }))
+    const rest = drawn(koiCard, 0), under = (f: typeof rest) => f.filter(d => uRow(d) && d.x > left).length
+    const hover = drawn(koiCard, 0, { hover: 'glyphs' }), focus = [0, .1].map(t => drawn(koiCard, t, { focus: 'glyphs' }))
+    const still = [0, .1].map(t => drawn(koiCard, t, { focus: 'glyphs', reducedMotion: true }))
     const words = rest.filter(d => d.y < 7 * 2.25 && d.x > left).length
     const marches = JSON.stringify(focus[0].filter(uRow)) !== JSON.stringify(focus[1].filter(uRow))
     const holds = under(still[0]) === under(still[1]) && JSON.stringify(still[0].filter(uRow)) === JSON.stringify(still[1].filter(uRow))
     assert('pond-koi: the DOTS/TYPE switch is drawn at rest (the label row), hover underlines it, focus marches (still under reduced motion), and the default frame is the pinned one',
-      words > 20 && under(rest) === 0 && under(hover) > 0 && marches && holds && fnvStr(key(koiCard, 0, { data: { ...koiCard.defaults } })) === L2_FRAMES['pond-koi'][0],
+      words > 20 && under(rest) === 0 && under(hover) > 0 && marches && holds && fnvStr(drawnKey(koiCard, 0, { data: { ...koiCard.defaults } })) === L2_FRAMES['pond-koi'][0],
       `${words} switch dots, underline ${under(rest)} / ${under(hover)}, marches ${marches}, still ${holds}`)
     // at rest the style that is on reads without a hover: the chosen word in `value`, the other in `mid`
     const tones = (f: typeof rest) => ['DOTS', 'TYPE'].map(w => [...new Set(f.filter(d => d.y < 7 * 2.25 && d.x > left && (w === 'DOTS') === (d.x < 118 * 2.25)).map(d => d.color))].join('/'))
-    const dotsOn = tones(rest), typeOn = tones(frame(koiCard, 0, { data: { ...koiCard.defaults, glyphs: 1 } }))
+    const dotsOn = tones(rest), typeOn = tones(drawn(koiCard, 0, { data: { ...koiCard.defaults, glyphs: 1 } }))
     assert('pond-koi: at rest the chosen style is in value and the other in mid (DOTS on and TYPE on)',
       dotsOn.join() === `${dot480.value},${dot480.dotMid}` && typeOn.join() === `${dot480.dotMid},${dot480.value}`, `DOTS on ${dotsOn.join(' · ')}, TYPE on ${typeOn.join(' · ')}`)
   }

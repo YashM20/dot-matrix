@@ -1,0 +1,2 @@
+visitor: Going back to the pond board no longer stalls for a moment while its scenes catch up. Each scene goes on from where you left it.
+engineering: A pond card's live frame after a gap (Back to /pond/, a scroll) goes on one step from where its world was instead of replaying the gap in one task, and a heal after dropped time rejoins the pristine run at the live step (`worldAt`'s `resume`, `scripts/verify/pond-resume.ts`, #794).

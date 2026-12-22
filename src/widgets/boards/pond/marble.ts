@@ -57,7 +57,7 @@ export const pondMarble: WidgetPreset = {
     mainThread()
     const day = ctx.data.day ?? 0, m = marbleFor(day), r = getRaster()
     marbleLast = m
-    const s = worldAt(m.world, ctx.t, frameOf(ctx, 'marble'), pureDraw(ctx))
+    const s = worldAt(m.world, ctx.t, frameOf(ctx, 'marble'), pureDraw(ctx), !ctx.reducedMotion)
     drawMarble(m, s, ctx.t, r)
     return [caption(day ? dayLabel(day) : 'SUMINAGASHI'), ...surfaceFocus(ctx, 'marble'), ...tileLayers(r)]
   },

@@ -25,7 +25,7 @@ export const pondMurmur: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const m = getMurmur(), r = getRaster()
-    const s = worldAt(m.world, ctx.t, frameOf(ctx, 'murmur'), pureDraw(ctx))
+    const s = worldAt(m.world, ctx.t, frameOf(ctx, 'murmur'), pureDraw(ctx), !ctx.reducedMotion)
     drawMurmur(m, s, r)
     return [caption('400 BIRDS'), ...surfaceFocus(ctx, 'murmur'), ...tileLayers(r)]
   },
