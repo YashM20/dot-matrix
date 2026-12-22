@@ -69,7 +69,7 @@ export function CardRail({ w, preset, items, index, name, meta, cardData, onType
   return <aside className={late ? 'wp-rail wp-rail--late' : 'wp-rail'} aria-label="About this card">
     {/* the card's number, then NEW or UPDATED when a recent release added or reworked it (#498) */}
     <p className="wp-eyebrow">{boardLabel(w.board)} · {String(index + 1).padStart(2, '0')}{tag && <CardTagMark tag={tag} quiet={false} />}</p>
-    <h1 id="wp-title"><span className="sr-only">{name}</span><DotName text={name} pitch={4} /></h1>
+    <h1 id="wp-title"><span className="sr-only">{name}</span><DotName text={name} pitch={4} box="rail" /></h1>
     <p className="wp-blurb">{meta.blurb}</p>
     {preset.typing && <TypeField typing={preset.typing} onText={onTyped} />}
     <WidgetLike uid={w.uid} name={name} />
