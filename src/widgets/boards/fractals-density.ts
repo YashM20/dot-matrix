@@ -3,8 +3,9 @@
  * picture is baked once (a fixed number of seeded steps, so it is the same everywhere) and cached; a frame only
  * moves the one live element on top, so a frame costs a lookup, never a re-bake.
  */
-import { chaosGame, chaosWalker, densityTone, fitWindow, iconDensity, iconRadius, iconStep, popcornDensity, popcornPath, type Affine, type IconParams, type PopcornParams, type Variation } from '../../engine/fractal'
+import { chaosGameRun, chaosWalker, densityTone, fitWindow, iconDensity, iconRadius, iconStep, popcornDensity, popcornPath, type Affine, type IconParams, type PopcornParams, type Variation } from '../../engine/fractal'
 import { layer, type WidgetPreset } from '../types'
+import { warmSlices, type WarmRunner } from '../slices'
 import { T, cite, credit, densityBands, footer, gridLayer, probe, thousands, tile, toCell, type Pt } from './fractals-kit'
 
 /** Every density picture fills the same window: the full card width, rows 12 to 123. */
@@ -59,21 +60,47 @@ const MAPS: Affine[] = [
   [-.038, -.416, .248, -.654, -.325, -.904], [.305, -.308, -.153, -.546, .904, .812],
 ]
 const TWIST: Variation = { kind: 'twist', amp: .5, omega: .7 }
-const FL_STEPS = 150000, FL_HOPS = 1440
-let flame: { tone: Float32Array; win: readonly [number, number, number, number]; xs: Float64Array; ys: Float64Array; ks: Uint8Array } | undefined
-/** Frame the attractor from a short probe run, bake the density, then record a loop of hops for the live dot. */
-const flameBake = () => {
-  if (flame) return flame
+const FL_STEPS = 150000, FL_HOPS = 1440, FL_PROBE = 20000
+type Flame = { tone: Float32Array; win: readonly [number, number, number, number]; xs: Float64Array; ys: Float64Array; ks: Uint8Array }
+let flame: Flame | undefined
+/**
+ * The flame's bake, a slice at a time (#794): frame the attractor from a short probe run, bin the chaos game's hops,
+ * then tone the density and record a loop of hops for the live dot. `flameStep(n)` runs about `n` hops and returns
+ * true while the bake has more; `flameBake` runs what is left in one go, so a draw without the warm-up is the same.
+ */
+const flameStep = (() => {
   const probe = chaosWalker(MAPS, 3, TWIST)
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  for (let i = 0; i < 20000; i++) { probe.next(); if (i < 32) continue; x0 = Math.min(x0, probe.x); x1 = Math.max(x1, probe.x); y0 = Math.min(y0, probe.y); y1 = Math.max(y1, probe.y) }
-  const win = fitWindow((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * 1.03, (y1 - y0) / 2 * 1.03, W, H)
-  const tone = densityTone(chaosGame({ maps: MAPS, w: W, h: H, window: win, steps: FL_STEPS, seed: 3, variation: TWIST }), { quantile: .97 })
-  const walk = chaosWalker(MAPS, 11, TWIST), xs = new Float64Array(FL_HOPS), ys = new Float64Array(FL_HOPS), ks = new Uint8Array(FL_HOPS)
-  for (let i = 0; i < 32; i++) walk.next()
-  for (let i = 0; i < FL_HOPS; i++) { ks[i] = walk.next(); xs[i] = walk.x; ys[i] = walk.y }
-  return (flame = { tone, win, xs, ys, ks })
-}
+  let probed = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  let win: [number, number, number, number] | undefined, game: ReturnType<typeof chaosGameRun> | undefined
+  return (n: number): boolean => {
+    if (flame) return false
+    if (probed < FL_PROBE) {
+      for (const end = Math.min(FL_PROBE, probed + n); probed < end; probed++) {
+        probe.next()
+        if (probed < 32) continue
+        x0 = Math.min(x0, probe.x); x1 = Math.max(x1, probe.x); y0 = Math.min(y0, probe.y); y1 = Math.max(y1, probe.y)
+      }
+      return true
+    }
+    win ??= fitWindow((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 * 1.03, (y1 - y0) / 2 * 1.03, W, H)
+    game ??= chaosGameRun({ maps: MAPS, w: W, h: H, window: win, steps: FL_STEPS, seed: 3, variation: TWIST })
+    if (game.step(n)) return true
+    const tone = densityTone(game.hist, { quantile: .97 })
+    const walk = chaosWalker(MAPS, 11, TWIST), xs = new Float64Array(FL_HOPS), ys = new Float64Array(FL_HOPS), ks = new Uint8Array(FL_HOPS)
+    for (let i = 0; i < 32; i++) walk.next()
+    for (let i = 0; i < FL_HOPS; i++) { ks[i] = walk.next(); xs[i] = walk.x; ys[i] = walk.y }
+    flame = { tone, win, xs, ys, ks }
+    return false
+  }
+})()
+const flameBake = (): Flame => { for (let more = true; more;) more = flameStep(Infinity); return flame! }
+/** Hops a warm-up slice runs: a fraction of a millisecond at 1x, so a 4 ms slice stays short at 4x CPU. */
+const FL_SLICE = 1000
+/**
+ * The warm-up before the first draw (`prepare`, #794): the flame's bake in slices. The first draw baked it in one go,
+ * 170k chaos-game hops: /widget/fr-flame/'s longest task. A run that skips it draws the same frame.
+ */
+export const prepareFlame = (): WarmRunner | undefined => (flame ? undefined : warmSlices(() => flameStep(FL_SLICE)))
 const FL_BANDS = densityBands(.1, .28, .52, .8)
 export const frFlame: WidgetPreset = {
   id: 'fr-flame', name: 'Flame', label: 'FLAME', ...tile,
@@ -81,6 +108,7 @@ export const frFlame: WidgetPreset = {
     credit('ifsfractals', 'IFS fractals'),
     { by: ['Scott Draves', 'Erik Reckase'], title: 'The fractal flame algorithm (2003)', source: 'https://flam3.com/flame_draves.pdf', note: 'the fractal flame idea' },
   ],
+  prepare: prepareFlame,
   layers: ctx => {
     const f = flameBake(), cell = toCell(f.win, W, H, 0, R0), n = Math.floor(ctx.t * 4), i = ((n % FL_HOPS) + FL_HOPS) % FL_HOPS, j = (i + FL_HOPS - 1) % FL_HOPS
     const now = cell(f.xs[i], f.ys[i]), prev = cell(f.xs[j], f.ys[j])

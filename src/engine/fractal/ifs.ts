@@ -83,18 +83,36 @@ export function chaosWalker(maps: readonly Affine[], seed = 1, variation?: Varia
 // after Inigo Quilez, https://iquilezles.org/articles/ifsfractals/ (MIT)
 /** The chaos game's density: one seeded orbit, `steps` points binned. A fixed count, so the bake is deterministic. */
 export function chaosGame(o: ChaosGameOptions): ChaosGame {
+  const run = chaosGameRun(o)
+  run.step(Infinity)
+  return run.hist
+}
+
+/**
+ * The chaos game in slices (#794): `step(n)` bins the next `n` orbit points and returns true while some remain, so a
+ * warm-up can spread the bake over tasks. The same orbit and the same histogram as `chaosGame` (which runs it in one
+ * go); `hist` is complete (its mean address too) once `step` has returned false.
+ */
+export function chaosGameRun(o: ChaosGameOptions): { hist: ChaosGame; step: (n: number) => boolean } {
   const hist: ChaosGame = histogram(o.w, o.h, o.window), plot = plotter(hist), walk = chaosWalker(o.maps, o.seed, o.variation)
   const addr = o.address ? new Float32Array(o.w * o.h) : undefined
   for (let i = 0, n = o.warmup ?? 32; i < n; i++) walk.next()
   const [x0, y0, x1, y1] = o.window, sx = o.w / (x1 - x0), sy = o.h / (y1 - y0)
-  for (let i = 0; i < o.steps; i++) {
-    walk.next()
-    plot(walk.x, walk.y)
-    if (addr) {
-      const px = Math.floor((walk.x - x0) * sx), py = Math.floor((walk.y - y0) * sy)
-      if (px >= 0 && py >= 0 && px < o.w && py < o.h) addr[py * o.w + px] += walk.address
+  let done = 0, closed = false
+  const step = (n: number): boolean => {
+    if (closed) return false
+    for (const end = Math.min(o.steps, done + n); done < end; done++) {
+      walk.next()
+      plot(walk.x, walk.y)
+      if (addr) {
+        const px = Math.floor((walk.x - x0) * sx), py = Math.floor((walk.y - y0) * sy)
+        if (px >= 0 && py >= 0 && px < o.w && py < o.h) addr[py * o.w + px] += walk.address
+      }
     }
+    if (done < o.steps) return true
+    closed = true
+    if (addr) { for (let i = 0; i < addr.length; i++) if (hist.hits[i] > 0) addr[i] /= hist.hits[i]; hist.address = addr }
+    return false
   }
-  if (addr) { for (let i = 0; i < addr.length; i++) if (hist.hits[i] > 0) addr[i] /= hist.hits[i]; hist.address = addr }
-  return hist
+  return { hist, step }
 }

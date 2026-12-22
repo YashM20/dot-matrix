@@ -1,0 +1,2 @@
+visitor: The Flame, Stack, Arctic and Torch pages open with less waiting on phones.
+engineering: Live sweep round 6 (#794): FRACTALS' Flame bakes its chaos game in slices (`chaosGameRun` in `engine/fractal`), SQUARES' Stack plays its game in slices (`tetrisRun`), Arctic grows its shuffle an order a slice (`aztecRun`) and then builds the frame at the board clock, and LIGHT's Torch builds its button's rasters a stage a slice, all in a warm-up before the first draw, so none of them does that work in the card page's first commit.

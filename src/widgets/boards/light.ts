@@ -6,13 +6,14 @@
  * gloss), never one grey ramp. Red only on the ON AIR sign (emissive = live) and SECTOR LIGHT's red sector (`./light-sector.ts`). Every card stays a dark inset on a light page (`inset: 'dark'`).
  */
 import { blur, createRaster, outline, rasterize, sample, type Raster } from '../../engine/raster'
-import { bloom, emissive, fabric, STUDIO, heightRaster, hourOf, illuminate, lambert, metal, normalRaster, phong, sdfBox, sdfCircle, sdfRing, sdfSubtract, sdfUnion, stackHeights, sunAt, torch, type Light, type Vec3 } from '../../engine/light'
+import { bloom, emissive, fabric, STUDIO, heightRaster, hourOf, illuminate, lambert, metal, normalRaster, phong, sdfBox, sdfCircle, sdfRing, sdfSubtract, sdfUnion, stackHeights, sunAt, torch, type HeightRaster, type Light, type NormalRaster, type Vec3 } from '../../engine/light'
 import type { Control } from '../../engine/context'
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { smoothstep } from '../../engine/math'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, dim, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { sectorCards } from './light-sector'
+import { warmSlices, type WarmRunner } from '../slices'
 
 const T = layoutFor(TILE)
 /** The lit surfaces' lattice: 2 card cells per dot, anchored at the card origin (72 × 72 dots). */
@@ -56,17 +57,36 @@ function gloss(diffuse: Field, specular: Field, from: number, bands = BANDS): La
 // A round power button: a domed plate with the power glyph raised out of it. The pointer is a torch
 // held over the card; without one the torch circles slowly. Keyboard: the XY control parks it.
 const BTN = { cx: 35.75, cy: 37.5, r: 27 }
-const torchAssets = lazy(() => {
-  const glyph = sdfUnion(
-    sdfSubtract(sdfRing(LG, BTN.cx, BTN.cy + 1.5, 12.5, 2.3), sdfBox(LG, BTN.cx, BTN.cy - 10, 5.6, 6)),
-    sdfBox(LG, BTN.cx, BTN.cy - 6, 2.3, 8.5, 2.3),
-  )
-  const plate = heightRaster(sdfCircle(LG, BTN.cx, BTN.cy, BTN.r), { shape: 'round', width: 7, height: 5 }, LG)
+/**
+ * The button's rasters, built a stage a slice (#794): the plate, the rim round it, the raised glyph, then the normals of
+ * the two stacked. The first draw built them all in one go: /widget/light-torch/'s longest task.
+ */
+const torchParts: { plate?: HeightRaster; rim?: Field; raised?: HeightRaster; button?: NormalRaster } = {}
+const TORCH_STAGES: (() => void)[] = [
+  () => { torchParts.plate = heightRaster(sdfCircle(LG, BTN.cx, BTN.cy, BTN.r), { shape: 'round', width: 7, height: 5 }, LG) },
   /** A one-dot contour just outside the plate, so the button keeps its edge on the side the torch leaves dark. */
-  const rim = dim(sample(outline({ ...plate, data: plate.mask }, 1, { side: 'outer' })), .45)
-  const raised = heightRaster(glyph, { shape: 'round', width: 2.3, height: 3 }, LG)
-  return { rim, button: normalRaster(stackHeights(plate, raised)) }
+  () => { const p = torchParts.plate!; torchParts.rim = dim(sample(outline({ ...p, data: p.mask }, 1, { side: 'outer' })), .45) },
+  () => {
+    const glyph = sdfUnion(
+      sdfSubtract(sdfRing(LG, BTN.cx, BTN.cy + 1.5, 12.5, 2.3), sdfBox(LG, BTN.cx, BTN.cy - 10, 5.6, 6)),
+      sdfBox(LG, BTN.cx, BTN.cy - 6, 2.3, 8.5, 2.3),
+    )
+    torchParts.raised = heightRaster(glyph, { shape: 'round', width: 2.3, height: 3 }, LG)
+  },
+  () => { torchParts.button = normalRaster(stackHeights(torchParts.plate!, torchParts.raised!)) },
+]
+let torchStage = 0
+/** One more stage of the button; false once it is built. */
+const torchStep = (): boolean => { if (torchStage < TORCH_STAGES.length) TORCH_STAGES[torchStage++](); return torchStage < TORCH_STAGES.length }
+const torchAssets = lazy(() => {
+  while (torchStep()) { /* a stage a step */ }
+  return { rim: torchParts.rim!, button: torchParts.button! }
 })
+/**
+ * The warm-up before the first draw (`prepare`, #794): the button's rasters, a stage a slice. A run that skips it
+ * draws the same frame.
+ */
+export const prepareTorch = (): WarmRunner | undefined => (torchStage < TORCH_STAGES.length ? warmSlices(torchStep) : undefined)
 /** The idle torch: a slow circle round the button. */
 const orbitAt = (t: number): [number, number] => { const a = t * .45 - 2.2; return [BTN.cx + 22 * Math.sin(a), BTN.cy - 22 * Math.cos(a)] }
 /** Seconds the light takes to glide from one source (pointer, keyboard, orbit) to the next. */
@@ -115,6 +135,7 @@ export const lightTorch: WidgetPreset = {
   id: 'light-torch', name: 'Torch', group: 'composite', inset: 'dark', chrome: 'dots', animated: true, grid: TILE, style: tileStyle,
   defaults: { lx: .3, ly: .7 },
   controls: [{ key: 'lx', keyY: 'ly', kind: 'xy', box: [16, 18, 112, 112], label: 'Torch position' }],
+  prepare: prepareTorch,
   layers: ctx => {
     const { rim, button } = torchAssets()
     const into = createRaster(button.grid, button.space), { specular } = illuminate(button, torchLight(ctx), { ambient: .04, shininess: 24, into })
