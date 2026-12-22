@@ -31,6 +31,8 @@ export const nextOrigin = (): Origin | undefined => { const o = entryOrigin(); r
 const open = new Map<string, () => void>()
 let seq = 0, keeping = false, lastY = 0, holding = false, saveTimer = 0, closing = false, pages: number | undefined, paused = false
 
+/** The scroll this entry was left at, if it has one (Back and Forward put it back; a new entry has none). */
+export const entryY = (): number | undefined => entry().y
 /** How many pages of cards ALL showed on this entry (#691), if it named any. */
 export const entryPages = (): number | undefined => entry().pages
 /**

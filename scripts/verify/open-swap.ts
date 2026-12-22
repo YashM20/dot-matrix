@@ -14,7 +14,10 @@
  *    (the root's min-height), and nothing reads the layout after the swap (the step read the new page's height, which
  *    forced its whole layout inside the update). A page shorter than the scroll until its cards load stays at the
  *    scroll; the room goes once the page is tall enough, at the latest after the hold's `MAX`, or with a new view;
- *    Forward and Back again land the same way, and a scroll moved during the hold goes back after the next layout.
+ *    Forward and Back again land the same way, and a scroll moved during the hold goes back after the next layout;
+ *  - Back to a board renders the slots near the window in the update and holds the others at their height
+ *    (src/components/boardReturn.ts): measured while the board was shown, only for that board at an entry's saved scroll,
+ *    in the same window width and look; they fill in a task after the next frame (after the transition's snapshot).
  */
 import { readFileSync } from 'node:fs'
 import { createElement, useState } from 'react'
@@ -162,10 +165,62 @@ export async function openSwapChecks(assert: Assert, b: FakeBrowser) {
     b.advance(300)
     assert('open-swap: Back to ALL puts its scroll back before the swap and reads no layout, then or while it holds (#794)', all.y === 2400 && all.before === 0 && all.after === 0 && reads === 0 && b.page.y === 2400, `${JSON.stringify(all)}, ${reads} reads, scrollY ${b.page.y}`)
     b.page.height = 6000; layout(); b.advance(1200)
+
+    await boardReturnChecks(assert, b)
   } finally {
     Object.defineProperty(globalThis, 'scrollY', yGet)
     Object.defineProperty(globalThis, 'innerHeight', hGet)
     Object.defineProperty(b.root, 'scrollHeight', sh)
     g.scrollTo = scrollTo
+  }
+}
+
+/** Back to a board: which slots wait (src/components/boardReturn.ts), and Board.tsx holds them on its first render. */
+async function boardReturnChecks(assert: Assert, b: FakeBrowser) {
+  const g = globalThis as Record<string, unknown>
+  const { watchBoard, later, fillLater } = await import('../../src/components/boardReturn')
+  const keep = ['innerWidth', 'matchMedia'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
+  let width = 412
+  Object.defineProperty(globalThis, 'innerWidth', { get: () => width, configurable: true })
+  // the window is 412 px wide: a media query for its width matches
+  g.matchMedia = (q: string) => { const [lo, hi] = [...q.matchAll(/(\d+(?:\.\d+)?)px/g)].map(m => Number(m[1])); return { matches: width >= lo && width <= hi } }
+  try {
+    // a phone board, one column: 13 slots 600 px tall from 400 px down, in an 800 px window scrolled to card 5
+    b.reset('https://x/pond/')
+    b.page.height = 8800; b.page.inner = 800
+    const w = watchBoard('pond'), stop = w.start()
+    for (let i = 0; i < 13; i++) w.slot(`c${i}`)({ getBoundingClientRect: () => ({ top: 400 + 600 * i - b.page.y, height: 600 }) } as unknown as Element)
+    w.view({ getBoundingClientRect: () => ({ top: 300 - b.page.y, height: 8300 }) } as unknown as Element)
+    b.scroll(3400); b.layout()
+    stop()
+    const held = later('pond', 3400)
+    const ids = [...(held?.keys() ?? [])].join(' ')
+    assert('board-return: Back holds the slots over half a window off the screen at their height (#794)', ids === 'c0 c1 c2 c3 c8 c9 c10 c11 c12' && [...held!.values()].every(h => h === 600), `${ids} ${JSON.stringify([...(held?.values() ?? [])])}`)
+    assert('board-return: nothing waits for another board, an entry with no saved scroll, or a scroll near the top', !later('physics', 3400) && !later('pond', undefined) && !later('pond', 0)?.has('c0'), `${later('physics', 3400)?.size}, ${later('pond', undefined)?.size}, ${[...(later('pond', 0)?.keys() ?? [])].join(' ')}`)
+    width = 800
+    const wider = later('pond', 3400)
+    width = 412
+    const root = document.documentElement as unknown as { dataset: Record<string, string> }
+    root.dataset.cards = 's'
+    const smaller = later('pond', 3400)
+    delete root.dataset.cards
+    assert('board-return: nothing waits in a window of another width, or with another card size', !wider && !smaller, `${wider?.size}, ${smaller?.size}`)
+    // after its stop, the board is no longer measured: a later layout changes nothing
+    b.scroll(0); b.layout()
+    assert('board-return: a board that left is not measured any more', later('pond', 3400)?.size === 9, `${later('pond', 3400)?.size}`)
+    // the held slots fill in a task after the next frame: inside a view transition, after its new snapshot
+    let filled = 0
+    fillLater(() => filled++)
+    b.advance(8)
+    const early = filled
+    b.advance(16)
+    assert('board-return: the held slots fill in after the next frame, not before it', early === 0 && filled === 1, `${early} before the frame, ${filled} after`)
+    // Board.tsx: the first render takes the held slots for the entry's scroll, renders them as empty slots of their
+    // height, and fills them in with fillLater; every slot is watched
+    const src = readFileSync('src/components/Board.tsx', 'utf8')
+    assert('board-return: Board holds the far slots on its first render and fills them in after a frame', /useState\(\(\) => heldSlots\(board\.id, entryY\(\)\)\)/.test(src) && /fillLater\(/.test(src) && /held\?\.has\(preset\.id\)[\s\S]*height: held\.get\(preset\.id\)/.test(src) && /ref=\{watch\.view\}/.test(src))
+  } finally {
+    for (const [k, d] of keep) { if (d) Object.defineProperty(globalThis, k, d); else delete g[k] }
+    b.page.inner = 800
   }
 }
