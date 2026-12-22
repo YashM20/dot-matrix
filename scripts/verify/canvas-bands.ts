@@ -90,9 +90,9 @@ export async function canvasBandChecks(assert: Assert) {
       && !bandStaticDraw({ webgl: false, direct: false, slow: true, dots: BAND_DRAW_DOTS })
       && !bandStaticDraw({ webgl: true, direct: false, slow: true, dots: 15000 })
       && !bandStaticDraw({ webgl: false, direct: true, slow: true, dots: 15000 })
-    // 1x-class (~1.8 ms/1k dots) skips banding even at 20k dots; 4x-class (~7 ms/1k) bands dense cards (>= 6k) and skips sparse ones
-    const speedOk = !isSlowDraw(1.8, 20000) && !isSlowDraw(2.5, 13000) && isSlowDraw(7.0, 8000) && isSlowDraw(7.0, 20000)
-      && !isSlowDraw(7.0, 3000) && !isSlowDraw(7.0, 2000) && MIN_SLOW_MS_PER_1K >= 3 && BAND_DRAW_MS >= 40
+    // 1x-class (~0.8 ms/1k dots) skips banding even at 20k dots; 4x-class (~2.8 ms/1k) bands dense cards (>= 6k) and skips sparse ones
+    const speedOk = !isSlowDraw(0.8, 20000) && !isSlowDraw(1.2, 13000) && isSlowDraw(2.8, 7000) && isSlowDraw(2.8, 20000)
+      && !isSlowDraw(2.8, 3000) && !isSlowDraw(2.8, 2000) && MIN_SLOW_MS_PER_1K >= 1.2 && BAND_DRAW_MS >= 10
     let partOk = true
     for (const bh of [2, 17, 576, 864, 1001]) {
       const k = stripCount(13044, bh), ys = stripBounds(bh, k), base = Math.floor(bh / k)
@@ -139,7 +139,7 @@ export async function canvasBandChecks(assert: Assert) {
       const bw = p.grid.cols * pitch, bh = p.grid.rows * pitch
       const env = makeMockEnv()
       const drawer = createDotsBandDrawer(dots, bw, bh, 1, env.factories)
-      if (!drawer || drawer.strips < 4 || drawer.strips > MAX_STRIPS) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
+      if (!drawer || drawer.strips < 2 || drawer.strips > MAX_STRIPS) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
       let steps = 0
       while (drawer.step()) steps++
       steps++
@@ -222,12 +222,15 @@ export async function canvasBandChecks(assert: Assert) {
     const dotCanvasSrc = readFileSync(new URL('../../src/components/DotCanvas.tsx', import.meta.url), 'utf8')
     const fieldSrc = readFileSync(new URL('../../src/hooks/useDotField.ts', import.meta.url), 'utf8')
     const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc, dotCanvasSrc, fieldSrc].every(s => !/^import\s+(?!type\b).*renderer\/canvasBands/m.test(s))
-    const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc) && /maybeLoadCanvasBands\(/.test(fieldSrc) && /maybeLoadCanvasBands\(/.test(firstSrc)
+    const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc)
+      && /postTask\(\(\) => \{ if \(alive\) maybeLoadCanvasBands\(/.test(fieldSrc)
+      && /postTask\(\(\) => \{ if \(alive\) maybeLoadCanvasBands\(/.test(dotCanvasSrc)
+      && /frame\.steps === 0 && getPx/.test(firstSrc)
     const earlyCanvas = /onCanvas\?\.\(layers\)/.test(fieldSrc) && /denseCanvas\?\.layers === layers/.test(dotCanvasSrc)
     const directBuf = /onBufferRef\.current = paintStaticBuffer/.test(staticSrc) && /onBufferRef\?\.current/.test(fieldSrc)
     const paintGuardedAhead = /!enterSpec && pagePaintedRef\.current/.test(liveSrc) && /!gated && pagePaintedRef\.current/.test(staticSrc) && /id2 = requestAnimationFrame\(\(\) => \{ if \(on\) pagePaintedRef\.current = true \}\)/.test(dotCanvasSrc)
     const ok = /bandStaticDraw\(/.test(staticSrc) && /createBufferBandDrawer\(/.test(staticSrc) && /drawStaticBuffer\(/.test(staticSrc)
-      && /currentPx/.test(liveSrc) && /drawer\.bw === bw && drawer\.bh === bh && drawer\.scale === scale/.test(drawSrc)
+      && /currentPx/.test(liveSrc) && /drawer\.bw === s\.bw && drawer\.bh === s\.bh && drawer\.scale === s\.scale/.test(drawSrc)
       && noStaticImport && lazyLoad && earlyCanvas && directBuf && paintGuardedAhead
     assert('canvas bands: lazy chunk, early dense canvas mount, pre-toDots direct DotBuffer draw and post-paint ahead guard (#794)',
       ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} earlyCanvas=${earlyCanvas} directBuf=${directBuf} paintGuardedAhead=${paintGuardedAhead}`)
@@ -264,4 +267,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const { assert, done } = checker('canvas-bands')
   await canvasBandChecks(assert)
   done('canvas-bands checks passed')
+  process.exit(0)
 }

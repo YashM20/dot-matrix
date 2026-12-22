@@ -98,11 +98,10 @@ export interface BandFrame {
  * slices of `renderBufferSteps` (`step()` is true while steps remain).
  */
 export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame; takeWait?: () => Promise<BandsModule | null> | null } {
-  const pending = getPx ? maybeLoadCanvasBands(grid.cols * grid.rows) : null
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
   let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, drawReady = false
-  let waiting: Promise<BandsModule | null> | null = null
+  let pending: Promise<BandsModule | null> | null = null, waiting: Promise<BandsModule | null> | null = null
   const startDraw = (bands: BandsModule | null) => {
     drawReady = true
     const px = bands ? getPx?.() : undefined
@@ -118,6 +117,7 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
     trace = renderBufferSteps(buf); frame.fill = trace.fill
   }
   const step = () => {
+    if (frame.steps === 0 && getPx) pending = maybeLoadCanvasBands(grid.cols * grid.rows)
     frame.steps++
     if (!sampled) {
       if (sample(BAND_ROWS)) return true

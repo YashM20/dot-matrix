@@ -16,9 +16,9 @@ import { easedRoundness, squircleExponent } from './shapePath'
 import { shapeExt } from './ext'
 
 /** Target visible dots per horizontal strip (fewer, taller strips cut snapshot/overlap cost while staying under 50 ms at 4x). */
-export const STRIP_DOTS = 3500
+export const STRIP_DOTS = 4500
 /** Upper bound on horizontal strips per frame. */
-export const MAX_STRIPS = 6
+export const MAX_STRIPS = 4
 
 const STEPS = 1000
 

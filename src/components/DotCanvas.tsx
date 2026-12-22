@@ -32,6 +32,7 @@ import { shapeExt } from '../engine/renderer/ext'
 import { reducedMotion as motionReduced } from '../site/motion'
 import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasHooks'
 import { afterDelay } from './enterTimer'
+import { postTask } from '../widgets/slices'
 
 // the squares WebGL join hook (src/engine/squares/gl.ts): its own chunk, fetched by DotGL on the first join frame.
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
@@ -175,8 +176,10 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // by presence only: each render makes a new runner, and that must not restart the one already running. A card alone on
   // its page (no grid queue) warms ahead of the page's other queued work, so the rest of the page's render waits for it
   useEffect(() => {
-    if (prep && motion) maybeLoadCanvasBands(grid.cols * grid.rows)
-    return prep?.(bump, !gated)
+    let alive = true
+    if (prep && motion && !gated) postTask(() => { if (alive) maybeLoadCanvasBands(grid.cols * grid.rows) })
+    const stop = prep?.(bump, !gated)
+    return () => { alive = false; stop?.() }
   }, prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; both live and static cards

@@ -180,13 +180,13 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     const est = !directNow ? estimateDots(all, g) : 0
     if (onDense && est > WORKER_ENTER_DOTS) onDense(layers)
     if (!directNow && est > BAND_STATIC_DOTS) {
-      if (est > BAND_DRAW_DOTS) {
-        onCanvas?.(layers)
-        maybeLoadCanvasBands(est)
-      }
       const buf = createDotBuffer(cols * rows)
       const step = sampleLayersSteps(all, g, ls, theme, buf)
       let stopDraw: (() => void) | null = null, alive = true
+      if (est > BAND_DRAW_DOTS) {
+        onCanvas?.(layers)
+        if (!onDense) postTask(() => { if (alive) maybeLoadCanvasBands(est) })
+      }
       const finish = (settledCanvas?: HTMLCanvasElement, sbw?: number, sbh?: number) => {
         if (!alive) return
         const dots = toDots(buf)
