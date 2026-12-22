@@ -8,7 +8,7 @@ import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
 import { sizeModules } from './scripts/site/size-modules.ts'
 import { chunkGraph } from './scripts/site/chunk-graph.ts'
-import { cardsGroup, workerKitGroup } from './scripts/site/chunking.ts'
+import { pageGroups, workerKitGroup } from './scripts/site/chunking.ts'
 import { blogFacts } from './scripts/site/blog-meta.ts'
 import { releases } from './src/changelog.ts'
 import { liveReleases, tagSince } from './src/widgets/fresh.ts'
@@ -184,6 +184,6 @@ export default defineConfig({
     // its board helpers in one file (scripts/site/chunking.ts, #794)
     rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js', codeSplitting: { groups: [workerKitGroup()] } } },
   },
-  // the card runtime the views share in one file (scripts/site/chunking.ts, #794: one file is one CDN request)
-  build: { rolldownOptions: { ...(pages.length ? { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } : {}), output: { codeSplitting: { groups: [cardsGroup()] } } } },
+  // the shared first load and the card runtime the views share, a file each (scripts/site/chunking.ts, #794: one file is one CDN request)
+  build: { rolldownOptions: { ...(pages.length ? { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } : {}), output: { codeSplitting: { groups: pageGroups() } } } },
 })

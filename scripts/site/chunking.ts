@@ -2,15 +2,16 @@
  * Fewer files a visit fetches (#794, the CDN budget): every file is one request to the CDN. The bundler splits the
  * code the views load later into one chunk per set of importers, and the boards and views share so much in so many
  * combinations that half of the 240 page chunks were under 1.5 kB gzipped: a card page fetched about 90 files cold.
- * Two groups put the code nearly every visit loads together into one file each:
+ * Three groups put the code nearly every visit loads together into one file each:
+ *  - `boot` (the page's first load): see `bootOf`;
  *  - `cards` (the page): the lazy modules two or more card views load (the board view, the card page, ALL, a category),
  *    and the board helpers `BOARD_SHARE` or more boards import. Every view that draws a card loads it.
  *  - `kit` (the sample worker): the board helpers `BOARD_SHARE` or more boards import. The worker fetched each as its own file.
  * A view or board that uses part of a group loads all of it, a few kB more than it runs, in one file instead of ten.
  * Nothing is copied: each module still lives in one chunk.
  *
- * Left out: first-load modules (`initial`, they stay in the entry's chunks: a group that held them stopped the bundler
- * merging the shared first-load chunks, scripts/site/input-layer.ts), a board's own module (its loader names its
+ * Left out of `cards` and `kit`: first-load modules (`initial`: a group that pulled them in stopped the bundler merging
+ * the shared first-load chunks, scripts/site/input-layer.ts; `boot` merges those itself), a board's own module (its loader names its
  * chunk), and what the blog index loads (a post list shouldn't fetch the card runtime). `includeDependenciesRecursively:
  * false` keeps a module's first-load imports where the bundler puts them; the groups are closed under their other
  * imports by construction. The command layer's idle chunks stay apart: they are staged across idle turns so their
@@ -93,11 +94,43 @@ export function grouping(graph: ModuleGraph, o: { name: string; views: boolean; 
   return (m: string): string | null => (member(m) ? o.name : null)
 }
 
+/** The site's page, and the pages that share first-load code with it (repo paths of the HTML entries). */
+export const HOME = 'index.html', SIBLINGS = ['blog.html', 'lab.html'], LEGAL = ['privacy.html', 'terms.html']
+
+/** Every module `root` reaches, by static and lazy imports. */
+function reach(graph: ModuleGraph, root: string): Set<string> {
+  const out = new Set<string>(), stack = [root]
+  for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+    if (out.has(id)) continue
+    const info = graph.getModuleInfo(id)
+    if (!info) continue
+    out.add(id)
+    stack.push(...info.importedIds, ...info.dynamicallyImportedIds)
+  }
+  return out
+}
+
+/**
+ * `boot`: the first-load modules of the site's page that the blog or the lab also reach. The bundler gave them one
+ * chunk per set of pages that use them (React and the theme, analytics, the test-hook switch, the visit parser, the
+ * busy switch): five files on every cold page view. In one file the site's page loads the same bytes, and the blog and
+ * the lab a kB or two more. What the legal pages load stays apart (their small script needs only the preload helper).
+ */
+export function bootOf(graph: ModuleGraph, cwd = process.cwd()) {
+  const id = (p: string) => idOf(graph, p, cwd)
+  const home = id(HOME)
+  if (!home) return () => null
+  const first = closure(graph, home, () => false)
+  const siblings = new Set(SIBLINGS.map(id).filter((x): x is string => !!x).flatMap(x => [...reach(graph, x)]))
+  const legal = new Set(LEGAL.map(id).filter((x): x is string => !!x).flatMap(x => [...closure(graph, x, () => false)]))
+  return (m: string): string | null => (first.has(m) && siblings.has(m) && !legal.has(m) && !graph.getModuleInfo(m)?.isEntry ? 'boot' : null)
+}
+
 /** One group for `codeSplitting.groups`, deciding from the build's graph on first use. Rolldown passes one context per
  * chunking pass, and the worker builds (one per worker) share these options, so the decision is kept per context. */
-function group(name: string, views: boolean) {
+function group(name: string, decide: (ctx: ModuleGraph) => (id: string) => string | null) {
   const picks = new WeakMap<ModuleGraph, (id: string) => string | null>()
-  const pickOf = (ctx: ModuleGraph) => picks.get(ctx) ?? picks.set(ctx, grouping(ctx, { name, views })).get(ctx)!
+  const pickOf = (ctx: ModuleGraph) => picks.get(ctx) ?? picks.set(ctx, decide(ctx)).get(ctx)!
   return {
     debugName: name,
     name: (id: string, ctx: ModuleGraph) => pickOf(ctx)(id),
@@ -105,7 +138,7 @@ function group(name: string, views: boolean) {
   }
 }
 
-/** The page build's group. */
-export const cardsGroup = () => group('cards', true)
+/** The page build's groups. */
+export const pageGroups = () => [group('boot', ctx => bootOf(ctx)), group('cards', ctx => grouping(ctx, { name: 'cards', views: true }))]
 /** The sample worker's group (its files get the worker's `wk-` prefix). */
-export const workerKitGroup = () => group('kit', false)
+export const workerKitGroup = () => group('kit', ctx => grouping(ctx, { name: 'kit', views: false }))
