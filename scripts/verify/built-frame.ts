@@ -8,11 +8,13 @@
  *   time, t = 0: a fresh Node process samples each card once, on a third wall clock, and the two must match bit for bit;
  * - a card whose first frame is not the same every time gets none: one that reads the wall clock, one that rolls
  *   dice, one whose first call moves its own state (made-up cards), and SQUARES' LCD, a clock;
- * - the page draws the frame only for its card and the key it was sampled for, and only once.
+ * - the page draws the frame only for its card and the key it was sampled for, and only once;
+ * - the card page still draws its card at the density the build samples for (WidgetPage.tsx, DotWidget.tsx).
  *
  * On its own: `node_modules/.bin/tsx scripts/verify/built-frame.ts`.
  */
 import { execFile } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -46,8 +48,12 @@ async function livePass(): Promise<Record<string, string>> {
   const { withChrome } = await import('../../src/widgets/chrome')
   const { sampleLayersInto } = await import('../../src/engine/sampler/gridSampler')
   const { dot480 } = await import('../../src/engine/theme/tokens')
+  const { cardPageLook } = await import('../site/built-frame')
   const out: Record<string, string> = {}
-  for (const p of await presets(CARDS)) out[p.id] = hashBuf(sampleLayersInto(withChrome(p)({ t: 0, frame: 0, data: { ...(p.defaults ?? {}) }, grid: p.grid }), p.grid, p.style, dot480))
+  for (const p of await presets(CARDS)) {
+    const { grid, style } = cardPageLook(p)
+    out[p.id] = hashBuf(sampleLayersInto(withChrome(p)({ t: 0, frame: 0, data: { ...(p.defaults ?? {}) }, grid }), grid, style, dot480))
+  }
   return out
 }
 
@@ -72,7 +78,7 @@ function fakePage(html: string) {
 export async function builtFrameChecks(assert: Assert) {
   const live = child()
   const { FLAGS, flag, setFlag } = await import('../../src/site/flags')
-  const { builtFrame, builtFrameHead } = await import('../site/built-frame')
+  const { builtFrame, builtFrameHead, cardPageLook, PAGE_DENSITY } = await import('../site/built-frame')
   const { decodeFrame, encodeFrame, frameKey, takeBuiltFrame } = await import('../../src/site/builtFrame')
   const { createDotBuffer } = await import('../../src/engine/buffer/dotBuffer')
   const { framePalette } = await import('../../src/engine/sampler/composite')
@@ -97,11 +103,11 @@ export async function builtFrameChecks(assert: Assert) {
     const drawn: Record<string, string> = {}, missing: string[] = []
     for (const p of cards.filter(c => c.id !== 'sq-gameboy')) {
       const html = builtFrameHead(p), page = html ? fakePage(html) : null
-      const data = { ...(p.defaults ?? {}) }, pitch = p.grid.pitch ?? dot480.gridPx
-      const buf = page ? takeBuiltFrame(p.id, frameKey(p.grid, pitch, p.style, data)) : null
+      const data = { ...(p.defaults ?? {}) }, { grid, style } = cardPageLook(p), pitch = grid.pitch!
+      const buf = page ? takeBuiltFrame(p.id, frameKey(grid, pitch, style, data)) : null
       if (!buf) { missing.push(`${p.id}: ${typeof builtFrame(p) === 'string' ? builtFrame(p) : 'not drawn'}`); continue }
       // what the page sets, as useLiveFrames does, from the layers it builds for that frame
-      buf.palette = framePalette(dot480, withChrome(p)({ t: 0, frame: 0, data, grid: p.grid })).palette; buf.shape = p.style.shape; buf.roundness = p.style.cornerRoundness; buf.pitch = pitch
+      buf.palette = framePalette(dot480, withChrome(p)({ t: 0, frame: 0, data, grid })).palette; buf.shape = style.shape; buf.roundness = style.cornerRoundness; buf.pitch = pitch
       drawn[p.id] = hashBuf(buf)
     }
     assert(`built-frame: the ${CARDS.length} cards' pages carry their first frame`, !missing.length, missing.join('; '))
@@ -124,13 +130,20 @@ export async function builtFrameChecks(assert: Assert) {
     assert('built-frame: a card that reads the clock, rolls dice or moves its state on its first call gets no frame, a steady one does', !wrong.length, wrong.join('; '))
 
     // drawn only for its card and key, once
-    const p = cards[0], data = { ...(p.defaults ?? {}) }, pitch = p.grid.pitch ?? dot480.gridPx, key = frameKey(p.grid, pitch, p.style, data)
+    const p = cards[0], data = { ...(p.defaults ?? {}) }, { grid, style } = cardPageLook(p), pitch = grid.pitch!, key = frameKey(grid, pitch, style, data)
     const html = builtFrameHead(p)!
     const otherCard = fakePage(html) && takeBuiltFrame('fr-flame', key)
-    const otherData = fakePage(html) && takeBuiltFrame(p.id, frameKey(p.grid, pitch, p.style, { ...data, extra: 1 }))
-    const otherGrid = fakePage(html) && takeBuiltFrame(p.id, frameKey({ ...p.grid, cols: p.grid.cols + 1 }, pitch, p.style, data))
+    const otherData = fakePage(html) && takeBuiltFrame(p.id, frameKey(grid, pitch, style, { ...data, extra: 1 }))
+    const otherGrid = fakePage(html) && takeBuiltFrame(p.id, frameKey(p.grid, p.grid.pitch!, p.style, data))
     const page = fakePage(html), first = takeBuiltFrame(p.id, key), second = takeBuiltFrame(p.id, key)
-    assert('built-frame: a page draws the frame only for its card, data and grid, and only once', otherCard === null && otherData === null && otherGrid === null && !!first && second === null && !!page?.taken)
+    assert('built-frame: a page draws the frame only for its card, data and look, and only once', otherCard === null && otherData === null && otherGrid === null && !!first && second === null && !!page?.taken)
+
+    // the look the build samples for is the card page's: WidgetPage passes `density` at PAGE_DENSITY card pitches, and
+    // DotWidget scales the dot sizes by density over pitch
+    const page2 = readFileSync('src/components/widget/WidgetPage.tsx', 'utf8'), widget = readFileSync('src/components/DotWidget.tsx', 'utf8')
+    const same = page2.includes(`const pitch = (preset.grid.pitch ?? dot480.gridPx) * ${PAGE_DENSITY}`) && page2.includes('density={pitch}')
+      && /pitch = o\.density \?\? native, k = pitch \/ native/.test(widget) && widget.includes('sizeMin: preset.style.sizeMin * k, sizeMax: preset.style.sizeMax * k')
+    assert('built-frame: the card page draws its card at the density the build samples for', same)
   } finally {
     setFlag('builtframe', null)
     delete (globalThis as { document?: unknown }).document
