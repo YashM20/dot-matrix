@@ -146,6 +146,11 @@ if (!board && !page) {
   if (check && m.sheetKb > CSS_BUDGET_KB) { console.error(`first-load CSS is over its ${CSS_BUDGET_KB} kB gz budget`); failed = true }
   const back = LAZY_CSS.filter(sel => m.sheetText.includes(sel))
   if (back.length) { console.error(`first-load CSS holds rules that load with their own chunk (${back.join(', ')}): import their CSS from the lazy module that draws them`); if (check) failed = true }
+  // Tailwind's preflight only (#794, CSS round 2): its utilities, theme layer and @property rules all carry `--tw-` or
+  // sit in `@layer theme`, and the preflight is the only rule for ::file-selector-button (scripts/verify/first-load-css.ts)
+  const tw = ['--tw-', '@layer theme'].filter(s => m.sheetText.includes(s))
+  if (tw.length) { console.error(`first-load CSS holds Tailwind's utilities or theme (${tw.join(', ')}): src/index.css imports tailwindcss/preflight.css only`); if (check) failed = true }
+  if (m.sheets.length && !m.sheetText.includes('::file-selector-button')) { console.error('first-load CSS lost Tailwind\'s preflight (no ::file-selector-button rule)'); if (check) failed = true }
 }
 // the Field IR core (parser, GLSL emitter) is lazy since F0.11; its strings in first load mean a static import crept back
 // (usually a value import from the `src/engine` barrel, or `passes.ts` importing `../../ir`)

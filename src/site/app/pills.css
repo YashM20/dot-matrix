@@ -60,7 +60,7 @@
   border-end-start-radius: var(--radius-sm)
 }
 
-.pill > :nth-last-child(1 of .pill-btn) {
+.pill > :where(.pill-btn):nth-last-child(1 of .pill-btn) {
   border-start-end-radius: var(--radius-sm);
   border-end-end-radius: var(--radius-sm)
 }
