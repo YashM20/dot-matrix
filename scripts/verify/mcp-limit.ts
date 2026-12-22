@@ -9,13 +9,14 @@ import { K } from '../../api/_lib/ledger'
 import { MemoryStore } from '../../api/_lib/memory'
 import { makeLimit } from '../../api/_lib/mcp-limit'
 import { checker, type Assert } from '../lib/check'
+import { PRODUCTION_ORIGIN } from '../lib/production'
 
-const req = (ip: string) => new Request('https://matrix.reactopia.me/mcp', { method: 'POST', headers: { 'x-real-ip': ip } })
+const req = (ip: string) => new Request(`${PRODUCTION_ORIGIN}/mcp`, { method: 'POST', headers: { 'x-real-ip': ip } })
 
 export async function mcpLimitChecks(assert: Assert) {
   let clock = Date.UTC(2026, 11, 9, 12, 0, 5)
   const now = () => clock
-  const limits = { minute: 3, day: 5 }
+  const limits = { any: 4, minute: 3, day: 5 }
 
   // per network per minute, then a new minute
   const store = new MemoryStore(now), limit = makeLimit({ store, hashKey: 'k'.repeat(32), budget: 15000, now, limits })
@@ -45,6 +46,18 @@ export async function mcpLimitChecks(assert: Assert) {
   const l4 = makeLimit({ store: s4, hashKey: 'k'.repeat(32), budget: 15000, now, limits })
   assert('mcp limit: a down store falls back to the in-memory limit', (await l4(req('8.8.8.8'))) === 'ok')
 
+  // every request: the per-network minute count in memory, which never reaches the store or its budget
+  const s5 = new MemoryStore(now), l5 = makeLimit({ store: s5, hashKey: 'k'.repeat(32), budget: 15000, now, limits })
+  const any = [] as string[]
+  for (const ip of ['4.4.4.1', '4.4.4.2', '4.4.4.3', '4.4.4.4', '4.4.4.5']) any.push(await l5(req(ip), 'any'))
+  assert('mcp limit: every request counts per network per minute, then burst', any.join() === 'ok,ok,ok,ok,burst', any.join())
+  assert('mcp limit: another network has its own every-request count', (await l5(req('7.7.7.7'), 'any')) === 'ok')
+  const s5keys = [...(s5 as unknown as { data: Map<string, unknown> }).data.keys()]
+  assert('mcp limit: the every-request count never touches the store (no command, no budget)', s5keys.length === 0, s5keys.join(' '))
+  assert('mcp limit: a burst does not use up tool calls', (await l5(req('4.4.4.9'))) === 'ok')
+  clock += 60_000
+  assert('mcp limit: the every-request count resets each minute', (await l5(req('4.4.4.1'), 'any')) === 'ok')
+
   // no raw address in any key
   const keys = [...(store as unknown as { data: Map<string, unknown> }).data.keys()]
   assert('mcp limit: store keys hold no IP or network prefix', keys.length > 0 && !keys.some(k => /1\.2\.3|5\.6\.7|9\.9\.9/.test(k)), keys.join(' '))
@@ -52,7 +65,8 @@ export async function mcpLimitChecks(assert: Assert) {
   // vercel.json: /mcp reaches the function, which gets a time limit, and the deploy builds its bundle
   const v = JSON.parse(readFileSync('vercel.json', 'utf8')) as { buildCommand: string; functions?: Record<string, { maxDuration?: number }>; rewrites: { source: string; destination: string }[] }
   assert('mcp: /mcp and /mcp/ rewrite to /api/mcp', ['/mcp', '/mcp/'].every(s => v.rewrites.some(r => r.source === s && r.destination === '/api/mcp')))
-  assert('mcp: api/mcp.ts has a maxDuration', (v.functions?.['api/mcp.ts']?.maxDuration ?? 0) > 0)
+  const max = v.functions?.['api/mcp.ts']?.maxDuration ?? 0
+  assert('mcp: api/mcp.ts has a short maxDuration (the server answers its own deadline first, mcp/test/http.ts)', max > 0 && max <= 15, `${max} s`)
   assert('mcp: the Vercel build bundles the server before building the site', /^pnpm mcp:bundle && /.test(v.buildCommand), v.buildCommand)
 }
 
