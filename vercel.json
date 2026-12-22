@@ -184,7 +184,7 @@
       ]
     },
     {
-      "source": "/(favicon\\.ico|favicon\\.svg|icons/.*)",
+      "source": "/(favicon\\.ico|favicon\\.svg|manifest\\.webmanifest|icons/.*)",
       "headers": [
         {
           "key": "Cache-Control",

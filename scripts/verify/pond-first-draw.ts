@@ -20,6 +20,8 @@ import { registerPresets, workerIds } from '../../src/widgets/registry'
 import { seedDrawSpeed } from '../../src/widgets/drawSpeed'
 import { withChrome } from '../../src/widgets/chrome'
 import { checker, type Assert } from '../lib/check'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 const MAX_STEPS: Record<string, number> = {
   'pond-koi': 24,
@@ -128,7 +130,10 @@ export async function pondFirstDrawChecks(assert: Assert) {
   }
   assert('pond first-draw: waterfall paintRocks matches reference scan pixel for pixel (#778)', fast.v.length === W * H && sameBytes(fast.v, ref.v) && sameBytes(fast.tone, ref.tone))
 
-  waterfallWarmChecks(assert)
+  // in a process that loaded nothing else: the painted frames are module state, and a group that ran before on the same
+  // verify worker (engine, frame-cache) may have painted every frame, leaving no cold one to test (#897)
+  const out = execFileSync(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), '--waterfall-cold'], { encoding: 'utf8' })
+  for (const [name, ok, detail] of JSON.parse(out.trim().split('\n').pop()!) as [string, boolean, string?][]) assert(name, ok, detail)
   await mapleWarmChecks(assert)
 }
 
@@ -206,7 +211,13 @@ function waterfallWarmChecks(assert: Assert) {
   assert("pond first-draw: the waterfall's warm-up paints its frame in slices that match one go, then has nothing left (#794)", ok, `${notes.join('; ')}, same ${same}`)
 }
 
-if (/verify[\\/]pond-first-draw\.ts$/.test(process.argv[1] ?? '')) {
+const self = /verify[\\/]pond-first-draw\.ts$/.test(process.argv[1] ?? '')
+/** `--waterfall-cold`: the waterfall's warm-up checks in this fresh process, printed for the parent to assert. */
+if (self && process.argv.includes('--waterfall-cold')) {
+  const said: [string, boolean, string?][] = []
+  waterfallWarmChecks((name, ok, detail) => { said.push([name, ok, detail]) })
+  console.log(JSON.stringify(said))
+} else if (self) {
   const { assert, done } = checker('pond first-draw')
   await pondFirstDrawChecks(assert)
   done('pond first-draw checks passed')

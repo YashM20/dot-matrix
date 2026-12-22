@@ -388,4 +388,7 @@ export const groups: Group[] = [
   // the CDN budget: no workflow loads production on a push, PR or schedule or without a cap, and no script reaches it
   // past scripts/lib/production.ts's guard, read from .github/workflows/ and scripts/ (docs/DEPLOY.md)
   { name: 'production-loads', ms: 2000, run: async a => (await import('./production-loads')).productionLoadChecks(a) },
+  // the chunk groups that cut the files a visit fetches: the card runtime and the worker's board helpers, never a
+  // first-load module or what the blog index loads, and no group that imports a board importing it back (#794)
+  { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
 ]
