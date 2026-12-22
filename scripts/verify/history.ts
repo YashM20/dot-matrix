@@ -87,6 +87,22 @@ function fakeBrowser() {
     back() { calls.back++; hist.go(-1) },
     forward() { hist.go(1) },
   }
+  // the root's min-height (`calc(<y>px + 100vh)`, history.ts's room) counts toward the page's height; changing it lays
+  // the page out again, which clamps the scroll
+  let minHeight = ''
+  const room = () => { const m = /calc\((\d+)px \+ 100vh\)/.exec(minHeight); return m ? Number(m[1]) + page.inner : 0 }
+  const tall = () => Math.max(page.height, room())
+  const clamp = () => { page.y = Math.max(0, Math.min(page.y, tall() - page.inner)) }
+  const root = { dataset: {}, style: { get minHeight() { return minHeight }, set minHeight(v: string) { minHeight = v; clamp() } }, get scrollHeight() { return tall() } }
+  // ResizeObservers on the body: `layout()` is the browser's layout step, which tells them the body's height (the
+  // page's own content, without the root's room)
+  const observers = new Set<{ cb: (es: unknown[]) => void }>()
+  class FakeResizeObserver {
+    cb: (es: unknown[]) => void
+    constructor(cb: (es: unknown[]) => void) { this.cb = cb }
+    observe() { observers.add(this) }
+    disconnect() { observers.delete(this) }
+  }
   Object.assign(g, {
     window: globalThis,
     location: loc,
@@ -95,8 +111,9 @@ function fakeBrowser() {
     removeEventListener: (t: string, f: (e: Event) => void) => { listeners.get(t)?.delete(f) },
     requestAnimationFrame: (f: () => void) => schedule(f, FRAME_MS),
     cancelAnimationFrame: (id: number) => cancel(id),
-    scrollTo: (o: { top: number }) => { page.y = Math.max(0, Math.min(o.top, page.height - page.inner)); fire('scroll') },
-    document: { documentElement: { dataset: {}, get scrollHeight() { return page.height } } },
+    scrollTo: (o: { top: number }) => { page.y = Math.max(0, Math.min(o.top, tall() - page.inner)); fire('scroll') },
+    ResizeObserver: FakeResizeObserver,
+    document: { documentElement: root, body: {} },
   })
   // getters, so the page reads them live (Object.assign would copy today's value)
   Object.defineProperty(globalThis, 'scrollY', { get: () => page.y, configurable: true })
@@ -110,7 +127,9 @@ function fakeBrowser() {
   const scroll = (y: number) => { page.y = y; fire('scroll') }
   /** A new visit at `url` (back from the page it left, through the back/forward cache). */
   const reset = (url: string) => { entries.splice(0, entries.length, { url, state: null }); index = 0; fire('pageshow') }
-  return { entries, at: () => index, page, calls, fire, scroll, reset, advance, useClock, urls: () => entries.map(e => new URL(e.url).pathname) }
+  /** The browser's layout step: the page's height settles (clamping the scroll), then each ResizeObserver hears it. */
+  const layout = () => { clamp(); for (const o of [...observers]) o.cb([{ borderBoxSize: [{ blockSize: page.height }], contentRect: { height: page.height } }]) }
+  return { entries, at: () => index, page, calls, fire, scroll, reset, advance, useClock, layout, root, observers, urls: () => entries.map(e => new URL(e.url).pathname) }
 }
 
 export type FakeBrowser = ReturnType<typeof fakeBrowser>
@@ -119,7 +138,7 @@ const sheetOf = (s: unknown) => (s as { sheet?: string } | null)?.sheet
 
 export async function historyChecks(assert: Assert) {
   const g = globalThis as Record<string, unknown>
-  const keep = ['window', 'location', 'history', 'addEventListener', 'removeEventListener', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'scrollTo', 'document', 'scrollY', 'innerHeight', 'performance', 'CSS']
+  const keep = ['window', 'location', 'history', 'addEventListener', 'removeEventListener', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'scrollTo', 'document', 'scrollY', 'innerHeight', 'performance', 'CSS', 'ResizeObserver']
     .map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
   const b = fakeBrowser()
   try {
@@ -212,7 +231,8 @@ export async function historyChecks(assert: Assert) {
     push('/widget/timer/', { from: 'all', hops: 1 })
     b.page.height = b.page.inner; b.scroll(0); b.advance(200)
     let held = false, atPop = -1
-    const update = () => { b.page.height = 4000; held = restoreScroll(); atPop = b.page.y }
+    // the update puts the scroll back first, on the card page that is leaving (it fits the window), then swaps (#794)
+    const update = () => { held = restoreScroll(); b.page.height = 4000; atPop = b.page.y }
     addEventListener('popstate', update)
     history.back(); b.advance(0) // the popstate lands; the hold's first frame is 16 ms later
     removeEventListener('popstate', update)
