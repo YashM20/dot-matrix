@@ -12,9 +12,10 @@
  * the edge of the frozen corners (`frozenOf`): each frozen domino with an unfrozen neighbour, which closes in on the
  * circle as the order grows. The diamond grows over 13 s, holds, then rewinds to nothing at 4× speed.
  */
-import { aztecShuffle, colourDominoes, frozenOf, ownerGrid, partner, tilingAt, type AztecHistory, type Domino } from '../../engine/squares/aztec'
+import { aztecRun, colourDominoes, frozenOf, ownerGrid, partner, tilingAt, type AztecHistory, type Domino } from '../../engine/squares/aztec'
 import type { Tone } from '../../engine/types'
 import type { WidgetPreset } from '../types'
+import { warmSlices, type WarmRunner } from '../slices'
 import { cells, cite, footer, mod, pad, tile, type Pt } from './squaresKit'
 
 /** Orders, the lattice (card cells per domino cell) and the card box: 2·ORDERS lattice cells across, centred. */
@@ -29,8 +30,16 @@ const DIR_TONE: Tone[] = ['value', 'mid', 'idle', 'faint']
 const TONES: Tone[] = [...DIR_TONE, 'active']
 const DIR_LEVEL = [.75, 1, 1, 1]
 
-let hist: AztecHistory | undefined
-export const arcticHistory = () => (hist ??= aztecShuffle(ORDERS, SEED))
+let hist: AztecHistory | undefined, shuffle: ReturnType<typeof aztecRun> | undefined
+/** One more order of the shuffle; false once the history is whole. */
+const shuffleStep = (): boolean => {
+  if (hist) return false
+  shuffle ??= aztecRun(ORDERS, SEED)
+  if (shuffle.step()) return true
+  hist = shuffle.history
+  return false
+}
+export const arcticHistory = (): AztecHistory => { while (shuffleStep()) { /* one order a step */ } return hist! }
 
 /** The state at time t: the step being played (1…ORDERS), its beat (0 collide, 1 slide, 2 fill) and the order shown. */
 export function arcticBeat(t: number): { step: number; beat: number; order: number } {
@@ -90,12 +99,31 @@ export function arcticCells(step: number, beat: number): ArcticCells {
 }
 const NB = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
+/**
+ * The warm-up before the first draw (`prepare`, #794): the shuffle, an order a slice, then the frozen flags and the
+ * cells of the frame at the board time it draws at (`at`, read again each slice), each a slice of its own. The first
+ * draw did all of it in one go: /widget/sq-arctic/'s longest task. A run that skips it draws the same frame.
+ */
+export function prepareArctic(_data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined {
+  const beat = () => arcticBeat(at?.() ?? 0)
+  const ready = () => { const b = beat(); return !!hist && last?.key === b.step * 3 + b.beat }
+  if (ready()) return undefined
+  return warmSlices(() => {
+    if (shuffleStep()) return true
+    const { step, beat: k } = beat(), n = k === 2 ? step : step - 1
+    if (!frozenCache.has(n)) { frozenAt(n); return true }
+    arcticCells(step, k)
+    return !ready()
+  })
+}
+
 /** The order-ORDERS diamond holds lattice cell (c, r). */
 const inFrame = (c: number, r: number) => Math.abs(2 * (c - ORDERS) + 1) + Math.abs(2 * (ORDERS - 1 - r) + 1) <= 2 * ORDERS
 
 export const sqArctic: WidgetPreset = {
   id: 'sq-arctic', name: 'Arctic', label: 'ARCTIC', ...tile,
   credit: { by: ['William Jockusch', 'James Propp', 'Peter Shor'], title: 'Random domino tilings and the arctic circle theorem', source: 'https://arxiv.org/abs/math/9801068', note: 'technique; domino shuffling by Noam Elkies, Greg Kuperberg, Michael Larsen and James Propp (1992)' },
+  prepare: prepareArctic,
   layers: ctx => {
     const b = arcticBeat(ctx.t), a = arcticCells(b.step, b.beat), at = (c: number, r: number) => a.tone[r * SIDE + c]
     return [
