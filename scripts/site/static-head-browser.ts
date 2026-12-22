@@ -4,7 +4,7 @@
  * its scripts blocked (the copy alone), then the page as a visitor gets it. Each copied part must hold the same words in
  * the same box, to 1 px, or be hidden on both, so the hand-over moves nothing; the copy must be gone after it. 390 px runs
  * again with the intro line closed. At 390 px each page's title must also have a board page's computed type, colour and
- * gaps (#788). scripts/verify/front-heads.ts checks the words and rules without a browser.
+ * gaps (#788). The copy's dot name is the page's own pixels, so the hand-over shows no change (#794: the box was empty). scripts/verify/front-heads.ts checks the words and rules without a browser.
  *
  * Needs a build: `npx vite build`, then `npx tsx scripts/site/static-head-browser.ts` (it serves dist/).
  */
@@ -33,6 +33,8 @@ const boxes = (sels: readonly string[]) => `(() => ${JSON.stringify(sels)}.map(s
 const LOOK = `(() => ['.board-title', '.board-title-sub'].map(s => { const e = document.querySelector(s), c = e && getComputedStyle(e)
   return c && ['display', 'alignItems', 'gap', 'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'color', 'paddingBottom'].map(k => k + ' ' + c[k]).join(', ') }))()`
 const FONTS = `document.fonts.ready.then(() => document.fonts.status === 'loaded')`
+/** The copy's name: how many of its wraps show (one, at any width a phone gives). */
+const WRAPS = `[...document.querySelectorAll('.${H}-name > svg')].filter(s => getComputedStyle(s).display !== 'none').length`
 
 /** The copy alone, then the page, at 390 px, for the PR (CI keeps them in the shard's `probe-captures`). */
 const SHOTS = '.snapshots/static-head'
@@ -55,6 +57,11 @@ try {
         await p.cdp('Page.navigate', { url: base + path })
         const up = await p.waitFor(`location.pathname === '/${path}' && !!document.querySelector('.${H}') && ${FONTS}`)
         const copy = await p.js<(Box | null)[]>(boxes(PARTS.map(x => x[0])))
+        // the name's pixels as the copy paints them, to hold against the page's own at the same place (#794)
+        const box = copy[0], wraps = await p.js<number>(WRAPS)
+        const clip = box && { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.w) + 1, height: Math.ceil(box.h) + 1, scale: 1 }
+        const pixels = async () => clip ? (await p.cdp('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true })).result.data as string : ''
+        const copyName = await pixels()
         const shot = width === 390 && intro ? (what: string) => p.shot(`${SHOTS}/${path.replace('/', '') || 'home'}-${what}.png`) : undefined
         await shot?.('copy')
         await p.cdp('Network.setBlockedURLs', { urls: [] })
@@ -63,6 +70,7 @@ try {
         const drawn = await p.waitFor(`location.pathname === '/${path}' && !document.querySelector('.${H}') && !!document.querySelector('.board-blurb:not(:empty), .about-lede') && ${FONTS}`, 20000)
         await sleep(300)
         const page = await p.js<(Box | null)[]>(boxes(PARTS.map(x => x[1])))
+        const pageName = await pixels()
         await shot?.('page')
         if (shot) looks.set(path, await p.js<(string | null)[]>(LOOK))
         const off = PARTS.flatMap(([sel], i) => {
@@ -75,6 +83,7 @@ try {
         })
         const n = copy.filter(Boolean).length
         assert(`${at}: the copy's parts and the page's share their words and boxes`, up && drawn && !off.length && (n > 1 || width < 360), !up ? 'no copy' : !drawn ? 'the page never took over' : off.join('; ') || `${n} parts`)
+        if (box) assert(`${at}: the copy paints the page's dot name, the same pixels in the same place`, wraps === 1 && !!copyName && copyName === pageName, `${wraps} wraps shown${copyName === pageName ? '' : ', the pixels differ'}`)
       }
       if (looks.size) {
         const board = looks.get('mosaic/')!
