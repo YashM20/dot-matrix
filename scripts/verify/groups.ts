@@ -355,4 +355,6 @@ export const groups: Group[] = [
   { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
   // each built page's dot name: every wrap of every board and card name is the pipeline's live frame, the DOM DotCanvas gives (#794)
   { name: 'dot-name', ms: 9000, run: async a => (await import('./dot-name')).dotNameChecks(a) },
+  // DotName's first wrap: its box's CSS width at the window's width from media queries, every name's real wrap from 320 to 1920 px (#794)
+  { name: 'dot-name-box', ms: 9000, run: async a => (await import('./dot-name-box')).dotNameBoxChecks(a) },
 ]
