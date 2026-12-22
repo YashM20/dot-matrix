@@ -70,9 +70,10 @@ const SS = [-K / 3, 0, K / 3]
 export const BLUR = [0, 1.1, 2, 3, 4.2]
 /** A scene's levels: linear luma (before `tone`), one array per blur radius. */
 const baked = new Map<number, Float32Array[]>()
-function bakeScene(k: number): Float32Array[] {
-  const f = scenes[k].luma, sharp = new Float32Array(NX * NY)
-  for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) {
+/** Row r of scene k's sharp level into `sharp`. */
+function bakeRow(k: number, sharp: Float32Array, r: number): void {
+  const f = scenes[k].luma
+  for (let c = 0; c < NX; c++) {
     const x = xOf(c), y = yOf(r)
     let s = 0
     for (const dy of SS) for (const dx of SS) s += clamp(f(x + dx, y + dy))
@@ -80,20 +81,56 @@ function bakeScene(k: number): Float32Array[] {
     const vx = (c - MC) / (C1 - C0), vy = (r - MR) / (R1 - R0), fall = 1 - .3 * (vx * vx + vy * vy)
     sharp[r * NX + c] = clamp((s / 9) * fall + .04 * (hash01(c, r, 4620 + k) - .5))
   }
+}
+function bakeScene(k: number): Float32Array[] {
+  const sharp = new Float32Array(NX * NY)
+  for (let r = 0; r < NY; r++) bakeRow(k, sharp, r)
   return BLUR.map(b => (b ? disc(sharp, b) : sharp))
 }
 /** Disc blur (a lens's defocus is a disc, so bright points open into discs), edges clamped. */
 function disc(src: Float32Array, rad: number): Float32Array {
-  const out = new Float32Array(NX * NY), R = Math.ceil(rad), taps: [number, number][] = []
+  const out = new Float32Array(NX * NY)
+  discRows(src, discTaps(rad), out, 0, NY)
+  return out
+}
+/** The disc's taps for radius `rad` (lattice dots). */
+function discTaps(rad: number): [number, number][] {
+  const R = Math.ceil(rad), taps: [number, number][] = []
   for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= rad * rad + .25) taps.push([i, j])
-  for (let r = 0; r < NY; r++) for (let c = 0; c < NX; c++) {
+  return taps
+}
+/** Rows r0 to r1 (exclusive) of the disc blur of `src` into `out`. */
+function discRows(src: Float32Array, taps: [number, number][], out: Float32Array, r0: number, r1: number): void {
+  for (let r = r0; r < r1; r++) for (let c = 0; c < NX; c++) {
     let s = 0
     for (const [i, j] of taps) s += src[Math.min(NY - 1, Math.max(0, r + j)) * NX + Math.min(NX - 1, Math.max(0, c + i))]
     out[r * NX + c] = s / taps.length
   }
-  return out
 }
 export const levelsOf = (k: number) => { let l = baked.get(k); if (!l) baked.set(k, (l = bakeScene(k))); return l }
+/** Rows of the sharp level a bake slice does. */
+const BAKE_ROWS = 6
+const baking = new Map<number, { levels: Float32Array[]; level: number; row: number }>()
+/**
+ * One slice of `levelsOf(k)` (the warm-up before the first draw, #794): `BAKE_ROWS` rows of the sharp level, then of
+ * each blur level in turn; true while slices remain. The same arrays as the bake in one go.
+ */
+export function bakeStep(k: number): boolean {
+  if (baked.has(k)) return false
+  let b = baking.get(k)
+  if (!b) baking.set(k, (b = { levels: BLUR.map(() => new Float32Array(NX * NY)), level: 0, row: 0 }))
+  const end = Math.min(NY, b.row + BAKE_ROWS), rad = BLUR[b.level]
+  if (rad) discRows(b.levels[0], discTaps(rad), b.levels[b.level], b.row, end)
+  else for (let r = b.row; r < end; r++) bakeRow(k, b.levels[0], r)
+  b.row = end
+  if (b.row < NY) return true
+  b.level++; b.row = 0
+  if (b.level < BLUR.length) return true
+  baked.set(k, b.levels); baking.delete(k)
+  return false
+}
+/** Whether scene k is baked. */
+export const isBaked = (k: number) => baked.has(k)
 
 // ── a frame ───────────────────────────────────────────────────────────────────
 /** Focus error at which the ground glass is at its last blur level. */

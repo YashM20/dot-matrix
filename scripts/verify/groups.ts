@@ -353,4 +353,7 @@ export const groups: Group[] = [
   { name: 'follow-facts', timing: true, ms: 12000, run: async a => (await import('./follow-facts')).followFactsChecks(a) },
   // the built pages' hidden crawlable block: off-screen with content-visibility: auto, its words kept, shown without JS (#794)
   { name: 'static-copy', run: async a => (await import('./static-copy')).staticCopyChecks(a) },
+  // live sweep round 5: SIM's Reaction-Diffusion and OPTICS' Viewfinder warm up in slices before the first draw, the
+  // same frame as a cold draw (#794)
+  { name: 'sweep-warm', ms: 3000, run: async a => (await import('./sweep-warm')).sweepWarmChecks(a) },
 ]
