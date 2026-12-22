@@ -1,6 +1,6 @@
 # Docs index
 
-Which doc to read for what, and how current each one is (checked 2026-12-21, at the 0.27 release). Files stay where they are, because code comments cite them by path.
+Which doc to read for what, and how current each one is (checked 2026-12-22, at the 0.28 release). Files stay where they are, because code comments cite them by path.
 
 **Start here:** `AGENTS.md` (invariants that must not break) → `DESIGN.md` (tokens, components, interaction) → `docs/PROGRESS.md` (what's done and what's next).
 
