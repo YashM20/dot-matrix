@@ -169,15 +169,17 @@ function waterfallWarmChecks(assert: Assert) {
   // a 1x-class device (the draw-speed probe under its slow line) skips the warm-up and paints in its first draw: there
   // the slices and the render pass after them made the card show later (card_px x1.05 at 1x); a slow one warms up
   const cold = [0, 1, 2, 5].find(f => !frameReady(f))
-  let fast: unknown = 'no cold frame', slow: unknown
+  let fast: unknown = 'no cold frame', slow: unknown, edge: unknown
   if (cold !== undefined) {
     try {
       seedDrawSpeed(.8); fast = card.prepare?.({}, false, () => cold / 10 + .05)
       seedDrawSpeed(3); slow = card.prepare?.({}, false, () => cold / 10 + .05)
+      // a 4x read that came in fast (1.0 to 1.5) still warms up
+      seedDrawSpeed(1.2); edge = card.prepare?.({}, false, () => cold / 10 + .05)
     } finally { seedDrawSpeed(null) }
   }
   assert('pond first-draw: on a 1x-class device the waterfall paints its frame in the first draw, with no warm-up (#794)',
-    cold !== undefined && fast === undefined && typeof slow === 'function' && !frameReady(cold), `cold frame ${cold}, fast ${typeof fast}, slow ${typeof slow}`)
+    cold !== undefined && fast === undefined && typeof slow === 'function' && typeof edge === 'function' && !frameReady(cold), `cold frame ${cold}, fast ${typeof fast}, slow ${typeof slow}, 1.2 ${typeof edge}`)
   // a clock that moves 5 ms a read: each 4 ms task runs one slice, so the count is the card's slices on any machine
   let fake = 0, t = .35
   const real = performance.now

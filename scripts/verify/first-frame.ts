@@ -155,6 +155,28 @@ export async function firstFrameChecks(assert: Assert) {
   })
   assert('first frame: pond-maple\'s and mirror-camera\'s first frames take over 30 steps of 4 rows or 512 dots (#794)', counts.every(c => c > 30), `${counts.join(', ')} steps`)
 
+  // 5b) the probe read fast (it did in about one 4x load in four on CI, and pond-maple drew 17,000 colour dots in one
+  //     80 to 130 ms task), but the frame's own sampling took long: it goes to strips all the same; a quick sampling
+  //     with the same fast read draws in one go (#794)
+  const { seedDrawSpeed } = await import('../../src/widgets/drawSpeed')
+  const asksForStrips = (msPerRead: number) => {
+    const real = performance.now
+    let clock = 0
+    Object.defineProperty(performance, 'now', { value: () => (clock += msPerRead), configurable: true, writable: true })
+    try {
+      seedDrawSpeed(.8)
+      const p = byId('pond-maple'), job = bandSteps(frameOf('pond-maple', FIRST, true), p.grid, p.style, dot480, 0, () => ({ bw: 640, bh: 640, scale: 1 }))
+      forgetFrames()
+      for (let n = 0; n < 5000 && job.step(); n++) if (job.takeWait?.()) return true
+      return false
+    } finally {
+      Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true })
+      seedDrawSpeed(null)
+    }
+  }
+  const slowSampling = asksForStrips(2), quickSampling = asksForStrips(.01)
+  assert('first frame: a heavy first frame whose sampling took long goes to strips though the draw-speed probe read fast (#794)', slowSampling && !quickSampling, `slow sampling: strips ${slowSampling}, quick sampling: strips ${quickSampling}`)
+
   // 6) DotCanvas: bands on the first live frame, live frames held until they land, the size curve on live frames
   //    (its live frames, src/components/useLiveFrames.ts)
   const src = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')

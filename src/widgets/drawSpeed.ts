@@ -30,10 +30,16 @@ export const drawMsPer1k = (): number => (cachedMsPer1k ??= measureDrawMsPer1k()
 export const seedDrawSpeed = (ms: number | null): void => { cachedMsPer1k = ms }
 
 /**
- * A 1x-class device: the probe ran and came in under `MIN_SLOW_MS_PER_1K`. A warm-up in slices costs such a device a
+ * Under this the probe reads a clearly 1x-class device (CI reads 0.6 to 1.0 at 1x). It sits below the slow line on
+ * purpose: at 4x CPU the short probe sometimes reads fast, 1.0 to 1.5, and a card that skipped its warm-up there would
+ * paint in one long task again.
+ */
+export const FAST_MS_PER_1K = 1
+/**
+ * A 1x-class device: the probe ran and came in under `FAST_MS_PER_1K`. A warm-up in slices costs such a device a
  * render pass and the slices' task hops, more than the long task it would save (pond-waterfall, #794).
  */
 export const fastDraw = (): boolean => {
   const ms = drawMsPer1k()
-  return ms > 0 && ms < MIN_SLOW_MS_PER_1K
+  return ms > 0 && ms < FAST_MS_PER_1K
 }

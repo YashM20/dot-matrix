@@ -12,7 +12,7 @@ import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
 import type { BandDrawer } from '../engine/renderer/canvasBands'
-import { canvasBands, drawMsPer1k, maybeLoadCanvasBands, willBand, type BandsModule } from './bandsLoader'
+import { canvasBands, drawMsPer1k, loadCanvasBands, maybeLoadCanvasBands, slowSample, willBand, type BandsModule } from './bandsLoader'
 import { postAhead, postTask } from '../widgets/slices'
 import { gpuTag } from '../engine/renderer/webgl/tag'
 
@@ -101,12 +101,15 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
   let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, drawReady = false
+  // the sampling's own time, a second read of the device's speed; `probed`: the probe alone sent the frame to strips
+  let sampleMs = 0, probed = true
   let pending: Promise<BandsModule | null> | null = null, waiting: Promise<BandsModule | null> | null = null
   const startDraw = (bands: BandsModule | null) => {
     drawReady = true
     const px = bands ? getPx?.() : undefined
     if (px && bands) {
-      drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale, { msPer1k: drawMsPer1k() })
+      // when the probe read fast, its speed would size the first strip too big: that strip goes by `FIRST_DOTS`
+      drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale, { msPer1k: probed ? drawMsPer1k() : undefined })
       if (drawer) {
         frame.px = { bw: px.bw, bh: px.bh, scale: px.scale }
         frame.fill = ctx => drawer!.blit(ctx)
@@ -122,13 +125,18 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
     if (frame.steps === 0 && getPx) pending = maybeLoadCanvasBands(grid.cols * grid.rows)
     frame.steps++
     if (!sampled) {
-      if (sample(BAND_ROWS)) return true
+      const t0 = performance.now(), more = sample(BAND_ROWS)
+      sampleMs += performance.now() - t0
+      if (more) return true
       sampled = true
       if (splits(buf, split)) return false
-      if (getPx && willBand(buf.n)) {
+      probed = !!getPx && willBand(buf.n)
+      if (getPx && (probed || slowSample(sampleMs, buf.n))) {
         const bands = canvasBands()
         if (bands) { startDraw(bands); return true }
-        if (pending) { waiting = pending; return true }
+        pending ??= loadCanvasBands()
+        waiting = pending
+        return true
       }
       startDraw(null)
       return true
