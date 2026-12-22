@@ -23,8 +23,8 @@ import { checker, type Assert } from '../lib/check'
 let loads = 0
 type Sim = typeof import('../../src/widgets/boards/sim')
 type View = typeof import('../../src/widgets/boards/optics-view')
-const freshSim = () => import(`../../src/widgets/boards/sim.ts?fresh=${++loads}`) as Promise<Sim>
-const freshView = () => import(`../../src/widgets/boards/optics-view.ts?fresh=${++loads}`) as Promise<View>
+const freshSim = () => import(`../../src/widgets/boards/sim.ts?fresh=sweep-warm-${++loads}`) as Promise<Sim>
+const freshView = () => import(`../../src/widgets/boards/optics-view.ts?fresh=sweep-warm-${++loads}`) as Promise<View>
 /** A warm-up runner's slices, run to the end (at most `max`). */
 function drain(run: unknown, max = 5000): number {
   const r = run as { step?: () => boolean } | undefined
@@ -32,7 +32,7 @@ function drain(run: unknown, max = 5000): number {
   while (r?.step && n < max) { n++; if (!r.step()) break }
   return n
 }
-const fresh = <M>(file: string) => import(`../../src/widgets/boards/${file}.ts?fresh=${++loads}`) as Promise<M>
+const fresh = <M>(file: string) => import(`../../src/widgets/boards/${file}.ts?fresh=sweep-warm-${++loads}`) as Promise<M>
 type Fractals = typeof import('../../src/widgets/boards/fractals-density')
 type Squares = typeof import('../../src/widgets/boards/squares')
 type Arctic = typeof import('../../src/widgets/boards/squaresArctic')

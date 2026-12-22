@@ -149,7 +149,7 @@ function emitCss(themes: Theme[]): string {
   out.push('}')
   // CONTRAST: MORE in the picker (`<html data-contrast="more">`): the same roles without the media query, at the same
   // specificity (the scope sits in :where()), after the base rules
-  for (const t of themes) out.push(`${moreSelector(selOf(t))} {`, ...decls(moreRoles(t), MORE_ROLES, '  '), '}')
+  for (const t of themes) out.push(`${sheetMore(selOf(t))} {`, ...decls(moreRoles(t), MORE_ROLES, '  '), '}')
   // and the chrome materials of src/tokens.css's prefers-contrast block, copied (this file loads after tokens.css)
   const mat = /@media \(prefers-contrast: more\)\s*\{\s*:root, \[data-scheme\]\s*\{([^}]*)\}/.exec(readFileSync(FILES.tokens, 'utf8'))?.[1]
   if (mat) out.push(':root[data-contrast="more"], [data-contrast="more"] [data-scheme] {', ...mat.split(';').map(d => d.trim()).filter(Boolean).map(d => `  ${d};`), '}')
@@ -159,6 +159,15 @@ function emitCss(themes: Theme[]): string {
   )
   return out.join('\n')
 }
+
+/**
+ * A theme rule's CONTRAST: MORE selector in themes.css (#794): `moreSelector`'s `:where(A, A *)S` written as the element
+ * itself and a plain descendant, `:where(A)S, :where(A) S`. Same elements, same specificity, and no universal `A *`
+ * inside a list (scripts/verify/first-load-css.ts). The custom hue's runtime CSS keeps `moreSelector`: its stored form
+ * is what the boot script accepts (customPattern.ts).
+ */
+const sheetMore = (sel: string): string => sel.split(/,\s*/).flatMap(s => s === ':where(:root)' ? [':where(:root[data-contrast="more"])']
+  : [`:where([data-contrast="more"])${s}`, `:where([data-contrast="more"]) ${s}`]).join(', ')
 
 const bootHash = () => `'sha256-${createHash('sha256').update(BOOT_SCRIPT, 'utf8').digest('base64')}'`
 function withBoot(html: string): string {
@@ -380,7 +389,7 @@ export async function themeChecks(assert: Assert, { print = false } = {}): Promi
   assert("theme: setTheme takes only the hue from a caller's custom (a css string handed over is replaced by the generator's at once)", direct.accent === 'custom' && direct.custom?.hue === 77 && direct.custom.css === customCss(77), JSON.stringify({ accent: direct.accent, hue: direct.custom?.hue, generated: direct.custom?.css === customCss(77) }))
   setTheme({ scheme: 'system', accent: 'signal' })
   const themesCss = readFileSync(FILES.css, 'utf8')
-  assert('theme: themes.css has a CONTRAST: MORE block ([data-contrast="more"]) for all 14 themes and the chrome materials', themes.every(t => themesCss.includes(`:where([data-contrast="more"], [data-contrast="more"] *)[data-scheme="${t.scheme}"][data-accent="${t.accent}"]`)) && themesCss.includes(':root[data-contrast="more"], [data-contrast="more"] [data-scheme] {\n  --line-dot:'))
+  assert('theme: themes.css has a CONTRAST: MORE block ([data-contrast="more"]) for all 14 themes and the chrome materials', themes.every(t => themesCss.includes(`:where([data-contrast="more"])[data-scheme="${t.scheme}"][data-accent="${t.accent}"], :where([data-contrast="more"]) [data-scheme="${t.scheme}"][data-accent="${t.accent}"]`)) && themesCss.includes(':root[data-contrast="more"], [data-contrast="more"] [data-scheme] {\n  --line-dot:'))
   assert('theme: defaults are system + signal; system follows the OS', runBoot('', null, false)['data-scheme'] === 'dark' && runBoot('', null, true)['data-scheme'] === 'light' && runBoot('', null, true)['data-accent'] === 'signal')
   const blocked = runBoot('', null, false, true)
   assert('theme: a blocked localStorage still boots (defaults)', blocked['data-scheme'] === 'dark' && blocked['data-accent'] === 'signal')

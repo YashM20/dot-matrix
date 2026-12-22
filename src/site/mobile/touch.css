@@ -5,7 +5,8 @@
     padding-inline: max(var(--frame-pad), env(safe-area-inset-left)) max(var(--frame-pad), env(safe-area-inset-right))
   }
 
-  .tabbar :is(a, button) {
+  .tabbar a,
+  .tabbar button {
     flex-direction: row;
     gap: var(--space-2);
     min-height: var(--tap)
