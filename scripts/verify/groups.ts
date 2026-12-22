@@ -376,6 +376,9 @@ export const groups: Group[] = [
   // /desk/'s chunk on the main thread: the calculator, label maker and typewriter (drawn in the worker until pressed)
   // build their layers on their first frame, not at import (#794)
   { name: 'desk-import', run: async a => (await import('./desk-import')).deskImportChecks(a) },
+  // React's startup on a cold card page: the bars' second render only for a bar with parts held back, after the page
+  // settles; a phone's card page footer once the page has settled (#794)
+  { name: 'shell-startup', run: async a => (await import('./shell-startup')).shellStartupChecks(a) },
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only (#794)
   { name: 'first-load-css', run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },

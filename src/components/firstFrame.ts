@@ -12,7 +12,7 @@ import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
 import type { BandDrawer } from '../engine/renderer/canvasBands'
-import { canvasBands, maybeLoadCanvasBands, willBand, type BandsModule } from './bandsLoader'
+import { canvasBands, drawMsPer1k, loadCanvasBands, maybeLoadCanvasBands, willBand, type BandsModule } from './bandsLoader'
 import { postAhead, postTask } from '../widgets/slices'
 import { gpuTag } from '../engine/renderer/webgl/tag'
 
@@ -106,11 +106,13 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
     drawReady = true
     const px = bands ? getPx?.() : undefined
     if (px && bands) {
-      drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
+      drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale, { msPer1k: drawMsPer1k() })
       if (drawer) {
         frame.px = { bw: px.bw, bh: px.bh, scale: px.scale }
         frame.fill = ctx => drawer!.blit(ctx)
         frame.dispose = () => drawer!.dispose()
+        // the first strip starts a task of its own: it is sized to fill one, after the sampling and bucketing here
+        waiting = Promise.resolve(null)
         return
       }
     }
@@ -126,7 +128,9 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
       if (getPx && willBand(buf.n)) {
         const bands = canvasBands()
         if (bands) { startDraw(bands); return true }
-        if (pending) { waiting = pending; return true }
+        // the probe can read slow here after a fast first read (it keeps its slowest): fetch the drawer now
+        waiting = pending ??= loadCanvasBands()
+        return true
       }
       startDraw(null)
       return true

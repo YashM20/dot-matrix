@@ -17,7 +17,8 @@ import type { Field, Layer, Tone } from '../../../engine/types'
 import { TILE, type WidgetContext, type WidgetPreset } from '../../types'
 import { KOI_MAPLE } from '../../creditSources'
 import { H, INKS, KOI_RED, W } from './maple-art'
-import { getMapleAt, newFrame, paint, poseKey, type Frame } from './maple-scene'
+import { getMapleAt, newFrame, paint, poseKey, warmScene, type Frame } from './maple-scene'
+import { warmSlices } from '../../slices'
 import { caption, tile } from './shared'
 
 /** Where the picture sits: its top-left card cell. The lattice under it spans the rest of the card (GW columns). */
@@ -126,9 +127,19 @@ function scene(look: Look) {
 
 function preset(id: string, name: string, look: Look, words: string): WidgetPreset {
   const layerAt = scene(look), memo = frameMemo(), label = caption(words)
+  const frameAt = (t: number) => memo(poseKey(t), () => [label, layerAt(t)])
+  let warm = false
   return {
     id, name, label: 'MAPLE', numbered: true, ...tile, mainThread: false, inset: 'dark', credit: KOI_MAPLE,
-    layers: (ctx: WidgetContext) => { const t = ctx.reducedMotion ? 0 : ctx.t; return memo(poseKey(t), () => [label, layerAt(t)]) },
+    // before the first draw (#794): the scene's one-time build in slices, then the frame at the clock in a slice of its
+    // own (the same frame `layers` makes; if the koi have moved by the draw, it paints theirs with its code warm)
+    prepare: (_, reducedMotion, at) => (warm ? undefined : warmSlices(() => {
+      if (warmScene()) return true
+      frameAt(reducedMotion || !at ? 0 : at())
+      warm = true
+      return false
+    }, 4)),
+    layers: (ctx: WidgetContext) => frameAt(ctx.reducedMotion ? 0 : ctx.t),
   }
 }
 

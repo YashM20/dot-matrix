@@ -34,9 +34,11 @@ export function settle() {
   settled = true
   flush()
 }
+/** True once the page has settled and is shown: `onSettled` would run its callback at once. */
+export const isSettled = () => settled && !prerendering()
 /** Run `f` once the page has settled and is shown (now, if both). Returns the cleanup, for an effect. */
 export function onSettled(f: () => void): () => void {
-  if (settled && !prerendering()) { f(); return () => {} }
+  if (isSettled()) { f(); return () => {} }
   waiting.add(f)
   if (!armed && prerendering()) { armed = true; whenShown(() => { armed = false; flush() }) }
   return () => { waiting.delete(f) }
