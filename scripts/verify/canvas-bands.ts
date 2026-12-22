@@ -225,7 +225,7 @@ export async function canvasBandChecks(assert: Assert) {
     const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc) && /maybeLoadCanvasBands\(/.test(fieldSrc) && /maybeLoadCanvasBands\(/.test(firstSrc)
     const earlyCanvas = /onCanvas\?\.\(layers\)/.test(fieldSrc) && /denseCanvas\?\.layers === layers/.test(dotCanvasSrc)
     const directBuf = /onBufferRef\.current = paintStaticBuffer/.test(staticSrc) && /onBufferRef\?\.current/.test(fieldSrc)
-    const paintGuardedAhead = /!enterSpec && pagePaintedRef\.current/.test(liveSrc) && /!gated && pagePaintedRef\.current/.test(staticSrc)
+    const paintGuardedAhead = /!enterSpec && pagePaintedRef\.current/.test(liveSrc) && /!gated && pagePaintedRef\.current/.test(staticSrc) && /id2 = requestAnimationFrame\(\(\) => \{ if \(on\) pagePaintedRef\.current = true \}\)/.test(dotCanvasSrc)
     const ok = /bandStaticDraw\(/.test(staticSrc) && /createBufferBandDrawer\(/.test(staticSrc) && /drawStaticBuffer\(/.test(staticSrc)
       && /currentPx/.test(liveSrc) && /drawer\.bw === bw && drawer\.bh === bh && drawer\.scale === scale/.test(drawSrc)
       && noStaticImport && lazyLoad && earlyCanvas && directBuf && paintGuardedAhead

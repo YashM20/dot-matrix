@@ -198,9 +198,9 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const onBufferRef = useRef<NonNullable<DotFieldOptions['onBufferRef']>['current']>(undefined)
   const pagePaintedRef = useRef(false)
   useEffect(() => {
-    let on = true
-    const id = requestAnimationFrame(() => { if (on) pagePaintedRef.current = true })
-    return () => { on = false; cancelAnimationFrame(id) }
+    let on = true, id2 = 0
+    const id1 = requestAnimationFrame(() => { if (on) id2 = requestAnimationFrame(() => { if (on) pagePaintedRef.current = true }) })
+    return () => { on = false; cancelAnimationFrame(id1); cancelAnimationFrame(id2) }
   }, [])
   if ((live || (transient && transient !== 'enter')) && settled) setSettled(null)
   if ((live || transient !== 'enter') && bootRace) setBootRace(false)
