@@ -17,6 +17,7 @@ import { H, W, newFrame, putter } from '../../src/widgets/boards/pond/waterfall-
 import { hash01 } from '../../src/engine/math'
 import { R_FACE, R_TOP, R_UNDER, R_UP } from '../../src/widgets/boards/pond/waterfall-ink'
 import { registerPresets, workerIds } from '../../src/widgets/registry'
+import { seedDrawSpeed } from '../../src/widgets/drawSpeed'
 import { withChrome } from '../../src/widgets/chrome'
 import { checker, type Assert } from '../lib/check'
 
@@ -165,6 +166,18 @@ async function mapleWarmChecks(assert: Assert) {
  */
 function waterfallWarmChecks(assert: Assert) {
   const card = pondBoard.find(p => p.id === 'pond-waterfall')!
+  // a 1x-class device (the draw-speed probe under its slow line) skips the warm-up and paints in its first draw: there
+  // the slices and the render pass after them made the card show later (card_px x1.05 at 1x); a slow one warms up
+  const cold = [0, 1, 2, 5].find(f => !frameReady(f))
+  let fast: unknown = 'no cold frame', slow: unknown
+  if (cold !== undefined) {
+    try {
+      seedDrawSpeed(.8); fast = card.prepare?.({}, false, () => cold / 10 + .05)
+      seedDrawSpeed(3); slow = card.prepare?.({}, false, () => cold / 10 + .05)
+    } finally { seedDrawSpeed(null) }
+  }
+  assert('pond first-draw: on a 1x-class device the waterfall paints its frame in the first draw, with no warm-up (#794)',
+    cold !== undefined && fast === undefined && typeof slow === 'function' && !frameReady(cold), `cold frame ${cold}, fast ${typeof fast}, slow ${typeof slow}`)
   // a clock that moves 5 ms a read: each 4 ms task runs one slice, so the count is the card's slices on any machine
   let fake = 0, t = .35
   const real = performance.now

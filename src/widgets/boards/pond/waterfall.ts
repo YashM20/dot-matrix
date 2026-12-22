@@ -17,6 +17,7 @@ import { stableLayers } from '../../../engine/sampler/repeat'
 import type { Field, Layer } from '../../../engine/types'
 import type { WidgetPreset } from '../../types'
 import { warmSlices, type WarmRunner } from '../../slices'
+import { fastDraw } from '../../drawSpeed'
 import { FRAMES, H, TONES, W, frame, frameReady, warmFrame, type Frame } from './waterfall-art'
 import { caption, tile } from './shared'
 
@@ -63,6 +64,8 @@ function prepareFrames(reducedMotion: boolean, at?: () => number): WarmRunner | 
 export const pondWaterfall: WidgetPreset = {
   id: 'pond-waterfall', name: 'Pond Waterfall', label: 'WATERFALL', numbered: true, ...tile, mainThread: false, fps: 10,
   credit: { by: ['solutionb'], title: 'Waterfall in 8 frames', source: 'https://x.com/SolutionB2u', note: 'the steps and the 8-frame timing; drawn again in dots' },
-  prepare: (_, reducedMotion, at) => prepareFrames(reducedMotion, at),
+  // a 1x-class device paints the frame in its first draw, as before the warm-up: there the slices and the render pass
+  // after them cost more than the paint's task, which stays under the long-task line
+  prepare: (_, reducedMotion, at) => (fastDraw() ? undefined : prepareFrames(reducedMotion, at)),
   layers: ctx => layersAt(ctx.reducedMotion ? 0 : frameAt(ctx.t)),
 }
