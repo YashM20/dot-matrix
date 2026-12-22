@@ -371,6 +371,8 @@ export const groups: Group[] = [
   { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
   // the card page's desktop frame: the shell and footer resolve the same before and after the card chunk's CSS, so the footer never jumps (#794)
   { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
+  // a phone's static head paints the page's dot name from the HTML: the pipeline's frame of the wrap its box takes, at every phone width (#794)
+  { name: 'static-name', ms: 12000, run: async a => (await import('./static-name')).staticNameChecks(a) },
   // a pond card back after a gap (Back to /pond/, a scroll): its first live frame goes on from where its world was,
   // with no replay of the gap; a heal after dropped time picks the pristine run up at the live step (#794)
   { name: 'pond-resume', ms: 12000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },

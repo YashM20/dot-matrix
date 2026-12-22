@@ -11,7 +11,8 @@
  *   theme boot sets `data-intro="off"` from the same store, src/site/theme/boot.ts), the picker's two 44 px strips,
  *   the board's group step, then the title row and the blurb.
  * - The title row is a flex wrap like `.board-title`: the dot name's box (its width and height from DotName's own wrap,
- *   src/components/dotNameLines.ts, as container queries) and the subtitle as text, so the browser wraps it.
+ *   src/components/dotNameLines.ts, as container queries) holding the name's built SVG at each wrap a phone reaches
+ *   (./static-name.ts), and the subtitle as text, so the browser wraps it.
  * - React never touches it: the page removes it in the commit that draws its words, App when the place is not the one
  *   the copy names in `data-at` (src/site/static-head.ts), and CSS hides it the same frame as a backstop. A cold page
  *   waits for the copy's first paint before it draws (src/components/headHold.ts).
@@ -34,7 +35,8 @@ import { ABOUT_JUMP, ABOUT_TITLE, aboutLede } from '../../src/components/aboutTe
 import { ALL_LINE, ALL_TITLE, boardRows, cardCount, categoryTitle } from '../../src/components/browse/data'
 import { flag } from '../../src/site/flags'
 import { textSize } from '../../src/engine/layout'
-import { nameHeight, nameLines } from '../../src/components/dotNameLines'
+import { nameHeight } from '../../src/components/dotNameLines'
+import { nameSvgCss, staticName, type StaticName } from './static-name'
 import { RAIL_FONT, SHORT_TOUCH } from './rail-html'
 import { esc } from './seo-html'
 
@@ -67,6 +69,7 @@ export const BOARD_HEAD_CSS = [
   // .board-title: the dot name's box and the subtitle in a flex wrap; .board-title-sub
   `.${H}-title{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-2) var(--space-4);margin:0;color:var(--mute);font:500 var(--fs-label-12)/1 var(--mono);letter-spacing:var(--track-caps)}`,
   `.${H}-name{display:block;flex:none;max-width:100%}`,
+  nameSvgCss(H),
   `.${H}-sub{padding-bottom:var(--space-1)}`,
   `.${H}-blurb{min-height:1.5em;max-width:var(--measure);margin:var(--space-2) 0 0;color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);text-wrap:pretty}`,
   // a category page's first board (src/components/browse/Category.css): .category-sub, .category-head, .category-blurb
@@ -99,31 +102,27 @@ export const BOARD_HEAD_CSS = [
   `body:has(#root :is(.board-blurb:not(:empty),.about-intro,.load-failed,.root-crash,.shell--widget,.shell[data-view=MAKE])) .${H}{display:none}`,
 ].join('')
 
-/** The dot name's box at each width band of the board: DotName's wrap, its columns and its rows, as container queries. */
-export function boardNameRules(name: string): string {
-  const upper = name.toUpperCase()
-  const box = (w: number) => {
-    const lines = nameLines(upper, w, BOARD_PITCH), cols = Math.max(...lines.map(l => Math.ceil(textSize(l)[0]))) + 1
-    return `width:${cols * BOARD_PITCH}px;height:${nameHeight(lines.length, BOARD_PITCH)}px`
-  }
-  const rules = [`.${H}-name{${box(1)}}`]
-  for (let w = 2; w <= 800; w++) if (box(w) !== box(w - 1)) rules.push(`@container ${H}-board (min-width:${w}px){.${H}-name{${box(w)}}}`)
-  return rules.join('')
+/** The dot name's box at each width band of the board (DotName's wrap, its columns and its rows, as container queries) and its SVGs. */
+export function boardName(name: string): StaticName {
+  return staticName(H, `${H}-board`, name.toUpperCase(), BOARD_PITCH, 'title', lines =>
+    `width:${(Math.max(...lines.map(l => Math.ceil(textSize(l)[0]))) + 1) * BOARD_PITCH}px;height:${nameHeight(lines.length, BOARD_PITCH)}px`)
 }
+/** The name's rules alone. */
+export const boardNameRules = (name: string): string => boardName(name).css
 
 export interface BoardHead { head: string; body: string }
 
 /** A link's arrow as the page draws it (`NextIcon`, src/components/icons.tsx; scripts/verify/front-heads.ts compares the two). */
 export const ARROW = '<svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>'
 
-/** One overlay: the place it copies (App's swap key, src/App.tsx `at`), its name's rules and its markup. */
-const overlay = (at: string, name: string, inner: string, list = false): BoardHead => ({
-  head: `<style>${boardNameRules(name)}</style>`,
-  body: `<div class="${H}${list ? ` ${H}--list` : ''}" data-at="${at}" aria-hidden="true">${inner}</div>`,
-})
+/** One overlay: the place it copies (App's swap key, src/App.tsx `at`), its name's rules and its markup round its title row. */
+const overlay = (at: string, title: string, inner: (row: string) => string, list = false): BoardHead => {
+  const name = boardName(splitTitle(title)[0])
+  return { head: `<style>${name.css}</style>`, body: `<div class="${H}${list ? ` ${H}--list` : ''}" data-at="${at}" aria-hidden="true">${inner(titleRow(title, name.svgs))}</div>` }
+}
 /** `mark`: the copy's main text, where the page reads that the copy is on screen (src/site/shown.ts). */
 const p = (part: string, text: string, mark = part === 'blurb' || part === 'lede') => `<p class="${H}-${part}"${mark ? ` elementtiming="${H}"` : ''}>${esc(text)}</p>`
-const titleRow = (title: string) => { const [, sub] = splitTitle(title); return `<p class="${H}-title"><span class="${H}-name"></span>${sub ? `<span class="${H}-sub">${esc(sub)}</span>` : ''}</p>` }
+const titleRow = (title: string, svgs: string) => { const [, sub] = splitTitle(title); return `<p class="${H}-title"><span class="${H}-name">${svgs}</span>${sub ? `<span class="${H}-sub">${esc(sub)}</span>` : ''}</p>` }
 /** EXPLORE's boxes round `inner`: the intro line, the picker's strips, then the board, ALL or the category. */
 const explore = (inner: string, strips: 1 | 2 = 2) => `<div class="${H}-view"><div class="${H}-intro"></div><div class="${H}-picker${strips === 1 ? ` ${H}-picker--one` : ''}"></div><div class="${H}-board">${inner}</div></div>`
 
@@ -135,22 +134,22 @@ export function boardHeadHtml(id: string): BoardHead | undefined {
   const b = boardManifest.find(x => x.id === id), blurb = boardBlurbs[id as keyof typeof boardBlurbs]
   if (!b || !blurb) return undefined
   const intro = oneCard(id) ? `<div class="${H}-card"></div><div class="${H}-row"></div>${p('intro-text', boardIntros[b.id].text)}` : ''
-  return overlay(`EXPLORE|${id}`, splitTitle(b.title)[0], explore(titleRow(b.title) + p('blurb', blurb) + intro))
+  return overlay(`EXPLORE|${id}`, b.title, row => explore(row + p('blurb', blurb) + intro))
 }
 
 /** ALL's overlay, for `/` (#780). */
-export const homeHeadHtml = (): BoardHead => overlay('EXPLORE|*', splitTitle(ALL_TITLE)[0], explore(titleRow(ALL_TITLE) + p('blurb', ALL_LINE), 1), true)
+export const homeHeadHtml = (): BoardHead => overlay('EXPLORE|*', ALL_TITLE, row => explore(row + p('blurb', ALL_LINE), 1), true)
 
 /** A category page's overlay (#780): its title and line, then its first board's heading and line. */
 export function categoryHeadHtml(id: string): BoardHead {
   const c = categories.find(x => x.id === id)!, first = c.boards[0], title = categoryTitle(c)
   const head = `<p class="${H}-head"><span class="${H}-link">${esc(boardLabel(first))}<span class="glyph-mark">${ARROW}</span></span><span>${cardCount(boardRows(first).length)}</span></p>`
-  return overlay(`EXPLORE|@${id}`, splitTitle(title)[0], explore(`${titleRow(title)}${p('blurb', c.blurb)}<div class="${H}-first">${head}${p('line', boardBlurbs[first])}</div>`), true)
+  return overlay(`EXPLORE|@${id}`, title, row => explore(`${row}${p('blurb', c.blurb)}<div class="${H}-first">${head}${p('line', boardBlurbs[first])}</div>`), true)
 }
 
 /** ABOUT's overlay (#780), with the `make` flag as the build has it. */
-export const aboutHeadHtml = (): BoardHead => overlay('ABOUT|*', splitTitle(ABOUT_TITLE)[0],
-  `<div class="${H}-about">${titleRow(ABOUT_TITLE)}<div class="${H}-jump">${ABOUT_JUMP.map(([, label]) => `<span>${label}</span>`).join('')}</div>${p('lede', aboutLede(flag('make')))}</div>`)
+export const aboutHeadHtml = (): BoardHead => overlay('ABOUT|*', ABOUT_TITLE, row =>
+  `<div class="${H}-about">${row}<div class="${H}-jump">${ABOUT_JUMP.map(([, label]) => `<span>${label}</span>`).join('')}</div>${p('lede', aboutLede(flag('make')))}</div>`)
 
 /** Every built page with a static head, by its path: boards, then `/`, the categories and ABOUT. */
 export const staticHeads = (): (readonly [path: string, head: BoardHead])[] => [

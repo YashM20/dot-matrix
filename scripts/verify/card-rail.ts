@@ -61,6 +61,8 @@ export async function cardRailChecks(assert: Assert) {
     if (!body.startsWith(`<div class="${RAIL}" aria-hidden="true">`) || want.some(s => !body.includes(s)) || !words.includes(fig)) missing.push(w.slug)
     if (body.includes(`${RAIL}-concept`) !== hasConcept(w.board, preset)) wrongConcept.push(w.slug)
     if (/<a\b|href=|tabindex/.test(body)) missing.push(`${w.slug}: holds a link`)
+    // the name's box holds its built SVGs (#794, ./static-name.ts checks their pixels and rules)
+    if (!body.includes(`<div class="${RAIL}-name"><svg class="${RAIL}-w0" `)) missing.push(`${w.slug}: an empty name box`)
     // the page's tag at this release, and none that has expired: the build step has no `__TAG_SINCE__` (#777)
     const tag = cardTag(w.slug, since)
     if (body.includes(`${RAIL}-tag`) !== !!tag || (tag && !body.includes(`<span class="${RAIL}-tag">${TAG_TEXT[tag]}</span>`))) wrongTag.push(w.slug)

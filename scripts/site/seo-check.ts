@@ -210,6 +210,14 @@ const noName = locs.flatMap(l => {
   try { return json && Object.keys(JSON.parse(json)).length ? [] : [path] } catch { return [path] }
 })
 assert('seo: every page with a dot title carries its name drawn at build time (#794)', !noName.length, noName.slice(0, 6).join(', '))
+// and its phone copy paints that name from the HTML, in the name's box (./static-name.ts; a board head's whole body is matched above)
+const emptyName = locs.flatMap(l => {
+  const path = l.slice(origin.length), o = route(path, true)
+  if (!('file' in o) || !path.startsWith('/widget/')) return []
+  const html = readFileSync(join(DIST, o.file), 'utf8')
+  return html.includes(`<div class="${RAIL}" `) && !html.includes(`<div class="${RAIL}-name"><svg class="${RAIL}-w0" `) ? [path] : []
+})
+assert('seo: every card page\'s phone copy paints its dot name from the HTML (#794)', !emptyName.length, emptyName.slice(0, 6).join(', '))
 
 // ── crawlable roots ──
 const read = (f: string) => readFileSync(join(DIST, f), 'utf8')
