@@ -72,17 +72,23 @@ function backTop(x: number, pair: number): number {
 /** The front foam's top: low lumps that roll one way, four cells a drawing, so four drawings move one 16-cell lump and the loop closes. */
 const frontTop = (x: number, pair: number) => 93 + [0, -1, -2, -2, -1, 0, 1, 1][((x + 4 * pair) >> 1) & 7]
 
-/** Paint the water of frame f (the rocks go between the pool and the fall). */
-export function paintPool(put: Put, f: number) {
+/** Rows a painter runs between yields: each slice is well under a millisecond at 1x (`./waterfall-art.ts` `paintSteps`). */
+const ROWS = 4
+
+/** Paint the water of frame f (the rocks go between the pool and the fall), yielding every few rows. */
+export function* paintPool(put: Put, f: number): Generator<void, void, void> {
   const pair = f >> 1
-  for (let y = 96; y < H; y++) for (let x = 0; x < W; x++) {
-    const l = poolLevel(x, y)
-    if (l > 1) continue
-    let ink: Ink = y > 125 || (l > .82 && y > 112) ? P_FRONT : y > 119 ? P_DEEP : y < 105 ? P_BACK : P_BODY
-    // ripple dashes: short runs on every third row, some of them glinting in turn
-    const seg = Math.floor((x + (y % 2) * 3) / 6)
-    if (y % 3 === 1 && l < .9 && hash01(seg, y, 30) < .3) ink = (seg + pair) % 4 ? P_RIPPLE : P_GLINT
-    put(x, y, ink)
+  for (let y = 96; y < H; y++) {
+    if (y % ROWS === 0) yield
+    for (let x = 0; x < W; x++) {
+      const l = poolLevel(x, y)
+      if (l > 1) continue
+      let ink: Ink = y > 125 || (l > .82 && y > 112) ? P_FRONT : y > 119 ? P_DEEP : y < 105 ? P_BACK : P_BODY
+      // ripple dashes: short runs on every third row, some of them glinting in turn
+      const seg = Math.floor((x + (y % 2) * 3) / 6)
+      if (y % 3 === 1 && l < .9 && hash01(seg, y, 30) < .3) ink = (seg + pair) % 4 ? P_RIPPLE : P_GLINT
+      put(x, y, ink)
+    }
   }
   // the fall's reflection: its light columns, broken every third row, shorter at random
   for (let x = X0 + 2; x <= X1 - 2; x++) {
@@ -93,25 +99,32 @@ export function paintPool(put: Put, f: number) {
   // two rings from the foot, half a loop apart, dashed, fading as they spread
   for (let j = 0; j < 2; j++) {
     const r = 26 + ((f + 4 * j) % FRAMES) * 6
-    for (let y = 101; y < H; y++) for (let x = 0; x < W; x++) {
-      if (poolLevel(x, y) > .93 || hash01(Math.floor(x / 3), y, 32 + j) < .28) continue
-      if (Math.abs(Math.sqrt((x - 66) ** 2 + ((y - 99) * 3.6) ** 2) - r) < 1.4) put(x, y, r < 46 ? P_RING : P_RING_FAR)
+    for (let y = 101; y < H; y++) {
+      if (y % ROWS === 0) yield
+      for (let x = 0; x < W; x++) {
+        if (poolLevel(x, y) > .93 || hash01(Math.floor(x / 3), y, 32 + j) < .28) continue
+        if (Math.abs(Math.sqrt((x - 66) ** 2 + ((y - 99) * 3.6) ** 2) - r) < 1.4) put(x, y, r < 46 ? P_RING : P_RING_FAR)
+      }
     }
   }
 }
 
-export function paintFall(put: Put, f: number) {
+export function* paintFall(put: Put, f: number): Generator<void, void, void> {
   const pair = f >> 1
   // the river above the lip
   for (let x = 24; x <= 92; x++) { put(x, 10, W_BACK); put(x, 11, W_MID); put(x, 12, hash01(x >> 2, 634, 26) < .4 ? W_LIGHT : W_MID) }
   // back sheet, light band, strips, spray spikes
-  for (let x = X0; x <= X1; x++) for (let y = Y0; y <= Y1; y++) {
-    const t = TONE[x], foot = Y1 - y < SPIKE[x] + 4
-    let ink: Ink = y < Y0 + 3 ? W_HOT : y < Y0 + band(x) - 2 ? W_WHITE : y < Y0 + band(x) ? W_PALE : W_BACK
-    if (t && y >= START[x]) ink = t === 1 ? W_DARK : t === 2 ? W_MID : TONE[x - 1] === 3 && TONE[x + 1] === 3 ? W_PALE : W_LIGHT
-    if (foot) ink = Y1 - y < SPIKE[x] - 3 ? W_PALE : W_LIGHT
-    put(x, y, ink)
+  for (let x = X0; x <= X1; x++) {
+    if (x % ROWS === 0) yield
+    for (let y = Y0; y <= Y1; y++) {
+      const t = TONE[x], foot = Y1 - y < SPIKE[x] + 4
+      let ink: Ink = y < Y0 + 3 ? W_HOT : y < Y0 + band(x) - 2 ? W_WHITE : y < Y0 + band(x) ? W_PALE : W_BACK
+      if (t && y >= START[x]) ink = t === 1 ? W_DARK : t === 2 ? W_MID : TONE[x - 1] === 3 && TONE[x + 1] === 3 ? W_PALE : W_LIGHT
+      if (foot) ink = Y1 - y < SPIKE[x] - 3 ? W_PALE : W_LIGHT
+      put(x, y, ink)
+    }
   }
+  yield
   // the streaks: tapered at both ends, a white core, a pale body
   for (const s of SETS) for (const [k, c] of s.cols.entries()) {
     const x = X0 + c, head = (hash01(c, s.speed, 3) * s.repeat + s.speed * f) % s.repeat
@@ -133,7 +146,7 @@ export function paintFall(put: Put, f: number) {
 }
 
 /** The foot: back foam, front foam, the four drawings, then spray, mist and drops. */
-export function paintFoam(put: Put, f: number) {
+export function* paintFoam(put: Put, f: number): Generator<void, void, void> {
   const pair = f >> 1
   for (let x = 26; x <= 108; x++) {
     const top = backTop(x, pair)
@@ -144,6 +157,7 @@ export function paintFoam(put: Put, f: number) {
     for (let y = top; y <= 100; y++) put(x, y, y === top ? W_HOT : hash01(x >> 1, y, 40 + pair) < .3 ? W_PALE : W_WHITE)
     if (hash01(x >> 1, pair, 41) < .55) put(x, 101, W_LIGHT)
   }
+  yield
   for (const [cx, ahead] of PLUMES) {
     const d = SPLASH[(pair + ahead) % SPLASH.length], base = backTop(cx, pair) + 2
     for (const [r, row] of d.entries()) for (let c = 0; c < row.length; c++) {

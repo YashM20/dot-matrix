@@ -53,26 +53,49 @@ function outOfSight(wet: Uint8Array, k: KoiArt, dx: number, dy: number, s: numbe
   return 400
 }
 
-function getScene(): SceneData {
-  if (sceneData) return sceneData
+/** Rows of the reference a slice unpacks, so a slice of the scene's one-time build stays a few ms at 4x. */
+const ROW_SLICE = 16
+let sceneRun: Generator<void, void, void> | undefined
+/** Build the scene once, yielding between slices: the reference by rows, the floor, the masks, then each koi. */
+function* buildScene(): Generator<void, void, void> {
   if (INKS.length !== LETTERS.length) throw new Error('maple: one letter per ink')
   const ref = new Uint8Array(N)
-  ROWS.forEach((row, y) => unpack(row, ref, y * W))
+  for (let y = 0; y < ROWS.length; y++) { if (y && y % ROW_SLICE === 0) yield; unpack(ROWS[y], ref, y * W) }
+  yield
   const plate = ref.slice()
   for (const [y, x, s] of FLOOR) unpack(s, plate, y * W + x)
+  yield
   const wet = new Uint8Array(N)
   for (const [y, x0, x1] of WATER) wet.fill(1, y * W + x0, y * W + x1 + 1)
   const mapleAt = new Uint8Array(N)
   for (const [y, x0, x1, a] of MAPLE) mapleAt.fill(a, y * W + x0, y * W + x1 + 1)
-  const fish: Fish[] = KOI.map((k, i) => {
+  const fish: Fish[] = []
+  for (const [i, k] of KOI.entries()) {
+    yield
     let x0 = W, y0 = H, x1 = 0, y1 = 0
     for (const [y, a, b] of k.cells) { x0 = Math.min(x0, a); x1 = Math.max(x1, b); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sprite = new Uint8Array(bw * bh)
     for (const [y, a, b] of k.cells) for (let x = a; x <= b; x++) sprite[(y - y0) * bw + x - x0] = ref[y * W + x] + 1
     const ex = k.head[0] - k.tail[0], ey = k.head[1] - k.tail[1], len = Math.hypot(ex, ey), dx = ex / len, dy = ey / len
-    return { x0, y0, bw, bh, sprite, dx, dy, nx: -dy, ny: dx, len, head: k.head, shadow: k.shadow, ...MOTION[i], back: outOfSight(wet, k, dx, dy, -1), ahead: outOfSight(wet, k, dx, dy, 1) }
-  })
-  return (sceneData = { ref, plate, wet, mapleAt, fish })
+    fish.push({ x0, y0, bw, bh, sprite, dx, dy, nx: -dy, ny: dx, len, head: k.head, shadow: k.shadow, ...MOTION[i], back: outOfSight(wet, k, dx, dy, -1), ahead: outOfSight(wet, k, dx, dy, 1) })
+  }
+  sceneData = { ref, plate, wet, mapleAt, fish }
+}
+/**
+ * One slice of the scene's one-time build: true while slices remain. The cards' `prepare` runs it before their first
+ * draw (#794): built in one go, it was 17 ms at 1x inside the card page's first `layers()` call.
+ */
+export function warmScene(): boolean {
+  if (sceneData) return false
+  if (!(sceneRun ??= buildScene()).next().done) return true
+  sceneRun = undefined
+  return false
+}
+/** The scene's build is done. */
+export const sceneReady = (): boolean => !!sceneData
+function getScene(): SceneData {
+  while (warmScene());
+  return sceneData!
 }
 
 /** The reference, one ink per pixel (lazy). */

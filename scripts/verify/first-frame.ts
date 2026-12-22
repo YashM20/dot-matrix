@@ -155,6 +155,38 @@ export async function firstFrameChecks(assert: Assert) {
   })
   assert('first frame: pond-maple\'s and mirror-camera\'s first frames take over 30 steps of 4 rows or 512 dots (#794)', counts.every(c => c > 30), `${counts.join(', ')} steps`)
 
+  // 5b) the draw-speed probe keeps its slowest read: one short read came in fast in about one 4x load in four on CI,
+  //     and pond-maple then drew 17,000 colour dots in one 100 to 150 ms task, pond-waterfall skipped its warm-up.
+  //     A fast read needs a second; a slow one ends it; a later ask adds a third, then no more (#794)
+  const { drawMsPer1k, fastDraw, seedDrawSpeed } = await import('../../src/widgets/drawSpeed')
+  const { willBand } = await import('../../src/components/bandsLoader')
+  const gp = globalThis as Record<string, unknown>, saved = [gp.OffscreenCanvas, gp.Path2D] as const, realNow = performance.now
+  let probeClock = 1000, costs: number[] = []
+  // each read builds two paths, the warm-up's and the timed one: a path costs the next listed ms on the clock
+  gp.OffscreenCanvas = class { transferToImageBitmap() {} }
+  gp.Path2D = function Path2D() { probeClock += costs.shift() ?? 0; return new Proxy({}, { get: () => () => {} }) }
+  Object.defineProperty(performance, 'now', { value: () => probeClock, configurable: true, writable: true })
+  let fastThenSlow: number[] = [], threeFast: number[] = [], leftover = -1, fastOk = false, slowOk = true
+  try {
+    seedDrawSpeed(null); costs = [0, .3, 0, 2.4]
+    fastThenSlow = [drawMsPer1k(), costs.length]
+    slowOk = willBand(17000) && !fastDraw()
+    seedDrawSpeed(null); costs = [0, .3, 0, .3, 0, .3, 0, 3]
+    threeFast = [drawMsPer1k(), costs.length]
+    probeClock += 10; threeFast.push(drawMsPer1k(), costs.length)
+    probeClock += 10; threeFast.push(drawMsPer1k()); leftover = costs.length
+    fastOk = fastDraw() && !willBand(17000)
+  } finally {
+    gp.OffscreenCanvas = saved[0]; gp.Path2D = saved[1]
+    Object.defineProperty(performance, 'now', { value: realNow, configurable: true, writable: true })
+    seedDrawSpeed(null)
+  }
+  const r = (v: number) => Math.round(v * 100) / 100
+  const probeOk = fastThenSlow[0] > 3 && fastThenSlow[1] === 0 && slowOk
+    && threeFast[0] < 1 && threeFast[1] === 4 && threeFast[3] === 2 && threeFast[4] < 1 && leftover === 2 && fastOk
+  assert('first frame: the draw-speed probe keeps its slowest read, takes two before it trusts a fast one and three at most (#794)', probeOk,
+    `fast then slow: ${r(fastThenSlow[0])} ms/1k (bands ${slowOk}); three fast: ${threeFast.map(r).join(', ')}, ${leftover} paths left`)
+
   // 6) DotCanvas: bands on the first live frame, live frames held until they land, the size curve on live frames
   //    (its live frames, src/components/useLiveFrames.ts)
   const src = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')

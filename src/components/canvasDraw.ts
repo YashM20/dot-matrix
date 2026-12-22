@@ -1,10 +1,10 @@
 /**
  * DotCanvas's canvas draws: a dot list (on the CPU or through WebGL2), a struct-of-arrays buffer (or the worker's
  * rasterized bitmap of one) and the fill of a banded first frame (./firstFrame.ts). `useCanvasDraw` binds them to a card.
+ * A strip-banded still's blit is in the strip drawer's lazy chunk (./bandDraw.ts).
  */
 import { renderCanvas } from '../engine/renderer/canvasRenderer'
 import { renderCanvasBuffer, renderCanvasDirty } from '../engine/renderer/canvasBuffer'
-import type { BandDrawer } from '../engine/renderer/canvasBands'
 import type { DotBuffer } from '../engine/buffer/dotBuffer'
 import type { GPUPass } from '../engine/renderer/webgl/passes'
 import type { DotInstance, ThemeTokens } from '../engine'
@@ -37,7 +37,8 @@ export interface Surface {
   input: Pick<ControlInput, 'drawn'>
 }
 
-function prepareCanvas(s: Surface, canvas: HTMLCanvasElement) {
+/** The card canvas's 2D context at the surface's backing size and scale (null: none). */
+export function prepareCanvas(s: Surface, canvas: HTMLCanvasElement) {
   const context = canvas.getContext('2d')
   if (!context) return null
   if (canvas.width !== s.bw || canvas.height !== s.bh) { canvas.width = s.bw; canvas.height = s.bh }
@@ -89,7 +90,8 @@ export function drawBufferFrame(s: Surface, canvas: HTMLCanvasElement, buf: DotB
   s.input.drawn(drawn)
 }
 
-function finishDraw(s: Surface, canvas: HTMLCanvasElement, dotsCount: number, drawn: Record<string, number>) {
+/** Note a finished draw on `canvas`: the card's painted canvas, the dots count and the data it shows. */
+export function finishDraw(s: Surface, canvas: HTMLCanvasElement, dotsCount: number, drawn: Record<string, number>) {
   s.painted.current = canvas
   drawnStat.dots += dotsCount
   s.input.drawn(drawn)
@@ -113,19 +115,5 @@ export function drawStaticBuffer(s: Surface, canvas: HTMLCanvasElement, buf: Dot
   s.stopBand()
   context.clearRect(0, 0, s.width, s.height)
   renderCanvasBuffer(context, buf, undefined, splitChunk())
-  finishDraw(s, canvas, dotsCount, drawn)
-}
-
-/** Blit a finished strip-banded static still onto `canvas` at once (falls back to one-shot draw if size moved). */
-export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDrawer, dotsCount: number, drawn: Record<string, number>, buf?: DotBuffer, dots?: DotInstance[]) {
-  const context = prepareCanvas(s, canvas)
-  if (!context) { drawer.dispose(); return }
-  if (drawer.bw === s.bw && drawer.bh === s.bh && drawer.scale === s.scale) {
-    drawer.blit(context)
-  } else {
-    drawer.dispose()
-    context.clearRect(0, 0, s.width, s.height)
-    if (buf) renderCanvasBuffer(context, buf, undefined, splitChunk()); else if (dots) renderCanvas(context, dots)
-  }
   finishDraw(s, canvas, dotsCount, drawn)
 }

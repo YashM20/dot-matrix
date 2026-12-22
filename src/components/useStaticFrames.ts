@@ -12,11 +12,11 @@ import type { WidgetContext } from '../widgets/types'
 import { plainStyle, seedStaticCache, staticFrameKey, type DotFieldOptions, type InteractionContext } from '../hooks/useDotField'
 import { heldKeyTime } from '../hooks/heldKey'
 import type { BandDrawer } from '../engine/renderer/canvasBands'
-import { canvasBands, loadCanvasBands, staticBufferOf, willBand, type BandsModule } from './bandsLoader'
+import { canvasBands, drawMsPer1k, loadCanvasBands, staticBufferOf, willBand, type BandsModule } from './bandsLoader'
 import { splitChunk } from '../site/split'
 import { gpuCache } from './renderMode'
 import { runSteps } from './firstFrame'
-import { blitBand, drawStaticBuffer, type Surface } from './canvasDraw'
+import { drawStaticBuffer, type Surface } from './canvasDraw'
 import { PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, bandStaticDraw, keepStaticCanvas, skipsEntrance } from './staticFrame'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
 import { INPUT_CUT_MS, type Transient } from './transients'
@@ -217,7 +217,8 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
   const staticBandDone = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, dotsCount: number, drawn: Record<string, number>, buf?: DotBuffer, frame?: DotInstance[], after?: (c: HTMLCanvasElement, sbw: number, sbh: number) => void) => {
     if (bandRef.current?.canvas === canvas) bandRef.current = null
     if (canvasRef.current !== canvas) { drawer.dispose(); return }
-    blitBand(surface, canvas, drawer, dotsCount, drawn, buf, frame)
+    // a drawer exists only once the strip chunk has loaded, and its blit is in it
+    canvasBands()!.blitBand(surface, canvas, drawer, dotsCount, drawn, buf, frame)
     if (after) { onDraw?.(); after(canvas, surface.bw, surface.bh) }
   })
 
@@ -241,7 +242,7 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     let alive = true, stop: (() => void) | null = null
     const start = (bands: BandsModule | null) => {
       if (!alive || canvasRef.current !== canvas) return
-      const drawer = bands?.createBufferBandDrawer(buf, surface.bw, surface.bh, surface.scale) ?? null
+      const drawer = bands?.createBufferBandDrawer(buf, surface.bw, surface.bh, surface.scale, { msPer1k: drawMsPer1k() }) ?? null
       if (!drawer) { paintNow(); return }
       stop = startBand(canvas, drawer, buf.n, buf, undefined, done)
     }
@@ -271,7 +272,7 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     const buf = staticBufferOf(dots)
     if (bandStaticDraw({ webgl, direct, slow: willBand(dots.length), dots: dots.length })) {
       const bands = canvasBands()
-      const drawer = bands ? (buf ? bands.createBufferBandDrawer(buf, bw, bh, scale) : bands.createDotsBandDrawer(dots, bw, bh, scale)) : null
+      const cost = { msPer1k: drawMsPer1k() }, drawer = bands ? (buf ? bands.createBufferBandDrawer(buf, bw, bh, scale, cost) : bands.createDotsBandDrawer(dots, bw, bh, scale, cost)) : null
       if (drawer) return startBand(canvas, drawer, dots.length, buf, dots)
     }
     if (!webgl && buf) drawStaticBuffer(surface, canvas, buf, dots.length, raw)
