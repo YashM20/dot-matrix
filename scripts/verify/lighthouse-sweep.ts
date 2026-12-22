@@ -2,6 +2,8 @@
  * The live sweep without a browser (#786, scripts/ci/lighthouse-sweep.ts) for `pnpm verify`: how the pages split into
  * jobs, what a job does with a page over a limit or one that fails, what a job that runs out of time keeps, the ranking,
  * and what counts as worse than the sweep before. Lighthouse is a list of made-up readings and the clock counts audits.
+ * The sweep measures a build served on the runner (#794): its report names paths, says when the sweep it compares with
+ * measured the live site, and points at `lighthouse=build` for a closer look, never at the live site.
  * On its own: `tsx scripts/verify/lighthouse-sweep.ts`.
  */
 import { pathToFileURL } from 'node:url'
@@ -96,6 +98,15 @@ export async function lighthouseSweepChecks(assert: Assert) {
   assert('sweep: a first sweep with nothing slow says so', first.includes('**0 over a limit**') && first.includes('No earlier sweep') && !first.includes('| # |'))
   const many = renderSweep(sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, ...three(read(4000 + i, 400, 0, 'main > '.repeat(40))))), '2026-12-23T00:00:00.000Z'), sweep(Array.from({ length: 300 }, (_, i) => row(`/widget/p${i}/`, read(700))), '2026-12-16T00:00:00.000Z'))
   assert('sweep: with every page slow the report still fits a GitHub issue', many.length < 60_000 && many.includes('and 260 more'), `${many.length} characters`)
+
+  // a sweep of a build on the runner (#794), compared with one of the live site
+  const LOCAL = 'http://localhost:4319/'
+  const built = renderSweep({ base: LOCAL, at: '2026-12-23T00:00:00.000Z', of: 'main at 4d1679f1', rows: [row('/slow/', ...three(read(900, 700)))], missed: [] }, sweep([row('/slow/', read(900, 100))], '2026-12-16T00:00:00.000Z'))
+  assert('sweep: a build on the runner names its commit and its paths, and says LCP does not compare with a live sweep', [
+    '## Sweep of a build of main at 4d1679f1, served on the runner', '| 1 | `/slow/` |', 'That sweep measured the live site, so LCP doesn\'t compare.', '- `/slow/` TBT 100 ms → 700 ms'].every(x => built.includes(x)) && !built.includes('localhost'), built)
+  assert('sweep: the closer look runs Lighthouse on a build, never on the live site', built.includes('-f lighthouse=build ') && !/lighthouse=(live|both)/.test(built + md))
+  const again = renderSweep({ base: LOCAL, at: '2026-12-30T00:00:00.000Z', rows: [row('/a/', fine)], missed: [] }, { base: LOCAL, at: '2026-12-23T00:00:00.000Z', rows: [row('/a/', fine)], missed: [] })
+  assert('sweep: two sweeps of builds compare without that note', again.includes('Compared with 2026-12-23.') && !again.includes('doesn\'t compare'))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
