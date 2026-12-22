@@ -4,24 +4,28 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-18)
+## Live run state: resume here (updated 2026-12-22)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.27 is published (2026-12-21).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.27):
-- **Speed (#794, #707):** card pages, ALL, the category pages and the heavy boards answer taps sooner while they load. The live sweep finds no page over a limit (3 of 362 at the start). The DASHBOARDS worst tap at 4x CPU went from about 140 to 63 ms.
-- **MIRROR (#845, #848):** live camera frames are sampled in the worker; camera-off frames cost far less.
-- **First load (#852):** 142.27 kB gz, down from 149.45, with a guard on the card input chunks.
-- **Code health (#76, #827, #836, #838, #844, #856):** DotCanvas audited, split and compiled; no hand-written file over 500 lines; type escapes need a reason.
+**Now: 0.28 is published (2026-12-22).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.28):
+- **Startup (#860, #872):** the entry module evaluates in 17 to 24 ms at 4x CPU (45 to 189 before), and the render-blocking stylesheet is 15.64 kB gz (19.83 before).
+- **Board shell (#861, #866, #871, #877):** no forced layout in the first commit, fewer bar nodes, dot names from the build, and no rewrap shift on card pages.
+- **Live frames and first draws (#865, #874, #863, #869, #876, #878):** /mirror/ 222 to 66 ms TBT at 4x, /desk/ 164 to 107, unchanged frames skipped, dense first draws in strips, and fourteen more cards warm up before their first draw.
+- **Navigation (#870, #875):** Back to a board 670 to 254 ms on a phone at 4x, and the card flies home again.
+- **Checks (#857, #864, #867, #873):** no verify group leaks state into the next, and the `card-time` probe no longer times out.
+- **First load:** 139.17 kB gz (150 budget).
 
-**Before that:** 0.26 was published on 2026-12-18 (`CHANGELOG.md` 0.26).
+**Before that:** 0.27 was published on 2026-12-21 (`CHANGELOG.md` 0.27).
 
-**What's next, in order** (the lead's pick on 2026-12-21, from what the 0.27 lanes traced):
-1. **The app's entry module:** running `main` is the longest task on a phone's cold load of every card page, 78 to 104 ms at 4x CPU (#858).
-2. **The board shell's first React render:** about 120 ms at 4x on board pages, the same on /world/ and /live/ (#855).
-3. **#857:** LOCK-ON draws a different frame after some verify groups run in the same process, so some module state leaks.
-4. **Smaller leftovers on #794:** DotName's 20 ms forced layout, the first layout of a prerendered page (20 to 40 ms), /tree/'s TBT after #851, the mirror-camera first frame and Hand Pond on the main thread.
+**What's next, in order** (the lead's pick on 2026-12-22, from what the 0.28 lanes and live sweep round 5 left open; lanes running):
+1. **/desk/:** the receipt printer's entrance on the main thread (about 200 ms TBT at 4x in sweep round 5).
+2. **Canvas first draws, round 2:** pond-waterfall (about 180 ms TBT at 4x), and #874's follow-ups (pond-maple's card about 10% later at 4x, strips over 50 ms, 1.63 kB of first load).
+3. **Desktop card pages:** `footer.bottom` shifts about 0.0063 CLS on most of them (#877).
+4. **Back to a board:** the scroll restore still forces a layout (36 ms phone, 60 ms desktop at 4x), and a 70 ms task on a phone Back (#870).
+5. **The sampler's cold first run** on every card (#878).
+Later: the phone static header's empty name box until React (#871), CSS round 2 (`[data-contrast="more"] *`, Tailwind base, #872), and React's own startup, about 50 ms at 4x on every card page.
 
 The weekly live sweep (#794) ranks the slow pages, #707 holds the parked speed ideas, and #825 the skip-audit follow-up from #558.
 

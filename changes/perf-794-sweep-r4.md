@@ -1,2 +1,0 @@
-visitor: The Vision Camera, Hand Pond, Idle and Cinema poster pages open with less waiting on phones.
-engineering: Live sweep round 4 (#794): Vision Camera works out its desk in row slices before the first draw (the car's helper, now shared), Hand Pond builds its hand mask in its warm-up and warms its world to the board clock, LOCK's Idle warms its Gray-Scott lead-in to the clock, and the seven Cinema posters bake their scenes in slices.
