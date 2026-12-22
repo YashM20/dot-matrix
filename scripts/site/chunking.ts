@@ -16,7 +16,7 @@
 export interface ModuleGraph { getModuleInfo(id: string): { isEntry: boolean; importers: readonly string[] } | null }
 
 /** Source bytes (before minifying) under which a part merges into its neighbour. */
-export const MERGE_BELOW = 24_000
+export const MERGE_BELOW = 12_000
 
 /** `initial(id)`: the module runs when a page starts, so an entry reaches it by static imports alone. */
 export function initialOf(graph: ModuleGraph) {
