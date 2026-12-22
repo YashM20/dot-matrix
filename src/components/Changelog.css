@@ -1,5 +1,5 @@
-/* App styles: the LOG tab */
-/* LOG tab — public changelog */
+/* The changelog on ABOUT (Changelog.tsx). Was src/site/app/log.css (#794): it loads with ABOUT's chunk, with the
+   phone link targets that src/site/app/tap.css and src/site/mobile/phone.css gave it (at the end, as they came after) */
 .log-view {
   text-align: left;
   max-width: calc(var(--measure) + 144px);
@@ -231,5 +231,25 @@
   /* stacked above its text, a tag needs no common width */
   .log-kind {
     min-width: 0
+  }
+}
+
+/* phones: the release link is a tap target (was src/site/app/tap.css, then src/site/mobile/phone.css) */
+@media(max-width:760px) {
+  .log-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px
+  }
+}
+
+@media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
+  .about-view .log-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding-inline: var(--space-1)
   }
 }

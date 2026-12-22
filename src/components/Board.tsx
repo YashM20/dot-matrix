@@ -17,6 +17,8 @@ import { VIEW_EXIT_MS } from './boardChunk'
 import { AUDIO_BOARDS, audio, boardReady, hive, intro } from './boardParts'
 import { NextBoard } from './NextBoard'
 import { LoadBoundary, LoadFailed } from './LoadBoundary'
+// the board grid's rules load with this chunk (#794): no other view draws .board-grid
+import './Board.css'
 
 export { boardIn, boardReady } from './boardParts' // what BoardView waits for
 
@@ -100,7 +102,7 @@ function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; on
       <p className="board-blurb">{blurb}</p>
       {/* C4: the levels board opens HIVE in play mode (the cards stay as attract-mode previews) */}
       {board.id === 'levels' && <HiveStart theme={theme} />}
-      {/* intent, not columns: src/site/app/grid.css turns the density into an auto-fill grid (DESIGN.md › Board grid) */}
+      {/* intent, not columns: ./Board.css turns the density into an auto-fill grid (DESIGN.md › Board grid) */}
       <div className="board-grid" data-density={board.density ?? 'standard'}>
         {/* cards enter (and exit) on a diagonal stagger, each revealing its dots in Bayer order */}
         {/* sound (C5): on the instrument / scope boards the shared store drives src/audio and the cards get live analysis */}

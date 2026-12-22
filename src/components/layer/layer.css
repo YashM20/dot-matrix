@@ -1,0 +1,13 @@
+/* The layer's styles: the time machine bar, the toast, the ⌘K palette, the shell, the boss screen, the bottom sheet,
+   the boards sheet and the tools sheet. No page's first view uses them, so they left the first-load sheet (#794): they
+   load with src/components/Sheet.tsx, which the command layer (palette/CommandLayer.tsx), the boards sheet
+   (BoardSheet.tsx) and the help sheet all import, so they are in before the first of those mounts. Vite inlines these
+   local @imports into one sheet, in this order, which is the order they had in the app's sheet (src/App.tsx), so the
+   cascade among them is the old one. They come after every first-load rule now: a first-load rule that matches the
+   same element with the same specificity and sets the same property must not depend on coming later
+   (.pal-dock, .pal-backdrop, the glass and popover looks and the grab handle stay in first load for that reason). */
+@import './time.css';
+@import './palette.css';
+@import './sheet.css';
+@import './tools.css';
+@import './layer-phone.css';

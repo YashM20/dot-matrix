@@ -1,4 +1,4 @@
-/* Phone styles: the tools sheet */
+/* The layer (src/components/layer/layer.css): the tools sheet and the DISPLAY list. Was src/site/mobile/tools.css (#794). */
 /* the tools sheet: the dock's toggles as tiles, then the DISPLAY choice */
 .tools-grid {
   display: grid;
@@ -106,8 +106,3 @@
   opacity: 1
 }
 
-/* one blur at a time: while a sheet or the palette is up, the bars under its scrim stop blurring (Modal.tsx, #683) */
-:is(.topbar, .tabbar)[data-under-layer] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important
-}

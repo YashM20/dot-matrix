@@ -3,11 +3,14 @@ import { sheetEntry } from '../site/history'
 import { lockScroll } from '../site/scroll-lock'
 import { reducedMotion } from '../site/motion'
 import { useModal } from './Modal'
+// the layer's styles (the sheet, the palette, the shell, the tools and the time machine): no first view uses them, so
+// they load with this module, which every layer imports (./layer/layer.css, #794)
+import './layer/layer.css'
 
 /**
  * A bottom sheet (phones): a native `<dialog>` (modal by default, or non-modal with focus trap when `modal={false}`
  * to avoid full-document inert restyles on open, #683), so focus stays inside, Escape closes it and focus returns to
- * the opener. It is a scroll-snap sheet (src/site/mobile/sheet.css): the dialog scrolls between two stops, "closed"
+ * the opener. It is a scroll-snap sheet (src/components/layer/sheet.css): the dialog scrolls between two stops, "closed"
  * (an empty screen above the panel) and "open" (the panel's end), so dragging it down is the browser's own scroll,
  * with no gesture code. It opens at the open stop; a drag or flick that settles on the closed stop closes it, as do
  * DONE, Escape and a tap above or beside the panel. The scrim follows the scroll. The page under it doesn't scroll
