@@ -380,6 +380,6 @@ export const groups: Group[] = [
   // settles; a phone's card page footer once the page has settled (#794)
   { name: 'shell-startup', run: async a => (await import('./shell-startup')).shellStartupChecks(a) },
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
-  // every element capped, Tailwind's preflight only (#794)
-  { name: 'first-load-css', run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
+  // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
+  { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
 ]

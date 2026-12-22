@@ -12,11 +12,13 @@
  * - the rules tested on every element stay at or under their count (a new one fails, listed, so it gets written with
  *   a class, attribute or tag at its end, or the count goes up with a reason);
  * - no first-load rule ends in a `:where()` list (`:where(button, a)`): one `:where()` per selector keeps the specificity;
+ * - `verify --base` runs this group for a change to any first-load stylesheet, the `@import`ed ones too;
  * - `src/index.css` takes Tailwind's preflight only, in its base layer: no utilities, theme layer or `@property`
  *   rules (none of them was used; `scripts/site/size.ts --check` also fails when `--tw-` is back in the built sheet).
  * On its own: `node_modules/.bin/tsx scripts/verify/first-load-css.ts`.
  */
 import { readFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { checker, type Assert } from '../lib/check'
 import { cssSource } from './css-source'
@@ -33,6 +35,19 @@ export function firstLoadCss(): { css: string; files: number } {
   const imports = (f: string) => [...read(f).matchAll(/^import '(\.\/[^']+\.css)'/gm)].map(m => fileURLToPath(new URL(m[1], new URL(f, ROOT))))
   const files = [...imports('src/main.tsx'), ...imports('src/App.tsx')]
   return { css: files.map(f => cssSource(f)).join('\n'), files: files.length }
+}
+
+/** Every first-load stylesheet, repo-relative: main.tsx's and App.tsx's CSS imports and their local `@import`s, all the way down. */
+export function firstLoadFiles(): string[] {
+  const root = fileURLToPath(ROOT), out = new Set<string>()
+  const walk = (abs: string) => {
+    const rel = relative(root, abs).replace(/\\/g, '/')
+    if (out.has(rel)) return
+    out.add(rel)
+    for (const m of readFileSync(abs, 'utf8').matchAll(/^@import\s+['"](\.{1,2}\/[^'"]+\.css)['"]/gm)) walk(join(dirname(abs), m[1]))
+  }
+  for (const f of ['src/main.tsx', 'src/App.tsx']) for (const m of read(f).matchAll(/^import '(\.\/[^']+\.css)'/gm)) walk(fileURLToPath(new URL(m[1], new URL(f, ROOT))))
+  return [...out]
 }
 
 /** Every style rule's selector list, inside any grouping at-rule (`@media`, `@supports`, `@container`, `@layer`). */
@@ -115,7 +130,7 @@ export function everyElement(css: string): string[] {
   return selectorLists(css).filter(list => splitTop(list).some(sel => !filed(lastCompound(sel)))).map(l => l.replace(/\s+/g, ' '))
 }
 
-export function firstLoadCssChecks(assert: Assert) {
+export async function firstLoadCssChecks(assert: Assert) {
   const { css, files } = firstLoadCss(), lists = selectorLists(css), sels = lists.flatMap(splitTop)
   assert('first-load CSS: the sheets are the ones main.tsx and App.tsx import, with their rules found', files > 10 && sels.length > 500, `${files} files, ${sels.length} selectors`)
 
@@ -141,6 +156,12 @@ export function firstLoadCssChecks(assert: Assert) {
   const stars = sels.filter(s => s === '*')
   assert('first-load CSS: two bare * rules besides the preflight\'s, no more (index.css: the hairline and focus colours; scroll.css: the scrollbar)', stars.length <= 2, `${stars.length}`)
 
+  // `verify --base` (select.ts) runs this group for a change to any first-load stylesheet, `@import`ed ones too (#885 review)
+  const [{ groups }, { groupReach, select }] = await Promise.all([import('./groups'), import('./select')])
+  const me = groups.filter(g => g.name === 'first-load-css'), reach = groupReach(me), sheets = firstLoadFiles()
+  const skipped = sheets.filter(f => !select(me, [f], reach)[0].run)
+  assert(`first-load CSS: verify --base runs this group when any of the ${sheets.length} first-load stylesheets changes`, sheets.length > 20 && !skipped.length, skipped.join(', ') || `${sheets.length} files`)
+
   // Tailwind: the preflight only
   const index = read('src/index.css').replace(/\/\*[\s\S]*?\*\//g, '')
   const tw = [...index.matchAll(/@import\s+["']tailwindcss[^"']*["'][^;]*;|@tailwind\b[^;]*;|@theme\b|@utility\b|@apply\b/g)].map(m => m[0])
@@ -150,6 +171,6 @@ export function firstLoadCssChecks(assert: Assert) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { assert, done } = checker('first-load CSS')
-  firstLoadCssChecks(assert)
+  await firstLoadCssChecks(assert)
   done()
 }
