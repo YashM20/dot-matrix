@@ -369,4 +369,6 @@ export const groups: Group[] = [
   // the sampler's first run (#794): one DotBuffer shape from birth, the composite's clamp and the band loops' quantize as
   // safe() and shown() give them, a lattice pass's geometry once a pass
   { name: 'sampler-cold', ms: 3000, run: async a => (await import('./sampler-cold')).samplerColdChecks(a) },
+  // the card page's desktop frame: the shell and footer resolve the same before and after the card chunk's CSS, so the footer never jumps (#794)
+  { name: 'card-frame', run: async a => (await import('./card-frame')).cardFrameChecks(a) },
 ]

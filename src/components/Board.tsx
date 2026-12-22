@@ -1,4 +1,4 @@
-import { Suspense, use, useCallback, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
+import { startTransition, Suspense, use, useCallback, useEffect, useId, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { DotWidget } from './DotWidget'
 import { CardRow } from './CardRow'
 import { widgetPath } from '../site/routes'
@@ -17,6 +17,8 @@ import { VIEW_EXIT_MS } from './boardChunk'
 import { AUDIO_BOARDS, audio, boardReady, hive, intro } from './boardParts'
 import { NextBoard } from './NextBoard'
 import { LoadBoundary, LoadFailed } from './LoadBoundary'
+import { fillLater, later as heldSlots, watchBoard } from './boardReturn'
+import { entryY } from '../site/history'
 // the board grid's rules load with this chunk (#794): no other view draws .board-grid
 import './Board.css'
 
@@ -37,6 +39,9 @@ export function cardMotion(i: number, columns: number, count: number, leaving: b
     exit: leaving ? { delay: diag * (VIEW_EXIT_MS - CARD_EXIT_MS) / lastDiag, mask: 'bayer', duration: CARD_EXIT_MS } : null,
   }
 }
+
+/** A card with a taller phone form (#467) tells its slot that form's shape, so a wide board caps the slot by it. */
+const narrowShape = (preset: WidgetPreset) => (preset.narrow ? { '--narrow-shape': `${preset.narrow.grid.cols} / ${preset.narrow.grid.rows}` } : {}) as CSSProperties
 
 /** Initial board store: each shared key takes the first card default that defines it. */
 function seedShared(board: BoardDef): ControlPatch {
@@ -87,17 +92,23 @@ function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; on
   const blurbs = useBlurbs(), blurb = blurbs?.boardBlurbs[board.id as BoardId]
   // the built page's static head (scripts/site/board-head-html.ts, #644) leaves in the commit that draws this blurb
   useLayoutEffect(() => { if (blurb) dropHead() }, [blurb])
+  // Back to this board (#794): the slots far off the screen hold their place at their height on the first render, and
+  // fill in after the view transition's new snapshot (./boardReturn.ts); each slot's place is kept while it is shown
+  const [held, setHeld] = useState(() => heldSlots(board.id, entryY()))
+  useEffect(() => held ? fillLater(() => startTransition(() => setHeld(null))) : undefined, [held])
+  const [watch] = useState(() => watchBoard(board.id))
+  useEffect(() => watch.start(), [watch])
   // each grid cell is a slot: the card, then its quiet row (OPEN → and the card's actions, ./CardRow.tsx)
-  // a card with a taller phone form (#467) tells its slot that form's shape, so a wide board caps the slot by it
-  const cards = (map: (p: WidgetPreset) => WidgetPreset) => board.items.map((preset, i) => <div key={preset.id} className="dot-slot"
-    style={preset.narrow && { '--narrow-shape': `${preset.narrow.grid.cols} / ${preset.narrow.grid.rows}` } as CSSProperties}>
+  const cards = (map: (p: WidgetPreset) => WidgetPreset) => board.items.map((preset, i) => held?.has(preset.id)
+    ? <div key={preset.id} ref={watch.slot(preset.id)} className="dot-slot" aria-hidden="true" style={{ ...narrowShape(preset), height: held.get(preset.id) }} />
+    : <div key={preset.id} ref={watch.slot(preset.id)} className="dot-slot" style={narrowShape(preset)}>
     <DotWidget type={preset.id} preset={map(preset)} tick={preset.clock ? tick : undefined} boardOrder={i}
       data={board.sources ? pick(live, preset.defaults) : undefined}
       {...(sharing ? { shared, sharedKeys: board.shared, onShared } : {})} {...cardMotion(i, board.columns, board.items.length, leaving)} />
     <CardRow id={preset.id} name={preset.name} href={widgetPath(preset.id)} />
   </div>)
   return (
-    <section className="board-view" aria-labelledby={titleId}>
+    <section className="board-view" aria-labelledby={titleId} ref={watch.view}>
       <BoardTitle title={board.title} id={titleId} />
       <p className="board-blurb">{blurb}</p>
       {/* C4: the levels board opens HIVE in play mode (the cards stay as attract-mode previews) */}
