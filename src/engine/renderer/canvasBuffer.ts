@@ -129,25 +129,6 @@ export function renderBufferSteps(buf: DotBuffer, makePath: MakePath = newPath):
 /** Would `renderCanvasBuffer(ctx, buf, …, split)` split this frame's fills (a squares frame, `split` on)? */
 export const splits = (buf: DotBuffer, split: number): boolean => split > 0 && !!buf.join && (!shapeExt.bufferDot || !!shapeExt.bufferHalf)
 
-/** Per-frame dot tracer and half-height reader for `buf` (shared with strip-banded rasterization, `./canvasBands.ts`). */
-export function bufferTracer(buf: DotBuffer): { trace: (p: PathSink, i: number) => void; halfY: (i: number) => number } {
-  const ext = (buf.join && shapeExt.bufferDot) || undefined, half = ext && shapeExt.bufferHalf
-  const n = buf.shape === 'squircle' ? squircleExponent(buf.roundness ?? 0) : 2
-  const pitch = buf.shape === 'squircle' && buf.roundness ? buf.pitch ?? Infinity : Infinity
-  const box = new Float64Array(2)
-  return {
-    trace(p, i) {
-      const ri = buf.r[i]
-      if (!(ext && ext(p, buf, i))) addDotShape(p, buf.x[i], buf.y[i], ri, buf.shape, ri > pitch ? squircleExponent(easedRoundness(buf.roundness!, ri, pitch)) : n, false)
-    },
-    halfY(i) {
-      if (!half) return buf.r[i]
-      half(buf, i, box)
-      return box[1]
-    },
-  }
-}
-
 // `renderSplit`'s scratch, grown as needed and reused across frames (#434): no map, array or closure a frame, only paths
 /** Per dot: its fill slot (−1 = not drawn). `members`: the dots of the fills that split, slot by slot, in dot order. */
 let slotOfDot = new Int32Array(0), members = new Int32Array(0)

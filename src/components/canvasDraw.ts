@@ -104,8 +104,19 @@ export function fillBand(s: Surface, canvas: HTMLCanvasElement, f: BandFrame, dr
   s.input.drawn(drawn)
 }
 
+/** Draw a static still directly from its sampled `DotBuffer` on fast (1x-class) devices (#794). */
+export function drawStaticBuffer(s: Surface, canvas: HTMLCanvasElement, buf: DotBuffer, dotsCount: number, drawn: Record<string, number>) {
+  const context = prepareCanvas(s, canvas)
+  if (!context) return
+  s.stopBand(); s.painted.current = canvas
+  context.clearRect(0, 0, s.width, s.height)
+  renderCanvasBuffer(context, buf, undefined, splitChunk())
+  drawnStat.dots += dotsCount
+  s.input.drawn(drawn)
+}
+
 /** Blit a finished strip-banded static still onto `canvas` at once (falls back to one-shot draw if size moved). */
-export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDrawer, dots: DotInstance[], drawn: Record<string, number>) {
+export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDrawer, dots: DotInstance[], drawn: Record<string, number>, buf?: DotBuffer) {
   const context = canvas.getContext('2d')
   if (!context) { drawer.dispose(); return }
   const { bw, bh, width, height, scale } = s
@@ -115,7 +126,7 @@ export function blitBand(s: Surface, canvas: HTMLCanvasElement, drawer: BandDraw
   } else {
     drawer.dispose()
     context.setTransform(scale, 0, 0, scale, 0, 0); context.clearRect(0, 0, width, height)
-    renderCanvas(context, dots)
+    if (buf) renderCanvasBuffer(context, buf, undefined, splitChunk()); else renderCanvas(context, dots)
   }
   s.painted.current = canvas
   drawnStat.dots += dots.length

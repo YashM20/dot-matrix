@@ -11,7 +11,8 @@ import type { DotStyle, GridConfig, Layer, ThemeTokens } from '../engine/types'
 import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
 import { sampleLayersSteps } from '../engine/sampler/gridSampler'
 import { renderBufferSteps, splits } from '../engine/renderer/canvasBuffer'
-import { createBufferBandDrawer, type BandDrawer } from '../engine/renderer/canvasBands'
+import type { BandDrawer } from '../engine/renderer/canvasBands'
+import { canvasBands, loadCanvasBands, noteSampleSpeed } from './bandsLoader'
 import { warmSlices } from '../widgets/slices'
 import { gpuTag } from '../engine/renderer/webgl/tag'
 
@@ -97,18 +98,24 @@ export interface BandFrame {
  * slices of `renderBufferSteps` (`step()` is true while steps remain).
  */
 export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, theme: ThemeTokens, split: number, getPx?: () => BandPx): { step: () => boolean; frame: BandFrame } {
+  if (getPx) loadCanvasBands()
   const buf = createDotBuffer(grid.cols * grid.rows), sample = sampleLayersSteps(layers, grid, style, theme, buf)
   const frame: BandFrame = { buf, fill: null, steps: 0 }
-  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false
+  let trace: ReturnType<typeof renderBufferSteps> | null = null, drawer: BandDrawer | null = null, sampled = false, sampleMs = 0
   const step = () => {
     frame.steps++
     if (!sampled) {
-      if (sample(BAND_ROWS)) return true
+      const t0 = performance.now()
+      const more = sample(BAND_ROWS)
+      sampleMs += performance.now() - t0
+      if (more) return true
       sampled = true
       if (splits(buf, split)) return false
-      const px = getPx?.()
-      if (px) {
-        drawer = createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
+      const slow = noteSampleSpeed(sampleMs, buf.n)
+      const px = slow ? getPx?.() : undefined
+      const bands = px ? canvasBands() : null
+      if (px && bands) {
+        drawer = bands.createBufferBandDrawer(buf, px.bw, px.bh, px.scale)
         if (drawer) {
           frame.px = { bw: px.bw, bh: px.bh, scale: px.scale }
           frame.fill = ctx => drawer!.blit(ctx)
@@ -125,7 +132,7 @@ export function bandSteps(layers: Layer[], grid: GridConfig, style: DotStyle, th
 }
 
 /** Run a banded frame's steps over macrotasks, about `BAND_MS` a task; `done(frame)` in the last one. Returns a cancel. */
-export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void, ahead = false): () => void {
-  const stop = warmSlices(steps.step, BAND_MS)(() => done(steps.frame), ahead)
+export function runBands(steps: ReturnType<typeof bandSteps>, done: (frame: BandFrame) => void): () => void {
+  const stop = warmSlices(steps.step, BAND_MS)(() => done(steps.frame))
   return () => { stop(); steps.frame.dispose?.() }
 }

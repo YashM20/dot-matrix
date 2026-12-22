@@ -1,5 +1,5 @@
 import { quantizeTime, sharedClock } from '../engine/clock'
-import { BAND_DRAW_DOTS } from '../engine/renderer/canvasBands'
+import { BAND_DRAW_DOTS } from './bandsLoader'
 
 /** Grid cell count at or below which a static surface (e.g. DotName, LiveBand) samples synchronously in render. */
 export const SYNC_CELLS = 2000
@@ -68,8 +68,8 @@ export function prepareDeps(prepare: unknown, turn: boolean, rev: number, dataKe
 }
 
 /** True when a static Canvas still should rasterize in horizontal strips across tasks instead of one synchronous fill (#794). */
-export function bandStaticDraw(o: { webgl: boolean; direct: boolean; dots: number }): boolean {
-  return !o.webgl && !o.direct && o.dots > BAND_DRAW_DOTS
+export function bandStaticDraw(o: { webgl: boolean; direct: boolean; slow: boolean; dots: number }): boolean {
+  return !o.webgl && !o.direct && o.slow && o.dots > BAND_DRAW_DOTS
 }
 
 /**

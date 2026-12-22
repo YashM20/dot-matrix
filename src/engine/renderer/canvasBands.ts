@@ -11,17 +11,34 @@
  */
 import type { DotBuffer } from '../buffer/dotBuffer'
 import type { DotInstance } from '../types'
-import { addDot, type PathSink } from './canvasRenderer'
-import { bufferTracer } from './canvasBuffer'
+import { addDot, addDotShape, type PathSink } from './canvasRenderer'
+import { easedRoundness, squircleExponent } from './shapePath'
+import { shapeExt } from './ext'
 
-/** Minimum dot count before a static Canvas still splits its first draw into horizontal strips (#794). */
-export const BAND_DRAW_DOTS = 2500
-/** Target visible dots per horizontal strip (keeps each strip's Path2D build + Skia flush well under 50 ms at 4x). */
-export const STRIP_DOTS = 1600
+/** Target visible dots per horizontal strip (fewer, taller strips cut snapshot/overlap cost while staying under 50 ms at 4x). */
+export const STRIP_DOTS = 3200
 /** Upper bound on horizontal strips per frame. */
-export const MAX_STRIPS = 16
+export const MAX_STRIPS = 6
 
 const STEPS = 1000
+
+function bufferTracer(buf: DotBuffer): { trace: (p: PathSink, i: number) => void; halfY: (i: number) => number } {
+  const ext = (buf.join && shapeExt.bufferDot) || undefined, half = ext && shapeExt.bufferHalf
+  const n = buf.shape === 'squircle' ? squircleExponent(buf.roundness ?? 0) : 2
+  const pitch = buf.shape === 'squircle' && buf.roundness ? buf.pitch ?? Infinity : Infinity
+  const box = new Float64Array(2)
+  return {
+    trace(p, i) {
+      const ri = buf.r[i]
+      if (!(ext && ext(p, buf, i))) addDotShape(p, buf.x[i], buf.y[i], ri, buf.shape, ri > pitch ? squircleExponent(easedRoundness(buf.roundness!, ri, pitch)) : n, false)
+    },
+    halfY(i) {
+      if (!half) return buf.r[i]
+      half(buf, i, box)
+      return box[1]
+    },
+  }
+}
 
 /** Minimal 2D context surface a strip needs (real `OffscreenCanvasRenderingContext2D`, or a headless test mock). */
 export interface StripCtx {

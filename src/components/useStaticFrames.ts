@@ -11,12 +11,13 @@ import type { DotInstance, DotStyle, GridConfig, Layer, ThemeTokens } from '../e
 import type { WidgetContext } from '../widgets/types'
 import { plainStyle, seedStaticCache, staticFrameKey, type InteractionContext } from '../hooks/useDotField'
 import { heldKeyTime } from '../hooks/heldKey'
-import { createDotsBandDrawer, type BandDrawer } from '../engine/renderer/canvasBands'
+import type { BandDrawer } from '../engine/renderer/canvasBands'
+import { canvasBands, deviceSlow, staticBufferOf } from './bandsLoader'
 import { warmSlices } from '../widgets/slices'
 import { splitChunk } from '../site/split'
 import { gpuCache } from './renderMode'
 import { BAND_MS } from './firstFrame'
-import { blitBand, type Surface } from './canvasDraw'
+import { blitBand, drawStaticBuffer, type Surface } from './canvasDraw'
 import { PREVIEW_MAX_DOTS, PREVIEW_MAX_MS, bandStaticDraw, keepStaticCanvas, skipsEntrance } from './staticFrame'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
 import { INPUT_CUT_MS, type Transient } from './transients'
@@ -209,15 +210,16 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     return () => { finishingRef.current = null; workerRepliedRef.current = false; off(); remote?.dispose() }
   }, [ready, mainReady, workerEnter, transient, live, mode, width, height, scale, onScreen]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const staticBandDone = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, frame: DotInstance[], drawn: Record<string, number>) => {
+  const staticBandDone = useEffectEvent((canvas: HTMLCanvasElement, drawer: BandDrawer, frame: DotInstance[], drawn: Record<string, number>, buf?: DotBuffer) => {
     if (bandRef.current?.canvas === canvas) bandRef.current = null
-    if (canvasRef.current === canvas) blitBand(surface, canvas, drawer, frame, drawn)
+    if (canvasRef.current === canvas) blitBand(surface, canvas, drawer, frame, drawn, buf)
     else drawer.dispose()
   })
 
   // static frame (also the paused / reduced-motion frame of an animated card). Draws once per run, from this render;
   // skips redrawing when the worker entrance already blitted the exact settled p = 1 frame onto this canvas (#794).
-  // Dense CPU stills rasterize in disjoint device-pixel strips onto an OffscreenCanvas across tasks, then blit once.
+  // Dense CPU stills rasterize in disjoint device-pixel strips on slow (4x-class) devices; fast devices draw directly
+  // from the sampled DotBuffer in one pass without OffscreenCanvas overhead.
   const keepStatic = keepStaticCanvas(held, layers, ready, live)
   useEffect(() => {
     if (keepStatic || mode !== 'canvas' || live || transient) return
@@ -229,16 +231,20 @@ export function useStaticFrames({ canvasRef, layers, raw, dataKey, grid, style, 
     const still = gpuCard && gl && layers ? gl.gpuStill(layers, { t: animated ? 0 : tick, data: { ...raw }, grid, ...ix }, grid, style, theme) : null
     if (still) { draw(canvas, still.dots, raw, still.passes, dots); return }
     const direct = !!(ix && (ix.hover || ix.pressed || ix.focus || ix.pointers?.length)) || performance.now() - Math.max(inputAt.current, heldKeyTime()) < INPUT_CUT_MS
-    if (bandStaticDraw({ webgl, direct, dots: dots.length })) {
-      const drawer = createDotsBandDrawer(dots, bw, bh, scale)
+    const meta = staticBufferOf(dots)
+    const slow = meta ? meta.slow : deviceSlow()
+    if (bandStaticDraw({ webgl, direct, slow, dots: dots.length })) {
+      const bands = canvasBands()
+      const drawer = bands ? (meta ? bands.createBufferBandDrawer(meta.buf, bw, bh, scale) : bands.createDotsBandDrawer(dots, bw, bh, scale)) : null
       if (drawer) {
         surface.stopBand()
-        const stop = warmSlices(() => drawer.step(), BAND_MS)(() => staticBandDone(canvas, drawer, dots, raw), !enterSpec)
+        const stop = warmSlices(() => drawer.step(), BAND_MS)(() => staticBandDone(canvas, drawer, dots, raw, meta?.buf))
         const job = { canvas, cancel: () => { stop(); drawer.dispose() } }
         bandRef.current = job
         return () => { if (bandRef.current === job) surface.stopBand(); else job.cancel() }
       }
     }
-    draw(canvas, dots)
+    if (!webgl && meta) drawStaticBuffer(surface, canvas, meta.buf, dots.length, raw)
+    else draw(canvas, dots)
   }, [ready, dotsReady, keepStatic, mode, live, transient, dots, view, width, height, scale, gpuCard, webgl, fieldKey, settled]) // eslint-disable-line react-hooks/exhaustive-deps
 }

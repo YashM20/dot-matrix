@@ -176,7 +176,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
         // #794): in one go it was the card page's long task. The canvas keeps what it shows until then
         if (!useGL && bandFirstFrame({ local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas }, () => estimateDots(all, g))) {
           stopBand()
-          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk(), currentPx), f => bandDone(canvas, f, frameData), !enterSpec) }
+          bandRef.current = { canvas, cancel: runBands(bandSteps(all, g, ls, theme, splitChunk(), currentPx), f => bandDone(canvas, f, frameData)) }
           remote?.invalidate()
           return
         }

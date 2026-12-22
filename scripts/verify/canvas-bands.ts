@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 import type { Assert } from '../lib/check'
 import type { DotInstance } from '../../src/engine/types'
 import type { PathSink } from '../../src/engine/renderer/canvasRenderer'
-import { BAND_DRAW_DOTS, createBufferBandDrawer, createDotsBandDrawer, stripBounds, stripCount, type BandFactories, type BlitCtx, type StripSurface } from '../../src/engine/renderer/canvasBands'
+import { createBufferBandDrawer, createDotsBandDrawer, MAX_STRIPS, stripBounds, stripCount, type BandFactories, type BlitCtx, type StripSurface } from '../../src/engine/renderer/canvasBands'
+import { BAND_DRAW_DOTS, isSlowSample, SLOW_MS_PER_1K } from '../../src/components/bandsLoader'
 import { bandStaticDraw } from '../../src/components/staticFrame'
 
 interface FakeBitmap { id: number; w: number; h: number; ty: number; fills: { alpha: number; color: string; ops: string }[]; closed: boolean }
@@ -81,19 +82,22 @@ export async function canvasBandChecks(assert: Assert) {
   const { pondBoard } = await import('../../src/widgets/boards/pond')
   installSquares()
 
-  // 1) Rule + stripBounds partition
+  // 1) Rule + speed gate + stripBounds partition
   {
-    const ruleOk = bandStaticDraw({ webgl: false, direct: false, dots: BAND_DRAW_DOTS + 1 })
-      && !bandStaticDraw({ webgl: false, direct: false, dots: BAND_DRAW_DOTS })
-      && !bandStaticDraw({ webgl: true, direct: false, dots: 15000 })
-      && !bandStaticDraw({ webgl: false, direct: true, dots: 15000 })
+    const ruleOk = bandStaticDraw({ webgl: false, direct: false, slow: true, dots: BAND_DRAW_DOTS + 1 })
+      && !bandStaticDraw({ webgl: false, direct: false, slow: false, dots: 15000 })
+      && !bandStaticDraw({ webgl: false, direct: false, slow: true, dots: BAND_DRAW_DOTS })
+      && !bandStaticDraw({ webgl: true, direct: false, slow: true, dots: 15000 })
+      && !bandStaticDraw({ webgl: false, direct: true, slow: true, dots: 15000 })
+    // 1x-class (~1.5 ms/1k dots) stays fast; 4x-class (~5 ms/1k dots) bands; sparse cards stay off
+    const speedOk = !isSlowSample(20, 13000) && isSlowSample(75, 13000) && !isSlowSample(20, 2000) && SLOW_MS_PER_1K > 2
     let partOk = true
     for (const bh of [2, 17, 576, 864, 1001]) {
       const k = stripCount(13044, bh), ys = stripBounds(bh, k)
-      if (ys[0] !== 0 || ys[k] !== bh) partOk = false
+      if (ys[0] !== 0 || ys[k] !== bh || k > MAX_STRIPS) partOk = false
       for (let s = 0; s < k; s++) if (ys[s + 1] <= ys[s]) partOk = false
     }
-    assert('canvas bands: bandStaticDraw rule and disjoint integer stripBounds partition (#794)', ruleOk && partOk, `rule=${ruleOk} part=${partOk}`)
+    assert('canvas bands: bandStaticDraw rule, 1x vs 4x speed gate and disjoint integer stripBounds partition (#794)', ruleOk && speedOk && partOk, `rule=${ruleOk} speed=${speedOk} part=${partOk}`)
   }
 
   // 2) Global first-seen fill order preserved even when a lower strip sees groups in reversed order
@@ -130,7 +134,7 @@ export async function canvasBandChecks(assert: Assert) {
       const bw = p.grid.cols * pitch, bh = p.grid.rows * pitch
       const env = makeMockEnv()
       const drawer = createDotsBandDrawer(dots, bw, bh, 1, env.factories)
-      if (!drawer || drawer.strips < 6) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
+      if (!drawer || drawer.strips < 4 || drawer.strips > MAX_STRIPS) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
       let steps = 0
       while (drawer.step()) steps++
       steps++
@@ -177,7 +181,7 @@ export async function canvasBandChecks(assert: Assert) {
       const bw = p.grid.cols * pitch, bh = p.grid.rows * pitch
       const env = makeMockEnv()
       const drawer = createBufferBandDrawer(buf, bw, bh, 1, env.factories)
-      if (!drawer || drawer.strips < 5) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
+      if (!drawer || drawer.strips < 4 || drawer.strips > MAX_STRIPS) { bad.push(`${p.id}: strips=${drawer?.strips}`); continue }
       // cancel mid-way test on a second drawer
       const cancelEnv = makeMockEnv()
       const cancelDrawer = createBufferBandDrawer(buf, bw, bh, 1, cancelEnv.factories)!
@@ -203,15 +207,21 @@ export async function canvasBandChecks(assert: Assert) {
       !bad.length, bad.slice(0, 4).join('; ') || 'sq-ammann, pond-maple')
   }
 
-  // 5) Wiring in useStaticFrames, useLiveFrames and canvasDraw
+  // 5) Wiring + lazy chunk check (canvasBands stays out of first load, strips use plain postTask so they never preempt page paint)
   {
     const staticSrc = readFileSync(new URL('../../src/components/useStaticFrames.ts', import.meta.url), 'utf8')
     const liveSrc = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
     const drawSrc = readFileSync(new URL('../../src/components/canvasDraw.ts', import.meta.url), 'utf8')
-    const ok = /bandStaticDraw\(/.test(staticSrc) && /createDotsBandDrawer\(/.test(staticSrc) && /blitBand\(/.test(staticSrc)
-      && /currentPx/.test(liveSrc) && /!enterSpec/.test(liveSrc)
-      && /drawer\.bw === bw && drawer\.bh === bh && drawer\.scale === scale/.test(drawSrc)
-    assert('canvas bands: useStaticFrames, useLiveFrames and canvasDraw wire strip-banded first draws with size-change fallback (#794)', ok)
+    const firstSrc = readFileSync(new URL('../../src/components/firstFrame.ts', import.meta.url), 'utf8')
+    const loaderSrc = readFileSync(new URL('../../src/components/bandsLoader.ts', import.meta.url), 'utf8')
+    const noStaticImport = [staticSrc, liveSrc, drawSrc, firstSrc].every(s => !/^import\s+(?!type\b).*renderer\/canvasBands/m.test(s))
+    const lazyLoad = /import\(['"]\.\.\/engine\/renderer\/canvasBands['"]\)/.test(loaderSrc)
+    const noAhead = !/runBands\([^)]*!enterSpec/.test(liveSrc) && !/staticBandDone\([^)]*\),\s*!enterSpec/.test(staticSrc)
+    const ok = /bandStaticDraw\(/.test(staticSrc) && /createBufferBandDrawer\(/.test(staticSrc) && /drawStaticBuffer\(/.test(staticSrc)
+      && /currentPx/.test(liveSrc) && /drawer\.bw === bw && drawer\.bh === bh && drawer\.scale === scale/.test(drawSrc)
+      && noStaticImport && lazyLoad && noAhead
+    assert('canvas bands: canvasBands loads lazily out of first load, fast devices draw DotBuffer directly, strips never preempt page paint (#794)',
+      ok, `noStaticImport=${noStaticImport} lazyLoad=${lazyLoad} noAhead=${noAhead}`)
   }
 }
 

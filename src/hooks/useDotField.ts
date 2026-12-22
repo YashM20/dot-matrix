@@ -7,6 +7,7 @@ import type { WidgetContext } from '../widgets/types'
 import { staticLayers } from '../widgets/registry'
 import { warmSlices } from '../widgets/slices'
 import { BAND_MS, BAND_ROWS, estimateDots } from '../components/firstFrame'
+import { BAND_DRAW_DOTS, loadCanvasBands, noteSampleSpeed, noteStaticBuffer } from '../components/bandsLoader'
 import { gpuCache } from '../components/renderMode'
 import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample } from '../components/staticFrame'
 import { INPUT_CUT_MS } from '../components/transients'
@@ -168,10 +169,18 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
     const est = !directNow ? estimateDots(all, g) : 0
     if (onDense && est > WORKER_ENTER_DOTS) onDense(layers)
     if (!directNow && est > BAND_STATIC_DOTS) {
+      if (est > BAND_DRAW_DOTS) loadCanvasBands()
       const buf = createDotBuffer(cols * rows)
       const step = sampleLayersSteps(all, g, ls, theme, buf)
-      return warmSlices(() => step(BAND_ROWS), BAND_MS)(() => {
+      let sampleMs = 0
+      return warmSlices(() => {
+        const t0 = performance.now()
+        const more = step(BAND_ROWS)
+        sampleMs += performance.now() - t0
+        return more
+      }, BAND_MS)(() => {
         const dots = toDots(buf)
+        noteStaticBuffer(dots, buf, noteSampleSpeed(sampleMs, buf.n))
         if (cacheKey) putCache(cacheKey, dots)
         setAsyncRes({ key: reqKey, src, dots })
       })
