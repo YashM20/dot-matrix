@@ -385,4 +385,7 @@ export const groups: Group[] = [
   // a board's control overlays (a11y elements and hit pads) mount one card per task: near the screen first, the rest in
   // idle time, never re-rendering the card (#794)
   { name: 'overlay-queue', run: async a => (await import('./overlay-queue')).overlayQueueChecks(a) },
+  // the static head's stylesheet leaves with the last copy: its body:has() hide rule made every node added to the page
+  // restyle the whole page (#794)
+  { name: 'head-css-drop', run: async a => (await import('./head-css-drop')).headCssDropChecks(a) },
 ]
