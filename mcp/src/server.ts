@@ -39,7 +39,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   const html = opts.viewHtml ?? viewHtml
   // The hosted server is a fresh instance per request, so its lists never change while a client listens and nothing
   // could deliver a change. Saying so keeps a 2026-07-28 client's subscriptions/listen from holding its stream open
-  // to the Vercel function's 30 s limit (a timeout each time): with nothing to honor, the SDK acks it and closes at once.
+  // to the Vercel function's time limit (a timeout each time): with nothing to honor, the SDK acks it and closes at once.
   const server = new McpServer({ name: 'dot-matrix', version: '0.2.0' }, opts.remote ? { capabilities: { tools: { listChanged: false }, resources: { listChanged: false } } } : undefined)
   // the latest state, so `describe_board({ id: 'hb-live' })` reads what the inline card shows
   let current: { state: HeartbeatState; label?: string } = { state: 'thinking' }
@@ -72,7 +72,7 @@ export function createServer(opts: ServerOptions = {}): McpServer {
   server.registerTool('describe_board', {
     title: 'Describe board',
     description: `Read a Dot/480 board or card as text: state, data, controls and the strings it shows. Board ids: ${boards.map(b => b.id).join(', ')}; any card id (e.g. hb-agent) or "hb-live" (the agent heartbeat card${opts.remote ? ', in its default state: the hosted server keeps no state between calls' : ''}).`,
-    inputSchema: z.object({ id: z.string().describe('Board id, card id, or "hb-live"') }),
+    inputSchema: z.object({ id: z.string().max(64).describe('Board id, card id, or "hb-live"') }),
     annotations: { readOnlyHint: true },
   }, async ({ id }): Promise<CallToolResult> => {
     const board = boards.find(b => b.id === id)
