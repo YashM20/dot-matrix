@@ -116,7 +116,7 @@ function record(report: Report, scenario: string, rate: number, w: Log, from: nu
  * trace slows the page, so take it in its own dispatch, not in one whose numbers you report. */
 const TRACE = process.env.PERF_TRACE === '1', TRACE_RUNS = Number(process.env.PERF_TRACE_RUNS) || 1
 const CATS = ['-*', 'devtools.timeline', 'v8.execute', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
-  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler', 'benchmark', 'cc', 'viz', 'gpu']
+  'toplevel', 'blink.user_timing', 'latencyInfo', 'input', 'loading', 'disabled-by-default-devtools.timeline.stack', 'disabled-by-default-v8.cpu_profiler', 'v8', 'scheduler', 'benchmark', 'cc', 'viz', 'gpu', 'disabled-by-default-devtools.timeline.invalidationTracking']
 export const tracing = (rate: number, pair: number) => TRACE && rate > 1 && pair < TRACE_RUNS
 export async function traceStart(p: Page) {
   await p.cdp('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: CATS, recordMode: 'recordAsMuchAsPossible' } })
