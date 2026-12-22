@@ -25,7 +25,7 @@ import { textOf } from '../../data/text'
 import { TAU, TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { LABEL_SWITCH, circle, clear, labelSwitch, marching, onCard, rr, ui } from '../dot-controls'
 import { dcos, dsin } from '../../engine/noise/trig'
-import { Cells, Tn, pressReader } from './desk-kit'
+import { Cells, Tn, once, pressReader } from './desk-kit'
 import { BELL, LINE, STRIKE, TYPE_STILL, demoAt, machine, press, settle, viewAt, type Kind, type Machine, type View } from './desk-type'
 
 const T = layoutFor(TILE)
@@ -124,7 +124,6 @@ function input(ctx: WidgetContext, still: boolean) {
 }
 
 // ── a frame ───────────────────────────────────────────────────────────────────
-const liveCells = new Cells(), pureCells = new Cells()
 const liveMemo = frameMemo()
 const at = (cx: number, cy: number, r: number, a: number): Pt => [cx + r * dcos(a), cy + r * dsin(a)]
 /** The bar a character swings, on the segment (keyboard order round it). */
@@ -135,8 +134,6 @@ const barDots = (i: number, lift = 0): Pt[] => {
   const a = ((SEG.a0 + (i * (SEG.a1 - SEG.a0)) / (SEG.bars - 1)) / 360) * TAU
   return [0, 1, 2, 3, 4].map(j => at(SEG.cx, SEG.cy, SEG.r0 + (j * (SEG.r1 - SEG.r0)) / 4 - lift, a))
 }
-const REST_BARS: Pt[][] = Array.from({ length: SEG.bars }, (_, i) => barDots(i))
-const ALL_REST_BARS = layer(T.dots(REST_BARS.flat(), 1.2), 'mid')
 
 /** A line as it reads, the last letter struck in each column. */
 const lineText = (line: View['page']['lines'][number]) => {
@@ -169,19 +166,27 @@ function carriage(pl: number, pr: number, shift: number): Pt[][] {
   const knobs: Pt[] = [[pl - 7, 55], [pr + 7, 55]], lever: Pt[] = Array.from({ length: 5 }, (_, i): Pt => [pl - 9 - i * 2, 52 - i * 2])
   return [band, ribs, knobs, lever].map(ps => ps.filter(onCard))
 }
-/** Each key's ring of sites, worked out once. */
-const RINGS: [string, Pt[]][] = [...ROUND.map((k): [string, Pt[]] => [k.id, circle(k.cx, k.cy, R)(0, 2.2)]), ...WIDE.map((k): [string, Pt[]] => [k.id, rr(k.x, k.y, k.w, k.h, 3)(0, 2.2)])]
-/** The body's edge, open at the top where the basket sits. */
-const BODY_LAYER = layer(T.dots(clear(rr(BODY.x, BODY.y, BODY.w, BODY.h, 6), ([x, y]) => !(y < BODY.y + 2 && Math.abs(x - SEG.cx) < SEG.r1 + 3))(0, 3.3), 1.5), 'mid')
-const BELL_REST = layer(T.dots(circle(BELL_AT[0], BELL_AT[1], 4)(0, 2), 1.2), 'mid')
-const BELL_RING_0 = layer(T.dots(circle(BELL_AT[0], BELL_AT[1], 4)(0, 2), 1.2), 'active')
-const BELL_RING_1 = layer(T.dots(circle(BELL_AT[0] + .6, BELL_AT[1], 4)(0, 2), 1.2), 'active')
-const BELL_RAYS = layer(T.dots([-1, 1].flatMap(s => [-.5, 0, .5].map((a): Pt => [BELL_AT[0] + s * 6.5 * dcos(a), BELL_AT[1] + 6.5 * dsin(a)])), 1), 'active')
-const SWITCH_TEXT = (['BLACK', 'RED'] as const).map((s, i) => ({
-  value: layer(T.text(s, SWITCH.xs[i], 0), 'value'),
-  idle: layer(T.text(s, SWITCH.xs[i], 0), 'idle'),
-  mid: layer(T.text(s, SWITCH.xs[i], 0), 'mid'),
-}))
+/** The machine's fixed parts and its two rasters, built on its first frame (`once`, #794). */
+const parts = once(() => {
+  const restBars: Pt[][] = Array.from({ length: SEG.bars }, (_, i) => barDots(i))
+  return {
+    live: new Cells(), pure: new Cells(),
+    restBars, allRestBars: layer(T.dots(restBars.flat(), 1.2), 'mid'),
+    /** Each key's ring of sites. */
+    rings: [...ROUND.map((k): [string, Pt[]] => [k.id, circle(k.cx, k.cy, R)(0, 2.2)]), ...WIDE.map((k): [string, Pt[]] => [k.id, rr(k.x, k.y, k.w, k.h, 3)(0, 2.2)])],
+    /** The body's edge, open at the top where the basket sits. */
+    body: layer(T.dots(clear(rr(BODY.x, BODY.y, BODY.w, BODY.h, 6), ([x, y]) => !(y < BODY.y + 2 && Math.abs(x - SEG.cx) < SEG.r1 + 3))(0, 3.3), 1.5), 'mid'),
+    bellRest: layer(T.dots(circle(BELL_AT[0], BELL_AT[1], 4)(0, 2), 1.2), 'mid'),
+    bellRing0: layer(T.dots(circle(BELL_AT[0], BELL_AT[1], 4)(0, 2), 1.2), 'active'),
+    bellRing1: layer(T.dots(circle(BELL_AT[0] + .6, BELL_AT[1], 4)(0, 2), 1.2), 'active'),
+    bellRays: layer(T.dots([-1, 1].flatMap(s => [-.5, 0, .5].map((a): Pt => [BELL_AT[0] + s * 6.5 * dcos(a), BELL_AT[1] + 6.5 * dsin(a)])), 1), 'active'),
+    switchText: (['BLACK', 'RED'] as const).map((s, i) => ({
+      value: layer(T.text(s, SWITCH.xs[i], 0), 'value'),
+      idle: layer(T.text(s, SWITCH.xs[i], 0), 'idle'),
+      mid: layer(T.text(s, SWITCH.xs[i], 0), 'mid'),
+    })),
+  }
+})
 const SWITCH_OUTLINE = rr(SWITCH.box[0], LABEL_SWITCH.row, SWITCH.box[2] - 1, 0, 0)
 const ROUND_OUTLINES = ROUND.map(k => circle(k.cx, k.cy, R))
 const WIDE_OUTLINES = WIDE.map(k => rr(k.x, k.y, k.w, k.h, 3))
@@ -204,7 +209,7 @@ export function typeLayers(ctx: WidgetContext): Layer[] {
   const ringing = v.bell < BELL, wob = ringing && Math.floor(v.bell / .06) % 2 ? .6 : 0
   const struck = v.bar ? barOf(v.bar.ch) : -1
   const sw = ui(ctx, 'ribbon'), clock = still ? 0 : ctx.t
-  const typed = v.page.typed
+  const typed = v.page.typed, P = parts()
   const build = (dst: Cells): Layer[] => {
     dst.clear()
     const [pl, pr] = paintPaper(dst, v, !!red)
@@ -213,33 +218,33 @@ export function typeLayers(ctx: WidgetContext): Layer[] {
     const words = v.page.lines.slice(-3).map(lineText).filter(Boolean).join(' / ')
     const [band, ribs, knobs, lever] = carriage(pl, pr, shift)
     const ups: Pt[] = [], downs: Pt[] = []
-    for (const [id, sites] of RINGS) (isDown(id) ? downs : ups).push(...sites)
+    for (const [id, sites] of P.rings) (isDown(id) ? downs : ups).push(...sites)
     let barsLayer: Layer
-    if (struck < 0) barsLayer = ALL_REST_BARS
-    else { const bars: Pt[] = []; for (let i = 0; i < SEG.bars; i++) if (i !== struck) bars.push(...REST_BARS[i]); barsLayer = layer(T.dots(bars, 1.2), 'mid') }
+    if (struck < 0) barsLayer = P.allRestBars
+    else { const bars: Pt[] = []; for (let i = 0; i < SEG.bars; i++) if (i !== struck) bars.push(...P.restBars[i]); barsLayer = layer(T.dots(bars, 1.2), 'mid') }
     const fly = v.bar ? barDots(struck, v.bar.k * (SEG.r0 - 2)) : []
     return [
       dst.layer(words),
-      SWITCH_TEXT[0][0 === red ? 'value' : sw.hover ? 'idle' : 'mid'],
-      SWITCH_TEXT[1][1 === red ? 'value' : sw.hover ? 'idle' : 'mid'],
+      P.switchText[0][0 === red ? 'value' : sw.hover ? 'idle' : 'mid'],
+      P.switchText[1][1 === red ? 'value' : sw.hover ? 'idle' : 'mid'],
       ...(sw.focus ? [marching(SWITCH_OUTLINE, clock, 0)] : []),
       layer(T.dots(band, 1.2), 'mid'),
       layer(T.dots(ribs, 1.4), 'faint'),
       layer(T.dots(knobs, 4), 'mid'),
       layer(T.dots(lever, 1.6), 'value'),
-      BODY_LAYER,
+      P.body,
       barsLayer,
       ...(fly.length ? [layer(T.dots(fly.slice(1), 1.4), 'value'), layer(T.dots([fly[0]], 2.4), 'value')] : []),
       ...SPOOLS.map((c, i) => layer(T.dots(spool(c, (i ? 1 : -1) * typed / 40), 1.2), 'mid')),
-      ringing ? (wob ? BELL_RING_1 : BELL_RING_0) : BELL_REST,
-      ...(ringing && wob ? [BELL_RAYS] : []),
+      ringing ? (wob ? P.bellRing1 : P.bellRing0) : P.bellRest,
+      ...(ringing && wob ? [P.bellRays] : []),
       layer(T.dots(ups, 1), 'mid'),
       layer(T.dots(downs, 1), 'idle'),
       ...ROUND.flatMap((k, i) => (ui(ctx, k.id).focus ? [marching(ROUND_OUTLINES[i], clock, 1.5)] : [])),
       ...WIDE.flatMap((k, i) => (ui(ctx, k.id).focus ? [marching(WIDE_OUTLINES[i], clock, 2)] : [])),
     ]
   }
-  if (!live) return build(pureCells)
+  if (!live) return build(P.pure)
   let pageKey = `${red}|${shift}|${drop}|${typed}|${ringing ? (wob ? 2 : 1) : 0}|${struck}:${v.bar ? v.bar.k : ''}|${sw.hover ? 1 : 0}|${sw.focus ? clock : ''}`
   const n = v.page.lines.length
   for (let j = 0; j < n; j++) {
@@ -251,7 +256,7 @@ export function typeLayers(ctx: WidgetContext): Layer[] {
   let kKey = ''
   for (const k of ROUND) { const s = ui(ctx, k.id); if (isDown(k.id)) kKey += `d${k.id}`; if (s.focus) kKey += `f${k.id}:${clock}` }
   for (const k of WIDE) { const s = ui(ctx, k.id); if (isDown(k.id)) kKey += `d${k.id}`; if (s.focus) kKey += `f${k.id}:${clock}` }
-  return liveMemo(`${pageKey}#${kKey}`, () => build(liveCells))
+  return liveMemo(`${pageKey}#${kKey}`, () => build(P.live))
 }
 
 export const deskTypewriter: WidgetPreset = {

@@ -18,7 +18,7 @@ import type { Layer } from '../../engine/types'
 import { frameMemo } from '../../engine/sampler/repeat'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
-import { Cells, Tn, ease, pressReader, width1 } from './desk-kit'
+import { Cells, Tn, ease, once, pressReader, width1 } from './desk-kit'
 
 const T = layoutFor(TILE)
 export const CALC_ID = 'desk-calc'
@@ -113,23 +113,26 @@ function input(ctx: WidgetContext, still: boolean) {
 }
 
 // ── a frame ───────────────────────────────────────────────────────────────────
-const liveCells = new Cells(), pureCells = new Cells()
 const liveMemo = frameMemo()
-const BODY_LAYER = layer(T.dots(rr(2, 66, 140, 77, 6)(0, 3.3), 1.5), 'mid')
-const DISP_LAYER = layer(T.dots(rr(8, 71, 128, 16, 3)(0, 2.2), 1), 'faint')
-const TAG_LAYERS = {
-  TOTAL: layer(T.text('TOTAL', 13, 76), 'idle'),
-  ENTRY: layer(T.text('ENTRY', 13, 76), 'idle'),
-  SUM: layer(T.text('SUM', 13, 76), 'idle'),
-} as const
-const KEY_LAYERS = KEYS.map(k => {
-  const pts = rr(k.x, k.y, k.w, KH, 3)(0, 2.2), txt = T.text(k.face, k.x + k.w / 2, k.y + 2, { align: 'center' })
-  return {
-    upBox: layer(T.dots(pts, 1), 'mid'), downBox: layer(T.dots(pts, 1), 'idle'),
-    upTxt: layer(txt, 'value'), downTxt: layer(txt, 'mid'),
-    outline: rr(k.x, k.y, k.w, KH, 3),
-  }
-})
+/** The machine's fixed parts and its two rasters, built on its first frame (`once`, #794). */
+const parts = once(() => ({
+  live: new Cells(), pure: new Cells(),
+  body: layer(T.dots(rr(2, 66, 140, 77, 6)(0, 3.3), 1.5), 'mid'),
+  disp: layer(T.dots(rr(8, 71, 128, 16, 3)(0, 2.2), 1), 'faint'),
+  tags: {
+    TOTAL: layer(T.text('TOTAL', 13, 76), 'idle'),
+    ENTRY: layer(T.text('ENTRY', 13, 76), 'idle'),
+    SUM: layer(T.text('SUM', 13, 76), 'idle'),
+  },
+  keys: KEYS.map(k => {
+    const pts = rr(k.x, k.y, k.w, KH, 3)(0, 2.2), txt = T.text(k.face, k.x + k.w / 2, k.y + 2, { align: 'center' })
+    return {
+      upBox: layer(T.dots(pts, 1), 'mid'), downBox: layer(T.dots(pts, 1), 'idle'),
+      upTxt: layer(txt, 'value'), downTxt: layer(txt, 'mid'),
+      outline: rr(k.x, k.y, k.w, KH, 3),
+    }
+  }),
+}))
 const said = (s: string) => s.replace(/ \*$/, ' total').replace(/ -$/, ' minus').replace(/ \+$/, ' plus').replace(/ C$/, ' clear')
 const BIG = { lattice: 1.4 }
 
@@ -159,7 +162,7 @@ export function calcLayers(ctx: WidgetContext): Layer[] {
   const roll = Math.round(fed * TAPE.lh)
   const shown = c.entry ? grouped(Number(c.entry)) : grouped(c.sum)
   const tag = c.sign === '*' && !c.entry ? 'TOTAL' : c.entry ? 'ENTRY' : 'SUM'
-  const clock = still ? 0 : ctx.t
+  const clock = still ? 0 : ctx.t, P = parts()
   const build = (dst: Cells): Layer[] => {
     dst.clear()
     paintTape(dst, c, t, roll)
@@ -167,19 +170,19 @@ export function calcLayers(ctx: WidgetContext): Layer[] {
     const words = c.lines.filter(l => l.text && t >= l.at).slice(-4).map(l => said(l.text)).join(', ')
     const out: Layer[] = [
       dst.layer(words),
-      BODY_LAYER,
-      DISP_LAYER,
+      P.body,
+      P.disp,
       layer(T.big(shown, 130, 73.6, { ...BIG, align: 'right' }), 'value'),
-      ...(shown.length <= 8 ? [TAG_LAYERS[tag]] : []),
+      ...(shown.length <= 8 ? [P.tags[tag]] : []),
     ]
     for (let i = 0; i < KEYS.length; i++) {
-      const k = KEYS[i], kl = KEY_LAYERS[i], s = ui(ctx, k.id), down = s.pressed || (ctx.data[k.id] ?? 0) >= .5
+      const k = KEYS[i], kl = P.keys[i], s = ui(ctx, k.id), down = s.pressed || (ctx.data[k.id] ?? 0) >= .5
       out.push(down ? kl.downBox : kl.upBox, down ? kl.downTxt : kl.upTxt)
       if (s.focus) out.push(marching(kl.outline, clock, 2))
     }
     return out
   }
-  if (!live) return build(pureCells)
+  if (!live) return build(P.pure)
   let tapeKey = `${roll}|${shown}|${tag}`
   for (let j = 0; j < c.lines.length; j++) {
     const l = c.lines[j]
@@ -194,7 +197,7 @@ export function calcLayers(ctx: WidgetContext): Layer[] {
     if (down) uiKey += `d${i}`
     if (s.focus) uiKey += `f${i}:${clock}`
   }
-  return liveMemo(`${tapeKey}#${uiKey}`, () => build(liveCells))
+  return liveMemo(`${tapeKey}#${uiKey}`, () => build(P.live))
 }
 
 export const deskCalc: WidgetPreset = {
