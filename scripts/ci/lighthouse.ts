@@ -15,9 +15,11 @@
  *   npx tsx scripts/ci/lighthouse.ts --routes /,/mosaic/ --forms mobile --timeout 90   → a PR push: bounded and quick
  *   npx tsx scripts/ci/lighthouse.ts --slice 1/4 --out lh     → shard 1 of 4 (balanced by measured route cost)
  *   npx tsx scripts/ci/lighthouse.ts --merge lh               → merge sharded `_shard-*.json` summaries into one table
- *   npx tsx scripts/ci/lighthouse.ts --base <url> --plan      → every sitemap page and the jobs a sweep of them needs (#786)
- *   npx tsx scripts/ci/lighthouse.ts --base <url> --sweep --routes <all> --slice 1/10 --budget 600   → one job of that sweep
- *   npx tsx scripts/ci/lighthouse.ts --base <url> --merge lh --sweep --routes <all> --before sweep.json   → its ranked table; exits 1 when it missed a tenth of the pages
+ *   npx tsx scripts/ci/lighthouse.ts --plan                   → every page in dist/sitemap.xml and the jobs a sweep of them needs (#786)
+ *   npx tsx scripts/ci/lighthouse.ts --sweep --routes <all> --slice 1/10 --budget 600   → one job of that sweep, on dist/ served like Vercel
+ *   npx tsx scripts/ci/lighthouse.ts --merge lh --sweep --routes <all> --before sweep.json --of <commit>   → its ranked table; exits 1 when it missed a tenth of the pages
+ * The sweep measures a build on the runner, never the live site (#794): one sweep of the live site cost about 50,000 of
+ * the CDN's monthly requests.
  *
  * `--budget <s>` is the time this process may take: near its end no audit starts, the one running stops, and the table
  * lists the finished rows and the pages not reached. Set it under the CI step's own limit. The rows are also saved to
@@ -59,14 +61,13 @@ const SWEEP = argv.includes('--sweep')
 const toSummary = (md: string) => { console.log(md); if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n') }
 const shardFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter(f => /^_shard-.*\.json$/.test(f)).sort().map(f => join(dir, f)) : [])
 
-// Plan mode: what a sweep measures, as `routes=` and `jobs=` lines for $GITHUB_OUTPUT. One job reads the sitemap, so a
-// deploy halfway through a sweep can't give two jobs different lists
+// Plan mode: what a sweep measures, as `routes=` and `jobs=` lines for $GITHUB_OUTPUT: the pages of the build's own
+// sitemap. Its addresses name production (the build's SITE_URL); only their paths are kept, and nothing is fetched
 if (argv.includes('--plan')) {
-  const site = opt('--base')
-  if (!site) { console.error('--plan needs --base'); process.exit(2) }
-  const res = await fetch(new URL('sitemap.xml', site), { signal: AbortSignal.timeout(30_000) })
-  const all = res.ok ? sitemapRoutes(await res.text(), site) : []
-  if (!all.length) { console.error(`no pages in ${res.url} (HTTP ${res.status})`); process.exit(1) }
+  const file = join('dist', 'sitemap.xml'), xml = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const site = /<loc>\s*([^<\s]+)/.exec(xml)?.[1]
+  const all = site ? sitemapRoutes(xml, site) : []
+  if (!all.length) { console.error(`no pages in ${file} (build first)`); process.exit(1) }
   console.log(`routes=${all.join(',')}\njobs=${JSON.stringify(sweepJobs(all.length))}`)
   process.exit(0)
 }
@@ -75,7 +76,7 @@ if (argv.includes('--plan')) {
 if (SWEEP && opt('--merge')) {
   const dir = resolve(opt('--merge')!), old = opt('--before')
   const shards = shardFiles(dir).map(f => JSON.parse(readFileSync(f, 'utf8')) as SweepShard)
-  const sweep = mergeShards(shards, (opt('--routes') ?? '').split(',').filter(Boolean), opt('--base') ?? shards[0]?.base ?? '', new Date().toISOString())
+  const sweep: Sweep = { ...mergeShards(shards, (opt('--routes') ?? '').split(',').filter(Boolean), opt('--base') ?? shards[0]?.base ?? '', new Date().toISOString()), of: opt('--of') }
   const before = old && existsSync(old) ? JSON.parse(readFileSync(old, 'utf8')) as Sweep : undefined
   const share = coverage(sweep)
   mkdirSync(dir, { recursive: true })
@@ -85,7 +86,7 @@ if (SWEEP && opt('--merge')) {
   toSummary(md)
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `full=${share >= 0.9}\n`)
   // slow pages never fail a sweep, but missing a tenth of the site does: it is no baseline for the next one
-  if (share < 0.9) console.log(`::error title=live sweep::measured only ${Math.round(share * 100)} % of the pages (the table above has the ones it did)`)
+  if (share < 0.9) console.log(`::error title=sweep::measured only ${Math.round(share * 100)} % of the pages (the table above has the ones it did)`)
   process.exit(share < 0.9 ? 1 : 0)
 }
 
@@ -193,7 +194,7 @@ const audit = async (route: string, form: string, f: string, extra: string[]): P
 }
 const slugOf = (route: string, form: string) => `${route.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'home'}-${form}`
 
-// one job of a live sweep (scripts/ci/lighthouse-sweep.ts): performance only, and a report kept only for a page still over a limit
+// one job of a sweep (scripts/ci/lighthouse-sweep.ts): performance only, and a report kept only for a page still over a limit
 if (SWEEP) {
   const tmp = join(out, '_run.json'), reports = new Map<string, Report[]>()
   const benchmarks: number[] = [] // how fast this runner is, read by every report
@@ -223,7 +224,7 @@ if (SWEEP) {
   })
   rmSync(tmp, { force: true })
   for (const p of rankSlow(rows)) writeFileSync(join(out, `${slugOf(p.route, 'mobile')}.json`), JSON.stringify(reports.get(p.route)![typicalRun(rows.find(r => r.route === p.route)!.runs)]))
-  if (missed.length) console.log(`::warning title=live sweep::the time limit came before ${missed.length} of ${pairs.length} pages${label}`)
+  if (missed.length) console.log(`::warning title=sweep::the time limit came before ${missed.length} of ${pairs.length} pages${label}`)
   console.log(`${rows.length} of ${pairs.length} pages in ${(performance.now() / 1000).toFixed(0)} s, CPU slowdown ${slowdownFor(benchmarks)}x (benchmark ${Math.round(Math.min(...benchmarks))} to ${Math.round(Math.max(...benchmarks))})${missed.length ? `; not reached: ${missed.join(', ')}` : ''}`)
   process.exit(0)
 }
