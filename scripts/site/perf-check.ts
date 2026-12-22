@@ -123,11 +123,18 @@ assert('perf: the legal pages paint in one face (font-display: optional, its fil
 assert('perf: the blog fallback page (blog.html) preloads no image', !/<link rel="preload" as="image"/.test(readFileSync(join(DIST, 'blog.html'), 'utf8')))
 // a lazy view's placeholder holds a full screen, so the footer first paints below the fold (CLS on /browse/, /about
 // and the widget pages came from a 60vh placeholder)
-const loading = /\.view-loading\{([^}]*)\}/.exec(css)?.[1] ?? ''
+const loading = /(?:^|\})\.view-loading\{([^}]*)\}/.exec(css)?.[1] ?? ''
 assert('perf: the lazy view placeholder is at least a screen tall (no footer jump)', /min-height:100s?vh/.test(loading), loading || 'no .view-loading rule')
 // the same for a widget page while its card's board loads (its own chunk's stylesheet)
 const lazyCss = files.filter(f => /^assets\/[^/]+\.css$/.test(rel(f))).map(f => readFileSync(f, 'utf8')).join('\n')
 assert('perf: a loading widget page is at least a screen tall (no footer jump on phones)', /\.wp\[aria-busy=("?)true\1\]\{[^}]*min-height:100s?vh/.test(lazyCss))
+const firstSheets = new Set(blockingCss(index).map(l => /href="\/([^"]+)"/.exec(l)?.[1]))
+const chunkCss = files.filter(f => /^assets\/[^/]+\.css$/.test(rel(f)) && !firstSheets.has(rel(f))).map(f => readFileSync(f, 'utf8')).join('\n')
+// on a desktop the card page's frame (its shell the viewport's height, the footer at its bottom) is first-load CSS, and
+// the placeholder fills the frame: in the card chunk's CSS, the footer painted below the placeholder and jumped up into
+// view when the chunk landed (CLS 0.0063, #794; scripts/verify/card-frame.ts checks the cascade from the source)
+assert('perf: the card page\'s desktop frame is in the first-load CSS, the card chunk\'s CSS leaves the shell alone (no footer jump on desktops)',
+  /\.shell--widget\{[^}]*height:100svh/.test(css) && /\.shell--widget>main>\.view-loading\{[^}]*min-height:0/.test(css) && !/\.shell--widget(?:>main|>\.bottom)?\{[^}]*(?:height|flex|margin|padding)/.test(chunkCss))
 
 // ── cold-load hints (#348, scripts/site/preload.ts) ──
 // `/` and each board page preload the lazy chunks they are sure to need, and no other page preloads any. The expected

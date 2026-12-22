@@ -3,29 +3,14 @@
 
 /* the widget page is an app in the frame (#183): on a desktop the shell is exactly the viewport's height, the
    page fills it (top bar, then the stage beside the side panel) and the footer is one slim line at the bottom.
-   Phones and short windows keep the document flow and scroll. */
+   Phones and short windows keep the document flow and scroll. The shell, its footer and the loading placeholder
+   are first-load CSS (src/site/app/views.css), so the footer paints in its place before this chunk lands */
 @media (min-width: 761px) and (min-height: 560px) {
-  .shell--widget {
-    display: flex;
-    flex-direction: column;
-    height: 100svh
-  }
-
-  .shell--widget > main,
   .shell--widget > main > .wp {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     min-height: 0
-  }
-
-  .shell--widget .live-band {
-    display: none
-  }
-
-  .shell--widget > .bottom {
-    margin-top: var(--gap-group);
-    padding: var(--gap-group) 0
   }
 
   /* one row the height of the page's middle, both columns stretched to it: the side panel scrolls inside it and the
