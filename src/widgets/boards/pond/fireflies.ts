@@ -24,7 +24,7 @@ export const pondFireflies: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const fl = getFireflies(), r = getRaster()
-    const t = ctx.reducedMotion ? FLY_STILL_T : ctx.t, s = worldAt(fl.world, t, frameOf(ctx, 'flies'), pureDraw(ctx))
+    const t = ctx.reducedMotion ? FLY_STILL_T : ctx.t, s = worldAt(fl.world, t, frameOf(ctx, 'flies'), pureDraw(ctx), !ctx.reducedMotion)
     drawFireflies(fl, s, t, hourNow(), r)
     return [caption(`SYNC ${Math.round(100 * flySync(fl, s))}%`), ...surfaceFocus(ctx, 'flies'), ...tileLayers(r)]
   },

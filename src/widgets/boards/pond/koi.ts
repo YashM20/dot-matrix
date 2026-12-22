@@ -15,9 +15,9 @@ import { sceneLight } from '../../../engine/light/input'
 import { dexp, ihash } from '../../../engine/noise/dmath'
 import { noise2 } from '../../../engine/noise/gradient'
 import type { KoiKind } from '../../../engine/life'
-import { worldAt } from '../../../engine/physics/world'
+import { worldAt, worldStep, worldTime } from '../../../engine/physics/world'
 import type { Layer } from '../../../engine/types'
-import { simAtStep, simStep } from '../../../engine/sim/sim'
+import { simAtStep } from '../../../engine/sim/sim'
 import { sampleLayers } from '../../../engine/sampler/gridSampler'
 import { dot480 } from '../../../engine/theme/tokens'
 import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../../types'
@@ -118,22 +118,24 @@ function buildKoi(day: number, age: number): boolean {
  * to the board time its first live frame draws at (`at`, #794; the loop start without it, 4 steps a slice, at most 6
  * slices a task), the blue-noise table the water's twinkle reads, one splat of each koi (its code runs warm in the
  * first frame), then that frame's scene drawn into the raster (`predraw`): the first frame ran it inside React's commit,
- * pond-koi's longest task. The draw finds it there and samples it.
+ * pond-koi's longest task. The draw finds it there and samples it. Back on a board it left, the card goes on from where
+ * it was (`worldTime`), so there is nothing to chase.
  */
-function prepareKoi(data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined {
+function prepareKoi(data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
   const day = data.day ?? 0, age = data.age ?? 0, built = peekKoi(day, age)
-  let sim = built ? warmSim(built.world.sim, 4, at) : null, koi = 0, drawn = false
+  const goal = (pond: KoiPond) => (at && !rm ? () => worldTime(pond.world, at()) : at)
+  let sim = built ? warmSim(built.world.sim, 4, goal(built)) : null, koi = 0, drawn = false
   if (built && !sim && blueNoiseReady() && splatted.has(built)) return undefined
   return warmSlices(() => {
     if (buildKoi(day, age)) return true
     const pond = peekKoi(day, age)!
-    if (sim === null) sim = warmSim(pond.world.sim, 4, at) ?? undefined
+    if (sim === null) sim = warmSim(pond.world.sim, 4, goal(pond)) ?? undefined
     if (sim?.step()) return true
     sim = undefined
     if (stepBlueNoise(240)) return true
     if (koi < pond.spec.koi.length && !splatted.has(pond)) { warmKoiTiles(pond, worldAt(pond.world, 0, undefined, true), koi++); return true }
     splatted.add(pond)
-    if (!drawn) { drawn = true; predraw(pond, data, at?.() ?? 0); return true }
+    if (!drawn) { drawn = true; predraw(pond, data, at?.() ?? 0, rm); return true }
     return false
   }, 4, 6)
 }
@@ -144,16 +146,17 @@ function prepareKoi(data: Record<string, number>, _rm: boolean, at?: () => numbe
  * asks for the same scene finds it drawn and skips the draw: the same raster, the same dots.
  */
 let held: { pond: KoiPond; n: number; t: number; hour: number } | null = null
-/** The sim step the pristine world showed for `t`, or -1 when the scene is not that pure function (live, lagging). */
-const pristineStep = (pond: KoiPond, t: number) => (pond.world.mode === 'pristine' && pond.world.sim.lag === 0 ? simStep(pond.world.sim, t) : -1)
+/** The sim step the pristine world showed for `t` (on the card's clock), or -1 when the scene is not that pure function (live, lagging). */
+const pristineStep = (pond: KoiPond, t: number) => (pond.world.mode === 'pristine' && pond.world.sim.lag === 0 ? worldStep(pond.world, t) : -1)
 const holds = (pond: KoiPond, n: number, t: number, hour: number) => !!held && n >= 0 && held.pond === pond && held.n === n && held.t === t && held.hour === hour
 /** `drawKoiPond` calls on the DOTS raster so far (a check reads it). */
 let draws = 0
 export const koiDraws = () => draws
 /** Draw the scene of the card's first frame at `t` into the DOTS raster ahead of it (a warm-up slice, #794). */
-function predraw(pond: KoiPond, data: Record<string, number>, t: number) {
+function predraw(pond: KoiPond, data: Record<string, number>, t: number, rm: boolean) {
   if (data.glyphs === 1 || data.lightSrc === 1 || data.tx || data.ty) return
-  const s = worldAt(pond.world, t, undefined, true), n = pristineStep(pond, t), hour = hourNow()
+  // the world time the card's frame at `t` will show (it goes on from where it was after a gap)
+  const tw = rm ? t : worldTime(pond.world, t), s = worldAt(pond.world, tw, undefined, true), n = pristineStep(pond, tw), hour = hourNow()
   if (n < 0 || holds(pond, n, t, hour)) return
   drawKoiPond(pond, s, t, hour, getRaster()); draws++
   held = { pond, n, t, hour }
@@ -218,7 +221,7 @@ export const pondKoi: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const pond = koiFor(ctx.data.day ?? 0, ctx.data.age ?? 0)
-    const s = worldAt(pond.world, ctx.t, frameOf(ctx, 'koi', undefined, true), pureDraw(ctx)), hour = hourNow(), sel = ctx.data.glyphs === 1 ? 1 : 0
+    const s = worldAt(pond.world, ctx.t, frameOf(ctx, 'koi', undefined, true), pureDraw(ctx), !ctx.reducedMotion), hour = hourNow(), sel = ctx.data.glyphs === 1 ? 1 : 0
     const tx = ctx.data.tx ?? 0, ty = ctx.data.ty ?? 0, r = sel ? getTypeRaster() : getRaster()
     const light = koiLight(ctx, hour), tilt: [number, number] | undefined = tx || ty ? [tx, ty] : undefined
     if (sel) drawKoiPond(pond, s, ctx.t, hour, r, { light, tilt })

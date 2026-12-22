@@ -78,7 +78,9 @@ export async function lifePlanktonChecks(assert: Assert, pond: () => Promise<Pon
   const card = pondBoard.find(p => p.id === 'pond-plankton') as WidgetPreset
   // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
   const frame = (t: number, extra: object = {}) => sampleLayers(withChrome(card)({ t, grid: card.grid, data: {}, ...extra }), card.grid, card.style, dot480)
-  const key = (t: number) => JSON.stringify(frame(t))
+  // a draw-only frame (#565): the card as it stands at board time t. A live frame after a gap goes on from where the
+  // world was instead (`worldAt`'s resume, #794), so checks that jump about in t draw these
+  const key = (t: number) => JSON.stringify(frame(t, { pure: true }))
   const R = P.spec.dish.r / PLANKTON_SCALE, cx = P.spec.dish.x / PLANKTON_SCALE, cy = P.spec.dish.y / PLANKTON_SCALE
   const inDish = (s: Float32Array) => { let bad = 0; for (let i = 0; i < n; i++) { const x = s[X + i], y = s[Y + i]; if (!Number.isFinite(x) || !Number.isFinite(y) || Math.hypot(x - cx, y - cy) > R + 1.5) bad++ } return bad }
   {

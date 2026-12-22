@@ -27,7 +27,7 @@ export const pondSlime: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const sl = getSlime(), r = getRaster()
-    const s = worldAt(sl.world, ctx.t, frameOf(ctx, 'slime'), pureDraw(ctx))
+    const s = worldAt(sl.world, ctx.t, frameOf(ctx, 'slime'), pureDraw(ctx), !ctx.reducedMotion)
     drawSlime(sl, s, r, slimeSalt(sl, s))
     const food = slimeFoods(sl, s).filter(f => f.on).map(f => [f.x, f.y] as [number, number])
     return [caption(`${food.length} FOOD`), ...surfaceFocus(ctx, 'slime'), ...tileLayers(r), layer(T.dots(food, 2.6), 'active')]

@@ -25,7 +25,7 @@ export const pondJelly: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const j = getJelly(), r = getRaster()
-    const s = worldAt(j.world, ctx.t, frameOf(ctx, 'jelly'), pureDraw(ctx))
+    const s = worldAt(j.world, ctx.t, frameOf(ctx, 'jelly'), pureDraw(ctx), !ctx.reducedMotion)
     drawJelly(j, s, ctx.t, r)
     return [caption('AURELIA'), ...surfaceFocus(ctx, 'jelly'), ...tileLayers(r)]
   },

@@ -84,7 +84,7 @@ export const pondFlow: WidgetPreset = {
   prepare: (_data, rm) => warmSim(getFlow().world.sim, 8, rm ? FLOW_STILL_T : undefined),
   layers: ctx => {
     mainThread()
-    state = worldAt(getFlow().world, ctx.reducedMotion ? FLOW_STILL_T : ctx.t, frameOf(ctx, 'flow', flowUnits), pureDraw(ctx))
+    state = worldAt(getFlow().world, ctx.reducedMotion ? FLOW_STILL_T : ctx.t, frameOf(ctx, 'flow', flowUnits), pureDraw(ctx), !ctx.reducedMotion)
     blur(state, pass); blur(pass, around); blur(around, pass); blur(pass, around)
     return [caption(`MASS ${Math.round(flowMass(state, FLOW_A, FLOW_N))}`), ...surfaceFocus(ctx, 'flow'), body]
   },

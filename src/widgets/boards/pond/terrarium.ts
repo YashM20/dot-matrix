@@ -47,7 +47,7 @@ export const pondTerrarium: WidgetPreset = {
   layers: ctx => {
     mainThread()
     const tr = getTerrarium(), r = getRaster()
-    const s = worldAt(tr.world, ctx.t, frameOf(ctx, 'terra'), pureDraw(ctx)), hour = hourNow()
+    const s = worldAt(tr.world, ctx.t, frameOf(ctx, 'terra'), pureDraw(ctx), !ctx.reducedMotion), hour = hourNow()
     warmedHour = Math.floor(hour)
     drawTerrarium(tr, s, creeperNow(hour), ctx.t, r, terraLamp(tr, s), nightness(hour))
     const ants = antViews(tr, s), crumbs = crumbViews(tr, s).filter(c => c.bites >= 1)
