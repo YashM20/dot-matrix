@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript6'
 import { checker, type Assert } from '../lib/check'
+import { atPinnedClock } from '../lib/freeze'
 
 const TOOLS = ['desk-calc', 'desk-label', 'desk-typewriter'] as const
 /** Calls that build layers, sample a shape's sites or allocate a raster. A shape sampled at once is a call of a call: `rr(...)(0, 2.2)`. */
@@ -41,7 +42,7 @@ export async function deskImportChecks(assert: Assert) {
   const { deskBoard } = await import('../../src/widgets/boards/desk')
   for (const card of deskBoard.slice(1)) {
     const ctx = (t: number) => ({ t, grid: card.grid, data: { ...card.defaults } })
-    const a = card.layers(ctx(.5)), b = card.layers(ctx(7.25)), c = card.layers({ ...ctx(3), pure: true })
+    const [a, b, c] = atPinnedClock(() => [card.layers(ctx(.5)), card.layers(ctx(7.25)), card.layers({ ...ctx(3), pure: true })])
     // the fixed parts: layers whose field is the same object in both frames (the rasters and the moving parts are rebuilt)
     const fixed = a.filter(l => b.some(m => m.field === l.field))
     const pure = fixed.filter(l => c.some(m => m.field === l.field))
