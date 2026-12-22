@@ -5,7 +5,8 @@
  * Three groups put the code nearly every visit loads together into one file each:
  *  - `boot` (the page's first load): see `bootOf`;
  *  - `cards` (the page): the lazy modules two or more card views load (the board view, the card page, ALL, a category),
- *    and the board helpers `BOARD_SHARE` or more boards import. Every view that draws a card loads it.
+ *    and the board helpers `BOARD_SHARE` or more boards import. Every view that draws a card loads it. What the blog
+ *    or the lab can reach too goes in its own part (`cards-blog-lab`, see `siblingKeys`), so a view loads two files.
  *  - `kit` (the sample worker): the board helpers `BOARD_SHARE` or more boards import, and the worker's own startup
  *    modules that boards import too (with a group in the build, the bundler no longer folds those into the worker's
  *    entry: four more files). The worker fetched each helper as its own file.
@@ -95,7 +96,19 @@ export function grouping(graph: ModuleGraph, o: { name: string; views: boolean; 
   // the two chunks import each other, and the board could run before the helpers it calls. Fail the build instead.
   const loops = boards.filter(b => graph.getModuleInfo(b)!.importers.some(member) && [...closure(graph, b, stop)].some(m => m !== b && member(m)))
   if (loops.length) throw new Error(`chunking: the ${o.name} group imports boards that import it back (${loops.map(b => b.replace(/^.*[\\/]src[\\/]/, 'src/')).join(', ')}): raise their helpers' BOARD_SHARE or keep the board out of the view`)
-  return (m: string): string | null => (member(m) ? o.name : null)
+  // Split by the other pages that reach a member (the blog, the lab): a chunk one of them loads must hold only what it
+  // reaches. Code only the site's page reaches may import the site's entry chunk, and a blog page that loaded it (its
+  // theme menu needs `share`, which the views share too) would start the whole app there (#897).
+  const pages = o.views ? siblingKeys(graph, o.cwd) : () => ''
+  return (m: string): string | null => (member(m) ? o.name + pages(m) : null)
+}
+
+/** `-blog`, `-lab`, `-blog-lab` or `''`: the other pages (`SIBLINGS`) that reach a module by any import. A member's
+ * imports are reached by at least the same pages, so a group only imports groups with more pages in their name, and
+ * one a sibling loads never imports the site's entry. */
+export function siblingKeys(graph: ModuleGraph, cwd = process.cwd()) {
+  const sets = SIBLINGS.map(p => { const x = idOf(graph, p, cwd); return { name: p.replace(/\.html$/, ''), seen: x ? reach(graph, x) : new Set<string>() } })
+  return (m: string) => sets.filter(s => s.seen.has(m)).map(s => `-${s.name}`).join('')
 }
 
 /** First-load modules some board reaches: they and their imports, never an entry. Downward closed, so the group that
