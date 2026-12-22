@@ -80,6 +80,17 @@ export function bandFirstFrame(o: { local: boolean; transient: string | undefine
   return !o.local && !o.transient && !o.remounted && dots() > BAND_FIRST_DOTS
 }
 
+/**
+ * Does a live card's first frame on a fresh canvas come from the sample worker instead of this thread (#794, the
+ * `workerfirst` flag, off by default)? Only when the worker already has the card's board loaded and its code primed
+ * (`ready`: a card page starts it as it opens, `client.ts` `primeWorker`), so the frame never waits on the worker's
+ * boot or a chunk fetch; and on the same terms as a banded frame: no local state, no transient, not a canvas that
+ * replaced one this card drew on. The canvas stays blank until the reply. Not for WebGL2 or a camera card.
+ */
+export function workerFirstFrame(o: { on: boolean; ready: boolean; local: boolean; transient: string | undefined; remounted: boolean; gl: boolean; camera: boolean }): boolean {
+  return o.on && o.ready && !o.local && !o.transient && !o.remounted && !o.gl && !o.camera
+}
+
 /** Backing size and scale a strip-banded frame rasterized at (`./canvasDraw.ts` checks it before blitting). */
 export interface BandPx { bw: number; bh: number; scale: number }
 

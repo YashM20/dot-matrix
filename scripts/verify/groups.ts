@@ -382,4 +382,7 @@ export const groups: Group[] = [
   // a pond card back after a gap (Back to /pond/, a scroll): its first live frame goes on from where its world was,
   // with no replay of the gap; a heal after dropped time picks the pristine run up at the live step (#794)
   { name: 'pond-resume', ms: 12000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },
+  // a card page's first frame from the primed sample worker (`workerfirst`, off): the rule, the worker's frame is this
+  // thread's at the first live time, and the warm-up sample moves no frame (#794)
+  { name: 'worker-first', ms: 8000, run: async a => (await import('./worker-first')).workerFirstChecks(a) },
 ]

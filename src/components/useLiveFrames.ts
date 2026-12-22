@@ -4,7 +4,8 @@
  */
 import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sampleLayers } from '../engine/sampler/gridSampler'
-import { remoteSampler } from '../workers/client'
+import { remoteSampler, workerHas } from '../workers/client'
+import { flag } from '../site/flags'
 import { quantizeTime, sharedClock } from '../engine/clock'
 import { duration as motionDuration, ease, maskByName, type DataSprings } from '../engine/motion'
 import { hasGPULayers } from '../engine/renderer/webgl/tag'
@@ -15,7 +16,7 @@ import { heldKeyTime } from '../hooks/heldKey'
 import { splitChunk } from '../site/split'
 import { fillBand, type Surface } from './canvasDraw'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
-import { bandFirstFrame, bandSteps, estimateDots, runBands, type BandFrame } from './firstFrame'
+import { bandFirstFrame, bandSteps, estimateDots, runBands, workerFirstFrame, type BandFrame } from './firstFrame'
 import type { dotGL } from './glLoader'
 import { liveCpu } from './liveCpu'
 import { gpuCache } from './renderMode'
@@ -90,6 +91,8 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
   const { cols, rows, pitch: gridPitch } = grid
   const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve } = style
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  // the canvas whose first frame was asked of the sample worker (`workerfirst`): until it draws, a re-subscription asks again
+  const firstAskRef = useRef<HTMLCanvasElement | null>(null)
   const currentPx = useEffectEvent(() => ({ bw, bh, scale }))
   // a layout effect, so a static card that just became engaged (SVG → canvas) never shows a blank canvas.
   // The deps list every value its frames read that can change while the card stays live (`bw`, `bh` and `pitch` through
@@ -154,7 +157,10 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       if (useGL && !sync && start < gpuNext) return
       const tr = transientRef.current, entering = tr?.kind === 'enter'
       const p = !useGL && entering ? enterP(t) : -1
-      if (!useGL && (!tr || entering) && remote && !remote.failed && (!sync || remote.camera) && (remote.camera || !liveLocal())) {
+      // a card page's first frame from the primed worker (./firstFrame.ts `workerFirstFrame`, #794): blank until its reply
+      const ask = sync && !!remote && !remote.failed && workerFirstFrame({ on: flag('workerfirst'), ready: workerHas(layers), local: liveLocal(), transient: tr?.kind, remounted: paintedRef.current !== null && paintedRef.current !== canvas, gl: useGL, camera: remote.camera })
+      if (ask) firstAskRef.current = canvas
+      if (!useGL && (!tr || entering) && remote && !remote.failed && (!sync || remote.camera || ask) && (remote.camera || !liveLocal())) {
         const ptr = remote.camera ? input.ixRef.current?.pointers?.find(q => q.inside && !q.up) : undefined
         replies.requested(remote.request(t, frame, d, g, s, theme, { w: bw, h: bh, scale, split: splitChunk() }, p >= 0 && p < 1 ? { p, mask: enterSpec?.mask, edge: .06 } : undefined, ptr ? { x: ptr.x, y: ptr.y } : undefined, !drewText), t)
         if (!remote.failed) return
@@ -227,7 +233,7 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
     // input committed new data (an edit must not wait for the next fps tick, 12 fps on animated cards). Other
     // re-subscriptions (e.g. a board-shared key edited on another card) wait for their tick, so one edit never
     // samples the whole board at once.
-    if (liveCanvasRef.current !== canvas || performance.now() - input.inputAt.current < INPUT_CUT_MS) {
+    if (liveCanvasRef.current !== canvas || (firstAskRef.current === canvas && paintedRef.current !== canvas) || performance.now() - input.inputAt.current < INPUT_CUT_MS) {
       liveCanvasRef.current = canvas
       const { t, frame } = quantizeTime(sharedClock().time(), sub.fps)
       sub.onFrame(t, frame, true)

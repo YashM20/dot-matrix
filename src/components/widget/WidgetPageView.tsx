@@ -10,6 +10,7 @@ import { createElement, useEffect, useState } from 'react'
 import type { WidgetPageProps } from './WidgetPage'
 import { loadWidgetPage, widgetPageLoaded } from './chunk'
 import { reloadForStaleChunk } from '../../site/stale-deploy'
+import { primeWorker } from '../../workers/client'
 
 export function WidgetPageView(props: WidgetPageProps) {
   // reads module state (`widgetPageLoaded`), which a resolving import flips
@@ -17,6 +18,9 @@ export function WidgetPageView(props: WidgetPageProps) {
   const [, landed] = useState(0)
   const [failed, setFailed] = useState<{ error: unknown } | null>(null)
   const Page = widgetPageLoaded()
+  // `workerfirst` (#794): the sample worker loads and samples the card while this thread loads the page (src/workers/prime.ts)
+  const key = props.route.key
+  useEffect(() => { primeWorker(key) }, [key])
   useEffect(() => {
     if (Page) return
     let live = true

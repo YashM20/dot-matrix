@@ -19,6 +19,7 @@ import { registeredPreset } from '../widgets/registry'
 import { catalog } from '../widgets/catalog'
 import { sameTheme } from './sameTheme'
 import { factsFor } from '../widgets/drawnFacts'
+import { primeCard } from './prime'
 
 /** Card id → board (the generated catalog: every card, about 2.7 kB gz, so the first request needs one chunk fetch only). */
 let boardOf: Map<string, string> | undefined
@@ -48,7 +49,7 @@ let camLoading: Promise<typeof import('./cameraFrames') | undefined> | undefined
 scope.addEventListener('message', (e: MessageEvent<SampleRequest | EditorFrameRequest | DropRequest | DropCameraRequest | WarmRequest | FactsRequest>) => {
   const req = e.data
   if (req.kind === 'warm') {
-    const reply = () => scope.postMessage({ kind: 'warm', preset: req.preset } satisfies WarmReply)
+    const reply = () => { if (req.prime) primeCard(req.preset); scope.postMessage({ kind: 'warm', preset: req.preset } satisfies WarmReply) }
     if (registeredPreset(req.preset)) { reply(); return }
     void loadPresetBoard(req.preset).then(reply)
     return
