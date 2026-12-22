@@ -5,7 +5,7 @@ import { easedRoundness } from '../renderer/shapePath'
 import { samplerExt } from './ext'
 import { copyDotRange, firstRowAt } from './dirty'
 import { toneIndex, type DotBuffer } from '../buffer/dotBuffer'
-import { safe, step, withCell, shown, factor, factors, axisOf, latticeGrid, type Window, unionWindow, centres } from './cells'
+import { safe, step, withCell, shown, levelsOf, factor, factors, axisOf, latticeGrid, type Window, unionWindow, centres } from './cells'
 import { type Sink, NO_JOIN, NO_FORM, emit, joinPass } from './emit'
 import { scratch, composite, type Inks, toneAt } from './composite'
 import { siteTable, pooledSiteTable, siteIndex } from './sites'
@@ -40,16 +40,25 @@ export function sampleSteps(dots: Sink, layers: Layer[], grid: GridConfig, style
   // the pass running (a group's index, then `groups.length` the sites, then the base) and its next row (null: not begun)
   let pass = 0, next: number | null = null
 
-  /** Rows [r0, r1] of lattice group `group` (its window `win`). */
-  const groupBand = (group: Layer[], win: Window, r0: number, r1: number) => {
-    const [k, ky] = factors(group[0].lattice), [ox, oy] = group[0].origin ?? [0, 0], sub = latticeGrid(grid, [k, ky], [ox, oy])
-    const axis = axisOf(group[0]), rect = k !== ky || axis ? ky : 0, [wc0, , wc1] = win, width = wc1 - wc0 + 1, band: Window = [wc0, r0, wc1, r1]
-    const { best, owner } = composite(group, sub, band), us = centres(sub.cols), vs = centres(sub.rows)
+  // `shown(value, style)` for a composite value, as `q ? Math.round(value * q) / q : value` in the cell loops (cells.ts)
+  const q = levelsOf(style)
+  /** The geometry of lattice group `group`'s pass, worked out once when the pass begins (not again per band). */
+  const geometry = (group: Layer[]) => {
+    const [k, ky] = factors(group[0].lattice), [ox, oy] = group[0].origin ?? [0, 0], sub = latticeGrid(grid, [k, ky], [ox, oy]), axis = axisOf(group[0])
+    // only the cells the group's fields can light are composited and scanned (a caption's lattice spans the card)
+    return { group, k, ky, ox, oy, sub, axis, rect: k !== ky || axis ? ky : 0, win: unionWindow(group, sub.cols, sub.rows), whole: joins(group), us: centres(sub.cols), vs: centres(sub.rows) }
+  }
+  let geo: ReturnType<typeof geometry> | null = null
+  /** Rows [r0, r1] of the lattice group pass `G`. */
+  const groupBand = (G: ReturnType<typeof geometry>, r0: number, r1: number) => {
+    const { group, k, ky, ox, oy, sub, axis, rect, win, us, vs } = G, [wc0, , wc1] = win, width = wc1 - wc0 + 1, band: Window = [wc0, r0, wc1, r1]
+    const { best, owner } = composite(group, sub, band)
     const J = joinPass(dots, group, best, owner, band, us, vs, null, style, k * pitch / 2, ox * pitch, oy * pitch, ky * pitch / 2)
     for (let row = r0; row <= r1; row++) for (let col = wc0; col <= wc1; col++) {
       const j = (row - r0) * width + (col - wc0), value = best[j]
       // a dot that quantizes to nothing is not drawn, so it must not punch a hole in the card either
-      const sv = value > 0 ? shown(value, style) : 0
+      if (!(value > 0)) continue
+      const sv = q ? Math.round(value * q) / q : value
       if (sv <= 0) continue
       emit(dots, sv, J ? J.tone[j] : toneAt(group, owner[j], value, us[col], vs[row], inks, row * sub.cols + col, sub.cols, sub.rows), (ox + (col + .5) * k) * pitch, (oy + (row + .5) * ky) * pitch, 1e6 + row * sub.cols + col, style, k,
         J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM, rect, axis)
@@ -113,7 +122,7 @@ export function sampleSteps(dots: Sink, layers: Layer[], grid: GridConfig, style
       if (covered?.[i]) continue
       // an empty cell is skipped before it is quantized (most of a sparse card)
       if (value <= 0 && !background) continue
-      const sv = shown(value, style)
+      const sv = q ? Math.round(value * q) / q : value
       if (sv <= 0 && !background) continue
       emit(dots, sv, J ? J.tone[j] : toneAt(base, owner[j], value, us[col], vs[row], inks, i, grid.cols, grid.rows), (col + .5) * pitch, (row + .5) * pitch, i, style, 1,
         J ? J.join[j] : NO_JOIN, J ? J.form[j] : NO_FORM)
@@ -136,7 +145,7 @@ export function sampleSteps(dots: Sink, layers: Layer[], grid: GridConfig, style
         const i = row * grid.cols + col, j = (row - dr0) * width + (col - dc0), value = best[j]
         if (covered?.[i]) continue
         if (value <= 0 && !background) continue
-        const sv = shown(value, style)
+        const sv = q ? Math.round(value * q) / q : value
         if (sv <= 0 && !background) continue
         emit(dots, sv, toneAt(base, owner[j], value, us[col], vs[row], inks, i, grid.cols, grid.rows), (col + .5) * pitch, rowY, i, style, 1, NO_JOIN, NO_FORM)
       }
@@ -149,12 +158,11 @@ export function sampleSteps(dots: Sink, layers: Layer[], grid: GridConfig, style
 
   return rows => {
     if (pass < groups.length) {
-      const group = groups[pass], [k, ky] = factors(group[0].lattice), [ox, oy] = group[0].origin ?? [0, 0], sub = latticeGrid(grid, [k, ky], [ox, oy])
-      // only the cells the group's fields can light are composited and scanned (a caption's lattice spans the card)
-      const win = unionWindow(group, sub.cols, sub.rows), r0 = next ?? win[1], r1 = joins(group) ? win[3] : Math.min(win[3], r0 + Math.max(1, rows) - 1)
+      const G = next === null || !geo ? (geo = geometry(groups[pass])) : geo, win = G.win
+      const r0 = next ?? win[1], r1 = G.whole ? win[3] : Math.min(win[3], r0 + Math.max(1, rows) - 1)
       // an empty window still runs its pass, as the one-shot loop did (a join pass leaves the frame's joint table)
-      groupBand(group, win, r0, r1)
-      if (r1 >= win[3]) { pass++; next = null } else next = r1 + 1
+      groupBand(G, r0, r1)
+      if (r1 >= win[3]) { pass++; next = null; geo = null } else next = r1 + 1
       return true
     }
     if (pass === groups.length) { sitePass(); pass++; return true }

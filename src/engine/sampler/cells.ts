@@ -12,6 +12,15 @@ export const withCell = (f: Field, du: number, dv: number): Field => (f.footprin
 
 /** The value a dot is drawn with — quantized for UI styles. Visibility and cover decisions use this, not the raw value. */
 export const shown = (value: number, style: DotStyle) => (style.quantizeSteps ? quantize(value, style.quantizeSteps) : value)
+/**
+ * `shown` taken apart for a per-cell loop over composite values (finite, in [0, 1]): `q = levelsOf(style)` once, then
+ * `q ? Math.round(value * q) / q : value` per cell is `shown(value, style)` to the bit, with no call per cell (a
+ * card's first frame runs these loops before the engine has optimized them, where each call costs, #794).
+ */
+export const levelsOf = (style: DotStyle) => {
+  const s = style.quantizeSteps
+  return s && Number.isFinite(s) && s >= 2 ? s - 1 : 0
+}
 /** A positive, finite lattice/size factor (bad input falls back to 1 instead of throwing or flipping radii). */
 export const factor = (k: number | undefined) => (k !== undefined && Number.isFinite(k) && k > 0 ? k : 1)
 /** A layer's lattice factors per axis: `lattice` (square cells) or `[kx, ky]` (rect cells, squares Q2). */
