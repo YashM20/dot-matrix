@@ -385,4 +385,6 @@ export const groups: Group[] = [
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
   { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
+  // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
+  { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
 ]

@@ -28,6 +28,7 @@ import { AmbientGate } from './site/ambient'
 import { noteView } from './site/visit'
 import { startTrending } from './site/trending'
 import { blurLeaving, cardTransition } from './site/viewTransition'
+import { watchCardOpens } from './site/app/cardOpen'
 import { TabBar, TopBar } from './site/app/bars'
 import { CARD_FRAME } from './site/app/barParts'
 import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView, viewFromUrl, type Mode, type View } from './site/views'
@@ -294,6 +295,11 @@ export default function App() {
   useEffect(() => { shownWidget.current = widget })
   // a card's OPEN (any link to a card page), or a rest or touch on the card itself, fetches the card page on intent
   useEffect(watchCards, [])
+  // a card's own OPEN (a board's card row) opens its page from here, never waiting for the command layer (#794); its
+  // back pill names the place on screen: ALL, a category, the board, or none outside EXPLORE
+  const openFrom = useRef<string>(undefined)
+  useLayoutEffect(() => { openFrom.current = widget ? board : view !== 'EXPLORE' ? undefined : all ? 'all' : category ?? board })
+  useEffect(() => watchCardOpens(() => openFrom.current), [])
   // a card's page goes back to its board in one commit (the card flies home), so the board view is in by then (#785)
   const onCard = !!widget
   useEffect(() => onCard ? onSettled(() => { scheduleIdle(prefetchBoardView, 2500) }) : undefined, [onCard])
