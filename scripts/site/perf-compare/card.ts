@@ -7,7 +7,9 @@
  *   open.cat         a category page (`PERF_OPEN_CATEGORY`, default /dashboards/), the same as ALL
  *   board.all        ALL, settled, then a tap on the first row's board link: the board's page
  *   back.board.<id>  open.board.<id> untimed, settled, then the card page's back pill: the board again (a view
- *                    transition), with the scroll it had and the card in view
+ *                    transition), with the scroll it had and the card in view; then Forward and Back land the same way
+ *   back.all         ALL scrolled 2.5 screens down, a row's card untimed, then the back pill: ALL at its scroll, the row
+ *                    in view (its rows mount in batches, so the page is short at first); Forward and Back again
  *
  * Per scenario, from the tap's pointerdown: `event_ms` (Event Timing of the tap, input to the next paint; 16 means 16
  * or less), `page_ms` (the end of the first frame showing the new page), `card_ms` (the frame showing its card's first
@@ -160,8 +162,8 @@ async function move(ctx: CardCtx, rate: number, phone: boolean, m: Move) {
 const CARDS = (process.env.PERF_OPEN_CARDS || 'pond-koi@pond,phys-flag@physics,home-clock@henry').split(',').map(s => s.trim().split('@')).filter(([id, b]) => /^[a-z0-9-]+$/.test(id) && /^[a-z0-9-]+$/.test(b ?? ''))
 const CATEGORY = /^\/[a-z0-9-]+\/$/.test(process.env.PERF_OPEN_CATEGORY ?? '') ? process.env.PERF_OPEN_CATEGORY! : '/dashboards/'
 /** Which moves a slice runs: `card-open` and `card-open-d` the opens from a board and ALL, `card-nav` and `card-nav-d`
- * the open from a category, a board from ALL and Back to a board (`PERF_OPEN_MOVES` overrides both). */
-const movesOf = (nav: boolean) => new Set((process.env.PERF_OPEN_MOVES || (nav ? 'cat,board-all,back' : 'board,all')).split(',').map(s => s.trim()))
+ * the open from a category, Back to a board and Back to ALL (`board-all`: a board from ALL; `PERF_OPEN_MOVES` overrides both). */
+const movesOf = (nav: boolean) => new Set((process.env.PERF_OPEN_MOVES || (nav ? 'cat,back,back-all' : 'board,all')).split(',').map(s => s.trim()))
 const ROW_OPEN = '.browse-item a.dot-card-row-open'
 
 export async function cardOpen(ctx: CardCtx, rate: number, phone: boolean, nav = false) {
@@ -174,10 +176,54 @@ export async function cardOpen(ctx: CardCtx, rate: number, phone: boolean, nav =
     if (rate === 1 && report().pair === 0) report().notes.push(`${scenario}: taps ${href}`)
     return '[data-pc-pick]'
   }
+  /** Back's landing: the scroll it had (`scroll_kept`, within 2 px) and the card in view (`card_in_view`); then Forward
+   * to the card and Back again (`fwd_back_kept`: the same scroll and the card in view, 1.5 s after the Back). */
+  const landed = async (p: Page, g: Got, scenario: string, y0: number, sel: string) => {
+    const inView = () => p.js<boolean>(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight })()`)
+    const seen = await inView()
+    report().flag(scenario, 'scroll_kept', rate, Math.abs(g.y - y0) <= 2)
+    report().flag(scenario, 'card_in_view', rate, seen)
+    const bad = [Math.abs(g.y - y0) > 2 ? `scroll ${g.y}, was ${y0}` : '', seen ? '' : 'the card is not in view']
+    await p.js('history.forward(), 1')
+    let again = await p.waitFor(`(${CARD_DRAWN})()`, 15_000 * rate)
+    if (again) { await ctx.settle(p, rate); await p.js('history.back(), 1'); again = await p.waitFor(`!document.querySelector('.wp-stage') && !!document.querySelector(${JSON.stringify(sel)})`, 15_000 * rate) }
+    if (again) await sleep(1500)
+    const y2 = again ? await p.js<number>('Math.round(scrollY)') : -1, seen2 = again && await inView()
+    report().flag(scenario, 'fwd_back_kept', rate, again && Math.abs(y2 - y0) <= 2 && seen2)
+    if (!again) bad.push('Forward then Back never landed')
+    else if (Math.abs(y2 - y0) > 2 || !seen2) bad.push(`Forward then Back: scroll ${y2}, was ${y0}${seen2 ? '' : ', the card is not in view'}`)
+    const out = bad.filter(Boolean)
+    return out.length ? out.join(', ') : g.focus !== 'none' && report().pair === 0 ? `focus on ${g.focus}` : null
+  }
   if (MOVES.has('board')) for (const [id, board] of CARDS) await move(ctx, rate, phone, { scenario: `open.board.${id}`, path: `/${board}/`, ready: openLink(id), target: fixed(openLink(id)), conds: CARD_PAGE })
   if (MOVES.has('all')) await move(ctx, rate, phone, { scenario: 'open.all', path: '/', ready: ROW_OPEN, target: picked('open.all', ROW_OPEN), conds: CARD_PAGE })
   if (MOVES.has('cat')) await move(ctx, rate, phone, { scenario: 'open.cat', path: CATEGORY, ready: ROW_OPEN, target: picked('open.cat', ROW_OPEN), conds: CARD_PAGE })
   if (MOVES.has('board-all')) await move(ctx, rate, phone, { scenario: 'board.all', path: '/', ready: '.browse-item a.browse-board', target: picked('board.all', '.browse-item a.browse-board'), conds: boardShown() })
+  if (MOVES.has('back-all')) {
+    // ALL far down (rows mount in batches, so the page is shorter than the saved scroll at first), a row's card, then
+    // the back pill: ALL at the scroll it had, the card's row in view; then Forward and Back again land the same way
+    let y0 = 0, id = ''
+    const row = () => `.browse-item[data-slot="${id}"]`
+    await move(ctx, rate, phone, {
+      scenario: 'back.all', path: '/', ready: ROW_OPEN,
+      before: async p => {
+        await p.js(`window.scrollTo({ top: Math.round(innerHeight * 2.5), behavior: 'instant' }), 1`)
+        await sleep(400); await ctx.settle(p, rate)
+        const href = await pickOnScreen(p, ROW_OPEN)
+        if (!href) { report().notes.push(`back.all @${rate}×: no row on screen`); return false }
+        id = href.split('/').filter(Boolean).pop() ?? ''
+        const at = await centerOf(p, '[data-pc-pick]')
+        if (!at) return false
+        y0 = await p.js<number>('Math.round(scrollY)')
+        await press(p, phone, at)
+        if (!await p.waitFor(`(${CARD_DRAWN})()`, 15_000 * rate)) { report().notes.push(`back.all @${rate}×: the card page never drew`); return false }
+        await ctx.settle(p, rate)
+        return true
+      },
+      target: fixed(BACK_BTN), conds: `{ page: () => !document.querySelector('.wp-stage') && !!document.querySelector('.browse-item'), card: () => !document.querySelector('.wp-stage') && !!document.querySelector('.browse-item[data-slot] canvas') }`,
+      check: async (p, g) => landed(p, g, 'back.all', y0, row()),
+    })
+  }
   if (MOVES.has('back')) {
     const [id, board] = CARDS[0]
     let y0 = 0
@@ -193,11 +239,7 @@ export async function cardOpen(ctx: CardCtx, rate: number, phone: boolean, nav =
         return true
       },
       target: fixed(BACK_BTN), conds: boardShown(id),
-      check: async (p, g) => {
-        const inView = await p.js<boolean>(`(() => { const el = document.querySelector('.board-view [data-card-id="${id}"]'); if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight })()`)
-        const bad = [Math.abs(g.y - y0) > 2 ? `scroll ${g.y}, was ${y0}` : '', inView ? '' : 'the card is not in view'].filter(Boolean)
-        return bad.length ? bad.join(', ') : g.focus !== 'none' && report().pair === 0 ? `focus on ${g.focus}` : null
-      },
+      check: async (p, g) => landed(p, g, `back.board.${id}`, y0, `.board-view [data-card-id="${id}"]`),
     })
   }
 }
