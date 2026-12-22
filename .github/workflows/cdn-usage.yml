@@ -2,30 +2,29 @@
 # 30 days, and going over pauses every project on the team. Once a day this reads the team's usage from Vercel's REST
 # API (scripts/ci/vercel-usage.ts, `GET /v1/billing/charges`). It never loads the site, so it costs no CDN request.
 # At 50 % it opens, or rewrites, the one "CDN budget" issue; at 80 % it also fails the run. A run that can't read the
-# usage fails too, so a broken alarm shows. A same-repo PR that changes the alarm runs it read-only: no issue, no fail.
-# Needs the repo secrets VERCEL_TOKEN and VERCEL_ORG_ID (as preview.yml).
+# usage fails too, so a broken alarm shows.
+#
+# OFF FOR NOW (2026-12-22): the repo has no Actions secrets, so VERCEL_TOKEN and VERCEL_ORG_ID are empty and the API
+# can't be read (preview.yml needs the same two). To turn it on: add VERCEL_TOKEN (vercel.com/account/tokens, a token
+# that can see the team) and VERCEL_ORG_ID (the team id, team_...); run this once by hand from the Actions tab to
+# confirm the free team gets usage rows from /v1/billing/charges (Vercel's docs don't say it does); then put the
+# schedule back under `on:`: `schedule: [{ cron: '40 6 * * *' }]`.
 name: cdn-usage
 
 on:
-  schedule:
-    - cron: '40 6 * * *'
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/cdn-usage.yml'
-      - 'scripts/ci/vercel-usage.ts'
 
 permissions:
   contents: read
 
 concurrency:
-  group: cdn-usage-${{ github.event_name }}
+  group: cdn-usage
   cancel-in-progress: false
 
 jobs:
   usage:
     name: cdn usage
-    if: ${{ !github.event.repository.fork && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
     permissions:
@@ -57,7 +56,7 @@ jobs:
 
       # one issue, found by its marker: rewritten (and reopened) at 50 %, left alone below
       - name: Open or update the issue
-        if: github.event_name != 'pull_request' && (steps.usage.outputs.level == 'warn' || steps.usage.outputs.level == 'alarm')
+        if: steps.usage.outputs.level == 'warn' || steps.usage.outputs.level == 'alarm'
         timeout-minutes: 1
         env:
           GH_TOKEN: ${{ github.token }}
@@ -71,7 +70,7 @@ jobs:
           else gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@cdn-usage/body.md --jq .html_url; fi
 
       - name: Fail at 80 %
-        if: github.event_name != 'pull_request' && steps.usage.outputs.level == 'alarm'
+        if: steps.usage.outputs.level == 'alarm'
         run: |
           echo "::error title=CDN budget::the Vercel team is past 80 % of its free CDN requests: stop any job that loads production (docs/DEPLOY.md)"
           exit 1

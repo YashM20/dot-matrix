@@ -11,7 +11,7 @@ CI (`.github/workflows/ci.yml`) only checks and builds; it does not deploy. Host
 The Vercel team is on the free plan: 1,000,000 CDN requests per 30 days. Going over pauses every project on the team, the other sites too. Visitors use a few thousand a day. In December 2026 our own CI live sweeps used most of the rest: one sweep of every page costs about 50K.
 - CI measures local builds. Nothing loads the production site on a push, a PR or a schedule.
 - A person may load production by hand, on a manual dispatch only, at most 20 pages or audits a run (about 4K requests). Scripts go through `scripts/lib/production.ts`, which refuses unless `DOT480_PRODUCTION_LOADS` approves the count, and every Chrome a probe starts can't resolve the team's hosts. `scripts/verify/production-loads.ts` in `pnpm check` holds this for every workflow and script.
-- `.github/workflows/cdn-usage.yml` reads the team's usage from the Vercel API each day. At 50 % it opens or updates the "CDN budget" issue, and at 80 % its run fails.
+- `.github/workflows/cdn-usage.yml` reads the team's usage from the Vercel API. At 50 % it opens or updates the "CDN budget" issue, and at 80 % its run fails. It is off until the repo has the `VERCEL_TOKEN` and `VERCEL_ORG_ID` secrets. The workflow's header says how to turn on its daily run.
 
 ## What the build produces
 | Path | From | Notes |
