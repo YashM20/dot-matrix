@@ -45,7 +45,7 @@ export const FLAGS = [
   // Ambient mode (#667): one card full screen, today's by default (`?ambient`), with the palette action and the ABOUT link. Off, `?ambient` does nothing
   { id: 'ambient', default: false },
   // A card page's first live frame from its HTML (#794): the build writes it (on at build time), the page draws it instead of sampling it; off, the page samples it
-  { id: 'builtframe', default: false },
+  { id: 'builtframe', default: true },
 ] as const satisfies readonly FlagDef[]
 
 export type FlagId = (typeof FLAGS)[number]['id']
