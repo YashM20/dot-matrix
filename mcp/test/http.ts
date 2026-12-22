@@ -35,6 +35,25 @@ async function rpc(res: Response): Promise<Record<string, any>> {
   }
   return JSON.parse(text || '{}')
 }
+/** A 2026-07-28 request: the version header, the Mcp-Method header and the per-request `_meta` envelope. */
+const modern = (h: Handler, method: string, params: Record<string, unknown> = {}) => h.fetch(new Request(URL_, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2026-07-28', 'mcp-method': method },
+  body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params: { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {}, 'io.modelcontextprotocol/clientInfo': { name: 'http-test', version: '0' } } } }),
+}))
+/** The body as text and whether it ended within `ms`. A stream still open then is cancelled: on Vercel it would hold the function to its 30 s limit. */
+async function settle(res: Response, ms = 2000): Promise<{ text: string; ended: boolean; took: number }> {
+  const t0 = performance.now(), reader = res.body?.getReader()
+  let text = ''
+  if (!reader) return { text, ended: true, took: 0 }
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const r = await Promise.race([reader.read(), new Promise<null>(ok => { timer = setTimeout(() => ok(null), Math.max(0, t0 + ms - performance.now())) })]).finally(() => clearTimeout(timer))
+    if (r === null) { await reader.cancel(); return { text, ended: false, took: performance.now() - t0 } }
+    if (r.done) return { text, ended: true, took: performance.now() - t0 }
+    text += new TextDecoder().decode(r.value)
+  }
+}
 
 try {
   let limited = 0
@@ -89,6 +108,20 @@ try {
 
   const bad = await h.fetch(new Request(URL_, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' }))
   check('bad JSON: 400 parse error', bad.status === 400 && (await rpc(bad)).error?.code === -32700)
+  // Nothing may hold the connection open: on Vercel an open response runs the function to maxDuration (30 s) and
+  // counts as a timeout. Stateless, so no GET stream and no session to DELETE (2026-07-28 spec: 405 for both).
+  for (const [method, accept] of [['GET', 'text/event-stream'], ['DELETE', 'application/json, text/event-stream']] as const) {
+    const t0 = performance.now()
+    const r = await h.fetch(new Request(URL_, { method, headers: { accept, 'mcp-protocol-version': '2025-11-25', 'mcp-session-id': 'none' } }))
+    const s = await settle(r)
+    check(`${method} (${accept}): a quick 405 with Allow: POST, nothing held open`, r.status === 405 && /\bPOST\b/.test(r.headers.get('allow') ?? '') && s.ended && performance.now() - t0 < 1000, `${r.status} allow=${r.headers.get('allow')} ${s.ended ? `${Math.round(performance.now() - t0)} ms` : 'still open after 2 s'}`)
+  }
+  const discover = await rpc(await modern(h, 'server/discover'))
+  const caps = discover.result?.capabilities ?? {}
+  check('server/discover (2026-07-28): no list-changed or subscribe bits, since a stateless instance can never send one', !!discover.result && caps.tools?.listChanged !== true && caps.resources?.listChanged !== true && caps.resources?.subscribe !== true && caps.prompts?.listChanged !== true, JSON.stringify(discover.result?.capabilities ?? discover.error))
+  const listen = await settle(await modern(h, 'subscriptions/listen', { notifications: { toolsListChanged: true, resourcesListChanged: true, promptsListChanged: true } }))
+  check('subscriptions/listen: acknowledged with nothing honored, then a graceful close at once (no stream held to the 30 s limit)', listen.ended && listen.took < 1000 && /notifications\/subscriptions\/acknowledged/.test(listen.text) && /"notifications":\{\}/.test(listen.text) && /"resultType":"complete"/.test(listen.text), listen.ended ? `${Math.round(listen.took)} ms: ${listen.text.replace(/\s+/g, ' ').slice(0, 160)}` : `still open after 2 s: ${listen.text.replace(/\s+/g, ' ').slice(0, 160)}`)
+
   const huge = await h.fetch(new Request(URL_, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'render_card', arguments: { ir: 'x'.repeat(70_000) } } }) }))
   check('a body over 64 KiB: 413 before anything runs', huge.status === 413, `${huge.status}`)
 } catch (e) {
