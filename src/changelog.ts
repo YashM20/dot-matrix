@@ -15,6 +15,17 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.28', date: '2026-12-22', title: 'Lighter first renders',
+    summary: 'Every page starts with less to do, board pages draw their name and bars with far less work, and going Back to a board is quick again.',
+    changes: [
+      { kind: 'improved', text: 'Every page starts with less script and a smaller stylesheet, so it answers sooner on a slow phone.' },
+      { kind: 'improved', text: 'Board pages draw their top bar and their name in dots with far less work, so they hold up a phone much less while they open.' },
+      { kind: 'improved', text: 'MIRROR, DESK and a dozen heavy cards, from Vision Camera to the koi pond, do their setup before they draw and skip frames that did not change.' },
+      { kind: 'improved', text: 'Going Back from a card to its board is quick again, and the card flies home to its place.' },
+      { kind: 'fixed', text: 'A card page no longer nudges its side panel down a moment after it opens when the card’s name takes two lines.' },
+    ],
+  },
+  {
     version: '0.27', date: '2026-12-21', title: 'Quicker pages everywhere',
     summary: 'Card pages, ALL and the category pages answer taps sooner while they load, the heavy boards hold up a phone less, and the MIRROR cameras run off the main thread.',
     changes: [

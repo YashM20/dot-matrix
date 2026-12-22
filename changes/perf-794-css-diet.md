@@ -1,2 +1,0 @@
-visitor: Pages start with a smaller stylesheet, so they draw a little sooner on a slow phone.
-engineering: The first-load stylesheet drops the styles no first view uses: the palette, sheets, tools and time machine load with Sheet.tsx, ABOUT and its changelog with About.tsx, the DOTS code box with the editor and the board grid with Board.tsx; size.ts gates the render-blocking sheet's size and keeps those rules out of it (#794).
