@@ -135,7 +135,8 @@
     backdrop-filter: var(--glass-blur)
   }
 
-  .tabbar :is(a, button) {
+  .tabbar a,
+  .tabbar button {
     position: relative;
     display: flex;
     flex-direction: column;
@@ -155,7 +156,8 @@
 
   /* a label never runs into its neighbour: it stays inside its own column (enlarged text, five tabs at 320 px) and
      ends in an ellipsis if it still doesn't fit; the button's name is the whole word */
-  .tabbar :is(a, button) {
+  .tabbar a,
+  .tabbar button {
     min-width: 0
   }
 
@@ -167,7 +169,8 @@
   }
 
   /* five tabs (MAKE on): tighter tracking, so the words fit their narrower columns at the default size */
-  .tabbar:has(> :nth-child(5)) :is(a, button) {
+  .tabbar:has(> :nth-child(5)) a,
+  .tabbar:has(> :nth-child(5)) button {
     letter-spacing: var(--track-label)
   }
 
@@ -220,7 +223,8 @@
     display: none
   }
 
-  .board-picker .board-groups :is(button, a),
+  .board-picker .board-groups button,
+  .board-picker .board-groups a,
   .board-picker .board-tabs a {
     flex: none;
     scroll-snap-align: start;
