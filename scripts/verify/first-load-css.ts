@@ -125,6 +125,10 @@ export function filed(compound: string): boolean {
   return pseudoArgs(compound).some(p => (p.name === 'is' || p.name === 'where') && splitTop(p.args).length === 1 && filed(lastCompound(p.args)))
 }
 
+/** A selector with a universal `*` anywhere after `[data-contrast…]`: a plain descendant, a child, or one inside `:is()`,
+ * `:where()` or another wrapper (#885 review). */
+export const contrastStar = (sel: string): boolean => /\[data-contrast[^\]]*\][^,]*[\s>~+(]\*/.test(sel)
+
 /** The first-load selectors a browser tests on every element. */
 export function everyElement(css: string): string[] {
   return selectorLists(css).filter(list => splitTop(list).some(sel => !filed(lastCompound(sel)))).map(l => l.replace(/\s+/g, ' '))
@@ -140,10 +144,13 @@ export async function firstLoadCssChecks(assert: Assert) {
     ['.pill > :nth-last-child(1 of .pill-btn)', false], ['.pill > :where(.pill-btn):nth-last-child(1 of .pill-btn)', true], ['::selection', true],
     [':root', false], ['.x > :nth-child(3n+1):last-child', false], [':focus-visible', true], ['header:is(.a, .b) > :is(.c, .d)', false]]
   const wrong = cases.filter(([s, want]) => filed(lastCompound(s)) !== want).map(([s]) => s)
-  assert('first-load CSS: the rule filing model reads each test selector right', !wrong.length, wrong.join(' | '))
+  const starCases: [string, boolean][] = [['[data-contrast="more"] *', true], ['[data-contrast="more"] > *', true], ['[data-contrast="more"] :is(*)', true],
+    [':where([data-contrast="more"], [data-contrast="more"] *)[data-scheme]', true], [':where([data-contrast="more"]) [data-scheme="dark"]', false], [':root[data-contrast="more"] .x', false]]
+  const starWrong = starCases.filter(([sel, want]) => contrastStar(sel) !== want).map(([sel]) => sel)
+  assert('first-load CSS: the rule filing model and the contrast * test read each test selector right', !wrong.length && !starWrong.length, [...wrong, ...starWrong].join(' | '))
 
   // CONTRAST: MORE (themes.css): no universal descendant under [data-contrast], in a :where() list or out of one
-  const contrast = sels.filter(s => /\[data-contrast[^\]]*\]\s*[>~+]?\s*\*/.test(s))
+  const contrast = sels.filter(contrastStar)
   assert('first-load CSS: no CONTRAST: MORE selector tests every element under <html data-contrast="more"> ([data-contrast="more"] *)', !contrast.length, contrast.join(' | '))
   const more = lists.filter(l => l.includes('[data-contrast="more"]') && /\[data-accent=/.test(l))
   assert('first-load CSS: the 14 CONTRAST: MORE theme rules are there, each as the element itself and a plain descendant',
