@@ -171,9 +171,11 @@ export default defineConfig({
   // agent worktrees live under .claude/ — don't let their edits reload this checkout's dev server
   server: { watch: { ignored: ['**/.claude/**'] } },
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
+    // perf/1222c only: React's profiling build, so a Chrome trace carries its Scheduler and Components tracks
+    alias: [
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+      { find: /^react-dom\/client$/, replacement: 'react-dom/profiling' },
+    ],
   },
   // ES worker chunks: the sample worker loads one board chunk per card (`import()` through the manifest) instead of
   // shipping every board; its chunks are `wk-*` so they never collide with the page's chunks (`size.ts --worker`)
@@ -182,5 +184,5 @@ export default defineConfig({
     plugins: () => [mainThreadOnly({ '/boards/pond/index': './src/widgets/boards/pond/worker-stub.ts', '/boards/physics': './src/widgets/boards/physics-worker-stub.ts', '/workshop-ice': './src/widgets/boards/workshop-ice-worker-stub.ts', '/workshop-kintsugi': './src/widgets/boards/workshop-kintsugi-worker-stub.ts', '/boards/tree': './src/widgets/boards/tree-worker-stub.ts', '/boards/frames': './src/widgets/boards/frames-worker-stub.ts', '/boards/arcade': './src/widgets/boards/arcade-worker-stub.ts', '/boards/optics': './src/widgets/boards/optics-worker-stub.ts', '/boards/desk': './src/widgets/boards/desk-worker-stub.ts', '/light-sector': './src/widgets/boards/light-sector-worker-stub.ts' }), workerRegistry()],
     rolldownOptions: { output: { chunkFileNames: 'assets/wk-[name]-[hash].js' } },
   },
-  build: pages.length ? { rolldownOptions: { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } } : {},
+  build: pages.length ? { sourcemap: 'hidden', rolldownOptions: { input: { main: 'index.html', ...Object.fromEntries(pages.map(f => [f.replace(/\.html$/, ''), f])) } } } : {},
 })
