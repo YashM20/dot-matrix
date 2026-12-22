@@ -382,4 +382,6 @@ export const groups: Group[] = [
   // a pond card back after a gap (Back to /pond/, a scroll): its first live frame goes on from where its world was,
   // with no replay of the gap; a heal after dropped time picks the pristine run up at the live step (#794)
   { name: 'pond-resume', ms: 12000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },
+  // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
+  { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
 ]
