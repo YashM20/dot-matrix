@@ -23,6 +23,7 @@ import { knownChecker } from '../lib/check'
 import { menuShown } from '../lib/menu'
 import { tabWalk } from '../lib/site-probe'
 import { pageSocket, startChrome } from '../lib/chrome'
+import { guardedFetch } from '../lib/production'
 
 /**
  * Today's failures (docs/POLISH-PLAN.md §2). Each P1–P3 task deletes its ids when its fix lands, which makes the
@@ -181,7 +182,7 @@ try {
     await cdp('Page.navigate', { url: base })
     check('home opens ALL', await waitFor(allReady))
     // everything fetched must be the entry or one of its modulepreloads (the static closure): no lazy chunk
-    const html = await (await fetch(base)).text()
+    const html = await (await guardedFetch(base)).text()
     const preload = new Set([...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map(m => m[1]))
     // after first paint, by design: the board blurbs (UX U1), the command layer, mounted once the page is idle (C10),
     // and the phone sheets it warms (the board sheet, the sheet itself, the display list); the home's hero card and
@@ -222,9 +223,9 @@ try {
     await waitFor(`!!document.querySelector('.board-tabs [data-board="cinema"]')`)
     await js(`[...document.querySelectorAll('.board-tabs a')].find(b => b.textContent === 'CINEMA').click()`)
     check('picking a board updates path, title and og:image', await waitFor(`location.pathname === '/cinema/' && document.title === ${title('cinema')} && !!${metaIs('og:image')}?.endsWith('/og/cinema.png')`), await js(`location.pathname + ' | ' + document.title`))
-    const og = await fetch(`${base}og/cinema.png`)
+    const og = await guardedFetch(`${base}og/cinema.png`)
     check('dist/og/cinema.png is served', og.ok && (og.headers.get('content-type') ?? '').includes('png'))
-    const crawl = await (await fetch(`${base}cinema/`)).text()
+    const crawl = await (await guardedFetch(`${base}cinema/`)).text()
     check('crawler HTML for /cinema/ carries its meta', crawl.includes(`<title>${pageMeta('cinema').title}</title>`) && /<meta property="og:image" content="[^"]*\/og\/cinema\.png"/.test(crawl), /<title>[^<]*<\/title>/.exec(crawl)?.[0])
   }
 

@@ -9,7 +9,8 @@
  * and a page the back/forward cache didn't restore (the `bf-cache` audit, #772), exit 1. The cache's reasons are listed.
  *
  *   npx tsx scripts/ci/lighthouse.ts                          → dist/ (build first), served like Vercel
- *   npx tsx scripts/ci/lighthouse.ts --base https://matrix.reactopia.me/   → the live site
+ *   DOT480_PRODUCTION_LOADS=6 npx tsx scripts/ci/lighthouse.ts --base https://matrix.reactopia.me/ --routes /,/mosaic/ --forms mobile --runs 3
+ *     → the live site, only with loads approved: routes × forms × runs must fit (scripts/lib/production.ts, at most 20)
  *   npx tsx scripts/ci/lighthouse.ts --routes /,/henry/ --forms mobile --out lh
  *   npx tsx scripts/ci/lighthouse.ts --routes /mosaic/ --runs 3 --trace   → 3 runs each, the median-TBT one reported
  *   npx tsx scripts/ci/lighthouse.ts --routes /,/mosaic/ --forms mobile --timeout 90   → a PR push: bounded and quick
@@ -31,6 +32,7 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { findChrome } from '../lib/cdp'
+import { guardLoad, guardedFetch, planLoads } from '../lib/production'
 import { serveVercel } from '../site/serve'
 import { coverage, mergeShards, rankSlow, renderSweep, sitemapRoutes, slicePart, slowdownFor, sweepJob, sweepJobs, typicalRun, type Reading, type Sweep, type SweepShard } from './lighthouse-sweep'
 
@@ -64,7 +66,7 @@ const shardFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter(f
 if (argv.includes('--plan')) {
   const site = opt('--base')
   if (!site) { console.error('--plan needs --base'); process.exit(2) }
-  const res = await fetch(new URL('sitemap.xml', site), { signal: AbortSignal.timeout(30_000) })
+  const res = await guardedFetch(new URL('sitemap.xml', site), { signal: AbortSignal.timeout(30_000) })
   const all = res.ok ? sitemapRoutes(await res.text(), site) : []
   if (!all.length) { console.error(`no pages in ${res.url} (HTTP ${res.status})`); process.exit(1) }
   console.log(`routes=${all.join(',')}\njobs=${JSON.stringify(sweepJobs(all.length))}`)
@@ -131,6 +133,8 @@ if (!pairs.length) { console.log(`lighthouse slice ${SLICE?.i}/${SLICE?.n}: no r
 // the routes to audit, compressed before the first run (scripts/site/serve.ts, #641: the first run paid for it)
 const server = opt('--base') ? undefined : await serveVercel(4319, pairs.map(p => p.route))
 const base = opt('--base') ?? server!.url
+// the Vercel team's hosts only with that many loads approved (retries use what is left): CDN budget, docs/DEPLOY.md
+try { planLoads(base, SWEEP ? pairs.length + 2 : pairs.length * runs) } catch (e) { server?.stop(); console.error((e as Error).message); process.exit(2) }
 
 interface Audit { id: string; title: string; score: number | null; scoreDisplayMode: string; displayValue?: string; numericValue?: number; details?: unknown }
 interface Report { categories: Record<string, { score: number | null; auditRefs: { id: string; weight: number }[] }>; audits: Record<string, Audit>; runtimeError?: { message: string }; environment?: { benchmarkIndex?: number } }
@@ -187,7 +191,10 @@ const audit = async (route: string, form: string, f: string, extra: string[]): P
   const url = new URL(route.replace(/^\//, ''), base).href
   const lhArgs = [url, '--quiet', '--output=json', `--output-path=${f}`, `--chrome-flags=${chromeFlags}`, '--max-wait-for-load=45000', ...(form === 'desktop' ? ['--preset=desktop'] : []), ...extra]
   // async on purpose: the server above lives in this process, and a blocking spawnSync leaves it unable to answer
-  const run = async () => { rmSync(f, { force: true }); const status = await invoke(lhArgs); return status === 0 && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) as Report : undefined }
+  const run = async () => {
+    try { guardLoad(url) } catch (e) { console.log((e as Error).message); return undefined }
+    rmSync(f, { force: true }); const status = await invoke(lhArgs); return status === 0 && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) as Report : undefined
+  }
   const lhr = await run()
   return (!lhr || lhr.runtimeError) && !outOfTime() ? await run() : lhr
 }

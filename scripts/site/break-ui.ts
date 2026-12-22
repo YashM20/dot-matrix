@@ -25,6 +25,7 @@ import { textLayer } from '../../src/components/studio/doc'
 import { findChrome, launch, sleep, type Page } from '../lib/cdp'
 import { knownChecker } from '../lib/check'
 import { menuShown } from '../lib/menu'
+import { PRODUCTION_ORIGIN } from '../lib/production'
 
 /** Breaks only made-up data reaches: card names, board labels, credits and facts are written in the repo. */
 const KNOWN: readonly string[] = [
@@ -54,7 +55,7 @@ const NAMES = [
   ['ساعة عالمية مع شروق الشمس وغروبها', 'لوحة القياس'],
   ['🎲 DICE 👨‍👩‍👧‍👦 PARTY 🎉', 'PLAY 🎮'],
 ] as const
-const LONG_URL = 'https://matrix.reactopia.me/widget/aperiodic-ammann-beenker-octagonal/?theme=light_cobalt&utm_source=newsletter'
+const LONG_URL = `${PRODUCTION_ORIGIN}/widget/aperiodic-ammann-beenker-octagonal/?theme=light_cobalt&utm_source=newsletter`
 
 // the likes API, mocked in the page (scripts/likes-browser.ts): every card has `?lkn=` likes (BotID's challenge stubbed)
 const UIDS = Object.values(JSON.parse(readFileSync('src/widgets/ids.json', 'utf8')) as Record<string, string>)

@@ -1,0 +1,77 @@
+# The CDN budget alarm (docs/DEPLOY.md, CDN budget). The Vercel team is on the free plan: 1,000,000 CDN requests per
+# 30 days, and going over pauses every project on the team. Once a day this reads the team's usage from Vercel's REST
+# API (scripts/ci/vercel-usage.ts, `GET /v1/billing/charges`). It never loads the site, so it costs no CDN request.
+# At 50 % it opens, or rewrites, the one "CDN budget" issue; at 80 % it also fails the run. A run that can't read the
+# usage fails too, so a broken alarm shows. A same-repo PR that changes the alarm runs it read-only: no issue, no fail.
+# Needs the repo secrets VERCEL_TOKEN and VERCEL_ORG_ID (as preview.yml).
+name: cdn-usage
+
+on:
+  schedule:
+    - cron: '40 6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/cdn-usage.yml'
+      - 'scripts/ci/vercel-usage.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cdn-usage-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  usage:
+    name: cdn usage
+    if: ${{ !github.event.repository.fork && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Restore node_modules
+        id: nm
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: nm-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml') }}
+      - uses: ./.github/actions/setup
+        if: steps.nm.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+
+      - name: Read the team's CDN usage
+        id: usage
+        timeout-minutes: 2
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+        run: ./node_modules/.bin/tsx scripts/ci/vercel-usage.ts --out cdn-usage
+
+      # one issue, found by its marker: rewritten (and reopened) at 50 %, left alone below
+      - name: Open or update the issue
+        if: github.event_name != 'pull_request' && (steps.usage.outputs.level == 'warn' || steps.usage.outputs.level == 'alarm')
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHARE: ${{ steps.usage.outputs.share }}
+        run: |
+          set -euo pipefail
+          mark='<!-- cdn-usage -->'
+          title="CDN budget: $(awk "BEGIN { printf \"%.0f\", $SHARE * 100 }") % of the free 1M requests used"
+          n=$(gh api "repos/$GITHUB_REPOSITORY/issues?creator=github-actions%5Bbot%5D&state=all&sort=created&direction=asc&per_page=100" --jq "[.[] | select(.pull_request == null and ((.body // \"\") | startswith(\"$mark\")))] | first | .number // empty")
+          if [ -n "$n" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$n" -f state=open -f title="$title" -F body=@cdn-usage/body.md --jq .html_url
+          else gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -F body=@cdn-usage/body.md --jq .html_url; fi
+
+      - name: Fail at 80 %
+        if: github.event_name != 'pull_request' && steps.usage.outputs.level == 'alarm'
+        run: |
+          echo "::error title=CDN budget::the Vercel team is past 80 % of its free CDN requests: stop any job that loads production (docs/DEPLOY.md)"
+          exit 1

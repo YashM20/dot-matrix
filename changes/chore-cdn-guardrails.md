@@ -1,0 +1,2 @@
+visitor: none
+engineering: Nothing in CI or scripts/ loads the production site unless a person asks on a manual dispatch, capped at 20 pages a run: scripts go through `scripts/lib/production.ts`, every probe's Chrome can't resolve the Vercel team's hosts, `scripts/verify/production-loads.ts` checks every workflow and script from their sources, and `cdn-usage.yml` reads the team's CDN usage daily and raises an issue at 50 % of the free 1M requests.
