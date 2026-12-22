@@ -25,8 +25,8 @@ import { FLAGS, flag } from '../../src/site/flags'
 import { checker, type Assert } from '../lib/check'
 import { freezeWallClock } from '../lib/freeze'
 
-/** The first two live frames a card page's card draws at 12 fps, about a second and a quarter into the page. */
-const FRAMES: readonly [number, number][] = [[15 / 12, 15], [16 / 12, 16]]
+/** The first two live frames a card page's card draws at 12 fps: the master clock starts at 0 with its first card. */
+const FRAMES: readonly [number, number][] = [[0, 0], [1 / 12, 1]]
 type Pass = 'main' | 'worker' | 'prime'
 /** The card pages measured (two light, two heavy) and worker cards with state of their own (`pureDraw`). */
 const CARDS = ['home-clock', 'light-torch', 'fr-flame', 'level-03', 'sq-stack', 'lv-crest', 'lv-lock', 'kt-flap', 'kt-crowd', 'chart-galton', 'lift', 'heal-mirror', 'heal-xray']

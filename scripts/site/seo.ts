@@ -39,6 +39,7 @@ import { CHUNK_GRAPH, entryOf, postChunks, readGraph } from './preload'
 import { NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
 import { aboutHeadHtml, BOARD_HEAD_CSS, BOARD_PITCH, HEAD as BOARD_HEAD, boardHeadHtml, categoryHeadHtml, homeHeadHtml, splitTitle } from './board-head-html'
 import { nameTableHead } from './dot-name-html'
+import { builtFrameHead } from './built-frame'
 import { ALL_TITLE, categoryTitle } from '../../src/components/browse/data'
 import { ABOUT_TITLE } from '../../src/components/aboutText'
 import { boards } from '../../src/widgets'
@@ -205,6 +206,8 @@ export function seo() {
     const rail = preset && railHtml(w, preset, items)
     // the card's name in dots as its rail draws it (`widgetTitle(preset.name)` at `NAME_PITCH`, #794)
     const name = preset ? [nameTableHead([[widgetTitle(preset.name), NAME_PITCH]])] : []
+    const ff = preset && builtFrameHead(preset)
+    if (ff) name.push(ff)
     for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, rail ? [crumbs, ...railHead, rail.head, ...name] : [crumbs, ...name], rail?.body)
   }
   // blog.html is what `/blog/<anything>` falls back to: it carries the index, like postbuild's copy

@@ -4,7 +4,8 @@
  */
 import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { sampleLayers } from '../engine/sampler/gridSampler'
-import { remoteSampler, workerHas } from '../workers/client'
+import { remoteSampler, workerHas, workerPresetId } from '../workers/client'
+import { builtFirst } from './builtFrame'
 import { flag } from '../site/flags'
 import { quantizeTime, sharedClock } from '../engine/clock'
 import { duration as motionDuration, ease, maskByName, type DataSprings } from '../engine/motion'
@@ -167,6 +168,14 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       }
       // an entering animated card's frame 0 (p === 0) draws zero dots and hands all later frames to the worker: skip the
       // main-thread `layers()` call here (e.g. cinema scenes building on mount) and let the worker report text and GPU tags (#794)
+      // MEASURE ONLY (#794, option b): the first frame's dots from the page's HTML
+      const built = sync && !useGL && !tr && !liveLocal() ? builtFirst(workerPresetId(layers), cols, rows, theme) : null
+      if (built) {
+        if (!renderer && gpuCache.get(layers) === undefined) gpuCache.set(layers, false)
+        drewText = true; onDraw?.(built.text)
+        remote?.invalidate(); kept.drop(); drawBuffer(canvas, built.buf, frameData); replies.drewLocal()
+        return
+      }
       if (sync && p === 0 && !useGL && remote && !remote.failed && !liveLocal()) {
         remote.invalidate(); drawBuffer(canvas, kept.blank(), frameData)
         return
