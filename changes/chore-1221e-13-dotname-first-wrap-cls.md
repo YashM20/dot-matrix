@@ -1,2 +1,0 @@
-visitor: A card page no longer nudges its side panel down a moment after it opens when the card's name takes two lines.
-engineering: DotName's first wrap uses its box's CSS width at the window's width (the rail or the frame, src/components/dotNameBox.ts), and reads the window's width from media queries instead of innerWidth, so six card names on a phone and 27 on a desktop no longer rewrap after the first paint; scripts/verify/dot-name-box.ts checks every name from 320 to 1920 px against the CSS (#794).

@@ -1,4 +1,5 @@
-import type { DotBuffer } from '../buffer/dotBuffer'
+import { reserve, type DotBuffer } from '../buffer/dotBuffer'
+import { samplerExt } from '../sampler/ext'
 import type { DotInstance } from '../types'
 import type { Mask } from './masks'
 
@@ -61,6 +62,26 @@ export function revealBuffer(buf: DotBuffer, o: RevealOptions): DotBuffer {
   }
   buf.n = w; buf.baseStart = undefined; buf.dirtyId = undefined
   return buf
+}
+
+/**
+ * `revealBuffer` on a copy: `out` gets `buf`'s frame through the mask and `buf` stays whole, its dirty token and base
+ * index kept. A card that enters on the main thread masks its frame again each reveal frame, so its next frame can
+ * sample only what changed against `buf`, or nothing at all when the frame is the same (#794).
+ */
+export function revealInto(buf: DotBuffer, out: DotBuffer, o: RevealOptions): DotBuffer {
+  const n = buf.n
+  out.n = 0
+  reserve(out, n)
+  out.x.set(buf.x.subarray(0, n)); out.y.set(buf.y.subarray(0, n)); out.r.set(buf.r.subarray(0, n))
+  out.opacity.set(buf.opacity.subarray(0, n)); out.tone.set(buf.tone.subarray(0, n))
+  if (buf.join) {
+    if (!out.join) samplerExt.grow?.(out, 0)
+    if (out.join) { out.aspect!.set(buf.aspect!.subarray(0, n)); out.join.set(buf.join.subarray(0, n)); out.form!.set(buf.form!.subarray(0, n)) }
+  } else out.ext = out.aspect = out.join = out.form = undefined
+  out.n = n; out.palette = buf.palette; out.shape = buf.shape; out.roundness = buf.roundness; out.pitch = buf.pitch; out.joints = buf.joints
+  out.cols = buf.cols; out.rows = buf.rows; out.style = buf.style
+  return revealBuffer(out, o)
 }
 
 /**
