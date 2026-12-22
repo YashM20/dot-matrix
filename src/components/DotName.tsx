@@ -14,6 +14,7 @@ import type { Layer } from '../engine/types'
 import { toneColor } from '../engine/sampler/tone'
 import { nameGrid, nameLayers, nameLines, nameStyle } from './dotNameLines'
 import { builtName, namePrefix } from './dotNameTable'
+import { boxWidth, mediaWidth, type NameBox } from './dotNameBox'
 import { useDisplaySkinLater } from './skins/store'
 import { useThemeTokens } from '../site/theme/useTheme'
 import { svgHtml } from '../lib/trusted'
@@ -30,11 +31,13 @@ export function BoardTitle({ title, id }: { title: string; id?: string }) {
   </h2>
 }
 
-export function DotName({ text, pitch = 3, className = '' }: { text: string; pitch?: number; className?: string }) {
+/** `box`: where the name sits, so its first wrap is at the width the page's CSS gives that box (./dotNameBox.ts). */
+export function DotName({ text, pitch = 3, className = '', box: at = 'title' }: { text: string; pitch?: number; className?: string; box?: NameBox }) {
   const box = useRef<HTMLSpanElement>(null)
-  // first guess: the window's width, which needs no layout. The box is never wider, so a name that wraps there wraps
-  // in the box too, and the first commit already has its lines; the box's own width follows from its observer
-  const [width, setWidth] = useState(() => typeof window === 'undefined' ? 0 : window.innerWidth)
+  // first guess: the box's width as the CSS gives it at the window's width, both known without a layout (media queries,
+  // not innerWidth), so the first commit already has the lines the box takes. The window's own width wrapped six card
+  // names on one line in a phone's first paint and on two after it (#794). The box's own width follows from its observer
+  const [width, setWidth] = useState(() => typeof matchMedia === 'undefined' ? 0 : boxWidth(at, mediaWidth()))
   const upper = text.toUpperCase()
   // the wrap as a string, so a width that keeps the same lines keeps the same layers (no new sample)
   const wrapped = nameLines(upper, width, pitch).join('\n')

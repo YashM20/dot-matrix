@@ -109,7 +109,7 @@ export function dotNameChecks(assert: Assert): void {
   const titled = [
     ['src/components/browse/Browse.tsx', '<BoardTitle title={ALL_TITLE}'], ['src/components/browse/Category.tsx', '<BoardTitle title={categoryTitle(c)}'],
     ['src/components/About.tsx', '<BoardTitle title={ABOUT_TITLE}'], ['src/components/Board.tsx', '<BoardTitle title={board.title}'],
-    ['src/components/widget/WidgetPage.tsx', 'const name = widgetTitle(preset.name)'], ['src/components/widget/CardRail.tsx', `<DotName text={name} pitch={${NAME_PITCH}} />`],
+    ['src/components/widget/WidgetPage.tsx', 'const name = widgetTitle(preset.name)'], ['src/components/widget/CardRail.tsx', `<DotName text={name} pitch={${NAME_PITCH}} box="rail" />`],
     ['src/components/DotName.tsx', `pitch = ${BOARD_PITCH},`],
   ].filter(([f, s]) => !read(f).includes(s)).map(([f]) => f)
   assert('dot names: seo.ts puts every page\'s own name in its head, titled as its components title it', !wired.length && !titled.length, [...wired, ...titled].join(', '))

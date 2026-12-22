@@ -19,7 +19,7 @@
 import { installSquares } from '../../engine/squares'
 import { teletextLayers, type TtCell } from '../../engine/squares/teletext'
 import { quantize } from '../../engine/sampler/quantize'
-import { EMPTY, GARBAGE, tetris, ROTATIONS, type TetrisHistory } from '../../engine/squares/tetris'
+import { EMPTY, GARBAGE, tetrisRun, ROTATIONS, type TetrisHistory } from '../../engine/squares/tetris'
 import { tsin } from '../../engine/noise/trig'
 import { glyph } from '../../engine/fields/bitmapFont'
 import { TONE } from '../../engine/buffer/dotBuffer'
@@ -28,6 +28,7 @@ import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { clamp, hash01 } from '../../engine/math'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, layer, stack, type WidgetPreset } from '../types'
+import { warmSlices, type WarmRunner } from '../slices'
 import { portrait } from './mirror-portrait'
 import { FOOT, T, cells, cite, footer, mod, pad, squareStyle, thousands, tile, type Pt } from './squaresKit'
 import { squaresPack } from './squaresPack'
@@ -47,8 +48,16 @@ installSquares()
 // as one tetromino even beside a same-tone neighbour. The falling piece is the red; a cleared line flashes as one
 // white bar for two frames, then the stack collapses. NEXT, SCORE and LINES sit in the side panel.
 const TW = 10, TH = 18, TK = 6, T_ORIGIN: Pt = [6, 14]
-let tet: TetrisHistory | undefined
-const game = () => (tet ??= tetris({ w: TW, h: TH, seed: 3, max: 400, garbage: 6, rise: 12 }))
+let play: ReturnType<typeof tetrisRun> | undefined
+const playing = () => (play ??= tetrisRun({ w: TW, h: TH, seed: 3, max: 400, garbage: 6, rise: 12 }))
+const game = (): TetrisHistory => { const p = playing(); p.step(Infinity); return p.history! }
+/** Placements a warm-up slice makes: about a millisecond at 1x, so a 4 ms slice stays short at 4x CPU. */
+const STACK_SLICE = 8
+/**
+ * The warm-up before the first draw (`prepare`, #794): the game, a few placements a slice, then its colouring. The
+ * first draw played all 400 placements in one go: /widget/sq-stack/'s longest task. A run that skips it draws the same.
+ */
+export const prepareStack = (): WarmRunner | undefined => (play?.history ? undefined : warmSlices(() => playing().step(STACK_SLICE)))
 /** Seconds per piece; the drop eases in over the first 70%. */
 const PIECE = .5, DROP = .7, FLASH = 2 / 12, T_OFF = 96.2
 /** Tone of each kind (I O T S Z J L): joined fills sit a grey band low (Q-squares §2.5). */
@@ -61,6 +70,7 @@ export const sqStack: WidgetPreset = {
     { by: ['Alexey Pajitnov'], title: 'The falling-blocks game (1984)', source: 'https://en.wikipedia.org/wiki/Tetris', note: 'the game this card plays' },
     { by: ['Islam El-Ashi'], title: 'An improvement on Pierre Dellacherie’s algorithm (2011)', source: 'https://imake.ninja/el-tetris-an-improvement-on-pierre-dellacheries-algorithm/', note: 'the weights the player uses' },
   ],
+  prepare: prepareStack,
   layers: ctx => {
     const g = game(), wh = TW * TH, loop = g.count * PIECE, p = mod(ctx.t + T_OFF, loop), k = Math.min(g.count - 1, Math.floor(p / PIECE)), into = p - k * PIECE
     const prev = k > 0 ? g.placements[k - 1] : undefined, flash = !!prev?.cleared.length && into < FLASH
