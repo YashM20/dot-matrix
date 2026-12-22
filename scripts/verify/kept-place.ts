@@ -7,7 +7,7 @@
  *    a fresh page under the next generation, a board or a card page loaded on its own leaves nothing, and many hops
  *    leave one page at most;
  *  - the window of a left-behind grid (`createWindow`'s `freeze`) mounts and unmounts no card on the observer's word,
- *    drains its cards in one later task of its own, and a thaw cancels that drain;
+ *    drains its cards in one later task of its own (right after the next frame), and a thaw cancels that drain;
  *  - the wiring: App renders the left-behind page hidden (`data-kept`, `inert`, `aria-hidden`) and drops it in an idle
  *    task of its own; the CSS skips its contents (`content-visibility: hidden`, `display: none` without it); the view
  *    transition never lands on a left-behind card; a left-behind ALL names no page count, and its unmount leaves a

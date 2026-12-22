@@ -4,14 +4,14 @@
  * clock go with it); one that comes near mounts on the next frame, a few per frame, so a fast scroll or a long
  * jump never builds dozens of cards in one task. Cards that are mounted still pause off screen on their own
  * (DotCanvas's `useOnScreen`), as on the boards.
- * Left behind a card page (`frozen`, ./kept.ts, #794), the window mounts no card, and its cards go in one idle task
- * of their own once the card page's first frame is out: the observer reads a hidden page's slots as far away, and
- * following it would unmount them in the frame after the tap. App unmounts the rest of the page in a later idle task.
+ * Left behind a card page (`frozen`, ./kept.ts, #794), the window mounts no card, and its cards go in a task of their
+ * own right after the card page's first frame. Waiting for idle time let each hidden card hear from its own observer
+ * that it was off screen and render again to stop its frames: those renders joined the card page's own render and
+ * held it back (the stage showed up to 75 ms later at 4x). App unmounts the rest of the page in a later idle task.
  */
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useMinuteTick } from '../../hooks/useMinuteTick'
-import { scheduleIdle } from '../../hooks/warmComponent'
 
 /** How far beyond the viewport a slot counts as near: one screen above and one below. */
 const MARGIN = '100% 0px'
@@ -59,9 +59,9 @@ export function createWindow(publish: (shown: ReadonlySet<string>) => void) {
     }
     return ref
   }
-  /** Holds the window (`on`): no card mounts, and the cards it has go in one idle task after the next frame, their own
-   * commit (`later`: that wait, swappable for a check). A thaw waits for the observer's next word. */
-  const freeze = (on: boolean, later: (fn: () => void) => () => void = afterFrameIdle) => {
+  /** Holds the window (`on`): no card mounts, and the cards it has go in a task after the next frame, their own commit
+   * (`later`: that wait, swappable for a check). A thaw waits for the observer's next word. */
+  const freeze = (on: boolean, later: (fn: () => void) => () => void = afterFrame) => {
     if (on === frozen) return
     frozen = on
     drain()
@@ -73,11 +73,11 @@ export function createWindow(publish: (shown: ReadonlySet<string>) => void) {
   return { slot, freeze, stop: () => { cancelAnimationFrame(raf); raf = 0; drain() } }
 }
 
-/** `fn` in an idle task after the next frame (1.5 s at the most); returns its cancel. */
-function afterFrameIdle(fn: () => void) {
-  let cancel = () => {}
-  const raf = requestAnimationFrame(() => { cancel = scheduleIdle(fn, 1500) })
-  return () => { cancelAnimationFrame(raf); cancel() }
+/** `fn` in a task of its own after the next frame, ahead of the observers' word on that frame; returns its cancel. */
+function afterFrame(fn: () => void) {
+  let t = 0
+  const raf = requestAnimationFrame(() => { t = window.setTimeout(fn, 0) })
+  return () => { cancelAnimationFrame(raf); window.clearTimeout(t) }
 }
 
 /** `mounted`: the slot keys whose card may run now. `slot(key)`: the ref to put on that slot's element (it carries

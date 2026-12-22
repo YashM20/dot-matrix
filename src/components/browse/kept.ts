@@ -3,8 +3,8 @@
  * tap's own task: React removed its whole grid (8 to 17 ms of `removeChild` traced at 4x on a desktop) and ran every
  * card's cleanup, and the task sat at the 50 ms long-task line. Now the tap leaves the page mounted behind the card
  * page, hidden (`data-kept`: `content-visibility: hidden`, `inert`, `aria-hidden`, ./Browse.css), so it only builds
- * the card page. Once the card page's first frame is out and the page is idle, the left-behind page goes in two small
- * idle tasks: its cards (./useWindow.ts drains them), then the rest (App drops it).
+ * the card page. The left-behind page then goes in two small tasks of its own: its cards right after the card page's
+ * first frame (./useWindow.ts drains them), and the rest once the page is idle (App drops it).
  *
  * It is never shown again. Showing it on Back was tried: the page came back with every slot laid out and painted
  * (51 ms of layout and 107 ms of paint at 4x, where a fresh ALL lays out 19 ms of what is on screen), since the slots

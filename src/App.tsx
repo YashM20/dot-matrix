@@ -399,13 +399,14 @@ export default function App() {
   const keptNow = nextKept(kept, onCardPage, shown, at)
   if (keptNow !== kept) setKept(keptNow)
   const left = keptNow.left
-  // its cards go in one idle task (./components/browse/useWindow.ts), the rest in a later one, each its own commit
+  // its cards go right after the first frame (./components/browse/useWindow.ts), the rest once the page is idle, each
+  // its own commit
   useEffect(() => {
     if (!left) return
     let raf = 0, cancel = () => {}
     raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => {
       raf = 0
-      cancel = scheduleIdle(() => { cancel = scheduleIdle(() => flushSync(() => setKept(dropped)), 1500) }, 1500)
+      cancel = scheduleIdle(() => flushSync(() => setKept(dropped)), 1500)
     }) })
     return () => { cancelAnimationFrame(raf); cancel() }
   }, [left])
