@@ -1,24 +1,20 @@
 # The SEO audit with free tools, on demand (docs/HARNESS.md › SEO audit): builds this ref once, then runs
 # sharded Lighthouse (scripts/ci/lighthouse.ts, 5 shards), the W3C Nu HTML checker and lychee in parallel, and merges
-# the results into one run summary and `seo-audit` artifact. `live=true` also runs Lighthouse on the production site.
+# the results into one run summary and `seo-audit` artifact. Lighthouse on production is probes.yml's `lighthouse-live`
+# (a few named routes, capped: docs/DEPLOY.md, CDN budget).
 # Report only: no keys, no paid services.
-# The live sweep (#786, docs/HARNESS.md › Live sweep) is its other half: weekly, or on a dispatch with `sweep=true`, the
-# `sweep` jobs measure every sitemap page of the production site on mobile and `rank` makes one table of the slow ones
-# and what got worse since the last sweep. Nothing is built and none of the audit's jobs run.
+# The sweep (#786, docs/HARNESS.md › Live sweep) is its other half: on a dispatch with `sweep=true`, `sweep-plan`
+# builds this ref once, the `sweep` jobs serve that build on their runners and measure every page of its sitemap on
+# mobile, and `rank` makes one table of the slow ones and what got worse since the last sweep. None of the audit's jobs
+# run. It never loads the production site (#794): the CDN has a monthly request cap, and one sweep of the live site
+# cost about 50,000 requests. Nothing here runs on a schedule.
 name: seo-audit
 
 on:
-  # Sundays, after the nightly CI and probes (3:15 and 3:30), when PR runs need the runners least
-  schedule:
-    - cron: '10 5 * * 0'
   workflow_dispatch:
     inputs:
-      live:
-        description: Also run Lighthouse on the production site
-        type: boolean
-        default: false
       sweep:
-        description: Measure every sitemap page of the production site instead (the weekly live sweep)
+        description: Measure every sitemap page of a build of this ref, served on the runners, instead (the sweep; loads nothing from production)
         type: boolean
         default: false
       sweep_minutes:
@@ -29,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: seo-audit-${{ (github.event_name == 'schedule' || inputs.sweep) && 'sweep-' || '' }}${{ github.ref }}
+  group: seo-audit-${{ inputs.sweep && 'sweep-' || '' }}${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -89,14 +85,8 @@ jobs:
 
       - name: Plan Lighthouse shards
         id: plan
-        env:
-          LIVE: ${{ inputs.live }}
         run: |
-          if [ "$LIVE" = true ]; then
-            m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"},{"target":"live","slice":"1/5","id":"live-1"},{"target":"live","slice":"2/5","id":"live-2"},{"target":"live","slice":"3/5","id":"live-3"},{"target":"live","slice":"4/5","id":"live-4"},{"target":"live","slice":"5/5","id":"live-5"}]'
-          else
-            m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"}]'
-          fi
+          m='[{"target":"build","slice":"1/5","id":"build-1"},{"target":"build","slice":"2/5","id":"build-2"},{"target":"build","slice":"3/5","id":"build-3"},{"target":"build","slice":"4/5","id":"build-4"},{"target":"build","slice":"5/5","id":"build-5"}]'
           echo "lh_matrix=$m" >> "$GITHUB_OUTPUT"
 
       - name: Upload dist
@@ -163,7 +153,6 @@ jobs:
         run: |
           LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
           set -- --out "lh-$TARGET" --slice "$SLICE" --bin "$LH_BIN" --budget 340
-          [ "$TARGET" = live ] && set -- "$@" --base "$ORIGIN/"
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts "$@" || echo "lighthouse: $TARGET $SLICE failed"
 
       - name: Upload shard
@@ -291,18 +280,11 @@ jobs:
           pattern: seo-lh-build-*
           path: seo-audit/lh-build
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.live
-        with:
-          pattern: seo-lh-live-*
-          path: seo-audit/lh-live
-          merge-multiple: true
 
       - name: Summary
         timeout-minutes: 2
         run: |
           ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge seo-audit/lh-build
-          if [ -d seo-audit/lh-live ]; then ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge seo-audit/lh-live; fi
           ./node_modules/.bin/tsx scripts/site/seo-audit.ts seo-audit | tee seo-audit/summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload reports
@@ -315,12 +297,12 @@ jobs:
             serve.log
           retention-days: 14
 
-  # ---- the live sweep (#786) ----
+  # ---- the sweep (#786): a build of this ref, served on the runners ----
   sweep-plan:
     name: sweep plan
-    if: (github.event_name == 'schedule' && !github.event.repository.fork) || (github.event_name == 'workflow_dispatch' && inputs.sweep)
+    if: github.event_name == 'workflow_dispatch' && inputs.sweep
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     outputs:
       routes: ${{ steps.plan.outputs.routes }}
       jobs: ${{ steps.plan.outputs.jobs }}
@@ -339,10 +321,29 @@ jobs:
       - uses: ./.github/actions/setup
         if: steps.nm.outputs.cache-hit != 'true'
         timeout-minutes: 3
-      - name: Read the live sitemap
+
+      # as probes.yml builds, without the OG images (no page loads them): canonicals and the sitemap name production,
+      # as on Vercel, and the sweep keeps only their paths
+      - name: Build
+        timeout-minutes: 4
+        env:
+          SITE_URL: ${{ env.ORIGIN }}
+        run: |
+          SITE_POSTBUILD=0 ./node_modules/.bin/vite build
+          ./node_modules/.bin/tsx scripts/site/postbuild.ts --no-og
+          ./node_modules/.bin/tsx scripts/site/seo.ts
+
+      - name: Read the build's sitemap
         id: plan
         timeout-minutes: 1
-        run: ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --plan --base "$ORIGIN/" | tee -a "$GITHUB_OUTPUT"
+        run: ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --plan | tee -a "$GITHUB_OUTPUT"
+
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-dist
+          path: dist
+          retention-days: 1
 
   sweep:
     name: sweep ${{ matrix.job.id }}
@@ -390,7 +391,12 @@ jobs:
           mkdir -p "$dir"
           [ -f "$dir/package.json" ] || printf '{"private":true}\n' > "$dir/package.json"
           pnpm add --dir "$dir" --ignore-workspace --save-exact "lighthouse@$LH_VERSION"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sweep-dist
+          path: dist
 
+      # lighthouse.ts serves dist/ the way Vercel serves it (scripts/site/serve.ts) and measures that: no --base
       - name: Measure
         timeout-minutes: 16
         env:
@@ -400,7 +406,7 @@ jobs:
         run: |
           case "$MINUTES" in [1-9]|1[0-5]) ;; *) echo "::error::sweep_minutes must be 1 to 15 (got '$MINUTES')"; exit 2 ;; esac
           LH_BIN=$(readlink -f "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/lighthouse/cli/index.js" 2>/dev/null || echo "$HOME/.cache/dot480-lighthouse-$LH_VERSION/node_modules/.bin/lighthouse")
-          ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --sweep --base "$ORIGIN/" --routes "$ROUTES" --slice "$SLICE" --budget $((MINUTES * 60)) --out sweep --bin "$LH_BIN"
+          ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --sweep --routes "$ROUTES" --slice "$SLICE" --budget $((MINUTES * 60)) --out sweep --bin "$LH_BIN"
 
       # the rows, and one report for each page still over a limit. `always`: a job cut short keeps the rows it has
       - name: Upload rows
@@ -444,7 +450,7 @@ jobs:
           path: sweep
           merge-multiple: true
 
-      # last week's numbers are the newest `live-sweep` artifact of this repo's own runs (a fork's PR run can upload one too)
+      # the last sweep's numbers are the newest `live-sweep` artifact (the name predates #794's switch to a build) of this repo's own runs (a fork's PR run can upload one too)
       - name: Fetch the last sweep
         timeout-minutes: 1
         env:
@@ -464,7 +470,7 @@ jobs:
         timeout-minutes: 1
         env:
           ROUTES: ${{ needs.sweep-plan.outputs.routes }}
-        run: ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge sweep --sweep --base "$ORIGIN/" --routes "$ROUTES" --before last.json
+        run: ./node_modules/.bin/tsx scripts/ci/lighthouse.ts --merge sweep --sweep --routes "$ROUTES" --before last.json --of "${GITHUB_REF_NAME} at ${GITHUB_SHA::8}"
 
       # an incomplete sweep gets another name, so the next one doesn't compare with it
       - name: Upload the sweep
@@ -501,7 +507,7 @@ jobs:
           mark='<!-- live-sweep -->'
           {
             echo "$mark"
-            echo "The weekly live sweep rewrites this issue, open or closed, so it always shows [the last full run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). How it works: docs/HARNESS.md, Live sweep."
+            echo "Each full sweep rewrites this issue, open or closed, so it always shows [the last full run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). It measures a build served on the runner, not the live site. How it works: docs/HARNESS.md, Live sweep."
             echo
             cat summary.md
           } > body.md
