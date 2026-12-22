@@ -358,6 +358,8 @@ export const groups: Group[] = [
   // live sweep round 5: SIM's Reaction-Diffusion and OPTICS' Viewfinder warm up in slices before the first draw, the
   // same frame as a cold draw (#794)
   { name: 'sweep-warm', ms: 6000, run: async a => (await import('./sweep-warm')).sweepWarmChecks(a) },
+  // DotName's first wrap: its box's CSS width at the window's width from media queries, every name's real wrap from 320 to 1920 px (#794)
+  { name: 'dot-name-box', ms: 9000, run: async a => (await import('./dot-name-box')).dotNameBoxChecks(a) },
   // the cards' entrance delays on one shared timer: no timeout per card, none cleared on unmount (#794)
   { name: 'enter-timer', run: async a => (await import('./enter-timer')).enterTimerChecks(a) },
 ]
