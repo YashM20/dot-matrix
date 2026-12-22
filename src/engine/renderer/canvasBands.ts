@@ -3,11 +3,17 @@
  * into disjoint integer device-pixel horizontal strips, each traced, filled and flushed onto an `OffscreenCanvas` via
  * `transferToImageBitmap()` in its own macrotask, then blits all finished strip bitmaps onto the visible canvas at once.
  *
+ * Strips are sized by cost (#794): the frame is cut into `FINE_BANDS` bands, and each strip takes as many as fit
+ * `STRIP_MS` at the cost per dot the strips before it took (the first one goes by the Path2D probe). A colour picture
+ * of full-size dots costs about four times a grey card per dot, so a dot count alone put pond-maple's strips over the
+ * long-task line. The rows left once they fit one strip are drawn in the blit itself, straight onto the visible canvas
+ * and clipped to them: one bitmap fewer, and the card shows a strip sooner.
+ *
  * Pixel identity: every device pixel `(px, py)` belongs to exactly one strip `[py0, py1)` with an integer vertical
- * translation `-py0`, every dot whose outline box (plus 1 device px for AA) overlaps the strip is included in its
- * original dot order, and every `(color, opacity step)` group fills in its global first-seen order across the frame.
- * So no band seams are possible, no partial frame is ever shown on the visible canvas, and both path building and
- * Chromium's Skia rasterization split cleanly across short tasks.
+ * translation `-py0` (the last one: a clip to whole device rows), every dot whose outline box (plus 1 device px for
+ * AA) overlaps the strip is included in its original dot order, and every `(color, opacity step)` group fills in its
+ * global first-seen order across the frame. So no band seams are possible, no partial frame is ever shown on the
+ * visible canvas, and both path building and Chromium's Skia rasterization split cleanly across short tasks.
  */
 import type { DotBuffer } from '../buffer/dotBuffer'
 import type { DotInstance } from '../types'
@@ -15,10 +21,18 @@ import { addDot, addDotShape, type PathSink } from './canvasRenderer'
 import { easedRoundness, squircleExponent } from './shapePath'
 import { shapeExt } from './ext'
 
-/** Target visible dots per horizontal strip (fewer, taller strips cut snapshot/overlap cost while staying under 50 ms at 4x). */
-export const STRIP_DOTS = 4500
-/** Upper bound on horizontal strips per frame. */
-export const MAX_STRIPS = 4
+/** Fine bands a frame is cut into: a strip is a run of them, as many as its measured cost allows. */
+export const FINE_BANDS = 32
+/** Main-thread time (ms) one strip aims at, under the 50 ms long-task line with room for an estimate that runs low. */
+export const STRIP_MS = 36
+/**
+ * The first strip's cost guess, ms per 1,000 dots as a multiple of the Path2D build probe (`bandsLoader.ts`): the
+ * probe times path building only, a strip also fills and flushes (a full-size colour picture, pond-maple, came to 4x).
+ * Without a probe the first strip takes `FIRST_DOTS`. Later strips go by what the strips before them took.
+ */
+export const PRIOR_X = 4, FIRST_DOTS = 2000
+/** A strip of fewer dots doesn't time the card: its fixed costs would read as costly dots (the label row's strip). */
+const MIN_COST_DOTS = 500
 
 const STEPS = 1000
 
@@ -56,22 +70,30 @@ export interface StripSurface<B = ImageBitmap> {
   transferToImageBitmap(): B
 }
 
-/** Minimal target context for the final whole-frame blit. */
-export interface BlitCtx<B = ImageBitmap> {
-  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void
+/** Minimal target context for the final whole-frame blit: the strips' bitmaps, then the rows left, clipped to them. */
+export interface BlitCtx<B = ImageBitmap> extends StripCtx {
   clearRect(x: number, y: number, w: number, h: number): void
   drawImage(image: B, dx: number, dy: number): void
+  save(): void
+  restore(): void
+  beginPath(): void
+  rect(x: number, y: number, w: number, h: number): void
+  clip(): void
 }
 
 export interface BandDrawer<B = ImageBitmap> {
   readonly bw: number
   readonly bh: number
   readonly scale: number
+  /** Strips rasterized so far (the rows left at blit time are drawn in the blit). */
   readonly strips: number
   readonly dots: number
-  /** Trace, fill and snapshot the next horizontal strip. Returns true while more strips remain. */
+  /** Trace, fill and snapshot the next horizontal strip. Returns true while rows are left that don't fit one strip. */
   step(): boolean
-  /** Blit every rasterized strip onto `ctx` in one pass and release all bitmaps. Returns total fills issued. */
+  /**
+   * Blit every rasterized strip onto `ctx` and draw the rows left straight onto it, clipped to them, in one pass;
+   * release all bitmaps. Returns total fills issued.
+   */
   blit(ctx: BlitCtx<B>): number
   /** Release any held bitmaps without blitting (on cancel, resize or unmount). */
   dispose(): void
@@ -81,6 +103,14 @@ export interface BandFactories<B = ImageBitmap> {
   makeSurface: (w: number, h: number) => StripSurface<B>
   makePath?: () => PathSink & Path2D
   closeBitmap: (b: B) => void
+  /** The clock strips are timed with (a test drives its own). */
+  now?: () => number
+}
+
+/** How a drawer sizes its strips (`msPer1k`: the Path2D build probe, see `PRIOR_X`) and what it draws with (tests). */
+export interface BandOptions<B = ImageBitmap> {
+  msPer1k?: number
+  factories?: BandFactories<B>
 }
 
 const defaultSurface = (w: number, h: number): StripSurface<ImageBitmap> => {
@@ -101,16 +131,9 @@ export function canBandOffscreen(): boolean {
   return typeof OffscreenCanvas !== 'undefined' && typeof OffscreenCanvas.prototype.transferToImageBitmap === 'function'
 }
 
-/** Number of horizontal strips for `dots` dots on a canvas `bh` device pixels tall. */
-export function stripCount(dots: number, bh: number): number {
-  if (bh < 2 || dots <= 0) return 0
-  return Math.min(bh, MAX_STRIPS, Math.max(2, Math.ceil(dots / STRIP_DOTS)))
-}
-
 /**
- * Exact integer device-pixel Y boundaries `[ys[0]=0, ..., ys[k]=bh]` dividing `[0, bh)` into `k` disjoint strips.
- * Strips `0..k-2` share identical height `Math.floor(bh / k)` so the single reused `OffscreenCanvas` avoids
- * destroying and reallocating its backing store between strips.
+ * Exact integer device-pixel Y boundaries `[ys[0]=0, ..., ys[k]=bh]` dividing `[0, bh)` into `k` disjoint bands,
+ * `0..k-2` all `Math.floor(bh / k)` tall. A strip is a run of whole bands, so its edges are integer rows too.
  */
 export function stripBounds(bh: number, k: number): Int32Array {
   const ys = new Int32Array(k + 1)
@@ -131,60 +154,97 @@ function dotHalfY(d: DotInstance): number {
 function buildDrawer<B>(
   bw: number, bh: number, scale: number, k: number,
   slotColor: readonly string[], slotAlpha: readonly number[],
-  buckets: readonly number[][], dotSlot: Int32Array, visible: number,
+  buckets: readonly number[][], own: Int32Array, dotSlot: Int32Array, visible: number,
   traceAt: (p: PathSink, i: number) => void,
-  factories: BandFactories<B>,
+  msPer1k: number | undefined, factories: BandFactories<B>,
 ): BandDrawer<B> {
   const { makeSurface, closeBitmap } = factories
-  const makePath = factories.makePath ?? defaultPath
+  const makePath = factories.makePath ?? defaultPath, now = factories.now ?? (() => performance.now())
   const ys = stripBounds(bh, k)
   const numSlots = slotColor.length
-  const bitmaps: (B | null)[] = new Array<B | null>(k).fill(null)
+  const bitmaps: B[] = [], tops: number[] = []
+  // cost per dot: the probe's guess (or FIRST_DOTS in STRIP_MS) until a strip has been timed
+  let perDot = msPer1k && msPer1k > 0 ? msPer1k * PRIOR_X / 1000 : STRIP_MS / FIRST_DOTS
+  const seen = new Int32Array(dotSlot.length)
   let surface: StripSurface<B> | null = null
-  let cur = 0, totalFills = 0, disposed = false
+  let cur = 0, mark = 0, totalFills = 0, disposed = false
+
+  /** Bands `[cur, end)`: as many as fit `STRIP_MS` at the cost so far, one at least (a dot counts once: in its first band, or the strip's). */
+  const span = () => {
+    let end = cur + 1, est = buckets[cur].length
+    while (end < k && (est + own[end]) * perDot <= STRIP_MS) est += own[end++]
+    return end
+  }
+  /** The rows left fit one strip. */
+  const restFits = () => {
+    let est = buckets[cur].length
+    for (let b = cur + 1; b < k; b++) est += own[b]
+    return est * perDot <= STRIP_MS
+  }
+  /** The dots of bands `[a, b)`, each once, in frame order. */
+  const gather = (a: number, b: number) => {
+    mark++
+    let n = 0
+    for (let s = a; s < b; s++) n += buckets[s].length
+    const list = new Int32Array(n)
+    n = 0
+    for (let s = a; s < b; s++) for (const i of buckets[s]) if (seen[i] !== mark) { seen[i] = mark; list[n++] = i }
+    return list.subarray(0, n).sort()
+  }
+  /** Trace `list` by fill group and fill the groups in the frame's first-seen order. */
+  const fillOn = (ctx: StripCtx, list: Int32Array) => {
+    const paths: ((PathSink & Path2D) | undefined)[] = new Array(numSlots)
+    for (let j = 0; j < list.length; j++) {
+      const idx = list[j], slot = dotSlot[idx]
+      traceAt(paths[slot] ?? (paths[slot] = makePath()), idx)
+    }
+    for (let s = 0; s < numSlots; s++) {
+      const p = paths[s]
+      if (!p) continue
+      ctx.globalAlpha = slotAlpha[s]
+      ctx.fillStyle = slotColor[s]
+      ctx.fill(p)
+      totalFills++
+    }
+    ctx.globalAlpha = 1
+  }
 
   return {
-    bw, bh, scale, strips: k, dots: visible,
+    bw, bh, scale, dots: visible,
+    get strips() { return bitmaps.length },
     step() {
-      if (disposed || cur >= k) return false
-      const py0 = ys[cur], py1 = ys[cur + 1], sh = py1 - py0
-      const list = buckets[cur]
-      if (sh > 0 && list.length > 0) {
+      while (cur < k && !buckets[cur].length) cur++
+      if (disposed || cur >= k || restFits()) return false
+      const t0 = now(), end = span(), py0 = ys[cur], sh = ys[end] - py0, list = gather(cur, end)
+      if (sh > 0) {
         if (!surface) surface = makeSurface(bw, sh)
         else if (surface.width !== bw || surface.height !== sh) { surface.width = bw; surface.height = sh }
         const ctx = surface.getContext('2d')
         if (ctx) {
           ctx.setTransform(scale, 0, 0, scale, 0, -py0)
-          const paths: ((PathSink & Path2D) | undefined)[] = new Array(numSlots)
-          for (let j = 0; j < list.length; j++) {
-            const idx = list[j], slot = dotSlot[idx]
-            const p = paths[slot] ?? (paths[slot] = makePath())
-            traceAt(p, idx)
-          }
-          for (let s = 0; s < numSlots; s++) {
-            const p = paths[s]
-            if (!p) continue
-            ctx.globalAlpha = slotAlpha[s]
-            ctx.fillStyle = slotColor[s]
-            ctx.fill(p)
-            totalFills++
-          }
-          ctx.globalAlpha = 1
-          bitmaps[cur] = surface.transferToImageBitmap()
+          fillOn(ctx, list)
+          bitmaps.push(surface.transferToImageBitmap()); tops.push(py0)
         }
       }
-      cur++
-      return cur < k
+      cur = end
+      if (list.length >= MIN_COST_DOTS) perDot = (now() - t0) / list.length
+      while (cur < k && !buckets[cur].length) cur++
+      return cur < k && !restFits()
     },
     blit(ctx) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.clearRect(0, 0, bw, bh)
-      for (let s = 0; s < k; s++) {
-        const b = bitmaps[s]
-        if (!b) continue
-        ctx.drawImage(b, 0, ys[s])
-        closeBitmap(b)
-        bitmaps[s] = null
+      for (let s = 0; s < bitmaps.length; s++) { ctx.drawImage(bitmaps[s], 0, tops[s]); closeBitmap(bitmaps[s]) }
+      bitmaps.length = 0
+      if (cur < k && !disposed) {
+        // the rows no strip took, straight onto the card's canvas: clipped to whole device rows, as a strip's own canvas cuts them
+        const py0 = ys[cur]
+        ctx.save()
+        if (py0 > 0) { ctx.beginPath(); ctx.rect(0, py0, bw, bh - py0); ctx.clip() }
+        ctx.setTransform(scale, 0, 0, scale, 0, 0)
+        fillOn(ctx, gather(cur, k))
+        ctx.restore()
+        cur = k
       }
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
       surface = null
@@ -193,38 +253,42 @@ function buildDrawer<B>(
     dispose() {
       if (disposed) return
       disposed = true
-      for (let s = 0; s < k; s++) {
-        const b = bitmaps[s]
-        if (b) { closeBitmap(b); bitmaps[s] = null }
-      }
+      for (const b of bitmaps) closeBitmap(b)
+      bitmaps.length = 0
       surface = null
     },
   }
 }
 
-/** Place dot `i` into every strip bucket `[0..k)` whose device-pixel Y range `[ys[s], ys[s+1])` its outline touches. */
-function bucketDot(i: number, y: number, hy: number, scale: number, bh: number, k: number, base: number, buckets: number[][]): void {
+/**
+ * Place dot `i` into every band bucket `[0..k)` whose device-pixel Y range `[ys[s], ys[s+1])` its outline touches,
+ * and count it in `own` for the first of them.
+ */
+function bucketDot(i: number, y: number, hy: number, scale: number, bh: number, k: number, base: number, buckets: number[][], own: Int32Array): void {
   const top = Math.floor((y - hy) * scale) - 1, bot = Math.ceil((y + hy) * scale) + 1
   if (bot < 0 || top >= bh) return
   const y0 = top < 0 ? 0 : top, y1 = bot >= bh ? bh - 1 : bot
   const s0 = Math.min(k - 1, Math.floor(y0 / base)), s1 = Math.min(k - 1, Math.floor(y1 / base))
+  own[s0]++
   for (let s = s0; s <= s1; s++) buckets[s].push(i)
 }
 
+/** The fine bands of a canvas `bh` device pixels tall: `FINE_BANDS`, or one a row on a very short one. */
+const bandsFor = (bh: number) => Math.min(FINE_BANDS, bh)
+/** No `factories`: the browser's `OffscreenCanvas` (the caller checks `canBandOffscreen`, else gets null). */
+const factoriesOf = <B>(o: BandOptions<B>) => o.factories ?? (canBandOffscreen() ? DEFAULT_FACTORIES as unknown as BandFactories<B> : null)
+
 /**
  * Strip-banded drawer for a static `DotInstance[]` frame (`useStaticFrames.ts`). Returns `null` if the canvas is too
- * small, has too few dots or `OffscreenCanvas` is unavailable (caller draws synchronously via `renderCanvas`).
+ * small, has no dots or `OffscreenCanvas` is unavailable (caller draws synchronously via `renderCanvas`).
  */
-export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, bh: number, scale: number): BandDrawer<ImageBitmap> | null
-export function createDotsBandDrawer<B>(dots: readonly DotInstance[], bw: number, bh: number, scale: number, factories: BandFactories<B>): BandDrawer<B> | null
-export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, bh: number, scale: number, factories?: BandFactories<ImageBitmap>): BandDrawer<ImageBitmap> | null {
-  if (bw < 1 || bh < 2 || !(scale > 0)) return null
-  if (!factories && !canBandOffscreen()) return null
+export function createDotsBandDrawer<B = ImageBitmap>(dots: readonly DotInstance[], bw: number, bh: number, scale: number, o: BandOptions<B> = {}): BandDrawer<B> | null {
+  const factories = factoriesOf(o)
+  if (bw < 1 || bh < 2 || !(scale > 0) || !factories || !dots.length) return null
   const n = dots.length
-  const k = stripCount(n, bh)
-  if (k < 2) return null
+  const k = bandsFor(bh)
   const base = Math.floor(bh / k)
-  const buckets: number[][] = Array.from({ length: k }, () => [])
+  const buckets: number[][] = Array.from({ length: k }, () => []), own = new Int32Array(k)
   const byColor = new Map<string, number[]>(), slotColor: string[] = [], slotAlpha: number[] = []
   const dotSlot = new Int32Array(n)
   let visible = 0
@@ -242,25 +306,22 @@ export function createDotsBandDrawer(dots: readonly DotInstance[], bw: number, b
     }
     dotSlot[i] = slot
     visible++
-    bucketDot(i, d.y, dotHalfY(d), scale, bh, k, base, buckets)
+    bucketDot(i, d.y, dotHalfY(d), scale, bh, k, base, buckets, own)
   }
-  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, (p, i) => addDot(p, dots[i]), factories ?? DEFAULT_FACTORIES)
+  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, own, dotSlot, visible, (p, i) => addDot(p, dots[i]), o.msPer1k, factories)
 }
 
 /**
  * Strip-banded drawer for a `DotBuffer` frame (`firstFrame.ts` / `useLiveFrames.ts`). Returns `null` if the canvas is
- * too small, has too few dots or `OffscreenCanvas` is unavailable.
+ * too small, has no dots or `OffscreenCanvas` is unavailable.
  */
-export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, scale: number): BandDrawer<ImageBitmap> | null
-export function createBufferBandDrawer<B>(buf: DotBuffer, bw: number, bh: number, scale: number, factories: BandFactories<B>): BandDrawer<B> | null
-export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, scale: number, factories?: BandFactories<ImageBitmap>): BandDrawer<ImageBitmap> | null {
-  if (bw < 1 || bh < 2 || !(scale > 0)) return null
-  if (!factories && !canBandOffscreen()) return null
+export function createBufferBandDrawer<B = ImageBitmap>(buf: DotBuffer, bw: number, bh: number, scale: number, o: BandOptions<B> = {}): BandDrawer<B> | null {
+  const factories = factoriesOf(o)
+  if (bw < 1 || bh < 2 || !(scale > 0) || !factories || !buf.n) return null
   const n = buf.n
-  const k = stripCount(n, bh)
-  if (k < 2) return null
+  const k = bandsFor(bh)
   const base = Math.floor(bh / k)
-  const buckets: number[][] = Array.from({ length: k }, () => [])
+  const buckets: number[][] = Array.from({ length: k }, () => []), own = new Int32Array(k)
   const slotOf = new Map<number, number>(), slotColor: string[] = [], slotAlpha: number[] = []
   const dotSlot = new Int32Array(n)
   const { trace, halfY } = bufferTracer(buf)
@@ -280,7 +341,7 @@ export function createBufferBandDrawer(buf: DotBuffer, bw: number, bh: number, s
     }
     dotSlot[i] = slot
     visible++
-    bucketDot(i, y[i], halfY(i), scale, bh, k, base, buckets)
+    bucketDot(i, y[i], halfY(i), scale, bh, k, base, buckets, own)
   }
-  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, dotSlot, visible, trace, factories ?? DEFAULT_FACTORIES)
+  return buildDrawer(bw, bh, scale, k, slotColor, slotAlpha, buckets, own, dotSlot, visible, trace, o.msPer1k, factories)
 }

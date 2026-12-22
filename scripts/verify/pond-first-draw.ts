@@ -1,6 +1,7 @@
 /**
  * Pond first-draw regression checks (#778): verifies bounded warm-up steps per slice, zero replay steps after warm-up,
- * bit-identical chunked warmers for Turing and Marble, worker-stub numbering parity, and pixel-identical waterfall rocks.
+ * bit-identical chunked warmers for Turing and Marble, worker-stub numbering parity, pixel-identical waterfall rocks,
+ * and the waterfall's sliced frames (#794).
  *
  *   tsx scripts/verify/pond-first-draw.ts
  */
@@ -11,6 +12,7 @@ import { pondBoard, pondProbe } from '../../src/widgets/boards/pond/index'
 import { MARBLE_SPEC } from '../../src/widgets/boards/pond/marble'
 import { pondBoard as workerPond } from '../../src/widgets/boards/pond/worker-stub'
 import { BOULDERS, paintRocks } from '../../src/widgets/boards/pond/waterfall-rocks'
+import { frameReady, paint as paintWaterfall, warmFrame } from '../../src/widgets/boards/pond/waterfall-art'
 import { H, W, newFrame, putter } from '../../src/widgets/boards/pond/waterfall-ink'
 import { hash01 } from '../../src/engine/math'
 import { R_FACE, R_TOP, R_UNDER, R_UP } from '../../src/widgets/boards/pond/waterfall-ink'
@@ -103,7 +105,7 @@ export function pondFirstDrawChecks(assert: Assert) {
 
   // 5) Waterfall paintRocks matches brute-force scan pixel for pixel
   const fast = newFrame(), ref = newFrame()
-  paintRocks(putter(fast))
+  for (const rocks = paintRocks(putter(fast)); !rocks.next().done;) { /* every slice */ }
   const putRef = putter(ref)
   const level = ([cx, cy, rx, ry, n = 4]: (typeof BOULDERS)[number], x: number, y: number) => {
     const a = ((x - cx) / rx) ** 2, b = ((y - cy) / ry) ** 2
@@ -124,6 +126,42 @@ export function pondFirstDrawChecks(assert: Assert) {
     putRef(x, y, ink)
   }
   assert('pond first-draw: waterfall paintRocks matches reference scan pixel for pixel (#778)', fast.v.length === W * H && sameBytes(fast.v, ref.v) && sameBytes(fast.tone, ref.tone))
+
+  waterfallWarmChecks(assert)
+}
+
+/**
+ * The waterfall's warm-up (#794): its first `layers()` painted the frame in one go (41 ms at 1x, the card page's long
+ * task on a phone). `prepare` paints the frame its first draw shows in slices first, following the clock, and the next
+ * frame near the step. Sliced frames, a frame painted at once halfway through another's warm-up included, are the
+ * frames painted in one go; a second `prepare` has nothing to do; the warm-up takes many slices.
+ */
+function waterfallWarmChecks(assert: Assert) {
+  const card = pondBoard.find(p => p.id === 'pond-waterfall')!
+  // a clock that moves 5 ms a read: each 4 ms task runs one slice, so the count is the card's slices on any machine
+  let fake = 0, t = .35
+  const real = performance.now
+  Object.defineProperty(performance, 'now', { value: () => (fake += 5), configurable: true, writable: true })
+  let slices = 0, again: unknown
+  const notes: string[] = []
+  try {
+    const run = card.prepare?.({}, false, () => t) as { step?: () => boolean } | undefined
+    while (run?.step && slices < 2000) { slices++; if (slices === 30) t = .45; if (!run.step()) break }
+    again = card.prepare?.({}, false, () => t)
+  } finally { Object.defineProperty(performance, 'now', { value: real, configurable: true, writable: true }) }
+  // frame 3 was the clock's frame, then 4 (the clock stepped mid warm-up): the warm-up follows it to 4
+  const warmed = frameReady(4)
+  notes.push(`${slices} slices, frames ready ${[0, 1, 2, 3, 4, 5, 6, 7].filter(frameReady).join(' ')}`)
+  // a frame painted at once while another's warm-up is half done: both match their one-go paint
+  for (let i = 0; i < 12; i++) warmFrame(6)
+  const seven = card.layers({ t: .7, frame: 7, data: {}, grid: card.grid, pure: true })
+  while (warmFrame(6)) { /* the rest of frame 6 */ }
+  const same = [3, 4, 6, 7].every(f => {
+    const ref = paintWaterfall(f), got = card.layers({ t: f / 10, frame: f, data: {}, grid: card.grid, pure: true })[1].field.cells!
+    return sameBytes(got.data, ref.v)
+  }) && seven[1].field.cells!.data.length === W * H
+  const ok = slices >= 40 && again === undefined && warmed && same
+  assert("pond first-draw: the waterfall's warm-up paints its frame in slices that match one go, then has nothing left (#794)", ok, `${notes.join('; ')}, same ${same}`)
 }
 
 if (/verify[\\/]pond-first-draw\.ts$/.test(process.argv[1] ?? '')) {

@@ -44,9 +44,11 @@ function measureDrawMsPer1k(): number {
 export const isSlowDraw = (msPer1k: number, dots: number): boolean =>
   dots >= BAND_DRAW_DOTS && msPer1k >= MIN_SLOW_MS_PER_1K && msPer1k * (dots / 1000) >= BAND_DRAW_MS
 
+/** This device's Path2D squircle build cost (ms per 1,000 dots), probed once; the strip drawer sizes its first strip by it. */
+export const drawMsPer1k = (): number => (cachedMsPer1k ??= measureDrawMsPer1k())
+
 /** True when a card with `dots` dots should split its first Canvas draw into horizontal strips on this device. */
-export const willBand = (dots: number): boolean =>
-  dots >= BAND_DRAW_DOTS && isSlowDraw((cachedMsPer1k ??= measureDrawMsPer1k()), dots)
+export const willBand = (dots: number): boolean => dots >= BAND_DRAW_DOTS && isSlowDraw(drawMsPer1k(), dots)
 
 /** Probe speed once and preload the lazy strip drawer chunk only when `dots` will band on this device. */
 export const maybeLoadCanvasBands = (dots: number): Promise<BandsModule | null> | null =>

@@ -44,10 +44,11 @@ const isOpen = (list: readonly Boulder[], x: number, y: number): boolean => {
   return true
 }
 
-/** Paint the rocks. Pixel (x, y) is drawn by the last boulder holding it. */
-export function paintRocks(put: Put) {
+/** Paint the rocks, yielding every few boulders and rows (`./waterfall-art.ts` `paintSteps`). Pixel (x, y) is drawn by the last boulder holding it. */
+export function* paintRocks(put: Put): Generator<void, void, void> {
   const top = new Int8Array(W * ROCK_H).fill(-1), under = new Uint8Array(W * ROCK_H)
   for (let i = 0; i < BOULDERS.length; i++) {
+    if (i % 4 === 3) yield
     const b = BOULDERS[i], [cx, cy, rx, ry] = b
     const x0 = Math.max(0, Math.ceil(cx - rx)), x1 = Math.min(W - 1, Math.floor(cx + rx))
     const y0 = Math.max(0, Math.ceil(cy - ry)), y1 = Math.min(ROCK_H - 1, Math.floor(cy + ry))
@@ -59,29 +60,33 @@ export function paintRocks(put: Put) {
     }
   }
   const byCol = bouldersByCol()
-  for (let y = 0; y < ROCK_H; y++) for (let x = 0; x < W; x++) {
-    const k = y * W + x, ti = top[k]
-    if (ti < 0) continue
-    const b = BOULDERS[ti], [, cy, , ry] = b
-    // the gap: the boulder's rim where it lies over another
-    if (under[k] && (!inside(b, x - 1, y) || !inside(b, x + 1, y) || !inside(b, x, y - 1) || !inside(b, x, y + 1))) continue
-    // lit only where open to the sky: the ledges' tops; a stone under another shows its face and underside
-    const ny = (y - cy) / ry, speck = hash01(x, y, 634), list = byCol[x]
-    const ink = isOpen(list, x, y - 1.2) ? R_TOP : isOpen(list, x, y - 3.2) ? (speck < .1 ? R_FACE : R_UP)
-      : !inside(b, x, y + 2) || ny > .5 ? R_UNDER : ny < -.35 ? R_UP : speck < .03 ? R_UNDER : R_FACE
-    put(x, y, ink)
+  for (let y = 0; y < ROCK_H; y++) {
+    if (y % 4 === 0) yield
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x, ti = top[k]
+      if (ti < 0) continue
+      const b = BOULDERS[ti], [, cy, , ry] = b
+      // the gap: the boulder's rim where it lies over another
+      if (under[k] && (!inside(b, x - 1, y) || !inside(b, x + 1, y) || !inside(b, x, y - 1) || !inside(b, x, y + 1))) continue
+      // lit only where open to the sky: the ledges' tops; a stone under another shows its face and underside
+      const ny = (y - cy) / ry, speck = hash01(x, y, 634), list = byCol[x]
+      const ink = isOpen(list, x, y - 1.2) ? R_TOP : isOpen(list, x, y - 3.2) ? (speck < .1 ? R_FACE : R_UP)
+        : !inside(b, x, y + 2) || ny > .5 ? R_UNDER : ny < -.35 ? R_UP : speck < .03 ? R_UNDER : R_FACE
+      put(x, y, ink)
+    }
   }
 }
 
 /** Tufts: first and last column, the row the blades stand on, the tallest blade. */
 const TUFTS = [[6, 25, 14, 6], [88, 119, 14, 8]] as const
 /** Paint the grass: a dark clump along the ledge, then blades, tallest mid-tuft, leaning out at the sides. */
-export function paintGrass(put: Put) {
+export function* paintGrass(put: Put): Generator<void, void, void> {
   for (const [x0, x1, base, tall] of TUFTS) {
     const mid = (x0 + x1) / 2, half = (x1 - x0) / 2 + 1
     // the clump: a low mound, its top row lighter
     const mound = (x: number) => Math.round((1 - ((x - mid) / half) ** 2) * (tall / 3))
     for (let x = x0; x <= x1; x++) for (let k = 0; k <= mound(x); k++) put(x, base - k, k === mound(x) ? G_BLADE : G_BASE)
+    yield
     for (let x = x0; x <= x1; x++) {
       const r = hash01(x, 634, 5)
       if (r < .1) continue
