@@ -39,6 +39,7 @@ import { CHUNK_GRAPH, entryOf, postChunks, readGraph } from './preload'
 import { NAME_PITCH, OXANIUM, RAIL, RAIL_CSS, railFont, railHtml } from './rail-html'
 import { aboutHeadHtml, BOARD_HEAD_CSS, BOARD_PITCH, HEAD as BOARD_HEAD, boardHeadHtml, categoryHeadHtml, homeHeadHtml, splitTitle } from './board-head-html'
 import { nameTableHead } from './dot-name-html'
+import { HEAD_CSS_ID } from '../../src/site/static-head'
 import { ALL_TITLE, categoryTitle } from '../../src/components/browse/data'
 import { ABOUT_TITLE } from '../../src/components/aboutText'
 import { boards } from '../../src/widgets'
@@ -182,7 +183,7 @@ export function seo() {
 
   // a board page (#644), `/`, a category page and ABOUT (#780) paint their first words from the HTML on a phone: the overlay, its rules and the same face and preload as a card page's rail
   const fontHead = railFontHead()
-  const boardHead = [`<style>${BOARD_HEAD_CSS}</style><noscript><style>.${BOARD_HEAD}{display:none!important}</style></noscript>`, ...fontHead]
+  const boardHead = [`<style id="${HEAD_CSS_ID}">${BOARD_HEAD_CSS}</style><noscript><style>.${BOARD_HEAD}{display:none!important}</style></noscript>`, ...fontHead]
   const home = homeHeadHtml(), about = aboutHeadHtml()
   // the page's title name in dots, drawn here so the first commit doesn't sample it (./dot-name-html.ts, #794)
   const titleName = (title: string) => nameTableHead([[splitTitle(title)[0], BOARD_PITCH]])
