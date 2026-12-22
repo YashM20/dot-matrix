@@ -1,2 +1,0 @@
-visitor: Board and card pages draw their name in dots with less work on the first frame, so they open a little faster on phones.
-engineering: The build draws each page's own dot name through the pipeline at every wrap and puts it in the page's head as JSON; DotName's first commit takes the SVG from there instead of sampling, and scripts/verify/dot-name.ts checks it matches a live sample for every board and card name, wrap and theme (#794).

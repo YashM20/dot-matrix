@@ -190,7 +190,10 @@ export async function liveFrameChecks(assert: Assert) {
   // 6) useLiveFrames wires main-thread stable-frame skip and worker `same` reply
   {
     const src = readFileSync(new URL('../../src/components/useLiveFrames.ts', import.meta.url), 'utf8')
-    const ok = /lastStable === all && isStable\(all\)/.test(src) && /remote\?\.invalidate\(\)/.test(src)
+    // the skip itself lives in ./liveCpu.ts, which keeps the last whole frame (#794)
+    const cpu = readFileSync(new URL('../../src/components/liveCpu.ts', import.meta.url), 'utf8')
+    const ok = /lastStable === all && isStable\(all\)/.test(cpu) && /if \(same && p < 0 && onCanvas && sameSize\) return null/.test(cpu) &&
+      /kept\.frame\(/.test(src) && /if \(!f\) \{/.test(src) && /remote\?\.invalidate\(\)/.test(src)
     assert('live frames: useLiveFrames skips unchanged stable frames on the main thread and invalidates worker cache after local draws (#794)', ok)
   }
 }
