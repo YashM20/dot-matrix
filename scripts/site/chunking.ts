@@ -6,8 +6,9 @@
  * the part whose set of views is closest. A view may then load a few kB it doesn't run, in a handful of files instead of
  * thirty. Nothing is copied: each module still lives in one chunk.
  *
- * First-load modules stay out (`initial`): a group that held them stopped the bundler merging the shared first-load
- * chunks, and first load went from 10 files to 20 (scripts/site/input-layer.ts). Kept apart from vite.config.ts so the
+ * First-load modules stay out: `initial` leaves them to the bundler, and so does `includeDependenciesRecursively: false`
+ * (on, it pulls a lazy module's first-load imports into the group too). A group that held them stopped the bundler
+ * merging the shared first-load chunks, and first load went from 10 files to 20 (scripts/site/input-layer.ts). Kept apart from vite.config.ts so the
  * rule is read in one place; scripts/verify/chunking.ts checks `initial` on a small graph.
  */
 
@@ -37,7 +38,11 @@ export function lazyShared(mergeBelow = MERGE_BELOW) {
   let initial: ((id: string) => boolean) | undefined
   return {
     name: (id: string, ctx: ModuleGraph) => ((initial ??= initialOf(ctx))(id) ? null : 'shared'),
+    debugName: 'lazy-shared',
     minShareCount: 2,
+    // a captured module's imports stay where the bundler puts them: on by default, it would pull first-load modules
+    // (React, the theme) out of the entry into these chunks
+    includeDependenciesRecursively: false,
     entriesAware: true,
     entriesAwareMergeThreshold: mergeBelow,
   }
