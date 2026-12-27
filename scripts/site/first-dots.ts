@@ -50,8 +50,8 @@ const STEP_MS = 6000
 const QUICK_MS = 200
 /** The sign pulses from nothing up to 0.55 and back: at this much it is plainly showing. */
 const SHOWN = .2
-/** How long after the page opens the waiting card is pictured, a shot at a time (ms). */
-const BURST_MS = 2400
+/** The sign's CSS delay and one rise of its pulse (src/components/waitSign.css), to picture it near full strength (ms). */
+const SIGN_DELAY = 300, PULSE_MS = 900
 const W = 1280, H = 800
 const OUT = '.snapshots/first-dots'
 mkdirSync(OUT, { recursive: true })
@@ -147,46 +147,44 @@ async function page(p: Page, side: Side, where: { board: string } | { card: stri
   }
 }
 
-/** The card's rectangle in page coordinates (no scroll), for a clipped screenshot. */
-const cardRect = (p: Page, id: string) => p.js<{ x: number; y: number; width: number; height: number } | null>(`(() => {
-  const c = document.querySelector('[data-card-id="${id}"]'); if (!c) return null
-  const r = c.getBoundingClientRect()
-  return { x: Math.max(0, r.left + scrollX - 8), y: Math.max(0, r.top + scrollY - 8), width: r.width + 16, height: r.height + 16 }
-})()`)
-async function clip(p: Page, file: string, r: { x: number; y: number; width: number; height: number }) {
-  const shot = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })
-  writeFileSync(join(OUT, file), Buffer.from(shot.result.data, 'base64'))
-}
-
 /**
  * The sign's checks and pictures: POND's Flow on its own page at 20x CPU is late by seconds (its warm-up, about 0.6 s
  * at 4x), so the sign shows long enough to sample and to picture; a light board at 1x draws its cards quickly.
  */
 async function signChecks(p: Page) {
   const LATE = 'pond-flow', body = `document.querySelector('[data-card-id="${LATE}"] .dot-card-body')`
+  // a page this busy answers no query and takes no screenshot until the card draws (its warm-up runs ahead of other
+  // work), but the sign's animation runs on the compositor, and so does a screencast: its frames are kept while the
+  // page loads, and the page's own clock then says which came while the sign showed and the card was still blank
+  let casting = false
+  const frames: { t: number; data: string }[] = []
+  p.on('Page.screencastFrame', (e: { data: string; sessionId: number; metadata: { timestamp: number } }) => {
+    if (casting && frames.length < 400) frames.push({ t: e.metadata.timestamp * 1000, data: e.data })
+    p.cdp('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {})
+  })
   for (const [w, h] of [[1280, 1000], [390, 844]] as const) for (const scheme of ['dark', 'light']) {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 })
     const tag = `${w}-${scheme}`
-    let shown = false, drew = false, pictured = false, r: Awaited<ReturnType<typeof cardRect>> = null
+    let drew = false, pictured = false
     for (const rate of [20, 40]) {
-      // a page this busy answers no query until the card draws (its warm-up runs ahead of other work), so the clip
-      // comes from the page at full speed (the same layout) and the card is pictured blind, a shot at a time; the
-      // page's own clock then says which shot came while the sign showed and the card was still blank
-      if (!r && (await open(p, BASE, `/widget/${LATE}/`, 1, scheme))) r = await cardRect(p, LATE)
-      if (!r || !(await open(p, BASE, `/widget/${LATE}/`, rate, scheme))) continue
-      const shots: { t0: number; t1: number; data: string }[] = []
-      for (const start = Date.now(); Date.now() - start < BURST_MS && shots.length < 24; await sleep(60)) {
-        const t0 = Date.now(), shot = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } }).catch(() => null)
-        if (shot?.result?.data) shots.push({ t0, t1: Date.now(), data: shot.result.data })
-      }
-      drew = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000)
-      const at = await p.js<{ shown: number | null; drawn: number | null }>(`(() => { const b = ${body}, o = performance.timeOrigin
-        return { shown: b?.__shownAt === undefined ? null : o + b.__shownAt, drawn: b?.__drawn === undefined ? null : o + b.__drawn } })()`).catch(() => null)
-      shown = at?.shown != null
-      const pick = shots.filter(x => at?.shown != null && x.t0 > at.shown && (at.drawn == null || x.t1 < at.drawn)).at(-1)
-      if (pick) { writeFileSync(join(OUT, `${tag}-waiting.png`), Buffer.from(pick.data, 'base64')); pictured = true }
-      console.log(`${tag} ${rate}x: ${shots.length} shots, ${shots.filter(x => at?.drawn != null && x.t1 < at.drawn).length} before the first dots`)
-      if (pictured || !shown) break
+      frames.length = 0
+      await p.cdp('Page.startScreencast', { format: 'png', everyNthFrame: 2 })
+      casting = true
+      const opened = await open(p, BASE, `/widget/${LATE}/`, rate, scheme)
+      drew = opened && (await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000))
+      casting = false
+      await p.cdp('Page.stopScreencast').catch(() => {})
+      if (!opened) continue
+      const at = await p.js<{ wait: number; delay: number; shown: number; drawn: number } | null>(`(() => {
+        const b = ${body}, o = performance.timeOrigin
+        if (!b || b.__shownAt === undefined || b.__drawn === undefined) return null
+        return { wait: o + b.__waitAt, delay: parseFloat(getComputedStyle(b).getPropertyValue('--wait-in')) || ${SIGN_DELAY}, shown: o + b.__shownAt, drawn: o + b.__drawn } })()`).catch(() => null)
+      if (!at) break
+      // the frame nearest a peak of the pulse (it rises over PULSE_MS, then falls), well before the first dots
+      const peak = (t: number) => { const k = (t - at.wait - at.delay) / PULSE_MS; return Math.abs(k - (2 * Math.floor(k / 2) + 1)) }
+      const pick = frames.filter(f => f.t > at.shown && f.t < at.drawn - 100).sort((x, y) => peak(x.t) - peak(y.t))[0]
+      console.log(`${tag} ${rate}x: ${frames.length} screencast frames, ${frames.filter(f => f.t < at.drawn).length} before the first dots`)
+      if (pick) { writeFileSync(join(OUT, `${tag}-waiting.png`), Buffer.from(pick.data, 'base64')); pictured = true; break }
     }
     await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
     await sleep(1500)
@@ -196,7 +194,8 @@ async function signChecks(p: Page) {
     const at = (t?: number | null) => (t == null || after?.mount == null ? '-' : `${Math.round(t - after.mount)}`)
     console.log(`${tag}: from mount (ms): seen ${at(after?.seen)}, data-wait ${at(after?.waitAt)}, first dots ${at(after?.drawn)}; ${after?.ticks ?? 0} frames sampled while waiting`)
     console.log(`${tag}: picture while waiting ${pictured ? 'taken before the first dots' : 'missed (the card drew first)'}`)
-    if (r) await clip(p, `${tag}-drawn.png`, r)
+    const shot = await p.cdp('Page.captureScreenshot', { format: 'png' }).catch(() => null)
+    if (shot?.result?.data) writeFileSync(join(OUT, `${tag}-drawn.png`), Buffer.from(shot.result.data, 'base64'))
   }
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false })
   for (const id of ['components', 'dash']) {
