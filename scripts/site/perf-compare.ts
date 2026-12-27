@@ -425,7 +425,7 @@ async function pageLoad(rate: number, path: string) {
 }
 
 /** The routes the load-c slice opens (`PERF_LOAD_ROUTES`, a comma list of paths; perf-ab.yml's `load_routes`). */
-const LOAD_ROUTES = (process.env.PERF_LOAD_ROUTES || '/widget/mirror-camera/,/widget/pond-maple/').split(',').map(s => s.trim()).filter(s => /^\/[a-z0-9/-]*$/.test(s))
+const LOAD_ROUTES = (process.env.PERF_LOAD_ROUTES || '/widget/mirror-camera/,/widget/pond-maple/').split(',').map(s => s.trim()).filter(s => /^\/[a-z0-9/-]*(@d)?$/.test(s))
 /** Board cards whose first draw load-c times on a board page (`PERF_PX_CARDS`, a comma list of card ids; #794). */
 const PX_CARDS = (process.env.PERF_PX_CARDS || 'phys-splash,phys-ink,phys-flag,phys-pit,heal-mirror,heal-xray,tree-timelines,tree-canopy').split(',').map(s => s.trim())
 /** A first-visit page at Lighthouse's phone size (412 × 823 at 1.75×, touch) at `rate`, with the script fetch log (#707). */
@@ -444,8 +444,11 @@ async function mobile(rate: number) {
   return { p, scripts }
 }
 /** (h2): one first visit at phone size, settled (#707). */
-async function mobileLoad(rate: number, path: string) {
-  const { p, scripts } = await mobile(rate)
+async function mobileLoad(rate: number, route: string) {
+  // `<path>@d`: the same at desktop size (measure-only, #794 round 3)
+  const desk = route.endsWith('@d'), path = route.replace(/@d$/, '')
+  const { p, scripts } = desk ? await fresh(rate) : await mobile(rate)
+  if (desk) await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INPUT_INIT })
   try {
     await p.cdp('Performance.enable')
     const m0 = await counters(p), from = performance.now(), traced = tracing(rate, report.pair)
@@ -455,13 +458,13 @@ async function mobileLoad(rate: number, path: string) {
     await settle(p, rate, 2000)
     // the longest frames of the first two runs, with their scripts and forced layout, to name the longest task (#794)
     const loaf = await p.js<Loaf[]>('__pc.inp.loaf')
-    if (report.pair <= 1) for (const f of loaf.filter(([, d]) => d > 50).sort((a, b) => b[1] - a[1]).slice(0, 3)) report.notes.push(`load-m${path} @${rate}× run ${report.pair}: at ${Math.round(f[0])} ms ${frameLine(f)}`)
-    if (traced) await traceEnd(p, `trace-${SIDE}-load-m${path.replace(/\//g, '.')}-${rate}x-${report.pair}`, { loaf, origin: await p.js<number>('performance.timeOrigin') })
-    busy(`load-m${path}`, '', rate, m0, await counters(p))
+    if (report.pair <= 1) for (const f of loaf.filter(([, d]) => d > 50).sort((a, b) => b[1] - a[1]).slice(0, 3)) report.notes.push(`load-m${route} @${rate}× run ${report.pair}: at ${Math.round(f[0])} ms ${frameLine(f)}`)
+    if (traced) await traceEnd(p, `trace-${SIDE}-load-m${route.replace(/\//g, '.')}-${rate}x-${report.pair}`, { loaf, origin: await p.js<number>('performance.timeOrigin') })
+    busy(`load-m${route}`, '', rate, m0, await counters(p))
     // card_px: the first draw call on the card page's canvas (INIT's draw hooks), ms from navigation start. A canvas
     // can't be the LCP element, so this is when a card page's card shows (#794); null on a page without a card stage
     const r = await p.js<{ fcp: number | null; lcp: number[]; ls: [number, number][]; lt: [number, number][]; now: number; px: number | null }>(`({ fcp: __pc.fcp, lcp: __pc.lcp, ls: __pc.ls, lt: __pc.lt, now: performance.now(), px: (() => { const c = [...document.querySelectorAll('.wp-stage canvas')].map(c => c.__pcAt).filter(t => t !== undefined); return c.length ? Math.min(...c) : null })() })`)
-    const all = tasksIn(r.lt, 0, r.now), sc = `load-m${path}`
+    const all = tasksIn(r.lt, 0, r.now), sc = `load-m${route}`
     report.add(sc, 'fcp_ms', rate, r.fcp)
     report.add(sc, 'lcp_ms', rate, r.lcp.length ? r.lcp[r.lcp.length - 1] : null)
     report.add(sc, 'tbt_ms', rate, r.fcp === null ? null : blocking(tasksIn(r.lt, r.fcp, r.now)))
