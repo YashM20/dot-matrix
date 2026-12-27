@@ -351,6 +351,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'mat-frost': ['A frost window with one snowflake a day, grown cell by cell on a hex lattice.', 'material ice algorithm animated'],
   'mat-kintsugi': ['A glazed plate that breaks where you tap it and mends along its cracks, one seam at a time.', 'material ceramic algorithm animated control'],
   'mat-fold': ['A sheet of paper folds crease by crease into a glider, then opens flat again.', 'material paper origami algorithm animated'],
+  'mat-ferro': ['A dish of black ferrofluid grows a crown of spikes over a magnet. Hold to switch the magnet on and drag it round.', 'material liquid magnet physics animated control keyboard'],
   'pond-koi': ['Six koi in a pond of glyph tiles: tap to feed them, hold still to lure them.', 'life koi water creature control animated'],
   'pond-jelly': ['Three moon jellies pulse, coast and trail their tentacles; tap and they all pulse.', 'life jellyfish rope creature control animated'],
   'pond-slime': ['Slime mould agents find the shortest network between food; tap to add or take away food.', 'life physarum agents network control animated'],

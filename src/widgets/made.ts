@@ -214,6 +214,7 @@ export const cardMade: Readonly<Record<string, string>> = {
 
   // ── WORKSHOP ──
   'mat-frost': 'One snowflake a day grows by Reiter’s automaton, picked by the date from 13 vetted settings. Its cells are dots on a hex lattice with a 1.85-cell pitch. It grows over 9 seconds, and the cells freezing now are red.',
+  'mat-ferro': 'The dish is a height field lit as a mirror, so each dot is what the black liquid reflects. Past the critical field, spikes rise on a hexagonal lattice 12 cells apart, tallest over the magnet. The meter is red while the magnet is on.',
   'mat-fold': 'A sheet folds into a paper glider along five straight creases, one mountain and four valleys, then unfolds, on a loop of about 15 seconds. Each facet is lit by the board light through its normal. The crease folding now is red.',
 
   // ── MOTION ──

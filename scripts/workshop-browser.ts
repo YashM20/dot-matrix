@@ -1,7 +1,8 @@
 /**
  * The workshop board's touch policy in headless Chrome (docs/living-matter/M-materials.md §2.4, M3.12), against
  * `vite preview` of `dist/` on port 4391 (build first). Scroll first (docs/UX-PLAN.md §10):
- *  - touch 375×812, `/workshop/?probe=1`: a vertical swipe on each of the four cards never changes data; two frost
+ *  - touch 375×812, `/workshop/?probe=1`: a vertical swipe on each of the five cards never changes data; a held
+ *    finger on the ferrofluid switches its magnet on and the lift switches it off; two frost
  *    flakes and three kintsugi breaks hash the same in Chrome as in Node; a swipe leaves the kintsugi plate pristine
  *    and a tap breaks it.
  * Skips with a notice when no Chrome is found; exits non-zero on any ✗. Closes Chrome and the preview server.
@@ -87,7 +88,7 @@ try {
     await step('frost: frame rate', async () => { await center(q, 'mat-frost'); await fps(q, 'workshop (touch, the frost in view)') })
     {
       let same = true, detail = ''
-      for (const id of ['mat-frost', 'mat-ice', 'mat-kintsugi', 'mat-fold']) await step(`${id}: swipe`, async () => {
+      for (const id of ['mat-frost', 'mat-ice', 'mat-kintsugi', 'mat-fold', 'mat-ferro']) await step(`${id}: swipe`, async () => {
         await center(q, id)
         const d0 = await dataOf(q), [x, y] = await at(q, id, 72, 100)
         await q.touch(Array.from({ length: 14 }, (_, i) => [[x, y - i * 14]] as [number, number][]))
@@ -130,6 +131,21 @@ try {
       const ok = swiped[0] === 0 && tapped[0] >= 1
       // on a miss: the card's own frames from the tap to the read (none: the card was paused), and the page's events
       check('mat-kintsugi: a vertical swipe leaves the plate unbroken; a tap breaks it (a live break)', ok, `after the swipe ${swiped[0]} taps (${swiped[1]}), after the tap ${tapped[0]} (${tapped[1]})${ok ? '' : `; the card drew ${tapped[2] - tapped[3]} frames since the tap; ${await step('kintsugi: event log', () => evlog(q))}`}`)
+    }
+    // ── the ferrofluid: a held finger switches the magnet on under it; letting go switches it off ──
+    {
+      const ready = await step('ferro: probe hooks', () => q.waitFor('!!globalThis.__ferro', 15000))
+      const held = ready ? await step('ferro: hold', async () => {
+        await center(q, 'mat-ferro')
+        const [x, y] = await at(q, 'mat-ferro', 60, 64), pt = [{ x, y, id: 0, radiusX: 2, radiusY: 2, force: 1 }]
+        await q.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt })
+        for (let i = 0; i < 40; i++) { await sleep(16); await q.cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt }) }
+        const on = await q.waitFor('__ferro.on() && __ferro.field() > .3', 4000)
+        await q.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        const off = await q.waitFor('!__ferro.on()', 4000)
+        return [on, off] as const
+      }) : [false, false] as const
+      check('mat-ferro: a held finger switches the magnet on and the field rises; letting go switches it off', held[0] && held[1], `on ${held[0]}, off after the lift ${held[1]}`)
     }
     check('workshop touch: no console errors', q.logs.length === 0, q.logs.slice(0, 3).join(' | '))
     await q.close(); page = null

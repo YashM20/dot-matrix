@@ -159,6 +159,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'watch-faces': 'Left alone, the watch steps through its faces, starting on the moon. Tap its right half, or swipe toward it, for the next face and the left half for the one before, or use the arrow keys. The face you pick stays.',
   'watch-world': 'Tap a row to put that city’s time on the big clock, with its day and date. The arrow keys move between LOCAL, LONDON, NEW YORK, TOKYO and SYDNEY. A brighter dot marks daytime.',
   'mat-ice': 'Hover over the frosted window to breathe on it, or tap to breathe harder. The frost melts round the spot and freezes back from the edge once you move away.',
+  'mat-ferro': 'Press and hold the dish to switch the magnet on under your finger. Spikes rise toward it and the red meter shows the field. Drag to move it and let go to drop it. Arrow keys move it, a held Space switches it on.',
   'mat-kintsugi': 'Tap the plate to strike it there. Cracks run out from the spot, the shards part and spring back, and the cracks fill with seams. Keep tapping to break the mended plate again.',
   'world-iss': 'Tap GLOBE or MAP in the label row, or use the arrow keys, to switch views. The globe turns toward the red ISS, and the map shows a whole orbit either side of it.',
   'world-quakes': 'Hover or tap the map to read the nearest earthquake in the readout below it. The arrow keys step from the newest quake to the oldest. The newest one is red.',
