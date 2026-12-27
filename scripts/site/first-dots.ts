@@ -50,6 +50,8 @@ const STEP_MS = 6000
 const QUICK_MS = 200
 /** The sign pulses from nothing up to 0.55 and back: at this much it is plainly showing. */
 const SHOWN = .2
+/** How long after the page opens the waiting card is pictured, a shot at a time (ms). */
+const BURST_MS = 2400
 const W = 1280, H = 800
 const OUT = '.snapshots/first-dots'
 mkdirSync(OUT, { recursive: true })
@@ -94,6 +96,7 @@ const INSTRUMENT = `(() => {
         if (!b.isConnected || b.__drawn !== undefined || !b.hasAttribute('data-wait')) continue
         b.__ticks = (b.__ticks ?? 0) + 1
         const o = sign(b); if (o > (b.__sign ?? 0)) b.__sign = o
+        if (o >= ${SHOWN} && b.__shownAt === undefined) b.__shownAt = now()
       }
       requestAnimationFrame(tick)
     }
@@ -166,19 +169,29 @@ async function signChecks(p: Page) {
     const tag = `${w}-${scheme}`
     let shown = false, drew = false, pictured = false, r: Awaited<ReturnType<typeof cardRect>> = null
     for (const rate of [20, 40]) {
-      if (!(await open(p, BASE, `/widget/${LATE}/`, rate, scheme))) continue
-      r = await cardRect(p, LATE)
-      shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && __fd.sign(b) >= ${SHOWN} })()`, 20000)
-      // the picture counts only if the card was still blank once it was taken
-      if (shown && r) await clip(p, `${tag}-waiting.png`, r)
-      pictured = shown && (await p.js<boolean>(`${body}?.__drawn === undefined`).catch(() => false))
+      // a page this busy answers no query until the card draws (its warm-up runs ahead of other work), so the clip
+      // comes from the page at full speed (the same layout) and the card is pictured blind, a shot at a time; the
+      // page's own clock then says which shot came while the sign showed and the card was still blank
+      if (!r && (await open(p, BASE, `/widget/${LATE}/`, 1, scheme))) r = await cardRect(p, LATE)
+      if (!r || !(await open(p, BASE, `/widget/${LATE}/`, rate, scheme))) continue
+      const shots: { t0: number; t1: number; data: string }[] = []
+      for (const start = Date.now(); Date.now() - start < BURST_MS && shots.length < 24; await sleep(60)) {
+        const t0 = Date.now(), shot = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } }).catch(() => null)
+        if (shot?.result?.data) shots.push({ t0, t1: Date.now(), data: shot.result.data })
+      }
       drew = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000)
+      const at = await p.js<{ shown: number | null; drawn: number | null }>(`(() => { const b = ${body}, o = performance.timeOrigin
+        return { shown: b?.__shownAt === undefined ? null : o + b.__shownAt, drawn: b?.__drawn === undefined ? null : o + b.__drawn } })()`).catch(() => null)
+      shown = at?.shown != null
+      const pick = shots.filter(x => at?.shown != null && x.t0 > at.shown && (at.drawn == null || x.t1 < at.drawn)).at(-1)
+      if (pick) { writeFileSync(join(OUT, `${tag}-waiting.png`), Buffer.from(pick.data, 'base64')); pictured = true }
+      console.log(`${tag} ${rate}x: ${shots.length} shots, ${shots.filter(x => at?.drawn != null && x.t1 < at.drawn).length} before the first dots`)
       if (pictured || !shown) break
     }
     await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
     await sleep(1500)
     const after = await p.js<Row | undefined>(`__fd.rows().find(r => r.id === '${LATE}')`).catch(() => undefined)
-    assert(`sign:late ${tag}`, shown && (after?.sign ?? 0) >= SHOWN, `highest sign opacity seen before the first dots ${after?.sign?.toFixed(2)}`)
+    assert(`sign:late ${tag}`, (after?.sign ?? 0) >= SHOWN, `highest sign opacity seen before the first dots ${after?.sign?.toFixed(2)}`)
     assert(`sign:gone ${tag}`, drew && after?.signNow === 0 && after?.wait === false, `opacity ${after?.signNow}, data-wait ${after?.wait}`)
     const at = (t?: number | null) => (t == null || after?.mount == null ? '-' : `${Math.round(t - after.mount)}`)
     console.log(`${tag}: from mount (ms): seen ${at(after?.seen)}, data-wait ${at(after?.waitAt)}, first dots ${at(after?.drawn)}; ${after?.ticks ?? 0} frames sampled while waiting`)
