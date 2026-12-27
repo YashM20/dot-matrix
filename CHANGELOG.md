@@ -17,7 +17,7 @@ Published 2026-12-27, between checkpoints, with no milestone of its own. WORLD, 
 - **Boards** (#918): `BoardMeta.density` keeps only `wide`, and one `--card-min` token with the CARD SIZE bounds sets the columns. The layout probe counts grid tracks, and the static page heads reserve the same space. Check `card-size.ts`.
 - **Controls** (#926): `Control` takes `keyStep` and `shiftStep`, and `keyValue` a Shift flag. `src/engine/astro/sky.ts` has sidereal time, altitude and galactic coordinates after Meeus. Check `world-planisphere.ts`.
 - **New cards' loops** (#924, #925, #926): each attract loop is a pure function of t that the sample worker draws until a visitor touches the card (`localState`). Checks `scripts/materials/ferro.ts` and `optics-darkroom.ts`.
-- **Loading sign** (#928): `waitSign.ts` counts the first 200 ms in frames and `waitSign.css` the rest, so a card that draws sooner never builds the sign. The `first-dots` probe times every card's blank time. Check `wait-sign.ts`.
+- **Loading sign** (#928): `waitSign.ts` counts the first 200 ms in frames and `waitSign.css` the rest, so a card that draws within 200 ms never builds the sign and one that draws within 300 ms never shows it. The `first-dots` probe times every card's blank time. Check `wait-sign.ts`.
 - **Card page** (#922): `escapeClose.ts` closes the page when nothing else takes the key. At 4x on a desktop the page does 73 to 94 ms more main-thread work as it loads, none of it in long tasks; phones are within noise.
 - **Tried and dropped** (#915, #923, #927): a cloud chamber card on SCOPE was merged and taken out again the same day, before any release, so it has no retired-card entry.
 - **First load:** 140.44 kB gz (budget 150).
