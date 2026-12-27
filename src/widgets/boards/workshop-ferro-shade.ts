@@ -73,7 +73,9 @@ export function dishHeight(r: number): number {
 /** Each box cell's kind (0 none, 1 dish, 2 liquid), the dish's normals and the liquid's view vectors: fixed, made once. */
 const KIND_NONE = 0, KIND_DISH = 1, KIND_LIQUID = 2
 let geoMade: { kind: Uint8Array; ax: Float32Array; ay: Float32Array; az: Float32Array } | null = null
-function geo() {
+/** Whether the cells' geometry is made (the card's warm-up makes it before the first draw). */
+export const geoReady = () => geoMade !== null
+export function geo() {
   if (geoMade) return geoMade
   const F = FERRO, kind = new Uint8Array(NB), ax = new Float32Array(NB), ay = new Float32Array(NB), az = new Float32Array(NB)
   for (let by = 0, o = 0; by < BOX_H; by++) for (let bx = 0; bx < BOX_W; bx++, o++) {
@@ -91,7 +93,11 @@ function geo() {
 }
 /** The dish's values and tones under the last light (it doesn't move, so a light keeps it). */
 let dishFor = '', dishV = new Float32Array(0), dishT = new Uint8Array(0)
-function dishUnder(s: Studio) {
+/** Whether the dish is shaded under this studio's light already. */
+export const dishReady = (s: Studio) => dishFor === s.diffuse.join(',')
+/** Drop the geometry and the dish's shading (the checks start a warm-up cold). */
+export const forgetShade = () => { geoMade = null; dishFor = '' }
+export function dishUnder(s: Studio) {
   const key = s.diffuse.join(',')
   if (key === dishFor) return
   const G = geo(), [lx, ly, lz] = s.diffuse, ll = Math.hypot(lx, ly, lz), Lx = lx / ll, Ly = ly / ll, Lz = lz / ll

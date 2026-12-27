@@ -21,8 +21,9 @@ import { tonedLayer } from '../../engine/matter/surface'
 import type { Layer } from '../../engine/types'
 import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { cite, LIGHT_DEFAULTS, matLight, T, tile, type Pt } from './materials-shared'
-import { FERRO, LOOP_S, STILL, heightField, loopPose, type Pose } from './workshop-ferro-model'
-import { shadeFerro, shadeScratch, studioOf } from './workshop-ferro-shade'
+import { FERRO, LOOP_S, STILL, forgetLiquidCells, heightField, liquidCells, liquidCellsMade, loopPose, type Pose } from './workshop-ferro-model'
+import { dishReady, dishUnder, forgetShade, geo, geoReady, shadeFerro, shadeScratch, studioOf } from './workshop-ferro-shade'
+import { warmSlices, type WarmRunner } from '../slices'
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 /** The dish as a hit box (card cells), and where a magnet may go (the liquid, a little in from its edge). */
@@ -169,6 +170,18 @@ export function ferroLayers(ctx: WidgetContext): Layer[] {
   return layers
 }
 
+/**
+ * The warm-up before the first draw (`prepare`): the liquid's cells, the cells' geometry and the dish under the board
+ * light, a slice each, so the first frame only draws. Skipping it draws the same frame.
+ */
+export function prepareFerro(data: Record<string, number>): WarmRunner | undefined {
+  const studio = studioOf(matLight({ t: 0, data }, { sky: true }))
+  if (liquidCellsMade() && geoReady() && dishReady(studio)) return undefined
+  const steps = [liquidCells, geo, () => dishUnder(studio)]
+  let i = 0
+  return warmSlices(() => { steps[i++](); return i < steps.length })
+}
+
 export const ferroControls: Control[] = [
   { key: 'mx', keyY: 'my', kind: 'xy', box: DISH, step: .02, label: 'Magnet: move it under the dish with the arrow keys', valueText: (v, _d, k) => `${Math.round(v * 100)}% ${k === 'mx' ? 'across' : 'up'}` },
   { key: 'on', kind: 'button', gesture: 'surface', box: DISH, label: 'Magnet: hold to switch it on under your finger and drag to move it, or hold Space' },
@@ -182,12 +195,13 @@ export const matFerro: WidgetPreset = {
   ],
   defaults: { ...LIGHT_DEFAULTS, mx: .5, my: .5, on: 0 },
   controls: ferroControls,
+  prepare: prepareFerro,
   localState: touched,
   layers: ferroLayers,
 }
 
 /** The board's internals, for the checks (`scripts/materials/ferro.ts`). */
-export const ferroHooks = { FEEL, LOOP_S, resetFerro, stateWord, ferroState: () => ({ own: S.own, on: S.on, field: S.field, pos: [...S.pos] as Pt }), ferroDrawn: () => drawn }
+export const ferroHooks = { FEEL, LOOP_S, resetFerro, forgetTables: () => { forgetLiquidCells(); forgetShade() }, stateWord, ferroState: () => ({ own: S.own, on: S.on, field: S.field, pos: [...S.pos] as Pt }), ferroDrawn: () => drawn }
 if (typeof location !== 'undefined' && /[?&]probe=1(&|$)/.test(location.search)) {
   (globalThis as { __ferro?: unknown }).__ferro = { own: () => S.own, on: () => S.on, field: () => S.field }
 }

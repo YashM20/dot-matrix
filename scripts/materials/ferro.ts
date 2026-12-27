@@ -205,6 +205,17 @@ function workerKeys(): Promise<string[]> {
 const WORKER_TS = [0, 2.6, 7.3, 9.9, 12.2]
 
 export async function ferroChecks(assert: Assert, opts: MaterialsOptions = {}): Promise<void> {
+  // the warm-up: a fresh copy of the card makes its tables in slices before the first draw, then has nothing to do
+  {
+    const before = key(1.3)
+    H.forgetTables()
+    const run = atClock(() => card.prepare?.({ ...card.defaults }, false)) as { step?: () => boolean } | undefined
+    let slices = 0
+    while (run?.step && slices < 20) { slices++; if (!run.step()) break }
+    const again = atClock(() => card.prepare?.({ ...card.defaults }, false)), after = key(1.3)
+    assert('ferro: the warm-up makes the card\'s tables in slices before the first draw, then has nothing left to do, and the frame is the same',
+      !!run && slices >= 2 && again === undefined && after === before, `${slices} slices, warm after ${again === undefined}, same frame ${after === before}`)
+  }
   physicsChecks(assert)
   loopChecks(assert)
   inputChecks(assert)

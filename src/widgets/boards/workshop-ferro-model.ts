@@ -98,7 +98,11 @@ const smooth = (u: number) => { const x = u < 0 ? 0 : u > 1 ? 1 : u; return x * 
 
 /** The liquid's cells (offsets into the dish box, and x, y) and each one's meniscus lift: fixed, made on first use. */
 let cellsMade: { o: Int32Array; x: Int16Array; y: Int16Array; men: Float32Array } | null = null
-function liquidCells() {
+/** Whether the liquid's cells are made (the card's warm-up makes them before the first draw). */
+export const liquidCellsMade = () => cellsMade !== null
+/** Drop the liquid's cells (the checks start a warm-up cold). */
+export const forgetLiquidCells = () => { cellsMade = null }
+export function liquidCells() {
   if (cellsMade) return cellsMade
   const o: number[] = [], xs: number[] = [], ys: number[] = [], men: number[] = []
   for (let y = BOX[1], k = 0; y <= BOX[3]; y++) for (let x = BOX[0]; x <= BOX[2]; x++, k++) {
