@@ -82,7 +82,7 @@ const INSTRUMENT = `(() => {
   }
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) scan(n) })
     .observe(document, { childList: true, subtree: true })
-  const sign = b => { const o = +getComputedStyle(b, '::before').opacity; return Number.isFinite(o) ? o : 0 }
+  const sign = b => { const s = getComputedStyle(b, '::before'), o = +s.opacity; return s.content === 'none' || s.content === 'normal' || !Number.isFinite(o) ? 0 : o }
   if (${SIGN}) {
     const tick = () => {
       for (const b of fd.bodies) {
@@ -93,6 +93,7 @@ const INSTRUMENT = `(() => {
     }
     requestAnimationFrame(tick)
   }
+  fd.sign = sign
   fd.rows = () => [...fd.bodies].map(b => ({ id: b.closest('[data-card-id]')?.dataset.cardId ?? '?', mount: b.__mount ?? null, seen: b.__seen ?? null, drawn: b.__drawn ?? null, sign: b.__sign ?? 0,
     signNow: sign(b), wait: b.hasAttribute('data-wait') }))
   fd.pending = () => [...fd.bodies].filter(b => {
@@ -137,37 +138,44 @@ async function page(p: Page, side: Side, where: { board: string } | { card: stri
   }
 }
 
-/** The card's rectangle, for a clipped screenshot. */
+/** The card's rectangle in page coordinates (no scroll), for a clipped screenshot. */
 const cardRect = (p: Page, id: string) => p.js<{ x: number; y: number; width: number; height: number } | null>(`(() => {
   const c = document.querySelector('[data-card-id="${id}"]'); if (!c) return null
-  c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect()
-  return { x: Math.max(0, r.left - 8), y: Math.max(0, r.top - 8), width: r.width + 16, height: r.height + 16 }
+  const r = c.getBoundingClientRect()
+  return { x: Math.max(0, r.left + scrollX - 8), y: Math.max(0, r.top + scrollY - 8), width: r.width + 16, height: r.height + 16 }
 })()`)
-async function clip(p: Page, file: string, id: string) {
-  const r = await cardRect(p, id)
-  if (!r) return
+async function clip(p: Page, file: string, r: { x: number; y: number; width: number; height: number }) {
   const shot = await p.cdp('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })
   writeFileSync(join(OUT, file), Buffer.from(shot.result.data, 'base64'))
 }
 
-/** The sign's checks and pictures: WORLD TREE at 20x CPU is late; a light board at 1x draws its cards quickly. */
+/**
+ * The sign's checks and pictures: WORLD TREE is late at 20x CPU (40x for a picture that has to come before its first
+ * dots); a light board at 1x draws its cards quickly.
+ */
 async function signChecks(p: Page) {
-  const LATE = 'tree-timelines'
-  for (const [w, h] of [[1280, 800], [390, 844]] as const) for (const scheme of ['dark', 'light']) {
-    const phone = w < 600
-    await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: phone })
+  const LATE = 'tree-timelines', body = `document.querySelector('[data-card-id="${LATE}"] .dot-card-body')`
+  for (const [w, h] of [[1280, 1000], [390, 844]] as const) for (const scheme of ['dark', 'light']) {
+    await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 })
     const tag = `${w}-${scheme}`
-    if (!(await open(p, BASE, '/tree/', 20, scheme))) { assert(`sign:late ${tag}: the tree board shows its card`, false); continue }
-    const body = `document.querySelector('[data-card-id="${LATE}"] .dot-card-body')`
-    const shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && +getComputedStyle(b, '::before').opacity >= .9 })()`, 20000)
-    if (shown) await clip(p, `${tag}-waiting.png`, LATE)
-    const drew = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000)
+    let shown = false, drew = false, pictured = false, r: Awaited<ReturnType<typeof cardRect>> = null
+    for (const rate of [20, 40]) {
+      if (!(await open(p, BASE, '/tree/', rate, scheme))) continue
+      r = await cardRect(p, LATE)
+      shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && __fd.sign(b) >= .9 })()`, 20000)
+      if (shown && r) await clip(p, `${tag}-waiting.png`, r)
+      // the picture counts only if the card was still blank once it was taken
+      pictured = shown && (await p.js<boolean>(`${body}?.__drawn === undefined`).catch(() => false))
+      drew = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000)
+      if (pictured || !shown) break
+    }
     await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
-    await sleep(800)
+    await sleep(1500)
     const after = await p.js<Row | undefined>(`__fd.rows().find(r => r.id === '${LATE}')`).catch(() => undefined)
     assert(`sign:late ${tag}`, shown && (after?.sign ?? 0) >= .9, `highest sign opacity before the first dots ${after?.sign?.toFixed(2)}`)
     assert(`sign:gone ${tag}`, drew && after?.signNow === 0 && after?.wait === false, `opacity ${after?.signNow}, data-wait ${after?.wait}`)
-    await clip(p, `${tag}-drawn.png`, LATE)
+    console.log(`${tag}: picture while waiting ${pictured ? 'taken before the first dots' : 'missed (the card drew first)'}`)
+    if (r) await clip(p, `${tag}-drawn.png`, r)
   }
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false })
   for (const id of ['components', 'dash']) {

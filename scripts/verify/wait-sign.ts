@@ -1,10 +1,10 @@
 /**
  * The loading sign's checks (#919, src/components/waitSign.ts) for `pnpm verify`, on a fake page in Node (a fake
  * IntersectionObserver and elements with attributes): a card that waits on screen gets `data-wait` with the full
- * delay still to go; its first dots set `data-drawn` and take `data-wait` away; a card that drew before it came on
+ * delay still to go (the CSS default); its first dots set `data-drawn` and take `data-wait` away; a card that drew before it came on
  * screen never gets `data-wait`; a frame with no dots changes nothing; a slot's ghost hands its wait on to the card
  * that replaces it, and a slot that left the screen starts over. The CSS keeps the same delay as the module, its
- * sign keys only on those attributes, and it animates opacity alone. On its own: `npx tsx scripts/verify/wait-sign.ts`.
+ * sign exists only while a card waits (no box or layer on any other card), and it animates opacity alone. On its own: `npx tsx scripts/verify/wait-sign.ts`.
  * The browser side (the sign shows on a late card, never on a quick one) is scripts/site/first-dots.ts --sign.
  */
 import { readFileSync } from 'node:fs'
@@ -22,7 +22,7 @@ function domOf(e: FakeEl): Element {
     setAttribute: (n: string, v: string) => { e.attrs.set(n, v) },
     removeAttribute: (n: string) => { e.attrs.delete(n) },
     closest: (sel: string) => { const n = /^\[([\w-]+)\]$/.exec(sel)![1]; for (let x: FakeEl | null = e; x; x = x.parent) if (x.attrs.has(n)) return domOf(x); return null },
-    style: { setProperty: (k: string, v: string) => { e.props.set(k, v) } },
+    style: { setProperty: (k: string, v: string) => { e.props.set(k, v) }, removeProperty: (k: string) => { e.props.delete(k) } },
     __fake: e,
   } as unknown as Element
   doms.set(e, d)
@@ -41,7 +41,8 @@ export async function waitSignChecks(assert: Assert) {
   try {
     const { watchWait, markDrawn, SIGN_MS } = await import('../../src/components/waitSign')
     const enter = (e: FakeEl, on = true) => callback?.([{ target: domOf(e), isIntersecting: on, time: now } as unknown as IntersectionObserverEntry])
-    const waitIn = (e: FakeEl) => parseInt(e.props.get('--wait-in') ?? 'NaN')
+    /** The delay the CSS will use: the custom property if set, else its default, SIGN_MS. */
+    const waitIn = (e: FakeEl) => (e.props.has('--wait-in') ? parseInt(e.props.get('--wait-in')!) : SIGN_MS)
 
     // a late card: on screen, waiting, then its first dots
     const late = el(null, { 'data-sign': '' }), canvas = el(late)
@@ -49,7 +50,7 @@ export async function waitSignChecks(assert: Assert) {
     assert('a card is watched from mount', watched.has(late))
     now = 1000; enter(late)
     assert('a card on screen gets data-wait', late.attrs.has('data-wait'))
-    assert('with the whole delay still to go', waitIn(late) === SIGN_MS, `--wait-in ${late.props.get('--wait-in')}`)
+    assert('with the whole delay still to go, the CSS default (no custom property to restyle the card)', !late.props.has('--wait-in'))
     markDrawn(domOf(canvas))
     assert('its first dots set data-drawn and take data-wait away', late.attrs.has('data-drawn') && !late.attrs.has('data-wait'))
     assert('and it is no longer watched', !watched.has(late))
@@ -108,8 +109,10 @@ export async function waitSignChecks(assert: Assert) {
   const delays = [...css.matchAll(/var\(--wait-in, (\d+)ms\)/g)].map(m => +m[1])
   assert('the CSS delay matches SIGN_MS', delays.length >= 2 && delays.every(d => d === SIGN_MS), `${delays.join(', ')} vs ${SIGN_MS}`)
   const animated = [...css.matchAll(/@keyframes [\w-]+ \{([^@]*?)\n\}/g)].map(m => m[1])
-  assert('the sign animates opacity alone', animated.length >= 3 && animated.every(k => [...k.matchAll(/\{\s*([\w-]+):/g)].every(p => p[1] === 'opacity')))
-  assert('and its transitions are opacity too', [...css.matchAll(/transition: ([^;\n]+)/g)].every(m => /^(opacity |none)/.test(m[1])))
+  assert('the sign animates opacity alone', animated.length >= 2 && animated.every(k => [...k.matchAll(/\{\s*([\w-]+):/g)].every(p => p[1] === 'opacity')) && !/transition/.test(css))
+  // every rule on a card's [data-sign] box keys on a waiting, undrawn card: the sign costs the other cards nothing
+  const signRules = [...css.matchAll(/^([^{}@]*\[data-sign\][^{}]*)\{/gm)].flatMap(m => m[1].split(',').map(x => x.trim()).filter(x => x.includes('[data-sign]')))
+  assert('the sign exists only on a card that waits', signRules.length >= 2 && signRules.every(r => r.includes('[data-wait]:not([data-drawn])')), signRules.join(' | '))
   assert('never the accent', !/--red/.test(css))
 }
 
