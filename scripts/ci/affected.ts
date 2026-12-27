@@ -73,7 +73,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/viewTransition.ts', ['open-speed', 'nav']],
   ['src/site/mobile/**', ['mobile', 'mobile-boards', 'layout-narrow', 'break-ui', 'a11y-keys', 'header-steady', 'menu-flash']],
   // the card page holds the like row's place in its rail (#758): the likes probe checks the credit line stays put
-  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed', 'card-open', 'likes']],
+  ['src/components/widget/**', ['layout', 'layout-narrow', 'nav', 'mobile', 'csp', 'c10', 'break-ui', 'a11y-keys', 'a11y-zoom', 'wallpaper', 'menu-flash', 'open-speed', 'card-open', 'likes', 'header-steady']],
   // the hero's place on `/` and its Tab neighbours (nav's hero-order, #43)
   ['src/components/hero/**', ['layout', 'layout-narrow', 'nav', 'mobile']], ['src/site/app/hero.css', ['layout', 'layout-narrow', 'nav', 'mobile', 'open-speed', 'header-steady']],
   // board and view navigation as real links (#540): the chips, the view tabs, the phone tab bar and what drives them

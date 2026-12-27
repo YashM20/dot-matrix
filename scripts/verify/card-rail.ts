@@ -121,9 +121,9 @@ export async function cardRailChecks(assert: Assert) {
     // the tag's dot and word (#641); the rail's `.eyebrow .tag` margin is the pair above
     [tag, '.card-tag', `.${RAIL}-tag`, ['margin-left:var(--space-2)']], [tag, '.card-tag::before', `.${RAIL}-tag::before`],
     [page_, '.wp', `.${RAIL}-wp`, ['display:grid', 'grid-template-columns:minmax(0,1fr)', 'row-gap:var(--gap-group)', 'display:flex', 'flex:11auto', 'flex-direction:column', 'min-height:0']],
-    [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
+    [page_, '.wp-rail', `.${RAIL}-rail`, [`container:${RAIL}-rail/inline-size`, 'flex:11auto', 'min-height:0', 'overflow-y:auto', 'overscroll-behavior:contain']],
     // the stage's frame hides once the page's own stage is in (#794): a rule of the copy's, not one it mirrors
-    [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'min-height:0', 'visibility:hidden']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
+    [page_, '.wp-stagebox', `.${RAIL}-stage`, ['container-type:size', 'place-items:startcenter', 'min-height:0', 'visibility:hidden']], [page_, '.wp-stage', `.${RAIL}-fig`, ['width:min(100cqw,var(--wp-max),(100cqh-var(--space-7))*var(--wp-ar))']],
     [page_, '.wp-renderer', `.${RAIL}-renderer`], [page_, '.lk-slot', `.${RAIL}-like`],
     // the toolbar (its height is a pill's: --pillbar-h), the chips, and the facts table's first row under the table's top line (#777)
     [page_, '.wp-actions', `.${RAIL}-acts`, ['flex-wrap:wrap', 'height:var(--pillbar-h)']],

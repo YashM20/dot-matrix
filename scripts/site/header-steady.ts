@@ -7,9 +7,10 @@
  *    the shared scroll lock (src/site/scroll-lock.ts, the one the phone editor and the HIVE game take) while open.
  *  - `pages` (1100, where the shared three-column bar starts, 1280 and 1440; the brand and the page's width alone at
  *    1024, where each bar keeps its own row, and the brand alone at 390, the phone layout): `/`, a board, a live
- *    board (LIVE DATA joins the bar's start), `/about/`, `/blog/` and a blog post put the brand, each header link and the
- *    bar's end at the same x as on `/` (and the brand at the same height on desktop). A card's page has no top bar: its
- *    top row starts where the brand does.
+ *    board (LIVE DATA joins the bar's start), `/about/`, `/blog/`, a blog post and a card's page put the brand, each
+ *    header link and the bar's end at the same x as on `/` (and the brand at the same height on desktop), so opening a
+ *    card moves nothing in the bar. A card's page on a phone has its own pinned row in place of the bar; its close button
+ *    ends where the bar's end does on a desktop.
  * Flags are a visitor's defaults (MAKE and LAB off), as the header shows them.
  *
  *   pnpm exec tsx scripts/site/header-steady.ts <base URL> [--only layers,pages]
@@ -38,7 +39,7 @@ const READY = {
 }
 
 /** What must not move: the page's width, the brand, each header link by its text, the bar's end, the first card. */
-interface Spot { cw: number; brand: number | null; brandY: number | null; end: number | null; links: Record<string, number>; card: number | null; top: number | null; lock: boolean }
+interface Spot { cw: number; brand: number | null; brandY: number | null; end: number | null; links: Record<string, number>; card: number | null; close: number | null; lock: boolean }
 const SPOT = `(async () => {
   await document.fonts.ready
   const vis = el => { if (!el) return false; const s = getComputedStyle(el), r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 }
@@ -55,7 +56,7 @@ const SPOT = `(async () => {
     end: vis(end) ? Math.round(end.getBoundingClientRect().right * 10) / 10 : null,
     links,
     card: x([...document.querySelectorAll('.dot-card')].find(vis)),
-    top: x(document.querySelector('.wp-top > .pill')),
+    close: vis(document.querySelector('.wp-close')) ? Math.round(document.querySelector('.wp-close').getBoundingClientRect().right * 10) / 10 : null,
     lock: document.documentElement.hasAttribute('data-scroll-lock'),
   }
 })()`
@@ -154,6 +155,7 @@ const PAGES: [name: string, path: string, ready: string][] = [
   ['about', 'about/', `${READY.app} && !!document.querySelector('.log-view')`],
   ['blog', 'blog/', READY.bar],
   ['post', 'blog/dot-matrix-essay/', `${READY.bar} && !!document.querySelector('.hero .dot-title')`],
+  ['card', 'widget/timer/', `${READY.app} && ${READY.widget}`],
 ]
 
 async function pages() {
@@ -167,6 +169,7 @@ async function pages() {
       await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: phone, maxTouchPoints: phone ? 5 : 0 })
       let ref: Spot | null = null
       for (const [name, path, ready] of PAGES) {
+        if (phone && name === 'card') continue // the phone card page's own pinned row stands in for the bar
         const ok = await open(p, path, ready)
         const s = await spot(p)
         console.log(`  ${name}@${W}: brand ${s.brand} (y ${s.brandY}), end ${s.end}, links ${JSON.stringify(s.links)}, root ${s.cw}`)
@@ -177,10 +180,9 @@ async function pages() {
         assert(`pages: the header on ${name}@${W} sits where it does on /`, !off.length, off.join(', '))
       }
       if (mode === 'full' && ref) {
-        // a card's page has no top bar: its top row starts on the brand's edge
-        const ok = await open(p, 'widget/timer/', READY.widget)
+        // the card's own row ends where the bar does: close on the bar's end edge
         const s = await spot(p)
-        assert(`pages: a card's page at ${W} starts its top row where the brand starts`, ok && s.top !== null && Math.abs(s.top - ref.brand!) <= EPS && s.cw === ref.cw, `top row ${s.top}, brand ${ref.brand}, root ${s.cw} vs ${ref.cw}`)
+        assert(`pages: a card's close at ${W} ends where the bar's end does`, s.close !== null && Math.abs(s.close - ref.end!) <= EPS, `close ${s.close}, bar end ${ref.end}`)
       }
     }
   } finally {
