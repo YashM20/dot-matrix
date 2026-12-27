@@ -8,7 +8,7 @@ import { DAY, MINUTE, partsOf } from '../../engine/astro/calendar'
 import { cosD, sinD } from '../../engine/astro/moon'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor } from '../types'
-import { K, kindAt, paint, rasterLayer, ready, type Box, type PaintFrame } from './world-stars-paint'
+import { K, kindAt, paint, ready, type Box, type PaintFrame } from './world-stars-paint'
 import { CX, CY, R, RC, RD, figures, radiusOf, spanOf, stars, type Place } from './world-stars-sky'
 
 export const T = layoutFor(TILE)
@@ -168,11 +168,11 @@ export function frameLayers(m: Model): { layers: Layer[]; drawn: Drawn[] } {
     top.push(layer(T.dots([[x - 3, y], [x + 3, y], [x, y - 3], [x, y + 3]], .8), 'idle'))
   }
 
-  paint({ lstDeg: stDeg, glows, knock })
+  const raster = paint({ lstDeg: stDeg, glows, knock })
   return {
     drawn,
     layers: [
-      rasterLayer(),
+      raster,
       layer(T.dots(lines, .7, undefined, .9), 'idle'),
       layer(sites(spikes, .6), 'idle'),
       ...CLASSES.map((c, k) => layer(sites(bySite[k], c.size), c.tone)),

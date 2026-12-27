@@ -165,7 +165,9 @@ function cover() {
 }
 
 // ── a frame ───────────────────────────────────────────────────────────────────
-const val = new Float32Array(N), tone = new Uint8Array(N), toneIdx = new Int8Array(N)
+// Each painted frame owns its raster: a page that samples a frame's layers in idle slices (followFacts) reads that
+// frame, even when the card draws another instant in between. A new one is painted only when the instant shown moves.
+let val = new Float32Array(N), tone = new Uint8Array(N)
 /** A cell box knocked out of the raster (type sits there): [x0, y0, x1, y1], inclusive. */
 export type Box = [number, number, number, number]
 export interface PaintFrame {
@@ -176,8 +178,11 @@ export interface PaintFrame {
   /** Boxes cleared for type. */
   knock: Box[]
 }
-export function paint(f: PaintFrame) {
+/** Paint a frame into a raster of its own, and return it as one layer. */
+export function paint(f: PaintFrame): Layer {
   ready()
+  val = new Float32Array(N); tone = new Uint8Array(N)
+  const toneIdx = new Int8Array(N)
   val.set(BASE_V); tone.set(BASE_T)
   const cL = Math.cos((f.lstDeg * Math.PI) / 180), sL = Math.sin((f.lstDeg * Math.PI) / 180) // det-ok: two calls a frame
   for (let k = 0; k < WIN.length; k++) {
@@ -203,11 +208,11 @@ export function paint(f: PaintFrame) {
     val[i] = 0; tone[i] = Tn.None
   }
   for (let i = 0; i < N; i++) toneIdx[i] = TN_IDX[tone[i]]
+  const data = val, codes = tone
+  const field: Field = Object.assign((u: number, v: number) => data[atUV(u, v)], { cells: { cols: COLS, rows: ROWS, data, tones: toneIdx } })
+  return { field, toneOf: (_v: number, u: number, v: number) => TONES[codes[atUV(u, v)]] }
 }
 const atUV = (u: number, v: number) => Math.round(v * (ROWS - 1)) * COLS + Math.round(u * (COLS - 1))
-const field: Field = Object.assign((u: number, v: number) => val[atUV(u, v)], { cells: { cols: COLS, rows: ROWS, data: val, tones: toneIdx } })
-/** The painted raster as one layer. */
-export const rasterLayer = (): Layer => ({ field, toneOf: (_v: number, u: number, v: number) => TONES[tone[atUV(u, v)]] })
 
 /** For the checks and the card: the kind of cell (x, y) (rounded), and the last frame's value and tone code there. */
 export const kindAt = (x: number, y: number) => { const cx = Math.round(x), cy = Math.round(y); return cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS ? K.Off : KIND[cy * COLS + cx] }
