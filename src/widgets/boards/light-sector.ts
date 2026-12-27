@@ -17,11 +17,12 @@
  * boat glides to where it is sent. Reduced motion: the beam holds still at the picked heading; input still moves the
  * boat and the pattern, frame by frame.
  *
- * The boat and the pattern are card state on the main thread: the worker build resolves this module to
- * `./light-sector-worker-stub.ts` (vite.config.ts `mainThreadOnly`), so the worker never samples it. Only the host's
- * own frames move that state (`pureDraw` is false for them). A pure draw on its own clock, a video export or the
- * wallpaper maker counting from t = 0, X-ray, draws the visitor's boat and flash pattern as they stand and
- * changes nothing, so it can't wipe them.
+ * The boat and the pattern are card state on the main thread. While nobody has touched them the card's frames are the
+ * attract loop, which the sampling worker draws (#794, as the desk tools and the arcade games do): `localState` says
+ * when the visitor's boat or pattern differs from it, and the host keeps the frames here from then on. The worker's copy
+ * never reads input, so it never moves that state. Only the host's own frames do (`pureDraw` is false for them). A pure
+ * draw on its own clock, a video export or the wallpaper maker counting from t = 0, X-ray, draws the visitor's boat and
+ * flash pattern as they stand and changes nothing, so it can't wipe them.
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
@@ -66,9 +67,10 @@ export function resetSector() { Object.assign(S, { own: false, pos: [0, 0], patt
 /** The heading of the group's first beam at board time t. */
 const headingAt = (t: number) => S.h0 + (TAU * (t - S.t0)) / (PANELS * PATTERNS[S.pattern].turn)
 
+/** Whether the visitor's boat or pattern differs from the attract loop's, which the worker draws (`localState`). */
+const touched = () => S.own || S.pattern !== 0 || S.h0 !== H0 || S.t0 !== 0
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, still: boolean) {
-  if (IN_WORKER) throw new Error('the sector light keeps its boat on the main thread')
   const t = ctx.t, d = ctx.data
   if (!still) {
     // a t = 0 call while the clock runs is a probe (a new form's first frame): it leaves the visitor's state alone
@@ -77,9 +79,10 @@ function input(ctx: WidgetContext, still: boolean) {
     // frame a little behind is a stale one (the X-ray inspector redraws at a t up to a second old) and changes nothing
     if (t < S.lastT - .5) { if (t < 1 || t < S.lastT - 1.5) resetSector(); else return }
   }
-  // the pad moved (a drag or the arrow keys): the visitor takes the boat from where it is now
+  // the pad moved (a drag or the arrow keys): the visitor takes the boat from where it is now. That is where the last
+  // frame drew it, unless the worker drew the frames since this thread's last (the clock moved on): then where it is at t
   const pad = `${d.bx},${d.by}`
-  if (!S.own && S.seen && pad !== S.seen) { S.own = true; S.pos = still ? toBay(d.bx, d.by) : lap(S.lastT > -Infinity ? S.lastT : t) }
+  if (!S.own && S.seen && pad !== S.seen) { S.own = true; S.pos = still ? toBay(d.bx, d.by) : lap(t - S.lastT < .25 ? S.lastT : t) }
   S.seen = pad
   // the lantern: a press is the button's rising edge, while the lantern has the press or the focus (a caller drawing
   // the card with its defaults, an export or the page's stats, never counts as one)
@@ -113,7 +116,7 @@ const BAY_BOX: [number, number, number, number] = [2 * BAY.x0, 2 * BAY.y0, 2 * (
 let drawn: [number, number] = [0, 0]
 export function sectorLayers(ctx: WidgetContext): Layer[] {
   const still = !!ctx.reducedMotion && !ctx.playing
-  if (!pureDraw(ctx)) input(ctx, still)
+  if (!pureDraw(ctx) && !IN_WORKER) input(ctx, still)
   const t = still ? 0 : ctx.t, [bob, pitch] = still ? [0, 0] : ride(t)
   const [bx, by] = S.own ? S.pos : still ? toBay(HOME.bx, HOME.by) : lap(t)
   const { beams, glare } = beamsAt(t, still)
@@ -145,9 +148,10 @@ export const lightSector: WidgetPreset = {
   defaults: { ...HOME, lamp: 0 },
   controls: sectorControls,
   prepare: prepareSector,
+  localState: touched,
   layers: sectorLayers,
 }
-/** The board's sector light cards (the worker stub has none). */
+/** The board's sector light cards (the worker build's stub holds the same card). */
 export const sectorCards: WidgetPreset[] = [lightSector]
 /** The visitor's state, for the checks. */
 export const sectorState = () => ({ own: S.own, pos: [...S.pos] as [number, number], pattern: S.pattern, boat: [...drawn] as [number, number] })

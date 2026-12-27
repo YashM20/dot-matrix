@@ -398,4 +398,7 @@ export const groups: Group[] = [
   // no :has() argument in src/ could match any node: the phone tab bar's :has(> :nth-child(5)) made every node the page
   // added restyle every link and button on it (#794)
   { name: 'has-args', run: async a => (await import('./has-args')).hasArgsChecks(a) },
+  // sweep round 7 (#794): SCENES' Lathe marches its scene in slices before its first draw; LIGHT's Sector Light draws
+  // its attract loop in the worker until the visitor has the boat or the pattern
+  { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
 ]

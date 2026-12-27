@@ -5,10 +5,11 @@
  */
 import { latticeGrid } from '../../engine/sampler/gridSampler'
 import { lookAt, type Camera, type V3 } from '../../engine/sdf3d/march'
-import { renderScene, SKY, SUN, type Frame, type Scene } from '../../engine/sdf3d/render'
+import { renderScene, SKY, SUN, warmScene, type Frame, type Scene } from '../../engine/sdf3d/render'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layoutFor, tileStyle, type WidgetCredit } from '../types'
 import { caption, footer as footerText } from '../captions'
+import { warmSlices, type WarmRunner } from '../slices'
 
 export const T = layoutFor(TILE)
 /** CPU at card pitch, 12 frames a second: a scene is a few hundred thousand distance reads a frame. */
@@ -83,6 +84,17 @@ export function scenePlate(K: number, scene: (rows: number) => Scene, paint: (f:
     frame: () => { bake(); return frame! },
   }
 }
+
+/**
+ * A plate's warm-up before the card's first draw (`WidgetPreset.prepare`, #794): the sun-free half of the scene at the
+ * time that draw is due (`warmScene`: the ray tables, then the march a row a slice). For a scene whose geometry stands
+ * still; skipping it draws the same frame.
+ */
+export const preparePlate = (K: number, scene: (t: number, rows: number) => Scene) =>
+  (_data: Record<string, number>, _reducedMotion: boolean, at?: () => number): WarmRunner | undefined => {
+    const { cols, rows } = plateGeom(K), step = warmScene(scene(at?.() ?? 0, rows), cols, rows)
+    return step && warmSlices(step)
+  }
 
 /** Footer: a counter left, an optional stat right in `mid` (card row FOOT). A card that only has a formula to say leaves the right out. */
 export const footer = (left: string, right = ''): Layer[] => footerText(left, right, FOOT)
