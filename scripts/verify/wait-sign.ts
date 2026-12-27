@@ -107,9 +107,12 @@ export async function waitSignChecks(assert: Assert) {
   // the CSS: the same delay, keyed on the module's attributes, opacity only
   const css = readFileSync('src/components/waitSign.css', 'utf8'), { SIGN_MS } = await import('../../src/components/waitSign')
   const delays = [...css.matchAll(/var\(--wait-in, (\d+)ms\)/g)].map(m => +m[1])
-  assert('the CSS delay matches SIGN_MS', delays.length >= 2 && delays.every(d => d === SIGN_MS), `${delays.join(', ')} vs ${SIGN_MS}`)
+  assert('the CSS delay matches SIGN_MS', delays.length >= 1 && delays.every(d => d === SIGN_MS), `${delays.join(', ')} vs ${SIGN_MS}`)
   const animated = [...css.matchAll(/@keyframes [\w-]+ \{([^@]*?)\n\}/g)].map(m => m[1])
-  assert('the sign animates opacity alone', animated.length >= 2 && animated.every(k => [...k.matchAll(/\{\s*([\w-]+):/g)].every(p => p[1] === 'opacity')) && !/transition/.test(css))
+  assert('the sign animates opacity alone', animated.length >= 1 && animated.every(k => [...k.matchAll(/\{\s*([\w-]+):/g)].every(p => p[1] === 'opacity')) && !/transition/.test(css))
+  // one animation, no mask on a card's sign: several can wait at once, and each stays one composited opacity layer
+  const cardRule = /\[data-sign\]\[data-wait\]:not\(\[data-drawn\]\)::before,[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert('a card\'s sign is one animation with no mask', !/,/.test((/animation: ([^;]+)/.exec(cardRule)?.[1] ?? ',').replace(/\([^)]*\)/g, '')) && !/mask/.test(cardRule), cardRule.replace(/\s+/g, ' ').trim())
   // every rule on a card's [data-sign] box keys on a waiting, undrawn card: the sign costs the other cards nothing
   const signRules = [...css.matchAll(/^([^{}@]*\[data-sign\][^{}]*)\{/gm)].flatMap(m => m[1].split(',').map(x => x.trim()).filter(x => x.includes('[data-sign]')))
   assert('the sign exists only on a card that waits', signRules.length >= 2 && signRules.every(r => r.includes('[data-wait]:not([data-drawn])')), signRules.join(' | '))

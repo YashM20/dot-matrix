@@ -48,8 +48,8 @@ const SIGN = argv.includes('--sign')
 const STEP_MS = 6000
 /** Cards that drew this soon after coming on screen must not show the sign at all. */
 const QUICK_MS = 200
-/** The sign breathes between half and full opacity once it is in: at this much it is showing. */
-const SHOWN = .4
+/** The sign pulses from nothing up to 0.55 and back: at this much it is plainly showing. */
+const SHOWN = .2
 const W = 1280, H = 800
 const OUT = '.snapshots/first-dots'
 mkdirSync(OUT, { recursive: true })
