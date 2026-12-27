@@ -9,14 +9,14 @@
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.30 is published (2026-12-27).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.30):
-- **Input (#906, #909):** a quick tap or key is never lost, however late the next frame comes.
-- **Speed (#890, #891, #907, #908, #910, #911):** card opens without the command layer, less style work per load, and shorter stalls on sc-lathe, light-sector, kintsugi and Back to /physics/.
-- **Sweep round 7 (#794):** 362 pages, none over a limit, 3 over 100 ms of TBT. It ran on a build served on the runner.
-- **Closed without merging:** #893 (first frame from the build), with its numbers on the PR.
-- **First load:** 139.66 kB gz (150 budget).
+**Now: 0.31 is published (2026-12-27).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.31):
+- **New cards (#924, #925, #926):** Planisphere on WORLD, Ferrofluid on WORKSHOP, Darkroom on OPTICS. A cloud chamber (#923) was dropped again before release (#927).
+- **Boards (#918):** one card size everywhere, set by CARD SIZE alone; FRAMES is the one exception.
+- **Card pages (#922):** the site's menu on top, close on the right, Escape to go back.
+- **Loading sign (#928):** a card still blank after 300 ms shows a faint dot grid.
+- **First load:** 140.44 kB gz (150 budget).
 
-**Before that:** 0.29 was published on 2026-12-27 (`CHANGELOG.md` 0.29).
+**Before that:** 0.30 was published on 2026-12-27 (`CHANGELOG.md` 0.30).
 
 **CDN budget:** the Vercel team is at about 78 % of its 1M requests per 30 days, mostly from our own live sweeps on 2026-12-16. Nothing in CI loads the live site now, and `cdn-usage.yml` reads the usage every day. #903 is its warning issue. The 30-day count drops around 2027-01-15; close #903 then.
 
@@ -24,6 +24,7 @@
 1. **The browse probe's hang on ALL** (7 failures since 2026-12-21, cause not caught). The next one prints its diagnosis (`scripts/lib/hang.ts`, #912).
 2. **Pages that still read a little high (#794):** phys-tunnel (95 ms of TBT) and arc-pinball (79 ms) on every run, and pond-waterfall on two runs of three.
 3. **A 70 ms tap on kintsugi at 4x** missed the plate in 3 of 27 runs before #909 landed. Measure it again.
+4. **Shorter waits on boards (#929):** a card that is ready still waits for one that is warming up. Suggested as the next piece of work.
 
 A sweep runs only when asked (`docs/HARNESS.md`). #794 ranks the slow pages, #707 holds the parked speed ideas, and #825 the skip-audit follow-up from #558.
 

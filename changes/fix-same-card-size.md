@@ -1,2 +1,0 @@
-visitor: Every board now shows its cards at the same size. CARD SIZE under DISPLAY changes all of them at once, and only the wide FRAMES cards keep their own shape.
-engineering: `BoardMeta.density` keeps only `wide`; the hero, pair and dense densities, their tokens and their grid rules are gone, so `--card-min` and the CARD SIZE bounds set the columns of every board. Check `scripts/verify/card-size.ts` and the layout probe.
