@@ -144,6 +144,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mirror-conduct': 'Wave the pointer fast from side to side to flip the word. Hover to scatter the dots and press to gather them. Tap the bottom plate for HAND mode, where your hand on camera steers every card on the page.',
   'xray-belt': 'Hold the belt to stop it and drag to move it under your finger. Tap a flagged item in its red box to clear it. Space or Enter stops and starts the belt, the arrow keys step it, and CLEAR clears the newest flag.',
   'optics-finder': 'Drag sideways to rack the focus until the two halves of the circle line up and the red dot lights. Tap, Space or Enter fires the shutter and moves to the next scene. The arrow keys focus too.',
+  'optics-darkroom': 'Drag over the tray or use the arrow keys to rock it: the print comes up faster and more evenly. Tap, Enter or Space lifts it out. Left in too long, it fogs. A frame you shoot in the viewfinder is printed next.',
   'scope-mic': 'Tap the card to listen to your microphone and allow it when the browser asks. The ring of rays moves with what it hears. The sound stays on the page and is never sent anywhere.',
 
   // ── FRAMES, HEAL, TREE, TYPE ──

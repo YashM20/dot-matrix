@@ -1,5 +1,5 @@
 /**
- * Board · OPTICS (#459): a film camera's viewfinder, one card.
+ * Board · OPTICS (#459): a film camera's viewfinder, and the darkroom that prints what it shoots (`./optics-darkroom.ts`, #917).
  *
  * A halftone street inside the finder's dark border, a split-image circle in the middle ringed by a microprism collar,
  * brightline corners, and an exposure readout under the window. `./optics-scenes.ts` holds the scenes, `./optics-view.ts`
@@ -27,6 +27,8 @@ import { smoothstep } from '../../engine/math'
 import { CX, CY, scenes } from './optics-scenes'
 import { C0, C1, COLLAR, K, NX, NY, ORIGIN, R0, R1, SHARP, at, bakeStep, collarSites, compose, isBaked, outlineSites, tone, yOf } from './optics-view'
 import { warmSlices, type WarmRunner } from '../warm'
+import { expose, rewind } from './optics-roll'
+import { darkroomCards } from './optics-darkroom'
 
 const T = layoutFor(TILE)
 /** A scene's time (s), the loop (s), when the loop fires the shutter in a scene, and the wipe's length (s). */
@@ -63,7 +65,7 @@ const S = {
 /** Forget the visitor (a fresh board clock, and the checks). */
 export function resetOptics() {
   Object.assign(S, { lastT: -Infinity, own: false, drag: 0, scene: 0, frame: 7, fire: null, from: 0, wait: false, lastRing: NaN, held: false })
-  S.touches.clear(); S.taps.clear()
+  S.touches.clear(); S.taps.clear(); rewind()
 }
 /** The loop's own state at loop time lt: the scene, where its shutter is, the ring. Reduced motion holds STILL. */
 const auto = (lt: number) => { const k = Math.floor(lt / SEG), s = lt - k * SEG; return { k, s, ring: scenes[k].sharp + drift(k, s) } }
@@ -97,6 +99,8 @@ function fire(t: number, lt: number, keys: number, clocked: boolean) {
   own(lt, keys)
   if (!clocked) { S.wait = true; return }
   if (S.fire !== null && t - S.fire < WIPE) return
+  // the frame goes on the roll for the darkroom (`./optics-darkroom.ts`) to print, as sharp as it was focused
+  expose({ scene: S.scene, d: Math.max(0, Math.min(1, keys + S.drag)) - scenes[S.scene].sharp, frame: S.frame, t })
   S.fire = t; S.from = S.scene; S.scene = (S.scene + 1) % scenes.length; S.frame = S.frame % 36 + 1
 }
 
@@ -260,6 +264,6 @@ export const opticsViewfinder: WidgetPreset = {
   ],
   layers: opticsLayers,
 }
-export const opticsBoard: WidgetPreset[] = [opticsViewfinder]
+export const opticsBoard: WidgetPreset[] = [opticsViewfinder, ...darkroomCards]
 /** The visitor's state, for the checks. */
 export const opticsState = () => ({ own: S.own, drag: S.drag, scene: S.scene, frame: S.frame, fire: S.fire, wait: S.wait })

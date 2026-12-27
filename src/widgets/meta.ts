@@ -475,6 +475,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'desk-typewriter': ['A typewriter. Tap a key and its typebar strikes the paper; the bell rings and the carriage returns at the end of a line.', 'typewriter keys typebar carriage bell paper ribbon typing keyboard control animated'],
   // optics: a film camera viewfinder (#459), the focus drifts in until the first touch
   'optics-finder': ['A camera viewfinder. Drag or use the arrow keys until the split circle lines up; tap or Space fires the shutter.', 'camera viewfinder focus split prism lens halftone street photo animated control'],
+  'optics-darkroom': ['A photo print develops in a tray under a red safelight. Drag to rock the tray, tap to lift the print out.', 'darkroom photo print develop tray safelight halftone film street night animated control'],
   'arc-pinball': ['A pinball table. Hold the bottom right corner to pull the plunger, then tap either half of the card to flip.', 'game pinball flipper bumper plunger ball physics keyboard control animated'],
   'arc-poise': ['A balance puzzle with no timer. Tap a side or press an arrow key to place the red weight. Three alike vanish.', 'game puzzle balance turn based keyboard control animated'],
 }

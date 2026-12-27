@@ -414,4 +414,7 @@ export const groups: Group[] = [
   // the loading sign (#919): a card waiting on screen past the lead gets data-wait, its first dots data-drawn; a quick
   // card never waits, a ghost hands its wait on to its card, and the CSS delays add up and animate opacity only
   { name: 'wait-sign', run: async a => (await import('./wait-sign')).waitSignChecks(a) },
+  // OPTICS darkroom (#917): the tones' order, fog, rocking, lifting (quick and first taps), the one red, the viewfinder's
+  // frame on the next sheet, reduced motion, the frame budget
+  { name: 'darkroom', timing: true, run: async a => (await import('../optics-darkroom')).darkroomChecks(a) },
 ]

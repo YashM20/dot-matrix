@@ -26,7 +26,7 @@ export const CONTENT: Record<string, string> = {
   'arc-knock': 'the score', 'arc-hopline': 'the score', 'arc-poise': 'the score',
   'sq-teletext': 'the teletext page header is the picture', 'live-aurora': 'when the shown slot began',
   'light-sector': 'the light\'s pattern, which the beam draws', 'frames-rain': 'the scene\'s reading', 'frames-city': 'the scene\'s reading',
-  'frames-crossing': 'the scene\'s clock', 'optics-finder': 'the range reading', 'desk-printer': 'the receipt\'s number',
+  'frames-crossing': 'the scene\'s clock', 'optics-finder': 'the range reading', 'optics-darkroom': 'the print\'s stage', 'desk-printer': 'the receipt\'s number',
   'watch-faces': 'the face picker', 'world-iss': 'the view switch', 'chart-sankey': 'the month switch (JAN, JUL)',
   'desk-typewriter': 'the ribbon switch (BLACK, RED)',
 }
