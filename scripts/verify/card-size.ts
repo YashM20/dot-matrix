@@ -24,6 +24,11 @@ export function cardSizeChecks(assert: Assert) {
   const sets = [...grid.matchAll(/--card-min\s*:/g)].length, tokens = [...css('src/tokens.css').matchAll(/--card-min(?:-\w+)?\s*:/g)].length
   assert('card size: --card-min is set once, in tokens.css, and no grid overrides it', sets === 0 && tokens === 1, `${sets} in the grids, ${tokens} in tokens.css`)
 
+  // no rule picks a board (its id, a card of its own) to give it other columns: every track list and column cap is one of the known ones
+  const rules = [...grid.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(?:^|[;\s])(?:--cols|--board-cols-\w+|grid-template-columns)\s*:/.test(body)).map(([, sel]) => sel.trim().replace(/\s+/g, ' ')).filter(sel => sel.includes('board-grid'))
+  const known = ['.board-grid', '.board-grid[data-density="wide"]', ':root[data-grid="ruled"] .board-grid', ':root[data-grid="ruled"] .board-grid[data-density="wide"]'], odd = rules.filter(r => !known.includes(r))
+  assert('card size: no style rule gives one board other columns', rules.length > 0 && !odd.length, odd.join('; ') || `${rules.length} rules`)
+
   const min = Number(/--card-min:\s*(\d+)px/.exec(css('src/tokens.css'))?.[1]), cols = VIEWPORTS.map(v => `${v.id}: ${boardGrid('standard', v).cols}`)
   assert("card size: the bench's model of the grid has the site's 3 columns on a laptop and 1 on a phone", min === 240 && cols.join() === '1280: 3,390: 1', `--card-min ${min}, ${cols.join(', ')}`)
   const tokensCss = css('src/tokens.css'), step = /--spacing-cardGap:\s*var\((--[\w-]+)\)/.exec(tokensCss)?.[1], gap = Number(new RegExp(`${step}:\\s*(\\d+)px`).exec(tokensCss)?.[1])

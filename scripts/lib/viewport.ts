@@ -47,8 +47,9 @@ export function boardGrid(density: BoardDensity, v: Viewport): BoardGrid {
   const pad = Math.min(40, Math.max(16, v.w * .03)), width = v.w - 2 * pad - v.scrollbar
   let cols = 1
   for (let n = density === 'wide' ? 1 : COLS_MAX; n > 1; n--) if (n * CARD_MIN + (n - 1) * GAP <= width) { cols = n; break }
-  // a wide board's card is 16:9 (src/site/app/grid.css): its height is what the live band sees
-  const card = density === 'wide' ? Math.min(width, (.62 * v.h - 32) * 16 / 9 + 32) * 9 / 16 : Math.min((width - (cols - 1) * GAP) / cols, Math.min(.62 * v.h, 520))
+  // a wide board's card is 16:9, and its phone form (under 600 px) 4:3 (src/components/Board.css): its height is what the live band sees
+  const wide = v.w < 600 ? 4 / 3 : 16 / 9
+  const card = density === 'wide' ? Math.min(width, (.62 * v.h - 32) * wide + 32) / wide : Math.min((width - (cols - 1) * GAP) / cols, Math.min(.62 * v.h, 520))
   const slot = card + v.rowExtra, pitch = slot + GAP
   return { cols, card, slot, pitch, rows: bandRows(v.h + 2 * LIVE_MARGIN, slot, pitch) }
 }

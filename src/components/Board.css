@@ -66,6 +66,20 @@
   container: card / inline-size
 }
 
+/* a board of one card (WORLD TREE) keeps it in the middle where the grid has two columns, at the size every card has:
+   from 496 px to three columns' 752 (COMPACT: from any width). Three columns and up centre it as an orphan (grid.css) */
+@container board-grid (496px <= width < 752px) {
+  :root:not([data-grid="ruled"]) .board-grid[data-density="standard"] > .dot-slot:only-child {
+    translate: calc(.5 * (100% + var(--spacing-cardGap)))
+  }
+}
+
+@container board-grid (width < 496px) {
+  :root[data-cards="s"]:not([data-grid="ruled"]) .board-grid[data-density="standard"] > .dot-slot:only-child {
+    translate: calc(.5 * (100% + var(--spacing-cardGap)))
+  }
+}
+
 /* Ruled cells (decision 10, html[data-grid="ruled"]): edge to edge, no gutter. Each cell draws its own dotted
    rules and, at each corner, the quarter of a 5×5 dot cross that falls inside it; cells overlap by the 1 px
    rule, so neighbours draw the same dots and a cross is whole only where four cells meet (a T on an outer
