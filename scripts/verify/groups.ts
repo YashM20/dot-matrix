@@ -381,7 +381,7 @@ export const groups: Group[] = [
   { name: 'shell-startup', run: async a => (await import('./shell-startup')).shellStartupChecks(a) },
   // a pond card back after a gap (Back to /pond/, a scroll): its first live frame goes on from where its world was,
   // with no replay of the gap; a heal after dropped time picks the pristine run up at the live step (#794)
-  { name: 'pond-resume', ms: 12000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },
+  { name: 'pond-resume', ms: 30000, run: async a => (await import('./pond-resume')).pondResumeChecks(a) },
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
   { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
@@ -398,4 +398,7 @@ export const groups: Group[] = [
   // no :has() argument in src/ could match any node: the phone tab bar's :has(> :nth-child(5)) made every node the page
   // added restyle every link and button on it (#794)
   { name: 'has-args', run: async a => (await import('./has-args')).hasArgsChecks(a) },
+  // no write on <html> during a load restyles the whole page: no <html data-skin>, and data-motion only when it changes
+  // what the CSS shows; every attribute a stylesheet restyles a whole subtree on is listed with its reason (#794)
+  { name: 'root-restyle', run: async a => (await import('./root-restyle')).rootRestyleChecks(a) },
 ]

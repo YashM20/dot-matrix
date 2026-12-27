@@ -130,15 +130,16 @@ export async function entryEvalChecks(assert: Assert) {
     assert('entry-eval: skins store reads no localStorage at import and resolves lazily on first read',
       skinReadsAtLoad === 0 && reads > 0 && skinVal === 'crt', `atLoad=${skinReadsAtLoad}, skin=${skinVal}`)
 
-    // motion.ts: no override stored -> zero synchronous dataset.motion mutation at import; timer sets 'full'
+    // motion.ts: no override stored -> zero synchronous dataset.motion mutation at import; the timer's check writes
+    // nothing either with no reduce asked (the CSS's media fallback already shows full motion, root-restyle.ts)
     delete dataset.motion
     timers.length = 0
     await import(`../../src/site/motion.ts?ee=${bust}`)
     const motionAtLoad = dataset.motion
     for (const fn of timers.splice(0)) fn()
     const motionAfterTimer = dataset.motion
-    assert('entry-eval: motion skips synchronous data-motion write when no override is stored and syncs on the next task',
-      motionAtLoad === undefined && motionAfterTimer === 'full', `atLoad=${String(motionAtLoad)}, after=${String(motionAfterTimer)}`)
+    assert('entry-eval: motion skips synchronous data-motion write when no override is stored and checks on the next task',
+      motionAtLoad === undefined && motionAfterTimer === undefined, `atLoad=${String(motionAtLoad)}, after=${String(motionAfterTimer)}`)
 
     // motion.ts with a saved override -> writes data-motion synchronously before first paint
     delete dataset.motion

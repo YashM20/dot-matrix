@@ -33,7 +33,7 @@ export const physicsInk: WidgetPreset = {
   credit: STABLE_FLUIDS,
   layers: ctx => {
     mainThread()
-    const s = worldAt(inkWorld, ctx.t, frameOf(ctx, 'ink', toTank), pureDraw(ctx)), tau = ((worldStep(inkWorld, ctx.t) % I_LEN) * I_DT), D = fluid.D
+    const s = worldAt(inkWorld, ctx.t, frameOf(ctx, 'ink', toTank), pureDraw(ctx), !ctx.reducedMotion), tau = ((worldStep(inkWorld, ctx.t) % I_LEN) * I_DT), D = fluid.D
     const field: Field = (u, v) => {
       const d = s[D + Math.round(v * (FH - 1)) * FW + Math.round(u * (FW - 1))]
       return d < .035 ? 0 : Math.min(1, .2 + Math.sqrt(d) * .85)
