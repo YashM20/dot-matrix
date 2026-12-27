@@ -1,10 +1,11 @@
 /**
  * The single-widget page (docs/SHARE-PLAN.md §4): `/widget/<slug>/`, `/widget/<uid>/`, `/<uid>` and the old
  * `?card=` all land here (src/site/routes.ts). Lazy: the catalog, the metadata and the export helpers load with
- * it, never in the first load; the page loads only its own board, and the export code on the first export (#214). On a desktop the page is an app that fits the screen (#183): a top bar (back to the
- * board, previous / next), the card on a stage that scales to fit, and a side panel with the name, the blurb, the
- * grouped actions (export, share and remix, MORE), the like button and the facts; the panel scrolls on its own.
- * Phones stack it. X-RAY shows only while its flag is on. A missing widget is noindex.
+ * it, never in the first load; the page loads only its own board, and the export code on the first export (#214). On a desktop the page is an app that fits the screen (#183): under
+ * the site's top bar (App), the card on a stage that scales to fit, and a side panel led by the card's own row
+ * (previous / next, then close at the far right) with the name, the blurb, the grouped actions (export, share and
+ * remix, MORE), the like button and the facts under it; the panel scrolls on its own. Phones stack it and pin the
+ * card's row at the top. X-RAY shows only while its flag is on. A missing widget is noindex.
  */
 import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { dot480 } from '../../engine/theme/tokens'
@@ -27,12 +28,13 @@ import { DotWidget } from '../DotWidget'
 import { settle } from '../../site/settle'
 import { LoadFailed } from '../LoadBoundary'
 import { Pill, PillBar, PillButton } from './PillBar'
-import { BackIcon, NextIcon, PrevIcon } from '../icons'
+import { CloseIcon, NextIcon, PrevIcon } from '../icons'
 import { readLikes } from '../likes/early'
 import { railPainted, railShowing } from './railHold'
 import { useHeldKeys } from './heldKeys'
 import { CardRail } from './CardRail'
 import { followFacts } from './followFacts'
+import { useEscapeClose } from './escapeClose'
 import './WidgetPage.css'
 
 export interface WidgetPageProps {
@@ -136,7 +138,7 @@ export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory 
 
   if (state.status === 'loading') return <section className="wp" aria-busy="true"><div className="wp-loading" /></section>
   if (state.status === 'missing' || state.status === 'failed') return <section className="wp wp--missing">
-    <PillBar label="Navigation" className="wp-top"><Pill><PillButton label="BOARDS" icon={<BackIcon />} title="Back to the boards" href="/" onClick={() => onBoard(boardIds[0])} /></Pill></PillBar>
+    <PillBar label="Navigation" className="wp-top"><Pill className="wp-close"><PillButton label="CLOSE" icon={<CloseIcon />} iconOnly title="Back to the boards" href="/" onClick={() => onBoard(boardIds[0])} /></Pill></PillBar>
     {state.status === 'failed'
       ? <div className="wp-missing"><LoadFailed what="This card" /></div>
       : <div className="wp-missing"><h1>No widget “{route.key}”</h1><p>It may have been renamed or removed. Every card is on one of the boards.</p></div>}
@@ -203,23 +205,17 @@ function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpe
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // opened in the app from ALL, a category (#724) or a board (#693): the back pill names that place and goes back to its
+  // opened in the app from ALL, a category (#724) or a board (#693): close names that place and goes back to its
   // history entry, so ALL keeps its filters and scroll and a category its scroll. Else it goes to the card's board
   const from = entryOrigin()?.from, fromAll = from === 'all', cat = from ? categoryById(from) : undefined, back = from && boardIds.includes(from) ? from : w.board
   const canPop = !!onBack && (fromAll || !!cat || back === from)
-  const backLabel = fromAll ? 'ALL' : cat ? cat.label : boardLabel(back), backHref = fromAll ? '/' : cat ? `/${cat.id}/` : `/${back}/`
+  const backHref = fromAll ? '/' : cat ? `/${cat.id}/` : `/${back}/`
   const backTitle = fromAll ? 'Back to all cards' : cat ? `Back to ${cat.label}` : `Back to the ${boardLabel(back)} board`
+  const close = () => (canPop ? onBack!() : onBoard(back, w.slug))
+  // Escape closes the page too, when nothing else on it takes the key (./escapeClose.ts)
+  useEscapeClose(close)
   // until the panel draws, the page is named by its card
   return <section className="wp" {...(railIn ? { 'aria-labelledby': 'wp-title' } : { 'aria-label': name })}>
-    <PillBar label="Navigation" className="wp-top">
-      <Pill><PillButton label={backLabel} icon={<BackIcon />} title={backTitle} href={backHref} onClick={() => (canPop ? onBack!() : onBoard(back, w.slug))} /></Pill>
-      {/* a one-card board has no other card to step to (#540): its page links the next board instead (CardLinks) */}
-      {items.length > 1 && <Pill className="wp-step">
-        <PillButton label="PREV" icon={<PrevIcon />} iconOnly kbd="←" title={`Previous card: ${widgetTitle(prev.name)}`} href={widgetPath(prev.id)} onClick={() => onOpen(prev.id)} />
-        <span className="wp-count" aria-label={`card ${i + 1} of ${items.length}`}>{i + 1}/{items.length}</span>
-        <PillButton label="NEXT" icon={<NextIcon />} iconOnly kbd="→" title={`Next card: ${widgetTitle(next.name)}`} href={widgetPath(next.id)} onClick={() => onOpen(next.id)} />
-      </Pill>}
-    </PillBar>
     <div className="wp-main">
       {/* the stage is a size container: the card takes the most it can of it at its own aspect (#183) */}
       <div className="wp-stagebox"><figure className="wp-stage" ref={stage} style={{ '--wp-max': `${preset.grid.cols * pitch + 32}px`, '--wp-ar': preset.grid.cols / preset.grid.rows } as CSSProperties}>
@@ -227,11 +223,24 @@ function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpe
         {/* the figure legend (docs/LAYOUT-THEME-PLAN.md §1c #14) */}
         <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px · <span className="wp-renderer">{sampled(meta) ? meta.renderer.toUpperCase() : '…'}</span></figcaption>
       </figure></div>
-      {/* the panel's column, held empty and busy until it draws (the grid keeps the card's place and size) */}
-      {railIn
-        ? <CardRail w={w} preset={preset} items={items} index={i} name={name} meta={meta} cardData={cardData} onTyped={setTyped} stage={stage} factsRef={factsRef}
-          xrayOn={xrayOn} xray={xray} late={late} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
-        : <div className="wp-rail-wait" aria-busy="true" />}
+      {/* the panel's column: the card's own row level with the card's top, then the panel, held empty and busy until
+          it draws (the grid keeps the card's place and size). A phone pins the row at the top of the screen */}
+      <div className="wp-side">
+        <PillBar label="Navigation" className="wp-top">
+          {/* a one-card board has no other card to step to (#540): its page links the next board instead (CardLinks) */}
+          {items.length > 1 && <Pill className="wp-step">
+            <PillButton label="PREV" icon={<PrevIcon />} iconOnly kbd="←" title={`Previous card: ${widgetTitle(prev.name)}`} href={widgetPath(prev.id)} onClick={() => onOpen(prev.id)} />
+            <span className="wp-count" aria-label={`card ${i + 1} of ${items.length}`}>{i + 1}/{items.length}</span>
+            <PillButton label="NEXT" icon={<NextIcon />} iconOnly kbd="→" title={`Next card: ${widgetTitle(next.name)}`} href={widgetPath(next.id)} onClick={() => onOpen(next.id)} />
+          </Pill>}
+          {/* close: a real link to the place it goes back to (crawlable, and a modifier click opens it in a new tab) */}
+          <Pill className="wp-close"><PillButton label="CLOSE" icon={<CloseIcon />} iconOnly kbd="Esc" title={backTitle} href={backHref} onClick={close} /></Pill>
+        </PillBar>
+        {railIn
+          ? <CardRail w={w} preset={preset} items={items} index={i} name={name} meta={meta} cardData={cardData} onTyped={setTyped} stage={stage} factsRef={factsRef}
+            xrayOn={xrayOn} xray={xray} late={late} onOpen={onOpen} onBoard={onBoard} onHome={onHome} onCategory={onCategory} />
+          : <div className="wp-rail-wait" aria-busy="true" />}
+      </div>
     </div>
   </section>
 }

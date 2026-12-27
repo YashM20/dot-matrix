@@ -25,65 +25,62 @@ export interface BoardContents {
   sources?: readonly Source[]
 }
 /**
- * How a board's cards fill the screen (docs/LAYOUT-THEME-PLAN.md §3, DESIGN.md › Board grid): the site grid is
- * `repeat(auto-fill, minmax(--card-min, 1fr))` with `--card-min` per density, capped by the visitor's CARD SIZE
- * (`src/site/cards.ts`: 3 a row by default, a dense board 4). `hero`: few cards that want size
- * (showpieces, cameras, lock screens); `pair`: two showpieces, two wide cards a row at every CARD SIZE;
- * `standard`: the default; `dense`: many small tiles (dashboards); `wide`: one 16:9 card a row, as wide as the
- * frame allows under the height cap (film frames).
- * A board without one is `standard`.
+ * Every board shows its cards at the same size: how many fit a row is the visitor's CARD SIZE (`src/site/cards.ts`: up to
+ * 3 a row by default) and the screen's width, never the board (DESIGN.md › Board grid, the owner's rule). The one
+ * exception is a board of wide cards: `wide` puts one 16:9 card on a row, as wide as the frame allows under the height
+ * cap (film frames). A board without one is `standard`.
  */
-export type BoardDensity = 'hero' | 'pair' | 'standard' | 'dense' | 'wide'
+export type BoardDensity = 'standard' | 'wide'
 /** `columns` is the reference sheet's column count (snapshots, the entry stagger); the site grid uses `density`. */
 export interface BoardMeta { id: string; title: string; columns: number; density?: BoardDensity }
 export interface BoardDef extends BoardMeta, BoardContents {}
 
 /** Every reference board in public/images, in the order they appear there. */
 export const boardManifest = [
-  { id: 'henry', title: 'MICRO UI', columns: 3, density: 'standard', load: () => import('./boards/henry').then(m => ({ items: m.henryBoard })) },
-  { id: 'deerflow12', title: 'DEERFLOW AIoT DASHBOARD: 12', columns: 3, density: 'dense', load: () => import('./boards/deerflow12').then(m => ({ items: m.deerflow12Board })) },
-  { id: 'mosaic', title: 'DEERFLOW MOSAIC: AIoT COMMAND CENTER', columns: 3, density: 'standard', load: () => import('./boards/mosaic').then(m => ({ items: m.mosaicBoard })) },
-  { id: 'henry3', title: 'HENRY LI: 14A / 247W', columns: 3, density: 'standard', load: () => import('./boards/henry3').then(m => ({ items: m.henry3Board })) },
-  { id: 'metro', title: 'METRO / OXYGEN / QUIET', columns: 3, density: 'standard', load: () => import('./boards/metro').then(m => ({ items: m.metroBoard })) },
-  { id: 'ride', title: 'RIDE / HENRY / SYSTEM', columns: 3, density: 'standard', load: () => import('./boards/ride').then(m => ({ items: m.rideBoard })) },
-  { id: 'audio', title: 'AUDIO / MIDI / INTERPRETER', columns: 3, density: 'dense', load: () => import('./boards/audio').then(m => ({ items: m.audioBoard })) },
-  { id: 'departures', title: 'DEPARTURES: LIVE TRANSIT BOARD', columns: 3, density: 'dense', load: () => import('./boards/departures').then(m => ({ items: m.departuresBoard })) },
-  { id: 'instrument', title: 'INSTRUMENT DEVICE', columns: 3, density: 'standard', load: () => import('./boards/instrument').then(m => ({ items: m.instrumentBoard, shared: m.instrumentShared })) },
-  { id: 'ir', title: 'FIELD IR: DOT PROGRAMS', columns: 2, density: 'pair', load: () => import('./boards/ir').then(m => ({ items: m.irBoard })) },
-  { id: 'cinema', title: 'CINEMA: THE AFTERLIGHT CYCLE', columns: 3, density: 'standard', load: () => import('./boards/cinema').then(m => ({ items: m.cinemaBoard })) },
-  { id: 'light', title: 'LIGHT: RASTER LIGHT STACK', columns: 3, density: 'standard', load: () => import('./boards/light').then(m => ({ items: m.lightBoard })) },
-  { id: 'levels', title: 'LEVELS: HIVE, CREST AND LOCK-ON', columns: 3, density: 'standard', load: () => import('./boards/levels').then(m => ({ items: m.levelsBoard })) },
-  { id: 'heartbeat', title: 'HEARTBEAT: AGENT PRESENCE', columns: 3, density: 'standard', load: () => import('./boards/heartbeat').then(m => ({ items: m.heartbeatBoard })) },
-  { id: 'sim', title: 'SIM: LIVING FIELDS', columns: 3, density: 'hero', load: () => import('./boards/sim').then(m => ({ items: m.simBoard })) },
-  { id: 'lock', title: 'LOCK: LOCK SCREEN EXPERIENCES', columns: 2, density: 'hero', load: () => import('./boards/glyph').then(m => ({ items: m.lockBoard })) },
-  { id: 'live', title: 'LIVE: WEATHER, NOW PLAYING, CONTRIBUTIONS, AURORA', columns: 3, density: 'hero', load: () => import('./boards/live').then(m => ({ items: m.liveBoard, sources: m.liveSources })) },
-  { id: 'mirror', title: 'MIRROR: LIVE HALFTONE', columns: 3, density: 'hero', load: () => import('./boards/mirror').then(m => ({ items: m.mirrorBoard })) },
-  { id: 'gpu', title: 'GPU: HALF A MILLION DOTS', columns: 2, density: 'pair', load: () => import('./boards/gpu').then(m => ({ items: m.gpuBoard })) },
-  { id: 'surfaces', title: 'SURFACES: ONE FIELD, THREE SURFACES', columns: 3, density: 'standard', load: () => import('./boards/surfaces').then(m => ({ items: m.surfacesBoard, sources: m.surfacesSources })) },
-  { id: 'components', title: 'PRIMITIVE COMPONENTS', columns: 5, density: 'standard', load: () => import('./boards/components').then(m => ({ items: m.componentsBoard })) },
-  { id: 'type', title: 'TYPE: VARIABLE DOT TYPE', columns: 3, density: 'standard', load: () => import('./boards/type').then(m => ({ items: m.typeBoard })) },
-  { id: 'physics', title: 'PHYSICS: DOTS YOU CAN TOUCH', columns: 4, density: 'dense', load: () => import('./boards/physics').then(m => ({ items: m.physicsBoard, sources: m.physicsSources })) },
-  { id: 'scope', title: 'SCOPE: THE INSTRUMENT, SEEN', columns: 3, density: 'hero', load: () => import('./boards/scope').then(m => ({ items: m.scopeBoard, shared: m.scopeShared })) },
-  { id: 'heal', title: 'HEAL: THE MIRROR THAT HEALS', columns: 2, density: 'pair', load: () => import('./boards/heal').then(m => ({ items: m.healBoard })) },
-  { id: 'algorithms', title: 'ALGORITHMS: STIPPLE, ATTRACT, COLLAPSE, AGGREGATE', columns: 2, density: 'hero', load: () => import('./boards/algorithms').then(m => ({ items: m.algorithmsBoard })) },
-  { id: 'pond', title: 'POND: LIVING SCENES IN GLYPH TILES', columns: 3, density: 'standard', load: () => import('./boards/pond/index').then(m => ({ items: m.pondBoard, sources: m.pondSources })) },
-  { id: 'workshop', title: 'WORKSHOP: FROST, ICE, KINTSUGI, PAPER FOLD', columns: 4, density: 'dense', load: () => import('./boards/workshop').then(m => ({ items: m.workshopBoard, sources: m.workshopSources })) },
-  { id: 'squares', title: 'SQUARES: SPACED AND JOINED', columns: 3, density: 'hero', load: () => import('./boards/squares').then(m => ({ items: m.squaresBoard })) },
-  { id: 'fractals', title: 'FRACTALS: ESCAPE, TRAP, DENSITY', columns: 3, density: 'standard', load: () => import('./boards/fractals').then(m => ({ items: m.fractalsBoard })) },
-  { id: 'oldschool', title: 'OLDSCHOOL: TUNNELS, CLOUDS AND FEEDBACK', columns: 3, density: 'standard', load: () => import('./boards/oldschool').then(m => ({ items: m.oldschoolBoard })) },
-  { id: 'scenes', title: 'SCENES: 3D DISTANCE FIELDS IN DOTS', columns: 2, density: 'standard', load: () => import('./boards/scenes').then(m => ({ items: m.scenesBoard })) },
-  { id: 'dash', title: 'CAR: DASH AND EV INSTRUMENTS', columns: 3, density: 'standard', load: () => import('./boards/dash').then(m => ({ items: m.dashBoard, shared: m.dashShared })) },
-  { id: 'kinetic', title: 'KINETIC: ONE WORD, EIGHT WAYS TO MOVE IT', columns: 3, density: 'standard', load: () => import('./boards/kinetic').then(m => ({ items: m.kineticBoard, shared: m.kineticShared })) },
-  { id: 'faces', title: 'FACES: DOTS THAT LOOK BACK', columns: 2, density: 'standard', load: () => import('./boards/faces').then(m => ({ items: m.facesBoard })) },
-  { id: 'charts', title: 'CHARTS: A DOT CHARTS KIT', columns: 3, density: 'standard', load: () => import('./boards/charts').then(m => ({ items: m.chartsBoard })) },
-  { id: 'motion', title: 'MOTION: LOADERS, PROGRESS, TOASTS AND REPLIES', columns: 3, density: 'standard', load: () => import('./boards/motion').then(m => ({ items: m.motionBoard })) },
-  { id: 'watch', title: 'WATCH: EIGHT SMARTWATCH FACES', columns: 3, density: 'standard', load: () => import('./boards/watch').then(m => ({ items: m.watchBoard })) },
-  { id: 'world', title: 'WORLD: ISS, EARTHQUAKES, DAY AND NIGHT', columns: 3, density: 'hero', load: () => import('./boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources })) },
-  { id: 'tree', title: 'WORLD TREE: TIMELINES THAT BRANCH', columns: 2, density: 'hero', load: () => import('./boards/tree').then(m => ({ items: m.treeBoard })) },
+  { id: 'henry', title: 'MICRO UI', columns: 3, load: () => import('./boards/henry').then(m => ({ items: m.henryBoard })) },
+  { id: 'deerflow12', title: 'DEERFLOW AIoT DASHBOARD: 12', columns: 3, load: () => import('./boards/deerflow12').then(m => ({ items: m.deerflow12Board })) },
+  { id: 'mosaic', title: 'DEERFLOW MOSAIC: AIoT COMMAND CENTER', columns: 3, load: () => import('./boards/mosaic').then(m => ({ items: m.mosaicBoard })) },
+  { id: 'henry3', title: 'HENRY LI: 14A / 247W', columns: 3, load: () => import('./boards/henry3').then(m => ({ items: m.henry3Board })) },
+  { id: 'metro', title: 'METRO / OXYGEN / QUIET', columns: 3, load: () => import('./boards/metro').then(m => ({ items: m.metroBoard })) },
+  { id: 'ride', title: 'RIDE / HENRY / SYSTEM', columns: 3, load: () => import('./boards/ride').then(m => ({ items: m.rideBoard })) },
+  { id: 'audio', title: 'AUDIO / MIDI / INTERPRETER', columns: 3, load: () => import('./boards/audio').then(m => ({ items: m.audioBoard })) },
+  { id: 'departures', title: 'DEPARTURES: LIVE TRANSIT BOARD', columns: 3, load: () => import('./boards/departures').then(m => ({ items: m.departuresBoard })) },
+  { id: 'instrument', title: 'INSTRUMENT DEVICE', columns: 3, load: () => import('./boards/instrument').then(m => ({ items: m.instrumentBoard, shared: m.instrumentShared })) },
+  { id: 'ir', title: 'FIELD IR: DOT PROGRAMS', columns: 2, load: () => import('./boards/ir').then(m => ({ items: m.irBoard })) },
+  { id: 'cinema', title: 'CINEMA: THE AFTERLIGHT CYCLE', columns: 3, load: () => import('./boards/cinema').then(m => ({ items: m.cinemaBoard })) },
+  { id: 'light', title: 'LIGHT: RASTER LIGHT STACK', columns: 3, load: () => import('./boards/light').then(m => ({ items: m.lightBoard })) },
+  { id: 'levels', title: 'LEVELS: HIVE, CREST AND LOCK-ON', columns: 3, load: () => import('./boards/levels').then(m => ({ items: m.levelsBoard })) },
+  { id: 'heartbeat', title: 'HEARTBEAT: AGENT PRESENCE', columns: 3, load: () => import('./boards/heartbeat').then(m => ({ items: m.heartbeatBoard })) },
+  { id: 'sim', title: 'SIM: LIVING FIELDS', columns: 3, load: () => import('./boards/sim').then(m => ({ items: m.simBoard })) },
+  { id: 'lock', title: 'LOCK: LOCK SCREEN EXPERIENCES', columns: 2, load: () => import('./boards/glyph').then(m => ({ items: m.lockBoard })) },
+  { id: 'live', title: 'LIVE: WEATHER, NOW PLAYING, CONTRIBUTIONS, AURORA', columns: 3, load: () => import('./boards/live').then(m => ({ items: m.liveBoard, sources: m.liveSources })) },
+  { id: 'mirror', title: 'MIRROR: LIVE HALFTONE', columns: 3, load: () => import('./boards/mirror').then(m => ({ items: m.mirrorBoard })) },
+  { id: 'gpu', title: 'GPU: HALF A MILLION DOTS', columns: 2, load: () => import('./boards/gpu').then(m => ({ items: m.gpuBoard })) },
+  { id: 'surfaces', title: 'SURFACES: ONE FIELD, THREE SURFACES', columns: 3, load: () => import('./boards/surfaces').then(m => ({ items: m.surfacesBoard, sources: m.surfacesSources })) },
+  { id: 'components', title: 'PRIMITIVE COMPONENTS', columns: 5, load: () => import('./boards/components').then(m => ({ items: m.componentsBoard })) },
+  { id: 'type', title: 'TYPE: VARIABLE DOT TYPE', columns: 3, load: () => import('./boards/type').then(m => ({ items: m.typeBoard })) },
+  { id: 'physics', title: 'PHYSICS: DOTS YOU CAN TOUCH', columns: 4, load: () => import('./boards/physics').then(m => ({ items: m.physicsBoard, sources: m.physicsSources })) },
+  { id: 'scope', title: 'SCOPE: THE INSTRUMENT, SEEN', columns: 3, load: () => import('./boards/scope').then(m => ({ items: m.scopeBoard, shared: m.scopeShared })) },
+  { id: 'heal', title: 'HEAL: THE MIRROR THAT HEALS', columns: 2, load: () => import('./boards/heal').then(m => ({ items: m.healBoard })) },
+  { id: 'algorithms', title: 'ALGORITHMS: STIPPLE, ATTRACT, COLLAPSE, AGGREGATE', columns: 2, load: () => import('./boards/algorithms').then(m => ({ items: m.algorithmsBoard })) },
+  { id: 'pond', title: 'POND: LIVING SCENES IN GLYPH TILES', columns: 3, load: () => import('./boards/pond/index').then(m => ({ items: m.pondBoard, sources: m.pondSources })) },
+  { id: 'workshop', title: 'WORKSHOP: FROST, ICE, KINTSUGI, PAPER FOLD', columns: 4, load: () => import('./boards/workshop').then(m => ({ items: m.workshopBoard, sources: m.workshopSources })) },
+  { id: 'squares', title: 'SQUARES: SPACED AND JOINED', columns: 3, load: () => import('./boards/squares').then(m => ({ items: m.squaresBoard })) },
+  { id: 'fractals', title: 'FRACTALS: ESCAPE, TRAP, DENSITY', columns: 3, load: () => import('./boards/fractals').then(m => ({ items: m.fractalsBoard })) },
+  { id: 'oldschool', title: 'OLDSCHOOL: TUNNELS, CLOUDS AND FEEDBACK', columns: 3, load: () => import('./boards/oldschool').then(m => ({ items: m.oldschoolBoard })) },
+  { id: 'scenes', title: 'SCENES: 3D DISTANCE FIELDS IN DOTS', columns: 2, load: () => import('./boards/scenes').then(m => ({ items: m.scenesBoard })) },
+  { id: 'dash', title: 'CAR: DASH AND EV INSTRUMENTS', columns: 3, load: () => import('./boards/dash').then(m => ({ items: m.dashBoard, shared: m.dashShared })) },
+  { id: 'kinetic', title: 'KINETIC: ONE WORD, EIGHT WAYS TO MOVE IT', columns: 3, load: () => import('./boards/kinetic').then(m => ({ items: m.kineticBoard, shared: m.kineticShared })) },
+  { id: 'faces', title: 'FACES: DOTS THAT LOOK BACK', columns: 2, load: () => import('./boards/faces').then(m => ({ items: m.facesBoard })) },
+  { id: 'charts', title: 'CHARTS: A DOT CHARTS KIT', columns: 3, load: () => import('./boards/charts').then(m => ({ items: m.chartsBoard })) },
+  { id: 'motion', title: 'MOTION: LOADERS, PROGRESS, TOASTS AND REPLIES', columns: 3, load: () => import('./boards/motion').then(m => ({ items: m.motionBoard })) },
+  { id: 'watch', title: 'WATCH: EIGHT SMARTWATCH FACES', columns: 3, load: () => import('./boards/watch').then(m => ({ items: m.watchBoard })) },
+  { id: 'world', title: 'WORLD: ISS, EARTHQUAKES, DAY AND NIGHT', columns: 3, load: () => import('./boards/world').then(m => ({ items: m.worldBoard, sources: m.worldSources })) },
+  { id: 'tree', title: 'WORLD TREE: TIMELINES THAT BRANCH', columns: 2, load: () => import('./boards/tree').then(m => ({ items: m.treeBoard })) },
   { id: 'frames', title: 'FRAMES: BACKGROUND SHOTS IN DOTS', columns: 1, density: 'wide', load: () => import('./boards/frames').then(m => ({ items: m.framesBoard })) },
-  { id: 'arcade', title: 'ARCADE: FOUR SMALL GAMES IN DOTS', columns: 3, density: 'standard', load: () => import('./boards/arcade').then(m => ({ items: m.arcadeBoard })) },
-  { id: 'optics', title: 'OPTICS: A FILM CAMERA AND ITS DARKROOM', columns: 2, density: 'hero', load: () => import('./boards/optics').then(m => ({ items: m.opticsBoard })) },
-  { id: 'desk', title: 'DESK: DOT-MATRIX OFFICE', columns: 2, density: 'hero', load: () => import('./boards/desk').then(m => ({ items: m.deskBoard })) },
+  { id: 'arcade', title: 'ARCADE: FOUR SMALL GAMES IN DOTS', columns: 3, load: () => import('./boards/arcade').then(m => ({ items: m.arcadeBoard })) },
+  { id: 'optics', title: 'OPTICS: A FILM CAMERA AND ITS DARKROOM', columns: 2, load: () => import('./boards/optics').then(m => ({ items: m.opticsBoard })) },
+  { id: 'desk', title: 'DESK: DOT-MATRIX OFFICE', columns: 2, load: () => import('./boards/desk').then(m => ({ items: m.deskBoard })) },
 ] as const satisfies readonly (BoardMeta & { load: () => Promise<BoardContents> })[]
 
 export type BoardId = typeof boardManifest[number]['id']

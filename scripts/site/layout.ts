@@ -1,25 +1,22 @@
 /**
  * Layout probe (docs/LAYOUT-THEME-PLAN.md §6, phases T2 and T3; docs/POLISH-PLAN.md §2 P0) in headless Chrome over CDP
  * (scripts/lib/cdp.ts), at 1920 / 1440 / 1280 / 1024 / 768 / 390 / 320 px (390 and 320: phone emulation, touch).
- * Pages: the home board, a standard board (components), a hero board (lock), a dense board (deerflow12), a pair board
- * (heal), ABOUT, MAKE,
- * a widget page, the essay, privacy and terms. Checks, each with an id (`<check>:<page>@<width>`):
+ * Pages: the home board, boards of 20, 12, 4, 2 and 1 cards (components, deerflow12, lock, heal, tree), ABOUT, MAKE, a widget page, the essay, privacy and terms. Checks, each with an id (`<check>:<page>@<width>`):
  *  - `edge`: one left edge (±1 px): the top bar, intro, picker, board title, grid, footer (and ABOUT's bands, the
- *    widget page's top row and card, the editor's first tool) all start on the frame's content edge;
+ *    widget page's card, the editor's first tool) all start on the frame's content edge; `close-edge` (the widget page):
+ *    its close button ends on the frame's right content edge, where the top bar's end does;
  *  - `overflow`: no horizontal overflow (scrollWidth ≤ viewport); `overflow-sb`: the same in a second Chrome that
  *    shows real scrollbars (1920 to 768), where a `100vw` width overflows by the scrollbar's width;
  *  - `fold`: cards above the fold: at least one whole card on the home board at every width (T2); at 1440, ≥ 3 on
- *    standard boards, ≥ 4 on dense ones, ≥ 2 on hero and pair ones (one full row at LARGE; density from the grid's
- *    data-density);
+ *    every board (one full row at LARGE; all of them on a board of fewer), 1 on a board of wide cards;
  *  - `square`, `tall`: every card square (±1 px) and ≤ 62svh tall;
- *  - `cols`, `cols-grow`: columns at the default CARD SIZE (LARGE): home and components 3 / 3 / 3 / 3 / 2 / 1 / 1
- *    from 1920 to 320, deerflow12 (dense) 4 / 4 / 4 / 4 / 3 / 1 / 1, lock (hero) 3 / 3 / 3 / 2 / 2 / 1 / 1, heal (pair)
- *    2 / 2 / 2 / 2 / 2 / 1 / 1, and no board gains a column as the width shrinks;
- *  - `size-*`: CARD SIZE: html[data-cards] l / m / s on components, deerflow12, lock and heal at 1440, 1280 and 390 gives
- *    the columns of `SIZE_COLS` (MEDIUM 4, COMPACT 5 at 1440 on a standard board; COMPACT 2 on a phone), with the
+ *  - `cols`, `cols-grow`: columns at the default CARD SIZE (LARGE): 3 / 3 / 3 / 3 / 2 / 1 / 1 from 1920 to 320 on every
+ *    board, whatever it holds, and no board gains a column as the width shrinks;
+ *  - `size-*`: CARD SIZE: html[data-cards] l / m / s on components, deerflow12, lock, heal and tree at 1440, 1280 and 390 gives
+ *    the columns of `SIZE_COLS`, the same on all five (MEDIUM 4, COMPACT 5 at 1440; COMPACT 2 on a phone), with the
  *    cards square, unstretched and the last row placed right;
  *  - `stretch`, `orphan` (T3): the last row's cards are as wide as the first row's (never stretched); with separated
- *    cards a last row less than half full is centred (±2 px), a fuller one starts on the first column; ruled cells
+ *    cards a last row less than half full, and a board's only card, is centred (±2 px), a fuller one starts on the first column; ruled cells
  *    stay on the columns;
  *  - `phone-head`, `strip-overlap` (T3, phones): the intro and the picker together ≤ 120 px tall; no two buttons of
  *    the group strip overlap, at either end of its scroll (the old sticky ALL pill covered the first group);
@@ -28,7 +25,7 @@
  *    meets its bottom (#39), so the gap above it may be wider than --gap-section;
  *  - `type` (T6): under 10% of the chrome characters (outside cards; hidden, screen-reader-only and aria-hidden text
  *    skipped) set under 12 px;
- *  - `sticky` (1440 and 768; home, ABOUT, the essay, privacy; the widget page has its own toolbar, #362): after
+ *  - `sticky` (1440 and 768; home, ABOUT, the essay, privacy; the widget page fits the screen there and doesn't scroll): after
  *    scrolling to the middle or the bottom and then up 160 px with the wheel, the header's top is in [0, 1]
  *    (scripts/lib/site-probe.ts);
  *  - `targets` (desktop widths, a fine pointer; #44): every visible header link and button, tool dock button, group
@@ -65,35 +62,26 @@ const gridStyle = opt('--grid')
 const onlyPages = opt('--pages')?.split(','), onlyWidths = opt('--widths')?.split(',').map(Number)
 const ALL_WIDTHS: [number, number, boolean][] = [[1920, 1080, false], [1440, 900, false], [1280, 800, false], [1024, 768, false], [768, 1024, false], [390, 844, true], [320, 568, true]]
 const WIDTHS = ALL_WIDTHS.filter(([w]) => !onlyWidths || onlyWidths.includes(w))
-/**
- * Columns per width at the default CARD SIZE, LARGE (no data-cards): a standard board 3 → 2 → 1, a dense one
- * 4 → 3 → 1, a hero one 3 → 2 → 1 (its card-min, not the cap), a pair one 2 → 1. The home board is standard.
- */
-const COLS: Record<string, Record<number, number>> = {
-  home: { 1920: 3, 1440: 3, 1280: 3, 1024: 3, 768: 2, 390: 1, 320: 1 },
-  components: { 1920: 3, 1440: 3, 1280: 3, 1024: 3, 768: 2, 390: 1, 320: 1 },
-  deerflow12: { 1920: 4, 1440: 4, 1280: 4, 1024: 4, 768: 3, 390: 1, 320: 1 },
-  lock: { 1920: 3, 1440: 3, 1280: 3, 1024: 2, 768: 2, 390: 1, 320: 1 },
-  heal: { 1920: 2, 1440: 2, 1280: 2, 1024: 2, 768: 2, 390: 1, 320: 1 },
-}
-/**
- * CARD SIZE (html[data-cards]): columns per size, width and board. MEDIUM caps at 4 (dense 5), COMPACT is T3's
- * uncapped auto-fill (5 → 4 → 3 → 2) with 2 on a phone. Hero boards fit 3 at most and pair boards stop at 2, so only
- * the phone changes.
- */
+/** Columns per width at the default CARD SIZE, LARGE (no data-cards): the same on every board (DESIGN.md › Board grid). */
+const LARGE_COLS: Record<number, number> = { 1920: 3, 1440: 3, 1280: 3, 1024: 3, 768: 2, 390: 1, 320: 1 }
+/** Boards of 9, 20, 12, 4, 2 and 1 cards: what a board holds must not change its columns. */
+const COLS: Record<string, Record<number, number>> = { home: LARGE_COLS, components: LARGE_COLS, deerflow12: LARGE_COLS, lock: LARGE_COLS, heal: LARGE_COLS, tree: LARGE_COLS }
+/** CARD SIZE (html[data-cards]): columns per size and width, on every board. MEDIUM caps at 4; COMPACT has no cap, and 2 on a phone. */
+const every = (n: number): Record<string, number> => ({ components: n, deerflow12: n, lock: n, heal: n, tree: n })
 const SIZE_COLS: Record<'l' | 'm' | 's', Record<number, Record<string, number>>> = {
-  l: { 1440: { components: 3, deerflow12: 4, lock: 3, heal: 2 }, 1280: { components: 3, deerflow12: 4 }, 390: { components: 1, deerflow12: 1, lock: 1, heal: 1 } },
-  m: { 1440: { components: 4, deerflow12: 5, lock: 3, heal: 2 }, 1280: { components: 4, deerflow12: 5 }, 390: { components: 1, deerflow12: 1, lock: 1, heal: 1 } },
-  s: { 1440: { components: 5, deerflow12: 6, lock: 3, heal: 2 }, 1280: { components: 4, deerflow12: 5 }, 390: { components: 2, deerflow12: 2, lock: 2, heal: 2 } },
+  l: { 1440: every(3), 1280: every(3), 390: every(1) },
+  m: { 1440: every(4), 1280: every(4), 390: every(1) },
+  s: { 1440: every(5), 1280: every(4), 390: every(2) },
 }
-/** Whole cards above the fold at 1440, per density: LARGE gives each card ~440 px, so one full row (T3 wanted 6 at 240 px). */
-const FOLD_1440: Record<string, number> = { hero: 2, pair: 2, standard: 3, dense: 4, wide: 1 }
+/** Whole cards above the fold at 1440: LARGE gives each card ~440 px, so one full row (T3 wanted 6 at 240 px). */
+const FOLD_1440: Record<string, number> = { standard: 3, wide: 1 }
 const ALL_PAGES = [
   { name: 'home', path: '', kind: 'board', hero: true },
   { name: 'components', path: 'components/', kind: 'board' },
   { name: 'lock', path: 'lock/', kind: 'board' },
   { name: 'deerflow12', path: 'deerflow12/', kind: 'board' },
   { name: 'heal', path: 'heal/', kind: 'board' },
+  { name: 'tree', path: 'tree/', kind: 'board' },
   // a category page (#724): the board's blocks, then each board's heading and line above its cards
   { name: 'category', path: 'ui-kit/', kind: 'category' },
   { name: 'about', path: 'about/', kind: 'about' },
@@ -104,7 +92,7 @@ const ALL_PAGES = [
   { name: 'terms', path: 'terms', kind: 'legal' },
 ] as const
 const PAGES = ALL_PAGES.filter(p => !onlyPages || onlyPages.includes(p.name))
-/** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has no header: its own toolbar (#362). */
+/** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has the same header, but it doesn't scroll at these sizes. */
 const STICKY_PAGES = ['home', 'about', 'essay', 'privacy'], STICKY_WIDTHS = [1440, 768]
 /** `targets`: the chrome a mouse aims at (#44). Inline text links are exempt (WCAG 2.5.8), so only these. */
 const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-group-tabs a, .board-tabs a, .intro-line button'
@@ -144,14 +132,14 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const edges = ['board', 'category'].includes(${JSON.stringify(kind)}) ? { topbar: q('.topbar .brand'), intro: q('.intro-line'), picker: firstBtn, title: q('.board-title'), section: q('.category-head'), grid: G0, footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'about' ? { topbar: q('.topbar .brand'), about: q('.about-lede'), keys: q('.about-cols'), log: q('.log-view'), footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'make' ? { topbar: q('.topbar .brand'), tools: q('.ed-top > :first-child') }
-    : ${JSON.stringify(kind)} === 'widget' ? { top: q('.wp-top > .pill'), card: q('.wp-stagebox'), footer: q('.bottom-row') } : {}
+    : ${JSON.stringify(kind)} === 'widget' ? { topbar: q('.topbar .brand'), card: q('.wp-stagebox'), footer: q('.bottom-row') } : {}
   const left = {}
   for (const [k, el] of Object.entries(edges)) if (el) left[k] = Math.round(R(el).left * 10) / 10
   // vertical rhythm: each block's top against the lowest bottom above it
   const blocks = ['board', 'category'].includes(${JSON.stringify(kind)})
     ? [['topbar', q('.topbar')], ['hero', q('.home-hero')], ['intro', q('.intro-line')], ['picker', q('.board-picker')], ['header', q('.board-title'), q('.board-blurb')], ['tools', q('.browse-tools')], ['section', q('.category-head'), q('.category-blurb')], ['grid', G0, GL], ['more', q('.browse-more')], ['board intro', q('.board-intro')], ['next', q('.next-board')], ['footer', q('.bottom')]]
     : ${JSON.stringify(kind)} === 'about' ? [['topbar', q('.topbar')], ['about', q('.about-intro')], ['log', q('.log-view')], ['footer', q('.bottom')]]
-    : ${JSON.stringify(kind)} === 'widget' ? [['top', q('.wp-top')], ['main', q('.wp-main')], ['footer', q('.bottom')]] : []
+    : ${JSON.stringify(kind)} === 'widget' ? [['topbar', q('.topbar')], ['main', q('.wp-main')], ['footer', q('.bottom')]] : []
   // a block is one element, or [top element, bottom element] (the board header: title, then blurb)
   const placed = blocks.filter(([, el]) => el && getComputedStyle(el).position !== 'fixed').map(([n, el, end]) => ({ n, top: R(el).top + y0, bottom: R(end || el).bottom + y0, float: getComputedStyle(el).float !== 'none' })).sort((a, b) => a.top - b.top)
   const gaps = []
@@ -174,14 +162,16 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const firstW = rects[0]?.w ?? 0, last = rects.filter(r => Math.round(r.y) === rows[rows.length - 1])
   const orphanStretched = rows.length > 1 && last.some(r => r.w > firstW + 1)
   const square = rects.reduce((m, r) => Math.max(m, Math.abs(r.w - r.h)), 0)
-  // T3: columns (cards in the first row), and where a partial last row sits
+  // T3: columns (the grid's tracks, empty ones too, as a board of two cards leaves some; the cards in the first row when they
+  // don't fill them), and where a partial last row sits
   const grid = G0, G = grid ? R(grid) : null
-  const cols = rects.filter(r => Math.round(r.y) === rows[0]).length
+  const inRow = rects.filter(r => Math.round(r.y) === rows[0]).length, tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0
+  const cols = inRow && inRow === Math.min(tracks, rects.length) ? tracks : inRow
   const ruled = document.documentElement.dataset.grid === 'ruled'
   let orphan = 'full'
-  if (G && rows.length > 1 && last.length < cols) {
+  if (G && last.length < cols && (rows.length > 1 || rects.length === 1)) {
     const l = Math.min(...last.map(r => r.x)) - G.left, rt = G.right - Math.max(...last.map(r => r.x + r.w))
-    const centre = !ruled && last.length < cols / 2
+    const centre = !ruled && (last.length < cols / 2 || rects.length === 1)
     const ok = centre ? Math.abs(l - rt) <= 2 : Math.abs(Math.min(...last.map(r => r.x)) - rects[0].x) <= 1
     orphan = (centre ? 'centred ' : 'on the columns ') + last.length + '/' + cols + (ok ? '' : ' (off: ' + Math.round(l) + ' | ' + Math.round(rt) + ')')
     if (!ok) orphan = '✗ ' + orphan
@@ -213,9 +203,9 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const doc = document.documentElement
   // fine-pointer targets under 24 × 24 px (TARGETS; hidden ones and the dock's stand-in skipped)
   const tiny = [...document.querySelectorAll(${JSON.stringify(TARGETS)})].filter(el => vis(el) && !el.closest('[aria-hidden="true"]')).map(el => [el, R(el)]).filter(([, r]) => r.width < 23.5 || r.height < 23.5).map(([el, r]) => (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16) + ' ' + Math.round(r.width) + '×' + Math.round(r.height))
-  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth), pageW: document.body.getBoundingClientRect().width }
+  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth), pageW: document.body.getBoundingClientRect().width, closeR: q('.wp-close') ? Math.round(R(q('.wp-close')).right * 10) / 10 : null }
 })()`
-type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number; pageW: number }
+type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number; pageW: number; closeR: number | null }
 
 const { check, done } = knownChecker(KNOWN, 'layout')
 const colsSeen = new Map<string, number>()
@@ -246,18 +236,21 @@ try {
       const pad = Math.min(40, Math.max(16, W * .03)), edge = (m.pageW - Math.min(m.pageW, 1440)) / 2 + pad
       const lefts = Object.entries(m.left), off = lefts.filter(([, x]) => Math.abs(x - edge) > 1)
       if (lefts.length) check(id('edge'), !off.length, off.length ? `${edge.toFixed(1)} expected; off: ${off.map(([k, x]) => `${k} ${x}`).join(', ')}` : '')
+      // the card page's close ends on the frame's right content edge, on every screen (the phone's pinned row too)
+      if (p.kind === 'widget') check(id('close-edge'), m.closeR !== null && Math.abs(m.closeR - (m.pageW - edge)) <= 1, `close ends at ${m.closeR}, the frame's right edge ${(m.pageW - edge).toFixed(1)}`)
       check(id('overflow'), m.scrollW <= W + 1, `scrollWidth ${m.scrollW}`)
       const set = Object.values(m.tok), bad = m.gaps.filter(g => !set.some(t => Math.abs(g.px - t) <= 1) && !(g.fill && g.px >= Math.max(...set) - 1))
       if (m.gaps.length) check(id('gaps'), !bad.length, bad.length ? `off the token set (${set.map(t => t.toFixed(1)).join(' / ')}): ${bad.map(g => `${g.from}→${g.to} ${g.px}`).join(', ')}` : '')
       if (!mobile) check(id('targets'), !m.tiny.length, m.tiny.join(', '))
       check(id('type'), m.small < .1, `${(m.small * 100).toFixed(1)}% of the chrome characters under 12 px, want < 10%`)
       if (p.kind === 'board') {
+        check(id('cards'), m.cards > 0, `${m.cards} card(s) on the page`)
         check(id('tall'), m.tallest <= .62 * H + 1, `tallest card ${m.tallest}px, 62svh = ${Math.round(.62 * H)}`)
         check(id('stretch'), !m.orphanStretched)
         if ('hero' in p) check(id('fold-one'), m.fold >= 1, `${m.fold} whole card(s) above the fold`)
         // T3
         check(id('square'), m.square <= 1, `|w − h| up to ${m.square}px`)
-        if (W === 1440) check(id('fold'), m.fold >= (FOLD_1440[m.density] ?? 6), `${m.fold} whole card(s) above the fold on a ${m.density} board, want ≥ ${FOLD_1440[m.density] ?? 6}`)
+        if (W === 1440) check(id('fold'), m.fold >= Math.min(FOLD_1440[m.density] ?? 6, m.cards), `${m.fold} whole card(s) above the fold on a ${m.density} board of ${m.cards}, want ≥ ${Math.min(FOLD_1440[m.density] ?? 6, m.cards)}`)
         const want = COLS[p.name]?.[W]
         if (want !== undefined) check(id('cols'), m.cols === want, `${m.cols} column(s), want ${want}`)
         const before = colsSeen.get(p.name)
