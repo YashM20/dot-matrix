@@ -23,6 +23,7 @@ import { useFlag } from '../../site/useFlag'
 import { useXR } from '../xray/store'
 import type { Source } from '../../data/source'
 import { pick, useLiveData } from '../../data/useLiveData'
+import { pageSources } from '../../data/pageSources'
 import { DotWidget } from '../DotWidget'
 import { settle } from '../../site/settle'
 import { LoadFailed } from '../LoadBoundary'
@@ -53,8 +54,6 @@ export interface WidgetPageProps {
 /** `follows`: `meta` is sampled again after the first paint, once the facts table shows (`table`: a time-of-day card's
  * build facts) or at once (`now`: an in-app open, drawn first with no sampled facts). */
 type Loaded = { w: ResolvedWidget; preset: WidgetPreset; items: WidgetPreset[]; meta: WidgetMeta; sources?: readonly Source[]; follows?: 'table' | 'now' }
-/** Board sources a widget page subscribes to as well (X1): the pond's day (`?day=`, the opt-in age), the light hub and the world feeds. */
-const PAGE_SOURCES = new Set(['pond-day', 'light', 'iss', 'quakes'])
 /**
  * No facts yet (`dots: -1`): an in-app open draws the card first and samples it in a task after that paint, so the
  * sample never sits in front of the card. Until then the page shows no dot count, layers or renderer.
@@ -79,8 +78,8 @@ function buildState(w: ResolvedWidget, b: BoardDef): State {
   if (!preset) return { status: 'missing' }
   const built = builtFacts(w.slug) ?? cardFact(w.slug)
   const meta = deriveWidgetMeta(preset, { uid: w.uid, board: w.board }, dot480, built?.facts ?? UNSAMPLED)
-  const sources = b.sources?.filter(s => PAGE_SOURCES.has(s.id))
-  return { status: 'ok', w, preset, items, meta, sources: sources?.length ? sources : undefined, follows: !built ? 'now' : built.follows ? 'table' : undefined }
+  const sources = pageSources(b.sources)
+  return { status: 'ok', w, preset, items, meta, sources: sources.length ? sources : undefined, follows: !built ? 'now' : built.follows ? 'table' : undefined }
 }
 
 export function WidgetPage({ route, onOpen, onBoard, onBack, onHome, onCategory }: WidgetPageProps) {

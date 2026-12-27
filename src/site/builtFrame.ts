@@ -8,7 +8,8 @@
  *
  * The frame goes in a `<script type="application/octet-stream">` (never run): the dots' x, y, r and opacity as float32
  * planes, each split into its four byte planes so the page's compression finds the runs, then the tone bytes, base64.
- * The page draws it only for the card, grid, style and data it was sampled for (`frameKey`), once.
+ * The page draws it only for the card, grid, style, data and layer text it was sampled for (`frameKey`), once: the
+ * text is where a card shows what the build can't see, such as a saved best score.
  * Plain module: the build, the page and Node checks (scripts/verify/built-frame.ts) share it.
  */
 import { createDotBuffer, type DotBuffer } from '../engine/buffer/dotBuffer'
@@ -17,11 +18,19 @@ import type { DotStyle, GridConfig } from '../engine/types'
 /** The element a card page carries its card's first frame in. */
 export const BUILT_FRAME_ID = 'dot-ff'
 
-/** What a frame was sampled for: the grid and pitch, the style's plain fields and the data (keys sorted). */
-export function frameKey(grid: GridConfig, pitch: number, style: DotStyle, data: Record<string, number>): string {
+/** A short hash (FNV-1a, 32 bits) of the frame's layer text, each layer's `field.text` in order. */
+function textHash(text: readonly (string | undefined)[]): string {
+  let h = 0x811c9dc5
+  const s = JSON.stringify(text)
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+
+/** What a frame was sampled for: the grid and pitch, the style's plain fields, the data (keys sorted) and the layer text. */
+export function frameKey(grid: GridConfig, pitch: number, style: DotStyle, data: Record<string, number>, text: readonly (string | undefined)[]): string {
   const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap } = style
   const d = Object.keys(data).sort().map(k => [k, data[k]])
-  return JSON.stringify([grid.cols, grid.rows, pitch, shape, sizeMin, sizeMax, cornerRoundness ?? null, opacityMode ?? null, jitter ?? null, quantizeSteps ?? null, gap ?? null, d])
+  return JSON.stringify([grid.cols, grid.rows, pitch, shape, sizeMin, sizeMax, cornerRoundness ?? null, opacityMode ?? null, jitter ?? null, quantizeSteps ?? null, gap ?? null, d, textHash(text)])
 }
 
 const PLANES = 4

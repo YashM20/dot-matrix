@@ -8,7 +8,11 @@
  * - it draws live frames (`animated`), from its own layers: no camera, no narrow phone form (the page would sample a
  *   grid the build didn't), no squares channels or joints (the format has no room for them), no GPU passes;
  * - the frame is the same under two wall clocks, two `Math.random` streams, both themes (dark, PAPER) and on a second
- *   call: a clock card, a card that rolls dice or one whose first call moves its own state gets none.
+ *   call: a clock card, a card that rolls dice or one whose first call moves its own state gets none;
+ * - none of its data comes from a source its card page subscribes to (src/data/pageSources.ts): the page draws the
+ *   card's defaults first and the source's values a moment later, so a built frame would flash the defaults.
+ * The key also holds the frame's layer text, so a card showing what the build can't see (a saved best score) draws its
+ * own first frame.
  * The frame is sampled in the look the card page draws its card in (`cardPageLook`). The page still checks the grid,
  * style and data it samples for against the frame's key before drawing it, so a look that drifts costs the speed-up,
  * never the pixels.
@@ -20,6 +24,8 @@ import { createDotBuffer, type DotBuffer } from '../../src/engine/buffer/dotBuff
 import type { DotStyle, GridConfig, ThemeTokens } from '../../src/engine/types'
 import { PAPER } from '../../src/site/theme/dots'
 import { flag } from '../../src/site/flags'
+import { pageSources } from '../../src/data/pageSources'
+import type { Source } from '../../src/data/source'
 import { BUILT_FRAME_ID, encodeFrame, frameKey } from '../../src/site/builtFrame'
 import { withChrome } from '../../src/widgets/chrome'
 import type { WidgetPreset } from '../../src/widgets/types'
@@ -61,31 +67,32 @@ const same = (a: DotBuffer, b: DotBuffer) => {
   return true
 }
 
-/** Card `p`'s frame at t = 0 and its key, or why it gets no built frame. */
-export function builtFrame(p: WidgetPreset): { buf: DotBuffer; key: string } | string {
+/** Card `p`'s frame at t = 0 and its key, or why it gets no built frame. `sources`: its board's (`BoardDef.sources`). */
+export function builtFrame(p: WidgetPreset, sources?: readonly Source[]): { buf: DotBuffer; key: string } | string {
   if (!p.animated) return 'not live'
   if (p.media) return 'live media'
   if (p.narrow) return 'narrow form'
   const data = { ...(p.defaults ?? {}) }, { grid, style } = cardPageLook(p)
+  if (pageSources(sources).some(s => s.keys.some(k => k in data))) return 'live data'
   const sample = (clock: number, seed: number, theme: ThemeTokens) => pinned(clock, seed, () => {
     const layers = withChrome(p)({ t: 0, frame: 0, data: { ...data }, grid })
-    return { gpu: hasGPULayers(layers), buf: sampleLayersInto(layers, grid, style, theme, createDotBuffer(grid.cols * grid.rows)) }
+    return { gpu: hasGPULayers(layers), text: layers.map(l => l.field.text), buf: sampleLayersInto(layers, grid, style, theme, createDotBuffer(grid.cols * grid.rows)) }
   })
   let a, b, c
   try { a = sample(CLOCKS[0], 1, dot480); b = sample(CLOCKS[1], 2, PAPER); c = sample(CLOCKS[0], 1, dot480) } catch { return 'threw' }
   if (a.gpu) return 'GPU passes'
   if (a.buf.ext || a.buf.joints) return 'squares channels'
   if (!a.buf.n) return 'blank'
-  if (!same(a.buf, b.buf) || !same(a.buf, c.buf)) return 'not the same every time'
-  return { buf: a.buf, key: frameKey(grid, grid.pitch!, style, data) }
+  if (!same(a.buf, b.buf) || !same(a.buf, c.buf) || JSON.stringify([a.text, b.text, c.text]) !== JSON.stringify([a.text, a.text, a.text])) return 'not the same every time'
+  return { buf: a.buf, key: frameKey(grid, grid.pitch!, style, data, a.text) }
 }
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
 /** The `<head>` element carrying card `p`'s first frame, or null (the flag is off at build time, or the card gets none). */
-export function builtFrameHead(p: WidgetPreset): string | null {
+export function builtFrameHead(p: WidgetPreset, sources?: readonly Source[]): string | null {
   if (!flag('builtframe')) return null
-  const f = builtFrame(p)
+  const f = builtFrame(p, sources)
   if (typeof f === 'string') return null
   return `<script type="application/octet-stream" id="${BUILT_FRAME_ID}" data-card="${attr(p.id)}" data-n="${f.buf.n}" data-key="${attr(f.key)}">${encodeFrame(f.buf)}</script>`
 }

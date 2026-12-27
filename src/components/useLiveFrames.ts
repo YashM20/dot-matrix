@@ -175,9 +175,11 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
           if (has) { liveCanvasRef.current = null; onGPU(layers); return }
         }
         drewText = true
-        onDraw?.(all.map(l => l.field.text))
-        // a fresh card page's first frame (t = 0) from its HTML, the dots this would sample (`builtframe`, src/site/builtFrame.ts, #794)
-        const built = !useGL && !tr && t === 0 && frame === 0 && flag('builtframe') && !liveLocal() ? takeBuiltFrame(workerPresetId(layers), frameKey(g, gridPitch ?? theme.gridPx, ls, frameData)) : null
+        const text = all.map(l => l.field.text)
+        onDraw?.(text)
+        // a fresh card page's first frame (t = 0) from its HTML, the dots this would sample (`builtframe`, src/site/builtFrame.ts,
+        // #794); never for a game started under reduced motion (`rm`: the build samples the card without it)
+        const built = !useGL && !tr && !rm && t === 0 && frame === 0 && flag('builtframe') && !liveLocal() ? takeBuiltFrame(workerPresetId(layers), frameKey(g, gridPitch ?? theme.gridPx, ls, d, text)) : null
         if (built) {
           built.palette = framePalette(theme, all).palette; built.shape = ls.shape; built.roundness = ls.cornerRoundness; built.pitch = gridPitch ?? theme.gridPx
           stopBand(); kept.drop(); remote?.invalidate(); drawBuffer(canvas, built, frameData); replies.drewLocal()

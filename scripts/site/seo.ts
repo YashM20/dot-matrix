@@ -207,7 +207,7 @@ export function seo() {
     // the card's name in dots as its rail draws it (`widgetTitle(preset.name)` at `NAME_PITCH`, #794)
     const name = preset ? [nameTableHead([[widgetTitle(preset.name), NAME_PITCH]])] : []
     // its card's first live frame, when the `builtframe` flag is on at build time (./built-frame.ts, #794)
-    const frame = preset && builtFrameHead(preset)
+    const frame = preset && builtFrameHead(preset, boards.find(b => b.id === w.board)?.sources)
     if (frame) name.push(frame)
     for (const dir of [join('widget', w.slug), join('widget', w.uid), w.uid]) fill(join(dir, 'index.html'), 'root', body, rail ? [crumbs, ...railHead, rail.head, ...name] : [crumbs, ...name], rail?.body)
   }
