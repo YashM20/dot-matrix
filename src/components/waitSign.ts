@@ -38,40 +38,45 @@ function seen(entries: IntersectionObserverEntry[]) {
   const now = performance.now()
   for (const e of entries) {
     const el = e.target as HTMLElement
+    fresh.delete(el)
     if (el.hasAttribute('data-drawn')) { io?.unobserve(el); continue }
     if (!e.isIntersecting) { since.delete(anchor(el)); el.removeAttribute('data-wait'); continue }
-    // already waiting (the first frame's look got there first): its clock and its animation stay as they are
+    // already waiting (a look got there first): its clock and its animation stay as they are
     if (!el.hasAttribute('data-wait')) begin(el, e.time, now)
   }
 }
 
 /**
- * Cards mounted since the last frame, looked at in the next one. A card alone on its page warms up ahead of other
- * queued work (`postAhead`, src/widgets/slices.ts), and that held the observer's callback back until the card drew,
- * so its sign never came; a frame still runs between those slices.
+ * Cards the observer has not reported yet. A card alone on its page warms up ahead of other queued work (`postAhead`,
+ * src/widgets/slices.ts), and that held the observer's callback back until the card drew, so its sign never came.
+ * Frames still run between those slices: a card still unreported two frames after it mounted is looked at then, as
+ * from the first of them. Anywhere else the observer has reported every card by that time, so the look costs nothing.
  */
-const fresh = new Set<HTMLElement>()
+const fresh = new Map<HTMLElement, number>()
 let looking = 0
-function look() {
+function look(from: number) {
   looking = 0
   const now = performance.now(), h = innerHeight, w = innerWidth
-  for (const el of fresh) {
+  for (const [el, at] of fresh) {
+    if (at > from) continue // mounted after the first of the two frames: its turn is the next look
+    fresh.delete(el)
     if (!el.isConnected || el.hasAttribute('data-drawn') || el.hasAttribute('data-wait')) continue
     const r = el.getBoundingClientRect()
-    if (r.height > 0 && r.bottom > 0 && r.top < h && r.right > 0 && r.left < w) begin(el, now, now)
+    if (r.height > 0 && r.bottom > 0 && r.top < h && r.right > 0 && r.left < w) begin(el, from, now)
   }
-  fresh.clear()
+  if (fresh.size) looking = soon()
 }
+const soon = () => requestAnimationFrame(() => { const from = performance.now(); requestAnimationFrame(() => look(from)) })
 
 /**
- * Watch a `data-sign` element until its first dots (a ref callback; returns the cleanup). `first`: look in the next
- * frame too (a card); a ghost leaves it to the observer, since reading the layout of ALL's skipped slots costs.
+ * Watch a `data-sign` element until its first dots (a ref callback; returns the cleanup). `first`: look two frames on
+ * too (a card); a ghost leaves it to the observer, since reading the layout of ALL's skipped slots costs.
  */
 export function watchWait(el: HTMLElement | null, first = true): (() => void) | undefined {
   if (!el || el.hasAttribute('data-drawn') || typeof IntersectionObserver === 'undefined') return
   io ??= new IntersectionObserver(seen)
   io.observe(el)
-  if (first) { fresh.add(el); looking ||= requestAnimationFrame(look) }
+  if (first) { fresh.set(el, performance.now()); looking ||= soon() }
   return () => {
     io?.unobserve(el)
     fresh.delete(el)
