@@ -7,7 +7,7 @@
  *  - `overflow`: no horizontal overflow (scrollWidth ≤ viewport); `overflow-sb`: the same in a second Chrome that
  *    shows real scrollbars (1920 to 768), where a `100vw` width overflows by the scrollbar's width;
  *  - `fold`: cards above the fold: at least one whole card on the home board at every width (T2); at 1440, ≥ 3 on
- *    every board (one full row at LARGE), 1 on a board of wide cards;
+ *    every board (one full row at LARGE; all of them on a board of fewer), 1 on a board of wide cards;
  *  - `square`, `tall`: every card square (±1 px) and ≤ 62svh tall;
  *  - `cols`, `cols-grow`: columns at the default CARD SIZE (LARGE): 3 / 3 / 3 / 3 / 2 / 1 / 1 from 1920 to 320 on every
  *    board, whatever it holds, and no board gains a column as the width shrinks;
@@ -160,9 +160,11 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const firstW = rects[0]?.w ?? 0, last = rects.filter(r => Math.round(r.y) === rows[rows.length - 1])
   const orphanStretched = rows.length > 1 && last.some(r => r.w > firstW + 1)
   const square = rects.reduce((m, r) => Math.max(m, Math.abs(r.w - r.h)), 0)
-  // T3: columns (cards in the first row), and where a partial last row sits
+  // T3: columns (the grid's tracks, empty ones too, as a board of two cards leaves some; the cards in the first row when they
+  // don't fill them), and where a partial last row sits
   const grid = G0, G = grid ? R(grid) : null
-  const cols = rects.filter(r => Math.round(r.y) === rows[0]).length
+  const inRow = rects.filter(r => Math.round(r.y) === rows[0]).length, tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0
+  const cols = inRow === Math.min(tracks, rects.length) ? tracks : inRow
   const ruled = document.documentElement.dataset.grid === 'ruled'
   let orphan = 'full'
   if (G && rows.length > 1 && last.length < cols) {
@@ -243,7 +245,7 @@ try {
         if ('hero' in p) check(id('fold-one'), m.fold >= 1, `${m.fold} whole card(s) above the fold`)
         // T3
         check(id('square'), m.square <= 1, `|w − h| up to ${m.square}px`)
-        if (W === 1440) check(id('fold'), m.fold >= (FOLD_1440[m.density] ?? 6), `${m.fold} whole card(s) above the fold on a ${m.density} board, want ≥ ${FOLD_1440[m.density] ?? 6}`)
+        if (W === 1440) check(id('fold'), m.fold >= Math.min(FOLD_1440[m.density] ?? 6, m.cards), `${m.fold} whole card(s) above the fold on a ${m.density} board of ${m.cards}, want ≥ ${Math.min(FOLD_1440[m.density] ?? 6, m.cards)}`)
         const want = COLS[p.name]?.[W]
         if (want !== undefined) check(id('cols'), m.cols === want, `${m.cols} column(s), want ${want}`)
         const before = colsSeen.get(p.name)

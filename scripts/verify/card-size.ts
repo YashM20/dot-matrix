@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { boardManifest, type BoardMeta } from '../../src/widgets/manifest'
 import { VIEWPORTS, boardGrid } from '../lib/viewport'
 import { checker, type Assert } from '../lib/check'
+import { CARD_GAP, CARD_MIN } from '../site/board-head-html'
 
 const css = (f: string) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
@@ -25,6 +26,8 @@ export function cardSizeChecks(assert: Assert) {
 
   const min = Number(/--card-min:\s*(\d+)px/.exec(css('src/tokens.css'))?.[1]), cols = VIEWPORTS.map(v => `${v.id}: ${boardGrid('standard', v).cols}`)
   assert("card size: the bench's model of the grid has the site's 3 columns on a laptop and 1 on a phone", min === 240 && cols.join() === '1280: 3,390: 1', `--card-min ${min}, ${cols.join(', ')}`)
+  const tokensCss = css('src/tokens.css'), step = /--spacing-cardGap:\s*var\((--[\w-]+)\)/.exec(tokensCss)?.[1], gap = Number(new RegExp(`${step}:\\s*(\\d+)px`).exec(tokensCss)?.[1])
+  assert("card size: a one-card board's static head takes its second column where the grid does", CARD_MIN === min && CARD_GAP === gap, `${CARD_MIN} + ${CARD_GAP}, tokens ${min} + ${gap}`)
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('verify/card-size.ts')) {

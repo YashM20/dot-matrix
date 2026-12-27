@@ -44,6 +44,8 @@ import { esc } from './seo-html'
 export const HEAD = 'dot-board'
 /** The board name's dot pitch (`<DotName>`'s default in BoardTitle, src/components/DotName.tsx). */
 export const BOARD_PITCH = 3
+/** `--card-min` and `--spacing-cardGap` (src/tokens.css) in px, for a container query, which takes no variable. */
+export const CARD_MIN = 240, CARD_GAP = 16
 const H = HEAD
 
 /** A board title is `NAME: what it is` (`splitTitle` in DotName.tsx). */
@@ -79,6 +81,9 @@ export const BOARD_HEAD_CSS = [
   `.${H}-line{display:-webkit-box;max-width:var(--measure);margin:var(--space-1) 0 0;overflow:hidden;color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);text-wrap:pretty;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}`,
   // a board's one card and its row (grid.css, src/components/CardRow.css), empty, then its intro (.board-intro)
   `.${H}-card{width:100%;max-width:var(--card-max);margin:var(--gap-group) auto 0;aspect-ratio:1}`,
+  // two columns (src/components/Board.css: from two --card-min and a gap, 496 px; at COMPACT on any phone): one column's width
+  `@container ${H}-board (width >= ${2 * CARD_MIN + CARD_GAP}px){.${H}-card{width:calc((100% - var(--spacing-cardGap)) / 2)}}`,
+  `[data-cards="s"] .${H}-card{width:calc((100% - var(--spacing-cardGap)) / 2)}`,
   `.${H}-row{height:16px;margin-top:var(--space-1)}`,
   `.${H}-intro-text{max-width:var(--measure);margin:var(--gap-action) 0 0;color:var(--label);font:400 var(--fs-copy-14)/var(--lh-body) var(--rail-sans);text-wrap:pretty}`,
   // ABOUT (src/site/app/views.css: .about-view's top step; src/components/About.css: .about-jump, .about-lede)
