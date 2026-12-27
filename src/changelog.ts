@@ -15,6 +15,17 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.29', date: '2026-12-27', title: 'Fewer files, quicker cards',
+    summary: 'A first visit fetches about a third fewer files, five more cards open without holding up your taps, and going back picks up where you left off.',
+    changes: [
+      { kind: 'improved', text: 'Pages fetch far fewer files on a first visit. Home went from 102 requests to 69.' },
+      { kind: 'improved', text: 'The Waterfall, Maple, Echo, Hat and Sector Light cards open on their own pages without holding up taps while they get ready.' },
+      { kind: 'improved', text: 'Going back to a board or to ALL from a card lands sooner on phones. Each pond scene goes on from where you left it.' },
+      { kind: 'fixed', text: 'On a phone, a page’s dotted name now shows with the rest of its header. It used to pop in a moment later.' },
+      { kind: 'fixed', text: 'On a computer, a card page’s footer stays in place while the card loads.' },
+    ],
+  },
+  {
     version: '0.28', date: '2026-12-22', title: 'Lighter first renders',
     summary: 'Every page starts with less to do, board pages draw their name and bars with far less work, and going Back to a board is quick again.',
     changes: [
