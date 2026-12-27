@@ -62,6 +62,8 @@ const ALLOW: { file: string; has: string; why: string }[] = [
   { file: 'src/components/layer/palette.css', has: 'letter-spacing: calc(var(--d) * 6 - 1ch)', why: "the shell: one character = 6 dots of the screen's grid" },
   { file: 'src/site/mobile/phone.css', has: 'animation: strip-fade linear', why: 'scroll-driven: progress follows the scroll 1:1' },
   { file: 'src/components/layer/sheet.css', has: 'animation: sheet-scrim linear', why: 'scroll-driven: progress follows the scroll 1:1' },
+  { file: 'src/components/waitSign.css', has: 'animation: wait-pulse .9s ease-in-out 300ms', why: 'the loading sign: a slow pulse, and its wait is SIGN_MS in waitSign.ts (scripts/verify/wait-sign.ts)' },
+  { file: 'src/components/waitSign.css', has: 'animation-delay: var(--wait-in, 100ms)', why: "the loading sign: the rest of SIGN_MS after waitSign.ts's lead (scripts/verify/wait-sign.ts)" },
 ]
 /** Stylesheets that skip tracking, leading and easing for now: the editor's parts (MAKE, behind a flag) follow later (#355). */
 const LATER = new Set(['frame', 'canvas', 'phone', 'select', 'extras'].map(p => `src/components/editor/editor-${p}.css`))

@@ -37,6 +37,8 @@ import { GALLERY_BOARD, placeFromName, placeView, linkView, sameView, urlForView
 // What no first view uses loads with the lazy part that draws it (#794): the layer (palette, sheets, time machine) with
 // components/Sheet.tsx, ABOUT and its changelog with components/About.tsx, the DOTS code box with the editor
 import './site/app/chrome.css'
+// the cards' loading sign (#919): the card body and ALL's ghosts carry it on every view
+import './components/waitSign.css'
 import './site/app/explore.css'
 import './site/app/grid.css'
 import './site/app/hero.css'

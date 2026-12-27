@@ -411,4 +411,7 @@ export const groups: Group[] = [
   // WORLD's Planisphere (#914): sidereal time and known skies, the window, the one red, drag, taps (the first one after
   // the worker's frames too), keys, the ease back, reduced motion, pure draws, the worker's frames, the frame time
   { name: 'planisphere', timing: true, run: async a => (await import('../world-planisphere')).planisphereChecks(a) },
+  // the loading sign (#919): a card waiting on screen past the lead gets data-wait, its first dots data-drawn; a quick
+  // card never waits, a ghost hands its wait on to its card, and the CSS delays add up and animate opacity only
+  { name: 'wait-sign', run: async a => (await import('./wait-sign')).waitSignChecks(a) },
 ]
