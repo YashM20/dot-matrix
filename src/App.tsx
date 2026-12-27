@@ -298,7 +298,7 @@ export default function App() {
   // a card's OPEN (any link to a card page), or a rest or touch on the card itself, fetches the card page on intent
   useEffect(watchCards, [])
   // a card's own OPEN (a board's card row) opens its page from here, never waiting for the command layer (#794); its
-  // back pill names the place on screen: ALL, a category, the board, or none outside EXPLORE
+  // close button names the place on screen: ALL, a category, the board, or none outside EXPLORE
   const openFrom = useRef<string>(undefined)
   useLayoutEffect(() => { openFrom.current = widget ? board : view !== 'EXPLORE' ? undefined : all ? 'all' : category ?? board })
   useEffect(() => watchCardOpens(() => openFrom.current), [])
@@ -335,7 +335,7 @@ export default function App() {
     setWidget(undefined); setMode(v.mode); setBoard(v.board); setAll(v.all); setCategory(v.category); setView(v.view)
   }
   // widget page ⇄ boards / ALL: each move is a history entry. A card opened from ALL (or PREV / NEXT from there) keeps
-  // that origin, and its back pill goes back to ALL's entry with its filters and scroll (#693). It opens at the top
+  // that origin, and its close button goes back to ALL's entry with its filters and scroll (#693). It opens at the top
   const openWidget = (slug: string, origin?: Origin) => {
     const q = new URLSearchParams(location.search); q.delete('card')
     for (const k of BROWSE_PARAMS) q.delete(k)
@@ -403,14 +403,21 @@ export default function App() {
   const [shown, leaving] = useExitSwap(at, s => reduced || !s.startsWith('EXPLORE|') ? 0 : VIEW_EXIT_MS, !!widget)
   const [shownPlace, shownBoard] = shown.split('|') as [string, string]
   useEffect(() => { swapping.current = leaving })
+  const sheet = boards && <LoadBoundary fallback={null}><BoardSheet board={all || category ? undefined : board} category={category} onClose={() => setBoards(false)}
+    onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} onCategory={id => { window.scrollTo(0, 0); pickCategory(id) }} /></LoadBoundary>
+  /** A view from a card's page: each one leaves it, EXPLORE for ALL, the home view (#315). */
+  const viewFromCard = (v: View) => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }
+  // a card's page has the boards' own top bar in the same place, EXPLORE marked (phones keep the page's pinned row instead)
   if (widget) return <div className="shell shell--widget">
     <SkipLink />
+    <TopBar view="EXPLORE" mode={mode} all board={board} onView={viewFromCard} onBoards={() => setBoards(true)} />
     <main id="main" tabIndex={-1}>
       <LoadBoundary key={widget.key} fallback={viewFailed}><Suspense fallback={<section className="view-loading" aria-busy="true" />}>{asking ? <section className="view-loading" aria-busy="true" /> : <WidgetPageView route={widget} onOpen={openSibling} onBoard={leaveWidget} onBack={backFromWidget} onHome={leaveToAll} onCategory={leaveToCategory} />}</Suspense></LoadBoundary>
       <CommandLayer tab="EXPLORE" board={board} setTab={go} setBoard={layerBoard} />
     </main>
-    {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own ‹ pill goes back to the card's board */}
-    <TabBar mode={mode} board={board} onView={v => { if (v === 'EXPLORE') return leaveToAll(); setWidget(undefined); setView(v) }} />
+    {sheet}
+    {/* the phone tab bar on a card's page: EXPLORE is ALL, the home view (#315); the page's own close goes back to where the card was opened */}
+    <TabBar mode={mode} board={board} onView={viewFromCard} />
     <CardFooter onAbout={() => { setWidget(undefined); setView('ABOUT') }} />
     <AmbientGate />
   </div>
@@ -425,8 +432,7 @@ export default function App() {
     {/* C10: ⌘K palette, dot shell, X-ray inspector, time machine; `tab` is the place (a view or a MAKE mode) */}
     <CommandLayer tab={place} board={board} all={all} category={category} setTab={go} setBoard={layerBoard} setCategory={layerCategory} />
     </main>
-    {boards && <LoadBoundary fallback={null}><BoardSheet board={all || category ? undefined : board} category={category} onClose={() => setBoards(false)}
-      onPick={id => { window.scrollTo(0, 0); setView('EXPLORE'); pickBoard(id) }} onCategory={id => { window.scrollTo(0, 0); pickCategory(id) }} /></LoadBoundary>}
+    {sheet}
     <TabBar view={view} mode={mode} board={board} all={all} onView={setView} onBoards={() => setBoards(true)} />
     <SiteFooter onAbout={() => setView('ABOUT')} /><AmbientGate /></div>
 }

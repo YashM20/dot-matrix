@@ -113,7 +113,7 @@ function LoadedBoard({ id, leaving, onPick }: { id: string; leaving: boolean; on
       <p className="board-blurb">{blurb}</p>
       {/* C4: the levels board opens HIVE in play mode (the cards stay as attract-mode previews) */}
       {board.id === 'levels' && <HiveStart theme={theme} />}
-      {/* intent, not columns: ./Board.css turns the density into an auto-fill grid (DESIGN.md › Board grid) */}
+      {/* one card size on every board, a wide board aside: ./Board.css fits the columns (DESIGN.md › Board grid) */}
       <div className="board-grid" data-density={board.density ?? 'standard'}>
         {/* cards enter (and exit) on a diagonal stagger, each revealing its dots in Bayer order */}
         {/* sound (C5): on the instrument / scope boards the shared store drives src/audio and the cards get live analysis */}

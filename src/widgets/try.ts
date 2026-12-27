@@ -162,6 +162,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mat-kintsugi': 'Tap the plate to strike it there. Cracks run out from the spot, the shards part and spring back, and the cracks fill with seams. Keep tapping to break the mended plate again.',
   'world-iss': 'Tap GLOBE or MAP in the label row, or use the arrow keys, to switch views. The globe turns toward the red ISS, and the map shows a whole orbit either side of it.',
   'world-quakes': 'Hover or tap the map to read the nearest earthquake in the readout below it. The arrow keys step from the newest quake to the oldest. The newest one is red.',
+  'world-stars': 'Drag round the disc to turn the sky through the night; the time and date follow, and it turns back to now after a few seconds. Tap a star for its name. The arrow keys step an hour, Shift with the arrows a day.',
   'world-trail': 'Drag along the elevation profile to move the red hiker up the Yoshida Trail. Drag across the map to move the sun and watch the shadows on the cone. The arrow keys move either one.',
 }
 

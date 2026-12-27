@@ -18,7 +18,7 @@ import { push } from '../history'
 import { widgetPath } from '../routes'
 
 /**
- * Handles every OPEN until the returned function is called. `from()`: the place on screen the back pill names (ALL,
+ * Handles every OPEN until the returned function is called. `from()`: the place on screen the close button names (ALL,
  * a category or the board), or undefined outside EXPLORE; read when the page's chunk is in.
  */
 export function watchCardOpens(from: () => string | undefined): () => void {

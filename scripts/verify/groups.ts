@@ -406,7 +406,12 @@ export const groups: Group[] = [
   // sweep round 7 (#794): SCENES' Lathe marches its scene in slices before its first draw; LIGHT's Sector Light draws
   // its attract loop in the worker until the visitor has the boat or the pattern
   { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
-  // the loading sign (#919): a card waiting on screen gets data-wait, its first dots data-drawn; a quick card never
-  // waits, a ghost hands its wait on to its card, and the CSS keeps the module's delay and animates opacity only
+  // every board shows its cards at one size, set by CARD SIZE alone; only the board of wide cards is laid out its own way
+  { name: 'card-size', run: async a => (await import('./card-size')).cardSizeChecks(a) },
+  // WORLD's Planisphere (#914): sidereal time and known skies, the window, the one red, drag, taps (the first one after
+  // the worker's frames too), keys, the ease back, reduced motion, pure draws, the worker's frames, the frame time
+  { name: 'planisphere', timing: true, run: async a => (await import('../world-planisphere')).planisphereChecks(a) },
+  // the loading sign (#919): a card waiting on screen past the lead gets data-wait, its first dots data-drawn; a quick
+  // card never waits, a ghost hands its wait on to its card, and the CSS delays add up and animate opacity only
   { name: 'wait-sign', run: async a => (await import('./wait-sign')).waitSignChecks(a) },
 ]

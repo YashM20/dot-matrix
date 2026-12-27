@@ -1205,6 +1205,7 @@ var catalog = [
   ["world-quakes", "5wje9xbw", "world"],
   ["world-daynight", "z7ybwwt8", "world"],
   ["world-trail", "p9mkab8s", "world"],
+  ["world-stars", "hynq31hm", "world"],
   ["tree-timelines", "mj9wjw68", "tree"],
   ["frames-rain", "2zm3qaqb", "frames"],
   ["frames-city", "4pj395sn", "frames"],

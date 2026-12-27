@@ -66,7 +66,7 @@ export function controlRange(c: Control): ControlRange {
   const min = c.min ?? (crank ? -Infinity : 0), max = c.max ?? (crank ? Infinity : 1)
   const finite = Number.isFinite(min) && Number.isFinite(max)
   const step = c.step ?? (c.kind === 'stepper' ? (finite ? (max - min) / 10 : 1) : 0)
-  const keyStep = step || (crank ? (c.perTurn ?? 1) / 24 : finite ? (max - min) / 100 : 1)
+  const keyStep = c.keyStep ?? (step || (crank ? (c.perTurn ?? 1) / 24 : finite ? (max - min) / 100 : 1))
   return { min, max, step, keyStep }
 }
 
@@ -213,13 +213,13 @@ export function releaseValue(c: Control): ControlPatch | null {
  * New value for a key press on a focused control, or null when the key does nothing (so the
  * caller can let it through, e.g. to move focus). `value` is the current value (for an `xy`
  * pad, of the axis being edited: both axes share one range).
- * - ranges (slider, knob, crank, stepper, xy): arrows ±keyStep (right / up increase),
+ * - ranges (slider, knob, crank, stepper, xy): arrows ±keyStep (right / up increase; ±shiftStep with Shift, when set),
  *   PageUp / PageDown ±10 % of the range (10 key steps when unbounded), Home / End → min / max;
  * - segmented: arrows move to the previous / next option (wrapping), Home / End first / last;
  * - toggle: Space / Enter flip; button: Space / Enter → max (the caller releases it).
  */
-export function keyValue(c: Control, value: number, key: string): number | null {
-  const { min, max, keyStep } = controlRange(c)
+export function keyValue(c: Control, value: number, key: string, shift = false): number | null {
+  const { min, max } = controlRange(c), keyStep = shift && c.shiftStep !== undefined ? c.shiftStep : controlRange(c).keyStep
   if (c.kind === 'toggle') return key === ' ' || key === 'Enter' ? (value >= (min + max) / 2 ? min : max) : null
   if (c.kind === 'button') return key === ' ' || key === 'Enter' ? max : null
   if (c.kind === 'segmented') {
