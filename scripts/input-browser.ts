@@ -249,10 +249,9 @@ async function quickPresses() {
   const type = async (ds: number[]) => { for (const d of ds) { await digit(d); await sleep(150) } }
   const clear = async () => { await p.js(`(document.activeElement?.blur?.(), 1)`); await p.key('Backspace', 'Backspace', 8); await sleep(300) }
   const label = () => p.js<string>(`${card}.getAttribute('aria-label') || ''`)
-  /** Does the card's name come to show `entry` (as the display groups it) within 3 s? */
+  /** Does the card's name come to show `entry` on its display (the name reads "…, 123, ENTRY, …") within 3 s? */
   const shows = async (entry: string) => {
-    const want = new RegExp(`(^|[^\\d,])${entry.replace(/,/g, '\\,')}([^\\d,]|$)`)
-    for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) if (want.test(await label())) return true
+    for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) if ((await label()).includes(`, ${entry}, ENTRY`)) return true
     return false
   }
   // digit keys with motion on: the card is live, and each key is down for a few ms only
@@ -281,7 +280,7 @@ async function quickPresses() {
     await sleep(300)
   }
   await clear(); await space('c9'); await space('c1')
-  assert('#892: Space on a focused key presses it when the page is busy right after the key went down', await shows('91'), await label())
+  assert('#892: Space tapped on a focused key presses it when that frame runs 300 ms long', await shows('91'), await label())
   await motion('no-preference')
 }
 done('All input browser checks passed')

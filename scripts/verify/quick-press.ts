@@ -4,7 +4,7 @@
  * land within 250 ms of the press (`INPUT_CUT_MS`), so on a slow device the press did nothing. Now each press starts at
  * most one run, however late its still lands (`playFromPress`), and DotCanvas marks the press seen on every still and
  * every start or end of a run, so a game the visitor left never restarts by itself.
- * The browser side (a slow still on LIFT, quick keys and same-frame clicks on the calculator) is in
+ * The browser side (a busy main thread on LIFT, quick keys and same-frame clicks on the calculator) is in
  * scripts/lift-browser.ts and scripts/input-browser.ts.
  * On its own: `pnpm exec tsx scripts/verify/quick-press.ts`.
  */
