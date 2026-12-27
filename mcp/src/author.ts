@@ -30,10 +30,10 @@ const irFields = {
   gain: z.number().min(.1).max(8).optional().describe('Contrast about 0.5, default 1'),
   level: z.number().min(-1).max(1).optional().describe('Brightness offset, default 0'),
   speed: z.number().min(0).max(8).optional().describe('Time scale for t, default 1'),
-  data: z.record(z.string(), z.number()).optional(),
+  data: z.record(z.string().max(64), z.number()).refine(d => Object.keys(d).length <= 32, 'At most 32 data keys').optional(),
   name: z.string().max(64).optional(),
 }
-const cardInput = z.object({ id: z.string().optional().describe('A preset card id (e.g. level-03); or give `ir` instead'), ...irFields, ir: irFields.ir.optional() })
+const cardInput = z.object({ id: z.string().max(64).optional().describe('A preset card id (e.g. level-03); or give `ir` instead'), ...irFields, ir: irFields.ir.optional() })
 type CardInput = z.infer<typeof cardInput>
 
 const toRef = (a: CardInput): CardRef => {

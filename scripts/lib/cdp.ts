@@ -19,6 +19,7 @@ import { createServer } from 'node:http'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { armProbeDeadline, beginWait, onProbeCleanup, pageSocket, startChrome } from './chrome'
+import { guardLoad } from './production'
 export { armProbeDeadline, beginWait }
 
 export const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -171,6 +172,10 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   })
   const cdp = (method: string, params: Record<string, unknown> = {}, timeoutMs = CDP_TIMEOUT_MS) => new Promise<any>((resolve, reject) => {
     if (closed) { reject(closed); return }
+    // a page load on the Vercel team's hosts needs an approved, counted load (scripts/lib/production.ts)
+    if ((method === 'Page.navigate' || method === 'Target.createTarget') && typeof params.url === 'string') {
+      try { guardLoad(params.url) } catch (e) { reject(e); return }
+    }
     const id = ++seq
     const endWait = beginWait(cdpLabel(method, params))
     const timer = setTimeout(() => { calls.delete(id); endWait(); reject(new Error(`CDP ${method} timed out after ${timeoutMs} ms`)) }, timeoutMs)

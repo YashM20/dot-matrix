@@ -5,6 +5,7 @@
 import { feedbackQuad, feedbackSim, feedbackSpin, sampleTexture } from '../../engine/oldschool/feedback'
 import { dsin } from '../../engine/noise/dmath'
 import { simPhase, simStep, simView } from '../../engine/sim/sim'
+import { warmSim, type WarmRunner } from '../warm'
 import { layer, type WidgetPreset } from '../types'
 import { ACTIVE, BODY_BOTTOM, BODY_TOP, CREDIT_FEEDBACK, IDLE, MID, VALUE, caption, clamp01, footer, frac, pad, plate, tile } from './oldschool-kit'
 
@@ -47,8 +48,16 @@ const echo = feedbackSim({
 })
 /** The card's sim, for tests (reset, replay). */
 export const echoSim = echo
+/**
+ * The warm-up before the first draw (`prepare`, #794): the run up to the board time the first frame draws at (`at`, read
+ * again each slice; the loop start without it), four steps a task. The texture starts 6 s in, so the first draw stepped
+ * at least 120 frames of the 96-texel texture from cold: /widget/os-echo/'s longest task. A run that skips it draws the
+ * same frame.
+ */
+export const prepareEcho = (_data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined => warmSim(echo, 4, at)
 export const osEcho: WidgetPreset = {
   id: 'os-echo', name: 'Oldschool Echo', label: 'ECHO', ...tile, credit: CREDIT_FEEDBACK,
+  prepare: prepareEcho,
   layers: ctx => {
     const n = simStep(echo, ctx.t), tex = simView(echo, ctx.t), tt = n * DT, a = feedbackSpin(tt), s = zoom(tt)
     const [sx0, sy0] = sourceAt(n), uv: [number, number] = [0, 0]

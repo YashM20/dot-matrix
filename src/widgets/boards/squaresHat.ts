@@ -9,10 +9,11 @@
  * cell of grout. One substitution level plays over 6 s: a front runs out from the centre and every level-0 metatile
  * (H, T, P, F, its hats fused into one piece) splits into its hats; later the pieces fuse back from the rim in.
  */
-import { bakeHats, hatAt, type MetaKind } from '../../engine/algo/hat'
+import { bakeHats, hatAt, type HatTiling, type MetaKind } from '../../engine/algo/hat'
 import { frameMemo } from '../../engine/sampler/repeat'
 import type { Layer, Tone } from '../../engine/types'
 import { TILE, type WidgetPreset } from '../types'
+import { warmSlices, type WarmRunner } from '../slices'
 import { cardCells, cite, footer, mod, pad, tile, type Pt } from './squaresKit'
 
 const ORIGIN: Pt = [0, 12], W = 144, H = 116, LEVEL = 3
@@ -59,12 +60,48 @@ function colour(ids: Int32Array, n: number): Uint8Array {
   }
   return seen
 }
+/**
+ * The floor's bake, a stage a call (#794): the level-3 tiling, then `BAKE_ROWS` rows of cells' hats a call, then the
+ * rest. The first draw baked it in one go: /widget/sq-hat/'s longest task. `bakeStep` returns false once `done` is set.
+ */
+interface FloorBake { level: number; tiling?: HatTiling; hat: Int32Array; row: number; done?: HatFloor }
+const BAKE_ROWS = 16
+const newBake = (level: number): FloorBake => ({ level, hat: new Int32Array(W * H), row: 0 })
+function bakeStep(b: FloorBake): boolean {
+  if (b.done) return false
+  if (!b.tiling) { b.tiling = bakeHats(b.level); return true }
+  if (b.row < H) {
+    const t = b.tiling, hat = b.hat, end = Math.min(H, b.row + BAKE_ROWS)
+    for (let r = b.row; r < end; r++) for (let c = 0; c < W; c++) hat[r * W + c] = hatAt(t, (c + .5 - W / 2) / SCALE, (H / 2 - r - .5) / SCALE)
+    b.row = end
+    return true
+  }
+  b.done = finishFloor(b.tiling, b.hat)
+  return false
+}
+/** The card's own bake: the warm-up and the first draw share it, so a draw after part of a warm-up finishes it. */
+let bake: FloorBake | undefined
+const floorStep = (): boolean => {
+  if (floor) return false
+  if (bakeStep((bake ??= newBake(LEVEL)))) return true
+  floor = bake.done; bake = undefined
+  return false
+}
 /** The baked floor (cached): kite lookup per cell, groups, and the cluster centres for the split front. */
-export const hatFloor = (): HatFloor => (floor ??= bakeHatFloor())
+export const hatFloor = (): HatFloor => {
+  while (floorStep()) { /* a stage a step */ }
+  return floor!
+}
+/** The warm-up before the first draw (`prepare`): the floor's bake, in slices. A run that skips it draws the same frame. */
+export const prepareHat = (): WarmRunner | undefined => (floor ? undefined : warmSlices(floorStep))
 /** `hatFloor` without the cache: the level-3 tiling, then every cell's kite and hat. */
 export function bakeHatFloor(level = LEVEL): HatFloor {
-  const t = bakeHats(level), hat = new Int32Array(W * H)
-  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) hat[r * W + c] = hatAt(t, (c + .5 - W / 2) / SCALE, (H / 2 - r - .5) / SCALE)
+  const b = newBake(level)
+  while (bakeStep(b)) { /* a stage a step */ }
+  return b.done!
+}
+/** The bake's last stage: clusters, what shows on the card, the join groups. */
+function finishFloor(t: HatTiling, hat: Int32Array): HatFloor {
   const cluster = Int32Array.from(t.hats, h => h.cluster), byCluster = hat.map(i => (i < 0 ? -1 : cluster[i]))
   const nc = t.clusters.length, sx = new Float64Array(nc), sy = new Float64Array(nc), sn = new Float64Array(nc), seen = new Set<number>()
   let shownMirrored = 0
@@ -141,6 +178,7 @@ export function hatCells(front: number): HatCells {
 const holdMemo = frameMemo()
 export const sqHat: WidgetPreset = {
   id: 'sq-hat', name: 'Hat', label: 'HAT', ...tile,
+  prepare: prepareHat,
   credit: { by: ['David Smith', 'Joseph Samuel Myers', 'Craig S. Kaplan', 'Chaim Goodman-Strauss'], title: 'An aperiodic monotile', source: 'https://arxiv.org/abs/2303.10798', note: 'technique' },
   layers: ctx => {
     const f = hatFloor(), front = hatFront(ctx.t, f.reach), h = hatCells(front)

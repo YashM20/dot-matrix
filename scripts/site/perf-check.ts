@@ -4,7 +4,7 @@
  *  - every built page has at most one render-blocking stylesheet and no render-blocking script (a CSS import in a
  *    module shared by two pages becomes a second stylesheet: put it in the page's own CSS with `@import`);
  *  - the first-load fonts use `font-display: swap`, are woff2, and ship from `/assets/` (cached for a year);
- *  - caching: hashed `/assets/` are immutable, the icons, OG images and blog images get a cache lifetime;
+ *  - caching: hashed `/assets/` are immutable, the icons, the manifest, OG images and blog images get a cache lifetime;
  *  - images: OG images are 1200 × 630 PNGs under 300 kB, every `<img>` in a built page has width, height and alt;
  *  - LCP and CLS: the blog index preloads its hero, each post carries its own in the HTML and the legal pages' font never
  *    swaps (#779), and a lazy view's placeholder holds a full screen (and so does a widget page while its card loads), so
@@ -72,7 +72,8 @@ const cacheOf = (path: string) => vercel.headers.filter(b => sourceRegex(b.sourc
 const maxAge = (v: string) => Number(/max-age=(\d+)/.exec(v)?.[1] ?? 0)
 const asset = files.map(rel).find(f => /^assets\/.+\.js$/.test(f)) ?? 'assets/x.js'
 assert('perf: hashed /assets/ are cached for a year, immutable', maxAge(cacheOf(`/${asset}`)) >= 31536000 && /immutable/.test(cacheOf(`/${asset}`)), cacheOf(`/${asset}`))
-for (const p of ['/og/default.png', '/og/blog/blog-hero.png', '/favicon.svg', '/favicon.ico', '/icons/apple-touch-icon.png'])
+// the manifest too (#794): every page links it, and with no lifetime each page view asks the CDN for it again
+for (const p of ['/og/default.png', '/og/blog/blog-hero.png', '/favicon.svg', '/favicon.ico', '/manifest.webmanifest', '/icons/apple-touch-icon.png'])
   assert(`perf: ${p} has a cache lifetime of at least a day`, maxAge(cacheOf(p)) >= 86400, cacheOf(p) || 'none (Vercel revalidates every request)')
 
 // ── images ──
