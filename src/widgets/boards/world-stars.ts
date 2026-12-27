@@ -24,7 +24,7 @@ import { warmSlices } from '../slices'
 import { T, frameLayers, type Drawn, type Model } from './world-stars-marks'
 import { paintBuilt, paintStep } from './world-stars-paint'
 import { CX, CY, RD, offsetAt, place, stars } from './world-stars-sky'
-import { tile } from './world-kit'
+import { tile, utcNow } from './world-kit'
 
 const TAU = 2 * Math.PI
 /** A sidereal day in hours: a full turn of the disc. */
@@ -141,7 +141,7 @@ export function spinAt(t: number, now: number): number {
   return -fromNoon(now) * k * k * k
 }
 /** The instant the card shows at board time t: now, the visitor's offset and the open spin, on a 5 s step. */
-export function shownAt(t: number, still: boolean, now = Date.now()): number {
+export function shownAt(t: number, still: boolean, now = utcNow()): number {
   const h = S.off + (still ? 0 : spinAt(t, now))
   return Math.round((now + h * HOUR) / 5000) * 5000
 }
@@ -149,7 +149,7 @@ export function shownAt(t: number, still: boolean, now = Date.now()): number {
 const memo = frameMemo(), drawnOf = new WeakMap<Layer[], Drawn[]>()
 /** The frame at instant `shown` (memoised while nothing it shows changes), and the stars it drew. */
 function frameAt(shown: number, pick: number, cursor: [number, number] | null): { layers: Layer[]; drawn: Drawn[] } {
-  const p = place(), now = Date.now()
+  const p = place(), now = utcNow()
   const m: Model = { p, shown, now: Math.floor(now / MINUTE) * MINUTE, offset: offsetAt(shown), dst: (offsetAt(now) - p.std) / 60, pick, cursor }
   const key = `${shown}|${m.now}|${pick}|${cursor}|${p.south}`
   const layers = memo(key, () => { const f = frameLayers(m); drawnOf.set(f.layers, f.drawn); return f.layers })

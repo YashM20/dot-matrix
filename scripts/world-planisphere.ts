@@ -27,7 +27,7 @@ import type { Assert } from './lib/check'
 
 const FILE = fileURLToPath(import.meta.url)
 const RealDate = Date
-/** Pin `Date` at a UTC instant with a zero offset (the card then reads UTC as local time, at longitude 0). */
+/** Pin `Date` at a UTC instant with a zero offset and UTC local time (the card then shows UTC, at longitude 0). */
 const clock = { at: RealDate.UTC(2027, 0, 1) }
 function pinUTC() {
   class Pinned extends RealDate {
@@ -37,6 +37,13 @@ function pinUTC() {
     }
     static now() { return clock.at }
     getTimezoneOffset() { return 0 }
+    // local time is UTC on this machine, whatever its zone (the card reads the clock as world-kit's `utcNow` does)
+    getFullYear() { return this.getUTCFullYear() }
+    getMonth() { return this.getUTCMonth() }
+    getDate() { return this.getUTCDate() }
+    getHours() { return this.getUTCHours() }
+    getMinutes() { return this.getUTCMinutes() }
+    getSeconds() { return this.getUTCSeconds() }
   }
   globalThis.Date = Pinned as DateConstructor
 }
@@ -268,6 +275,13 @@ async function run(assert: Assert) {
   assert('planisphere: reduced motion opens on now with no spin, one still; a turn snaps back after 5 s of wall time',
     timeOf(r0f) === hhmm(start) && spin0 === '12:00' && rmSame && turnedRm === 3 && stillTurned === 3 && card.starsState().off === 0,
     `still ${timeOf(r0f)} (spin opens ${spin0}), same ${rmSame}, turn ${turnedRm} → ${stillTurned} → ${card.starsState().off}`)
+
+  // ── the goldens' pin: 09:41 local with a zero offset reads as 09:41 on every machine, whatever its zone ──
+  const pinned = globalThis.Date, { freezeWallClock } = await import('./lib/freeze')
+  globalThis.Date = RealDate; freezeWallClock(); card.resetStars()
+  const pinText = timeOf(k.draw(k.ctxOf(SPIN_DONE, {}, true)))
+  globalThis.Date = pinned; card.resetStars()
+  assert("planisphere: under the goldens' clock pin the card shows 09:41 in any time zone", pinText === '09:41', `${pinText}`)
 
   // ── pure draws ──
   card.resetStars(); t = T0; k.frame(t); k.frame(t + .05, { data: { hr: 2 } })

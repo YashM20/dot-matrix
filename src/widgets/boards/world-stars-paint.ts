@@ -137,9 +137,9 @@ function cover() {
       continue
     }
     if (kind !== K.Cover) continue
-    // the outer bevel: lit toward the light, a dark line away from it
+    // the outer bevel: lit toward the light (grey, never the type's white: a white arc reads as a clock hand), a dark line away from it
     if (r > RC - .8) {
-      if (face > .45) { BASE_V[i] = .55 + .35 * face; BASE_T[i] = face > .93 ? Tn.Value : Tn.Idle }
+      if (face > .45) { BASE_V[i] = .55 + .35 * face; BASE_T[i] = Tn.Idle }
       else if (face > -.3) { BASE_V[i] = .55; BASE_T[i] = Tn.Mid }
       continue
     }
