@@ -78,6 +78,14 @@ export function shellStartupChecks(assert: Assert) {
   const card = /if \(widget\) return <div className="shell shell--widget">[\s\S]*?\n {2}<\/div>/.exec(app)?.[0] ?? '', rest = app.slice(app.indexOf(card) + card.length)
   assert('startup: the card page uses CardFooter; every other page renders the footer in its first commit, as before',
     !!card && /<CardFooter onAbout=/.test(card) && !/<SiteFooter/.test(card) && /<SiteFooter onAbout=\{\(\) => setView\('ABOUT'\)\} \/>/.test(rest))
+  // a card's page has the boards' own top bar, in the same place (before main), EXPLORE marked; its own row ends in close
+  const page = read('src/components/widget/WidgetPage.tsx'), row = /<PillBar label="Navigation" className="wp-top">[\s\S]*?<\/PillBar>/.exec(page.slice(page.indexOf('function Loaded')))?.[0] ?? ''
+  assert('startup: the card page renders the top bar before its main, as a board page does, with EXPLORE as its view',
+    /<SkipLink \/>\s*<TopBar view="EXPLORE"[^\n]*\/>\s*<main id="main"/.test(card), card.slice(0, 300))
+  assert('startup: the card\'s own row ends in close, a link back to where the card was opened, with the back pill gone',
+    /<Pill className="wp-close"><PillButton label="CLOSE" icon=\{<CloseIcon \/>\} iconOnly kbd="Esc" title=\{backTitle\} href=\{backHref\} onClick=\{close\} \/><\/Pill>\s*<\/PillBar>$/.test(row) && !/BackIcon/.test(page), row)
+  assert('startup: a phone card page hides the site\'s top bar in first-load CSS (its pinned row stands in for it)',
+    rulesIn(views, '(max-width: 760px)').some(r => r.sel.includes('.shell--widget > .topbar') && /display:\s*none/.test(r.body)))
   let ran = false
   onSettled(() => { ran = true })()
   assert('startup: isSettled() says whether onSettled would run at once', isSettled() === ran)
