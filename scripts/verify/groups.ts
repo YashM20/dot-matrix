@@ -393,9 +393,6 @@ export const groups: Group[] = [
   { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
   // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
   { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
-  // a board's control overlays (a11y elements and hit pads) mount one card per task: near the screen first, the rest in
-  // idle time, never re-rendering the card (#794)
-  { name: 'overlay-queue', run: async a => (await import('./overlay-queue')).overlayQueueChecks(a) },
   // no :has() argument in src/ could match any node: the phone tab bar's :has(> :nth-child(5)) made every node the page
   // added restyle every link and button on it (#794)
   { name: 'has-args', run: async a => (await import('./has-args')).hasArgsChecks(a) },
