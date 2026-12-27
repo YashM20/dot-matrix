@@ -13,14 +13,14 @@ import type { WidgetContext } from '../widgets/types'
 import { useDotField, type DotFieldOptions } from '../hooks/useDotField'
 import { drawn as drawnStat } from '../site/stats'
 import type { ControlInput } from '../hooks/useControlInput'
-import { heldKeyTime } from '../hooks/heldKey'
+import { heldKeyTime, pressTime } from '../hooks/heldKey'
 import { Interactive } from './interactive'
 import { NO_INPUT } from './inputLayer'
 import { firstDraws } from './firstDraw'
 import { useCanvasDraw } from './useCanvasDraw'
 import { useLiveFrames } from './useLiveFrames'
 import { useStaticFrames, type SettledFrame } from './useStaticFrames'
-import { INPUT_CUT_MS, stepTransient, type Transient } from './transients'
+import { playFromPress, stepTransient, type Transient } from './transients'
 import { useTransients } from './useTransients'
 import { BAND_DRAW_DOTS, maybeLoadCanvasBands } from './bandsLoader'
 import { needMainSample, prepareDeps, staticFrameView, usesWorkerEnter, warmAt } from './staticFrame'
@@ -227,13 +227,19 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const pitch = grid.pitch ?? theme.gridPx
   const width = grid.cols * pitch, height = grid.rows * pitch
   // the still this card's own press (or a held key on its page) just re-sampled started (or resumed) a game: hand it the clock.
-  // Keyed on the new still on purpose: `playing()` only says so after the press re-sampled it, and a later change to
-  // `onScreen` or `playRun` must not restart a game the visitor left. It sets state from an effect because nothing sooner
-  // knows: the game's own state (`playing()`) says so only once that still is drawn, and the press time is a ref
+  // Keyed on the new still on purpose: `playing()` only says so after the press re-sampled it. Each press starts at most
+  // one run, however late its still lands (`playFromPress`, ./transients.ts): every still and every start or end of a run
+  // marks the presses before it seen, so a later change to `onScreen` or `playRun` never restarts a game the visitor left.
+  // It sets state from an effect because nothing sooner knows: the game's own state (`playing()`) says so only once that
+  // still is drawn, and the press time is a ref. A held key from an earlier page is seen already
+  const pressSeen = useRef(heldKeyTime())
   useEffect(() => {
+    const press = pressTime(input.inputAt.current), start = playFromPress({ press, seen: pressSeen.current, playable, running: playRun, onScreen, hidden: document.hidden, playing: playing ?? (() => false) })
+    pressSeen.current = press
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the game after the commit, see above
-    if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
+    if (start) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { pressSeen.current = pressTime(input.inputAt.current) }, [play, input.inputAt])
 
   const { transientRef, shownRef, springsRef, springKey } = useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, dotsReady, live, dots, transient, setTransient, change, dataKey, springKeys, handover, input, exit, migrate })
 

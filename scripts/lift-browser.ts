@@ -2,7 +2,7 @@
  * DEPARTURES' LIFT on its own page under reduced motion, in headless Chrome (#534, the #545 review). The card is a
  * still until the visitor calls the car; a call runs the host's clock (`WidgetPreset.playing`, #495):
  *  - the page's digit keys (`WidgetPreset.keys`, held keys that reach the card as data) start it, not only a press on
- *    the card itself;
+ *    the card itself, and also when the still the key re-samples is drawn 400 ms late (a slow device, #892);
  *  - Enter on the focused doors button opens the doors, so the clock runs again;
  *  - Enter on the page's own links still works (the card's keys leave Enter alone): the back link opens the board.
  * A frame is read as a hash of the card's canvas. PNGs in `.snapshots/lift/`.
@@ -70,6 +70,22 @@ try {
   await p.shot(join(OUT, 'digit-call.png'))
   assert('a digit key on the page runs the clock under reduced motion (the car steps to your floor)', keyed >= 2, `${keyed} distinct frames in 1.5 s${keyed < 2 ? `; focus was ${focused}; then ${await canvases()}` : ''}`)
   assert('after the call, LIFT is a still again', await still())
+
+  // #892: the same on a slow device. The next canvas draw (the still the key re-samples) runs 400 ms long, so the still
+  // lands well past the 250 ms a press used to have to start a game; the press itself must start it
+  await p.js(`(() => {
+    if (!window.__slowDraw) {
+      window.__slowDraw = 1
+      const P = CanvasRenderingContext2D.prototype
+      for (const m of ['clearRect', 'fill', 'drawImage']) { const f = P[m]; P[m] = function (...a) { if (window.__slowOnce) { window.__slowOnce = 0; const t = performance.now(); while (performance.now() - t < 400); } return f.apply(this, a) } }
+    }
+    window.__slowOnce = 1; return 1 })()`)
+  await p.key('0', 'Digit0', 48)
+  await sleep(800)
+  const slow = await frames(6, 250), blocked = await p.js<number>('window.__slowOnce')
+  await p.shot(join(OUT, 'digit-call-slow.png'))
+  assert('#892: a digit key runs the clock under reduced motion when its still is drawn late (a slow device)', slow >= 2 && blocked === 0, `${slow} distinct frames in 1.5 s${blocked ? '; no canvas draw came after the key' : ''}`)
+  assert('after that call, LIFT is a still again', await still())
 
   // Enter on the focused doors button opens the doors
   await p.js(`(document.querySelector(${CARD} + ' [data-dot-focus="doors"]').focus(), 1)`)

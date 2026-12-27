@@ -31,7 +31,6 @@ import { BackIcon, NextIcon, PrevIcon } from '../icons'
 import { readLikes } from '../likes/early'
 import { railPainted, railShowing } from './railHold'
 import { useHeldKeys } from './heldKeys'
-import { noteHeldKey } from '../../hooks/heldKey'
 import { CardRail } from './CardRail'
 import { followFacts } from './followFacts'
 import './WidgetPage.css'
@@ -180,9 +179,6 @@ function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpe
   const [typed, setTyped] = useState<Record<string, number>>()
   // a game card's held keys (`keys`), as card data
   const held = useHeldKeys(preset.keys)
-  // a held key going down is the visitor's press: a reduced-motion still it re-samples may start the card's game. A
-  // layout effect, so it lands before the card's own effect reads it (#534)
-  useLayoutEffect(() => { if (held && Object.values(held).some(v => v > 0)) noteHeldKey() }, [held])
   const stage = useRef<HTMLElement>(null)
   const xrayOn = useFlag('xray')
   const xray = useXR(s => s.global || s.on.size > 0)
