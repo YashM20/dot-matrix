@@ -391,6 +391,8 @@ export const groups: Group[] = [
   // the chunk groups that cut the files a visit fetches: the card runtime and the worker's board helpers, never a
   // first-load module or what the blog index loads, and no group that imports a board importing it back (#794)
   { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
+  // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
+  { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
   // a board's control overlays (a11y elements and hit pads) mount one card per task: near the screen first, the rest in
   // idle time, never re-rendering the card (#794)
   { name: 'overlay-queue', run: async a => (await import('./overlay-queue')).overlayQueueChecks(a) },
