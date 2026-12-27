@@ -4,30 +4,28 @@
 > Update this file in the same commit as the work. Active plans: `docs/WEB-PLAN.md` (what the site does) and `docs/UX-PLAN.md` (how visitors find it); every doc and its status: `docs/README.md`. Original phase plan: `docs/MASTER-PLAN.md` (v2). Research: `docs/MOTION-INTERACTION-DEPTH.md`, `docs/ADVANCED-PLAN.md`. Taste: `docs/STYLE-BIBLE.md`.
 > Legend: `[x]` done and verified · `[~]` partly done (see note) · `[ ]` not started · `[-]` skipped or deferred on purpose (reason given)
 
-## Live run state: resume here (updated 2026-12-22)
+## Live run state: resume here (updated 2026-12-27)
 > The coordinator keeps this block short and current. Read it first after any interruption or compaction.
 >
 > **Process: [`docs/CHECKPOINTS.md`](CHECKPOINTS.md).** One checkpoint at a time: scope, build, gate, publish, breather, then the owner picks the next one. Four to six lanes, one agent per issue. Agents run quick checks only; CI runs builds, goldens and probes. GitHub (milestones, labels, issue comments) is the source of truth.
 
-**Now: 0.28 is published (2026-12-22).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.28):
-- **Startup (#860, #872):** the entry module evaluates in 17 to 24 ms at 4x CPU (45 to 189 before), and the render-blocking stylesheet is 15.64 kB gz (19.83 before).
-- **Board shell (#861, #866, #871, #877):** no forced layout in the first commit, fewer bar nodes, dot names from the build, and no rewrap shift on card pages.
-- **Live frames and first draws (#865, #874, #863, #869, #876, #878):** /mirror/ 222 to 66 ms TBT at 4x, /desk/ 164 to 107, unchanged frames skipped, dense first draws in strips, and fourteen more cards warm up before their first draw.
-- **Navigation (#870, #875):** Back to a board 670 to 254 ms on a phone at 4x, and the card flies home again.
-- **Checks (#857, #864, #867, #873):** no verify group leaks state into the next, and the `card-time` probe no longer times out.
-- **First load:** 139.17 kB gz (150 budget).
+**Now: 0.29 is published (2026-12-27).** It shipped between checkpoints, with no milestone of its own (`CHANGELOG.md` 0.29):
+- **Requests (#897):** a cold home page makes 69 requests (102 before), and CI caps the files per view.
+- **CDN budget (#895, #896, #898, #902):** the Vercel team is at about 78 % of its 1M requests per 30 days, mostly from our own live sweeps. Nothing in CI loads the live site now, and `cdn-usage.yml` reads the usage every day. #903 is its warning issue. The 2026-12-16 sweeps leave the 30-day count around 2027-01-15; close #903 then.
+- **First draws (#883, #895):** pond-waterfall 94 to 15 ms TBT at 4x, pond-maple 55 to 21, os-echo 180 to 32, sq-hat 116 to 31.
+- **Back (#882, #889):** no forced layout in the swap, and pond scenes go on from where they were.
+- **Hosted MCP (#894):** deadlines and limits on every request.
+- **First load:** 139.03 kB gz (150 budget). Render-blocking CSS: 14.22 kB gz (14.8 cap).
 
-**Before that:** 0.27 was published on 2026-12-21 (`CHANGELOG.md` 0.27).
+**Before that:** 0.28 was published on 2026-12-22 (`CHANGELOG.md` 0.28).
 
-**What's next, in order** (the lead's pick on 2026-12-22, from what the 0.28 lanes and live sweep round 5 left open; lanes running):
-1. **/desk/:** the receipt printer's entrance on the main thread (about 200 ms TBT at 4x in sweep round 5).
-2. **Canvas first draws, round 2:** pond-waterfall (about 180 ms TBT at 4x), and #874's follow-ups (pond-maple's card about 10% later at 4x, strips over 50 ms, 1.63 kB of first load).
-3. **Desktop card pages:** `footer.bottom` shifts about 0.0063 CLS on most of them (#877).
-4. **Back to a board:** the scroll restore still forces a layout (36 ms phone, 60 ms desktop at 4x), and a 70 ms task on a phone Back (#870).
-5. **The sampler's cold first run** on every card (#878).
-Later: the phone static header's empty name box until React (#871), CSS round 2 (`[data-contrast="more"] *`, Tailwind base, #872), and React's own startup, about 50 ms at 4x on every card page.
+**What's next:**
+1. **#892:** the lift probe's digit key check fails now and then on main and on unrelated PRs (lane running).
+2. **Slow pages left from sweep round 6 (#794):** sc-lathe marches its whole scene every frame, light-sector's live frames run on the main thread, and /pond/ read high in one run.
 
-The weekly live sweep (#794) ranks the slow pages, #707 holds the parked speed ideas, and #825 the skip-audit follow-up from #558.
+**Paused on 2026-12-22, resume when the owner asks:** the drafts #890 (each card's control overlay on its own turn), #891 (card open without waiting for the command layer) and #893 (first frame from the build, flag off), and the branch `chore/1222c-2-simulation-catch-up-round-2` (no PR yet).
+
+A sweep runs only when asked (`docs/HARNESS.md`). #794 ranks the slow pages, #707 holds the parked speed ideas, and #825 the skip-audit follow-up from #558.
 
 **Closed milestones:** CP1 to CP8, and `0.22 · Cards, polish and checks`. "Tixy gallery" and "Next phases" are parked theme milestones (`docs/CHECKPOINTS.md`).
 

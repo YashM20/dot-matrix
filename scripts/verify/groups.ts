@@ -391,7 +391,9 @@ export const groups: Group[] = [
   // the chunk groups that cut the files a visit fetches: the card runtime and the worker's board helpers, never a
   // first-load module or what the blog index loads, and no group that imports a board importing it back (#794)
   { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
+  // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
+  { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
   // a card page's first frame from its HTML (`builtframe`, off): the frame the page would sample at t = 0, bit for bit,
-  // only for cards whose first frame is the same every time, drawn only for its card, grid, style and data (#794)
+  // only for cards whose first frame is the same every time, drawn only for its card, grid, style, data and text (#794)
   { name: 'built-frame', ms: 10000, run: async a => (await import('./built-frame')).builtFrameChecks(a) },
 ]
