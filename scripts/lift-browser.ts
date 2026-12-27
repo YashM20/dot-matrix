@@ -30,6 +30,14 @@ async function frames(n = 5, gap = 300): Promise<number> {
   for (let i = 0; i < n; i++) { seen.add(await hash()); await sleep(gap) }
   return seen.size
 }
+/** What the card holds when a check fails: each canvas (class, size, shown or not) and its hash over `n` reads, so a
+ *  frozen read can be told from a car that didn't move (#885: the screenshot showed the car moving on a 1-frame run). */
+async function canvases(n = 4, gap = 250): Promise<string> {
+  const read = () => p.js<string[]>(`[...document.querySelectorAll(${CARD} + ' canvas')].map(c => { let h = 0; try { const d = c.toDataURL(); for (let i = 0; i < d.length; i += 3) h = (h * 31 + d.charCodeAt(i)) | 0 } catch (e) { h = -1 } const s = getComputedStyle(c); return (c.className || 'canvas') + ' ' + c.width + 'x' + c.height + ' ' + s.visibility + '/' + s.display + ' #' + h })`)
+  const rows: string[][] = []
+  for (let i = 0; i < n; i++) { rows.push(await read()); await sleep(gap) }
+  return rows[0].map((_, k) => `${rows[0][k].replace(/ #-?\d+$/, '')}: ${new Set(rows.map(r => r[k]?.split(' #')[1])).size} distinct`).join('; ')
+}
 /** Enter as a keyboard sends it (with its text, so a focused button or link is activated). */
 async function enter() {
   await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: String.fromCharCode(13) })
@@ -55,11 +63,12 @@ try {
 
   // a page key: 9 calls the car to the top floor, and the call runs the clock
   await p.js(`(document.activeElement?.blur?.(), 1)`)
+  const focused = await p.js<string>(`(e => e ? e.tagName + (e.className ? '.' + String(e.className).split(' ')[0] : '') + (e.dataset?.dotFocus ? '[' + e.dataset.dotFocus + ']' : '') : 'none')(document.activeElement)`)
   await p.key('9', 'Digit9', 57)
   await sleep(300)
   const keyed = await frames(6, 250)
   await p.shot(join(OUT, 'digit-call.png'))
-  assert('a digit key on the page runs the clock under reduced motion (the car steps to your floor)', keyed >= 2, `${keyed} distinct frames in 1.5 s`)
+  assert('a digit key on the page runs the clock under reduced motion (the car steps to your floor)', keyed >= 2, `${keyed} distinct frames in 1.5 s${keyed < 2 ? `; focus was ${focused}; then ${await canvases()}` : ''}`)
   assert('after the call, LIFT is a still again', await still())
 
   // Enter on the focused doors button opens the doors

@@ -39,8 +39,9 @@ import { ADDED, UPDATED } from '../../src/widgets/freshReleases'
 const BUDGET_KB = 150
 /** Past this the check warns without failing (#785): the room under the budget is there to be used, and this line says when it is going. */
 const WARN_KB = 146
-/** The render-blocking stylesheet's budget, kB gz (#794: 19.8 before the CSS diet, 15.6 after it, so about 1 kB of room). */
-const CSS_BUDGET_KB = 16.5
+/** The render-blocking stylesheet's budget, kB gz (#794: 19.8 before the CSS diet, 15.7 after it, 14.2 after round 2's
+ * Tailwind preflight only, so about half a kB of room). */
+const CSS_BUDGET_KB = 14.8
 /** Rules that load with the lazy part that draws them (#794), by a selector only they have: the layer
  * (src/components/layer/), ABOUT and its changelog, the DOTS code box and the board grid (src/components/Board.css).
  * One of them in the first-load sheet means its CSS import moved back into first load. */
@@ -146,6 +147,11 @@ if (!board && !page) {
   if (check && m.sheetKb > CSS_BUDGET_KB) { console.error(`first-load CSS is over its ${CSS_BUDGET_KB} kB gz budget`); failed = true }
   const back = LAZY_CSS.filter(sel => m.sheetText.includes(sel))
   if (back.length) { console.error(`first-load CSS holds rules that load with their own chunk (${back.join(', ')}): import their CSS from the lazy module that draws them`); if (check) failed = true }
+  // Tailwind's preflight only (#794, CSS round 2): its utilities, theme layer and @property rules all carry `--tw-` or
+  // sit in `@layer theme`, and the preflight is the only rule for ::file-selector-button (scripts/verify/first-load-css.ts)
+  const tw = ['--tw-', '@layer theme'].filter(s => m.sheetText.includes(s))
+  if (tw.length) { console.error(`first-load CSS holds Tailwind's utilities or theme (${tw.join(', ')}): src/index.css imports tailwindcss/preflight.css only`); if (check) failed = true }
+  if (m.sheets.length && !m.sheetText.includes('::file-selector-button')) { console.error('first-load CSS lost Tailwind\'s preflight (no ::file-selector-button rule)'); if (check) failed = true }
 }
 // the Field IR core (parser, GLSL emitter) is lazy since F0.11; its strings in first load mean a static import crept back
 // (usually a value import from the `src/engine` barrel, or `passes.ts` importing `../../ir`)

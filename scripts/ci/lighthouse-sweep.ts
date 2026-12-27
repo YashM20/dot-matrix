@@ -1,6 +1,7 @@
 /**
- * The live sweep's own parts (#786, docs/HARNESS.md › Live sweep): every sitemap page of the live site, mobile, spread
- * over several jobs, then one ranked table of the slow ones and what got worse since the last sweep. `lighthouse.ts`
+ * The sweep's own parts (#786, docs/HARNESS.md › Live sweep): every sitemap page of a production build served on the
+ * runner (#794: the live site's CDN has a monthly request cap, and one sweep of it cost about 50,000 requests), mobile,
+ * spread over several jobs, then one ranked table of the slow ones and what got worse since the last sweep. `lighthouse.ts`
  * runs Lighthouse and reads the files; everything here is plain data in and out, so scripts/verify/lighthouse-sweep.ts
  * checks it in Node with a made-up clock.
  *
@@ -17,8 +18,10 @@ export interface Reading { lcp: number; tbt: number; cls: number; el: string }
 /** A page with every run it got. No runs: Lighthouse failed on it each time. */
 export interface SweepRow { route: string; runs: Reading[] }
 export interface SweepShard { base: string; rows: SweepRow[]; missed: string[] }
-/** The merged sweep, kept as an artifact: the next sweep compares with it. */
-export interface Sweep extends SweepShard { at: string }
+/** The merged sweep, kept as an artifact: the next sweep compares with it. `of`: what was measured (a build's commit). */
+export interface Sweep extends SweepShard { at: string; of?: string }
+/** A sweep of a build served on the runner, or (sweeps before #794's switch) of the live site. */
+export const onRunner = (base: string) => ['localhost', '127.0.0.1'].includes(new URL(base).hostname)
 
 /** A page over one of these is measured again, and listed when its median is still over (docs/HARNESS.md says how they were chosen). */
 export const LIMITS: Record<Metric, number> = { lcp: 1500, tbt: 300, cls: 0.01 }
@@ -204,10 +207,11 @@ function drift(before: Sweep, now: Sweep): string {
 
 /** The report: the ranked table, what got worse, and the pages with no number. */
 export function renderSweep(s: Sweep, before?: Sweep): string {
-  const link = (route: string) => `[${route}](${new URL(route, s.base).href})`
+  // a page on the runner's server has no address to visit: name its path
+  const link = (route: string) => (onRunner(s.base) ? `\`${route}\`` : `[${route}](${new URL(route, s.base).href})`)
   const slow = rankSlow(s.rows), groups = groupSlow(slow), failed = s.rows.filter(r => !r.runs.length).map(r => r.route)
   const out = [
-    `## Live sweep of ${s.base}`, '',
+    onRunner(s.base) ? `## Sweep of ${s.of ? `a build of ${s.of}` : 'a build'}, served on the runner` : `## Live sweep of ${s.base}`, '',
     `Lighthouse on mobile, ${s.at.slice(0, 10)}. ${s.rows.length - failed.length} of ${s.rows.length + s.missed.length} sitemap pages measured, **${slow.length} over a limit** (${METRICS.map(m => `${NAME[m]} over ${show(m, LIMITS[m])}`).join(', ')}).`, '',
   ]
   if (slow.length) {
@@ -229,11 +233,13 @@ export function renderSweep(s: Sweep, before?: Sweep): string {
     const { worse, better } = compareSweeps(before.rows, s.rows)
     const list = (title: string, cs: Change[]) => ['', `**${title}:** ${cs.length || 'none'}`, '',
       ...cs.slice(0, SHOWN).map(c => `- ${link(c.route)} ${NAME[c.metric]} ${show(c.metric, c.before)} → ${show(c.metric, c.now)}`), ...more(cs.length)]
-    out.push(`Compared with ${before.at.slice(0, 10)}.${drift(before, s)}`, ...list('Worse', worse), ...list('Back under the limit', better))
+    // a build on the runner has no CDN in front of it, so its LCP can read apart from the live site's: TBT and CLS compare
+    const mixed = onRunner(before.base) !== onRunner(s.base) ? ` That sweep measured ${onRunner(before.base) ? 'a build on the runner' : 'the live site'}, so LCP doesn't compare.` : ''
+    out.push(`Compared with ${before.at.slice(0, 10)}.${drift(before, s)}${mixed}`, ...list('Worse', worse), ...list('Back under the limit', better))
   } else out.push('No earlier sweep to compare with.')
   if (slow.length) {
     out.push('', '### Look closer', '', 'The `sweep-<n>` artifacts of this run hold one report for each listed page. For traces, run a few again:', '', '```bash',
-      `gh workflow run probes -f lighthouse=live -f lighthouse_runs=3 -f lighthouse_routes=${groups.slice(0, 5).map(([p]) => p.route).join(',')}`, '```')
+      `gh workflow run probes -f lighthouse=build -f lighthouse_runs=3 -f lighthouse_routes=/privacy,${groups.slice(0, 5).map(([p]) => p.route).join(',')}`, '```')
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n') + '\n'
 }

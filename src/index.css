@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* Tailwind's preflight only, in its base layer (#794). The site styles itself with its own classes: the full
+   `@import "tailwindcss"` added utilities made from words its scan found anywhere in the repo (none a page uses),
+   33 @property rules and a theme layer nothing reads, all in the render-blocking sheet. scripts/verify/first-load-css.ts */
+@import "tailwindcss/preflight.css" layer(base);
 @import "@fontsource-variable/oxanium";
 @import "./tokens.css";
 /* the theme roles per [data-scheme] × [data-accent]: after tokens.css (same specificity, the later wins) */

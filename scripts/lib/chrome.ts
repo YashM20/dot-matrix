@@ -12,6 +12,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { chromeHostRules } from './production'
 
 const ATTEMPT_MS = [10_000, 20_000, 30_000]
 const TAIL = 2000
@@ -89,7 +90,8 @@ if (process.env.DOT_PROBE_CHILD === '1' && process.env.DOT_PROBE_DEADLINE_S) arm
 async function attempt(chrome: string, args: string[], prefix: string, limitMs: number): Promise<Chrome> {
   const profile = mkdtempSync(join(tmpdir(), prefix))
   const extra = process.platform === 'linux' ? LINUX_CI_FLAGS.filter(f => !args.includes(f)) : []
-  const base = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', ...extra]
+  // the Vercel team's hosts don't resolve, so no page a probe opens spends the CDN budget (scripts/lib/production.ts)
+  const base = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--host-resolver-rules=${chromeHostRules()}`, ...extra]
   const dedup = [...base, ...args.filter(a => !base.includes(a))]
   const proc = spawn(chrome, dedup, { stdio: ['ignore', 'ignore', 'pipe'] })
   const handle = { proc, profile }

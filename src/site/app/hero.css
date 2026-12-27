@@ -64,7 +64,8 @@
     grid-area: tools
   }
 
-  .boards-view--hero > .browse > :is(.browse-grid, .browse-empty) {
+  .boards-view--hero > .browse > .browse-grid,
+  .boards-view--hero > .browse > .browse-empty {
     grid-area: cards
   }
 

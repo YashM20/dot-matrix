@@ -4,8 +4,10 @@
  * declares this module's exports for the function; keep the two in step.
  */
 import html from '../dist/heartbeat.html'
-import { createHttpHandler, type Limit } from './http'
+import { createHttpHandler, type HttpOptions } from './http'
 
-export function mcpHandler(o: { limit?: Limit } = {}) {
+export { DEADLINE_MS, MAX_BATCH } from './http'
+
+export function mcpHandler(o: Omit<HttpOptions, 'viewHtml'> = {}) {
   return createHttpHandler({ ...o, viewHtml: () => html })
 }

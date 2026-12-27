@@ -73,27 +73,47 @@ let built = false
 /** Built yet? (a check reads it: loading the module builds nothing). */
 export const sceneBuilt = () => built
 /**
- * Fill the static tables on the first paint, not when the module loads (#794): the LIGHT chunk loads wherever a LIGHT
- * card might show (ALL's search, every card page of the board), and this card never draws on most of them.
+ * The static tables, a stage a call (#794): the noise table in four parts, the sky and sea cells in rows, then the
+ * lighthouse. The first paint built them in one go, inside /widget/light-sector/'s first commit. False once built.
  */
-function ready() {
-  if (built) return
-  built = true
-  for (let i = 0; i < NT.length; i++) NT[i] = hash01(i & 255, i >> 8, 0x5ec7)
-  for (let y = 0; y < ROWS; y++) {
-    BANK_Y[y] = FOG * (.18 * smoothstep(HOR - 12, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
-    for (let x = 0; x < COLS; x++) {
-      const i = y * COLS + x
-      if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .3 - .3) * Math.exp(-DIST[i] / 12); continue }
-      const [X, Z] = seaAt(x + .5, y + .5)
-      SEA_X[i] = X; IN_ARC[i] = sectorOf(X, Z) > .5 ? 1 : 0
+const NT_PART = NT.length / 4, ROW_PART = 18
+let stage = 0
+export function sceneStep(): boolean {
+  if (built) return false
+  if (stage < 4) {
+    for (let i = stage * NT_PART, end = i + NT_PART; i < end; i++) NT[i] = hash01(i & 255, i >> 8, 0x5ec7)
+    stage++
+    return true
+  }
+  const y0 = (stage - 4) * ROW_PART
+  if (y0 < ROWS) {
+    for (let y = y0; y < Math.min(ROWS, y0 + ROW_PART); y++) {
+      BANK_Y[y] = FOG * (.18 * smoothstep(HOR - 12, HOR, y) + .1 * smoothstep(TOP + 4, HOR - 12, y))
+      for (let x = 0; x < COLS; x++) {
+        const i = y * COLS + x
+        if (y <= HOR) { DIST[i] = Math.hypot(x - LAMP_AT[0], (y - LAMP_AT[1]) * 1.15); FAR[i] = (FOG * .3 - .3) * Math.exp(-DIST[i] / 12); continue }
+        const [X, Z] = seaAt(x + .5, y + .5)
+        SEA_X[i] = X; IN_ARC[i] = sectorOf(X, Z) > .5 ? 1 : 0
+      }
     }
+    stage++
+    return true
   }
   TOWER = lighthouse(false); TOWER_RED = lighthouse(true)
   SIDES = new Set(LANTERN_SIDES.map(([x, y]) => y * COLS + x))
   /** The lighthouse's solid cells (roof, gallery, tower; not the mullions): a flash's bloom paints round them. */
   HEAD_KEEP = new Set(TOWER.map(([x, y]) => y * COLS + x))
   for (const [x, y] of MULLIONS) HEAD_KEEP.delete(y * COLS + x)
+  built = true
+  return false
+}
+/**
+ * Fill the static tables on the first paint, not when the module loads (#794): the LIGHT chunk loads wherever a LIGHT
+ * card might show (ALL's search, every card page of the board), and this card never draws on most of them. The card's
+ * warm-up (`prepare`) builds them before its first draw, a stage a slice.
+ */
+function ready() {
+  while (sceneStep()) { /* a stage a step */ }
 }
 
 // ── the beams ───────────────────────────────────────────────────────────────────────────────────────
