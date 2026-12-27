@@ -15,6 +15,19 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.31', date: '2026-12-27', title: 'Three new cards',
+    summary: 'A star wheel, a dish of ferrofluid and a darkroom join the boards. Every board shows its cards at one size, and a slow card tells you it is loading.',
+    changes: [
+      { kind: 'new', text: 'Planisphere, on WORLD: the stars over you right now on a turning star wheel. Drag it through the night, or tap a star for its name.' },
+      { kind: 'new', text: 'Ferrofluid, on WORKSHOP: hold the dish to switch on a magnet under your finger, and a crown of spikes rises out of the black liquid.' },
+      { kind: 'new', text: 'Darkroom, on OPTICS: a print develops in a tray under the safelight, shadows first. Rock the tray, lift the print out, and the next sheet shows the frame you shot in the viewfinder.' },
+      { kind: 'improved', text: 'Every board shows its cards at the same size. CARD SIZE under DISPLAY changes all of them at once, and only the wide FRAMES cards keep their own shape.' },
+      { kind: 'improved', text: 'A card’s page has the site’s menu at the top and its close button on the right. Escape takes you back too.' },
+      { kind: 'improved', text: 'A card that takes a moment to draw shows a faint pulsing dot grid until its first dots appear, so a slow phone no longer shows an empty box.' },
+      { kind: 'fixed', text: 'The koi in the MAPLE pond stay whole over the dark reflections, and slip out of sight only under the rocks.' },
+    ],
+  },
+  {
     version: '0.30', date: '2026-12-27', title: 'Every tap counts',
     summary: 'Quick taps and key presses always land, even on a slow phone. Cards open right away, and pages load with less work.',
     changes: [

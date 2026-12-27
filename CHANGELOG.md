@@ -3,6 +3,27 @@
 All notable engineering changes to Dot/480 are recorded here, newest first.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dot/480 is a personal website (https://matrix.reactopia.me, deployed from `main`), not a published package: there are no tagged or npm releases. From 0.14 on, an entry is one checkpoint (a GitHub milestone, see `docs/CHECKPOINTS.md`) and names its PRs; older entries are grouped by date, commit and PR. The visitor-facing notes live in the LOG tab (`src/changelog.ts`).
 
+## 0.31 · 2026-12-27 · Three new cards (PRs #918 to #928)
+Published 2026-12-27, between checkpoints, with no milestone of its own. WORLD, WORKSHOP and OPTICS get a card each, every board draws its cards at one size, a card's page has the site's menu, and a card whose first dots are late says so. Only the three new cards' goldens were added; no other golden moved
+### For visitors
+- **Planisphere** (`world-stars`, #914, #926): the brightest 221 stars of the HYG database (CC BY-SA 4.0) on a star wheel that turns with sidereal time, cut for 40°N or 35°S from the device's time zone. Drag turns the sky, a tap names a star on a clear plate, the arrows step an hour and Shift with them a day.
+- **Ferrofluid** (`mat-ferro`, #916, #924): a pool that swells under a magnet and breaks into spikes on a hexagonal lattice past the critical field, lit as a black mirror. A hold switches the magnet on under the finger.
+- **Darkroom** (`optics-darkroom`, #917, #925): the viewfinder's scenes come up in a tray, shadows first and highlights last, and fog when left in. A frame fired in the viewfinder is printed on the next sheet, as sharp as it was focused.
+- **One card size** (#918): the hero, pair and dense boards are gone. CARD SIZE sets the columns of every board, and only FRAMES keeps wide cards.
+- **Card pages** (#922): the boards' top bar with the tool dock, close at the right end of the card's own row, and Escape to go back.
+- **Loading sign** (#919, #928): a card still blank 300 ms after it comes on screen shows a faint grid of unlit dots until its first frame. It covers boards, card pages, ALL's empty slots and views whose chunk is loading. The wait itself is no shorter; #929 has the queue work.
+- **MAPLE** (#715, #921): the koi are no longer cut over the rocks' reflections.
+### For contributors
+- **Boards** (#918): `BoardMeta.density` keeps only `wide`, and one `--card-min` token with the CARD SIZE bounds sets the columns. The layout probe counts grid tracks, and the static page heads reserve the same space. Check `card-size.ts`.
+- **Controls** (#926): `Control` takes `keyStep` and `shiftStep`, and `keyValue` a Shift flag. `src/engine/astro/sky.ts` has sidereal time, altitude and galactic coordinates after Meeus. Check `world-planisphere.ts`.
+- **New cards' loops** (#924, #925, #926): each attract loop is a pure function of t that the sample worker draws until a visitor touches the card (`localState`). Checks `scripts/materials/ferro.ts` and `optics-darkroom.ts`.
+- **Loading sign** (#928): `waitSign.ts` counts the first 200 ms in frames and `waitSign.css` the rest, so a card that draws sooner never builds the sign. The `first-dots` probe times every card's blank time. Check `wait-sign.ts`.
+- **Card page** (#922): `escapeClose.ts` closes the page when nothing else takes the key. At 4x on a desktop the page does 73 to 94 ms more main-thread work as it loads, none of it in long tasks; phones are within noise.
+- **Tried and dropped** (#915, #923, #927): a cloud chamber card on SCOPE was merged and taken out again the same day, before any release, so it has no retired-card entry.
+- **First load:** 140.44 kB gz (budget 150).
+- **Card tags** (#498): `world-stars`, `mat-ferro` and `optics-darkroom` are listed as added in 0.31.
+- **Docs:** the run state at 0.31 (this PR).
+
 ## 0.30 · 2026-12-27 · Every tap counts (PRs #890 to #912)
 Published 2026-12-27, between checkpoints, with no milestone of its own. Quick taps and keys are no longer lost on a slow device, a card's OPEN works in the first seconds after a board loads, and pages do less style work as they load. Sweep round 7 (#794) measured a build of main served on the runner, before most of these changes landed: 362 of 362 pages, none over a limit, and 3 pages over 100 ms of TBT (12 in round 6). No golden moved
 ### For visitors

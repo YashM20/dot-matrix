@@ -73,6 +73,7 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 | 0.28 | none (between checkpoints) | a lighter startup and stylesheet, board shells and dot names without forced layout or sampling, cheaper MIRROR and DESK frames, banded first draws, quicker Back, and #857 | **published** 2026-12-22 (`CHANGELOG.md` 0.28) |
 | 0.29 | none (between checkpoints) | about a third fewer requests a page, CDN budget guards and a daily usage alarm, sliced first draws for five cards, steadier Back, and limits on the hosted MCP server | **published** 2026-12-27 (`CHANGELOG.md` 0.29) |
 | 0.30 | none (between checkpoints) | quick taps and keys always land, card opens without the command layer, less style work per load, shorter stalls on five cards and boards, and steadier CI checks | **published** 2026-12-27 (`CHANGELOG.md` 0.30) |
+| 0.31 | none (between checkpoints) | Planisphere, Ferrofluid and Darkroom, one card size on every board, the site's menu on card pages, and a loading sign for late cards | **published** 2026-12-27 (`CHANGELOG.md` 0.31) |
 | next | none | the owner picks from Backlog and the parked milestones | waiting |
 | later | Backlog | picked at a breather, highest priority first | waiting |
 
