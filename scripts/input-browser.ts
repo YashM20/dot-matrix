@@ -6,7 +6,8 @@
  *  - #524: a held Space on a card button (PILL's ACTION) keeps it down until the key comes up, then lets go at once (no
  *    click follows the key), and a tap then a hold inside the tap's 140 ms stays down;
  *  - #684: dragging the car dashboard gauges (SPEED, RANGE, and POWER driven by SPEED) with fractional touchpad-like
- *    steps moves the value and drawn red indicator only forward and holds still when the pointer stops.
+ *    steps moves the value and drawn red indicator only forward and holds still when the pointer stops;
+ *  - #892: quick presses on the CALCULATOR's page (see `quickPresses`).
  * PNGs in `.snapshots/input/`.
  *
  *   npx vite build && npx vite preview --port 4173 & npx tsx scripts/input-browser.ts http://localhost:4173/
@@ -221,6 +222,65 @@ try {
     assert('#524: Space tapped, then held again inside the tap\'s 140 ms, stays down', rehold === down, `drawing ${rehold === idle ? 'up' : rehold === down ? 'down' : 'other'} 600 ms into the hold`)
     assert('#524: ...and comes up when that hold ends', tUp2 < Infinity, `up after ${tUp2} ms`)
   }
+  await quickPresses()
   assert('no console errors or exceptions', p.logs.length === 0, p.logs.slice(0, 3).join(' | '))
 } finally { await p.close() }
+
+/**
+ * #892: a quick press is never lost, however slow the device. On the CALCULATOR's page each digit adds to the entry, and
+ * the card's name says what its display shows (read under reduced motion, where the card draws its state as it stands):
+ *  - digit keys on the page, each down and up in a few ms: with motion on, between two of the card's frames;
+ *  - the same under reduced motion (a still re-sampled per key);
+ *  - a mouse click whose down and up land in one frame (dispatched in one task): the button's release used to merge
+ *    with its press before the press reached the card;
+ *  - Space tapped on a focused key in a frame that runs 300 ms long: the tap's 140 ms ran out before the next frame.
+ */
+async function quickPresses() {
+  const motion = (v: string) => p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: v }] })
+  const card = `document.querySelector('[data-card-id="desk-calc"]')`
+  await motion('no-preference')
+  await p.cdp('Page.navigate', { url: new URL('widget/desk-calc/', base.replace(/\/?$/, '/')).href })
+  const found = await p.waitFor(`!!${card}?.querySelector('canvas') && !!${card}.querySelector('[data-dot-focus="c5"]')`, 60000)
+  assert('#892: the CALCULATOR page shows the card with its keys', found)
+  if (!found) return
+  await sleep(1500)
+  const digit = (d: number) => p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: String(d), code: `Digit${d}`, windowsVirtualKeyCode: 48 + d })
+    .then(() => p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: String(d), code: `Digit${d}`, windowsVirtualKeyCode: 48 + d }))
+  const type = async (ds: number[]) => { for (const d of ds) { await digit(d); await sleep(150) } }
+  const clear = async () => { await p.js(`(document.activeElement?.blur?.(), 1)`); await p.key('Backspace', 'Backspace', 8); await sleep(300) }
+  const label = () => p.js<string>(`${card}.getAttribute('aria-label') || ''`)
+  /** Does the card's name come to show `entry` on its display (the name reads "…, 123, ENTRY, …") within 3 s? */
+  const shows = async (entry: string) => {
+    for (const end = Date.now() + 3000; Date.now() < end; await sleep(100)) if ((await label()).includes(`, ${entry}, ENTRY`)) return true
+    return false
+  }
+  // digit keys with motion on: the card is live, and each key is down for a few ms only
+  await p.js(`(document.activeElement?.blur?.(), 1)`)
+  await type([1, 2, 3])
+  await motion('reduce')
+  assert('#892: quick digit keys on the page all reach a live card (motion on)', await shows('123'), await label())
+  // the same under reduced motion
+  await clear(); await type([4, 5, 6])
+  assert('#892: quick digit keys on the page all reach the card under reduced motion', await shows('456'), await label())
+  // a mouse click with its down and up in one frame, on 7 then 8
+  const click = (id: string) => p.js(`(() => {
+    const r = ${card}.querySelector('[data-dot-focus="${id}"]').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+    const el = document.elementFromPoint(x, y), o = { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, button: 0 }
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 1 })); el.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 }))
+    return el.tagName })()`)
+  await clear(); await click('c7'); await sleep(200); await click('c8'); await sleep(200)
+  assert('#892: a mouse click whose down and up land in one frame presses the key', await shows('78'), await label())
+  // Space tapped on a focused key inside a frame that then runs 300 ms long: the tap's 140 ms run out before the next
+  // frame commits the press (key events dispatched in the page, so the key goes down and up inside that one frame)
+  const space = async (id: string) => {
+    await p.js(`new Promise(done => requestAnimationFrame(() => {
+      const b = ${card}.querySelector('[data-dot-focus="${id}"]'), o = { key: ' ', code: 'Space', bubbles: true, cancelable: true }
+      b.focus({ focusVisible: false }); b.dispatchEvent(new KeyboardEvent('keydown', o)); b.dispatchEvent(new KeyboardEvent('keyup', o))
+      const t = performance.now(); while (performance.now() - t < 300); done(1) }))`)
+    await sleep(300)
+  }
+  await clear(); await space('c9'); await space('c1')
+  assert('#892: Space tapped on a focused key presses it when that frame runs 300 ms long', await shows('91'), await label())
+  await motion('no-preference')
+}
 done('All input browser checks passed')

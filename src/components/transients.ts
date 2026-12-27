@@ -14,6 +14,17 @@ const CHANGE_MS = 360
 /** A frame that lands this soon (ms) after input is a direct response: it cuts, never dissolves. */
 export const INPUT_CUT_MS = 250
 
+/**
+ * Under reduced motion, does the still that just landed start (or resume) the card's game? Only a press the card hasn't
+ * answered yet starts one: `press` is the visitor's last press (`pressTime`), `seen` the last press a still or a run
+ * already answered. How long the still took doesn't matter, so a slow device that draws it late still starts the game
+ * (a 250 ms window lost it, #892). The caller marks the press seen whatever this says, so a later still (the card back
+ * on screen, the page shown again, the run's end) never restarts a game the visitor left, and a hidden page starts none.
+ */
+export function playFromPress(o: { press: number; seen: number; playable: boolean; running: boolean; onScreen: boolean; hidden: boolean; playing: () => boolean }): boolean {
+  return o.press > o.seen && o.playable && !o.running && o.onScreen && !o.hidden && o.playing()
+}
+
 /** Short-lived animation drawn over the sampled frame: the entrance, a change dissolve from the previous frame, or the exit (held blank at the end). */
 export type Transient =
   | { kind: 'enter'; t0: number | null }

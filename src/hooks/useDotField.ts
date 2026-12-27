@@ -149,8 +149,8 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   }, [enabled, hasHit, defer, reqKey])
 
   const inputAt = opts?.inputAt, onGPU = opts?.onGPU, onDense = opts?.onDense, onCanvas = opts?.onCanvas, onBufferRef = opts?.onBufferRef, onBufferSettled = opts?.onBufferSettled, sampleAhead = opts?.sampleAhead
-  // track whether `useLayoutEffect` actually sampled `reqKey`: a parent `useLayoutEffect` (WidgetPage's `noteHeldKey`)
-  // runs after this child's `useLayoutEffect`, so `direct` can flip true between `useLayoutEffect` and `useEffect`.
+  // track whether `useLayoutEffect` actually sampled `reqKey`, so the effect doesn't sample it again: `direct` reads the
+  // clock, so it can turn false between the two (a slow render) and the effect samples then.
   const layoutRanRef = useRef('')
   // direct user edits on a static card sample before paint (still out of render) so input feedback has zero frame delay
   useLayoutEffect(() => {

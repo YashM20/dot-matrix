@@ -4,6 +4,7 @@
  * Everything lets go when the window loses focus.
  */
 import { useEffect, useState } from 'react'
+import { noteHeldKey } from '../../hooks/heldKey'
 
 const editable = (el: HTMLElement | null) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 /** The keys a focused button or link activates on (#566). */
@@ -31,7 +32,9 @@ export function useHeldKeys(keys: Record<string, string> | undefined): Record<st
       if (pageKeeps(e.code, el, () => !!document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)'))) return
       e.preventDefault()
       if (down.has(e.code)) return
-      down.add(e.code); publish()
+      // the press is timed here, at the key, before the render it causes: that render's effects (the card's live frame,
+      // its still, a game it may start) read it, however long the render takes (#892)
+      noteHeldKey(); down.add(e.code); publish()
     }
     const onUp = (e: KeyboardEvent) => { if (down.delete(e.code)) publish() }
     const clear = () => { if (down.size) { down.clear(); publish() } }

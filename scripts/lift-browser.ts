@@ -2,7 +2,7 @@
  * DEPARTURES' LIFT on its own page under reduced motion, in headless Chrome (#534, the #545 review). The card is a
  * still until the visitor calls the car; a call runs the host's clock (`WidgetPreset.playing`, #495):
  *  - the page's digit keys (`WidgetPreset.keys`, held keys that reach the card as data) start it, not only a press on
- *    the card itself;
+ *    the card itself, and also when the main thread is busy for 400 ms right after the key (a slow device, #892);
  *  - Enter on the focused doors button opens the doors, so the clock runs again;
  *  - Enter on the page's own links still works (the card's keys leave Enter alone): the back link opens the board.
  * A frame is read as a hash of the card's canvas. PNGs in `.snapshots/lift/`.
@@ -70,6 +70,24 @@ try {
   await p.shot(join(OUT, 'digit-call.png'))
   assert('a digit key on the page runs the clock under reduced motion (the car steps to your floor)', keyed >= 2, `${keyed} distinct frames in 1.5 s${keyed < 2 ? `; focus was ${focused}; then ${await canvases()}` : ''}`)
   assert('after the call, LIFT is a still again', await still())
+
+  // #892: the same on a slow device. Right as the key goes down, other work takes the main thread for 400 ms (a task
+  // queued ahead of the card's next render), so the still the key re-samples lands well past the 250 ms a press used
+  // to have to start a game; the press itself must start it
+  await p.js(`(() => {
+    if (!window.__busyKey) {
+      window.__busyKey = 1
+      const ch = new MessageChannel()
+      ch.port1.onmessage = () => { const t = performance.now(); while (performance.now() - t < 400); window.__busyRan = 1 }
+      addEventListener('keydown', () => { if (window.__busyOnce) { window.__busyOnce = 0; ch.port2.postMessage(0) } }, { capture: true })
+    }
+    window.__busyOnce = 1; window.__busyRan = 0; return 1 })()`)
+  await p.key('0', 'Digit0', 48)
+  await sleep(800)
+  const slow = await frames(6, 250), busy = await p.js<number>('window.__busyRan')
+  await p.shot(join(OUT, 'digit-call-slow.png'))
+  assert('#892: a digit key runs the clock under reduced motion when the main thread is busy right after it (a slow device)', slow >= 2 && busy === 1, `${slow} distinct frames in 1.5 s${busy ? '' : '; the busy task never ran'}`)
+  assert('after that call, LIFT is a still again', await still())
 
   // Enter on the focused doors button opens the doors
   await p.js(`(document.querySelector(${CARD} + ' [data-dot-focus="doors"]').focus(), 1)`)
