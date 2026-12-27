@@ -20,7 +20,7 @@ let seen: Seen | undefined
 const MARGIN = 0.5
 
 /** What the root says about the cards' size (DISPLAY's card size and skin, the ruled grid): a change moves every slot. */
-const lookOf = () => { const d = document.documentElement.dataset; return `${d.cards}|${d.grid}|${d.skin}` }
+const lookOf = () => { const r = document.documentElement, d = r.dataset; return `${d.cards}|${d.grid}|${/\bskin-\w+/.exec(r.className)?.[0]}` }
 
 /**
  * Watches board `board`'s slots while it is shown (`start` to `stop`, the board's mount effect). `slot(id)` is a slot's
