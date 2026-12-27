@@ -147,9 +147,9 @@ for (const job of JOBS) {
   assert(`${job}: no file it reaches lists the repo without a reason in LISTS_OK`, !a.lists.length, a.lists.join(', '))
   assert(`${job}: every import it can't follow has a reason in UNKNOWN_OK`, !a.unknown.length, a.unknown.slice(0, 5).join('\n  '))
 }
-// a prose file kept for some jobs: the audit above fails a job that reads it without being listed, this one a stale listing
+// a path kept for some jobs (a file, or a folder's `/**` named as the folder): the audit above fails a job that reads it without being listed, this one a stale listing
 for (const k of DENY.flatMap(d => d.keep ?? [])) {
-  for (const job of k.jobs ?? []) assert(`${job} still reads ${k.glob}, which its key keeps`, [...reached.get(job)!].some(f => memo.get(f)?.prefixes.has(k.glob)))
+  for (const job of k.jobs ?? []) assert(`${job} still reads ${k.glob}, which its key keeps`, [...reached.get(job)!].some(f => [...memo.get(f)?.prefixes ?? []].some(p => p === k.glob || `${p.replace(/\/$/, '')}/**` === k.glob)))
 }
 
 // the static job is skipped whole on a hit, so a check that reads prose or lists the repo belongs to the prose job

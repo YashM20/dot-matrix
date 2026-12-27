@@ -26,6 +26,7 @@ export function watchCardOpens(from: () => string | undefined): () => void {
     track('card_action', { action: 'open', card: id })
     if (location.pathname === widgetPath(id)) return
     const go = () => {
+      if (location.pathname === widgetPath(id)) return // a second tap while the chunk loaded: one history entry
       const q = new URLSearchParams(location.search); q.delete('card')
       for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
       const f = from()

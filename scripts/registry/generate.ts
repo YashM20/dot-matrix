@@ -17,12 +17,13 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript6'
 import { boardById } from '../../src/widgets'
+import { PRODUCTION_ORIGIN } from '../lib/production'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = process.argv.slice(2)
 const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined }
 const check = args.includes('--check')
-const BASE = (opt('--base') ?? 'https://matrix.reactopia.me/r').replace(/\/$/, '')
+const BASE = (opt('--base') ?? `${PRODUCTION_ORIGIN}/r`).replace(/\/$/, '')
 const OUT = resolve(ROOT, opt('--out') ?? 'registry.json')
 const PREFIX = 'matrix-'
 const url = (name: string) => `${BASE}/${name}.json`
@@ -191,7 +192,7 @@ const logo: Item = {
 const items: Item[] = [core, ...boardItems, ...cardItems, dotText, logo]
 const registry = {
   $schema: 'https://ui.shadcn.com/schema/registry.json',
-  name: 'matrix', homepage: 'https://matrix.reactopia.me',
+  name: 'matrix', homepage: PRODUCTION_ORIGIN,
   items,
 }
 write(OUT, JSON.stringify(registry, null, 2) + '\n')

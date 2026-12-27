@@ -38,6 +38,7 @@ export function cardOpenChecks(assert: Assert) {
   assert('card-open: the command layer has no OPEN branch (it would wait for the layer to load)', !/action === 'open'/.test(layer))
   assert('card-open: the opener loads the card page first, then pushes an entry and runs App\'s popstate swap (the card flies)',
     /loadWidgetPage\(\)\.then\(go, go\)/.test(opener) && /push\(widgetPath\(id\)/.test(opener) && /dispatchEvent\(new PopStateEvent\('popstate'\)\)/.test(opener))
+  assert('card-open: a second tap while the page\'s chunk loads adds no second history entry', /const go = \(\) => \{\n\s*if \(location\.pathname === widgetPath\(id\)\) return/.test(opener))
   assert('card-open: the opener imports nothing lazy (first-load code, no engine barrel)', !/import\(/.test(opener) && !/from '\.\.\/\.\.\/engine'/.test(opener))
 }
 
