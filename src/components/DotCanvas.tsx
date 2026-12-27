@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { MaskName } from '../engine/motion'
 import { renderSVG } from '../engine/renderer/svgRenderer'
 import { svgHtml } from '../lib/trusted'
@@ -231,15 +231,19 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // one run, however late its still lands (`playFromPress`, ./transients.ts): every still and every start or end of a run
   // marks the presses before it seen, so a later change to `onScreen` or `playRun` never restarts a game the visitor left.
   // It sets state from an effect because nothing sooner knows: the game's own state (`playing()`) says so only once that
-  // still is drawn, and the press time is a ref. A held key from an earlier page is seen already
-  const pressSeen = useRef(heldKeyTime())
+  // still is drawn, and the press time is a ref. A held key from an earlier page is seen already. The press a still
+  // answers is read as it commits (a layout effect): a key that lands before its passive effect runs belongs to the next
+  // still, and marking it seen here would leave the game stopped
+  const pressSeen = useRef(heldKeyTime()), pressAtStill = useRef(-Infinity)
+  const see = (press: number) => { pressSeen.current = Math.max(pressSeen.current, press) }
+  useLayoutEffect(() => { pressAtStill.current = pressTime(input.inputAt.current) }, [dots, input.inputAt])
   useEffect(() => {
-    const press = pressTime(input.inputAt.current), start = playFromPress({ press, seen: pressSeen.current, playable, running: playRun, onScreen, hidden: document.hidden, playing: playing ?? (() => false) })
-    pressSeen.current = press
+    const press = pressAtStill.current, start = playFromPress({ press, seen: pressSeen.current, playable, running: playRun, onScreen, hidden: document.hidden, playing: playing ?? (() => false) })
+    see(press)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the game after the commit, see above
     if (start) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { pressSeen.current = pressTime(input.inputAt.current) }, [play, input.inputAt])
+  useLayoutEffect(() => { see(pressTime(input.inputAt.current)) }, [play, input.inputAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { transientRef, shownRef, springsRef, springKey } = useTransients({ enterSpec, tick, burst, layers, animated, reducedMotion, ready, dotsReady, live, dots, transient, setTransient, change, dataKey, springKeys, handover, input, exit, migrate })
 

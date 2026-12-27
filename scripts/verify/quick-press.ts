@@ -46,6 +46,8 @@ export function quickPressChecks(assert: Assert): void {
   const canvas = src('src/components/DotCanvas.tsx'), keys = src('src/components/widget/heldKeys.ts')
   assert('#892 DotCanvas starts a game from the press (playFromPress), not from a time window', canvas.includes('playFromPress(') && !canvas.includes('INPUT_CUT_MS'))
   assert('#892 a card page times a held key at the key event (noteHeldKey in its keydown)', /const onDown[\s\S]*?noteHeldKey\(\)[\s\S]*?publish\(\)/.test(keys))
+  assert('#892 DotCanvas reads the press a still answers as it commits (a layout effect): a key landing before that still\'s passive effect is left to its own still',
+    /useLayoutEffect\(\(\) => \{ pressAtStill\.current = pressTime\(/.test(canvas) && canvas.includes('const press = pressAtStill.current'))
   const input = src('src/hooks/useControlInput.ts')
   assert('#892 a button\'s release commits its press first (commitPress before the release value)', /if \(up\) commitPress\(\)[\s\S]*?set\(cancel \? d\.before : up\)/.test(input))
 }
