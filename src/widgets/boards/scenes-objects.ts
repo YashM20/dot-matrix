@@ -11,7 +11,7 @@ import type { V3 } from '../../engine/sdf3d/march'
 import { onion, opRevolution } from '../../engine/sdf3d/ops'
 import type { Box, Scene } from '../../engine/sdf3d/render'
 import type { WidgetPreset } from '../types'
-import { ACCENT, CREDIT_SDF, FLOOR, GROUND, STONE, albedo, camera, caption, footer, pad, scenePlate, tile } from './scenes-kit'
+import { ACCENT, CREDIT_SDF, FLOOR, GROUND, STONE, albedo, camera, caption, footer, pad, preparePlate, scenePlate, tile } from './scenes-kit'
 
 const K = 2
 const sunAt = (az: number, el: number): V3 => [dcos(el) * dcos(az), dsin(el), dcos(el) * dsin(az)]
@@ -34,16 +34,21 @@ const LATHE_BOX: Box = [-.56, 0, -.56, .56, MOUTH + .01, .56]
  */
 const VASE_BOUND: Box[] = [[-.55, .07, -.55, .55, 1.47, .55]]
 const LATHE_MAT = (x: number, y: number, z: number, plane: number) => (plane >= 0 ? FLOOR : solid(x, y, z) < 0 ? ACCENT : STONE)
+/** The sun's bearing at `t`: once round every 14 s. */
+const latheAz = (t: number) => t * (Math.PI * 2 / 14) - 2.8
+/** LATHE's scene at `t` for a picture `rows` dots tall: only the sun moves, so the render keeps the rest (its G-buffer). */
+export const latheScene = (t: number, rows: number): Scene => ({
+  ...room, sd: vase, box: LATHE_BOX, bound: VASE_BOUND,
+  cam: camera([0, 2.75, -3.2], [0, .62, 0], 2.75, rows), sun: sunAt(latheAz(t), .62),
+  material: LATHE_MAT,
+  shadow: { w: .08, maxt: 6 },
+})
 export const scLathe: WidgetPreset = {
   id: 'sc-lathe', name: 'Lathe', label: 'LATHE', ...tile, credit: CREDIT_SDF,
+  // the march, normals and occlusion before the first draw, in slices (#794): that draw then only lights the frame
+  prepare: preparePlate(K, latheScene),
   layers: ctx => {
-    const az = ctx.t * (Math.PI * 2 / 14) - 2.8
-    const plate = scenePlate(K, (rows): Scene => ({
-      ...room, sd: vase, box: LATHE_BOX, bound: VASE_BOUND,
-      cam: camera([0, 2.75, -3.2], [0, .62, 0], 2.75, rows), sun: sunAt(az, .62),
-      material: LATHE_MAT,
-      shadow: { w: .08, maxt: 6 },
-    }))
+    const az = latheAz(ctx.t), plate = scenePlate(K, rows => latheScene(ctx.t, rows))
     return [
       plate.layer,
       ...footer(`SUN ${pad(deg(az), 3)}`, `ONION ${WALL.toFixed(2).slice(1)}`),
