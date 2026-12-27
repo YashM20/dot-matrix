@@ -34,7 +34,8 @@
  *   all-every  (k) ALL at Lighthouse's phone size with every card listed (#707): SHOW MORE pressed until it goes, then a
  *           wheel scroll to the end; the main thread's style and layout time (CDP RecalcStyleDuration, LayoutDuration)
  *           and task time for each part, the elements listed, dropped frames and blocking time in the scroll
- *   plate-tap  (j) a tap on kintsugi's plate on its card page: pointerdown to the first frame with the break, the
+ *   plate-tap  (j) a phone tap (70 ms touch) on kintsugi's plate on its card page: pointerdown and the lift to the first
+ *           frame with the break, the longest frame of the 1 s after it, the
  *           Event Timing of the tap, and the long tasks over the 3 s after it (its seams start to fill 2 s on) (#707)
  *
  *   pnpm exec tsx scripts/site/perf-compare.ts <base url> --only menus [--runs 9] [--rates 1,4]
@@ -528,24 +529,42 @@ async function allEvery(rate: number) {
   } finally { await p.close() }
 }
 
-/** (j): a tap on kintsugi's plate (#707). `?probe=1` exposes the card's tap count (`__kintsugi`, workshop-kintsugi.ts). */
+/** (j): a tap on kintsugi's plate (#707), at Lighthouse's phone size: a finger held 70 ms on the plate's centre, as a
+ * quick tap (a lifted touch replays its press, `useControlInput`). `?probe=1` exposes the card's tap count
+ * (`__kintsugi`, workshop-kintsugi.ts). A mouse click sent with no hold landed between two frames and was lost. */
+const PLATE_HOLD_MS = 70
 async function plateTap(rate: number) {
-  const { p, scripts } = await fresh(rate)
+  const { p } = await mobile(rate)
+  const sc = 'plate-tap.kintsugi'
   try {
     await load(p, '/widget/mat-kintsugi/?probe=1', `(${CARD_DRAWN})() && !!globalThis.__kintsugi`, rate)
-    const s = await press(p, scripts, '.wp-stage canvas', `() => (globalThis.__kintsugi.taps() || 0) >= 1`, rate)
-    // press() waited 1 s after the break showed; the rest of the 3 s window
-    await sleep(2200)
-    const w = await p.js<{ n: number; block: number; max: number }>(`(() => {
-      const a = __pc.S.t0 ?? performance.now(), lt = __pc.lt.filter(([s, d]) => s + d > a && s < a + 3000)
-      return { n: lt.length, block: lt.reduce((x, [, d]) => x + Math.max(0, d - 50), 0), max: lt.length ? Math.max(...lt.map(([, d]) => d)) : 0 }
+    const at = await center(p, '.wp-stage canvas')
+    if (!at) { report.notes.push('plate-tap: no plate'); return }
+    await p.js(`(globalThis.__pcUp = null, addEventListener('pointerup', e => { globalThis.__pcUp = e.timeStamp }, { capture: true, once: true }), __pc.arm(() => (globalThis.__kintsugi.taps() || 0) >= 1, ${15_000 * rate}))`)
+    const pt = [{ x: at.x, y: at.y, id: 0, radiusX: 2, radiusY: 2, force: 1 }]
+    await p.cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt })
+    await sleep(PLATE_HOLD_MS)
+    await p.cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await p.waitFor('__pc.S.done', 16_000 * rate)
+    await sleep(1000)
+    await p.waitFor('__pc.S.recDone', 3000)
+    // the 3 s from the touch: the cracks run out (0.55 s), the shards part and spring back, the seams start to fill
+    await sleep(1200)
+    const w = await p.js<{ ms: number | null; lift: number | null; ev: number | null; n: number; block: number; max: number; frame: number | null }>(`(() => {
+      const S = __pc.S, ok = S.frame !== null && S.t0 !== null, a = S.t0 ?? performance.now(), up = globalThis.__pcUp
+      const lt = __pc.lt.filter(([s, d]) => s + d > a && s < a + 3000), ev = __pc.ev.filter(e => e[3] && e[1] >= a - 1).map(e => e[2])
+      const ts = S.ts, gaps = ts.slice(1).map((t, i) => t - ts[i])
+      return { ms: ok ? S.frame - S.t0 : null, lift: ok && up !== null ? S.frame - up : null, ev: ev.length ? Math.max(...ev) : null,
+        n: lt.length, block: lt.reduce((x, [, d]) => x + Math.max(0, d - 50), 0), max: lt.length ? Math.max(...lt.map(([, d]) => d)) : 0, frame: gaps.length ? Math.max(...gaps) : null }
     })()`)
-    const sc = 'plate-tap.kintsugi'
-    report.add(sc, 'frame_ms', rate, s?.ms ?? null)
-    report.add(sc, 'event_ms', rate, s ? s.eventMs ?? 16 : null)
-    report.add(sc, 'long_tasks_3s', rate, s ? w.n : null, 'count')
-    report.add(sc, 'blocking_3s_ms', rate, s ? w.block : null)
-    report.add(sc, 'longest_task_3s_ms', rate, s ? w.max : null)
+    if (w.ms === null) report.notes.push(`plate-tap @${rate}× run ${report.pair}: the tap did not break the plate`)
+    report.add(sc, 'frame_ms', rate, w.ms)
+    report.add(sc, 'lift_ms', rate, w.lift)
+    report.add(sc, 'event_ms', rate, w.ms === null ? null : w.ev ?? 16)
+    report.add(sc, 'longest_frame_1s_ms', rate, w.ms === null ? null : w.frame)
+    report.add(sc, 'long_tasks_3s', rate, w.ms === null ? null : w.n, 'count')
+    report.add(sc, 'blocking_3s_ms', rate, w.ms === null ? null : w.block)
+    report.add(sc, 'longest_task_3s_ms', rate, w.ms === null ? null : w.max)
     errorsOf(p)
   } finally { await p.close() }
 }
