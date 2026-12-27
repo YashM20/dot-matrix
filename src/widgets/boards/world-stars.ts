@@ -18,7 +18,7 @@ import type { Control } from '../../engine/context'
 import { HOUR, MINUTE } from '../../engine/astro/calendar'
 import { frameMemo } from '../../engine/sampler/repeat'
 import type { Layer } from '../../engine/types'
-import { layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
+import { asLabel, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
 import { circle, marching } from '../dot-controls'
 import { warmSlices } from '../slices'
 import { T, frameLayers, type Drawn, type Model } from './world-stars-marks'
@@ -167,7 +167,8 @@ export function starsLayers(ctx: WidgetContext): Layer[] {
   const lat = `${Math.abs(p.lat)}°${p.south ? 'S' : 'N'}`
   return [
     ...base,
-    layer(T.text(lat, 143, 0, { align: 'right' }), 'mid'),
+    // the latitude the window is cut for: a caption on the label row
+    asLabel(layer(T.text(lat, 143, 0, { align: 'right' }), 'mid')),
     ...(focus ? [marching(circle(CX, CY, RD), clock, .8)] : []),
   ]
 }
