@@ -100,7 +100,8 @@ export const PALETTE_OPEN = `() => !!document.querySelector('dialog.pal-backdrop
 export const HELP_OPEN = `() => !!document.querySelector('dialog.help-sheet[open]')`
 export const PALETTE_BTN = '.pal-dock:not(.dock-ghost) button[aria-keyshortcuts^="Meta+K"]'
 export const HELP_BTN = '.pal-dock:not(.dock-ghost) .dock-help'
-export const BACK_BTN = '.wp-top a.pill-btn'
+/** The card page's way back: the back pill, and since #922 the close button (beside the previous / next step pill). */
+export const BACK_BTN = '.wp-top .pill:not(.wp-step) a.pill-btn'
 /** The palette with its full list and its glass (the blur), which come the frame after its first (#683). */
 export const PALETTE_FULL = `() => !!document.querySelector('dialog.pal-backdrop[open] .pal.pal--glass .pal-item')`
 /** The top bar's THEME and DISPLAY (on ALL and the boards; a card's page has no top bar on desktop). */
