@@ -100,6 +100,7 @@ By Jean Meeus.
 - Moon (`watch-moon`), board `/watch/`: moon phase from the series of chapters 47 and 48
 - Sun (`watch-sun`), board `/watch/`: sunrise and sunset from the solar position, as in the NOAA solar calculator
 - Day and Night (`world-daynight`), board `/world/`: the point under the Sun, from the solar position of chapter 25
+- Planisphere (`world-stars`), board `/world/`: sidereal time, altitude and galactic coordinates
 
 ### [Aurora above Bear Lake, Alaska (public domain photo)](https://commons.wikimedia.org/wiki/File:Polarlicht_2.jpg)
 
@@ -267,6 +268,12 @@ By Alexander Mordvintsev, Ettore Randazzo, Eyvind Niklasson, Michael Levin.
 By Georg Meisenbach.
 
 - Lines (`sq-lines`), board `/squares/`: the line screen of his 1882 patent
+
+### [HYG star database v4.0 (CC BY-SA 4.0)](https://github.com/astronexus/HYG-Database)
+
+By David Nash.
+
+- Planisphere (`world-stars`), board `/world/`: positions, magnitudes and names of the brightest 221 stars; the table baked from it is shared under the same licence
 
 ### [Icon images](https://iquilezles.org/articles/iconimages/)
 

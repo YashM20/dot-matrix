@@ -215,7 +215,7 @@ export function mountCard(host: HTMLElement, options: CardOptions): CardHandle {
     }
     const c = cs.find(q => q.key === focus)
     if (!c) return
-    const v = keyValue(c, Number(baseData()[c.key] ?? c.min ?? 0), e.key)
+    const v = keyValue(c, Number(baseData()[c.key] ?? c.min ?? 0), e.key, e.shiftKey)
     if (v === null) return
     e.preventDefault()
     if (c.kind !== 'button') { apply({ [c.key]: v }); return }
