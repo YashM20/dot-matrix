@@ -1,17 +1,15 @@
 # The CDN budget alarm (docs/DEPLOY.md, CDN budget). The Vercel team is on the free plan: 1,000,000 CDN requests per
 # 30 days, and going over pauses every project on the team. Once a day this reads the team's usage from Vercel's REST
-# API (scripts/ci/vercel-usage.ts, `GET /v1/billing/charges`). It never loads the site, so it costs no CDN request.
+# API (scripts/ci/vercel-usage.ts, `GET /v2/usage`). It never loads the site, so it costs no CDN request.
 # At 50 % it opens, or rewrites, the one "CDN budget" issue; at 80 % it also fails the run. A run that can't read the
 # usage fails too, so a broken alarm shows.
 #
-# OFF FOR NOW (2026-12-22): the repo has no Actions secrets, so VERCEL_TOKEN and VERCEL_ORG_ID are empty and the API
-# can't be read (preview.yml needs the same two). To turn it on: add VERCEL_TOKEN (vercel.com/account/tokens, a token
-# that can see the team) and VERCEL_ORG_ID (the team id, team_...); run this once by hand from the Actions tab to
-# confirm the free team gets usage rows from /v1/billing/charges (Vercel's docs don't say it does); then put the
-# schedule back under `on:`: `schedule: [{ cron: '40 6 * * *' }]`.
+# Needs the repo secrets VERCEL_TOKEN (vercel.com/account/tokens, a token that can see the team) and VERCEL_ORG_ID (the
+# team id, team_...). An expired token fails the run.
 name: cdn-usage
 
 on:
+  schedule: [{ cron: '40 6 * * *' }]
   workflow_dispatch:
 
 permissions:

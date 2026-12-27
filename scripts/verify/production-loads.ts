@@ -172,11 +172,13 @@ export async function productionLoadChecks(assert: Assert) {
   const sWrong = sc.filter(([, text, bad]) => (scriptProblems('scripts/x.ts', text).length > 0) !== bad).map(([what]) => what)
   assert(`cdn reader: flags the ${sc.filter(c => c[2]).length} bad script shapes and passes the ${sc.filter(c => !c[2]).length} good ones`, sWrong.length === 0, sWrong.join(', '))
 
-  // the alarm (scripts/ci/vercel-usage.ts) counts only the request rows of CDN delivery
-  const row = (name: string, q: number, day: string, unit = 'Requests') => JSON.stringify({ ServiceName: name, ConsumedQuantity: q, ConsumedUnit: unit, ChargePeriodStart: `${day}T08:00:00.000Z` })
-  const u = summarize([row('Edge Requests', 300_000, '2026-12-16'), row('Edge Requests', 260_000, '2026-12-17'), row('Fast Data Transfer', 9e9, '2026-12-17', 'Bytes'), row('Function Invocations', 861, '2026-12-22', 'Invocations'), ''].join('\n'))
-  const levels = [0.49, 0.5, 0.79, 0.8].map(x => summarize(row('CDN Requests', x * 1_000_000, '2026-12-20')).level)
-  assert('cdn alarm: sums the CDN request rows only, warns at 50 % and alarms at 80 % of 1M', u.requests === 560_000 && u.days === 2 && u.level === 'warn' && levels.join() === 'ok,warn,warn,alarm', `${u.requests} over ${u.days} days, ${u.level}; ${levels.join()}`)
+  // the alarm (scripts/ci/vercel-usage.ts) adds up each day's cached and uncached requests, and nothing else
+  const day = (date: string, hit: number | null, miss: number | null) => ({ date: `${date}T00:00:00.000Z`, request_hit_count: hit, request_miss_count: miss, monitoring_metric_count: 9e9, function_invocation_timeout_count: 861 })
+  const u = summarize({ data: [day('2026-12-16', 300_000, 1000), day('2026-12-17', 250_000, 9000), day('2026-12-18', null, null)] })
+  const levels = [0.49, 0.5, 0.79, 0.8].map(x => summarize({ data: [day('2026-12-20', x * 1_000_000, 0)] }).level)
+  assert('cdn alarm: sums hits and misses only, warns at 50 % and alarms at 80 % of 1M', u.requests === 560_000 && u.days === 2 && u.level === 'warn' && levels.join() === 'ok,warn,warn,alarm', `${u.requests} over ${u.days} days, ${u.level}; ${levels.join()}`)
+  // a reply without the counts must read as no days, which fails the run, never as 0 % used
+  assert('cdn alarm: a reply without request counts has no days', summarize({}).days === 0 && summarize({ data: [{ date: '2026-12-20' }] }).days === 0)
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('scripts/verify/production-loads.ts')) {
