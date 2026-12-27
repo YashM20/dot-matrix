@@ -56,8 +56,10 @@ const drawn = new WeakSet<Element>()
 /** The surface `el` (a card's canvas or SVG box) has drawn dots: its card's sign goes for good. Cheap per frame. */
 export function markDrawn(el: Element | null) {
   if (!el || drawn.has(el)) return
-  drawn.add(el)
   const box = el.closest('[data-sign]')
+  // a surface not on the page yet tries again with its next frame
+  if (!box && !el.isConnected) return
+  drawn.add(el)
   if (!box) return
   box.setAttribute('data-drawn', '')
   box.removeAttribute('data-wait')

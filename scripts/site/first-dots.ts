@@ -152,25 +152,21 @@ async function clip(p: Page, file: string, r: { x: number; y: number; width: num
 }
 
 /**
- * The sign's checks and pictures: WORLD TREE is late at 20x CPU (40x for a picture that has to come before its first
- * dots); a light board at 1x draws its cards quickly.
+ * The sign's checks and pictures: POND's Flow on its own page at 20x CPU is late by seconds (its warm-up, about 0.6 s
+ * at 4x), so the sign shows long enough to sample and to picture; a light board at 1x draws its cards quickly.
  */
 async function signChecks(p: Page) {
-  const LATE = 'tree-timelines', body = `document.querySelector('[data-card-id="${LATE}"] .dot-card-body')`
+  const LATE = 'pond-flow', body = `document.querySelector('[data-card-id="${LATE}"] .dot-card-body')`
   for (const [w, h] of [[1280, 1000], [390, 844]] as const) for (const scheme of ['dark', 'light']) {
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 })
     const tag = `${w}-${scheme}`
     let shown = false, drew = false, pictured = false, r: Awaited<ReturnType<typeof cardRect>> = null
     for (const rate of [20, 40]) {
-      if (!(await open(p, BASE, '/tree/', rate, scheme))) continue
+      if (!(await open(p, BASE, `/widget/${LATE}/`, rate, scheme))) continue
       r = await cardRect(p, LATE)
       shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && __fd.sign(b) >= ${SHOWN} })()`, 20000)
-      // the picture: page scripts held still while it is taken (the compositor keeps drawing), so the card can't draw
-      // first; it counts only if the card was still blank once it was taken
-      if (shown && r) {
-        await p.cdp('Emulation.setScriptExecutionDisabled', { value: true })
-        await clip(p, `${tag}-waiting.png`, r).finally(() => p.cdp('Emulation.setScriptExecutionDisabled', { value: false }))
-      }
+      // the picture counts only if the card was still blank once it was taken
+      if (shown && r) await clip(p, `${tag}-waiting.png`, r)
       pictured = shown && (await p.js<boolean>(`${body}?.__drawn === undefined`).catch(() => false))
       drew = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000)
       if (pictured || !shown) break
