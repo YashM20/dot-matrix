@@ -393,4 +393,6 @@ export const groups: Group[] = [
   { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
   // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
   { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
+  // a card with state of its own gets no still back by its key: LIFT's digit key going down and up (#892)
+  { name: 'stateful-still', run: async a => (await import('./stateful-still')).statefulStillChecks(a) },
 ]

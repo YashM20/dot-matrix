@@ -67,6 +67,18 @@ export function prepareDeps(prepare: unknown, turn: boolean, rev: number, dataKe
   return [prepare, turn, rev, dataKey, reducedMotion, !!prep]
 }
 
+/**
+ * The generation a card's still is kept under (#892). A card with state of its own (`playing`, `localState`) draws that
+ * state, which its data doesn't hold: a held key goes down (the card makes a call) and back up, and the data is as it
+ * was, so a frame kept by its key (the first still, or the last sample) would show the card as it was before the press.
+ * Its every new input (data, interaction, back from live frames) is a new generation; any other card keeps 0, and so
+ * its keys as they were.
+ */
+export interface StillGen { key: string; n: number }
+/** What a new generation follows: the sample on or off (live frames), the card's data and its interaction. */
+export const stillGenKey = (enabled: boolean, dataKey: string, ixKey: string) => `${enabled}|${dataKey}|${ixKey}`
+export const nextStillGen = (g: StillGen, key: string, stateful: boolean): StillGen => (!stateful || g.key === key ? g : { key, n: g.n + 1 })
+
 /** True when a static Canvas still should rasterize in horizontal strips across tasks instead of one synchronous fill (#794). */
 export function bandStaticDraw(o: { webgl: boolean; direct: boolean; slow: boolean; dots: number }): boolean {
   return !o.webgl && !o.direct && o.slow && o.dots > BAND_DRAW_DOTS
