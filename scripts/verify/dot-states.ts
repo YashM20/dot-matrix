@@ -4,7 +4,7 @@
  *  - focus draws a ring in the kit's tone and size (`idle`, 1.3), so no focusable control goes without one;
  *  - the ring marches between two frames and holds still under reduced motion;
  *  - hover draws the kit's halo (`value` sites of the outline size), except where the card's own surface reacts
- *    instead (the XY pad and the mic ring, where a halo has no room, and every pond card's touch surface);
+ *    instead (the XY pad, the mic ring and the cloud chamber's field, where a halo has no room, and every touch surface);
  *  - a pond card's touch surface marches its focus along the line under the label, clear of the scene (#393);
  *  - every CHARTS card's label switch and readout march their focus line, and hold it still under reduced motion (#408);
  *  - on every watch face, and on the switcher at each face its clock steps to, the hover halo stays inside the control's box
@@ -20,7 +20,7 @@ import { checker, type Assert } from '../lib/check'
 import { HALO_REACH, glowSites } from './halo-fit'
 
 /** Controls whose hover lifts the card's own surface instead of a halo (written down in each card), and touch surfaces. */
-const OWN_HOVER = new Set(['inst-xy/x', 'scope-mic/mic'])
+const OWN_HOVER = new Set(['inst-xy/x', 'scope-mic/mic', 'scope-chamber/field'])
 const ownHover = (id: string, c: Control) => OWN_HOVER.has(id) || c.gesture === 'surface'
 
 export async function dotStateChecks(assert: Assert) {
@@ -66,7 +66,7 @@ export async function dotStateChecks(assert: Assert) {
   }
   assert('dot states: CHARTS focus lines march, and hold still under reduced motion (#408)', chartIds.length >= 2 && !chartStill.length && !chartMoving.length, `${chartIds.length} controls, no march: ${chartStill.join(' ')} / moving under reduced motion: ${chartMoving.join(' ')}`)
   await watchHaloChecks(assert, frame)
-  assert('dot states: every pond touch surface marches its focus along the line under the label (#393)', surfaces === 10 && !offRow.length, `${surfaces} surfaces, off the row: ${offRow.join(' ')}`)
+  assert('dot states: every pond touch surface marches its focus along the line under the label (#393)', surfaces === 11 && !offRow.length, `${surfaces} surfaces, off the row: ${offRow.join(' ')}`)
 }
 
 /** Hover dots on the watch board (#698): inside the control's box plus `HALO_REACH`, and inside the watch body. */
