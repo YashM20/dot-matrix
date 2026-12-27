@@ -12,7 +12,8 @@
  * - a kintsugi tap (#707): a warp grid baked ahead (`fractureWarpSteps`) gives the same break; `ambientOcclusionIn` and
  *   `normalRasterIn` match the whole bakes on their cells; a tap's frames lit from the square round the impact match
  *   the frames lit from the whole cracked relief; a tap with the background warms run draws the frames a tap without
- *   them draws, and its tap frame reads a warp grid baked ahead and lights only that square
+ *   them draws, and its tap frame reads a warp grid baked ahead and lights only that square; a live plate asks
+ *   `prepare()` for nothing (a runner would hold its frames)
  *
  *   tsx scripts/verify/workshop-first-draw.ts
  */
@@ -307,6 +308,25 @@ async function kintsugiTapChecks(assert: Assert) {
     assert('kintsugi tap: with the background warms the card draws a tap\'s frames as without them, and its tap frame lights a square on a warp grid baked ahead (#707)',
       diff < 0 && cold.out.length === warm.out.length && cold.taps === 1 && warm.info.warp && warm.info.square && !cold.info.warp,
       `${cold.out.length} frames, first difference ${diff}; warmed: warp ${warm.info.warp}, square ${warm.info.square}`)
+  }
+  // 5) a live plate asks prepare() for nothing: a tap's press and release re-run it, and a runner then held the card's
+  //    frames (DotCanvas is not ready while one runs) for loop bakes the tap's own had pushed out of their caches
+  {
+    const mod = await import('../../src/widgets/boards/workshop-kintsugi.ts?prep=1' as string) as typeof import('../../src/widgets/boards/workshop-kintsugi')
+    const p = mod.matKintsugi, card = withChrome(p), w = mod.kintsugiHooks.kintsugiWorld(), data = { ...p.defaults }
+    const P = (down: boolean): Pointer => ({ id: 1, x: 100, y: 50, inside: true, down, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 })
+    const draw = (t: number, down?: boolean) => card({ t, grid: p.grid, data, pointers: down === undefined ? undefined : [P(down)] })
+    worldReset(w)
+    // nothing is baked in this copy yet: a pristine plate's loop needs its bakes
+    const pristine = !!mod.prepareKintsugi(data, false)
+    let t = 30
+    for (; t < 30.1; t += 1 / 30) draw(t)
+    for (let n = 0; n < 6 && w.live[1] < 1; n++, t += 1 / 30) draw(t, true)
+    for (let n = 0; n < 6; n++, t += 1 / 30) draw(t, false)
+    const live = mod.prepareKintsugi(data, false), reduced = !!mod.prepareKintsugi(data, true)
+    assert('kintsugi tap: a live plate asks prepare() for nothing; a pristine one, and one under reduced motion, still warm the loop (#707)',
+      pristine && w.mode === 'live' && w.live[1] === 1 && !live && reduced, `pristine ${pristine}, ${w.mode} with ${w.live[1]} tap: ${live ? 'a runner' : 'none'}, reduced motion ${reduced}`)
+    worldReset(w)
   }
 }
 

@@ -1,0 +1,2 @@
+visitor: A quick tap or key press on a card now always counts, even on a slow phone: calculator keys typed fast, a click on a busy page and a game started under reduced motion no longer get dropped.
+engineering: Quick input is tied to the press, not to how fast the next frame comes: a reduced-motion game starts from the press it answers (`playFromPress`), a card page times a held key at the key event and a live card draws that press at once, and a button's release commits its press first when both land before one frame (#892).

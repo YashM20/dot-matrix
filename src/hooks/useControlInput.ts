@@ -174,6 +174,12 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     else if (sub) sharedClock().invalidate(sub)
   }, [])
   const schedule = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(flush) }, [flush])
+  /**
+   * A button's release must not land on a press that hasn't committed yet: the two would merge into one patch that
+   * changes nothing, and the card never sees the press. That happens when down and up both come before the next frame
+   * (a quick click on a busy page, a tap or a key whose hold ran out before a slow frame), so commit the press first.
+   */
+  const commitPress = useCallback(() => { if (raf.current) { cancelAnimationFrame(raf.current); flush() } }, [flush])
 
   const set = useCallback((patch: ControlPatch | null) => {
     if (!patch) return
@@ -290,8 +296,9 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
 
   const finish = (e: Ev, cancel: boolean) => {
     claimed.current.delete(e.pointerId)
-    const d = drags.current.get(e.pointerId)
-    if (d) { drags.current.delete(e.pointerId); set(cancel ? d.before : releaseValue(d.control)) }
+    const d = drags.current.get(e.pointerId), up = d && !cancel ? releaseValue(d.control) : null
+    if (up) commitPress()
+    if (d) { drags.current.delete(e.pointerId); set(cancel ? d.before : up) }
     const p = pointers.current.get(e.pointerId)
     if (p) {
       // touch pointers end with the contact; a mouse stays (hovering) until it leaves
@@ -449,15 +456,16 @@ export function useControlInput(controls: Control[] | undefined, grid: GridConfi
     }
     window.clearTimeout(keyTimer.current)
     if (!held.current) keyTimer.current = window.setTimeout(() => {
+      const up = releaseValue(c)
+      if (up) commitPress()
       keyPress.current = undefined
       let k: string | undefined
       for (const d of drags.current.values()) k = d.control.key
       live.current.pressed = k
-      const up = releaseValue(c)
       if (up) pending.current = { ...pending.current, ...up }
       schedule()
     }, KEY_PRESS_MS + at.current - Date.now())
-  }, [schedule])
+  }, [schedule, commitPress])
 
   const focus = useCallback((key: string | undefined, visible: boolean) => {
     live.current.focus = visible ? key : undefined

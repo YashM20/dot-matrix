@@ -11,7 +11,7 @@ import { hasGPULayers } from '../engine/renderer/webgl/tag'
 import type { DotInstance, DotStyle, GridConfig, Layer, ThemeTokens } from '../engine'
 import type { WidgetContext } from '../widgets/types'
 import type { ControlInput } from '../hooks/useControlInput'
-import { heldKeyTime } from '../hooks/heldKey'
+import { heldKeyTime, pressTime } from '../hooks/heldKey'
 import { splitChunk } from '../site/split'
 import { fillBand, type Surface } from './canvasDraw'
 import type { DotCanvasProps, RenderMode } from './DotCanvas'
@@ -90,6 +90,8 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
   const { cols, rows, pitch: gridPitch } = grid
   const { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap, sizeCurve } = style
   const liveCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  /** The last press (`pressTime`) a frame drawn at once answered. */
+  const pressDrawn = useRef(-Infinity)
   const currentPx = useEffectEvent(() => ({ bw, bh, scale }))
   // a layout effect, so a static card that just became engaged (SVG → canvas) never shows a blank canvas.
   // The deps list every value its frames read that can change while the card stays live (`bw`, `bh` and `pitch` through
@@ -226,9 +228,11 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
     // Drawn before paint: the first frame on a freshly mounted canvas, and the frame right after this card's own
     // input committed new data (an edit must not wait for the next fps tick, 12 fps on animated cards). Other
     // re-subscriptions (e.g. a board-shared key edited on another card) wait for their tick, so one edit never
-    // samples the whole board at once.
-    if (liveCanvasRef.current !== canvas || performance.now() - input.inputAt.current < INPUT_CUT_MS) {
-      liveCanvasRef.current = canvas
+    // samples the whole board at once. A press this card hasn't drawn yet draws now too, however long its render took:
+    // a held key on the card page that goes down and up between two ticks was never seen by a frame (#892)
+    const press = pressTime(input.inputAt.current)
+    if (liveCanvasRef.current !== canvas || performance.now() - input.inputAt.current < INPUT_CUT_MS || press > pressDrawn.current) {
+      liveCanvasRef.current = canvas; pressDrawn.current = press
       const { t, frame } = quantizeTime(sharedClock().time(), sub.fps)
       sub.onFrame(t, frame, true)
     }
