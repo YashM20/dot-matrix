@@ -23,9 +23,13 @@
     align-items: stretch
   }
 
-  /* the card stands at the top of its stage, level with the card's own row at the top of the panel */
+  /* the card stands at the top of its stage, level with the card's own row at the top of the panel. Two classes, so
+     the base rule further down (place-items: center) doesn't undo it */
   .wp-stagebox {
-    container-type: size;
+    container-type: size
+  }
+
+  .wp-main > .wp-stagebox {
     place-items: start center
   }
 
