@@ -15,9 +15,10 @@
  *    390 it follows the cards, so Shift+Tab from it lands in the card grid and Tab past it in the tab bar or the footer.
  *  - `back-all:<how>@<width>` (1280 and 390, #693): ALL with a tag and a search, a second page
  *    shown by SHOW MORE (#691), scrolled far down; a card opens from there (at the top: `card-top:<how>@<width>`), then
- *    the card's `‹ ALL` pill (`pill`) or the browser's Back (`back`) returns to ALL with the same URL, filters, open
- *    tab, ALL chip and cards listed, and the same scroll (±40 px). Every card page opened far down checks its card is
- *    on screen too (#767).
+ *    the card's close button (`pill`), the browser's Back (`back`) or, on a desktop, Escape (`esc`) returns to ALL with
+ *    the same URL, filters, open tab, ALL chip and cards listed, and the same scroll (±40 px). Before that Escape, the
+ *    palette is opened on the card page and Escape closes only the palette (`esc-held`). Every card page opened far
+ *    down checks its card is on screen too (#767).
  *  - `cat-*@<width>` (1280 and 390, #724): from ALL, ArrowRight moves focus to the first category without opening it
  *    (`cat-arrow`) and Enter opens its page (`cat-open`); the page shows that category's boards as chips and as headed
  *    sections (`cat-chips`); Enter on a chip opens that board with its category still the open tab (`cat-sub`), Back
@@ -27,7 +28,7 @@
  *    (`top-card`), the same with a second touch before the card page's first frame (`top-card-again`, #804), a board opened from a row's board link far down ALL (`top-board`), a card tapped open far down the
  *    longest board (`top-board-card`, #767) and Back to that board's scroll (`back-board-card`), and from a card page scrolled to
  *    its links, its MATRIX link (`top-home`, a new ALL entry) and its category link (`top-category`).
- *  - `back-time:<width>` (1280 and 390, #707): the time from the back pill's press to ALL on screen with no
+ *  - `back-time:<width>` (1280 and 390, #707): the time from the close button's press to ALL on screen with no
  *    transition over it, at 1x and 4x CPU, the median of three (a report), and `back-swap:<width>`: Back to ALL swaps
  *    at once, with no view transition (there is no card on ALL to land on, as its cards mount on frames).
  * `KNOWN` lists today's failures: they print as known and don't fail the run (scripts/lib/check.ts `knownChecker`).
@@ -153,6 +154,11 @@ async function key(p: Page, k: 'ArrowRight' | 'Enter') {
   await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: code, ...(k === 'Enter' ? { text: '\r' } : {}) })
   await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: code })
 }
+/** Presses Escape on whatever has focus. */
+async function escape(p: Page) {
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await p.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+}
 /** The browser's Back (-1) or Forward (+1). */
 async function step(p: Page, by: -1 | 1) {
   const h = (await p.cdp('Page.getNavigationHistory')).result as { currentIndex: number; entries: { id: number }[] }
@@ -264,14 +270,14 @@ const ALL_STATE = `({ url: location.pathname + location.search, q: document.quer
   chip: document.querySelector('.board-tabs .selected')?.dataset.board ?? '', n: document.querySelectorAll('.browse-item').length, y: Math.round(scrollY) })`
 type AllState = { url: string; q: string; tag: string; group: string; chip: string; n: number; y: number }
 
-/** #693: open a card from ALL, filtered and far down, then come back by the pill and by Back. */
+/** #693: open a card from ALL, filtered and far down, then come back by its close button, by Back and by Escape. */
 async function backAll(p: Page, W: number) {
   console.log(`\nBack to ALL from a card (${W})`)
   await p.cdp('Page.navigate', { url: `${base}?${new URLSearchParams({ tag: TAG, ...(Q ? { q: Q } : {}) })}` })
   await settle(p); await sleep(1200)
   // a second page (#691), so Back has a page count to bring back too
   if (await p.js<boolean>(`!!document.querySelector('.browse-more .pill-btn')`)) { await press(p, '.browse-more .pill-btn'); await sleep(600) }
-  for (const how of ['pill', 'back'] as const) {
+  for (const how of W > 760 ? ['pill', 'back', 'esc'] as const : ['pill', 'back'] as const) {
     const id = `${how}@${W}`
     await p.js('window.scrollTo({ top: Math.min(2400, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
     const was = await p.js<AllState>(ALL_STATE)
@@ -281,7 +287,22 @@ async function backAll(p: Page, W: number) {
     await press(p, `.browse-item[data-slot="${slug}"] .dot-card-row-open`)
     const opened = await settle(p), top = await cardAtTop(p)
     check(`card-top:${id}`, opened === `widget:${slug}` && top.ok, `${opened || 'nothing'} at ${top.said}; want widget:${slug} at the top`)
-    if (how === 'pill') await press(p, '.wp-top a[href="/"]'); else await step(p, -1)
+    if (how === 'pill') await press(p, '.wp-close a[href="/"]')
+    else if (how === 'back') await step(p, -1)
+    else {
+      // Escape is the palette's first: it closes the palette and leaves the card's page open
+      await p.js('document.activeElement?.blur(), 1')
+      await p.waitFor(`!!document.querySelector('.pal-dock:not(.dock-ghost) .dock-cmd')`, 15000)
+      await p.js(`document.querySelector('.pal-dock:not(.dock-ghost) .dock-cmd').click(), 1`)
+      const shown = await p.waitFor(`!!document.querySelector('.pal-item')`, 8000)
+      await escape(p)
+      const gone = await p.waitFor(`!document.querySelector('.pal-backdrop')`, 4000)
+      await sleep(400)
+      const still = await settle(p)
+      check(`esc-held:${id}`, shown && gone && still === `widget:${slug}`, `palette ${shown ? 'opened' : 'never opened'}, ${gone ? 'closed' : 'still open'}; then ${still || 'nothing'}`)
+      await p.js('document.activeElement?.blur(), 1')
+      await escape(p)
+    }
     const v = await settle(p)
     await sleep(1500) // ALL's cards mount; the scroll hold settles
     const now = await p.js<AllState>(ALL_STATE)
@@ -365,7 +386,7 @@ async function startsAtTop(p: Page, W: number) {
   }
 }
 
-/** #707: the back pill's press to ALL on screen, with no view transition over it, at 1x and 4x CPU. */
+/** #707: the close button's press to ALL on screen, with no view transition over it, at 1x and 4x CPU. */
 async function backTime(p: Page, W: number) {
   console.log(`\nBack to ALL, timed (${W})`)
   const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
@@ -437,7 +458,7 @@ async function categoryPath(p: Page, W: number) {
   await step(p, -1)
   check(`cat-sub-back@${W}`, await settle(p) === `EXPLORE:@${c.id}` && await here(p) === url, `${await p.js<string>(VIEW) || 'nothing'} at ${await here(p)}`)
   await sleep(1200)
-  for (const how of ['pill', 'back'] as const) {
+  for (const how of W > 760 ? ['pill', 'back', 'esc'] as const : ['pill', 'back'] as const) {
     await p.js('window.scrollTo({ top: Math.min(1800, document.documentElement.scrollHeight - innerHeight - 200), behavior: "instant" })'); await sleep(800)
     const y = await p.js<number>('Math.round(scrollY)')
     const slug = await p.js<string>(`[...document.querySelectorAll('.browse-item .dot-card-row-open')].find(e => { const r = e.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 120 })?.closest('.browse-item').dataset.slot ?? ''`)

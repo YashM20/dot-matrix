@@ -44,6 +44,15 @@
   }
 }
 
+/* a card's page on a phone: its own pinned row (previous / next, close) is the top bar, so the site's steps aside. First
+   load, so it never paints there before the card's chunk lands (the static rail copy, scripts/site/rail-html.ts, starts
+   under the pinned row too) */
+@media (max-width: 760px) {
+  .shell--widget > .topbar {
+    display: none
+  }
+}
+
 /* ABOUT: bands in the frame (intro, figure, shortcuts, changelog), on the frame's left edge. The bands load with
    ABOUT's chunk (src/components/About.css, KeyTables.css, Changelog.css, #794); the view's top step is here */
 .about-view {

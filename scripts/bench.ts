@@ -22,11 +22,11 @@
  * The frame budgets count what the app runs. DotCanvas pauses a card outside the viewport (IntersectionObserver,
  * 64 px root margin) and the clock stops in a hidden tab, so a board frame is the cards on screen together, not the
  * whole board. The viewport read (the default, #416): at each viewport of scripts/lib/viewport.ts (1280 × 800 and a
- * 390 × 844 phone), the board's columns for its density and the most rows the live band touches, then every run of
+ * 390 × 844 phone), the board's columns and the most rows the live band touches, then every run of
  * that many rows in board order; a board's frame is its worst run on either viewport (the `viewport-frames` probe
  * checks the model against the page). The window read (BENCH_FRAME=window, the read before #416): N (VIEWPORT_CARDS) = 20
- * is the most a 1280 × 800 viewport holds, from src/site/app/grid.css and src/tokens.css at the default CARD SIZE
- * (LARGE) on the busiest layout, a dense board (4 columns, gap 16): frame pad clamp(16px, 3vw, 40px) = 38.4 px a side
+ * was the most a 1280 × 800 viewport held, from src/site/app/grid.css and src/tokens.css at the default CARD SIZE
+ * (LARGE) on the busiest layout then, a board of 4 columns (every board has 3 now; gap 16): frame pad clamp(16px, 3vw, 40px) = 38.4 px a side
  * and a classic 15 px scrollbar leave a 1188 px grid, so square 285 px cards (under --card-max = min(62svh, 520px))
  * on a 301 px row pitch. The live band is 800 + 2 × 64 = 928 px, and 928 + 285 > 4 × 301, so it can touch 5 rows:
  * 20 cards. (With an overlay scrollbar it is 4 rows, 16 cards; COMPACT, an opt-in, fits 25.)

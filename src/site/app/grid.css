@@ -1,6 +1,6 @@
 /* App styles: the card's own container and the orphans ALL's grid shares with the boards. The board grid itself
-   (density, the other orphans, ruled cells) loads with the board view: src/components/Board.css (#794) */
-/* small tiles (dense boards, a narrow frame): the hint verb goes, the label sits tighter, the body may shrink */
+   (columns, wide boards, ruled cells) loads with the board view: src/components/Board.css (#794) */
+/* small tiles (COMPACT, a narrow frame): the hint verb goes, the label sits tighter, the body may shrink */
 @container card (width < 240px) {
   .dot-card-head {
     margin-bottom: var(--space-1)
@@ -17,12 +17,11 @@
 
 /* Orphans (separated cards only): a last row less than half full is centred under the row above; a fuller one
    stays on the columns. The column count per width mirrors auto-fill: n columns fit when the grid is at least
-   n·--card-min + (n−1)·--spacing-cardGap wide (tokens.css: 340 / 240 / 200, gap 16), up to the CARD SIZE cap:
-   LARGE (no data-cards, or "l") 3 (dense 4), MEDIUM ("m") 4 (dense 5), COMPACT ("s") none. A hero board fits only
-   3 in the frame, so no cap reaches it. Two columns never orphan (a pair board keeps an even count). ALL's grid (`.browse-grid`, every card, standard)
-   is a board-grid container too and takes the standard rules. */
+   n·--card-min + (n−1)·--spacing-cardGap wide (tokens.css: 240, gap 16), up to the CARD SIZE cap: LARGE (no
+   data-cards, or "l") 3, MEDIUM ("m") 4, COMPACT ("s") none. Two columns never orphan. Every board takes these rules
+   but a wide one (one card a row), and so does ALL's grid (`.browse-grid`), a board-grid container too. */
 
-/* standard: 3 columns from 752 px (LARGE stays at 3), 4 from 1008 (MEDIUM stays at 4), 5 from 1264 */
+/* 3 columns from 752 px (LARGE stays at 3), 4 from 1008 (MEDIUM stays at 4), 5 from 1264 */
 @container board-grid (752px <= width < 1008px) {
   :root:not([data-grid="ruled"]) :is(.board-grid, .browse-grid)[data-density="standard"] > :nth-child(3n+1):last-child {
     translate: calc(1 * (100% + var(--spacing-cardGap)))
