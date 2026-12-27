@@ -276,8 +276,14 @@ function warmBakes(bakes: Bake[]): WarmRunner | undefined {
 }
 const TORCH = { torch: { height: 44, falloff: 180 } }
 const lightOf = (ctx: WidgetContext) => snapTorch(matLight(ctx, TORCH), 6)
-/** The first frame's bakes: the slot on the clock now (t = 0 under reduced motion) and the one a second and a half on. */
+/**
+ * The first frame's bakes: the slot on the clock now (t = 0 under reduced motion) and the one a second and a half on.
+ * None while the plate is live after a tap (#707): its frames draw the tapped plate (`warmTap` bakes what they need),
+ * and a tap's press and release re-run this. A runner then would hold the card's frames until it was done (DotCanvas
+ * is not ready while one runs), for loop bakes the tap's own had pushed out of their caches.
+ */
 export function prepareKintsugi(data: Record<string, number>, reducedMotion: boolean): WarmRunner | undefined {
+  if (!reducedMotion && kintsugiWorld().mode !== 'pristine') return undefined
   const L = lightOf({ t: 0, data }), t = reducedMotion ? 0 : sharedClock().time()
   return warmBakes(reducedMotion ? bakesAt(0, L) : [...bakesAt(t, L), ...bakesAt(t + 1.5, L)])
 }
