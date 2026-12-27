@@ -406,4 +406,7 @@ export const groups: Group[] = [
   // sweep round 7 (#794): SCENES' Lathe marches its scene in slices before its first draw; LIGHT's Sector Light draws
   // its attract loop in the worker until the visitor has the boat or the pattern
   { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
+  // the loading sign (#919): a card waiting on screen gets data-wait, its first dots data-drawn; a quick card never
+  // waits, a ghost hands its wait on to its card, and the CSS keeps the module's delay and animates opacity only
+  { name: 'wait-sign', run: async a => (await import('./wait-sign')).waitSignChecks(a) },
 ]

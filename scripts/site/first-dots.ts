@@ -16,13 +16,18 @@
  *  - `sign:quick` no card that drew within `QUICK_MS` of coming on screen showed any of it (opacity under 0.05);
  *  and PNGs of the late card while it waits and once it drew, at 1280 and 390, dark and light, in `.snapshots/first-dots/`.
  *
+ * A/B (`--ab <base dist> <head dist>`): both builds served here, measured in turn on one runner, base first on even
+ * runs (`--runs`), so main and a branch compare on the same CPU. `--cards a,b` also times those cards on their own pages.
+ *
  *   pnpm exec tsx scripts/site/first-dots.ts <base> [--boards tree,pond|all] [--slice 1/3] [--rates 4,6] [--sign]
+ *   pnpm exec tsx scripts/site/first-dots.ts --ab <base dist> <head dist> --boards all [--cards pond-flow] [--runs 2]
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { firstDotsBoards } from '../ci/first-dots-plan'
-import { findChrome, launch, sleep, type Page } from '../lib/cdp'
+import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
+import { report, type Side, type Wait } from './first-dots-report'
 
 if (!findChrome()) { console.log('first-dots: no Chrome found (set $CHROME): skipped'); process.exit(0) }
 const argv = process.argv.slice(2)
@@ -33,6 +38,11 @@ const sliceArg = /^(\d+)\/(\d+)$/.exec(opt('slice') ?? '1/1'), SLICE = { i: Numb
 /** This run's boards: the asked ones (or the default), every `n`th from the `i`th for `--slice i/n`. */
 const BOARDS = firstDotsBoards(asked).filter((_, k) => k % SLICE.n === SLICE.i - 1)
 const RATES = (opt('rates') ?? '4,6').split(',').map(Number).filter(n => n >= 1)
+/** Card pages to time on their own (no queue of other cards), e.g. the worst ones off the boards. */
+const CARDS = (opt('cards') ?? '').split(',').map(s => s.trim()).filter(Boolean)
+/** `--ab <base dist> <head dist>`: both builds served here and measured in turn, base first on even runs. */
+const abAt = argv.indexOf('--ab'), AB = abAt >= 0 ? [argv[abAt + 1], argv[abAt + 2]] : null
+const RUNS = Math.max(1, Number(opt('runs') ?? 1) || 1)
 const SIGN = argv.includes('--sign')
 /** Longest wait per screen for its cards to draw; a card still blank then counts as `> STEP_MS`. */
 const STEP_MS = 6000
@@ -83,7 +93,7 @@ const INSTRUMENT = `(() => {
     }
     requestAnimationFrame(tick)
   }
-  fd.rows = () => [...fd.bodies].map(b => ({ id: b.closest('[data-card-id]')?.dataset.cardId ?? '?', seen: b.__seen ?? null, drawn: b.__drawn ?? null, sign: b.__sign ?? 0,
+  fd.rows = () => [...fd.bodies].map(b => ({ id: b.closest('[data-card-id]')?.dataset.cardId ?? '?', mount: b.__mount ?? null, seen: b.__seen ?? null, drawn: b.__drawn ?? null, sign: b.__sign ?? 0,
     signNow: sign(b), wait: b.hasAttribute('data-wait') }))
   fd.pending = () => [...fd.bodies].filter(b => {
     if (!b.isConnected || b.__seen === undefined || b.__drawn !== undefined) return false
@@ -91,54 +101,41 @@ const INSTRUMENT = `(() => {
   }).length
 })()`
 
-interface Row { id: string; seen: number | null; drawn: number | null; sign: number; signNow: number; wait: boolean }
-interface Wait { board: string; id: string; rate: number; ms: number | null }
+interface Row { id: string; mount: number | null; seen: number | null; drawn: number | null; sign: number; signNow: number; wait: boolean }
 const waits: Wait[] = []
 
-async function open(p: Page, path: string, rate: number, scheme = 'dark') {
+async function open(p: Page, base: string, path: string, rate: number, scheme = 'dark') {
   await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
-  await p.cdp('Page.navigate', { url: `${BASE}favicon.svg` }); await sleep(150)
+  await p.cdp('Page.navigate', { url: `${base}favicon.svg` }); await sleep(150)
   await p.js(`localStorage.setItem('dot480:theme', ${JSON.stringify(JSON.stringify({ scheme, accent: 'signal' }))})`).catch(() => {})
   await p.cdp('Emulation.setCPUThrottlingRate', { rate })
-  await p.cdp('Page.navigate', { url: new URL(path.slice(1), BASE).href })
+  await p.cdp('Page.navigate', { url: new URL(path.slice(1), base).href })
   return p.waitFor(`!!globalThis.__fd && document.querySelectorAll('.dot-card-body').length > 0`, 45000)
 }
 
-/** One board at one CPU rate: every card's wait from on screen to first dots. */
-async function board(p: Page, id: string, rate: number) {
-  if (!(await open(p, `/${id}/`, rate))) { console.log(`${id} ${rate}x: no cards showed`); return }
-  for (let step = 0; step < 14; step++) {
-    const t0 = Date.now()
-    await sleep(300)
-    while (Date.now() - t0 < STEP_MS && (await p.js<number>('__fd.pending()').catch(() => 0)) > 0) await sleep(150)
+/** Waits until the cards on screen have drawn (at most `STEP_MS`). */
+async function settle(p: Page) {
+  const t0 = Date.now()
+  await sleep(300)
+  while (Date.now() - t0 < STEP_MS && (await p.js<number>('__fd.pending()').catch(() => 0)) > 0) await sleep(150)
+}
+
+/** One page (a board, scrolled a screen at a time, or a card page) at one CPU rate: every card's wait. */
+async function page(p: Page, side: Side, where: { board: string } | { card: string }, rate: number, run: number) {
+  const path = 'board' in where ? `/${where.board}/` : `/widget/${where.card}/`, board = 'board' in where ? where.board : '(own page)'
+  if (!(await open(p, side.url, path, rate))) { console.log(`${path} ${rate}x ${side.name}: no cards showed`); return }
+  for (let step = 0; step < ('board' in where ? 14 : 1); step++) {
+    await settle(p)
     const end = await p.js<boolean>(`(() => { const e = scrollY + innerHeight >= document.documentElement.scrollHeight - 2; if (!e) scrollBy(0, Math.round(innerHeight * .85)); return e })()`).catch(() => true)
     if (end) break
   }
   const rows = await p.js<Row[]>('__fd.rows()').catch(() => [] as Row[])
   for (const r of rows) {
-    if (r.seen === null) continue
-    waits.push({ board: id, id: r.id, rate, ms: r.drawn === null ? null : Math.max(0, Math.round(r.drawn - r.seen)) })
+    if (r.seen === null || ('card' in where && r.id !== where.card)) continue
+    const at = (v: number | null) => (v === null ? null : Math.round(v))
+    waits.push({ board, id: r.id, rate, side: side.name, run, ms: r.drawn === null ? null : Math.max(0, Math.round(r.drawn - r.seen)), mount: at(r.mount), drawn: at(r.drawn) })
   }
 }
-
-const fmt = (ms: number | null) => (ms === null ? `> ${STEP_MS}` : String(ms))
-function report() {
-  const lines: string[] = [`### Blank time per card: on screen to first dots (#919)`, '', `CPU: ${cpu()}. Boards: ${BOARDS.length}, 1280 x 800, a screen at a time.`, '']
-  for (const rate of RATES) {
-    const all = waits.filter(w => w.rate === rate), ms = all.map(w => w.ms ?? Infinity).sort((a, b) => a - b)
-    const q = (f: number) => fmt(Number.isFinite(ms[Math.floor(f * (ms.length - 1))]) ? ms[Math.floor(f * (ms.length - 1))] : null)
-    lines.push(`**${rate}x CPU**: ${all.length} cards, median ${q(.5)} ms, p90 ${q(.9)} ms, ${ms.filter(m => m > 300).length} over 300 ms, ${ms.filter(m => m > 1000).length} over 1 s`, '')
-    lines.push('| # | card | board | ms |', '|---:|---|---|---:|')
-    all.sort((a, b) => (b.ms ?? Infinity) - (a.ms ?? Infinity)).slice(0, 15).forEach((w, k) => lines.push(`| ${k + 1} | ${w.id} | ${w.board} | ${fmt(w.ms)} |`))
-    lines.push('')
-  }
-  const md = lines.join('\n')
-  console.log(md)
-  writeFileSync(join(OUT, `waits-${SLICE.i}.json`), JSON.stringify({ cpu: cpu(), boards: BOARDS, rates: RATES, waits }, null, 1))
-  writeFileSync(join(OUT, `waits-${SLICE.i}.md`), md)
-  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n')
-}
-function cpu() { try { return /model name\s*:\s*(.+)/.exec(readFileSync('/proc/cpuinfo', 'utf8'))?.[1] ?? '?' } catch { return '?' } }
 
 /** The card's rectangle, for a clipped screenshot. */
 const cardRect = (p: Page, id: string) => p.js<{ x: number; y: number; width: number; height: number } | null>(`(() => {
@@ -160,7 +157,7 @@ async function signChecks(p: Page) {
     const phone = w < 600
     await p.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: phone })
     const tag = `${w}-${scheme}`
-    if (!(await open(p, '/tree/', 20, scheme))) { assert(`sign:late ${tag}: the tree board shows its card`, false); continue }
+    if (!(await open(p, BASE, '/tree/', 20, scheme))) { assert(`sign:late ${tag}: the tree board shows its card`, false); continue }
     const body = `document.querySelector('[data-card-id="${LATE}"] .dot-card-body')`
     const shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && +getComputedStyle(b, '::before').opacity >= .9 })()`, 20000)
     if (shown) await clip(p, `${tag}-waiting.png`, LATE)
@@ -173,8 +170,8 @@ async function signChecks(p: Page) {
     await clip(p, `${tag}-drawn.png`, LATE)
   }
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false })
-  for (const id of ['components', 'dashboard']) {
-    if (!(await open(p, `/${id}/`, 1))) { assert(`sign:quick ${id}: the board shows its cards`, false); continue }
+  for (const id of ['components', 'dash']) {
+    if (!(await open(p, BASE, `/${id}/`, 1))) { assert(`sign:quick ${id}: the board shows its cards`, false); continue }
     await sleep(3000)
     const rows = (await p.js<Row[]>('__fd.rows()').catch(() => [] as Row[])).filter(r => r.seen !== null && r.drawn !== null && r.drawn - r.seen < QUICK_MS)
     const worst = rows.reduce((m, r) => Math.max(m, r.sign), 0)
@@ -182,18 +179,24 @@ async function signChecks(p: Page) {
   }
 }
 
+const servers = AB ? await Promise.all(AB.map((dir, k) => serveDist(4318 + k, dir))) : []
+const sides: Side[] = AB ? [{ name: 'base', url: servers[0].url }, { name: 'head', url: servers[1].url }] : [{ name: 'head', url: BASE }]
 const p = await launch(W, H)
 try {
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT })
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false })
-  if (SIGN) await signChecks(p)
-  for (const rate of RATES) for (const id of BOARDS) {
+  if (SIGN && !AB) await signChecks(p)
+  const pages = [...BOARDS.map(board => ({ board })), ...CARDS.map(card => ({ card }))]
+  for (let run = 0; run < RUNS; run++) for (const rate of RATES) for (const where of pages) {
     const t = Date.now()
-    await board(p, id, rate).catch(e => console.log(`${id} ${rate}x: ${(e as Error).message}`))
-    console.log(`${id} ${rate}x (${((Date.now() - t) / 1000).toFixed(1)} s)`)
+    for (const side of run % 2 ? [...sides].reverse() : sides) await page(p, side, where, rate, run).catch(e => console.log(`${JSON.stringify(where)} ${rate}x: ${(e as Error).message}`))
+    console.log(`${'board' in where ? where.board : where.card} ${rate}x run ${run + 1} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
   }
-  report()
+  const out = report(waits, { boards: BOARDS.length, cards: CARDS.length, rates: RATES, ab: !!AB, stepMs: STEP_MS })
+  writeFileSync(join(OUT, `waits-${SLICE.i}.json`), JSON.stringify(out.json, null, 1))
+  writeFileSync(join(OUT, `waits-${SLICE.i}.md`), out.md)
 } finally {
   await p.close()
+  for (const s of servers) s.stop()
 }
 done()

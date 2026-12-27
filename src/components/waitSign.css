@@ -1,0 +1,65 @@
+/* The loading sign (#919): a card whose first dots are late shows a faint unlit dot grid, its middle breathing a
+   little brighter. ./waitSign.ts writes data-wait once the card is on screen and data-drawn at its first dots; the
+   wait (--wait-in, default 300 ms) is a CSS delay, so a card that draws sooner never shows it. Opacity only: it keeps
+   moving on a busy main thread. Reduced motion (a11y.css zeroes durations): the grid comes after the same wait, still.
+   Muted ink only: the unlit dot roles, never the accent. */
+[data-sign] {
+  position: relative
+}
+
+[data-sign]::before,
+[data-sign]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, var(--dot-faint) 1.3px, transparent 1.8px) center / 10px 10px;
+  opacity: 0;
+  transition: opacity .2s ease-out
+}
+
+[data-sign]::after {
+  background-image: radial-gradient(circle, var(--dot-mid) 1.3px, transparent 1.8px);
+  -webkit-mask-image: radial-gradient(closest-side, #000 15%, transparent);
+  mask-image: radial-gradient(closest-side, #000 15%, transparent);
+  transition: none
+}
+
+[data-sign][data-wait]:not([data-drawn])::before {
+  opacity: 1;
+  transition-delay: var(--wait-in, 300ms)
+}
+
+[data-sign][data-wait]:not([data-drawn])::after {
+  animation: wait-pulse 1.8s ease-in-out var(--wait-in, 300ms) infinite
+}
+
+@keyframes wait-pulse {
+  0%, 100% { opacity: 0 }
+  50% { opacity: .7 }
+}
+
+/* a view whose chunk is still loading (an empty board, ALL, a card page): the same grid, fading out at its edges */
+:is(.board-view, section.view-loading)[aria-busy="true"]::after,
+.wp-loading::after {
+  content: "";
+  display: block;
+  height: min(56vh, 520px);
+  pointer-events: none;
+  background: radial-gradient(circle, var(--dot-faint) 1.3px, transparent 1.8px) center / 10px 10px;
+  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+  animation: wait-in .2s ease-out 300ms both, wait-breathe 1.8s ease-in-out 500ms infinite
+}
+
+.wp-loading::after {
+  height: 100%
+}
+
+@keyframes wait-in {
+  from { opacity: 0 }
+}
+
+@keyframes wait-breathe {
+  50% { opacity: .55 }
+}

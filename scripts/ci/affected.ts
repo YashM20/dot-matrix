@@ -52,6 +52,8 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/site/app/palette.css', ['c10', 'break-ui', 'open-speed']],
   // the layer's styles (#794): the time machine, the palette, the sheets and the tools, with their phone rules
   ['src/components/layer/**', ['c10', 'break-ui', 'open-speed', 'mobile', 'mobile-boards', 'a11y-keys', 'header-steady', 'menu-flash']],
+  // the loading sign (#919): a late card shows it and a quick one never does (first-dots --sign); ALL's ghosts carry it
+  ['src/components/waitSign*', ['first-dots', 'browse']],
   ['src/components/browse/**', ['browse', 'open-speed', 'nav', 'card-open']], ['src/site/browse.ts', ['browse']], ['src/widgets/fresh*.ts', ['browse']],
   ['src/components/skins/**', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']], ['src/site/app/skins.css', ['skins', 'a11y-keys', 'theme-speed', 'header-steady', 'menu-flash']],
   ['src/components/theme/**', ['theme-picker', 'theme-speed', 'layout', 'layout-narrow', 'break-ui', 'a11y-keys', 'a11y-contrast', 'header-steady', 'open-speed']],
@@ -97,7 +99,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
 
   // boards: every board's card at 375 px and under the CSP, the boards it reaches opened, a card tapped and its draw
   // timed (card-tap, #522; `--boards` names them), plus the board's own probe
-  ['src/widgets/boards/**', ['mobile-boards', 'csp', 'card-tap']],
+  ['src/widgets/boards/**', ['mobile-boards', 'csp', 'card-tap', 'first-dots']],
   ['src/widgets/boards/materials-shared.ts', ['workshop']], ['src/widgets/boards/workshop*', ['workshop']],
   ['src/widgets/boards/pond/**', ['life']], ['src/widgets/boards/physics*', ['light']],
   ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']],
@@ -122,6 +124,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['scripts/c10-browser/**', ['c10']],
   ['scripts/site/theme-picker-*.ts', ['theme-picker']],
   ['scripts/site/browse-skip.ts', ['browse']],
+  ['scripts/site/first-dots-report.ts', ['first-dots']],
 
   // nothing a probe loads
   ['docs/**', []], ['changes/**', []], ['scripts/verify/wallpaper.ts', []], ['scripts/verify/label-row.ts', []], ['scripts/verify/doubled-titles.ts', []], ['*.md', []], ['goldens/**', []], ['mcp/**', []], ['.github/**', []], ['public/images/**', []],

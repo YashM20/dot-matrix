@@ -11,7 +11,7 @@
  */
 import { boardIds } from '../../src/widgets/manifest'
 import { cardTapSecs } from './card-tap-plan'
-import { BOARD_SECS, PER_SLICE, firstDotsSlices } from './first-dots-plan'
+import { BOARD_SECS, PER_SLICE, SIGN_SECS, firstDotsSlices } from './first-dots-plan'
 
 export type Probe = {
   name: string
@@ -181,11 +181,12 @@ export const PROBES: Probe[] = [
         args: ['scripts/site/card-tap.ts', '$BASE', '--slice', `${k + 1}/${CARD_TAP_SLICES}`], timeoutMin: 8,
       }))),
   { name: 'card-time', secs: 75, exclusive: true, args: ['scripts/card-time-browser.ts', '--parts', 'sq-ammann,sq-hat'], timeoutMin: 8 },
-  // #919: each card's blank time at 4x and 6x CPU (CARD_BOARDS, `all`, or WORLD TREE's board), in slices past seven boards
+  // #919: each card's blank time at 4x and 6x CPU (CARD_BOARDS, `all`, or WORLD TREE's board), in slices past seven boards;
+  // the first also checks the loading sign (a late card shows it, a quick one never does) and takes its pictures
   ...Array.from({ length: FIRST_DOTS_SLICES }, (_, k): Probe => ({
     name: FIRST_DOTS_SLICES > 1 ? `first-dots-${k + 1}` : 'first-dots', group: FIRST_DOTS_SLICES > 1 ? 'first-dots' : undefined,
-    secs: 15 + BOARD_SECS * (FIRST_DOTS_SLICES > 1 ? PER_SLICE : 1), exclusive: true, timeoutMin: 8,
-    args: ['scripts/site/first-dots.ts', '$BASE', '--slice', `${k + 1}/${FIRST_DOTS_SLICES}`],
+    secs: 15 + BOARD_SECS * (FIRST_DOTS_SLICES > 1 ? PER_SLICE : 1) + (k === 0 ? SIGN_SECS : 0), exclusive: true, timeoutMin: 8,
+    args: ['scripts/site/first-dots.ts', '$BASE', '--slice', `${k + 1}/${FIRST_DOTS_SLICES}`, ...(k === 0 ? ['--sign'] : [])],
   })),
 ]
 

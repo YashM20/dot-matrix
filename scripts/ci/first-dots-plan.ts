@@ -1,7 +1,7 @@
 /**
  * Which boards the first-dots probe times (#919, scripts/site/first-dots.ts) and how CI splits them. A list names
- * boards (CARD_BOARDS: a dispatch's `boards`, or the boards a PR reaches); `all` is every board; none is WORLD TREE's
- * board alone, whose card waited longest. More than `PER_SLICE` boards run as parallel slices, so no slice outlasts a
+ * boards (CARD_BOARDS: a dispatch's `boards`, or the boards a PR reaches); `all` is every board, `none` no board (card
+ * pages only); an empty list is WORLD TREE's board alone, the one #919 was reported on. More than `PER_SLICE` boards run as parallel slices, so no slice outlasts a
  * probe shard's step limit (8 minutes).
  */
 import { boardIds } from '../../src/widgets/manifest'
@@ -14,6 +14,7 @@ export const BOARD_SECS = 30, SIGN_SECS = 90
 
 export function firstDotsBoards(asked: readonly string[]): string[] {
   if (asked.includes('all')) return [...boardIds]
+  if (asked.includes('none')) return []
   const known = asked.filter(b => boardIds.includes(b))
   return known.length ? known : DEFAULT_BOARDS
 }
