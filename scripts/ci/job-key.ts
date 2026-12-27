@@ -39,7 +39,7 @@ export const DENY: Deny[] = [
   { glob: 'changes/**', why: 'changelog fragments: only scripts/site/changes.ts reads them, which the prose job runs on every push' },
   { glob: 'docs/**', keep: [{ glob: 'docs/blog/**' }, { glob: 'docs/DEPLOY.md', jobs: ['verify'] }], why: 'project docs: the blog posts are site pages, and verify\'s flags group reads docs/DEPLOY.md; the rest only the prose checks read' },
   { glob: '*.md', keep: [{ glob: 'DESIGN.md', jobs: ['verify'] }], why: 'repo prose at the root: verify reads DESIGN.md\'s fps table (scripts/goldenkey.ts); the rest only the prose checks read' },
-  { glob: '.github/**', keep: [{ glob: '.github/workflows/ci.yml' }, { glob: '.github/actions/setup/**' }, { glob: '.github/actions/job-pass/**' }, { glob: '.github/actions/job-markers/**' }], why: 'other workflows, templates and actions; the workflow, the setup action and the two marker actions stay in' },
+  { glob: '.github/**', keep: [{ glob: '.github/workflows/ci.yml' }, { glob: '.github/actions/setup/**' }, { glob: '.github/actions/job-pass/**' }, { glob: '.github/actions/job-markers/**' }, { glob: '.github/workflows/**', jobs: ['verify'] }], why: 'other workflows, templates and actions; the workflow, the setup action and the two marker actions stay in, and verify\'s production-loads group reads every workflow' },
 ]
 /** Bump to drop every saved marker at once. */
 const VERSION = 'job-key v2'

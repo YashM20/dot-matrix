@@ -27,7 +27,8 @@ import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
-import { TO_VIEWER, angDiff, paint, sceneLayers } from './light-sector-scene'
+import { warmSlices, type WarmRunner } from '../slices'
+import { TO_VIEWER, angDiff, paint, sceneBuilt, sceneLayers, sceneStep } from './light-sector-scene'
 import { TX } from './light-sector-props'
 
 const T = layoutFor(TILE), DEG = Math.PI / 180, TAU = 2 * Math.PI
@@ -136,11 +137,14 @@ export const sectorControls: Control[] = [
   { key: 'lamp', kind: 'button', box: LAMP_BOX, label: 'Lantern: tap or press Enter for the next flash pattern' },
 ]
 
+/** The warm-up before the first draw (`prepare`, #794): the scene's static tables, in slices. Skipping it draws the same frame. */
+export const prepareSector = (): WarmRunner | undefined => (sceneBuilt() ? undefined : warmSlices(sceneStep))
 export const lightSector: WidgetPreset = {
   id: 'light-sector', name: 'Sector Light', label: 'SECTOR LIGHT', group: 'composite', inset: 'dark', chrome: 'dots', animated: true, fps: 24,
   grid: TILE, style: tileStyle,
   defaults: { ...HOME, lamp: 0 },
   controls: sectorControls,
+  prepare: prepareSector,
   layers: sectorLayers,
 }
 /** The board's sector light cards (the worker stub has none). */

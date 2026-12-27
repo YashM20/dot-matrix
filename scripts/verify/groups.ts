@@ -385,6 +385,12 @@ export const groups: Group[] = [
   // the render-blocking sheet, round 2: no [data-contrast="more"] *, no :where() lists at a rule's end, the rules tested on
   // every element capped, Tailwind's preflight only, and verify --base runs it for any first-load stylesheet (#794)
   { name: 'first-load-css', ms: 10000, run: async a => (await import('./first-load-css')).firstLoadCssChecks(a) },
+  // the CDN budget: no workflow loads production on a push, PR or schedule or without a cap, and no script reaches it
+  // past scripts/lib/production.ts's guard, read from .github/workflows/ and scripts/ (docs/DEPLOY.md)
+  { name: 'production-loads', ms: 2000, run: async a => (await import('./production-loads')).productionLoadChecks(a) },
+  // the chunk groups that cut the files a visit fetches: the card runtime and the worker's board helpers, never a
+  // first-load module or what the blog index loads, and no group that imports a board importing it back (#794)
+  { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
   // a card page's first frame from its HTML (`builtframe`, off): the frame the page would sample at t = 0, bit for bit,
   // only for cards whose first frame is the same every time, drawn only for its card, grid, style and data (#794)
   { name: 'built-frame', ms: 10000, run: async a => (await import('./built-frame')).builtFrameChecks(a) },

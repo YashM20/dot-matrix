@@ -15,9 +15,10 @@ import { join, relative } from 'node:path'
 import { localUrl, safeDecode } from '../../src/site/safe-url'
 import { widgetRoute } from '../../src/site/routes'
 import { checker } from '../lib/check'
+import { PRODUCTION_ORIGIN } from '../lib/production'
 
 const { assert, done } = checker('url')
-const ORIGIN = 'https://matrix.reactopia.me', BASE = `${ORIGIN}/lock/?x=1`
+const ORIGIN = PRODUCTION_ORIGIN, BASE = `${ORIGIN}/lock/?x=1`
 const sameOrigin = (out: string, base = BASE) => { try { return new URL(out, base).origin === ORIGIN } catch { return false } }
 
 const CASES: [target: string, want: string, base?: string][] = [

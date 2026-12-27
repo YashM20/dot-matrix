@@ -11,6 +11,11 @@
  * Stack (the game, `tetrisRun`) and Arctic (the shuffle, `aztecRun`, then the frame at the clock), LIGHT's Torch (the
  * button's rasters, a stage a slice). The engine's sliced runs give what their one-go calls give.
  *
+ * The sweep after #889: three more, the same way. OLDSCHOOL's Echo steps its feedback texture to the clock (it starts 6 s
+ * in, so a cold first draw stepped 120 frames or more), SQUARES' Hat bakes its floor (the tiling, rows of cells, the
+ * groups) and LIGHT's Sector Light builds its scene tables (the noise table, rows of cells, the lighthouse). The sliced
+ * floor and tables are the ones a draw builds in one go.
+ *
  * On its own: `node_modules/.bin/tsx scripts/verify/sweep-warm.ts`.
  */
 import { pathToFileURL } from 'node:url'
@@ -37,6 +42,10 @@ type Fractals = typeof import('../../src/widgets/boards/fractals-density')
 type Squares = typeof import('../../src/widgets/boards/squares')
 type Arctic = typeof import('../../src/widgets/boards/squaresArctic')
 type Light = typeof import('../../src/widgets/boards/light')
+type Echo = typeof import('../../src/widgets/boards/oldschool-echo')
+type Hat = typeof import('../../src/widgets/boards/squaresHat')
+type Sector = typeof import('../../src/widgets/boards/light-sector')
+type SectorScene = typeof import('../../src/widgets/boards/light-sector-scene')
 const dotsOf = (p: WidgetPreset, t: number) => sampleLayers(withChrome(p)({ t, data: { ...p.defaults }, pure: true }), p.grid, p.style, dot480)
 const sameDots = (a: ReturnType<typeof dotsOf>, b: ReturnType<typeof dotsOf>) =>
   a.length === b.length && a.every((d, i) => d.x === b[i].x && d.y === b[i].y && d.r === b[i].r && d.color === b[i].color && d.opacity === b[i].opacity)
@@ -74,6 +83,7 @@ export async function sweepWarmChecks(assert: Assert) {
       first && next && prepareOptics({}, false, () => wipe) === undefined, `${slices} tasks for scene ${k}, ${slices2} for scene ${k2}, baked before ${had.join(' ')}`)
   }
   await sweepWarmRound6(assert)
+  await sweepWarmAfter889(assert)
 }
 
 /**
@@ -125,6 +135,30 @@ export async function sweepWarmRound6(assert: Assert) {
   await warmCard(assert, "SQUARES' Stack", async () => (await fresh<Squares>('squares')).sqStack, [3, 61.7], 40)
   await warmCard(assert, "SQUARES' Arctic", async () => (await fresh<Arctic>('squaresArctic')).sqArctic, [0, 5.3, 11.1], 25)
   await warmCard(assert, "LIGHT's Torch", async () => (await fresh<Light>('light')).lightTorch, [3, 9], 4)
+}
+
+/** The sweep after #889: Echo, Hat and Sector Light, and the sliced hat floor and scene tables against one-go builds. */
+export async function sweepWarmAfter889(assert: Assert) {
+  {
+    const sliced = await fresh<Hat>('squaresHat'), whole = await fresh<Hat>('squaresHat')
+    const a = drainOne(sliced.prepareHat()), f = sliced.hatFloor(), g = whole.bakeHatFloor()
+    const same = f.shown === g.shown && f.shownMirrored === g.shownMirrored && f.reach === g.reach && f.hat.every((v, i) => v === g.hat[i]) &&
+      f.hatGroup.every((v, i) => v === g.hatGroup[i]) && f.clusterGroup.every((v, i) => v === g.clusterGroup[i]) && f.clusterDist.every((v, i) => Object.is(v, g.clusterDist[i]))
+    const scene = await fresh<SectorScene>('light-sector-scene'), one = await fresh<SectorScene>('light-sector-scene')
+    let b = 0
+    while (scene.sceneStep()) b++
+    const s = { t: 3.2, beams: [1, 2.5, 4.1], glare: .3, boat: [40, 62] as [number, number], pitch: .02 }
+    scene.paint(s); one.paint(s)
+    let cells = scene.sceneBuilt() && one.sceneBuilt()
+    for (let y = 0; y < scene.ROWS; y++) for (let x = 0; x < scene.COLS; x++) if (!Object.is(scene.valAt(x, y), one.valAt(x, y)) || scene.toneAt(x, y) !== one.toneAt(x, y)) cells = false
+    assert("sweep warm: Hat's floor and Sector Light's scene tables built in slices match the ones built in one go",
+      same && a >= 8 && cells && b >= 8, `floor ${same} (${a} slices), scene ${cells} (${b} slices)`)
+  }
+  await warmCard(assert, "OLDSCHOOL's Echo", async () => (await fresh<Echo>('oldschool-echo')).osEcho, [0, 20.3], 25)
+  await warmCard(assert, "SQUARES' Hat", async () => (await fresh<Hat>('squaresHat')).sqHat, [2, 7.5], 8)
+  // the card's scene module is the one the app loads, which another group in this process may have built already
+  const { sceneBuilt } = await import('../../src/widgets/boards/light-sector-scene')
+  await warmCard(assert, "LIGHT's Sector Light", async () => (await fresh<Sector>('light-sector')).lightSector, [3], sceneBuilt() ? 0 : 8)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
