@@ -406,4 +406,7 @@ export const groups: Group[] = [
   // sweep round 7 (#794): SCENES' Lathe marches its scene in slices before its first draw; LIGHT's Sector Light draws
   // its attract loop in the worker until the visitor has the boat or the pattern
   { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
+  // OPTICS darkroom (#917): the tones' order, fog, rocking, lifting (quick and first taps), the one red, the viewfinder's
+  // frame on the next sheet, reduced motion, the frame budget
+  { name: 'darkroom', timing: true, run: async a => (await import('../optics-darkroom')).darkroomChecks(a) },
 ]

@@ -294,6 +294,7 @@ export const catalog: readonly CatalogRow[] = [
   ['arc-poise', '43y6802r', 'arcade'],
   ['arc-pinball', 'vdkqn5d4', 'arcade'],
   ['optics-finder', '3fvkdnj9', 'optics'],
+  ['optics-darkroom', 'ha326y0d', 'optics'],
   ['desk-printer', '3ccm07tg', 'desk'],
   ['desk-calc', 'k66n6xhx', 'desk'],
   ['desk-label', 'a2fsnyh0', 'desk'],
