@@ -27,7 +27,7 @@ import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { STAGES, STILL_STAGE, blurOf, darkroomState, opticsDarkroom as card, prepareDarkroom, resetDarkroom, shotAt } from '../src/widgets/boards/optics-darkroom'
 import { B, FOG_START, IH, IW, bakeStep, density, exposureMap, uAt, type Dev } from '../src/widgets/boards/optics-darkroom-print'
 import { scenes } from '../src/widgets/boards/optics-scenes'
-import { DEV0, DONE, LIFT, NEXT, SEG, attractDev } from '../src/widgets/boards/optics-darkroom-loop'
+import { DEV0, DONE, LEAD, LIFT, NEXT, SEG, attractDev } from '../src/widgets/boards/optics-darkroom-loop'
 import { LAMP } from '../src/widgets/boards/optics-darkroom-tray'
 import { opticsViewfinder, resetOptics } from '../src/widgets/boards/optics'
 import { roll } from '../src/widgets/boards/optics-roll'
@@ -35,13 +35,15 @@ import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
 const draw = withChrome(card), pitch = card.grid.pitch ?? 2.25
-const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t, grid: card.grid, ...extra, data: { ...card.defaults, ...extra.data } })
+/** The checks count seconds from a sheet going in: two loops on, less the loop's head start, on the board's clock (0 stays 0: a probe). */
+const J = 2 * SEG - LEAD, clk = (t: number) => (t === 0 ? 0 : t + J)
+const ctxOf = (t: number, extra: Partial<WidgetContext> = {}): WidgetContext => ({ t: clk(t), grid: card.grid, ...extra, data: { ...card.defaults, ...extra.data } })
 const frame = (t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampleLayers(draw(ctxOf(t, extra)), card.grid, card.style, dot480)
-const pure = (t: number, extra: Partial<WidgetContext> = {}) => sampleLayers(draw({ t, data: { ...card.defaults }, ...extra }), card.grid, card.style, dot480)
+const pure = (t: number, extra: Partial<WidgetContext> = {}) => sampleLayers(draw({ t: clk(t), data: { ...card.defaults }, ...extra }), card.grid, card.style, dot480)
 const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.color}`).join(';')).digest('hex')
 const lit = (d: DotInstance[]) => d.filter(x => x.r > 0 && x.opacity > 0)
 const reds = (d: DotInstance[]) => lit(d).filter(x => x.color === dot480.dotActive || x.color === dot480.dotActiveDim)
-const ptr = (id: number, x: number, y: number, tDown: number, o: Partial<Pointer> = {}): Pointer => ({ id, x, y, inside: true, down: true, tDown, tUp: 0, vx: 0, vy: 0, pressure: .5, ...o })
+const ptr = (id: number, x: number, y: number, tDown: number, o: Partial<Pointer> = {}): Pointer => ({ id, x, y, inside: true, down: true, tDown: clk(tDown), tUp: 0, vx: 0, vy: 0, pressure: .5, ...o, ...(o.tUp && { tUp: clk(o.tUp) }) })
 /** Clocked frames from t0 to t1 at 24 fps; `at(t)` adds input to a frame. */
 function run(t0: number, t1: number, at: (t: number) => Partial<WidgetContext> = () => ({})) {
   for (let t = t0; t <= t1 + 1e-9; t += 1 / 24) draw(ctxOf(Math.round(t * 1e4) / 1e4, at(t)))
@@ -77,6 +79,10 @@ export function darkroomChecks(assert: Assert) {
   let moved = 0
   for (const [k, r] of a) if (Math.abs((b.get(k) ?? 0) - r) > .05) moved++
   assert('darkroom: the loop wraps seamlessly (the tray either side of the wrap differs in under 2% of its dots)', moved / a.size < .02, `${moved} of ${a.size}`)
+
+  // the first thing a visitor sees is a picture: at the board clock's 0 the sheet lies in the tray, its shadows up
+  const first = shotAt({ t: 0, data: { ...card.defaults } }), up0 = band(first.dev, .85, 1.01).mean
+  assert('darkroom: the first frame already shows the picture coming up, never an empty tray or blank paper', first.print !== null && first.view.pose.lift === 0 && up0 > .4, `${first.stage}, shadows at ${up0.toFixed(2)}`)
 
   // ── the tones come up in order ──
   const SH_ = [.85, 1.01], MID = [.4, .6], HI = [.05, .2]
@@ -125,7 +131,7 @@ export function darkroomChecks(assert: Assert) {
   draw(ctxOf(8.1, { pointers: [ptr(1, 70, 70, 8.1)], pressed: 'lift' }))
   draw(ctxOf(8.2, { pointers: [ptr(1, 70, 70, 8.1, { down: false, up: true, tUp: 8.2 })] }))
   let st = darkroomState()
-  if (st.sheet?.lift !== 8.2) wrong.push(`a tap lifts at ${st.sheet?.lift}`)
+  if (st.sheet?.lift !== clk(8.2)) wrong.push(`a tap lifts at ${st.sheet?.lift}`)
   if (!card.localState?.()) wrong.push('a lifted sheet goes back to the worker')
   run(8.25, 8.2 + NEXT + 1.5)
   st = darkroomState()
@@ -133,16 +139,16 @@ export function darkroomChecks(assert: Assert) {
   // a quick tap (down and up between two frames), on this thread's first frame (the worker drew the rest)
   resetDarkroom()
   draw(ctxOf(9, { pointers: [ptr(2, 60, 80, 8.97, { down: false, up: true, tUp: 8.99 })] }))
-  if (darkroomState().sheet?.lift !== 9) wrong.push('a quick tap on this thread\'s first frame is lost')
+  if (darkroomState().sheet?.lift !== clk(9)) wrong.push('a quick tap on this thread\'s first frame is lost')
   // a held tap on this thread's first frame, lifted on the next
   resetDarkroom()
   draw(ctxOf(9, { pointers: [ptr(3, 60, 80, 8.98)], pressed: 'lift' }))
   draw(ctxOf(9.04, { pointers: [ptr(3, 60, 80, 8.98, { down: false, up: true, tUp: 9.02 })] }))
-  if (darkroomState().sheet?.lift !== 9.04) wrong.push('a tap held over this thread\'s first frame is lost')
+  if (darkroomState().sheet?.lift !== clk(9.04)) wrong.push('a tap held over this thread\'s first frame is lost')
   // Enter on the tray: once, a held key doesn't lift again, a caller drawing the defaults is no press
   resetDarkroom()
   draw(ctxOf(10)); draw(ctxOf(10.04, { data: { lift: 1 }, focus: 'lift' })); draw(ctxOf(10.08, { data: { lift: 1 }, focus: 'lift' }))
-  if (darkroomState().sheet?.lift !== 10.04) wrong.push('Enter does not lift')
+  if (darkroomState().sheet?.lift !== clk(10.04)) wrong.push('Enter does not lift')
   resetDarkroom()
   draw(ctxOf(10)); draw(ctxOf(10.04, { data: { lift: 1 } }))
   if (darkroomState().own) wrong.push('a caller drawing the button up (no focus, no press) lifts')

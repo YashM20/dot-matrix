@@ -29,12 +29,14 @@ import { datan2, dexp } from '../../engine/noise/dmath'
 import { toneIndex } from '../../engine/buffer/dotBuffer'
 import { lastBefore, rewind, roll } from './optics-roll'
 import { FOG_START, SH, SW, bakeStep, develop, isBaked, keyOf, warmTables, type Dev, type PrintKey } from './optics-darkroom-print'
-import { DONE, DEV0, IN, LIFT, NEXT, R0, REST, SEG, WET, attractDev, poseAt, rateOf, rockAt, sheetRings, timeFor, tongsAt, unevenOf } from './optics-darkroom-loop'
+import { DONE, DEV0, IN, LEAD, LIFT, NEXT, R0, REST, SEG, WET, attractDev, poseAt, rateOf, rockAt, sheetRings, timeFor, tongsAt, unevenOf } from './optics-darkroom-loop'
 import { K, L, paintTray, warmTray, type Pose, type Ring, type View } from './optics-darkroom-tray'
 
 const T = layoutFor(TILE)
-/** Loop time of board time t, on a 1/120 s grid so t and t + SEG give the same value. */
-export const loopTime = (t: number) => Math.round((((t % SEG) + SEG) % SEG) * 120) / 120 % SEG
+/** Loop time of board time t (its sheet's own seconds), on a 1/120 s grid so t and t + SEG give the same value. */
+export const loopTime = (t: number) => Math.round(((((t + LEAD) % SEG) + SEG) % SEG) * 120) / 120 % SEG
+/** Which attract sheet board time t shows, and the board time sheet n goes in. */
+const sheetNo = (t: number) => Math.round((t + LEAD - loopTime(t)) / SEG), startOf = (n: number) => n * SEG - LEAD
 /** The moment reduced motion holds: the print nearly done, the tray just rocked. */
 export const STILL = 13.6
 /** Reduced motion's stages: the developer's work at each (blank, shadows, mid-tones, highlights, nearly done, done, fogged). */
@@ -45,7 +47,7 @@ export const blurOf = (d: number) => (Math.abs(d) < .03 ? 0 : Math.round(Math.mi
 interface Sheet { t0: number; lift: number | null; print: PrintKey; frame: number; dev: Dev }
 /** The print and frame counter of the attract loop's sheet n: the newest frame on the roll by then, else the next scene. */
 function printFor(n: number): { print: PrintKey; frame: number; shot: number } {
-  const shot = lastBefore(n * SEG)
+  const shot = lastBefore(startOf(n))
   if (shot) return { print: { scene: shot.scene, blur: blurOf(shot.d) }, frame: shot.frame, shot: shot.t }
   const k = ((n % 2) + 2) % 2
   return { print: { scene: k, blur: 0 }, frame: 7 + k, shot: -Infinity }
@@ -75,10 +77,10 @@ const touched = () => S.own || roll().length > 0
 function own(t: number, rm: boolean) {
   if (S.own) return
   S.own = true
-  const lt = rm ? STILL : loopTime(t), n = rm ? 0 : Math.round((t - lt) / SEG), p = printFor(n)
-  S.base = n * SEG; S.seq = n; S.printed = p.shot; S.A = rockAt(lt); S.dir = 0
-  S.sheet = { t0: n * SEG, lift: !rm && lt >= LIFT ? n * SEG + LIFT : null, print: p.print, frame: p.frame, dev: attractDev(lt) }
-  S.prev = { t0: (n - 1) * SEG, lift: (n - 1) * SEG + LIFT, print: p.print, frame: p.frame, dev: attractDev(LIFT) }
+  const lt = rm ? STILL : loopTime(t), n = rm ? 0 : sheetNo(t), p = printFor(n), t0 = rm ? 0 : startOf(n)
+  S.base = t0; S.seq = n; S.printed = p.shot; S.A = rockAt(lt); S.dir = 0
+  S.sheet = { t0, lift: !rm && lt >= LIFT ? t0 + LIFT : null, print: p.print, frame: p.frame, dev: attractDev(lt) }
+  S.prev = { t0: t0 - SEG, lift: t0 - SEG + LIFT, print: p.print, frame: p.frame, dev: attractDev(LIFT) }
   S.lastT = t
 }
 /** The next sheet, starting in at board time t0: the newest frame on the roll if it isn't printed yet, else the next scene. */
@@ -193,7 +195,7 @@ export function shotAt(ctx: WidgetContext): Shot {
     t = ctx.t; base = S.base; sh = S.sheet!; prev = S.prev; slosh = .45 * S.A; dir = S.dir; rings = S.rings; dev = sh.dev
     if (sh.lift !== null) toNext = sh.lift + NEXT - t
   } else {
-    const lt = loopTime(ctx.t), n = Math.round((ctx.t - lt) / SEG), p = printFor(n), q = printFor(n - 1)
+    const lt = loopTime(ctx.t), n = sheetNo(ctx.t), p = printFor(n), q = printFor(n - 1)
     t = lt; base = 0; dev = attractDev(lt); slosh = .45 * rockAt(lt); dir = 0; rings = []; toNext = SEG - lt
     sh = { t0: 0, lift: LIFT, print: p.print, frame: p.frame, dev }
     prev = { t0: -SEG, lift: LIFT - SEG, print: q.print, frame: q.frame, dev: attractDev(LIFT) }
@@ -226,7 +228,7 @@ export function darkroomLayers(ctx: WidgetContext): Layer[] {
   if (!pureDraw(ctx) && !IN_WORKER) input(ctx, rm)
   const shot = shotAt(ctx)
   // the next sheet's print bakes a slice a frame, so its first frame finds it ready
-  if (!rm) { const n = Math.round((ctx.t - loopTime(ctx.t)) / SEG); bakeStep(printFor(n + 1).print) }
+  if (!rm) bakeStep(printFor(sheetNo(ctx.t) + 1).print)
   paintTray(shot.view, val, ton)
   for (let i = 0; i < tix.length; i++) tix[i] = TONE_IDX[ton[i]]
   const clock = rm ? 0 : ctx.t
@@ -254,7 +256,7 @@ let warmed = 0
 export function prepareDarkroom(_data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
   const want = () => {
     if (S.own && S.sheet) return [S.sheet.print]
-    const n = rm ? 0 : Math.round(((at?.() ?? 0) - loopTime(at?.() ?? 0)) / SEG)
+    const n = rm ? 0 : sheetNo(at?.() ?? 0)
     return [printFor(n).print, printFor(n + 1).print]
   }
   if (want().every(isBaked) && warmed === 3) return undefined

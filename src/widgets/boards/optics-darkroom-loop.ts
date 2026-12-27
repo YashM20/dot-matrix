@@ -18,6 +18,8 @@ import { sheetPoint, type Pose, type Ring, type Tongs } from './optics-darkroom-
 export const SEG = 24, IN = 1.2, WET = .35, IND = 2.4, DONE = 15.8, LIFT = 18.6, UP = 1.1, HOLD = 2.3, OFF = 1.1
 /** Developer starts work this long after the sheet starts in; the next sheet starts this long after a lift. */
 export const DEV0 = WET + IND, NEXT = SEG - LIFT
+/** The board clock's 0 is this far into a sheet: the first thing drawn is a picture coming up, never an empty tray. */
+export const LEAD = 9
 /** The sheet lying in the tray. */
 export const REST: Pose = { x: 72, y: 71, rot: -.035, scale: 1, lift: 0 }
 /** The tongs at rest: lying across the near right corner of the rim, tips in the developer. */
