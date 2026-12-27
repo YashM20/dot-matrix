@@ -31,8 +31,8 @@
 :is(.board-view, section.view-loading)[aria-busy="true"]::after {
   display: block;
   height: min(56vh, 520px);
-  -webkit-mask-image: radial-gradient(closest-side, #000 30%, transparent);
-  mask-image: radial-gradient(closest-side, #000 30%, transparent)
+  -webkit-mask-image: radial-gradient(closest-side, currentColor 30%, transparent);
+  mask-image: radial-gradient(closest-side, currentColor 30%, transparent)
 }
 
 .wp-loading::after {
