@@ -35,29 +35,29 @@
   "dependencies": {
     "@fontsource-variable/oxanium": "^5.3.1",
     "botid": "1.5.15",
-    "posthog-js": "^1.467.0",
+    "posthog-js": "^1.467.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.20",
+    "@babel/core": "^7.29.21",
     "@rolldown/plugin-babel": "^0.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^25.9.13",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "axe-core": "^4.14.1",
     "babel-plugin-react-compiler": "^1.0.0",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "shadcn": "4.24.1",
     "tailwindcss": "^4.3.5",
     "tsrs": "7.1.0-rc.5",
     "tsx": "^4.23.16",
     "typescript": "7.1.2",
     "typescript6": "npm:typescript@6.0.3",
-    "vite": "^8.4.4"
+    "vite": "^8.4.5"
   }
 }
