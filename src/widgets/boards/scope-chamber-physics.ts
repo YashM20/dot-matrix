@@ -97,7 +97,7 @@ const PER_DROP: Record<Kind, number> = { alpha: .016, electron: .00045, muon: .0
 /** Spread across the track at birth (cells): an alpha's delta rays widen its stub. */
 const WIDTH: Record<Kind, number> = { alpha: .95, electron: .32, muon: .28 }
 /** Peak value of a fresh droplet. */
-const BRIGHT: Record<Kind, number> = { alpha: 1, electron: .7, muon: .66 }
+const BRIGHT: Record<Kind, number> = { alpha: 1, electron: .88, muon: .82 }
 /** Smooth 1D noise over a track's length (0..1): its pieces break up together. */
 function seg(s: number, seed: number) {
   const i = Math.floor(s), f = s - i, u = f * f * (3 - 2 * f)

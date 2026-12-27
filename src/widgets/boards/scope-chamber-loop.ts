@@ -19,7 +19,7 @@ export interface Spec { t0: number; kind: Kind; T: number; x: number; y: number;
 const alpha = (t0: number, th: number, T: number): Spec => ({ t0, kind: 'alpha', T, x: NEEDLE[0] + 3.2 * Math.cos(th * DEG), y: NEEDLE[1] + 3.2 * Math.sin(th * DEG), th })
 const e = (t0: number, x: number, y: number, th: number, T: number): Spec => ({ t0, kind: 'electron', T, x, y, th })
 const mu = (t0: number, x: number, y: number, th: number): Spec => ({ t0, kind: 'muon', T: 2000, x, y, th })
-/** The schedule, in time order. The alpha at 23.5 s is red in the golden frame at 0, and grey beside the 22.8 s one at 1.3. */
+/** The schedule, in time order. The alpha at 23.5 s is red in the golden frame at 0, and white beside the 22.8 s one at 1.3. */
 export const SCHEDULE: readonly Spec[] = [
   mu(1.9, -6, 34, 17), alpha(2.3, -66, 4.6), e(3.5, 70, 84, 25, .095), alpha(4.9, -18, 5.4), alpha(6.2, -52, 4.3),
   e(7.4, 112, 104, -140, .075), alpha(8.4, -4, 4.9), mu(9.7, 104, 2, 116), alpha(11, -30, 5.3), e(12.4, 50, 80, -40, .11), alpha(13.4, -74, 4.8),

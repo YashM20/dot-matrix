@@ -9,7 +9,7 @@
  * A track is its droplets (`./scope-chamber-physics.ts`). Each condenses in its first 0.3 s, then spreads (diffusion,
  * σ ∝ √age), drifts with the chamber's slow convection, sinks out of the lit layer (it dims) and breaks up. While a
  * track is young it takes the vapour round it, so a dark seam of one cell keeps it apart from the fog. The one red is
- * the track forming now: its first 0.8 s in the accent, cooling through the dim red to grey by 1.4 s. A hold sweeps the
+ * the track forming now: its first 0.8 s in the accent, then white in the lamp by 1.4 s and grey as it sinks. A hold sweeps the
  * fog and the droplets under it clear; the fog grows back after.
  */
 import type { Field, Layer, Tone } from '../../engine/types'
@@ -22,8 +22,9 @@ export const WIN = { x0: 0, y0: 12, x1: 143, y1: 131, r: 7 }
 /** The attract loop (s): the fog's wisps come round once in it. */
 export const LOOP = 24
 
-const NONE = 0, FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, DIM = 5, RED = 6
-const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'activeDim', 'active']
+// HAZE is fog where the lamp catches a thick wisp: the mid tone, but still fog (a young track takes it, a droplet covers it)
+const NONE = 0, FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, DIM = 5, RED = 6, HAZE = 7
+const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'activeDim', 'active', 'mid']
 const N = COLS * ROWS
 const val = new Float32Array(N), tone = new Uint8Array(N)
 
@@ -104,7 +105,7 @@ function fog(s: SceneState) {
       // three dot sizes, dithered: the step under the density and, by the cell's threshold, the one above it
       const L = Math.min(.999, Math.max(.25, .3 + .6 * d)) * 4, q = Math.floor(L), lit = (DITH[i] < L - q ? q + 1 : q) / 4
       if (e < 1 && DITH[i] > e) continue
-      val[i] = lit; tone[i] = FAINT
+      val[i] = lit; tone[i] = d > .44 + .5 * DITH[i] ? HAZE : FAINT
     }
   }
 }
@@ -124,9 +125,9 @@ function droplets(s: SceneState): number {
       let v = D[o + 7] * cond * (1 - smoothstep(die - .7, die, g)) * (1 - .42 * smoothstep(.4, 3.4, g))
       if (tr.cut) v *= 1 - swept(tr.cut, x, y)
       if (v < .13 || x < -.5 || y < WIN.y0 - .5 || x > WIN.x1 + .5 || y > WIN.y1 + .5) continue
-      // red while it forms, cooling through the dim red to grey (never to white: brighter than the red would read as heat);
+      // red while it forms, then the lamp's white, as on a chamber photograph, and down through the greys as it sinks;
       // each droplet at its own moment, so the change dissolves
-      const tn = g < .75 + .3 * h ? RED : g < 1.05 + .35 * h ? DIM : v >= .5 ? IDLE : v >= .3 ? MID : FAINT
+      const tn = g < .75 + .3 * h ? RED : g < 1.05 + .35 * h ? DIM : v >= .6 ? VALUE : v >= .4 ? IDLE : v >= .22 ? MID : FAINT
       // a young track has taken the vapour round it: its seam (a negative tone marks it)
       scratch[n * 4] = x; scratch[n * 4 + 1] = y; scratch[n * 4 + 2] = v; scratch[n * 4 + 3] = g < 2.2 ? -tn : tn
       n++
@@ -134,7 +135,8 @@ function droplets(s: SceneState): number {
   }
   return n
 }
-const put = (x: number, y: number, v: number, t: number) => { if (x >= 0 && y >= 0 && x < COLS && y < ROWS) { const i = y * COLS + x; if (v > val[i] || tone[i] === FAINT) { val[i] = v; tone[i] = t } } }
+const isFog = (c: number) => c === FAINT || c === HAZE
+const put = (x: number, y: number, v: number, t: number) => { if (x >= 0 && y >= 0 && x < COLS && y < ROWS) { const i = y * COLS + x; if (v > val[i] || isFog(tone[i])) { val[i] = v; tone[i] = t } } }
 /** The sources' sites, kept for the layers. */
 let beads: [number, number][] = [], beadsDim: [number, number][] = [], pins: [number, number][] = []
 
@@ -148,7 +150,7 @@ export function paint(s: SceneState) {
   for (let k = 0; k < n; k++) {
     if (scratch[k * 4 + 3] >= 0) continue
     const cx = Math.round(scratch[k * 4]), cy = Math.round(scratch[k * 4 + 1])
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const x = cx + i, y = cy + j; if (x >= 0 && y >= 0 && x < COLS && y < ROWS && tone[y * COLS + x] === FAINT) { val[y * COLS + x] = 0; tone[y * COLS + x] = NONE } }
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const x = cx + i, y = cy + j; if (x >= 0 && y >= 0 && x < COLS && y < ROWS && isFog(tone[y * COLS + x])) { val[y * COLS + x] = 0; tone[y * COLS + x] = NONE } }
   }
   for (let k = 0; k < n; k++) put(Math.round(scratch[k * 4]), Math.round(scratch[k * 4 + 1]), scratch[k * 4 + 2], Math.abs(scratch[k * 4 + 3]))
   // the sources: a needle's pin and its bead, or a bead the visitor dropped, each in a clear ring
@@ -180,4 +182,4 @@ export const sceneLayers = (): Layer[] => [
 /** For the checks: the tone code at cell (x, y) of the last frame (5, 6 = the accent) and its value. */
 export const toneAt = (x: number, y: number) => tone[y * COLS + x]
 export const valAt = (x: number, y: number) => val[y * COLS + x]
-export const TONE = { NONE, FAINT, MID, IDLE, VALUE, DIM, RED } as const
+export const TONE = { NONE, FAINT, MID, IDLE, VALUE, DIM, RED, HAZE } as const

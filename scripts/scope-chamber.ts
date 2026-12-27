@@ -96,7 +96,7 @@ function loop(assert: Assert) {
       const c = toneAt(x, y)
       if (c === TONE.RED || c === TONE.DIM) red++
       // a fog dot with no other lit cell within two cells is a lone speck
-      if (c === TONE.FAINT) { let n = 0; for (let j = -2; j <= 2 && !n; j++) for (let i = -2; i <= 2; i++) if ((i || j) && toneAt(x + i, y + j)) { n++; break } if (!n) speck++ }
+      if (c === TONE.FAINT || c === TONE.HAZE) { let n = 0; for (let j = -2; j <= 2 && !n; j++) for (let i = -2; i <= 2; i++) if ((i || j) && toneAt(x + i, y + j)) { n++; break } if (!n) speck++ }
     }
     const young = Math.min(...loopAges(t).map(a => a.age))
     if (red && young > 1.45) wrong.push(`red at ${t} (youngest ${young.toFixed(2)} s)`)
