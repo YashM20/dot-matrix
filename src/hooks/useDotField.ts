@@ -136,6 +136,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
 
   // tiny surfaces (DotName, LiveBand) sample synchronously in render; full cards never sample in render
   const syncDots = useMemo(() => {
+    if (cols === 144) (globalThis as any).__T892?.push(['ldf-sync', Math.round(performance.now()), enabled, hasHit, defer, dataKey.includes('"k9":1')])
     if (!enabled || hasHit || defer) return NONE
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     return sampleSource(field, layers, g, ls, theme, t, dataKey, extra, cacheKey, opts?.onGPU) ?? NONE
@@ -150,6 +151,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   useLayoutEffect(() => {
     if (!defer) return
     const direct = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
+    if (cols === 144) (globalThis as any).__T892?.push(['ldf-layout', Math.round(performance.now()), direct, dataKey.includes('"k9":1')])
     if (!direct) return
     layoutRanRef.current = reqKey
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
@@ -163,6 +165,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   useEffect(() => {
     if (!defer || layoutRanRef.current === reqKey) return
     const directNow = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
+    if (cols === 144) (globalThis as any).__T892?.push(['ldf-effect', Math.round(performance.now()), directNow, dataKey.includes('"k9":1'), enabled])
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     if (!layers) {
       const dots = sampleSource(field, undefined, g, ls, theme, t, dataKey, extra, '', onGPU)

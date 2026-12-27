@@ -23,17 +23,19 @@ export function useHeldKeys(keys: Record<string, string> | undefined): Record<st
       const d: Record<string, number> = {}
       for (const k of Object.values(keys)) d[k] = 0
       for (const code of down) d[keys[code]] = 1
+      ;(globalThis as any).__T892?.push(['publish', JSON.stringify(d.k9), Math.round(performance.now())])
       setHeld(d)
     }
     const onDown = (e: KeyboardEvent) => {
       if (!Object.hasOwn(keys, e.code) || e.metaKey || e.ctrlKey || e.altKey) return
       const el = e.target as HTMLElement | null
+      ;(globalThis as any).__T892?.push(['down', e.code, Math.round(performance.now()), el?.tagName, pageKeeps(e.code, el, () => !!document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)'))])
       if (pageKeeps(e.code, el, () => !!document.querySelector(':is(.pal-backdrop, .pal-shell):not(.warm-probe *)'))) return
       e.preventDefault()
       if (down.has(e.code)) return
       down.add(e.code); publish()
     }
-    const onUp = (e: KeyboardEvent) => { if (down.delete(e.code)) publish() }
+    const onUp = (e: KeyboardEvent) => { ;(globalThis as any).__T892?.push(['up', e.code, Math.round(performance.now())]); if (down.delete(e.code)) publish() }
     const clear = () => { if (down.size) { down.clear(); publish() } }
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
