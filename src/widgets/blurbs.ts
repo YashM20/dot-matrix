@@ -29,7 +29,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   components: 'The building blocks: toggles, sliders, knobs, tabs, a keypad and a date picker. All of them work.',
   type: 'A variable dot typeface: weight and width knobs, morphs, a marquee. Type your own.',
   physics: 'Dots you can touch: splash a word, stir ink, grab the flag, poke the jelly, throw a dot, tilt a wing in the wind tunnel until it stalls.',
-  scope: 'Instruments seen as signal: oscilloscope, spectrum, your microphone and a cloud chamber.',
+  scope: 'The instrument seen as signal: oscilloscope, spectrum and your microphone.',
   heal: 'Scratch the dots with your cursor and watch them grow back.',
   algorithms: 'Four niche algorithms drawing in dots: Voronoi stippling, a strange attractor, wave function collapse and frost growth.',
   workshop: 'Four materials that grow, break and fold: a snowflake on the glass, a frost fern, a kintsugi plate that mends itself and a paper fold.',
