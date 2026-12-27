@@ -1,2 +1,2 @@
-visitor: The Lathe, Sector Light and Pinball cards open with less of a stall on slow phones.
-engineering: Sweep round 7 on a runner build of main: SCENES' Lathe marches its scene in slices before its first draw (`warmScene`, `preparePlate`), LIGHT's Sector Light draws its attract loop in the sample worker until a visitor moves the boat or the pattern (`localState`), and ARCADE's Pinball steps its attract game to the clock in slices (`preparePin`), with checks in scripts/verify/sweep-r7.ts (#794).
+visitor: The Lathe and Sector Light cards open with less of a stall on slow phones.
+engineering: Sweep round 7 on a runner build of main: SCENES' Lathe marches its scene in slices before its first draw (`warmScene`, `preparePlate`), and LIGHT's Sector Light draws its attract loop in the sample worker until a visitor moves the boat or the pattern (`localState`), with checks in scripts/verify/sweep-r7.ts (#794).

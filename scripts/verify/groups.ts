@@ -402,6 +402,6 @@ export const groups: Group[] = [
   // what the CSS shows; every attribute a stylesheet restyles a whole subtree on is listed with its reason (#794)
   { name: 'root-restyle', run: async a => (await import('./root-restyle')).rootRestyleChecks(a) },
   // sweep round 7 (#794): SCENES' Lathe marches its scene in slices before its first draw; LIGHT's Sector Light draws
-  // its attract loop in the worker until the visitor has the boat or the pattern; ARCADE's Pinball steps its demo in slices
+  // its attract loop in the worker until the visitor has the boat or the pattern
   { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
 ]
