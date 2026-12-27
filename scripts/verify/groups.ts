@@ -406,4 +406,7 @@ export const groups: Group[] = [
   // sweep round 7 (#794): SCENES' Lathe marches its scene in slices before its first draw; LIGHT's Sector Light draws
   // its attract loop in the worker until the visitor has the boat or the pattern
   { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
+  // CLOUD CHAMBER (#915): the track physics (radius, tightening, the field's sign), the kinds apart, the one red, the
+  // seamless loop, input incl. a first-frame tap after the worker drew, reduced motion, the worker's frames, frame time
+  { name: 'scope-chamber', timing: true, ms: 9000, run: async a => (await import('../scope-chamber')).chamberChecks(a) },
 ]

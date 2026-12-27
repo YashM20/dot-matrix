@@ -340,6 +340,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'scope-wave': ['An oscilloscope trace of the synth’s sound.', 'audio scope chart animated'],
   'scope-spectrum': ['A spectrum analyser from 40 Hz to 16 kHz.', 'audio spectrum chart animated'],
   'scope-mic': ['Your microphone as a live waveform. Tap to listen.', 'audio microphone live'],
+  'scope-chamber': ['Particle tracks condense in fog and curl in a magnetic field. Drag to change the field, tap to drop a source.', 'physics science particles cloud chamber magnet fog keyboard control animated'],
   // heal: the mirror that heals
   'heal-mirror': ['Scratch the dots with your cursor and watch them grow back.', 'heal nca control'],
   'heal-xray': ['The hidden state that lets the dots regrow, shown as channels.', 'heal nca animated'],
