@@ -66,13 +66,12 @@
   --card-max: min(62svh, 520px);        /* a board never shows a card taller than ~62% of the screen */
   /* a wide board's 16:9 card: as wide as fits a card no taller than 62svh (padding included), up to the frame */
   --card-max-wide: calc((62svh - 2 * var(--spacing-cardPad)) * 16 / 9 + 2 * var(--spacing-cardPad));
-  /* board density (BoardMeta.density): the narrowest a card gets before the grid drops a column. The grid
-     queries in src/components/Board.css and src/site/app/grid.css mirror these numbers: change both together (DESIGN.md › Board grid) */
-  --card-min-hero: 340px;               /* showpieces: 3 columns in the frame, 2 on a tablet; pair boards stop at 2 */
-  --card-min-standard: 240px;           /* the default: up to 5 columns at 1440 (COMPACT), 2 on a tablet, 1 on a phone */
-  --card-min-dense: 200px;              /* dashboards of small tiles: up to 6 columns (COMPACT) */
-  /* CARD SIZE (DISPLAY; html[data-cards], src/site/cards.ts): the most and the fewest columns a board shows. A dense
-     board shows one more than --board-cols-max. LARGE is this block (3); MEDIUM and COMPACT are below */
+  /* the narrowest a board card gets before the grid drops a column, the same on every board: up to 5 columns at 1440
+     (COMPACT), 2 on a tablet, 1 on a phone. The queries in src/site/app/grid.css mirror it: change both together
+     (DESIGN.md › Board grid) */
+  --card-min: 240px;
+  /* CARD SIZE (DISPLAY; html[data-cards], src/site/cards.ts): the most and the fewest columns every
+     board shows. LARGE is this block (3); MEDIUM and COMPACT are below */
   --board-cols-max: 3;
   --board-cols-min: 1;
   --measure: 68ch;                      /* body text */
@@ -161,7 +160,7 @@
   --dur-tip: 400ms;
 }
 
-/* CARD SIZE: MEDIUM caps a board at 4 columns; COMPACT leaves the density alone (5 at 1440) and puts 2 on a phone */
+/* CARD SIZE: MEDIUM caps a board at 4 columns; COMPACT has no cap (5 at 1440) and puts 2 on a phone */
 :root[data-cards="m"] {
   --board-cols-max: 4
 }

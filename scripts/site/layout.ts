@@ -1,25 +1,21 @@
 /**
  * Layout probe (docs/LAYOUT-THEME-PLAN.md §6, phases T2 and T3; docs/POLISH-PLAN.md §2 P0) in headless Chrome over CDP
  * (scripts/lib/cdp.ts), at 1920 / 1440 / 1280 / 1024 / 768 / 390 / 320 px (390 and 320: phone emulation, touch).
- * Pages: the home board, a standard board (components), a hero board (lock), a dense board (deerflow12), a pair board
- * (heal), ABOUT, MAKE,
- * a widget page, the essay, privacy and terms. Checks, each with an id (`<check>:<page>@<width>`):
+ * Pages: the home board, boards of 20, 12, 4, 2 and 1 cards (components, deerflow12, lock, heal, tree), ABOUT, MAKE, a widget page, the essay, privacy and terms. Checks, each with an id (`<check>:<page>@<width>`):
  *  - `edge`: one left edge (±1 px): the top bar, intro, picker, board title, grid, footer (and ABOUT's bands, the
  *    widget page's top row and card, the editor's first tool) all start on the frame's content edge;
  *  - `overflow`: no horizontal overflow (scrollWidth ≤ viewport); `overflow-sb`: the same in a second Chrome that
  *    shows real scrollbars (1920 to 768), where a `100vw` width overflows by the scrollbar's width;
  *  - `fold`: cards above the fold: at least one whole card on the home board at every width (T2); at 1440, ≥ 3 on
- *    standard boards, ≥ 4 on dense ones, ≥ 2 on hero and pair ones (one full row at LARGE; density from the grid's
- *    data-density);
+ *    every board (one full row at LARGE; all of them on a board of fewer), 1 on a board of wide cards;
  *  - `square`, `tall`: every card square (±1 px) and ≤ 62svh tall;
- *  - `cols`, `cols-grow`: columns at the default CARD SIZE (LARGE): home and components 3 / 3 / 3 / 3 / 2 / 1 / 1
- *    from 1920 to 320, deerflow12 (dense) 4 / 4 / 4 / 4 / 3 / 1 / 1, lock (hero) 3 / 3 / 3 / 2 / 2 / 1 / 1, heal (pair)
- *    2 / 2 / 2 / 2 / 2 / 1 / 1, and no board gains a column as the width shrinks;
- *  - `size-*`: CARD SIZE: html[data-cards] l / m / s on components, deerflow12, lock and heal at 1440, 1280 and 390 gives
- *    the columns of `SIZE_COLS` (MEDIUM 4, COMPACT 5 at 1440 on a standard board; COMPACT 2 on a phone), with the
+ *  - `cols`, `cols-grow`: columns at the default CARD SIZE (LARGE): 3 / 3 / 3 / 3 / 2 / 1 / 1 from 1920 to 320 on every
+ *    board, whatever it holds, and no board gains a column as the width shrinks;
+ *  - `size-*`: CARD SIZE: html[data-cards] l / m / s on components, deerflow12, lock, heal and tree at 1440, 1280 and 390 gives
+ *    the columns of `SIZE_COLS`, the same on all five (MEDIUM 4, COMPACT 5 at 1440; COMPACT 2 on a phone), with the
  *    cards square, unstretched and the last row placed right;
  *  - `stretch`, `orphan` (T3): the last row's cards are as wide as the first row's (never stretched); with separated
- *    cards a last row less than half full is centred (±2 px), a fuller one starts on the first column; ruled cells
+ *    cards a last row less than half full, and a board's only card, is centred (±2 px), a fuller one starts on the first column; ruled cells
  *    stay on the columns;
  *  - `phone-head`, `strip-overlap` (T3, phones): the intro and the picker together ≤ 120 px tall; no two buttons of
  *    the group strip overlap, at either end of its scroll (the old sticky ALL pill covered the first group);
@@ -65,35 +61,26 @@ const gridStyle = opt('--grid')
 const onlyPages = opt('--pages')?.split(','), onlyWidths = opt('--widths')?.split(',').map(Number)
 const ALL_WIDTHS: [number, number, boolean][] = [[1920, 1080, false], [1440, 900, false], [1280, 800, false], [1024, 768, false], [768, 1024, false], [390, 844, true], [320, 568, true]]
 const WIDTHS = ALL_WIDTHS.filter(([w]) => !onlyWidths || onlyWidths.includes(w))
-/**
- * Columns per width at the default CARD SIZE, LARGE (no data-cards): a standard board 3 → 2 → 1, a dense one
- * 4 → 3 → 1, a hero one 3 → 2 → 1 (its card-min, not the cap), a pair one 2 → 1. The home board is standard.
- */
-const COLS: Record<string, Record<number, number>> = {
-  home: { 1920: 3, 1440: 3, 1280: 3, 1024: 3, 768: 2, 390: 1, 320: 1 },
-  components: { 1920: 3, 1440: 3, 1280: 3, 1024: 3, 768: 2, 390: 1, 320: 1 },
-  deerflow12: { 1920: 4, 1440: 4, 1280: 4, 1024: 4, 768: 3, 390: 1, 320: 1 },
-  lock: { 1920: 3, 1440: 3, 1280: 3, 1024: 2, 768: 2, 390: 1, 320: 1 },
-  heal: { 1920: 2, 1440: 2, 1280: 2, 1024: 2, 768: 2, 390: 1, 320: 1 },
-}
-/**
- * CARD SIZE (html[data-cards]): columns per size, width and board. MEDIUM caps at 4 (dense 5), COMPACT is T3's
- * uncapped auto-fill (5 → 4 → 3 → 2) with 2 on a phone. Hero boards fit 3 at most and pair boards stop at 2, so only
- * the phone changes.
- */
+/** Columns per width at the default CARD SIZE, LARGE (no data-cards): the same on every board (DESIGN.md › Board grid). */
+const LARGE_COLS: Record<number, number> = { 1920: 3, 1440: 3, 1280: 3, 1024: 3, 768: 2, 390: 1, 320: 1 }
+/** Boards of 9, 20, 12, 4, 2 and 1 cards: what a board holds must not change its columns. */
+const COLS: Record<string, Record<number, number>> = { home: LARGE_COLS, components: LARGE_COLS, deerflow12: LARGE_COLS, lock: LARGE_COLS, heal: LARGE_COLS, tree: LARGE_COLS }
+/** CARD SIZE (html[data-cards]): columns per size and width, on every board. MEDIUM caps at 4; COMPACT has no cap, and 2 on a phone. */
+const every = (n: number): Record<string, number> => ({ components: n, deerflow12: n, lock: n, heal: n, tree: n })
 const SIZE_COLS: Record<'l' | 'm' | 's', Record<number, Record<string, number>>> = {
-  l: { 1440: { components: 3, deerflow12: 4, lock: 3, heal: 2 }, 1280: { components: 3, deerflow12: 4 }, 390: { components: 1, deerflow12: 1, lock: 1, heal: 1 } },
-  m: { 1440: { components: 4, deerflow12: 5, lock: 3, heal: 2 }, 1280: { components: 4, deerflow12: 5 }, 390: { components: 1, deerflow12: 1, lock: 1, heal: 1 } },
-  s: { 1440: { components: 5, deerflow12: 6, lock: 3, heal: 2 }, 1280: { components: 4, deerflow12: 5 }, 390: { components: 2, deerflow12: 2, lock: 2, heal: 2 } },
+  l: { 1440: every(3), 1280: every(3), 390: every(1) },
+  m: { 1440: every(4), 1280: every(4), 390: every(1) },
+  s: { 1440: every(5), 1280: every(4), 390: every(2) },
 }
-/** Whole cards above the fold at 1440, per density: LARGE gives each card ~440 px, so one full row (T3 wanted 6 at 240 px). */
-const FOLD_1440: Record<string, number> = { hero: 2, pair: 2, standard: 3, dense: 4, wide: 1 }
+/** Whole cards above the fold at 1440: LARGE gives each card ~440 px, so one full row (T3 wanted 6 at 240 px). */
+const FOLD_1440: Record<string, number> = { standard: 3, wide: 1 }
 const ALL_PAGES = [
   { name: 'home', path: '', kind: 'board', hero: true },
   { name: 'components', path: 'components/', kind: 'board' },
   { name: 'lock', path: 'lock/', kind: 'board' },
   { name: 'deerflow12', path: 'deerflow12/', kind: 'board' },
   { name: 'heal', path: 'heal/', kind: 'board' },
+  { name: 'tree', path: 'tree/', kind: 'board' },
   // a category page (#724): the board's blocks, then each board's heading and line above its cards
   { name: 'category', path: 'ui-kit/', kind: 'category' },
   { name: 'about', path: 'about/', kind: 'about' },
@@ -174,14 +161,16 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const firstW = rects[0]?.w ?? 0, last = rects.filter(r => Math.round(r.y) === rows[rows.length - 1])
   const orphanStretched = rows.length > 1 && last.some(r => r.w > firstW + 1)
   const square = rects.reduce((m, r) => Math.max(m, Math.abs(r.w - r.h)), 0)
-  // T3: columns (cards in the first row), and where a partial last row sits
+  // T3: columns (the grid's tracks, empty ones too, as a board of two cards leaves some; the cards in the first row when they
+  // don't fill them), and where a partial last row sits
   const grid = G0, G = grid ? R(grid) : null
-  const cols = rects.filter(r => Math.round(r.y) === rows[0]).length
+  const inRow = rects.filter(r => Math.round(r.y) === rows[0]).length, tracks = grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : 0
+  const cols = inRow && inRow === Math.min(tracks, rects.length) ? tracks : inRow
   const ruled = document.documentElement.dataset.grid === 'ruled'
   let orphan = 'full'
-  if (G && rows.length > 1 && last.length < cols) {
+  if (G && last.length < cols && (rows.length > 1 || rects.length === 1)) {
     const l = Math.min(...last.map(r => r.x)) - G.left, rt = G.right - Math.max(...last.map(r => r.x + r.w))
-    const centre = !ruled && last.length < cols / 2
+    const centre = !ruled && (last.length < cols / 2 || rects.length === 1)
     const ok = centre ? Math.abs(l - rt) <= 2 : Math.abs(Math.min(...last.map(r => r.x)) - rects[0].x) <= 1
     orphan = (centre ? 'centred ' : 'on the columns ') + last.length + '/' + cols + (ok ? '' : ' (off: ' + Math.round(l) + ' | ' + Math.round(rt) + ')')
     if (!ok) orphan = '✗ ' + orphan
@@ -252,12 +241,13 @@ try {
       if (!mobile) check(id('targets'), !m.tiny.length, m.tiny.join(', '))
       check(id('type'), m.small < .1, `${(m.small * 100).toFixed(1)}% of the chrome characters under 12 px, want < 10%`)
       if (p.kind === 'board') {
+        check(id('cards'), m.cards > 0, `${m.cards} card(s) on the page`)
         check(id('tall'), m.tallest <= .62 * H + 1, `tallest card ${m.tallest}px, 62svh = ${Math.round(.62 * H)}`)
         check(id('stretch'), !m.orphanStretched)
         if ('hero' in p) check(id('fold-one'), m.fold >= 1, `${m.fold} whole card(s) above the fold`)
         // T3
         check(id('square'), m.square <= 1, `|w − h| up to ${m.square}px`)
-        if (W === 1440) check(id('fold'), m.fold >= (FOLD_1440[m.density] ?? 6), `${m.fold} whole card(s) above the fold on a ${m.density} board, want ≥ ${FOLD_1440[m.density] ?? 6}`)
+        if (W === 1440) check(id('fold'), m.fold >= Math.min(FOLD_1440[m.density] ?? 6, m.cards), `${m.fold} whole card(s) above the fold on a ${m.density} board of ${m.cards}, want ≥ ${Math.min(FOLD_1440[m.density] ?? 6, m.cards)}`)
         const want = COLS[p.name]?.[W]
         if (want !== undefined) check(id('cols'), m.cols === want, `${m.cols} column(s), want ${want}`)
         const before = colsSeen.get(p.name)
