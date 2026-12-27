@@ -2,20 +2,22 @@
  * Control overlay turns (#794, src/components/overlayQueue.ts) for `pnpm verify`: a board's control overlays (the
  * a11y buttons and ranges and the hit pads) mount one card per task, cards near the screen first and on screen before
  * the margin; every other card's overlay mounts in idle time, one per idle callback in page order, so the keyboard and
- * screen readers reach every card without a scroll; each card is granted once; an unmounted card frees its turn. The
- * page is fake (rectangles, a task queue, an idle queue and a timer list), so it runs in Node. Then the input layer
+ * screen readers reach every card without a scroll; on a page that is never idle every card still mounts by its
+ * deadline (`IDLE_TIMEOUT_MS` from its request), one per task, not one deadline after another; each card is granted
+ * once; an unmounted card frees its turn. The page is fake (rectangles, a task queue, an idle queue with timeouts and a
+ * timer list), so it runs in Node. Then the input layer
  * (src/components/InteractiveCanvas.tsx) mounts the overlay only through its turn, with the turn's state outside the
  * card, so a turn never re-renders the card. On its own: `npx tsx scripts/verify/overlay-queue.ts`.
  */
 import { readFileSync } from 'node:fs'
 import type { Sight } from '../../src/components/firstDraw'
-import { createOverlayQueue } from '../../src/components/overlayQueue'
+import { IDLE_TIMEOUT_MS, createOverlayQueue } from '../../src/components/overlayQueue'
 import { checker, type Assert } from '../lib/check'
 
 /** A phone: an 823 px viewport, cards 400 px apart from y = 300, near = half a screen beyond it. */
 const VIEW = 823, NEAR_PX = VIEW / 2
 function fakePage() {
-  const tasks: (() => void)[] = [], idles: (() => void)[] = [], timers: { at: number; fn: () => void }[] = []
+  const tasks: (() => void)[] = [], idles: { at: number; fn: () => void }[] = [], timers: { at: number; fn: () => void }[] = []
   const reports = new Map<Element, (s: Sight) => void>(), tops = new Map<Element, number>()
   let scroll = 0, now = 0
   const sight = (el: Element): Sight => {
@@ -26,7 +28,9 @@ function fakePage() {
     observe: (el, report) => { reports.set(el, report); report(sight(el)); return () => reports.delete(el) },
     post: fn => { tasks.push(fn) },
     later: (fn, ms) => { const t = { at: now + ms, fn }; timers.push(t); return () => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1) } },
-    idle: fn => { idles.push(fn); return () => { const i = idles.indexOf(fn); if (i >= 0) idles.splice(i, 1) } },
+    // requestIdleCallback with a timeout: an idle moment runs it, or the clock reaching `at`
+    idle: (fn, timeout) => { const t = { at: now + timeout, fn }; idles.push(t); return () => { const i = idles.indexOf(t); if (i >= 0) idles.splice(i, 1) } },
+    now: () => now,
   })
   const card = (i: number) => { const el = { id: i } as unknown as Element; tops.set(el, 300 + i * 400); return el }
   return {
@@ -34,11 +38,15 @@ function fakePage() {
     /** Run one task; returns how many cards it granted. */
     task(granted: number[]) { const before = granted.length; tasks.shift()?.(); return granted.length - before },
     /** Run one idle callback; returns how many cards it granted. */
-    idle(granted: number[]) { const before = granted.length; idles.shift()?.(); return granted.length - before },
+    idle(granted: number[]) { const before = granted.length; idles.shift()?.fn(); return granted.length - before },
     get pending() { return tasks.length },
     get idling() { return idles.length },
     scrollTo(y: number) { scroll = y; for (const [el, report] of reports) report(sight(el)) },
-    advance(ms: number) { now += ms; for (const t of timers.filter(t => t.at <= now)) { timers.splice(timers.indexOf(t), 1); t.fn() } },
+    advance(ms: number) {
+      now += ms
+      for (const t of timers.filter(t => t.at <= now)) { timers.splice(timers.indexOf(t), 1); t.fn() }
+      for (const t of idles.filter(t => t.at <= now)) { idles.splice(idles.indexOf(t), 1); t.fn() }
+    },
   }
 }
 
@@ -65,6 +73,21 @@ export function overlayQueueChecks(assert: Assert) {
     page.scrollTo(3000)
     while (page.pending && tasks < 200) { tasks++; page.task(granted) }
     assert('overlay turns: each card is granted once', granted.length === 12 && new Set(granted).size === 12, granted.join())
+  }
+  // a page that is never idle (live cards on a slow phone): the near cards go as before; the rest wait for idle time
+  // until their deadline, then go one per task, so the last one mounts a few tasks after the deadline, not 9 deadlines on
+  {
+    const page = fakePage(), granted: number[] = [], els = Array.from({ length: 12 }, (_, i) => page.card(i))
+    els.forEach((el, i) => page.q.request(el, () => granted.push(i)))
+    while (page.pending) { page.task(granted); if (granted.length) page.q.done(els[granted[granted.length - 1]]) }
+    page.advance(IDLE_TIMEOUT_MS - 1)
+    const early = granted.length
+    page.advance(1)
+    let most = 0, tasks = 0
+    while (page.pending && tasks < 100) { tasks++; most = Math.max(most, page.task(granted)) }
+    assert('overlay turns: on a page that is never idle every card mounts by its deadline, one per task after it',
+      early === 3 && granted.join() === '0,1,2,3,4,5,6,7,8,9,10,11' && most === 1 && page.idling === 0,
+      `${early} before the deadline, then ${granted.join()} in ${tasks} tasks (most ${most}), ${page.idling} idle left`)
   }
   // a card in the margin asked first, a card on screen second: the one on screen goes first
   {
