@@ -11,7 +11,7 @@
  * rate go to the log and the job summary, every row to `.snapshots/first-dots/waits-<slice>.json`.
  *
  * `--sign` adds the loading sign's checks (src/components/waitSign.ts, its CSS in src/components/waitSign.css):
- *  - `sign:late` a card whose first frame is late shows the sign (the sign's opacity reaches 0.9 before the card draws);
+ *  - `sign:late` a card whose first frame is late shows the sign (its opacity reaches `SHOWN` before the card draws);
  *  - `sign:gone` once that card draws the sign is gone (opacity 0, no `data-wait` left);
  *  - `sign:quick` no card that drew within `QUICK_MS` of coming on screen showed any of it (opacity under 0.05);
  *  and PNGs of the late card while it waits and once it drew, at 1280 and 390, dark and light, in `.snapshots/first-dots/`.
@@ -48,6 +48,8 @@ const SIGN = argv.includes('--sign')
 const STEP_MS = 6000
 /** Cards that drew this soon after coming on screen must not show the sign at all. */
 const QUICK_MS = 200
+/** The sign breathes between half and full opacity once it is in: at this much it is showing. */
+const SHOWN = .4
 const W = 1280, H = 800
 const OUT = '.snapshots/first-dots'
 mkdirSync(OUT, { recursive: true })
@@ -162,9 +164,13 @@ async function signChecks(p: Page) {
     for (const rate of [20, 40]) {
       if (!(await open(p, BASE, '/tree/', rate, scheme))) continue
       r = await cardRect(p, LATE)
-      shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && __fd.sign(b) >= .9 })()`, 20000)
-      if (shown && r) await clip(p, `${tag}-waiting.png`, r)
-      // the picture counts only if the card was still blank once it was taken
+      shown = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn === undefined && __fd.sign(b) >= ${SHOWN} })()`, 20000)
+      // the picture: page scripts held still while it is taken (the compositor keeps drawing), so the card can't draw
+      // first; it counts only if the card was still blank once it was taken
+      if (shown && r) {
+        await p.cdp('Emulation.setScriptExecutionDisabled', { value: true })
+        await clip(p, `${tag}-waiting.png`, r).finally(() => p.cdp('Emulation.setScriptExecutionDisabled', { value: false }))
+      }
       pictured = shown && (await p.js<boolean>(`${body}?.__drawn === undefined`).catch(() => false))
       drew = await p.waitFor(`(() => { const b = ${body}; return !!b && b.__drawn !== undefined })()`, 60000)
       if (pictured || !shown) break
@@ -172,7 +178,7 @@ async function signChecks(p: Page) {
     await p.cdp('Emulation.setCPUThrottlingRate', { rate: 1 })
     await sleep(1500)
     const after = await p.js<Row | undefined>(`__fd.rows().find(r => r.id === '${LATE}')`).catch(() => undefined)
-    assert(`sign:late ${tag}`, shown && (after?.sign ?? 0) >= .9, `highest sign opacity before the first dots ${after?.sign?.toFixed(2)}`)
+    assert(`sign:late ${tag}`, shown && (after?.sign ?? 0) >= SHOWN, `highest sign opacity seen before the first dots ${after?.sign?.toFixed(2)}`)
     assert(`sign:gone ${tag}`, drew && after?.signNow === 0 && after?.wait === false, `opacity ${after?.signNow}, data-wait ${after?.wait}`)
     console.log(`${tag}: picture while waiting ${pictured ? 'taken before the first dots' : 'missed (the card drew first)'}`)
     if (r) await clip(p, `${tag}-drawn.png`, r)
