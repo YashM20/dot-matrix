@@ -13,6 +13,7 @@ import { splitChunk } from '../site/split'
 import { drawn as drawnStat } from '../site/stats'
 import type { dotGL } from './glLoader'
 import type { BandFrame } from './firstFrame'
+import { markDrawn } from './waitSign'
 
 /** The card's canvas surface as of its latest render. */
 export interface Surface {
@@ -63,6 +64,7 @@ export function drawFrame(s: Surface, canvas: HTMLCanvasElement, frame: DotInsta
     if (s.gpuCard && gl && gl.gpuSlow()) s.bump()
   }
   drawnStat.dots += frame.length
+  if (frame.length || passes.length) markDrawn(canvas)
   s.input.drawn(drawn)
 }
 
@@ -86,6 +88,7 @@ export function drawBufferFrame(s: Surface, canvas: HTMLCanvasElement, buf: DotB
     renderCanvasBuffer(context, buf, undefined, splitChunk())
   }
   drawnStat.dots += buf.n
+  if (buf.n) markDrawn(canvas)
   bitmap?.close()
   s.input.drawn(drawn)
 }
@@ -94,6 +97,7 @@ export function drawBufferFrame(s: Surface, canvas: HTMLCanvasElement, buf: DotB
 export function finishDraw(s: Surface, canvas: HTMLCanvasElement, dotsCount: number, drawn: Record<string, number>) {
   s.painted.current = canvas
   drawnStat.dots += dotsCount
+  if (dotsCount) markDrawn(canvas)
   s.input.drawn(drawn)
 }
 

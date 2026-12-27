@@ -1,0 +1,46 @@
+/* The loading sign (#919): a card whose first dots are late shows a faint unlit dot grid that pulses softly.
+   ./waitSign.ts writes data-wait once the card has been on screen 200 ms and data-drawn at its first dots. The rest
+   of the wait is the animation's own delay (--wait-in, 100 ms unless a frame came late or a ghost handed some of it
+   on), so a card that draws sooner never shows the sign, and nothing exists before a card waits or after it drew: no
+   box, no layer. A page whose chunk is loading has no module to count for it: its sign waits the whole 300 ms here. One opacity animation on
+   one pseudo element, no mask, so it runs on the compositor and keeps moving on a busy main thread. Reduced motion
+   (a11y.css: no duration, one iteration) holds its last frame: the grid comes after the same wait and stays still.
+   Muted ink only, never the accent. */
+[data-sign][data-wait]:not([data-drawn]) {
+  position: relative
+}
+
+[data-sign][data-wait]:not([data-drawn])::before,
+:is(.board-view, section.view-loading)[aria-busy="true"]::after,
+.wp-loading::after {
+  content: "";
+  pointer-events: none;
+  background: radial-gradient(circle, var(--dot-mid) 1.3px, transparent 1.8px) center / 10px 10px;
+  opacity: 0;
+  animation: wait-pulse .9s ease-in-out 300ms infinite alternate forwards
+}
+
+[data-sign][data-wait]:not([data-drawn])::before {
+  position: absolute;
+  inset: 0;
+  animation-delay: var(--wait-in, 100ms)
+}
+
+/* a view whose chunk is still loading (an empty board, ALL, a card page): a block of the same grid, fading out at its
+   edges (one mask on one element, only while a chunk loads) */
+:is(.board-view, section.view-loading)[aria-busy="true"]::after {
+  display: block;
+  height: min(56vh, 520px);
+  -webkit-mask-image: radial-gradient(closest-side, currentColor 30%, transparent);
+  mask-image: radial-gradient(closest-side, currentColor 30%, transparent)
+}
+
+.wp-loading::after {
+  display: block;
+  height: 100%
+}
+
+@keyframes wait-pulse {
+  from { opacity: 0 }
+  to { opacity: .55 }
+}

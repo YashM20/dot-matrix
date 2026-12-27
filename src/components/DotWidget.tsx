@@ -20,6 +20,7 @@ import { TEST_HOOKS } from '../lib/testHooks'
 import { themeTokens } from '../site/theme/theme'
 import type { Scheme } from '../site/theme/names'
 import { cardScheme } from '../site/theme/polarity'
+import { watchWait } from './waitSign'
 // card touch policy: ./touch.css, pulled into each page's stylesheet by src/index.css and src/blog/blog.css (#198)
 
 /** U2 header hint: what a visitor can do to the card, read off its controls (grey, never the accent). */
@@ -239,7 +240,8 @@ export function DotWidget({ type, density, dotShape, roundness, size, theme: the
       {preset.chrome !== 'dots' && <CardHead preset={preset} hint={hint} touchHint={touchHint} />}
       {/* the hint on a dots-only card and DONE; the card's actions are in the row under it (CardRow) */}
       <DotWidgetBar name={preset.name} cardKey={xr.key} hint={preset.chrome === 'dots' ? hint : undefined} touchHint={touchHint} letGo={letGo} xrOn={xr.on} xray={xray} make={make} onAct={onAct} />
-      <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label}>
+      {/* data-sign: the loading sign while the first dots are late (./waitSign.ts, #919) */}
+      <div className="dot-card-body" role={interactive ? undefined : 'img'} aria-label={interactive ? undefined : label} data-sign="" ref={watchWait}>
         <DotCanvas layers={xr.layers} renderer={xr.renderer} onMode={xr.onMode} data={preset.media ? { ...merged, ...camData, ...handData } : { ...merged, ...handData }} grid={grid} style={style} theme={theme} animated={animated ?? preset.animated} fps={fps} tick={tick} boardOrder={boardOrder} burst={preset.burst} enter={enter} exit={exit} springKeys={preset.springKeys} handover={preset.handover}
           playing={preset.playing} prepare={preset.prepare} localState={preset.localState} onDraw={onDraw} controls={controls} onInput={interactive ? onInput : undefined} onEngage={interactive ? onEngage : undefined} />
         {xr.on && xray && XRayOverlay && <Suspense fallback={null}><XRayOverlay xr={xr} preset={preset} layers={layers} data={preset.media ? { ...merged, ...camData } : merged} grid={grid} style={style} theme={theme}

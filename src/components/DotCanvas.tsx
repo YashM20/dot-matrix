@@ -33,6 +33,7 @@ import { reducedMotion as motionReduced } from '../site/motion'
 import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasHooks'
 import { afterDelay } from './enterTimer'
 import { postTask } from '../widgets/slices'
+import { markDrawn } from './waitSign'
 
 // the squares WebGL join hook (src/engine/squares/gl.ts): its own chunk, fetched by DotGL on the first join frame.
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
@@ -261,8 +262,9 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const markup = useMemo(() => mode === 'svg' ? renderSVG(view, width, height) : '', [mode, view, width, height])
   const svg = useMemo(() => markup && svgHtml(markup), [markup])
   // an SVG frame is drawn once per new dot list: it counts toward the dots this visit has drawn (src/site/stats.ts)
-  // `visible` moves only with `view`, and so does `svg` (renderSVG draws exactly the dots `visible` counts): no double count
-  useEffect(() => { if (svg) drawnStat.dots += visible }, [svg, visible])
+  // `visible` moves only with `view`, and so does `svg` (renderSVG draws exactly the dots `visible` counts): no double count.
+  // The first one with dots takes the card's loading sign away (./waitSign.ts, #919)
+  useEffect(() => { if (svg) { drawnStat.dots += visible; if (visible) markDrawn(svgRef.current) } }, [svg, visible])
   const scale = useBackingScale(canvasRef, mode === 'canvas', width)
   // tells the X-ray which renderer drew the card; it keeps that in a ref, so the report costs the owner no render
   useEffect(() => { onMode?.(webgl && mode === 'canvas' ? 'webgl' : mode) }, [mode, webgl, onMode])
