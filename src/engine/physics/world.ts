@@ -19,9 +19,11 @@
  *   ms). Instead, when a live frame lands more than `RESUME_GAP` from the last one it showed (or before it), the world
  *   goes on one step from where it was: its time runs `skew` seconds behind the board's. Nobody saw the gap, so there
  *   is nothing to jump. A heal that ends behind the board's time (frames too slow) rejoins the pristine run where it is.
- *   A touch leaves the pristine run where it started. Its quiet frames after the last input move that run toward the
- *   live step a little at a time (`catchUp`), and the heal waits until it is there: the heal's first step used to
- *   replay the whole touch in one frame. Touch frames cost what they did.
+ *   A touch leaves the pristine run where it started, and the heal blends onto that run at the live step: its first
+ *   step replayed the whole touch in one frame (1265 steps after 10 s on plankton). On the card's clock a heal starts
+ *   when it always did, but if the pristine run is more than `RESUME_GAP` of steps behind the live step, the live step
+ *   goes back to where the run can get in that time (`reach`), and the heal's end picks the clock up there (`rejoin`).
+ *   The live state does not move; only the step its schedules read and the heal aims at.
  *   Draw-only calls (X-ray, a description, an export) and calls without `resume` (reduced motion, Node checks) read
  *   board time as it is, so a pure frame does not depend on where the card has been.
  *
@@ -226,11 +228,6 @@ export function worldPeek(w: World, t: number): Float32Array {
 }
 
 /**
- * A world time `tw` in the middle of step `n`, so `simStep(sim, tw) === n` (n from the run: at or past the loop start).
- */
-const stepTime = (sim: Sim, n: number) => { const [start, len] = simLoop(sim); return (n - (len === Infinity ? 0 : start) + .5) * sim.dt }
-
-/**
  * The world time a live frame on the card's clock would show at board time `t`, without moving anything (a warm-up
  * reads it to step the run to where the card's next frame will be): past a gap, one step on from the last one shown.
  */
@@ -303,7 +300,6 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false, r
     w.liveT += steps * dt
     w.held.length = 0; input.pokes = undefined
     remember(w, frame)
-    if (resume && !touch && w.mode === 'live') catchUp(w, steps)
   } else if (touch) {
     // same quantized t (a pointer event between ticks): keep the old pointer as the interpolation start
     for (const p of frame?.pointers ?? []) if (!w.prev.has(p.id)) w.prev.set(p.id, { x: p.x, y: p.y, down: false })
@@ -312,24 +308,23 @@ export function worldAt(w: World, t: number, frame?: FrameInput, peek = false, r
   if (!finite(w.live)) { w.resets++; dropLive(w); return simView(w.sim, t) }
   if (w.mode === 'live') {
     if (w.spec.busy?.(w.live, w.liveN)) w.lastBusy = t
-    if (t - Math.max(w.lastInput, w.lastBusy) > (w.spec.idle ?? 3) && (!resume || simCost(w.sim, w.liveN) === 0)) {
+    if (t - Math.max(w.lastInput, w.lastBusy) > (w.spec.idle ?? 3)) {
       w.mode = 'heal'; w.healLeft = Math.max(1, Math.round((w.spec.heal ?? 1.5) / dt))
+      if (resume) reach(w)
     }
   }
   return w.live
 }
 
-/** Pristine steps a quiet live frame on the card's clock may take per live step, to catch up before the heal. */
-export const CATCH_UP = 2
 /**
- * A quiet live frame on the card's clock (no input) that took `steps` live steps: the pristine run, left where the touch
- * started, moves toward the live step by at most `CATCH_UP` steps per live step (and `RESUME_GAP` of time), so it is
- * there when the heal starts (the heal blends onto it). The heal waits for it, so it never replays the touch in a frame.
+ * A heal that starts on the card's clock: the pristine run stayed where the touch started (or the frames dropped time),
+ * and the heal's first frame would step it all the way to the live step. When that is more than `RESUME_GAP` of steps
+ * less one frame's own (`maxLiveSteps`), the live step goes back to the step the run gets to in that budget, so no heal
+ * frame takes more than `RESUME_GAP` of steps. The heal's end rejoins the clock there.
  */
-function catchUp(w: World, steps: number): void {
-  if (!Number.isFinite(w.spec.idle ?? 3)) return // never heals
-  const need = simCost(w.sim, w.liveN), budget = Math.min(CATCH_UP * steps, Math.ceil(RESUME_GAP / w.spec.dt))
-  if (need > 0) simAtStep(w.sim, w.liveN - Math.max(0, need - budget))
+function reach(w: World): void {
+  const room = Math.max(1, Math.ceil(RESUME_GAP / w.spec.dt) - (w.spec.maxLiveSteps ?? 8)), need = simCost(w.sim, w.liveN)
+  if (need > room) w.liveN -= need - room
 }
 
 /**
@@ -338,9 +333,10 @@ function catchUp(w: World, steps: number): void {
  * dropped time); returns the world time to show.
  */
 function rejoin(w: World, tw: number): number {
-  const [, len] = simLoop(w.sim), d = simStep(w.sim, tw) - w.liveN
-  if ((len === Infinity ? d : ((d % len) + len) % len) <= 1) return tw // the usual step's rounding, as without `resume`
-  const at = stepTime(w.sim, w.liveN)
+  const [, len] = simLoop(w.sim), d = simStep(w.sim, tw) - w.liveN, back = len === Infinity ? d : ((d % len) + len) % len
+  if (back <= 1) return tw // the usual step's rounding, as without `resume`
+  // the middle of the live step, `back` steps before the one tw reads (the same loop pass, so the skew stays that small)
+  const at = (Math.floor(tw / w.sim.dt + 1e-9) - back + .5) * w.sim.dt
   w.skew += tw - at; w.shift = w.skew; w.lastT = at
   return at
 }

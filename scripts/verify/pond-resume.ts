@@ -13,15 +13,16 @@
  * And a heal that ends after slow frames (time dropped) picks the pristine run up where the live run is, without
  * replaying the dropped time; koi's warm-up asks for the time the next frame will show (`worldTime`).
  * The physics board's worlds and mirror-pond's (round 2) run the same gap checks. And for every world that heals, a
- * 10 s drag: the touch's frames step only the live run, and no frame after it (the wait, the heal) takes more than
- * `RESUME_GAP` of pristine steps (the heal's first frame replayed the whole touch: 1265 steps on plankton); a short
- * drag still heals when it did.
+ * 6 s drag: the touch's frames step only the live run, and no frame after it (the wait, the heal) takes more than
+ * `RESUME_GAP` of pristine steps (the heal's first frame replayed the whole touch: 1265 steps on plankton after 10 s),
+ * the card ends on its loop, and the heal starts when it does without `resume` (reduced motion), after a 6 s and a 1 s
+ * drag.
  *
  *   tsx scripts/verify/pond-resume.ts
  */
 import { freezeWallClock } from '../lib/freeze'
 import { checker, type Assert } from '../lib/check'
-import { RESUME_GAP, worldReset, worldStep, worldTime, type World } from '../../src/engine/physics/world'
+import { RESUME_GAP, worldAt, worldReset, worldStep, worldTime, type FrameInput, type World } from '../../src/engine/physics/world'
 import type { Pointer } from '../../src/engine/context'
 import { simReset, simStep } from '../../src/engine/sim/sim'
 import { withChrome, type WidgetContext, type WidgetPreset } from '../../src/widgets/types'
@@ -96,44 +97,55 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
     fresh(w)
   }
 
-  // a long touch, then the wait and the heal: no frame replays the touch
+  // a long touch, then the wait and the heal: no frame replays the touch, and the heal starts when it did. The cards'
+  // wiring is checked above; here the world runner is driven at the card's rate (no drawing, so it runs fast).
   {
-    const ptr = (k: number): Pointer => ({ id: 1, x: 40 + 60 * Math.abs(Math.sin(k / 15)), y: 50 + 30 * Math.sin(k / 23), down: true, inside: true, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0 })
-    /** `secs` of drag at the card's rate from t; returns pristine steps in the touch's later frames, then the worst frame after it and when the heal started. */
-    const drag = (p: WidgetPreset, w: World, t: number, secs: number) => {
-      const fps = p.fps ?? 12
-      let touchSteps = 0, worst = 0, healAt = NaN
-      for (let k = 0; k <= secs * fps; k++) { const n = w.sim.stepsTaken; live(p, (t += 1 / fps), { pointers: [ptr(k)] }); if (k) touchSteps += w.sim.stepsTaken - n }
+    /** A hand in world units that keeps moving (each world reads it in its own way; down is enough to touch it). */
+    const hand = (k: number): FrameInput => ({ pointers: [{ id: 1, x: 8 + 20 * Math.abs(Math.sin(k / 15)), y: 8 + 10 * Math.abs(Math.sin(k / 23)), down: true }] })
+    /**
+     * 1 s untouched, `secs` of drag, then frames until it heals, at `fps`: pristine steps in the touch's later frames,
+     * the worst frame after it, when the heal started (from the last input) and whether the world is on its loop after.
+     * `resume` off is the heal as it was (and as reduced motion has it).
+     */
+    const drag = (w: World, fps: number, secs: number, resume: boolean) => {
+      let t = 10, touchSteps = 0, worst = 0, healAt = NaN
+      for (let k = 0; k <= fps; k++) worldAt(w, (t += 1 / fps), undefined, false, resume)
+      for (let k = 0; k <= secs * fps; k++) { const n = w.sim.stepsTaken; worldAt(w, (t += 1 / fps), hand(k), false, resume); if (k) touchSteps += w.sim.stepsTaken - n }
       const last = t
       for (let k = 0; k < 60 * fps && (w.mode !== 'pristine' || k < 2); k++) {
         const n = w.sim.stepsTaken
-        live(p, (t += 1 / fps))
+        worldAt(w, (t += 1 / fps), undefined, false, resume)
         worst = Math.max(worst, w.sim.stepsTaken - n)
         if (w.mode === 'heal' && healAt !== healAt) healAt = t - last
       }
-      return { touchSteps, worst, healAt, healed: w.mode === 'pristine' }
+      const healed = w.mode === 'pristine', onLoop = healed && worldStep(w, t) === simStep(w.sim, t - w.skew)
+      return { touchSteps, worst, healAt, healed, onLoop }
     }
-    const healBad: string[] = [], touchBad: string[] = [], lateBad: string[] = []
+    const healBad: string[] = [], touchBad: string[] = [], lateBad: string[] = [], SLOW = new Set(['pond-murmur', 'pond-plankton', 'pond-flow'])
     let worstHeal = 0
     for (const { p, w } of cards) {
       if (!Number.isFinite(w.spec.idle ?? 3)) continue // never heals (splash, pit)
-      const cap = Math.ceil(RESUME_GAP / w.spec.dt)
-      fresh(w)
-      const r = drag(p, w, run(p, 10, 1), 10)
-      worstHeal = Math.max(worstHeal, r.worst / cap)
-      if (!r.healed || r.worst > cap) healBad.push(`${p.id}: ${r.worst} steps in one frame (cap ${cap})${r.healed ? '' : ', never healed'}`)
-      if (r.touchSteps) touchBad.push(`${p.id}: ${r.touchSteps}`)
-      // a 1 s drag (shorter than the wait): the heal starts when it did, the wait after the last input
-      if (!w.spec.busy) {
+      const cap = Math.ceil(RESUME_GAP / w.spec.dt), fps = p.fps ?? 12
+      // the long drag on every world; the timing against the runner without `resume` (both drags, and the heal that
+      // replays the touch) on all but the three whose steps are slow (the same runner path, 3 times the check's time)
+      for (const secs of SLOW.has(p.id) ? [6] : [6, 1]) {
         fresh(w)
-        const q = drag(p, w, run(p, 10, 1), 1), idle = w.spec.idle ?? 3
-        if (!(q.healAt <= idle + 1.5 / (p.fps ?? 12))) lateBad.push(`${p.id}: ${q.healAt.toFixed(2)} s (wait ${idle} s)`)
+        const r = drag(w, fps, secs, true)
+        fresh(w)
+        const was = SLOW.has(p.id) ? r : drag(w, fps, secs, false)
+        fresh(w)
+        if (secs === 6) {
+          worstHeal = Math.max(worstHeal, r.worst / cap)
+          if (!r.onLoop || r.worst > cap) healBad.push(`${p.id}: ${r.worst} steps in one frame (cap ${cap})${r.healed ? r.onLoop ? '' : ', off its loop' : ', never healed'}`)
+          if (r.touchSteps) touchBad.push(`${p.id}: ${r.touchSteps}`)
+        }
+        // the wait after the last input (or the last busy step), as the card's text says
+        if (!was.healed || Math.abs(r.healAt - was.healAt) > 1.5 / fps) lateBad.push(`${p.id} after ${secs} s: ${r.healAt.toFixed(2)} s, was ${was.healAt.toFixed(2)} s`)
       }
-      fresh(w)
     }
-    assert(`world resume: after a 10 s drag no frame (the wait, the heal) takes more than ${RESUME_GAP} s of pristine steps, and the card heals (#794)`, !healBad.length, healBad.join('; ') || `worst ${(worstHeal * 100).toFixed(0)}% of the cap`)
+    assert(`world resume: after a 6 s drag no frame (the wait, the heal) takes more than ${RESUME_GAP} s of pristine steps, and the card heals onto its loop (#794)`, !healBad.length, healBad.join('; ') || `worst ${(worstHeal * 100).toFixed(0)}% of the cap`)
     assert('world resume: a touch\'s frames step only the live run (they cost what they did)', !touchBad.length, touchBad.join('; '))
-    assert('world resume: after a 1 s drag the heal starts when it did (the wait after the last input)', !lateBad.length, lateBad.join('; '))
+    assert('world resume: after a 6 s and a 1 s drag the heal starts when it did without resume (the wait after the last input)', !lateBad.length, lateBad.join('; '))
   }
 
   // a heal after slow frames: the live run dropped time, so its step is behind board time; the pristine run picks up there
