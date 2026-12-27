@@ -54,7 +54,7 @@ export async function workshopChecks(assert: Assert, opts: MaterialsOptions): Pr
   assert('workshop board: quantized (every card style has quantizeSteps ≥ 2)', board.every(p => (p.style.quantizeSteps ?? 0) >= 2))
   const keys = ['lightSrc', 'lightAz', 'lightEl', 'tx', 'ty']
   assert('workshop board: every card declares lightSrc/lightAz/lightEl/tx/ty in defaults', board.every(p => keys.every(k => p.defaults && k in p.defaults)) && workshopSources.length === 1)
-  assert('workshop board: the four cards the owner kept (frost, ice, kintsugi, paper fold), once each', board.map(p => p.id).join() === 'mat-frost,mat-ice,mat-kintsugi,mat-fold')
+  assert('workshop board: the four cards the owner kept (frost, ice, kintsugi, paper fold) and the ferrofluid (#916), once each', board.map(p => p.id).join() === 'mat-frost,mat-ice,mat-kintsugi,mat-fold,mat-ferro')
   // the right-hand tag never runs into the card's title: no header dot in the 5 cells right of the title
   {
     const pitch = TILE.pitch!, bad: string[] = []
@@ -104,7 +104,7 @@ export function tiltChecks(assert: Assert): void {
     if (bucketLight(lightDirAt(a0 + 1 / 64 * 2 * Math.PI), prev).az === prev.az) sticky = false
   }
   assert('materials: tilt bucket changes only on a ≥ 1/64-turn change', sticky)
-  const files = ['materials-shared', 'workshop', 'workshop-ice', 'workshop-frost', 'workshop-kintsugi', 'workshop-kintsugi-shade', 'workshop-fold']
+  const files = ['materials-shared', 'workshop', 'workshop-ice', 'workshop-frost', 'workshop-kintsugi', 'workshop-kintsugi-shade', 'workshop-fold', 'workshop-ferro', 'workshop-ferro-model', 'workshop-ferro-shade']
   const src = Object.fromEntries(files.map(f => [f, readFileSync(new URL(`../../src/widgets/boards/${f}.ts`, import.meta.url), 'utf8')]))
   assert('materials: no card reads DeviceOrientation directly', files.every(f => !/DeviceOrientation|deviceorientation/.test(src[f])))
   const gravity = files.filter(f => /data\.g[xy]\b|data\[['"]g[xy]['"]\]/.test(src[f]))

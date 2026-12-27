@@ -197,6 +197,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "mat-ice": ["Ice", "material ice algorithm animated control"],
   "mat-kintsugi": ["Kintsugi", "material ceramic algorithm animated control"],
   "mat-fold": ["Paper fold", "material paper origami algorithm animated"],
+  "mat-ferro": ["Ferrofluid", "material liquid magnet physics animated control keyboard"],
   "sq-stack": ["Stack", "squares join stack blocks game animated"],
   "sq-quads": ["Quads", "squares join quadtree portrait animated"],
   "sq-gameboy": ["LCD", "squares lcd clock pixel animated"],
