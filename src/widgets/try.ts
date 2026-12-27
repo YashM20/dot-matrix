@@ -144,7 +144,6 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mirror-conduct': 'Wave the pointer fast from side to side to flip the word. Hover to scatter the dots and press to gather them. Tap the bottom plate for HAND mode, where your hand on camera steers every card on the page.',
   'xray-belt': 'Hold the belt to stop it and drag to move it under your finger. Tap a flagged item in its red box to clear it. Space or Enter stops and starts the belt, the arrow keys step it, and CLEAR clears the newest flag.',
   'optics-finder': 'Drag sideways to rack the focus until the two halves of the circle line up and the red dot lights. Tap, Space or Enter fires the shutter and moves to the next scene. The arrow keys focus too.',
-  'scope-chamber': 'Drag up or down to change the magnetic field: new electron tracks curl tighter, straighten or turn the other way. Tap to drop a source, hold to sweep the fog clear. Keys: the arrows set the field, Enter drops a source, a held Space sweeps.',
   'optics-darkroom': 'Drag over the tray or use the arrow keys to rock it: the print comes up faster and more evenly. Tap, Enter or Space lifts it out. Left in too long, it fogs. A frame you shoot in the viewfinder is printed next.',
   'scope-mic': 'Tap the card to listen to your microphone and allow it when the browser asks. The ring of rays moves with what it hears. The sound stays on the page and is never sent anywhere.',
 
@@ -164,6 +163,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   'mat-kintsugi': 'Tap the plate to strike it there. Cracks run out from the spot, the shards part and spring back, and the cracks fill with seams. Keep tapping to break the mended plate again.',
   'world-iss': 'Tap GLOBE or MAP in the label row, or use the arrow keys, to switch views. The globe turns toward the red ISS, and the map shows a whole orbit either side of it.',
   'world-quakes': 'Hover or tap the map to read the nearest earthquake in the readout below it. The arrow keys step from the newest quake to the oldest. The newest one is red.',
+  'world-stars': 'Drag round the disc to turn the sky through the night; the time and date follow, and it turns back to now after a few seconds. Tap a star for its name. The arrow keys step an hour, Shift with the arrows a day.',
   'world-trail': 'Drag along the elevation profile to move the red hiker up the Yoshida Trail. Drag across the map to move the sun and watch the shadows on the cone. The arrow keys move either one.',
 }
 

@@ -340,7 +340,6 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'scope-wave': ['An oscilloscope trace of the synth’s sound.', 'audio scope chart animated'],
   'scope-spectrum': ['A spectrum analyser from 40 Hz to 16 kHz.', 'audio spectrum chart animated'],
   'scope-mic': ['Your microphone as a live waveform. Tap to listen.', 'audio microphone live'],
-  'scope-chamber': ['Particle tracks condense in fog and curl in a magnetic field. Drag to change the field, tap to drop a source.', 'physics science particles cloud chamber magnet fog keyboard control animated'],
   // heal: the mirror that heals
   'heal-mirror': ['Scratch the dots with your cursor and watch them grow back.', 'heal nca control'],
   'heal-xray': ['The hidden state that lets the dots regrow, shown as channels.', 'heal nca animated'],
@@ -455,6 +454,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'world-iss': ['The ISS right now on a dot globe, with the path it flew and the path ahead. The position updates every 10 seconds.', 'iss space station orbit globe live data'],
   'world-quakes': ['Earthquakes of magnitude 2.5 and up from the past day, sized by magnitude. The newest is red. Data from the USGS.', 'earthquakes usgs map magnitude live data'],
   'world-daynight': ['Where it is day and night right now. The Sun\'s position comes from the date on your device, with no network.', 'day night terminator sun map clock'],
+  'world-stars': ['The stars over you now on a star wheel that turns with the clock. Drag it through the night, tap a star for its name.', 'stars sky night planisphere constellations astronomy sidereal clock time keyboard control animated'],
   'world-trail': ['Mount Fuji and the Yoshida Trail in dot relief. Drag the profile to walk the hiker, drag the mountain to move the sun.', 'mountain fuji trail hiking terrain relief elevation profile map animated control'],
   // tree: a world tree grown by space colonisation, every branch a timeline
   'tree-timelines': ['A world tree where every branch is a timeline. New ones sprout, old ones fade, and a tap splits one from any branch.', 'tree world tree timelines branches roots growth space colonisation l-system animated control'],

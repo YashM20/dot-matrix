@@ -33,6 +33,18 @@
     "hash": "6472514a",
     "dots": 2003
    }
+  },
+  "world-stars": {
+   "t=0": {
+    "style": "squircle:2.00",
+    "hash": "47151527",
+    "dots": 8183
+   },
+   "t=1.3": {
+    "style": "squircle:2.00",
+    "hash": "368e8c48",
+    "dots": 8226
+   }
   }
  }
 }

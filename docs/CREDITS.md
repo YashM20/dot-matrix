@@ -100,6 +100,7 @@ By Jean Meeus.
 - Moon (`watch-moon`), board `/watch/`: moon phase from the series of chapters 47 and 48
 - Sun (`watch-sun`), board `/watch/`: sunrise and sunset from the solar position, as in the NOAA solar calculator
 - Day and Night (`world-daynight`), board `/world/`: the point under the Sun, from the solar position of chapter 25
+- Planisphere (`world-stars`), board `/world/`: sidereal time, altitude and galactic coordinates
 
 ### [Aurora above Bear Lake, Alaska (public domain photo)](https://commons.wikimedia.org/wiki/File:Polarlicht_2.jpg)
 
@@ -130,12 +131,6 @@ By Jeff Jones.
 By Clifford Pickover, Paul Bourke.
 
 - Attractor (`algo-attractor`), board `/algorithms/`: the map
-
-### [Cloud chamber photograph of the first positron, 1932 (public domain, Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:PositronDiscovery.jpg)
-
-By Carl D. Anderson.
-
-- Cloud Chamber (`scope-chamber`), board `/scope/`: mood: a curled track in a magnetic field
 
 ### [Complex patterns in a simple system (1993)](https://doi.org/10.1126/science.261.5118.189)
 
@@ -169,12 +164,6 @@ By Dao Ho.
 By Berthold K. P. Horn, Brian G. Schunck.
 
 - Hand Pond (`mirror-pond`), board `/mirror/`: the flow that steers the water
-
-### [Diffusion cloud chamber animation (CC BY-SA 3.0, Wikimedia Commons)](https://commons.wikimedia.org/wiki/File:Cloud_chamber_ani_bionerd.gif)
-
-By Bionerd.
-
-- Cloud Chamber (`scope-chamber`), board `/scope/`: mechanics: how tracks condense, spread and fade
 
 ### [Diffusion-limited aggregation, a kinetic critical phenomenon (1981)](https://doi.org/10.1103/PhysRevLett.47.1400)
 
@@ -231,12 +220,6 @@ By Henry Li.
 - Level 06 (`lv-void`), board `/levels/`: grown from his LEVEL 03 screen
 - Level 05 (`lv-warren`), board `/levels/`: grown from his LEVEL 03 screen
 
-### [ESTAR and ASTAR stopping-power tables for air (public domain, US government)](https://physics.nist.gov/PhysRefData/Star/Text/intro.html)
-
-By NIST.
-
-- Cloud Chamber (`scope-chamber`), board `/scope/`: data: the energy loss the tracks are calibrated to
-
 ### [Feedback effect](https://iquilezles.org/articles/feedbackfx/)
 
 By Inigo Quilez.
@@ -285,6 +268,12 @@ By Alexander Mordvintsev, Ettore Randazzo, Eyvind Niklasson, Michael Levin.
 By Georg Meisenbach.
 
 - Lines (`sq-lines`), board `/squares/`: the line screen of his 1882 patent
+
+### [HYG star database v4.0 (CC BY-SA 4.0)](https://github.com/astronexus/HYG-Database)
+
+By David Nash.
+
+- Planisphere (`world-stars`), board `/world/`: positions, magnitudes and names of the brightest 221 stars; the table baked from it is shared under the same licence
 
 ### [Icon images](https://iquilezles.org/articles/iconimages/)
 
@@ -475,12 +464,6 @@ By Inigo Quilez.
 By Inigo Quilez.
 
 - Chain (`sc-chain`), board `/scenes/`: technique
-
-### [Some practical remarks on multiple scattering (1975)](https://doi.org/10.1016/0029-554X(75)90743-0)
-
-By Virgil L. Highland.
-
-- Cloud Chamber (`scope-chamber`), board `/scope/`: the scattering angle that kinks the electron tracks
 
 ### [Space Invaders (1978)](https://en.wikipedia.org/wiki/Space_Invaders)
 
