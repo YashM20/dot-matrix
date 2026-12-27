@@ -113,23 +113,33 @@ export const mottle = new Float32Array(SW * SH)
 let ready = false
 function tables(): void {
   ready = true
-  const at = (x: number, y: number, s: number, seed: number) => {
-    const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = smoothstep(0, 1, gx - x0), fy = smoothstep(0, 1, gy - y0)
-    const h = (a: number, b: number) => hash01(a, b, seed)
-    return (h(x0, y0) * (1 - fx) + h(x0 + 1, y0) * fx) * (1 - fy) + (h(x0, y0 + 1) * (1 - fx) + h(x0 + 1, y0 + 1) * fx) * fy
+  // value noise in two octaves: each lattice point hashed once, then eased between
+  const octave = (w: number, fx: number, fy: number, s: number, seed: number) => {
+    const nx = Math.floor(((SW - 1) * fx) / s) + 2, ny = Math.floor(((SH - 1) * fy) / s) + 2, h = new Float64Array(nx * ny)
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = hash01(i, j, seed)
+    for (let y = 0; y < SH; y++) {
+      const gy = (y * fy) / s, y0 = Math.floor(gy), ty = smoothstep(0, 1, gy - y0)
+      for (let x = 0; x < SW; x++) {
+        const gx = (x * fx) / s, x0 = Math.floor(gx), tx = smoothstep(0, 1, gx - x0), k = y0 * nx + x0
+        acc[y * SW + x] += w * ((h[k] * (1 - tx) + h[k + 1] * tx) * (1 - ty) + (h[k + nx] * (1 - tx) + h[k + nx + 1] * tx) * ty)
+      }
+    }
   }
-  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) mottle[y * SW + x] = .65 * at(x, y, 22, 9180) + .35 * at(x * .35, y * 2, 9, 9181) - .5
-      for (let i = 0; i <= LUT_D; i++) { const R = 1 - i / LUT_D; dots[i] = R < .02 ? 0 : WHITE * dpow(R, .66) }
+  const acc = new Float64Array(SW * SH)
+  octave(.65, 1, 1, 22, 9180)
+  octave(.35, .35, 2, 9, 9181)
+  for (let i = 0; i < acc.length; i++) mottle[i] = acc[i] - .5
+  for (let i = 0; i <= LUT_X; i++) { const x = Math.max(0, (i / LUT_X) * X_MAX - THRESHOLD); grains[i] = 1 - dexp(-x * Math.sqrt(x)) }
+  for (let i = 0; i <= LUT_U; i++) { const u = (i / LUT_U) * U_MAX; black[i] = .86 + .14 * smoothstep(.5, 1.05, u); fogs[i] = .78 * smoothstep(FOG_START, FOG_END, u) }
+  for (let i = 0; i <= LUT_D; i++) { const R = 1 - i / LUT_D; dots[i] = R < .02 ? 0 : WHITE * dpow(R, .66) }
 }
 /** How much later (in seconds of developer at the mean rate) column x got wet: the left edge went in first. */
 export const LAG = 1.1
 const LUT_X = 2048, X_MAX = 8, LUT_U = 1024, U_MAX = 4, LUT_D = 1024
 /** The grains' curve over x = u·E; the paper's black and the fog over u; the dot size of a density. */
 const grains = new Float32Array(LUT_X + 1), black = new Float32Array(LUT_U + 1), fogs = new Float32Array(LUT_U + 1), dots = new Float32Array(LUT_D + 1)
-for (let i = 0; i <= LUT_X; i++) { const x = Math.max(0, (i / LUT_X) * X_MAX - THRESHOLD); grains[i] = 1 - dexp(-x * Math.sqrt(x)) }
 /** Past this much development the print starts to fog; by `FOG_END` the fog is at its thickest. */
 export const FOG_START = 1.4, FOG_END = 3.4
-for (let i = 0; i <= LUT_U; i++) { const u = (i / LUT_U) * U_MAX; black[i] = .86 + .14 * smoothstep(.5, 1.05, u); fogs[i] = .78 * smoothstep(FOG_START, FOG_END, u) }
 /**
  * Paper white's dot size, and a density's: the dot's area follows the paper's reflectance a little steeper than
  * linear (mid-tones stay open, the deepest shadows close up to nothing).
