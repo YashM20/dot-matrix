@@ -408,4 +408,7 @@ export const groups: Group[] = [
   { name: 'sweep-r7', ms: 6000, run: async a => (await import('./sweep-r7')).sweepR7Checks(a) },
   // every board shows its cards at one size, set by CARD SIZE alone; only the board of wide cards is laid out its own way
   { name: 'card-size', run: async a => (await import('./card-size')).cardSizeChecks(a) },
+  // WORLD's Planisphere (#914): sidereal time and known skies, the window, the one red, drag, taps (the first one after
+  // the worker's frames too), keys, the ease back, reduced motion, pure draws, the worker's frames, the frame time
+  { name: 'planisphere', timing: true, run: async a => (await import('../world-planisphere')).planisphereChecks(a) },
 ]

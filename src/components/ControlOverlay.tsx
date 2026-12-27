@@ -65,7 +65,7 @@ export function ControlOverlay({ controls: all, grid, data, input }: { controls:
   const rangeKeys = (c: Control, key: string) => (e: KeyboardEvent<HTMLInputElement>) => {
     input.focus(c.key, true)
     if (c.group && groupMove(c, e)) return
-    const v = keyValue(c, input.value(key), e.key)
+    const v = keyValue(c, input.value(key), e.key, e.shiftKey)
     if (v === null) return
     e.preventDefault()
     input.set({ [key]: v })

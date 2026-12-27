@@ -40,6 +40,10 @@ export interface Control {
   perTurn?: number
   /** `crank`: wrap around inside [min, max) instead of stopping at the ends. */
   wrap?: boolean
+  /** Arrow-key step, in place of the kind's own (`step`, 1/100 of the range, 1/24 turn of a crank). */
+  keyStep?: number
+  /** Arrow-key step while Shift is held (default: `keyStep`). The planisphere steps an hour, and a day with Shift. */
+  shiftStep?: number
   /**
    * Drag controls: an absolute mapping from the pointer (card cells) to the value, replacing the kind's own drag
    * rule (`value` = the value at press). A dial knob passes its angle-to-value map, so a tap on its scale jumps

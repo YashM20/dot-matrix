@@ -253,3 +253,9 @@ USGS data is in the public domain. The card's footer reads USGS, and its page ca
 
 Its ISS position comes from the [wheretheiss.at API](https://wheretheiss.at/w/developer), free and without a key,
 about one request a second at most. The board asks every 10 seconds, and only while the ISS card is on screen.
+
+Its Planisphere draws the brightest 221 stars of the [HYG database](https://github.com/astronexus/HYG-Database)
+v4.0 by David Nash (astronexus), shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The
+card keeps each star's position, magnitude and name, packed small by `scripts/world-stars.ts`. That table
+(`src/widgets/boards/world-stars-data.ts`) is a derived work and is shared under the same licence. The stick figures
+are the card's own. Sidereal time and the sky's coordinates follow Jean Meeus, Astronomical Algorithms (2nd ed., 1998).

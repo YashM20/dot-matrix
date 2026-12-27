@@ -230,12 +230,13 @@ function rules(fail: Fail) {
   }
 
   const control = (c: unknown, path: string) => {
-    if (!obj(c, path, ['key', 'kind', 'box', 'min', 'max', 'step', 'orientation', 'keyY', 'options', 'optionLabels', 'perTurn', 'wrap', 'gesture', 'group', 'label'], ['key', 'kind', 'box', 'label'])) return
+    if (!obj(c, path, ['key', 'kind', 'box', 'min', 'max', 'step', 'orientation', 'keyY', 'options', 'optionLabels', 'perTurn', 'wrap', 'keyStep', 'shiftStep', 'gesture', 'group', 'label'], ['key', 'kind', 'box', 'label'])) return
     if ('key' in c) str(c.key, `${path}.key`, { pattern: KEY })
     if ('kind' in c) oneOf(c.kind, `${path}.kind`, CONTROL_KINDS)
     if ('box' in c) tuple(c.box, `${path}.box`, 4)
     for (const k of ['min', 'max', 'perTurn'] as const) if (k in c) num(c[k], `${path}.${k}`)
     if ('step' in c) num(c.step, `${path}.step`, { exMin: 0 })
+    for (const k of ['keyStep', 'shiftStep'] as const) if (k in c) num(c[k], `${path}.${k}`, { exMin: 0 })
     if ('orientation' in c) oneOf(c.orientation, `${path}.orientation`, ['horizontal', 'vertical'])
     if ('keyY' in c) str(c.keyY, `${path}.keyY`, { pattern: KEY })
     if ('options' in c) num(c.options, `${path}.options`, { int: true, min: 1, max: 64 })
