@@ -9,7 +9,7 @@ import { postTask } from '../widgets/slices'
 import { BAND_MS, BAND_ROWS, estimateDots, runSteps } from '../components/firstFrame'
 import { BAND_DRAW_DOTS, maybeLoadCanvasBands, noteStaticBuffer } from '../components/bandsLoader'
 import { gpuCache } from '../components/renderMode'
-import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample, nextStillGen, type StillGen } from '../components/staticFrame'
+import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample, nextStillGen, stillGenKey, type StillGen } from '../components/staticFrame'
 import { INPUT_CUT_MS } from '../components/transients'
 import { heldKeyTime } from './heldKey'
 
@@ -125,7 +125,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   const s: DotStyle = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
   const ls: DotStyle = sizeCurve ? { ...s, sizeCurve } : s
   // a card with state of its own: a new generation per input, so the frame kept from before a press isn't shown after it
-  const genIn = `${enabled}|${dataKey}|${ixKey}`, [gen, setGen] = useState<StillGen>({ key: genIn, n: 0 })
+  const genIn = stillGenKey(enabled, dataKey, ixKey), [gen, setGen] = useState<StillGen>({ key: genIn, n: 0 })
   const stillGen = nextStillGen(gen, genIn, !!opts?.stateful)
   if (stillGen !== gen) setGen(stillGen)
   const reqKey = enabled ? staticFrameKey(src, theme, g, s, t, dataKey, ixKey, stillGen.n) : ''
@@ -142,7 +142,6 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
 
   // tiny surfaces (DotName, LiveBand) sample synchronously in render; full cards never sample in render
   const syncDots = useMemo(() => {
-    if (cols === 144) (globalThis as any).__T892?.push(['ldf-sync', Math.round(performance.now()), enabled, settledHit ? 'settled' : cacheHit ? 'cache' : asyncHit ? 'async' : 'miss', defer, dataKey.includes('"k9":1'), stillGen.n])
     if (!enabled || hasHit || defer) return NONE
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     return sampleSource(field, layers, g, ls, theme, t, dataKey, extra, cacheKey, opts?.onGPU) ?? NONE
@@ -157,7 +156,6 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   useLayoutEffect(() => {
     if (!defer) return
     const direct = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
-    if (cols === 144) (globalThis as any).__T892?.push(['ldf-layout', Math.round(performance.now()), direct, dataKey.includes('"k9":1')])
     if (!direct) return
     layoutRanRef.current = reqKey
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
@@ -171,7 +169,6 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   useEffect(() => {
     if (!defer || layoutRanRef.current === reqKey) return
     const directNow = !rest || performance.now() - Math.max(inputAt?.current ?? -Infinity, heldKeyTime()) < INPUT_CUT_MS
-    if (cols === 144) (globalThis as any).__T892?.push(['ldf-effect', Math.round(performance.now()), directNow, dataKey.includes('"k9":1'), enabled])
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     if (!layers) {
       const dots = sampleSource(field, undefined, g, ls, theme, t, dataKey, extra, '', onGPU)

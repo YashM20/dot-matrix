@@ -181,7 +181,6 @@ function panelKey(s: Lift, motion: boolean, picking: boolean, blink: boolean): s
 export function liftLayers(ctx: WidgetContext): Layer[] {
   const rm = !!ctx.reducedMotion, clocked = !rm || !!ctx.playing, probe = pureDraw(ctx)
   if (!probe) {
-    ;(globalThis as any).__T892?.push(['lift', Math.round(globalThis.performance?.now() ?? 0), rm, !!ctx.playing, ctx.data.k9, S.held.get('k9'), S.live ? S.live.you : 'none', S.wait])
     input(ctx)
     if (S.live && clocked) advance(ctx)
   }

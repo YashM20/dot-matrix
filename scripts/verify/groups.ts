@@ -391,4 +391,6 @@ export const groups: Group[] = [
   // the chunk groups that cut the files a visit fetches: the card runtime and the worker's board helpers, never a
   // first-load module or what the blog index loads, and no group that imports a board importing it back (#794)
   { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
+  // a card with state of its own gets no still back by its key: LIFT's digit key going down and up (#892)
+  { name: 'stateful-still', run: async a => (await import('./stateful-still')).statefulStillChecks(a) },
 ]

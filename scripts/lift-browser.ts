@@ -53,7 +53,6 @@ async function still(ms = 45000): Promise<boolean> {
 
 try {
   await p.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-  await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__T892 = []' })
   await p.cdp('Page.navigate', { url: new URL('widget/lift/', base.replace(/\/?$/, '/')).href })
   const found = await p.waitFor(`!!document.querySelector(${CARD} + ' canvas') && !!document.querySelector(${CARD} + ' [data-dot-focus="doors"]')`, 60000)
   assert('the LIFT page shows the card with its controls', found)
@@ -69,23 +68,8 @@ try {
   await sleep(300)
   const keyed = await frames(6, 250)
   await p.shot(join(OUT, 'digit-call.png'))
-  {
-    const tr = await p.js<string>(`JSON.stringify(window.__T892 || null)`)
-    const all = JSON.parse(tr) as unknown[][] | null
-    if (all) {
-      const kd = all.find(e => e[0] === 'down')?.[2] as number | undefined
-      const near = kd === undefined ? all.slice(-60) : all.filter(e => typeof e[1] === 'number' || typeof e[2] === 'number').filter(e => { const ms = (typeof e[1] === 'number' ? e[1] : e[2]) as number; return ms >= kd - 2500 && ms <= kd + 2500 }).slice(0, 90)
-      console.log(`T892 keyed=${keyed} total=${all.length} first: ${all.slice(0, 30).map(e => JSON.stringify(e)).join(' ')}`)
-      console.log(`T892 keyed=${keyed} near key: ${near.map(e => JSON.stringify(e)).join(' ')}`)
-    }
-  }
   assert('a digit key on the page runs the clock under reduced motion (the car steps to your floor)', keyed >= 2, `${keyed} distinct frames in 1.5 s${keyed < 2 ? `; focus was ${focused}; then ${await canvases()}` : ''}`)
   assert('after the call, LIFT is a still again', await still())
-  {
-    const all = JSON.parse(await p.js<string>(`JSON.stringify(window.__T892 || [])`)) as unknown[][]
-    const kd = all.find(e => e[0] === 'down')?.[2] as number | undefined ?? 0
-    console.log(`T892 after-run: ${all.filter(e => e[0] !== 'lift' && e[0] !== 'down' && e[0] !== 'up' && e[0] !== 'publish' && ((typeof e[1] === 'number' ? e[1] : 0) as number) > kd + 200).slice(0, 40).map(e => JSON.stringify(e)).join(' ')}`)
-  }
 
   // Enter on the focused doors button opens the doors
   await p.js(`(document.querySelector(${CARD} + ' [data-dot-focus="doors"]').focus(), 1)`)

@@ -213,7 +213,6 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // a live card reads the latest interaction per frame; a dense static card starts the worker (racing a banded
   // main-thread preview while the worker boots so 1x paints right away), and once the worker is running later cards
   // skip main-thread sampling altogether (#794).
-  if (playable || grid.cols === 144) { const st = `rm=${reducedMotion} ready=${ready} live=${live} tr=${transient} we=${workerEnter} br=${bootRace} play=${play}`; const T = (globalThis as any).__T892; if (T && T.lastDcr !== st) { T.lastDcr = st; T.push(['dcr', Math.round(performance.now()), st]) } }
   const ix = live ? undefined : reducedMotion ? { ...input.ix, reducedMotion: true } : input.ix
   const { dots, ready: dotsReady, key: fieldKey } = useDotField(layers ? { layers } : { field: field ?? (() => 0) }, grid, style, theme, animated ? 0 : tick, data, needMainSample({ ready, live, workerEnter, bootRace }), ix, {
     settled, inputAt: input.inputAt, onGPU: found => setGpuFound({ layers: found }),
@@ -232,7 +231,6 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // `onScreen` or `playRun` must not restart a game the visitor left. It sets state from an effect because nothing sooner
   // knows: the game's own state (`playing()`) says so only once that still is drawn, and the press time is a ref
   useEffect(() => {
-    if (playable) (globalThis as any).__T892?.push(['dc', Math.round(performance.now()), playRun, onScreen, document.hidden, Math.round(performance.now() - Math.max(input.inputAt.current, heldKeyTime())), playing!()])
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read from the game after the commit, see above
     if (playable && !playRun && onScreen && !document.hidden && performance.now() - Math.max(input.inputAt.current, heldKeyTime()) < INPUT_CUT_MS && playing!()) setPlayRun(true)
   }, [dots]) // eslint-disable-line react-hooks/exhaustive-deps

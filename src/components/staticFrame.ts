@@ -75,6 +75,8 @@ export function prepareDeps(prepare: unknown, turn: boolean, rev: number, dataKe
  * its keys as they were.
  */
 export interface StillGen { key: string; n: number }
+/** What a new generation follows: the sample on or off (live frames), the card's data and its interaction. */
+export const stillGenKey = (enabled: boolean, dataKey: string, ixKey: string) => `${enabled}|${dataKey}|${ixKey}`
 export const nextStillGen = (g: StillGen, key: string, stateful: boolean): StillGen => (!stateful || g.key === key ? g : { key, n: g.n + 1 })
 
 /** True when a static Canvas still should rasterize in horizontal strips across tasks instead of one synchronous fill (#794). */
