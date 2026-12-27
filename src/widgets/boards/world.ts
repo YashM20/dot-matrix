@@ -16,6 +16,7 @@ import { layer, type WidgetPreset } from '../types'
 import { liveFooter } from './live-foot'
 import { worldIss } from './world-iss'
 import { worldQuakes } from './world-quakes'
+import { worldStars } from './world-stars'
 import { worldTrail } from './world-trail'
 import { LAND_CREDIT, T, earth, feeds, landInDaylight, latText, lonText, mapSites, onMap, target, tile, utcNow, type FlatMap } from './world-kit'
 
@@ -46,5 +47,5 @@ export const worldDayNight: WidgetPreset = {
   },
 }
 
-export { worldIss, worldQuakes, worldTrail }
-export const worldBoard = [worldIss, worldQuakes, worldDayNight, worldTrail]
+export { worldIss, worldQuakes, worldStars, worldTrail }
+export const worldBoard = [worldIss, worldQuakes, worldDayNight, worldTrail, worldStars]
