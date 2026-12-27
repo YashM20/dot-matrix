@@ -56,7 +56,16 @@ export type CardAction = 'how' | 'remix' | 'link' | 'png' | 'wallpaper' | 'open'
 export interface CardActionArgs { key: string; preset: WidgetPreset; data: Record<string, number>; layers: (ctx: WidgetContext) => Layer[]; grid: GridConfig; style: DotStyle; theme: ThemeTokens; animated: boolean }
 type CardActionFn = (action: CardAction, a: CardActionArgs) => void
 let actionFn: CardActionFn | null = null, queued: Parameters<CardActionFn> | null = null
-export function cardAction(...a: Parameters<CardActionFn>) { if (actionFn) actionFn(...a); else queued = a }
+/** OPEN's own handler (App's, src/site/app/cardOpen.ts): first-load code, so an OPEN never waits in the queue (#794). */
+let openFn: ((id: string) => void) | null = null
+export function cardAction(...a: Parameters<CardActionFn>) {
+  if (a[0] === 'open' && openFn) return openFn(a[1].preset.id)
+  if (actionFn) actionFn(...a); else queued = a
+}
+export function onCardOpen(fn: (id: string) => void) {
+  openFn = fn
+  return () => { if (openFn === fn) openFn = null }
+}
 export function onCardAction(fn: CardActionFn) {
   actionFn = fn
   if (queued) { const q = queued; queued = null; fn(...q) }

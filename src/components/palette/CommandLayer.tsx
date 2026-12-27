@@ -19,7 +19,6 @@ import { isXRay, onCardAction, setXR, toast, useXR, xrState } from '../xray/stor
 import { boardTime, freeze, hoveredCard, resume, scrub, toggleCard, toggleGlobal } from '../xray/actions'
 import { placeFromName, placeOpen, placeView, urlForView, type Place } from '../../site/views'
 import { widgetPath } from '../../site/routes'
-import { BROWSE_PARAMS } from '../../site/browse'
 import { assign } from '../../site/safe-url'
 import { push } from '../../site/history'
 import { boardOfCard, warmPaletteItems, type CommandApi } from './api'
@@ -43,7 +42,6 @@ import { forPlatform } from '../../site/keys'
 import { CommandMenuIcon, KeyboardHelpIcon } from '../icons'
 import { ProSwitch } from './ProSwitch'
 import type { WallStart } from '../wallpaper/WallpaperMaker'
-import { loadWidgetPage } from '../widget/chunk'
 
 // the panels load on first use via direct module cache (no React.lazy / Suspense fallback throttle, #683): first-load
 // JS stays inside the site budget. X-ray's is left out of a build with VITE_FLAG_XRAY=kill (inline test for bundler)
@@ -365,7 +363,8 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
     boss() { quickCtrl?.close(); setShell(false); setBoss(true) },
   }), [setTab, setBoard, setCategory, go, urlOf])
 
-  // U2 card action strip (DotWidget): ⓘ opens this card's X-ray, REMIX goes to MAKE · CODE (IR card) or MAKE · COMPOSE, LINK, PNG
+  // U2 card action strip (DotWidget): ⓘ opens this card's X-ray, REMIX goes to MAKE · CODE (IR card) or MAKE · COMPOSE, LINK, PNG.
+  // OPEN is App's (src/site/app/cardOpen.ts), in first-load code, so it never waits for this layer to load (#794)
   useEffect(() => onCardAction((action, { key, preset, data, layers, grid, style, theme, animated }) => {
     track('card_action', { action, card: preset.id })
     if (action === 'how') {
@@ -374,20 +373,6 @@ export function CommandLayer({ tab, board, all = false, category, setTab, setBoa
       return isXRay(s, key) && s.active === key ? toggleCard(key) : setXR({ on: s.global ? s.on : new Set(s.on).add(key), active: key })
     }
     if (action === 'link') return void api.copyLink(preset.id)
-    if (action === 'open') {
-      // the widget page, in place: App's popstate handler swaps to it (a view transition where there is one); its
-      // chunk is fetched first, so the transition's new snapshot can show the landed card
-      if (location.pathname === widgetPath(preset.id)) return
-      const go = () => {
-        const q = new URLSearchParams(location.search); q.delete('card')
-        for (const k of BROWSE_PARAMS) q.delete(k) // ALL's filters stay on ALL
-        // the back pill names the place it came from: ALL, a category, or the board on screen (a card can sit on several)
-        const v = view.current, from = v.tab !== 'EXPLORE' ? undefined : v.all ? 'all' : v.category ?? v.board
-        push(widgetPath(preset.id) + (q.size ? `?${q}` : ''), from ? { from, hops: 1 } : undefined)
-        dispatchEvent(new PopStateEvent('popstate'))
-      }
-      return void loadWidgetPage().then(go, go)
-    }
     // the maker starts on this card as it is now: its data, its layers (a camera card's feed), its grid and dot style
     if (action === 'wallpaper') return setWall({ id: preset.id, preset, card: { layers, grid, style, data } })
     if (action === 'remix') return void import('../xray/remix').then(m => (m.cardIR(preset, data) ? api.remix(preset.id, data) : api.studio(preset.id)))
