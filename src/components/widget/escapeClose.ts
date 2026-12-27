@@ -20,11 +20,10 @@ export function escapeTaken(doc: Pick<Document, 'querySelector'>, target: EventT
   try { return !!doc.querySelector(':popover-open') } catch { return false }
 }
 
-/** Calls `close` on an Escape nothing else takes. `cardOwns`: the card maps Escape to one of its own keys. */
-export function useEscapeClose(close: () => void, cardOwns = false): void {
+/** Calls `close` on an Escape nothing else takes. */
+export function useEscapeClose(close: () => void): void {
   const onKey = useEffectEvent(close)
   useEffect(() => {
-    if (cardOwns) return
     let taken = false
     const first = (e: KeyboardEvent) => { if (e.key === 'Escape') taken = escapeTaken(document, e.target) }
     const last = (e: KeyboardEvent) => {
@@ -35,5 +34,5 @@ export function useEscapeClose(close: () => void, cardOwns = false): void {
     window.addEventListener('keydown', first, true)
     window.addEventListener('keydown', last)
     return () => { window.removeEventListener('keydown', first, true); window.removeEventListener('keydown', last) }
-  }, [cardOwns])
+  }, [])
 }
