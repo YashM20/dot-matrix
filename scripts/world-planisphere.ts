@@ -294,6 +294,13 @@ async function run(assert: Assert) {
   globalThis.Date = pinned; card.resetStars()
   assert("planisphere: under the goldens' clock pin the card shows 09:41 in any time zone", pinText === '09:41', `${pinText}`)
 
+  // a frame drawn at another offset first (a check on the real clock, a device that changed zone) leaves nothing behind
+  class East extends pinned { getTimezoneOffset() { return -330 } }
+  const std0 = sky.place().std
+  globalThis.Date = East as DateConstructor; const std1 = sky.place().std
+  globalThis.Date = pinned; const std2 = sky.place().std
+  assert('planisphere: the place follows the clock\'s offset, so an earlier draw at another one leaves nothing behind', std0 === 0 && std1 === 330 && std2 === 0, `${std0}, ${std1}, ${std2}`)
+
   // ── pure draws ──
   card.resetStars(); t = T0; k.frame(t); k.frame(t + .05, { data: { hr: 2 } })
   const s0 = JSON.stringify(card.starsState()), d0 = card.drawnStars()

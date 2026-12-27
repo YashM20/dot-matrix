@@ -38,12 +38,14 @@ export interface Place { south: boolean; lat: number; lon: number; /** Standard 
 let geo: Place | undefined
 /**
  * The place, from the zone: the standard offset is the smaller of January's and July's (daylight saving adds an
- * hour in summer, in either hemisphere). Read once a session; the golden runs pin the offset at 0 (scripts/lib/freeze.ts).
+ * hour in summer, in either hemisphere). Worked out again when that offset changes: the golden runs pin it at 0
+ * (scripts/lib/freeze.ts), and a draw on the real clock before them must not leave its place behind.
  */
 export function place(): Place {
-  if (geo) return geo
   const y = new Date().getFullYear(), jan = -new Date(y, 0, 1).getTimezoneOffset(), jul = -new Date(y, 6, 1).getTimezoneOffset()
-  const std = Math.min(jan, jul), south = southern(deviceZone())
+  const std = Math.min(jan, jul)
+  if (geo?.std === std) return geo
+  const south = southern(deviceZone())
   return (geo = { south, lat: south ? LAT.south : LAT.north, lon: std / 4, std })
 }
 /** The offset in force at instant `utc`, minutes east (the device's own rule). */
