@@ -5,8 +5,8 @@
  * DotCanvas runs an animated card only while its canvas is within `LIVE_MARGIN` px of the viewport (IntersectionObserver,
  * `rootMargin: 64px`), and the master clock stops while the tab is hidden. So at any scroll position the live cards are
  * the rows the live band (the viewport plus 64 px above and below) touches. The board grid (src/site/app/grid.css, at
- * the default CARD SIZE, LARGE) fits as many columns as hold `--card-min` for the board's density, up to 3 (4 on a dense
- * board, 2 on a pair board), and every card is square, capped at `--card-max = min(62svh, 520px)`. Each slot is the card plus its row
+ * the default CARD SIZE, LARGE) fits as many columns as hold `--card-min`, up to 3 on every board (one on a board of wide
+ * cards), and every card is square, capped at `--card-max = min(62svh, 520px)`. Each slot is the card plus its row
  * (src/components/CardRow.tsx), `rowExtra` px taller than the card, read from the site by the probe.
  *
  * The busiest scroll position is the one whose band touches the most rows: `rows` consecutive rows, in board order. A
@@ -36,9 +36,8 @@ export const VIEWPORTS: readonly Viewport[] = [
 /** DotCanvas's IntersectionObserver root margin (src/components/canvasHooks.ts `useOnScreen`). */
 export const LIVE_MARGIN = 64
 const GAP = 16
-const CARD_MIN: Record<BoardDensity, number> = { hero: 340, pair: 340, standard: 240, dense: 200, wide: 340 }
-/** LARGE: at most 3 columns, one more on a dense board (src/tokens.css `--board-cols-max`), 2 on a pair board. */
-const COLS_MAX: Record<BoardDensity, number> = { hero: 3, pair: 2, standard: 3, dense: 4, wide: 1 }
+/** `--card-min` and LARGE's `--board-cols-max` (src/tokens.css), the same on every board. */
+const CARD_MIN = 240, COLS_MAX = 3
 
 export interface BoardGrid { cols: number; card: number; slot: number; pitch: number; rows: number }
 
@@ -47,7 +46,7 @@ export function boardGrid(density: BoardDensity, v: Viewport): BoardGrid {
   // frame pad clamp(16px, 3vw, 40px) a side, then the scrollbar
   const pad = Math.min(40, Math.max(16, v.w * .03)), width = v.w - 2 * pad - v.scrollbar
   let cols = 1
-  for (let n = COLS_MAX[density]; n > 1; n--) if (n * CARD_MIN[density] + (n - 1) * GAP <= width) { cols = n; break }
+  for (let n = density === 'wide' ? 1 : COLS_MAX; n > 1; n--) if (n * CARD_MIN + (n - 1) * GAP <= width) { cols = n; break }
   // a wide board's card is 16:9 (src/site/app/grid.css): its height is what the live band sees
   const card = density === 'wide' ? Math.min(width, (.62 * v.h - 32) * 16 / 9 + 32) * 9 / 16 : Math.min((width - (cols - 1) * GAP) / cols, Math.min(.62 * v.h, 520))
   const slot = card + v.rowExtra, pitch = slot + GAP
