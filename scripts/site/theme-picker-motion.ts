@@ -33,7 +33,8 @@ export async function motionChecks(btn: Box): Promise<void> {
   await open('/')
   await waitFor('!!document.querySelector(".dot-card")', 4000)
   const full = await js(`({ motion: document.documentElement.dataset.motion, card: getComputedStyle(document.querySelector('.dot-card')).transitionDuration })`) as { motion: string; card: string }
-  check('no reduce asked: <html data-motion="full"> and the card border fades', full.motion === 'full' && fades(full.card), JSON.stringify(full))
+  // nothing asks to reduce, so the CSS's media fallback already shows full motion: no data-motion is written (#794)
+  check('no reduce asked: no data-motion on <html> and the card border fades', full.motion === undefined && fades(full.card), JSON.stringify(full))
   const on = await motionCmd('on')
   check('⌘K "reduced motion: on" (OS no preference): data-motion="reduce" and CSS transitions drop to 0 s', on.motion === 'reduce' && !fades(on.card), JSON.stringify(on))
   const over = await pickVite()

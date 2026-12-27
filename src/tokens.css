@@ -200,7 +200,7 @@
   --shadow-pop: 0 8px 24px -6px color-mix(in srgb, var(--shade) 36%, transparent), 0 2px 6px color-mix(in srgb, var(--shade) 18%, transparent);
 }
 
-/* reduced motion (src/site/motion.ts writes data-motion; the media query covers the moment before it runs): a pressed
+/* reduced motion (src/site/motion.ts writes data-motion; with none, the media query answers): a pressed
    control no longer sinks. These must outrank :root above, so no :where() */
 :root[data-motion="reduce"] {
   --press-sink: 1;

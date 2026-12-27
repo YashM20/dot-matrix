@@ -104,7 +104,7 @@ try {
    * and with a skin on, what the display stages did (`__skinPerf`, probe pages only) and the long frames in the window.
    */
   const restOf = () => p.js<Rest>(`new Promise(r => {
-    const skin = document.documentElement.dataset.skin || 'oled', perf = (window.__skinPerf || {})[skin] || { renders: 0, frames: 0, unshown: 0, render: [] }
+    const skin = (/\\bskin-(\\w+)/.exec(document.documentElement.className) || [])[1] || 'oled', perf = (window.__skinPerf || {})[skin] || { renders: 0, frames: 0, unshown: 0, render: [] }
     const r0 = perf.renders || 0, f0 = perf.frames || 0, u0 = perf.unshown || 0, ts = []
     const f = t => {
       ts.push(t)
