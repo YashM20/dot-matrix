@@ -16,7 +16,7 @@
 import { createKoiPond, createTileRaster, drawKoiPond, koiPondSteps, tileLayers, warmKoiTiles, type KoiPond, type KoiPondSteps } from '../../engine/life'
 import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { ihash } from '../../engine/noise/dmath'
-import { worldAt } from '../../engine/physics/world'
+import { worldAt, worldTime } from '../../engine/physics/world'
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
@@ -47,10 +47,12 @@ let building: KoiPondSteps | null = null, splatted = false
  * same pond `createKoiPond` builds in one go), run the world to the board time its first live frame draws at (`at`,
  * #794; the loop start without it, 4 steps a slice, at most 6 slices a task), the blue-noise table the water reads, one
  * splat of each koi so its code runs warm in the first frame, then the rest state's hand mask (`restStep`), which the
- * first draw built in one go: /widget/mirror-pond/'s longest task.
+ * first draw built in one go: /widget/mirror-pond/'s longest task. Back on a board it left, the card goes on from where
+ * it was (`worldTime`, #794), so there is nothing to chase.
  */
-function preparePond(_data: Record<string, number>, _rm: boolean, at?: () => number): WarmRunner | undefined {
-  let sim = pondCache ? warmSim(pondCache.world.sim, 4, at) : null, koi = 0
+function preparePond(_data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
+  const goal = (pond: KoiPond) => (at && !rm ? () => worldTime(pond.world, at()) : at)
+  let sim = pondCache ? warmSim(pondCache.world.sim, 4, goal(pondCache)) : null, koi = 0
   if (pondCache && !sim && blueNoiseReady() && splatted && restBuilt()) return undefined
   return warmSlices(() => {
     if (!pondCache) {
@@ -60,7 +62,7 @@ function preparePond(_data: Record<string, number>, _rm: boolean, at?: () => num
       building = null
     }
     const pond = pondCache
-    if (sim === null) sim = warmSim(pond.world.sim, 4, at) ?? undefined
+    if (sim === null) sim = warmSim(pond.world.sim, 4, goal(pond)) ?? undefined
     if (sim?.step()) return true
     sim = undefined
     if (stepBlueNoise(240)) return true
@@ -186,7 +188,7 @@ export const mirrorPond: WidgetPreset = {
     const pond = getPond(), raster = getRaster()
     const pure = pureDraw(ctx), f = frameOf(ctx, 'pond')
     if (f && !pure) { const pk = sensePokes(ctx); if (pk) f.pokes = pk }
-    const st = worldAt(pond.world, ctx.t, f, pure), d = sense.drift
+    const st = worldAt(pond.world, ctx.t, f, pure, !ctx.reducedMotion), d = sense.drift
     drawKoiPond(pond, st, ctx.t, hourNow(), raster, { tilt: d[0] || d[1] ? [d[0], d[1]] : undefined })
     // until the camera is live: the hand, its rings and the prompt (#694); with it live, the pond as it was
     const cam = stateOf(ctx.data, 'cam'), rest = cam === 2 ? [] : drawRest(raster, ctx.t, !!ctx.reducedMotion, cam === 0)
