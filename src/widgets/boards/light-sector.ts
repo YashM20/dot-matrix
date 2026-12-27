@@ -59,11 +59,14 @@ const toBay = (bx: number, by: number): [number, number] => [BAY.x0 + bx * (BAY.
 /**
  * `own`: the visitor has the boat (it glides to the pad's values from where it was). `pos`: where the boat is.
  * `pattern`, `h0`, `t0`: the flash character and the heading it took over at board time t0 (no jump on a switch).
- * `held`: the lantern button's last value (a press is its rising edge). `lastT`: the last clocked frame.
+ * `held`: the lantern button's last value (a press is its rising edge). `lastT`: the last clocked frame. `seen`: the pad's
+ * last values. It starts at the defaults: the worker may draw every frame before the first tap, so that tap can be the
+ * first frame here.
  */
-const S = { own: false, pos: [0, 0] as [number, number], pattern: 0, h0: H0, t0: 0, held: false, lastT: -Infinity, seen: '' }
+const REST = `${HOME.bx},${HOME.by}`
+const S = { own: false, pos: [0, 0] as [number, number], pattern: 0, h0: H0, t0: 0, held: false, lastT: -Infinity, seen: REST }
 /** Forget the visitor (a fresh board clock, and the checks). */
-export function resetSector() { Object.assign(S, { own: false, pos: [0, 0], pattern: 0, h0: H0, t0: 0, held: false, lastT: -Infinity, seen: '' }) }
+export function resetSector() { Object.assign(S, { own: false, pos: [0, 0], pattern: 0, h0: H0, t0: 0, held: false, lastT: -Infinity, seen: REST }) }
 /** The heading of the group's first beam at board time t. */
 const headingAt = (t: number) => S.h0 + (TAU * (t - S.t0)) / (PANELS * PATTERNS[S.pattern].turn)
 
@@ -71,18 +74,17 @@ const headingAt = (t: number) => S.h0 + (TAU * (t - S.t0)) / (PANELS * PATTERNS[
 const touched = () => S.own || S.pattern !== 0 || S.h0 !== H0 || S.t0 !== 0
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 function input(ctx: WidgetContext, still: boolean) {
-  const t = ctx.t, d = ctx.data
+  const t = ctx.t, d = ctx.data, pad = `${d.bx ?? HOME.bx},${d.by ?? HOME.by}`
   if (!still) {
     // a t = 0 call while the clock runs is a probe (a new form's first frame): it leaves the visitor's state alone
     if (t === 0 && S.lastT > .5) return
     // time going back: a fresh board clock (it starts near 0) or a real scrub (more than 1.5 s back) starts over; a
     // frame a little behind is a stale one (the X-ray inspector redraws at a t up to a second old) and changes nothing
-    if (t < S.lastT - .5) { if (t < 1 || t < S.lastT - 1.5) resetSector(); else return }
+    if (t < S.lastT - .5) { if (t < 1 || t < S.lastT - 1.5) { resetSector(); S.seen = pad } else return }
   }
   // the pad moved (a drag or the arrow keys): the visitor takes the boat from where it is now. That is where the last
   // frame drew it, unless the worker drew the frames since this thread's last (the clock moved on): then where it is at t
-  const pad = `${d.bx},${d.by}`
-  if (!S.own && S.seen && pad !== S.seen) { S.own = true; S.pos = still ? toBay(d.bx, d.by) : lap(t - S.lastT < .25 ? S.lastT : t) }
+  if (!S.own && pad !== S.seen) { S.own = true; S.pos = still ? toBay(d.bx, d.by) : lap(t - S.lastT < .25 ? S.lastT : t) }
   S.seen = pad
   // the lantern: a press is the button's rising edge, while the lantern has the press or the focus (a caller drawing
   // the card with its defaults, an export or the page's stats, never counts as one)

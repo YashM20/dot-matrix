@@ -108,6 +108,18 @@ async function sectorChecks(assert: Assert) {
   s.resetSector()
   p.layers(ctx(3)); p.layers(ctx(3.05, { lamp: 1 }, { pressed: 'lamp' }))
   if (p.localState?.() !== true) wrong.push('a stepped pattern goes to the worker')
+  // the worker drew every frame so far, so the tap is this thread's first: held, or over before a frame drew it
+  for (const extra of [{ pressed: 'bx' }, {}]) {
+    s.resetSector()
+    p.layers(ctx(5, { bx: .8 }, extra))
+    if (p.localState?.() !== true) wrong.push(`a tap on this thread's first frame is lost${'pressed' in extra ? '' : ' (a quick one)'}`)
+  }
+  s.resetSector()
+  p.layers(ctx(5))
+  if (p.localState?.() !== false) wrong.push("this thread's first frame takes the boat with nobody there")
+  // a fresh board clock starts over, though the pad keeps its value
+  p.layers(ctx(5.05, { bx: .8 })); p.layers(ctx(.2, { bx: .8 })); p.layers(ctx(.25, { bx: .8 }))
+  if (p.localState?.() !== false) wrong.push('a fresh clock keeps the boat')
   // the worker drew from t 3.05 to 9: the boat the visitor takes at 9 starts from the lap at 9, not at 3.05
   s.resetSector()
   p.layers(ctx(3)); p.layers(ctx(3.05))
@@ -121,7 +133,7 @@ async function sectorChecks(assert: Assert) {
   const want = [lap[0] + (target[0] - lap[0]) * k, lap[1] + (target[1] - lap[1]) * k]
   if (Math.hypot(took[0] - want[0], took[1] - want[1]) > 1e-9) wrong.push(`a boat taken after the worker's frames is at ${took.map(v => v.toFixed(2))}, from the lap at 9 it is ${want.map(v => v.toFixed(2))}`)
   s.resetSector()
-  assert("sweep r7: Sector Light goes to the worker while idle and stays here once the visitor has the boat or the pattern", !wrong.length, wrong.join('; ') || 'idle, boat, pattern, late take')
+  assert("sweep r7: Sector Light goes to the worker while idle and stays here once the visitor has the boat or the pattern", !wrong.length, wrong.join('; ') || 'idle, boat, pattern, first tap, fresh clock, late take')
 }
 
 export async function sweepR7Checks(assert: Assert) {
