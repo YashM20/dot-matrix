@@ -89,6 +89,7 @@ export const ambientCards: readonly string[] = [
   "phys-pit",
   "scope-wave",
   "scope-spectrum",
+  "scope-chamber",
   "heal-mirror",
   "heal-xray",
   "algo-stipple",
