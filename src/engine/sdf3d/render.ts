@@ -183,12 +183,17 @@ function findGBuf(scene: Scene, key: string): GBuf | undefined {
 }
 /** Drop every kept ray, glow, lit and G-buffer table (a check compares warm frames with cold ones). */
 export function forgetRays(): void { raysKept.length = 0; glowKept.length = 0; litKept.length = 0; gbufKept.length = 0; seenGbufKey = '' }
-function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glow & { raysKey: string } {
-  const { cam, sun, fog, tmax } = scene, planes = scene.planes ?? [], exposure = scene.exposure ?? 1
-  // each plane as its normal and n·eye + h (summed in the order the hit below needs)
+/** Each plane's n·eye + h (summed in the order the hit below needs), and the key of the rays they and the camera decide. */
+function raysKeyOf(scene: Scene, w: number, h: number, aspect: number): { key: string; offsets: number[] } {
+  const { cam, tmax } = scene, planes = scene.planes ?? []
   const offsets = planes.map(p => p[0] * cam.ox + p[1] * cam.oy + p[2] * cam.oz + p[3])
   const key = [w, h, aspect, cam.ux, cam.uy, cam.uz, cam.vx, cam.vy, cam.vz, cam.wx, cam.wy, cam.wz, cam.fl, tmax,
     ...planes.flatMap((p, q) => [p[0], p[1], p[2], offsets[q]])].join(',')
+  return { key, offsets }
+}
+function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glow & { raysKey: string } {
+  const { cam, sun, fog, tmax } = scene, planes = scene.planes ?? [], exposure = scene.exposure ?? 1
+  const { key, offsets } = raysKeyOf(scene, w, h, aspect)
   const n = w * h
   let rays = kept(raysKept, key)
   if (!rays) {
@@ -216,20 +221,38 @@ function raysFor(scene: Scene, w: number, h: number, aspect: number): Rays & Glo
     for (let k = 0; k < n; k++) {
       rd[0] = rays.rd[3 * k]; rd[1] = rays.rd[3 * k + 1]; rd[2] = rays.rd[3 * k + 2]
       sunFogColor(rd, sun, fog.base, fog.sun, fc)
-      for (let c = 0; c < 3; c++) fc[c] *= exposure
-      glow.fc.set(fc, 3 * k)
+      glow.fc[3 * k] = fc[0] * exposure; glow.fc[3 * k + 1] = fc[1] * exposure; glow.fc[3 * k + 2] = fc[2] * exposure
     }
   }
   return { key: glowKey, raysKey: key, rd: rays.rd, t: rays.t, hit: rays.hit, fc: glow.fc, sky: glow.sky }
 }
 
+/** One dot's sun-free part: the hit's t and plane (−1 the objects, −2 none), normal, fog, occlusion, material, albedo. */
+interface Geo { t: number; hit: number; nor: V3; amt: number; occ: number; id: number; alb: number; objects: boolean }
+const newGeo = (): Geo => ({ t: 0, hit: -2, nor: new Float64Array(3), amt: 0, occ: 1, id: 0, alb: 0, objects: true })
+const newGBuf = (scene: Scene, key: string, n: number): GBuf => ({
+  key, sd: scene.sd, material: scene.material, albedo: scene.albedo, t: new Float64Array(n), hit: new Int16Array(n),
+  nor: new Float64Array(3 * n), occ: new Float64Array(n), mat: new Uint8Array(n), alb: new Float64Array(n), amt: new Float64Array(n),
+})
+function storeGeo(b: GBuf, k: number, g: Geo): void {
+  b.hit[k] = g.hit
+  if (g.hit === -2) return
+  b.t[k] = g.t; b.nor[3 * k] = g.nor[0]; b.nor[3 * k + 1] = g.nor[1]; b.nor[3 * k + 2] = g.nor[2]
+  b.occ[k] = g.occ; b.mat[k] = g.id; b.alb[k] = g.alb; b.amt[k] = g.amt
+}
+function loadGeo(b: GBuf, k: number, g: Geo): void {
+  g.hit = b.hit[k]
+  if (g.hit === -2) return
+  g.t = b.t[k]; g.nor[0] = b.nor[3 * k]; g.nor[1] = b.nor[3 * k + 1]; g.nor[2] = b.nor[3 * k + 2]
+  g.occ = b.occ[k]; g.id = b.mat[k]; g.alb = b.alb[k]; g.amt = b.amt[k]
+}
+
 /**
- * Render `scene` at w × h dots into `frame` (reused when its size matches). Screen x spans ±w/h·`aspect`
- * (`aspect` = a dot's width over its height, 1 for round lattice dots), screen y ±1.
+ * A frame's two halves for one scene: `geometry` (a dot's march, normal, fog, occlusion and material, which the sun
+ * doesn't touch) and `shade` (its shadow toward the sun and its light). A frame runs both per dot; a G-buffer keeps the
+ * first, so a scene whose geometry stands still runs only `shade`; a warm-up runs only `geometry`.
  */
-export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, aspect = 1): Frame {
-  const n = w * h
-  const f: Frame = frame && frame.w === w && frame.h === h ? frame : { w, h, lum: new Float32Array(n), mat: new Uint8Array(n), t: new Float32Array(n) }
+function framer(scene: Scene, w: number, h: number, aspect: number) {
   const { sd, cam, sun, fog } = scene, steps = scene.steps ?? 96, scale = scene.stepScale ?? 1, planes = scene.planes ?? []
   const box: Box = scene.box ?? [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity]
   const albedo = scene.albedo ?? (() => .2), exposure = scene.exposure ?? 1, occD = scene.occ ?? 0
@@ -245,79 +268,55 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
     objects = !(b > 0 && b > d + SLACK)
     return objects ? Math.min(sd(x, y, z), d) : d
   } : (x, y, z) => { let d = sd(x, y, z); for (const p of planes) d = Math.min(d, p[0] * x + p[1] * y + p[2] * z + p[3]); return d }
-  const rd: V3 = new Float64Array(3), nor: V3 = new Float64Array(3), lin: V3 = new Float64Array(3), fc: V3 = new Float64Array(3), span = [0, 0], near = [0, 0]
-  const rays = raysFor(scene, w, h, aspect), lit = bound ? litFor(scene, rays.key, n) : undefined
-  // static-geometry G-buffer hit (e.g. `sc-lathe`, where only the sun moves): skip primary march, normal, AO, material & fog
-  const gk = gbufKey(scene, rays.raysKey, box)
-  const gHit = findGBuf(scene, gk)
-  if (gHit) {
-    for (let k = 0; k < n; k++) {
-      rd[0] = rays.rd[3 * k]; rd[1] = rays.rd[3 * k + 1]; rd[2] = rays.rd[3 * k + 2]
-      fc[0] = rays.fc[3 * k]; fc[1] = rays.fc[3 * k + 1]; fc[2] = rays.fc[3 * k + 2]
-      const hit = gHit.hit[k]
-      if (hit === -2) {
-        f.lum[k] = rays.sky[k] === rays.sky[k] ? rays.sky[k] : (rays.sky[k] = gamma(luma(fc))); f.t[k] = Infinity
-        f.mat[k] = scene.sunDisc !== undefined && rd[0] * sun[0] + rd[1] * sun[1] + rd[2] * sun[2] > scene.sunDisc ? SUN : SKY
-        continue
-      }
-      const t = gHit.t[k], px = cam.ox + rd[0] * t, py = cam.oy + rd[1] * t, pz = cam.oz + rd[2] * t, foot = cam.cell * t
-      nor[0] = gHit.nor[3 * k]; nor[1] = gHit.nor[3 * k + 1]; nor[2] = gHit.nor[3 * k + 2]
-      const lift = Math.max(foot * 2, 2e-3), sx0 = px + nor[0] * lift, sy0 = py + nor[1] * lift, sz0 = pz + nor[2] * lift
-      const amt = gHit.amt[k]
-      let sha = 1
-      if (amt < .96 && nor[0] * sun[0] + nor[1] * sun[1] + nor[2] * sun[2] > 0 && rayBox(box, sx0, sy0, sz0, sun[0], sun[1], sun[2], span) && span[0] < smax) {
-        const st0 = Math.max(.02, span[0]), st1 = Math.min(smax, span[1])
-        const need = Math.max(st1 - st0, sw * st0, foot * .5) + SLACK
-        const skipS = (bound && boundDist(bound, sx0 + sun[0] * st0, sy0 + sun[1] * st0, sz0 + sun[2] * st0) >= need)
-          || (scene.shadowSkip && scene.shadowSkip(sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, need))
-        if (!skipS) sha = softShadowImproved(sd, sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, sw, ssteps, foot * .5)
-      }
-      f.mat[k] = gHit.mat[k]; f.t[k] = t
-      outdoorLight(nor, sun, sha, gHit.occ[k], lin, scene.gain)
-      const ae = gHit.alb[k] * exposure
-      lin[0] *= ae; lin[1] *= ae; lin[2] *= ae
-      applyFog(lin, fc, amt)
-      f.lum[k] = gamma(luma(lin))
-    }
-    return f
-  }
-  const shouldCacheG = gk === seenGbufKey
-  seenGbufKey = gk
-  const gNew: GBuf | undefined = shouldCacheG ? keep(gbufKept, { key: gk, sd: scene.sd, material: scene.material, albedo: scene.albedo, t: new Float64Array(n), hit: new Int16Array(n), nor: new Float64Array(3 * n), occ: new Float64Array(n), mat: new Uint8Array(n), alb: new Float64Array(n), amt: new Float64Array(n) }) : undefined
-  for (let k = 0; k < n; k++) {
-    // this dot's ray, its fog colour and the nearest plane in front of the eye (raysFor)
-    rd[0] = rays.rd[3 * k]; rd[1] = rays.rd[3 * k + 1]; rd[2] = rays.rd[3 * k + 2]
-    fc[0] = rays.fc[3 * k]; fc[1] = rays.fc[3 * k + 1]; fc[2] = rays.fc[3 * k + 2]
+  const lin: V3 = new Float64Array(3), fc: V3 = new Float64Array(3), span = [0, 0], near = [0, 0]
+  const rays = raysFor(scene, w, h, aspect), { rd } = rays
+  /** Dot k's geometry into `g` (a plane dot's fog amount read from and kept in `lit` when given). */
+  const geometry = (k: number, g: Geo, lit?: Lit): void => {
+    // this dot's ray and the nearest plane in front of the eye (raysFor)
+    const dx = rd[3 * k], dy = rd[3 * k + 1], dz = rd[3 * k + 2]
     let t = rays.t[k], hit = rays.hit[k]
     // the objects, across the box and short of that plane; the stop test is .4 of the footprint (eps·t). With `bound`,
     // a ray that stays further than eps·t1 from every box reads more than that at every step, so it can't hit: skipped
-    if (rayBox(box, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], span) && span[0] < t) {
+    if (rayBox(box, cam.ox, cam.oy, cam.oz, dx, dy, dz, span) && span[0] < t) {
       const t0 = Math.max(.01, span[0]), t1 = Math.min(t, span[1])
-      if ((!bound || nearBound(bound, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps * t1 + SLACK, near))
-        && (!scene.raySkip || !scene.raySkip(cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps))) {
-        const to = sphereTrace(sd, cam.ox, cam.oy, cam.oz, rd[0], rd[1], rd[2], t0, t1, eps, steps, scale)
+      if ((!bound || nearBound(bound, cam.ox, cam.oy, cam.oz, dx, dy, dz, t0, t1, eps * t1 + SLACK, near))
+        && (!scene.raySkip || !scene.raySkip(cam.ox, cam.oy, cam.oz, dx, dy, dz, t0, t1, eps))) {
+        const to = sphereTrace(sd, cam.ox, cam.oy, cam.oz, dx, dy, dz, t0, t1, eps, steps, scale)
         if (to > 0) { t = to; hit = -1 }
       }
     }
-    if (hit === -2) {
-      if (gNew) gNew.hit[k] = -2
-      f.lum[k] = rays.sky[k] === rays.sky[k] ? rays.sky[k] : (rays.sky[k] = gamma(luma(fc))); f.t[k] = Infinity
-      f.mat[k] = scene.sunDisc !== undefined && rd[0] * sun[0] + rd[1] * sun[1] + rd[2] * sun[2] > scene.sunDisc ? SUN : SKY
-      continue
-    }
-    const px = cam.ox + rd[0] * t, py = cam.oy + rd[1] * t, pz = cam.oz + rd[2] * t, foot = cam.cell * t
-    if (hit >= 0) { const p = planes[hit]; nor[0] = p[0]; nor[1] = p[1]; nor[2] = p[2] } else calcNormal(sd, px, py, pz, foot, nor)
-    // the shadow ray starts two footprints off the surface and is marched only across the box
-    const lift = Math.max(foot * 2, 2e-3), sx0 = px + nor[0] * lift, sy0 = py + nor[1] * lift, sz0 = pz + nor[2] * lift
-    // fog first: where it has all but swallowed the point, its shadow can't show, so the shadow ray is skipped
+    g.hit = hit
+    if (hit === -2) return
+    g.t = t
+    const px = cam.ox + dx * t, py = cam.oy + dy * t, pz = cam.oz + dz * t, nor = g.nor
+    if (hit >= 0) { const p = planes[hit]; nor[0] = p[0]; nor[1] = p[1]; nor[2] = p[2] } else calcNormal(sd, px, py, pz, cam.cell * t, nor)
     let amt = lit && hit >= 0 ? lit.amt[k] : NaN
     if (amt !== amt) {
       amt = fogAmount(t, fog.b)
-      if (fog.height) amt = Math.min(1, amt + heightFog(t, cam.oy, rd[1], fog.height[0], fog.height[1]))
+      if (fog.height) amt = Math.min(1, amt + heightFog(t, cam.oy, dy, fog.height[0], fog.height[1]))
       if (lit && hit >= 0) lit.amt[k] = amt
     }
-    // and a face turned from the sun takes no sun light (`outdoorLight` scales the shadow by n·sun, clamped to 0), so
-    // its shadow can't show either
+    g.amt = amt
+    objects = true
+    g.occ = occD > 0 ? occlusion(all, px, py, pz, nor, occD) : 1
+    g.objects = objects
+    g.id = scene.material ? scene.material(px, py, pz, hit) : 0
+    g.alb = albedo(g.id)
+  }
+  /** Dot k's shadow and light from its geometry `g`, into `f` (a plane dot's lit luma kept in `lit` when given). */
+  const shade = (k: number, g: Geo, f: Frame, lit?: Lit): void => {
+    const dx = rd[3 * k], dy = rd[3 * k + 1], dz = rd[3 * k + 2]
+    fc[0] = rays.fc[3 * k]; fc[1] = rays.fc[3 * k + 1]; fc[2] = rays.fc[3 * k + 2]
+    if (g.hit === -2) {
+      f.lum[k] = rays.sky[k] === rays.sky[k] ? rays.sky[k] : (rays.sky[k] = gamma(luma(fc))); f.t[k] = Infinity
+      f.mat[k] = scene.sunDisc !== undefined && dx * sun[0] + dy * sun[1] + dz * sun[2] > scene.sunDisc ? SUN : SKY
+      return
+    }
+    const t = g.t, nor = g.nor, amt = g.amt, px = cam.ox + dx * t, py = cam.oy + dy * t, pz = cam.oz + dz * t, foot = cam.cell * t
+    // the shadow ray starts two footprints off the surface and is marched only across the box. Where the fog has all
+    // but swallowed the point its shadow can't show, and a face turned from the sun takes no sun light (`outdoorLight`
+    // scales the shadow by n·sun, clamped to 0), so its shadow can't show either: both skip the shadow ray
+    const lift = Math.max(foot * 2, 2e-3), sx0 = px + nor[0] * lift, sy0 = py + nor[1] * lift, sz0 = pz + nor[2] * lift
     let sha = 1
     if (amt < .96 && nor[0] * sun[0] + nor[1] * sun[1] + nor[2] * sun[2] > 0 && rayBox(box, sx0, sy0, sz0, sun[0], sun[1], sun[2], span) && span[0] < smax) {
       const st0 = Math.max(.02, span[0]), st1 = Math.min(smax, span[1])
@@ -327,23 +326,67 @@ export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, a
         || (scene.shadowSkip && scene.shadowSkip(sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, need))
       if (!skipS) sha = softShadowImproved(sd, sx0, sy0, sz0, sun[0], sun[1], sun[2], st0, st1, sw, ssteps, foot * .5)
     }
-    objects = true
-    const occ = occD > 0 ? occlusion(all, px, py, pz, nor, occD) : 1
-    const id = scene.material ? scene.material(px, py, pz, hit) : 0, alb = albedo(id)
-    f.mat[k] = id; f.t[k] = t
-    if (gNew) { gNew.t[k] = t; gNew.hit[k] = hit; gNew.nor[3 * k] = nor[0]; gNew.nor[3 * k + 1] = nor[1]; gNew.nor[3 * k + 2] = nor[2]; gNew.occ[k] = occ; gNew.mat[k] = id; gNew.alb[k] = alb; gNew.amt[k] = amt }
+    f.mat[k] = g.id; f.t[k] = t
     // a plane dot whose probe read only the planes, fully lit or fully shadowed: its kept luma (`Lit`)
-    const at = lit && hit >= 0 && !(occD > 0 && objects) && (sha === 0 || sha === 1) ? 2 * k + sha : -1
-    if (at >= 0 && lit!.alb[k] === alb && lit!.lum[at] === lit!.lum[at]) { f.lum[k] = lit!.lum[at]; continue }
-    outdoorLight(nor, sun, sha, occ, lin, scene.gain)
-    for (let c = 0; c < 3; c++) lin[c] *= alb * exposure
+    const at = lit && g.hit >= 0 && !(occD > 0 && g.objects) && (sha === 0 || sha === 1) ? 2 * k + sha : -1
+    if (at >= 0 && lit!.alb[k] === g.alb && lit!.lum[at] === lit!.lum[at]) { f.lum[k] = lit!.lum[at]; return }
+    outdoorLight(nor, sun, sha, g.occ, lin, scene.gain)
+    const ae = g.alb * exposure
+    lin[0] *= ae; lin[1] *= ae; lin[2] *= ae
     applyFog(lin, fc, amt)
     const lum = gamma(luma(lin))
     f.lum[k] = lum
     if (at >= 0) {
-      if (lit!.alb[k] !== alb) { lit!.alb[k] = alb; lit!.lum[2 * k] = lit!.lum[2 * k + 1] = NaN }
+      if (lit!.alb[k] !== g.alb) { lit!.alb[k] = g.alb; lit!.lum[2 * k] = lit!.lum[2 * k + 1] = NaN }
       lit!.lum[at] = lum
     }
   }
+  return { rays, gk: gbufKey(scene, rays.raysKey, box), geometry, shade }
+}
+
+/**
+ * Render `scene` at w × h dots into `frame` (reused when its size matches). Screen x spans ±w/h·`aspect`
+ * (`aspect` = a dot's width over its height, 1 for round lattice dots), screen y ±1.
+ */
+export function renderScene(scene: Scene, w: number, h: number, frame?: Frame, aspect = 1): Frame {
+  const n = w * h
+  const f: Frame = frame && frame.w === w && frame.h === h ? frame : { w, h, lum: new Float32Array(n), mat: new Uint8Array(n), t: new Float32Array(n) }
+  const { rays, gk, geometry, shade } = framer(scene, w, h, aspect), g = newGeo()
+  // static geometry kept (`sc-lathe`, where only the sun moves): no primary march, normal, occlusion, material or fog
+  const still = findGBuf(scene, gk)
+  if (still) {
+    for (let k = 0; k < n; k++) { loadGeo(still, k, g); shade(k, g, f) }
+    return f
+  }
+  const lit = scene.bound ? litFor(scene, rays.key, n) : undefined
+  // a scene drawn twice with the same geometry keeps it from the second draw on
+  const gNew = gk === seenGbufKey ? keep(gbufKept, newGBuf(scene, gk, n)) : undefined
+  seenGbufKey = gk
+  for (let k = 0; k < n; k++) {
+    geometry(k, g, lit)
+    if (gNew) storeGeo(gNew, k, g)
+    shade(k, g, f, lit)
+  }
   return f
+}
+
+/**
+ * The sun-free half of `scene`'s frame ahead of its first draw (`WidgetPreset.prepare`, #794): a step builds the ray
+ * tables, then each one marches `rows` rows into a G-buffer, kept at the end as a second draw keeps it. A scene whose
+ * geometry stands still (only its sun moves) then draws its first frame from it, which costs what its later frames
+ * cost. Undefined when that G-buffer is kept already. Speed only: `renderScene` draws the same frame either way.
+ */
+export function warmScene(scene: Scene, w: number, h: number, aspect = 1, rows = 1): (() => boolean) | undefined {
+  const box: Box = scene.box ?? [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity]
+  if (findGBuf(scene, gbufKey(scene, raysKeyOf(scene, w, h, aspect).key, box))) return undefined
+  const n = w * h, g = newGeo()
+  let fr: ReturnType<typeof framer> | undefined, buf: GBuf | undefined, k = 0
+  return () => {
+    if (!fr) { fr = framer(scene, w, h, aspect); buf = newGBuf(scene, fr.gk, n); return true }
+    for (const end = Math.min(n, k + rows * w); k < end; k++) { fr.geometry(k, g); storeGeo(buf!, k, g) }
+    if (k < n) return true
+    if (!findGBuf(scene, fr.gk)) keep(gbufKept, buf!)
+    seenGbufKey = fr.gk
+    return false
+  }
 }
