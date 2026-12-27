@@ -174,7 +174,6 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "scope-wave": ["Scope", "audio scope chart animated"],
   "scope-spectrum": ["Spectrum", "audio spectrum chart animated"],
   "scope-mic": ["Mic", "audio microphone live"],
-  "scope-chamber": ["Cloud Chamber", "physics science particles cloud chamber magnet fog keyboard control animated"],
   "heal-mirror": ["Heal Mirror", "heal nca control"],
   "heal-xray": ["Heal X-Ray", "heal nca animated"],
   "algo-stipple": ["Stipple", "algorithm stipple voronoi animated"],
