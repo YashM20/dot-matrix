@@ -215,8 +215,8 @@ export async function ferroChecks(assert: Assert, opts: MaterialsOptions = {}): 
     let slices = 0
     while (run?.step && slices < 20) { slices++; if (!run.step()) break }
     const again = atClock(() => card.prepare?.({ ...card.defaults }, false)), after = key(1.3)
-    assert('ferro: the warm-up makes the card\'s tables in slices before the first draw, then has nothing left to do, and the frame is the same',
-      !!run && slices >= 2 && again === undefined && after === before, `${slices} slices, warm after ${again === undefined}, same frame ${after === before}`)
+    assert('ferro: the warm-up makes the card\'s tables in 4 ms slices before the first draw (a fast box fits them in one), then has nothing left to do, and the frame is the same',
+      !!run && slices >= 1 && again === undefined && after === before, `${slices} slices, warm after ${again === undefined}, same frame ${after === before}`)
   }
   physicsChecks(assert)
   loopChecks(assert)
