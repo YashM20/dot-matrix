@@ -19,6 +19,7 @@ import { createServer } from 'node:http'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { armProbeDeadline, beginWait, onProbeCleanup, pageSocket, startChrome } from './chrome'
+import { hangDiagnosis, hangStacks } from './hang'
 import { guardLoad } from './production'
 export { armProbeDeadline, beginWait }
 
@@ -185,8 +186,10 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
     })
     ws.send(JSON.stringify({ id, method, params }))
   })
+  const diagnose = hangDiagnosis(cdp, port, fn => on('Debugger.paused', fn))
   const js = async <T = unknown>(expression: string, timeoutMs = CDP_TIMEOUT_MS): Promise<T> => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs)
+      .catch(async (e: Error) => { if (/timed out/.test(e.message)) await diagnose(`js(${brief(expression)}) timed out after ${timeoutMs} ms`); throw e })
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? 'eval failed')
     return r.result?.result?.value as T
   }
@@ -255,6 +258,8 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   const shot = async (file: string) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(r.result.data, 'base64')) }
   const close = async () => { drop('page closed'); ws.close(); proc.kill(); await sleep(300); try { rmSync(profile, { recursive: true, force: true }) } catch { /* Chrome may still hold files */ } }
   await cdp('Page.enable'); await cdp('Runtime.enable')
+  // a stuck page still answers Debugger.pause, so a timeout can say where it is stuck (./hang.ts)
+  if (hangStacks) await cdp('Debugger.enable')
   // the app's test-only globals (src/lib/testHooks.ts) exist in a production build only when a probe asks for them
   // MAKE and the lab are behind flags that are off by default (src/site/flags.ts); the probes test them, so each page
   // starts with both on. Seeds fill only flags the page hasn't saved, so the probe's own choice (`setFlag`) wins.
