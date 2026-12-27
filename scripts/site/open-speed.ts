@@ -1,9 +1,9 @@
 /**
  * Opening things without waiting on board chunks (#683, #693), in headless Chrome over CDP (scripts/lib/cdp.ts):
  *  - the palette opens with every card listed and fetches no board chunk;
- *  - a card opened from a filtered, scrolled ALL (`/?tag=clock`) says ALL on its back pill, and both the pill and
- *    browser Back bring back ALL with its filter and scroll, on desktop (1440) and phone (390);
- *  - ALL, a card, NEXT, then the back pill: still back on ALL.
+ *  - a card opened from a filtered, scrolled ALL (`/?tag=clock`) names ALL on its close button, and both close and the
+ *    browser's Back bring back ALL with its filter and scroll, on desktop (1440) and phone (390);
+ *  - ALL, a card, NEXT, then close: still back on ALL.
  * It also times each top-bar panel and a card open, from the press to the first frame that shows the panel, cold and
  * warm. The command menu and help hold the #683 budget (DOM work under 10 ms at 1x, 16 ms at 4x, the first frame
  * within one display frame of that, no long task over 50 ms; a miss is tried twice more on a fresh load and fails on
@@ -25,8 +25,8 @@ const { assert, done } = checker('open-speed')
 
 if (!findChrome()) { console.log('open-speed: no Chrome found (set $CHROME): skipped'); process.exit(0) }
 
-/** The card page's back pill (the first link in its top bar) and its NEXT. */
-const BACK = `document.querySelector('.wp-top a.pill-btn')`
+/** The card page's close (the last link in its own row, named by where it goes back to) and its NEXT. */
+const BACK = `document.querySelector('.wp-close a.pill-btn')`
 const NEXT = `document.querySelector('.wp-step a.pill-btn[aria-label^="Next card"]')`
 const ON_CARD = `!!${BACK} && !!document.querySelector('.wp-stage canvas, .wp-stage svg')`
 const ON_ALL = `location.pathname === '/' && /tag=clock/.test(location.search) && !!document.querySelector('.browse-count')`
@@ -70,10 +70,10 @@ async function checkBackToAll(p: Page, label: string, phone: boolean) {
   const wantY = await openAll(p, label)
   await openThird(p)
   const opened = await p.waitFor(ON_CARD, 15000)
-  const pill = await p.js<string>(`${BACK}?.textContent?.trim() ?? ''`)
-  assert(`${label}: a card opened from ALL says ALL on its back pill`, opened && /^ALL$/i.test(pill), `label="${pill}"`)
+  const pill = await p.js<string>(`${BACK}?.getAttribute('aria-label') ?? ''`)
+  assert(`${label}: a card opened from ALL names ALL on its close button`, opened && pill === 'Back to all cards', `label="${pill}"`)
   await p.js(`${BACK}.click(), 1`)
-  await backOnAll(p, `${label}: the back pill brings back ALL, its filter and scroll`, wantY, phone)
+  await backOnAll(p, `${label}: close brings back ALL, its filter and scroll`, wantY, phone)
 
   await openThird(p)
   assert(`${label}: the card opens again`, await p.waitFor(ON_CARD, 10000))
@@ -269,17 +269,17 @@ try {
   // 2) Back to ALL (#693)
   await checkBackToAll(p, 'desktop 1440', false)
 
-  // 3) ALL → card → NEXT → back pill: ALL, not the first card
+  // 3) ALL → card → NEXT → close: ALL, not the first card
   const wantY = await openAll(p, 'next')
   await openThird(p)
   assert('next: the card opens', await p.waitFor(ON_CARD, 15000))
   const first = await p.js<string>('location.pathname')
   await p.js(`${NEXT}.click(), 1`)
   const moved = await p.waitFor(`location.pathname !== ${JSON.stringify(first)} && ${ON_CARD}`, 10000)
-  const pill = await p.js<string>(`${BACK}?.textContent?.trim() ?? ''`)
-  assert('next: the next card still says ALL on its back pill', moved && /^ALL$/i.test(pill), `label="${pill}"`)
+  const pill = await p.js<string>(`${BACK}?.getAttribute('aria-label') ?? ''`)
+  assert('next: the next card still names ALL on its close button', moved && pill === 'Back to all cards', `label="${pill}"`)
   await p.js(`${BACK}.click(), 1`)
-  await backOnAll(p, 'next: the back pill after NEXT brings back ALL, its filter and scroll', wantY, false)
+  await backOnAll(p, 'next: close after NEXT brings back ALL, its filter and scroll', wantY, false)
 
   await p.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true })
   await p.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
