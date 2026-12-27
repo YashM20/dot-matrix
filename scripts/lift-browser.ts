@@ -81,6 +81,11 @@ try {
   }
   assert('a digit key on the page runs the clock under reduced motion (the car steps to your floor)', keyed >= 2, `${keyed} distinct frames in 1.5 s${keyed < 2 ? `; focus was ${focused}; then ${await canvases()}` : ''}`)
   assert('after the call, LIFT is a still again', await still())
+  {
+    const all = JSON.parse(await p.js<string>(`JSON.stringify(window.__T892 || [])`)) as unknown[][]
+    const kd = all.find(e => e[0] === 'down')?.[2] as number | undefined ?? 0
+    console.log(`T892 after-run: ${all.filter(e => e[0] !== 'lift' && e[0] !== 'down' && e[0] !== 'up' && e[0] !== 'publish' && ((typeof e[1] === 'number' ? e[1] : 0) as number) > kd + 200).slice(0, 40).map(e => JSON.stringify(e)).join(' ')}`)
+  }
 
   // Enter on the focused doors button opens the doors
   await p.js(`(document.querySelector(${CARD} + ' [data-dot-focus="doors"]').focus(), 1)`)

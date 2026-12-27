@@ -9,7 +9,7 @@ import { postTask } from '../widgets/slices'
 import { BAND_MS, BAND_ROWS, estimateDots, runSteps } from '../components/firstFrame'
 import { BAND_DRAW_DOTS, maybeLoadCanvasBands, noteStaticBuffer } from '../components/bandsLoader'
 import { gpuCache } from '../components/renderMode'
-import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample } from '../components/staticFrame'
+import { BAND_STATIC_DOTS, WORKER_ENTER_DOTS, deferStaticSample, nextStillGen, type StillGen } from '../components/staticFrame'
 import { INPUT_CUT_MS } from '../components/transients'
 import { heldKeyTime } from './heldKey'
 
@@ -37,6 +37,8 @@ export interface DotFieldOptions {
   onBufferSettled?: (frame: { key: string; dots: DotInstance[]; canvas: HTMLCanvasElement; bw: number; bh: number }) => void
   /** Solo card page refs: once the page painted and `<canvas>` mounted, remaining sample slices use `postAhead`. */
   sampleAhead?: { readonly canvas: { readonly current: HTMLCanvasElement | null }; readonly painted: { readonly current: boolean } }
+  /** The card keeps state of its own (`playing`, `localState`): no frame is reused by key across its inputs (#892). */
+  stateful?: boolean
 }
 
 export interface DotFieldResult {
@@ -79,8 +81,8 @@ export const plainStyle = ({ shape, sizeMin, sizeMax, cornerRoundness, opacityMo
   ({ shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap })
 
 /** Key identifying one static frame's inputs (shared by `useDotField` and worker-settled entrance handoff). */
-export function staticFrameKey(src: object, theme: ThemeTokens, g: GridConfig, s: DotStyle, t: number, dataKey: string, ixKey = ''): string {
-  return `${idOf(src)}|${idOf(theme)}|${JSON.stringify([g, s, t])}|${dataKey}|${ixKey}`
+export function staticFrameKey(src: object, theme: ThemeTokens, g: GridConfig, s: DotStyle, t: number, dataKey: string, ixKey = '', gen = 0): string {
+  return `${idOf(src)}|${idOf(theme)}|${JSON.stringify([g, s, t])}|${dataKey}|${ixKey}${gen ? `|g${gen}` : ''}`
 }
 
 /** Seed the cross-visit static cache with a frame sampled in the worker, so revisiting a board is an instant hit. */
@@ -122,9 +124,13 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
   const g: GridConfig = { cols, rows, pitch }
   const s: DotStyle = { shape, sizeMin, sizeMax, cornerRoundness, opacityMode, jitter, quantizeSteps, gap }
   const ls: DotStyle = sizeCurve ? { ...s, sizeCurve } : s
-  const reqKey = enabled ? staticFrameKey(src, theme, g, s, t, dataKey, ixKey) : ''
+  // a card with state of its own: a new generation per input, so the frame kept from before a press isn't shown after it
+  const genIn = `${enabled}|${dataKey}|${ixKey}`, [gen, setGen] = useState<StillGen>({ key: genIn, n: 0 })
+  const stillGen = nextStillGen(gen, genIn, !!opts?.stateful)
+  if (stillGen !== gen) setGen(stillGen)
+  const reqKey = enabled ? staticFrameKey(src, theme, g, s, t, dataKey, ixKey, stillGen.n) : ''
   const rest = !ix || (ix.reducedMotion === true && Object.keys(ix).length === 1)
-  const cacheKey = enabled && layers && rest && isStatic(layers) ? `${idOf(layers)}|${idOf(theme)}|${JSON.stringify([g, s, t])}|${dataKey}${ix ? '|still' : ''}` : ''
+  const cacheKey = enabled && layers && rest && isStatic(layers) && !opts?.stateful ? `${idOf(layers)}|${idOf(theme)}|${JSON.stringify([g, s, t])}|${dataKey}${ix ? '|still' : ''}` : ''
 
   const [asyncRes, setAsyncRes] = useState<{ key: string; src: object; dots: DotInstance[] } | null>(null)
   const settledHit = enabled && opts?.settled && opts.settled.key === reqKey ? opts.settled.dots : undefined
@@ -136,7 +142,7 @@ export function useDotField(source: DotSource, grid: GridConfig, style: DotStyle
 
   // tiny surfaces (DotName, LiveBand) sample synchronously in render; full cards never sample in render
   const syncDots = useMemo(() => {
-    if (cols === 144) (globalThis as any).__T892?.push(['ldf-sync', Math.round(performance.now()), enabled, hasHit, defer, dataKey.includes('"k9":1')])
+    if (cols === 144) (globalThis as any).__T892?.push(['ldf-sync', Math.round(performance.now()), enabled, settledHit ? 'settled' : cacheHit ? 'cache' : asyncHit ? 'async' : 'miss', defer, dataKey.includes('"k9":1'), stillGen.n])
     if (!enabled || hasHit || defer) return NONE
     const extra = ixKey ? JSON.parse(ixKey) as InteractionContext : undefined
     return sampleSource(field, layers, g, ls, theme, t, dataKey, extra, cacheKey, opts?.onGPU) ?? NONE
