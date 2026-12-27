@@ -3,6 +3,28 @@
 All notable engineering changes to Dot/480 are recorded here, newest first.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Dot/480 is a personal website (https://matrix.reactopia.me, deployed from `main`), not a published package: there are no tagged or npm releases. From 0.14 on, an entry is one checkpoint (a GitHub milestone, see `docs/CHECKPOINTS.md`) and names its PRs; older entries are grouped by date, commit and PR. The visitor-facing notes live in the LOG tab (`src/changelog.ts`).
 
+## 0.30 · 2026-12-27 · Every tap counts (PRs #890 to #912)
+Published 2026-12-27, between checkpoints, with no milestone of its own. Quick taps and keys are no longer lost on a slow device, a card's OPEN works in the first seconds after a board loads, and pages do less style work as they load. Sweep round 7 (#794) measured a build of main served on the runner, before most of these changes landed: 362 of 362 pages, none over a limit, and 3 pages over 100 ms of TBT (12 in round 6). No golden moved
+### For visitors
+- **Quick input** (#892, #906, #909): a press that starts and ends before the next frame now always counts. In 20 probe runs each, main lost fast digit keys on the calculator's page, a key that starts the lift on a busy page and a one-frame click on a calculator button (the last two under reduced motion) every time. All 20 runs of each pass now.
+- **Opening a card** (#794, #891): a card's OPEN goes ahead without waiting for the menus to load. A pond card on a desktop at 4x CPU opens in about 0.75 s (3.2 s before).
+- **Every page** (#794, #890, #908): less style work while a page loads. On a phone at 4x, #890 took /components/ from 292 to 157 ms and /desk/ from 145 to 105, and #908 took another 10 % or so off each.
+- **Card pages** (#794, #707, #910, #911): at 4x on a phone, TBT went from 118 to 19 ms on sc-lathe and from 49 to 23 ms on light-sector. The kintsugi plate no longer freezes after a tap (longest frame 117 to 17 ms).
+- **Going back** (#794, #907): Back to /physics/ on a desktop at 4x shows its cards in 459 ms (776 before), with one new 64 ms task as they land. A scene stirred for 10 s eases back without replaying the touch in one frame (1,265 steps to 22 on plankton).
+### For contributors
+- **Input** (#909): a reduced-motion game starts from the press it answers (`playFromPress`), a held key is timed at its event, a live card draws an undrawn press at once, and a button's release commits its press first (`commitPress`). Check `quick-press.ts`.
+- **Stills** (#906): a card with `playing` or `localState` never gets an old still back by its frame key. Check `stateful-still.ts`.
+- **Card open** (#891): `src/site/app/cardOpen.ts` opens a card before the command layer loads, and a second tap adds no second history entry. Check `card-open.ts`.
+- **CSS** (#890, #908): no `:has()` argument in `src/` may match any node, `<html data-skin>` is gone, and `data-motion` is written only when it changes what the CSS shows. Checks `has-args.ts` and `root-restyle.ts`.
+- **Worlds** (#907): the physics worlds and mirror's pond take `resume`, and a heal aims at a step the pristine run can reach within `RESUME_GAP` (`reach`). Checks `pond-resume.ts` and `scripts/physics.ts`.
+- **Scenes** (#910): `warmScene` marches a still scene's G-buffer a row a slice before the first draw. Sector Light's attract loop draws in the sample worker until a visitor takes the boat or the pattern. Check `sweep-r7.ts`.
+- **Kintsugi** (#911): `prepareKintsugi()` returns nothing while the plate is live, so a tap no longer stops the card's frames.
+- **CI** (#905, #912): sweep-warm counts slices on a fixed clock, doubled titles reads cards under the pinned clock, the MCP headless check takes each state's own fewest dots as its floor, and a probe whose page hangs says why (`scripts/lib/hang.ts`). The browse probe's hang on ALL is still open.
+- **Tried and closed** (#893): a first frame drawn at build time showed heavy cards 8 to 12 % sooner at 4x and made their pages slower overall, with 16 to 18 kB gz more HTML.
+- **First load:** 139.66 kB gz (budget 150).
+- **Card tags** (#498): no card was added or reworked on screen, so 0.30 lists no card.
+- **Docs:** the run state at 0.30 (this PR).
+
 ## 0.29 · 2026-12-27 · Fewer files a page and quicker first draws (PRs #880 to #902)
 Published 2026-12-27, between checkpoints, with no milestone of its own. A cold page view fetches about a third fewer files, five more cards open without holding up taps, and Back goes on from where you were. The CI sweeps no longer load the live site, whose free CDN allowance they had nearly used up. Live sweep round 6 (#794) found no page over a limit and 12 pages over 100 ms of TBT (13 in round 5). No golden moved and no card was added or reworked on screen, so the release lists no card tags. The fragments fold into this entry and the LOG tab (this PR).
 ### For visitors
