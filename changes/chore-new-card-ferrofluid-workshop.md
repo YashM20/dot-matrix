@@ -1,0 +1,2 @@
+visitor: WORKSHOP has a new card, Ferrofluid: hold the dish to switch a magnet on under your finger and a crown of spikes rises out of the black liquid toward it.
+engineering: mat-ferro on WORKSHOP: a height field with the normal-field instability (swell below the critical field, hexagonal spikes past it, volume kept), lit as a liquid mirror; loop drawn in the worker, magnet as main-thread state; checks in scripts/materials/ferro.ts and the workshop probe (#916).

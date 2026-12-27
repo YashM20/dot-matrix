@@ -11,7 +11,7 @@
  *  - stone:    marble (the engine generator) determinism and vein width, terrazzo spacing and keep-out
  *  - glass:    Snell LUT (127 samples, signs per profile, ior 1), strength 0 ≡ behind, Fresnel, frost (M2.1)
  *  - caustics: flat water = 1, energy, focusing, determinism and timing (M2.3)
- *  - workshop: the workshop board's four cards (frost, ice, kintsugi, paper fold): the board checks again, each tag clear
+ *  - workshop: the workshop board's five cards (frost, ice, kintsugi, paper fold, ferrofluid): the board checks again, each tag clear
  *              of its title, the ice card's cluster and its breath world
  *  - growth:   the frost window: the wedge automaton ≡ the plain one, the vetted table, one flake a day, the red tips
  *  - kintsugi: the kintsugi plate: cracks connected and anchored, shards tile the piece, deterministic breaks, red only
@@ -19,6 +19,9 @@
  *  - fold:     the paper fold: area kept, facets placed by isometries, a turning fold keeps 3D distances and lands on the
  *              next flat state, unfolding returns the exact sheet, unit normals, the loop wraps, red only on the moving
  *              crease, the determinism lint, the frame cost
+ *  - ferro:    the ferrofluid: swell below the critical field, hexagonal spikes at the fixed spacing past it, the lean,
+ *              the volume kept, the loop closed and red only while its magnet is on, hold / drag / let-go, quick and
+ *              first taps, keys, reduced motion, pure draws, the worker's copy, the frame cost
  *  - tilt:     M3.10 on the workshop: the hub's buckets, no DeviceOrientation / data.light / gx / gy,
  *              tx = ty = 0 ≡ no tilt, and every card's light = sceneLight (pointer → lightSrc 1 → sun)
  * Timings are printed; budgets scale by a measured load factor so a busy box doesn't fail them. `--bench` prints
@@ -39,6 +42,7 @@ import { workshopChecks, tiltChecks } from './materials/workshop'
 import { growthChecks } from './materials/growth'
 import { kintsugiChecks } from './materials/kintsugi'
 import { foldChecks } from './materials/fold'
+import { ferroChecks } from './materials/ferro'
 
 export type { MaterialsOptions } from './materials/util'
 
@@ -293,6 +297,7 @@ export async function materialsChecks(assert: Assert, opts: MaterialsOptions = {
   if (run('growth')) growthChecks(assert)
   if (run('kintsugi')) await kintsugiChecks(assert, opts)
   if (run('fold')) foldChecks(assert, opts)
+  if (run('ferro')) await ferroChecks(assert, opts)
   if (run('tilt')) tiltChecks(assert)
 }
 

@@ -112,6 +112,7 @@ export const ambientCards: readonly string[] = [
   "mat-ice",
   "mat-kintsugi",
   "mat-fold",
+  "mat-ferro",
   "sq-stack",
   "sq-quads",
   "sq-gameboy",

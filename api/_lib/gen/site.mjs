@@ -1119,6 +1119,7 @@ var catalog = [
   ["mat-ice", "zh4e45kf", "workshop"],
   ["mat-kintsugi", "b0b49j5n", "workshop"],
   ["mat-fold", "6q5gj684", "workshop"],
+  ["mat-ferro", "zhqc51q5", "workshop"],
   ["sq-stack", "2rtb099q", "squares"],
   ["sq-quads", "1xsgez8c", "squares"],
   ["sq-gameboy", "nddv8c83", "squares"],

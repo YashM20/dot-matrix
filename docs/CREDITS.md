@@ -226,6 +226,12 @@ By Inigo Quilez.
 
 - Oldschool Echo (`os-echo`), board `/oldschool/`: technique
 
+### [Ferrofluid spikes, a magnet placed underneath the fluid (Wikimedia Commons, CC BY-SA 2.0)](https://commons.wikimedia.org/wiki/File:Ferrofluid_spikes_(magnet_placed_underneath_the_fluid).jpg)
+
+By ChemGeeks.
+
+- Ferrofluid (`mat-ferro`), board `/workshop/`: mood only
+
 ### [Flow-Lenia: towards open-ended evolution in cellular automata through mass conservation and parameter localization (2023)](https://arxiv.org/abs/2212.07906)
 
 By Erwan Plantec, Gautier Hamon, Mayalen Etcheverry, Pierre-Yves Oudeyer, Clément Moulin-Frier, Bert Wang-Chak Chan.
@@ -544,6 +550,12 @@ By Alexey Pajitnov.
 By Scott Draves, Erik Reckase.
 
 - Flame (`fr-flame`), board `/fractals/`: the fractal flame idea
+
+### [The interfacial stability of a ferromagnetic fluid (1967)](https://doi.org/10.1017/S0022112067001697)
+
+By M. D. Cowley, R. E. Rosensweig.
+
+- Ferrofluid (`mat-ferro`), board `/workshop/`: the spikes past a critical field, on a hexagonal lattice
 
 ### [The void-and-cluster method for dither array generation (1993)](https://doi.org/10.1117/12.152707)
 
