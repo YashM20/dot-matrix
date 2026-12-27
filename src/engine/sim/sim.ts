@@ -103,6 +103,12 @@ function keepCheckpoint(sim: Sim, n: number, grid: Float32Array) {
   for (const k of cp.keys()) if (k !== 0 && k !== start && k !== n) { cp.delete(k); break }
 }
 
+/** Steps `simAtStep(sim, n)` would take now (from the head or the nearest checkpoint; before `maxSteps` cuts it). */
+export function simCost(sim: Sim, n: number): number {
+  const h = sim.head, k = nearestCheckpoint(sim, n)
+  return n - (n < h.n || k > h.n ? k : h.n)
+}
+
 /** The grid at step `n`. The returned array is owned by the sim: read it, do not keep it across calls. */
 export function simAtStep(sim: Sim, n: number): Float32Array {
   const h = sim.head, [start] = simLoop(sim)

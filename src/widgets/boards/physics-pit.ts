@@ -55,7 +55,7 @@ export const physicsPit: WidgetPreset = {
   prepare: prepareWorld(pitWorld),
   layers: ctx => {
     mainThread()
-    const s = worldAt(pitWorld, ctx.t, frameOf(ctx, 'pit'), pureDraw(ctx)), sites: Site[] = [], grab = s[P_GRAB]
+    const s = worldAt(pitWorld, ctx.t, frameOf(ctx, 'pit'), pureDraw(ctx), !ctx.reducedMotion), sites: Site[] = [], grab = s[P_GRAB]
     for (let i = 0; i < NB; i++) {
       const x = s[pit.X + i], y = s[pit.Y + i], r = pitR[i]
       if (y < 10 - r || y > 144 + r) continue
