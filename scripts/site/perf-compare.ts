@@ -558,6 +558,12 @@ async function plateTap(rate: number) {
         n: lt.length, block: lt.reduce((x, [, d]) => x + Math.max(0, d - 50), 0), max: lt.length ? Math.max(...lt.map(([, d]) => d)) : 0, frame: gaps.length ? Math.max(...gaps) : null }
     })()`)
     if (w.ms === null) report.notes.push(`plate-tap @${rate}× run ${report.pair}: the tap did not break the plate`)
+    // the longest frames of the first three runs from the touch on, with their scripts: what held the tap up (#707)
+    if (report.pair <= 2) {
+      const lf = await p.js<{ t0: number; loaf: Loaf[] }>(`({ t0: __pc.S.t0 ?? 0, loaf: __pc.inp.loaf })`)
+      for (const f of lf.loaf.filter(([s, d]) => d > 50 && s + d > lf.t0 && s < lf.t0 + 3000).sort((a, b) => b[1] - a[1]).slice(0, 4))
+        report.notes.push(`plate-tap @${rate}× run ${report.pair}: ${Math.round(f[0] - lf.t0)} ms after the touch, ${frameLine(f)}`)
+    }
     report.add(sc, 'frame_ms', rate, w.ms)
     report.add(sc, 'lift_ms', rate, w.lift)
     report.add(sc, 'event_ms', rate, w.ms === null ? null : w.ev ?? 16)
