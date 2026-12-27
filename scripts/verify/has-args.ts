@@ -7,7 +7,7 @@
  * restyled every link and button on it (about 270 elements on /components/ at 4× CPU, a trace with invalidation
  * tracking). Checked here, without a browser: no stylesheet under src/ has such an argument (KNOWN lists the ones left,
  * each with its reason), the classifier reads test selectors right, and the tab bar counts its tabs with a quantity
- * query. On its own: `npx tsx scripts/verify/has-args.ts`.
+ * query. On its own: `pnpm exec tsx scripts/verify/has-args.ts`.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

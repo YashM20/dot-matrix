@@ -219,7 +219,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     onDense: canStartWorker ? found => { if (warmWorker(found)) { setDenseEnter(true); if (!workerReady()) setBootRace(true) } } : undefined,
     onCanvas: !renderer ? found => setDenseCanvas({ layers: found }) : undefined,
     onBufferRef, onBufferSettled: setSettled,
-    sampleAhead: !gated ? { canvas: canvasRef, painted: pagePaintedRef } : undefined,
+    sampleAhead: !gated ? { canvas: canvasRef, painted: pagePaintedRef } : undefined, stateful: !!(playing || localState),
   })
   const [held, setHeld] = useState<{ src: typeof layers; dots: DotInstance[] }>({ src: layers, dots })
   if (prepare && ready && !live && dotsReady && (held.src !== layers || held.dots !== dots)) setHeld({ src: layers, dots })
