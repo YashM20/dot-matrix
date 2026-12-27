@@ -54,7 +54,7 @@ export async function sweepWarmChecks(assert: Assert) {
   // SIM · Reaction-Diffusion
   {
     const warm = (await freshSim()).simRd, cold = (await freshSim()).simRd, at = () => 7
-    const slices = drain(warm.prepare?.({}, false, at)), again = warm.prepare?.({}, false, at)
+    const slices = drainOne(warm.prepare?.({}, false, at)), again = warm.prepare?.({}, false, at)
     const same = sameDots(dotsOf(warm, 7), dotsOf(cold, 7))
     assert("sweep warm: SIM's Reaction-Diffusion steps its run to the clock in slices and draws what a cold draw does",
       slices >= 20 && again === undefined && same, `${slices} slices to t 7, same ${same}`)
@@ -77,8 +77,8 @@ export async function sweepWarmChecks(assert: Assert) {
     const view = await import('../../src/widgets/boards/optics-view')
     const { SEG, FIRE, prepareOptics } = await import('../../src/widgets/boards/optics'), { scenes } = await import('../../src/widgets/boards/optics-scenes')
     const mid = SEG + 5, wipe = SEG + FIRE + .2, k = Math.floor(mid / SEG), k2 = (k + 1) % scenes.length, had = [view.isBaked(k), view.isBaked(k2)]
-    const slices = drain(prepareOptics({}, false, () => mid)), first = view.isBaked(k) && (had[0] || slices >= 3)
-    const slices2 = drain(prepareOptics({}, false, () => wipe)), next = view.isBaked(k2) && (had[1] || slices2 >= 3)
+    const slices = drainOne(prepareOptics({}, false, () => mid)), first = view.isBaked(k) && (had[0] || slices >= 10)
+    const slices2 = drainOne(prepareOptics({}, false, () => wipe)), next = view.isBaked(k2) && (had[1] || slices2 >= 10)
     assert("sweep warm: OPTICS' warm-up bakes the scene at the clock, and the next one in its shutter's wipe, before the first draw",
       first && next && prepareOptics({}, false, () => wipe) === undefined, `${slices} tasks for scene ${k}, ${slices2} for scene ${k2}, baked before ${had.join(' ')}`)
   }
