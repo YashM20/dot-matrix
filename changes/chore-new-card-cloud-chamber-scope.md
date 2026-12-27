@@ -1,0 +1,2 @@
+visitor: SCOPE has a cloud chamber: alpha, electron and muon tracks condense in fog, and you can change the magnetic field, drop a source or sweep the fog clear.
+engineering: New scope-chamber card with real track physics (r = p / 0.3qB, Bethe-like loss, Geiger's rule for alphas), a seamless attract loop drawn in the sample worker and visitor state on the main thread, checked by the scope-chamber verify group (#915).
