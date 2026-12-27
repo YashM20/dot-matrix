@@ -27,6 +27,11 @@ const ptr = (x: number, y: number, down: boolean, id = 1): Pointer => ({ id, x, 
 // a live frame carries the card's grid, as DotCanvas sends it (a call without one only draws, #565)
 const frame = (p: WidgetPreset, t: number, pointers?: Pointer[], data: Record<string, number> = {}) =>
   sampleLayers(withChrome(p)({ t, grid: p.grid, data, pointers }), p.grid, p.style, dot480)
+// a still at board time t (X-ray, an export, a golden): live frames go on from where the card was after a gap (#794)
+const still = (p: WidgetPreset, t: number) => sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, pure: true }), p.grid, p.style, dot480)
+// a live frame with reduced motion: it reads board time as it is, gap or not (`worldAt`'s `resume` is off)
+const calm = (p: WidgetPreset, t: number, pointers?: Pointer[]) =>
+  sampleLayers(withChrome(p)({ t, grid: p.grid, data: {}, pointers, reducedMotion: true }), p.grid, p.style, dot480)
 const worldOf = (p: WidgetPreset) => physicsWorlds[physicsBoard.indexOf(p)]
 // the sim cards (the wind tunnel after them has no world; scripts/physics-tunnel.ts checks it)
 const simCards = physicsBoard.slice(0, physicsWorlds.length)
@@ -42,13 +47,15 @@ export function physicsChecks(assert: Assert): void {
   // ── determinism: pristine frames are a pure function of t, in any order and after a cold replay ──
   const ts = [0, 1.3, 7.7, 3600.2]
   let same = true
-  for (const p of simCards) {
-    const fwd = ts.map(t => hashDots(frame(p, t))), back = [...ts].reverse().map(t => hashDots(frame(p, t))).reverse()
+  // stills and reduced-motion live frames (live frames with motion go on from where they were after a gap, #794)
+  for (const p of simCards) for (const draw of [still, calm]) {
+    resetAll()
+    const fwd = ts.map(t => hashDots(draw(p, t))), back = [...ts].reverse().map(t => hashDots(draw(p, t))).reverse()
     simReset(worldOf(p).sim)
-    const cold = ts.map(t => hashDots(frame(p, t)))
-    if (fwd.some((h, i) => h !== back[i] || h !== cold[i])) { same = false; console.log(`  ${p.id}: ${fwd} / ${back} / ${cold}`) }
+    const cold = ts.map(t => hashDots(draw(p, t))), cross = draw === calm ? ts.map(t => hashDots(still(p, t))) : cold
+    if (fwd.some((h, i) => h !== back[i] || h !== cold[i] || h !== cross[i])) { same = false; console.log(`  ${p.id} (${draw === still ? 'still' : 'calm'}): ${fwd} / ${back} / ${cold} / ${cross}`) }
   }
-  assert('physics: pristine cards are pure in t (forward = reverse = cold replay, t up to 3600 s)', same)
+  assert('physics: pristine cards are pure in t (forward = reverse = cold replay, t up to 3600 s; stills = reduced-motion live frames)', same)
 
   // ── loops: the wrap is seamless (continuous worlds pulled onto the start; splash / pit are periodic) ──
   // continuous worlds: the wrap (last step → loop start) moves the state no more than a few ordinary steps do;
@@ -162,15 +169,27 @@ export function physicsChecks(assert: Assert): void {
   const fs3 = w3.live, grabbed = physicsProbe.flagGrab(fs3)
   assert('physics flag: press grabs the nearest cloth dot and drags it', grabbed >= 0 && Math.hypot(fs3[cloth.X + grabbed] - (cx - 20), fs3[cloth.Y + grabbed] - (cy + 5)) < 1, `grabbed ${grabbed}`)
 
-  resetAll()
-  const w5 = worldOf(jelly)
-  t = run(jelly, 70, .6, k => [ptr(72, 60 + k * 60, false)])
-  const poked = w5.mode
-  t = run(jelly, t, 5.5, () => undefined, 30)
-  const healed = w5.mode, hNow = hashDots(frame(jelly, t))
-  resetAll()
-  const hPristine = hashDots(frame(jelly, t))
-  assert('physics jelly: a hand pokes it live; 3 s idle + 1.5 s later it has healed onto the pristine loop', poked === 'live' && healed === 'pristine' && hNow === hPristine, `${poked} → ${healed}`)
+  // on the card's clock the heal lands on the pristine loop at the card's own time (the heal may have aimed at a step
+  // the run could reach in one frame, #794); with reduced motion, at board time as before
+  const heals: string[] = []
+  for (const draw of [frame, calm]) {
+    resetAll()
+    const w5 = worldOf(jelly)
+    for (let i = 0; i <= .6 * 60; i++) draw(jelly, (t = 70 + i / 60), [ptr(72, 60 + i, false)])
+    const poked = w5.mode
+    let healAt = NaN
+    for (let i = 1; i <= 5.5 * 30; i++) { draw(jelly, t + i / 30); if (w5.mode === 'heal' && healAt !== healAt) healAt = i / 30 }
+    t += 5.5
+    // the state the frame drew, then a fresh world's at the card's time (the eyes' blink keeps board time, so with a
+    // skew only the world is compared; with none, the whole frame, as before)
+    const healed = w5.mode, skew = w5.skew, hNow = hashDots(draw(jelly, t)), sNow = worldAt(w5, t, undefined, false, draw === frame).slice()
+    resetAll()
+    const hPristine = hashDots(still(jelly, t - skew)), sPristine = worldAt(w5, t - skew)
+    const ok = poked === 'live' && healed === 'pristine' && maxAbs(sNow, sPristine) === 0 && (skew !== 0 || hNow === hPristine) &&
+      healAt > 3 && healAt < 3 + 1.5 / 30 && (draw === frame || skew === 0)
+    heals.push(`${draw === frame ? 'live' : 'calm'} ${poked} → ${healed}, heal at ${healAt.toFixed(2)} s, skew ${skew.toFixed(2)} s${ok ? '' : ' ✗'}`)
+  }
+  assert('physics jelly: a hand pokes it live; 3 s idle + 1.5 s later it has healed onto the pristine loop', !heals.some(h => h.endsWith('✗')), heals.join('; '))
 
   // ── frame time at 144²: pristine playback (12 fps tier) and live with a moving pointer (60 fps) ──
   resetAll()
