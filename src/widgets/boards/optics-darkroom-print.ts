@@ -146,6 +146,8 @@ export const FOG_START = 1.4, FOG_END = 3.4
  */
 export const WHITE = .98
 /** The density (0 paper to 1 black) of a cell with exposure E developed to u. */
+/** Fill the tables now (a warm-up slice, so the first frame doesn't). */
+export const warmTables = () => { if (!ready) tables() }
 export function density(u: number, E: number): number {
   if (u <= 0) return 0
   if (!ready) tables()

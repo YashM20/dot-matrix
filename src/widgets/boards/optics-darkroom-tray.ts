@@ -141,6 +141,8 @@ const LX0 = LAMP.x - LAMP.hw - GLOW, LX1 = LAMP.x + LAMP.hw + GLOW, LY0 = LAMP.y
 const LAMP_BOX = { cx: LAMP.x, cy: LAMP.y, hw: LAMP.hw, hh: LAMP.hh, r: LAMP.r }
 
 /** Paint view v into `val` (dot sizes) and `ton` (tone indices), L × L lattice dots. */
+/** Build the tray's table now (a warm-up slice, so the first frame doesn't). */
+export const warmTray = () => { if (!built) build() }
 export function paintTray(v: View, val: Float32Array, ton: Int8Array): void {
   if (!built) build()
   surface(v.waves)

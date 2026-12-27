@@ -14,6 +14,7 @@
  * - Reduced motion: a still; the arrows step the stages, a tap lifts, the next tap brings a blank sheet.
  * - The bake runs in small slices: one row of scene samples (or eleven of exposure) each, so the warm-up and the
  *   per-frame bake never hold the main thread (the page's TBT went over 50 ms when a slice was eight rows).
+ * - The warm-up (`prepare`) bakes the prints and runs the frame's code once, in tasks of its own, and changes no frame.
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify (`darkroomChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/optics-darkroom.ts`.
  */
@@ -23,7 +24,7 @@ import { dot480 } from '../src/engine/theme/tokens'
 import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { STAGES, STILL_STAGE, blurOf, darkroomState, opticsDarkroom as card, resetDarkroom, shotAt } from '../src/widgets/boards/optics-darkroom'
+import { STAGES, STILL_STAGE, blurOf, darkroomState, opticsDarkroom as card, prepareDarkroom, resetDarkroom, shotAt } from '../src/widgets/boards/optics-darkroom'
 import { B, FOG_START, IH, IW, bakeStep, density, exposureMap, uAt, type Dev } from '../src/widgets/boards/optics-darkroom-print'
 import { scenes } from '../src/widgets/boards/optics-scenes'
 import { DEV0, DONE, LIFT, NEXT, SEG, attractDev } from '../src/widgets/boards/optics-darkroom-loop'
@@ -207,6 +208,15 @@ export function darkroomChecks(assert: Assert) {
     for (const p of [{ scene: k, blur: 0 }, { scene: k, blur: 2.5 }]) for (let more = true; more; slices++) { calls = 0; more = bakeStep(p); most = Math.max(most, calls) }
     scenes.pop()
     assert('darkroom: the print bake runs one row of scene samples a slice', most <= IW * 9 && slices >= IH + 8, `${most} samples at most, ${slices} slices`)
+  }
+  // ── warm-up ──
+  {
+    resetDarkroom()
+    const before = hash(pure(30.4)), run = prepareDarkroom({}, false, () => 30.4)
+    let tasks = 0
+    if (run) while (run.step()) tasks++
+    const again = prepareDarkroom({}, false, () => 30.4)
+    assert('darkroom: the warm-up bakes the prints, runs the frame\'s code once, and leaves the frame as it was', !!run && tasks >= 2 && again === undefined && hash(pure(30.4)) === before, `${tasks + 1} tasks, again ${again ? 'runs' : 'skipped'}`)
   }
   // ── frame time ──
   for (let i = 0; i < 20; i++) frame(i * .21)

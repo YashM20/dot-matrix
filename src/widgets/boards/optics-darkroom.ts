@@ -24,13 +24,13 @@ import type { Control } from '../../engine/context'
 import type { Field, Layer, Tone } from '../../engine/types'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
-import { warmSlices, type WarmRunner } from '../slices'
+import { runWarm, type WarmRunner } from '../slices'
 import { datan2, dexp } from '../../engine/noise/dmath'
 import { toneIndex } from '../../engine/buffer/dotBuffer'
 import { lastBefore, rewind, roll } from './optics-roll'
-import { FOG_START, SH, SW, bakeStep, develop, isBaked, keyOf, type Dev, type PrintKey } from './optics-darkroom-print'
+import { FOG_START, SH, SW, bakeStep, develop, isBaked, keyOf, warmTables, type Dev, type PrintKey } from './optics-darkroom-print'
 import { DONE, DEV0, IN, LIFT, NEXT, R0, REST, SEG, WET, attractDev, poseAt, rateOf, rockAt, sheetRings, timeFor, tongsAt, unevenOf } from './optics-darkroom-loop'
-import { K, L, paintTray, type Pose, type Ring, type View } from './optics-darkroom-tray'
+import { K, L, paintTray, warmTray, type Pose, type Ring, type View } from './optics-darkroom-tray'
 
 const T = layoutFor(TILE)
 /** Loop time of board time t, on a 1/120 s grid so t and t + SEG give the same value. */
@@ -244,15 +244,33 @@ export const darkroomControls: Control[] = [
   { key: 'rock', kind: 'crank', min: 0, max: 1, step: .125, wrap: true, perTurn: 1, box: TRAY_BOX, label: 'Tray: the arrow keys rock it', valueText: () => 'rocking' },
   { key: 'lift', kind: 'button', gesture: 'surface', box: TRAY_BOX, label: 'Darkroom tray: drag to rock it, tap or press Enter to lift the print out' },
 ]
-/** The prints the first frame shows, baked in slices before it (`prepare`, #794). Skipping it draws the same frame. */
+/** How far the warm-up has run the frame's own code: 0 not yet, 1 tables, 2 the tray's table, 3 a frame painted. */
+let warmed = 0
+/**
+ * The prints the first frame shows, baked in slices before it (`prepare`, #794), then the frame's code run once a slice
+ * at a time (the tables, the tray's table, a frame painted into the buffers the next draw overwrites), so the first
+ * live frame on the main thread runs warm: cold, it was the page's longest task. Skipping it draws the same frame.
+ */
 export function prepareDarkroom(_data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
   const want = () => {
     if (S.own && S.sheet) return [S.sheet.print]
     const n = rm ? 0 : Math.round(((at?.() ?? 0) - loopTime(at?.() ?? 0)) / SEG)
     return [printFor(n).print, printFor(n + 1).print]
   }
-  if (want().every(isBaked)) return undefined
-  return warmSlices(() => { for (const p of want()) if (bakeStep(p)) return true; return false })
+  if (want().every(isBaked) && warmed === 3) return undefined
+  const next = () => want().find(p => !isBaked(p))
+  return runWarm(() => {
+    // bake slices for up to 4 ms a task; the frame's code runs cold, so each of its steps gets a task to itself
+    const end = performance.now() + 4
+    let baked = false
+    for (let p = next(); p; p = next()) { bakeStep(p); baked = true; if (performance.now() >= end) return true }
+    if (baked) return warmed < 3
+    if (warmed === 0) warmTables()
+    else if (warmed === 1) warmTray()
+    else if (warmed === 2) paintTray(shotAt({ t: at?.() ?? 0, data: {}, reducedMotion: rm }).view, val, ton)
+    else return false
+    return ++warmed < 3
+  })
 }
 export const opticsDarkroom: WidgetPreset = {
   id: 'optics-darkroom', name: 'Darkroom', label: 'DARKROOM', group: 'photo', chrome: 'dots', grid: TILE, inset: 'dark', animated: true,
