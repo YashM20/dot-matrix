@@ -162,10 +162,12 @@ async function loopHashes(): Promise<string[]> {
   d({ t: 20, data: { ...p.defaults, chamber: 1 }, grid: p.grid, focus: 'chamber', pointers: [P(60, 60, false, 19.98, 19.99, true)] })
   return [...out, String(p.localState?.() === true || st().sources > 0)]
 }
-function workerRun(): Promise<string[]> {
+/** One fresh process's loop frames: with the worker's global set before any module loads, or without it (this file
+ *  imports the card statically). Both fresh, so no other verify group's state can reach either side. */
+function childRun(worker: boolean): Promise<string[]> {
   return new Promise((resolve, reject) => {
-    // the worker's global goes in before any module loads (this file imports the card statically)
-    const proc = spawn(process.execPath, ['--import', 'data:text/javascript,globalThis.WorkerGlobalScope=function WorkerGlobalScope(){}', '--import', 'tsx', FILE, '--child'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const pre = worker ? ['--import', 'data:text/javascript,globalThis.WorkerGlobalScope=function WorkerGlobalScope(){}'] : []
+    const proc = spawn(process.execPath, [...pre, '--import', 'tsx', FILE, '--child'], { stdio: ['ignore', 'pipe', 'inherit'] })
     let text = ''
     proc.stdout.on('data', (b: Buffer) => { text += b.toString() })
     proc.on('error', reject)
@@ -178,11 +180,10 @@ export async function chamberChecks(assert: Assert) {
   kinds(assert)
   loop(assert)
   play(assert)
-  resetChamber()
-  const worker = await workerRun(), main = await loopHashes()
-  resetChamber()
-  assert('chamber: the worker build draws the loop as this thread does and never reads input',
-    worker.slice(0, -1).every((h, i) => h === main[i]) && worker[worker.length - 1] === 'false', `same ${worker.slice(0, -1).map((h, i) => h === main[i]).join(',')}, input ${worker[worker.length - 1]}`)
+  const [worker, main] = await Promise.all([childRun(true), childRun(false)])
+  assert('chamber: the worker build draws the loop as the main thread does and never reads input (the main thread does)',
+    worker.slice(0, -1).every((h, i) => h === main[i]) && worker[worker.length - 1] === 'false' && main[main.length - 1] === 'true',
+    `same ${worker.slice(0, -1).map((h, i) => h === main[i]).join(',')}, input worker ${worker[worker.length - 1]} main ${main[main.length - 1]}`)
   const r = medianLoaded(i => dots(1.5 + i * .37).length, 15)
   assert('chamber: a loop frame (layers + sample) in ≤ 4 ms (median, warm × load)', r.ms <= 4 * r.load, fmtLoaded(r))
   // a busy visitor frame: three sources and a sweep
