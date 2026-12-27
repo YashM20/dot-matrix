@@ -6,18 +6,21 @@
  * (`pnpm test` runs build → server test → this). Chrome path: $CHROME, else the usual install paths.
  */
 import { build } from 'esbuild'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pageSocket, startChrome } from '../../scripts/lib/chrome'
+import { dot480 } from '../../src/engine/theme/tokens'
+import { sampleLayers } from '../../src/engine/sampler/gridSampler'
+import { withChrome } from '../../src/widgets/types'
+import { heartbeatCard, HEARTBEAT_STATES, type HeartbeatState } from '../../src/widgets/boards/heartbeat'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const snaps = join(root, '..', '.snapshots', 'mcp')
 mkdirSync(snaps, { recursive: true })
 const html = readFileSync(join(root, 'dist', 'heartbeat.html'), 'utf8')
-const results = JSON.parse(readFileSync(join(snaps, 'tool-results.json'), 'utf8')) as Record<string, unknown>
-const STATES = ['thinking', 'tool-running', 'awaiting-approval', 'error', 'done']
+const results = JSON.parse(readFileSync(join(snaps, 'tool-results.json'), 'utf8')) as Record<string, { arguments: { label?: string } }>
+const STATES = ['thinking', 'tool-running', 'awaiting-approval', 'error', 'done'] as const satisfies readonly HeartbeatState[]
 
 // host page: the bundled AppBridge host + the card as data
 const host = await build({ entryPoints: [join(root, 'test', 'host.ts')], bundle: true, write: false, format: 'iife', platform: 'browser', target: 'es2022', define: { VIEW_HTML: JSON.stringify(html), RESULTS: JSON.stringify(results) } })
@@ -26,15 +29,23 @@ writeFileSync(hostFile, `<!doctype html><html><head><meta charset="utf-8"><title
 
 const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p))
 if (!chrome) { console.log('no Chrome found (set $CHROME): skipped'); process.exit(0) }
-const profile = mkdtempSync(join(tmpdir(), 'dot-mcp-'))
-const proc = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-device-scale-factor=2', '--window-size=400,400', 'about:blank'], { stdio: 'ignore' })
+/**
+ * The fewest dots each state lights in any frame the view draws (its 30 fps clock; the pattern repeats well inside 12 s).
+ * The error state's glitch blanks the whole organism on some steps and leaves its chrome and words (291 dots), so a
+ * fixed floor of 300 read at a wall-clock moment failed on those frames. Worked out while Chrome starts.
+ */
+function fewestDots(st: HeartbeatState): number {
+  const p = heartbeatCard(results[st].arguments.label), data = { ...p.defaults, state: HEARTBEAT_STATES.indexOf(st) }
+  let fewest = Infinity
+  for (let f = 0; f < 30 * 12; f++) fewest = Math.min(fewest, sampleLayers(withChrome(p)({ t: f / 30, data, state: st }), p.grid, p.style, dot480).filter(d => d.r > 0 && d.opacity > 0).length)
+  return fewest
+}
+// Chrome starts as the probes' Chrome does (scripts/lib/chrome.ts): a cold start on a fresh runner gets another try
+const started = startChrome(chrome, ['--hide-scrollbars', '--force-device-scale-factor=2', '--window-size=400,400', 'about:blank'], 'dot-mcp-')
+const floor = Object.fromEntries(STATES.map(st => [st, Math.min(300, fewestDots(st))])) as Record<HeartbeatState, number>
+const { proc, port, profile } = await started
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-let port = ''
-// a cold Chrome on a shared CI runner can take well over 10 s to open its DevTools port
-for (let i = 0; i < 300 && !port; i++) { await sleep(100); try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0] } catch { /* not yet */ } }
-if (!port) { proc.kill(); throw new Error('Chrome did not open a DevTools port in 30 s') }
-const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as { type: string; webSocketDebuggerUrl: string }[]
-const ws = new WebSocket(targets.find(t => t.type === 'page')!.webSocketDebuggerUrl)
+const ws = new WebSocket(await pageSocket(port))
 await new Promise(r => ws.addEventListener('open', r, { once: true }))
 let seq = 0
 const calls = new Map<number, (m: any) => void>(), sessions: { sessionId: string; type: string }[] = [], contexts: { id: number; frameId: string; isDefault: boolean; origin: string }[] = [], logs: string[] = []
@@ -87,7 +98,7 @@ try {
     await sleep(1500)
     const p = await probe(), px = await evalIn(view, accent)
     seen[st] = { ...p, ...px }
-    check(`host postMessage → ${st}: card switched state and draws (${p.lit} dots, ${px.lit} bright px, ${px.red} red px)`, p.state === st && p.lit > 300 && px.lit > 200 && p.summary.includes(st), p.summary)
+    check(`host postMessage → ${st}: card switched state and draws (${p.lit} dots of at least ${floor[st]}, ${px.lit} bright px, ${px.red} red px)`, p.state === st && p.lit >= floor[st] && px.lit > 200 && p.summary.includes(st), p.summary)
     const shot = await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 352, height: 352, scale: 1 } })
     writeFileSync(join(snaps, `heartbeat-${st}.png`), Buffer.from(shot.result.data, 'base64'))
   }

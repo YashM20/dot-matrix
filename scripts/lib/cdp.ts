@@ -186,7 +186,8 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
     })
     ws.send(JSON.stringify({ id, method, params }))
   })
-  const diagnose = hangDiagnosis(cdp, port, fn => on('Debugger.paused', fn))
+  // a timed-out evaluate says why the page hung (./hang.ts); `js` is defined just below
+  const diagnose = hangDiagnosis(cdp, (e, ms) => js(e, ms), port, fn => on('Debugger.paused', fn))
   const js = async <T = unknown>(expression: string, timeoutMs = CDP_TIMEOUT_MS): Promise<T> => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs)
       .catch(async (e: Error) => { if (/timed out/.test(e.message)) await diagnose(`js(${brief(expression)}) timed out after ${timeoutMs} ms`); throw e })
@@ -258,7 +259,7 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   const shot = async (file: string) => { const r = await cdp('Page.captureScreenshot', { format: 'png' }); writeFileSync(file, Buffer.from(r.result.data, 'base64')) }
   const close = async () => { drop('page closed'); ws.close(); proc.kill(); await sleep(300); try { rmSync(profile, { recursive: true, force: true }) } catch { /* Chrome may still hold files */ } }
   await cdp('Page.enable'); await cdp('Runtime.enable')
-  // a stuck page still answers Debugger.pause, so a timeout can say where it is stuck (./hang.ts)
+  // DOT_HANG_STACKS=1: a stuck page still answers Debugger.pause, so a timeout can name its JS stack (./hang.ts)
   if (hangStacks) await cdp('Debugger.enable')
   // the app's test-only globals (src/lib/testHooks.ts) exist in a production build only when a probe asks for them
   // MAKE and the lab are behind flags that are off by default (src/site/flags.ts); the probes test them, so each page

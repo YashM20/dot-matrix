@@ -1,17 +1,19 @@
 /**
- * Why a probe's page stopped answering. A CDP evaluate that times out says only that the page took too long; this says
- * where it was. `launch` (./cdp.ts) enables the debugger on every page, because a page whose main thread is stuck
- * handles no new command except an interrupting one, and `Debugger.pause` is one of those. On a timeout it:
- *  - reads each renderer's CPU time twice, 2 s apart, from the browser target: a renderer that burns a core is busy
- *    (script or layout), one that burns nothing is blocked on a wait (the GPU process, a lock);
- *  - pauses the page: a stack means its main thread is running script, and the top frames (with the minified source
- *    around the paused column) name the code; no pause in 5 s means it is stuck outside script.
- * It prints once a page. `DOT_HANG_STACKS=0` leaves the debugger off.
+ * Why a probe's page stopped answering. A CDP evaluate that times out says only that it took too long; on that timeout
+ * `launch` (./cdp.ts) runs this once a page and prints what it finds:
+ *  - whether the page answers a plain evaluate (its main thread runs tasks) and draws a frame (rAF fires) within 5 s;
+ *  - each renderer's CPU time over 2 s, from the browser target: a renderer that burns a core is busy in script or
+ *    layout, one that burns nothing is blocked on a wait (the GPU process, a lock) or simply idle;
+ *  - with `DOT_HANG_STACKS=1`, the page's JS stack. A stuck main thread takes no new command but an interrupting one,
+ *    and `Debugger.pause` is one, so `launch` enables the debugger up front then. It is off by default: it costs time
+ *    on every page, so turn it on to hunt a hang (a probe's `env` in scripts/ci/probe-list.ts).
  */
 type Cdp = (method: string, params?: Record<string, unknown>, timeoutMs?: number) => Promise<any>
+type Js = (expression: string, timeoutMs?: number) => Promise<unknown>
 interface Frame { functionName: string; url: string; location: { scriptId: string; lineNumber: number; columnNumber: number } }
+interface Paused { reason: string; callFrames: Frame[] }
 
-export const hangStacks = process.env.DOT_HANG_STACKS !== '0'
+export const hangStacks = process.env.DOT_HANG_STACKS === '1'
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const file = (url: string) => url.replace(/^https?:\/\/[^/]+/, '').slice(-60) || '(inline)'
 
@@ -33,30 +35,39 @@ async function rendererCpu(port: string, ms = 2000): Promise<string> {
   } finally { ws.close() }
 }
 
-/** The diagnosis to run when a call to `cdp` timed out; `onPaused` registers a `Debugger.paused` listener. */
-export function hangDiagnosis(cdp: Cdp, port: string, onPaused: (fn: (p: { reason: string; callFrames: Frame[] }) => void) => void) {
-  let last: { reason: string; callFrames: Frame[] } | null = null, done = false
+/** The page's JS stack, if its main thread is in script (the debugger must be on: `hangStacks`). */
+async function jsStack(cdp: Cdp, paused: () => Paused | null, clear: () => void): Promise<string[]> {
+  clear()
+  await cdp('Debugger.pause', {}, 5000).catch(() => {})
+  for (let i = 0; i < 50 && !paused(); i++) await sleep(100)
+  const hit = paused()
+  if (!hit) return ['no pause in 5 s: the main thread is outside script (style, layout, paint, a native wait or the GPU)']
+  const lines = ['its JS stack when paused:']
+  for (const f of hit.callFrames.slice(0, 12)) lines.push(`  at ${f.functionName || '(anonymous)'} ${file(f.url)}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`)
+  for (const f of hit.callFrames.slice(0, 3)) {
+    const src = await cdp('Debugger.getScriptSource', { scriptId: f.location.scriptId }, 5000).catch(() => null)
+    const line = String(src?.result?.scriptSource ?? '').split('\n')[f.location.lineNumber] ?? '', c = f.location.columnNumber
+    if (line) lines.push(`  source at ${f.functionName || '(anonymous)'}: …${line.slice(Math.max(0, c - 160), c)}⟨here⟩${line.slice(c, c + 160)}…`)
+  }
+  await cdp('Debugger.resume', {}, 5000).catch(() => {})
+  return lines
+}
+
+/** The diagnosis to run when an evaluate timed out; `onPaused` registers a `Debugger.paused` listener. */
+export function hangDiagnosis(cdp: Cdp, js: Js, port: string, onPaused: (fn: (p: Paused) => void) => void) {
+  let last: Paused | null = null, done = false
   onPaused(p => { last = p })
   return async (what: string) => {
-    if (!hangStacks || done) return
+    if (done) return
     done = true
-    const lines: string[] = []
+    const t0 = performance.now(), s = () => `${((performance.now() - t0) / 1000).toFixed(1)} s`
+    const alive = await js('1', 5000).then(() => `answers script after ${s()}`, () => 'answers no script in 5 s (its main thread is blocked)')
+    const t1 = performance.now()
+    const frames = await js('new Promise(r => requestAnimationFrame(() => r(1)))', 5000)
+      .then(() => `draws a frame after ${((performance.now() - t1) / 1000).toFixed(1)} s`, () => 'draws no frame in 5 s')
+    const lines = [`the page ${alive} and ${frames}`]
     lines.push(await rendererCpu(port).catch(e => `renderer CPU: ${(e as Error).message}`))
-    last = null
-    await cdp('Debugger.pause', {}, 5000).catch(() => {})
-    for (let i = 0; i < 50 && !last; i++) await sleep(100)
-    const hit = last as { reason: string; callFrames: Frame[] } | null
-    if (!hit) lines.push('no pause in 5 s: the main thread is stuck outside script (style, layout, paint, a native wait or the GPU)')
-    else {
-      lines.push(`the main thread is running script; its stack when paused:`)
-      for (const f of hit.callFrames.slice(0, 12)) lines.push(`  at ${f.functionName || '(anonymous)'} ${file(f.url)}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`)
-      for (const f of hit.callFrames.slice(0, 3)) {
-        const src = await cdp('Debugger.getScriptSource', { scriptId: f.location.scriptId }, 5000).catch(() => null)
-        const line = String(src?.result?.scriptSource ?? '').split('\n')[f.location.lineNumber] ?? '', c = f.location.columnNumber
-        if (line) lines.push(`  source at ${f.functionName || '(anonymous)'}: …${line.slice(Math.max(0, c - 160), c)}⟨here⟩${line.slice(c, c + 160)}…`)
-      }
-      await cdp('Debugger.resume', {}, 5000).catch(() => {})
-    }
+    if (hangStacks) lines.push(...await jsStack(cdp, () => last, () => { last = null }))
     console.log(`  hang: ${what}\n    ${lines.join('\n    ')}`)
   }
 }
