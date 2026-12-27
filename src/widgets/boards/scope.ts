@@ -13,7 +13,6 @@ import { BINS, FLOOR_DB, WAVE, audioOf, bandHz, demoFrame, type AudioFrame } fro
 import { PRESS, circle, clock, marching, ui, type Shape } from '../dot-controls'
 import { TAU, TILE, dim, layer, layoutFor, liveDot as chromeLiveDot, tileCircleStyle, type LatticeField, type WidgetContext, type WidgetPreset } from '../types'
 import { numberBoard } from '../numbered'
-import { scopeChamber } from './scope-chamber'
 
 const T = layoutFor(TILE)
 type Pt = [number, number]
@@ -170,6 +169,6 @@ export const scopeMic: WidgetPreset = {
   },
 }
 
-export const scopeBoard: WidgetPreset[] = numberBoard([scopeWave, scopeSpectrum, scopeMic, scopeChamber])
+export const scopeBoard: WidgetPreset[] = numberBoard([scopeWave, scopeSpectrum, scopeMic])
 /** Board-shared keys: the mic toggle and its state round-trip through the board store to `src/audio`. */
 export const scopeShared = ['mic', 'micState']
