@@ -1,0 +1,2 @@
+visitor: Pages on a phone do less style work while they load, most of all boards with many cards like COMPONENTS.
+engineering: The phone tab bar counts its five tabs with a quantity query instead of `.tabbar:has(> :nth-child(5))`, whose any-node argument made every node the page added restyle every link and button on it; `scripts/verify/has-args.ts` keeps any-node `:has()` arguments out of src/ (#794, #890).
