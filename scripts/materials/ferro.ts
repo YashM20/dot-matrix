@@ -151,6 +151,12 @@ function inputChecks(assert: Assert) {
   }
   H.resetFerro(); key(7.03)
   if (card.localState?.() !== false) lost.push('this thread\'s first frame takes the magnet with nobody there')
+  // a short hold a frame saw down is no tap after it lifts: the field falls at once, with no pulse
+  H.resetFerro(); key(8)
+  key(8.04, { pointers: [finger(70, 70, true, { tDown: 8.01 })], pressed: 'on', data: { on: 1 } })
+  key(8.25, { pointers: [finger(70, 70, false, { tDown: 8.01, tUp: 8.2, up: true })] })
+  key(8.3, { pointers: [finger(70, 70, false, { tDown: 8.01, tUp: 8.2, up: true })] })
+  if (H.ferroState().on) lost.push('a short hold pulses again after it lifts')
   assert('ferro: a tap over before any frame saw it counts, and so does the first tap on a frame drawn here after the worker drew alone', !lost.length, lost.join('; '))
 
   // keys: Space held on the magnet switches it on; the arrows move it by the pad's change

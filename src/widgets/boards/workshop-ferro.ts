@@ -73,7 +73,8 @@ function input(ctx: WidgetContext, still: boolean) {
   for (const p of ctx.pointers ?? []) {
     if (p.down && !p.up) {
       down = true
-      if (inDish(p.x, p.y) || p.id === S.track) { held = clampDish(p.x, p.y); S.track = p.id }
+      // a press a frame saw down is a hold, never a quick tap after it lifts
+      if (inDish(p.x, p.y) || p.id === S.track) { held = clampDish(p.x, p.y); S.track = p.id; S.taps.add(`${p.id}:${p.tDown}`) }
       continue
     }
     // a tap over before any frame saw it down: a short pulse where it landed, once
