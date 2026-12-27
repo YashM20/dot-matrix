@@ -80,7 +80,7 @@
   }
 }
 
-/* full motion (src/site/motion.ts); a page that hasn't written data-motion yet asks the OS */
+/* full motion (src/site/motion.ts); with no data-motion (nothing asks to reduce, or not checked yet) ask the OS */
 :where([data-motion="full"]) .dot-card {
   transition: border-color var(--dur-out) var(--ease), box-shadow var(--dur-out) var(--ease)
 }

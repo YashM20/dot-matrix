@@ -398,6 +398,9 @@ export const groups: Group[] = [
   // no :has() argument in src/ could match any node: the phone tab bar's :has(> :nth-child(5)) made every node the page
   // added restyle every link and button on it (#794)
   { name: 'has-args', run: async a => (await import('./has-args')).hasArgsChecks(a) },
+  // no write on <html> during a load restyles the whole page: no <html data-skin>, and data-motion only when it changes
+  // what the CSS shows; every attribute a stylesheet restyles a whole subtree on is listed with its reason (#794)
+  { name: 'root-restyle', run: async a => (await import('./root-restyle')).rootRestyleChecks(a) },
   // a quick press is never lost on a slow device: a game starts from the press, a release commits its press first (#892)
   { name: 'quick-press', run: async a => (await import('./quick-press')).quickPressChecks(a) },
 ]
