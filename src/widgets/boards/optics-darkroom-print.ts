@@ -33,7 +33,7 @@ export const keyOf = (p: PrintKey) => `${p.scene}:${p.blur}`
 // ── the latent image ──────────────────────────────────────────────────────────
 /** Scene luma per picture cell, sharp, per scene; exposure per picture cell, per print. */
 const lumas = new Map<number, Float32Array>(), exposures = new Map<string, Float32Array>()
-interface Bake { phase: 0 | 1; row: number; luma: Float32Array; blurred: Float32Array | null }
+interface Bake { phase: 0 | 1 | 2; row: number; luma: Float32Array; blurred: Float32Array | null; e: Float32Array | null }
 const bakes = new Map<string, Bake>()
 const SS = [-1 / 3, 0, 1 / 3]
 /** Row j of scene k's luma into `out`: 3 × 3 samples a cell, a little grain, the enlarger's falloff to the corners. */
@@ -64,7 +64,8 @@ function blurRows(src: Float32Array, r: number, out: Float32Array, j0: number, j
 const GRAIN = 1.5, THRESHOLD = .3
 /** Exposure for luma L: the E that a print developed to u = 1 needs to show L. */
 const exposureOf = (L: number) => (L >= 1 ? 0 : THRESHOLD + dpow(-dlog(1 - Math.min(DSTAR, 1 - L)), 1 / GRAIN))
-const ROWS = 8
+/** Rows a slice does: one row of luma (936 scene samples) or of blur, eleven of exposure; each well under a millisecond. */
+const ROWS = 1, EROWS = 11
 /** One slice of print p's bake (its scene's luma, then its blur, then the exposure); true while slices remain. */
 export function bakeStep(p: PrintKey): boolean {
   const key = keyOf(p)
@@ -72,27 +73,29 @@ export function bakeStep(p: PrintKey): boolean {
   let b = bakes.get(key)
   if (!b) {
     const luma = lumas.get(p.scene)
-    bakes.set(key, (b = luma ? { phase: 1, row: 0, luma, blurred: null } : { phase: 0, row: 0, luma: new Float32Array(IW * IH), blurred: null }))
+    b = luma ? { phase: p.blur > 0 ? 1 : 2, row: 0, luma, blurred: null, e: null } : { phase: 0, row: 0, luma: new Float32Array(IW * IH), blurred: null, e: null }
+    bakes.set(key, b)
   }
   if (b.phase === 0) {
     const end = Math.min(IH, b.row + ROWS)
     for (let j = b.row; j < end; j++) lumaRow(p.scene, b.luma, j)
     b.row = end
     if (b.row < IH) return true
-    lumas.set(p.scene, b.luma); b.phase = 1; b.row = 0
+    lumas.set(p.scene, b.luma); b.phase = p.blur > 0 ? 1 : 2; b.row = 0
     return true
   }
-  let src = b.luma
-  if (p.blur > 0) {
+  if (b.phase === 1) {
     b.blurred ??= new Float32Array(IW * IH)
     const end = Math.min(IH, b.row + ROWS)
     blurRows(b.luma, p.blur, b.blurred, b.row, end)
     b.row = end
-    if (b.row < IH) return true
-    src = b.blurred
+    if (b.row >= IH) { b.phase = 2; b.row = 0 }
+    return true
   }
-  const e = new Float32Array(IW * IH)
-  for (let i = 0; i < e.length; i++) e[i] = exposureOf(src[i])
+  const src = p.blur > 0 ? b.blurred! : b.luma, e = (b.e ??= new Float32Array(IW * IH)), end = Math.min(IH, b.row + EROWS)
+  for (let i = b.row * IW; i < end * IW; i++) e[i] = exposureOf(src[i])
+  b.row = end
+  if (b.row < IH) return true
   exposures.set(key, e); bakes.delete(key)
   return false
 }
@@ -106,13 +109,17 @@ export function exposureMap(p: PrintKey): Float32Array {
 // ── development ───────────────────────────────────────────────────────────────
 /** The mottle across the sheet, −.5 to .5: soft blotches and streaks, the same for every sheet. */
 export const mottle = new Float32Array(SW * SH)
-{
+/** The mottle and the curves below, filled on first use: a page whose darkroom draws in the worker never pays for them. */
+let ready = false
+function tables(): void {
+  ready = true
   const at = (x: number, y: number, s: number, seed: number) => {
     const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = smoothstep(0, 1, gx - x0), fy = smoothstep(0, 1, gy - y0)
     const h = (a: number, b: number) => hash01(a, b, seed)
     return (h(x0, y0) * (1 - fx) + h(x0 + 1, y0) * fx) * (1 - fy) + (h(x0, y0 + 1) * (1 - fx) + h(x0 + 1, y0 + 1) * fx) * fy
   }
   for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) mottle[y * SW + x] = .65 * at(x, y, 22, 9180) + .35 * at(x * .35, y * 2, 9, 9181) - .5
+      for (let i = 0; i <= LUT_D; i++) { const R = 1 - i / LUT_D; dots[i] = R < .02 ? 0 : WHITE * dpow(R, .66) }
 }
 /** How much later (in seconds of developer at the mean rate) column x got wet: the left edge went in first. */
 export const LAG = 1.1
@@ -128,25 +135,32 @@ for (let i = 0; i <= LUT_U; i++) { const u = (i / LUT_U) * U_MAX; black[i] = .86
  * linear (mid-tones stay open, the deepest shadows close up to nothing).
  */
 export const WHITE = .98
-for (let i = 0; i <= LUT_D; i++) { const R = 1 - i / LUT_D; dots[i] = R < .02 ? 0 : WHITE * dpow(R, .66) }
 /** The density (0 paper to 1 black) of a cell with exposure E developed to u. */
 export function density(u: number, E: number): number {
   if (u <= 0) return 0
+  if (!ready) tables()
   const ui = Math.min(LUT_U, Math.round((u / U_MAX) * LUT_U)), x = Math.min(LUT_X, Math.round(((u * E) / X_MAX) * LUT_X))
   const d = black[ui] * grains[x]
   return d + fogs[ui] * (1 - d)
 }
 /** The dot size of density d. */
-export const dotOf = (d: number) => dots[Math.max(0, Math.min(LUT_D, Math.round(d * LUT_D)))]
+export const dotOf = (d: number) => (ready || tables(), dots)[Math.max(0, Math.min(LUT_D, Math.round(d * LUT_D)))]
 /** Where the developer has got to: its mean work `u`, how uneven it is (`spread`, the mottle's weight), the rate it ran at. */
 export interface Dev { u: number; spread: number; rate: number }
 /** The developer's work at sheet cell (x, y). */
-export const uAt = (dev: Dev, x: number, y: number) => dev.u - dev.rate * LAG * (x / SW) + dev.spread * mottle[y * SW + x]
+export const uAt = (dev: Dev, x: number, y: number) => dev.u - dev.rate * LAG * (x / SW) + dev.spread * (ready || tables(), mottle)[y * SW + x]
 /**
  * Sheet p developed to `dev`, as dot sizes per sheet cell into `out` (`SW` × `SH`): the picture and the white border,
  * which only fog can darken.
  */
+const last = { out: null as Float32Array | null, key: '', u: NaN, spread: NaN, rate: NaN }
 export function develop(p: PrintKey, dev: Dev, out: Float32Array): void {
+  // the same sheet at the same point (a lifted print, a frame drawn twice) is already in `out`
+  const key = keyOf(p)
+  if (last.out === out && last.key === key && last.u === dev.u && last.spread === dev.spread && last.rate === dev.rate) return
+  Object.assign(last, { out, key, u: dev.u, spread: dev.spread, rate: dev.rate })
+  // nothing developed anywhere yet (a sheet going in, the induction time): plain paper
+  if (dev.u + .5 * Math.abs(dev.spread) <= 0) { out.fill(dotOf(0)); return }
   const E = exposureMap(p)
   for (let y = 0; y < SH; y++) {
     const pic = y >= B && y < B + IH

@@ -12,6 +12,8 @@
  * - The one red: only the safelight's image on the developer, a small share of the card.
  * - The viewfinder's shutter puts the frame on the roll, and the darkroom's next sheet prints it, soft if it was unsharp.
  * - Reduced motion: a still; the arrows step the stages, a tap lifts, the next tap brings a blank sheet.
+ * - The bake runs in small slices: one row of scene samples (or eleven of exposure) each, so the warm-up and the
+ *   per-frame bake never hold the main thread (the page's TBT went over 50 ms when a slice was eight rows).
  * - Frame time: layers + sample ≤ 4 ms (median, warm × load).
  * Called from verify (`darkroomChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/optics-darkroom.ts`.
  */
@@ -22,7 +24,8 @@ import type { Pointer } from '../src/engine/context'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
 import { STAGES, STILL_STAGE, blurOf, darkroomState, opticsDarkroom as card, resetDarkroom, shotAt } from '../src/widgets/boards/optics-darkroom'
-import { B, FOG_START, IH, IW, density, exposureMap, uAt, type Dev } from '../src/widgets/boards/optics-darkroom-print'
+import { B, FOG_START, IH, IW, bakeStep, density, exposureMap, uAt, type Dev } from '../src/widgets/boards/optics-darkroom-print'
+import { scenes } from '../src/widgets/boards/optics-scenes'
 import { DEV0, DONE, LIFT, NEXT, SEG, attractDev } from '../src/widgets/boards/optics-darkroom-loop'
 import { LAMP } from '../src/widgets/boards/optics-darkroom-tray'
 import { opticsViewfinder, resetOptics } from '../src/widgets/boards/optics'
@@ -196,6 +199,15 @@ export function darkroomChecks(assert: Assert) {
   // ── the attract print is done before it's lifted, and not fogged ──
   assert('darkroom: the attract print is done before the lift and lifted before it fogs', attractDev(DONE).u >= .99 && attractDev(LIFT).u < FOG_START - .1, `u ${attractDev(DONE).u.toFixed(2)} at done, ${attractDev(LIFT).u.toFixed(2)} at the lift`)
 
+  // ── bake slices ──
+  {
+    let calls = 0, most = 0, slices = 0
+    const k = scenes.length
+    scenes.push({ ...scenes[0], luma: (x, y) => { calls++; return scenes[0].luma(x, y) } })
+    for (const p of [{ scene: k, blur: 0 }, { scene: k, blur: 2.5 }]) for (let more = true; more; slices++) { calls = 0; more = bakeStep(p); most = Math.max(most, calls) }
+    scenes.pop()
+    assert('darkroom: the print bake runs one row of scene samples a slice', most <= IW * 9 && slices >= IH + 8, `${most} samples at most, ${slices} slices`)
+  }
   // ── frame time ──
   for (let i = 0; i < 20; i++) frame(i * .21)
   const r = medianLoaded(i => sampleLayersInto(draw(ctxOf(4 + i * .37)), card.grid, card.style, dot480), 15)

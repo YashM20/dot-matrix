@@ -118,18 +118,23 @@ function arm(x: number, y: number, ax: number, ay: number): number {
 // ── the tray, once ────────────────────────────────────────────────────────────
 /** Each cell's part of the tray: 0 none (off the tray, the label's and the footer's rows), 1 rim or wall, 2 meniscus, 3 floor. */
 const part = new Uint8Array(L * L), wallVal = new Float32Array(L * L), wallTone = new Int8Array(L * L)
-for (let r = 0; r < L; r++) for (let c = 0; c < L; c++) {
-  const x = cell(c), y = cell(r), i = r * L + c, dRim = sd(x, y, RIM), dFloor = sd(x, y, FLOOR)
-  if (dRim > 0 || y < 9 || y > 132) continue
-  if (dRim > -1.6) {
-    // the rim's top edge: lit along the far side
-    part[i] = 1; wallVal[i] = y < RIM.cy ? .8 : .58; wallTone[i] = IDLE
-  } else if (dFloor > 0) {
-    // the walls slope down to the floor: the far and left walls face the light, the near and right ones don't
-    const nx = Math.max(0, Math.abs(x - FLOOR.cx) - FLOOR.hw) * Math.sign(x - FLOOR.cx), ny = Math.max(0, Math.abs(y - FLOOR.cy) - FLOOR.hh) * Math.sign(y - FLOOR.cy)
-    const n = Math.sqrt(nx * nx + ny * ny) || 1, lit = -(nx * .45 + ny * .89) / n, deep = clamp(dFloor / WALL)
-    part[i] = 1; wallVal[i] = (.36 + .3 * Math.abs(lit)) * (.55 + .45 * deep); wallTone[i] = lit > 0 ? MID : FAINT
-  } else part[i] = dFloor > -1.6 ? 2 : 3
+let built = false
+/** Filled on the first paint, so the main thread doesn't pay for it while the worker draws the card. */
+function build(): void {
+  built = true
+  for (let r = 0; r < L; r++) for (let c = 0; c < L; c++) {
+    const x = cell(c), y = cell(r), i = r * L + c, dRim = sd(x, y, RIM), dFloor = sd(x, y, FLOOR)
+    if (dRim > 0 || y < 9 || y > 132) continue
+    if (dRim > -1.6) {
+      // the rim's top edge: lit along the far side
+      part[i] = 1; wallVal[i] = y < RIM.cy ? .8 : .58; wallTone[i] = IDLE
+    } else if (dFloor > 0) {
+      // the walls slope down to the floor: the far and left walls face the light, the near and right ones don't
+      const nx = Math.max(0, Math.abs(x - FLOOR.cx) - FLOOR.hw) * Math.sign(x - FLOOR.cx), ny = Math.max(0, Math.abs(y - FLOOR.cy) - FLOOR.hh) * Math.sign(y - FLOOR.cy)
+      const n = Math.sqrt(nx * nx + ny * ny) || 1, lit = -(nx * .45 + ny * .89) / n, deep = clamp(dFloor / WALL)
+      part[i] = 1; wallVal[i] = (.36 + .3 * Math.abs(lit)) * (.55 + .45 * deep); wallTone[i] = lit > 0 ? MID : FAINT
+    } else part[i] = dFloor > -1.6 ? 2 : 3
+  }
 }
 /** Where the lamp's image (and its glow) can land: tilted points outside this box are far from it. */
 const LX0 = LAMP.x - LAMP.hw - GLOW, LX1 = LAMP.x + LAMP.hw + GLOW, LY0 = LAMP.y - LAMP.hh - GLOW, LY1 = LAMP.y + LAMP.hh + GLOW
@@ -137,6 +142,7 @@ const LAMP_BOX = { cx: LAMP.x, cy: LAMP.y, hw: LAMP.hw, hh: LAMP.hh, r: LAMP.r }
 
 /** Paint view v into `val` (dot sizes) and `ton` (tone indices), L × L lattice dots. */
 export function paintTray(v: View, val: Float32Array, ton: Int8Array): void {
+  if (!built) build()
   surface(v.waves)
   const p = v.pose, inTray = p.lift < .15, buf = v.sheet
   turn(p)
