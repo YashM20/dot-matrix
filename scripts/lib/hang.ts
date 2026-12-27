@@ -4,6 +4,7 @@
  *  - whether the page answers a plain evaluate (its main thread runs tasks) and draws a frame (rAF fires) within 5 s;
  *  - each renderer's CPU time over 2 s, from the browser target: a renderer that burns a core is busy in script or
  *    layout, one that burns nothing is blocked on a wait (the GPU process, a lock) or simply idle;
+ *  - the end of Chrome's stderr, where a GPU process or renderer that crashed or hung says so;
  *  - with `DOT_HANG_STACKS=1`, the page's JS stack. A stuck main thread takes no new command but an interrupting one,
  *    and `Debugger.pause` is one, so `launch` enables the debugger up front then. It is off by default: it costs time
  *    on every page, so turn it on to hunt a hang (a probe's `env` in scripts/ci/probe-list.ts).
@@ -54,7 +55,7 @@ async function jsStack(cdp: Cdp, paused: () => Paused | null, clear: () => void)
 }
 
 /** The diagnosis to run when an evaluate timed out; `onPaused` registers a `Debugger.paused` listener. */
-export function hangDiagnosis(cdp: Cdp, js: Js, port: string, onPaused: (fn: (p: Paused) => void) => void) {
+export function hangDiagnosis(cdp: Cdp, js: Js, port: string, stderr: () => string, onPaused: (fn: (p: Paused) => void) => void) {
   let last: Paused | null = null, done = false
   onPaused(p => { last = p })
   return async (what: string) => {
@@ -68,6 +69,8 @@ export function hangDiagnosis(cdp: Cdp, js: Js, port: string, onPaused: (fn: (p:
     const lines = [`the page ${alive} and ${frames}`]
     lines.push(await rendererCpu(port).catch(e => `renderer CPU: ${(e as Error).message}`))
     if (hangStacks) lines.push(...await jsStack(cdp, () => last, () => { last = null }))
+    const err = stderr().trim().split('\n').filter(Boolean).slice(-12)
+    lines.push(err.length ? `Chrome's stderr ends:\n      ${err.join('\n      ')}` : 'Chrome wrote nothing to stderr')
     console.log(`  hang: ${what}\n    ${lines.join('\n    ')}`)
   }
 }

@@ -144,7 +144,7 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
   const chrome = findChrome()
   if (!chrome) throw new Error('no Chrome found (set $CHROME)')
   // a cold Chrome on a shared CI runner can take well over 10 s to open its DevTools port: startChrome waits and retries
-  const { proc, port, profile } = await startChrome(chrome, ['--no-first-run', '--no-default-browser-check', ...(opts.scrollbars ? [] : ['--hide-scrollbars']), ...(opts.mouse ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []), `--window-size=${width},${height}`, ...(process.env.CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), 'about:blank'])
+  const { proc, port, profile, stderr } = await startChrome(chrome, ['--no-first-run', '--no-default-browser-check', ...(opts.scrollbars ? [] : ['--hide-scrollbars']), ...(opts.mouse ? ['--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4'] : []), `--window-size=${width},${height}`, ...(process.env.CHROME_FLAGS?.split(' ').filter(Boolean) ?? []), 'about:blank'])
   const ws = new WebSocket(await pageSocket(port))
   let openTimer: ReturnType<typeof setTimeout> | undefined
   const endOpen = beginWait('CDP WebSocket open')
@@ -187,7 +187,7 @@ export async function launch(width: number, height: number, opts: LaunchOptions 
     ws.send(JSON.stringify({ id, method, params }))
   })
   // a timed-out evaluate says why the page hung (./hang.ts); `js` is defined just below
-  const diagnose = hangDiagnosis(cdp, (e, ms) => js(e, ms), port, fn => on('Debugger.paused', fn))
+  const diagnose = hangDiagnosis(cdp, (e, ms) => js(e, ms), port, stderr, fn => on('Debugger.paused', fn))
   const js = async <T = unknown>(expression: string, timeoutMs = CDP_TIMEOUT_MS): Promise<T> => {
     const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs)
       .catch(async (e: Error) => { if (/timed out/.test(e.message)) await diagnose(`js(${brief(expression)}) timed out after ${timeoutMs} ms`); throw e })
