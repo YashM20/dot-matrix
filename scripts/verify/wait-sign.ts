@@ -3,15 +3,18 @@
  * IntersectionObserver and elements with attributes): a card that waits on screen gets `data-wait` with the full
  * delay still to go (the CSS default); its first dots set `data-drawn` and take `data-wait` away; a card that drew before it came on
  * screen never gets `data-wait`; a frame with no dots changes nothing; a slot's ghost hands its wait on to the card
- * that replaces it, and a slot that left the screen starts over. The CSS keeps the same delay as the module, its
- * sign exists only while a card waits (no box or layer on any other card), and it animates opacity alone. On its own: `npx tsx scripts/verify/wait-sign.ts`.
+ * that replaces it, and a slot that left the screen starts over. A card whose observer callback is held back (a card page
+ * warming up ahead of other work) still gets `data-wait` from its first frame's look, and a later sighting keeps its clock;
+ * a ghost never reads layout. The CSS keeps the same delay as the module, its
+ * sign exists only while a card waits (no box or layer on any other card), and it animates opacity alone. On its own: `pnpm exec tsx scripts/verify/wait-sign.ts`.
  * The browser side (the sign shows on a late card, never on a quick one) is scripts/site/first-dots.ts --sign.
  */
 import { readFileSync } from 'node:fs'
 import { checker, type Assert } from '../lib/check'
 
-interface FakeEl { attrs: Map<string, string>; props: Map<string, string>; parent: FakeEl | null }
-const el = (parent: FakeEl | null = null, attrs: Record<string, string> = {}): FakeEl => ({ attrs: new Map(Object.entries(attrs)), props: new Map(), parent })
+interface FakeEl { attrs: Map<string, string>; props: Map<string, string>; parent: FakeEl | null; top: number | null }
+/** `top`: where it sits in an 800 px tall window (null: not laid out); every box is 200 px tall. */
+const el = (parent: FakeEl | null = null, attrs: Record<string, string> = {}, top: number | null = null): FakeEl => ({ attrs: new Map(Object.entries(attrs)), props: new Map(), parent, top })
 const doms = new WeakMap<FakeEl, Element>()
 /** The element for `e`, the same object every time (as the DOM's own `closest` gives). */
 function domOf(e: FakeEl): Element {
@@ -22,6 +25,8 @@ function domOf(e: FakeEl): Element {
     setAttribute: (n: string, v: string) => { e.attrs.set(n, v) },
     removeAttribute: (n: string) => { e.attrs.delete(n) },
     closest: (sel: string) => { const n = /^\[([\w-]+)\]$/.exec(sel)![1]; for (let x: FakeEl | null = e; x; x = x.parent) if (x.attrs.has(n)) return domOf(x); return null },
+    isConnected: true,
+    getBoundingClientRect: () => (e.top === null ? { top: 0, bottom: 0, left: 0, right: 0, height: 0 } : { top: e.top, bottom: e.top + 200, left: 0, right: 300, height: 200 }),
     style: { setProperty: (k: string, v: string) => { e.props.set(k, v) }, removeProperty: (k: string) => { e.props.delete(k) } },
     __fake: e,
   } as unknown as Element
@@ -35,11 +40,14 @@ export async function waitSignChecks(assert: Assert) {
   const watched = new Set<FakeEl>()
   let callback: ((es: IntersectionObserverEntry[]) => void) | null = null
   const g = globalThis as Record<string, unknown>
-  const saved = { io: g.IntersectionObserver, perf: g.performance }
+  const saved = { io: g.IntersectionObserver, perf: g.performance, raf: g.requestAnimationFrame, h: g.innerHeight, w: g.innerWidth }
+  let frames: FrameRequestCallback[] = []
+  const frame = () => { const fs = frames; frames = []; for (const f of fs) f(now) }
+  Object.assign(g, { requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f), innerHeight: 800, innerWidth: 1280 })
   g.IntersectionObserver = class { constructor(cb: typeof callback) { callback = cb } observe(x: Element) { watched.add(fakeOf(x)) } unobserve(x: Element) { watched.delete(fakeOf(x)) } }
   Object.defineProperty(globalThis, 'performance', { value: { now: () => now }, configurable: true })
   try {
-    const { watchWait, markDrawn, SIGN_MS } = await import('../../src/components/waitSign')
+    const { watchWait, watchGhost, markDrawn, SIGN_MS } = await import('../../src/components/waitSign')
     const enter = (e: FakeEl, on = true) => callback?.([{ target: domOf(e), isIntersecting: on, time: now } as unknown as IntersectionObserverEntry])
     /** The delay the CSS will use: the custom property if set, else its default, SIGN_MS. */
     const waitIn = (e: FakeEl) => (e.props.has('--wait-in') ? parseInt(e.props.get('--wait-in')!) : SIGN_MS)
@@ -92,8 +100,29 @@ export async function waitSignChecks(assert: Assert) {
     watchWait(domOf(b2) as HTMLElement)
     now = 15000; enter(b2)
     assert('a ghost gone seconds ago hands nothing on', waitIn(b2) === SIGN_MS)
+    frame()
+
+    // a card page warming up ahead of other work: the observer's callback comes only as the card draws
+    const starved = el(null, { 'data-sign': '' }, 100), below = el(null, { 'data-sign': '' }, 900), unlaid = el(null, { 'data-sign': '' })
+    for (const x of [starved, below, unlaid]) watchWait(domOf(x) as HTMLElement)
+    now = 20000; frame()
+    assert('a card on screen at mount waits from its first frame, observer or not', starved.attrs.has('data-wait') && waitIn(starved) === SIGN_MS)
+    assert('a card below the window does not', !below.attrs.has('data-wait'))
+    assert('nor one with no box yet', !unlaid.attrs.has('data-wait'))
+    now = 20250; enter(starved)
+    assert('the late sighting keeps its clock (no delay restarted, no restyle)', !starved.props.has('--wait-in'))
+    now = 20300; enter(below)
+    assert('the observer still starts a card that scrolls in later', below.attrs.has('data-wait'))
+
+    // a ghost leaves it to the observer: no layout reads in ALL's skipped slots
+    const ghost3 = el(el(null, { 'data-slot': 'c' }), { 'data-sign': '' }, 100)
+    watchGhost(domOf(ghost3) as HTMLElement)
+    frame()
+    assert('a ghost on screen waits for the observer', !ghost3.attrs.has('data-wait'))
+    enter(ghost3)
+    assert('and gets data-wait from it', ghost3.attrs.has('data-wait'))
   } finally {
-    g.IntersectionObserver = saved.io
+    Object.assign(g, { IntersectionObserver: saved.io, requestAnimationFrame: saved.raf, innerHeight: saved.h, innerWidth: saved.w })
     Object.defineProperty(globalThis, 'performance', { value: saved.perf, configurable: true })
   }
 
@@ -105,7 +134,7 @@ export async function waitSignChecks(assert: Assert) {
   assert('an SVG frame with dots takes it away too', /if \(visible\) markDrawn\(svgRef\.current\)/.test(canvas))
 
   // the CSS: the same delay, keyed on the module's attributes, opacity only
-  const css = readFileSync('src/components/waitSign.css', 'utf8'), { SIGN_MS } = await import('../../src/components/waitSign')
+  const css = readFileSync('src/components/waitSign.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), { SIGN_MS } = await import('../../src/components/waitSign')
   const delays = [...css.matchAll(/var\(--wait-in, (\d+)ms\)/g)].map(m => +m[1])
   assert('the CSS delay matches SIGN_MS', delays.length >= 1 && delays.every(d => d === SIGN_MS), `${delays.join(', ')} vs ${SIGN_MS}`)
   const animated = [...css.matchAll(/@keyframes [\w-]+ \{([^@]*?)\n\}/g)].map(m => m[1])

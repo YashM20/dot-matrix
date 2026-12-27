@@ -10,13 +10,13 @@ import { LoadBoundary, LoadFailed } from '../LoadBoundary'
 import { boardLabel, loadBoard, prefetchBoard } from '../../widgets/manifest'
 import { intent } from '../../site/prefetch'
 import type { Row } from './data'
-import { watchWait } from '../waitSign'
+import { watchGhost } from '../waitSign'
 
 const ENTER = { delay: 0, mask: 'bayer' } as const
 const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey
 
 /** The empty slot shows the loading sign once it has waited on screen a moment (../waitSign.ts, #919). */
-const Ghost = () => <div className="dot-card browse-ghost" aria-hidden="true" data-sign="" ref={watchWait} />
+const Ghost = () => <div className="dot-card browse-ghost" aria-hidden="true" data-sign="" ref={watchGhost} />
 /** A slot whose board chunk failed (after the loader's retries): the card's square with the error state. */
 const Failed = () => <LoadFailed what="This card" className="dot-card browse-ghost" />
 

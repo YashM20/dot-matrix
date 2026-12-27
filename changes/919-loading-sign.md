@@ -1,2 +1,2 @@
-visitor: A card that takes a moment to draw now shows a faint breathing dot grid until its first dots appear, so a slow phone no longer shows an empty box.
-engineering: waitSign.ts marks a card's drawing area data-wait once it is on screen and data-drawn at its first dots, and waitSign.css shows a sign after 300 ms; the first-dots probe times every card's blank time at 4x and 6x CPU (A/B against main on one runner) and checks the sign (#919).
+visitor: A card that takes a moment to draw now shows a faint pulsing dot grid until its first dots appear, so a slow phone no longer shows an empty box.
+engineering: waitSign.ts marks a card's drawing area data-wait once it is on screen (in its first frame too, since a card page's warm-up can hold the observer back) and data-drawn at its first dots, and waitSign.css shows a sign after 300 ms; the first-dots probe times every card's blank time at 4x and 6x CPU (A/B against main on one runner) and checks the sign (#919).
