@@ -176,6 +176,7 @@ export const catalog: readonly CatalogRow[] = [
   ['scope-wave', 'zs5xm2nz', 'scope'],
   ['scope-spectrum', 'j54q2bep', 'scope'],
   ['scope-mic', 'v8eec8fj', 'scope'],
+  ['scope-chamber', 's7hf8z28', 'scope'],
   ['heal-mirror', 'nf2s1tpn', 'heal'],
   ['heal-xray', '18v65pvv', 'heal'],
   ['algo-stipple', 'k18n7zs1', 'algorithms'],
