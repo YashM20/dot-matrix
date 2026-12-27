@@ -142,9 +142,9 @@ export function stateWord(pose: Pose, on: boolean): string {
   return pose.field > .04 ? 'SWELL' : 'FLAT'
 }
 
-/** Scratch for live frames, and one for pure draws (so a describe() between two frames never overwrites a frame's layers). */
+/** Scratch for live frames. A pure draw gets buffers of its own: the card page samples one in slices while the card draws on. */
 interface Scratch { h: Float32Array | null; out: ReturnType<typeof shadeScratch> | null }
-const scratch: { live: Scratch; pure: Scratch } = { live: { h: null, out: null }, pure: { h: null, out: null } }
+const live: Scratch = { h: null, out: null }
 /** The last drawn pose, for the checks. */
 let drawn: { pose: Pose; on: boolean } = { pose: STILL, on: true }
 
@@ -153,7 +153,7 @@ export function ferroLayers(ctx: WidgetContext): Layer[] {
   if (!pure && !IN_WORKER) input(ctx, still)
   const { pose, on } = poseAt(still ? 0 : ctx.t, still)
   drawn = { pose, on }
-  const sc = pure ? scratch.pure : scratch.live
+  const sc: Scratch = pure ? { h: null, out: null } : live
   const { h } = heightField(pose, sc.h ?? undefined)
   sc.h = h
   sc.out ??= shadeScratch()
