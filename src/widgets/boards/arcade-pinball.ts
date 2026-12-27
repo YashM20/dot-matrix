@@ -23,6 +23,7 @@ import type { Layer } from '../../engine/types'
 import { pinBot } from '../../game/pinball/bot'
 import { DT, LEFT, PLUNGE, RIGHT, newPin, say, step, type Pin } from '../../game/pinball/sim'
 import { TILE, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { WARM_SLACK, warmSlices, type WarmRunner } from '../slices'
 import { bestOf } from './arcade-kit'
 import { pinLayers } from './arcade-pinball-draw'
 import { PIN_ID, dimmed, pinDmd, pinFocus, saveBestPin, type PinMode } from './arcade-pinball-hud'
@@ -41,18 +42,39 @@ const DEMO_LAG = .1
 let demo: Pin = newPin(ATTRACT_SEED)
 /** The demo game every second, kept as it passes, so a rewind (the loop wrapping) restarts from the nearest one. */
 const KEY_EVERY = 60, keyframes: Pin[] = []
+/** The demo's frame at loop time t. */
+const frameAt = (t: number) => Math.floor((((t % LOOP) + LOOP) % LOOP) / DT + 1e-6)
+/** One autopilot step, keeping a keyframe each second. */
+function stepDemo() {
+  step(demo, pinBot(demo))
+  if (demo.frame % KEY_EVERY === 0 && !keyframes[demo.frame / KEY_EVERY]) keyframes[demo.frame / KEY_EVERY] = structuredClone(demo)
+}
 export function attractAt(t: number): Pin {
-  const target = Math.floor((((t % LOOP) + LOOP) % LOOP) / DT + 1e-6)
+  const target = frameAt(t)
   if (demo.frame > target) {
     let k = Math.floor(target / KEY_EVERY)
     while (k > 0 && !keyframes[k]) k--
     demo = keyframes[k] ? structuredClone(keyframes[k]) : newPin(ATTRACT_SEED)
   }
-  while (demo.frame < target) {
-    step(demo, pinBot(demo))
-    if (demo.frame % KEY_EVERY === 0 && !keyframes[demo.frame / KEY_EVERY]) keyframes[demo.frame / KEY_EVERY] = structuredClone(demo)
-  }
+  while (demo.frame < target) stepDemo()
   return demo
+}
+/**
+ * The warm-up before the first draw (`prepare`, #794): the demo stepped to the frame that draw shows (the clock's,
+ * chased while it moves; the still's under reduced motion) a few steps a slice. They are the steps `attractAt` takes,
+ * so the frame is the same. Warm already: a game on, or a demo at that frame, a step or two short of it, or past it
+ * (the loop wrapped, which `attractAt` rewinds to a keyframe).
+ */
+export function preparePin(_data: Record<string, number>, reduced: boolean, at?: () => number): WarmRunner | undefined {
+  const goal = () => frameAt(reduced ? STILL_T : at?.() ?? 0)
+  const g = goal()
+  if (S.mode !== 'attract' || demo.frame > g || demo.frame >= g - (at ? WARM_SLACK : 0)) return undefined
+  return warmSlices(() => {
+    const n = goal()
+    if (demo.frame >= n) return false
+    stepDemo()
+    return demo.frame < goal()
+  })
 }
 
 // ── the live game ──────────────────────────────────────────────────────────────────────────────────────
@@ -168,6 +190,7 @@ export const pinballCard: WidgetPreset = {
   id: 'arc-pinball', name: 'Pinball', label: '', group: 'composite', chrome: 'dots', numbered: true, grid: TILE, style: tileStyle,
   animated: true, fps: 60, controls, keys: KEYS, defaults: { fl: 0, fr: 0, plunge: 0 },
   layers: frame,
+  prepare: preparePin,
   playing: pinPlaying,
   localState: pinLocal,
 }

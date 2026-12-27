@@ -1,5 +1,5 @@
 /**
- * Sweep round 7 (#794), the two pages it left with a known cause:
+ * Sweep round 7 (#794), the pages it left with a known cause:
  * - SCENES' Lathe marched its whole scene for its first draw. Its warm-up (`prepare`) now marches the part the sun
  *   doesn't touch in slices (`warmScene`: the rays, then a row of the G-buffer a slice), so the first draw only lights
  *   the frame. The warmed card draws the dots a cold one draws, the warmed render gives a cold render's frame bit for bit
@@ -8,6 +8,8 @@
  *   the card: it draws the attract loop there while nobody has touched it, the same frames the main thread draws, and
  *   the card stays here (`localState`) once the visitor moves the boat or steps the pattern. A boat taken after the
  *   worker drew for a while starts from where the lap has it now.
+ * - ARCADE's Pinball stepped its attract game from the loop's start to the clock in its first draw. Its warm-up steps
+ *   it there in slices, chasing the clock; the first draw then draws what a cold draw does.
  *
  * On its own: `node_modules/.bin/tsx scripts/verify/sweep-r7.ts`.
  */
@@ -124,9 +126,31 @@ async function sectorChecks(assert: Assert) {
   assert("sweep r7: Sector Light goes to the worker while idle and stays here once the visitor has the boat or the pattern", !wrong.length, wrong.join('; ') || 'idle, boat, pattern, late take')
 }
 
+async function pinballChecks(assert: Assert) {
+  const fresh = () => import(`../../src/widgets/boards/arcade-pinball.ts?fresh=sweep-r7-${Math.random()}`) as Promise<typeof import('../../src/widgets/boards/arcade-pinball')>
+  const { withChrome } = await import('../../src/widgets/chrome')
+  const warm = await fresh(), cold = await fresh()
+  let clock = 3.2, slices = 0
+  // the clock moves on while the card warms up: the warm-up chases it
+  const run = warm.preparePin({}, false, () => clock) as unknown as { step: () => boolean } | undefined
+  while (run?.step && slices < 2000) { slices++; clock += .004; if (!run.step()) break }
+  const again = warm.preparePin({}, false, () => clock)
+  const dots = (p: WidgetPreset, t: number) => dotKey(p, withChrome(p)({ t, data: { ...p.defaults }, pure: true }))
+  const a = dots(warm.pinballCard, clock), b = dots(cold.pinballCard, clock)
+  // reduced motion warms to the still's frame
+  const still = await fresh(), stillRun = still.preparePin({}, true) as unknown as { step: () => boolean } | undefined
+  let s = 0
+  while (stillRun?.step && s < 2000) { s++; if (!stillRun.step()) break }
+  const sa = dotKey(still.pinballCard, withChrome(still.pinballCard)({ t: 1, data: { ...still.pinballCard.defaults }, reducedMotion: true, pure: true }))
+  const sb = dotKey(cold.pinballCard, withChrome(cold.pinballCard)({ t: 1, data: { ...cold.pinballCard.defaults }, reducedMotion: true, pure: true }))
+  assert("sweep r7: ARCADE's Pinball steps its attract game to the clock in slices, and its first draw is a cold draw's dots",
+    slices >= 2 && again === undefined && a === b && s >= 2 && sa === sb, `${slices} slices to t ${clock.toFixed(2)}, warm after ${again === undefined}, same ${a === b}; still ${s} slices, same ${sa === sb}`)
+}
+
 export async function sweepR7Checks(assert: Assert) {
   await latheChecks(assert)
   await sectorChecks(assert)
+  await pinballChecks(assert)
 }
 
 if (process.argv.includes('--child')) {
