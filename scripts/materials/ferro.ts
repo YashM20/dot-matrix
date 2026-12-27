@@ -190,12 +190,14 @@ function inputChecks(assert: Assert) {
 }
 
 const FILE = fileURLToPath(import.meta.url)
+/** Not `--worker`: verify forks its own workers with that flag, and they load this file too. */
+const CHILD_FLAG = '--ferro-worker-child'
 /** The loop as the worker's copy draws it: a child process with `WorkerGlobalScope` set, so the card reads no input. */
 function workerKeys(): Promise<string[]> {
   return new Promise((resolve, reject) => {
     // the flag goes in before any module loads (the card reads it at import)
     const flag = 'data:text/javascript,globalThis.WorkerGlobalScope=function WorkerGlobalScope(){}'
-    const proc = spawn(process.execPath, ['--import', flag, '--import', 'tsx', FILE, '--worker'], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const proc = spawn(process.execPath, ['--import', flag, '--import', 'tsx', FILE, CHILD_FLAG], { stdio: ['ignore', 'pipe', 'inherit'] })
     let text = ''
     proc.stdout.on('data', (b: Buffer) => { text += b.toString() })
     proc.on('error', reject)
@@ -231,7 +233,7 @@ export async function ferroChecks(assert: Assert, opts: MaterialsOptions = {}): 
   assert('ferro: frame ≤ 4 ms (layers + sample, median, warm, × load), idle and with a dragged magnet', rest.ms <= 4 * rest.load && held.ms <= 4 * held.load, `${fmtLoaded(rest)} idle, ${fmtLoaded(held)} held`)
 }
 
-if (process.argv.includes('--worker')) {
+if (process.argv.includes(CHILD_FLAG) && process.argv[1] === FILE) {
   // the worker's frames carry no pointers; pass one anyway: its copy must not read it
   if (typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope === 'undefined') throw new Error('ferro worker child: no WorkerGlobalScope')
   console.log(JSON.stringify(WORKER_TS.map(t => key(t, { pointers: [finger(40, 40, true)], pressed: 'on', data: { on: 1 } }))))
