@@ -19,7 +19,7 @@ import { deerflowMosaic } from '../../src/engine/theme/tokens'
 import type { DotInstance, ThemeTokens } from '../../src/engine/types'
 import { withChrome, type WidgetPreset } from '../../src/widgets/types'
 import { H, INKS, KOI, W, WATER } from '../../src/widgets/boards/pond/maple-art'
-import { getMapleAt, getRef } from '../../src/widgets/boards/pond/maple-scene'
+import { getMapleAt, getRef, poseOf } from '../../src/widgets/boards/pond/maple-scene'
 import { ORIGIN, greyOf, pondMaple, pondMapleMono } from '../../src/widgets/boards/pond/maple'
 import { freezeWallClock } from '../lib/freeze'
 import { pitchOf, theme, visible } from '../lib/stats'
@@ -96,6 +96,15 @@ export function pondMapleChecks(assert: Assert) {
     for (let i = 0; i < W * H; i++) if (later[i]?.color !== INKS[REF[i]]) { moved++; if (!wet[i]) dry++ }
     assert(`pond-maple t ${t}: the koi have moved (${moved} pixels) and nothing off the water changed`, moved > 50 && dry === 0, `${dry} pixels off the water`)
   }
+  // the big koi stays whole over the rocks' reflections (the water once ended on a slanted line below them, which cut it)
+  const cut: string[] = []
+  for (let t = 4; t <= 20; t++) {
+    const [ox, oy] = poseOf(0, t)
+    let gone = 0
+    for (const [y, a, b] of KOI[0].cells) for (let x = a; x <= b; x++) if (!wet[(y + oy) * W + x + ox]) gone++
+    if (gone) cut.push(`t ${t}: ${gone}`)
+  }
+  assert('pond-maple: the big koi is not cut before it reaches the rocks (4 to 20 s)', !cut.length, cut.length ? `pixels missing at ${cut.join(', ')}` : '17 poses')
   // reduced motion holds the reference
   for (const p of [pondMaple, pondMapleMono]) {
     const still = frame(p, 33, { reducedMotion: true }), rest = frame(p, 0)
