@@ -1,0 +1,2 @@
+visitor: With reduced motion on, a quick key press on the LIFT page now always calls the car, and the card no longer shows its old still after the press.
+engineering: A card with state of its own (`playing`, `localState`) gets no still back by its frame key: `useDotField` keys its stills by a generation that moves with each new input and on the way back from live frames, so a held key that goes down and up before its frame is drawn no longer brings back the still from before the press (the lift probe flake, #892).

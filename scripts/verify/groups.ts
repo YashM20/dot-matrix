@@ -393,6 +393,8 @@ export const groups: Group[] = [
   { name: 'chunking', run: async a => (await import('./chunking')).chunkingChecks(a) },
   // a card's OPEN on a board opens its page from App's first-load code, never queued until the command layer loads (#794)
   { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
+  // a card with state of its own gets no still back by its key: LIFT's digit key going down and up (#892)
+  { name: 'stateful-still', run: async a => (await import('./stateful-still')).statefulStillChecks(a) },
   // a card page's first frame from its HTML (`builtframe`, off): the frame the page would sample at t = 0, bit for bit,
   // only for cards whose first frame is the same every time, drawn only for its card, grid, style, data and text (#794)
   { name: 'built-frame', ms: 10000, run: async a => (await import('./built-frame')).builtFrameChecks(a) },
