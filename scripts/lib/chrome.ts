@@ -25,7 +25,11 @@ const LINUX_CI_FLAGS = [
   '--password-store=basic', '--use-mock-keychain',
 ]
 
-export interface Chrome { proc: ChildProcess; port: string; profile: string }
+export interface Chrome {
+  proc: ChildProcess; port: string; profile: string
+  /** The end of Chrome's stderr so far (GPU process and renderer crashes land there), for a hang's diagnosis. */
+  stderr: () => string
+}
 export interface StartChromeOptions { /** Allow arming `$DOT_PROBE_DEADLINE_S` if set (default true; pass false from runners like probes.ts). */ deadline?: boolean }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -97,15 +101,16 @@ async function attempt(chrome: string, args: string[], prefix: string, limitMs: 
   const handle = { proc, profile }
   liveChromes.add(handle)
   let tail = '', exited: string | null = null
-  // keep reading stderr for Chrome's whole life (a full pipe would block it); keep only the end
-  proc.stderr!.on('data', (b: Buffer) => { tail = (tail + b.toString()).slice(-TAIL) })
+  // keep reading stderr for Chrome's whole life (a full pipe would block it); keep only the end, without the D-Bus
+  // errors a runner (no session bus) logs all along, which pushed every other line out of a failed start's message
+  proc.stderr!.on('data', (b: Buffer) => { tail = (tail + b.toString().replace(/^.*dbus\/bus\.cc.*(\n|$)/gm, '')).slice(-TAIL) })
   proc.on('exit', (code, signal) => { exited ??= `exit ${code ?? signal}`; liveChromes.delete(handle) })
   proc.on('error', e => { exited ??= e.message; liveChromes.delete(handle) })
   const t0 = performance.now()
   while (performance.now() - t0 < limitMs && !exited) {
     try {
       const port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim()
-      if (port) return { proc, port, profile }
+      if (port) return { proc, port, profile, stderr: () => tail }
     } catch { /* not written yet */ }
     await sleep(50)
   }
