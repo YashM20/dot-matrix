@@ -131,8 +131,10 @@ export function shadeFerro(h: Float32Array, s: Studio, out: Shaded): Shaded {
       const c = h[o], xp = h[o + 1] || c, xm = h[o - 1] || c, yp = h[o + BOX_W] || c, ym = h[o - BOX_W] || c
       const ddx = (xp - xm) / 2, ddy = (yp - ym) / 2, nl = 1 / Math.sqrt(ddx * ddx + ddy * ddy + 1)
       const v = reflect(-ddx * nl, -ddy * nl, nl, g, G.ax[o], G.ay[o], G.az[o])
-      // the body: a dim, even texture of small dots, so the black liquid reads as a surface against the card
-      V[i] = v > 1 ? 1 : v < .16 ? .16 : v; T[i] = ditherBand(v, BOX[0] + bx, y)
+      // three times the dish's dither, on the size and the tone alike: a lamp fades over the calm pool with no contour lines
+      const d = v + 3 * BAYER[(y & 3) * 4 + ((BOX[0] + bx) & 3)]
+      // the body: a dim, even stipple on alternate cells, so the black liquid reads as a surface (and half its dots to draw)
+      V[i] = d > 1 ? 1 : v > .18 && d > .16 ? d : (BOX[0] + bx + y) & 1 ? 0 : .16; T[i] = bandOf(d)
     }
   }
   return out

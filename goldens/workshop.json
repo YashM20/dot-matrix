@@ -52,13 +52,13 @@
   "mat-ferro": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "21b281cb",
-    "dots": 11901
+    "hash": "3f8c10b5",
+    "dots": 10195
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "39f45b1f",
-    "dots": 11901
+    "hash": "90df9270",
+    "dots": 10282
    }
   }
  }
