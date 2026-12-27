@@ -50,8 +50,9 @@ const STEP_MS = 6000
 const QUICK_MS = 200
 /** The sign pulses from nothing up to 0.55 and back: at this much it is plainly showing. */
 const SHOWN = .2
-/** The sign's CSS delay and one rise of its pulse (src/components/waitSign.css), to picture it near full strength (ms). */
-const SIGN_DELAY = 300, PULSE_MS = 900
+/** A card sign's CSS delay once `data-wait` is set and one rise of its pulse (src/components/waitSign.css), to picture
+ * it near full strength (ms). */
+const SIGN_DELAY = 100, PULSE_MS = 900
 const W = 1280, H = 800
 const OUT = '.snapshots/first-dots'
 mkdirSync(OUT, { recursive: true })

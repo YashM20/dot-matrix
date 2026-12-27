@@ -1,7 +1,8 @@
 /* The loading sign (#919): a card whose first dots are late shows a faint unlit dot grid that pulses softly.
-   ./waitSign.ts writes data-wait once the card is on screen and data-drawn at its first dots. The wait is the
-   animation's own delay (--wait-in, 300 ms unless a ghost handed some of it on), so a card that draws sooner never
-   shows the sign, and nothing exists before a card waits or after it drew: no box, no layer. One opacity animation on
+   ./waitSign.ts writes data-wait once the card has been on screen 200 ms and data-drawn at its first dots. The rest
+   of the wait is the animation's own delay (--wait-in, 100 ms unless a frame came late or a ghost handed some of it
+   on), so a card that draws sooner never shows the sign, and nothing exists before a card waits or after it drew: no
+   box, no layer. A page whose chunk is loading has no module to count for it: its sign waits the whole 300 ms here. One opacity animation on
    one pseudo element, no mask, so it runs on the compositor and keeps moving on a busy main thread. Reduced motion
    (a11y.css: no duration, one iteration) holds its last frame: the grid comes after the same wait and stays still.
    Muted ink only, never the accent. */
@@ -16,12 +17,13 @@
   pointer-events: none;
   background: radial-gradient(circle, var(--dot-mid) 1.3px, transparent 1.8px) center / 10px 10px;
   opacity: 0;
-  animation: wait-pulse .9s ease-in-out var(--wait-in, 300ms) infinite alternate forwards
+  animation: wait-pulse .9s ease-in-out 300ms infinite alternate forwards
 }
 
 [data-sign][data-wait]:not([data-drawn])::before {
   position: absolute;
-  inset: 0
+  inset: 0;
+  animation-delay: var(--wait-in, 100ms)
 }
 
 /* a view whose chunk is still loading (an empty board, ALL, a card page): a block of the same grid, fading out at its
