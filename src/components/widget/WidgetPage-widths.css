@@ -1,5 +1,5 @@
-/* The card page by width (WidgetPage.css, part 3 of 4): the narrowest phones, the explore dock below and above
-   desktop width, and the phone layout with its pinned top pills. */
+/* The card page by width (WidgetPage.css, part 3 of 4): the narrowest phones, and the phone layout with its pinned
+   card row. The tool dock sits in the site's top bar, as on a board (src/site/app/hero.css). */
 
 /* the narrowest phones: REMIX keeps its icon only, so the toolbar stays one row */
 @media (max-width: 360px) {
@@ -14,38 +14,6 @@
 
 .wp-phone {
   display: none !important
-}
-
-/* the explore dock repeats X-RAY; below desktop width it would sit over the panel */
-@media (max-width: 1100px) {
-  body:has(.wp) .pal-dock {
-    display: none
-  }
-}
-
-/* wider, the page has no top bar to hold it: it sits in the middle of the top pill row, at the pills' height, so it
-   covers none of the footer's links and takes no row of its own (the card keeps that height) */
-@media (min-width: 1101px) {
-  .shell--widget {
-    position: relative
-  }
-
-  /* its tips open below, like the top bar's (src/site/app/hero.css); it takes the toolbar's look: a 28 px row in
-     one hairline group */
-  .shell--widget .pal-dock {
-    position: absolute;
-    inset: var(--gap-group) auto auto 50%;
-    translate: -50% 0;
-    gap: 0;
-    padding: 0;
-    background: var(--surface);
-    border-radius: var(--radius-sm)
-  }
-
-  .shell--widget .pal-dock button {
-    min-height: 28px;
-    border-radius: 0
-  }
 }
 
 /* phones (and short windows below): the card, then the panel, in one scrolling column */
@@ -72,6 +40,12 @@
 
   .wp-main {
     margin-top: 0
+  }
+
+  /* the card's row is the page's top bar here (the site's top bar steps aside, src/site/app/views.css); the
+     panel's column is no box of its own, so the panel follows the card as before */
+  .wp-side {
+    display: contents
   }
 
   .wp-missing h1 {

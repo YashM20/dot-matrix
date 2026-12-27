@@ -5,7 +5,8 @@
  * (heal), ABOUT, MAKE,
  * a widget page, the essay, privacy and terms. Checks, each with an id (`<check>:<page>@<width>`):
  *  - `edge`: one left edge (±1 px): the top bar, intro, picker, board title, grid, footer (and ABOUT's bands, the
- *    widget page's top row and card, the editor's first tool) all start on the frame's content edge;
+ *    widget page's card, the editor's first tool) all start on the frame's content edge; `close-edge` (the widget page):
+ *    its close button ends on the frame's right content edge, where the top bar's end does;
  *  - `overflow`: no horizontal overflow (scrollWidth ≤ viewport); `overflow-sb`: the same in a second Chrome that
  *    shows real scrollbars (1920 to 768), where a `100vw` width overflows by the scrollbar's width;
  *  - `fold`: cards above the fold: at least one whole card on the home board at every width (T2); at 1440, ≥ 3 on
@@ -28,7 +29,7 @@
  *    meets its bottom (#39), so the gap above it may be wider than --gap-section;
  *  - `type` (T6): under 10% of the chrome characters (outside cards; hidden, screen-reader-only and aria-hidden text
  *    skipped) set under 12 px;
- *  - `sticky` (1440 and 768; home, ABOUT, the essay, privacy; the widget page has its own toolbar, #362): after
+ *  - `sticky` (1440 and 768; home, ABOUT, the essay, privacy; the widget page fits the screen there and doesn't scroll): after
  *    scrolling to the middle or the bottom and then up 160 px with the wheel, the header's top is in [0, 1]
  *    (scripts/lib/site-probe.ts);
  *  - `targets` (desktop widths, a fine pointer; #44): every visible header link and button, tool dock button, group
@@ -104,7 +105,7 @@ const ALL_PAGES = [
   { name: 'terms', path: 'terms', kind: 'legal' },
 ] as const
 const PAGES = ALL_PAGES.filter(p => !onlyPages || onlyPages.includes(p.name))
-/** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has no header: its own toolbar (#362). */
+/** Where the `sticky` check runs (docs/POLISH-PLAN.md §2 P0). The widget page has the same header, but it doesn't scroll at these sizes. */
 const STICKY_PAGES = ['home', 'about', 'essay', 'privacy'], STICKY_WIDTHS = [1440, 768]
 /** `targets`: the chrome a mouse aims at (#44). Inline text links are exempt (WCAG 2.5.8), so only these. */
 const TARGETS = '.topbar a, .topbar button, .site-bar a, .site-bar button, .pal-dock button, .board-groups button, .board-group-tabs a, .board-tabs a, .intro-line button'
@@ -144,14 +145,14 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const edges = ['board', 'category'].includes(${JSON.stringify(kind)}) ? { topbar: q('.topbar .brand'), intro: q('.intro-line'), picker: firstBtn, title: q('.board-title'), section: q('.category-head'), grid: G0, footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'about' ? { topbar: q('.topbar .brand'), about: q('.about-lede'), keys: q('.about-cols'), log: q('.log-view'), footer: q('.bottom-row') }
     : ${JSON.stringify(kind)} === 'make' ? { topbar: q('.topbar .brand'), tools: q('.ed-top > :first-child') }
-    : ${JSON.stringify(kind)} === 'widget' ? { top: q('.wp-top > .pill'), card: q('.wp-stagebox'), footer: q('.bottom-row') } : {}
+    : ${JSON.stringify(kind)} === 'widget' ? { topbar: q('.topbar .brand'), card: q('.wp-stagebox'), footer: q('.bottom-row') } : {}
   const left = {}
   for (const [k, el] of Object.entries(edges)) if (el) left[k] = Math.round(R(el).left * 10) / 10
   // vertical rhythm: each block's top against the lowest bottom above it
   const blocks = ['board', 'category'].includes(${JSON.stringify(kind)})
     ? [['topbar', q('.topbar')], ['hero', q('.home-hero')], ['intro', q('.intro-line')], ['picker', q('.board-picker')], ['header', q('.board-title'), q('.board-blurb')], ['tools', q('.browse-tools')], ['section', q('.category-head'), q('.category-blurb')], ['grid', G0, GL], ['more', q('.browse-more')], ['board intro', q('.board-intro')], ['next', q('.next-board')], ['footer', q('.bottom')]]
     : ${JSON.stringify(kind)} === 'about' ? [['topbar', q('.topbar')], ['about', q('.about-intro')], ['log', q('.log-view')], ['footer', q('.bottom')]]
-    : ${JSON.stringify(kind)} === 'widget' ? [['top', q('.wp-top')], ['main', q('.wp-main')], ['footer', q('.bottom')]] : []
+    : ${JSON.stringify(kind)} === 'widget' ? [['topbar', q('.topbar')], ['main', q('.wp-main')], ['footer', q('.bottom')]] : []
   // a block is one element, or [top element, bottom element] (the board header: title, then blurb)
   const placed = blocks.filter(([, el]) => el && getComputedStyle(el).position !== 'fixed').map(([n, el, end]) => ({ n, top: R(el).top + y0, bottom: R(end || el).bottom + y0, float: getComputedStyle(el).float !== 'none' })).sort((a, b) => a.top - b.top)
   const gaps = []
@@ -213,9 +214,9 @@ const MEASURE = (kind: string, H: number) => `(() => {
   const doc = document.documentElement
   // fine-pointer targets under 24 × 24 px (TARGETS; hidden ones and the dock's stand-in skipped)
   const tiny = [...document.querySelectorAll(${JSON.stringify(TARGETS)})].filter(el => vis(el) && !el.closest('[aria-hidden="true"]')).map(el => [el, R(el)]).filter(([, r]) => r.width < 23.5 || r.height < 23.5).map(([el, r]) => (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16) + ' ' + Math.round(r.width) + '×' + Math.round(r.height))
-  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth), pageW: document.body.getBoundingClientRect().width }
+  return { tok, left, gaps, tiny, gridTop: G ? Math.round(G.top) : 0, density: grid?.dataset.density ?? '', cards: rects.length, fold, tallest: Math.round(tallest), square: Math.round(square * 10) / 10, cols, orphan, orphanStretched, head, overlaps, small: all ? small / all : 0, scrollW: Math.max(doc.scrollWidth, document.body.scrollWidth), pageW: document.body.getBoundingClientRect().width, closeR: q('.wp-close') ? Math.round(R(q('.wp-close')).right * 10) / 10 : null }
 })()`
-type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number; pageW: number }
+type M = { tok: Record<string, number>; left: Record<string, number>; gaps: { from: string; to: string; px: number; fill: boolean }[]; tiny: string[]; gridTop: number; density: string; cards: number; fold: number; tallest: number; square: number; cols: number; orphan: string; orphanStretched: boolean; head: number; overlaps: string[]; small: number; scrollW: number; pageW: number; closeR: number | null }
 
 const { check, done } = knownChecker(KNOWN, 'layout')
 const colsSeen = new Map<string, number>()
@@ -246,6 +247,8 @@ try {
       const pad = Math.min(40, Math.max(16, W * .03)), edge = (m.pageW - Math.min(m.pageW, 1440)) / 2 + pad
       const lefts = Object.entries(m.left), off = lefts.filter(([, x]) => Math.abs(x - edge) > 1)
       if (lefts.length) check(id('edge'), !off.length, off.length ? `${edge.toFixed(1)} expected; off: ${off.map(([k, x]) => `${k} ${x}`).join(', ')}` : '')
+      // the card page's close ends on the frame's right content edge, on every screen (the phone's pinned row too)
+      if (p.kind === 'widget') check(id('close-edge'), m.closeR !== null && Math.abs(m.closeR - (m.pageW - edge)) <= 1, `close ends at ${m.closeR}, the frame's right edge ${(m.pageW - edge).toFixed(1)}`)
       check(id('overflow'), m.scrollW <= W + 1, `scrollWidth ${m.scrollW}`)
       const set = Object.values(m.tok), bad = m.gaps.filter(g => !set.some(t => Math.abs(g.px - t) <= 1) && !(g.fill && g.px >= Math.max(...set) - 1))
       if (m.gaps.length) check(id('gaps'), !bad.length, bad.length ? `off the token set (${set.map(t => t.toFixed(1)).join(' / ')}): ${bad.map(g => `${g.from}→${g.to} ${g.px}`).join(', ')}` : '')
