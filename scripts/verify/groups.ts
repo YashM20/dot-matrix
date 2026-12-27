@@ -395,4 +395,7 @@ export const groups: Group[] = [
   { name: 'card-open', run: async a => (await import('./card-open')).cardOpenChecks(a) },
   // a card with state of its own gets no still back by its key: LIFT's digit key going down and up (#892)
   { name: 'stateful-still', run: async a => (await import('./stateful-still')).statefulStillChecks(a) },
+  // no :has() argument in src/ could match any node: the phone tab bar's :has(> :nth-child(5)) made every node the page
+  // added restyle every link and button on it (#794)
+  { name: 'has-args', run: async a => (await import('./has-args')).hasArgsChecks(a) },
 ]
