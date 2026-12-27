@@ -72,7 +72,8 @@ GitHub is the source of truth: the milestones, the labels, the tracking issue an
 | 0.27 | none (between checkpoints) | quicker card pages, ALL, category pages and heavy boards, MIRROR cameras in the worker, a lighter first load and the DotCanvas follow-ups | **published** 2026-12-21 (`CHANGELOG.md` 0.27) |
 | 0.28 | none (between checkpoints) | a lighter startup and stylesheet, board shells and dot names without forced layout or sampling, cheaper MIRROR and DESK frames, banded first draws, quicker Back, and #857 | **published** 2026-12-22 (`CHANGELOG.md` 0.28) |
 | 0.29 | none (between checkpoints) | about a third fewer requests a page, CDN budget guards and a daily usage alarm, sliced first draws for five cards, steadier Back, and limits on the hosted MCP server | **published** 2026-12-27 (`CHANGELOG.md` 0.29) |
-| next | none | the lift probe flake (#892) and the slow pages left on #794 (`docs/PROGRESS.md`), then the owner picks from the paused drafts, Backlog and the parked milestones | in progress |
+| 0.30 | none (between checkpoints) | quick taps and keys always land, card opens without the command layer, less style work per load, shorter stalls on five cards and boards, and steadier CI checks | **published** 2026-12-27 (`CHANGELOG.md` 0.30) |
+| next | none | the owner picks from Backlog and the parked milestones | waiting |
 | later | Backlog | picked at a breather, highest priority first | waiting |
 
 ### CP6 · 0.18 · Stabilise (published 2026-11-16, PR #417)

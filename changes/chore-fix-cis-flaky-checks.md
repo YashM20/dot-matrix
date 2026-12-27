@@ -1,2 +1,0 @@
-visitor: none
-engineering: Three checks that failed by chance now fail only on a real fault: doubled titles reads cards under the pinned clock (the nightly run failed on the full moon of 2026-12-24, #699), the MCP headless check takes each heartbeat state's own fewest dots as its floor (the error state's glitch blanks the organism on some frames, 291 dots under a floor of 300), and the probes say why a page hung when a CDP evaluate times out (scripts/lib/hang.ts) so the browse and open-speed hangs name their cause next time (#807, #912).

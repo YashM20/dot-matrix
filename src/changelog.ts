@@ -15,6 +15,18 @@ export interface Upcoming { phase: string; title: string; text: string; status: 
 
 export const releases: Release[] = [
   {
+    version: '0.30', date: '2026-12-27', title: 'Every tap counts',
+    summary: 'Quick taps and key presses always land, even on a slow phone. Cards open right away, and pages load with less work.',
+    changes: [
+      { kind: 'fixed', text: 'A quick tap or key press on a card now always counts, even on a slow phone. Keys typed fast on the calculator’s page and clicks on a busy page no longer get dropped.' },
+      { kind: 'fixed', text: 'With reduced motion on, one quick key press starts a game or calls the LIFT every time.' },
+      { kind: 'fixed', text: 'On a slow phone, the kintsugi plate keeps moving after you tap it. It used to freeze just as the pieces came apart.' },
+      { kind: 'improved', text: 'Opening a card works right away, even in the first seconds after a board loads.' },
+      { kind: 'improved', text: 'Pages do less work while they load, most of all on boards with many cards like COMPONENTS. The Lathe and Sector Light cards open with less of a stall.' },
+      { kind: 'improved', text: 'PHYSICS shows its cards sooner when you go back to it on a computer, and a pond you stirred for a while settles without a hitch.' },
+    ],
+  },
+  {
     version: '0.29', date: '2026-12-27', title: 'Fewer files, quicker cards',
     summary: 'A first visit fetches about a third fewer files, five more cards open without holding up your taps, and going back picks up where you left off.',
     changes: [
