@@ -220,6 +220,17 @@ async function run(assert: Assert) {
     `tap ${tapped} (${named}), empty ${cleared}, quick ${quick}`)
   // (the pad keeps the value the tap left)
   const left = { data: padOf(k, sp.x - 1, sp.y + 1) }, nameText = k.draw(k.ctxOf(t, left)).some(l => l.field.text === 'SIRIUS')
+  // the name reads clear: with it on, no star, line or tick is drawn where its letters are (Sirius names itself over Orion)
+  const { frameLayers } = k.marks, pl = k.sky.place(), base = { p: pl, shown: Date.UTC(2026, 11, 27, 22) - pl.std * 60_000, now: 0, offset: pl.std, dst: 0, cursor: null }
+  const table = k.sky.stars(), through: string[] = []
+  const shownNow = frameLayers({ ...base, pick: -1 }).drawn.map(q => q.i).filter(i => table[i].name)
+  for (const i of shownNow) {
+    const ls = frameLayers({ ...base, pick: i }).layers, name = ls.find(l => l.field.text === table[i].name)
+    if (!name) { through.push(`${table[i].name}: no name`); continue }
+    const own = k.dots([name]), xs = own.map(q => q.x), ys = own.map(q => q.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys)
+    if (k.dots(ls.filter(l => l !== name)).some(q => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1)) through.push(table[i].name)
+  }
+  assert("planisphere: a star's name reads clear, with nothing drawn through it", shownNow.length > 20 && !through.length, through.slice(0, 5).join(', ') || `${shownNow.length} names`)
   for (let e = t + 9; t < e; t += .1) k.frame(t, left)
   assert('planisphere: the name shows on the card, and goes after a while', nameText && card.starsState().pick === -1)
 

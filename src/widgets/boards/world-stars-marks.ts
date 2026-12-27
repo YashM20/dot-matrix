@@ -72,14 +72,16 @@ function dayRA(p: Place, y: number): Float64Array {
 export function frameLayers(m: Model): { layers: Layer[]; drawn: Drawn[] } {
   ready()
   const p = m.p, st = lst(m.shown, p.lon), stDeg = st * 15, all = stars(), knock: Box[] = [], top: Layer[] = []
+  // the cover's letters and numbers, each with its box in `boxes` (a star's name makes them step aside)
+  const boxes: Box[] = [], print = (s: string, at: Pt, tone: Tone, to: Box[], margin = 1) => { top.push(label(s, at, tone, to, margin)); boxes.push(to[to.length - 1]) }
   // ── the compass: N (S in the south) on the cover over the window, the other three on the horizon inside it, where
   // no star or line is drawn under them ──
   const east = radiusOf(p, 0), north = p.south ? ['S', 'N'] : ['N', 'S'], winTop = CY - (R * Math.abs(p.lat)) / spanOf(p)
   const mx = p.south ? -1 : 1, inside: Box[] = []
-  top.push(label(north[0], [CX, winTop - 4.5], 'idle', knock))
-  top.push(label(north[1], [CX, CY + R - 5.5], 'mid', inside, 0))
-  top.push(label('E', [CX - mx * (east - 4.5), CY], 'mid', inside, 0))
-  top.push(label('W', [CX + mx * (east - 4.5), CY], 'mid', inside, 0))
+  print(north[0], [CX, winTop - 4.5], 'idle', knock)
+  print(north[1], [CX, CY + R - 5.5], 'mid', inside, 0)
+  print('E', [CX - mx * (east - 4.5), CY], 'mid', inside, 0)
+  print('W', [CX + mx * (east - 4.5), CY], 'mid', inside, 0)
   knock.push(...inside)
   const clear = (x: number, y: number) => kindAt(x, y) === K.Sky && !inside.some(([x0, y0, x1, y1]) => x > x0 - 1.5 && x < x1 + 1.5 && y > y0 - 1.5 && y < y1 + 1.5)
 
@@ -123,7 +125,7 @@ export function frameLayers(m: Model): { layers: Layer[]; drawn: Drawn[] } {
       else minor.push(polar(p, H, RC + .9))
     }
     const H = stDeg - ra[doy + 14] * 15, sx = (p.south ? -1 : 1) * sinD(H), sy = cosD(H)
-    top.push(label('JFMAMJJASOND'[mo], polar(p, H, RD - 1.2 - reach(5, 7, sx, sy)), 'idle', knock, 0))
+    print('JFMAMJJASOND'[mo], polar(p, H, RD - 1.2 - reach(5, 7, sx, sy)), 'idle', knock, 0)
     doy += len
   }
   // the date shown: its tick lit
@@ -138,7 +140,7 @@ export function frameLayers(m: Model): { layers: Layer[]; drawn: Drawn[] } {
     hourMajor.push(polar(p, H, RC - 2), polar(p, H, RC - 3.1))
     // a number where the cover is wide enough round the window: none from 21 to 3, where the window nears the edge
     const s = String(h), [tw, th] = T.size(s), sx = (p.south ? -1 : 1) * sinD(H), sy = cosD(H)
-    if (cosD(H) < .5) top.push(label(s, polar(p, H, RC - 4 - reach(tw, th, sx, sy)), 'idle', knock))
+    if (cosD(H) < .5) print(s, polar(p, H, RC - 4 - reach(tw, th, sx, sy)), 'idle', knock)
   }
   // the now mark: the card's one red, from the hour ring across the cover's edge to the date; where the shown time sits
   // on the ring when the visitor has turned the disc away from now
@@ -152,16 +154,23 @@ export function frameLayers(m: Model): { layers: Layer[]; drawn: Drawn[] } {
   knock.push([Math.floor(CX - cw / 2) - 1, 34, Math.ceil(CX + cw / 2), 35 + Math.ceil(chh)])
   const dateLayer = label(date, [CX, 51.5], 'idle', knock)
 
-  // ── a picked star: a ring round it and its name above (or below, near the window's top) ──
+  // ── a picked star: a ring round it and its name above (or below, near the window's top), on a clear plate: no star,
+  // line, tick or letter shows through the type ──
+  const plate: Box[] = []
+  const off = (pts: Pt[], pad = 1) => (plate.length ? pts.filter(([x, y]) => !plate.some(([x0, y0, x1, y1]) => x > x0 - pad && x < x1 + pad && y > y0 - pad && y < y1 + pad)) : pts)
   if (m.pick >= 0 && at.has(m.pick)) {
     const s = all[m.pick], [x, y] = at.get(m.pick)!, ring = CLASSES[classOf(s.mag)].size / 2 + 2.2, n = Math.max(8, Math.round((2 * Math.PI * ring) / 1.6))
     top.push(layer(T.dots(Array.from({ length: n }, (_, k) => [x + ring * Math.cos((2 * Math.PI * k) / n), y + ring * Math.sin((2 * Math.PI * k) / n)] as Pt), .7), 'idle'))
     const lines2 = s.name.includes(' ') && s.name.length > 12 ? [s.name] : [s.name, s.con]
-    const up = y - ring - 9 * lines2.length > winTop
+    const up = y - ring - 9 * lines2.length > winTop, names: Layer[] = []
     lines2.forEach((txt, k) => {
       const [tw] = T.size(txt), cx = Math.min(141 - tw / 2, Math.max(2 + tw / 2, x)), cy = up ? y - ring - 5 - 9 * (lines2.length - 1 - k) : y + ring + 5 + 9 * k
-      top.push(label(txt, [cx, cy], k ? 'mid' : 'value', knock))
+      names.push(label(txt, [cx, cy], k ? 'idle' : 'value', plate))
     })
+    // the letters and numbers under the plate step aside for the name
+    const hit = (b: Box) => plate.some(p => b[0] <= p[2] && b[2] >= p[0] && b[1] <= p[3] && b[3] >= p[1])
+    top.splice(0, top.length, ...top.filter((_, k) => k >= boxes.length || !hit(boxes[k])), ...names)
+    knock.push(...plate)
   }
   if (m.cursor) {
     const [x, y] = m.cursor
@@ -173,11 +182,11 @@ export function frameLayers(m: Model): { layers: Layer[]; drawn: Drawn[] } {
     drawn,
     layers: [
       raster,
-      layer(T.dots(lines, .7, undefined, .9), 'idle'),
-      layer(sites(spikes, .6), 'idle'),
-      ...CLASSES.map((c, k) => layer(sites(bySite[k], c.size), c.tone)),
-      layer(T.dots(minor, .7), 'mid'), layer(T.dots(major, .8), 'idle'), layer(T.dots(todayTick, .9), 'value'),
-      layer(T.dots(hourMinor, .7), 'mid'), layer(T.dots(hourMajor, .8), 'idle'),
+      layer(T.dots(off(lines), .7, undefined, .9), 'idle'),
+      layer(sites(off(spikes), .6), 'idle'),
+      ...CLASSES.map((c, k) => layer(sites(off(bySite[k], 1 + c.size / 2), c.size), c.tone)),
+      layer(T.dots(off(minor), .7), 'mid'), layer(T.dots(off(major), .8), 'idle'), layer(T.dots(off(todayTick), .9), 'value'),
+      layer(T.dots(off(hourMinor), .7), 'mid'), layer(T.dots(off(hourMajor), .8), 'idle'),
       ...top,
       layer(time, 'value'), dateLayer,
       ...(away ? [layer(sites(mark(shownH), 1.1), 'value')] : []),
