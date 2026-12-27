@@ -23,7 +23,6 @@
 import { freezeWallClock } from '../lib/freeze'
 import { checker, type Assert } from '../lib/check'
 import { RESUME_GAP, worldAt, worldReset, worldStep, worldTime, type FrameInput, type World } from '../../src/engine/physics/world'
-import type { Pointer } from '../../src/engine/context'
 import { simReset, simStep } from '../../src/engine/sim/sim'
 import { withChrome, type WidgetContext, type WidgetPreset } from '../../src/widgets/types'
 
