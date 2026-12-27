@@ -84,11 +84,15 @@ const INSTRUMENT = `(() => {
   }
   new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) scan(n) })
     .observe(document, { childList: true, subtree: true })
+  // when the sign module marked a body waiting (a mutation record is a microtask, so a busy page doesn't hold it back)
+  new MutationObserver(ms => { for (const m of ms) if (m.target.__waitAt === undefined && m.target.hasAttribute('data-wait')) m.target.__waitAt = now() })
+    .observe(document, { attributes: true, attributeFilter: ['data-wait'], subtree: true })
   const sign = b => { const s = getComputedStyle(b, '::before'), o = +s.opacity; return s.content === 'none' || s.content === 'normal' || !Number.isFinite(o) ? 0 : o }
   if (${SIGN}) {
     const tick = () => {
       for (const b of fd.bodies) {
-        if (!b.isConnected || b.__drawn !== undefined || b.__seen === undefined) continue
+        if (!b.isConnected || b.__drawn !== undefined || !b.hasAttribute('data-wait')) continue
+        b.__ticks = (b.__ticks ?? 0) + 1
         const o = sign(b); if (o > (b.__sign ?? 0)) b.__sign = o
       }
       requestAnimationFrame(tick)
@@ -97,14 +101,14 @@ const INSTRUMENT = `(() => {
   }
   fd.sign = sign
   fd.rows = () => [...fd.bodies].map(b => ({ id: b.closest('[data-card-id]')?.dataset.cardId ?? '?', mount: b.__mount ?? null, seen: b.__seen ?? null, drawn: b.__drawn ?? null, sign: b.__sign ?? 0,
-    signNow: sign(b), wait: b.hasAttribute('data-wait') }))
+    signNow: sign(b), wait: b.hasAttribute('data-wait'), waitAt: b.__waitAt ?? null, ticks: b.__ticks ?? 0 }))
   fd.pending = () => [...fd.bodies].filter(b => {
     if (!b.isConnected || b.__seen === undefined || b.__drawn !== undefined) return false
     const r = b.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight
   }).length
 })()`
 
-interface Row { id: string; mount: number | null; seen: number | null; drawn: number | null; sign: number; signNow: number; wait: boolean }
+interface Row { id: string; mount: number | null; seen: number | null; drawn: number | null; sign: number; signNow: number; wait: boolean; waitAt?: number | null; ticks?: number }
 const waits: Wait[] = []
 
 async function open(p: Page, base: string, path: string, rate: number, scheme = 'dark') {
@@ -176,6 +180,8 @@ async function signChecks(p: Page) {
     const after = await p.js<Row | undefined>(`__fd.rows().find(r => r.id === '${LATE}')`).catch(() => undefined)
     assert(`sign:late ${tag}`, shown && (after?.sign ?? 0) >= SHOWN, `highest sign opacity seen before the first dots ${after?.sign?.toFixed(2)}`)
     assert(`sign:gone ${tag}`, drew && after?.signNow === 0 && after?.wait === false, `opacity ${after?.signNow}, data-wait ${after?.wait}`)
+    const at = (t?: number | null) => (t == null || after?.mount == null ? '-' : `${Math.round(t - after.mount)}`)
+    console.log(`${tag}: from mount (ms): seen ${at(after?.seen)}, data-wait ${at(after?.waitAt)}, first dots ${at(after?.drawn)}; ${after?.ticks ?? 0} frames sampled while waiting`)
     console.log(`${tag}: picture while waiting ${pictured ? 'taken before the first dots' : 'missed (the card drew first)'}`)
     if (r) await clip(p, `${tag}-drawn.png`, r)
   }
