@@ -197,7 +197,7 @@ export function holeLayers(ctx: WidgetContext): Layer[] {
 }
 
 export const holeControls: Control[] = [
-  { key: 'vx', keyY: 'vy', kind: 'xy', box: BOX, min: 0, max: 1, step: KEY_STEP, label: 'Black hole view: Left and Right turn it, Up and Down tip the disc', valueText: (_v, d, k) => (k === 'vy' ? `tilt ${deg(Math.PI / 2 - viewAt(S.lastT, false).incl)}` : 'turning') },
+  { key: 'vx', keyY: 'vy', kind: 'xy', box: BOX, min: 0, max: 1, step: KEY_STEP, label: 'Black hole view: Left and Right turn it, Up and Down tip the disc', valueText: (_v, _d, k) => (k === 'vy' ? `tilt ${deg(Math.PI / 2 - viewAt(S.lastT, false).incl)}` : 'turning') },
   { key: 'drop', kind: 'button', gesture: 'surface', box: BOX, label: 'Black hole: drag to tilt and turn it, tap or press Enter to drop a clump of gas on the disc' },
 ]
 

@@ -417,4 +417,8 @@ export const groups: Group[] = [
   // OPTICS darkroom (#917): the tones' order, fog, rocking, lifting (quick and first taps), the one red, the viewfinder's
   // frame on the next sheet, reduced motion, the frame budget
   { name: 'darkroom', timing: true, run: async a => (await import('../optics-darkroom')).darkroomChecks(a) },
+  // GPU's Black hole (#932): the shadow's radius and the bending against the weak field, the JS against the IR, the
+  // picture at three tilts, the one red, the drift's loop, drag, taps (the first one after the worker's too), keys, the
+  // clump falling in, reduced motion, pure draws, the warm-up, the CPU frame against the plasma's
+  { name: 'hole', timing: true, run: async a => (await import('../gpu-hole')).holeChecks(a) },
 ]

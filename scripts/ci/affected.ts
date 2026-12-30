@@ -102,7 +102,7 @@ const AREAS: [glob: string, probes: string[] | typeof ALL][] = [
   ['src/widgets/boards/**', ['mobile-boards', 'csp', 'card-tap', 'first-dots']],
   ['src/widgets/boards/materials-shared.ts', ['workshop']], ['src/widgets/boards/workshop*', ['workshop']],
   ['src/widgets/boards/pond/**', ['life']], ['src/widgets/boards/physics*', ['light']],
-  ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']],
+  ['src/widgets/boards/squares*', ['squares', 'viewport-frames', 'card-time']], ['src/widgets/boards/scenes*', ['viewport-frames', 'card-time']], ['src/widgets/boards/gpu.ts', ['webgl']], ['src/widgets/boards/gpu-*', ['webgl']],
   ['src/widgets/boards/departures-lift*', ['lift']], ['src/widgets/boards/arcade*', ['arcade']], ['src/game/mini/**', ['arcade', 'card-tap']], ['src/game/pinball/**', ['arcade', 'card-tap']],
   ['src/widgets/boards/levels.ts', ['game', 'c10']],
   // the HIVE worlds split out of levels.ts (#76): the game reads the sky, runner, queen and cursor through it
