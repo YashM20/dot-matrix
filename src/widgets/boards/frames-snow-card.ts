@@ -16,6 +16,7 @@
  */
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
+import { smoothstep } from '../../engine/math'
 import { dcos, dsin, TAU } from '../../engine/noise/dmath'
 import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
@@ -30,8 +31,8 @@ import { GRID, paintSnow, snowLayers, type Gust } from './frames-snow-paint'
 const PHONE_CROP: Crop = { x0: 44, cols: PHONE.cols }
 /** Loop time of board time t, on a 1/120 s grid so t and t + 32 give the same value. */
 export const snowLoop = (t: number) => Math.round((((t % P) + P) % P) * 120) / 120 % P
-/** The loop time reduced motion holds: the car waiting at the pump under the lamps. */
-export const STILL = 21
+/** The loop time reduced motion holds: the loop's opening, the car waiting at the pumps under the lamps. */
+export const STILL = 0
 /** The canopy as a tap target (scene cells): the roof, the space under it and its pillars. */
 export const CANOPY_HIT: [number, number, number, number] = [CANOPY[0] - 4, ROOF - 4, CANOPY[1] + 4, ISLAND]
 const MAX_GUSTS = 160, GUST_LIFE = 9
@@ -45,12 +46,18 @@ interface Touch { x0: number; y0: number; t0: number; moved: number; lx: number;
 const S = {
   lastT: -Infinity, touches: new Map<number | string, Touch>(), taps: new Set<string>(), held: false, keyPress: false,
   gusts: [] as Gust[], flick: null as number | null, dark: false, wind: null as number | null, off: [0, 0, 0],
+  /** The near flakes' slant turning to a new wind step: from what slant, since when (board time). */
+  turn: null as { from: number; at: number } | null,
 }
 /** Forget every mark (a fresh board clock, and the checks). */
 export function resetSnow() {
   S.lastT = -Infinity; S.touches.clear(); S.taps.clear(); S.held = false; S.keyPress = false
-  S.gusts.length = 0; S.flick = null; S.dark = false; S.wind = null; S.off = [0, 0, 0]
+  S.gusts.length = 0; S.flick = null; S.dark = false; S.wind = null; S.off = [0, 0, 0]; S.turn = null
 }
+/** How long the flakes' slant takes to turn to a new wind step (s). */
+const TURN = .8
+/** The slant's wind at board time t: the step itself, or on its way there from the last one. */
+const slantAt = (w: number, t: number) => (S.turn ? S.turn.from + (w - S.turn.from) * smoothstep(0, TURN, t - S.turn.at) : w)
 const onCanopy = (x: number, y: number) => x >= CANOPY_HIT[0] && x <= CANOPY_HIT[2] && y >= CANOPY_HIT[1] && y <= CANOPY_HIT[3]
 function lamps(t: number, still: boolean) {
   if (still) { S.dark = !S.dark; return }
@@ -87,6 +94,8 @@ function input(ctx: WidgetContext, lt: number, still: boolean, crop: Crop) {
   S.lastT = t
   // a new wind step: each plane's offset keeps the flakes where they are, so they turn with the wind instead of jumping
   const w = windOf(ctx.data)
+  if (S.wind !== null && w !== S.wind && !still) S.turn = { from: slantAt(S.wind, ctx.t), at: ctx.t }
+  if (S.turn && (ctx.t - S.turn.at >= TURN || ctx.t < S.turn.at)) S.turn = null
   if (S.wind !== null && w !== S.wind && !still) for (const [k, p] of PLANES.entries()) S.off[k] = (((S.off[k] + p.drift * (S.wind - w) * SX / P * lt) % SX) + SX) % SX
   S.wind = w
   const seen = new Set<number | string>()
@@ -138,7 +147,7 @@ function snowView(crop: Crop) {
     // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
     if (!pureDraw(ctx)) { input(ctx, lt, still, crop); bakeRest() }
     const wind = windOf(ctx.data), lamp = still ? (S.dark ? OUT : ON) : S.flick === null ? ON : lampAt(ctx.t - S.flick)
-    paintSnow(lt, { wind, lamp, gusts: S.gusts, off: still ? [0, 0, 0] : S.off, now: ctx.t, still })
+    paintSnow(lt, { wind, slant: still ? wind : slantAt(wind, ctx.t), lamp, gusts: S.gusts, off: still ? [0, 0, 0] : S.off, now: ctx.t, still })
     const clock = still ? 0 : ctx.t, [hx0, hy0, hx1, hy1] = CANOPY_HIT
     return [
       layer(Object.assign(T.text(windText(wind), cols - 1, 0, { align: 'right' }), { text: windSaid(wind) }), 'mid'),
@@ -156,7 +165,7 @@ export const framesSnow: WidgetPreset = {
   defaults: { wind: WIND_DEFAULT, lamps: 0 },
   controls: snowControls,
   narrow: { below: PHONE_BELOW, grid: PHONE, controls: controlsOf(PHONE.cols), layers: snowView(PHONE_CROP) },
-  localState: () => S.touches.size > 0 || S.held || S.gusts.length > 0 || S.flick !== null || S.dark || S.off.some(v => v !== 0),
+  localState: () => S.touches.size > 0 || S.held || S.gusts.length > 0 || S.flick !== null || S.dark || S.turn !== null || S.off.some(v => v !== 0),
   // the lamps-on frame in slices before the first draw; the other two levels after it (`bakeRest`)
   prepare: () => (blueNoiseReady() && snowBaseReady(ON) ? undefined : warmSlices(() => (!blueNoiseReady() ? (stepBlueNoise(240), true) : stepSnowBase(ON)))),
   credit: [

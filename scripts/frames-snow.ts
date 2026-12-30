@@ -3,9 +3,9 @@
  * - Determinism and the loop: the same t gives the same dots in any call order; t, t + 32 s and t + 3200 s are
  *   bit-equal; the loop moves.
  * - The one red: red dots only on the price sign, in every frame, the lamps out too; the car's tail lamps are grey.
- * - The picture at t = 0: the lamps on, no car, the last car's tracks still faint in the snow.
+ * - The picture at t = 0: the lamps on, the car waiting at the pumps with its lights on, its tracks in the snow.
  * - The story: lights far up the road, then near; the car side on at the pump; gone again; its tracks fill in.
- * - Snow: three planes (small far dots, brighter card dots, big near dots); a flake is brighter in the light.
+ * - Snow: a flake only ever lightens a cell (no dark ring on the lit snow); it falls from frame to frame.
  * - Lamps: the flicker never shows more than three flashes in a second and ends on; a tap on the canopy starts it,
  *   held or quick, and so does the visitor's first tap when only the worker has drawn; Enter on the station starts
  *   it; the card is back on the loop's own frame after it.
@@ -86,24 +86,34 @@ export async function snowChecks(assert: Assert): Promise<void> {
   assert('snow: the red is the price sign only, in every frame', red === 0, `${red} frames: ${bad.join(' ')}`)
   assert('snow: the loop moves', new Set(first.values()).size > P * 2 - 2)
 
-  // the picture at t = 0 and the story
-  const big = () => k.paint.snowBig
+  // the picture at t = 0 and the story (story time runs STORY ahead of loop time: `at` is a story time's loop time)
+  const big = () => k.paint.snowBig, at = (s: number) => (((s - scene.STORY) % P) + P) % P
   frame(0)
-  const tracks0 = Array.from({ length: 192 }, (_, x) => scene.trackAt(x, 0)).filter(v => v > .1).length
-  assert('snow: at t = 0 the lamps are on, no car, and the last car\'s tracks still show', big().on.length === 4 && !big().head.length && tracks0 > 20, `${big().on.length} lamps, ${big().head.length} head lights, ${tracks0} track columns`)
-  const cars = [5, 11, 14.5, 21, 26, 29].map(t => scene.carAt(t)), sOf = (c: (typeof cars)[number]) => (c.kind === 'front' ? c.s : -1), fOf = (c: (typeof cars)[number]) => (c.kind === 'side' ? c.front : -1)
+  const car0 = scene.carAt(0), tracks0 = Array.from({ length: 192 }, (_, x) => scene.trackAt(x, 0)).filter(v => v > .1).length
+  assert('snow: at t = 0 the lamps are on, the car waits at the pumps with its lights on, its tracks show', big().on.length === 4 && big().head.length === 1 && car0.kind === 'side' && car0.front === scene.FRONT_PARK && tracks0 > 20,
+    `${big().on.length} lamps, ${big().head.length} head lights, car ${car0.kind}, ${tracks0} track columns`)
+  const cars = [5, 11, 14.5, 21, 26, 29].map(s => scene.carAt(at(s))), sOf = (c: (typeof cars)[number]) => (c.kind === 'front' ? c.s : -1), fOf = (c: (typeof cars)[number]) => (c.kind === 'side' ? c.front : -1)
   assert('snow: a car comes up the road, waits at the pump and leaves', cars[0].kind === 'none' && sOf(cars[1]) >= 0 && sOf(cars[1]) < .3 && sOf(cars[2]) > .8 && fOf(cars[3]) === scene.FRONT_PARK && fOf(cars[4]) > scene.FRONT_PARK && cars[5].kind === 'none',
     cars.map(c => c.kind).join(', '))
-  frame(21)
-  const tailRed = big().tail.length > 0 && frame(21).filter(isRed).every(onSign)
+  frame(at(21))
+  const tailRed = big().tail.length > 0 && frame(at(21)).filter(isRed).every(onSign)
   assert('snow: the waiting car\'s lamps are lit and its tail lamps are not red', big().head.length === 1 && tailRed)
-  const deep = scene.trackAt(150, scene.laidAt(150) + .5), filled = scene.trackAt(150, (scene.laidAt(150) + scene.FILL + .5) % P)
+  const deep = scene.trackAt(150, at(scene.laidAt(150) + .5)), filled = scene.trackAt(150, at(scene.laidAt(150) + scene.FILL + .5))
   assert('snow: the tracks are deep just after the car and filled in after 16 s', deep > .9 && filled === 0, `${deep.toFixed(2)} → ${filled.toFixed(2)}`)
 
-  // snow: three planes, brighter in the light
-  frame(3)
-  const near = big().lit.length + big().dark.length
-  assert('snow: the near plane falls as big dots, some lit by the lamps', near > 30 && big().lit.length > 0 && big().dark.length > 0, `${big().lit.length} lit, ${big().dark.length} dark`)
+  // snow: a flake only ever lightens a cell. Over the bright pool it melts in, with no dark ring round it (#934: the
+  // near flakes were big dots that left a dark ring on the lit snow). Checked above the car's rows with no car about.
+  const base = (await import('../src/widgets/boards/frames-snow-base')).baseAt(scene.ON)
+  let darker = 0, lifted = 0
+  for (const t of [at(5), at(6), at(7)]) {
+    const cells = p.layers(k.ctxOf(p, t))[1].field.cells!
+    for (let y = Y0; y < Y0 + scene.CAR_TOP - 2; y++) for (let x = 0; x < 192; x++) {
+      const i = y * 192 + x
+      if (cells.data[i] < base.fine[i] - 1e-6) darker++
+      else if (cells.data[i] > base.fine[i] + 1e-6) lifted++
+    }
+  }
+  assert('snow: falling snow only lightens the picture, never a dark ring on the lit snow', darker === 0 && lifted > 600, `${darker} cells darker, ${lifted} lifted`)
   const moved = hash(frame(3)) !== hash(frame(3 + 1 / 15))
   assert('snow: it falls from frame to frame', moved)
 
