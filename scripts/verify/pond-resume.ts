@@ -23,7 +23,7 @@
 import { freezeWallClock } from '../lib/freeze'
 import { checker, type Assert } from '../lib/check'
 import { RESUME_GAP, worldAt, worldReset, worldStep, worldTime, type FrameInput, type World } from '../../src/engine/physics/world'
-import { simReset, simStep } from '../../src/engine/sim/sim'
+import { simAtStep, simReset, simStep } from '../../src/engine/sim/sim'
 import { withChrome, type WidgetContext, type WidgetPreset } from '../../src/widgets/types'
 
 /** The pond cards with a world, in the order of `pondWorlds` (the waterfall and the maples have none). */
@@ -50,10 +50,15 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
   let worstGap = 0
   for (const { p, w } of cards) {
     const fps = p.fps ?? 12, dt = w.spec.dt, cap = Math.ceil(RESUME_GAP / dt)
-    // the usual run: no gap, so the world reads board time (skew 0) and steps the pristine run there
+    // the usual run: its first frame starts where the run stands (the warm-up left it at the loop start) and replays
+    // nothing (#936), then frames with no gap step the pristine run at board time less a fixed skew, frame for frame
     fresh(w)
-    let t = run(p, 10, 1.5)
-    if (w.skew !== 0 || worldStep(w, t) !== simStep(w.sim, t)) steadyBad.push(`${p.id}: skew ${w.skew.toFixed(3)} s`)
+    simAtStep(w.sim, loop(w)[0])
+    const pre = w.sim.stepsTaken
+    live(p, 10)
+    const firstSteps = w.sim.stepsTaken - pre, firstStep = worldStep(w, 10), skew0 = w.skew
+    let t = run(p, 10 + 1 / fps, 1.5)
+    if (firstSteps || firstStep !== loop(w)[0] || w.skew !== skew0 || worldStep(w, t) !== simStep(w.sim, t - w.skew)) steadyBad.push(`${p.id}: first frame ${firstSteps} steps at step ${firstStep}, skew ${skew0.toFixed(3)} then ${w.skew.toFixed(3)} s`)
     // 30 s away: the first frame back
     const before = worldStep(w, t), want = worldTime(w, t + 30), taken = w.sim.stepsTaken
     live(p, (t += 30))
@@ -79,7 +84,7 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
   assert(`pond resume: a card's first live frame after 30 s away (pond, physics, mirror-pond) takes at most ${RESUME_GAP} s of steps and shows the next step of the run it left (#794)`, !gapBad.length && worstGap > 0, gapBad.join('; ') || `worst ${worstGap} steps`)
   assert('pond resume: after it, 1 s of frames moves the run 1 s (± 1 step)', !rateBad.length, rateBad.join('; '))
   assert('pond resume: a seek back on live frames goes on from where the run was (no replay)', !seekBad.length, seekBad.join('; '))
-  assert('pond resume: frames with no gap read board time (the pristine run at t, frame for frame)', !steadyBad.length, steadyBad.join('; '))
+  assert('pond resume: a first live frame starts at the loop start with no steps, and frames with no gap follow the pristine run (#936)', !steadyBad.length, steadyBad.join('; '))
   // the same draw-only frames from fresh worlds (no gap behind them)
   for (const { p, t, xray } of pure) { fresh(cards.find(c => c.p === p)!.w); if (JSON.stringify(live(p, t, { pure: true })) !== xray) pureBad.push(`${p.id} differs from a fresh world`) }
   for (const { w } of cards) fresh(w)
@@ -106,9 +111,11 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
      * the worst frame after it, when the heal started (from the last input) and whether the world is on its loop after.
      * `resume` off is the heal as it was (and as reduced motion has it).
      */
-    const drag = (w: World, fps: number, secs: number, resume: boolean) => {
-      let t = 10, touchSteps = 0, worst = 0, healAt = NaN
+    const drag = (w: World, fps: number, secs: number, resume: boolean, t0 = 10) => {
+      let t = t0, touchSteps = 0, worst = 0, healAt = NaN
       for (let k = 0; k <= fps; k++) worldAt(w, (t += 1 / fps), undefined, false, resume)
+      // the world time its first frame showed: on the card's clock that is the loop start (#936)
+      const first = resume ? w.lastT - 1 : t0 + 1 / fps
       for (let k = 0; k <= secs * fps; k++) { const n = w.sim.stepsTaken; worldAt(w, (t += 1 / fps), hand(k), false, resume); if (k) touchSteps += w.sim.stepsTaken - n }
       const last = t
       for (let k = 0; k < 60 * fps && (w.mode !== 'pristine' || k < 2); k++) {
@@ -118,7 +125,7 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
         if (w.mode === 'heal' && healAt !== healAt) healAt = t - last
       }
       const healed = w.mode === 'pristine', onLoop = healed && worldStep(w, t) === simStep(w.sim, t - w.skew)
-      return { touchSteps, worst, healAt, healed, onLoop }
+      return { touchSteps, worst, healAt, healed, onLoop, first }
     }
     const healBad: string[] = [], touchBad: string[] = [], lateBad: string[] = [], SLOW = new Set(['pond-murmur', 'pond-plankton', 'pond-flow'])
     let worstHeal = 0
@@ -131,7 +138,8 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
         fresh(w)
         const r = drag(w, fps, secs, true)
         fresh(w)
-        const was = SLOW.has(p.id) ? r : drag(w, fps, secs, false)
+        // without resume from the same place in the loop, so the touch meets the same stretch of the run
+        const was = SLOW.has(p.id) ? r : drag(w, fps, secs, false, r.first - 1 / fps)
         fresh(w)
         if (secs === 6) {
           worstHeal = Math.max(worstHeal, r.worst / cap)
