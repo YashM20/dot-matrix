@@ -63,7 +63,7 @@ function poolAt(x: number, y: number): number {
     if (q < 1) p += (1 - q) * (1 - q)
   }
   const s = ((x + .5 - 129) / 70) ** 2 + ((y - 84) / 15) ** 2
-  return clamp(.45 * p + (s < 1 ? .2 * (1 - s) * (1 - s) : 0))
+  return clamp(.34 * p + (s < 1 ? .2 * (1 - s) * (1 - s) : 0))
 }
 /** The snow light in the air over the station: a faint dome. */
 function domeAt(x: number, y: number): number { const d = Math.sqrt(((x - 129) / 64) ** 2 + ((y - 50) / 34) ** 2); return d < 1 ? .2 * (1 - d) * (1 - d) : 0 }
@@ -135,8 +135,8 @@ function ground(light: Float32Array) {
         b *= rut < .05 * hw + .35 ? .2 : .45
         if (off > hw - 1 - .05 * hw) b *= 2.6
       }
-      if (b >= .44) { const v = clamp(.18 + .82 * b); put(x, y, v, dith(v, x, y)) }
-      else if (stbn(x, y, 4) < 2.2 * b - .1) put(x, y, .24 + .5 * b, b > .16 ? MID : FAINT)
+      // a halftone: the dots fill in and grow toward the light, so the pool's edge is a soft ramp
+      if (stbn(x, y, 4) < smoothstep(.06, .62, b)) { const v = clamp(.2 + .78 * b); put(x, y, v, dith(v, x, y) || FAINT) }
       else put(x, y, 0, 0)
     }
   }
@@ -270,6 +270,16 @@ function shop(light: Float32Array) {
   put(dx0 + 1, dy0 + 10, .9, VALUE)
 }
 
+/** A soft bloom round each lit lamp under the canopy, in the air below it. */
+function bloom(level: number) {
+  const k = LEVEL[level]
+  if (!k) return
+  for (const [lx, ly] of LAMPS) for (let y = ly - 1; y <= ly + 6; y++) for (let x = lx - 6; x <= lx + 6; x++) {
+    const d = Math.sqrt(((x + .5 - lx) / 1.2) ** 2 + (y + .5 - ly) ** 2), g = k * Math.max(0, 1 - d / 6)
+    if (g > .08 && stbn(x, y, 14) < 1.4 * g) lift(x, y, .3 + .6 * g, g > .5 ? VALUE : g > .25 ? IDLE : MID)
+  }
+}
+
 // ── the bake ──────────────────────────────────────────────────────────────────
 function bake(level: number): Base {
   const b: Base = { fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS), light: new Float32Array(W * H) }
@@ -280,7 +290,7 @@ function bake(level: number): Base {
   for (const p of [...PINES].sort((a, c) => a[4] - c[4])) pine(p)
   ground(b.light)
   sign(); canopy(level); pumps(level); shop(b.light)
-  haze(level)
+  haze(level); bloom(level)
   return b
 }
 /** Bake the next lamp level; returns true while more remain. */

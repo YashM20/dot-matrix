@@ -74,8 +74,8 @@ function side(front: number, light: Float32Array) {
     const lit = light[Math.min(H - 1, CAR_TOP + 2) * W + x]
     // a dark body against the lit snow, its upper edge catching the lamps; glass with a little reflection; snow on top
     if (ch === 's') { const v = clamp(.66 + .4 * lit); put(x, y, v, toneOf(v)) }
-    else if (ch === 'b') { const v = r <= 4 && SIDE[r - 1]?.[c] !== 'b' ? .3 + .45 * lit : .14 + .1 * lit; put(x, y, v, toneOf(v) || FAINT) }
-    else if (ch === 'g') put(x, y, (c + r) % 3 === 0 ? .3 + .35 * lit : .12, (c + r) % 3 === 0 ? MID : FAINT)
+    else if (ch === 'b') { const v = r <= 4 && SIDE[r - 1]?.[c] !== 'b' ? .36 + .45 * lit : .14 + .1 * lit; put(x, y, v, toneOf(v) || FAINT) }
+    else if (ch === 'g') put(x, y, (c + r) % 3 === 0 ? .34 + .35 * lit : .12, (c + r) % 3 === 0 ? MID : FAINT)
     else if (ch === 'c') put(x, y, .45 + .3 * lit, IDLE)
     else if (ch === 'w') put(x, y, 0, 0)
     else if (ch === 'k') put(x, y, 0, 0)
@@ -85,11 +85,11 @@ function side(front: number, light: Float32Array) {
   // its shadow on the snow, then the beam ahead of it: through the air and on the ground
   for (let x = x0 + 1; x < x0 + SIDE[0].length - 1; x++) if (inFrame(x, CAR_FOOT + 1)) { const i = at(x, CAR_FOOT + 1); fine[i] *= .35; tone[i] = toneOf(fine[i]) }
   const hx = x0 + SIDE[0].length, hy = CAR_TOP + 4
-  beamAt = (x, y) => { const dx = x - hx; if (dx < 1 || dx > 36) return 0; const half = .6 + .17 * dx, dy = y - hy - .25 * half; return Math.abs(dy) < half ? (1 - dx / 36) ** 2 * (1 - Math.abs(dy) / half) : 0 }
+  beamAt = (x, y) => { const dx = x - hx; if (dx < 1 || dx > 36) return 0; const half = 1 + .2 * dx, dy = y - hy - .55 * half; return Math.abs(dy) < half ? (1 - dx / 36) ** 2 * (1 - Math.abs(dy) / half) : 0 }
   for (let x = hx + 1; x < hx + 37; x++) for (let y = hy - 4; y < H; y++) {
     const b = beamAt(x, y)
     if (b < .04 || !inFrame(x, y)) continue
-    if (y >= CAR_FOOT - 1) lift(x, y, clamp(.3 + .7 * b + fine[at(x, y)] * .3), toneOf(.3 + .7 * b))
+    if (y >= CAR_FOOT - 1) { const v = clamp(.34 + .9 * b + fine[at(x, y)] * .3); lift(x, y, v, toneOf(v)) }
     else if (stbn(x, y, 10) < .5 * b) lift(x, y, .22 + .4 * b, b > .5 ? MID : FAINT)
   }
 }
