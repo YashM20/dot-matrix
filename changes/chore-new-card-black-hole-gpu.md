@@ -1,0 +1,2 @@
+visitor: The GPU board has a new card, Black hole: a disc of gas around a black hole, its far side bent up over the top by the hole's pull. Drag to tilt it and tap to drop gas in.
+engineering: gpu-hole on the GPU board, Schwarzschild rays through a lazy IR lens pack (lens, bend) with a CPU table and a GPU RK4 prelude, a JS mirror for the CPU path that reads a per-tilt cache through Field.cells, checks in scripts/gpu-hole.ts and a lens row in the WebGL probe (#932).

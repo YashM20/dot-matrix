@@ -202,7 +202,7 @@ export const holeControls: Control[] = [
 ]
 
 export const HOLE_CREDIT: readonly WidgetCredit[] = [
-  { by: ['Jean-Pierre Luminet'], title: 'Image of a spherical black hole with thin accretion disk (1979)', source: 'https://ui.adsabs.harvard.edu/abs/1979A%26A....75..228L', note: 'the first simulated photograph of a black hole; the ray method and the redshift of the disc follow it. Our own code' },
+  { by: ['Jean-Pierre Luminet'], title: 'Image of a spherical black hole with thin accretion disk (1979)', source: 'https://ui.adsabs.harvard.edu/abs/1979A%26A....75..228L', note: 'the first simulated photograph of a black hole; the ray method and the redshift of the disc follow it; the code is our own' },
   { by: ['Alex Vlachos'], title: 'Water Flow in Portal 2 (SIGGRAPH 2010)', source: 'https://advances.realtimerendering.com/s2010/', note: 'two copies of a flowing texture, half a period apart, cross-fade so the flow loops without a seam' },
 ]
 

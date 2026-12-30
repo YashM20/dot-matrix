@@ -293,6 +293,12 @@ By Inigo Quilez.
 
 - Flame (`fr-flame`), board `/fractals/`: technique
 
+### [Image of a spherical black hole with thin accretion disk (1979)](https://ui.adsabs.harvard.edu/abs/1979A%26A....75..228L)
+
+By Jean-Pierre Luminet.
+
+- Black hole (`gpu-hole`), board `/gpu/`: the first simulated photograph of a black hole; the ray method and the redshift of the disc follow it; the code is our own
+
 ### [Interaction ruling animal collective behavior depends on topological rather than metric distance (2008)](https://doi.org/10.1073/pnas.0711437105)
 
 By Michele Ballerini, Andrea Cavagna, Irene Giardina.
@@ -590,6 +596,12 @@ By Vera Molnár.
 By NASA Langley Research Center.
 
 - Wind Tunnel (`phys-tunnel`), board `/physics/`: mood: smoke rolling up into vortices
+
+### [Water Flow in Portal 2 (SIGGRAPH 2010)](https://advances.realtimerendering.com/s2010/)
+
+By Alex Vlachos.
+
+- Black hole (`gpu-hole`), board `/gpu/`: two copies of a flowing texture, half a period apart, cross-fade so the flow loops without a seam
 
 ### [Waterfall in 8 frames](https://x.com/SolutionB2u)
 
