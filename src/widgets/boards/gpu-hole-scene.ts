@@ -90,12 +90,12 @@ let L = for j in 0..4 with acc = star {
   let th = smoothstep(.16, .7, T); let bo = smoothstep(.7, 1.25, g);
   let env = rad * (clamp(g, .4, 2.4) ^ 3 + .05) * wt * (fa > 0 ? 1.7 + .6 * smoothstep(-.6, 2.4, y) : 1);
   let fire = (.03 + 3.1 * th * th * (.6 + .9 * smoothstep(.2, .8, C))) * (1 - .75 * bo) + ((.04 + 1.7 * c ^ 1.5) * (.12 + 2.1 * th * th) + 2.2 * S * c) * .9 * bo;
-  let e = env * fire * (1 - .92 * du) + .2 * max(env - 1, 0) + ${CLUMPS('(.6 + 1.2 * T) * clamp(g, .4, 2.2) ^ 2 * 3.2 * wt * smoothstep(3.3, 4.1, r)')};
+  let e = env * fire * (1 - .92 * du) + .35 * max(env - .6, 0) + ${CLUMPS('(.6 + 1.2 * T) * clamp(g, .4, 2.2) ^ 2 * 3.2 * wt * smoothstep(3.3, 4.1, r)')};
   hit > 0 ? e + acc * exp(0 - tau) : acc
 };
 let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15);
 let z = max(L - .02, 0) * .9; let ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - smoothstep(.3, .6, ring) * (L < 1.2));
-let q = data.hi > .5 ? (ink < .55 ? ink ^ .476 : .752 + (ink - .55) * .55) : ink ^ .6;
+let q = data.hi > .5 ? (ink < .26 ? .503 * ink ^ .49 : ink) : ink < .467 ? .697 * ink ^ .5265 : ink;
 q * (q > ${FLOOR})`
 
 /** The red: the thin ring at the shadow, the threads falling in inside r = 3, and a clump's hot head; gas in front dims it. */
@@ -109,5 +109,5 @@ let R = for j in 0..4 with acc = 0 {
   hit > 0 ? e + base * exp(0 - tau) : base
 };
 let z = max(R - .02, 0) * 1.1; let red = min(1, z * (1 + .2 * z) / (1 + z));
-let q = min(1, (red / .58) ^ .42);
+let q = red < .467 ? .697 * red ^ .5265 : red;
 q * (q > ${FLOOR})`

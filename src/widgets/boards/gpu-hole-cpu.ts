@@ -60,7 +60,7 @@ function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: 
     const c3 = clamp(gg, .4, 2.4), env = rad * (c3 * c3 * c3 + .05) * KS[j].wt * (fa > 0 ? 1.7 + .6 * ss(-.6, 2.4, y) : 1)
     const c2 = clamp(gg, .4, 2.2), c45 = clamp(gg, .45, 2)
     g[q + 1] = r; g[q + 2] = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca); g[q + 3] = om; g[q + 4] = (.02 + .9 * om) * SHEAR
-    g[q + 5] = env; g[q + 6] = .2 * max(env - 1, 0); g[q + 7] = (1 - fa) * (.8 + .2 * md) * ss(3.8, 5.5, r) * ss(16, 10, r)
+    g[q + 5] = env; g[q + 6] = .35 * max(env - .6, 0); g[q + 7] = (1 - fa) * (.8 + .2 * md) * ss(3.8, 5.5, r) * ss(16, 10, r)
     g[q + 8] = .3 * rad; g[q + 9] = ss(.7, 1.25, gg); g[q + 10] = c2 * c2
     g[q + 11] = ss(2.2, 2.6, r) * ss(3.2, 2.95, r); g[q + 12] = c45 * c45; g[q + 13] = ss(3.3, 4.1, r); g[q + 14] = ss(4.1, 3.3, r)
   }
@@ -120,8 +120,8 @@ function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, n
     R = er + cr + base * pass
   }
   const z = max(L - .02, 0) * .9, ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - ss(.3, .6, g[s + 5]) * (+(L < 1.2)))
-  const qi = hi > .5 ? (ink < .55 ? pow(ink, .476) : .752 + (ink - .55) * .55) : pow(ink, .6)
-  const zr = max(R - .02, 0) * 1.1, red = min(1, zr * (1 + .2 * zr) / (1 + zr)), qr = min(1, pow(red / .58, .42))
+  const qi = hi > .5 ? (ink < .26 ? .503 * pow(ink, .49) : ink) : ink < .467 ? .697 * pow(ink, .5265) : ink
+  const zr = max(R - .02, 0) * 1.1, red = min(1, zr * (1 + .2 * zr) / (1 + zr)), qr = red < .467 ? .697 * pow(red, .5265) : red
   out[0] = qi * (+(qi > FLOOR)); out[1] = qr * (+(qr > FLOOR))
   return out
 }
