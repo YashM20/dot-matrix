@@ -218,7 +218,7 @@ function Loaded({ w, preset, items, meta: built, sources, follows, copied, onOpe
   return <section className="wp" {...(railIn ? { 'aria-labelledby': 'wp-title' } : { 'aria-label': name })}>
     <div className="wp-main">
       {/* the stage is a size container: the card takes the most it can of it at its own aspect (#183) */}
-      <div className="wp-stagebox"><figure className="wp-stage" ref={stage} style={{ '--wp-max': `${preset.grid.cols * pitch + 32}px`, '--wp-ar': preset.grid.cols / preset.grid.rows } as CSSProperties}>
+      <div className="wp-stagebox"><figure className="wp-stage" ref={stage} data-wide={preset.grid.cols > preset.grid.rows || undefined} style={{ '--wp-max': `${preset.grid.cols * pitch + 32}px`, '--wp-ar': preset.grid.cols / preset.grid.rows } as CSSProperties}>
         <DotWidget type={preset.id} preset={preset} density={pitch} data={cardData} />
         {/* the figure legend (docs/LAYOUT-THEME-PLAN.md §1c #14) */}
         <figcaption className="fig-cap"><b>FIG {String(i + 1).padStart(2, '0')}</b>{w.slug} · {meta.grid.cols} × {meta.grid.rows} dots · {meta.grid.pitch} px · <span className="wp-renderer">{sampled(meta) ? meta.renderer.toUpperCase() : '…'}</span></figcaption>
