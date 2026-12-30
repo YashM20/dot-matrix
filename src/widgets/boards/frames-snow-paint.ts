@@ -72,11 +72,12 @@ function side(front: number, light: Float32Array) {
     const ch = row[c], x = x0 + c, y = CAR_TOP + r
     if (ch === ' ' || !inFrame(x, y)) continue
     const lit = light[Math.min(H - 1, CAR_TOP + 2) * W + x]
-    if (ch === 's') { const v = clamp(.6 + .4 * lit); put(x, y, v, toneOf(v)) }
-    else if (ch === 'b') { const v = .2 + .55 * lit; put(x, y, v, toneOf(v) || FAINT) }
-    else if (ch === 'g') put(x, y, .16 + .3 * lit, lit > .45 ? MID : FAINT)
-    else if (ch === 'c') put(x, y, .5 + .3 * lit, IDLE)
-    else if (ch === 'w') put(x, y, .3, FAINT)
+    // a dark body against the lit snow, its upper edge catching the lamps; glass with a little reflection; snow on top
+    if (ch === 's') { const v = clamp(.66 + .4 * lit); put(x, y, v, toneOf(v)) }
+    else if (ch === 'b') { const v = r <= 4 && SIDE[r - 1]?.[c] !== 'b' ? .3 + .45 * lit : .14 + .1 * lit; put(x, y, v, toneOf(v) || FAINT) }
+    else if (ch === 'g') put(x, y, (c + r) % 3 === 0 ? .3 + .35 * lit : .12, (c + r) % 3 === 0 ? MID : FAINT)
+    else if (ch === 'c') put(x, y, .45 + .3 * lit, IDLE)
+    else if (ch === 'w') put(x, y, 0, 0)
     else if (ch === 'k') put(x, y, 0, 0)
     else if (ch === 'h') { put(x, y, 0, 0); big.head.push([x, y + Y0]) }
     else if (ch === 't') { put(x, y, 0, 0); big.tail.push([x, y + Y0]) }
@@ -145,7 +146,11 @@ function snow(lt: number, st: SnowState, light: Float32Array) {
       if (!inFrame(rx, ry) || (p.behind && solid[ry * W + rx])) continue
       const lit = clamp(light[ry * W + rx] + beamAt(rx, ry))
       if (k === 0) lift(rx, ry, .26 + .1 * f.v[i] + .34 * lit, lit > .3 ? IDLE : MID)
-      else if (k === 1) lift(rx, ry, .5 + .16 * f.v[i] + .32 * lit, lit > .26 ? VALUE : IDLE)
+      else if (k === 1) {
+        // in the light a flake leaves a short streak above it, as a camera sees falling snow
+        lift(rx, ry, .5 + .16 * f.v[i] + .32 * lit, lit > .26 ? VALUE : IDLE)
+        if (lit > .26 && ry > 0) lift(rx, ry - 1, .3 + .3 * lit, lit > .5 ? IDLE : MID)
+      }
       else (lit > .22 ? big.lit : big.dark).push([rx, ry + Y0])
     }
   }

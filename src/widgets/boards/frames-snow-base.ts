@@ -49,8 +49,8 @@ export function coneAt(x: number, y: number): number {
   if (d <= 0 || d > 46) return 0
   let c = 0
   for (const [lx] of LAMPS) {
-    const hw = 1.6 + .62 * d, off = Math.abs(x + .5 - lx)
-    if (off < hw) c += (1 - smoothstep(hw * .25, hw, off)) * (1 - .55 * smoothstep(20, 44, d))
+    const hw = 1.2 + .42 * d, off = Math.abs(x + .5 - lx)
+    if (off < hw) c += (1 - smoothstep(hw * .2, hw, off)) * (1.25 - .85 * smoothstep(0, 36, d))
   }
   return clamp(.55 * c)
 }
@@ -63,7 +63,7 @@ function poolAt(x: number, y: number): number {
     if (q < 1) p += (1 - q) * (1 - q)
   }
   const s = ((x + .5 - 129) / 70) ** 2 + ((y - 84) / 15) ** 2
-  return clamp(.62 * p + (s < 1 ? .22 * (1 - s) * (1 - s) : 0))
+  return clamp(.45 * p + (s < 1 ? .2 * (1 - s) * (1 - s) : 0))
 }
 /** The snow light in the air over the station: a faint dome. */
 function domeAt(x: number, y: number): number { const d = Math.sqrt(((x - 129) / 64) ** 2 + ((y - 50) / 34) ** 2); return d < 1 ? .2 * (1 - d) * (1 - d) : 0 }
@@ -82,37 +82,41 @@ function buildLight(level: number, light: Float32Array) {
 // ── the land ──────────────────────────────────────────────────────────────────
 function sky(level: number) {
   for (let y = 0; y < HORIZON; y++) for (let x = 0; x < W; x++) {
-    const v = .03 + .09 * smoothstep(14, 62, y) + LEVEL[level] * domeAt(x, y)
-    if (stbn(x, y, 1) < 1.5 * v) put(x, y, .26 + .5 * v, v > .2 ? MID : FAINT)
+    const g = smoothstep(0, 62, y), v = .05 + .25 * g * g + LEVEL[level] * domeAt(x, y)
+    if (stbn(x, y, 1) < 1.4 * v) put(x, y, .24 + .45 * v, v > .14 ? MID : FAINT)
   }
   // the far trees: a soft band in the mist, thinner at its top
   for (let x = 0; x < W; x++) {
     const top = farTrees(x)
     for (let y = Math.floor(top); y < HORIZON + 1; y++) {
       const d = stbn(x, y, 2), dens = .2 + .45 * smoothstep(top - .5, top + 3, y)
-      put(x, y, d < dens ? .3 : 0, d < dens ? FAINT : 0)
+      put(x, y, d < dens ? .3 : 0, d < dens ? MID : 0)
     }
   }
 }
 
-/** One pine: tiers that widen downward and step in, snow along the top of every tier; nearer pines are darker and sharper. */
-function pine([cx, top, foot, half, near]: readonly [number, number, number, number, number], level: number, light: Float32Array) {
-  const tiers = 4 + Math.round(near * 3)
-  for (let y = Math.max(0, top); y < Math.min(H, foot); y++) {
-    const u = (y - top) / (foot - top), f = (u * tiers) % 1, body = half * (.1 + .9 * u)
-    const reach = body * (.5 + .5 * f) + (y === top ? .2 : .6)
-    for (let x = Math.floor(cx - reach - 1); x <= Math.ceil(cx + reach + 1); x++) {
-      if (!inFrame(x, y)) continue
-      const off = Math.abs(x + .5 - cx - .5), edge = reach + 1.1 * (hash01(x, y, 9361) - .5)
-      if (off > edge) continue
-      const lit = light[y * W + x], snowy = f < .26 || (y > top && hash01(x, y, 9362) < .07 + .05 * near)
-      if (snowy && off < edge - .3 + f * 2) {
-        // snow on the boughs: brighter on the nearer pines and where the station's light reaches
-        const v = clamp(.34 + .24 * near + .9 * lit - .3 * f)
-        put(x, y, v, dith(v - .06, x, y))
-      } else if (near < .45 && stbn(x, y, 3) < .2 - .3 * near) put(x, y, .26, FAINT)
-      else put(x, y, 0, 0)
-    }
+/** Is scene cell (x, y) inside pine p? Tiers widen downward and step in; the edge is a little ragged. */
+function inPine([cx, top, foot, half, near]: readonly [number, number, number, number, number], x: number, y: number): boolean {
+  if (y < top || y >= foot) return false
+  const tiers = 4 + Math.round(near * 3), u = (y - top) / (foot - top), f = (u * tiers) % 1
+  const reach = half * (.08 + .92 * u) * (.55 + .45 * f) + (y === top ? .2 : .6)
+  return Math.abs(x - cx) <= reach + 1.1 * (hash01(x, y, 9361) - .5)
+}
+/**
+ * One pine, a mass of snow-laden boughs: each tier is snow on top, thinning to a dark band of shadow under it, so the
+ * tiers stack like a fir in snow. Far pines are dimmer and sparser in the mist; near ones brighter and denser.
+ */
+function pine(p: readonly [number, number, number, number, number]) {
+  const [cx, top, foot, half, near] = p, tiers = 4 + Math.round(near * 3)
+  for (let y = Math.max(0, top); y < Math.min(H, foot); y++) for (let x = Math.floor(cx - half - 2); x <= Math.ceil(cx + half + 2); x++) {
+    if (!inFrame(x, y) || !inPine(p, x, y)) continue
+    const f = ((y - top) / (foot - top) * tiers) % 1, cover = (1.05 - 1.1 * f) * (.6 + .4 * near) + (y === top ? .5 : 0)
+    // behind the canopy the woods stay dark, so the light under it shows against them
+    const back = x >= CANOPY[0] - 2 && x <= CANOPY[1] + 2 && y > UNDER ? .35 : 1
+    if (stbn(x, y, 13) < cover * back) {
+      const v = clamp(.3 + .22 * near + .3 * (1 - f))
+      put(x, y, v, dith(v, x, y) || FAINT)
+    } else put(x, y, 0, 0)
   }
 }
 
@@ -123,16 +127,16 @@ function ground(light: Float32Array) {
       if (y < farTrees(x) + 1 && y < HORIZON + 1) continue
       // the snow: a little lighter nearer the camera, soft drifts, and the light that falls on it
       const drift = .82 + .36 * valueNoise2(x / 15, y / 3.5, 9363)
-      let b = (.06 + .1 * smoothstep(HORIZON, H, y)) * drift + light[y * W + x]
+      let b = (.24 + .16 * smoothstep(HORIZON, H, y)) * drift + light[y * W + x]
       const off = Math.abs(x + .5 - c)
       if (off < hw) {
         // the road: packed and a little darker, two pairs of old ruts, banks of plowed snow at its edges
         const rut = Math.min(Math.abs(Math.abs(x + .5 - lane) - .2 * hw), Math.abs(Math.abs(x + .5 - (2 * c - lane)) - .2 * hw))
-        b *= rut < .05 * hw + .35 ? .45 : .7
-        if (off > hw - 1 - .05 * hw) b *= 1.45
+        b *= rut < .05 * hw + .35 ? .2 : .45
+        if (off > hw - 1 - .05 * hw) b *= 2.6
       }
       if (b >= .44) { const v = clamp(.18 + .82 * b); put(x, y, v, dith(v, x, y)) }
-      else if (stbn(x, y, 4) < 1.9 * b) put(x, y, .26 + .5 * b, b > .27 ? MID : FAINT)
+      else if (stbn(x, y, 4) < 2.2 * b - .1) put(x, y, .24 + .5 * b, b > .16 ? MID : FAINT)
       else put(x, y, 0, 0)
     }
   }
@@ -151,7 +155,7 @@ function haze(level: number) {
   for (let y = UNDER + 1; y < H; y++) for (let x = CANOPY[0] - 30; x < CANOPY[1] + 30; x++) {
     if (!inFrame(x, y) || solid[y * W + x]) continue
     const c = k * coneAt(x, y)
-    if (c > .05 && stbn(x, y, 7) < .62 * c) lift(x, y, .2 + .42 * c, c > .5 ? MID : FAINT)
+    if (c > .05 && stbn(x, y, 7) < 1.2 * c) lift(x, y, .24 + .55 * c, c > .42 ? IDLE : c > .18 ? MID : FAINT)
   }
 }
 
@@ -160,14 +164,13 @@ function haze(level: number) {
 const DIGITS: Record<string, string> = { 1: '010110010010111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111', '.': '0' }
 const PRICE = ['1.79', '1.89']
 /** The plain pump pictogram on the sign's panel (no name, no logo): dark cells on the lit panel. */
-const ICON = ['.####..', '.#..#.#', '.####.#', '.####.#', '.####..', '######.']
+const WORD: Record<string, string> = { F: '111100110100100', U: '101101101101111', E: '111100110100111', L: '100100100100111' }
 function sign() {
   const [x0, y0, x1, y1] = SIGN
   solidBox(x0, y0 - 1, x1, y1); solidBox(POLE, y1, POLE + 1, ISLAND + 1)
   for (let x = x0 - 1; x <= x1 + 1; x++) { put(x, y0 - 1, .86, IDLE); if (stbn(x, y0 - 2, 5) < .35) put(x, y0 - 2, .6, IDLE) }
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, x === x0 || x === x1 || y === y0 || y === y1 ? .5 : 0, x === x0 || x === x1 || y === y0 || y === y1 ? MID : 0)
-  for (let y = y0 + 2; y <= y0 + 8; y++) for (let x = x0 + 2; x <= x1 - 2; x++) put(x, y, .62, IDLE)
-  for (const [r, row] of ICON.entries()) for (let c = 0; c < row.length; c++) if (row[c] === '#') put(81 + c, y0 + 2 + r, 0, 0)
+  for (const [k, ch] of [...'FUEL'].entries()) for (let i = 0; i < 15; i++) if (WORD[ch][i] === '1') put(x0 + 3 + 4 * k + (i % 3), y0 + 3 + Math.floor(i / 3), .9, VALUE)
   for (let x = x0 + 2; x <= x1 - 2; x += 2) put(x, y0 + 10, .4, MID)
   for (const [k, py] of PRICES.entries()) {
     // the panel behind the digits glows a little red, then the digits
@@ -220,8 +223,9 @@ function pumps(level: number) {
     solidBox(c - 4, PUMP_TOP - 1, c + 4, ISLAND)
     for (let x = c - 4; x <= c + 4; x++) { put(x, PUMP_TOP - 1, on > .5 ? .92 : .72, on > .5 ? VALUE : IDLE); put(x, PUMP_TOP, 0, 0) }
     for (let y = PUMP_TOP + 1; y < ISLAND; y++) for (let x = c - 3; x <= c + 3; x++) {
-      const side = x === c - 3 || x === c + 3, u = (y - PUMP_TOP) / (ISLAND - PUMP_TOP)
-      const v = on ? (side ? .3 + .1 * on : .32 + .38 * on * (1 - .6 * u)) : side ? 0 : stbn(x, y, 8) < .5 ? .28 : 0
+      // a dark body against the lit floor: the edge toward the lamps and the shoulder under the cap catch the light
+      const u = (y - PUMP_TOP) / (ISLAND - PUMP_TOP), lit = x === c - 3 ? .62 : x === c + 3 ? .3 : u < .16 ? .56 : .16
+      const v = on ? lit * (.5 + .5 * on) : x === c - 3 || x === c + 3 ? .24 : 0
       put(x, y, v, v ? toneOf(v) : 0)
     }
     // the display, always lit; the holster and the hose on the right
@@ -273,7 +277,7 @@ function bake(level: number): Base {
   buildLight(level, b.light)
   solid.fill(0)
   sky(level)
-  for (const p of [...PINES].sort((a, c) => a[4] - c[4])) pine(p, level, b.light)
+  for (const p of [...PINES].sort((a, c) => a[4] - c[4])) pine(p)
   ground(b.light)
   sign(); canopy(level); pumps(level); shop(b.light)
   haze(level)

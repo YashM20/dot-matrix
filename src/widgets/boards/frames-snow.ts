@@ -45,9 +45,9 @@ export const laneX = (y: number) => VP[0] - .45 * (y - VP[1])
 /** A pine: centre column, tip row, foot row, half width at the foot, and how near it stands (0 far, 1 near). */
 export type Pine = [x: number, top: number, foot: number, half: number, near: number]
 export const PINES: Pine[] = [
-  [-6, 8, 74, 15, 1], [13, 22, 67, 10, .8], [30, 33, 64, 7, .5], [43, 40, 63, 5, .3], [52, 44, 63, 4, .2],
-  [76, 40, 63, 5, .3], [90, 30, 63, 7, .4], [104, 22, 63, 8, .5], [127, 28, 63, 7, .4], [148, 25, 63, 8, .5],
-  [165, 20, 63, 9, .6], [181, 29, 63, 7, .5], [199, 6, 76, 16, 1],
+  [-3, 4, 80, 21, 1], [16, 20, 68, 13, .75], [33, 32, 64, 9, .5], [46, 40, 63, 6, .3], [55, 45, 63, 4, .2],
+  [74, 41, 63, 6, .3], [90, 30, 63, 9, .4], [106, 22, 63, 11, .5], [128, 28, 63, 9, .4], [149, 24, 63, 10, .5],
+  [168, 19, 63, 11, .6], [183, 30, 63, 8, .5], [197, 2, 82, 22, 1],
 ]
 /** The far tree line's top row at column x: small crowns over a slow swell, soft in the mist. */
 export const farTrees = (x: number) => 55.5 + 1.6 * hash01(x >> 2, 1, 9341) + (x % 4 === 0 || x % 4 === 3 ? 1.2 : 0) + 1.5 * Math.abs(((x / 23) % 2) - 1)
@@ -122,8 +122,8 @@ export const MX = 12, MY = 6, SX = W + 2 * MX, SY = H + 2 * MY
 export interface Plane { n: number; fall: number; drift: number; sway: number; behind: boolean; seed: number }
 export const PLANES: readonly Plane[] = [
   { n: 430, fall: 2, drift: 1, sway: .8, behind: true, seed: 9350 },
-  { n: 190, fall: 3, drift: 1, sway: 1.6, behind: false, seed: 9351 },
-  { n: 44, fall: 5, drift: 2, sway: 3, behind: false, seed: 9352 },
+  { n: 260, fall: 3, drift: 1, sway: 1.6, behind: false, seed: 9351 },
+  { n: 64, fall: 5, drift: 2, sway: 3, behind: false, seed: 9352 },
 ]
 /** A plane's flakes: start x, start y, sway beats a loop, sway phase, brightness share. */
 export interface Flakes { x0: Float32Array; y0: Float32Array; beat: Uint8Array; ph: Float32Array; v: Float32Array }
