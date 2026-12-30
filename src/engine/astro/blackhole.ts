@@ -15,6 +15,8 @@
  * The method follows J.-P. Luminet, "Image of a spherical black hole with thin accretion disk", A&A 75 (1979).
  */
 
+import { datan2, dcos, dexp, dlog } from '../noise/dmath'
+
 /** Critical impact parameter (photon sphere at r = 1.5, shadow radius seen from far away). */
 export const B_CRIT = 1.5 * Math.sqrt(3)
 /** Innermost stable circular orbit (the disc's inner edge). */
@@ -46,10 +48,23 @@ export function rayU(b: number, psi: number, h = GPU_STEP): number {
   return st[0] >= 1 ? 1 : st[0] < 0 ? 0 : st[0]
 }
 
-/** The nearest approach u_p of a ray with b > B_CRIT (the middle root of u³ − u² + 1/b² = 0), else 1 (it falls in). */
+/**
+ * The nearest approach u_p of a ray with b > B_CRIT (the middle root of u³ − u² + 1/b² = 0), else 1 (it falls in).
+ * The cubic's trigonometric root in the deterministic `dmath` (so a table hashes the same in every engine), then
+ * Newton steps on the cubic itself, which take off the series' last few digits of error.
+ */
 export function periapsisU(b: number): number {
   if (b <= B_CRIT) return 1
-  return 1 / 3 + 2 / 3 * Math.cos(Math.acos(Math.max(-1, Math.min(1, 1 - 13.5 / (b * b)))) / 3 - 2 * Math.PI / 3)
+  const c = Math.max(-1, Math.min(1, 1 - 13.5 / (b * b))), q = 1 / (b * b)
+  let u = 1 / 3 + 2 / 3 * dcos(datan2(Math.sqrt(1 - c * c), c) / 3 - 2 * Math.PI / 3)
+  for (let i = 0; i < 3; i++) {
+    const f = u * u * u - u * u + q, d = u * (3 * u - 2)
+    if (!(d < -1e-9)) break
+    const n = u - f / d, fn = n * n * n - n * n + q
+    if (!(Math.abs(fn) < Math.abs(f))) break
+    u = n
+  }
+  return u
 }
 
 /** Gauss–Legendre nodes and weights on [0, 1] (12 points). */
@@ -63,8 +78,8 @@ export const GAUSS = { x: GL_X, w: GL_W }
  */
 export function deflection(b: number): number {
   if (b <= B_CRIT) return -1
-  const up = periapsisU(b), a = Math.acos(Math.max(-1, Math.min(1, 1 - 13.5 / (b * b)))) / 3
-  const u3 = 1 / 3 + 2 / 3 * Math.cos(a), u1 = 1 / 3 + 2 / 3 * Math.cos(a - 4 * Math.PI / 3)
+  // the other two roots from u_p: they sum to 1 − u_p and multiply to −1/(b²·u_p)
+  const up = periapsisU(b), S = 1 - up, P = -1 / (b * b * up), u3 = (S + Math.sqrt(S * S - 4 * P)) / 2, u1 = P / u3
   let sum = 0
   for (let i = 0; i < GL_X.length; i++) {
     const s = GL_X[i], u = up * (1 - s * s)
@@ -80,9 +95,9 @@ export function deflection(b: number): number {
  * that falls in with one that escapes.
  */
 const EPS = .01, B_MAX = 24, NEAR = .6, NI = 64, NO = 112, NB = NI + NO, NP = 161, PSI_MAX = 2 * Math.PI
-const xOf = (b: number) => { const d = b - B_CRIT; return Math.sign(d) * Math.log(1 + Math.abs(d) / EPS) }
+const xOf = (b: number) => { const d = b - B_CRIT; return Math.sign(d) * dlog(1 + Math.abs(d) / EPS) }
 const X0 = xOf(0), X1 = xOf(B_MAX)
-const bOf = (x: number) => B_CRIT + Math.sign(x) * EPS * (Math.exp(Math.abs(x)) - 1)
+const bOf = (x: number) => B_CRIT + Math.sign(x) * EPS * (dexp(Math.abs(x)) - 1)
 /** Fractional row of b. */
 const rowOf = (x: number) => (x < 0 ? (x - X0) / -X0 * NI : NI + x / X1 * (NO - 1))
 const xAt = (i: number) => (i < NI ? X0 - X0 * i / NI : X1 * (i - NI) / (NO - 1))
