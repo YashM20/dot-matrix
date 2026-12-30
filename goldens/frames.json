@@ -40,13 +40,13 @@
   "frames-snow": {
    "t=0": {
     "style": "squircle:2.30",
-    "hash": "4015c6c8",
-    "dots": 20688
+    "hash": "40f5c965",
+    "dots": 20716
    },
    "t=1.3": {
     "style": "squircle:2.30",
-    "hash": "2833b29a",
-    "dots": 20680
+    "hash": "b65e34ba",
+    "dots": 20716
    }
   }
  }
