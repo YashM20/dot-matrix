@@ -289,6 +289,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "frames-rain": ["Rain Window", "rain window city night bokeh drops fog anime background animated control"],
   "frames-city": ["Night City", "city night skyline towers river train traffic beacon anime background animated control"],
   "frames-crossing": ["Summer Crossing", "railway crossing train cloud summer sky barrier signal power lines dusk anime background animated control"],
+  "frames-snow": ["Snow Station", "snow filling station gas petrol night winter pines car headlights price sign anime background animated control"],
   "arc-knock": ["Knock", "game rhythm memory beat tap keyboard control animated"],
   "arc-hopline": ["Hopline", "game runner one button reflex rails keyboard control animated"],
   "arc-poise": ["Poise", "game puzzle balance turn based keyboard control animated"],

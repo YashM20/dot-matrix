@@ -196,6 +196,7 @@ export const ambientCards: readonly string[] = [
   "tree-timelines",
   "frames-rain",
   "frames-city",
+  "frames-snow",
   "arc-poise",
   "optics-darkroom",
   "desk-label",

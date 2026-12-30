@@ -463,6 +463,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   'frames-rain': ['A night city through rainy glass. Each drop shows the street flipped. Drag to wipe the fog, tap to knock drops loose.', 'rain window city night bokeh drops fog anime background animated control'],
   'frames-city': ['A city at night across a river, in three layers of towers. Drag to pan, tap a tower to switch its windows off and on.', 'city night skyline towers river train traffic beacon anime background animated control'],
   'frames-crossing': ['A country railway crossing under a towering summer cloud. Tap to call a train, drag sideways to move from noon to dusk.', 'railway crossing train cloud summer sky barrier signal power lines dusk anime background animated control'],
+  'frames-snow': ['A small filling station at night in falling snow. Drag to blow the snow, tap the canopy to flicker its lamps.', 'snow filling station gas petrol night winter pines car headlights price sign anime background animated control'],
   // arcade: small games (#131), an attract loop until the first press, best scores on the device
   'arc-knock': ['A rhythm memory game. Listen to the knocks round the ring, then knock the same beats back. Tap, click, Space or Enter.', 'game rhythm memory beat tap keyboard control animated'],
   'arc-hopline': ['A one-button runner on two rails. Tap, click, Space or Enter to hop rails past gaps and posts. Sparks score five.', 'game runner one button reflex rails keyboard control animated'],

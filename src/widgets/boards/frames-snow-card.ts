@@ -146,7 +146,9 @@ export const framesSnow: WidgetPreset = {
     if (!snowBaseReady()) steps.push(() => stepSnowBase())
     return warmChain(steps)
   },
-  credit: [],
+  credit: [
+    { by: ['Edward Hopper'], title: 'Gas (1940, The Museum of Modern Art)', source: 'https://www.moma.org/collection/works/80000', note: 'mood: a lone filling station lit at night against dark woods' },
+  ],
   layers: snowFrame,
 }
 /** The visitor's marks, for the checks. */
