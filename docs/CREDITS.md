@@ -244,6 +244,12 @@ By Nintendo R&D1.
 
 - LCD (`sq-gameboy`), board `/squares/`: the four-shade LCD this mimics
 
+### [Gas (1940, The Museum of Modern Art)](https://www.moma.org/collection/works/80000)
+
+By Edward Hopper.
+
+- Snow Station (`frames-snow`), board `/frames/`: mood: a lone filling station lit at night against dark woods
+
 ### [Geometric orbit traps](https://iquilezles.org/articles/ftrapsgeometric/)
 
 By Inigo Quilez.

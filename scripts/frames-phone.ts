@@ -21,6 +21,7 @@ import { boardManifest } from '../src/widgets/manifest'
 import { framesMarks, framesRain, resetFrames } from '../src/widgets/boards/frames'
 import { citySwitches, framesCity, resetCity, towerUnder } from '../src/widgets/boards/frames-night-card'
 import { framesCrossing, resetCrossing } from '../src/widgets/boards/frames-crossing-card'
+import { framesSnow, resetSnow } from '../src/widgets/boards/frames-snow-card'
 import { W, Y0 } from '../src/widgets/boards/frames-skyline'
 import { exportArgs } from '../src/components/cardExport'
 import { layerSource } from '../src/export/source'
@@ -69,8 +70,8 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   const moved = all.filter(p => !p.narrow && (atWidth(p, PHONE_W) !== p || atWidth(p, DESK_W) !== p)).map(p => p.id)
   const opted = all.filter(p => p.narrow).map(p => p.id).sort()
   assert('phone: a card without a narrow form keeps its grid and layers at every width', moved.length === 0, moved.join(', '))
-  assert('phone: only the FRAMES cards opt in to a phone form', opted.join() === 'frames-city,frames-crossing,frames-rain', opted.join(', '))
-  for (const p of [framesRain, framesCity, framesCrossing]) {
+  assert('phone: only the FRAMES cards opt in to a phone form', opted.join() === 'frames-city,frames-crossing,frames-rain,frames-snow', opted.join(', '))
+  for (const p of [framesRain, framesCity, framesCrossing, framesSnow]) {
     const phone = atWidth(p, PHONE_W), g = phone.grid
     assert(`phone: ${p.id} is wide on a desktop and taller on a phone`, atWidth(p, DESK_W) === p && phone !== p && g.cols / g.rows < p.grid.cols / p.grid.rows && g.rows === p.grid.rows,
       `${g.cols}×${g.rows} vs ${p.grid.cols}×${p.grid.rows}`)
@@ -79,7 +80,7 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   }
 
   // the crop: the same painted frame, read at an offset, never off the tables
-  for (const [p, reset] of [[framesRain, resetFrames], [framesCity, resetCity], [framesCrossing, resetCrossing]] as const) {
+  for (const [p, reset] of [[framesRain, resetFrames], [framesCity, resetCity], [framesCrossing, resetCrossing], [framesSnow, resetSnow]] as const) {
     reset()
     const bad: string[] = []
     let x0 = -2
@@ -125,7 +126,7 @@ export async function phoneChecks(assert: Assert): Promise<void> {
   resetFrames()
 
   // export (#502): the args a phone card hands its actions are the wide scene's, so the saved picture is 16:9
-  for (const p of [framesRain, framesCity, framesCrossing]) {
+  for (const p of [framesRain, framesCity, framesCrossing, framesSnow]) {
     const phone = atWidth(p, PHONE_W), pitch = phone.grid.pitch! * 2
     const shown = { key: p.id, preset: phone, data: { ...p.defaults }, layers: withChrome(phone), grid: { ...phone.grid, pitch }, style: phone.style, theme: dot480, animated: !!p.animated }
     const a = exportArgs(p, shown), src = layerSource(a.layers, a.grid, a.style, a.theme, a.data)
