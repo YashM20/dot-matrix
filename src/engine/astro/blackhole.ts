@@ -117,13 +117,16 @@ export function buildLens(rows = NB): boolean {
 export const lensReady = () => built >= NB
 
 /** u after sweeping psi for impact parameter b, from the table (builds it on first use). Same meaning as `rayU`. */
+let lastB = NaN, lastI = 0, lastA = 0
 export function lensU(b: number, psi: number): number {
   if (built < NB) buildLens()
   if (!(psi > 0)) return 0
   // near the axis a ray falls in within a ψ step or two, so the table's first columns can't follow it: integrate
   if (b >= B_MAX || b < NEAR) return rayU(b, psi, .02)
-  const fx = rowOf(xOf(b)), fy = Math.min(psi, PSI_MAX) / PSI_MAX * (NP - 1)
-  const i = fx < NI ? Math.min(NI - 1, Math.floor(fx)) : Math.min(NB - 2, Math.floor(fx)), j = Math.min(NP - 2, Math.floor(fy)), a = fx - i, c = fy - j
+  // the row is kept for the next call: a dot asks for the same ray twice (the near image, then the far one)
+  if (b !== lastB) { const fx = rowOf(xOf(b)); lastI = fx < NI ? Math.min(NI - 1, Math.floor(fx)) : Math.min(NB - 2, Math.floor(fx)); lastA = fx - lastI; lastB = b }
+  const fy = Math.min(psi, PSI_MAX) / PSI_MAX * (NP - 1), i = lastI, a = lastA
+  const j = Math.min(NP - 2, Math.floor(fy)), c = fy - j
   const t = table!, r0 = i * NP + j, r1 = r0 + NP
   return ((t[r0] + (t[r0 + 1] - t[r0]) * c) * (1 - a) + (t[r1] + (t[r1 + 1] - t[r1]) * c) * a) / b
 }

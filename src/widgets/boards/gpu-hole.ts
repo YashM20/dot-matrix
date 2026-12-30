@@ -4,8 +4,7 @@
  * the near side of the disc crossing in front, and the far side bent up over the top and under the bottom. The side
  * of the disc coming toward you is brighter. The one red is the disc's hottest inner edge.
  *
- * Nobody playing: a slow drift, a pure function of t that loops every `LOOP` s: the view turns once round the hole and
- * tips a little, while the disc's streaks flow (their own loop divides it). Input: drag to tilt the disc from nearly
+ * Nobody playing: a slow drift, a pure function of t that loops every `LOOP` s: the view turns once round the hole, while the disc's streaks flow (their own loop divides it). Input: drag to tilt the disc from nearly
  * edge-on to nearly face-on (up and down) and turn the view (sideways); the arrow keys do the same. A tap (or Enter /
  * Space) drops a clump of gas on the disc where you tap: each radius in it orbits at its own rate, so it shears into an
  * arc and spirals in. Let go and the view eases back to the drift. Reduced motion: a still; the arrows or a drag step
@@ -29,10 +28,10 @@ import { holeFields } from './gpu-hole-cpu'
 import { FOOT, ORIGIN, ROWS, SUB_ROWS, fineDots, kilo, windowField } from './gpu-window'
 
 const T = layoutFor(TILE)
-/** Fine dots per card cell on the GPU; the texture's octaves there and on the CPU (the third is finer than a card dot). */
-export const DENSITY = 4, GPU_OCT = 3, CPU_OCT = 2
-/** The drift's loop (s), its mean tilt and swing (radians from face-on), and the tilt range a visitor can reach. */
-export const LOOP = 120, I0 = 1.36, I_SWING = .08, I_MIN = .26, I_MAX = 1.54
+/** Fine dots per card cell on the GPU; the texture's octaves there and on the CPU (the second is already as fine as a card dot). */
+export const DENSITY = 4, GPU_OCT = 3, CPU_OCT = 1
+/** The drift's loop (s), its tilt (radians from face-on), and the tilt range a visitor can reach. */
+export const LOOP = 120, I0 = 1.36, I_MIN = .26, I_MAX = 1.54
 /** Seconds the visitor's view holds after the last touch, then the ease back (time constant, s). */
 const HOLD = 2.5, EASE = 2.2
 /** A clump falls in after this many seconds. */
@@ -43,8 +42,11 @@ export const STILL = 9, STAGES = [1.2, 3, 4.8, 6.3]
 const TAU = Math.PI * 2
 const wrap = (a: number) => a - TAU * Math.floor((a + Math.PI) / TAU)
 const clampI = (i: number) => Math.min(I_MAX, Math.max(I_MIN, i))
-/** The drift at board time t: the view turns once a loop and tips a little. */
-export const driftAt = (t: number) => ({ incl: I0 + I_SWING * Math.sin(TAU * t / LOOP), turn: wrap(TAU * t / LOOP) })
+/**
+ * The drift at board time t: the view turns once round the hole a loop, at a steady tilt (the CPU keeps each cell's
+ * tilt-only part while the tilt holds, so the drift costs it only the texture and the sky).
+ */
+export const driftAt = (t: number) => ({ incl: I0, turn: wrap(TAU * t / LOOP) })
 
 interface Clump { t0: number; r0: number; p0: number }
 interface Touch { t0: number; moved: number; lx: number; ly: number; key: string; acc: number }
