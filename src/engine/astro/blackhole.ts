@@ -8,7 +8,7 @@
  * leave bent by 2ψ_p − π, which tends to the weak-field 2/b far out.
  *
  * Three ways in:
- *  - `rayU(b, psi)`: the orbit integrated (RK4, the reference and the GPU's own method),
+ *  - `rayU(b, psi)`: the orbit integrated (RK4: the GPU's own method at its step, the reference at a small one),
  *  - `lensU(b, psi)`: the same from a table built once (the CPU's fast path, bilinear in a stretched b),
  *  - `deflection(b)`: the exact bending, ψ_p by quadrature after a change of variable that removes the end point's
  *    square-root singularity (the GPU runs the same sum).
@@ -20,22 +20,30 @@ export const B_CRIT = 1.5 * Math.sqrt(3)
 /** Innermost stable circular orbit (the disc's inner edge). */
 export const R_ISCO = 3
 
-/** u of the ray with impact parameter b after sweeping psi, integrated with `steps` RK4 steps (0 out again, 1 fallen in). */
-export function rayU(b: number, psi: number, steps = Math.max(8, Math.ceil(psi / .1))): number {
-  if (psi <= 0) return 0
-  const h = psi / steps
-  let u = 0, w = 1 / Math.max(b, 1e-6)
-  for (let i = 0; i < steps; i++) {
-    const k1u = w, k1w = -u + 1.5 * u * u
-    const u2 = u + .5 * h * k1u, k2u = w + .5 * h * k1w, k2w = -u2 + 1.5 * u2 * u2
-    const u3 = u + .5 * h * k2u, k3u = w + .5 * h * k2w, k3w = -u3 + 1.5 * u3 * u3
-    const u4 = u + h * k3u, k4u = w + h * k3w, k4w = -u4 + 1.5 * u4 * u4
-    u += h / 6 * (k1u + 2 * k2u + 2 * k3u + k4u)
-    w += h / 6 * (k1w + 2 * k2w + 2 * k3w + k4w)
-    if (u >= 1) return 1
-    if (u < 0) return 0
-  }
-  return u
+/** One RK4 step of Binet's equation for the state (u, u'), written into `s`. */
+function rk4(s: Float64Array, h: number) {
+  const u = s[0], w = s[1]
+  const k1u = w, k1w = -u + 1.5 * u * u
+  const u2 = u + .5 * h * k1u, k2u = w + .5 * h * k1w, k2w = -u2 + 1.5 * u2 * u2
+  const u3 = u + .5 * h * k2u, k3u = w + .5 * h * k2w, k3w = -u3 + 1.5 * u3 * u3
+  const u4 = u + h * k3u, k4u = w + h * k3w, k4w = -u4 + 1.5 * u4 * u4
+  s[0] = u + h / 6 * (k1u + 2 * k2u + 2 * k3u + k4u)
+  s[1] = w + h / 6 * (k1w + 2 * k2w + 2 * k3w + k4w)
+}
+/** The GPU's step (rad): RK4 at this step stays within 0.01 rs of the exact orbit over the disc. */
+export const GPU_STEP = .25
+const st = new Float64Array(2)
+/**
+ * u of the ray with impact parameter b after sweeping psi (0: out again, 1: fallen in): RK4 at steps of `h`, then one
+ * partial step to psi. With the default h this is the GPU's own method (`LENS_GPU`); a small h is the reference.
+ */
+export function rayU(b: number, psi: number, h = GPU_STEP): number {
+  if (!(psi > 0)) return 0
+  const K = Math.floor(psi / h)
+  st[0] = 0; st[1] = 1 / Math.max(b, 1e-6)
+  for (let i = 0; i < K; i++) { rk4(st, h); if (st[0] >= 1) return 1; if (st[0] < 0) return 0 }
+  rk4(st, psi - K * h)
+  return st[0] >= 1 ? 1 : st[0] < 0 ? 0 : st[0]
 }
 
 /** The nearest approach u_p of a ray with b > B_CRIT (the middle root of u³ − u² + 1/b² = 0), else 1 (it falls in). */
@@ -113,7 +121,7 @@ export function lensU(b: number, psi: number): number {
   if (built < NB) buildLens()
   if (!(psi > 0)) return 0
   // near the axis a ray falls in within a ψ step or two, so the table's first columns can't follow it: integrate
-  if (b >= B_MAX || b < NEAR) return rayU(b, psi)
+  if (b >= B_MAX || b < NEAR) return rayU(b, psi, .02)
   const fx = rowOf(xOf(b)), fy = Math.min(psi, PSI_MAX) / PSI_MAX * (NP - 1)
   const i = fx < NI ? Math.min(NI - 1, Math.floor(fx)) : Math.min(NB - 2, Math.floor(fx)), j = Math.min(NP - 2, Math.floor(fy)), a = fx - i, c = fy - j
   const t = table!, r0 = i * NP + j, r1 = r0 + NP
@@ -133,25 +141,35 @@ export function bendU(b: number): number {
   return bends[i] + (bends[i + 1] - bends[i]) * a
 }
 
-/** GLSL ES 3.0 prelude: `ir_lens(b, psi)` (RK4 like `rayU`, 0.1 rad steps) and `ir_bend(b)` (like `deflection`). */
+/** GLSL ES 3.0 prelude: `ir_lens(b, psi)` (like `rayU` at `GPU_STEP`) and `ir_bend(b)` (like `deflection`). */
 export const LENS_GLSL = [
   '// dot black-hole pack (src/engine/astro/blackhole.ts), rs = 1',
+  // the state after the last call's whole steps: a call for the same ray further on carries on from it (the far image
+  // after the near one), so a dot integrates each ray once. Whole steps from 0 either way, so the value is the same
+  'float ir_lb = -1.0, ir_lu = 0.0, ir_lw = 0.0;',
+  'int ir_lk = 0;',
+  'void ir_rk4(inout float u, inout float w, float h) {',
+  '  float k1u = w, k1w = -u + 1.5 * u * u;',
+  '  float u2 = u + 0.5 * h * k1u, k2u = w + 0.5 * h * k1w, k2w = -u2 + 1.5 * u2 * u2;',
+  '  float u3 = u + 0.5 * h * k2u, k3u = w + 0.5 * h * k2w, k3w = -u3 + 1.5 * u3 * u3;',
+  '  float u4 = u + h * k3u, k4u = w + h * k3w, k4w = -u4 + 1.5 * u4 * u4;',
+  '  u += h / 6.0 * (k1u + 2.0 * k2u + 2.0 * k3u + k4u);',
+  '  w += h / 6.0 * (k1w + 2.0 * k2w + 2.0 * k3w + k4w);',
+  '}',
   'float ir_lens(float b, float psi) {',
-  '  if (psi <= 0.0) return 0.0;',
-  '  int n = clamp(int(ceil(psi / 0.1)), 8, 80);',
-  '  float h = psi / float(n), u = 0.0, w = 1.0 / max(b, 1e-6);',
-  '  for (int i = 0; i < 80; ++i) {',
-  '    if (i >= n) break;',
-  '    float k1u = w, k1w = -u + 1.5 * u * u;',
-  '    float u2 = u + 0.5 * h * k1u, k2u = w + 0.5 * h * k1w, k2w = -u2 + 1.5 * u2 * u2;',
-  '    float u3 = u + 0.5 * h * k2u, k3u = w + 0.5 * h * k2w, k3w = -u3 + 1.5 * u3 * u3;',
-  '    float u4 = u + h * k3u, k4u = w + h * k3w, k4w = -u4 + 1.5 * u4 * u4;',
-  '    u += h / 6.0 * (k1u + 2.0 * k2u + 2.0 * k3u + k4u);',
-  '    w += h / 6.0 * (k1w + 2.0 * k2w + 2.0 * k3w + k4w);',
-  '    if (u >= 1.0) return 1.0;',
-  '    if (u < 0.0) return 0.0;',
+  '  if (!(psi > 0.0)) return 0.0;',
+  `  int K = int(floor(psi / ${GPU_STEP.toFixed(2)}));`,
+  '  float u = 0.0, w = 1.0 / max(b, 1e-6); int k = 0;',
+  '  if (b == ir_lb && K >= ir_lk) { u = ir_lu; w = ir_lw; k = ir_lk; }',
+  '  for (int i = 0; i < 64; ++i) {',
+  '    if (k >= K || u >= 1.0 || u < 0.0) break;',
+  `    ir_rk4(u, w, ${GPU_STEP.toFixed(2)}); k++;`,
   '  }',
-  '  return u;',
+  '  ir_lb = b; ir_lu = u; ir_lw = w; ir_lk = k;',
+  '  if (u >= 1.0) return 1.0;',
+  '  if (u < 0.0) return 0.0;',
+  `  ir_rk4(u, w, psi - float(K) * ${GPU_STEP.toFixed(2)});`,
+  '  return u >= 1.0 ? 1.0 : u < 0.0 ? 0.0 : u;',
   '}',
   `const float IR_GLX[12] = float[12](${GL_X.join(', ')});`,
   `const float IR_GLW[12] = float[12](${GL_W.join(', ')});`,

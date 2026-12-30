@@ -6,7 +6,7 @@
  * the disc's plane cuts that plane along a line, first at sweep p0, again at p0 + π (the image that went round the
  * back of the hole). `lens(b, p)` (`src/engine/astro/blackholeIR.ts`) says how far from the hole the ray is there, so the
  * far side of the disc shows bent up over the top and under the bottom, and the second image makes the thin ring
- * that hugs the shadow. The disc is drawn back to front, so the near image hides the far one.
+ * that hugs the shadow. The near image is looked at first, and the far one only shows where it misses.
  *
  * The disc: a thin disc from the innermost stable orbit (r = 3) out to `RO`, bright near its inner edge and falling off
  * outward, streaked with noise that each radius carries round at its own Kepler rate, so the streaks shear. Two copies
@@ -33,8 +33,8 @@ const RAY = `let x = (u - .5) * ${n(SPAN)}; let y = (${n(CY)} - v) * ${n(SPAN_Y)
 let b = max(length(x, y), .0001); let ca = x / b; let sa = y / b;
 let ci = cos(data.incl); let si = sin(data.incl);
 let p0 = atan(ci, 0 - sa * si);`
-/** One crossing of the disc plane (k = 0 the far image, 1 the near one): radius, material azimuth, Kepler rate, g. */
-const CROSS = `let p = p0 + (1 - k) * PI; let w = lens(b, p); let r = 1 / max(w, .0001);
+/** One crossing of the disc plane (k = 0 the near image, 1 the far one): radius, material azimuth, Kepler rate, g. */
+const CROSS = `let p = p0 + k * PI; let w = lens(b, p); let r = 1 / max(w, .0001);
   let ph = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca) + data.turn;
   let om = sqrt(.5 * w * w * w);
   let g = sqrt(max(1 - 1.5 * w, 0)) / (1 + om * x * si);
@@ -57,7 +57,7 @@ let disc = for k in 0..2 with acc = -1 {
   let t1 = fbm(s + 2.6 * cos(a1), 2.6 * sin(a1), data.oct, 7); let t2 = fbm(s + 2.6 * cos(a2) + 9.3, 2.6 * sin(a2), data.oct, 7);
   let tex = mix(t1, t2, abs(2 * f1 - 1));
   let gas = prof * (.22 + 1.5 * smoothstep(-.5, .6, tex)) + prof * (${clump('k1')} + ${clump('k2')});
-  hit > 0 ? (r >= ${n(RED_R)}) * (1 - exp(0 - 3.2 * gas)) : acc
+  acc >= 0 ? acc : hit > 0 ? (r >= ${n(RED_R)}) * (1 - exp(0 - 3.2 * gas)) : -1
 };
 let dfl = bend(b);
 let beta = b / ${DIST} - dfl;
@@ -75,8 +75,8 @@ out * (out > ${FLOOR})`
 /** The red: the disc's hottest inner edge (r below `RED_R`), on either image, hidden where a nearer image covers it. */
 export const EDGE_SRC = `// the disc's hottest inner edge
 ${RAY}
-let e = for k in 0..2 with acc = 0 {
+let e = for k in 0..2 with acc = -1 {
   ${CROSS}
-  hit > 0 ? (r < ${n(RED_R)}) * (1 - exp(0 - 3 * prof)) : acc
+  acc >= 0 ? acc : hit > 0 ? (r < ${n(RED_R)}) * (1 - exp(0 - 3 * prof)) : -1
 };
 e * (e > ${FLOOR})`

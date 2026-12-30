@@ -5,7 +5,7 @@
  * both names at it). Only the GPU board imports it, so it stays out of first load. Device bytecode rejects both.
  *
  * | builtin | meaning |
- * | `lens(b, psi)` | u = rs/r of the ray with impact parameter b after sweeping psi (0: gone out again, 1: fallen in). CPU: the table (`lensU`); GPU: RK4 like `rayU` |
+ * | `lens(b, psi)` | u = rs/r of the ray with impact parameter b after sweeping psi (0: gone out again, 1: fallen in). CPU: the table (`lensU`); GPU: RK4 like `rayU` (a call further along the same ray carries on from the last) |
  * | `bend(b)` | total bending of an escaping ray in radians, -1 when it falls in. CPU: a table (`bendU`); GPU: the quadrature of `deflection` |
  *
  * Why a pack: a ray is two numbers of state (u, u') carried through a loop, and an IR fold carries one, so the orbit
@@ -18,8 +18,8 @@ import { irMath } from '../ir/runtime'
 import { LENS_GLSL, bendU, deflection, lensU, rayU } from './blackhole'
 
 const PACK: Record<LensFn, [arity: number, js: (...a: number[]) => number, ref: (...a: number[]) => number, cost: number]> = {
-  // the GPU's worst case is 80 RK4 steps of ~30 operations
-  lens: [2, (b, psi) => lensU(b, psi), (b, psi) => rayU(b, psi), 2400],
+  // the GPU's worst case is 26 RK4 steps of ~30 operations
+  lens: [2, (b, psi) => lensU(b, psi), (b, psi) => rayU(b, psi, .02), 800],
   bend: [1, b => bendU(b), b => deflection(b), 240],
 }
 for (const [name, [n, js, ref, cost]] of Object.entries(PACK) as [LensFn, (typeof PACK)[LensFn]][]) {

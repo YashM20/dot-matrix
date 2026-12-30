@@ -20,16 +20,33 @@ function clump(g: number, kr: number, kp: number, r: number, ph: number, om: num
   return (g >= 0 ? 1 : 0) * Math.exp(0 - a * a) * Math.exp(0 - q * q) * (1.6 + g * .25)
 }
 
-/** Both programs at (u, v): the ink and the red. `D` holds the programs' data. */
-export function holeAt(u: number, v: number, t: number, D: Record<string, number>, out: [number, number]): [number, number] {
+/** Half a card cell, in rs: the CPU's box filter on the far image. */
+const HALF = SPAN / 143 / 2
+/**
+ * Both programs at (u, v): the ink and the red. `D` holds the programs' data. With `aa` (the card), the far image is
+ * box-filtered across the cell near the shadow: there it is the ring of light that went round the hole, much thinner
+ * than a card cell, and point samples catch it in scattered dots. Without `aa` this is the IR, value for value.
+ */
+export function holeAt(u: number, v: number, t: number, D: Record<string, number>, out: [number, number], aa = false): [number, number] {
   const x = (u - .5) * SPAN, y = (CY - v) * SPAN_Y
   const l = Math.sqrt(x * x + y * y), b = l < .0001 ? .0001 : l, ca = x / b, sa = y / b
   const ci = Math.cos(D.incl), si = Math.sin(D.incl), p0 = Math.atan2(ci, 0 - sa * si)
   const f1 = t / FLOW - Math.floor(t / FLOW), tf = t / FLOW + .5, f2 = tf - Math.floor(tf)
   let disc = -1, edge = 0
-  // front to back (the programs paint back to front): the near image, then the far one only where the near one misses
-  for (let k = 1; k >= 0 && disc < 0; k--) {
-    const p = p0 + (1 - k) * PI, w = lensU(b, p), r = 1 / (w < .0001 ? .0001 : w)
+  // the near image, then the far one only where the near one misses
+  for (let k = 0; k < 2 && disc < 0; k++) {
+    const p = p0 + k * PI
+    let w = lensU(b, p), r = 1 / (w < .0001 ? .0001 : w), cover = 1
+    if (aa && k === 1 && b < 4.5) {
+      // the radii the cell's width spans along b; where that runs past the disc's width, light the share it covers
+      const ra = 1 / Math.max(lensU(b - HALF, p), .0001), rb = 1 / Math.max(lensU(b + HALF, p), .0001)
+      const lo = Math.min(r, ra, rb), hi = Math.max(r, ra, rb)
+      if (hi - lo > 1) {
+        const a = Math.max(lo, 3.001), c = Math.min(hi, RO - .001)
+        if (c <= a) continue
+        cover = Math.min(1, 2.5 * (c - a) / (hi - lo)); r = (a + c) / 2; w = 1 / r
+      }
+    }
     if (!(r > 3 && r < RO)) continue
     const sp = Math.sin(p), ph = Math.atan2(ci * sp * sa - si * Math.cos(p), sp * ca) + D.turn
     const om = Math.sqrt(.5 * w * w * w), m = 1 - 1.5 * w
@@ -40,8 +57,8 @@ export function holeAt(u: number, v: number, t: number, D: Record<string, number
       const t1 = fbm(s + 2.6 * Math.cos(a1), 2.6 * Math.sin(a1), D.oct, 7), t2 = fbm(s + 2.6 * Math.cos(a2) + 9.3, 2.6 * Math.sin(a2), D.oct, 7)
       const tex = mix(t1, t2, Math.abs(2 * f1 - 1))
       const gas = prof * (.22 + 1.5 * smoothstep(-.5, .6, tex)) + prof * (clump(D.k1g, D.k1r, D.k1p, r, ph, om) + clump(D.k2g, D.k2r, D.k2p, r, ph, om))
-      disc = 1 - Math.exp(0 - 3.2 * gas); edge = 0
-    } else { disc = 0; edge = 1 - Math.exp(0 - 3 * prof) }
+      disc = (1 - Math.exp(0 - 3.2 * gas)) * cover; edge = 0
+    } else { disc = 0; edge = (1 - Math.exp(0 - 3 * prof)) * cover }
   }
   let ink = disc
   if (disc < 0) {
@@ -72,7 +89,7 @@ export function holeFields(t: number, D: Record<string, number>): { ink: Field; 
   const cell = (u: number, v: number) => Math.round(v * (SUB_ROWS - 1)) * COLS + Math.round(u * (COLS - 1))
   const ink: Field = (u, v) => {
     if (!inWindow(v)) return 0
-    holeAt(u, v, t, D, pair)
+    holeAt(u, v, t, D, pair, true)
     const i = cell(u, v)
     if (i >= 0 && i < n) { keep[i] = pair[1]; at[2 * i] = u; at[2 * i + 1] = v }
     return pair[0]
@@ -81,7 +98,7 @@ export function holeFields(t: number, D: Record<string, number>): { ink: Field; 
     if (!inWindow(v)) return 0
     const i = cell(u, v)
     if (i >= 0 && i < n && at[2 * i] === u && at[2 * i + 1] === v) return keep[i]
-    return holeAt(u, v, t, D, pair)[1]
+    return holeAt(u, v, t, D, pair, true)[1]
   }
   return { ink, edge }
 }
