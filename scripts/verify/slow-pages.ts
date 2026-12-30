@@ -6,14 +6,18 @@
  *   the frames while a runner runs, so a drag into new angles would stall the wing.
  * - ARCADE's Pinball built its playfield felt by checking every lattice node against every part's point: most of the
  *   arcade chunk's start-up on the card page. It marks the nodes round each point once now, and gets the same points.
- * - WORKSHOP's Kintsugi: a press renders the card, and a render that found the slot 1.5 s on not baked yet started a
- *   warm-up that held the frames, past the press's hold at 4x, so the tap missed the plate. A card drawing its live
- *   frames asks for no warm-up now; a fresh mount, and reduced motion, still warm.
+ * - WORKSHOP's Kintsugi missed a tap now and then (about 1 in 14 at 4x). Its world goes live on the frame that first
+ *   sees a touch and reads the press only on a step after that, so a press seen on that frame alone, on two frames
+ *   under a step apart, or by no frame, was gone by the next step. A lifted press the world never stepped with now
+ *   stays down for it until one has. Also, a press renders the card, and a render that found the slot 1.5 s on not
+ *   baked yet started a warm-up that held the frames; a card drawing its live frames asks for no warm-up now.
  *
  * On its own: `node_modules/.bin/tsx scripts/verify/slow-pages.ts`.
  */
 import { dot480 } from '../../src/engine/theme/tokens'
 import { sampleLayers } from '../../src/engine/sampler/gridSampler'
+import type { Pointer } from '../../src/engine/context'
+import { worldReset } from '../../src/engine/physics/world'
 import type { WidgetPreset } from '../../src/widgets/types'
 import { checker, type Assert } from '../lib/check'
 
@@ -99,6 +103,28 @@ async function kintsugiChecks(assert: Assert) {
   assert('slow pages: Kintsugi asks for no warm-up while it draws its frames (a press never holds them); a fresh mount, a remount and reduced motion still warm',
     fresh && drawing === undefined && pressed === undefined && reduced && remount && hooks.kintsugiWorld().mode === 'pristine',
     `fresh ${fresh}, drawing ${drawing ? 'a runner' : 'none'}, pressed ${pressed ? 'a runner' : 'none'}, reduced motion ${reduced}, remount ${remount}`)
+  // the taps: the world reads a press on a step after the frame it goes live on, so a press seen on that frame alone, on
+  // two frames under a step apart, or by no frame at all, stays down for it until a step has; a hovering mouse that
+  // clicked somewhere else brings no press, and a pure draw takes none
+  const w = hooks.kintsugiWorld(), t0 = 60, at = { x: 72, y: 73 }
+  const P = (o: Partial<Pointer>): Pointer => ({ id: 3, ...at, inside: true, down: false, tDown: 0, tUp: 0, vx: 0, vy: 0, pressure: 0, ...o })
+  const down = P({ down: true, tDown: t0 + .03 }), up = P({ up: true, inside: false, tDown: t0 + .03, tUp: t0 + .09 })
+  const taps = (frames: [number, Pointer[] | undefined, boolean?][]) => {
+    worldReset(w)
+    for (const [t, pointers, pure] of frames) card({ t, grid: p.grid, data, pointers, pure })
+    return w.mode === 'pristine' ? 0 : w.live[1]
+  }
+  const got = {
+    quick: taps([[t0, undefined], [t0 + .033, [down]], [t0 + .065, [down]], [t0 + .1, [up]], [t0 + .133, [up]], [t0 + .166, undefined]]),
+    unseen: taps([[t0, undefined], [t0 + .2, [up]], [t0 + .3, [up]], [t0 + .4, undefined]]),
+    held: taps([[t0, undefined], [t0 + .034, [down]], [t0 + .068, [down]], [t0 + .102, [down]], [t0 + .136, [up]], [t0 + .17, [up]], [t0 + .2, undefined]]),
+    mouse: taps([[t0, undefined], ...[.1, .2, .3, .4].map((d, i): [number, Pointer[]] => [t0 + d, [P({ id: 1, tDown: 5, tUp: 5.1, x: 72 + i })]]), [t0 + .5, undefined]]),
+    click: taps([[t0, undefined], [t0 + .1, [P({ id: 1, tDown: 5, tUp: 5.1 })]], [t0 + .2, [P({ id: 1, tDown: t0 + .15, tUp: t0 + .17 })]], [t0 + .3, [P({ id: 1, tDown: t0 + .15, tUp: t0 + .17 })]], [t0 + .4, undefined]]),
+    pure: taps([[t0, undefined], [t0 + .2, [up], true], [t0 + .3, [up], true], [t0 + .4, undefined]]),
+  }
+  worldReset(w)
+  assert('slow pages: a tap on Kintsugi breaks the plate when a step never saw it down (seen on the frame the plate goes live alone, or by no frame); a hover or a pure draw breaks nothing',
+    got.quick === 1 && got.unseen === 1 && got.held === 1 && got.mouse === 0 && got.click === 1 && got.pure === 0, JSON.stringify(got))
 }
 
 export async function slowPagesChecks(assert: Assert) {

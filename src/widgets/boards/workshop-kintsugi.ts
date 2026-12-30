@@ -19,7 +19,7 @@ import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { sharedClock } from '../../engine/clock'
 import { normalRaster, normalRasterIn, type HeightRaster, type NormalRaster } from '../../engine/light/height'
 import { illuminate, type Light } from '../../engine/light/shade'
-import { createWorld, framePointers, worldAt, type World } from '../../engine/physics/world'
+import { createWorld, framePointers, pointerNum, worldAt, type World } from '../../engine/physics/world'
 import { hash32 } from '../../engine/math'
 import { createRaster, type Raster } from '../../engine/raster/raster'
 import type { CellBounds, Layer } from '../../engine/types'
@@ -344,10 +344,37 @@ export const kintsugiWorld = once((): World => createWorld({
   },
   blend: (a, b) => { a.set(b) },
 }))
-function tapInput(ctx: WidgetContext) {
+/**
+ * Each pointer's presses (#794): `own`, the press time from which its presses are this card's (a pointer first seen
+ * not down, a mouse that clicked somewhere else, brings none; a lifted touch seen first brings its own), and `stepped`,
+ * the last press the world stepped with. The world goes live on the frame that first sees a touch and reads a press
+ * only on a step after it, so a press seen on that frame alone, or on two frames less than a step apart, or by no frame
+ * at all (a quick tap on a busy page), was gone by the next step and the tap missed the plate. A lifted press the world
+ * has not stepped with stays down for it until a step has.
+ */
+const own = new Map<number, number>(), stepped = new Map<number, number>()
+function tapInput(ctx: WidgetContext, pure: boolean) {
   if (ctx.reducedMotion) return undefined
-  const busy = ctx.pointers?.some(p => !p.up && (p.down || p.inside)) ?? false
-  return { pointers: framePointers(ctx.pointers, (x, y) => [x, y]), kick: (ctx.data.k ?? 0) >= .5 && !busy }
+  const ps = ctx.pointers?.map(p => {
+    const id = pointerNum(p.id)
+    if (!pure && !own.has(id)) own.set(id, p.down || p.up ? -Infinity : p.tDown)
+    const mine = p.tDown > (own.get(id) ?? (p.up ? -Infinity : p.tDown))
+    const waiting = mine && !p.down && p.tUp >= p.tDown && !(p.tDown === 0 && p.tUp === 0) && p.tDown > (stepped.get(id) ?? -Infinity)
+    return waiting ? { ...p, down: true, up: false, inside: true } : p
+  })
+  const busy = ps?.some(p => !p.up && (p.down || p.inside)) ?? false
+  return { pointers: framePointers(ps, (x, y) => [x, y]), kick: (ctx.data.k ?? 0) >= .5 && !busy }
+}
+/** After a live frame: the presses the world stepped with (it keeps a pointer down only once a step saw it down). */
+function noteStepped(w: World, ctx: WidgetContext) {
+  const seen = new Set<number>()
+  for (const p of ctx.pointers ?? []) {
+    const id = pointerNum(p.id)
+    seen.add(id)
+    if (w.prev.get(id)?.down) stepped.set(id, p.tDown)
+  }
+  // a pointer that left is a new one when it comes back
+  for (const m of [own, stepped]) for (const id of [...m.keys()]) if (!seen.has(id)) m.delete(id)
 }
 /** The live plate: the pristine breaks it had when first tapped, then one break per tap. */
 export function liveAt(s: Float32Array): { b: Break; beat: Beat } {
@@ -407,7 +434,8 @@ export const matKintsugi: WidgetPreset = {
     // a pure draw (#565: describe(), an export, X-ray) reads the plate as it stands and writes nothing back
     const pure = pureDraw(ctx)
     if (!pure) { sampled++; drewAt = performance.now() }
-    const w = kintsugiWorld(), s = worldAt(w, ctx.t, tapInput(ctx), pure), live = w.mode !== 'pristine'
+    const w = kintsugiWorld(), s = worldAt(w, ctx.t, tapInput(ctx, pure), pure), live = w.mode !== 'pristine'
+    if (!pure) noteStepped(w, ctx)
     if (live && !pure) noteFork(w, ctx.t)
     const t = ctx.reducedMotion ? 0 : ctx.t
     const { b, beat, close } = live && s[1] > 0 ? { ...liveAt(s), close: 0 } : pristineAt(t)
