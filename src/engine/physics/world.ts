@@ -26,9 +26,11 @@
  *   The live state does not move; only the step its schedules read and the heal aims at.
  *   Draw-only calls (X-ray, a description, an export) and calls without `resume` (reduced motion, Node checks) read
  *   board time as it is, so a pure frame does not depend on where the card has been.
- *   The first live frame on the card's clock starts where the pristine run already stands (its warm-up left it at the
- *   loop start), not at board time (#936): nobody has seen the card yet, so starting there jumps nothing, and that frame
- *   replays no steps. It read up to 4 s of steps in one task (murmur's 60 steps at 2 s took 35 ms at 1x, 140 at 4x).
+ *   The first live frame on the card's clock starts where the pristine run already stands when board time is more than
+ *   `RESUME_GAP` of steps past it (#936): a warm-up that stopped at the loop start left it there. Nobody has seen the
+ *   card yet, so starting there jumps nothing, and that frame replays no steps; it read up to 4 s of steps in one task
+ *   (murmur's 60 steps at 2 s took 35 ms at 1x, 140 at 4x). A warm-up that chased the clock is already there, so that
+ *   first frame shows what a cold draw at board time shows.
  *
  * Input is handed over per frame in the world's own units (the card maps card cells to world units); the runner
  * interpolates each pointer across the steps of a frame and derives its velocity from the motion, so strokes
@@ -235,18 +237,19 @@ export function worldPeek(w: World, t: number): Float32Array {
  * reads it to step the run to where the card's next frame will be): past a gap, one step on from the last one shown.
  */
 export function worldTime(w: World, t: number): number {
-  if (w.mode === 'pristine' && Number.isNaN(w.lastT)) return standing(w)
   const tw = t - w.skew, gap = tw - w.lastT
   return w.mode === 'pristine' && (gap > RESUME_GAP || gap < 0) ? w.lastT + w.spec.dt : tw
 }
-/** The world time of the step the pristine run stands at, or of the loop start when it stands before it (a first frame). */
+/** The world time of the step the pristine run stands at, or of the loop start when it stands before it. */
 function standing(w: World): number {
   const [start, len] = simLoop(w.sim), n = w.sim.head.n, at = n > start && n < start + len ? n : start
   return ((len === Infinity ? at : at - start) + .5) * w.spec.dt
 }
 /** The same for a live frame, which moves the clock there. */
 function resumeAt(w: World, t: number): number {
-  const tw = worldTime(w, t)
+  let tw = worldTime(w, t)
+  // the first live frame, more than RESUME_GAP of steps short of board time: it starts where the run stands (#936)
+  if (w.mode === 'pristine' && Number.isNaN(w.lastT) && simCost(w.sim, simStep(w.sim, tw)) * w.spec.dt > RESUME_GAP) tw = standing(w)
   if (tw !== t - w.skew) w.skew = t - tw
   return (w.lastT = tw)
 }
