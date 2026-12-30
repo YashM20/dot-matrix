@@ -34,6 +34,7 @@ import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasH
 import { afterDelay } from './enterTimer'
 import { postTask } from '../widgets/slices'
 import { markDrawn } from './waitSign'
+import { warmBegin } from './warmHold'
 
 // the squares WebGL join hook (src/engine/squares/gl.ts): its own chunk, fetched by DotGL on the first join frame.
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
@@ -180,7 +181,9 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     let alive = true
     if (prep && motion && !gated) postTask(() => { if (alive) maybeLoadCanvasBands(grid.cols * grid.rows) })
     const stop = prep?.(bump, !gated)
-    return () => { alive = false; stop?.() }
+    // a grid card's first warm-up: the board's live cards ease off meanwhile (./warmHold.ts, #936)
+    const eased = prep && askedRef.current ? warmBegin() : undefined
+    return () => { alive = false; stop?.(); eased?.() }
   }, prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
   // WebGL2 detection: gated behind `turn && !prep` so off-screen cards stay asleep on mount; both live and static cards
