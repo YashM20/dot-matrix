@@ -28,6 +28,7 @@ import { firstDotsBoards } from '../ci/first-dots-plan'
 import { findChrome, launch, serveDist, sleep, type Page } from '../lib/cdp'
 import { checker } from '../lib/check'
 import { report, type Side, type Wait } from './first-dots-report'
+import { traceEnd, traceStart, type Window } from './first-dots-trace'
 
 if (!findChrome()) { console.log('first-dots: no Chrome found (set $CHROME): skipped'); process.exit(0) }
 const argv = process.argv.slice(2)
@@ -44,6 +45,8 @@ const CARDS = (opt('cards') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 const abAt = argv.indexOf('--ab'), AB = abAt >= 0 ? [argv[abAt + 1], argv[abAt + 2]] : null
 const RUNS = Math.max(1, Number(opt('runs') ?? 1) || 1)
 const SIGN = argv.includes('--sign')
+/** `--trace`: on the first run, a trace of each page, summed by event inside each card's windows (./first-dots-trace.ts). */
+const TRACE = argv.includes('--trace'), traces: Record<string, unknown> = {}
 /** Longest wait per screen for its cards to draw; a card still blank then counts as `> STEP_MS`. */
 const STEP_MS = 6000
 /** Cards that drew this soon after coming on screen must not show the sign at all. */
@@ -132,13 +135,25 @@ async function settle(p: Page) {
 /** One page (a board, scrolled a screen at a time, or a card page) at one CPU rate: every card's wait. */
 async function page(p: Page, side: Side, where: { board: string } | { card: string }, rate: number, run: number) {
   const path = 'board' in where ? `/${where.board}/` : `/widget/${where.card}/`, board = 'board' in where ? where.board : '(own page)'
-  if (!(await open(p, side.url, path, rate))) { console.log(`${path} ${rate}x ${side.name}: no cards showed`); return }
+  const traced = TRACE && run === 0
+  if (traced) await traceStart(p)
+  if (!(await open(p, side.url, path, rate))) { console.log(`${path} ${rate}x ${side.name}: no cards showed`); if (traced) await traceEnd(p, []).catch(() => {}); return }
   for (let step = 0; step < ('board' in where ? 14 : 1); step++) {
     await settle(p)
     const end = await p.js<boolean>(`(() => { const e = scrollY + innerHeight >= document.documentElement.scrollHeight - 2; if (!e) scrollBy(0, Math.round(innerHeight * .85)); return e })()`).catch(() => true)
     if (end) break
   }
   const rows = await p.js<Row[]>('__fd.rows()').catch(() => [] as Row[])
+  if (traced) {
+    const ws: Window[] = []
+    for (const r of rows) {
+      const m = r.marks ?? {}
+      if (r.seen !== null && m.grant !== undefined) ws.push({ id: r.id, part: 'queue', from: r.seen, to: m.grant })
+      if (m.warm0 !== undefined && m.warm1 !== undefined) ws.push({ id: r.id, part: 'warm', from: m.warm0, to: m.warm1 })
+      if (r.drawn !== null && (m.warm1 ?? m.grant) !== undefined) ws.push({ id: r.id, part: 'tail', from: m.warm1 ?? m.grant, to: r.drawn })
+    }
+    traces[`${side.name} ${rate}x ${path}`] = await traceEnd(p, ws).catch(e => ({ error: String(e) }))
+  }
   for (const r of rows) {
     if (r.seen === null || ('card' in where && r.id !== where.card)) continue
     const at = (v: number | null) => (v === null ? null : Math.round(v))
@@ -205,6 +220,7 @@ try {
   const out = report(waits, { boards: BOARDS.length, cards: CARDS.length, rates: RATES, ab: !!AB, stepMs: STEP_MS })
   writeFileSync(join(OUT, `waits-${TAG}.json`), JSON.stringify(out.json, null, 1))
   writeFileSync(join(OUT, `waits-${TAG}.md`), out.md)
+  if (TRACE) writeFileSync(join(OUT, `trace-${TAG}.json`), JSON.stringify(traces, null, 1))
 } finally {
   await p.close()
   for (const s of servers) s.stop()
