@@ -4,7 +4,9 @@
  * a grid card's first warm-up runs, the board's other live cards draw about `HOLD_FPS` frames a second (each still on
  * its own clock, so its time keeps going), for at most `HOLD_MS` after the first warm-up began; then they are back to
  * full rate even if warm-ups go on, so nothing looks stuck. A card with an entrance or a press running, or one the
- * visitor is using, keeps its rate, and input frames always draw. Pure frames (goldens, exports) never pass through here.
+ * visitor is using, keeps its rate, and input frames always draw. A card's first frame after it subscribes is never held:
+ * a card that just finished its own warm-up shows its first dots on the next tick, not up to a quarter second later.
+ * Pure frames (goldens, exports) never pass through here.
  * Framework-free; `now` is swappable so `scripts/verify/warm-hold.ts` drives it in Node.
  */
 
@@ -25,8 +27,10 @@ export function warmBegin(): () => void {
 /** True while live board cards should ease off. */
 export const holding = (): boolean => warming > 0 && now() - since < HOLD_MS
 
-/** Whether a held card at `fps` skips frame `frame` (it draws about `HOLD_FPS` of them a second). */
-export const skipFrame = (frame: number, fps: number): boolean => holding() && frame % Math.max(1, Math.round(fps / HOLD_FPS)) !== 0
+/** Whether a held card at `fps` skips frame `frame` (it draws about `HOLD_FPS` of them a second); `first`: the card has
+ *  drawn no frame since it subscribed, so it draws. */
+export const skipFrame = (frame: number, fps: number, first = false): boolean =>
+  !first && holding() && frame % Math.max(1, Math.round(fps / HOLD_FPS)) !== 0
 
 /** For the check: a fake time source, and the count back to zero. */
 export function holdTest(clock: () => number): void { now = clock; warming = 0; since = 0 }

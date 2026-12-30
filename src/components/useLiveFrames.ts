@@ -211,13 +211,15 @@ export function useLiveFrames({ canvasRef, layers, grid, style, theme, fps, boar
       }
       replies.drewLocal()
     }
+    let shown = false
     const sub = {
       fps: fps ?? (motion || play ? 12 : 30),
       order: boardOrder,
       staggerable: () => !webgl && (!transientRef.current || transientRef.current.kind === 'enter') && !engagedNow(),
       onFrame(t: number, frame: number, sync = false) {
         // a board card eases off while another card warms up for its first frame (./warmHold.ts, #936)
-        if (!sync && boardOrder !== undefined && !transientRef.current && !engagedNow() && skipFrame(frame, sub.fps)) return
+        if (!sync && boardOrder !== undefined && !transientRef.current && !engagedNow() && skipFrame(frame, sub.fps, !shown)) return
+        shown = true
         try { frameAt(t, frame, sync) }
         catch (error) {
           if (!failed) console.error('DotCanvas: frame failed, keeping the last good frame', error)

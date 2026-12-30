@@ -1,7 +1,8 @@
 /**
  * Live cards ease off while a board card warms up (#936, src/components/warmHold.ts): with no warm-up every frame draws;
  * while one runs a held card draws about `HOLD_FPS` frames a second, at every rate; the hold ends with the last warm-up,
- * or `HOLD_MS` after the first of a run of them, whichever comes first; an end called twice counts once. Node only.
+ * or `HOLD_MS` after the first of a run of them, whichever comes first; an end called twice counts once; a card's first
+ * frame since it subscribed always draws, so a card that just warmed up isn't held. Node only.
  *
  *   tsx scripts/verify/warm-hold.ts
  */
@@ -17,6 +18,9 @@ export function warmHoldChecks(assert: Assert) {
   const end = warmBegin()
   const held = [12, 18, 24, 30].map(fps => drawn(fps))
   assert(`warm hold: every frame draws with no warm-up; during one a card draws about ${HOLD_FPS} a second`, free && held.every(n => n >= HOLD_FPS - 1 && n <= HOLD_FPS + 1), held.join(', '))
+  // a card's first frame since it subscribed draws on any tick, held or not
+  const firsts = [12, 18, 24, 30].every(fps => Array.from({ length: fps }, (_, f) => f).every(f => !skipFrame(f, fps, true)))
+  assert('warm hold: a card that has drawn nothing since it subscribed draws its first frame on the next tick', firsts && skipFrame(1, 30))
   const end2 = warmBegin()
   end(); end()
   const stillHeld = holding()
