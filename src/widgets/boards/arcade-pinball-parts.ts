@@ -136,16 +136,31 @@ const bumpSites = (c: Pt, ch: string): Pt[] => BUMP.flatMap((row, j) => [...row]
 const ring = (c: Pt, r: number, n: number): Pt[] => Array.from({ length: n }, (_, i): Pt => [Math.round(c[0] + r * Math.cos((i / n) * Math.PI * 2)), Math.round(c[1] + r * Math.sin((i / n) * Math.PI * 2))])
 export const BUMP_SITES = BUMPERS.map(c => ({ skirt: bumpSites(c, '#'), cap: bumpSites(c, 'o'), star: bumpSites(c, '*'), base: ring(c, 9, 22), halo: ring(c, 10.5, 26) }))
 
+/** The felt's lattice: x from FX by 4 while under LANE_X − 3, y from FY by 4 while under FY_END. */
+const FX = 8, FY = 24, FY_END = 134, FW = Math.ceil((LANE_X - 3 - FX) / 4), FH = Math.ceil((FY_END - FY) / 4)
+/**
+ * Marks every felt node within r of a point on both axes (|a − x| < r and |b − y| < r). Each point reaches only the
+ * nodes round it, so the felt costs the parts' points once, not once per node (#794: scanning every point for each of
+ * the ~800 nodes was most of the arcade chunk's start-up, about 150 ms at 4x on a phone).
+ */
+function blocked(mask: Uint8Array, pts: Pt[], r: number) {
+  for (const [a, b] of pts) {
+    const i0 = Math.max(0, Math.ceil((a - r - FX) / 4)), i1 = Math.min(FW - 1, Math.floor((a + r - FX) / 4))
+    const j0 = Math.max(0, Math.ceil((b - r - FY) / 4)), j1 = Math.min(FH - 1, Math.floor((b + r - FY) / 4))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.abs(a - (FX + 4 * i)) < r && Math.abs(b - (FY + 4 * j)) < r) mask[j * FW + i] = 1
+  }
+}
 /** Sparse playfield texture: a 4-cell lattice, kept clear of every part. */
-function felt(): Pt[] {
+export function felt(): Pt[] {
   const busy: Pt[] = [...guides, ...inlanes, ...deflector, ...slingEdges, ...laneWall, ...TARGET_PARTS.flatMap(t => t.edge)]
   const lamps: Pt[] = [...CENTRE_ARROWS, ...RETURN_ARROWS.flat(), ...orbitLamps, ...orbitArrows, ...LANE_LAMPS, apron, BONUS_LAMPS, bankLamps, outlaneLamps, [SHOOT_AGAIN]].flat()
-  const near = (pts: Pt[], x: number, y: number, r: number) => pts.some(([a, b]) => Math.abs(a - x) < r && Math.abs(b - y) < r)
+  const mask = new Uint8Array(FW * FH)
+  blocked(mask, lamps, 4); blocked(mask, busy, 3)
   const out: Pt[] = []
-  for (let y = 24; y < 134; y += 4) for (let x = 8; x < LANE_X - 3; x += 4) {
+  for (let j = 0, y = FY; y < FY_END; j++, y += 4) for (let i = 0, x = FX; x < LANE_X - 3; i++, x += 4) {
     if (y < archY(x, 6)) continue
     if (BUMPERS.some(([bx, by]) => Math.hypot(x - bx, y - by) < 11)) continue
-    if (near(lamps, x, y, 4) || near(busy, x, y, 3) || (y > 118 && Math.abs(x - MID) < 34) || (y > 112 && (x < 12 || x > 121))) continue
+    if (mask[j * FW + i] || (y > 118 && Math.abs(x - MID) < 34) || (y > 112 && (x < 12 || x > 121))) continue
     out.push([x, y])
   }
   return out
