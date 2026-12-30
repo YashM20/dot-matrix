@@ -154,7 +154,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   const w3 = hash(frame(101.5, { data: { wind: 3 } }), below), kept = p.localState!()
   reset()
   const later = w3 !== hash(frame(101.5), below)
-  assert('snow: the wind keys turn the snow without a jump, and the readout says so', before === after && text === 'WIND >>>' && later && kept, `jump ${before !== after}, ${text}`)
+  assert('snow: the wind keys turn the snow without a jump, and the readout says so', before === after && text === 'WIND 3 RIGHT' && later && kept, `jump ${before !== after}, ${text}`)
 
   // reduced motion
   reset()

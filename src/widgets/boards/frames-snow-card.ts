@@ -22,7 +22,7 @@ import { marching, rr, ui } from '../dot-controls'
 import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { warmSlices } from '../slices'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, type Crop } from './frames-skyline'
-import { CANOPY, FLICKER, ISLAND, OUT, ON, P, PLANES, ROOF, SX, WIND_DEFAULT, WIND_MAX, WIND_MIN, lampAt, windOf, windText } from './frames-snow'
+import { CANOPY, FLICKER, ISLAND, OUT, ON, P, PLANES, ROOF, SX, WIND_DEFAULT, WIND_MAX, WIND_MIN, lampAt, windOf, windSaid, windText } from './frames-snow'
 import { snowBaseReady, stepSnowBase } from './frames-snow-base'
 import { GRID, paintSnow, snowLayers, type Gust } from './frames-snow-paint'
 
@@ -126,7 +126,7 @@ function input(ctx: WidgetContext, lt: number, still: boolean, crop: Crop) {
 
 /** The controls over a card `cols` cells wide. */
 const controlsOf = (cols: number): Control[] => [
-  { key: 'wind', kind: 'slider', min: WIND_MIN, max: WIND_MAX, step: 1, box: [0, Y0, cols, H], label: 'Wind: the arrow keys turn it from left to right', valueText: v => windText(Math.round(v)) },
+  { key: 'wind', kind: 'slider', min: WIND_MIN, max: WIND_MAX, step: 1, box: [0, Y0, cols, H], label: 'Wind: the arrow keys turn it from left to right', valueText: v => windSaid(Math.round(v)) },
   { key: 'lamps', kind: 'button', gesture: 'surface', box: [0, Y0, cols, H], label: 'Filling station in the snow: drag to blow the snow, tap the canopy or press Enter to flicker its lamps' },
 ]
 export const snowControls = controlsOf(W)
@@ -141,7 +141,7 @@ function snowView(crop: Crop) {
     paintSnow(lt, { wind, lamp, gusts: S.gusts, off: still ? [0, 0, 0] : S.off, now: ctx.t, still })
     const clock = still ? 0 : ctx.t, [hx0, hy0, hx1, hy1] = CANOPY_HIT
     return [
-      layer(T.text(windText(wind), cols - 1, 0, { align: 'right' }), 'mid'),
+      layer(Object.assign(T.text(windText(wind), cols - 1, 0, { align: 'right' }), { text: windSaid(wind) }), 'mid'),
       ...snowLayers(crop),
       ...(ui(ctx, 'wind').focus ? [marching(rr(4, Y0 + 4, cols - 8, H - 8, 6), clock, 0)] : []),
       ...(ui(ctx, 'lamps').focus ? [marching(rr(Math.max(2, hx0 - crop.x0), hy0 + Y0, Math.min(cols - 4, hx1 - hx0), hy1 - hy0, 3), clock, 1)] : []),

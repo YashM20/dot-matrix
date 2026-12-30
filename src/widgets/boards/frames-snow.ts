@@ -140,3 +140,5 @@ export const WIND_MIN = -3, WIND_MAX = 3, WIND_DEFAULT = 1
 export const windOf = (data: Record<string, number>) => Math.max(WIND_MIN, Math.min(WIND_MAX, Math.round(data.wind ?? WIND_DEFAULT)))
 /** The wind as the title row reads it: CALM, or arrows the way it blows, one a step. */
 export const windText = (w: number) => (w === 0 ? 'CALM' : `WIND ${(w > 0 ? '>' : '<').repeat(Math.abs(w))}`)
+/** The same reading in words, for a screen reader and the card's name (#413): the arrows are drawn, not said. */
+export const windSaid = (w: number) => (w === 0 ? 'CALM' : `WIND ${Math.abs(w)} ${w > 0 ? 'RIGHT' : 'LEFT'}`)
