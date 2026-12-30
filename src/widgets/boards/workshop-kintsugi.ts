@@ -288,7 +288,7 @@ export function prepareKintsugi(data: Record<string, number>, reducedMotion: boo
   // while a runner runs, so a press (it renders the card) that found the slot 1.5 s on not baked yet held them for the
   // whole bake. At 4x that outlasted the press's hold, no frame saw it and the tap missed the plate. Those frames bake
   // ahead on their own (`warmAhead`)
-  if (drawingLive()) return undefined
+  if (!reducedMotion && drawingLive()) return undefined
   const L = lightOf({ t: 0, data }), t = reducedMotion ? 0 : sharedClock().time()
   return warmBakes(reducedMotion ? bakesAt(0, L) : [...bakesAt(t, L), ...bakesAt(t + 1.5, L)])
 }
