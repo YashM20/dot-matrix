@@ -159,14 +159,18 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const [granted, setGranted] = useState(!gated)
   const gl = useSyncExternalStore(subscribeDotGL, dotGL, dotGL)
   const forcedGL = renderer === 'webgl', waitForcedGL = forcedGL && gl === null
-  const askedRef = useRef<Element | null>(null)
+  // a card that warms up gives its turn back while it warms, so the ready cards behind it draw meanwhile, and asks again
+  // once warm (`rejoin`, #929). `askedRef` is set from the first ask to the first draw; `turnRef` cancels the latest ask
+  const askedRef = useRef<Element | null>(null), turnRef = useRef<(() => void) | null>(null)
+  const [rejoin, setRejoin] = useState(false)
+  useEffect(() => () => turnRef.current?.(), [])
   useEffect(() => {
     if (!gated || !delayed || waitForcedGL) return
     const el = canvasRef.current ?? svgRef.current
     if (!el) { setGranted(true); return }
     askedRef.current = el
-    return firstDraws().request(el, () => setGranted(true))
-  }, [gated, delayed, waitForcedGL])
+    turnRef.current = firstDraws().request(el, () => setGranted(true), !!prepare)
+  }, [gated, delayed, waitForcedGL]) // eslint-disable-line react-hooks/exhaustive-deps -- `prepare` is read once, at the ask
 
   // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw. A live card warms up to the
   // time its first live frame will draw at (`warmAt`, the shared clock, #794)
@@ -179,7 +183,9 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   useEffect(() => {
     let alive = true
     if (prep && motion && !gated) postTask(() => { if (alive) maybeLoadCanvasBands(grid.cols * grid.rows) })
-    const stop = prep?.(bump, !gated)
+    const el = askedRef.current
+    if (prep && el) firstDraws().release(el)
+    const stop = prep?.(el ? () => { setRejoin(true); turnRef.current = firstDraws().request(el, () => setRejoin(false)); bump() } : bump, !gated)
     return () => { alive = false; stop?.() }
   }, prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -190,7 +196,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   const gpuWanted = !!(turn && !prep && !renderer && layers && (gpuFound?.layers === layers || !!gpuCache.get(layers)))
   const needsGL = gpuWanted || forcedGL, glPending = needsGL && gl === null
   useEffect(() => { if (needsGL) loadDotGL() }, [needsGL])
-  const ready = turn && !prep && !glPending
+  const ready = turn && !prep && !glPending && !rejoin
 
   // the `transient` state lives here so `useDotField` knows when a static card's entrance runs in the sample worker (#794)
   const [transient, setTransient] = useState<Transient['kind'] | null>(enterSpec ? 'enter' : null)

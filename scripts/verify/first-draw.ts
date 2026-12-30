@@ -1,10 +1,11 @@
 /**
  * First-draw queue checks (#312, src/components/firstDraw.ts) for `pnpm verify`: on a phone-sized fake page, one grid
  * card samples its first frame per task, cards on screen go before cards in the margin, cards far down the page wait
- * for a scroll, and a card that never reports back or unmounts frees its turn. The page is fake (rectangles, a task
+ * for a scroll, a card that never reports back or unmounts frees its turn, a ready card draws while another card warms
+ * up (#929), and warm-ups start one at a time without one holding up the next past `WARM_MS`. The page is fake (rectangles, a task
  * queue and a timer list), so it runs in Node. On its own: `npx tsx scripts/verify/first-draw.ts`.
  */
-import { createDrawQueue, STUCK_MS, type Sight } from '../../src/components/firstDraw'
+import { createDrawQueue, STUCK_MS, WARM_MS, type Sight } from '../../src/components/firstDraw'
 import { checker, type Assert } from '../lib/check'
 
 /** A phone: an 823 px viewport, cards 400 px apart from y = 300, near = half a screen beyond it. */
@@ -26,7 +27,7 @@ function fakePage() {
   return {
     q, card,
     /** Run one task; returns how many cards it granted. */
-    task(granted: number[]) { const before = granted.length; tasks.shift()?.(); return granted.length - before },
+    task(granted: unknown[]) { const before = granted.length; tasks.shift()?.(); return granted.length - before },
     get pending() { return tasks.length },
     scrollTo(y: number) { scroll = y; for (const [el, report] of reports) report(sight(el)) },
     advance(ms: number) { now += ms; for (const t of timers.filter(t => t.at <= now)) { timers.splice(timers.indexOf(t), 1); t.fn() } },
@@ -69,6 +70,47 @@ export function firstDrawChecks(assert: Assert) {
     const freed = granted.join() === '0,1'
     cancelB(); page.task(granted)
     assert('first draw: a stuck card holds the queue only STUCK_MS, and a card that unmounts while granted frees it', held && freed && granted.join() === '0,1,2', granted.join())
+  }
+  // a card that warms up (#929): granted, it gives its turn back, the ready cards behind it draw while it warms, and once
+  // warm it asks again and goes in its old place, before a card that asked after it
+  {
+    const page = fakePage(), granted: string[] = [], w = page.card(0), a = page.card(1), b = page.card(2)
+    page.q.request(w, () => granted.push('w'), true); page.q.request(a, () => granted.push('a')); page.q.request(b, () => granted.push('b'))
+    page.task(granted); page.q.release(w) // its warm-up starts: slices of its own, in tasks between the others
+    page.task(granted); page.q.done(a)
+    const drewWhileWarm = granted.join() === 'w,a'
+    page.q.request(w, () => granted.push('w2')) // warm: it asks again
+    let most = 0
+    while (page.pending) { most = Math.max(most, page.task(granted)); const last = granted[granted.length - 1]; page.q.done(last === 'w2' ? w : b) }
+    assert('first draw: a ready card draws while another card warms up, and the warm card draws next in its old place', drewWhileWarm && granted.join() === 'w,a,w2,b' && most === 1, granted.join())
+  }
+  // three cards with warm-ups and two ready ones, all on screen: the ready ones never wait for a warm-up, warm-ups start
+  // one at a time, and a long warm-up holds the next one back only WARM_MS. A warm-up that ends frees the next at once
+  {
+    const page = fakePage(), granted: string[] = [], els = new Map<string, Element>()
+    ;['w1', 'w2', 'r1', 'w3', 'r2'].forEach((id, i) => { const el = page.card(i % 2); els.set(id, el); page.q.request(el, () => granted.push(id), id.startsWith('w')) })
+    const run = () => { while (page.pending) { const n = granted.length; page.task(granted); if (granted.length > n) { const id = granted[n]; if (id.startsWith('w') && !id.endsWith('+')) page.q.release(els.get(id)!); else page.q.done(els.get(id.replace('+', ''))!) } } }
+    run()
+    const first = granted.join() // w1 warms; r1 and r2 draw; w2 and w3 wait for the warm-up turn
+    page.advance(WARM_MS); run()
+    const second = granted.join() // w1 is still warming: w2 starts beside it
+    page.q.request(els.get('w2')!, () => granted.push('w2+')); run() // w2 is warm: it draws, and frees w3's warm-up at once
+    const third = granted.join()
+    page.q.request(els.get('w1')!, () => granted.push('w1+')); page.q.request(els.get('w3')!, () => granted.push('w3+')); run()
+    assert('first draw: warm-ups start one at a time, never hold the ready cards, and hold the next warm-up at most WARM_MS',
+      first === 'w1,r1,r2' && second === 'w1,r1,r2,w2' && third === 'w1,r1,r2,w2,w2+,w3' && granted.slice(6).join() === 'w1+,w3+', granted.join())
+  }
+  // a card that unmounts while it warms frees the warm-up turn; one whose re-ask is withdrawn by a second warm-up keeps its place
+  {
+    const page = fakePage(), granted: string[] = [], w = page.card(0), v = page.card(1), c = page.card(2)
+    const cancelW = page.q.request(w, () => granted.push('w'), true); page.q.request(v, () => granted.push('v'), true)
+    page.task(granted); page.q.release(w); page.task(granted)
+    const waits = granted.join() === 'w'
+    cancelW(); page.task(granted); page.q.release(v)
+    const freed = granted.join() === 'w,v'
+    page.q.request(c, () => granted.push('c')); page.q.request(v, () => granted.push('v+')); page.q.release(v) // warm again before its turn
+    page.task(granted); page.q.done(c); page.q.request(v, () => granted.push('v+')); page.task(granted)
+    assert('first draw: a card that unmounts mid warm-up frees the warm-up turn, and a card warming again keeps its place', waits && freed && granted.join() === 'w,v,c,v+', granted.join())
   }
 }
 
