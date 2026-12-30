@@ -12,6 +12,7 @@ import type { DotInstance, ThemeTokens } from '../../types'
 import { colorFor, toneColor } from '../../sampler/gridSampler'
 import { squircleExponent } from '../shapePath'
 import { shapeExt, type GLJoinApi } from '../ext'
+import { PACK_TEXTURES, packTexturesOf } from './packTex'
 import { passDots, type GPUPass } from './passes'
 import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, overBudget, softwareGL, type GPUCost } from './budget'
 // DotCanvas reaches the pass split through this chunk, so ./passes.ts stays out of first load (#539)
@@ -81,6 +82,8 @@ export interface RenderOptions {
 const BASE: [string, Sources][] = [['lattice', () => [LATTICE_VS, DOT_FS]], ['dots', () => [DOTS_VS, DOT_FS]]]
 const evalKey = (ir: NonNullable<GPUPass['tag']['ir']>) => `eval\n${ir.glsl}\n${ir.data.length}`
 const evalSrc = (ir: NonNullable<GPUPass['tag']['ir']>): Sources => () => [EVAL_VS, evalFS(ir.glsl, ir.data.length)]
+/** A pack texture's builder program (./packTex.ts). */
+const packKey = (name: string) => `pack\n${name}`, packSrc = (name: string): Sources => () => [EVAL_VS, PACK_TEXTURES[name].fs]
 
 const shapeN = (d: DotInstance) => (d.shape === 'square' ? 0 : d.shape === 'squircle' ? squircleExponent(d.roundness ?? 0) : 2)
 const safe = (x: number) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
@@ -111,6 +114,8 @@ export class DotGL {
   private pal = new Palette()
   private targets = new Map<string, Target[]>()
   private uv = new Map<string, WebGLTexture>()
+  /** Pack textures built on this context (./packTex.ts), by uniform name. */
+  private packs = new Map<string, WebGLTexture>()
   private w = 0; private h = 0
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
@@ -130,7 +135,7 @@ export class DotGL {
       this.lastError = log
     })
   }
-  private drop() { this.progs?.clear(); this.targets.clear(); this.uv.clear(); this.buf = null; this.vao = null; this.emptyVao = null }
+  private drop() { this.progs?.clear(); this.targets.clear(); this.uv.clear(); this.packs.clear(); this.buf = null; this.vao = null; this.emptyVao = null }
   get ok(): boolean { return !!this.gl && !this.lost && !this.gl.isContextLost() }
 
   /** The program now: compiled and linked, waiting for the GPU if it has to (null: it failed). */
@@ -147,7 +152,10 @@ export class DotGL {
     const ask = (key: string, src: Sources) => { if (progs.poll(key, src) === false) ready = false }
     for (const [key, src] of BASE) ask(key, src)
     // the value program runs only into a float target; without one the values are sampled on the CPU
-    if (this.floatTargets) for (const p of passes) if (p.tag.ir) ask(evalKey(p.tag.ir), evalSrc(p.tag.ir))
+    if (this.floatTargets) for (const p of passes) if (p.tag.ir) {
+      ask(evalKey(p.tag.ir), evalSrc(p.tag.ir))
+      for (const n of packTexturesOf(p.tag.ir.glsl)) if (!this.packs.has(n)) ask(packKey(n), packSrc(n))
+    }
     if (!ready) this.gl!.flush()
     return ready
   }
@@ -181,9 +189,15 @@ export class DotGL {
   private values(pass: GPUPass, slot: number, palette: Palette, theme: ThemeTokens): Target | null {
     const gl = this.gl!, t = this.target(pass.cols, pass.rows, slot), ir = pass.tag.ir
     if (ir && t.fbo) {
+      const packs = packTexturesOf(ir.glsl).map(n => this.packTexture(n))
       const prog = this.program(evalKey(ir), evalSrc(ir))
-      if (!prog) return null
+      if (!prog || packs.some(p => !p)) return null
       gl.useProgram(prog.p)
+      packTexturesOf(ir.glsl).forEach((n, i) => {
+        gl.activeTexture(gl.TEXTURE2 + i)
+        gl.bindTexture(gl.TEXTURE_2D, packs[i])
+        gl.uniform1i(this.loc(prog, n), 2 + i)
+      })
       const env = ir.env, ptr = env.pointer
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, this.uvTable(pass))
@@ -220,6 +234,37 @@ export class DotGL {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, pass.cols, pass.rows, gl.RG, gl.FLOAT, out, 0)
     return t
+  }
+
+  /**
+   * A pack texture (./packTex.ts), built on first use: its program draws every texel of level 0 once, then the mips are
+   * made. Null while the program compiles or if it failed (the pass then draws on the CPU).
+   */
+  private packTexture(name: string): WebGLTexture | null {
+    const have = this.packs.get(name)
+    if (have) return have
+    const spec = PACK_TEXTURES[name], prog = this.program(packKey(name), packSrc(name))
+    if (!spec || !prog) return null
+    const gl = this.gl!, tex = gl.createTexture()!, levels = Math.floor(Math.log2(Math.max(spec.w, spec.h))) + 1
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, spec.w, spec.h)
+    const fbo = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    gl.useProgram(prog.p)
+    gl.viewport(0, 0, spec.w, spec.h)
+    gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST)
+    gl.bindVertexArray(this.emptyVao)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.deleteFramebuffer(fbo)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, spec.repeatX ? gl.REPEAT : gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    this.packs.set(name, tex)
+    return tex
   }
 
   /** The pass's u per column (row 0) and v per row (row 1) as an R32F table, computed like the CPU sampler. */

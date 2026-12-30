@@ -40,8 +40,8 @@ export type CoreFn = keyof typeof IR_FUNCTIONS
  * call is an unknown function. They are not reserved words: `IR_RESERVED` snapshots the core names at load.
  */
 export type NoiseFn = 'noise' | 'fbm' | 'turb' | 'voronoi'
-/** Builtins of the lazy black-hole pack (`src/engine/astro/blackholeIR.ts`): `lens(b, psi)` and `bend(b)`. */
-export type LensFn = 'lens' | 'bend'
+/** Builtins of the lazy black-hole pack (`src/engine/astro/blackholeIR.ts`): `lens(b, psi)`, `bend(b)` and `disc(r, a, c)`. */
+export type LensFn = 'lens' | 'bend' | 'disc'
 export type PackFn = NoiseFn | LensFn
 export type FnName = CoreFn | PackFn
 /** A callable builtin: a core one, or a pack one once its pack is imported. */

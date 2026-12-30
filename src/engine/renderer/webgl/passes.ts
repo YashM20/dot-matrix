@@ -70,7 +70,7 @@ export function layerPass(layer: Layer, grid: GridConfig, style: DotStyle, pitch
     sizeScale: k * Math.min(bx, by),
     tone: layer.tone, toneOf: layer.toneOf,
     background: base && style.opacityMode === 'constant',
-    style, tag, field: layer.field,
+    style: tag.sizeMax ? { ...style, sizeMax: tag.sizeMax } : style, tag, field: layer.field,
   }
 }
 

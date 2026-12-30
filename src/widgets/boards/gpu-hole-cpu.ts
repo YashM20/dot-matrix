@@ -1,190 +1,184 @@
 /**
  * The Black hole's two programs (`./gpu-hole-scene.ts`) written out in JS for the CPU: the same expressions in the same
- * order with the IR's own builtins (`irMath`, the lens table), so a dot comes out as the compiled IR gives it
- * (`scripts/verify/gpu-hole.ts` checks it). The IR evaluates every `let` for every dot; this skips what a dot does not
- * use (the texture where no disc is hit, the sky where one is), and works out the ink and the red in one pass.
- * The GPU runs the IR itself. The CPU is handed `oct` 1: the second octave is already as fine as a card dot.
+ * order with the IR's own builtins (`irMath`, the lens and disc tables), so a dot comes out as the compiled IR gives it
+ * (`scripts/gpu-hole.ts` checks it). The IR evaluates every `let` for every dot; this skips what a dot does not use
+ * (the texture where a crossing misses the disc, the sky where one hits), and works out the ink and the red in one pass.
+ *
+ * What depends on the tilt alone (where each ray crosses the disc, how fast the gas there moves, its brightness from
+ * the redshift, the ring) is kept per lattice cell while the tilt holds: the drift only turns the view and moves the
+ * texture, so a frame reads the texture and the sky and does the fold.
  */
 import { bendU, lensU } from '../../engine/astro/blackhole'
+import { discU } from '../../engine/astro/disc'
 import { irMath } from '../../engine/ir/runtime'
-import { fbm2 } from '../../engine/noise/gradient'
 import { centres } from '../../engine/sampler/cells'
 import type { Field, FieldCells } from '../../engine/types'
-import { CY, DIST, FLOOR, FLOW, RED_R, RO, SPAN, SPAN_Y, SPEED } from './gpu-hole-scene'
+import { CR, FLOOR, FLOW, LOW, RED_B, SHEAR, SPAN, SPAN_Y, SR, UC, UP, VC } from './gpu-hole-scene'
 import { ROWS, SUB_ROWS } from './gpu-window'
 
-// the IR's own builtins (the noise pack's fbm is fbm2)
-const { hash, smoothstep, mix } = irMath
-const PI = Math.PI, COLS = 144, SF = SPEED * FLOW, GEO = 13
+const { sin, cos, exp, sqrt, atan, floor, abs, min, max, clamp, mix, smoothstep: ss, hash, pow, length, fract } = irMath
+const PI = Math.PI, COLS = 144
+/** Per crossing: hit, r, azimuth less the turn, Kepler rate, shear, env, glow, dust prefix, .3·rad, bo, the clump's
+ * g², the red's radial window, the red's g², the clump's ink and red radial windows. */
+const X = 15
+/** Per cell, after the four crossings: sky (0/1), sx, sz, lat, star mask, the ink's ring, the red ring's prefix, the
+ * shimmer's radius and angle, b. */
+const SKY = 4 * X, GEO = SKY + 10
 
-/** One clump's light at disc point (r, ph) with Kepler rate om; g < 0: none. */
-function clump(g: number, kr: number, kp: number, r: number, ph: number, om: number): number {
-  if (!(g >= 0)) return 0
-  const a = (r - kr) * 2.2, q = (2 * r * Math.sin(.5 * (ph - kp - (om - Math.sqrt(.5 / (kr * kr * kr))) * SPEED * g))) / (.7 + 1.2 * g)
-  return 1 * Math.exp(0 - a * a) * Math.exp(0 - q * q) * (1.6 + g * .25)
-}
-
-/** Half a card cell, in rs: the CPU's box filter on the far image. */
-const HALF = SPAN / 143 / 2
-/**
- * Both programs at (u, v): the ink and the red. `D` holds the programs' data. With `aa` (the card), the far image is
- * box-filtered across the cell near the shadow: there it is the ring of light that went round the hole, much thinner
- * than a card cell, and point samples catch it in scattered dots. Without `aa` this is the IR, value for value.
- */
-export function holeAt(u: number, v: number, t: number, D: Record<string, number>, out: [number, number], aa = false): [number, number] {
-  return holeIn(u, v, frameOf(t, D), out, aa)
-}
 /** What a frame's dots share. */
-interface Frame { D: Record<string, number>; ci: number; si: number; f1: number; f2: number; mixW: number; ct: number; st: number }
+interface Frame { t: number; D: Record<string, number>; f1: number; f2: number; w1: number; ct: number; st: number; g1: number; r1: number; s1: number }
 export function frameOf(t: number, D: Record<string, number>): Frame {
-  const tf = t / FLOW + .5, f1 = t / FLOW - Math.floor(t / FLOW)
-  return { D, ci: Math.cos(D.incl), si: Math.sin(D.incl), f1, f2: tf - Math.floor(tf), mixW: Math.abs(2 * f1 - 1), ct: Math.cos(D.turn), st: Math.sin(D.turn) }
+  const g1 = D.k1g, r1 = 3.05 + (D.k1r - 3.05) * exp(0 - g1 / 3.2) - .5 * ss(4.4, 6.2, g1)
+  return { t, D, f1: fract(t / FLOW), f2: fract(t / FLOW + .5), w1: .5 - .5 * cos(6.28319 * fract(t / FLOW)), ct: cos(D.turn), st: sin(D.turn), g1, r1, s1: 7 * g1 }
 }
-/** The far image is skipped where the near one passes no more than this of it (the programs' `CLEAR`). */
-const CLEAR = .02
-/** The fold's code for a near crossing that lights nothing in its program, with transmittance exp(-k·prof). */
-const dark = (k: number, prof: number) => -2 - Math.exp(0 - k * prof)
-/** A fold value after the near crossing (see `SEE` in the scene): its light, and the share of the far light it passes. */
-const nearOf = (acc: number) => (acc >= 0 ? acc : 0)
-const trOf = (acc: number) => (acc >= 0 ? 1 - acc : acc < -1.5 ? -2 - acc : 1)
-/**
- * A cell's part that depends on the view's tilt alone, into `g` from `o`. Two crossings, near at `o` and far at `o + 6`:
- * kind 0 none, 1 gas (then r, azimuth less the turn, Kepler rate, brightness, coverage), 2 the red edge (then the ink's
- * fold code for it, -, -, brightness, its red). Kind 3 at `o`: both miss and the ray escapes (then the sky direction x,
- * z and latitude). `o + 12`: the red, all tilt-only. The turn only adds to the azimuth or turns the sky, and time only
- * moves the texture, so the CPU keeps this per cell while the tilt holds (`holeFields`).
- */
-function geoOf(u: number, v: number, ci: number, si: number, aa: boolean, g: Float64Array, o: number): void {
-  const x = (u - .5) * SPAN, y = (CY - v) * SPAN_Y
-  const l = Math.sqrt(x * x + y * y), b = l < .0001 ? .0001 : l, ca = x / b, sa = y / b
-  const p0 = Math.atan2(ci, 0 - sa * si)
-  g[o] = 0; g[o + 6] = 0
-  for (let k = 0; k < 2; k++) {
-    const q = o + 6 * k, p = p0 + k * PI
-    let w = lensU(b, p), r = 1 / (w < .0001 ? .0001 : w), cover = 1
-    if (aa && k === 1 && b < 4.5) {
-      // the radii the cell's width spans along b; where that runs past the disc's width, light the share it covers
-      const ra = 1 / Math.max(lensU(b - HALF, p), .0001), rb = 1 / Math.max(lensU(b + HALF, p), .0001)
-      const lo = Math.min(r, ra, rb), hi = Math.max(r, ra, rb)
-      if (hi - lo > 1) {
-        const a = Math.max(lo, 3.001), c = Math.min(hi, RO - .001)
-        if (c <= a) continue
-        cover = Math.min(1, 2.5 * (c - a) / (hi - lo)); r = (a + c) / 2; w = 1 / r
-      }
-    }
-    if (!(r > 3 && r < RO)) continue
-    const sp = Math.sin(p), ph0 = Math.atan2(ci * sp * sa - si * Math.cos(p), sp * ca)
-    const om = Math.sqrt(.5 * w * w * w), m = 1 - 1.5 * w
-    const gg = Math.sqrt(m < 0 ? 0 : m) / (1 + om * x * si), qq = (r - 3) / 6.5
-    const prof = Math.pow(Math.abs(3 / r), 1.5) * Math.exp(0 - qq * qq) * smoothstep(3, 3.2, r) * gg * gg * gg
-    if (r >= RED_R) { g[q] = 1; g[q + 1] = r; g[q + 2] = ph0; g[q + 3] = om; g[q + 4] = prof; g[q + 5] = cover }
-    else { g[q] = 2; g[q + 1] = dark(3, prof); g[q + 4] = prof; g[q + 5] = (1 - Math.exp(0 - 3 * prof)) * cover }
+
+/** The slice flags for loop step j (k = 3 − j: the far image, the lower, middle and upper slice). */
+const KS = [0, 1, 2, 3].map(j => {
+  const k = 3 - j, fa = +(k > 2.5), up = +(k < .5), lw = (+(k > 1.5)) * (+(k < 2.5)), md = (+(k > .5)) * (+(k < 1.5))
+  return { fa, up, lw, md, of: up * 1.9 + lw * 3.8, wt: md + fa + .55 * (up + lw), tw: md + fa + .6 * (up + lw) }
+})
+
+/** A cell's tilt-only part at (u, v), into `g` from `o` (tilt I, `hi` the ring's width). */
+function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: number): void {
+  const x0 = (u - UC) * SPAN, y0 = (VC - v) * SPAN_Y
+  const x = CR * x0 + SR * y0, y = CR * y0 - SR * x0
+  const b = max(length(x, y), .0001), ca = x / b, sa = y / b
+  const pu = atan(cos(I + UP), 0 - sa * sin(I + UP)), pm = atan(cos(I), 0 - sa * sin(I)), pl = atan(cos(I - LOW), 0 - sa * sin(I - LOW))
+  const wa = lensU(b, min(pu, pl) * 1), wm = lensU(b, pm * 1), wb = lensU(b, max(pu, pl) * 1), wf = lensU(b, (pm + PI) * 1)
+  const wu = pu < pl ? wa : wb, wl = pu < pl ? wb : wa, db = b - 2.59808
+  let ms = 1
+  for (let j = 0; j < 4; j++) {
+    const { fa, up, lw, md } = KS[j], q = o + j * X
+    const w = fa > 0 ? wf : up > 0 ? wu : md > 0 ? wm : wl, p = fa > 0 ? pm + PI : up > 0 ? pu : md > 0 ? pm : pl
+    const hit = abs(w - .2733) < .2145
+    g[q] = +hit
+    if (!hit) continue
+    ms = 0
+    const ci = cos(I + up * UP - lw * LOW), si = sin(I + up * UP - lw * LOW), r = 1 / max(w, .0001)
+    const om = sqrt(.5 * w * w * w), gg = sqrt(max(1 - 1.5 * w, .02)) / max(1 + om * x * si, .21)
+    const rad = ss(2.9, 3.4, r) * exp(0 - pow(max(r - 3.1, 0) / 7.5, 1.2)) * pow(3.1 / max(r, 3), .7) * ss(17, 12.5, r)
+    const c3 = clamp(gg, .4, 2.4), env = rad * (c3 * c3 * c3 + .05) * KS[j].wt * (fa > 0 ? 1.7 + .6 * ss(-.6, 2.4, y) : 1)
+    const c2 = clamp(gg, .4, 2.2), c45 = clamp(gg, .45, 2)
+    g[q + 1] = r; g[q + 2] = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca); g[q + 3] = om; g[q + 4] = (.02 + .9 * om) * SHEAR
+    g[q + 5] = env; g[q + 6] = .2 * max(env - 1, 0); g[q + 7] = (1 - fa) * (.8 + .2 * md) * ss(3.8, 5.5, r) * ss(16, 10, r)
+    g[q + 8] = .3 * rad; g[q + 9] = ss(.7, 1.25, gg); g[q + 10] = c2 * c2
+    g[q + 11] = ss(2.2, 2.6, r) * ss(3.2, 2.95, r); g[q + 12] = c45 * c45; g[q + 13] = ss(3.3, 4.1, r); g[q + 14] = ss(4.1, 3.3, r)
   }
-  // the red: the near crossing's, or the far one's through thin near gas (the edge program's fold)
-  const kN = g[o], kF = g[o + 6], mine = kF === 2 ? g[o + 11] : 0
-  let e: number
-  if (kN === 0) e = kF === 0 ? -1 : mine
-  else {
-    const red = kN === 2 ? g[o + 5] : 0, acc = red > 0 ? red : dark(5.504, g[o + 4]), tr = trOf(acc)
-    e = nearOf(acc) + (tr > CLEAR ? tr * mine : 0)
+  const s = o + SKY, dfl = bendU(ms > .5 ? b : 0)
+  g[s] = +(dfl > 0)
+  if (dfl > 0) {
+    const be = b / 24 - dfl, sx = sin(be) * ca, sy0 = sin(be) * sa, sz0 = 0 - cos(be)
+    g[s + 1] = sx; g[s + 2] = sy0 * cos(I) + sz0 * sin(I); g[s + 3] = (sy0 * sin(I) - sz0 * cos(I)) * 14; g[s + 4] = ss(.3, .6, db)
   }
-  g[o + 12] = e > FLOOR ? e : 0
-  if (kN || kF) return
-  const dfl = bendU(b)
-  if (!(dfl > 0)) return
-  const beta = b / DIST - dfl, sb = Math.sin(beta), sx = sb * ca, sy0 = sb * sa, sz0 = 0 - Math.cos(beta)
-  g[o] = 3; g[o + 1] = sx; g[o + 2] = sy0 * ci + sz0 * si; g[o + 3] = (sy0 * si - sz0 * ci) * 14
+  const ring = (+(db > -.015)) * exp(0 - pow(max(db, 0) / (.1 - .045 * hi), 1.15))
+  g[s + 5] = ring; g[s + 6] = ring * (.3 + 1.4 * ss(2.6, -2.5, x)); g[s + 7] = 4 + 2 * ca; g[s + 8] = atan(sa, ca) * 3; g[s + 9] = b
 }
-/** A gas crossing's light at `q` for a frame: its texture and clumps, as the ink program's `mine`. */
-function gasOf(g: Float64Array, q: number, F: Frame): number {
-  const { D, f1, f2 } = F
-  const r = g[q + 1], ph = g[q + 2] + D.turn, om = g[q + 3], prof = g[q + 4]
-  const s = 10 * Math.sqrt(r), a1 = ph - om * SF * f1, a2 = ph - om * SF * f2
-  const t1 = fbm2(s + 2.6 * Math.cos(a1), 2.6 * Math.sin(a1), D.oct, 7), t2 = fbm2(s + 2.6 * Math.cos(a2) + 9.3, 2.6 * Math.sin(a2), D.oct, 7)
-  const tex = mix(t1, t2, F.mixW)
-  const gas = prof * (.22 + 1.5 * smoothstep(-.5, .6, tex)) + prof * (clump(D.k1g, D.k1r, D.k1p, r, ph, om) + clump(D.k2g, D.k2r, D.k2p, r, ph, om))
-  return (1 - Math.exp(0 - 3.2 * gas)) * g[q + 5]
+
+/** The clump's light at a crossing (its weight `hot` written out by the caller), as the programs' `clump`. */
+function clumpOf(F: Frame, r: number, ph: number, om: number): number {
+  const { g1, r1, s1 } = F, k1p = F.D.k1p, a = (r - r1) / (.55 + .1 * g1)
+  const d = ph - k1p - om * s1, e = r * atan(sin(d), cos(d)) / (.5 + 1.5 * g1)
+  return exp(0 - a * a) * exp(0 - e * e)
 }
-/** A cell's ink and red for a frame, from its tilt-only part: the near light, plus the far light it lets through. */
-function shade(g: Float64Array, o: number, F: Frame, out: [number, number]): [number, number] {
-  const kN = g[o], kF = g[o + 6]
-  let ink = 0
-  if (kN === 3) {
-    const sx = g[o + 1], sz = g[o + 2], lat = g[o + 3], ct = F.ct, st = F.st
-    const lon = Math.atan2(sx * ct - sz * st, 0 - sx * st - sz * ct) * 14
-    const cx = Math.floor(lon), cy = Math.floor(lat)
-    if (hash(cx, cy) > .66) {
+
+/** A cell's ink and red for a frame, from its tilt-only part. */
+function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, number]): [number, number] {
+  const s = o + SKY, { f1, f2, w1, D } = F
+  // the stars, where every crossing misses
+  let L = 0
+  if (g[s] > 0) {
+    const sx = g[s + 1], sz = g[s + 2], lat = g[s + 3], ct = F.ct, st = F.st
+    const lon = atan(sx * ct - sz * st, 0 - sx * st - sz * ct) * 14, cx = floor(lon), cy = floor(lat)
+    if (hash(cx, cy) > .8) {
       const dx = lon - cx - .2 - .6 * hash(cy, cx + 17), dy = lat - cy - .2 - .6 * hash(cx - 5, cy)
-      ink = Math.exp(0 - (dx * dx + dy * dy) / .0045) * (.25 + .5 * hash(cx + 3, cy + 9))
+      L = exp(0 - (dx * dx + dy * dy) / .004) * (.3 + .9 * hash(cx + 3, cy + 9)) * g[s + 4]
     }
-  } else if (kN === 0) ink = kF === 1 ? gasOf(g, o + 6, F) : 0
-  else {
-    const m = kN === 1 ? gasOf(g, o, F) : 0, acc = m > 0 ? m : kN === 1 ? dark(3, g[o + 4]) : g[o + 1], tr = trOf(acc)
-    ink = nearOf(acc) + (kF === 1 && tr > CLEAR ? tr * gasOf(g, o + 6, F) : 0)
   }
-  out[0] = ink > FLOOR ? ink : 0; out[1] = g[o + 12]
+  const ringR = g[s + 6] * (.75 + .45 * discU(g[s + 7], g[s + 8] + F.t * .1, 0)) * 3.3
+  const lk = g[s + 9] < RED_B + 2 * (+(F.g1 >= 0))
+  let R = 0
+  for (let j = 0; j < 4; j++) {
+    const q = o + j * X, K = KS[j]
+    if (!(g[q] > 0)) { R = R + K.lw * ringR; continue }
+    const r = g[q + 1], ph = g[q + 2] + D.turn, om = g[q + 3], sh = g[q + 4]
+    const a1 = ph - sh * (f1 - .5), a2 = ph - sh * (f2 - .5) + 2.4
+    const T = mix(discU(r, a2 + K.of, 0), discU(r, a1 + K.of, 0), w1), C = mix(discU(r, a2 + K.of, 1), discU(r, a1 + K.of, 1), w1)
+    const S = mix(discU(r, a2 + K.of, 3), discU(r, a1 + K.of, 3), w1), Dd = mix(discU(r, a2 + .7, 2), discU(r, a1 + .7, 2), w1)
+    const c = ss(.32, .78, C), du = g[q + 7] * ss(.56, .72, Dd)
+    const tau = min(2.6, (g[q + 8] * (.35 + c) + 2.6 * du) * K.tw), pass = exp(0 - tau)
+    const cl = F.g1 >= 0 ? clumpOf(F, r, ph, om) : 0
+    // the ink
+    const th = ss(.16, .7, T), bo = g[q + 9], env = g[q + 5]
+    const fire = (.03 + 3.1 * th * th * (.6 + .9 * ss(.2, .8, C))) * (1 - .75 * bo) + ((.04 + 1.7 * pow(c, 1.5)) * (.12 + 2.1 * th * th) + 2.2 * S * c) * .9 * bo
+    const ck = F.g1 >= 0 ? cl * (.6 + 1.2 * T) * g[q + 10] * 3.2 * K.wt * g[q + 13] : 0
+    L = env * fire * (1 - .92 * du) + g[q + 6] + ck + L * pass
+    // the red
+    const base = R + K.lw * ringR
+    if (!lk) { R = base; continue }
+    const er = g[q + 11] * pow(ss(.4, .8, T), 1.6) * (.7 + 1.8 * S) * g[q + 12] * 4.5 * K.wt
+    const cr = F.g1 >= 0 ? cl * (.6 + 1.2 * T) * g[q + 10] * 4.2 * K.wt * g[q + 14] : 0
+    R = er + cr + base * pass
+  }
+  const z = max(L - .02, 0) * .9, ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - ss(.3, .6, g[s + 5]) * (+(L < 1.2)))
+  const qi = hi > .5 ? (ink < .55 ? pow(ink, .476) : .752 + (ink - .55) * .55) : pow(ink, .6)
+  const zr = max(R - .02, 0) * 1.1, red = min(1, zr * (1 + .2 * zr) / (1 + zr)), qr = min(1, pow(red / .58, .42))
+  out[0] = qi * (+(qi > FLOOR)); out[1] = qr * (+(qr > FLOOR))
   return out
 }
+
 const one = new Float64Array(GEO)
-function holeIn(u: number, v: number, F: Frame, out: [number, number], aa: boolean): [number, number] {
-  geoOf(u, v, F.ci, F.si, aa, one, 0)
-  return shade(one, 0, F, out)
+/** Both programs at (u, v): the ink and the red, as the IR gives them. */
+export function holeAt(u: number, v: number, t: number, D: Record<string, number>, out: [number, number]): [number, number] {
+  geoOf(u, v, D.incl, D.hi, one, 0)
+  return shade(one, 0, frameOf(t, D), D.hi, out)
 }
 
 const inWindow = (v: number) => v * (SUB_ROWS - 1) <= ROWS - .5
 const CELLS = COLS * SUB_ROWS
-/** The tilt-only part of every lattice cell, for the tilt `geoIncl` (NaN: none yet); `geoAt` holds each cell's u, v. */
+/** The tilt-only part of every lattice cell, for the tilt and ring width `geoKey`; `geoAt` holds each cell's u, v. */
 const geo = new Float64Array(CELLS * GEO), geoAt = new Float64Array(CELLS * 2).fill(NaN)
-let geoIncl = NaN, built = 0
+let geoKey = '', built = 0
 /** Cells whose tilt-only part has been worked out so far (the checks count them). */
 export const geoCount = () => built
-/** The red edge on the lattice for the tilt `edgeIncl` (it moves with the tilt alone); a new array per tilt. */
-let edgeCells: Float64Array | null = null, edgeIncl = NaN
 /**
- * The ink and red fields for one frame's (t, data). A lattice cell's tilt-only part is kept while the tilt holds (the
- * drift only turns the view), so a frame shades only the texture and the sky; the red edge is all tilt-only. Both
- * fields hand the sampler their lattice as `cells` (the values the field gives there), filled on first read: no call
- * per cell, and nothing at all on the GPU path. A point off the lattice is worked out whole.
+ * The ink and red fields for one frame's (t, data). Both hand the sampler their lattice as `cells` (the values the
+ * field gives there), filled together on the first read: no call per cell, and nothing at all on the GPU path. A
+ * point off the lattice is worked out whole.
  */
 export function holeFields(t: number, D: Record<string, number>): { ink: Field; edge: Field } {
-  const F = frameOf(t, D), pair: [number, number] = [0, 0]
-  if (D.incl !== geoIncl) { geoIncl = D.incl; geoAt.fill(NaN) }
+  const F = frameOf(t, D), hi = D.hi, pair: [number, number] = [0, 0], key = `${D.incl} ${hi}`
+  if (key !== geoKey) { geoKey = key; geoAt.fill(NaN) }
   /** The cell's offset into `geo`, its tilt-only part worked out if it wasn't; -1 off the lattice. */
   const at = (u: number, v: number) => {
     const i = Math.round(v * (SUB_ROWS - 1)) * COLS + Math.round(u * (COLS - 1))
     if (!(i >= 0 && i < CELLS)) return -1
     if (geoAt[2 * i] !== u || geoAt[2 * i + 1] !== v) {
       if (geoAt[2 * i] === geoAt[2 * i]) return -1 // a point off the lattice, in a cell the lattice point holds
-      geoOf(u, v, F.ci, F.si, true, geo, i * GEO); geoAt[2 * i] = u; geoAt[2 * i + 1] = v; built++
+      geoOf(u, v, D.incl, hi, geo, i * GEO); geoAt[2 * i] = u; geoAt[2 * i + 1] = v; built++
     }
     return i * GEO
   }
-  const edgeOf = (o: number) => geo[o + 12]
-  const ink: Field = (u, v) => {
+  const point = (u: number, v: number, k: 0 | 1) => {
     if (!inWindow(v)) return 0
     const o = at(u, v)
-    return o < 0 ? holeIn(u, v, F, pair, true)[0] : shade(geo, o, F, pair)[0]
+    if (o >= 0) return shade(geo, o, F, hi, pair)[k]
+    geoOf(u, v, D.incl, hi, one, 0)
+    return shade(one, 0, F, hi, pair)[k]
   }
-  const edge: Field = (u, v) => {
-    if (!inWindow(v)) return 0
-    const o = at(u, v)
-    return o < 0 ? holeIn(u, v, F, pair, true)[1] : edgeOf(o)
-  }
+  const ink: Field = (u, v) => point(u, v, 0), edge: Field = (u, v) => point(u, v, 1)
   // the lattice (`centres`, the sampler's own cell centres) in one pass; rows below the window stay 0
-  let inkCells: Float64Array | null = null
+  let cells: [Float64Array, Float64Array] | null = null
   const fill = () => {
-    const us = centres(COLS), vs = centres(SUB_ROWS), red = D.incl === edgeIncl && edgeCells ? null : new Float64Array(CELLS)
-    inkCells = new Float64Array(CELLS)
+    const us = centres(COLS), vs = centres(SUB_ROWS), a = new Float64Array(CELLS), b = new Float64Array(CELLS)
     for (let r = 0; r < SUB_ROWS && inWindow(vs[r]); r++) for (let c = 0; c < COLS; c++) {
       const o = at(us[c], vs[r]), k = r * COLS + c
-      if (o < 0) { holeIn(us[c], vs[r], F, pair, true); inkCells[k] = pair[0]; if (red) red[k] = pair[1]; continue }
-      inkCells[k] = shade(geo, o, F, pair)[0]
-      if (red) red[k] = edgeOf(o)
+      if (o < 0) { geoOf(us[c], vs[r], D.incl, hi, one, 0); shade(one, 0, F, hi, pair) } else shade(geo, o, F, hi, pair)
+      a[k] = pair[0]; b[k] = pair[1]
     }
-    if (red) { edgeCells = red; edgeIncl = D.incl }
+    return (cells = [a, b])
   }
-  const cellsOf = (data: () => Float64Array): FieldCells => ({ cols: COLS, rows: SUB_ROWS, data: data() })
-  Object.defineProperty(ink, 'cells', { get: () => { if (!inkCells) fill(); return cellsOf(() => inkCells!) } })
-  Object.defineProperty(edge, 'cells', { get: () => { if (D.incl !== edgeIncl || !edgeCells) fill(); return cellsOf(() => edgeCells!) } })
+  const cellsOf = (k: 0 | 1): FieldCells => ({ cols: COLS, rows: SUB_ROWS, data: (cells ?? fill())[k] })
+  Object.defineProperty(ink, 'cells', { get: () => cellsOf(0) })
+  Object.defineProperty(edge, 'cells', { get: () => cellsOf(1) })
   return { ink, edge }
 }

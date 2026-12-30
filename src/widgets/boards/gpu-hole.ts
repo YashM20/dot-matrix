@@ -18,20 +18,21 @@ import '../../engine/noise/ir'
 import '../../engine/astro/blackholeIR'
 import type { Control } from '../../engine/context'
 import { R_ISCO, buildLens, lensReady, lensU } from '../../engine/astro/blackhole'
+import { buildDisc, discReady } from '../../engine/astro/disc'
 import { irProgram } from '../../engine/ir'
 import type { Layer } from '../../engine/types'
 import { marching, rr, ui } from '../dot-controls'
 import { runWarm, type WarmRunner } from '../slices'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetCredit, type WidgetPreset } from '../types'
-import { EDGE_SRC, HOLE_SRC, RO, SPAN, SPEED } from './gpu-hole-scene'
+import { CR, EDGE_SRC, HOLE_SRC, SPAN, SPAN_Y, SR, UC, VC } from './gpu-hole-scene'
 import { holeFields } from './gpu-hole-cpu'
 import { FOOT, ORIGIN, ROWS, SUB_ROWS, fineDots, kilo, windowField } from './gpu-window'
 
 const T = layoutFor(TILE)
-/** Fine dots per card cell on the GPU; the texture's octaves there and on the CPU (the second is already as fine as a card dot). */
-export const DENSITY = 4, GPU_OCT = 3, CPU_OCT = 1
+/** Fine dots per card cell on the GPU, and their largest radius there (card px): they grow until they touch, so white is white. */
+export const DENSITY = 4, FINE_MAX = 1.55
 /** The drift's loop (s), its tilt (radians from face-on), and the tilt range a visitor can reach. */
-export const LOOP = 120, I0 = 1.36, I_MIN = .26, I_MAX = 1.54
+export const LOOP = 120, I0 = 1.375, I_MIN = .26, I_MAX = 1.54
 /** Seconds the visitor's view holds after the last touch, then the ease back (time constant, s). */
 const HOLD = 2.5, EASE = 2.2
 /** A clump falls in after this many seconds. */
@@ -74,34 +75,23 @@ export function viewAt(t: number, rm: boolean): { incl: number; turn: number } {
 const settled = (t: number) => !S.user || t - S.user.t > HOLD + 7 * EASE
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 
-/** Kepler rate at radius r (rs/c units). */
-const omega = (r: number) => Math.sqrt(.5 / (r * r * r))
-/** A clump's centre at age a: its radius shrinks toward the inner edge and past it, its azimuth runs at the local rate. */
-export function clumpAt(c: Clump, a: number): { r: number; p: number } {
-  const rAt = (s: number) => c.r0 - (c.r0 - 2.8) * Math.pow(Math.min(1, s / FALL), 1.7)
-  let p = c.p0
-  const n = 48, h = a / n
-  for (let i = 0; i < n; i++) p += omega(rAt((i + .5) * h)) * SPEED * h
-  return { r: rAt(a), p: wrap(p) }
-}
-
 /** Screen cell (card col, row) → rs, as the scene maps it. */
 const screenOf = (col: number, row: number): [number, number] => {
-  const u = col / (TILE.cols - 1), v = (row - ORIGIN[1]) / (SUB_ROWS - 1)
-  return [(u - .5) * SPAN, (59.5 / (SUB_ROWS - 1) - v) * SPAN * (SUB_ROWS - 1) / 143]
+  const u = col / (TILE.cols - 1), v = (row - ORIGIN[1]) / (SUB_ROWS - 1), x0 = (u - UC) * SPAN, y0 = (VC - v) * SPAN_Y
+  return [CR * x0 + SR * y0, CR * y0 - SR * x0]
 }
 /** The disc point (radius, material azimuth) under a screen cell for a view: the near image first, else a guess near it. */
 export function discAt(col: number, row: number, view: { incl: number; turn: number }): { r: number; p: number } {
   const [x, y] = screenOf(col, row), b = Math.max(Math.hypot(x, y), 1e-4), ca = x / b, sa = y / b
   const ci = Math.cos(view.incl), si = Math.sin(view.incl), p0 = Math.atan2(ci, -sa * si)
   const at = (p: number, r: number) => ({ r, p: wrap(Math.atan2(ci * Math.sin(p) * sa - si * Math.cos(p), Math.sin(p) * ca) + view.turn) })
-  for (const p of [p0, p0 + Math.PI]) { const r = 1 / Math.max(lensU(b, p), 1e-4); if (r > R_ISCO + .8 && r < RO - 1) return at(p, r) }
-  return at(p0, Math.min(RO - 2, Math.max(5, b)))
+  for (const p of [p0, p0 + Math.PI]) { const r = 1 / Math.max(lensU(b, p), 1e-4); if (r > R_ISCO + 1.5 && r < 11) return at(p, r) }
+  return at(p0, Math.min(9, Math.max(5, b)))
 }
 
 function drop(t: number, rm: boolean, col: number, row: number) {
   const c = discAt(col, row, viewAt(t, rm))
-  S.clumps = [...S.clumps.slice(-1), { t0: rm ? STILL : t, r0: c.r, p0: c.p }]
+  S.clumps = [{ t0: rm ? STILL : t, r0: c.r, p0: c.p }] // one at a time: a new drop replaces the last
   S.stage = 0
 }
 /** Reduced motion: a tap with a clump on the disc steps it in; past the last stage the next tap drops a new one. */
@@ -167,14 +157,11 @@ function input(ctx: WidgetContext, rm: boolean) {
   S.lastT = t
 }
 
-/** The programs' data at board time t: the view and up to two clumps (age < 0: none). */
-export function dataAt(t: number, rm: boolean): Record<string, number> {
-  const v = viewAt(t, rm), out: Record<string, number> = { oct: GPU_OCT, incl: v.incl, turn: v.turn, k1g: -1, k1r: 6, k1p: 0, k2g: -1, k2r: 6, k2p: 0 }
-  const live = S.clumps.filter(c => (rm ? true : t >= c.t0 && t - c.t0 < FALL))
-  live.slice(-2).forEach((c, i) => {
-    const a = rm ? STAGES[i === live.slice(-2).length - 1 ? S.stage : STAGES.length - 1] : t - c.t0, at = clumpAt(c, a), k = i === 0 ? 'k1' : 'k2'
-    out[`${k}g`] = a; out[`${k}r`] = at.r; out[`${k}p`] = at.p
-  })
+/** The programs' data at board time t: the view and the newest clump (age < 0: none); `hi` 1 for the GPU's fine dots. */
+export function dataAt(t: number, rm: boolean, hi = 1): Record<string, number> {
+  const v = viewAt(t, rm), out: Record<string, number> = { hi, incl: v.incl, turn: v.turn, k1g: -1, k1r: 6, k1p: 0 }
+  const c = S.clumps.filter(c => (rm ? true : t >= c.t0 && t - c.t0 < FALL)).at(-1)
+  if (c) { out.k1g = rm ? STAGES[S.stage] : t - c.t0; out.k1r = c.r0; out.k1p = c.p0 }
   return out
 }
 
@@ -183,8 +170,10 @@ let foot: Layer | null = null
 export function holeLayers(ctx: WidgetContext): Layer[] {
   const rm = !!ctx.reducedMotion
   if (!pureDraw(ctx) && !IN_WORKER) input(ctx, rm)
-  const t = rm ? STILL : ctx.t, data = dataAt(ctx.t, rm), env = { t, data }, cpu = holeFields(t, { ...data, oct: CPU_OCT })
-  const ink: Layer = { field: windowField(HOLE_SRC, env, DENSITY, cpu.ink), lattice: 1, origin: ORIGIN, tone: 'value' }
+  const t = rm ? STILL : ctx.t, data = dataAt(ctx.t, rm), env = { t, data }, cpu = holeFields(t, { ...data, hi: 0 })
+  const fine = windowField(HOLE_SRC, env, DENSITY, cpu.ink)
+  fine.gpu!.sizeMax = FINE_MAX
+  const ink: Layer = { field: fine, lattice: 1, origin: ORIGIN, tone: 'value' }
   const edge: Layer = { field: windowField(EDGE_SRC, env, DENSITY, cpu.edge), lattice: 1, origin: ORIGIN, tone: 'active' }
   if (!foot) foot = layer(T.text(`${kilo(2 * fineDots(ink))} DOTS  ${irProgram(HOLE_SRC, { mode: 'function' }).info.nodes + irProgram(EDGE_SRC, { mode: 'function' }).info.nodes} NODES`, 0, FOOT), 'idle')
   const clock = rm ? 0 : ctx.t
@@ -204,12 +193,13 @@ export const holeControls: Control[] = [
 export const HOLE_CREDIT: readonly WidgetCredit[] = [
   { by: ['Jean-Pierre Luminet'], title: 'Image of a spherical black hole with thin accretion disk (1979)', source: 'https://ui.adsabs.harvard.edu/abs/1979A%26A....75..228L', note: 'the first simulated photograph of a black hole; the ray method and the redshift of the disc follow it; the code is our own' },
   { by: ['Alex Vlachos'], title: 'Water Flow in Portal 2 (SIGGRAPH 2010)', source: 'https://advances.realtimerendering.com/s2010/', note: 'two copies of a flowing texture, half a period apart, cross-fade so the flow loops without a seam' },
+  { by: ['F. Kenton Musgrave'], title: 'Texturing and Modeling: A Procedural Approach (1994), ridged multifractal', source: 'https://doi.org/10.1016/B978-0-12-228730-5.X5000-6', note: 'the gas\'s threads are ridged noise, each octave weighted by the one before; the noise itself is our own' },
 ]
 
-/** The lens table builds in slices before the first frame (`prepare`, #794); skipping it builds it in that frame. */
+/** The lens table and the gas table build in slices before the first frame (`prepare`, #794); skipping it builds them in that frame. */
 export function prepareHole(): WarmRunner | undefined {
-  if (lensReady()) return undefined
-  return runWarm(() => !buildLens(24))
+  if (lensReady() && discReady()) return undefined
+  return runWarm(() => (lensReady() ? !buildDisc(8) : (buildLens(24), true)))
 }
 
 export const gpuHole: WidgetPreset = {
