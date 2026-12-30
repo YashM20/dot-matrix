@@ -137,6 +137,12 @@
   margin: 0
 }
 
+/* a wide card (FRAMES) keeps its grid's shape here too, as on its board (Board.css): in the square every other card
+   has, its picture stood between two empty bands and its caption ran on behind the footer */
+.wp-stage[data-wide] > .dot-card {
+  aspect-ratio: auto
+}
+
 /* the caption's renderer, as wide as the longest (CANVAS: six mono characters and their tracking): an in-app open fills
    it in after its first frame (#651), and the caption never rewraps when it does */
 .wp-renderer {
