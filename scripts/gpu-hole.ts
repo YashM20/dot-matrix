@@ -106,8 +106,8 @@ export function holeChecks(assert: Assert) {
     assert('hole: the GPU\'s skips change no value (both programs, four tilts)', opened && skip === 0, `worst |Δ| ${skip} over 12000 points`)
     // thin near gas is see-through (#939): where the near crossing gives little light, the far image adds to it; where
     // the near gas is dense, nothing shows through
-    const nearOnly = irProgram(HOLE_SRC.replace('for k in 0..2', 'for k in 0..1').replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function' })
-    const whole = irProgram(HOLE_SRC.replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function' })
+    const nearOnly = irProgram(HOLE_SRC.replace('for k in 0..2', 'for k in 0..1').replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function', raw: true })
+    const whole = irProgram(HOLE_SRC.replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function', raw: true })
     let through = 0, leak = 0
     for (const incl of [1.36, 1.05]) {
       const t = 3, data = { ...dataAt(t, false), incl, turn: .3 }, a = nearOnly({ t, data }), w = whole({ t, data })
