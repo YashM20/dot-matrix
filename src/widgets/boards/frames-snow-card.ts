@@ -20,7 +20,7 @@ import { dcos, dsin, TAU } from '../../engine/noise/dmath'
 import { layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { marching, rr, ui } from '../dot-controls'
 import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
-import { warmChain } from '../warm'
+import { warmSlices } from '../slices'
 import { FULL, H, PHONE, PHONE_BELOW, W, Y0, type Crop } from './frames-skyline'
 import { CANOPY, FLICKER, ISLAND, OUT, ON, P, PLANES, ROOF, SX, WIND_DEFAULT, WIND_MAX, WIND_MIN, lampAt, windOf, windText } from './frames-snow'
 import { snowBaseReady, stepSnowBase } from './frames-snow-base'
@@ -63,6 +63,17 @@ function puff(x: number, y: number, t: number) { for (let k = 0; k < 8; k++) { c
 function tap(x: number, y: number, t: number, still: boolean) { if (onCanopy(x, y)) lamps(t, still); else if (y >= 0 && y < H) puff(x, y, t) }
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
+/**
+ * The lamps-out and dim frames, baked in small slices once the card has drawn in a page (the first flicker then finds
+ * them ready). Only in a browser page: the worker draws idle frames, which are always lamps on, and a Node check bakes
+ * a level when it first needs it.
+ */
+let restStarted = false
+function bakeRest() {
+  if (restStarted || IN_WORKER || typeof document === 'undefined') return
+  restStarted = true
+  warmSlices(() => stepSnowBase())(() => {})
+}
 function input(ctx: WidgetContext, lt: number, still: boolean, crop: Crop) {
   if (IN_WORKER) return
   // a call at t = 0 while the clock runs is a probe (DotCanvas asks a new form's first frame for GPU passes when the
@@ -119,7 +130,7 @@ function snowView(crop: Crop) {
   return (ctx: WidgetContext): Layer[] => {
     const still = !!ctx.reducedMotion, lt = still ? STILL : snowLoop(ctx.t)
     // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
-    if (!pureDraw(ctx)) input(ctx, lt, still, crop)
+    if (!pureDraw(ctx)) { input(ctx, lt, still, crop); bakeRest() }
     const wind = windOf(ctx.data), lamp = still ? (S.dark ? OUT : ON) : S.flick === null ? ON : lampAt(ctx.t - S.flick)
     paintSnow(lt, { wind, lamp, gusts: S.gusts, off: still ? [0, 0, 0] : S.off, now: ctx.t, still })
     const clock = still ? 0 : ctx.t, [hx0, hy0, hx1, hy1] = CANOPY_HIT
@@ -140,12 +151,8 @@ export const framesSnow: WidgetPreset = {
   controls: snowControls,
   narrow: { below: PHONE_BELOW, grid: PHONE, controls: controlsOf(PHONE.cols), layers: snowView(PHONE_CROP) },
   localState: () => S.touches.size > 0 || S.held || S.gusts.length > 0 || S.flick !== null || S.dark || S.off.some(v => v !== 0),
-  prepare: () => {
-    const steps: (() => boolean)[] = []
-    if (!blueNoiseReady()) steps.push(() => stepBlueNoise(240))
-    if (!snowBaseReady()) steps.push(() => stepSnowBase())
-    return warmChain(steps)
-  },
+  // the lamps-on frame in slices before the first draw; the other two levels after it (`bakeRest`)
+  prepare: () => (blueNoiseReady() && snowBaseReady(ON) ? undefined : warmSlices(() => (!blueNoiseReady() ? (stepBlueNoise(240), true) : stepSnowBase(ON)))),
   credit: [
     { by: ['Edward Hopper'], title: 'Gas (1940, The Museum of Modern Art)', source: 'https://www.moma.org/collection/works/80000', note: 'mood: a lone filling station lit at night against dark woods' },
   ],

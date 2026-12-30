@@ -10,18 +10,16 @@
  * brighter. A visitor's gusts (`Gust`) push the flakes near the finger along with it and curl them either side of
  * its path, then let them drift on; after 9 s a gust is gone.
  */
-import { toneIndex } from '../../engine/buffer/dotBuffer'
-import type { Field, GridConfig, Layer, Tone } from '../../engine/types'
+import type { Field, GridConfig, Layer } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
 import { clamp, smoothstep } from '../../engine/math'
 import { dsin, TAU } from '../../engine/noise/dmath'
 import { FULL, H, W, Y0, checkCrop, cropSites, type Crop } from './frames-skyline'
 import { CAR, CAR_FOOT, CAR_TOP, LAMPS, MX, MY, OUT, ON, P, PLANES, RUTS, SX, SY, carAt, flakes, trackAt, type CarAt } from './frames-snow'
-import { COLS, ROWS, baseAt, solid, toneOf, IDLE, MID, VALUE, FAINT } from './frames-snow-base'
+import { COLS, ROWS, TONE_IDX, baseAt, solid, toneOf, IDLE, MID, VALUE, FAINT } from './frames-snow-base'
 
 export const GRID: GridConfig = { cols: COLS, rows: ROWS, pitch: 2.25 }
-const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'activeDim', 'active']
-const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
+import { TONES } from './frames-snow-base'
 const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS), fineTones = new Int8Array(COLS * ROWS).fill(-1)
 type Pt = [number, number]
 /** Big dots this frame: lamps (on, dim, out), headlights, tail lamps, near flakes (lit and not). */
@@ -34,8 +32,8 @@ export interface SnowState { wind: number; lamp: number; gusts: readonly Gust[];
 
 const at = (x: number, y: number) => (y + Y0) * COLS + x
 const inFrame = (x: number, y: number) => x >= 0 && x < W && y >= 0 && y < H
-function put(x: number, y: number, v: number, t: number) { if (inFrame(x, y)) { const i = at(x, y); fine[i] = v; tone[i] = t } }
-function lift(x: number, y: number, v: number, t: number) { if (inFrame(x, y)) { const i = at(x, y); if (v > fine[i]) { fine[i] = v; tone[i] = t } } }
+function put(x: number, y: number, v: number, t: number) { if (inFrame(x, y)) { const i = at(x, y); fine[i] = v; tone[i] = t; fineTones[i] = TONE_IDX[t] } }
+function lift(x: number, y: number, v: number, t: number) { if (inFrame(x, y)) { const i = at(x, y); if (v > fine[i]) { fine[i] = v; tone[i] = t; fineTones[i] = TONE_IDX[t] } } }
 
 // ── tracks ────────────────────────────────────────────────────────────────────
 function tracks(lt: number) {
@@ -45,7 +43,7 @@ function tracks(lt: number) {
     for (const r of RUTS) {
       const i = at(x, r)
       // a rut is a dent in the snow: darker where the snow is lit, its far lip catching a little light
-      if (fine[i] > .3) { fine[i] *= 1 - .62 * d; tone[i] = toneOf(fine[i]) || FAINT }
+      if (fine[i] > .3) { fine[i] *= 1 - .62 * d; tone[i] = toneOf(fine[i]) || FAINT; fineTones[i] = TONE_IDX[tone[i]] }
       if (d > .4 && fine[at(x, r - 1)] > .5) lift(x, r - 1, fine[at(x, r - 1)] + .08 * d, VALUE)
     }
   }
@@ -83,7 +81,7 @@ function side(front: number, light: Float32Array) {
     else if (ch === 't') { put(x, y, 0, 0); big.tail.push([x, y + Y0]) }
   }
   // its shadow on the snow, then the beam ahead of it: through the air and on the ground
-  for (let x = x0 + 1; x < x0 + SIDE[0].length - 1; x++) if (inFrame(x, CAR_FOOT + 1)) { const i = at(x, CAR_FOOT + 1); fine[i] *= .35; tone[i] = toneOf(fine[i]) }
+  for (let x = x0 + 1; x < x0 + SIDE[0].length - 1; x++) if (inFrame(x, CAR_FOOT + 1)) { const i = at(x, CAR_FOOT + 1); fine[i] *= .35; tone[i] = toneOf(fine[i]); fineTones[i] = TONE_IDX[tone[i]] }
   const hx = x0 + SIDE[0].length, hy = CAR_TOP + 4
   beamAt = (x, y) => { const dx = x - hx; if (dx < 1 || dx > 36) return 0; const half = 1 + .2 * dx, dy = y - hy - .55 * half; return Math.abs(dy) < half ? (1 - dx / 36) ** 2 * (1 - Math.abs(dy) / half) : 0 }
   for (let x = hx + 1; x < hx + 37; x++) for (let y = hy - 4; y < H; y++) {
@@ -125,8 +123,7 @@ function snow(lt: number, st: SnowState, light: Float32Array) {
   for (const [k, p] of PLANES.entries()) {
     const f = flakes[k], driftX = p.drift * st.wind * SX / P, fallY = p.fall * SY / P, off = st.off[k] ?? 0
     for (let i = 0; i < p.n; i++) {
-      const sway = (j: number, t: number) => p.sway * dsin(TAU * (f.beat[j] * t / P + f.ph[j]))
-      let x = wrapTo(f.x0[i] + driftX * lt + off + sway(i, lt), SX) - MX, y = wrapTo(f.y0[i] + fallY * lt, SY) - MY
+      let x = wrapTo(f.x0[i] + driftX * lt + off + p.sway * dsin(TAU * (f.beat[i] * lt / P + f.ph[i])), SX) - MX, y = wrapTo(f.y0[i] + fallY * lt, SY) - MY
       if (gusts.length) {
         let ax = 0, ay = 0
         for (const g of gusts) {
@@ -159,7 +156,7 @@ function snow(lt: number, st: SnowState, light: Float32Array) {
 /** Paint loop time lt with the visitor's state `st`. */
 export function paintSnow(lt: number, st: SnowState) {
   const base = baseAt(st.lamp)
-  fine.set(base.fine); tone.set(base.tone)
+  fine.set(base.fine); tone.set(base.tone); fineTones.set(base.tones)
   for (const k of Object.keys(big) as (keyof typeof big)[]) big[k].length = 0
   beamAt = () => 0
   tracks(lt)
@@ -168,7 +165,6 @@ export function paintSnow(lt: number, st: SnowState) {
   else if (car.kind === 'front') front(car, lt)
   snow(lt, st, base.light)
   for (const [x, y] of LAMPS) (st.lamp === ON ? big.on : st.lamp === OUT ? big.out : big.dim).push([x, y + Y0])
-  for (let i = Y0 * COLS; i < tone.length; i++) fineTones[i] = TONE_IDX[tone[i]]
 }
 
 /** A crop's lookups into the frame's tables, built once per crop (the layers keep stable fields). */

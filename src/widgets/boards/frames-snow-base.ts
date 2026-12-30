@@ -12,6 +12,8 @@
  * steps, dithered across a step so a ramp reads soft. The one red (`active`) is the two prices; their panel glows
  * `activeDim`.
  */
+import { toneIndex } from '../../engine/buffer/dotBuffer'
+import type { Tone } from '../../engine/types'
 import { stbn } from '../../engine/halftone/mask'
 import { clamp, hash01, smoothstep } from '../../engine/math'
 import { valueNoise2 } from '../../engine/noise/value'
@@ -29,7 +31,11 @@ const dith = (v: number, x: number, y: number) => toneOf(v + .16 * (stbn(x, y, 9
 /** How much of each lamp level's light: out, dim, on. */
 export const LEVEL = [0, .36, 1] as const
 
-export interface Base { fine: Float32Array; tone: Uint8Array; light: Float32Array }
+/** The tone names by code, and each one's index in the sampler's palette (-1: no dot). */
+export const TONES: readonly (Tone | undefined)[] = [undefined, 'faint', 'mid', 'idle', 'value', 'activeDim', 'active']
+export const TONE_IDX = new Int8Array(TONES.map(t => (t ? toneIndex(t, 0) : -1)))
+/** A baked level: values, tone codes, the sampler's tone indices, and the light table. */
+export interface Base { fine: Float32Array; tone: Uint8Array; tones: Int8Array; light: Float32Array }
 const bases: (Base | undefined)[] = [undefined, undefined, undefined]
 /** The station's cells (scene cells): the far snow falls behind them. */
 export const solid = new Uint8Array(W * H)
@@ -74,18 +80,20 @@ function windowAt(x: number, y: number): number {
   if (x >= wx0 - 4 && x <= wx1 + 4 && y >= wy1 - 12 && y <= SHOP[3]) return .12
   return 0
 }
-function buildLight(level: number, light: Float32Array) {
+function buildLight(level: number, light: Float32Array, y0: number, y1: number) {
   const k = LEVEL[level]
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light[y * W + x] = clamp(k * (coneAt(x, y) + poolAt(x, y) + domeAt(x, y)) + windowAt(x, y))
+  for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) light[y * W + x] = clamp(k * (coneAt(x, y) + poolAt(x, y) + domeAt(x, y)) + windowAt(x, y))
 }
 
 // ── the land ──────────────────────────────────────────────────────────────────
-function sky(level: number) {
-  for (let y = 0; y < HORIZON; y++) for (let x = 0; x < W; x++) {
+function sky(level: number, y0: number, y1: number) {
+  for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
     const g = smoothstep(0, 62, y), v = .05 + .25 * g * g + LEVEL[level] * domeAt(x, y)
     if (stbn(x, y, 1) < 1.4 * v) put(x, y, .24 + .45 * v, v > .14 ? MID : FAINT)
   }
-  // the far trees: a soft band in the mist, thinner at its top
+}
+/** The far trees: a soft band in the mist, thinner at its top. */
+function farBand() {
   for (let x = 0; x < W; x++) {
     const top = farTrees(x)
     for (let y = Math.floor(top); y < HORIZON + 1; y++) {
@@ -120,8 +128,8 @@ function pine(p: readonly [number, number, number, number, number]) {
   }
 }
 
-function ground(light: Float32Array) {
-  for (let y = HORIZON; y < H; y++) {
+function ground(light: Float32Array, y0: number, y1: number) {
+  for (let y = y0; y < y1; y++) {
     const c = roadCentre(y), hw = roadHalf(y), lane = laneX(y)
     for (let x = 0; x < W; x++) {
       if (y < farTrees(x) + 1 && y < HORIZON + 1) continue
@@ -140,7 +148,9 @@ function ground(light: Float32Array) {
       else put(x, y, 0, 0)
     }
   }
-  // snow poles along both edges of the road: a post and a reflector at its top
+}
+/** Snow poles along both edges of the road: a post and a reflector at its top. */
+function poles() {
   for (const y of [64, 66, 69, 73, 79, 88]) for (const side of [-1, 1]) {
     const x = Math.round(roadCentre(y) + side * (roadHalf(y) + 1 + .12 * (y - 61))), h = 1 + Math.round(.22 * (y - 61))
     for (let k = 1; k < h; k++) put(x, y - k, .4, MID)
@@ -281,25 +291,51 @@ function bloom(level: number) {
 }
 
 // ── the bake ──────────────────────────────────────────────────────────────────
-function bake(level: number): Base {
-  const b: Base = { fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS), light: new Float32Array(W * H) }
-  into = b
-  buildLight(level, b.light)
-  solid.fill(0)
-  sky(level)
-  for (const p of [...PINES].sort((a, c) => a[4] - c[4])) pine(p)
-  ground(b.light)
-  sign(); canopy(level); pumps(level); shop(b.light)
-  haze(level); bloom(level)
-  return b
+/** Row bands of [y0, y1) in n parts. */
+const bands = (y0: number, y1: number, n: number) => Array.from({ length: n }, (_, i): [number, number] => [y0 + Math.round((y1 - y0) * i / n), y0 + Math.round((y1 - y0) * (i + 1) / n)])
+const PINE_ORDER = [...PINES].sort((a, c) => a[4] - c[4])
+/**
+ * A level's bake as small jobs (a few ms each on a desktop), so a warm-up slice never holds the main thread long:
+ * the light table in bands, the sky in bands, the far trees, the pines a few at a time, the ground in bands, the poles,
+ * the station, the haze and the lamps' bloom.
+ */
+function jobsFor(level: number, b: Base): (() => void)[] {
+  const on = (fn: () => void) => () => { into = b; fn() }
+  return [
+    ...bands(0, H, 6).map(([y0, y1]) => on(() => buildLight(level, b.light, y0, y1))),
+    ...bands(0, HORIZON, 3).map(([y0, y1]) => on(() => sky(level, y0, y1))),
+    on(farBand),
+    ...[0, 4, 8, 12].map(i => on(() => { for (const p of PINE_ORDER.slice(i, i + 4)) pine(p) })),
+    ...bands(HORIZON, H, 4).map(([y0, y1]) => on(() => ground(b.light, y0, y1))),
+    on(poles),
+    on(() => { sign(); canopy(level); pumps(level) }),
+    on(() => shop(b.light)),
+    on(() => { haze(level); bloom(level) }),
+    () => { for (let i = 0; i < b.tone.length; i++) b.tones[i] = i < Y0 * COLS ? -1 : TONE_IDX[b.tone[i]] },
+  ]
 }
-/** Bake the next lamp level; returns true while more remain. */
-export function stepSnowBase(): boolean {
-  const i = bases.findIndex(b => !b)
-  if (i < 0) return false
-  bases[i] = bake(i)
-  return bases.some(b => !b)
+/** Levels in the order they are baked: on first (every idle frame), then out and dim (a flicker). */
+const ORDER = [2, 0, 1]
+const building: ({ b: Base; jobs: (() => void)[]; next: number } | undefined)[] = [undefined, undefined, undefined]
+function stepLevel(level: number): boolean {
+  if (bases[level]) return false
+  let s = building[level]
+  if (!s) { const b: Base = { fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS), tones: new Int8Array(COLS * ROWS), light: new Float32Array(W * H) }; s = building[level] = { b, jobs: jobsFor(level, b), next: 0 } }
+  s.jobs[s.next++]()
+  if (s.next < s.jobs.length) return true
+  bases[level] = s.b; building[level] = undefined
+  return false
 }
-export const snowBaseReady = (): boolean => bases.every(b => !!b)
-/** The baked frame at lamp level `level` (baked now if a warm-up has not). */
-export function baseAt(level: number): Base { return bases[level] ?? (bases[level] = bake(level)) }
+/** One job of the bake, the lamps-on level first (`only`: that level alone); returns true while more remain. */
+export function stepSnowBase(only?: number): boolean {
+  const level = only ?? ORDER.find(l => !bases[l])
+  if (level === undefined || bases[level]) return false
+  stepLevel(level)
+  return only === undefined ? ORDER.some(l => !bases[l]) : !bases[level]
+}
+export const snowBaseReady = (level?: number): boolean => (level === undefined ? bases.every(b => !!b) : !!bases[level])
+/** The baked frame at lamp level `level` (the rest of its bake done now if a warm-up has not). */
+export function baseAt(level: number): Base {
+  while (stepLevel(level)) { /* finish the level's remaining jobs */ }
+  return bases[level]!
+}
