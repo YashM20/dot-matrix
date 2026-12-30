@@ -15,7 +15,7 @@ import { sceneLight } from '../../../engine/light/input'
 import { dexp, ihash } from '../../../engine/noise/dmath'
 import { noise2 } from '../../../engine/noise/gradient'
 import type { KoiKind } from '../../../engine/life'
-import { worldAt, worldStep, worldTime } from '../../../engine/physics/world'
+import { worldAt, worldGoal, worldStep, worldTime } from '../../../engine/physics/world'
 import type { Layer } from '../../../engine/types'
 import { simAtStep } from '../../../engine/sim/sim'
 import { sampleLayers } from '../../../engine/sampler/gridSampler'
@@ -123,7 +123,7 @@ function buildKoi(day: number, age: number): boolean {
  */
 function prepareKoi(data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
   const day = data.day ?? 0, age = data.age ?? 0, built = peekKoi(day, age)
-  const goal = (pond: KoiPond) => (at && !rm ? () => worldTime(pond.world, at()) : at)
+  const goal = (pond: KoiPond) => (at && !rm ? () => worldGoal(pond.world, at()) : at)
   let sim = built ? warmSim(built.world.sim, 4, goal(built)) : null, koi = 0, drawn = false
   if (built && !sim && blueNoiseReady() && splatted.has(built)) return undefined
   return warmSlices(() => {

@@ -420,6 +420,8 @@ export const groups: Group[] = [
   // the slow card pages (#794): Wind Tunnel traces its first fields in slices and asks for no warm-up while it draws;
   // Pinball's felt in one pass, the same points; Kintsugi asks for no warm-up while it draws, so a press never waits
   { name: 'slow-pages', ms: 4000, run: async a => (await import('./slow-pages')).slowPagesChecks(a) },
+  // live cards ease off while a board card warms up for its first frame (#936)
+  { name: 'warm-hold', run: async a => (await import('./warm-hold')).warmHoldChecks(a) },
   // GPU's Black hole (#932): the shadow's radius and the bending against the weak field, the JS against the IR, the
   // picture at three tilts, the one red, the drift's loop, drag, taps (the first one after the worker's too), keys, the
   // clump falling in, reduced motion, pure draws, the warm-up, the CPU frame against the plasma's
