@@ -66,11 +66,18 @@ export function deflection(b: number): number {
 }
 
 // ── the table ────────────────────────────────────────────────────────────────
-/** b is stretched around B_CRIT so the photon ring gets samples: x = sign(d)·ln(1 + |d|/EPS), d = b − B_CRIT. */
-const EPS = .01, B_MAX = 24, NB = 176, NP = 161, PSI_MAX = 2 * Math.PI
+/**
+ * b is stretched around B_CRIT so the photon ring gets samples: x = sign(d)·ln(1 + |d|/EPS), d = b − B_CRIT. Rows
+ * 0…NI−1 cover b in [0, B_CRIT) and rows NI… cover [B_CRIT, B_MAX], with a row on B_CRIT itself, so no cell mixes a ray
+ * that falls in with one that escapes.
+ */
+const EPS = .01, B_MAX = 24, NEAR = .6, NI = 64, NO = 112, NB = NI + NO, NP = 161, PSI_MAX = 2 * Math.PI
 const xOf = (b: number) => { const d = b - B_CRIT; return Math.sign(d) * Math.log(1 + Math.abs(d) / EPS) }
 const X0 = xOf(0), X1 = xOf(B_MAX)
 const bOf = (x: number) => B_CRIT + Math.sign(x) * EPS * (Math.exp(Math.abs(x)) - 1)
+/** Fractional row of b. */
+const rowOf = (x: number) => (x < 0 ? (x - X0) / -X0 * NI : NI + x / X1 * (NO - 1))
+const xAt = (i: number) => (i < NI ? X0 - X0 * i / NI : X1 * (i - NI) / (NO - 1))
 let table: Float32Array | null = null
 
 /** Rows of the table built so far (it builds in slices: `buildLens(rows)` returns true when done). */
@@ -78,9 +85,9 @@ let built = 0
 /** Build up to `rows` more rows of the u(b, ψ) table (one integration each, fine RK4 steps). True once complete. */
 export function buildLens(rows = NB): boolean {
   if (!table) table = new Float32Array(NB * NP)
-  const end = Math.min(NB, built + rows), sub = 8, h = PSI_MAX / (NP - 1) / sub
+  const end = Math.min(NB, built + rows), sub = 6, h = PSI_MAX / (NP - 1) / sub
   for (; built < end; built++) {
-    const b = Math.max(bOf(X0 + (X1 - X0) * built / (NB - 1)), 1e-3), row = built * NP
+    const b = Math.max(bOf(xAt(built)), 1e-3), row = built * NP
     let u = 0, w = 1 / b, gone = 0
     table[row] = 0
     for (let j = 1; j < NP; j++) {
@@ -93,6 +100,7 @@ export function buildLens(rows = NB): boolean {
         w += h / 6 * (k1w + 2 * k2w + 2 * k3w + k4w)
         if (u >= 1) { u = 1; gone = 1 } else if (u < 0) { u = 0; gone = 1 }
       }
+      // u·b, not u: near the axis u climbs like sin ψ / b, which a ψ step cannot follow
       table[row + j] = u * b
     }
   }
@@ -104,14 +112,26 @@ export const lensReady = () => built >= NB
 export function lensU(b: number, psi: number): number {
   if (built < NB) buildLens()
   if (!(psi > 0)) return 0
-  if (b >= B_MAX) return rayFar(b, psi)
-  const fx = (xOf(b) - X0) / (X1 - X0) * (NB - 1), fy = Math.min(psi, PSI_MAX) / PSI_MAX * (NP - 1)
-  const i = Math.min(NB - 2, Math.max(0, Math.floor(fx))), j = Math.min(NP - 2, Math.floor(fy)), a = fx - i, c = fy - j
+  // near the axis a ray falls in within a ψ step or two, so the table's first columns can't follow it: integrate
+  if (b >= B_MAX || b < NEAR) return rayU(b, psi)
+  const fx = rowOf(xOf(b)), fy = Math.min(psi, PSI_MAX) / PSI_MAX * (NP - 1)
+  const i = fx < NI ? Math.min(NI - 1, Math.floor(fx)) : Math.min(NB - 2, Math.floor(fx)), j = Math.min(NP - 2, Math.floor(fy)), a = fx - i, c = fy - j
   const t = table!, r0 = i * NP + j, r1 = r0 + NP
   return ((t[r0] + (t[r0 + 1] - t[r0]) * c) * (1 - a) + (t[r1] + (t[r1 + 1] - t[r1]) * c) * a) / b
 }
-/** Past the table: the weak-field orbit u ≈ sin ψ / b + (1 − cos ψ)² / (2b²)·… is close enough; integrate instead. */
-const rayFar = (b: number, psi: number) => rayU(b, psi, Math.max(8, Math.ceil(psi / .2)))
+
+/** `deflection` from a table in a stretched b (the CPU's fast path; same meaning, within 1e-4 rad of it). */
+const BN = 1024, BX0 = xOf(B_CRIT + 1e-4)
+let bends: Float64Array | null = null
+export function bendU(b: number): number {
+  if (b <= B_CRIT) return -1
+  if (b >= B_MAX) return deflection(b)
+  if (!bends) { bends = new Float64Array(BN); for (let i = 0; i < BN; i++) bends[i] = deflection(bOf(BX0 + (X1 - BX0) * i / (BN - 1))) }
+  const f = (xOf(b) - BX0) / (X1 - BX0) * (BN - 1)
+  if (f < 0) return deflection(b)
+  const i = Math.min(BN - 2, Math.floor(f)), a = f - i
+  return bends[i] + (bends[i + 1] - bends[i]) * a
+}
 
 /** GLSL ES 3.0 prelude: `ir_lens(b, psi)` (RK4 like `rayU`, 0.1 rad steps) and `ir_bend(b)` (like `deflection`). */
 export const LENS_GLSL = [

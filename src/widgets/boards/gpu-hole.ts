@@ -1,0 +1,226 @@
+/**
+ * Board · GPU · BLACK HOLE (#932): a Schwarzschild black hole with a thin disc of hot gas, every dot a ray traced back
+ * past the hole (`./gpu-hole-scene.ts`). The black shadow, the thin ring of light that went round the back hugging it,
+ * the near side of the disc crossing in front, and the far side bent up over the top and under the bottom. The side
+ * of the disc coming toward you is brighter. The one red is the disc's hottest inner edge.
+ *
+ * Nobody playing: a slow drift, a pure function of t that loops every `LOOP` s: the view turns once round the hole and
+ * tips a little, while the disc's streaks flow (their own loop divides it). Input: drag to tilt the disc from nearly
+ * edge-on to nearly face-on (up and down) and turn the view (sideways); the arrow keys do the same. A tap (or Enter /
+ * Space) drops a clump of gas on the disc where you tap: each radius in it orbits at its own rate, so it shears into an
+ * arc and spirals in. Let go and the view eases back to the drift. Reduced motion: a still; the arrows or a drag step
+ * the view, a tap drops a clump and the next taps step it in.
+ *
+ * The visitor's view and clumps live on the main thread; while they last (`localState`) the frames are drawn there.
+ * Otherwise the sampling worker draws the drift, and its copy never reads input. On WebGL2 the programs run per fine
+ * dot on the GPU; without it (and in goldens, exports, describe) the CPU samples them at the card pitch.
+ */
+import '../../engine/noise/ir'
+import '../../engine/astro/blackholeIR'
+import type { Control } from '../../engine/context'
+import { R_ISCO, buildLens, lensReady, lensU } from '../../engine/astro/blackhole'
+import { irProgram } from '../../engine/ir'
+import type { Layer } from '../../engine/types'
+import { marching, rr, ui } from '../dot-controls'
+import { runWarm, type WarmRunner } from '../slices'
+import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetCredit, type WidgetPreset } from '../types'
+import { EDGE_SRC, HOLE_SRC, RO, SPAN, SPEED } from './gpu-hole-scene'
+import { holeFields } from './gpu-hole-cpu'
+import { FOOT, ORIGIN, ROWS, SUB_ROWS, fineDots, kilo, windowField } from './gpu-window'
+
+const T = layoutFor(TILE)
+/** Fine dots per card cell on the GPU; the texture's octaves there and on the CPU (the third is finer than a card dot). */
+export const DENSITY = 4, GPU_OCT = 3, CPU_OCT = 2
+/** The drift's loop (s), its mean tilt and swing (radians from face-on), and the tilt range a visitor can reach. */
+export const LOOP = 120, I0 = 1.36, I_SWING = .08, I_MIN = .26, I_MAX = 1.54
+/** Seconds the visitor's view holds after the last touch, then the ease back (time constant, s). */
+const HOLD = 2.5, EASE = 2.2
+/** A clump falls in after this many seconds. */
+export const FALL = 7
+/** The moment reduced motion holds, and its clump stages (age in s). */
+export const STILL = 9, STAGES = [1.2, 3, 4.8, 6.3]
+
+const TAU = Math.PI * 2
+const wrap = (a: number) => a - TAU * Math.floor((a + Math.PI) / TAU)
+const clampI = (i: number) => Math.min(I_MAX, Math.max(I_MIN, i))
+/** The drift at board time t: the view turns once a loop and tips a little. */
+export const driftAt = (t: number) => ({ incl: I0 + I_SWING * Math.sin(TAU * t / LOOP), turn: wrap(TAU * t / LOOP) })
+
+interface Clump { t0: number; r0: number; p0: number }
+interface Touch { t0: number; moved: number; lx: number; ly: number; key: string; acc: number }
+/**
+ * `user`: the visitor's view at their last input (board time `t`), or null. `clumps`: newest last. `vx`, `vy`: the
+ * xy pad's last values (a change is a key press). `held`: the drop button's last state. Reduced motion: `stage` of the
+ * newest clump.
+ */
+const fresh = () => ({
+  lastT: -Infinity, user: null as null | { incl: number; turn: number; t: number }, clumps: [] as Clump[], vx: .5, vy: .5, held: false,
+  stage: 0, touches: new Map<number | string, Touch>(), taps: new Set<string>(),
+})
+let S = fresh()
+/** Forget the visitor (a fresh board clock, and the checks). */
+export function resetHole() { S = fresh() }
+
+/** The view at board time t: the drift, plus the visitor's offset easing away after `HOLD` s. Changes nothing. */
+export function viewAt(t: number, rm: boolean): { incl: number; turn: number } {
+  const d = driftAt(rm ? STILL : t), u = S.user
+  if (!u) return d
+  if (rm) return { incl: u.incl, turn: u.turn }
+  const d0 = driftAt(u.t), k = Math.exp(-Math.max(0, t - u.t - HOLD) / EASE)
+  return { incl: clampI(d.incl + (u.incl - d0.incl) * k), turn: wrap(d.turn + wrap(u.turn - d0.turn) * k) }
+}
+const settled = (t: number) => !S.user || t - S.user.t > HOLD + 7 * EASE
+const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
+
+/** Kepler rate at radius r (rs/c units). */
+const omega = (r: number) => Math.sqrt(.5 / (r * r * r))
+/** A clump's centre at age a: its radius shrinks toward the inner edge and past it, its azimuth runs at the local rate. */
+export function clumpAt(c: Clump, a: number): { r: number; p: number } {
+  const rAt = (s: number) => c.r0 - (c.r0 - 2.8) * Math.pow(Math.min(1, s / FALL), 1.7)
+  let p = c.p0
+  const n = 48, h = a / n
+  for (let i = 0; i < n; i++) p += omega(rAt((i + .5) * h)) * SPEED * h
+  return { r: rAt(a), p: wrap(p) }
+}
+
+/** Screen cell (card col, row) → rs, as the scene maps it. */
+const screenOf = (col: number, row: number): [number, number] => {
+  const u = col / (TILE.cols - 1), v = (row - ORIGIN[1]) / (SUB_ROWS - 1)
+  return [(u - .5) * SPAN, (59.5 / (SUB_ROWS - 1) - v) * SPAN * (SUB_ROWS - 1) / 143]
+}
+/** The disc point (radius, material azimuth) under a screen cell for a view: the near image first, else a guess near it. */
+export function discAt(col: number, row: number, view: { incl: number; turn: number }): { r: number; p: number } {
+  const [x, y] = screenOf(col, row), b = Math.max(Math.hypot(x, y), 1e-4), ca = x / b, sa = y / b
+  const ci = Math.cos(view.incl), si = Math.sin(view.incl), p0 = Math.atan2(ci, -sa * si)
+  const at = (p: number, r: number) => ({ r, p: wrap(Math.atan2(ci * Math.sin(p) * sa - si * Math.cos(p), Math.sin(p) * ca) + view.turn) })
+  for (const p of [p0, p0 + Math.PI]) { const r = 1 / Math.max(lensU(b, p), 1e-4); if (r > R_ISCO + .8 && r < RO - 1) return at(p, r) }
+  return at(p0, Math.min(RO - 2, Math.max(5, b)))
+}
+
+function drop(t: number, rm: boolean, col: number, row: number) {
+  const c = discAt(col, row, viewAt(t, rm))
+  S.clumps = [...S.clumps.slice(-1), { t0: rm ? STILL : t, r0: c.r, p0: c.p }]
+  S.stage = 0
+}
+/** Reduced motion: a tap with a clump on the disc steps it in; past the last stage the next tap drops a new one. */
+function tapStill(col: number, row: number) {
+  if (S.clumps.length && S.stage < STAGES.length - 1) S.stage++
+  else drop(STILL, true, col, row)
+}
+function turnBy(t: number, rm: boolean, dTurn: number, dIncl: number) {
+  const v = viewAt(t, rm)
+  S.user = { incl: clampI(v.incl + dIncl), turn: wrap(v.turn + dTurn), t }
+}
+
+const BOX: [number, number, number, number] = [0, ORIGIN[1], TILE.cols, ROWS]
+const inBox = (x: number, y: number) => x >= BOX[0] && x <= BOX[0] + BOX[2] && y >= BOX[1] && y <= BOX[1] + BOX[3]
+/** Drag: a card width turns the view 1.2 times round; the window's height tips the disc through its whole range. */
+const TURN_PER_CELL = 1.2 * TAU / TILE.cols, TILT_PER_CELL = (I_MAX - I_MIN) / ROWS
+/** A key press turns the view 15° or tips it 6°; reduced motion steps a drag every 14 cells. */
+const KEY_STEP = 1 / 24, TILT_KEY = .105, STEP_CELLS = 14
+
+function input(ctx: WidgetContext, rm: boolean) {
+  const t = ctx.t, d = ctx.data
+  if (!rm) {
+    // a t = 0 call while the clock runs is a probe (a new form's first frame); time going far back is a fresh clock
+    if (t === 0 && S.lastT > .5) return
+    if (t < S.lastT - 1.5) { const { vx, vy, held } = S; resetHole(); Object.assign(S, { vx, vy, held }) }
+  }
+  // the arrows: the xy pad's value moves a step (Left / Right turn, Up tips toward edge-on)
+  const vx = d.vx ?? .5, vy = d.vy ?? .5, dx = vx - S.vx, dy = vy - S.vy
+  if (Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6) turnBy(t, rm, (dx / KEY_STEP) * TAU / 24, (dy / KEY_STEP) * TILT_KEY)
+  S.vx = vx; S.vy = vy
+  const seen = new Set<number | string>(), quick = (s: Touch) => s.moved <= 2 && t - s.t0 < .5
+  const tap = (x: number, y: number) => (rm ? tapStill(x, y) : drop(t, rm, x, y))
+  for (const p of ctx.pointers ?? []) {
+    seen.add(p.id)
+    if (p.down && !p.up) {
+      let s = S.touches.get(p.id)
+      if (!s) S.touches.set(p.id, (s = { t0: t, moved: 0, lx: p.x, ly: p.y, key: `${p.id}:${p.tDown}`, acc: 0 }))
+      const mx = p.x - s.lx, my = p.y - s.ly
+      s.moved += Math.hypot(mx, my)
+      if (s.moved > 2 && (mx || my)) {
+        if (!rm) turnBy(t, rm, mx * TURN_PER_CELL, -my * TILT_PER_CELL)
+        else {
+          // a still steps: every STEP_CELLS of drag is one key press along its main axis
+          s.acc += Math.hypot(mx, my)
+          while (s.acc >= STEP_CELLS) { s.acc -= STEP_CELLS; if (Math.abs(mx) >= Math.abs(my)) turnBy(t, rm, Math.sign(mx) * TAU / 24, 0); else turnBy(t, rm, 0, -Math.sign(my) * TILT_KEY) }
+        }
+      }
+      s.lx = p.x; s.ly = p.y
+      continue
+    }
+    const s = S.touches.get(p.id), key = `${p.id}:${p.tDown}`
+    if (s) { if (quick(s)) tap(p.x, p.y); S.touches.delete(p.id); S.taps.add(key) }
+    // a tap that went down and up between two frames, or before this thread drew its first frame
+    else if (p.up && p.tUp - p.tDown < .5 && !S.taps.has(key) && inBox(p.x, p.y)) { tap(p.x, p.y); S.taps.add(key) }
+  }
+  for (const [id, s] of S.touches) if (!seen.has(id)) { if (quick(s)) tap(s.lx, s.ly); S.touches.delete(id); S.taps.add(s.key) }
+  if (S.taps.size > 32) S.taps.clear()
+  // Enter / Space on the window drops a clump on the near side of the disc (a pointer press already tapped)
+  const on = (d.drop ?? 0) >= .5, mine = ctx.focus === 'drop' || ctx.pressed === 'drop'
+  if (on && !S.held && mine && !(ctx.pointers ?? []).some(p => p.down || t - p.tDown < .35)) tap(52, 88)
+  S.held = on
+  if (!rm) S.clumps = S.clumps.filter(c => t - c.t0 < FALL)
+  S.lastT = t
+}
+
+/** The programs' data at board time t: the view and up to two clumps (age < 0: none). */
+export function dataAt(t: number, rm: boolean): Record<string, number> {
+  const v = viewAt(t, rm), out: Record<string, number> = { oct: GPU_OCT, incl: v.incl, turn: v.turn, k1g: -1, k1r: 6, k1p: 0, k2g: -1, k2r: 6, k2p: 0 }
+  const live = S.clumps.filter(c => (rm ? true : t >= c.t0 && t - c.t0 < FALL))
+  live.slice(-2).forEach((c, i) => {
+    const a = rm ? STAGES[i === live.slice(-2).length - 1 ? S.stage : STAGES.length - 1] : t - c.t0, at = clumpAt(c, a), k = i === 0 ? 'k1' : 'k2'
+    out[`${k}g`] = a; out[`${k}r`] = at.r; out[`${k}p`] = at.p
+  })
+  return out
+}
+
+const deg = (a: number) => `${Math.round(a * 180 / Math.PI)}°`
+let foot: Layer | null = null
+export function holeLayers(ctx: WidgetContext): Layer[] {
+  const rm = !!ctx.reducedMotion
+  if (!pureDraw(ctx) && !IN_WORKER) input(ctx, rm)
+  const t = rm ? STILL : ctx.t, data = dataAt(ctx.t, rm), env = { t, data }, cpu = holeFields(t, { ...data, oct: CPU_OCT })
+  const ink: Layer = { field: windowField(HOLE_SRC, env, DENSITY, cpu.ink), lattice: 1, origin: ORIGIN, tone: 'value' }
+  const edge: Layer = { field: windowField(EDGE_SRC, env, DENSITY, cpu.edge), lattice: 1, origin: ORIGIN, tone: 'active' }
+  if (!foot) foot = layer(T.text(`${kilo(2 * fineDots(ink))} DOTS  ${irProgram(HOLE_SRC, { mode: 'function' }).info.nodes + irProgram(EDGE_SRC, { mode: 'function' }).info.nodes} NODES`, 0, FOOT), 'idle')
+  const clock = rm ? 0 : ctx.t
+  return [
+    ink, edge,
+    layer(T.text(`TILT ${deg(Math.PI / 2 - data.incl)}`, 143, 0, { align: 'right' }), 'mid'),
+    foot,
+    ...(ui(ctx, 'vx').focus || ui(ctx, 'drop').focus ? [marching(rr(BOX[0] + 1, BOX[1], BOX[2] - 2, BOX[3], 8), clock, 0)] : []),
+  ]
+}
+
+export const holeControls: Control[] = [
+  { key: 'vx', keyY: 'vy', kind: 'xy', box: BOX, min: 0, max: 1, step: KEY_STEP, label: 'Black hole view: Left and Right turn it, Up and Down tip the disc', valueText: (_v, d, k) => (k === 'vy' ? `tilt ${deg(Math.PI / 2 - viewAt(S.lastT, false).incl)}` : 'turning') },
+  { key: 'drop', kind: 'button', gesture: 'surface', box: BOX, label: 'Black hole: drag to tilt and turn it, tap or press Enter to drop a clump of gas on the disc' },
+]
+
+export const HOLE_CREDIT: readonly WidgetCredit[] = [
+  { by: ['Jean-Pierre Luminet'], title: 'Image of a spherical black hole with thin accretion disk (1979)', source: 'https://ui.adsabs.harvard.edu/abs/1979A%26A....75..228L', note: 'the first simulated photograph of a black hole; the ray method and the redshift of the disc follow it. Our own code' },
+  { by: ['Alex Vlachos'], title: 'Water Flow in Portal 2 (SIGGRAPH 2010)', source: 'https://advances.realtimerendering.com/s2010/', note: 'two copies of a flowing texture, half a period apart, cross-fade so the flow loops without a seam' },
+]
+
+/** The lens table builds in slices before the first frame (`prepare`, #794); skipping it builds it in that frame. */
+export function prepareHole(): WarmRunner | undefined {
+  if (lensReady()) return undefined
+  return runWarm(() => !buildLens(24))
+}
+
+export const gpuHole: WidgetPreset = {
+  id: 'gpu-hole', name: 'Black hole', label: 'BLACK HOLE', group: 'photo', chrome: 'dots', grid: TILE, inset: 'dark', animated: true,
+  // a rendered picture with its own tones (DESIGN.md: raster scenes skip quantization)
+  style: { ...tileStyle, quantizeSteps: 0 }, credit: HOLE_CREDIT,
+  defaults: { vx: .5, vy: .5, drop: 0 },
+  controls: holeControls,
+  prepare: prepareHole,
+  localState: () => !settled(S.lastT) || S.clumps.length > 0 || S.touches.size > 0,
+  layers: holeLayers,
+}
+/** Set the visitor's view as of board time t (the checks and the screenshots). */
+export function setHoleView(incl: number, turn: number, t: number) { S.user = { incl: clampI(incl), turn: wrap(turn), t }; S.lastT = t }
+/** The visitor's state, for the checks. */
+export const holeState = () => ({ user: S.user && { ...S.user }, clumps: S.clumps.map(c => ({ ...c })), stage: S.stage, lastT: S.lastT })

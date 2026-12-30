@@ -18,7 +18,7 @@
  * | `turb(x, y, oct, seed)` | 4 | `turb2` |
  * | `voronoi(x, y, seed, mode)` | 4 | `voronoiMode`: mode = metric·4 + out; metric 0 l2, 1 l1, 2 linf; out 0 f1, 1 f2, 2 f2−f1, 3 id/2³² |
  */
-import { IR_COST, IR_FUNCTIONS, type PackFn } from '../ir/ast'
+import { IR_COST, IR_FUNCTIONS, type NoiseFn } from '../ir/ast'
 import { GLSL_HELPERS } from '../ir/emit'
 import { IR_REF } from '../ir/reference'
 import { irMath } from '../ir/runtime'
@@ -26,7 +26,7 @@ import { fbm2, noise2, turb2 } from './gradient'
 import { NOISE_GLSL } from './glsl'
 import { voronoiMode } from './voronoi'
 
-const PACK: Record<PackFn, [number, (...a: number[]) => number]> = {
+const PACK: Record<NoiseFn, [number, (...a: number[]) => number]> = {
   noise: [3, (x, y, s) => noise2(x, y, s)],
   fbm: [4, (x, y, o, s) => fbm2(x, y, o, s)],
   turb: [4, (x, y, o, s) => turb2(x, y, o, s)],
@@ -35,10 +35,10 @@ const PACK: Record<PackFn, [number, (...a: number[]) => number]> = {
 /** Octaves an fbm / turb call can run: a literal is floored and clamped to 1..8 like the builtin, anything else counts 8. */
 const octaves = (a: unknown) => { const o = a as { k?: string; v?: number }; return o?.k === 'num' && typeof o.v === 'number' ? Math.min(8, Math.max(1, Math.floor(o.v))) : 8 }
 const NOISE_STEPS = 48
-const COST: Record<PackFn, number | ((args: readonly unknown[]) => number)> = {
+const COST: Record<NoiseFn, number | ((args: readonly unknown[]) => number)> = {
   noise: NOISE_STEPS, fbm: args => NOISE_STEPS * octaves(args[2]), turb: args => NOISE_STEPS * octaves(args[2]), voronoi: 192,
 }
-for (const [name, [n, f]] of Object.entries(PACK) as [PackFn, [number, (...a: number[]) => number]][]) {
+for (const [name, [n, f]] of Object.entries(PACK) as [NoiseFn, [number, (...a: number[]) => number]][]) {
   ;(IR_FUNCTIONS as Record<string, number>)[name] = n
   IR_COST.fn[name] = COST[name]
   irMath[name] = f
@@ -47,4 +47,4 @@ for (const [name, [n, f]] of Object.entries(PACK) as [PackFn, [number, (...a: nu
 }
 
 /** The pack's builtin names (also a handle for consumers that only need the import's side effect). */
-export const IR_NOISE_BUILTINS = Object.keys(PACK) as PackFn[]
+export const IR_NOISE_BUILTINS = Object.keys(PACK) as NoiseFn[]

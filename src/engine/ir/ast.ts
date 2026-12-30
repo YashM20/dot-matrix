@@ -39,7 +39,10 @@ export type CoreFn = keyof typeof IR_FUNCTIONS
  * `irMath`, `GLSL_HELPERS`, `IR_REF`) on import, so the IR core in first load needs no registry code; until then a
  * call is an unknown function. They are not reserved words: `IR_RESERVED` snapshots the core names at load.
  */
-export type PackFn = 'noise' | 'fbm' | 'turb' | 'voronoi'
+export type NoiseFn = 'noise' | 'fbm' | 'turb' | 'voronoi'
+/** Builtins of the lazy black-hole pack (`src/engine/astro/blackholeIR.ts`): `lens(b, psi)` and `bend(b)`. */
+export type LensFn = 'lens' | 'bend'
+export type PackFn = NoiseFn | LensFn
 export type FnName = CoreFn | PackFn
 /** A callable builtin: a core one, or a pack one once its pack is imported. */
 export const isFn = (name: string): name is FnName => Object.prototype.hasOwnProperty.call(IR_FUNCTIONS, name)

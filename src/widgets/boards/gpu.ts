@@ -5,30 +5,20 @@
  * the card still reads as itself, just coarser. Still frames (reduced motion) and OG images draw the passes too.
  */
 import { irProgram } from '../../engine/ir'
-import { gpuIR, layerPass, type GPUField } from '../../engine/renderer/webgl'
-import { latticeGrid } from '../../engine/sampler/gridSampler'
 import type { Layer, Tone } from '../../engine/types'
 import { TINY_PROGRAMS } from '../creditSources'
 import { TILE, layer, layoutFor, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
+import { gpuHole } from './gpu-hole'
+import { FOOT, ORIGIN, ROWS, SUB_ROWS, fineDots, kilo, windowField } from './gpu-window'
 
 const T = layoutFor(TILE)
 const tile = { group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true, credit: TINY_PROGRAMS } as const
-/** The IR window: full width, rows 10–129 (label above, footer below). */
-const ORIGIN: [number, number] = [0, 10], ROWS = 120, FOOT = 134, SUB_ROWS = latticeGrid(TILE, 1, ORIGIN).rows
-
-export const kilo = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n))
-/** The dots a GPU layer draws: its pass's instances, from the same `layerPass` the WebGL2 renderer runs (#241). */
-export const fineDots = (l: Layer) => { const p = layerPass(l, TILE, tileStyle, TILE.pitch ?? 2.25); return p ? p.cols * p.rows : 0 }
+export { fineDots, kilo }
 const counted = new Map<string, number>(), footers = new Map<string, Layer>()
 /** One GPU field over the IR window, plus a footer naming the dots it draws and the program's size. */
 function gpuCard(src: string, density: number, tone: Tone, ctx: WidgetContext): Layer[] {
   const program = irProgram(src, { mode: 'function' })
-  const ir = gpuIR(src, { t: ctx.t, data: ctx.data }, { density, program, bounds: [0, 0, TILE.cols - 1, ROWS - 1] })
-  const evalRow = ir.evalRow ? (us: Float64Array, c0: number, c1: number, v: number, out: Float64Array) => {
-    if (v * (SUB_ROWS - 1) <= ROWS - .5) ir.evalRow!(us, c0, c1, v, out); else out.fill(0, 0, c1 - c0 + 1)
-  } : undefined
-  // zero below the window, so `bounds` stays a pure hint (the GPU pass only covers the bounds anyway)
-  const field: GPUField = Object.assign((u: number, v: number) => (v * (SUB_ROWS - 1) <= ROWS - .5 ? ir(u, v) : 0), { bounds: ir.bounds, gpu: ir.gpu, evalRow })
+  const field = windowField(src, { t: ctx.t, data: ctx.data }, density)
   const gpu: Layer = { field, lattice: 1, origin: ORIGIN, tone }
   let foot = footers.get(src)
   if (!foot) {
@@ -75,4 +65,4 @@ export const gpuStarfield: WidgetPreset = {
   layers: ctx => gpuCard(STARS_SRC, 4, 'value', ctx),
 }
 
-export const gpuBoard = [gpuPlasma, gpuStarfield]
+export const gpuBoard = [gpuPlasma, gpuStarfield, gpuHole]
