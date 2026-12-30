@@ -417,4 +417,7 @@ export const groups: Group[] = [
   // OPTICS darkroom (#917): the tones' order, fog, rocking, lifting (quick and first taps), the one red, the viewfinder's
   // frame on the next sheet, reduced motion, the frame budget
   { name: 'darkroom', timing: true, run: async a => (await import('../optics-darkroom')).darkroomChecks(a) },
+  // FRAMES' Snow Station (#934): the loop, the one red on the sign, the car and its tracks, the lamps' flicker (taps, the first
+  // one after the worker's frames, Enter), gusts, the wind, reduced motion, pure draws, the worker's frames, the frame time
+  { name: 'frames-snow', timing: true, run: async a => (await import('../frames-snow')).snowChecks(a) },
 ]

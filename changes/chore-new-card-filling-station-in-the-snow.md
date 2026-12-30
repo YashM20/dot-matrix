@@ -1,0 +1,2 @@
+visitor: FRAMES has a fourth shot: a small filling station at night in falling snow, where now and then a car pulls in. Drag to blow the snow, tap the canopy to make its lamps flicker.
+engineering: frames-snow, a filling station in three planes of snow with its still part baked per lamp level, a car on a 32 s loop whose tracks fill in, gusts from a drag and a lamp flicker capped at three flashes a second; idle frames draw in the worker (#934).

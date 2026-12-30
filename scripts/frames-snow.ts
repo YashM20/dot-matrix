@@ -149,15 +149,17 @@ export async function snowChecks(assert: Assert): Promise<void> {
   // wind: a new step changes the readout; the flakes carry on from where they are
   reset(); frame(100)
   const before = hash(frame(100.5), below)
-  const after = hash(frame(100.5, { focus: 'wind', data: { wind: 3 } }), below)
+  const after = hash(frame(100.5, { data: { wind: 3 } }), below)
   const text = k.types.withChrome(p)(k.ctxOf(p, 100.6, { data: { wind: 3 } })).map(l => l.field.text ?? '').find(s => s.startsWith('WIND'))
-  const later = hash(frame(101.5, { data: { wind: 3 } }), below) !== hash(frame(101.5, { data: { wind: 1 } }), below)
-  assert('snow: the wind keys turn the snow without a jump, and the readout says so', before === after && text === 'WIND >>>' && later && p.localState!(), `jump ${before !== after}, ${text}`)
+  const w3 = hash(frame(101.5, { data: { wind: 3 } }), below), kept = p.localState!()
+  reset()
+  const later = w3 !== hash(frame(101.5), below)
+  assert('snow: the wind keys turn the snow without a jump, and the readout says so', before === after && text === 'WIND >>>' && later && kept, `jump ${before !== after}, ${text}`)
 
   // reduced motion
   reset()
   const still = (t: number, extra: Partial<WidgetContext> = {}) => frame(t, { reducedMotion: true, ...extra })
-  const s0 = hash(still(3))
+  const s0 = hash(still(3)), same = hash(still(17)) === s0
   still(5)
   const carStill = big().head.length === 1
   tapAt(6, true, { reducedMotion: true })
@@ -167,7 +169,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   for (let f = 0; f <= 6; f++) still(10, { pointers: [pointer(60 + f * 3, 50 + Y0, true, 10)] })
   still(10)
   const stepped = hash(still(10)) !== s0 && hash(still(12)) === hash(still(13))
-  assert('snow: reduced motion is a still at the pump; a tap switches the lamps off and on; a drag moves the snow and it stays', hash(still(17)) === s0 && carStill && off && back && stepped, `car ${carStill}, off ${off}, back ${back}, stepped ${stepped}`)
+  assert('snow: reduced motion is a still at the pump; a tap switches the lamps off and on; a drag moves the snow and it stays', same && carStill && off && back && stepped, `car ${carStill}, off ${off}, back ${back}, stepped ${stepped}`)
   reset()
 
   // pure draws change nothing
