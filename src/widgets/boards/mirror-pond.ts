@@ -16,7 +16,7 @@
 import { createKoiPond, createTileRaster, drawKoiPond, koiPondSteps, tileLayers, warmKoiTiles, type KoiPond, type KoiPondSteps } from '../../engine/life'
 import { blueNoiseReady, stepBlueNoise } from '../../engine/halftone/mask'
 import { ihash } from '../../engine/noise/dmath'
-import { worldAt, worldTime } from '../../engine/physics/world'
+import { worldAt, worldGoal } from '../../engine/physics/world'
 import type { Control } from '../../engine/context'
 import type { Layer } from '../../engine/types'
 import { TILE, layer, pureDraw, type WidgetContext, type WidgetPreset } from '../types'
@@ -51,7 +51,7 @@ let building: KoiPondSteps | null = null, splatted = false
  * it was (`worldTime`, #794), so there is nothing to chase.
  */
 function preparePond(_data: Record<string, number>, rm: boolean, at?: () => number): WarmRunner | undefined {
-  const goal = (pond: KoiPond) => (at && !rm ? () => worldTime(pond.world, at()) : at)
+  const goal = (pond: KoiPond) => (at && !rm ? () => worldGoal(pond.world, at()) : at)
   let sim = pondCache ? warmSim(pondCache.world.sim, 4, goal(pondCache)) : null, koi = 0
   if (pondCache && !sim && blueNoiseReady() && splatted && restBuilt()) return undefined
   return warmSlices(() => {

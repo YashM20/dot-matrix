@@ -233,12 +233,21 @@ export function worldPeek(w: World, t: number): Float32Array {
 }
 
 /**
- * The world time a live frame on the card's clock would show at board time `t`, without moving anything (a warm-up
- * reads it to step the run to where the card's next frame will be): past a gap, one step on from the last one shown.
+ * The world time a live frame on the card's clock would show at board time `t`, without moving anything: past a gap,
+ * one step on from the last one shown; a first frame more than `RESUME_GAP` of steps short of it, where the run stands.
  */
 export function worldTime(w: World, t: number): number {
+  const tw = worldGoal(w, t)
+  return w.mode === 'pristine' && Number.isNaN(w.lastT) && simCost(w.sim, simStep(w.sim, tw)) * w.spec.dt > RESUME_GAP ? standing(w) : tw
+}
+/**
+ * The same with no first-frame rule: board time for a first frame. A warm-up that chases the clock reads it, to step the
+ * run to where the card's next frame will be (#794); then that frame is in reach and shows what a cold draw there shows.
+ */
+export function worldGoal(w: World, t: number): number {
+  // a gap a hair below 0 is rounding in t - skew (a skewed frame at the same board time), not a frame back (#936)
   const tw = t - w.skew, gap = tw - w.lastT
-  return w.mode === 'pristine' && (gap > RESUME_GAP || gap < 0) ? w.lastT + w.spec.dt : tw
+  return w.mode === 'pristine' && (gap > RESUME_GAP || gap < -1e-9) ? w.lastT + w.spec.dt : tw
 }
 /** The world time of the step the pristine run stands at, or of the loop start when it stands before it. */
 function standing(w: World): number {
@@ -247,9 +256,7 @@ function standing(w: World): number {
 }
 /** The same for a live frame, which moves the clock there. */
 function resumeAt(w: World, t: number): number {
-  let tw = worldTime(w, t)
-  // the first live frame, more than RESUME_GAP of steps short of board time: it starts where the run stands (#936)
-  if (w.mode === 'pristine' && Number.isNaN(w.lastT) && simCost(w.sim, simStep(w.sim, tw)) * w.spec.dt > RESUME_GAP) tw = standing(w)
+  const tw = worldTime(w, t)
   if (tw !== t - w.skew) w.skew = t - tw
   return (w.lastT = tw)
 }

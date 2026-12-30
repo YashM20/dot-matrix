@@ -57,6 +57,10 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
     const pre = w.sim.stepsTaken
     live(p, 10)
     const firstSteps = w.sim.stepsTaken - pre, firstStep = worldStep(w, 10), skew0 = w.skew
+    // a frame again at the same board time (a re-render) moves nothing, though t - skew rounds a hair below the last
+    const again = w.sim.stepsTaken
+    live(p, 10)
+    if (w.sim.stepsTaken !== again || worldStep(w, 10) !== firstStep) steadyBad.push(`${p.id}: a frame again at the same time went on to step ${worldStep(w, 10)}`)
     let t = run(p, 10 + 1 / fps, 1.5)
     if (firstSteps || firstStep !== loop(w)[0] || w.skew !== skew0 || worldStep(w, t) !== simStep(w.sim, t - w.skew)) steadyBad.push(`${p.id}: first frame ${firstSteps} steps at step ${firstStep}, skew ${skew0.toFixed(3)} then ${w.skew.toFixed(3)} s`)
     // 30 s away: the first frame back
@@ -84,7 +88,7 @@ export async function pondResumeChecks(assert: Assert): Promise<void> {
   assert(`pond resume: a card's first live frame after 30 s away (pond, physics, mirror-pond) takes at most ${RESUME_GAP} s of steps and shows the next step of the run it left (#794)`, !gapBad.length && worstGap > 0, gapBad.join('; ') || `worst ${worstGap} steps`)
   assert('pond resume: after it, 1 s of frames moves the run 1 s (± 1 step)', !rateBad.length, rateBad.join('; '))
   assert('pond resume: a seek back on live frames goes on from where the run was (no replay)', !seekBad.length, seekBad.join('; '))
-  assert('pond resume: a first live frame starts at the loop start with no steps, and frames with no gap follow the pristine run (#936)', !steadyBad.length, steadyBad.join('; '))
+  assert('pond resume: a first live frame starts at the loop start with no steps, a frame again at that time moves nothing, and frames with no gap follow the pristine run (#936)', !steadyBad.length, steadyBad.join('; '))
   // the same draw-only frames from fresh worlds (no gap behind them)
   for (const { p, t, xray } of pure) { fresh(cards.find(c => c.p === p)!.w); if (JSON.stringify(live(p, t, { pure: true })) !== xray) pureBad.push(`${p.id} differs from a fresh world`) }
   for (const { w } of cards) fresh(w)
