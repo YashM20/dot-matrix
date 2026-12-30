@@ -87,6 +87,8 @@ const ALL_PAGES = [
   { name: 'about', path: 'about/', kind: 'about' },
   { name: 'make', path: '?make=tune', kind: 'make' },
   { name: 'widget', path: 'widget/timer/', kind: 'widget' },
+  // a wide card's page: the 16:9 card, not a square
+  { name: 'widget-wide', path: 'widget/frames-crossing/', kind: 'widget' },
   { name: 'essay', path: 'blog/dot-matrix-essay/', kind: 'essay' },
   { name: 'privacy', path: 'privacy', kind: 'legal' },
   { name: 'terms', path: 'terms', kind: 'legal' },
@@ -271,6 +273,11 @@ try {
       if (p.kind === 'make' || (p.kind === 'widget' && !mobile && H >= 560)) {
         const s = await js(`[document.documentElement.scrollHeight, innerHeight]`) as [number, number]
         check(id('no-app-scroll'), s[0] <= s[1] + 1, `scrollHeight ${s[0]}, innerHeight ${s[1]}`)
+        // the card and its caption stay inside the stage, clear of the footer (a wide card in a square box ran past it)
+        if (p.kind === 'widget') {
+          const [end, box] = await js(`['.wp-stage', '.wp-stagebox'].map(q => document.querySelector(q).getBoundingClientRect().bottom)`) as [number, number]
+          check(id('stage'), end <= box + 1, `the caption ends at ${Math.round(end)}, its stage at ${Math.round(box)}`)
+        }
       }
       if (STICKY_PAGES.includes(p.name) && STICKY_WIDTHS.includes(W)) for (const at of ['mid', 'bottom'] as const) {
         const top = await headerTopAfterScroll(page, at, W, H)

@@ -24,6 +24,11 @@ export function cardSizeChecks(assert: Assert) {
   const sets = [...grid.matchAll(/--card-min\s*:/g)].length, tokens = [...css('src/tokens.css').matchAll(/--card-min(?:-\w+)?\s*:/g)].length
   assert('card size: --card-min is set once, in tokens.css, and no grid overrides it', sets === 0 && tokens === 1, `${sets} in the grids, ${tokens} in tokens.css`)
 
+  // the card page: a wide card keeps its own shape there too (its square ran the caption on behind the footer)
+  const frame = css('src/components/widget/WidgetPage-frame.css'), pageTsx = readFileSync(new URL('../../src/components/widget/WidgetPage.tsx', import.meta.url), 'utf8')
+  assert("card size: a wide card keeps its grid's shape on its own page",
+    /\.wp-stage\[data-wide\] > \.dot-card\s*\{\s*aspect-ratio:\s*auto/.test(frame) && /data-wide=\{preset\.grid\.cols > preset\.grid\.rows \|\| undefined\}/.test(pageTsx))
+
   // no rule picks a board (its id, a card of its own) to give it other columns: every track list and column cap is one of the known ones
   const rules = [...grid.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /(?:^|[;\s])(?:--cols|--board-cols-\w+|grid-template-columns)\s*:/.test(body)).map(([, sel]) => sel.trim().replace(/\s+/g, ' ')).filter(sel => sel.includes('board-grid'))
   const known = ['.board-grid', '.board-grid[data-density="wide"]', ':root[data-grid="ruled"] .board-grid', ':root[data-grid="ruled"] .board-grid[data-density="wide"]'], odd = rules.filter(r => !known.includes(r))
