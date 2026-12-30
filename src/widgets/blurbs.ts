@@ -24,7 +24,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   lock: 'Lock-screen moments: an hourglass, a long-press unlock, a notification, idle.',
   live: 'Real data: the weather, a now-playing feed, GitHub contributions and the aurora from the live Kp index.',
   mirror: 'Your camera as halftone dots, a shadow puppet, a hand mode that drives every card, and a koi pond your hand stirs. Video stays on your device.',
-  gpu: 'Up to half a million dots, each computed on the GPU: a plasma and a starfield.',
+  gpu: 'Up to half a million dots, each computed on the GPU: a plasma, a starfield and a black hole.',
   surfaces: 'One field on three surfaces: browser, glyph matrix and flip-disc.',
   components: 'The building blocks: toggles, sliders, knobs, tabs, a keypad and a date picker. All of them work.',
   type: 'A variable dot typeface: weight and width knobs, morphs, a marquee. Type your own.',

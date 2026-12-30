@@ -138,6 +138,7 @@ export const catalog: readonly CatalogRow[] = [
   ['mirror-pond', '8pxs6p95', 'mirror'],
   ['gpu-plasma', 'a716ecgr', 'gpu'],
   ['gpu-starfield', 'fe0zc1b4', 'gpu'],
+  ['gpu-hole', 'hv83ectz', 'gpu'],
   ['surface-browser', 'b4rdznv2', 'surfaces'],
   ['surface-glyph', 'j5s95f8j', 'surfaces'],
   ['surface-flipdisc', 'tgayvr46', 'surfaces'],
