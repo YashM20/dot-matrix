@@ -22,6 +22,15 @@ import { pathToFileURL } from 'node:url'
 import { IR_TEST_FIELDS } from './ir'
 import { checker } from './lib/check'
 import { IR_NOISE_FIELDS } from './noise'
+/**
+ * The lens pack's rows: one ray, both images of one ray (the GPU carries the near one on to the far one), the bending.
+ * Capped at u = .34 (r just inside 3 rs): the card reads only the disc, and inside it table and step part near the horizon.
+ */
+const IR_LENS_FIELDS: Record<string, string> = {
+  lens: 'min(lens(.3 + u * 14, v * 6.2832), .34)',
+  images: '.5 * min(lens(2 + u * 10, v * 3.1416), .34) + .5 * min(lens(2 + u * 10, v * 3.1416 + 3.1416), .34)',
+  bend: '.4 * bend(2.7 + u * 30 + v * 3)',
+}
 import { pageSocket, startChrome } from './lib/chrome'
 
 const args = process.argv.slice(2), swift = args.includes('--swiftshader'), backend = swift ? 'swiftshader' : 'gpu'
@@ -105,6 +114,17 @@ try {
     const nSmooth = Math.max(...nr.map(r => r.maxSmooth)), nFlips = nr.reduce((n, r) => n + r.flips, 0)
     check(`IR noise parity: ${nr.length} noise fields × 3 envs × 48², GPU (float32) vs JS (float64), flips ≤ 0.5%`, nr.every(r => !r.error && r.maxSmooth <= TOL.irAbs && !r.nanMismatch && r.flips <= cells * TOL.noiseFlips),
       `max |Δ| ${nSmooth.toExponential(2)} off lattice lines; ${nFlips} of ${nr.length * cells} cells flip (${(100 * nFlips / (nr.length * cells)).toFixed(3)}%; ${nr.filter(r => r.flips).map(r => `${r.name} ${r.flips}`).join(', ') || 'none'})`)
+  }
+
+  // 1c. the Black hole's lens pack (#932): the GPU steps each ray (RK4, h = 0.25 rs, carried on along the ray), the
+  // CPU reads a table, so the gate is looser: |Δu| ≤ 3e-3 (a few thousandths of an rs), and up to 2% of cells may flip
+  // where a ray only just falls in or escapes
+  if (!args.includes('--no-noise')) {
+    const lr = await run(`P5.irParity(${JSON.stringify(IR_LENS_FIELDS)}, 3e-3)`) as typeof ir
+    report.irLens = lr
+    for (const r of lr) if (r.error || r.maxSmooth > 3e-3 || r.nanMismatch || r.flips > cells * .02) console.log(`  ${r.name}: max ${r.maxAbs.toExponential(2)}, smooth ${r.maxSmooth.toExponential(2)}, ${r.flips}/${cells} flips, nan≠ ${r.nanMismatch} ${r.error ?? r.worstAt}`)
+    check(`IR lens parity: ${lr.length} lens fields × 3 envs × 48², GPU steps vs the CPU table, flips ≤ 2%`, lr.every(r => !r.error && r.maxSmooth <= 3e-3 && !r.nanMismatch && r.flips <= cells * .02),
+      `max |Δ| ${Math.max(...lr.map(r => r.maxSmooth)).toExponential(2)}; ${lr.map(r => `${r.name} ${r.flips} flips`).join(', ')}`)
   }
 
   if (args.includes("--ir-only")) throw new Error("--ir-only: stopped after IR parity")
