@@ -284,9 +284,18 @@ const lightOf = (ctx: WidgetContext) => snapTorch(matLight(ctx, TORCH), 6)
  */
 export function prepareKintsugi(data: Record<string, number>, reducedMotion: boolean): WarmRunner | undefined {
   if (!reducedMotion && kintsugiWorld().mode !== 'pristine') return undefined
+  // a card drawing its live frames asks for nothing (#794): the host calls this on every render and holds the frames
+  // while a runner runs, so a press (it renders the card) that found the slot 1.5 s on not baked yet held them for the
+  // whole bake. At 4x that outlasted the press's hold, no frame saw it and the tap missed the plate. Those frames bake
+  // ahead on their own (`warmAhead`)
+  if (drawingLive()) return undefined
   const L = lightOf({ t: 0, data }), t = reducedMotion ? 0 : sharedClock().time()
   return warmBakes(reducedMotion ? bakesAt(0, L) : [...bakesAt(t, L), ...bakesAt(t + 1.5, L)])
 }
+/** When this thread last drew a live frame (performance.now() ms), and how long after it the card counts as drawing. */
+let drewAt = -Infinity
+const LIVE_MS = 1000
+const drawingLive = () => performance.now() - drewAt < LIVE_MS
 /** One background warm at a time; a frame that finds it busy asks again on the next frame. */
 let aheadKey = '', aheadBusy = false
 function warmOnce(key: string, bakes: () => Bake[]): void {
@@ -397,7 +406,7 @@ export const matKintsugi: WidgetPreset = {
     if (IN_WORKER) throw new Error('mat-kintsugi keeps its live state on the main thread')
     // a pure draw (#565: describe(), an export, X-ray) reads the plate as it stands and writes nothing back
     const pure = pureDraw(ctx)
-    if (!pure) sampled++
+    if (!pure) { sampled++; drewAt = performance.now() }
     const w = kintsugiWorld(), s = worldAt(w, ctx.t, tapInput(ctx), pure), live = w.mode !== 'pristine'
     if (live && !pure) noteFork(w, ctx.t)
     const t = ctx.reducedMotion ? 0 : ctx.t
@@ -458,6 +467,8 @@ const warmHooks = {
   warmed: (seed: number) => !!warps.peek(fractureWarpKey(warpOf(seed))),
   /** The square the last frame lit of a cracked relief not baked yet (null: none so far). */
   partial: () => partCracked?.win ?? null,
+  /** Forget the last live frame (a check's fresh mount). */
+  forgetDrawn: () => { drewAt = -Infinity },
   tapSeed,
 }
 export const kintsugiHooks = { KIN, CYCLE, plateMask, breakOf, pristineBreak, beatAt, pristineAt, liveAt, kintsugiWorld, breakHash, shadeBreak, BAND, seamTone, lightOf, warm: warmHooks }
