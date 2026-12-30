@@ -48,7 +48,10 @@ const SIGN = argv.includes('--sign')
 const STEP_MS = 6000
 /** Cards that drew this soon after coming on screen must not show the sign at all. */
 const QUICK_MS = 200
-const W = 1280, H = 800
+/** `--size 390x844@3`: the viewport and its device scale (default 1280 x 800 at 1); `--tag` names the output files. */
+const sizeArg = /^(\d+)x(\d+)(?:@([\d.]+))?$/.exec(opt('size') ?? '1280x800@1')
+const W = Number(sizeArg?.[1] ?? 1280), H = Number(sizeArg?.[2] ?? 800), DPR = Number(sizeArg?.[3] ?? 1), PHONE = W < 600
+const TAG = opt('tag') ?? String(SLICE.i)
 const OUT = '.snapshots/first-dots'
 mkdirSync(OUT, { recursive: true })
 const { assert, done } = checker('first-dots')
@@ -71,6 +74,9 @@ const INSTRUMENT = `(() => {
     const f = P[k]
     P[k] = function () { const c = this.canvas; if (c && !c.__lit && c.isConnected) c.__lit = lit(c) ? 1 : 2; return f.apply(this, arguments) }
   }
+  // every animation-frame callback's span (the clock's live frames run in them), for the time drawn cards take (#936)
+  const raf = globalThis.requestAnimationFrame.bind(globalThis), spans = fd.spans = []
+  globalThis.requestAnimationFrame = cb => raf(ts => { const a = now(); try { cb(ts) } finally { spans.push(a, now()) } })
   const io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting && e.target.__seen === undefined) e.target.__seen = e.time }, { threshold: 0 })
   const svgLit = s => { if (s.querySelector('svg > :not(defs)')) lit(s) }
   const scan = n => {
@@ -93,15 +99,18 @@ const INSTRUMENT = `(() => {
     }
     requestAnimationFrame(tick)
   }
-  fd.rows = () => [...fd.bodies].map(b => ({ id: b.closest('[data-card-id]')?.dataset.cardId ?? '?', mount: b.__mount ?? null, seen: b.__seen ?? null, drawn: b.__drawn ?? null, sign: b.__sign ?? 0,
-    signNow: sign(b), wait: b.hasAttribute('data-wait') }))
+  const marks = () => { const m = {}; for (const e of performance.getEntriesByType('mark')) if (e.name.startsWith('fd:') && e.detail) { const r = (m[e.detail] ??= {}); r[e.name.slice(3)] ??= e.startTime } return m }
+  const busy = (a, b) => { let t = 0; if (a == null || b == null) return null; for (let i = 0; i < spans.length; i += 2) t += Math.max(0, Math.min(b, spans[i + 1]) - Math.max(a, spans[i])); return Math.round(t) }
+  fd.rows = () => { const m = marks(); return [...fd.bodies].map(b => { const id = b.closest('[data-card-id]')?.dataset.cardId ?? '?', k = m[id] ?? {}
+    return { id, mount: b.__mount ?? null, seen: b.__seen ?? null, drawn: b.__drawn ?? null, sign: b.__sign ?? 0, signNow: sign(b), wait: b.hasAttribute('data-wait'), marks: k,
+      raf: { wait: busy(b.__seen, k.warm0 ?? k.grant), warm: busy(k.warm0, k.warm1), tail: busy(k.warm1 ?? k.grant, b.__drawn), all: busy(b.__seen, b.__drawn) } } }) }
   fd.pending = () => [...fd.bodies].filter(b => {
     if (!b.isConnected || b.__seen === undefined || b.__drawn !== undefined) return false
     const r = b.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight
   }).length
 })()`
 
-interface Row { id: string; mount: number | null; seen: number | null; drawn: number | null; sign: number; signNow: number; wait: boolean }
+interface Row { id: string; mount: number | null; seen: number | null; drawn: number | null; sign: number; signNow: number; wait: boolean; marks?: Record<string, number>; raf?: Record<string, number | null> }
 const waits: Wait[] = []
 
 async function open(p: Page, base: string, path: string, rate: number, scheme = 'dark') {
@@ -133,7 +142,7 @@ async function page(p: Page, side: Side, where: { board: string } | { card: stri
   for (const r of rows) {
     if (r.seen === null || ('card' in where && r.id !== where.card)) continue
     const at = (v: number | null) => (v === null ? null : Math.round(v))
-    waits.push({ board, id: r.id, rate, side: side.name, run, ms: r.drawn === null ? null : Math.max(0, Math.round(r.drawn - r.seen)), mount: at(r.mount), drawn: at(r.drawn) })
+    waits.push({ board, id: r.id, rate, side: side.name, run, ms: r.drawn === null ? null : Math.max(0, Math.round(r.drawn - r.seen)), mount: at(r.mount), drawn: at(r.drawn), seen: at(r.seen), marks: r.marks, raf: r.raf } as Wait)
   }
 }
 
@@ -182,9 +191,10 @@ async function signChecks(p: Page) {
 const servers = AB ? await Promise.all(AB.map((dir, k) => serveDist(4318 + k, dir))) : []
 const sides: Side[] = AB ? [{ name: 'base', url: servers[0].url }, { name: 'head', url: servers[1].url }] : [{ name: 'head', url: BASE }]
 const p = await launch(W, H)
+console.log(`first-dots: ${W} x ${H} at ${DPR}`)
 try {
   await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT })
-  await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false })
+  await p.cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: PHONE })
   if (SIGN && !AB) await signChecks(p)
   const pages = [...BOARDS.map(board => ({ board })), ...CARDS.map(card => ({ card }))]
   for (let run = 0; run < RUNS; run++) for (const rate of RATES) for (const where of pages) {
@@ -193,8 +203,8 @@ try {
     console.log(`${'board' in where ? where.board : where.card} ${rate}x run ${run + 1} (${((Date.now() - t) / 1000).toFixed(1)} s)`)
   }
   const out = report(waits, { boards: BOARDS.length, cards: CARDS.length, rates: RATES, ab: !!AB, stepMs: STEP_MS })
-  writeFileSync(join(OUT, `waits-${SLICE.i}.json`), JSON.stringify(out.json, null, 1))
-  writeFileSync(join(OUT, `waits-${SLICE.i}.md`), out.md)
+  writeFileSync(join(OUT, `waits-${TAG}.json`), JSON.stringify(out.json, null, 1))
+  writeFileSync(join(OUT, `waits-${TAG}.md`), out.md)
 } finally {
   await p.close()
   for (const s of servers) s.stop()

@@ -82,7 +82,7 @@ jobs:
           HEAD: ${{ inputs.head }}
         run: |
           [ -n "$BASE" ] && [ -n "$HEAD" ] || { echo "::error::base and head must both name a ref"; exit 1; }
-          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d first-dots-1 first-dots-2 first-dots-cards "
+          known=" menus menus-all menus-card open back scroll blog frames input load-a load-b load-c card-idle card-tap plate-tap all-every card-open card-open-d first-dots-1 first-dots-2 first-dots-cards first-dots-pond first-dots-pond-390 pond-cost "
           picked=()
           IFS=',' read -ra asked <<< "$SLICES"
           for s in "${asked[@]}"; do
@@ -236,6 +236,15 @@ jobs:
         # first-dots (#919): every board's cards in two slices, and the card pages named in frame_cards
         run: |
           case "$SLICE" in
+            # POND (#936): the board at 1280 and the slow cards on their own pages; the board at 390 at scale 3; own CPU in Node
+            first-dots-pond) ./node_modules/.bin/tsx scripts/site/first-dots.ts --ab ab/base/dist ab/head/dist --boards pond --cards "$PERF_FRAME_CARDS" --runs "$RUNS" --tag pond-1280 ;;
+            first-dots-pond-390) ./node_modules/.bin/tsx scripts/site/first-dots.ts --ab ab/base/dist ab/head/dist --boards pond --size 390x844@3 --runs "$RUNS" --tag pond-390 ;;
+            pond-cost)
+              for side in base head; do
+                up=$(echo "$side" | tr a-z A-Z); eval sha=\$PC_${up}_SHA
+                git fetch -q --depth 1 origin "$sha" && git worktree add -q "src-$side" "$sha"
+                ./node_modules/.bin/tsx scripts/site/pond-cost.ts "src-$side" --runs 5 --tag "cost-$side"
+              done ;;
             first-dots-cards) ./node_modules/.bin/tsx scripts/site/first-dots.ts --ab ab/base/dist ab/head/dist --boards none --cards "$PERF_FRAME_CARDS" --runs "$RUNS" ;;
             first-dots-*) ./node_modules/.bin/tsx scripts/site/first-dots.ts --ab ab/base/dist ab/head/dist --boards all --slice "${SLICE#first-dots-}/2" --runs "$RUNS" ;;
             *) ./node_modules/.bin/tsx scripts/site/perf-compare.ts --ab ab/base/dist ab/head/dist --only "$SLICE" --runs "$RUNS" ;;
