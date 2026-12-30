@@ -1,0 +1,291 @@
+/**
+ * FRAMES · the filling station in the snow (#934): the still part of a frame, baked once per lamp level (out, dim,
+ * on) in slices (`stepSnowBase`), so a live frame only copies it and draws what moves.
+ *
+ * Back to front: the night sky, the misty far trees, the pines with snow on every tier, the ground and the road,
+ * the haze of the canopy's light falling through the air, then the station: the price sign, the canopy with its
+ * fascia and pillars, the pumps, the shop. Each level also keeps a light table (`light`): how much lamp and window
+ * light reaches each scene cell, which lights the falling snow and the car; and `solid`, the station's cells, which
+ * hide the far plane of snow.
+ *
+ * Values are dot sizes (sizeMin 0, no quantizing). Tones: faint, mid, idle and value carry the picture in four grey
+ * steps, dithered across a step so a ramp reads soft. The one red (`active`) is the two prices; their panel glows
+ * `activeDim`.
+ */
+import { stbn } from '../../engine/halftone/mask'
+import { clamp, hash01, smoothstep } from '../../engine/math'
+import { valueNoise2 } from '../../engine/noise/value'
+import { H, W, Y0 } from './frames-skyline'
+import {
+  CANOPY, DOOR, FASCIA, HORIZON, ISLAND, LAMPS, PILLARS, PINES, POLE, PRICES, PUMP_TOP, PUMPS, ROOF, SHOP, SIGN, UNDER, WINDOW,
+  farTrees, laneX, roadCentre, roadHalf,
+} from './frames-snow'
+
+export const COLS = W, ROWS = H + Y0
+export const FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, GLOW = 5, RED = 6
+/** A grey's tone by its value, dithered over a band so a slope of light shows no edge between steps. */
+export const toneOf = (v: number) => (v > .8 ? VALUE : v > .56 ? IDLE : v > .3 ? MID : FAINT)
+const dith = (v: number, x: number, y: number) => toneOf(v + .16 * (stbn(x, y, 9) - .5))
+/** How much of each lamp level's light: out, dim, on. */
+export const LEVEL = [0, .36, 1] as const
+
+export interface Base { fine: Float32Array; tone: Uint8Array; light: Float32Array }
+const bases: (Base | undefined)[] = [undefined, undefined, undefined]
+/** The station's cells (scene cells): the far snow falls behind them. */
+export const solid = new Uint8Array(W * H)
+let into: Base
+
+const inFrame = (x: number, y: number) => x >= 0 && x < W && y >= 0 && y < H
+const at = (x: number, y: number) => (y + Y0) * COLS + x
+function put(x: number, y: number, v: number, t: number) { if (inFrame(x, y)) { const i = at(x, y); into.fine[i] = v; into.tone[i] = t } }
+/** Light up to v: only where the cell holds less. */
+function lift(x: number, y: number, v: number, t: number) { if (inFrame(x, y)) { const i = at(x, y); if (v > into.fine[i]) { into.fine[i] = v; into.tone[i] = t } } }
+function solidBox(x0: number, y0: number, x1: number, y1: number) { for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) solid[y * W + x] = 1 }
+
+// ── light ─────────────────────────────────────────────────────────────────────
+/** The cones under the four lamps, in the air: bright under each lamp, widening and fading toward the ground. */
+export function coneAt(x: number, y: number): number {
+  const d = y - LAMPS[0][1]
+  if (d <= 0 || d > 46) return 0
+  let c = 0
+  for (const [lx] of LAMPS) {
+    const hw = 1.6 + .62 * d, off = Math.abs(x + .5 - lx)
+    if (off < hw) c += (1 - smoothstep(hw * .25, hw, off)) * (1 - .55 * smoothstep(20, 44, d))
+  }
+  return clamp(.55 * c)
+}
+/** The pool of lamp light on the ground: one soft oval under each lamp, and a wide skirt round them. */
+function poolAt(x: number, y: number): number {
+  if (y < HORIZON + 2) return 0
+  let p = 0
+  for (const [lx] of LAMPS) {
+    const q = ((x + .5 - lx) / 24) ** 2 + ((y - 84) / 9) ** 2
+    if (q < 1) p += (1 - q) * (1 - q)
+  }
+  const s = ((x + .5 - 129) / 70) ** 2 + ((y - 84) / 15) ** 2
+  return clamp(.62 * p + (s < 1 ? .22 * (1 - s) * (1 - s) : 0))
+}
+/** The snow light in the air over the station: a faint dome. */
+function domeAt(x: number, y: number): number { const d = Math.sqrt(((x - 129) / 64) ** 2 + ((y - 50) / 34) ** 2); return d < 1 ? .2 * (1 - d) * (1 - d) : 0 }
+/** The shop window's light: on the snow in front of it, and a little in the air. */
+function windowAt(x: number, y: number): number {
+  const [wx0, , wx1, wy1] = WINDOW
+  if (y > SHOP[3]) { const spread = (y - SHOP[3]) * .7, a = smoothstep(wx0 - 2 - spread, wx0 + 2, x) * (1 - smoothstep(wx1 - 1 + spread, wx1 + 4 + spread, x)); return .5 * a * (1 - smoothstep(SHOP[3], 94, y)) }
+  if (x >= wx0 - 4 && x <= wx1 + 4 && y >= wy1 - 12 && y <= SHOP[3]) return .12
+  return 0
+}
+function buildLight(level: number, light: Float32Array) {
+  const k = LEVEL[level]
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) light[y * W + x] = clamp(k * (coneAt(x, y) + poolAt(x, y) + domeAt(x, y)) + windowAt(x, y))
+}
+
+// ── the land ──────────────────────────────────────────────────────────────────
+function sky(level: number) {
+  for (let y = 0; y < HORIZON; y++) for (let x = 0; x < W; x++) {
+    const v = .03 + .09 * smoothstep(14, 62, y) + LEVEL[level] * domeAt(x, y)
+    if (stbn(x, y, 1) < 1.5 * v) put(x, y, .26 + .5 * v, v > .2 ? MID : FAINT)
+  }
+  // the far trees: a soft band in the mist, thinner at its top
+  for (let x = 0; x < W; x++) {
+    const top = farTrees(x)
+    for (let y = Math.floor(top); y < HORIZON + 1; y++) {
+      const d = stbn(x, y, 2), dens = .2 + .45 * smoothstep(top - .5, top + 3, y)
+      put(x, y, d < dens ? .3 : 0, d < dens ? FAINT : 0)
+    }
+  }
+}
+
+/** One pine: tiers that widen downward and step in, snow along the top of every tier; nearer pines are darker and sharper. */
+function pine([cx, top, foot, half, near]: readonly [number, number, number, number, number], level: number, light: Float32Array) {
+  const tiers = 4 + Math.round(near * 3)
+  for (let y = Math.max(0, top); y < Math.min(H, foot); y++) {
+    const u = (y - top) / (foot - top), f = (u * tiers) % 1, body = half * (.1 + .9 * u)
+    const reach = body * (.5 + .5 * f) + (y === top ? .2 : .6)
+    for (let x = Math.floor(cx - reach - 1); x <= Math.ceil(cx + reach + 1); x++) {
+      if (!inFrame(x, y)) continue
+      const off = Math.abs(x + .5 - cx - .5), edge = reach + 1.1 * (hash01(x, y, 9361) - .5)
+      if (off > edge) continue
+      const lit = light[y * W + x], snowy = f < .26 || (y > top && hash01(x, y, 9362) < .07 + .05 * near)
+      if (snowy && off < edge - .3 + f * 2) {
+        // snow on the boughs: brighter on the nearer pines and where the station's light reaches
+        const v = clamp(.34 + .24 * near + .9 * lit - .3 * f)
+        put(x, y, v, dith(v - .06, x, y))
+      } else if (near < .45 && stbn(x, y, 3) < .2 - .3 * near) put(x, y, .26, FAINT)
+      else put(x, y, 0, 0)
+    }
+  }
+}
+
+function ground(light: Float32Array) {
+  for (let y = HORIZON; y < H; y++) {
+    const c = roadCentre(y), hw = roadHalf(y), lane = laneX(y)
+    for (let x = 0; x < W; x++) {
+      if (y < farTrees(x) + 1 && y < HORIZON + 1) continue
+      // the snow: a little lighter nearer the camera, soft drifts, and the light that falls on it
+      const drift = .82 + .36 * valueNoise2(x / 15, y / 3.5, 9363)
+      let b = (.06 + .1 * smoothstep(HORIZON, H, y)) * drift + light[y * W + x]
+      const off = Math.abs(x + .5 - c)
+      if (off < hw) {
+        // the road: packed and a little darker, two pairs of old ruts, banks of plowed snow at its edges
+        const rut = Math.min(Math.abs(Math.abs(x + .5 - lane) - .2 * hw), Math.abs(Math.abs(x + .5 - (2 * c - lane)) - .2 * hw))
+        b *= rut < .05 * hw + .35 ? .45 : .7
+        if (off > hw - 1 - .05 * hw) b *= 1.45
+      }
+      if (b >= .44) { const v = clamp(.18 + .82 * b); put(x, y, v, dith(v, x, y)) }
+      else if (stbn(x, y, 4) < 1.9 * b) put(x, y, .26 + .5 * b, b > .27 ? MID : FAINT)
+      else put(x, y, 0, 0)
+    }
+  }
+  // snow poles along both edges of the road: a post and a reflector at its top
+  for (const y of [64, 66, 69, 73, 79, 88]) for (const side of [-1, 1]) {
+    const x = Math.round(roadCentre(y) + side * (roadHalf(y) + 1 + .12 * (y - 61))), h = 1 + Math.round(.22 * (y - 61))
+    for (let k = 1; k < h; k++) put(x, y - k, .4, MID)
+    put(x, y - h, .62, IDLE)
+  }
+}
+
+/** The haze of lamp light in the air under the canopy, through the falling snow. */
+function haze(level: number) {
+  const k = LEVEL[level]
+  if (!k) return
+  for (let y = UNDER + 1; y < H; y++) for (let x = CANOPY[0] - 30; x < CANOPY[1] + 30; x++) {
+    if (!inFrame(x, y) || solid[y * W + x]) continue
+    const c = k * coneAt(x, y)
+    if (c > .05 && stbn(x, y, 7) < .62 * c) lift(x, y, .2 + .42 * c, c > .5 ? MID : FAINT)
+  }
+}
+
+// ── the station ───────────────────────────────────────────────────────────────
+/** The prices: three-by-five digits, the decimal point a single cell. */
+const DIGITS: Record<string, string> = { 1: '010110010010111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111', '.': '0' }
+const PRICE = ['1.79', '1.89']
+/** The plain pump pictogram on the sign's panel (no name, no logo): dark cells on the lit panel. */
+const ICON = ['.####..', '.#..#.#', '.####.#', '.####.#', '.####..', '######.']
+function sign() {
+  const [x0, y0, x1, y1] = SIGN
+  solidBox(x0, y0 - 1, x1, y1); solidBox(POLE, y1, POLE + 1, ISLAND + 1)
+  for (let x = x0 - 1; x <= x1 + 1; x++) { put(x, y0 - 1, .86, IDLE); if (stbn(x, y0 - 2, 5) < .35) put(x, y0 - 2, .6, IDLE) }
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) put(x, y, x === x0 || x === x1 || y === y0 || y === y1 ? .5 : 0, x === x0 || x === x1 || y === y0 || y === y1 ? MID : 0)
+  for (let y = y0 + 2; y <= y0 + 8; y++) for (let x = x0 + 2; x <= x1 - 2; x++) put(x, y, .62, IDLE)
+  for (const [r, row] of ICON.entries()) for (let c = 0; c < row.length; c++) if (row[c] === '#') put(81 + c, y0 + 2 + r, 0, 0)
+  for (let x = x0 + 2; x <= x1 - 2; x += 2) put(x, y0 + 10, .4, MID)
+  for (const [k, py] of PRICES.entries()) {
+    // the panel behind the digits glows a little red, then the digits
+    for (let y = py - 1; y <= Math.min(py + 5, y1 - 1); y++) for (let x = x0 + 2; x <= x1 - 2; x++) if (stbn(x, y, 6) < .2) put(x, y, .26, GLOW)
+    let x = x0 + 3
+    for (const ch of PRICE[k]) {
+      const g = DIGITS[ch]
+      if (ch === '.') { put(x, py + 4, 1, RED); x += 2; continue }
+      for (let i = 0; i < 15; i++) if (g[i] === '1') put(x + (i % 3), py + Math.floor(i / 3), 1, RED)
+      x += 4
+    }
+  }
+  for (let y = y1 + 1; y <= ISLAND + 1; y++) { put(POLE, y, .42, MID); put(POLE + 1, y, .26, FAINT) }
+  for (let x = POLE - 2; x <= POLE + 3; x++) put(x, ISLAND + 1, .8, IDLE)
+}
+
+function canopy(level: number) {
+  const on = LEVEL[level], [x0, x1] = CANOPY
+  solidBox(x0 - 1, ROOF, x1 + 1, UNDER + 1)
+  for (const p of PILLARS) solidBox(p, UNDER + 2, p + 1, ISLAND + 1)
+  // the snow on the roof: a soft top edge, a thick lit layer, a cornice over the ends
+  for (let x = x0 - 1; x <= x1 + 1; x++) {
+    if (stbn(x, ROOF, 5) < .7) put(x, ROOF, .66, IDLE)
+    put(x, ROOF + 1, .88, VALUE); put(x, ROOF + 2, .8, IDLE)
+  }
+  // the fascia: a plain lit band (seams every 16 cells); out, it is a dark grey band
+  for (let y = FASCIA; y < UNDER; y++) for (let x = x0; x <= x1; x++) {
+    const rim = y === FASCIA || y === UNDER - 1, seam = (x - x0) % 16 === 0
+    if (on > .5) put(x, y, rim ? .45 : seam ? .4 : .66 + .12 * (y === FASCIA + 2 ? 1 : 0), rim || seam ? MID : IDLE)
+    else if (on > 0) put(x, y, rim ? .4 : .48, MID)
+    else put(x, y, stbn(x, y, 8) < .5 ? .3 : 0, FAINT)
+  }
+  // the underside, lit round each lamp's housing
+  for (let x = x0; x <= x1; x++) for (const y of [UNDER, UNDER + 1]) {
+    let g = 0
+    for (const [lx] of LAMPS) g += Math.max(0, 1 - Math.abs(x + .5 - lx) / 7)
+    const v = on * clamp(g) * (y === UNDER ? .5 : .7)
+    put(x, y, v > .12 ? .2 + v : y === UNDER ? .22 : 0, v > .4 ? IDLE : v > .12 ? MID : FAINT)
+  }
+  // the pillars: lit on the side facing the lamps
+  for (const p of PILLARS) for (let y = UNDER + 2; y <= ISLAND; y++) {
+    const fall = 1 - .4 * (y - UNDER) / (ISLAND - UNDER)
+    put(p, y, on ? .3 + .35 * on * fall : .28, on > .5 ? IDLE : FAINT); put(p + 1, y, on ? .25 + .2 * on : .2, on > .5 ? MID : FAINT)
+  }
+}
+
+function pumps(level: number) {
+  const on = LEVEL[level]
+  for (const c of PUMPS) {
+    solidBox(c - 4, PUMP_TOP - 1, c + 4, ISLAND)
+    for (let x = c - 4; x <= c + 4; x++) { put(x, PUMP_TOP - 1, on > .5 ? .92 : .72, on > .5 ? VALUE : IDLE); put(x, PUMP_TOP, 0, 0) }
+    for (let y = PUMP_TOP + 1; y < ISLAND; y++) for (let x = c - 3; x <= c + 3; x++) {
+      const side = x === c - 3 || x === c + 3, u = (y - PUMP_TOP) / (ISLAND - PUMP_TOP)
+      const v = on ? (side ? .3 + .1 * on : .32 + .38 * on * (1 - .6 * u)) : side ? 0 : stbn(x, y, 8) < .5 ? .28 : 0
+      put(x, y, v, v ? toneOf(v) : 0)
+    }
+    // the display, always lit; the holster and the hose on the right
+    for (let y = PUMP_TOP + 3; y <= PUMP_TOP + 5; y++) for (let x = c - 2; x <= c + 1; x++) put(x, y, on ? .95 : .7, on ? VALUE : IDLE)
+    for (let y = PUMP_TOP + 8; y <= PUMP_TOP + 10; y++) put(c + 3, y, 0, 0)
+    for (let y = PUMP_TOP + 9; y < ISLAND; y++) put(c + 4 + (y > ISLAND - 5 ? 1 : 0), y, .3, MID)
+  }
+  for (let x = PUMPS[0] - 8; x <= PUMPS[1] + 8; x++) { put(x, ISLAND, .9, on > .5 ? VALUE : IDLE); put(x, ISLAND + 1, .42, MID) }
+  solidBox(PUMPS[0] - 8, ISLAND, PUMPS[1] + 8, ISLAND + 1)
+}
+
+/** The shop: snow on its roof with a few icicles, a dark wall, the lit window with shelves and the clerk, the door. */
+function shop(light: Float32Array) {
+  const [x0, y0, x1, y1] = SHOP, [wx0, wy0, wx1, wy1] = WINDOW, [dx0, dy0, dx1] = DOOR
+  solidBox(x0 - 2, y0 - 3, x1, y1)
+  for (let x = x0 - 2; x <= x1; x++) {
+    if (stbn(x, y0 - 3, 5) < .6) put(x, y0 - 3, .62, IDLE)
+    put(x, y0 - 2, .86, VALUE); put(x, y0 - 1, .76, IDLE)
+    if (hash01(x, 1, 9364) < .22) put(x, y0, .45, MID)
+  }
+  for (let y = y0 + 1; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const v = .2 + .8 * light[y * W + x]
+    put(x, y, stbn(x, y, 8) < .3 + v ? v : 0, toneOf(v) || FAINT)
+  }
+  for (let y = wy0 - 1; y <= wy1 + 1; y++) for (let x = wx0 - 1; x <= wx1 + 1; x++) {
+    const frame = y === wy0 - 1 || y === wy1 + 1 || x === wx0 - 1 || x === wx1 + 1
+    if (frame) { put(x, y, .45, MID); continue }
+    const mull = x === (wx0 + wx1) >> 1, shelf = (y === wy0 + 6 || y === wy0 + 10) && (x & 1) === 0
+    const v = .97 - .12 * (y - wy0) / (wy1 - wy0)
+    put(x, y, mull ? 0 : shelf ? .6 : v, mull ? 0 : shelf ? IDLE : v > .86 ? VALUE : IDLE)
+  }
+  // the clerk at the till: a dark head and shoulders against the light
+  for (let y = wy0 + 5; y <= wy1; y++) for (let x = wx1 - 6; x <= wx1 - 2; x++) {
+    const head = y <= wy0 + 7, inHead = head && x >= wx1 - 5 && x <= wx1 - 3 && !(y === wy0 + 5 && (x === wx1 - 5 || x === wx1 - 3))
+    if (inHead || (!head && y >= wy0 + 8)) put(x, y, 0, 0)
+  }
+  for (let x = wx0 - 2; x <= wx1 + 2; x++) put(x, wy1 + 2, .88, VALUE)
+  for (let y = dy0; y <= y1; y++) for (let x = dx0; x <= dx1; x++) {
+    const frame = x === dx0 || x === dx1 || y === dy0
+    put(x, y, frame ? .45 : stbn(x, y, 9) < .7 ? .56 : 0, frame ? MID : IDLE)
+  }
+  put(dx0 + 1, dy0 + 10, .9, VALUE)
+}
+
+// ── the bake ──────────────────────────────────────────────────────────────────
+function bake(level: number): Base {
+  const b: Base = { fine: new Float32Array(COLS * ROWS), tone: new Uint8Array(COLS * ROWS), light: new Float32Array(W * H) }
+  into = b
+  buildLight(level, b.light)
+  solid.fill(0)
+  sky(level)
+  for (const p of [...PINES].sort((a, c) => a[4] - c[4])) pine(p, level, b.light)
+  ground(b.light)
+  sign(); canopy(level); pumps(level); shop(b.light)
+  haze(level)
+  return b
+}
+/** Bake the next lamp level; returns true while more remain. */
+export function stepSnowBase(): boolean {
+  const i = bases.findIndex(b => !b)
+  if (i < 0) return false
+  bases[i] = bake(i)
+  return bases.some(b => !b)
+}
+export const snowBaseReady = (): boolean => bases.every(b => !!b)
+/** The baked frame at lamp level `level` (baked now if a warm-up has not). */
+export function baseAt(level: number): Base { return bases[level] ?? (bases[level] = bake(level)) }
