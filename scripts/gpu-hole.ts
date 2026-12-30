@@ -93,6 +93,31 @@ export function holeChecks(assert: Assert) {
     }
     assert('hole: the CPU\'s JS gives the IR\'s values (both programs)', worst < 1e-12, `worst |Δ| ${worst.toExponential(1)} over 18000 points`)
     assert('hole: the CPU\'s ring filter only touches the ring at the shadow', far === 0 && touched > 0, `${touched} points filtered, ${far} away from the shadow`)
+    // the GPU's skips (a crossing whose light can't show takes no steps, a miss one octave, the bending only on sky)
+    // change no value: the programs with every skip taken out give the same values
+    const open = (s: string) => s.replace(/lens\(b, p \* [^;]*\);/, 'lens(b, p);').replace('let oct = hit > 0 ? data.oct : 1;', 'let oct = data.oct;').replace('bend(disc < 0 ? b : 0)', 'bend(b)')
+    let skip = 0
+    const opened = open(HOLE_SRC) !== HOLE_SRC && open(EDGE_SRC) !== EDGE_SRC && !open(HOLE_SRC).includes('look') && open(EDGE_SRC).includes('lens(b, p);')
+    for (const incl of [1.53, 1.36, .9, .5]) {
+      const t = 4.2, data = { ...dataAt(t, false), incl, turn: .7, k1g: 1, k1r: 6, k1p: 1 }
+      const progs = [HOLE_SRC, EDGE_SRC].map(s => [irProgram(s, { mode: 'function' })({ t, data }), irProgram(open(s), { mode: 'function' })({ t, data })])
+      for (let i = 0; i < 1500; i++) { const u = rnd(), v = rnd() * .89; for (const [a, b] of progs) skip = Math.max(skip, Math.abs(a(u, v) - b(u, v))) }
+    }
+    assert('hole: the GPU\'s skips change no value (both programs, four tilts)', opened && skip === 0, `worst |Δ| ${skip} over 12000 points`)
+    // thin near gas is see-through (#939): where the near crossing gives little light, the far image adds to it; where
+    // the near gas is dense, nothing shows through
+    const nearOnly = irProgram(HOLE_SRC.replace('for k in 0..2', 'for k in 0..1').replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function' })
+    const whole = irProgram(HOLE_SRC.replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function' })
+    let through = 0, leak = 0
+    for (const incl of [1.36, 1.05]) {
+      const t = 3, data = { ...dataAt(t, false), incl, turn: .3 }, a = nearOnly({ t, data }), w = whole({ t, data })
+      for (let r = 0; r < 120; r++) for (let c = 0; c < 144; c++) {
+        const u = c / 143, v = r / (SUB_ROWS - 1), n = a(u, v), o = w(u, v)
+        if (n >= 0 && n < .1 && o > n + .05) through++
+        if (n > .98 && o > n + 1e-3) leak++
+      }
+    }
+    assert('hole: the far image shows through thin near gas and not through dense gas', through > 20 && leak === 0, `${through} cells lit through thin gas, ${leak} through dense gas`)
     // the lattice the sampler reads (`cells`, kept per tilt) is what the card's fields give there, worked out afresh
     let miss = 0
     for (const [incl, t] of [[1.36, 2], [1.36, 9.5], [.6, 4]]) {

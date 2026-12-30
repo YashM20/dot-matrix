@@ -15,7 +15,7 @@ import { ROWS, SUB_ROWS } from './gpu-window'
 
 // the IR's own builtins (the noise pack's fbm is fbm2)
 const { hash, smoothstep, mix } = irMath
-const PI = Math.PI, COLS = 144, SF = SPEED * FLOW, GEO = 6
+const PI = Math.PI, COLS = 144, SF = SPEED * FLOW, GEO = 13
 
 /** One clump's light at disc point (r, ph) with Kepler rate om; g < 0: none. */
 function clump(g: number, kr: number, kp: number, r: number, ph: number, om: number): number {
@@ -40,19 +40,27 @@ export function frameOf(t: number, D: Record<string, number>): Frame {
   const tf = t / FLOW + .5, f1 = t / FLOW - Math.floor(t / FLOW)
   return { D, ci: Math.cos(D.incl), si: Math.sin(D.incl), f1, f2: tf - Math.floor(tf), mixW: Math.abs(2 * f1 - 1), ct: Math.cos(D.turn), st: Math.sin(D.turn) }
 }
+/** The far image is skipped where the near one passes no more than this of it (the programs' `CLEAR`). */
+const CLEAR = .02
+/** The fold's code for a near crossing that lights nothing in its program, with transmittance exp(-k·prof). */
+const dark = (k: number, prof: number) => -2 - Math.exp(0 - k * prof)
+/** A fold value after the near crossing (see `SEE` in the scene): its light, and the share of the far light it passes. */
+const nearOf = (acc: number) => (acc >= 0 ? acc : 0)
+const trOf = (acc: number) => (acc >= 0 ? 1 - acc : acc < -1.5 ? -2 - acc : 1)
 /**
- * A cell's part that depends on the view's tilt alone, into `g` from `o`: `g[o]` is its kind, 0 nothing (the shadow),
- * 1 gas (then r, azimuth less the turn, Kepler rate, brightness, coverage), 2 the red edge (then its value), 3 sky (then
- * the escaping ray's sky direction x, z and latitude). The turn only adds to the azimuth or turns the sky, and time only
+ * A cell's part that depends on the view's tilt alone, into `g` from `o`. Two crossings, near at `o` and far at `o + 6`:
+ * kind 0 none, 1 gas (then r, azimuth less the turn, Kepler rate, brightness, coverage), 2 the red edge (then the ink's
+ * fold code for it, -, -, brightness, its red). Kind 3 at `o`: both miss and the ray escapes (then the sky direction x,
+ * z and latitude). `o + 12`: the red, all tilt-only. The turn only adds to the azimuth or turns the sky, and time only
  * moves the texture, so the CPU keeps this per cell while the tilt holds (`holeFields`).
  */
 function geoOf(u: number, v: number, ci: number, si: number, aa: boolean, g: Float64Array, o: number): void {
   const x = (u - .5) * SPAN, y = (CY - v) * SPAN_Y
   const l = Math.sqrt(x * x + y * y), b = l < .0001 ? .0001 : l, ca = x / b, sa = y / b
   const p0 = Math.atan2(ci, 0 - sa * si)
-  // the near image, then the far one only where the near one misses
+  g[o] = 0; g[o + 6] = 0
   for (let k = 0; k < 2; k++) {
-    const p = p0 + k * PI
+    const q = o + 6 * k, p = p0 + k * PI
     let w = lensU(b, p), r = 1 / (w < .0001 ? .0001 : w), cover = 1
     if (aa && k === 1 && b < 4.5) {
       // the radii the cell's width spans along b; where that runs past the disc's width, light the share it covers
@@ -67,31 +75,41 @@ function geoOf(u: number, v: number, ci: number, si: number, aa: boolean, g: Flo
     if (!(r > 3 && r < RO)) continue
     const sp = Math.sin(p), ph0 = Math.atan2(ci * sp * sa - si * Math.cos(p), sp * ca)
     const om = Math.sqrt(.5 * w * w * w), m = 1 - 1.5 * w
-    const gg = Math.sqrt(m < 0 ? 0 : m) / (1 + om * x * si), q = (r - 3) / 6.5
-    const prof = Math.pow(Math.abs(3 / r), 1.5) * Math.exp(0 - q * q) * smoothstep(3, 3.2, r) * gg * gg * gg
-    if (r >= RED_R) { g[o] = 1; g[o + 1] = r; g[o + 2] = ph0; g[o + 3] = om; g[o + 4] = prof; g[o + 5] = cover }
-    else { g[o] = 2; g[o + 1] = (1 - Math.exp(0 - 3 * prof)) * cover }
-    return
+    const gg = Math.sqrt(m < 0 ? 0 : m) / (1 + om * x * si), qq = (r - 3) / 6.5
+    const prof = Math.pow(Math.abs(3 / r), 1.5) * Math.exp(0 - qq * qq) * smoothstep(3, 3.2, r) * gg * gg * gg
+    if (r >= RED_R) { g[q] = 1; g[q + 1] = r; g[q + 2] = ph0; g[q + 3] = om; g[q + 4] = prof; g[q + 5] = cover }
+    else { g[q] = 2; g[q + 1] = dark(3, prof); g[q + 4] = prof; g[q + 5] = (1 - Math.exp(0 - 3 * prof)) * cover }
   }
+  // the red: the near crossing's, or the far one's through thin near gas (the edge program's fold)
+  const kN = g[o], kF = g[o + 6], mine = kF === 2 ? g[o + 11] : 0
+  let e: number
+  if (kN === 0) e = kF === 0 ? -1 : mine
+  else {
+    const red = kN === 2 ? g[o + 5] : 0, acc = red > 0 ? red : dark(5.504, g[o + 4]), tr = trOf(acc)
+    e = nearOf(acc) + (tr > CLEAR ? tr * mine : 0)
+  }
+  g[o + 12] = e > FLOOR ? e : 0
+  if (kN || kF) return
   const dfl = bendU(b)
-  if (!(dfl > 0)) { g[o] = 0; return }
+  if (!(dfl > 0)) return
   const beta = b / DIST - dfl, sb = Math.sin(beta), sx = sb * ca, sy0 = sb * sa, sz0 = 0 - Math.cos(beta)
   g[o] = 3; g[o + 1] = sx; g[o + 2] = sy0 * ci + sz0 * si; g[o + 3] = (sy0 * si - sz0 * ci) * 14
 }
-/** A cell's ink and red for a frame, from its tilt-only part. */
-function shade(g: Float64Array, o: number, F: Frame, out: [number, number]): [number, number] {
+/** A gas crossing's light at `q` for a frame: its texture and clumps, as the ink program's `mine`. */
+function gasOf(g: Float64Array, q: number, F: Frame): number {
   const { D, f1, f2 } = F
-  let ink = 0, edge = 0
-  const kind = g[o]
-  if (kind === 1) {
-    const r = g[o + 1], ph = g[o + 2] + D.turn, om = g[o + 3], prof = g[o + 4]
-    const s = 10 * Math.sqrt(r), a1 = ph - om * SF * f1, a2 = ph - om * SF * f2
-    const t1 = fbm2(s + 2.6 * Math.cos(a1), 2.6 * Math.sin(a1), D.oct, 7), t2 = fbm2(s + 2.6 * Math.cos(a2) + 9.3, 2.6 * Math.sin(a2), D.oct, 7)
-    const tex = mix(t1, t2, F.mixW)
-    const gas = prof * (.22 + 1.5 * smoothstep(-.5, .6, tex)) + prof * (clump(D.k1g, D.k1r, D.k1p, r, ph, om) + clump(D.k2g, D.k2r, D.k2p, r, ph, om))
-    ink = (1 - Math.exp(0 - 3.2 * gas)) * g[o + 5]
-  } else if (kind === 2) edge = g[o + 1]
-  else if (kind === 3) {
+  const r = g[q + 1], ph = g[q + 2] + D.turn, om = g[q + 3], prof = g[q + 4]
+  const s = 10 * Math.sqrt(r), a1 = ph - om * SF * f1, a2 = ph - om * SF * f2
+  const t1 = fbm2(s + 2.6 * Math.cos(a1), 2.6 * Math.sin(a1), D.oct, 7), t2 = fbm2(s + 2.6 * Math.cos(a2) + 9.3, 2.6 * Math.sin(a2), D.oct, 7)
+  const tex = mix(t1, t2, F.mixW)
+  const gas = prof * (.22 + 1.5 * smoothstep(-.5, .6, tex)) + prof * (clump(D.k1g, D.k1r, D.k1p, r, ph, om) + clump(D.k2g, D.k2r, D.k2p, r, ph, om))
+  return (1 - Math.exp(0 - 3.2 * gas)) * g[q + 5]
+}
+/** A cell's ink and red for a frame, from its tilt-only part: the near light, plus the far light it lets through. */
+function shade(g: Float64Array, o: number, F: Frame, out: [number, number]): [number, number] {
+  const kN = g[o], kF = g[o + 6]
+  let ink = 0
+  if (kN === 3) {
     const sx = g[o + 1], sz = g[o + 2], lat = g[o + 3], ct = F.ct, st = F.st
     const lon = Math.atan2(sx * ct - sz * st, 0 - sx * st - sz * ct) * 14
     const cx = Math.floor(lon), cy = Math.floor(lat)
@@ -99,8 +117,12 @@ function shade(g: Float64Array, o: number, F: Frame, out: [number, number]): [nu
       const dx = lon - cx - .2 - .6 * hash(cy, cx + 17), dy = lat - cy - .2 - .6 * hash(cx - 5, cy)
       ink = Math.exp(0 - (dx * dx + dy * dy) / .0045) * (.25 + .5 * hash(cx + 3, cy + 9))
     }
+  } else if (kN === 0) ink = kF === 1 ? gasOf(g, o + 6, F) : 0
+  else {
+    const m = kN === 1 ? gasOf(g, o, F) : 0, acc = m > 0 ? m : kN === 1 ? dark(3, g[o + 4]) : g[o + 1], tr = trOf(acc)
+    ink = nearOf(acc) + (kF === 1 && tr > CLEAR ? tr * gasOf(g, o + 6, F) : 0)
   }
-  out[0] = ink > FLOOR ? ink : 0; out[1] = edge > FLOOR ? edge : 0
+  out[0] = ink > FLOOR ? ink : 0; out[1] = g[o + 12]
   return out
 }
 const one = new Float64Array(GEO)
@@ -137,7 +159,7 @@ export function holeFields(t: number, D: Record<string, number>): { ink: Field; 
     }
     return i * GEO
   }
-  const edgeOf = (o: number) => (geo[o] === 2 && geo[o + 1] > FLOOR ? geo[o + 1] : 0)
+  const edgeOf = (o: number) => geo[o + 12]
   const ink: Field = (u, v) => {
     if (!inWindow(v)) return 0
     const o = at(u, v)
