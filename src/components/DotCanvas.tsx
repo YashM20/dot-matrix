@@ -34,6 +34,8 @@ import { useBackingScale, useOnScreen, usePrefersReducedMotion } from './canvasH
 import { afterDelay } from './enterTimer'
 import { postTask } from '../widgets/slices'
 import { markDrawn } from './waitSign'
+// measurement build only (#936): marks per card for the first-dots probe
+const fdMark = (name: string, el: Element | null) => { const id = (el?.closest('[data-card-id]') as HTMLElement | null)?.dataset.cardId; if (id) performance.mark(name, { detail: id }) }
 
 // the squares WebGL join hook (src/engine/squares/gl.ts): its own chunk, fetched by DotGL on the first join frame.
 // Set here because this is main-thread code: the sample worker's build inlines every import() it can reach.
@@ -165,7 +167,8 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
     const el = canvasRef.current ?? svgRef.current
     if (!el) { setGranted(true); return }
     askedRef.current = el
-    return firstDraws().request(el, () => setGranted(true))
+    fdMark('fd:ask', el)
+    return firstDraws().request(el, () => { fdMark('fd:grant', el); setGranted(true) })
   }, [gated, delayed, waitForcedGL])
 
   // optional chunked warm-up (#778): split long lead-ins into small tasks before first draw. A live card warms up to the
@@ -179,7 +182,9 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   useEffect(() => {
     let alive = true
     if (prep && motion && !gated) postTask(() => { if (alive) maybeLoadCanvasBands(grid.cols * grid.rows) })
-    const stop = prep?.(bump, !gated)
+    const mel = canvasRef.current ?? svgRef.current
+    if (prep) fdMark('fd:warm0', mel)
+    const stop = prep?.(() => { fdMark('fd:warm1', mel); bump() }, !gated)
     return () => { alive = false; stop?.() }
   }, prepareDeps(prepare, turn, rev, dataKey, reducedMotion, prep)) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -279,6 +284,7 @@ export function DotCanvasBody({ field, layers, data, grid, style, theme = dot480
   // the first frame is on screen (or handed to the sample worker): the next grid card may go
   useEffect(() => {
     if (!ready || (!live && !workerEnter && !dotsReady)) return
+    fdMark('fd:done', canvasRef.current ?? svgRef.current)
     if (askedRef.current) { firstDraws().done(askedRef.current); askedRef.current = null }
     if (!live && !workerEnter && !(settled && settled.key === fieldKey)) onDraw?.()
   }, [ready, live, workerEnter, dotsReady, settled, fieldKey, onDraw])
