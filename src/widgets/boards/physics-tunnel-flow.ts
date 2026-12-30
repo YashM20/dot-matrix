@@ -173,19 +173,49 @@ function trace(A: Angle, x0: number, y0: number): Line {
 /** Lines per half degree: the split row, line m (from `m0`, `lines[m - m0]`) and the line off the tail (the wake's lower edge). */
 export interface Field { split: number; m0: number; lines: Line[]; tail: Line }
 const cache = new Map<number, Field>()
+/** A field part way through its build (`warmField`): the lines traced so far, in order. */
+interface Building { A: Angle; split: number; m0: number; m1: number; lines: Line[] }
+const building = new Map<number, Building>()
 export const STEP = .5
+function startField(i: number): Building {
+  let w = building.get(i)
+  if (!w) {
+    const A = angle(i * STEP), split = splitAt(i * STEP), [a, b] = linesOf(split)
+    // one more row each side than the rake shows, so a blend with the next angle always finds its line
+    building.set(i, (w = { A, split, m0: a - 1, m1: b + 1, lines: [] }))
+  }
+  return w
+}
+/** Traces the next line of field i: the rake's lines in order, then the line off the tail, which finishes it. */
+function traceNext(i: number, w: Building) {
+  const m = w.m0 + w.lines.length
+  if (m <= w.m1) { w.lines.push(trace(w.A, RAKE_X, w.split + (m + .5) * PITCH)); return }
+  const [tx, ty] = toCard(w.A, 2.02, 0)
+  cache.set(i, { split: w.split, m0: w.m0, lines: w.lines, tail: trace(w.A, tx, ty) })
+  building.delete(i)
+}
 export function fieldAt(i: number): Field {
   let f = cache.get(i)
   if (!f) {
-    const A = angle(i * STEP), [tx, ty] = toCard(A, 2.02, 0)
-    // one more row each side than the rake shows, so a blend with the next angle always finds its line
-    const split = splitAt(i * STEP), [a, b] = linesOf(split), lines: Line[] = []
-    for (let m = a - 1; m <= b + 1; m++) lines.push(trace(A, RAKE_X, split + (m + .5) * PITCH))
-    f = { split, m0: a - 1, lines, tail: trace(A, tx, ty) }
-    cache.set(i, f)
+    const w = startField(i)
+    while (!(f = cache.get(i))) traceNext(i, w)
   }
   return f
 }
+/**
+ * One slice of field i's build (#794): its split, then a line a call. True while lines remain. A frame that asks for
+ * the field before it is done traces the rest; every line is the one `fieldAt` traces, so the frames are the same.
+ */
+export function warmField(i: number): boolean {
+  if (cache.has(i)) return false
+  if (!building.has(i)) { startField(i); return true }
+  traceNext(i, building.get(i)!)
+  return !cache.has(i)
+}
+/** True once field i is traced. */
+export const hasField = (i: number) => cache.has(i)
+/** Forgets every traced field (for the checks: a cold draw after a warm one). */
+export function forgetFields() { cache.clear(); building.clear() }
 /** Where a line is `age` seconds down it (NaN past its end), into out. */
 export function along(l: Line, age: number, out: Float64Array, hint = 0): number {
   let i = Math.min(Math.max(0, hint), l.n - 1)

@@ -1,0 +1,2 @@
+visitor: The Wind Tunnel and Pinball pages open with less waiting on a slow phone, and a quick tap on the Kintsugi plate always breaks it.
+engineering: Wind Tunnel traces its first frame's streamlines a line a slice before its first draw, Pinball builds its playfield felt in one pass instead of checking every node against every part, and Kintsugi keeps a lifted press down until its world has stepped with it (a press seen only on the frame the plate went live was lost) and asks for no warm-up while it draws its frames (#794).

@@ -21,8 +21,10 @@ import { hash01, smoothstep } from '../../engine/math'
 import { TILE, layer, layoutFor, pureDraw, tileStyle, type WidgetContext, type WidgetPreset } from '../types'
 import { caption } from '../captions'
 import { clear, marching, rr } from '../dot-controls'
+import { warmSlices, type WarmRunner } from '../slices'
 import {
-  A_MAX, A_MIN, DRIFT, PITCH, RAKE_BOT, RAKE_TOP, RAKE_X, SHED, SPEED, STEP, STALL_AT, WING, along, angle, beads, bubbleAt, eddiesAt, fieldAt, halfThickness, lift, linesOf, outline, stallOf, swirl, wingPt,
+  A_MAX, A_MIN, DRIFT, PITCH, RAKE_BOT, RAKE_TOP, RAKE_X, SHED, SPEED, STEP, STALL_AT, WING, along, angle, beads, bubbleAt, eddiesAt, fieldAt, halfThickness, hasField, lift, linesOf, outline, stallOf, swirl,
+  warmField, wingPt,
   type Bubble, type Eddy,
 } from './physics-tunnel-flow'
 
@@ -106,6 +108,9 @@ function quickTap(p: Pointer): boolean {
   return (last === undefined ? !!p.up : p.tDown !== last) && p.tUp >= p.tDown && p.tUp - p.tDown < .5
 }
 
+/** When this thread last drew a live frame (performance.now() ms): the warm-up leaves a card that is drawing alone. */
+let drewAt = -Infinity
+const LIVE_MS = 1000
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 /** Reads this frame's input and returns the wing's angle (degrees). */
 function input(ctx: WidgetContext, still: boolean): number {
@@ -114,6 +119,7 @@ function input(ctx: WidgetContext, still: boolean): number {
   // a pure draw is not the live card (the label's describe() in an idle callback, the wallpaper export, X-ray): it
   // draws the wing as it is and leaves the input alone, so it never lifts a held press, puffs or moves the wing
   if (pureDraw(ctx)) return S.own || S.back ? S.a : loopAngle(still ? STILL_T : t)
+  drewAt = performance.now()
   // t = 0 while the clock runs is a probe (a form switch): change nothing; a visitor's wing stays where it is, else the loop's
   if (clocked && t === 0 && S.lastT > .5) return S.own || S.back ? S.a : loopAngle(0)
   if (clocked) {
@@ -445,6 +451,29 @@ export function tunnelLayers(ctx: WidgetContext): Layer[] {
   ]
 }
 
+/** The two traced fields a frame at angle a blends (`smoke`); the first also gives the wake (`bubbleAt`). */
+const fieldsOf = (a: number): [number, number] => { const i = Math.floor(a / STEP); return [i, Math.min(i + 1, Math.round(A_MAX / STEP))] }
+/**
+ * The warm-up (#794): the first draw traced its two fields' streamlines (about 28 RK4 lines) in one task, most of the
+ * card page's long task. This traces them a line a slice for the angle the first live frame draws at (`at`; the
+ * reduced-motion still's angle under reduced motion; the visitor's while they hold the wing), then lays out the wing.
+ * Pure: the fields and the wing are the ones that frame would make, cached as it would cache them.
+ * Not while the card is drawing: the host calls this on every render and holds the frames while a runner runs, so a
+ * drag into angles not traced yet would stall the wing. A live frame traces the few lines a new angle needs itself.
+ */
+export function prepareTunnel(_data: Record<string, number>, reducedMotion: boolean, at?: () => number): WarmRunner | undefined {
+  if (performance.now() - drewAt < LIVE_MS) return undefined
+  const firstAngle = () => (S.own || S.back ? S.a : loopAngle(reducedMotion ? STILL_T : at?.() ?? 0))
+  const step = () => {
+    const a = firstAngle(), [i0, i1] = fieldsOf(a)
+    if (warmField(i0) || warmField(i1)) return true
+    wingDots(a)
+    return false
+  }
+  const a = firstAngle(), [i0, i1] = fieldsOf(a)
+  return hasField(i0) && hasField(i1) && a === wingA && wingLast ? undefined : warmSlices(step)
+}
+
 const BOX: [number, number, number, number] = [0, WALL_TOP, TILE.cols, WALL_BOT - WALL_TOP + 1]
 export const tunnelControls: Control[] = [
   // min and max follow the value (`recentre`), so every key changes it
@@ -452,11 +481,13 @@ export const tunnelControls: Control[] = [
   { key: 'puff', kind: 'button', gesture: 'surface', box: BOX, label: 'Wind tunnel: drag up or down to tilt the wing, tap or press Space to puff smoke' },
 ]
 /** The visitor's state, for the checks. */
+/** Forget the last live frame (a check's fresh mount). */
+export const forgetTunnelDrawn = () => { drewAt = -Infinity }
 export const tunnelState = () => ({ own: S.own, drag: S.drag, puffs: [...S.puffs], wait: S.wait, angle: S.a, back: S.back !== null, eddies: eddyDots })
 
 export const physicsTunnel: WidgetPreset = {
   id: 'phys-tunnel', name: 'Wind Tunnel', label: 'WIND TUNNEL', numbered: true, group: 'composite', chrome: 'dots', grid: TILE, style: tileStyle, animated: true, fps: 30,
-  controls: tunnelControls, defaults: { aoa: 8, puff: 0 }, playing: tunnelPlaying, layers: tunnelLayers,
+  controls: tunnelControls, defaults: { aoa: 8, puff: 0 }, playing: tunnelPlaying, prepare: prepareTunnel, layers: tunnelLayers,
   credit: [
     { by: ['NACA'], title: 'Smoke lines over a symmetric airfoil in a smoke tunnel, about 1938 (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Anim_ProfilSym,_smokes.gif', note: 'mechanics: a rake of smoke lines parting at the nose' },
     { by: ['NASA Langley Research Center'], title: 'Wake vortex study with coloured smoke, Wallops Island, 1990 (Wikimedia Commons)', source: 'https://commons.wikimedia.org/wiki/File:Airplane_vortex_edit.jpg', note: 'mood: smoke rolling up into vortices' },
