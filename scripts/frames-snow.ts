@@ -169,6 +169,18 @@ export async function snowChecks(assert: Assert): Promise<void> {
   for (let f = 0; f <= 6; f++) still(10, { pointers: [pointer(60 + f * 3, 50 + Y0, true, 10)] })
   still(10)
   const stepped = hash(still(10)) !== s0 && hash(still(12)) === hash(still(13))
+  // a press a still sees as the button's value and as its pointer switches the lamps once (#934: the shot showed them on)
+  const rmBad: string[] = [], rm = { reducedMotion: true }
+  reset(); still(5); frame(5.1, { ...rm, data: { lamps: 1 }, pointers: [pointer(cx, cy, true, 5.1)] }); frame(5.2, { ...rm, pointers: [{ ...pointer(cx, cy, false, 5.1), up: true }] })
+  if (!card.snowState().dark) rmBad.push('value and pointer')
+  reset(); still(5); frame(5.1, { ...rm, data: { lamps: 1 } }); frame(5.2, { ...rm, pointers: [{ ...pointer(cx, cy, false, 5.1), up: true }] })
+  if (!card.snowState().dark) rmBad.push('value, then its pointer')
+  reset(); still(5); frame(5.1, { ...rm, data: { lamps: 1 }, focus: 'lamps' }); frame(5.2, { ...rm, focus: 'lamps' })
+  if (!card.snowState().dark) rmBad.push('Enter')
+  frame(5.3, { ...rm, data: { lamps: 1 }, focus: 'lamps' }); frame(5.4, { ...rm, focus: 'lamps' })
+  if (card.snowState().dark) rmBad.push('Enter again')
+  assert('snow: in a still, one press switches the lamps once, however it arrives', !rmBad.length, rmBad.join('; ') || 'all')
+  reset()
   assert('snow: reduced motion is a still at the pump; a tap switches the lamps off and on; a drag moves the snow and it stays', same && carStill && off && back && stepped, `car ${carStill}, off ${off}, back ${back}, stepped ${stepped}`)
   reset()
 

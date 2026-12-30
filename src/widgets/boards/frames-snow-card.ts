@@ -43,12 +43,12 @@ interface Touch { x0: number; y0: number; t0: number; moved: number; lx: number;
  * carries the flakes on from where they are.
  */
 const S = {
-  lastT: -Infinity, touches: new Map<number | string, Touch>(), taps: new Set<string>(), held: false,
+  lastT: -Infinity, touches: new Map<number | string, Touch>(), taps: new Set<string>(), held: false, keyPress: false,
   gusts: [] as Gust[], flick: null as number | null, dark: false, wind: null as number | null, off: [0, 0, 0],
 }
 /** Forget every mark (a fresh board clock, and the checks). */
 export function resetSnow() {
-  S.lastT = -Infinity; S.touches.clear(); S.taps.clear(); S.held = false
+  S.lastT = -Infinity; S.touches.clear(); S.taps.clear(); S.held = false; S.keyPress = false
   S.gusts.length = 0; S.flick = null; S.dark = false; S.wind = null; S.off = [0, 0, 0]
 }
 const onCanopy = (x: number, y: number) => x >= CANOPY_HIT[0] && x <= CANOPY_HIT[2] && y >= CANOPY_HIT[1] && y <= CANOPY_HIT[3]
@@ -60,7 +60,10 @@ function lamps(t: number, still: boolean) {
 function gust(g: Gust) { S.gusts.push(g); if (S.gusts.length > MAX_GUSTS) S.gusts.shift() }
 /** A tap off the canopy: a small puff of snow outward from the finger. */
 function puff(x: number, y: number, t: number) { for (let k = 0; k < 8; k++) { const a = TAU * k / 8; gust({ x: x + 2 * dcos(a), y: y + 2 * dsin(a), vx: 2.5 * dcos(a), vy: 2.5 * dsin(a), t }) } }
-function tap(x: number, y: number, t: number, still: boolean) { if (onCanopy(x, y)) lamps(t, still); else if (y >= 0 && y < H) puff(x, y, t) }
+function tap(x: number, y: number, t: number, still: boolean) {
+  // in a still, a press the button value already switched (it came before its pointer) is not switched back
+  if (onCanopy(x, y)) { if (still && S.keyPress) S.keyPress = false; else lamps(t, still) } else if (y >= 0 && y < H) puff(x, y, t)
+}
 
 const IN_WORKER = typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope !== 'undefined'
 /**
@@ -107,9 +110,12 @@ function input(ctx: WidgetContext, lt: number, still: boolean, crop: Crop) {
   // a touch gone without a frame of its lift (a still is sampled only on a change) still counts as a tap
   for (const [id, s] of S.touches) if (!seen.has(id)) { if (s.moved <= 2 && (still || t - s.t0 < .5)) tap(s.x0, s.y0, t, still); S.touches.delete(id) }
   if (S.taps.size > 32) S.taps.clear()
-  // Enter / Space on the station flickers the lamps (a key press only: a pointer press already tapped)
-  const on = (ctx.data.lamps ?? 0) >= .5
-  if (on && !S.held && (still || (ctx.focus === 'lamps' && !(ctx.pointers ?? []).some(p => p.down)))) lamps(t, still)
+  // Enter / Space on the station flickers the lamps: a key press only, since a pointer press already taps. In a still
+  // the press may come as the button's value alone, so a rise with no finger down switches there (`keyPress` keeps
+  // that press's pointer, if it shows up after, from switching back)
+  const on = (ctx.data.lamps ?? 0) >= .5, finger = (ctx.pointers ?? []).some(p => p.down)
+  if (on && !S.held && !finger && (still || ctx.focus === 'lamps')) { lamps(t, still); S.keyPress = still }
+  if (!on && !(ctx.pointers ?? []).length) S.keyPress = false
   S.held = on
   // the marks that are over: gusts past their life, the lamps back on
   if (!still) {
