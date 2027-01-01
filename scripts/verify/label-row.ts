@@ -28,7 +28,7 @@ export const CONTENT: Record<string, string> = {
   'light-sector': 'the light\'s pattern, which the beam draws', 'frames-rain': 'the scene\'s reading', 'frames-city': 'the scene\'s reading',
   'frames-crossing': 'the scene\'s clock', 'optics-finder': 'the range reading', 'optics-darkroom': 'the print\'s stage', 'desk-printer': 'the receipt\'s number',
   'watch-faces': 'the face picker', 'world-iss': 'the view switch', 'chart-sankey': 'the month switch (JAN, JUL)',
-  'desk-typewriter': 'the ribbon switch (BLACK, RED)',
+  'desk-typewriter': 'the ribbon switch (BLACK, RED)', 'gpu-hole': 'the tilt reading',
 }
 
 /** The first card row a layer's cells can light, from its bounds (a lattice layer's in its own cells). */

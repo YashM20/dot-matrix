@@ -1,0 +1,2 @@
+visitor: The GPU board has a new card, Black hole: hot gas torn into white threads around a black hole, a thin red ring at its shadow. Drag to tilt it and tap to drop gas in.
+engineering: gpu-hole on the GPU board: Schwarzschild rays through a lazy IR pack (lens, bend, disc), the gas a log-polar noise texture the WebGL2 renderer builds once from a pack shader (packTex.ts) and the CPU keeps as a smaller table, fine dots that grow to white (GPUTag.sizeMax), a JS mirror for the CPU path, checks in scripts/gpu-hole.ts and scripts/verify/webgl-cpu.ts (#932).

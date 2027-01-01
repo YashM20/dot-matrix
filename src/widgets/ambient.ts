@@ -73,6 +73,7 @@ export const ambientCards: readonly string[] = [
   "lock-idle",
   "gpu-plasma",
   "gpu-starfield",
+  "gpu-hole",
   "ui-loaders",
   "ui-keypad",
   "ui-text-field",

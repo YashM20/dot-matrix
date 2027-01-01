@@ -422,4 +422,8 @@ export const groups: Group[] = [
   { name: 'slow-pages', ms: 4000, run: async a => (await import('./slow-pages')).slowPagesChecks(a) },
   // live cards ease off while a board card warms up for its first frame (#936)
   { name: 'warm-hold', run: async a => (await import('./warm-hold')).warmHoldChecks(a) },
+  // GPU's Black hole (#932): the shadow's radius and the bending against the weak field, the JS against the IR, the
+  // picture at three tilts, the one red, the drift's loop, drag, taps (the first one after the worker's too), keys, the
+  // clump falling in, reduced motion, pure draws, the warm-up, the CPU frame against the plasma's
+  { name: 'hole', timing: true, run: async a => (await import('../gpu-hole')).holeChecks(a) },
 ]

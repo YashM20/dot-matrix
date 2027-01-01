@@ -8,6 +8,9 @@ import { renderCanvas } from '../../src/engine/renderer/canvasRenderer'
 import { gpuIR, gpuValues, layerPass, renderWebGL, sharedDotGL, splitGPULayers, type GPUField, type GPUPass } from '../../src/engine/renderer/webgl'
 import { irProgram } from '../../src/engine/ir'
 import '../../src/engine/noise/ir' // the IR noise pack, for the noise parity row
+import '../../src/engine/astro/blackholeIR' // the Black hole's lens pack, for the lens parity row
+import { DISC_LEVELS, LR0, LR1, discAt, warpAt } from '../../src/engine/astro/disc'
+import { PACK_TEXTURES } from '../../src/engine/renderer/webgl/packTex'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { DotInstance, DotStyle, GridConfig, Layer } from '../../src/engine/types'
 import { widgetById, withChrome } from '../../src/widgets'
@@ -119,8 +122,11 @@ function gpuShot(id: string, t: number, scale: number) {
   const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx
   const s = surface(grid.cols * pitch, grid.rows * pitch, scale)
   const { cpu, passes } = splitGPULayers(withChrome(p)({ t, data: { ...p.defaults } }), grid, p.style, pitch)
-  const ok = renderWebGL(s.ctx, sampleLayers(cpu, grid, p.style, theme), passes, theme)
-  return { ok, dots: passes.reduce((n, q) => n + q.cols * q.rows, 0), png: s.c.toDataURL('image/png') }
+  const dots = sampleLayers(cpu, grid, p.style, theme), ok = renderWebGL(s.ctx, dots, passes, theme)
+  // then the same frame again, timed to its pixels: the first draw paid the compiles and any pack texture
+  const ms: number[] = []
+  for (let i = 0; i < 3; i++) { const a = performance.now(); renderWebGL(s.ctx, dots, passes, theme); s.ctx.getImageData(0, 0, 1, 1); ms.push(performance.now() - a) }
+  return { ok, dots: passes.reduce((n, q) => n + q.cols * q.rows, 0), ms: +ms.sort((x, y) => x - y)[1].toFixed(1), png: s.c.toDataURL('image/png') }
 }
 
 async function contextLoss() {
@@ -212,4 +218,44 @@ async function perf(kind: 'ir' | 'values' | 'table' | 'dots' | 'canvas', side: n
   return { kind, dots: side * side, fps: +fps.toFixed(1), cpuMsPerFrame: +(cpu / frames).toFixed(2), gpuMsPerFrame: +med(gpuMs).toFixed(2), gpuSamples: gpuMs.length, syncMsPerFrame: kind === 'canvas' ? null : +syncMs.toFixed(2), ok }
 }
 
-Object.assign(window, { P5: { info, irParity, presetParity, dotsParity, gpuShot, contextLoss, perf } })
+/**
+ * Level 0 of a pack texture as RGBA bytes, built by the renderer's own (private) path if it wasn't: test-side, so the
+ * shipped renderer carries no readback.
+ */
+function readPack(name: string): Uint8Array | null {
+  const r = sharedDotGL() as unknown as { gl: WebGL2RenderingContext | null; ensure(): void; packTexture(n: string): WebGLTexture | null } | null
+  if (!r?.gl) return null
+  r.ensure()
+  const tex = r.packTexture(name), spec = PACK_TEXTURES[name]
+  if (!tex || !spec) return null
+  const gl = r.gl, fbo = gl.createFramebuffer(), px = new Uint8Array(spec.w * spec.h * 4)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+  gl.readPixels(0, 0, spec.w, spec.h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.deleteFramebuffer(fbo)
+  return px
+}
+/**
+ * The Black hole's gas texture (#932): the GPU builds it once from the pack's shader (RGBA8); 3000 seeded texels of its
+ * level 0 against the JS noise at the same texel (`discAt`, nothing dropped), in steps of 1/255.
+ */
+function discParity() {
+  const px = readPack('uDisc')
+  if (!px) return { n: 0, max: 99, over1: 0, error: 'no pack texture' }
+  const { rows: R, cols: C } = DISC_LEVELS.full, v = new Float32Array(4)
+  let seed = 5, max = 0, over1 = 0, worst = ''
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let n = 0; n < 3000; n++) {
+    const j = Math.floor(rnd() * C), i = Math.floor(rnd() * R), th = j / C, lr = LR0 + (LR1 - LR0) * i / (R - 1), [wx, wy] = warpAt(th, lr)
+    discAt(th, lr, 0, wx, wy, v, 0)
+    for (let c = 0; c < 4; c++) {
+      const d = Math.abs(px[(i * C + j) * 4 + c] - Math.round(Math.max(0, Math.min(1, v[c])) * 255))
+      if (d > 1) over1++
+      if (d > max) { max = d; worst = `texel ${j},${i} channel ${c}: gpu ${px[(i * C + j) * 4 + c]}, js ${(v[c] * 255).toFixed(2)}` }
+    }
+  }
+  return { n: 3000, max, over1, worst }
+}
+
+Object.assign(window, { P5: { info, irParity, presetParity, dotsParity, gpuShot, contextLoss, perf, discParity } })

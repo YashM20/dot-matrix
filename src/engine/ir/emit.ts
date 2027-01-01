@@ -39,8 +39,8 @@ const GLSL: Dialect = {
       case 'sdBox': helpers.add('sdBox'); return `ir_sdBox(${vec2(a)}, ${vec2(a, 2)})`
       case 'hash': helpers.add('hash'); return `ir_hash(${a[0]}, ${a[1]})`
       default:
-        // a pack builtin (its name is a GLSL_HELPERS key) is `ir_<fn>` from the pack's prelude, kept under 'noise'
-        return `${fn in GLSL_HELPERS ? (helpers.add('noise'), 'ir_') : ''}${fn}(${a.join(', ')})`
+        // a pack builtin (its name is a GLSL_HELPERS key) is `ir_<fn>` from its pack's prelude (`GLSL_PRELUDE`, else 'noise')
+        return `${fn in GLSL_HELPERS ? (helpers.add(GLSL_PRELUDE[fn] ?? 'noise'), 'ir_') : ''}${fn}(${a.join(', ')})`
     }
   },
   cmp: (op, a, b) => `float(${a} ${op} ${b})`,
@@ -138,6 +138,9 @@ export const GLSL_HELPERS: Record<string, string> = {
     '}',
   ].join('\n'),
 }
+
+/** The GLSL_HELPERS key holding a pack builtin's prelude, for packs other than noise (the black-hole pack's 'lens'). */
+export const GLSL_PRELUDE: Record<string, string> = {}
 
 /**
  * GLSL ES 3.0 source for a program: helpers it needs, then

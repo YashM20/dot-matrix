@@ -8,7 +8,9 @@
  */
 import type { FrameContext } from '../context'
 import type { GridConfig } from '../types'
+import { validate } from './ast'
 import { compileJS, type CompileOptions, type IREnv, type IRProgram } from './compile'
+import { emitGLSL } from './emit'
 import { parse } from './parse'
 
 export { IR_COST, IR_FUNCTIONS, IR_LIMITS, IRError, nodeCost, deserialize, serialize, validate, type IRInfo, type Node as IRNode } from './ast'
@@ -41,8 +43,22 @@ export function compileUntrusted(src: string, opts: { raw?: boolean } = {}): IRP
   return irProgram(src, { mode: 'closure', raw: opts.raw === true })
 }
 
-/** Every source `irProgram` has compiled so far (the cost check lists the repo's programs with it). */
-export const irSources = (): string[] => [...new Set([...cache.keys()].map(k => k.slice(k.indexOf('\n') + 1)))]
+const glsl = new Map<string, { glsl: string; data: string[]; nodes: number }>()
+/**
+ * A card's program as GLSL only, parsed once and memoised: the GLSL function, the data keys it reads and its node count.
+ * A GPU card that brings its own CPU field (the same values in plain JS) needs nothing more, so it skips the JS compile
+ * `irProgram` does and the main thread's cold start with it (#932).
+ */
+export function irGLSL(src: string): { glsl: string; data: string[]; nodes: number } {
+  let g = glsl.get(src)
+  if (!g) { const ast = parse(src), info = validate(ast); glsl.set(src, (g = { glsl: emitGLSL(ast), data: info.data, nodes: info.nodes })) }
+  return g
+}
+/** Has `irGLSL` already turned this source into GLSL? (A card's warm-up skips what an earlier frame did.) */
+export const hasGLSL = (src: string): boolean => glsl.has(src)
+
+/** Every source `irProgram` or `irGLSL` has compiled so far (the cost check lists the repo's programs with it). */
+export const irSources = (): string[] => [...new Set([...[...cache.keys()].map(k => k.slice(k.indexOf('\n') + 1)), ...glsl.keys()])]
 
 /**
  * IR inputs from a frame context: `t`, `data`, and the primary pointer mapped from card cells to

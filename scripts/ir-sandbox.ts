@@ -26,7 +26,7 @@ import { specToPreset } from '../src/spec'
 import type { Assert } from './lib/check'
 
 /** Files allowed to build code: the IR module itself and the registered card presets. */
-const TRUSTED = ['src/engine/', 'src/widgets/boards/ir.ts', 'src/widgets/boards/gpu.ts']
+const TRUSTED = ['src/engine/', 'src/widgets/boards/ir.ts', 'src/widgets/boards/gpu.ts', 'src/widgets/boards/gpu-window.ts', 'src/widgets/boards/gpu-hole.ts']
 /** Visitor callers: each must compile through `compileUntrusted`. */
 const VISITOR = ['src/components/dwitter/program.ts', 'src/components/studio/doc-compile.ts', 'src/essay/figures/FigIR.tsx', 'src/spec/build.ts']
 const FORBIDDEN: [string, RegExp][] = [

@@ -76,7 +76,7 @@ export function compileBytecode(ast: Node): Uint8Array {
       case 'ref': return emit(OP.LOAD, scope.get(n.name)!)
       case 'neg': c(n.a, scope); return emit(OP.NEG)
       case 'call': {
-        const k = FNS.indexOf(n.fn as CoreFn), pack: PackFn[] = ['noise', 'fbm', 'turb', 'voronoi']
+        const k = FNS.indexOf(n.fn as CoreFn), pack: PackFn[] = ['noise', 'fbm', 'turb', 'voronoi', 'lens', 'bend', 'disc']
         // pack builtins (noise, fbm, turb, voronoi) are CPU/GPU only: the device VM has no opcode for them
         if (k < 0 || pack.includes(n.fn as PackFn)) throw new IRError(`${n.fn}() is not in device bytecode v${BC_VERSION}`)
         n.args.forEach(a => c(a, scope)); return emit(OP.FN + k)

@@ -22,6 +22,15 @@ import { pathToFileURL } from 'node:url'
 import { IR_TEST_FIELDS } from './ir'
 import { checker } from './lib/check'
 import { IR_NOISE_FIELDS } from './noise'
+/**
+ * The lens pack's rows: one ray, both images of one ray (the GPU carries the near one on to the far one), the bending.
+ * Capped at u = .34 (r just inside 3 rs): the card reads only the disc, and inside it table and step part near the horizon.
+ */
+const IR_LENS_FIELDS: Record<string, string> = {
+  lens: 'min(lens(.3 + u * 14, v * 6.2832), .34)',
+  images: '.5 * min(lens(2 + u * 10, v * 3.1416), .34) + .5 * min(lens(2 + u * 10, v * 3.1416 + 3.1416), .34)',
+  bend: '.4 * bend(2.7 + u * 30 + v * 3)',
+}
 import { pageSocket, startChrome } from './lib/chrome'
 
 const args = process.argv.slice(2), swift = args.includes('--swiftshader'), backend = swift ? 'swiftshader' : 'gpu'
@@ -107,6 +116,26 @@ try {
       `max |Δ| ${nSmooth.toExponential(2)} off lattice lines; ${nFlips} of ${nr.length * cells} cells flip (${(100 * nFlips / (nr.length * cells)).toFixed(3)}%; ${nr.filter(r => r.flips).map(r => `${r.name} ${r.flips}`).join(', ') || 'none'})`)
   }
 
+  // 1c. the Black hole's lens pack (#932): the GPU steps each ray (RK4, h = 0.25 rs, carried on along the ray), the
+  // CPU reads a table, so the gate is looser: |Δu| ≤ 3e-3 (a few thousandths of an rs), and up to 2% of cells may flip
+  // where a ray only just falls in or escapes
+  if (!args.includes('--no-noise')) {
+    const lr = await run(`P5.irParity(${JSON.stringify(IR_LENS_FIELDS)}, 3e-3)`) as typeof ir
+    report.irLens = lr
+    for (const r of lr) if (r.error || r.maxSmooth > 3e-3 || r.nanMismatch || r.flips > cells * .02) console.log(`  ${r.name}: max ${r.maxAbs.toExponential(2)}, smooth ${r.maxSmooth.toExponential(2)}, ${r.flips}/${cells} flips, nan≠ ${r.nanMismatch} ${r.error ?? r.worstAt}`)
+    check(`IR lens parity: ${lr.length} lens fields × 3 envs × 48², GPU steps vs the CPU table, flips ≤ 2%`, lr.every(r => !r.error && r.maxSmooth <= 3e-3 && !r.nanMismatch && r.flips <= cells * .02),
+      `max |Δ| ${Math.max(...lr.map(r => r.maxSmooth)).toExponential(2)}; ${lr.map(r => `${r.name} ${r.flips} flips`).join(', ')}`)
+  }
+
+  // 1d. the Black hole's gas texture (#932): built once on the GPU from the pack's shader, the same noise as the JS table;
+  // RGBA8, so a texel may round to the next step of 1/255 where float32 and float64 part
+  {
+    const dp = await run('P5.discParity()') as { n: number; max: number; over1: number; worst?: string; error?: string }
+    report.disc = dp
+    check(`disc texture: the GPU's gas texture is the JS noise texel for texel (${dp.n} texels × 4 channels, ≤ 1/255 but 0.5%, never over 3/255)`,
+      !dp.error && dp.n > 0 && dp.max <= 3 && dp.over1 <= dp.n * 4 * .005, dp.error ?? `max ${dp.max}/255, ${dp.over1} over 1/255; worst ${dp.worst}`)
+  }
+
   if (args.includes("--ir-only")) throw new Error("--ir-only: stopped after IR parity")
   // 2. pixel parity
   const presets: [string, number, number?][] = [['ir-ripple', 1.3], ['ir-dial', 0], ['level-03', 0], ['ui-knob', 0], ['afterlight', 0], ['gpu-plasma', 1.3, 1], ['gpu-starfield', 1.3, 1]]
@@ -121,10 +150,10 @@ try {
     check(`pixels ${tag}: canvas vs WebGL2 @2×${swift ? " (report only)" : ""}`, r.ok && (swift || r.mean <= TOL.pixelMean && r.over16 <= TOL.pixelOver16 && r.psnr >= TOL.psnr), `mean ${r.mean}/255, ${r.over16}% px off by >16, PSNR ${r.psnr} dB, max ${r.max}, ink ${r.ink}, ${r.dots} dots${r.passes.length ? `, passes ${r.passes}` : ''}`)
   }
   report.pixels = px
-  for (const id of ['gpu-plasma', 'gpu-starfield']) {
+  for (const id of ['gpu-plasma', 'gpu-starfield', 'gpu-hole']) {
     const r = await run(`P5.gpuShot(${JSON.stringify(id)}, 2.5, 3)`)
     png(`${id}-gpu.png`, r.png)
-    check(`${id} at authored density`, r.ok, `${r.dots} GPU dots → ${OUT}/${id}-gpu.png`)
+    check(`${id} at authored density`, r.ok, `${r.dots} GPU dots, a frame ${r.ms} ms (median of 3, after the first) → ${OUT}/${id}-gpu.png`)
   }
 
   // 3. context loss

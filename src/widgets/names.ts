@@ -136,6 +136,7 @@ export const cardNames: Readonly<Record<string, readonly [name: string, tags: st
   "mirror-pond": ["Hand Pond", "camera microphone hand pond koi ripples optical flow live control"],
   "gpu-plasma": ["Plasma", "gpu plasma animated"],
   "gpu-starfield": ["Starfield", "gpu stars animated"],
+  "gpu-hole": ["Black hole", "black hole space gravity light disc accretion gpu physics animated control"],
   "surface-browser": ["Surface Browser", "surface display animated"],
   "surface-glyph": ["Surface Glyph Matrix", "surface display animated"],
   "surface-flipdisc": ["Surface Flip-disc", "surface flipdisc animated"],

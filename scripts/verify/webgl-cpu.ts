@@ -7,24 +7,29 @@ import { sampleLayers } from '../../src/engine/sampler/gridSampler'
 import { dot480 } from '../../src/engine/theme/tokens'
 import type { Layer } from '../../src/engine/types'
 import { withChrome } from '../../src/widgets'
-import { baseStyle } from '../../src/widgets/types'
+import { baseStyle, tileStyle } from '../../src/widgets/types'
 import { gpuTag, gpuValues, hasGPULayers, parseColor, passDots, passToDots, splitGPULayers, type GPUField } from '../../src/engine/renderer/webgl'
 import { GPU_FRAME_MS, PROBE_INSTANCES, gpuCost, nextFrameAt, overBudget, predictMs, softwareGL } from '../../src/engine/renderer/webgl/budget'
 import { evalFS } from '../../src/engine/renderer/webgl/shaders'
 import { gpuBoard } from '../../src/widgets/boards/gpu'
+import { gpuHole } from '../../src/widgets/boards/gpu-hole'
+import { PACK_TEXTURES, packTexturesOf } from '../../src/engine/renderer/webgl/packTex'
 
 export function webglCpuChecks(assert: Assert) {
   const key = (d: { x: number; y: number; r: number; opacity: number; color: string }) => `${d.x.toFixed(2)},${d.y.toFixed(2)},${d.r.toFixed(3)},${d.opacity.toFixed(3)},${d.color}`
-  const atDensity = (l: Layer, density: number): Layer => { const g = gpuTag(l.field)!, f: GPUField = Object.assign((u: number, v: number) => l.field(u, v), { bounds: l.field.bounds, gpu: { ...g, density } }); return { ...l, field: f } }
+  const atDensity = (l: Layer, density: number): Layer => { const g = gpuTag(l.field)!, f: GPUField = Object.assign((u: number, v: number) => l.field(u, v), { bounds: l.field.bounds, gpu: { ...g, density, sizeMax: undefined } }); return { ...l, field: f } }
   let same = true, detail = ''
   for (const p of gpuBoard) {
-    const tagged = withChrome(p)({ t: 1.3, data: {} }).filter(l => hasGPULayers([l]))
-    const cpu = sampleLayers(tagged, p.grid, p.style, dot480).map(key).sort()
-    const gpu = splitGPULayers(tagged.map(l => atDensity(l, 1)), p.grid, p.style, p.grid.pitch!).passes.flatMap(q => passToDots(q, dot480)).map(key).sort()
-    const ok = cpu.length === gpu.length && cpu.every((k, i) => k === gpu[i])
-    same &&= ok; detail += `${p.id} ${cpu.length}${ok ? '' : `≠${gpu.length}`} `
+    // layer by layer: where two tagged layers light one cell the CPU keeps the brighter, the GPU draws both passes
+    // (the black hole's red threads over its gas, #932)
+    for (const l of withChrome(p)({ t: 1.3, data: {} }).filter(l => hasGPULayers([l]))) {
+      const cpu = sampleLayers([l], p.grid, p.style, dot480).map(key).sort()
+      const gpu = splitGPULayers([atDensity(l, 1)], p.grid, p.style, p.grid.pitch!).passes.flatMap(q => passToDots(q, dot480)).map(key).sort()
+      const ok = cpu.length === gpu.length && cpu.every((k, i) => k === gpu[i])
+      same &&= ok; detail += `${p.id} ${cpu.length}${ok ? '' : `≠${gpu.length}`} `
+    }
   }
-  assert('webgl: a GPU pass at density 1 draws exactly the CPU sampler\'s dots (gpu board, t = 1.3)', same, detail)
+  assert('webgl: a GPU pass at density 1 draws exactly the CPU sampler\'s dots (gpu board, each tagged layer, t = 1.3)', same, detail)
   const counts = gpuBoard.map(p => passDots(splitGPULayers(withChrome(p)({ t: 0, data: {} }), p.grid, p.style, p.grid.pitch!).passes))
   assert('webgl: gpu-plasma draws ≥ 500k GPU dots; every gpu card ≥ 250k', counts[0] >= 5e5 && counts.every(n => n >= 2.5e5), counts.join(' / '))
   const plain: Layer = { field: () => 1 }, sited: Layer = { field: gpuValues(() => 1), sites: [[1, 1]] }, grid = { cols: 8, rows: 8 }
@@ -46,6 +51,19 @@ export function webglCpuChecks(assert: Assert) {
   const hard = ['ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2)', 'Mali-G57 MC2', 'Apple GPU', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'WebKit WebGL', '']
   assert('webgl: frame budget — SwiftShader, llvmpipe and the Basic Render Driver count as software, phone and desktop GPUs do not',
     soft.every(softwareGL) && !hard.some(softwareGL), [...soft, ...hard].map(n => `${softwareGL(n) ? 'sw' : 'hw'}:${n.slice(0, 24)}`).join(' | '))
+  // #932: a tag's sizeMax grows that pass's fine dots only; the CPU's dots and an untagged pass keep the style's
+  const grown = gpuValues(() => 1), flat = gpuValues(() => 1); grown.gpu!.sizeMax = 1.55
+  const gp = splitGPULayers([{ field: grown }, { field: flat }], grid, tileStyle, 4).passes, gd = gp.map(q => passToDots(q, dot480)[0].r / q.sizeScale)
+  const cpuR = sampleLayers([{ field: grown }], grid, tileStyle, dot480)[0].r
+  assert('webgl: a GPU tag\'s sizeMax grows only its own pass (the CPU\'s dots and other passes keep the style\'s)',
+    gp.length === 2 && Math.abs(gd[0] - 1.55) < 1e-9 && Math.abs(gd[1] - tileStyle.sizeMax) < 1e-9 && Math.abs(cpuR - tileStyle.sizeMax) < 1e-9 && tileStyle.sizeMax !== 1.55,
+    `grown ${gd[0]}, plain ${gd[1]}, cpu ${cpuR}`)
+  // #932: an IR pass names the pack textures it samples; the black hole's programs need the gas, the rest of the board none
+  const glslOf = (l: Layer) => gpuTag(l.field)?.ir?.glsl ?? ''
+  const hole = withChrome(gpuHole)({ t: 0, data: {} }).map(glslOf).filter(Boolean).map(packTexturesOf)
+  const others = gpuBoard.filter(p => p.id !== 'gpu-hole').flatMap(p => withChrome(p)({ t: 0, data: {} }).map(glslOf).filter(Boolean)).map(packTexturesOf)
+  assert('webgl: IR passes name their pack textures (the black hole\'s two programs the gas, no other gpu card any)',
+    !!PACK_TEXTURES.uDisc && hole.length === 2 && hole.every(n => n.join() === 'uDisc') && others.length > 0 && others.every(n => n.length === 0), `hole ${hole.map(n => n.join()).join(' / ')}, others ${others.length}`)
   assert('webgl: frame pacing — a 1 ms frame never delays a 12 fps tick, a 100 ms frame holds the next for 300 ms',
     nextFrameAt(0, 1) < 1000 / 12 && nextFrameAt(50, 100) === 350 && nextFrameAt(50, -1) === 50)
 }
