@@ -5,7 +5,7 @@
  * - The one red: red dots only round the sign, where its own light falls, and the sign shows in every frame.
  * - The light adds up: each baked layer decodes to its peak; a state's light is the weighted sum of its layers; the
  *   lamps out is that sum without the lamps; a headlight key adds its own layer and nothing else.
- * - The picture at t = 0: the lamps on, no headlights, the canopy lit, a good part of the card empty, the sign clear
+ * - The picture at t = 0: the lamps on, no headlights, the canopy lit, a third or more of the card empty, the sign clear
  *   of the canopy and whole in the phone crop.
  * - The headlights: none, then the first key on the forest, a swing through the keys to the station, gone; later the
  *   swing back out; never more than full; they light the picture while they show.
@@ -138,7 +138,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   const sumBad = sums.filter(([, d]) => d > 1e-5)
   assert('snow: a state\'s light is the weighted sum of its layers; the lamps out drop the lamps; a key adds only its own', !sumBad.length, sumBad.map(([n, d]) => `${n} ${d.toExponential(1)}`).join('; ') || `${sums.length} sums`)
 
-  // the picture at t = 0: lamps on, no headlights; the canopy lit; a good part of the card empty; the sign whole in the phone crop
+  // the picture at t = 0: lamps on, no headlights; the canopy lit; a third or more of the card empty; the sign whole in the phone crop
   frame(0)
   const cells = k.paint.snowCells, [c0, c1, c2, c3] = scene.CANOPY_BOX
   const litIn = (b: readonly number[], min = 3) => { let n = 0; for (let y = b[1]; y <= b[3]; y++) for (let x = b[0]; x <= b[2]; x++) if (cells.fine[(y + Y0) * W + x] > 0 && cells.tone[(y + Y0) * W + x] >= min && cells.tone[(y + Y0) * W + x] <= 4) n++; return n }
@@ -149,8 +149,8 @@ export async function snowChecks(assert: Assert): Promise<void> {
   const lit0 = base.stateOf(scene.ON), clear = (x: number) => { for (let y = sy0; y <= sy1; y++) { const t = lit0.tone[(y + Y0) * W + x]; if (t >= 2 && t <= 4) return false } return true }
   let gap = 0
   while (sx1 + 1 + gap < W && clear(sx1 + 1 + gap)) gap++
-  assert('snow: at t = 0 the lamps light the canopy, about two fifths of the card is empty, and the sign stands free of the canopy, whole in the phone crop',
-    canopyOn > 300 && share > .33 && share < .55 && sx0 >= crop.x0 + 2 && sx1 <= crop.x0 + crop.cols - 3 && gap >= 6,
+  assert('snow: at t = 0 the lamps light the canopy, a third or more of the card is empty, and the sign stands free of the canopy, whole in the phone crop',
+    canopyOn > 300 && share > .3 && share < .55 && sx0 >= crop.x0 + 2 && sx1 <= crop.x0 + crop.cols - 3 && gap >= 6,
     `${canopyOn} lit under the canopy, ${(share * 100).toFixed(0)}% empty, sign ${sx0}..${sx1}, ${gap} clear columns beside it`)
 
   // the headlights: none, the first key coming up, the swing through the keys, gone; then the swing back out

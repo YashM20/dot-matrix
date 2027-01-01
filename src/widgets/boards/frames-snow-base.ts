@@ -15,6 +15,7 @@
  * slices before the first draw (`stepLight`); the rest after it, or when a frame first needs one.
  */
 import { stbn } from '../../engine/halftone/mask'
+import { dexp, dlog, dpow } from '../../engine/noise/dmath'
 import { toneIndex } from '../../engine/buffer/dotBuffer'
 import type { Tone } from '../../engine/types'
 import { H, W, Y0 } from './frames-skyline'
@@ -29,7 +30,7 @@ const N = W * H
  * key is far off, so it gets more), the rest fixed. The shop and the sky never change, so the bake folds them into
  * `still` with their own weights (scripts/snow/bake.py).
  */
-export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: [1.2, .5, .22] as readonly number[], fog: .25 }
+export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: [1.8, .5, .22] as readonly number[], fog: .25 }
 /** The tone: black floor and white point (light), the toe cut off the log curve, a gamma, the red's own floor. */
 const TONE = { black: .004, white: .45, toe: .4, gamma: 1.1, redBlack: .005 }
 /**
@@ -68,8 +69,8 @@ function bytesOf(): Uint8Array {
  * the grid.
  */
 function decode(k: number) {
-  const l = LIGHT.layers[k], b = bytesOf(), o = offsets[k], L = LIGHT.levels, lut = new Float32Array(L + 1), s = Math.log1p(l.max / LIGHT.low) / L
-  for (let q = 0; q <= L; q++) lut[q] = LIGHT.low * (Math.exp(q * s) - 1)
+  const l = LIGHT.layers[k], b = bytesOf(), o = offsets[k], L = LIGHT.levels, lut = new Float32Array(L + 1), s = dlog(1 + l.max / LIGHT.low) / L
+  for (let q = 0; q <= L; q++) lut[q] = LIGHT.low * (dexp(q * s) - 1)
   const src = new Float32Array(l.w * l.h)
   for (let y = 0; y < l.h; y++) {
     let q = 0
@@ -99,7 +100,7 @@ function finish() {
   const b = bytesOf(), o = offsets[offsets.length - 1]
   for (let i = 0; i < N; i++) near[i] = (b[o + (i >> 3)] >> (7 - (i & 7))) & 1
   // a dot shows in the band (.03 to .1) where the noise is under ((L - .03) / .07) ** 1.5, that is where L passes bandAt
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { bandAt[y * W + x] = .03 + .07 * stbn(x, y, 3) ** (2 / 3); jitter[y * W + x] = .12 * (stbn(x, y, 9) - .5) }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { bandAt[y * W + x] = .03 + .07 * dpow(stbn(x, y, 3), 2 / 3); jitter[y * W + x] = .12 * (stbn(x, y, 9) - .5) }
 }
 /** One slice of decoding (a layer, or the mask and noise at the end); true while more remain. Needs blue noise. */
 export function stepDecode(): boolean {
@@ -148,7 +149,7 @@ function kernel(r: number) {
     const R = Math.ceil(3 * r)
     k = new Float32Array(2 * R + 1)
     let s = 0
-    for (let i = -R; i <= R; i++) s += k[i + R] = Math.exp(-(i * i) / (2 * r * r))
+    for (let i = -R; i <= R; i++) s += k[i + R] = dexp(-(i * i) / (2 * r * r))
     for (let i = 0; i < k.length; i++) k[i] /= s
     kernels.set(r, k)
   }
@@ -167,11 +168,11 @@ function blurPass(src: Float32Array, out: Float32Array, r: number, across: boole
     }
   }
 }
-const LOG_SPAN = Math.log(1 + TONE.white / TONE.black), RED_SPAN = Math.log(1 + TONE.white / TONE.redBlack)
+const LOG_SPAN = dlog(1 + TONE.white / TONE.black), RED_SPAN = dlog(1 + TONE.white / TONE.redBlack)
 /** Light to 0..1: a log curve over a black floor, its toe cut off. */
 export const toneOf = (x: number, black = TONE.black, span = LOG_SPAN) => {
-  const v = (Math.log(1 + x / black) / span - TONE.toe) / (1 - TONE.toe)
-  return v <= 0 ? 0 : Math.min(1, v ** TONE.gamma)
+  const v = (dlog(1 + x / black) / span - TONE.toe) / (1 - TONE.toe)
+  return v <= 0 ? 0 : Math.min(1, dpow(v, TONE.gamma))
 }
 export const redToneOf = (x: number) => toneOf(x, TONE.redBlack, RED_SPAN)
 const inSign = (i: number) => { const x = i % W, y = (i - x) / W; return x >= SIGN_AT[0] && x <= SIGN_AT[2] && y >= SIGN_AT[1] && y <= SIGN_AT[3] }
@@ -188,10 +189,10 @@ function* toning(l: Light): Generator<void, { lum: Float32Array; red: Float32Arr
   for (let i = 0; i < N; i++) if (!inSign(i)) red[i] += GLOW.redGain * b[i]
   yield
   const e = TONE.black * .5
-  for (let i = 0; i < N; i++) g[i] = Math.log(lum[i] + e)
+  for (let i = 0; i < N; i++) g[i] = dlog(lum[i] + e)
   blurPass(g, t, SHARP.r, true); yield
   blurPass(t, b, SHARP.r, false); yield
-  for (let i = 0; i < N; i++) { lum[i] = toneOf(Math.max(0, Math.exp(g[i] + SHARP.gain * (g[i] - b[i])) - e)); red[i] = redToneOf(red[i]) }
+  for (let i = 0; i < N; i++) { lum[i] = toneOf(Math.max(0, dexp(g[i] + SHARP.gain * (g[i] - b[i])) - e)); red[i] = redToneOf(red[i]) }
   return { lum, red }
 }
 /** Tone a light: the glow, the sign's glow, the local contrast, the curve. Returns its toned white and red. */
@@ -209,7 +210,7 @@ export const TONE_IDX = TONES.map(t => (t ? toneIndex(t, 0) : -1))
 export const greyOf = (v: number) => (v > .78 ? VALUE : v > .52 ? IDLE : v > .27 ? MID : FAINT)
 /** Dot sizes from toned light, white and red, in 1/1024 steps. */
 const STEPS = 1024, SIZE = new Float32Array(STEPS + 1), RED_SIZE = new Float32Array(STEPS + 1)
-for (let s = 0; s <= STEPS; s++) { SIZE[s] = Math.min(1, .22 + .8 * (s / STEPS) ** .9); RED_SIZE[s] = Math.min(1, .18 + .85 * (s / STEPS) ** .8) }
+for (let s = 0; s <= STEPS; s++) { SIZE[s] = Math.min(1, .22 + .8 * dpow(s / STEPS, .9)); RED_SIZE[s] = Math.min(1, .18 + .85 * dpow(s / STEPS, .8)) }
 /** Toned light to dots on the scene grid (`fine` is sizes 0..1, `tone` codes), rows below the title row. */
 export function toDots(lum: Float32Array, red: Float32Array, fine: Float32Array, tone: Uint8Array) {
   for (let i = 0; i < N; i++) {
