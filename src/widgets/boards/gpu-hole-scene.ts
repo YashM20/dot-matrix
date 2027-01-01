@@ -94,7 +94,7 @@ let L = for j in 0..4 with acc = star {
   hit > 0 ? e + acc * exp(0 - tau) : acc
 };
 let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15);
-let z = max(L - .02, 0) * .9; let ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - smoothstep(.04, .2, ring * (.3 + 1.4 * smoothstep(2.6, -2.5, x))));
+let z = max(L - .02, 0) * .9; let ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - smoothstep(.03, .15, ring));
 let q = data.hi > .5 ? (ink < .26 ? .503 * ink ^ .49 : ink) : ink < .467 ? .697 * ink ^ .5265 : ink;
 q * (q > ${FLOOR})`
 

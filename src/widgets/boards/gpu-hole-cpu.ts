@@ -119,7 +119,7 @@ function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, n
     const cr = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 6 * K.wt * g[q + 14] : 0
     R = er + cr + base * pass
   }
-  const z = max(L - .02, 0) * .9, ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - ss(.04, .2, g[s + 6]))
+  const z = max(L - .02, 0) * .9, ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - ss(.03, .15, g[s + 5]))
   const qi = hi > .5 ? (ink < .26 ? .503 * pow(ink, .49) : ink) : ink < .467 ? .697 * pow(ink, .5265) : ink
   const zr = max(R - .02, 0) * 1.1, red = min(1, zr * (1 + .2 * zr) / (1 + zr)), qr = red < .467 ? .697 * pow(red, .5265) : red
   out[0] = qi * (+(qi > FLOOR)); out[1] = qr * (+(qr > FLOOR))
