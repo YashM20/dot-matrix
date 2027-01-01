@@ -58,11 +58,11 @@ function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: 
     const om = sqrt(.5 * w * w * w), gg = sqrt(max(1 - 1.5 * w, .02)) / max(1 + om * x * si, .21)
     const rad = ss(2.9, 3.4, r) * exp(0 - pow(max(r - 3.1, 0) / 7.5, 1.2)) * pow(3.1 / max(r, 3), .7) * ss(17, 12.5, r)
     const c3 = clamp(gg, .4, 2.4), env = rad * (c3 * c3 * c3 + .05) * KS[j].wt * (fa > 0 ? 1.7 + .6 * ss(-.6, 2.4, y) : 1)
-    const c2 = clamp(gg, .4, 2.2), c45 = clamp(gg, .45, 2)
+    const c2 = clamp(gg, .7, 1.3), c45 = clamp(gg, .45, 2)
     g[q + 1] = r; g[q + 2] = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca); g[q + 3] = om; g[q + 4] = (.02 + .9 * om) * SHEAR
     g[q + 5] = env; g[q + 6] = .35 * max(env - .6, 0); g[q + 7] = (1 - fa) * (.8 + .2 * md) * ss(3.8, 5.5, r) * ss(16, 10, r)
     g[q + 8] = .3 * rad; g[q + 9] = ss(.7, 1.25, gg); g[q + 10] = c2 * c2
-    g[q + 11] = ss(2.2, 2.6, r) * ss(3.2, 2.95, r); g[q + 12] = c45 * c45; g[q + 13] = ss(3.3, 4.1, r); g[q + 14] = ss(4.1, 3.3, r)
+    g[q + 11] = ss(2.2, 2.6, r) * ss(3.2, 2.95, r); g[q + 12] = c45 * c45; g[q + 13] = ss(3, 3.4, r); g[q + 14] = ss(3.4, 3, r)
   }
   const s = o + SKY, dfl = bendU(ms > .5 ? b : 0)
   g[s] = +(dfl > 0)
@@ -76,7 +76,7 @@ function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: 
 
 /** The clump's light at a crossing (its weight `hot` written out by the caller), as the programs' `clump`. */
 function clumpOf(F: Frame, r: number, ph: number, om: number): number {
-  const { g1, r1, s1 } = F, k1p = F.D.k1p, a = (r - r1) / (.55 + .1 * g1)
+  const { g1, r1, s1 } = F, k1p = F.D.k1p, a = (r - r1) / (.3 + .08 * g1)
   const d = ph - k1p - om * s1, e = r * atan(sin(d), cos(d)) / (.5 + 1.5 * g1)
   return exp(0 - a * a) * exp(0 - e * e)
 }
@@ -110,13 +110,13 @@ function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, n
     // the ink
     const th = ss(.16, .7, T), bo = g[q + 9], env = g[q + 5]
     const fire = (.03 + 3.1 * th * th * (.6 + .9 * ss(.2, .8, C))) * (1 - .75 * bo) + ((.04 + 1.7 * pow(c, 1.5)) * (.12 + 2.1 * th * th) + 2.2 * S * c) * .9 * bo
-    const ck = F.g1 >= 0 ? cl * (.6 + 1.2 * T) * g[q + 10] * 3.2 * K.wt * g[q + 13] : 0
+    const ck = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 4 * K.wt * g[q + 13] : 0
     L = env * fire * (1 - .92 * du) + g[q + 6] + ck + L * pass
     // the red
     const base = R + K.lw * ringR
     if (!lk) { R = base; continue }
     const er = g[q + 11] * pow(ss(.4, .8, T), 1.6) * (.7 + 1.8 * S) * g[q + 12] * 4.5 * K.wt
-    const cr = F.g1 >= 0 ? cl * (.6 + 1.2 * T) * g[q + 10] * 4.2 * K.wt * g[q + 14] : 0
+    const cr = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 6 * K.wt * g[q + 14] : 0
     R = er + cr + base * pass
   }
   const z = max(L - .02, 0) * .9, ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - ss(.3, .6, g[s + 5]) * (+(L < 1.2)))

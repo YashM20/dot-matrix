@@ -71,7 +71,7 @@ const CROSS = `let k = 3 - j; let fa = k > 2.5; let up = k < .5; let lw = (k > 1
  * The clump the visitor dropped last (data.k1g its age in s, < 0 none; k1r where it landed, k1p its azimuth then): each
  * radius in it orbits at its own rate, so it shears into a long whip as it spirals in; `hot` weighs its light.
  */
-const clump = (i: string, hot: string) => `(g${i} >= 0 ? exp(0 - ((r - r${i}) / (.55 + .1 * g${i})) ^ 2)
+const clump = (i: string, hot: string) => `(g${i} >= 0 ? exp(0 - ((r - r${i}) / (.3 + .08 * g${i})) ^ 2)
     * exp(0 - (r * atan(sin(ph - data.k${i}p - om * s${i}), cos(ph - data.k${i}p - om * s${i})) / (.5 + 1.5 * g${i})) ^ 2) * ${hot} : 0)`
 const CLUMPS = (hot: string) => clump('1', hot)
 
@@ -90,7 +90,7 @@ let L = for j in 0..4 with acc = star {
   let th = smoothstep(.16, .7, T); let bo = smoothstep(.7, 1.25, g);
   let env = rad * (clamp(g, .4, 2.4) ^ 3 + .05) * wt * (fa > 0 ? 1.7 + .6 * smoothstep(-.6, 2.4, y) : 1);
   let fire = (.03 + 3.1 * th * th * (.6 + .9 * smoothstep(.2, .8, C))) * (1 - .75 * bo) + ((.04 + 1.7 * c ^ 1.5) * (.12 + 2.1 * th * th) + 2.2 * S * c) * .9 * bo;
-  let e = env * fire * (1 - .92 * du) + .35 * max(env - .6, 0) + ${CLUMPS('(.6 + 1.2 * T) * clamp(g, .4, 2.2) ^ 2 * 3.2 * wt * smoothstep(3.3, 4.1, r)')};
+  let e = env * fire * (1 - .92 * du) + .35 * max(env - .6, 0) + ${CLUMPS('(.1 + 2 * T * T * T) * clamp(g, .7, 1.3) ^ 2 * 4 * wt * smoothstep(3, 3.4, r)')};
   hit > 0 ? e + acc * exp(0 - tau) : acc
 };
 let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15);
@@ -104,7 +104,7 @@ ${RAY(`b < ${RED_B} + 2 * (data.k1g >= 0)`)}
 let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15) * (.3 + 1.4 * smoothstep(2.6, -2.5, x)) * (.75 + .45 * disc(4 + 2 * ca, atan(sa, ca) * 3 + t * .1, 0)) * 3.3;
 let R = for j in 0..4 with acc = 0 {
   ${CROSS}
-  let e = smoothstep(2.2, 2.6, r) * smoothstep(3.2, 2.95, r) * smoothstep(.4, .8, T) ^ 1.6 * (.7 + 1.8 * S) * clamp(g, .45, 2) ^ 2 * 4.5 * wt + ${CLUMPS('(.6 + 1.2 * T) * clamp(g, .4, 2.2) ^ 2 * 4.2 * wt * smoothstep(4.1, 3.3, r)')};
+  let e = smoothstep(2.2, 2.6, r) * smoothstep(3.2, 2.95, r) * smoothstep(.4, .8, T) ^ 1.6 * (.7 + 1.8 * S) * clamp(g, .45, 2) ^ 2 * 4.5 * wt + ${CLUMPS('(.1 + 2 * T * T * T) * clamp(g, .7, 1.3) ^ 2 * 6 * wt * smoothstep(3.4, 3, r)')};
   let base = acc + lw * ring;
   hit > 0 ? e + base * exp(0 - tau) : base
 };

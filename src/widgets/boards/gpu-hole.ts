@@ -33,6 +33,8 @@ const T = layoutFor(TILE)
 export const DENSITY = 4, FINE_MAX = 1.55
 /** The drift's loop (s), its tilt (radians from face-on), and the tilt range a visitor can reach. */
 export const LOOP = 120, I0 = 1.375, I_MIN = .26, I_MAX = 1.54
+/** The drift's turn at t = 0 (radians): the hot side lower left, the whip's path over the top. */
+const TURN0 = .42
 /** Seconds the visitor's view holds after the last touch, then the ease back (time constant, s). */
 const HOLD = 2.5, EASE = 2.2
 /** A clump falls in after this many seconds. */
@@ -47,7 +49,7 @@ const clampI = (i: number) => Math.min(I_MAX, Math.max(I_MIN, i))
  * The drift at board time t: the view turns once round the hole a loop, at a steady tilt (the CPU keeps each cell's
  * tilt-only part while the tilt holds, so the drift costs it only the texture and the sky).
  */
-export const driftAt = (t: number) => ({ incl: I0, turn: wrap(TAU * t / LOOP) })
+export const driftAt = (t: number) => ({ incl: I0, turn: wrap(TURN0 + TAU * t / LOOP) })
 
 interface Clump { t0: number; r0: number; p0: number }
 interface Touch { t0: number; moved: number; lx: number; ly: number; key: string; acc: number }
