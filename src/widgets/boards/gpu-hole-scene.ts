@@ -63,7 +63,7 @@ const CROSS = `let k = 3 - j; let fa = k > 2.5; let up = k < .5; let lw = (k > 1
   let T = mix(disc(r, a2 + of, 0), disc(r, a1 + of, 0), w1); let C = mix(disc(r, a2 + of, 1), disc(r, a1 + of, 1), w1);
   let S = mix(disc(r, a2 + of, 3), disc(r, a1 + of, 3), w1); let D = mix(disc(r, a2 + .7, 2), disc(r, a1 + .7, 2), w1);
   let c = smoothstep(.32, .78, C); let wt = md + fa + .55 * (up + lw);
-  let rad = smoothstep(2.9, 3.4, r) * exp(0 - (max(r - 3.1, 0) / 7.5) ^ 1.2) * (3.1 / max(r, 3)) ^ .7 * smoothstep(17, 12.5, r);
+  let rad = smoothstep(3.05, 3.6, r) * exp(0 - (max(r - 3.1, 0) / 7.5) ^ 1.2) * (3.1 / max(r, 3)) ^ .7 * smoothstep(17, 12.5, r);
   let du = (1 - fa) * (.8 + .2 * md) * smoothstep(3.8, 5.5, r) * smoothstep(16, 10, r) * smoothstep(.56, .72, D);
   let tau = min(2.6, (.3 * rad * (.35 + c) + 2.6 * du) * (md + fa + .6 * (up + lw)));`
 
@@ -94,7 +94,7 @@ let L = for j in 0..4 with acc = star {
   hit > 0 ? e + acc * exp(0 - tau) : acc
 };
 let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15);
-let z = max(L - .02, 0) * .9; let ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - smoothstep(.3, .6, ring) * (L < 1.2));
+let z = max(L - .02, 0) * .9; let ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - smoothstep(.04, .2, ring * (.3 + 1.4 * smoothstep(2.6, -2.5, x))));
 let q = data.hi > .5 ? (ink < .26 ? .503 * ink ^ .49 : ink) : ink < .467 ? .697 * ink ^ .5265 : ink;
 q * (q > ${FLOOR})`
 
