@@ -150,7 +150,7 @@ try {
     check(`pixels ${tag}: canvas vs WebGL2 @2×${swift ? " (report only)" : ""}`, r.ok && (swift || r.mean <= TOL.pixelMean && r.over16 <= TOL.pixelOver16 && r.psnr >= TOL.psnr), `mean ${r.mean}/255, ${r.over16}% px off by >16, PSNR ${r.psnr} dB, max ${r.max}, ink ${r.ink}, ${r.dots} dots${r.passes.length ? `, passes ${r.passes}` : ''}`)
   }
   report.pixels = px
-  for (const id of ['gpu-plasma', 'gpu-starfield']) {
+  for (const id of ['gpu-plasma', 'gpu-starfield', 'gpu-hole']) {
     const r = await run(`P5.gpuShot(${JSON.stringify(id)}, 2.5, 3)`)
     png(`${id}-gpu.png`, r.png)
     check(`${id} at authored density`, r.ok, `${r.dots} GPU dots → ${OUT}/${id}-gpu.png`)
