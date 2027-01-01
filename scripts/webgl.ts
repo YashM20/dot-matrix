@@ -153,7 +153,7 @@ try {
   for (const id of ['gpu-plasma', 'gpu-starfield', 'gpu-hole']) {
     const r = await run(`P5.gpuShot(${JSON.stringify(id)}, 2.5, 3)`)
     png(`${id}-gpu.png`, r.png)
-    check(`${id} at authored density`, r.ok, `${r.dots} GPU dots → ${OUT}/${id}-gpu.png`)
+    check(`${id} at authored density`, r.ok, `${r.dots} GPU dots, a frame ${r.ms} ms (median of 3, after the first) → ${OUT}/${id}-gpu.png`)
   }
 
   // 3. context loss

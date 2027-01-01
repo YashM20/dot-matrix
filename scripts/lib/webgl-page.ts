@@ -122,8 +122,11 @@ function gpuShot(id: string, t: number, scale: number) {
   const p = widgetById(id)!, grid = p.grid, pitch = grid.pitch ?? theme.gridPx
   const s = surface(grid.cols * pitch, grid.rows * pitch, scale)
   const { cpu, passes } = splitGPULayers(withChrome(p)({ t, data: { ...p.defaults } }), grid, p.style, pitch)
-  const ok = renderWebGL(s.ctx, sampleLayers(cpu, grid, p.style, theme), passes, theme)
-  return { ok, dots: passes.reduce((n, q) => n + q.cols * q.rows, 0), png: s.c.toDataURL('image/png') }
+  const dots = sampleLayers(cpu, grid, p.style, theme), ok = renderWebGL(s.ctx, dots, passes, theme)
+  // then the same frame again, timed to its pixels: the first draw paid the compiles and any pack texture
+  const ms: number[] = []
+  for (let i = 0; i < 3; i++) { const a = performance.now(); renderWebGL(s.ctx, dots, passes, theme); s.ctx.getImageData(0, 0, 1, 1); ms.push(performance.now() - a) }
+  return { ok, dots: passes.reduce((n, q) => n + q.cols * q.rows, 0), ms: +ms.sort((x, y) => x - y)[1].toFixed(1), png: s.c.toDataURL('image/png') }
 }
 
 async function contextLoss() {
