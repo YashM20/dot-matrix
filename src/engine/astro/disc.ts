@@ -13,7 +13,7 @@
 import { dlog } from '../noise/dmath'
 
 /** The texture's rows span ln r from LR0 to LR1. */
-export const LR0 = Math.log(2), LR1 = Math.log(18)
+export const LR0 = dlog(2), LR1 = dlog(18)
 export interface DiscLevel { rows: number; cols: number; /** octaves dropped from every channel */ drop: number; /** the warp is worked out every `warp` columns and interpolated */ warp: number }
 export const DISC_LEVELS = { full: { rows: 320, cols: 2048, drop: 0, warp: 1 }, cpu: { rows: 128, cols: 512, drop: 1, warp: 4 } } as const satisfies Record<string, DiscLevel>
 export type DiscLevelName = keyof typeof DISC_LEVELS
