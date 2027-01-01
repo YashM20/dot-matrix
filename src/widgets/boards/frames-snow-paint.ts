@@ -40,13 +40,15 @@ function lift(x: number, y: number, v: number) {
 
 /** The frame's light: one toned state as it is, or a blend of the lamps-only state and its headlight keys. */
 function light(lamp: number, heads: readonly number[]) {
-  const base = stateOf(lamp), on = heads.reduce((a, b) => a + b, 0)
-  if (on <= 0) {
-    fine.set(base.fine); tone.set(base.tone)
-    lum.set(base.lum); red.set(base.red); air.set(base.air); redAir.set(base.redAir)
+  const on = heads.reduce((a, b) => a + b, 0), full = heads.findIndex(w => w >= 1)
+  // one state as it stands: no headlights, or one key at full
+  if (on <= 0 || (full >= 0 && on <= 1)) {
+    const s = on <= 0 ? stateOf(lamp) : stateOf(lamp, full)
+    fine.set(s.fine); tone.set(s.tone)
+    lum.set(s.lum); red.set(s.red); air.set(s.air); redAir.set(s.redAir)
     return
   }
-  const parts: [State, number][] = [[base, 1 - on]]
+  const parts: [State, number][] = on < 1 ? [[stateOf(lamp), 1 - on]] : []
   for (let k = 0; k < KEYS; k++) if (heads[k] > 0) parts.push([stateOf(lamp, k), heads[k]])
   lum.fill(0); red.fill(0); air.fill(0); redAir.fill(0)
   for (const [s, w] of parts) for (let i = 0; i < N; i++) { lum[i] += w * s.lum[i]; red[i] += w * s.red[i]; air[i] += w * s.air[i]; redAir[i] += w * s.redAir[i] }

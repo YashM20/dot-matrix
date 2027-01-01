@@ -147,6 +147,8 @@ function snowView(crop: Crop) {
     const still = !!ctx.reducedMotion, lt = still ? STILL : snowLoop(ctx.t)
     // a pure draw (#565: describe(), an export, X-ray) draws the visitor's state as it stands and takes no input
     if (!pureDraw(ctx)) { input(ctx, lt, still, crop); bakeRest() }
+    // the worker has no idle slices of its own: it warms the other light states a small phase a frame
+    if (IN_WORKER) stepLight(true)
     const wind = windOf(ctx.data), lamp = still ? (S.dark ? OUT : ON) : S.flick === null ? ON : lampAt(ctx.t - S.flick)
     const heads = still ? NO_HEADS : headAt(lt)
     paintSnow(lt, { wind, slant: still ? wind : slantAt(wind, ctx.t), lamp, heads, gusts: S.gusts, off: still ? [0, 0, 0] : S.off, now: ctx.t, still })

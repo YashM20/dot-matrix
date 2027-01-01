@@ -1,18 +1,18 @@
 /**
  * FRAMES · the filling station in the snow (#934): its light. The picture is light baked in 3D, one light at a time
- * (`./frames-snow-light.ts`): the canopy's lamps, the shop's windows, the red sign, a faint sky and three keys of a
- * hidden car's headlights, each as the light on the surfaces plus the light its fog scatters toward us. Light adds
- * up, so a frame's light is a weighted sum of those layers: the lamps out is their weight at 0, the headlights' swing
- * a crossfade of their keys.
+ * (`./frames-snow-light.ts`): the canopy's lamps, the shop's windows and a faint sky (`still`), the red sign, and three
+ * keys of a hidden car's headlights, each as the light on the surfaces plus the light its fog scatters toward us.
+ * Light adds up, so a frame's light is a weighted sum of those layers: the lamps out is their weight at 0, the
+ * headlights' swing a crossfade of their keys.
  *
- * A sum is toned like a painting, not a meter: a soft glow round the brightest light, a little local contrast (the
- * log of the light sharpened, so boughs, ruts and drifts stand off their surroundings), then a log curve with a true
- * black floor. Then dots: below the floor none; a short dithered band just above it so faint light thins out; size
- * from light; four greys on dithered thresholds; the sign's own light as red.
+ * A sum is toned like a painting, not a meter: a soft glow round the brightest light, the sign's glow round its
+ * board, a little local contrast (the log of the light sharpened, so boughs, ruts and drifts stand off their
+ * surroundings), then a log curve with a true black floor. Then dots: below the floor none; a short dithered band
+ * just above it so faint light thins out; size from light; four greys on dithered thresholds; the sign's light as red.
  *
- * Toned states (lamps on, dim or out; no headlights or one key at full) are built once each and kept with their dots;
- * a frame between two states blends their toned light. Decoding and the first state run in slices before the first
- * draw (`stepLight`); the rest after it, or when a frame first needs one.
+ * Toned states (lamps on, dim or out; no headlights or one key at full) are built once each, in small phases, and
+ * kept with their dots; a frame between two states blends their toned light. Decoding and the first state run in
+ * slices before the first draw (`stepLight`); the rest after it, or when a frame first needs one.
  */
 import { stbn } from '../../engine/halftone/mask'
 import { toneIndex } from '../../engine/buffer/dotBuffer'
@@ -25,15 +25,16 @@ export const COLS = W, ROWS = H + Y0
 const N = W * H
 
 /**
- * How much of each light goes into the picture: the lamps per level (out, dim, on), the rest fixed. The shop and the
- * sky never change, so the bake folds them into `still` with their own weights (scripts/snow/bake.py).
+ * How much of each light goes into the picture: the lamps per level (out, dim, on), each headlight key (the forest
+ * key is far off, so it gets more), the rest fixed. The shop and the sky never change, so the bake folds them into
+ * `still` with their own weights (scripts/snow/bake.py).
  */
-export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: .2, fog: .25 }
+export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: [1.2, .5, .22] as readonly number[], fog: .25 }
 /** The tone: black floor and white point (light), the toe cut off the log curve, a gamma, the red's own floor. */
 const TONE = { black: .004, white: .45, toe: .4, gamma: 1.1, redBlack: .005 }
 /**
  * The glow round bright light (over `hot`), the sign's glow (round the board only: its dark bars stay dark), the
- * local contrast. A sign cell is red where its light is a fair share of the white (`redShare`).
+ * local contrast. A cell is red where the sign's light is a fair share of the white (`RED_SHARE`).
  */
 const GLOW = { r: 1.5, hot: .5, gain: .06, redR: 1.8, redHot: .6, redGain: .35 }, SHARP = { r: 1.5, gain: 1.3 }, RED_SHARE = .45
 const SIGN_AT = LIGHT.sign
@@ -44,8 +45,8 @@ const decoded = new Map<string, Float32Array>()
 let bytes: Uint8Array | null = null, next = 0
 /** 1 where something stands nearer than the far plane of snow (the station, the near trees): it falls behind them. */
 export const near = new Uint8Array(N)
-/** Blue noise per cell, for the thin band above black and the grey thresholds. */
-const n0 = new Float32Array(N), n1 = new Float32Array(N)
+/** Per cell, from blue noise: the light where the thin band above black starts to show a dot, and the grey's jitter. */
+const bandAt = new Float32Array(N), jitter = new Float32Array(N)
 const offsets: number[] = []
 {
   let o = 0
@@ -90,7 +91,8 @@ function decode(k: number) {
 function finish() {
   const b = bytesOf(), o = offsets[offsets.length - 1]
   for (let i = 0; i < N; i++) near[i] = (b[o + (i >> 3)] >> (7 - (i & 7))) & 1
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { n0[y * W + x] = stbn(x, y, 3); n1[y * W + x] = stbn(x, y, 9) }
+  // a dot shows in the band (.03 to .1) where the noise is under ((L - .03) / .07) ** 1.5, that is where L passes bandAt
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { bandAt[y * W + x] = .03 + .07 * stbn(x, y, 3) ** (2 / 3); jitter[y * W + x] = .12 * (stbn(x, y, 9) - .5) }
 }
 /** One slice of decoding (a layer, or the mask and noise at the end); true while more remain. Needs blue noise. */
 export function stepDecode(): boolean {
@@ -110,7 +112,7 @@ export function layerOf(name: string): Float32Array {
 // ── light: the sum, the tone ──────────────────────────────────────────────────
 /** The light of one state, untoned: white light, red light, and the fog's part of each (what lights falling snow). */
 export interface Light { lum: Float32Array; red: Float32Array; air: Float32Array; redAir: Float32Array }
-/** The weighted sum of the layers for a lamp level and the headlights' keys (weights per key). */
+/** The weighted sum of the layers for a lamp level and the headlights' keys (weights per key, 0..1). */
 export function rawLight(lamp: number, heads: readonly number[]): Light {
   const lum = new Float32Array(N), red = new Float32Array(N), air = new Float32Array(N), redAir = new Float32Array(N)
   const add = (name: string, w: number, intoRed: boolean) => {
@@ -121,26 +123,34 @@ export function rawLight(lamp: number, heads: readonly number[]): Light {
   }
   add('lamps', MIX.lamps[lamp], false)
   add('still', MIX.still, false)
-  for (let k = 0; k < KEYS; k++) add(`head${k}`, MIX.head * (heads[k] ?? 0), false)
+  for (let k = 0; k < KEYS; k++) add(`head${k}`, MIX.head[k] * (heads[k] ?? 0), false)
   add('sign', MIX.sign, true)
   return { lum, red, air, redAir }
 }
-const tmp = new Float32Array(N)
-/** A separable gaussian blur of `src` into `out`. */
-function blur(src: Float32Array, out: Float32Array, r: number) {
-  const R = Math.ceil(3 * r), k = new Float32Array(2 * R + 1)
-  let ks = 0
-  for (let i = -R; i <= R; i++) ks += k[i + R] = Math.exp(-(i * i) / (2 * r * r))
-  for (let i = 0; i < k.length; i++) k[i] /= ks
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let a = 0
-    for (let j = -R; j <= R; j++) a += src[y * W + Math.min(W - 1, Math.max(0, x + j))] * k[j + R]
-    tmp[y * W + x] = a
+const kernels = new Map<number, Float32Array>()
+function kernel(r: number) {
+  let k = kernels.get(r)
+  if (!k) {
+    const R = Math.ceil(3 * r)
+    k = new Float32Array(2 * R + 1)
+    let s = 0
+    for (let i = -R; i <= R; i++) s += k[i + R] = Math.exp(-(i * i) / (2 * r * r))
+    for (let i = 0; i < k.length; i++) k[i] /= s
+    kernels.set(r, k)
   }
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let a = 0
-    for (let j = -R; j <= R; j++) a += tmp[Math.min(H - 1, Math.max(0, y + j)) * W + x] * k[j + R]
-    out[y * W + x] = a
+  return k
+}
+/** One pass of a gaussian blur, across the rows or down the columns, edges held. */
+function blurPass(src: Float32Array, out: Float32Array, r: number, across: boolean) {
+  const k = kernel(r), R = (k.length - 1) / 2, n = across ? W : H, step = across ? 1 : W, lines = across ? H : W, lineStep = across ? W : 1
+  for (let l = 0; l < lines; l++) {
+    const base = l * lineStep
+    for (let p = 0; p < n; p++) {
+      let a = 0
+      if (p >= R && p < n - R) for (let j = -R, q = base + (p - R) * step; j <= R; j++, q += step) a += src[q] * k[j + R]
+      else for (let j = -R; j <= R; j++) a += src[base + Math.min(n - 1, Math.max(0, p + j)) * step] * k[j + R]
+      out[base + p * step] = a
+    }
   }
 }
 const LOG_SPAN = Math.log(1 + TONE.white / TONE.black), RED_SPAN = Math.log(1 + TONE.white / TONE.redBlack)
@@ -150,24 +160,30 @@ export const toneOf = (x: number, black = TONE.black, span = LOG_SPAN) => {
   return v <= 0 ? 0 : Math.min(1, v ** TONE.gamma)
 }
 export const redToneOf = (x: number) => toneOf(x, TONE.redBlack, RED_SPAN)
-/** Tone a light in place: the glow, the local contrast, the curve. Returns its toned white and red. */
-export function toneLight(l: Light): { lum: Float32Array; red: Float32Array } {
-  const lum = new Float32Array(l.lum), red = new Float32Array(l.red), g = new Float32Array(N), b = new Float32Array(N)
+const inSign = (i: number) => { const x = i % W, y = (i - x) / W; return x >= SIGN_AT[0] && x <= SIGN_AT[2] && y >= SIGN_AT[1] && y <= SIGN_AT[3] }
+/** Toning as small phases over a light (each one pass over the grid): yields between them, returns toned white and red. */
+function* toning(l: Light): Generator<void, { lum: Float32Array; red: Float32Array }> {
+  const lum = new Float32Array(l.lum), red = new Float32Array(l.red), g = new Float32Array(N), t = new Float32Array(N), b = new Float32Array(N)
   for (let i = 0; i < N; i++) g[i] = Math.max(0, lum[i] - GLOW.hot)
-  blur(g, b, GLOW.r)
-  for (let i = 0; i < N; i++) lum[i] += GLOW.gain * b[i]
-  for (let i = 0; i < N; i++) g[i] = Math.max(0, red[i] - GLOW.redHot)
-  blur(g, b, GLOW.redR)
-  for (let i = 0; i < N; i++) {
-    const x = i % W, y = (i - x) / W
-    if (x < SIGN_AT[0] || x > SIGN_AT[2] || y < SIGN_AT[1] || y > SIGN_AT[3]) red[i] += GLOW.redGain * b[i]
-  }
+  blurPass(g, t, GLOW.r, true); yield
+  blurPass(t, b, GLOW.r, false)
+  for (let i = 0; i < N; i++) { lum[i] += GLOW.gain * b[i]; g[i] = Math.max(0, red[i] - GLOW.redHot) }
+  yield
+  blurPass(g, t, GLOW.redR, true); yield
+  blurPass(t, b, GLOW.redR, false)
+  for (let i = 0; i < N; i++) if (!inSign(i)) red[i] += GLOW.redGain * b[i]
+  yield
   const e = TONE.black * .5
   for (let i = 0; i < N; i++) g[i] = Math.log(lum[i] + e)
-  blur(g, b, SHARP.r)
-  for (let i = 0; i < N; i++) lum[i] = toneOf(Math.max(0, Math.exp(g[i] + SHARP.gain * (g[i] - b[i])) - e))
-  for (let i = 0; i < N; i++) red[i] = redToneOf(red[i])
+  blurPass(g, t, SHARP.r, true); yield
+  blurPass(t, b, SHARP.r, false); yield
+  for (let i = 0; i < N; i++) { lum[i] = toneOf(Math.max(0, Math.exp(g[i] + SHARP.gain * (g[i] - b[i])) - e)); red[i] = redToneOf(red[i]) }
   return { lum, red }
+}
+/** Tone a light: the glow, the sign's glow, the local contrast, the curve. Returns its toned white and red. */
+export function toneLight(l: Light): { lum: Float32Array; red: Float32Array } {
+  const it = toning(l)
+  for (;;) { const r = it.next(); if (r.done) return r.value }
 }
 
 // ── dots ──────────────────────────────────────────────────────────────────────
@@ -177,16 +193,16 @@ export const FAINT = 1, MID = 2, IDLE = 3, VALUE = 4, RED_DIM = 5, RED = 6
 export const TONE_IDX = TONES.map(t => (t ? toneIndex(t, 0) : -1))
 /** A grey's code for a value with no dither (a snowflake). */
 export const greyOf = (v: number) => (v > .78 ? VALUE : v > .52 ? IDLE : v > .27 ? MID : FAINT)
+/** Dot sizes from toned light, white and red, in 1/1024 steps. */
+const STEPS = 1024, SIZE = new Float32Array(STEPS + 1), RED_SIZE = new Float32Array(STEPS + 1)
+for (let s = 0; s <= STEPS; s++) { SIZE[s] = Math.min(1, .22 + .8 * (s / STEPS) ** .9); RED_SIZE[s] = Math.min(1, .18 + .85 * (s / STEPS) ** .8) }
 /** Toned light to dots on the scene grid (`fine` is sizes 0..1, `tone` codes), rows below the title row. */
 export function toDots(lum: Float32Array, red: Float32Array, fine: Float32Array, tone: Uint8Array) {
   for (let i = 0; i < N; i++) {
     const L = lum[i], R = red[i], o = i + Y0 * COLS
     let size = 0, t = 0
-    if (L >= .1 || (L > .03 && n0[i] < ((L - .03) / .07) ** 1.5)) {
-      size = Math.min(1, .22 + .8 * L ** .9)
-      t = greyOf(L + .12 * (n1[i] - .5))
-    }
-    if (R > .06 && R > L * RED_SHARE) { size = Math.min(1, .18 + .85 * R ** .8); t = R > .55 ? RED : RED_DIM }
+    if (L >= .1 || L > bandAt[i]) { size = SIZE[(L * STEPS + .5) | 0]; t = greyOf(L + jitter[i]) }
+    if (R > .06 && R > L * RED_SHARE) { size = RED_SIZE[(R * STEPS + .5) | 0]; t = R > .55 ? RED : RED_DIM }
     fine[o] = size; tone[o] = t
   }
 }
@@ -196,28 +212,43 @@ export function toDots(lum: Float32Array, red: Float32Array, fine: Float32Array,
 export interface State { lum: Float32Array; red: Float32Array; air: Float32Array; redAir: Float32Array; fine: Float32Array; tone: Uint8Array }
 const states = new Map<number, State>()
 const keyOf = (lamp: number, head: number) => lamp * 8 + head + 1
+/** A state's build as small phases: the sum, the toning, the dots. */
+function* building(lamp: number, head: number): Generator<void, State> {
+  const raw = rawLight(lamp, Array.from({ length: KEYS }, (_, k) => (k === head ? 1 : 0)))
+  yield
+  const t = yield* toning(raw)
+  yield
+  const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS)
+  toDots(t.lum, t.red, fine, tone)
+  const s = { lum: t.lum, red: t.red, air: raw.air, redAir: raw.redAir, fine, tone }
+  states.set(keyOf(lamp, head), s)
+  return s
+}
+let job: { key: number; it: Generator<void, State> } | null = null
 export function stateOf(lamp: number, head = -1): State {
   const key = keyOf(lamp, head)
-  let s = states.get(key)
-  if (!s) {
-    const raw = rawLight(lamp, Array.from({ length: KEYS }, (_, k) => (k === head ? 1 : 0))), t = toneLight(raw)
-    const fine = new Float32Array(COLS * ROWS), tone = new Uint8Array(COLS * ROWS)
-    toDots(t.lum, t.red, fine, tone)
-    states.set(key, (s = { lum: t.lum, red: t.red, air: raw.air, redAir: raw.redAir, fine, tone }))
-  }
-  return s
+  const s = states.get(key)
+  if (s) return s
+  // the build under way, if it is this one, carries on; another is left for later
+  const it = job?.key === key ? job.it : building(lamp, head)
+  if (job?.key === key) job = null
+  for (;;) { const r = it.next(); if (r.done) return r.value }
 }
 export const stateReady = (lamp: number, head = -1) => states.has(keyOf(lamp, head))
 /** The states a visit may need after the first draw, in the order it is likely to need them. */
 const LATER: [number, number][] = [[ON, 0], [ON, 1], [ON, 2], [OUT, -1], [DIM, -1], ...[0, 1, 2].flatMap((k): [number, number][] => [[OUT, k], [DIM, k]])]
-/** One slice of warming: decoding, then the lamps-on state, then (`all`) the rest. True while more remain. */
+/**
+ * One small slice of warming (a layer's decoding, or one phase of a state's build): decoding, then the lamps-on
+ * state, then (`all`) the rest. True while more remain.
+ */
 export function stepLight(all = false): boolean {
-  if (!decodeReady()) return stepDecode() || true
-  if (!stateReady(ON)) { stateOf(ON); return all || false }
-  if (!all) return false
-  const n = LATER.find(([l, h]) => !stateReady(l, h))
-  if (!n) return false
-  stateOf(n[0], n[1])
-  return LATER.some(([l, h]) => !stateReady(l, h))
+  if (!decodeReady()) { stepDecode(); return true }
+  if (!job || states.has(job.key)) {
+    const n = !stateReady(ON) ? [ON, -1] : all ? LATER.find(([l, h]) => !stateReady(l, h)) : undefined
+    if (!n) return false
+    job = { key: keyOf(n[0], n[1]), it: building(n[0], n[1]) }
+  }
+  if (job.it.next().done) job = null
+  return !lightReady() || (all && LATER.some(([l, h]) => !stateReady(l, h)))
 }
 export const lightReady = () => decodeReady() && stateReady(ON)

@@ -5,8 +5,8 @@
  * - The one red: red dots only round the sign, where its own light falls, and the sign shows in every frame.
  * - The light adds up: each baked layer decodes to its peak; a state's light is the weighted sum of its layers; the
  *   lamps out is that sum without the lamps; a headlight key adds its own layer and nothing else.
- * - The picture at t = 0: the lamps on, no headlights, the canopy lit, a good part of the card empty, the sign whole
- *   in the phone crop.
+ * - The picture at t = 0: the lamps on, no headlights, the canopy lit, a good part of the card empty, the sign clear
+ *   of the canopy and whole in the phone crop.
  * - The headlights: none, then the first key on the forest, a swing through the keys to the station, gone; later the
  *   swing back out; never more than full; they light the picture while they show.
  * - Snow: a flake only ever lightens a cell (no dark ring on the lit snow); it falls from frame to frame.
@@ -72,9 +72,12 @@ export async function snowChecks(assert: Assert): Promise<void> {
   reset()
   const isRed = (d: DotInstance) => d.r > 0 && (d.color === th.dotActive || d.color === th.dotActiveDim)
   // the sign's box on the scene grid, and the halo its light throws round it (cells)
-  const [sx0, sy0, sx1, sy1] = scene.SIGN_BOX, HALO = 10
+  const [sx0, sy0, sx1, sy1] = scene.SIGN_BOX, HALO = 8
   const cellOf = (d: DotInstance) => [Math.floor(d.x / pitch), Math.floor(d.y / pitch) - Y0]
   const inBox = (d: DotInstance, m: number) => { const [x, y] = cellOf(d); return x >= sx0 - m && x <= sx1 + m && y >= sy0 - m && y <= sy1 + m }
+  // where the sign's own light falls on something (its stain on the snow and the mast), beyond its glow
+  const signLit = base.layerOf('sign-surf'), stained = (d: DotInstance) => { const [x, y] = cellOf(d); return signLit[y * W + x] >= .008 }
+  const signOnly = (d: DotInstance) => inBox(d, HALO) || stained(d)
   const below = Y0 * pitch
 
   // determinism, the loop, the red
@@ -86,8 +89,8 @@ export async function snowChecks(assert: Assert): Promise<void> {
     const d = frame(t), h = hash(d), r = d.filter(isRed)
     if (h !== first.get(t)) order++
     if (hash(frame(t + P)) !== h || (t % 4 === 0 && hash(frame(t + 100 * P)) !== h)) { wrap++; if (bad.length < 3) bad.push(`t=${t}`) }
-    const off = r.filter(x => !inBox(x, HALO)).length, on = r.filter(x => inBox(x, 0)).length
-    if (on < 12 || off) { red++; if (bad.length < 3) bad.push(`t=${t} red on the sign ${on}, beyond its halo ${off}`) }
+    const off = r.filter(x => !signOnly(x)).length, on = r.filter(x => inBox(x, 0)).length
+    if (on < 12 || off) { red++; if (bad.length < 3) bad.push(`t=${t} red on the sign ${on}, where its light doesn't fall ${off}`) }
   }
   assert('snow: the same t gives the same dots in any call order', order === 0, `${order} frames differ`)
   assert('snow: t, t + 32 s and t + 3200 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
@@ -116,7 +119,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   // the largest difference, relative to the light's peak (float sums in another order round a little differently)
   const diff = (a: Float32Array, b: Float32Array) => { let m = 0, top = 1; for (let i = 0; i < N; i++) { m = Math.max(m, Math.abs(a[i] - b[i])); top = Math.max(top, Math.abs(a[i])) } return m / top }
   const lampsOnly = sum([['lamps', 1]])
-  const white = (lamp: number, heads: number[]) => [['lamps', MIX.lamps[lamp]], ['still', MIX.still], ...heads.map((w, j): [string, number] => [`head${j}`, MIX.head * w])] as [string, number][]
+  const white = (lamp: number, heads: number[]) => [['lamps', MIX.lamps[lamp]], ['still', MIX.still], ...heads.map((w, j): [string, number] => [`head${j}`, MIX.head[j] * w])] as [string, number][]
   const on0 = base.rawLight(scene.ON, none), out0 = base.rawLight(scene.OUT, none)
   const sums = [
     ['lamps on', diff(on0.lum, sum(white(scene.ON, none)))], ['lamps out', diff(out0.lum, sum(white(scene.OUT, none)))],
@@ -124,7 +127,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
     ['lamps out less the lamps', diff(on0.lum, Float32Array.from(out0.lum, (v, i) => v + lampsOnly[i]))],
   ] as [string, number][]
   for (let j = 0; j < scene.KEYS; j++) {
-    const hk = base.rawLight(scene.ON, none.map((_, m) => (m === j ? 1 : 0))), own = sum([[`head${j}`, MIX.head]])
+    const hk = base.rawLight(scene.ON, none.map((_, m) => (m === j ? 1 : 0))), own = sum([[`head${j}`, MIX.head[j]]])
     sums.push([`key ${j} adds its own layer`, diff(hk.lum, Float32Array.from(on0.lum, (v, i) => v + own[i]))], [`key ${j} leaves the red`, diff(hk.red, on0.red)])
     let lit = 0
     for (let i = 0; i < N; i++) if (own[i] > .01) lit++
@@ -140,23 +143,29 @@ export async function snowChecks(assert: Assert): Promise<void> {
   let empty = 0
   for (let i = Y0 * W; i < (Y0 + H) * W; i++) if (cells.fine[i] <= 0) empty++
   const share = empty / N, canopyOn = litIn([c0, c1, c2, c3]), crop = { x0: 44, cols: 144 }
-  assert('snow: at t = 0 the lamps light the canopy, about two fifths of the card is empty, and the sign is whole in the phone crop',
-    canopyOn > 300 && share > .33 && share < .55 && sx0 >= crop.x0 + 2 && sx1 <= crop.x0 + crop.cols - 3, `${canopyOn} lit under the canopy, ${(share * 100).toFixed(0)}% empty, sign ${sx0}..${sx1}`)
+  // the sign stands free: columns right of the board, over its rows, with no grey brighter than faint (no snow drawn)
+  const lit0 = base.stateOf(scene.ON), clear = (x: number) => { for (let y = sy0; y <= sy1; y++) { const t = lit0.tone[(y + Y0) * W + x]; if (t >= 2 && t <= 4) return false } return true }
+  let gap = 0
+  while (sx1 + 1 + gap < W && clear(sx1 + 1 + gap)) gap++
+  assert('snow: at t = 0 the lamps light the canopy, about two fifths of the card is empty, and the sign stands free of the canopy, whole in the phone crop',
+    canopyOn > 300 && share > .33 && share < .55 && sx0 >= crop.x0 + 2 && sx1 <= crop.x0 + crop.cols - 3 && gap >= 6,
+    `${canopyOn} lit under the canopy, ${(share * 100).toFixed(0)}% empty, sign ${sx0}..${sx1}, ${gap} clear columns beside it`)
 
   // the headlights: none, the first key coming up, the swing through the keys, gone; then the swing back out
   const hs = (lt: number) => scene.headAt(lt), sumOf = (w: number[]) => w.reduce((a, b) => a + b, 0), top = (w: number[]) => w.indexOf(Math.max(...w))
   const story = [
     ['none at 0', sumOf(hs(0)) === 0], ['the forest key at 8.8', top(hs(8.8)) === 0 && sumOf(hs(8.8)) > .5],
-    ['between keys at 10.5', hs(10.5).filter(v => v > .05).length === 2], ['the station key at 13', hs(13)[2] > .95],
+    ['between keys at 10', hs(10).filter(v => v > .05).length === 2], ['the station key at 13', hs(13)[2] > .95],
     ['gone at 15 to 21', [15, 18, 21.9].every(t => sumOf(hs(t)) === 0)], ['the station key at 22.8', top(hs(22.8)) === 2],
     ['the forest key at 26', top(hs(26)) === 0], ['gone at 27 to 32', [27, 30, 31.9].every(t => sumOf(hs(t)) === 0)],
     ['never over full', Array.from({ length: 640 }, (_, f) => sumOf(hs(f / 20))).every(v => v <= 1 + 1e-9)],
   ] as [string, boolean][]
   const storyBad = story.filter(([, ok]) => !ok).map(([n]) => n)
-  const litAll = (t: number) => { frame(t); let n = 0; for (let i = Y0 * W; i < (Y0 + H) * W; i++) if (cells.fine[i] > 0 && !(cells.tone[i] >= 5)) n++; return n }
-  const dark0 = litAll(0), forest = litAll(9), station = litAll(13)
+  // the light they add: the grey dots' sizes summed over the left of the card (where the beams fall), snow and all
+  const litAll = (t: number) => { frame(t); let n = 0; for (let y = Y0; y < Y0 + H; y++) for (let x = 0; x < 96; x++) { const i = y * W + x; if (cells.tone[i] < 5) n += cells.fine[i] } return n }
+  const dark0 = litAll(0), forest = litAll(9), station = litAll(13), pct = (v: number) => `${((v / dark0 - 1) * 100).toFixed(0)}%`
   assert('snow: hidden headlights come up on the forest, swing to the station and go, then swing back out, and light the picture while they show',
-    !storyBad.length && forest > dark0 + 100 && station > dark0 + 100, storyBad.join('; ') || `${dark0} lit dots, ${forest} on the forest, ${station} on the station`)
+    !storyBad.length && forest > dark0 * 1.04 && station > dark0 * 1.04, storyBad.join('; ') || `${pct(forest)} more light on the forest, ${pct(station)} on the way to the station`)
 
   // snow: a flake only ever lightens a cell. Over the bright pool it melts in, with no dark ring round it (#934: the
   // near flakes were big dots that left a dark ring on the lit snow). Checked with no headlights about.
