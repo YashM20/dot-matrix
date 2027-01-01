@@ -39,6 +39,8 @@ const TONE = { black: .004, white: .45, toe: .4, gamma: 1.1, redBlack: .005 }
 const GLOW = { r: 1.5, hot: .5, gain: .06, redR: 1.8, redHot: .6, redGain: .35 }, SHARP = { r: 1.5, gain: 1.3 }, RED_SHARE = .45
 const SIGN_AT = LIGHT.sign
 export const AIR = 4
+/** How far the headlights' light on surfaces is softened (cells). */
+const HEAD_SOFT = 1.2
 
 // ── decoding ──────────────────────────────────────────────────────────────────
 const decoded = new Map<string, Float32Array>()
@@ -86,6 +88,11 @@ function decode(k: number) {
       }
     }
   }
+  // the headlights' edges on the trees and the snow go soft: the beam is a wide light, its shadows blurred
+  if (l.name.startsWith('head') && l.name.endsWith('-surf')) {
+    const t = new Float32Array(N)
+    blurPass(out, t, HEAD_SOFT, true); blurPass(t, out, HEAD_SOFT, false)
+  }
   decoded.set(l.name, out)
 }
 function finish() {
@@ -112,13 +119,20 @@ export function layerOf(name: string): Float32Array {
 // ── light: the sum, the tone ──────────────────────────────────────────────────
 /** The light of one state, untoned: white light, red light, and the fog's part of each (what lights falling snow). */
 export interface Light { lum: Float32Array; red: Float32Array; air: Float32Array; redAir: Float32Array }
+/**
+ * The headlights on a surface, softly capped: a beam brightens snow and boughs toward a light grey and keeps their
+ * grain, never a filled white block (#934: the swing turned the spruce's foot into a white tent).
+ */
+export const HEAD_CAP = .12
+export const capHead = (x: number) => (HEAD_CAP * x) / (HEAD_CAP + x)
 /** The weighted sum of the layers for a lamp level and the headlights' keys (weights per key, 0..1). */
 export function rawLight(lamp: number, heads: readonly number[]): Light {
   const lum = new Float32Array(N), red = new Float32Array(N), air = new Float32Array(N), redAir = new Float32Array(N)
   const add = (name: string, w: number, intoRed: boolean) => {
     if (w <= 0) return
     const s = layerOf(`${name}-surf`), f = decoded.get(`${name}-fog`), L = intoRed ? red : lum, A = intoRed ? redAir : air
-    for (let i = 0; i < N; i++) L[i] += w * s[i]
+    if (name.startsWith('head')) for (let i = 0; i < N; i++) L[i] += capHead(w * s[i])
+    else for (let i = 0; i < N; i++) L[i] += w * s[i]
     if (f) for (let i = 0; i < N; i++) { L[i] += w * MIX.fog * f[i]; A[i] += w * f[i] }
   }
   add('lamps', MIX.lamps[lamp], false)

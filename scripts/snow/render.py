@@ -70,8 +70,19 @@ ALB = dict(snow=.86, slush=.5, ceil=.75, fascia=.42, post=.5, pump=.17, pumphead
            signback=.08, car=.28, glass=.03, tyre=.03, needle=A.get('needle', .05), snowobj=.85, trunk=.03, frame=.1)
 # the snow lying on a pine's boughs: soft and grey, so a tree reads in the middle greys and never as white strokes
 BOUGH_SNOW = A.get('boughsnow', .42)
-# how much of the sky's faint light the open snowfield takes: less than the trees, so the trees can be lifted alone
-SKY_GROUND = A.get('skyground', .35)
+# how much of the sky's faint light the open snowfield takes: enough that the near snow reads as a low grey with the
+# ruts cut darker through it (the trees take theirs on their own, `SKY_TREES`)
+SKY_GROUND = A.get('skyground', 2.2)
+# the tyre ruts: how much darker their packed, broken snow is than the untouched field
+RUT_DARK = A.get('rutdark', .85)
+
+
+def ground_sky(P):
+    # the near snow dims toward the bottom of the frame, as a lens falls off at its edge: 40% at 6 m, full from 20 m
+    d = np.hypot(P[:, 0] - (-16.0), P[:, 2] - (-22.0))
+    return SKY_GROUND * (.4 + .6 * np.clip((d - 6) / 14, 0, 1))
+
+
 boxes = []      # (lo, hi, mat, casts)
 caps = []       # (a, b, r, mat, casts)
 
@@ -157,7 +168,7 @@ def pine_tiers(px, pz, ph, rf=.3):
     out = []
     for k in range(n):
         apex = ph * (1 - .84 * k / n)
-        h = min(ph * .84 / n * 2.0, apex - ph * .1)
+        h = min(ph * .84 / n * 2.0, apex - ph * .04)   # the lowest boughs sweep the snow and hide the trunk
         R = rf * ph * (.2 + .8 * ((k + 1) / n) ** .85)
         out.append((apex, h, R))
     return out
@@ -303,7 +314,7 @@ def trace(o, d):
             nn[disk[u]] = (0, -1, 0)
             N[iu] = nn
             aux[iu] = (apex - p[:, 1]) / h
-        tt, _ = hit_box(os_, ds, np.array((px - .25, 0, pz - .25), F), np.array((px + .25, ph * .2, pz + .25), F))
+        tt, _ = hit_box(os_, ds, np.array((px - .12, 0, pz - .12), F), np.array((px + .12, ph * .2, pz + .12), F))
         u = tt < t[sub]
         t[sub[u]] = tt[u]
         mat[sub[u]] = 'trunk'
@@ -458,7 +469,7 @@ def light_E(name, P, N, samples=2):
         return head_E(P, N)
     if name == 'sky':
         up = P + np.array((0, 60, 0), F)
-        return SKY * (.5 + .5 * N[:, 1]) * ~occluded(P, up) * np.where(P[:, 1] < .6, SKY_GROUND, 1)
+        return SKY * (.5 + .5 * N[:, 1]) * ~occluded(P, up) * np.where(P[:, 1] < .6, ground_sky(P), 1)
     raise ValueError(name)
 
 
@@ -472,8 +483,8 @@ def albedo(mat, P, aux):
     g = mat == 'ground'
     if g.any():
         uc = under_canopy(P[g, 0], P[g, 2])
-        rut = sum(np.exp(-(lane(P[g, 0], P[g, 2]) / .2) ** 2) for lane in TRACKS)
-        a[g] = (ALB['snow'] * (1 - .3 * np.clip(rut, 0, 1))) * (1 - uc) + ALB['slush'] * uc
+        rut = sum(np.exp(-(lane(P[g, 0], P[g, 2]) / .3) ** 2) for lane in TRACKS)
+        a[g] = (ALB['snow'] * (1 - RUT_DARK * np.clip(rut, 0, 1))) * (1 - uc) + ALB['slush'] * uc
     p = mat == 'pine'
     if p.any():
         x, y, z = P[p].T

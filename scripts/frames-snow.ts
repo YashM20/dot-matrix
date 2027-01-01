@@ -97,8 +97,9 @@ export async function snowChecks(assert: Assert): Promise<void> {
   assert('snow: the red is the sign and its own light only, and the sign shows in every frame', red === 0, `${red} frames: ${bad.join(' ')}`)
   assert('snow: the loop moves', new Set(first.values()).size > P * 2 - 2)
 
-  // the light adds up. Each baked layer decodes to its peak (8-bit log, so to a part in a thousand); the light of a
-  // state is the weighted sum of its layers; the lamps out is that sum less the lamps; a key adds its own layer only
+  // the light adds up. Each baked layer decodes to its peak (7-bit log steps, exact at the top); the light of a state
+  // is the weighted sum of its layers (a headlight key's light on surfaces softly capped, capHead); the lamps out is
+  // that sum less the lamps; a key adds its own layer only
   const N = W * H, { LIGHT } = k.light, peakBad: string[] = []
   for (const l of LIGHT.layers) {
     if (l.w !== W) continue
@@ -112,7 +113,8 @@ export async function snowChecks(assert: Assert): Promise<void> {
     const out = new Float32Array(N)
     for (const [name, w] of parts) {
       const s = base.layerOf(`${name}-surf`), f = LIGHT.layers.some(l => l.name === `${name}-fog`) ? base.layerOf(`${name}-fog`) : null
-      for (let i = 0; i < N; i++) out[i] += w * (s[i] + (f ? MIX.fog * f[i] : 0))
+      const cap = name.startsWith('head')
+      for (let i = 0; i < N; i++) out[i] += (cap ? base.capHead(w * s[i]) : w * s[i]) + (f ? w * MIX.fog * f[i] : 0)
     }
     return out
   }

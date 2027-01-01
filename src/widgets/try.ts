@@ -150,7 +150,7 @@ export const cardTry: Readonly<Record<string, string>> = {
   // ── FRAMES, HEAL, TREE, TYPE ──
   'frames-rain': 'Drag across the glass to wipe a streak through the fog, which heals back slowly. Tap the pane, or press Enter, to knock drops loose and send them sliding. The arrow keys move the wiper.',
   'frames-city': 'Drag sideways to pan along the night skyline. Tap a tower to switch its windows, or pick a tower with the arrow keys and press Enter.',
-  'frames-snow': 'Drag across the scene to blow the snow: the flakes near your finger follow it. Tap the canopy, or press Enter, to make its lamps flicker out and come back. The arrow keys set the wind. Now and then the headlights of a car you never see swing across the snow.',
+  'frames-snow': 'Drag across the scene to blow the snow: the flakes near your finger follow it. Tap the canopy, or press Enter, to flicker its lamps. The arrow keys set the wind. Now and then the headlights of a hidden car sweep across the snow.',
   'frames-crossing': 'Tap the scene, or press Space, to call a train: the lamps and bell start, the barrier drops and the train passes. Drag sideways, or use the arrow keys, to move the light from noon toward dusk.',
   'heal-mirror': 'Press and drag across the lizard to scratch part of it away, and watch every cell rebuild the body from its neighbours. With the keyboard, Tab to the card and scratch with the arrow keys.',
   'tree-timelines': 'Tap near a branch to split a new timeline from it. Up to four splits grow at once before the oldest is pruned. Hover to light the path down to the trunk. The arrow keys pick a tip and Enter splits there.',
