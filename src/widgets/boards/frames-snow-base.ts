@@ -24,12 +24,15 @@ import { LIGHT, LIGHT_DATA } from './frames-snow-light'
 export const COLS = W, ROWS = H + Y0
 const N = W * H
 
-/** How much of each light goes into the picture: the lamps per level (out, dim, on), the rest fixed. */
-export const MIX = { lamps: [0, .35, 1] as readonly number[], shop: 1, sign: 1, sky: 2, head: .5, fog: .25 }
+/**
+ * How much of each light goes into the picture: the lamps per level (out, dim, on), the rest fixed. The shop and the
+ * sky never change, so the bake folds them into `still` with their own weights (scripts/snow/bake.py).
+ */
+export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: .25, fog: .25 }
 /** The tone: black floor and white point (light), the toe cut off the log curve, a gamma, the red's own floor. */
-const TONE = { black: .004, white: .45, toe: .4, gamma: 1.1, redBlack: .003 }
-/** The glow round bright light (over `hot`), the local contrast, the falling snow's gain on the fog light. */
-const GLOW = { r: 1.5, hot: .5, gain: .06, redHot: .2, redGain: .1 }, SHARP = { r: 1.5, gain: 1.6 }
+const TONE = { black: .004, white: .45, toe: .4, gamma: 1.1, redBlack: .005 }
+/** The glow round bright light (over `hot`), the sign's glow, the local contrast. */
+const GLOW = { r: 1.5, hot: .5, gain: .06, redR: 1.4, redHot: .6, redGain: .25 }, SHARP = { r: 1.5, gain: 1.6 }
 export const AIR = 4
 
 // ── decoding ──────────────────────────────────────────────────────────────────
@@ -53,20 +56,28 @@ function bytesOf(): Uint8Array {
   }
   return bytes
 }
-/** Decode layer k: its bytes back to light, a half-size fog layer drawn up to the grid. */
+/**
+ * Decode layer k: its rows of differences back to log steps, the steps back to light, a half-size layer drawn up to
+ * the grid.
+ */
 function decode(k: number) {
-  const l = LIGHT.layers[k], b = bytesOf(), o = offsets[k], lut = new Float32Array(256), s = Math.log1p(l.max / LIGHT.low) / 255
-  for (let q = 0; q < 256; q++) lut[q] = LIGHT.low * (Math.exp(q * s) - 1)
-  const out = new Float32Array(N)
-  if (l.w === W) for (let i = 0; i < N; i++) out[i] = lut[b[o + i]]
-  else {
+  const l = LIGHT.layers[k], b = bytesOf(), o = offsets[k], L = LIGHT.levels, lut = new Float32Array(L + 1), s = Math.log1p(l.max / LIGHT.low) / L
+  for (let q = 0; q <= L; q++) lut[q] = LIGHT.low * (Math.exp(q * s) - 1)
+  const src = new Float32Array(l.w * l.h)
+  for (let y = 0; y < l.h; y++) {
+    let q = 0
+    for (let x = 0; x < l.w; x++) { q = (q + b[o + y * l.w + x]) & 127; src[y * l.w + x] = lut[Math.min(L, q)] }
+  }
+  let out = src
+  if (l.w !== W) {
     // half size: bilinear, cell centres
+    out = new Float32Array(N)
     const fx = l.w / W, fy = l.h / H
     for (let y = 0; y < H; y++) {
       const sy = Math.min(l.h - 1, Math.max(0, (y + .5) * fy - .5)), y0 = Math.floor(sy), y1 = Math.min(l.h - 1, y0 + 1), v = sy - y0
       for (let x = 0; x < W; x++) {
         const sx = Math.min(l.w - 1, Math.max(0, (x + .5) * fx - .5)), x0 = Math.floor(sx), x1 = Math.min(l.w - 1, x0 + 1), u = sx - x0
-        out[y * W + x] = (lut[b[o + y0 * l.w + x0]] * (1 - u) + lut[b[o + y0 * l.w + x1]] * u) * (1 - v) + (lut[b[o + y1 * l.w + x0]] * (1 - u) + lut[b[o + y1 * l.w + x1]] * u) * v
+        out[y * W + x] = (src[y0 * l.w + x0] * (1 - u) + src[y0 * l.w + x1] * u) * (1 - v) + (src[y1 * l.w + x0] * (1 - u) + src[y1 * l.w + x1] * u) * v
       }
     }
   }
@@ -105,8 +116,7 @@ export function rawLight(lamp: number, heads: readonly number[]): Light {
     if (f) for (let i = 0; i < N; i++) { L[i] += w * MIX.fog * f[i]; A[i] += w * f[i] }
   }
   add('lamps', MIX.lamps[lamp], false)
-  add('shop', MIX.shop, false)
-  add('sky', MIX.sky, false)
+  add('still', MIX.still, false)
   for (let k = 0; k < KEYS; k++) add(`head${k}`, MIX.head * (heads[k] ?? 0), false)
   add('sign', MIX.sign, true)
   return { lum, red, air, redAir }
@@ -143,7 +153,7 @@ export function toneLight(l: Light): { lum: Float32Array; red: Float32Array } {
   blur(g, b, GLOW.r)
   for (let i = 0; i < N; i++) lum[i] += GLOW.gain * b[i]
   for (let i = 0; i < N; i++) g[i] = Math.max(0, red[i] - GLOW.redHot)
-  blur(g, b, GLOW.r)
+  blur(g, b, GLOW.redR)
   for (let i = 0; i < N; i++) red[i] += GLOW.redGain * b[i]
   const e = TONE.black * .5
   for (let i = 0; i < N; i++) g[i] = Math.log(lum[i] + e)

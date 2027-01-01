@@ -59,12 +59,19 @@ PUMPS = [-2.3, 2.3]
 SHOP = (-2.0, 13.0, 6.0, 12.0, 3.4)
 # the shop front, z = SHOP[2]: two windows and a door, off centre, dark wall between (x0, x1, y0, y1, brightness)
 WINS = [(-1.7, 2.1, 1.0, 2.05, 1.0), (6.6, 10.9, 1.0, 2.05, 1.0), (3.3, 4.4, .03, 2.2, .55)]
-SIGN = dict(x=A.get('signx', -11.6), z=-7.7, y0=3.2, w=.27, h=.62)   # a narrow totem; half sizes
-SIGN_BARS = [(.3, .4), (.56, .64)]   # dark bars across the board, as fractions of its height  # the panel's centre x, its bottom, half-sizes
+# a narrow totem on a thin mast, standing free to the left of the canopy against the dark: its centre x and z, the
+# board's bottom, half its width and height
+SIGN = dict(x=A.get('signx', -12.2), z=-7.7, y0=A.get('signy', 3.6), w=.27, h=.62)
+SIGN_BARS = [(.3, .4), (.56, .64)]   # dark bars across the board, as fractions of its height
+MAST = .07                           # the mast's half width
 CAR_AT = {'sweep': None, 'none': None, 'parked': (-0.4, 1.9), 'arrive': (-28.0, 6.0)}[CAR]
 
-ALB = dict(snow=.86, slush=.5, ceil=.75, fascia=.42, post=.5, pump=.17, pumphead=.45, island=.45, wall=.16, mast=.5,
-           signback=.08, car=.28, glass=.03, tyre=.03, needle=.022, snowobj=.85, trunk=.03, frame=.1)
+ALB = dict(snow=.86, slush=.5, ceil=.75, fascia=.42, post=.5, pump=.17, pumphead=.45, island=.45, wall=.16, mast=.6,
+           signback=.08, car=.28, glass=.03, tyre=.03, needle=A.get('needle', .05), snowobj=.85, trunk=.03, frame=.1)
+# the snow lying on a pine's boughs: soft and grey, so a tree reads in the middle greys and never as white strokes
+BOUGH_SNOW = A.get('boughsnow', .42)
+# how much of the sky's faint light the open snowfield takes: less than the trees, so the trees can be lifted alone
+SKY_GROUND = A.get('skyground', .35)
 boxes = []      # (lo, hi, mat, casts)
 caps = []       # (a, b, r, mat, casts)
 
@@ -101,7 +108,7 @@ box((sx0, 0, sz0), (sx1, sh, sz1), 'wall')
 box((sx0 - .1, sh, sz0 - .1), (sx1 + .1, sh + .38, sz1 + .1), 'snowobj', False)
 cap((sx0 - .1, sh + .2, sz0 - .12), (sx1 + .1, sh + .2, sz0 - .12), .24, 'snowobj')
 S = SIGN
-box((S['x'] - .11, 0, S['z'] - .11), (S['x'] + .11, S['y0'], S['z'] + .11), 'mast')
+box((S['x'] - MAST, 0, S['z'] - MAST), (S['x'] + MAST, S['y0'], S['z'] + MAST), 'mast')
 box((S['x'] - S['w'], S['y0'], S['z'] - .14), (S['x'] + S['w'], S['y0'] + 2 * S['h'], S['z'] + .14), 'sign')
 box((S['x'] - S['w'] - .06, S['y0'] + 2 * S['h'], S['z'] - .18), (S['x'] + S['w'] + .06, S['y0'] + 2 * S['h'] + .16, S['z'] + .18), 'snowobj', False)
 HEADS = []
@@ -118,17 +125,31 @@ if CAR_AT:
     for hz in (cz - .62, cz + .62):
         HEADS.append(np.array((cx + 2.32, .72, hz), F))
 
-# pines: (x, z, height); near ones tall, a wall of them behind, a few by the sign
-PINES = [(-12.6, -1.2, 13.0, .22), (-24.5, -3.0, 17.5), (-17.5, 1.5, 12.0), (-15.0, -1.0, 9.5), (20.0, 4.0, 13.0), (24.0, -3.0, 16.0)]
+# pines: (x, z, height[, spread]). On the left a young spruce in the lamps' reach, whole in the frame, and a taller one
+# behind it; on the right two by the shop; a wall of them behind
+PINES = [(-14.0, -2.5, 5.6, .3), (-12.0, 14.0, 11.0), (20.0, 4.0, 13.0), (24.0, -3.0, 16.0)]
+# a clearing in the woods behind the sign, as the camera sees it, so the sign stands against the dark sky
+CAM0 = (-16.0, -22.0)
+
+
+def behind_sign(x, z, r):
+    bear = np.degrees(np.arctan2(x - CAM0[0], z - CAM0[1]))
+    sign = np.degrees(np.arctan2(SIGN['x'] - CAM0[0], SIGN['z'] - CAM0[1]))
+    return abs(bear - sign) < 4.5 + np.degrees(np.arctan2(r, np.hypot(x - CAM0[0], z - CAM0[1])))
+
+
 r2 = np.random.default_rng(11)
 for i in range(70):
     x = -60 + 120 * r2.random()
     z = 14 + 34 * r2.random()
-    if abs(x - 2) < 9 and z < 18:
+    ph = 10 + 9 * r2.random()
+    if (abs(x - 2) < 9 and z < 18) or behind_sign(x, z, .3 * ph):
         continue
-    PINES.append((x, z, 10 + 9 * r2.random()))
+    PINES.append((x, z, ph))
 for x in np.arange(-52, 50, 5.5):
-    PINES.append((x + 2 * r2.random(), 60 + 8 * r2.random(), 14 + 6 * r2.random()))
+    px, pz, ph = x + 2 * r2.random(), 60 + 8 * r2.random(), 14 + 6 * r2.random()
+    if not behind_sign(px, pz, .3 * ph):
+        PINES.append((px, pz, ph))
 
 
 def pine_tiers(px, pz, ph, rf=.3):
@@ -314,7 +335,17 @@ def occluded(P, L, skip=None):
 
 # ── lights ──────────────────────────────────────────────────────────────────
 I_LAMP, L_WIN, L_SIGN, I_HEAD, SKY, L_FASC = 70.0, 1.3, 5.0, 2500.0, .02, 4.0
-SIGN_FACES = [(np.array((S['x'], S['y0'] + S['h'], S['z'] - .16), F), -1), (np.array((S['x'], S['y0'] + S['h'], S['z'] + .16), F), 1)]
+# the sign: how bright its face looks, how strongly it lights what is round it (a small board, a strong tube inside),
+# and how much its glow hangs in the air
+L_SIGN_E, L_SIGN_FOG = A.get('signe', 6.0), A.get('signfog', 2.4)
+# its faces: the front toward the road and us, the back (dimmer, so the trees behind take only a little red)
+SIGN_FACES = [(np.array((S['x'], S['y0'] + S['h'], S['z'] - .16), F), -1, 1.0), (np.array((S['x'], S['y0'] + S['h'], S['z'] + .16), F), 1, .35)]
+# the sky's faint light on the pines and the sign's mast, lifted on its own so the trees read in the middle greys
+SKY_TREES = A.get('skytrees', 7.0)
+# the lamps' light on the trees, held back: hard white belongs to the canopy, the lamps and the pool
+LAMP_TREES = A.get('lamptrees', .4)
+# the headlights' light close to the car, held back so the near snow doesn't burn out (m^2 added to the falloff)
+HEAD_NEAR = A.get('headnear', 16.0)
 
 HEAD_DIR = nrm(np.array([[1, -.1, 0]], F))[0]
 HC = (.9962, .999)
@@ -393,7 +424,7 @@ def head_E(P, N):
         l = v / np.sqrt(d2)[:, None]
         c = (-l) @ HEAD_DIR
         spot = np.clip((c - HC[0]) / (HC[1] - HC[0]), 0, 1) ** 1.5
-        e = I_HEAD * spot * np.clip(dot(N, l), 0, 1) / d2
+        e = I_HEAD * spot * np.clip(dot(N, l), 0, 1) / (d2 + HEAD_NEAR)
         live = e > 1e-6
         if live.any():
             occ = np.zeros(len(P), bool)
@@ -418,14 +449,16 @@ def light_E(name, P, N, samples=2):
         return E
     if name == 'sign':
         E = 0
-        for c, s in SIGN_FACES:
-            E = E + rect_E(P, N, c, S['w'], S['h'], EX, EY, np.array((0, 0, s), F), L_SIGN, samples, skip='sign')
-        return E
+        for c, s, k in SIGN_FACES:
+            E = E + rect_E(P, N, c, S['w'], S['h'], EX, EY, np.array((0, 0, s), F), L_SIGN_E * k, samples, skip='sign')
+        # its lit underside: the mast and the snow at its foot
+        c = np.array((S['x'], S['y0'] - .01, S['z']), F)
+        return E + rect_E(P, N, c, S['w'], .14, EX, EZ, np.array((0, -1, 0), F), L_SIGN_E * .5, samples, skip='sign')
     if name == 'head':
         return head_E(P, N)
     if name == 'sky':
         up = P + np.array((0, 60, 0), F)
-        return SKY * (.5 + .5 * N[:, 1]) * ~occluded(P, up)
+        return SKY * (.5 + .5 * N[:, 1]) * ~occluded(P, up) * np.where(P[:, 1] < .6, SKY_GROUND, 1)
     raise ValueError(name)
 
 
@@ -445,8 +478,9 @@ def albedo(mat, P, aux):
     if p.any():
         x, y, z = P[p].T
         nz = vnoise(x * 1.3, y * 2.6, z * 1.3, 9)
-        snow = (aux[p] > .22) & (nz > .66 - .5 * aux[p])
-        a[p] = np.where(snow, .78, ALB['needle'])
+        # snow lies thicker toward a bough's tip; its edge is soft, so a bough reads round, not as a white line
+        snow = np.clip((nz - (.66 - .5 * aux[p])) / .14 + .5, 0, 1) * np.clip((aux[p] - .12) / .2, 0, 1)
+        a[p] = ALB['needle'] + (BOUGH_SNOW - ALB['needle']) * snow
     return a
 
 
@@ -551,8 +585,13 @@ Ph = Ph + Nh * 3e-3
 trans = np.exp(-SIGMA * t[hit])
 BOUNCE = bounce_dirs(Nh, A.get('bounce', 6))
 layers = {}
+TREES = np.isin(mat[hit], ['pine', 'needle', 'trunk', 'mast'])
 for name in LIGHTS:
     E = light_E(name, Ph, Nh, 1 if SS > 2 else 2)
+    if name == 'sky':
+        E = E * np.where(TREES, SKY_TREES, 1)
+    if name == 'lamps':
+        E = E * np.where(TREES, LAMP_TREES, 1)
     # one bounce off the snow: what the lit ground below sends back up
     Eb = np.zeros(len(Ph), F)
     for bd in BOUNCE:
@@ -617,14 +656,14 @@ for s in range(STEPS):
         elif name == 'sign':
             v = np.array((S['x'], S['y0'] + S['h'], S['z']), F) - X
             d2 = dot(v, v)
-            acc = L_SIGN * 4 * S['w'] * S['h'] * (.35 + .65 * np.abs(v[:, 2]) / np.sqrt(d2)) / (d2 + .4)
+            acc = L_SIGN_FOG * (.35 + .65 * np.abs(v[:, 2]) / np.sqrt(d2)) / (d2 + .4)
         elif name == 'head':
             acc = 0
             for hp in HEADS:
                 v = X - hp
                 d2 = dot(v, v)
                 c = (v @ HEAD_DIR) / np.sqrt(d2)
-                acc = acc + I_HEAD * np.clip((c - HC[0]) / (HC[1] - HC[0]), 0, 1) ** 1.5 / (d2 + .2) * (1 + 5 * np.exp(-np.maximum(X[:, 1], 0) / 1.1))
+                acc = acc + I_HEAD * np.clip((c - HC[0]) / (HC[1] - HC[0]), 0, 1) ** 1.5 / (d2 + HEAD_NEAR) * (1 + 3 * np.exp(-np.maximum(X[:, 1], 0) / 1.1))
         else:
             continue
         fog[name] += wgt * acc

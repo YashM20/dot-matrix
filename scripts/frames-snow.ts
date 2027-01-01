@@ -116,7 +116,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   // the largest difference, relative to the light's peak (float sums in another order round a little differently)
   const diff = (a: Float32Array, b: Float32Array) => { let m = 0, top = 1; for (let i = 0; i < N; i++) { m = Math.max(m, Math.abs(a[i] - b[i])); top = Math.max(top, Math.abs(a[i])) } return m / top }
   const lampsOnly = sum([['lamps', 1]])
-  const white = (lamp: number, heads: number[]) => [['lamps', MIX.lamps[lamp]], ['shop', MIX.shop], ['sky', MIX.sky], ...heads.map((w, j): [string, number] => [`head${j}`, MIX.head * w])] as [string, number][]
+  const white = (lamp: number, heads: number[]) => [['lamps', MIX.lamps[lamp]], ['still', MIX.still], ...heads.map((w, j): [string, number] => [`head${j}`, MIX.head * w])] as [string, number][]
   const on0 = base.rawLight(scene.ON, none), out0 = base.rawLight(scene.OUT, none)
   const sums = [
     ['lamps on', diff(on0.lum, sum(white(scene.ON, none)))], ['lamps out', diff(out0.lum, sum(white(scene.OUT, none)))],
