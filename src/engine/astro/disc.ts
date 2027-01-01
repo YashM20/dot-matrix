@@ -81,18 +81,29 @@ export function buildDisc(rows = Infinity, name: DiscLevelName = 'cpu'): boolean
 }
 export const discReady = () => table.length > 0 && rowsBuilt >= level.rows
 
-/** Channel c of the gas at radius r, azimuth a (radians), bilinear, periodic in a; builds the table if it isn't. */
-export function discU(r: number, a: number, c: number): number {
+/** The table's row coordinate for radius r (what `discU` works out first; the CPU card keeps it per cell). */
+export function discRow(r: number): number {
   if (!discReady()) buildDisc(Infinity, level === DISC_LEVELS.full ? 'full' : 'cpu')
+  return (dlog(Math.max(2, Math.min(18, r))) - LR0) / (LR1 - LR0) * (level.rows - 1)
+}
+/** All four channels at row coordinate `fi` (`discRow`), azimuth a, into `out`: each the value `discU` gives. */
+export function discAll(fi: number, a: number, out: Float64Array, o = 0): void {
   const R = level.rows, C = level.cols
-  const lr = dlog(Math.max(2, Math.min(18, r)))
-  const fi = (lr - LR0) / (LR1 - LR0) * (R - 1), i = Math.min(R - 2, Math.max(0, Math.floor(fi))), ai = fi - i
+  const i = Math.min(R - 2, Math.max(0, Math.floor(fi))), ai = fi - i
   let fj = a / (2 * Math.PI) * C
   fj -= Math.floor(fj / C) * C
-  const j = Math.floor(fj), j0 = j >= C ? 0 : j, j1 = j0 + 1 >= C ? 0 : j0 + 1, aj = fj - j
-  const ch = c < .5 ? 0 : c < 1.5 ? 1 : c < 2.5 ? 2 : 3, p = i * C, q = p + C
-  const v00 = table[(p + j0) * 4 + ch], v01 = table[(p + j1) * 4 + ch], v10 = table[(q + j0) * 4 + ch], v11 = table[(q + j1) * 4 + ch]
-  return (v00 + (v01 - v00) * aj) * (1 - ai) + (v10 + (v11 - v10) * aj) * ai
+  const j = Math.floor(fj), j0 = j >= C ? 0 : j, j1 = j0 + 1 >= C ? 0 : j0 + 1, aj = fj - j, bi = 1 - ai
+  const k00 = (i * C + j0) * 4, k01 = (i * C + j1) * 4, k10 = ((i + 1) * C + j0) * 4, k11 = ((i + 1) * C + j1) * 4
+  for (let ch = 0; ch < 4; ch++) {
+    const v00 = table[k00 + ch], v01 = table[k01 + ch], v10 = table[k10 + ch], v11 = table[k11 + ch]
+    out[o + ch] = (v00 + (v01 - v00) * aj) * bi + (v10 + (v11 - v10) * aj) * ai
+  }
+}
+const one = new Float64Array(4)
+/** Channel c of the gas at radius r, azimuth a (radians), bilinear, periodic in a; builds the table if it isn't. */
+export function discU(r: number, a: number, c: number): number {
+  discAll(discRow(r), a, one)
+  return one[c < .5 ? 0 : c < 1.5 ? 1 : c < 2.5 ? 2 : 3]
 }
 
 const F = DISC_LEVELS.full, g = (x: number) => x.toFixed(17)

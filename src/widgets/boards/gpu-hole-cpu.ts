@@ -9,7 +9,7 @@
  * texture, so a frame reads the texture and the sky and does the fold.
  */
 import { bendU, lensU } from '../../engine/astro/blackhole'
-import { discU } from '../../engine/astro/disc'
+import { discAll, discRow } from '../../engine/astro/disc'
 import { irMath } from '../../engine/ir/runtime'
 import { centres } from '../../engine/sampler/cells'
 import type { Field, FieldCells } from '../../engine/types'
@@ -19,10 +19,10 @@ import { ROWS, SUB_ROWS } from './gpu-window'
 const { sin, cos, exp, sqrt, atan, floor, abs, min, max, clamp, mix, smoothstep: ss, hash, pow, length, fract } = irMath
 const PI = Math.PI, COLS = 144
 /** Per crossing: hit, r, azimuth less the turn, Kepler rate, shear, env, glow, dust prefix, .3·rad, bo, the clump's
- * g², the red's radial window, the red's g², the clump's ink and red radial windows. */
-const X = 15
+ * g², the red's radial window, the red's g², the clump's ink and red radial windows, the gas table's row at r. */
+const X = 16
 /** Per cell, after the four crossings: sky (0/1), sx, sz, lat, star mask, the ink's ring, the red ring's prefix, the
- * shimmer's radius and angle, b. */
+ * shimmer's table row and angle, b. */
 const SKY = 4 * X, GEO = SKY + 10
 
 /** What a frame's dots share. */
@@ -62,7 +62,7 @@ function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: 
     g[q + 1] = r; g[q + 2] = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca); g[q + 3] = om; g[q + 4] = (.02 + .9 * om) * SHEAR
     g[q + 5] = env; g[q + 6] = .35 * max(env - .6, 0); g[q + 7] = (1 - fa) * (.8 + .2 * md) * ss(3.8, 5.5, r) * ss(16, 10, r)
     g[q + 8] = .3 * rad; g[q + 9] = ss(.7, 1.25, gg); g[q + 10] = c2 * c2
-    g[q + 11] = ss(2.2, 2.6, r) * ss(3.2, 2.95, r); g[q + 12] = c45 * c45; g[q + 13] = ss(3, 3.4, r); g[q + 14] = ss(3.4, 3, r)
+    g[q + 11] = ss(2.2, 2.6, r) * ss(3.2, 2.95, r); g[q + 12] = c45 * c45; g[q + 13] = ss(3, 3.4, r); g[q + 14] = ss(3.4, 3, r); g[q + 15] = discRow(r)
   }
   const s = o + SKY, dfl = bendU(ms > .5 ? b : 0)
   g[s] = +(dfl > 0)
@@ -71,7 +71,7 @@ function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: 
     g[s + 1] = sx; g[s + 2] = sy0 * cos(I) + sz0 * sin(I); g[s + 3] = (sy0 * sin(I) - sz0 * cos(I)) * 14; g[s + 4] = ss(.3, .6, db)
   }
   const ring = (+(db > -.015)) * exp(0 - pow(max(db, 0) / (.1 - .045 * hi), 1.15))
-  g[s + 5] = ring; g[s + 6] = ring * (.3 + 1.4 * ss(2.6, -2.5, x)); g[s + 7] = 4 + 2 * ca; g[s + 8] = atan(sa, ca) * 3; g[s + 9] = b
+  g[s + 5] = ring; g[s + 6] = ring * (.3 + 1.4 * ss(2.6, -2.5, x)); g[s + 7] = discRow(4 + 2 * ca); g[s + 8] = atan(sa, ca) * 3; g[s + 9] = b
 }
 
 /** The clump's light at a crossing (its weight `hot` written out by the caller), as the programs' `clump`. */
@@ -81,6 +81,7 @@ function clumpOf(F: Frame, r: number, ph: number, om: number): number {
   return exp(0 - a * a) * exp(0 - e * e)
 }
 
+const tex = new Float64Array(16)
 /** A cell's ink and red for a frame, from its tilt-only part. */
 function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, number]): [number, number] {
   const s = o + SKY, { f1, f2, w1, D } = F
@@ -94,7 +95,8 @@ function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, n
       L = exp(0 - (dx * dx + dy * dy) / .004) * (.3 + .9 * hash(cx + 3, cy + 9)) * g[s + 4]
     }
   }
-  const ringR = g[s + 6] * (.75 + .45 * discU(g[s + 7], g[s + 8] + F.t * .1, 0)) * 3.3
+  discAll(g[s + 7], g[s + 8] + F.t * .1, tex, 0)
+  const ringR = g[s + 6] * (.75 + .45 * tex[0]) * 3.3
   const lk = g[s + 9] < RED_B + 2 * (+(F.g1 >= 0))
   let R = 0
   for (let j = 0; j < 4; j++) {
@@ -102,8 +104,10 @@ function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, n
     if (!(g[q] > 0)) { R = R + K.lw * ringR; continue }
     const r = g[q + 1], ph = g[q + 2] + D.turn, om = g[q + 3], sh = g[q + 4]
     const a1 = ph - sh * (f1 - .5), a2 = ph - sh * (f2 - .5) + 2.4
-    const T = mix(discU(r, a2 + K.of, 0), discU(r, a1 + K.of, 0), w1), C = mix(discU(r, a2 + K.of, 1), discU(r, a1 + K.of, 1), w1)
-    const S = mix(discU(r, a2 + K.of, 3), discU(r, a1 + K.of, 3), w1), Dd = mix(discU(r, a2 + .7, 2), discU(r, a1 + .7, 2), w1)
+    // the four texture reads of the programs' eight (each gives every channel at once)
+    const fi = g[q + 15]
+    discAll(fi, a2 + K.of, tex, 0); discAll(fi, a1 + K.of, tex, 4); discAll(fi, a2 + .7, tex, 8); discAll(fi, a1 + .7, tex, 12)
+    const T = mix(tex[0], tex[4], w1), C = mix(tex[1], tex[5], w1), S = mix(tex[3], tex[7], w1), Dd = mix(tex[10], tex[14], w1)
     const c = ss(.32, .78, C), du = g[q + 7] * ss(.56, .72, Dd)
     const tau = min(2.6, (g[q + 8] * (.35 + c) + 2.6 * du) * K.tw), pass = exp(0 - tau)
     const cl = F.g1 >= 0 ? clumpOf(F, r, ph, om) : 0
@@ -146,7 +150,7 @@ export const geoCount = () => built
  * point off the lattice is worked out whole.
  */
 export function holeFields(t: number, D: Record<string, number>): { ink: Field; edge: Field } {
-  const F = frameOf(t, D), hi = D.hi, pair: [number, number] = [0, 0], key = `${D.incl} ${hi}`
+  const F = frameOf(t, D), hi = D.hi, pair: [number, number] = [0, 0], key = `${D.incl} ${hi} ${discRow(18)}`
   if (key !== geoKey) { geoKey = key; geoAt.fill(NaN) }
   /** The cell's offset into `geo`, its tilt-only part worked out if it wasn't; -1 off the lattice. */
   const at = (u: number, v: number) => {

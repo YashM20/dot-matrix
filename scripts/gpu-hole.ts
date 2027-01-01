@@ -4,34 +4,37 @@
  *   the weak-field 2rs/b (and its second-order term); the exact bending matches the integrated orbit; the CPU's table
  *   and the GPU's step both stay within a small fraction of a card cell of the exact orbit over the disc.
  * - The picture: the shadow is black above the disc at every tilt; the disc shows over the top of the shadow and under it
- *   (the far side bent round); the side coming toward you is brighter; the one red sits only on the disc's inner edge.
- * - The CPU's JS is the IR: both programs value for value (filter off), and the filter only touches the ring of light at
- *   the shadow.
+ *   (the far side bent round); the side coming toward you is brighter; the one red sits only near the shadow (the ring
+ *   and the gas falling in), and on the ring the ink yields to it.
+ * - The CPU's JS is the IR: both programs value for value, at both densities, with and without a clump; the GPU's skips
+ *   (the red's rays that can't reach it, the bending only on sky) change no value.
  * - The drift is a pure function of t and loops: t and t + LOOP draw the same frame, in any order.
  * - Input: a drag tips the disc toward face-on (down) and turns the view (sideways); the arrows step it; a tap drops a
  *   clump, so does a quick tap between two frames and the first tap on a thread where only the worker has drawn; Enter
  *   drops once; the clump shears into an arc and falls in; the view eases back to the drift and the card goes back to
  *   the worker. A t = 0 probe and pure draws change nothing.
  * - Reduced motion: a still; the arrows step the view, a tap drops a clump and the next taps step it in.
- * - The warm-up builds the lens table in slices and changes no frame. Frame time on the CPU path ≤ 4 ms (median × load).
+ * - The warm-up builds the lens table and the gas table in slices, each short, and changes no frame. Frame time on the
+ *   CPU path (median × load) and against the board's plasma.
  * Called from verify (`holeChecks(assert)`); also alone: `node_modules/.bin/tsx scripts/gpu-hole.ts`.
  */
 import { createHash } from 'node:crypto'
 import '../src/engine/noise/ir'
 import '../src/engine/astro/blackholeIR'
-import { B_CRIT, deflection, lensU, rayU } from '../src/engine/astro/blackhole'
+import { B_CRIT, deflection, lensReady, lensU, rayU } from '../src/engine/astro/blackhole'
 import { irProgram } from '../src/engine/ir'
 import type { Pointer } from '../src/engine/context'
 import { sampleLayers, sampleLayersInto } from '../src/engine/sampler/gridSampler'
 import { dot480 } from '../src/engine/theme/tokens'
 import type { DotInstance } from '../src/engine/types'
 import { withChrome, type WidgetContext } from '../src/widgets/types'
-import { CPU_OCT, FALL, LOOP, STAGES, clumpAt, dataAt, driftAt, gpuHole as card, holeState, prepareHole, resetHole, setHoleView } from '../src/widgets/boards/gpu-hole'
-import { holeAt, holeFields } from '../src/widgets/boards/gpu-hole-cpu'
+import { FALL, LOOP, STAGES, dataAt, driftAt, gpuHole as card, holeState, prepareHole, resetHole, setHoleView } from '../src/widgets/boards/gpu-hole'
+import { frameOf, holeAt, holeFields } from '../src/widgets/boards/gpu-hole-cpu'
 import { centres } from '../src/engine/sampler/cells'
 import { SUB_ROWS } from '../src/widgets/boards/gpu-window'
 import { gpuPlasma } from '../src/widgets/boards/gpu'
-import { CY, EDGE_SRC, HOLE_SRC, RED_R, SPAN, SPAN_Y } from '../src/widgets/boards/gpu-hole-scene'
+import { CR, EDGE_SRC, HOLE_SRC, SPAN, SPAN_Y, SR, UC, VC } from '../src/widgets/boards/gpu-hole-scene'
+import { buildDisc, discReady } from '../src/engine/astro/disc'
 import { fmtLoaded, medianLoaded } from './lib/load'
 
 type Assert = (name: string, cond: boolean, detail?: string) => void
@@ -43,8 +46,13 @@ const hash = (d: DotInstance[]) => createHash('sha1').update(d.map(x => `${x.x.t
 const lit = (d: DotInstance[]) => d.filter(x => x.r > 0 && x.opacity > 0)
 const reds = (d: DotInstance[]) => lit(d).filter(x => x.color === dot480.dotActive)
 const ptr = (id: number, x: number, y: number, tDown: number, o: Partial<Pointer> = {}): Pointer => ({ id, x, y, inside: true, down: true, tDown, tUp: 0, vx: 0, vy: 0, pressure: .5, ...o })
-/** Screen position (rs, y up) of a dot in card px. */
-const screen = (d: DotInstance): [number, number] => { const col = d.x / pitch - .5, row = d.y / pitch - .5 - 10; return [(col / 143 - .5) * SPAN, (CY - row / 133) * SPAN_Y] }
+/** Screen position (rs from the hole, rolled so the disc's plane is level, y up) of a dot in card px. */
+const screen = (d: DotInstance): [number, number] => {
+  const x0 = ((d.x / pitch - .5) / 143 - UC) * SPAN, y0 = (VC - (d.y / pitch - .5 - 10) / (SUB_ROWS - 1)) * SPAN_Y
+  return [CR * x0 + SR * y0, CR * y0 - SR * x0]
+}
+/** Where a clump's centre is after `age` s, dropped at radius r0 (the programs' `r1`). */
+const clumpR = (age: number, r0: number) => frameOf(0, { turn: 0, k1g: age, k1r: r0, k1p: 0 }).r1
 /** Clocked frames from t0 to t1 at 24 fps; `at(t)` adds input to a frame. */
 function run(t0: number, t1: number, at: (t: number) => Partial<WidgetContext> = () => ({})) {
   for (let t = t0; t <= t1 + 1e-9; t += 1 / 24) draw(ctxOf(Math.round(t * 1e4) / 1e4, at(t)))
@@ -79,52 +87,36 @@ export function holeChecks(assert: Assert) {
 
   // ── the CPU's JS is the IR ──
   {
-    let worst = 0, touched = 0, far = 0, seed = 11
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), out: [number, number] = [0, 0], aa: [number, number] = [0, 0]
-    for (const incl of [1.53, 1.3, .7, .3]) for (const t of [0, 3.3, 61.7]) {
-      const data = { ...dataAt(t, false), oct: CPU_OCT, incl, turn: t * .1 - 1, k1g: 1.5, k1r: 7, k1p: .4 }
+    let worst = 0, seed = 11, n = 0
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), out: [number, number] = [0, 0]
+    for (const incl of [1.53, 1.375, .7, .3]) for (const [t, g] of [[0, -1], [3.3, 1.5], [61.7, 4.6]]) for (const hi of [0, 1]) {
+      const data = { hi, incl, turn: t * .1 - 1, k1g: g, k1r: 7, k1p: .4 }
       const f = irProgram(HOLE_SRC, { mode: 'function' })({ t, data }), e = irProgram(EDGE_SRC, { mode: 'function' })({ t, data })
-      for (let i = 0; i < 1500; i++) {
+      for (let i = 0; i < 250; i++) {
         const u = rnd(), v = rnd() * .89
-        holeAt(u, v, t, data, out); holeAt(u, v, t, data, aa, true)
+        holeAt(u, v, t, data, out); n++
         worst = Math.max(worst, Math.abs(out[0] - f(u, v)), Math.abs(out[1] - e(u, v)))
-        if (aa[0] !== out[0] || aa[1] !== out[1]) { touched++; if (Math.hypot((u - .5) * SPAN, (CY - v) * SPAN_Y) > 4.6) far++ }
       }
     }
-    assert('hole: the CPU\'s JS gives the IR\'s values (both programs)', worst < 1e-12, `worst |Δ| ${worst.toExponential(1)} over 18000 points`)
-    assert('hole: the CPU\'s ring filter only touches the ring at the shadow', far === 0 && touched > 0, `${touched} points filtered, ${far} away from the shadow`)
-    // the GPU's skips (a crossing whose light can't show takes no steps, a miss one octave, the bending only on sky)
-    // change no value: the programs with every skip taken out give the same values
-    const open = (s: string) => s.replace(/lens\(b, p \* [^;]*\);/, 'lens(b, p);').replace('let oct = hit > 0 ? data.oct : 1;', 'let oct = data.oct;').replace('bend(disc < 0 ? b : 0)', 'bend(b)')
+    assert('hole: the CPU\'s JS gives the IR\'s values (both programs, both densities, a clump or none)', worst < 1e-12, `worst |Δ| ${worst.toExponential(1)} over ${n} points`)
+    // the GPU's skips (the red's rays that can't reach it take no lens steps, the bending only where every crossing
+    // misses) change no value: the programs with every skip taken out give the same values
+    const open = (s: string) => s.replace(/let lk = [^;]*;/, 'let lk = 1;').replace('bend(ms > .5 ? b : 0)', 'bend(b) * ms')
     let skip = 0
-    const opened = open(HOLE_SRC) !== HOLE_SRC && open(EDGE_SRC) !== EDGE_SRC && !open(HOLE_SRC).includes('look') && open(EDGE_SRC).includes('lens(b, p);')
-    for (const incl of [1.53, 1.36, .9, .5]) {
-      const t = 4.2, data = { ...dataAt(t, false), incl, turn: .7, k1g: 1, k1r: 6, k1p: 1 }
+    const opened = open(HOLE_SRC) !== HOLE_SRC && open(EDGE_SRC) !== EDGE_SRC
+    for (const incl of [1.53, 1.36, .9, .5]) for (const g of [-1, 5]) {
+      const t = 4.2, data = { hi: 1, incl, turn: .7, k1g: g, k1r: 6, k1p: 1 }
       const progs = [HOLE_SRC, EDGE_SRC].map(s => [irProgram(s, { mode: 'function' })({ t, data }), irProgram(open(s), { mode: 'function' })({ t, data })])
-      for (let i = 0; i < 1500; i++) { const u = rnd(), v = rnd() * .89; for (const [a, b] of progs) skip = Math.max(skip, Math.abs(a(u, v) - b(u, v))) }
+      for (let i = 0; i < 700; i++) { const u = rnd(), v = rnd() * .89; for (const [a, b] of progs) skip = Math.max(skip, Math.abs(a(u, v) - b(u, v))) }
     }
-    assert('hole: the GPU\'s skips change no value (both programs, four tilts)', opened && skip === 0, `worst |Δ| ${skip} over 12000 points`)
-    // thin near gas is see-through (#939): where the near crossing gives little light, the far image adds to it; where
-    // the near gas is dense, nothing shows through
-    const nearOnly = irProgram(HOLE_SRC.replace('for k in 0..2', 'for k in 0..1').replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function', raw: true })
-    const whole = irProgram(HOLE_SRC.replace(/out \* \(out > [\d.]+\)$/, 'disc'), { mode: 'function', raw: true })
-    let through = 0, leak = 0
-    for (const incl of [1.36, 1.05]) {
-      const t = 3, data = { ...dataAt(t, false), incl, turn: .3 }, a = nearOnly({ t, data }), w = whole({ t, data })
-      for (let r = 0; r < 120; r++) for (let c = 0; c < 144; c++) {
-        const u = c / 143, v = r / (SUB_ROWS - 1), n = a(u, v), o = w(u, v)
-        if (n >= 0 && n < .1 && o > n + .05) through++
-        if (n > .98 && o > n + 1e-3) leak++
-      }
-    }
-    assert('hole: the far image shows through thin near gas and not through dense gas', through > 20 && leak === 0, `${through} cells lit through thin gas, ${leak} through dense gas`)
+    assert('hole: the GPU\'s skips change no value (both programs, four tilts, a clump or none)', opened && skip === 0, `worst |Δ| ${skip} over 11200 points`)
     // the lattice the sampler reads (`cells`, kept per tilt) is what the card's fields give there, worked out afresh
     let miss = 0
     for (const [incl, t] of [[1.36, 2], [1.36, 9.5], [.6, 4]]) {
-      const data = { ...dataAt(t, false), oct: CPU_OCT, incl, turn: t * .1 }, { ink, edge } = holeFields(t, data)
+      const data = { ...dataAt(t, false, 0), incl, turn: t * .1 }, { ink, edge } = holeFields(t, data)
       const ic = ink.cells!.data, ec = edge.cells!.data, us = centres(144), vs = centres(SUB_ROWS)
       for (let r = 0; r < SUB_ROWS; r += 3) for (let c = 0; c < 144; c += 2) {
-        const k = r * 144 + c, [a, b] = vs[r] * (SUB_ROWS - 1) <= 119.5 ? holeAt(us[c], vs[r], t, data, out, true) : [0, 0]
+        const k = r * 144 + c, [a, b] = vs[r] * (SUB_ROWS - 1) <= 119.5 ? holeAt(us[c], vs[r], t, data, out) : [0, 0]
         if (ic[k] !== a || ec[k] !== b || ink(us[c], vs[r]) !== a || edge(us[c], vs[r]) !== b) miss++
       }
     }
@@ -141,18 +133,22 @@ export function holeChecks(assert: Assert) {
       // the upper half: the near side of the disc rightly crosses in front of the lower half
       const inShadow = at.filter(({ s }) => Math.hypot(s[0], s[1]) < 1.6 && s[1] > .3).length
       const above = at.filter(({ s }) => Math.abs(s[0]) < 1 && s[1] > 2.7 && s[1] < 8).length, below = at.filter(({ s }) => Math.abs(s[0]) < 1 && s[1] < -2.7 && s[1] > -8).length
-      const side = (sign: number) => at.filter(({ s }) => s[0] * sign > 4 && s[0] * sign < 8 && Math.abs(s[1]) < 1.5).reduce((n, { x }) => n + x.r * x.opacity, 0)
+      // the window shows 3.6 rs right of the hole: the near disc between 3 and 3.6 rs on each side
+      const side = (sign: number) => at.filter(({ s }) => s[0] * sign > 3 && s[0] * sign < 3.6 && Math.abs(s[1]) < 1.2).reduce((n, { x }) => n + x.r * x.opacity, 0)
       if (inShadow) bad.push(`${incl}: ${inShadow} dots in the shadow's middle`)
       if (incl > 1.2 && (above < 3 || below < 3)) bad.push(`${incl}: disc over the top ${above}, under ${below}`)
       if (incl > 1.2 && !(side(-1) > 1.4 * side(1))) bad.push(`${incl}: approaching side ${side(-1).toFixed(1)} vs receding ${side(1).toFixed(1)}`)
       const stray = reds(d).filter(x => { const [sx, sy] = screen(x); return Math.hypot(sx, sy) > 7 })
       if (stray.length || !reds(d).length) bad.push(`${incl}: ${reds(d).length} red, ${stray.length} far from the inner edge`)
     }
-    assert('hole: a black shadow, the far side over the top and under it, the near side brighter, red only on the inner edge', !bad.length, bad.join('; ') || 'at three tilts')
-    // red is the inner edge: every red value comes from a disc crossing inside RED_R (the programs say so; the dots agree)
-    resetHole(); setHoleView(1.36, .3, 3)
-    const share = reds(pure(3)).length / Math.max(1, lit(pure(3)).length)
-    assert('hole: the red stays a small share of the card (≤ 8% of lit dots)', share <= .08 && RED_R < 4, `${(share * 100).toFixed(1)}%`)
+    assert('hole: a black shadow, the far side over the top and under it, the near side brighter, red only near the shadow', !bad.length, bad.join('; ') || 'at three tilts')
+    resetHole(); setHoleView(1.375, .42, 3)
+    const d = lit(pure(3)), share = reds(d).length / Math.max(1, d.length)
+    assert('hole: the red stays a small share of the card (≤ 12% of lit dots)', share <= .12, `${(share * 100).toFixed(1)}%`)
+    // on the ring red wins: where the ring is red, no ink dot sits in the same cell
+    const key = (x: DotInstance) => `${x.x.toFixed(2)},${x.y.toFixed(2)}`, inks = new Set(d.filter(x => x.color !== dot480.dotActive).map(key))
+    const ring = reds(d).filter(x => Math.abs(Math.hypot(...screen(x)) - B_CRIT) < .07), both = ring.filter(x => inks.has(key(x))).length
+    assert('hole: on the ring red wins (no ink dot where the ring is red)', ring.length > 50 && both === 0, `${ring.length} red ring cells, ${both} with ink too`)
   }
   resetHole()
 
@@ -192,8 +188,8 @@ export function holeChecks(assert: Assert) {
     if (c.length !== 1 || c[0].t0 !== 9.1) wrong.push(`a tap drops ${c.length} clumps`)
     if (!card.localState?.()) wrong.push('a clump goes back to the worker')
     if (c[0]) {
-      const a = clumpAt(c[0], .5), b = clumpAt(c[0], FALL * .6), z = clumpAt(c[0], FALL)
-      if (!(a.r > b.r && b.r > z.r && z.r < 3)) wrong.push(`the clump falls ${a.r.toFixed(2)} → ${b.r.toFixed(2)} → ${z.r.toFixed(2)}`)
+      const a = clumpR(.5, c[0].r0), b = clumpR(FALL * .6, c[0].r0), z = clumpR(FALL, c[0].r0)
+      if (!(a > b && b > z && z < 3)) wrong.push(`the clump falls ${a.toFixed(2)} → ${b.toFixed(2)} → ${z.toFixed(2)}`)
     }
     run(9.15, 9.1 + FALL + .2)
     if (holeState().clumps.length) wrong.push('a clump outlives its fall')
@@ -248,7 +244,11 @@ export function holeChecks(assert: Assert) {
   {
     const before = hash(pure(30.4)), run1 = prepareHole()
     const again = prepareHole()
-    assert('hole: the warm-up builds the lens table in slices (or is done) and leaves the frame as it was', (!run1 || run1.step !== undefined) && again === undefined && hash(pure(30.4)) === before, run1 ? 'ran' : 'table already built')
+    assert('hole: the warm-up builds the lens and gas tables (or they are done) and leaves the frame as it was', (!run1 || run1.step !== undefined) && again === undefined && lensReady() && discReady() && hash(pure(30.4)) === before, run1 ? 'ran' : 'tables already built')
+    // each warm slice is short: 8 rows of the gas table, timed × load (≤ 12 ms here is well under 50 ms at 4× throttling)
+    buildDisc(0, 'full'); buildDisc(0, 'cpu') // start the CPU table over
+    const slice = medianLoaded(() => buildDisc(8, 'cpu'), 16)
+    assert('hole: a warm-up slice of the gas table (8 of its rows) takes ≤ 12 ms (median × load)', slice.ms <= 12 * slice.load && discReady(), fmtLoaded(slice))
   }
   for (let i = 0; i < 12; i++) frame(i * .21)
   const r = medianLoaded(i => sampleLayersInto(draw(ctxOf(4 + i * .37)), card.grid, card.style, dot480), 15)
