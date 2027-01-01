@@ -51,13 +51,13 @@ function geoOf(u: number, v: number, I: number, hi: number, g: Float64Array, o: 
     const { fa, up, lw, md } = KS[j], q = o + j * X
     const w = fa > 0 ? wf : up > 0 ? wu : md > 0 ? wm : wl, p = fa > 0 ? pm + PI : up > 0 ? pu : md > 0 ? pm : pl
     const hit = abs(w - .2733) < .2145
-    g[q] = +hit
-    if (!hit) continue
-    ms = 0
+    if (hit) ms = 0
+    g[q] = +hit * (+(hi + md + fa > .5))
+    if (!(g[q] > 0)) continue
     const ci = cos(I + up * UP - lw * LOW), si = sin(I + up * UP - lw * LOW), r = 1 / max(w, .0001)
     const om = sqrt(.5 * w * w * w), gg = sqrt(max(1 - 1.5 * w, .02)) / max(1 + om * x * si, .21)
     const rad = ss(3.05, 3.6, r) * exp(0 - pow(max(r - 3.1, 0) / 7.5, 1.2)) * pow(3.1 / max(r, 3), .7) * ss(17, 12.5, r)
-    const c3 = clamp(gg, .4, 2.4), env = rad * (c3 * c3 * c3 + .05) * KS[j].wt * (fa > 0 ? 1.7 + .6 * ss(-.6, 2.4, y) : 1)
+    const c3 = clamp(gg, .4, 2.4), env = rad * (c3 * c3 * c3 + .05) * (KS[j].wt + 1.1 * md * (1 - hi)) * (fa > 0 ? 1.7 + .6 * ss(-.6, 2.4, y) : 1)
     const c2 = clamp(gg, .7, 1.3), c45 = clamp(gg, .45, 2)
     g[q + 1] = r; g[q + 2] = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca); g[q + 3] = om; g[q + 4] = (.02 + .9 * om) * SHEAR
     g[q + 5] = env; g[q + 6] = .35 * max(env - .6, 0); g[q + 7] = (1 - fa) * (.8 + .2 * md) * ss(3.8, 5.5, r) * ss(16, 10, r)
@@ -95,37 +95,40 @@ function shade(g: Float64Array, o: number, F: Frame, hi: number, out: [number, n
       L = exp(0 - (dx * dx + dy * dy) / .004) * (.3 + .9 * hash(cx + 3, cy + 9)) * g[s + 4]
     }
   }
-  discAll(g[s + 7], g[s + 8] + F.t * .1, tex, 0)
-  const ringR = g[s + 6] * (.75 + .45 * tex[0]) * 3.3
+  // past about 2 rs from the ring its light has underflowed below anything the fold can show (< 1e-30): no read
+  let ringR = 0
+  if (g[s + 6] > 1e-30) { discAll(g[s + 7], g[s + 8] + D.turn, tex, 0); ringR = g[s + 6] * (.75 + .45 * tex[0]) * 3.3 }
   const lk = g[s + 9] < RED_B + 2 * (+(F.g1 >= 0))
   let R = 0
   for (let j = 0; j < 4; j++) {
-    const q = o + j * X, K = KS[j]
+    const q = o + j * X, K = KS[j], wt = K.wt + 1.1 * K.md * (1 - hi)
     if (!(g[q] > 0)) { R = R + K.lw * ringR; continue }
     const r = g[q + 1], ph = g[q + 2] + D.turn, om = g[q + 3], sh = g[q + 4]
     const a1 = ph - sh * (f1 - .5), a2 = ph - sh * (f2 - .5) + 2.4
-    // the four texture reads of the programs' eight (each gives every channel at once)
+    // two texture reads for the programs' eight (each gives every channel; the dust is read without the slice's
+    // offset, the same place on the middle slice and the far image, the only crossings the CPU draws)
     const fi = g[q + 15]
-    discAll(fi, a2 + K.of, tex, 0); discAll(fi, a1 + K.of, tex, 4); discAll(fi, a2 + .7, tex, 8); discAll(fi, a1 + .7, tex, 12)
+    discAll(fi, a2 + K.of, tex, 0); discAll(fi, a1 + K.of, tex, 4)
+    if (K.of !== 0) { discAll(fi, a2, tex, 8); discAll(fi, a1, tex, 12) } else { tex[10] = tex[2]; tex[14] = tex[6] }
     const T = mix(tex[0], tex[4], w1), C = mix(tex[1], tex[5], w1), S = mix(tex[3], tex[7], w1), Dd = mix(tex[10], tex[14], w1)
     const c = ss(.32, .78, C), du = g[q + 7] * ss(.56, .72, Dd)
-    const tau = min(2.6, (g[q + 8] * (.35 + c) + 2.6 * du) * K.tw), pass = exp(0 - tau)
+    const tau = min(2.6, (g[q + 8] * (.35 + c) + 2.6 * du) * (K.tw + 1.2 * K.md * (1 - hi))), pass = exp(0 - tau)
     const cl = F.g1 >= 0 ? clumpOf(F, r, ph, om) : 0
     // the ink
     const th = ss(.16, .7, T), bo = g[q + 9], env = g[q + 5]
     const fire = (.03 + 3.1 * th * th * (.6 + .9 * ss(.2, .8, C))) * (1 - .75 * bo) + ((.04 + 1.7 * pow(c, 1.5)) * (.12 + 2.1 * th * th) + 2.2 * S * c) * .9 * bo
-    const ck = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 4 * K.wt * g[q + 13] : 0
+    const ck = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 4 * wt * g[q + 13] : 0
     L = env * fire * (1 - .92 * du) + g[q + 6] + ck + L * pass
     // the red
     const base = R + K.lw * ringR
     if (!lk) { R = base; continue }
-    const er = g[q + 11] * pow(ss(.4, .8, T), 1.6) * (.7 + 1.8 * S) * g[q + 12] * 4.5 * K.wt
-    const cr = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 6 * K.wt * g[q + 14] : 0
+    const er = g[q + 11] === 0 ? 0 : g[q + 11] * pow(ss(.4, .8, T), 1.6) * (.7 + 1.8 * S) * g[q + 12] * 4.5 * wt
+    const cr = F.g1 >= 0 ? cl * (.1 + 2 * T * T * T) * g[q + 10] * 6 * wt * g[q + 14] : 0
     R = er + cr + base * pass
   }
   const z = max(L - .02, 0) * .9, ink = min(1, z * (1 + .2 * z) / (1 + z)) * (1 - ss(.03, .15, g[s + 5]))
-  const qi = hi > .5 ? (ink < .26 ? .503 * pow(ink, .49) : ink) : ink < .467 ? .697 * pow(ink, .5265) : ink
-  const zr = max(R - .02, 0) * 1.1, red = min(1, zr * (1 + .2 * zr) / (1 + zr)), qr = red < .467 ? .697 * pow(red, .5265) : red
+  const qi = ink === 0 ? 0 : hi > .5 ? (ink < .26 ? .503 * pow(ink, .49) : ink) : ink < .467 ? .697 * pow(ink, .5265) : ink
+  const zr = max(R - .02, 0) * 1.1, red = min(1, zr * (1 + .2 * zr) / (1 + zr)), qr = red === 0 ? 0 : red < .467 ? .697 * pow(red, .5265) : red
   out[0] = qi * (+(qi > FLOOR)); out[1] = qr * (+(qr > FLOOR))
   return out
 }

@@ -19,7 +19,8 @@
  * Dust lanes dim the gas and whatever is behind them.
  *
  * `data.hi` is 1 on the GPU (dots four times finer, which grow until they touch at the top of the range, so white
- * reads as white) and 0 on the CPU (card-pitch dots that stay dots); it sets the tone curve and the ring's width.
+ * reads as white) and 0 on the CPU (card-pitch dots that stay dots); it sets the tone curve and the ring's width, and
+ * on the CPU the near disc is one slice carrying the three's weight (their offsets are finer than a card cell).
  */
 import { SUB_ROWS } from './gpu-window'
 
@@ -56,16 +57,16 @@ ${CLUMP_AT('1')}`
 const CROSS = `let k = 3 - j; let fa = k > 2.5; let up = k < .5; let lw = (k > 1.5) * (k < 2.5); let md = (k > .5) * (k < 1.5);
   let w = fa > 0 ? wf : up > 0 ? wu : md > 0 ? wm : wl; let p = fa > 0 ? pm + PI : up > 0 ? pu : md > 0 ? pm : pl;
   let ci = cos(I + up * ${UP} - lw * ${LOW}); let si = sin(I + up * ${UP} - lw * ${LOW});
-  let r = 1 / max(w, .0001); let hit = abs(w - .2733) < .2145;
+  let r = 1 / max(w, .0001); let hit = (abs(w - .2733) < .2145) * (data.hi + md + fa > .5);
   let ph = atan(ci * sin(p) * sa - si * cos(p), sin(p) * ca) + data.turn; let om = sqrt(.5 * w * w * w);
   let g = sqrt(max(1 - 1.5 * w, .02)) / max(1 + om * x * si, .21);
   let sh = (.02 + .9 * om) * ${SHEAR}; let a1 = ph - sh * (f1 - .5); let a2 = ph - sh * (f2 - .5) + 2.4; let of = up * 1.9 + lw * 3.8;
   let T = mix(disc(r, a2 + of, 0), disc(r, a1 + of, 0), w1); let C = mix(disc(r, a2 + of, 1), disc(r, a1 + of, 1), w1);
-  let S = mix(disc(r, a2 + of, 3), disc(r, a1 + of, 3), w1); let D = mix(disc(r, a2 + .7, 2), disc(r, a1 + .7, 2), w1);
-  let c = smoothstep(.32, .78, C); let wt = md + fa + .55 * (up + lw);
+  let S = mix(disc(r, a2 + of, 3), disc(r, a1 + of, 3), w1); let D = mix(disc(r, a2, 2), disc(r, a1, 2), w1);
+  let c = smoothstep(.32, .78, C); let wt = md + fa + .55 * (up + lw) + 1.1 * md * (1 - data.hi);
   let rad = smoothstep(3.05, 3.6, r) * exp(0 - (max(r - 3.1, 0) / 7.5) ^ 1.2) * (3.1 / max(r, 3)) ^ .7 * smoothstep(17, 12.5, r);
   let du = (1 - fa) * (.8 + .2 * md) * smoothstep(3.8, 5.5, r) * smoothstep(16, 10, r) * smoothstep(.56, .72, D);
-  let tau = min(2.6, (.3 * rad * (.35 + c) + 2.6 * du) * (md + fa + .6 * (up + lw)));`
+  let tau = min(2.6, (.3 * rad * (.35 + c) + 2.6 * du) * (md + fa + .6 * (up + lw) + 1.2 * md * (1 - data.hi)));`
 
 /**
  * The clump the visitor dropped last (data.k1g its age in s, < 0 none; k1r where it landed, k1p its azimuth then): each
@@ -101,7 +102,7 @@ q * (q > ${FLOOR})`
 /** The red: the thin ring at the shadow, the threads falling in inside r = 3, and a clump's hot head; gas in front dims it. */
 export const EDGE_SRC = `// the ring at the shadow and the gas falling in
 ${RAY(`b < ${RED_B} + 2 * (data.k1g >= 0)`)}
-let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15) * (.3 + 1.4 * smoothstep(2.6, -2.5, x)) * (.75 + .45 * disc(4 + 2 * ca, atan(sa, ca) * 3 + t * .1, 0)) * 3.3;
+let ring = (db > -.015) * exp(0 - (max(db, 0) / (.1 - .045 * data.hi)) ^ 1.15) * (.3 + 1.4 * smoothstep(2.6, -2.5, x)) * (.75 + .45 * disc(4 + 2 * ca, atan(sa, ca) * 3 + data.turn, 0)) * 3.3;
 let R = for j in 0..4 with acc = 0 {
   ${CROSS}
   let e = smoothstep(2.2, 2.6, r) * smoothstep(3.2, 2.95, r) * smoothstep(.4, .8, T) ^ 1.6 * (.7 + 1.8 * S) * clamp(g, .45, 2) ^ 2 * 4.5 * wt + ${CLUMPS('(.1 + 2 * T * T * T) * clamp(g, .7, 1.3) ^ 2 * 6 * wt * smoothstep(3.4, 3, r)')};

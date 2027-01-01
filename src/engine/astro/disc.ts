@@ -58,7 +58,8 @@ export function discAt(th: number, lr: number, drop: number, wx: number, wy: num
   const thr = ridged(th + wx, (lr + wy) * 24, 6, at(4, drop), 23), thr2 = drop >= 3 ? .3 : ridged(th + wx * 1.7 + .5, (lr + wy * .6) * 58, 12, at(3, drop), 29)
   out[o] = .62 * thr + .38 * thr2
   out[o + 1] = .5 + .5 * fbm(th + wx * 2, (Y + wy * .3) * 24, 24, at(5, drop), 41, .5)
-  out[o + 2] = .5 + .5 * fbm(th + wx * 1.3 + .21, (lr + wy * 1.4) * 9, 7, at(4, drop), 53, .55)
+  // the dust sits 0.7 rad (0.111408 of a turn) ahead of the rest, so a read at one place gives all four channels
+  out[o + 2] = .5 + .5 * fbm(th + wx * 1.3 + .321408, (lr + wy * 1.4) * 9, 7, at(4, drop), 53, .55)
   out[o + 3] = Math.max(0, ridged(th + wx, (Y + wy * .3) * 90, 90, at(2, drop), 61) - .55) / .45
 }
 
@@ -86,18 +87,20 @@ export function discRow(r: number): number {
   if (!discReady()) buildDisc(Infinity, level === DISC_LEVELS.full ? 'full' : 'cpu')
   return (dlog(Math.max(2, Math.min(18, r))) - LR0) / (LR1 - LR0) * (level.rows - 1)
 }
+const TAU = 2 * Math.PI
 /** All four channels at row coordinate `fi` (`discRow`), azimuth a, into `out`: each the value `discU` gives. */
 export function discAll(fi: number, a: number, out: Float64Array, o = 0): void {
-  const R = level.rows, C = level.cols
-  const i = Math.min(R - 2, Math.max(0, Math.floor(fi))), ai = fi - i
-  let fj = a / (2 * Math.PI) * C
+  const T = table, R = level.rows, C = level.cols
+  const i = fi < 0 ? 0 : fi > R - 2 ? R - 2 : Math.floor(fi), ai = fi - i
+  let fj = a * (C / TAU)
   fj -= Math.floor(fj / C) * C
-  const j = Math.floor(fj), j0 = j >= C ? 0 : j, j1 = j0 + 1 >= C ? 0 : j0 + 1, aj = fj - j, bi = 1 - ai
-  const k00 = (i * C + j0) * 4, k01 = (i * C + j1) * 4, k10 = ((i + 1) * C + j0) * 4, k11 = ((i + 1) * C + j1) * 4
-  for (let ch = 0; ch < 4; ch++) {
-    const v00 = table[k00 + ch], v01 = table[k01 + ch], v10 = table[k10 + ch], v11 = table[k11 + ch]
-    out[o + ch] = (v00 + (v01 - v00) * aj) * bi + (v10 + (v11 - v10) * aj) * ai
-  }
+  const j = Math.floor(fj), j0 = j >= C ? 0 : j, j1 = j0 + 1 >= C ? 0 : j0 + 1, aj = fj - j
+  const w11 = aj * ai, w10 = ai - w11, w01 = aj - w11, w00 = 1 - ai - w01
+  const k00 = (i * C + j0) << 2, k01 = (i * C + j1) << 2, k10 = k00 + (C << 2), k11 = k01 + (C << 2)
+  out[o] = T[k00] * w00 + T[k01] * w01 + T[k10] * w10 + T[k11] * w11
+  out[o + 1] = T[k00 + 1] * w00 + T[k01 + 1] * w01 + T[k10 + 1] * w10 + T[k11 + 1] * w11
+  out[o + 2] = T[k00 + 2] * w00 + T[k01 + 2] * w01 + T[k10 + 2] * w10 + T[k11 + 2] * w11
+  out[o + 3] = T[k00 + 3] * w00 + T[k01 + 3] * w01 + T[k10 + 3] * w10 + T[k11 + 3] * w11
 }
 const one = new Float64Array(4)
 /** Channel c of the gas at radius r, azimuth a (radians), bilinear, periodic in a; builds the table if it isn't. */
@@ -151,7 +154,7 @@ void main() {
   float thr = d_ridged(th + wx, (lr + wy) * 24.0, 6, 4, 23), thr2 = d_ridged(th + wx * 1.7 + 0.5, (lr + wy * 0.6) * 58.0, 12, 3, 29);
   o = clamp(vec4(0.62 * thr + 0.38 * thr2,
     0.5 + 0.5 * d_fbm(th + wx * 2.0, (Y + wy * 0.3) * 24.0, 24, 5, 41, 0.5),
-    0.5 + 0.5 * d_fbm(th + wx * 1.3 + 0.21, (lr + wy * 1.4) * 9.0, 7, 4, 53, 0.55),
+    0.5 + 0.5 * d_fbm(th + wx * 1.3 + 0.321408, (lr + wy * 1.4) * 9.0, 7, 4, 53, 0.55),
     max(0.0, d_ridged(th + wx, (Y + wy * 0.3) * 90.0, 90, 2, 61) - 0.55) / 0.45), 0.0, 1.0);
 }
 `
