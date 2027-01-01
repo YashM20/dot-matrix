@@ -63,7 +63,7 @@ const CROSS = `let k = 3 - j; let fa = k > 2.5; let up = k < .5; let lw = (k > 1
   let sh = (.02 + .9 * om) * ${SHEAR}; let a1 = ph - sh * (f1 - .5); let a2 = ph - sh * (f2 - .5) + 2.4; let of = up * 1.9 + lw * 3.8;
   let T = mix(disc(r, a2 + of, 0), disc(r, a1 + of, 0), w1); let C = mix(disc(r, a2 + of, 1), disc(r, a1 + of, 1), w1);
   let S = mix(disc(r, a2 + of, 3), disc(r, a1 + of, 3), w1); let D = mix(disc(r, a2, 2), disc(r, a1, 2), w1);
-  let c = smoothstep(.32, .78, C); let wt = md + fa + .55 * (up + lw) + 1.1 * md * (1 - data.hi);
+  let c = smoothstep(.32, .78, C); let wt = md + fa + .55 * (up + lw) + 1.6 * md * (1 - data.hi);
   let rad = smoothstep(3.05, 3.6, r) * exp(0 - (max(r - 3.1, 0) / 7.5) ^ 1.2) * (3.1 / max(r, 3)) ^ .7 * smoothstep(17, 12.5, r);
   let du = (1 - fa) * (.8 + .2 * md) * smoothstep(3.8, 5.5, r) * smoothstep(16, 10, r) * smoothstep(.56, .72, D);
   let tau = min(2.6, (.3 * rad * (.35 + c) + 2.6 * du) * (md + fa + .6 * (up + lw) + 1.2 * md * (1 - data.hi)));`
