@@ -297,7 +297,7 @@ export const cardBlurbs: Readonly<Record<string, readonly [blurb: string, tags: 
   // gpu: half a million dots
   'gpu-plasma': ['A plasma of half a million dots, evaluated on the GPU.', 'gpu plasma animated'],
   'gpu-starfield': ['A starfield flying past, on the GPU.', 'gpu stars animated'],
-  'gpu-hole': ['A black hole bends its glowing disc over and under its shadow. Drag to tilt and turn it, tap to drop in gas.', 'black hole space gravity light disc accretion gpu physics animated control'],
+  'gpu-hole': ['Up close to a black hole: white-hot threads of gas and a thin red ring. Drag to tilt it, tap to drop in gas.', 'black hole space gravity light disc accretion gpu physics animated control'],
   // surfaces: one field, three surfaces
   'surface-browser': ['The shared field as a browser draws it: 144 × 144 dots.', 'surface display animated'],
   'surface-glyph': ['The same field on a 25 × 25 glyph matrix.', 'surface display animated'],

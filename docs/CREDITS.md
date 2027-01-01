@@ -533,6 +533,12 @@ By John Adams.
 
 - Teletext (`sq-teletext`), board `/squares/`: the page format and its block graphics
 
+### [Texturing and Modeling: A Procedural Approach (1994), ridged multifractal](https://doi.org/10.1016/B978-0-12-228730-5.X5000-6)
+
+By F. Kenton Musgrave.
+
+- Black hole (`gpu-hole`), board `/gpu/`: the gas's threads are ridged noise, each octave weighted by the one before; the noise itself is our own
+
 ### [The Algorithmic Beauty of Plants (1990)](https://algorithmicbotany.org/papers/#abop)
 
 By Przemyslaw Prusinkiewicz, Aristid Lindenmayer.

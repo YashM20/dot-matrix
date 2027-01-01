@@ -1,18 +1,22 @@
 /**
- * Board · GPU · BLACK HOLE (#932): a Schwarzschild black hole with a thin disc of hot gas, every dot a ray traced back
- * past the hole (`./gpu-hole-scene.ts`). The black shadow, the thin ring of light that went round the back hugging it,
- * the near side of the disc crossing in front, and the far side bent up over the top and under the bottom. The side
- * of the disc coming toward you is brighter. The one red is the disc's hottest inner edge.
+ * Board · GPU · BLACK HOLE (#932): a Schwarzschild black hole up close, its disc of hot gas seen 11° above the plane,
+ * every dot a ray traced back past the hole (`./gpu-hole-scene.ts`). The hole sits low and right, partly out of frame:
+ * a pure black shadow, a razor-thin red ring where light went round the back, the near disc crossing in front and the
+ * far side bent up over the top. The gas is torn into threads and clouds with dust lanes across it; the side coming
+ * toward you burns white. The one red is the ring and the gas falling in inside the last stable orbit.
  *
- * Nobody playing: a slow drift, a pure function of t that loops every `LOOP` s: the view turns once round the hole, while the disc's streaks flow (their own loop divides it). Input: drag to tilt the disc from nearly
- * edge-on to nearly face-on (up and down) and turn the view (sideways); the arrow keys do the same. A tap (or Enter /
- * Space) drops a clump of gas on the disc where you tap: each radius in it orbits at its own rate, so it shears into an
- * arc and spirals in. Let go and the view eases back to the drift. Reduced motion: a still; the arrows or a drag step
+ * Nobody playing: a slow drift, a pure function of t that loops every `LOOP` s: the view turns once round the hole,
+ * while the gas flows (its own loop divides it). Input: drag to tilt the disc from nearly edge-on to nearly face-on
+ * (up and down) and turn the view (sideways); the arrow keys do the same. A tap (or Enter / Space) drops a clump of gas
+ * where you tap: each radius in it orbits at its own rate, so it whips round over the top, spirals in and turns red.
+ * One clump at a time. Let go and the view eases back to the drift. Reduced motion: a still; the arrows or a drag step
  * the view, a tap drops a clump and the next taps step it in.
  *
  * The visitor's view and clumps live on the main thread; while they last (`localState`) the frames are drawn there.
  * Otherwise the sampling worker draws the drift, and its copy never reads input. On WebGL2 the programs run per fine
- * dot on the GPU; without it (and in goldens, exports, describe) the CPU samples them at the card pitch.
+ * dot on the GPU (four per card cell each way, growing to `FINE_MAX` so white is solid) and sample the gas texture the
+ * renderer builds once; without it (and in goldens, exports, describe) the CPU runs them at the card pitch on its own
+ * smaller table (`./gpu-hole-cpu.ts`), one near slice instead of three.
  */
 import '../../engine/noise/ir'
 import '../../engine/astro/blackholeIR'
