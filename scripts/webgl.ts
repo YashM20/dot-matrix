@@ -127,6 +127,15 @@ try {
       `max |Δ| ${Math.max(...lr.map(r => r.maxSmooth)).toExponential(2)}; ${lr.map(r => `${r.name} ${r.flips} flips`).join(', ')}`)
   }
 
+  // 1d. the Black hole's gas texture (#932): built once on the GPU from the pack's shader, the same noise as the JS table;
+  // RGBA8, so a texel may round to the next step of 1/255 where float32 and float64 part
+  {
+    const dp = await run('P5.discParity()') as { n: number; max: number; over1: number; worst?: string; error?: string }
+    report.disc = dp
+    check(`disc texture: the GPU's gas texture is the JS noise texel for texel (${dp.n} texels × 4 channels, ≤ 1/255 but 0.5%, never over 3/255)`,
+      !dp.error && dp.n > 0 && dp.max <= 3 && dp.over1 <= dp.n * 4 * .005, dp.error ?? `max ${dp.max}/255, ${dp.over1} over 1/255; worst ${dp.worst}`)
+  }
+
   if (args.includes("--ir-only")) throw new Error("--ir-only: stopped after IR parity")
   // 2. pixel parity
   const presets: [string, number, number?][] = [['ir-ripple', 1.3], ['ir-dial', 0], ['level-03', 0], ['ui-knob', 0], ['afterlight', 0], ['gpu-plasma', 1.3, 1], ['gpu-starfield', 1.3, 1]]
