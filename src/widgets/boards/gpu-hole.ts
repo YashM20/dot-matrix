@@ -23,7 +23,7 @@ import '../../engine/astro/blackholeIR'
 import type { Control } from '../../engine/context'
 import { R_ISCO, buildLens, lensReady, lensU } from '../../engine/astro/blackhole'
 import { buildDisc, discReady } from '../../engine/astro/disc'
-import { irProgram } from '../../engine/ir'
+import { hasGLSL, irGLSL } from '../../engine/ir'
 import type { Layer } from '../../engine/types'
 import { marching, rr, ui } from '../dot-controls'
 import { runWarm, type WarmRunner } from '../slices'
@@ -181,7 +181,7 @@ export function holeLayers(ctx: WidgetContext): Layer[] {
   fine.gpu!.sizeMax = FINE_MAX
   const ink: Layer = { field: fine, lattice: 1, origin: ORIGIN, tone: 'value' }
   const edge: Layer = { field: windowField(EDGE_SRC, env, DENSITY, cpu.edge), lattice: 1, origin: ORIGIN, tone: 'active' }
-  if (!foot) foot = layer(T.text(`${kilo(2 * fineDots(ink))} DOTS  ${irProgram(HOLE_SRC, { mode: 'function' }).info.nodes + irProgram(EDGE_SRC, { mode: 'function' }).info.nodes} NODES`, 0, FOOT), 'idle')
+  if (!foot) foot = layer(T.text(`${kilo(2 * fineDots(ink))} DOTS  ${irGLSL(HOLE_SRC).nodes + irGLSL(EDGE_SRC).nodes} NODES`, 0, FOOT), 'idle')
   const clock = rm ? 0 : ctx.t
   return [
     ink, edge,
@@ -202,10 +202,15 @@ export const HOLE_CREDIT: readonly WidgetCredit[] = [
   { by: ['F. Kenton Musgrave'], title: 'Texturing and Modeling: A Procedural Approach (1994), ridged multifractal', source: 'https://doi.org/10.1016/B978-0-12-228730-5.X5000-6', note: 'the gas\'s threads are ridged noise, each octave weighted by the one before; the noise itself is our own' },
 ]
 
-/** The lens table and the gas table build in slices before the first frame (`prepare`, #794); skipping it builds them in that frame. */
+/**
+ * Before the first frame, in slices (`prepare`, #794): the two programs' GLSL one per slice, then the lens table and the
+ * gas table the CPU draws with. Skipping it does all of that in the first frame.
+ */
+const SOURCES = [HOLE_SRC, EDGE_SRC]
 export function prepareHole(): WarmRunner | undefined {
-  if (lensReady() && discReady()) return undefined
-  return runWarm(() => (lensReady() ? !buildDisc(8) : (buildLens(24), true)))
+  const src = () => SOURCES.find(s => !hasGLSL(s))
+  if (!src() && lensReady() && discReady()) return undefined
+  return runWarm(() => { const s = src(); return s ? (irGLSL(s), true) : lensReady() ? !buildDisc(8) : (buildLens(24), true) })
 }
 
 export const gpuHole: WidgetPreset = {
