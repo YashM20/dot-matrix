@@ -28,11 +28,15 @@ const N = W * H
  * How much of each light goes into the picture: the lamps per level (out, dim, on), the rest fixed. The shop and the
  * sky never change, so the bake folds them into `still` with their own weights (scripts/snow/bake.py).
  */
-export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: .25, fog: .25 }
+export const MIX = { lamps: [0, .35, 1] as readonly number[], still: 1, sign: 1, head: .2, fog: .25 }
 /** The tone: black floor and white point (light), the toe cut off the log curve, a gamma, the red's own floor. */
 const TONE = { black: .004, white: .45, toe: .4, gamma: 1.1, redBlack: .005 }
-/** The glow round bright light (over `hot`), the sign's glow, the local contrast. */
-const GLOW = { r: 1.5, hot: .5, gain: .06, redR: 1.4, redHot: .6, redGain: .25 }, SHARP = { r: 1.5, gain: 1.6 }
+/**
+ * The glow round bright light (over `hot`), the sign's glow (round the board only: its dark bars stay dark), the
+ * local contrast. A sign cell is red where its light is a fair share of the white (`redShare`).
+ */
+const GLOW = { r: 1.5, hot: .5, gain: .06, redR: 1.8, redHot: .6, redGain: .35 }, SHARP = { r: 1.5, gain: 1.3 }, RED_SHARE = .45
+const SIGN_AT = LIGHT.sign
 export const AIR = 4
 
 // ── decoding ──────────────────────────────────────────────────────────────────
@@ -154,7 +158,10 @@ export function toneLight(l: Light): { lum: Float32Array; red: Float32Array } {
   for (let i = 0; i < N; i++) lum[i] += GLOW.gain * b[i]
   for (let i = 0; i < N; i++) g[i] = Math.max(0, red[i] - GLOW.redHot)
   blur(g, b, GLOW.redR)
-  for (let i = 0; i < N; i++) red[i] += GLOW.redGain * b[i]
+  for (let i = 0; i < N; i++) {
+    const x = i % W, y = (i - x) / W
+    if (x < SIGN_AT[0] || x > SIGN_AT[2] || y < SIGN_AT[1] || y > SIGN_AT[3]) red[i] += GLOW.redGain * b[i]
+  }
   const e = TONE.black * .5
   for (let i = 0; i < N; i++) g[i] = Math.log(lum[i] + e)
   blur(g, b, SHARP.r)
@@ -179,7 +186,7 @@ export function toDots(lum: Float32Array, red: Float32Array, fine: Float32Array,
       size = Math.min(1, .22 + .8 * L ** .9)
       t = greyOf(L + .12 * (n1[i] - .5))
     }
-    if (R > .06 && R > L * .6) { size = Math.min(1, .18 + .85 * R ** .8); t = R > .55 ? RED : RED_DIM }
+    if (R > .06 && R > L * RED_SHARE) { size = Math.min(1, .18 + .85 * R ** .8); t = R > .55 ? RED : RED_DIM }
     fine[o] = size; tone[o] = t
   }
 }

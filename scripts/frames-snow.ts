@@ -139,17 +139,17 @@ export async function snowChecks(assert: Assert): Promise<void> {
   const litIn = (b: readonly number[], min = 3) => { let n = 0; for (let y = b[1]; y <= b[3]; y++) for (let x = b[0]; x <= b[2]; x++) if (cells.fine[(y + Y0) * W + x] > 0 && cells.tone[(y + Y0) * W + x] >= min && cells.tone[(y + Y0) * W + x] <= 4) n++; return n }
   let empty = 0
   for (let i = Y0 * W; i < (Y0 + H) * W; i++) if (cells.fine[i] <= 0) empty++
-  const share = empty / N, canopyOn = litIn([c0, c1, c2, c3]), phone = { x0: 44, cols: 144 }
+  const share = empty / N, canopyOn = litIn([c0, c1, c2, c3]), crop = { x0: 44, cols: 144 }
   assert('snow: at t = 0 the lamps light the canopy, about two fifths of the card is empty, and the sign is whole in the phone crop',
-    canopyOn > 300 && share > .33 && share < .55 && sx0 >= phone.x0 + 2 && sx1 <= phone.x0 + phone.cols - 3, `${canopyOn} lit under the canopy, ${(share * 100).toFixed(0)}% empty, sign ${sx0}..${sx1}`)
+    canopyOn > 300 && share > .33 && share < .55 && sx0 >= crop.x0 + 2 && sx1 <= crop.x0 + crop.cols - 3, `${canopyOn} lit under the canopy, ${(share * 100).toFixed(0)}% empty, sign ${sx0}..${sx1}`)
 
   // the headlights: none, the first key coming up, the swing through the keys, gone; then the swing back out
-  const hs = (lt: number) => scene.headAt(lt), sumOf = (w: number[]) => w.reduce((a, b) => a + b, 0), main = (w: number[]) => w.indexOf(Math.max(...w))
+  const hs = (lt: number) => scene.headAt(lt), sumOf = (w: number[]) => w.reduce((a, b) => a + b, 0), top = (w: number[]) => w.indexOf(Math.max(...w))
   const story = [
-    ['none at 0', sumOf(hs(0)) === 0], ['the forest key at 8.8', main(hs(8.8)) === 0 && sumOf(hs(8.8)) > .5],
+    ['none at 0', sumOf(hs(0)) === 0], ['the forest key at 8.8', top(hs(8.8)) === 0 && sumOf(hs(8.8)) > .5],
     ['between keys at 10.5', hs(10.5).filter(v => v > .05).length === 2], ['the station key at 13', hs(13)[2] > .95],
-    ['gone at 15 to 21', [15, 18, 21.9].every(t => sumOf(hs(t)) === 0)], ['the station key at 22.8', main(hs(22.8)) === 2],
-    ['the forest key at 26', main(hs(26)) === 0], ['gone at 27 to 32', [27, 30, 31.9].every(t => sumOf(hs(t)) === 0)],
+    ['gone at 15 to 21', [15, 18, 21.9].every(t => sumOf(hs(t)) === 0)], ['the station key at 22.8', top(hs(22.8)) === 2],
+    ['the forest key at 26', top(hs(26)) === 0], ['gone at 27 to 32', [27, 30, 31.9].every(t => sumOf(hs(t)) === 0)],
     ['never over full', Array.from({ length: 640 }, (_, f) => sumOf(hs(f / 20))).every(v => v <= 1 + 1e-9)],
   ] as [string, boolean][]
   const storyBad = story.filter(([, ok]) => !ok).map(([n]) => n)

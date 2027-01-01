@@ -61,9 +61,9 @@ SHOP = (-2.0, 13.0, 6.0, 12.0, 3.4)
 WINS = [(-1.7, 2.1, 1.0, 2.05, 1.0), (6.6, 10.9, 1.0, 2.05, 1.0), (3.3, 4.4, .03, 2.2, .55)]
 # a narrow totem on a thin mast, standing free to the left of the canopy against the dark: its centre x and z, the
 # board's bottom, half its width and height
-SIGN = dict(x=A.get('signx', -12.2), z=-7.7, y0=A.get('signy', 3.6), w=.27, h=.62)
+SIGN = dict(x=A.get('signx', -12.2), z=-7.7, y0=A.get('signy', 4.0), w=.27, h=.62)
 SIGN_BARS = [(.3, .4), (.56, .64)]   # dark bars across the board, as fractions of its height
-MAST = .07                           # the mast's half width
+MAST = .05                           # the mast's half width
 CAR_AT = {'sweep': None, 'none': None, 'parked': (-0.4, 1.9), 'arrive': (-28.0, 6.0)}[CAR]
 
 ALB = dict(snow=.86, slush=.5, ceil=.75, fascia=.42, post=.5, pump=.17, pumphead=.45, island=.45, wall=.16, mast=.6,
@@ -337,15 +337,15 @@ def occluded(P, L, skip=None):
 I_LAMP, L_WIN, L_SIGN, I_HEAD, SKY, L_FASC = 70.0, 1.3, 5.0, 2500.0, .02, 4.0
 # the sign: how bright its face looks, how strongly it lights what is round it (a small board, a strong tube inside),
 # and how much its glow hangs in the air
-L_SIGN_E, L_SIGN_FOG = A.get('signe', 6.0), A.get('signfog', 2.4)
+L_SIGN_E, L_SIGN_FOG = A.get('signe', 12.0), A.get('signfog', 8.0)
 # its faces: the front toward the road and us, the back (dimmer, so the trees behind take only a little red)
-SIGN_FACES = [(np.array((S['x'], S['y0'] + S['h'], S['z'] - .16), F), -1, 1.0), (np.array((S['x'], S['y0'] + S['h'], S['z'] + .16), F), 1, .35)]
+SIGN_FACES = [(np.array((S['x'], S['y0'] + S['h'], S['z'] - .16), F), -1, 1.0), (np.array((S['x'], S['y0'] + S['h'], S['z'] + .16), F), 1, .6)]
 # the sky's faint light on the pines and the sign's mast, lifted on its own so the trees read in the middle greys
-SKY_TREES = A.get('skytrees', 7.0)
-# the lamps' light on the trees, held back: hard white belongs to the canopy, the lamps and the pool
-LAMP_TREES = A.get('lamptrees', .4)
+SKY_TREES, SKY_MAST = A.get('skytrees', 7.0), A.get('skymast', 10.0)
+# the lamps' and the headlights' light on the trees, held back: hard white belongs to the canopy, the lamps and the pool
+LAMP_TREES, HEAD_TREES = A.get('lamptrees', .25), A.get('headtrees', .4)
 # the headlights' light close to the car, held back so the near snow doesn't burn out (m^2 added to the falloff)
-HEAD_NEAR = A.get('headnear', 16.0)
+HEAD_NEAR = A.get('headnear', 60.0)
 
 HEAD_DIR = nrm(np.array([[1, -.1, 0]], F))[0]
 HC = (.9962, .999)
@@ -453,7 +453,7 @@ def light_E(name, P, N, samples=2):
             E = E + rect_E(P, N, c, S['w'], S['h'], EX, EY, np.array((0, 0, s), F), L_SIGN_E * k, samples, skip='sign')
         # its lit underside: the mast and the snow at its foot
         c = np.array((S['x'], S['y0'] - .01, S['z']), F)
-        return E + rect_E(P, N, c, S['w'], .14, EX, EZ, np.array((0, -1, 0), F), L_SIGN_E * .5, samples, skip='sign')
+        return E + rect_E(P, N, c, S['w'], .14, EX, EZ, np.array((0, -1, 0), F), L_SIGN_E * 1.5, samples, skip='sign')
     if name == 'head':
         return head_E(P, N)
     if name == 'sky':
@@ -585,13 +585,15 @@ Ph = Ph + Nh * 3e-3
 trans = np.exp(-SIGMA * t[hit])
 BOUNCE = bounce_dirs(Nh, A.get('bounce', 6))
 layers = {}
-TREES = np.isin(mat[hit], ['pine', 'needle', 'trunk', 'mast'])
+TREES, MASTS = np.isin(mat[hit], ['pine', 'needle', 'trunk']), mat[hit] == 'mast'
 for name in LIGHTS:
     E = light_E(name, Ph, Nh, 1 if SS > 2 else 2)
     if name == 'sky':
         E = E * np.where(TREES, SKY_TREES, 1)
-    if name == 'lamps':
-        E = E * np.where(TREES, LAMP_TREES, 1)
+        # the mast stands in the board's shadow from the sky; it takes its faint light anyway, so it reads as a line
+        E[MASTS] = SKY * (.5 + .5 * Nh[MASTS, 1]) * SKY_MAST
+    if name in ('lamps', 'head'):
+        E = E * np.where(TREES, LAMP_TREES if name == 'lamps' else HEAD_TREES, 1)
     # one bounce off the snow: what the lit ground below sends back up
     Eb = np.zeros(len(Ph), F)
     for bd in BOUNCE:
