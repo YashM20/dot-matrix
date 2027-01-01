@@ -2,16 +2,20 @@
  * Checks for the FRAMES board's filling station in the snow (#934, src/widgets/boards/frames-snow*.ts):
  * - Determinism and the loop: the same t gives the same dots in any call order; t, t + 32 s and t + 3200 s are
  *   bit-equal; the loop moves.
- * - The one red: red dots only on the price sign, in every frame, the lamps out too; the car's tail lamps are grey.
- * - The picture at t = 0: the lamps on, the car waiting at the pumps with its lights on, its tracks in the snow.
- * - The story: lights far up the road, then near; the car side on at the pump; gone again; its tracks fill in.
+ * - The one red: red dots only round the sign, where its own light falls, and the sign shows in every frame.
+ * - The light adds up: each baked layer decodes to its peak; a state's light is the weighted sum of its layers; the
+ *   lamps out is that sum without the lamps; a headlight key adds its own layer and nothing else.
+ * - The picture at t = 0: the lamps on, no headlights, the canopy lit, a good part of the card empty, the sign whole
+ *   in the phone crop.
+ * - The headlights: none, then the first key on the forest, a swing through the keys to the station, gone; later the
+ *   swing back out; never more than full; they light the picture while they show.
  * - Snow: a flake only ever lightens a cell (no dark ring on the lit snow); it falls from frame to frame.
  * - Lamps: the flicker never shows more than three flashes in a second and ends on; a tap on the canopy starts it,
  *   held or quick, and so does the visitor's first tap when only the worker has drawn; Enter on the station starts
  *   it; the card is back on the loop's own frame after it.
  * - Drag: the snow near the finger moves with it; the card comes back to the loop's frame once the gusts are over.
  * - Wind: the arrow keys' step changes the readout, and the flakes carry on from where they were (no jump).
- * - Reduced motion: a still with the car at the pump; a tap or Enter switches the lamps off and on; a drag moves snow.
+ * - Reduced motion: a still with the lamps on and no headlights; a tap or Enter switches the lamps off and on; a drag moves snow.
  * - Pure draws change nothing; the worker build draws the idle frames this thread draws and never reads input;
  *   idle frames go to the worker, the visitor's marks keep the card here.
  * - Frame time: the card's frame ≤ 4 ms (warn-only).
@@ -28,8 +32,9 @@ type Assert = (name: string, cond: boolean, detail?: string) => void
 const FILE = fileURLToPath(import.meta.url)
 
 async function load() {
-  const [card, scene, paint, sampler, tokens, types] = await Promise.all([
+  const [card, scene, paint, base, light, sampler, tokens, types] = await Promise.all([
     import('../src/widgets/boards/frames-snow-card'), import('../src/widgets/boards/frames-snow'), import('../src/widgets/boards/frames-snow-paint'),
+    import('../src/widgets/boards/frames-snow-base'), import('../src/widgets/boards/frames-snow-light'),
     import('../src/engine/sampler/gridSampler'), import('../src/engine/theme/tokens'), import('../src/widgets/types'),
   ])
   const p = card.framesSnow, th = tokens.dot480
@@ -38,7 +43,7 @@ async function load() {
   const frameOf = (q: WidgetPreset, t: number, extra: Partial<WidgetContext> = {}): DotInstance[] => sampler.sampleLayers(types.withChrome(q)(ctxOf(q, t, extra)), q.grid, q.style, th)
   const frame = (t: number, extra: Partial<WidgetContext> = {}) => frameOf(p, t, extra)
   const hash = (d: DotInstance[], below = 0) => createHash('sha1').update(d.filter(x => x.y >= below).map(x => `${x.x.toFixed(3)},${x.y.toFixed(3)},${x.r.toFixed(3)},${x.opacity.toFixed(3)},${x.color}`).join(';')).digest('hex')
-  return { card, scene, paint, types, p, th, ctxOf, frameOf, frame, hash }
+  return { card, scene, paint, base, light, types, p, th, ctxOf, frameOf, frame, hash }
 }
 const pointer = (x: number, y: number, down: boolean, t: number, id = 1): Pointer => ({ id, x, y, inside: true, down, tDown: t, tUp: down ? 0 : t, vx: 0, vy: 0, pressure: down ? .5 : 0 })
 
@@ -62,12 +67,14 @@ function workerRun(): Promise<{ hashes: string[]; untouched: boolean }> {
 }
 
 export async function snowChecks(assert: Assert): Promise<void> {
-  const k = await load(), { card, scene, p, th, frame, hash } = k, P = scene.P, pitch = p.grid.pitch!, Y0 = 10
+  const k = await load(), { card, scene, base, p, th, frame, hash } = k, P = scene.P, pitch = p.grid.pitch!, Y0 = 10, W = scene.W, H = scene.H
   const reset = card.resetSnow
   reset()
   const isRed = (d: DotInstance) => d.r > 0 && (d.color === th.dotActive || d.color === th.dotActiveDim)
-  const [sx0, sy0, sx1, sy1] = scene.SIGN
-  const onSign = (d: DotInstance) => d.x >= sx0 * pitch && d.x <= (sx1 + 1) * pitch && d.y >= (sy0 + Y0) * pitch && d.y <= (sy1 + 1 + Y0) * pitch
+  // the sign's box on the scene grid, and the halo its light throws round it (cells)
+  const [sx0, sy0, sx1, sy1] = scene.SIGN_BOX, HALO = 10
+  const cellOf = (d: DotInstance) => [Math.floor(d.x / pitch), Math.floor(d.y / pitch) - Y0]
+  const inBox = (d: DotInstance, m: number) => { const [x, y] = cellOf(d); return x >= sx0 - m && x <= sx1 + m && y >= sy0 - m && y <= sy1 + m }
   const below = Y0 * pitch
 
   // determinism, the loop, the red
@@ -79,38 +86,87 @@ export async function snowChecks(assert: Assert): Promise<void> {
     const d = frame(t), h = hash(d), r = d.filter(isRed)
     if (h !== first.get(t)) order++
     if (hash(frame(t + P)) !== h || (t % 4 === 0 && hash(frame(t + 100 * P)) !== h)) { wrap++; if (bad.length < 3) bad.push(`t=${t}`) }
-    if (r.length < 20 || r.some(x => !onSign(x))) { red++; if (bad.length < 3) bad.push(`t=${t} red ${r.length}, off the sign ${r.filter(x => !onSign(x)).length}`) }
+    const off = r.filter(x => !inBox(x, HALO)).length, on = r.filter(x => inBox(x, 0)).length
+    if (on < 12 || off) { red++; if (bad.length < 3) bad.push(`t=${t} red on the sign ${on}, beyond its halo ${off}`) }
   }
   assert('snow: the same t gives the same dots in any call order', order === 0, `${order} frames differ`)
   assert('snow: t, t + 32 s and t + 3200 s are bit-equal (a seamless wrap)', wrap === 0, `${wrap} frames: ${bad.join(' ')}`)
-  assert('snow: the red is the price sign only, in every frame', red === 0, `${red} frames: ${bad.join(' ')}`)
+  assert('snow: the red is the sign and its own light only, and the sign shows in every frame', red === 0, `${red} frames: ${bad.join(' ')}`)
   assert('snow: the loop moves', new Set(first.values()).size > P * 2 - 2)
 
-  // the picture at t = 0 and the story (story time runs STORY ahead of loop time: `at` is a story time's loop time)
-  const big = () => k.paint.snowBig, at = (s: number) => (((s - scene.STORY) % P) + P) % P
+  // the light adds up. Each baked layer decodes to its peak (8-bit log, so to a part in a thousand); the light of a
+  // state is the weighted sum of its layers; the lamps out is that sum less the lamps; a key adds its own layer only
+  const N = W * H, { LIGHT } = k.light, peakBad: string[] = []
+  for (const l of LIGHT.layers) {
+    if (l.w !== W) continue
+    const a = base.layerOf(l.name)
+    let m = 0
+    for (let i = 0; i < N; i++) m = Math.max(m, a[i])
+    if (Math.abs(m - l.max) > l.max * 1e-3) peakBad.push(`${l.name} ${m} vs ${l.max}`)
+  }
+  assert('snow: each baked layer decodes to its peak', !peakBad.length && LIGHT.layers.length >= 10, peakBad.join('; ') || `${LIGHT.layers.length} layers`)
+  const MIX = base.MIX, none = [0, 0, 0], sum = (parts: [string, number][]) => {
+    const out = new Float32Array(N)
+    for (const [name, w] of parts) {
+      const s = base.layerOf(`${name}-surf`), f = LIGHT.layers.some(l => l.name === `${name}-fog`) ? base.layerOf(`${name}-fog`) : null
+      for (let i = 0; i < N; i++) out[i] += w * (s[i] + (f ? MIX.fog * f[i] : 0))
+    }
+    return out
+  }
+  // the largest difference, relative to the light's peak (float sums in another order round a little differently)
+  const diff = (a: Float32Array, b: Float32Array) => { let m = 0, top = 1; for (let i = 0; i < N; i++) { m = Math.max(m, Math.abs(a[i] - b[i])); top = Math.max(top, Math.abs(a[i])) } return m / top }
+  const lampsOnly = sum([['lamps', 1]])
+  const white = (lamp: number, heads: number[]) => [['lamps', MIX.lamps[lamp]], ['shop', MIX.shop], ['sky', MIX.sky], ...heads.map((w, j): [string, number] => [`head${j}`, MIX.head * w])] as [string, number][]
+  const on0 = base.rawLight(scene.ON, none), out0 = base.rawLight(scene.OUT, none)
+  const sums = [
+    ['lamps on', diff(on0.lum, sum(white(scene.ON, none)))], ['lamps out', diff(out0.lum, sum(white(scene.OUT, none)))],
+    ['sign', diff(on0.red, sum([['sign', MIX.sign]]))], ['lamps out keeps the sign', diff(out0.red, on0.red)],
+    ['lamps out less the lamps', diff(on0.lum, Float32Array.from(out0.lum, (v, i) => v + lampsOnly[i]))],
+  ] as [string, number][]
+  for (let j = 0; j < scene.KEYS; j++) {
+    const hk = base.rawLight(scene.ON, none.map((_, m) => (m === j ? 1 : 0))), own = sum([[`head${j}`, MIX.head]])
+    sums.push([`key ${j} adds its own layer`, diff(hk.lum, Float32Array.from(on0.lum, (v, i) => v + own[i]))], [`key ${j} leaves the red`, diff(hk.red, on0.red)])
+    let lit = 0
+    for (let i = 0; i < N; i++) if (own[i] > .01) lit++
+    if (lit < 200) sums.push([`key ${j} lights ${lit} cells`, 1])
+  }
+  const sumBad = sums.filter(([, d]) => d > 1e-5)
+  assert('snow: a state\'s light is the weighted sum of its layers; the lamps out drop the lamps; a key adds only its own', !sumBad.length, sumBad.map(([n, d]) => `${n} ${d.toExponential(1)}`).join('; ') || `${sums.length} sums`)
+
+  // the picture at t = 0: lamps on, no headlights; the canopy lit; a good part of the card empty; the sign whole in the phone crop
   frame(0)
-  const car0 = scene.carAt(0), tracks0 = Array.from({ length: 192 }, (_, x) => scene.trackAt(x, 0)).filter(v => v > .1).length
-  assert('snow: at t = 0 the lamps are on, the car waits at the pumps with its lights on, its tracks show', big().on.length === 4 && big().head.length === 1 && car0.kind === 'side' && car0.front === scene.FRONT_PARK && tracks0 > 20,
-    `${big().on.length} lamps, ${big().head.length} head lights, car ${car0.kind}, ${tracks0} track columns`)
-  const cars = [5, 11, 14.5, 21, 26, 29].map(s => scene.carAt(at(s))), sOf = (c: (typeof cars)[number]) => (c.kind === 'front' ? c.s : -1), fOf = (c: (typeof cars)[number]) => (c.kind === 'side' ? c.front : -1)
-  assert('snow: a car comes up the road, waits at the pump and leaves', cars[0].kind === 'none' && sOf(cars[1]) >= 0 && sOf(cars[1]) < .3 && sOf(cars[2]) > .8 && fOf(cars[3]) === scene.FRONT_PARK && fOf(cars[4]) > scene.FRONT_PARK && cars[5].kind === 'none',
-    cars.map(c => c.kind).join(', '))
-  frame(at(21))
-  const tailRed = big().tail.length > 0 && frame(at(21)).filter(isRed).every(onSign)
-  assert('snow: the waiting car\'s lamps are lit and its tail lamps are not red', big().head.length === 1 && tailRed)
-  const deep = scene.trackAt(150, at(scene.laidAt(150) + .5)), filled = scene.trackAt(150, at(scene.laidAt(150) + scene.FILL + .5))
-  assert('snow: the tracks are deep just after the car and filled in after 16 s', deep > .9 && filled === 0, `${deep.toFixed(2)} → ${filled.toFixed(2)}`)
+  const cells = k.paint.snowCells, [c0, c1, c2, c3] = scene.CANOPY_BOX
+  const litIn = (b: readonly number[], min = 3) => { let n = 0; for (let y = b[1]; y <= b[3]; y++) for (let x = b[0]; x <= b[2]; x++) if (cells.fine[(y + Y0) * W + x] > 0 && cells.tone[(y + Y0) * W + x] >= min && cells.tone[(y + Y0) * W + x] <= 4) n++; return n }
+  let empty = 0
+  for (let i = Y0 * W; i < (Y0 + H) * W; i++) if (cells.fine[i] <= 0) empty++
+  const share = empty / N, canopyOn = litIn([c0, c1, c2, c3]), phone = { x0: 44, cols: 144 }
+  assert('snow: at t = 0 the lamps light the canopy, about two fifths of the card is empty, and the sign is whole in the phone crop',
+    canopyOn > 300 && share > .33 && share < .55 && sx0 >= phone.x0 + 2 && sx1 <= phone.x0 + phone.cols - 3, `${canopyOn} lit under the canopy, ${(share * 100).toFixed(0)}% empty, sign ${sx0}..${sx1}`)
+
+  // the headlights: none, the first key coming up, the swing through the keys, gone; then the swing back out
+  const hs = (lt: number) => scene.headAt(lt), sumOf = (w: number[]) => w.reduce((a, b) => a + b, 0), main = (w: number[]) => w.indexOf(Math.max(...w))
+  const story = [
+    ['none at 0', sumOf(hs(0)) === 0], ['the forest key at 8.8', main(hs(8.8)) === 0 && sumOf(hs(8.8)) > .5],
+    ['between keys at 10.5', hs(10.5).filter(v => v > .05).length === 2], ['the station key at 13', hs(13)[2] > .95],
+    ['gone at 15 to 21', [15, 18, 21.9].every(t => sumOf(hs(t)) === 0)], ['the station key at 22.8', main(hs(22.8)) === 2],
+    ['the forest key at 26', main(hs(26)) === 0], ['gone at 27 to 32', [27, 30, 31.9].every(t => sumOf(hs(t)) === 0)],
+    ['never over full', Array.from({ length: 640 }, (_, f) => sumOf(hs(f / 20))).every(v => v <= 1 + 1e-9)],
+  ] as [string, boolean][]
+  const storyBad = story.filter(([, ok]) => !ok).map(([n]) => n)
+  const litAll = (t: number) => { frame(t); let n = 0; for (let i = Y0 * W; i < (Y0 + H) * W; i++) if (cells.fine[i] > 0 && !(cells.tone[i] >= 5)) n++; return n }
+  const dark0 = litAll(0), forest = litAll(9), station = litAll(13)
+  assert('snow: hidden headlights come up on the forest, swing to the station and go, then swing back out, and light the picture while they show',
+    !storyBad.length && forest > dark0 + 100 && station > dark0 + 100, storyBad.join('; ') || `${dark0} lit dots, ${forest} on the forest, ${station} on the station`)
 
   // snow: a flake only ever lightens a cell. Over the bright pool it melts in, with no dark ring round it (#934: the
-  // near flakes were big dots that left a dark ring on the lit snow). Checked above the car's rows with no car about.
-  const base = (await import('../src/widgets/boards/frames-snow-base')).baseAt(scene.ON)
+  // near flakes were big dots that left a dark ring on the lit snow). Checked with no headlights about.
+  const still0 = base.stateOf(scene.ON)
   let darker = 0, lifted = 0
-  for (const t of [at(5), at(6), at(7)]) {
-    const cells = p.layers(k.ctxOf(p, t))[1].field.cells!
-    for (let y = Y0; y < Y0 + scene.CAR_TOP - 2; y++) for (let x = 0; x < 192; x++) {
-      const i = y * 192 + x
-      if (cells.data[i] < base.fine[i] - 1e-6) darker++
-      else if (cells.data[i] > base.fine[i] + 1e-6) lifted++
+  for (const t of [3, 5, 7]) {
+    const cl = p.layers(k.ctxOf(p, t))[1].field.cells!
+    for (let i = Y0 * W; i < (Y0 + H) * W; i++) {
+      if (cl.data[i] < still0.fine[i] - 1e-6) darker++
+      else if (cl.data[i] > still0.fine[i] + 1e-6) lifted++
     }
   }
   assert('snow: falling snow only lightens the picture, never a dark ring on the lit snow', darker === 0 && lifted > 600, `${darker} cells darker, ${lifted} lifted`)
@@ -124,7 +180,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   assert('snow: the lamps flicker at most 3 times a second and end on', worst <= 3 && scene.lampAt(scene.FLICKER) === scene.ON && scene.lampAt(.05) === scene.OUT, `${flashes.length} flashes, ${worst} in a second`)
 
   // a tap on the canopy: held, quick, the first when only the worker has drawn, and Enter
-  const cx = 130, cy = 41 + Y0, tapAt = (t: number, quick: boolean, extra: Partial<WidgetContext> = {}) => {
+  const cx = Math.round((c0 + c2) / 2), cy = Math.round((c1 + c3) / 2) + Y0, tapAt = (t: number, quick: boolean, extra: Partial<WidgetContext> = {}) => {
     if (!quick) frame(t, { ...extra, pointers: [pointer(cx, cy, true, t)] })
     frame(t + .05, { ...extra, pointers: [{ ...pointer(cx, cy, false, t), up: true }] })
   }
@@ -143,7 +199,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   assert('snow: a tap on the canopy (held, quick, the first after the worker\'s frames) and Enter flicker the lamps', !tapBad.length, tapBad.join('; ') || 'all')
   reset(); frame(70); tapAt(70.1, true)
   frame(70.5)
-  const dark = big().out.length === 4
+  const dark = litIn([c0, c1, c2, c3]) < canopyOn * .4
   for (let t = 70.6; t < 76; t += .2) frame(t)
   assert('snow: the lamps go out, and the card is back on the loop\'s frame after the flicker', dark && !p.localState!() && hash(frame(76)) === first.get(76 % P), `out ${dark}, local ${p.localState!()}`)
 
@@ -169,9 +225,10 @@ export async function snowChecks(assert: Assert): Promise<void> {
   // reduced motion
   reset()
   const still = (t: number, extra: Partial<WidgetContext> = {}) => frame(t, { reducedMotion: true, ...extra })
-  const s0 = hash(still(3)), same = hash(still(17)) === s0
+  // the same still at any t, the headlights' times too, with the lamps on
+  const s0 = hash(still(3)), same = hash(still(13)) === s0 && hash(still(24)) === s0
   still(5)
-  const carStill = big().head.length === 1
+  const lampsStill = litIn([c0, c1, c2, c3]) === canopyOn
   tapAt(6, true, { reducedMotion: true })
   const off = card.snowState().dark && hash(still(7)) !== s0
   tapAt(8, true, { reducedMotion: true })
@@ -191,7 +248,7 @@ export async function snowChecks(assert: Assert): Promise<void> {
   if (card.snowState().dark) rmBad.push('Enter again')
   assert('snow: in a still, one press switches the lamps once, however it arrives', !rmBad.length, rmBad.join('; ') || 'all')
   reset()
-  assert('snow: reduced motion is a still at the pump; a tap switches the lamps off and on; a drag moves the snow and it stays', same && carStill && off && back && stepped, `car ${carStill}, off ${off}, back ${back}, stepped ${stepped}`)
+  assert('snow: reduced motion is a still with the lamps on and no headlights; a tap switches the lamps off and on; a drag moves the snow and it stays', same && lampsStill && off && back && stepped, `same ${same}, lamps ${lampsStill}, off ${off}, back ${back}, stepped ${stepped}`)
   reset()
 
   // pure draws change nothing

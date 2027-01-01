@@ -1,109 +1,55 @@
 /**
- * FRAMES · the filling station in the snow (#934): the scene's layout and its timelines. `./frames-snow-base.ts`
- * bakes the still part, `./frames-snow-paint.ts` draws a frame.
+ * FRAMES · the filling station in the snow (#934): the scene's timelines. The picture itself is light baked in 3D
+ * (`./frames-snow-light.ts`, rebuilt by scripts/snow/bake.py); `./frames-snow-base.ts` adds its lights up and tones
+ * them, `./frames-snow-paint.ts` draws a frame with the falling snow on top.
  *
- * A small filling station at night, off to the right of the frame, with a lot of dark around it. Back to front:
- * - Sky: almost black, a faint glow of snow light low down and over the station.
- * - A misty line of far trees on the horizon with a row of grey pines in it, then black pines with snow on every tier.
- * - The road: in from the horizon on the left, widening toward the camera, a pair of tyre tracks down it, plowed
- *   banks and snow poles along its edges.
- * - The station: a canopy over two pumps with four lamps under it, the price sign on its pole on the left (the one
- *   red: two prices), and a small shop on the right with a lit window and someone at the till.
- * - Snow lies on all of it: the canopy, the pumps, the sign, the shop roof, the pines and the ground.
+ * The place: one small island of light in a black winter forest at two in the morning. A canopy under a thick slab of
+ * snow, seen three-quarter on from out in the snowfield, its lamps and lit band burning; two pumps under it, dark
+ * against the shop's two windows and its door; a narrow red totem sign on its mast to the left (the one red); snowy
+ * pines lit only on the side facing the station, a wall of them behind, lost in the dark; tyre ruts in the snow.
  *
- * The loop (32 s): snow falls in three planes. It opens on an old saloon waiting at the pumps; it drives off to the
- * right, its tyre tracks fill in with snow over 16 s, and a car's lights come up the road again, it turns in and
- * waits. A tap on the canopy (or Enter) makes the lamps flicker out and
- * come back (`lampAt`). All of it is built from fixed seeds; a frame is a pure function of loop time, the wind and
- * the visitor's marks.
+ * The loop (32 s): snow falls in three planes. Twice a loop a car nobody sees turns in or out beyond the left edge:
+ * its headlights swing across the forest and the snow toward the station and go out, then later swing back out
+ * (`headAt`). A tap on the canopy (or Enter) makes the lamps flicker out and come back (`lampAt`). A frame is a pure
+ * function of loop time, the wind and the visitor's marks.
  */
-import { clamp, hash01, smoothstep } from '../../engine/math'
+import { hash01, smoothstep } from '../../engine/math'
 import { W, H } from './frames-skyline'
+import { LIGHT } from './frames-snow-light'
 
 /** Loop length (s). */
 export const P = 32
-/** Rows: the horizon (far snow meets the trees), the canopy's snow, fascia and underside, the pump island. */
-export const HORIZON = 63, ROOF = 36, FASCIA = 39, UNDER = 44, ISLAND = 79
-/** The canopy's columns, its four lamps (x, row), its two pillars (left column of each, two wide). */
-export const CANOPY: [number, number] = [96, 162]
-export const LAMPS: [number, number][] = [[107, 45], [121, 45], [137, 45], [151, 45]]
-export const PILLARS = [101, 157]
-/** The pumps: centre columns; their top row (the snow cap one above), the display rows. */
-export const PUMPS = [116, 142], PUMP_TOP = 62
-/** The price sign: its box (x0, y0, x1, y1), the pole's column (two wide), the price rows (top row of each). */
-export const SIGN: [number, number, number, number] = [74, 15, 93, 38], POLE = 83, PRICES = [27, 33]
-/** The shop: walls (x0, y0, x1, y1), the window, the door. */
-export const SHOP: [number, number, number, number] = [162, 52, 191, 80]
-export const WINDOW: [number, number, number, number] = [166, 58, 182, 71], DOOR: [number, number, number, number] = [185, 60, 189, 80]
-/** The road: its vanishing point, the centre's lean and the half width per row below it. */
-export const VP: [number, number] = [40, 61]
-export const roadCentre = (y: number) => VP[0] + .4 * (y - VP[1])
-export const roadHalf = (y: number) => Math.max(0, .8 * (y - VP[1]))
-/** The car's own lane on the road (the right one, nearer the station): where its lights come down it. */
-export const laneX = (y: number) => roadCentre(y) + .4 * roadHalf(y)
+/** The canopy (its roof, the space under it and its posts) and the sign as boxes on the scene grid: x0, y0, x1, y1. */
+export const CANOPY_BOX = LIGHT.canopy as unknown as [number, number, number, number]
+export const SIGN_BOX = LIGHT.sign as unknown as [number, number, number, number]
 
-// ── the pines ─────────────────────────────────────────────────────────────────
+// ── the headlights ────────────────────────────────────────────────────────────
 /**
- * A pine: centre column, tip row, foot row, half width at the foot, and how near it stands: 0 the misty far row on
- * the horizon (a grey body, grey snow), 1 the dark pines that frame the shot (a black body, white snow).
+ * When the hidden car's lights show (loop time, s). Coming in: they come up on the forest, swing across the snow to
+ * the station, rest there and go out. Going out: they come on at the station and swing back out to the forest.
  */
-export type Pine = [x: number, top: number, foot: number, half: number, near: number]
-export const PINES: Pine[] = [
-  // the far row along the horizon, in the mist
-  [50, 47, 63, 4, 0], [58, 43, 63, 5, 0], [67, 49, 63, 3.5, 0], [97, 46, 63, 4.5, 0], [110, 44, 63, 5, 0],
-  [146, 45, 63, 5, 0], [158, 48, 63, 4, 0], [186, 42, 63, 5, 0],
-  // the middle row: behind the sign, the canopy and the shop
-  [26, 22, 64, 10, .55], [40, 34, 63, 7, .45], [92, 26, 63, 9, .5], [124, 18, 63, 11, .55], [172, 20, 63, 10, .55],
-  // the near pines at the edges of the frame
-  [-4, 0, 86, 21, 1], [198, 2, 88, 21, 1],
-]
-/** The far tree line's top row at column x: small crowns over a slow swell, soft in the mist. */
-export const farTrees = (x: number) => 57.5 + 1.2 * hash01(x >> 2, 1, 9341) + (x % 4 === 0 || x % 4 === 3 ? 1 : 0) + 1.2 * Math.abs(((x / 23) % 2) - 1)
-
-// ── the car ───────────────────────────────────────────────────────────────────
+export const HEAD = { inOn: 8, inSwing: 9, inRest: 12, inOff: 14, inGone: 15, outOn: 22, outSwing: 23, outRest: 26, outGone: 27 }
+/** The baked keys of the swing, forest to station. */
+export const KEYS = 3
 /**
- * The car's story (s): its lights show, it reaches the turn, turns side on, parks, leaves, is gone. Story time runs
- * STORY ahead of loop time, so the loop opens on the car waiting at the pumps.
+ * How strongly each headlight key shows at loop time lt (0 none, 1 full): the swing is a crossfade along the keys,
+ * the coming on and going out a fade of the whole.
  */
-export const CAR = { show: 10, turn: 15, side: 15.5, park: 18.6, go: 24, gone: 27.6 }, STORY = 21
-/** Story time at loop time lt. */
-export const storyAt = (lt: number) => (((lt + STORY) % P) + P) % P
-/** Its side view: length (cells), its front column when it turns side on, parked and gone; its top and wheel rows. */
-export const CAR_LEN = 52, FRONT_IN = 84, FRONT_PARK = 147, FRONT_OUT = 250, CAR_TOP = 76, CAR_FOOT = 94
-/** Tyre tracks fill in over this long (s). */
-export const FILL = 16
-/** The rows of the two ruts the car leaves, far and near wheels. */
-export const RUTS = [91, 95]
-/** Where the car is at loop time lt: none, coming down the road (`s` 0 far to 1 near, at x, y), or side on (front column). */
-export type CarAt = { kind: 'none' } | { kind: 'front'; x: number; y: number; s: number; fade: number } | { kind: 'side'; front: number; moving: boolean }
-const easeOut = (u: number) => 1 - (1 - u) * (1 - u), easeIn = (u: number) => u * u
-export function carAt(loopT: number): CarAt {
-  const lt = storyAt(loopT)
-  if (lt < CAR.show || lt >= CAR.gone) return { kind: 'none' }
-  if (lt < CAR.side) {
-    // down the lane: far and slow, then near and quick, as a car seen head on looks
-    const u = clamp((lt - CAR.show) / (CAR.side - CAR.show)), y = VP[1] + .5 + 25 * u * u
-    return { kind: 'front', x: laneX(y), y, s: u, fade: smoothstep(CAR.show, CAR.show + .8, lt) }
+export function headAt(lt: number): number[] {
+  const w = [0, 0, 0], h = HEAD
+  // position along the keys (0 forest, 2 station) and how bright
+  let pos = 0, on = 0
+  if (lt >= h.inOn && lt < h.inGone) {
+    pos = 2 * smoothstep(h.inSwing, h.inRest, lt)
+    on = smoothstep(h.inOn, h.inOn + .6, lt) * (1 - smoothstep(h.inOff, h.inGone, lt))
+  } else if (lt >= h.outOn && lt < h.outGone) {
+    pos = 2 - 2 * smoothstep(h.outSwing, h.outRest, lt)
+    on = smoothstep(h.outOn, h.outOn + .6, lt) * (1 - smoothstep(h.outRest, h.outGone, lt))
   }
-  if (lt < CAR.park) return { kind: 'side', front: FRONT_IN + (FRONT_PARK - FRONT_IN) * easeOut((lt - CAR.side) / (CAR.park - CAR.side)), moving: true }
-  if (lt < CAR.go) return { kind: 'side', front: FRONT_PARK, moving: false }
-  return { kind: 'side', front: FRONT_PARK + (FRONT_OUT - FRONT_PARK) * easeIn((lt - CAR.go) / (CAR.gone - CAR.go)), moving: true }
-}
-/** When the car's tyres passed column x (story time), or -1 where it never drives. Inverse of the side-on timeline. */
-export function laidAt(x: number): number {
-  if (x < FRONT_IN - CAR_LEN + 10 || x > W + 2) return -1
-  // a column is laid when the car's front wheels reach it (ten cells behind the front)
-  const f = x + 10
-  if (f <= FRONT_IN) return CAR.side
-  if (f <= FRONT_PARK) { const e = (f - FRONT_IN) / (FRONT_PARK - FRONT_IN); return CAR.side + (CAR.park - CAR.side) * (1 - Math.sqrt(1 - e)) }
-  return CAR.go + (CAR.gone - CAR.go) * Math.sqrt((f - FRONT_PARK) / (FRONT_OUT - FRONT_PARK))
-}
-/** How deep the tracks at column x are at loop time lt: 1 just laid, 0 filled in. */
-export function trackAt(x: number, lt: number): number {
-  const t0 = laidAt(x)
-  if (t0 < 0) return 0
-  const age = (((storyAt(lt) - t0) % P) + P) % P
-  return 1 - smoothstep(0, FILL, age)
+  if (on <= 0) return w
+  const k = Math.min(KEYS - 2, Math.floor(pos)), f = pos - k
+  w[k] = on * (1 - f); w[k + 1] = on * f
+  return w
 }
 
 // ── the lamps ─────────────────────────────────────────────────────────────────
@@ -131,7 +77,7 @@ export function lampAt(s: number): number {
 export const MX = 12, MY = 6, SX = W + 2 * MX, SY = H + 2 * MY
 /**
  * The three planes, far to near: how many flakes, laps down the frame per loop, laps across per step of wind, the
- * sway's reach (cells), and whether the station hides them (the far plane falls behind it).
+ * sway's reach (cells), and whether the station and the trees hide them (the far plane falls behind them).
  */
 export interface Plane { n: number; fall: number; drift: number; sway: number; behind: boolean; seed: number }
 export const PLANES: readonly Plane[] = [
@@ -156,3 +102,5 @@ export const windOf = (data: Record<string, number>) => Math.max(WIND_MIN, Math.
 export const windText = (w: number) => (w === 0 ? 'CALM' : `WIND ${(w > 0 ? '>' : '<').repeat(Math.abs(w))}`)
 /** The same reading in words, for a screen reader and the card's name (#413): the arrows are drawn, not said. */
 export const windSaid = (w: number) => (w === 0 ? 'CALM' : `WIND ${Math.abs(w)} ${w > 0 ? 'RIGHT' : 'LEFT'}`)
+/** The scene grid's size, for the modules that index it. */
+export { W, H }
