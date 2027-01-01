@@ -49,7 +49,7 @@ export const boardBlurbs: Record<BoardId, string> = {
   arcade: 'Four small games made for the dot grid: knock a rhythm back, hop between two rails, keep a beam level, play a pinball table. Tap a card to play. Your best score stays on this device.',
   desk: 'Four desk machines in dots. A 9-pin printer prints a receipt of your visit, read on this device. An adding machine prints your sums on a paper tape. A label maker punches words into red tape. A typewriter types what you type and rings at the end of a line.',
   optics: 'A film camera in dots, and the darkroom after it. Rack the focus until the split circle lines up and fire the shutter, then rock the tray while the print comes up under the safelight.',
-  frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, and a country railway crossing under a summer cloud: wipe the fog, pan the skyline, call a train.',
+  frames: 'Background shots in dots, like stills from an anime. A city at night through rainy glass, the same city seen clearly across the river, a country railway crossing under a summer cloud, and a small filling station at night in the snow: wipe the fog, pan the skyline, call a train, blow the snow.',
 }
 
 /**

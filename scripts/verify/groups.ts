@@ -417,6 +417,9 @@ export const groups: Group[] = [
   // OPTICS darkroom (#917): the tones' order, fog, rocking, lifting (quick and first taps), the one red, the viewfinder's
   // frame on the next sheet, reduced motion, the frame budget
   { name: 'darkroom', timing: true, run: async a => (await import('../optics-darkroom')).darkroomChecks(a) },
+  // FRAMES' Snow Station (#934): the loop, the one red on the sign, the car and its tracks, the lamps' flicker (taps, the first
+  // one after the worker's frames, Enter), gusts, the wind, reduced motion, pure draws, the worker's frames, the frame time
+  { name: 'frames-snow', timing: true, run: async a => (await import('../frames-snow')).snowChecks(a) },
   // the slow card pages (#794): Wind Tunnel traces its first fields in slices and asks for no warm-up while it draws;
   // Pinball's felt in one pass, the same points; Kintsugi asks for no warm-up while it draws, so a press never waits
   { name: 'slow-pages', ms: 4000, run: async a => (await import('./slow-pages')).slowPagesChecks(a) },

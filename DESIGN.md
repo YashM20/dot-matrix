@@ -728,6 +728,7 @@ No state changes a size, so nothing shifts. On coarse pointers every chrome targ
   | `face-bobble` | 24 | a blink lasts about .25 s, 6 frames at 24 and 3 at 12; the head's 1.5 Hz spring and the eye roll need the extra frames; 12 on a phone |
   | `frames-rain` | 15 | a sliding drop moves up to ~48 cells/s, about 3 cells a frame at 15; every frame repaints the glass on the CPU, so 15 keeps the cost down; 12 on a phone |
   | `frames-city` | 15 | the fastest thing is the westbound traffic at ~33 cells/s, about 2 cells a frame at 15; every frame repaints the city on the CPU, so 15 keeps the cost down; 12 on a phone |
+  | `frames-snow` | 15 | the near snow falls ~17 rows/s and drifts up to ~40 cells/s in the strongest wind, under 3 cells a frame at 15; its light is baked in 3D one layer per light and toned once per lamp level and headlight key, so 15 keeps the cost down; 12 on a phone |
   | `frames-crossing` | 15 | the train passes at ~120 cells/s and strobes its windows frame by frame; the still part of the frame is cached per step of the light, so 15 keeps the cost down; 12 on a phone |
   | `mo-bounce` | 24 | the dots hop 26 cells in a quarter second; at 12 the arc reads as three jumps; 12 on a phone |
   | `mo-scan` | 24 | the head crosses 114 cells in 1.2 s, about 4 cells a frame at 24, so the trail stays connected; 12 on a phone |

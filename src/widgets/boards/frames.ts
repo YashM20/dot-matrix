@@ -29,6 +29,7 @@ import { V, WIPE_R, fogLevel, knock, rainBaseReady, resetRain, warmRainBase, wet
 import { GRID, glassLayers, glassReady, paint, warmGlass } from './frames-glass'
 import { framesCity } from './frames-night-card'
 import { framesCrossing } from './frames-crossing-card'
+import { framesSnow } from './frames-snow-card'
 import { FULL, PHONE, PHONE_BELOW, type Crop } from './frames-skyline'
 
 /** The phone crop (#467): from column 24, so the red light and the mullion stay in frame. */
@@ -134,6 +135,6 @@ export const framesRain: WidgetPreset = {
   ],
   layers: rainLayers,
 }
-export const framesBoard: WidgetPreset[] = [framesRain, framesCity, framesCrossing]
+export const framesBoard: WidgetPreset[] = [framesRain, framesCity, framesCrossing, framesSnow]
 /** The visitor's marks, for the checks. */
 export { V as framesMarks }
