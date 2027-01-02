@@ -33,7 +33,7 @@
     "typecheck": "tsrs -b --fast && tsx scripts/site/typecheck-guard.ts"
   },
   "dependencies": {
-    "@fontsource-variable/oxanium": "^5.3.1",
+    "@fontsource-variable/oxanium": "^6.0.0",
     "botid": "1.5.15",
     "posthog-js": "^1.467.7",
     "react": "^19.3.1",

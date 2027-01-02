@@ -190,8 +190,8 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/oxanium':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.0
+        version: 6.0.0
       botid:
         specifier: 1.5.15
         version: 1.5.15(react@19.3.1)
@@ -613,8 +613,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@fontsource-variable/oxanium@5.3.1':
-    resolution: {integrity: sha512-SyJ4EXDtrR7OMATBOm+mge+P7LfMsm5+99b7kL3KITOmtBtUUJ9x3ResUoDnpdHcvjSdsTPvIYRPzTuF5zMKsQ==}
+  '@fontsource-variable/oxanium@6.0.0':
+    resolution: {integrity: sha512-OoRDn1DBycGV7Ys9vG7Y3qmYi/M14sUnfHJr1XSnPi8PyFNu5BBTF9xlirFro3ZeQ7JPuGvLaohdtrc0GQ/7ig==}
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
@@ -2608,7 +2608,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@fontsource-variable/oxanium@5.3.1': {}
+  '@fontsource-variable/oxanium@6.0.0': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
